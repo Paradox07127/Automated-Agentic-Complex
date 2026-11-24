@@ -179,18 +179,18 @@ class BundleTests(unittest.TestCase):
   e['source'].update(sha256=n.digest(source),byte_count=source.stat().st_size);recipe.write_bytes(n.json_bytes(r))
   out=n.build(recipe,self.root/'bundle');coverage=n.character_coverage(out,n.load(out/'bundle.json')['characters'][0])
   self.assertEqual((coverage['blocked'],coverage['prepared_draws'],coverage['source_draws']),({},1,2))
- def recipeWithQueue(self,queue,phase):
+ def recipeWithPreGBufferQueue(self,queue):
   recipe=self.recipe();r=n.load(recipe);e=r['characters'][0];source=self.inputs/'source/manifest.json';s=n.load(source)
   s['draws'].append(dict(s['draws'][0],queue=queue,pass_name='PreGBuffer'));source.write_bytes(n.json_bytes(s))
   c7=self.inputs/'c7/pack.json';pack=n.load(c7)
   pack['render']['manifest'].update(sha256=n.digest(source),byte_count=source.stat().st_size);c7.write_bytes(n.json_bytes(pack))
   e['c7'].update(sha256=n.digest(c7),byte_count=c7.stat().st_size);e['source'].update(sha256=n.digest(source),byte_count=source.stat().st_size)
-  graph=self.inputs/'graph/frame-graph.json';g=n.load(graph);g['manifest_sha256']=n.digest(source);g['passes'].insert(0,dict(g['passes'][0],id=phase,phase=phase,draws=[1]));g['frame_inputs']['visible_draws']=[1,0];graph.write_bytes(n.json_bytes(g))
+  graph=self.inputs/'graph/frame-graph.json';g=n.load(graph);g['manifest_sha256']=n.digest(source);g['passes'].insert(0,dict(g['passes'][0],id='pre-gbuffer',phase='pre-gbuffer',draws=[1]));g['frame_inputs']['visible_draws']=[1,0];graph.write_bytes(n.json_bytes(g))
   e['graph'].update(sha256=n.digest(graph),byte_count=graph.stat().st_size);recipe.write_bytes(n.json_bytes(r));return recipe
  def testATransparentDrawInThePreGBufferPassFails(self):
-  with self.assertRaisesRegex(n.BundleError,'transparent draw in the pre-gbuffer pass: body'):n.build(self.recipeWithQueue(3000,'pre-gbuffer'),self.root/'bundle')
+  with self.assertRaisesRegex(n.BundleError,'transparent draw in the pre-gbuffer pass: body'):n.build(self.recipeWithPreGBufferQueue(3000),self.root/'bundle')
  def testAnOpaqueDrawInThePreGBufferPassBuilds(self):
-  n.verify(n.build(self.recipeWithQueue(2450,'pre-gbuffer'),self.root/'bundle'))
+  n.verify(n.build(self.recipeWithPreGBufferQueue(2450),self.root/'bundle'))
  def testIndependentCompositeAndFacialPayloadsRemainClosedAfterRelocation(self):
   recipe=self.recipe();r=n.load(recipe);c7=self.inputs/'c7/pack.json';pack=n.load(c7)
   root=self.inputs/'c7/interaction/entities/ink';root.mkdir(parents=True)
