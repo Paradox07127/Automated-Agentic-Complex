@@ -198,6 +198,9 @@ def character_coverage(root,entry,required=()):
         original={c['name'] for c in contract['clips']};playable={c['name'] for c in archive['clips']}
         require(set(aliases).issubset(playable) and all(v in original and k not in original for k,v in aliases.items()),'invalid derived visibility aliases')
     prepared={i for p in graph['passes'] for i in p.get('draws',[])};by_mesh={}
+    # Forward draws test depth Equal against the pre-pass, so a transparent depth write there hides what lies behind it.
+    for i in (i for p in graph['passes'] if p['phase']=='pre-gbuffer' for i in p.get('draws',[])):
+        require(source['draws'][i]['queue']<=2500,'transparent draw in the pre-gbuffer pass: '+source['draws'][i]['mesh'])
     for i,d in enumerate(source['draws']):
         # NativeEndfieldRenderer source schedule: opaque PreGBuffer only.
         if (d['pass_name']!='PreGBuffer' or d['queue']<=2500) and d.get('serialized_disabled_lightmode_match') is not True:by_mesh.setdefault(d['mesh'],[]).append(i)
