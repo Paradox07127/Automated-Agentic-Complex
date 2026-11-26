@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { getBridge, type OnboardingStep } from '../../bridge';
 import { hotkeyText } from '../../bridge/platformText';
 import type { VisualStateKey } from '../../domain/states';
@@ -6,11 +6,11 @@ import { ImportRun } from '../../features/character/ImportRun';
 import { useImportState } from '../../features/character/useImportState';
 import { Btn, CharacterArt, ErrBar, Field, Select } from '../../ui';
 import { GameFrame, MicroLabel, StatusLamp } from '../../ui/game';
-import { failure, saveModels } from '../settings/api';
+import { failure, readCatalog, saveModels } from '../settings/api';
 import { Band } from '../settings/Band';
 import { useControls } from '../settings/controls';
 import { SettingsCtx, useSettings } from '../settings/ctx';
-import { SVC } from '../settings/fields';
+import { listsOwnModels, SVC } from '../settings/fields';
 import { capsOf } from '../settings/groups/Keys';
 import { ChatgptRow } from '../settings/groups/ModelChatgpt';
 import { KeyCell, Masked } from '../settings/kit';
@@ -19,6 +19,7 @@ import { labelOf } from '../settings/registry';
 import { SetRow } from '../settings/SetRow';
 import { SetSection } from '../settings/SetSection';
 import { Slab } from '../settings/Slab';
+import type { WireCatalog } from '../settings/wire';
 import { STEPS, doneCopy, pad2 } from './copy';
 import { type GuideSettings } from './useGuideSettings';
 import type { Desk, Onboarding } from './useOnboarding';
@@ -132,8 +133,36 @@ export function StepChar({ o }: { o: Onboarding }) {
 /** One 模型服务 list without Pi's catalog: the guide connects one account; the rest stays on the settings page. */
 const GUIDE_SVC = SVC.filter((o) => o.value !== 'pi_catalog');
 
+/** The saved service's 模型: its own /models once the account is there (ChatGPT, 兼容 API), else Pi's offline catalog; a model ID without a list. */
+function ModelRow({ connected }: { connected: boolean }) {
+  const { models } = useSettings();
+  const c = useControls();
+  const saved = models?.provider;
+  const [catalog, setCatalog] = useState<{ svc: string; list: WireCatalog } | null>(null);
+  const readable = saved !== undefined && (connected || !listsOwnModels(saved));
+  useEffect(() => {
+    if (!readable) return;
+    let live = true;
+    readCatalog().then(
+      (list) => live && setCatalog({ svc: saved, list }),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [readable, saved]);
+  const listed = catalog && catalog.svc === saved ? catalog.list.models : [];
+  return (
+    <SetRow
+      id="chatModel"
+      title={labelOf('chatModel')}
+      control={listed.length ? c.select('chatModel', listed.map((m) => ({ value: m.id, label: m.name || m.id })), [], false, labelOf('chatModel')) : c.text('chatModel', labelOf('chatModel'), '模型 ID')}
+    />
+  );
+}
+
 /** The service's account row: ChatGPT sign-in, or an API key kept by agentd and never read back. */
-function AccountRows() {
+function AccountRows({ connected }: { connected: boolean }) {
   const { model, ro, models, reload } = useSettings();
   const c = useControls();
   const svc = String(model.value('svc') ?? models?.provider ?? 'chatgpt');
@@ -191,6 +220,7 @@ function AccountRows() {
           }
         />
       )}
+      <ModelRow connected={connected} />
     </>
   );
 }
@@ -212,7 +242,7 @@ export function StepChat({ g }: { g: GuideSettings }) {
       {restarting && <ErrBar tone="warning" message="正在重启后台服务，就绪后可恢复编辑账号配置" />}
       <Band plugin="light_ai" fold="模型提供方、账号、测试连接">
         <SettingsCtx.Provider value={{ ...ctx, ro, roReason: restarting ? '正在重启后台服务' : '后台服务未运行' }}>
-          <AccountRows />
+          <AccountRows connected={connected} />
           <SetRow
             id="mtest"
             title={labelOf('mtest')}

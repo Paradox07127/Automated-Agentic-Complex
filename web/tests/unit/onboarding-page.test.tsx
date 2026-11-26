@@ -7,6 +7,12 @@ import type { AgenticComplexBridge, OnboardingOps, OnboardingState } from '../..
 import { demoOps } from '../../src/pages/onboarding/demo';
 import { stepMarks } from '../../src/pages/onboarding/marks';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
+import { CHATGPT, MODELS } from '../../src/mock/fixtures/modelSettings';
+import type { WireCatalog } from '../../src/pages/settings/wire';
+
+const UNKNOWN = { context_window: null, max_tokens: null, input: null, reasoning: null, thinking_levels: null, priced: null };
+/** `POST /model/catalog` of a ChatGPT subscription: its own /models, without Pi's capabilities. */
+const GPT_CATALOG: WireCatalog = { providers: [], models: [{ id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', ...UNKNOWN }, { id: 'gpt-6-luna', name: 'GPT-6 Luna', ...UNKNOWN }] };
 
 let calls: string[];
 /** Every `permissions.*` call the guide makes. */
@@ -18,8 +24,11 @@ let saves: Array<Record<string, unknown>>;
 let diagReads: number;
 /** Every POST /model/settings body. */
 let modelPosts: unknown[];
+/** How many POST /model/test the guide sends. */
+let modelTests: number;
 
-function install(over: Partial<OnboardingOps> = {}, opts: { testOk?: boolean; tokenSet?: boolean } = {}) {
+/** `chatgpt`: agentd's settings are a signed-in ChatGPT subscription with no model saved, as agentd starts. */
+function install(over: Partial<OnboardingOps> = {}, opts: { testOk?: boolean; tokenSet?: boolean; chatgpt?: boolean } = {}) {
   const fake = createFakeBridge({ surface: 'onboarding', still: true });
   const log = <K extends keyof OnboardingOps>(k: K) =>
     ((...a: unknown[]) => {
@@ -31,10 +40,19 @@ function install(over: Partial<OnboardingOps> = {}, opts: { testOk?: boolean; to
     Object.entries(fake.permissions).map(([k, f]) => [k, (...a: unknown[]) => (asked.push(k), (f as (...x: unknown[]) => unknown)(...a))]),
   ) as unknown as AgenticComplexBridge['permissions'];
   const settings = { ...fake.settings, save: (c: Record<string, never>) => (saves.push(c), fake.settings.save(c)) };
+  let gptModel = '';
+  const gpt = () => ({ ...MODELS, provider: 'chatgpt', chatgpt: CHATGPT, backends: { ...MODELS.backends, chatgpt: { ...MODELS.backends.chatgpt, model: gptModel } } });
   const agentd = {
     ...fake.agentd,
     request: ((method, path, body) => {
       if (method === 'POST' && path === '/model/settings') modelPosts.push(body);
+      if (path === '/model/test') modelTests += 1;
+      if (opts.chatgpt && path === '/model/settings') {
+        if (method === 'POST' && typeof (body as { model?: unknown }).model === 'string') gptModel = (body as { model: string }).model;
+        return Promise.resolve({ status: 200, body: gpt() });
+      }
+      if (opts.chatgpt && path === '/model/catalog') return Promise.resolve({ status: 200, body: GPT_CATALOG });
+      if (opts.chatgpt && path === '/model/test' && !gptModel) return Promise.resolve({ status: 400, body: { error: 'select_model' } });
       if (path === '/model/test' && opts.testOk === false)
         return Promise.resolve({ status: 200, body: { ok: false, kernel: 'pi', provider: null, model: '', elapsed_ms: 0, tokens: null, cost_usd: null } });
       if (path !== '/diag/state') return fake.agentd.request(method, path, body);
@@ -72,6 +90,7 @@ async function toStep(n: number) {
 beforeEach(() => {
   diagReads = 0;
   modelPosts = [];
+  modelTests = 0;
   calls = [];
   asked = [];
   saves = [];
@@ -200,6 +219,20 @@ describe('onboarding page', () => {
     const before = diagReads;
     fireEvent.click(within(row).getByRole('button', { name: '保存' }));
     await waitFor(() => expect(diagReads).toBeGreaterThan(before));
+  });
+
+  it('a signed-in ChatGPT account with no model lists its models; picking one saves it and the account tests itself', async () => {
+    install({}, { chatgpt: true });
+    mount();
+    await roster();
+    await toStep(2);
+    const row = () => document.querySelector('[data-row="chatModel"]') as HTMLElement;
+    await waitFor(() => expect(within(row()).getByRole('button', { name: '模型' })).toBeTruthy());
+    fireEvent.click(within(row()).getByRole('button', { name: '模型' }));
+    fireEvent.click(within(await screen.findByRole('listbox', { name: '模型' })).getByRole('option', { name: 'GPT-6.2 Sol' }));
+    await waitFor(() => expect(modelPosts).toContainEqual(expect.objectContaining({ provider: 'chatgpt', model: 'gpt-6.2-sol' })));
+    await within(guide()).findByText(/^已连接 │ 耗时/);
+    expect(modelTests).toBe(1);
   });
 
   it('drops an API key typed for one service when another is picked, so it is never saved for that one', async () => {

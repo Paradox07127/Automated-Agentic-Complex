@@ -186,7 +186,9 @@ export function useGuideSettings(): GuideSettings {
 
   // A usable account is tested once by itself, so 下一步 opens as soon as she can answer.
   const tested = useRef<string | null>(null);
-  const account = connected ? `${svc}:${gpt?.active ?? ''}` : null;
+  // agentd answers select_model until the service has a model, so the test waits for one.
+  const chosen = models?.backends[svc as keyof WireModelSettings['backends']]?.model;
+  const account = connected && chosen ? `${svc}:${gpt?.active ?? ''}:${chosen}` : null;
   useEffect(() => {
     if (!talks || !account || agentdOff || restarting || tested.current === account) return;
     tested.current = account;
