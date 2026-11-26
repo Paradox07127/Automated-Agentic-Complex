@@ -22,6 +22,20 @@ test('跳过引导 asks on white paper; Esc keeps the guide', async ({ page }) =
   await expect(page.locator('main[data-route-id="home"]')).toBeVisible();
 });
 
+test('1024: a long package name in the import progress ends in an ellipsis and the block stays inside the guide', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  const guide = await open(page);
+  await guide.getByRole('button', { name: '导入角色包 导入' }).click();
+  const run = guide.getByRole('status', { name: '导入进度' });
+  await expect(run).toBeVisible();
+  const fit = await run.evaluate((e) => {
+    const name = e.querySelector('b')!;
+    return { right: e.getBoundingClientRect().right, edge: e.closest('[data-page="onboarding"]')!.getBoundingClientRect().right, cut: name.scrollWidth > name.clientWidth };
+  });
+  expect(fit.cut).toBe(true);
+  expect(fit.right).toBeLessThanOrEqual(fit.edge);
+});
+
 test('Q and E step through the cells', async ({ page }) => {
   const guide = await open(page, 'demo=chat-ok');
   await expect(guide).toHaveAttribute('data-step', '2');

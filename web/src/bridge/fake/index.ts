@@ -324,7 +324,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         imports.switched(id);
         return { ok: true };
       },
-      importPackage: async () => ({ ok: false, reason: 'fake bridge' }),
+      // As if the user picked a package folder with a long name; the fake library cannot take it.
+      importPackage: () => imports.progressed('package', 'jsspsi_character_package_exported_from_the_mod_workbench_v2.3.1_with_all_motions_and_outfits', still ? 0 : 1500,
+        () => ({ ok: false, reason: 'fake bridge' })),
       ...imports.motions,
       ...outfit.ops,
       importOutfit: () => imports.progressed('outfit', 'SummerMod', 400, outfit.ops.importOutfit),
