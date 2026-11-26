@@ -89,16 +89,15 @@ def reapply(target, base, previous, host, work):
     return failures
 
 
-def merge_seed(seed_catalog, seed_sha256, existing_catalog, existing_sha256, output, validate_with=None):
-    """validate_with: the host executable that must load each rebuilt package; None skips that check."""
+def merge_seed(seed_catalog, seed_build, existing_catalog, existing_sha256, output, validate_with=None):
+    """seed_build: the build number of the app whose seed this is. validate_with: the host executable that must load each rebuilt package; None skips that check."""
     seed_catalog, existing_catalog, output = map(lambda p: Path(p).resolve(), (seed_catalog, existing_catalog, output))
     host = None if validate_with is None else Path(validate_with).resolve()
     need(host is None or (host.is_file() and os.access(host, os.X_OK)), "load_failed: host executable is missing or not executable: " + str(host))
-    need(digest(seed_catalog) == seed_sha256, 'seed_catalog_sha_mismatch')
     need(digest(existing_catalog) == existing_sha256, 'existing_catalog_changed')
     if output.exists():
         marker = read_json(output / 'distribution-seed.json')
-        need(marker.get('seed_sha256') == seed_sha256 and marker.get('previous_catalog_sha256') == existing_sha256,
+        need(marker.get('seed_build') == seed_build and marker.get('previous_catalog_sha256') == existing_sha256,
              'seed_generation_collision')
         result = Library(output).snapshot(); Library(output).packages()
         return result
@@ -124,10 +123,9 @@ def merge_seed(seed_catalog, seed_sha256, existing_catalog, existing_sha256, out
             failures = reapply(target, package, old, host, work)
             if failures: failed[package.id] = [reason for _, reason in failures]
             shutil.rmtree(work)
-        need(digest(seed_catalog) == seed_sha256, 'seed_catalog_changed')
         need(digest(existing_catalog) == existing_sha256, 'existing_catalog_changed')
         write_json(stage / 'distribution-seed.json', dict(schema='endfield-distribution-seed/v1',
-            seed_sha256=seed_sha256, previous_catalog_sha256=existing_sha256, imports_not_carried_over=failed,
+            seed_build=seed_build, previous_catalog_sha256=existing_sha256, imports_not_carried_over=failed,
             resource_materialization=dict(target.resources.stats,unique_contents=len(target.resources.content))))
         stage.rename(output)
         return Library(output).snapshot()
@@ -138,11 +136,11 @@ def merge_seed(seed_catalog, seed_sha256, existing_catalog, existing_sha256, out
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ['seed-catalog', 'existing-catalog', 'output']: parser.add_argument('--' + key, type=Path, required=True)
-    for key in ['seed-sha256', 'existing-sha256']: parser.add_argument('--' + key, required=True)
+    for key in ['seed-build', 'existing-sha256']: parser.add_argument('--' + key, required=True)
     parser.add_argument('--validate-with', type=Path)
     args = parser.parse_args()
     try:
-        result = merge_seed(args.seed_catalog, args.seed_sha256, args.existing_catalog, args.existing_sha256, args.output,
+        result = merge_seed(args.seed_catalog, args.seed_build, args.existing_catalog, args.existing_sha256, args.output,
                             args.validate_with)
         print(json.dumps(dict(revision=result['revision'], ids=[x['id'] for x in result['characters']])))
     except (OSError, ValueError) as error:

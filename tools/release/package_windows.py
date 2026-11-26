@@ -16,13 +16,11 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
 from character_library import Library, digest, write_json
-from character_tool import compose
 import build_components
 import windows_exe
 
@@ -230,10 +228,6 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
         branding = {path.name: brand(path, ui_art, product_name, app_version, build_version)
                     for path in (host / EXECUTABLE, host / HELPER, component_stage / 'renderer/payload' / RENDERER)}
         fuses = flip_fuses(host / EXECUTABLE)
-        with tempfile.TemporaryDirectory(prefix='.catalog-', dir=output) as temporary_catalog:
-            compose([component_stage / component['id'] / 'payload' for component in components
-                     if component['id'].startswith('characters.')], catalog.get('default_character'), Path(temporary_catalog))
-            catalog_sha256 = digest(Path(temporary_catalog) / 'current.json')
         components.extend([
             dict(id='host', version=build_version, entrypoints={'executable': EXECUTABLE},
                  provides={}, requires={'C6': '1', 'C9': '1'}, placed={path: path for path in host_paths}),
@@ -255,7 +249,7 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(source / 'payload' / relative, destination)
         write_json(resources / 'distribution.json', dict(schema='endfield-distribution/v3', id=identity, edition='replacement',
-            layout='portable', port=port or 48800, catalogSHA256=catalog_sha256, defaultCharacter=catalog.get('default_character')))
+            layout='portable', port=port or 48800, buildVersion=build_version, defaultCharacter=catalog.get('default_character')))
         host_ref = next(ref for ref in references if ref['id'] == 'host')
         build_components.component_manifest.write_lock(resources / 'composition.lock.json', 'portable', host_ref,
             [dict(ref, placement='bundle') for ref in references if ref['id'] != 'host'], platform=PLATFORM)

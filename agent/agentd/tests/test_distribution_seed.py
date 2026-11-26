@@ -17,6 +17,7 @@ import native_bundle  # test_motion_tool puts the packaging folder on sys.path
 from test_import_outfit import package_fixture, si_mod, write_map
 
 CLOTH = 'S_actor_test_cloth_01_lod0'
+BUILD = '20261126.1'
 
 
 def ref(path, root):
@@ -86,7 +87,7 @@ class DistributionSeedTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); old, aid = self.imported_library(root); seed = self.seed_library(root)
             out = root / 'next'
-            merge_seed(seed.root / 'current.json', digest(seed.root / 'current.json'), old.root / 'current.json',
+            merge_seed(seed.root / 'current.json', BUILD, old.root / 'current.json',
                        digest(old.root / 'current.json'), out, validate_with=self.host(root))
             packages = {p.id: p for p in Library(out).packages()}
             package, second = packages['fixture'], packages['second']
@@ -108,7 +109,7 @@ class DistributionSeedTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); old, _ = self.imported_library(root); seed = self.seed_library(root)
             out = root / 'next'
-            merge_seed(seed.root / 'current.json', digest(seed.root / 'current.json'), old.root / 'current.json',
+            merge_seed(seed.root / 'current.json', BUILD, old.root / 'current.json',
                        digest(old.root / 'current.json'), out, validate_with=self.host(root))
             listed = tool_command('motion_tool.py', 'mmd-list', '--library', str(out))
             self.assertEqual(listed.returncode, 0, listed.stderr)
@@ -130,7 +131,7 @@ class DistributionSeedTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             action = json.loads(result.stdout.splitlines()[-1])['action']['id']
             out = root / 'next'
-            merge_seed(seed.root / 'current.json', digest(seed.root / 'current.json'), old.root / 'current.json',
+            merge_seed(seed.root / 'current.json', BUILD, old.root / 'current.json',
                        digest(old.root / 'current.json'), out, validate_with=self.host(root))
             package = Library(out).package('fixture')
             self.assertEqual((package.version, package.document['base_package_version']), ('1.0.6', '1.0.5'))
@@ -184,7 +185,7 @@ class DistributionSeedTests(unittest.TestCase):
             seed = self.seed_library(root, cloth_extra=[('_Extra', 'BC7_UNORM_BLOCK', False, 3)])
             out = root / 'next'
             result = tool_command('distribution_seed.py', '--seed-catalog', str(seed.root / 'current.json'),
-                                  '--seed-sha256', digest(seed.root / 'current.json'), '--existing-catalog', str(old.root / 'current.json'),
+                                  '--seed-build', BUILD, '--existing-catalog', str(old.root / 'current.json'),
                                   '--existing-sha256', digest(old.root / 'current.json'), '--output', str(out), '--validate-with', str(self.host(root)))
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('template_changed:' + CLOTH, result.stderr)
@@ -195,7 +196,7 @@ class DistributionSeedTests(unittest.TestCase):
             self.assertEqual(read_json(out / 'distribution-seed.json')['imports_not_carried_over'], dict(fixture=[entry['migration_failure']]))
 
     def merge(self, seed, old, out, host):
-        return merge_seed(seed.root / 'current.json', digest(seed.root / 'current.json'), old.root / 'current.json',
+        return merge_seed(seed.root / 'current.json', BUILD, old.root / 'current.json',
                           digest(old.root / 'current.json'), out, validate_with=host)
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
@@ -247,10 +248,11 @@ class DistributionSeedTests(unittest.TestCase):
             for cid, version in [('one', '2.0.0'), ('two', '1.0.0'), ('newer', '2.0.0')]:
                 source=root/('seed-'+cid);d=fixture(source,cid);d['version']=version;write_json(source/'character.json',d);seed.install(source)
             before=digest(old.root/'current.json');out=root/'generation'
-            run=lambda:merge_seed(seed.root/'current.json',digest(seed.root/'current.json'),old.root/'current.json',before,out)
+            run=lambda:merge_seed(seed.root/'current.json',BUILD,old.root/'current.json',before,out)
             result=run();self.assertEqual(result['default_character'],'custom')
             self.assertEqual({p.id:p.version for p in Library(out).packages()},dict(custom='1.0.0',one='2.0.0',two='1.0.0',newer='2.0.0'))
             self.assertEqual(digest(old.root/'current.json'),before);self.assertEqual(run(),result)
+            self.assertEqual(read_json(out/'distribution-seed.json')['seed_build'],BUILD)
 
     def test_import_records_are_copied_without_a_shell_copy(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -260,7 +262,7 @@ class DistributionSeedTests(unittest.TestCase):
             records = old.root/'outfit-imports/custom'; records.mkdir(parents=True); write_json(records/'imports.json', dict(imports=[]))
             out = root/'next'
             with mock.patch('subprocess.run', side_effect=FileNotFoundError('/bin/cp')):
-                merge_seed(seed.root/'current.json', digest(seed.root/'current.json'), old.root/'current.json',
+                merge_seed(seed.root/'current.json', BUILD, old.root/'current.json',
                            digest(old.root/'current.json'), out)
             self.assertEqual(read_json(out/'outfit-imports/custom/imports.json'), dict(imports=[]))
 
@@ -269,7 +271,7 @@ class DistributionSeedTests(unittest.TestCase):
             root=Path(tmp);old=Library(root/'old');seed=Library(root/'seed')
             one=root/'one';fixture(one,'one');old.install(one)
             newer=root/'newer';d=fixture(newer,'one');d['aliases']=['localone'];write_json(newer/'character.json',d);seed.install(newer)
-            result=merge_seed(seed.root/'current.json',digest(seed.root/'current.json'),old.root/'current.json',digest(old.root/'current.json'),root/'next')
+            result=merge_seed(seed.root/'current.json',BUILD,old.root/'current.json',digest(old.root/'current.json'),root/'next')
             self.assertEqual(Library(root/'next').packages()[0].sha256,seed.packages()[0].sha256)
             self.assertEqual(len(result['characters']),1)
             with self.assertRaises(PackageError):old.install(newer)
@@ -280,10 +282,10 @@ class DistributionSeedTests(unittest.TestCase):
             for name,library in [('old',old),('seed',seed)]:
                 source=root/(name+'-role');fixture(source,name);library.install(source)
             before=digest(old.root/'current.json');image=seed.packages()[0].root/'ui/head.png';image.write_bytes(b'x'*image.stat().st_size)
-            with self.assertRaises(PackageError):merge_seed(seed.root/'current.json',digest(seed.root/'current.json'),old.root/'current.json',before,root/'next')
+            with self.assertRaises(PackageError):merge_seed(seed.root/'current.json',BUILD,old.root/'current.json',before,root/'next')
             self.assertFalse((root/'next').exists());self.assertEqual(digest(old.root/'current.json'),before)
             with self.assertRaisesRegex(PackageError,'existing_catalog_changed'):
-                merge_seed(seed.root/'current.json',digest(seed.root/'current.json'),old.root/'current.json','0'*64,root/'next')
+                merge_seed(seed.root/'current.json',BUILD,old.root/'current.json','0'*64,root/'next')
 
 
 if __name__ == '__main__': unittest.main()

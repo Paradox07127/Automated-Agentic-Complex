@@ -49,7 +49,7 @@
 A `Contents/Resources/distribution.json` means a launch from the app bundle (`src/main/packaged.ts`); without it the shell runs as from the repository. From the app bundle:
 
 1. config.json is in the support directory. The split layout first imports `components/` beside the app into the support directory, then resolves the composition lock.
-2. The first launch composes the seed character library `character-libraries/seed-<sha16>` with `character_tool.py compose`; its SHA must equal `catalogSHA256` in `distribution.json`. A changed seed is migrated with `distribution_seed.py`. Without the agentd, runtime.python or character components nothing is composed and config.json records `character_library_missing`.
+2. The first launch composes the seed character library `character-libraries/seed-<build>` with `character_tool.py compose`, the build being `buildVersion` in `distribution.json`. A new build is migrated with `distribution_seed.py`. Without the agentd, runtime.python or character components nothing is composed and config.json records `character_library_missing`.
 3. A new config.json gets the defaults; an existing one keeps the user's settings. Each launch recomputes `avatar_app`, the component paths and `missing_components`, checks the whole file with `parseConfig`, and replaces it atomically (mode 0600) only when it changed.
 4. Pages come from the web-ui component's `ui/`, and the helper is `Contents/MacOS/ac-helper`.
 

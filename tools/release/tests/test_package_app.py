@@ -395,10 +395,10 @@ class PortableComponentStageTests(unittest.TestCase):
         result = subprocess.run([str(python / 'payload' / python_entry), str(agentd / 'payload' / tool_entry), 'compose',
                                  '--output', str(composed)], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(distribution['catalogSHA256'], hashlib.sha256((composed / 'current.json').read_bytes()).hexdigest())
+        self.assertEqual(distribution['buildVersion'], self.args.build_version)
         self.assertEqual(json.loads((composed / 'current.json').read_text())['characters'], [])
 
-    def test_distribution_v3_catalog_matches_compose_on_shipped_payloads(self):
+    def test_distribution_v3_names_the_build_and_the_shipped_payloads_compose(self):
         (self.args.python / 'bin/python3.12').write_text('#!/bin/sh\nexec "' + sys.executable + '" "$@"\n')
         stage(self.args)
         distribution = json.loads((self.resources / 'distribution.json').read_text())
@@ -413,10 +413,9 @@ class PortableComponentStageTests(unittest.TestCase):
         for id in sorted(self.character_ids): command += ['--package', str(self.components / id / 'payload')]
         result = subprocess.run(command, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        sha = hashlib.sha256((composed / 'current.json').read_bytes()).hexdigest()
-        self.assertNotEqual(sha, package_app.digest(self.args.library / 'current.json'))
+        self.assertNotEqual(package_app.digest(composed / 'current.json'), package_app.digest(self.args.library / 'current.json'))
         self.assertEqual(distribution, dict(schema='endfield-distribution/v3', id=self.args.id,
-            layout='portable', port=self.args.port, catalogSHA256=sha, defaultCharacter=self.catalog['default_character']))
+            layout='portable', port=self.args.port, buildVersion=self.args.build_version, defaultCharacter=self.catalog['default_character']))
         snapshot = json.loads((composed / 'current.json').read_text())
         self.assertTrue((composed / snapshot['native_bundle']['file']).is_file())
         self.assertEqual({row['id'] for row in snapshot['characters']}, {'aaa', 'fixture'})

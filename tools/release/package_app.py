@@ -20,7 +20,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
 from character_library import Library, Package, digest, write_json
-from character_tool import compose
 from release import release_guard
 from harness_runtime import LAYOUT, validate_runtime
 import build_components
@@ -165,13 +164,9 @@ def stage(args):
         fuse_app.mkdir(); (fuse_app / 'Contents').symlink_to(host, target_is_directory=True)
         fuses = json.loads(subprocess.check_output(['node', str(ROOT / 'tools/release/flip_fuses.mjs'), str(fuse_app)], text=True))
         for component in components: sign_payload(component_stage / component['id'] / 'payload')
-        with tempfile.TemporaryDirectory(prefix='.catalog-', dir=out) as temporary_catalog:
-            compose([component_stage / component['id'] / 'payload' for component in components
-                     if component['id'].startswith('characters.')], catalog.get('default_character'), Path(temporary_catalog))
-            catalog_sha256 = digest(Path(temporary_catalog) / 'current.json')
         # Layout metadata stays outside the host payload so its bytes match in both layouts.
         write_json(resources / 'distribution.json', dict(schema='endfield-distribution/v3', id=identity,
-            layout=layout, port=port, catalogSHA256=catalog_sha256, defaultCharacter=catalog.get('default_character')))
+            layout=layout, port=port, buildVersion=args.build_version, defaultCharacter=catalog.get('default_character')))
         components.extend([
             dict(id='host', version=args.build_version, entrypoints={'executable': 'MacOS/AgenticComplex'},
                  provides={}, requires={'C6': '1', 'C9': '1'}, placed={path: path for path in host_paths})])

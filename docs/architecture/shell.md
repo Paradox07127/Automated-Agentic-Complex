@@ -49,7 +49,7 @@
 `Contents/Resources/distribution.json` 存在就是从 app 包启动（`src/main/packaged.ts`），不存在就按仓库启动。从 app 包启动时：
 
 1. config.json 在支持目录里。拆分版先把 app 旁的 `components/` 导入支持目录，再解析组合锁。
-2. 第一次启动用 `character_tool.py compose` 合出种子角色库 `character-libraries/seed-<sha16>`；它的 SHA 必须等于 `distribution.json` 的 `catalogSHA256`。种子换了时经 `distribution_seed.py` 迁移。缺 agentd、runtime.python 或角色组件时不合成，config.json 记 `character_library_missing`。
+2. 第一次启动用 `character_tool.py compose` 合出种子角色库 `character-libraries/seed-<构建号>`，构建号取自 `distribution.json` 的 `buildVersion`。构建号换了时经 `distribution_seed.py` 迁移。缺 agentd、runtime.python 或角色组件时不合成，config.json 记 `character_library_missing`。
 3. config.json 新建时写默认值，已有时保留用户设置。每次启动重算 `avatar_app`、组件路径和 `missing_components`，整份先按 `parseConfig` 校验，变了才原子替换（权限 0600）。
 4. 页面从 web-ui 组件的 `ui/` 提供，helper 是 `Contents/MacOS/ac-helper`。
 

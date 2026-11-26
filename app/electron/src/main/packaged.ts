@@ -12,7 +12,7 @@ import { readCatalog } from './config.ts';
 import { appendLog } from './log.ts';
 import { pythonFlags } from './platform/index.ts';
 
-interface Distribution { id: string; layout: 'portable' | 'split'; port: number; catalogSHA256: string; defaultCharacter: string | null }
+interface Distribution { id: string; layout: 'portable' | 'split'; port: number; buildVersion: string; defaultCharacter: string | null }
 
 /** `Resources/distribution.json`; null without one. Throws for one that does not decode or pass the checks. */
 function distribution(resources: string): Distribution | null {
@@ -25,14 +25,15 @@ function distribution(resources: string): Distribution | null {
     throw new ConfigError('无效的发行配置');
   }
   const o = (typeof m === 'object' && m !== null && !Array.isArray(m) ? m : {}) as Record<string, unknown>;
-  const { id, layout, port, catalogSHA256 } = o, defaultCharacter = o.defaultCharacter ?? null;
+  const { id, layout, port, buildVersion } = o, defaultCharacter = o.defaultCharacter ?? null;
   if (o.schema !== 'endfield-distribution/v3' || (layout !== 'portable' && layout !== 'split')
     || typeof id !== 'string' || !/^[a-z0-9][a-z0-9.-]{0,79}$/.test(id)
     || typeof port !== 'number' || !Number.isInteger(port) || port < 1024 || port > 65535
-    || typeof catalogSHA256 !== 'string' || (defaultCharacter !== null && typeof defaultCharacter !== 'string')) {
+    || typeof buildVersion !== 'string' || !/^[0-9A-Za-z][0-9A-Za-z.-]{0,63}$/.test(buildVersion)
+    || (defaultCharacter !== null && typeof defaultCharacter !== 'string')) {
     throw new ConfigError('无效的发行配置');
   }
-  return { id, layout, port, catalogSHA256, defaultCharacter };
+  return { id, layout, port, buildVersion, defaultCharacter };
 }
 
 /** A packaged app's (it has `Resources/distribution.json`) `Contents`, on Windows its portable directory; else null. */
@@ -133,7 +134,7 @@ export function preparePackaged(options: { resources: string; supportBase: strin
   const { resources, platform } = options;
   const manifest = distribution(resources);
   if (manifest === null) return null;
-  const hash = manifest.catalogSHA256;
+  const build = manifest.buildVersion;
   const support = join(options.supportBase, manifest.id);
   // agentd's tools default to the app's own id's state dir.
   const agentdStateDir = manifest.id === IDS.appId ? options.agentdStateDir : join(dirname(options.agentdStateDir), `agentd-${manifest.id}`);
@@ -162,15 +163,13 @@ export function preparePackaged(options: { resources: string; supportBase: strin
     }
     if (catalog === null) throw new ConfigError(`角色目录不存在：${path}`);
   };
-  // Composes the `characters.` payloads into a new library at `output`; returns its `current.json`, checked against the seed.
+  // Composes the `characters.` payloads into a new library at `output`; returns its `current.json`.
   const compose = (output: string): string => {
     const { agentd, python } = seedTools();
     const r = ports.run(python, [...flags, join(agentd, 'character_tool.py'), 'compose', ...resolved.characters.flatMap((p) => ['--package', p]),
       ...(manifest.defaultCharacter === null ? [] : ['--default', manifest.defaultCharacter]), '--output', output]);
     if (r.status !== 0) throw new ConfigError(`发行角色库合成失败：${r.stderr}`);
-    const catalog = join(output, 'current.json');
-    if (sha256(readFileSync(catalog)) !== hash) throw new ConfigError('发行角色目录 SHA 不匹配');
-    return catalog;
+    return join(output, 'current.json');
   };
   const configPath = join(support, 'config.json');
   const original = existsSync(configPath) ? readFileSync(configPath, 'utf8') : null;
@@ -199,7 +198,7 @@ export function preparePackaged(options: { resources: string; supportBase: strin
     appendLog(logDir(), 'companion', `ERROR config character_catalog missing: ${config.character_catalog}`);
     delete config.character_catalog;
   }
-  const library = join(support, 'character-libraries', `seed-${hash.slice(0, 16)}`);
+  const library = join(support, 'character-libraries', `seed-${build}`);
   // Every path but the first launch without a seed library drops it.
   delete config.character_library_missing;
   if (!Object.hasOwn(config, 'character_catalog') && !existsSync(library) && seedLacking.length > 0) {
@@ -214,7 +213,7 @@ export function preparePackaged(options: { resources: string; supportBase: strin
       const stage = join(support, `.characters-${randomUUID()}`);
       try {
         checkCatalog(compose(stage));
-        writeAtomic(join(stage, 'distribution-seed.json'), JSON.stringify({ schema: 'endfield-distribution-seed/v1', seed_sha256: hash }));
+        writeAtomic(join(stage, 'distribution-seed.json'), JSON.stringify({ schema: 'endfield-distribution-seed/v1', seed_build: build }));
         mkdirSync(dirname(library), { recursive: true });
         try {
           renameSync(stage, library);
@@ -232,25 +231,25 @@ export function preparePackaged(options: { resources: string; supportBase: strin
     const previous = config.character_catalog;
     let marked: unknown;
     try {
-      marked = JSON.parse(readFileSync(join(dirname(previous), 'distribution-seed.json'), 'utf8')).seed_sha256;
+      marked = JSON.parse(readFileSync(join(dirname(previous), 'distribution-seed.json'), 'utf8')).seed_build;
     } catch {
       // A catalog without a readable marker is not this seed's.
       marked = undefined;
     }
-    if (marked !== hash && seedLacking.length > 0) {
+    if (marked !== build && seedLacking.length > 0) {
       // The existing library stays; a later launch with every seed component migrates it.
       appendLog(logDir(), 'companion', `seed migration deferred: ${seedLacking.join(' ')}`);
-    } else if (marked !== hash) {
+    } else if (marked !== build) {
       const { agentd, python } = seedTools();
       const priorHash = sha256(readFileSync(previous));
-      const next = join(support, 'character-libraries', `seed-${hash.slice(0, 16)}-from-${priorHash.slice(0, 16)}`);
+      const next = join(support, 'character-libraries', `seed-${build}-from-${priorHash.slice(0, 16)}`);
       const log = join(support, 'seed-migration.log');
       writeFileSync(log, '', { mode: 0o600 });
       chmodSync(log, 0o600);
       const seed = join(support, `.characters-${randomUUID()}`);
       try {
         const seedCatalog = compose(seed);
-        const r = ports.run(python, [...flags, join(agentd, 'distribution_seed.py'), '--seed-catalog', seedCatalog, '--seed-sha256', hash,
+        const r = ports.run(python, [...flags, join(agentd, 'distribution_seed.py'), '--seed-catalog', seedCatalog, '--seed-build', build,
           '--existing-catalog', previous, '--existing-sha256', priorHash, '--output', next,
           ...(resolved.renderer === null ? [] : ['--validate-with', resolved.renderer])], log);
         if (r.status !== 0) throw new ConfigError(`角色库迁移失败，原目录未替换；见 ${log}`);

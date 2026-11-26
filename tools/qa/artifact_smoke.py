@@ -119,9 +119,6 @@ def build_config(app, support, port=PORT):
     if run.returncode:
         raise SmokeFailure('character compose failed: ' + (run.stderr.strip() or 'exit %d' % run.returncode))
     catalog = library / 'current.json'
-    digest = hashlib.sha256(catalog.read_bytes()).hexdigest()
-    if digest != manifest['catalogSHA256']:
-        raise SmokeFailure('composed catalog SHA256 %s is not catalogSHA256 %s' % (digest, manifest['catalogSHA256']))
     return dict(avatar_app=str(app), avatar_executable=str(contents / 'MacOS/AgenticComplexMetalAvatar'),
         agentd_dir=str(agentd), python=str(python),
         agentd_launcher=str(payloads['agentd'] / components['agentd']['entrypoints']['launcher']),

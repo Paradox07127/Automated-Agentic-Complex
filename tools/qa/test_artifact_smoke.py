@@ -68,7 +68,7 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, layout='portable', sock
     (contents / 'Info.plist').write_bytes(plistlib.dumps(dict(CFBundleIdentifier='local.agenticcomplex.smoke-stub', CFBundlePackageType='APPL',
         CFBundleExecutable='AgenticComplex', LSUIElement=True, AgenticComplexBuildFingerprint=fingerprint)))
     write(resources / 'distribution.json', json.dumps(dict(schema='endfield-distribution/v3', id='local.agenticcomplex.smoke-stub',
-        layout=layout, catalogSHA256=hashlib.sha256((library / 'current.json').read_bytes()).hexdigest(),
+        layout=layout, buildVersion='20261126.1',
         defaultCharacter=json.loads((library / 'current.json').read_text()).get('default_character'), port=48813)))
     write(resources / 'stub-current.json', (library / 'current.json').read_text())
     components = resources / 'components'
@@ -282,20 +282,6 @@ class ArtifactSmokeTests(unittest.TestCase):
                 expected = {'payload': 'component harness.pi tree_sha256 mismatch',
                             'manifest': 'component manifest mismatch: harness.pi', 'index': 'external component index mismatch'}
                 self.assertIn(expected[damage], result['error'])
-
-    def test_composed_catalog_hash_mismatch_fails_before_launch(self):
-        for layout in ('portable', 'split'):
-            with self.subTest(layout=layout):
-                app = stub_app(self.root / layout, layout=layout)
-                path = app / 'Contents/Resources/distribution.json'
-                doc = json.loads(path.read_text()); doc['catalogSHA256'] = '0' * 64
-                path.write_text(json.dumps(doc))
-                subprocess.run(['codesign', '--force', '--deep', '-s', '-', str(app)], check=True, capture_output=True)
-                with mock.patch.object(artifact_smoke, 'launch', side_effect=AssertionError('launched')):
-                    result = self.smoke(app, port=artifact_smoke.PORT)
-                self.assertEqual(result['result'], 'FAIL')
-                self.assertEqual(result['layout'], layout)
-                self.assertIn('catalogSHA256', result['error'])
 
     def test_config_points_into_the_bundle_and_a_temp_support_dir(self):
         for layout in ('portable', 'split'):

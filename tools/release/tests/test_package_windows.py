@@ -214,14 +214,13 @@ class PackageWindowsTests(unittest.TestCase):
         self.assertEqual((resources / 'components/harness.pi/payload/node/node.exe').read_bytes(), b'synthetic executable')
         self.assertFalse(list(self.output.glob('.components*')))
 
-    def test_distribution_names_the_portable_layout_and_the_composed_catalog(self):
+    def test_distribution_names_the_portable_layout_and_the_build(self):
         self.stage(port=48820)
         distribution = json.loads((self.output / 'Agentic Complex/resources/distribution.json').read_text())
         catalog = json.loads((LIBRARY / 'current.json').read_text())
-        self.assertEqual({k: v for k, v in distribution.items() if k != 'catalogSHA256'},
-                         dict(schema='endfield-distribution/v3', id='local.agenticcomplex.companion', edition='replacement',
-                              layout='portable', port=48820, defaultCharacter=catalog.get('default_character')))
-        self.assertRegex(distribution['catalogSHA256'], '^[0-9a-f]{64}$')
+        self.assertEqual(distribution, dict(schema='endfield-distribution/v3', id='local.agenticcomplex.companion', edition='replacement',
+                                            layout='portable', port=48820, buildVersion='20261121.1',
+                                            defaultCharacter=catalog.get('default_character')))
 
     def test_the_browser_host_sits_beside_agentd_where_the_shell_looks_for_it(self):
         self.stage()
@@ -238,8 +237,7 @@ class PackageWindowsTests(unittest.TestCase):
         with patch.object(tempfile, 'mkdtemp', wraps=tempfile.mkdtemp) as mkdtemp:
             self.stage()
         made = [dict(zip(('suffix', 'prefix', 'dir'), call.args), **call.kwargs) for call in mkdtemp.call_args_list]
-        # Only the catalog's, which is hashed and removed.
-        self.assertEqual({str(m['prefix']) for m in made if Path(m['dir']) == self.output}, {'.catalog-', '.compose-'})
+        self.assertEqual([m for m in made if Path(m['dir']) == self.output], [])
 
     def test_an_existing_output_or_a_renderer_without_shaders_is_refused(self):
         self.output.mkdir()

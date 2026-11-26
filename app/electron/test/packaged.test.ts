@@ -102,7 +102,7 @@ function packagedApp(root: string, layout: 'portable' | 'split' = 'portable', os
       platform, created_at: '2026-11-20T00:00:00Z', host: { id: 'host', version: '1', tree_sha256: ZERO }, components: refs }));
   }
   const distribution = { schema: 'endfield-distribution/v3', id: ID, layout, port: 48810,
-    catalogSHA256: sha256(library('1')['current.json']!), defaultCharacter: 'fixture' as string | null };
+    buildVersion: '20261126.1', defaultCharacter: 'fixture' as string | null };
   write(join(resources, 'distribution.json'), JSON.stringify(distribution));
   const supportBase = join(root, 'support');
   return {
@@ -124,7 +124,7 @@ test('a portable app writes a fresh config from its components with the defaults
   assert.equal(launch.configPath, configPath);
   assert.equal(packagedConfigPath(app.resources, app.supportBase), configPath);
   const saved = readJSON(configPath);
-  const seeded = join(app.support, 'character-libraries', `seed-${sha256(library('1')['current.json']!).slice(0, 16)}`);
+  const seeded = join(app.support, 'character-libraries', 'seed-20261126.1');
   assert.deepEqual(saved, {
     agentd_port: 48810, characters: [],
     voice_hotkey: 'right_option', hotkey_quick_input: 'control+option+space', hotkey_look: 'control+option+l',
@@ -146,7 +146,7 @@ test('a portable app writes a fresh config from its components with the defaults
   });
   assert.deepEqual(Object.keys(saved), Object.keys(saved).sort());
   assert.deepEqual(readJSON(join(seeded, 'distribution-seed.json')),
-    { schema: 'endfield-distribution-seed/v1', seed_sha256: sha256(library('1')['current.json']!) });
+    { schema: 'endfield-distribution-seed/v1', seed_build: '20261126.1' });
   assert.deepEqual(tools.calls.map((c) => c.args.slice(1)), [['compose', '--package', join(app.bundle, 'characters.fixture/payload'),
     '--default', 'fixture', '--output', tools.calls[0]!.args.at(-1)!]]);
   assert.equal(tools.calls[0]!.tool, 'character_tool.py');
@@ -254,24 +254,44 @@ test('an existing config keeps the user settings, and a gone catalog is reseeded
   assert.equal(tools.calls.length, 1);
 });
 
-test('a changed seed migrates through distribution_seed.py and drops the superseded generation', (t) => {
+test('a new build migrates through distribution_seed.py and drops the superseded generation', (t) => {
   const root = temp(t), app = packagedApp(root), seed = { version: '1' }, tools = fakeTools(seed);
   const configPath = preparePackaged(app.options, tools.ports)!.configPath;
   const first = String(readJSON(configPath).character_catalog), prior = sha256(readFileSync(first));
   seed.version = '2';
-  const hash = sha256(library('2')['current.json']!);
-  app.edit((d) => { d.catalogSHA256 = hash; });
+  app.edit((d) => { d.buildVersion = '20261127.1'; });
   preparePackaged(app.options, tools.ports);
-  const next = join(app.support, 'character-libraries', `seed-${hash.slice(0, 16)}-from-${prior.slice(0, 16)}`);
+  const next = join(app.support, 'character-libraries', `seed-20261127.1-from-${prior.slice(0, 16)}`);
   assert.equal(readJSON(configPath).character_catalog, join(next, 'current.json'));
   const migrate = tools.calls.at(-1)!;
   assert.equal(migrate.tool, 'distribution_seed.py');
   assert.equal(migrate.log, join(app.support, 'seed-migration.log'));
-  assert.deepEqual(migrate.args.slice(1), ['--seed-catalog', join(tools.calls.at(-2)!.args.at(-1)!, 'current.json'), '--seed-sha256', hash,
+  assert.deepEqual(migrate.args.slice(1), ['--seed-catalog', join(tools.calls.at(-2)!.args.at(-1)!, 'current.json'), '--seed-build', '20261127.1',
     '--existing-catalog', first, '--existing-sha256', prior, '--output', next,
     '--validate-with', join(app.contents, 'MacOS/AgenticComplexMetalAvatar')]);
   assert.deepEqual(readdirSync(join(app.support, 'character-libraries')), [basename(next)]);
   assert.deepEqual(readdirSync(app.support).filter((n) => n.startsWith('.characters-')), []);
+});
+
+test('a new build with the same catalog is another seed and takes the migration', (t) => {
+  const root = temp(t), app = packagedApp(root), tools = fakeTools();
+  const configPath = preparePackaged(app.options, tools.ports)!.configPath;
+  const first = String(readJSON(configPath).character_catalog), prior = sha256(readFileSync(first));
+  app.edit((d) => { d.buildVersion = '20261127.1'; });
+  preparePackaged(app.options, tools.ports);
+  assert.deepEqual(tools.calls.map((c) => c.tool), ['character_tool.py', 'character_tool.py', 'distribution_seed.py']);
+  assert.equal(readJSON(configPath).character_catalog,
+    join(app.support, 'character-libraries', `seed-20261127.1-from-${prior.slice(0, 16)}`, 'current.json'));
+});
+
+test('the same build with another composed catalog is the same seed: nothing is composed or migrated', (t) => {
+  const root = temp(t), app = packagedApp(root), seed = { version: '1' }, tools = fakeTools(seed);
+  const configPath = preparePackaged(app.options, tools.ports)!.configPath;
+  const first = readJSON(configPath).character_catalog;
+  seed.version = '2';
+  preparePackaged(app.options, tools.ports);
+  assert.equal(readJSON(configPath).character_catalog, first);
+  assert.equal(tools.calls.length, 1);
 });
 
 test('a changed seed with a seed component missing keeps the existing library until a launch that has them all', (t) => {
@@ -279,7 +299,7 @@ test('a changed seed with a seed component missing keeps the existing library un
   const configPath = preparePackaged(app.options, tools.ports)!.configPath;
   const first = String(readJSON(configPath).character_catalog);
   seed.version = '2';
-  app.edit((d) => { d.catalogSHA256 = sha256(library('2')['current.json']!); });
+  app.edit((d) => { d.buildVersion = '20261127.1'; });
   const agentd = join(app.bundle, 'agentd/payload'), away = join(root, 'agentd-payload');
   renameSync(agentd, away);
   preparePackaged(app.options, tools.ports);
@@ -354,14 +374,12 @@ test('a launch leaves a user catalog outside the support dir alone', (t) => {
   assert.deepEqual(readdirSync(own, { recursive: true }).map(String).sort(), before);
 });
 
-test('a composed seed other than catalogSHA256 fails before any config or library is written', (t) => {
+test('a failing seed compose fails before any config or library is written', (t) => {
   const app = packagedApp(temp(t));
-  app.edit((d) => { d.catalogSHA256 = ZERO; });
-  assert.throws(() => preparePackaged(app.options, fakeTools().ports), (e) => e instanceof ConfigError && e.message === '发行角色目录 SHA 不匹配');
-  assert.equal(existsSync(join(app.support, 'config.json')), false);
-  assert.equal(existsSync(join(app.support, 'character-libraries')), false);
   const failing: PackagedPorts = { run: () => ({ status: 1, stderr: 'no package' }) };
   assert.throws(() => preparePackaged(app.options, failing), (e) => e instanceof ConfigError && e.message === '发行角色库合成失败：no package');
+  assert.equal(existsSync(join(app.support, 'config.json')), false);
+  assert.equal(existsSync(join(app.support, 'character-libraries')), false);
 });
 
 test('without distribution.json (the repo) nothing is prepared; another schema is refused', (t) => {
@@ -378,8 +396,8 @@ test('without distribution.json (the repo) nothing is prepared; another schema i
   assert.equal(packagedContents(app.resources), app.contents);
   // A `--config` launch of the app still serves its bundled web-ui.
   assert.equal(webRoot(app.resources, null), join(app.bundle, 'web-ui/payload/ui'));
-  for (const change of [{ schema: 'endfield-distribution/v2' }, { layout: 'flat' }, { id: 'Local' }, { port: 80 }, { catalogSHA256: 1 }]) {
-    app.edit((d) => Object.assign(d, { schema: 'endfield-distribution/v3', layout: 'portable', id: ID, port: 48810, catalogSHA256: ZERO }, change));
+  for (const change of [{ schema: 'endfield-distribution/v2' }, { layout: 'flat' }, { id: 'Local' }, { port: 80 }, { buildVersion: 1 }, { buildVersion: '../x' }]) {
+    app.edit((d) => Object.assign(d, { schema: 'endfield-distribution/v3', layout: 'portable', id: ID, port: 48810, buildVersion: '1' }, change));
     assert.throws(() => packagedConfigPath(app.resources, app.supportBase), (e) => e instanceof ConfigError && e.message === '无效的发行配置',
       JSON.stringify(change));
     assert.throws(() => preparePackaged(app.options, fakeTools().ports), ConfigError, JSON.stringify(change));
@@ -412,7 +430,7 @@ test('a Windows portable directory: its exes beside resources, the component Pyt
 
 test('on Windows a seed whose rendered character lacks its native bundle fails before config.json is written', (t) => {
   const app = packagedApp(temp(t), 'portable', 'windows'), tools = fakeTools();
-  // current.json, and so catalogSHA256, stays the same: only character.json now asks for a renderer.
+  // Only character.json now asks for a renderer.
   const ports: PackagedPorts = {
     run(file, args, log) {
       const r = tools.ports.run(file, args, log);
