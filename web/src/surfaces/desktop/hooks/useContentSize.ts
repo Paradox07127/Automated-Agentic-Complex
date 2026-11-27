@@ -16,7 +16,7 @@ export function useContentSize(ref: RefObject<HTMLElement | null>) {
       const size = { width: Math.round(r.width), height: Math.round(r.height) };
       // A closing panel collapses to nothing; native keeps the last size and rejects an empty one.
       if (size.width <= 0 || size.height <= 0) return;
-      if (sent &&Math.abs(size.width - sent.width) < CONTENT_SIZE_STEP && Math.abs(size.height - sent.height) < CONTENT_SIZE_STEP) return;
+      if (sent && Math.abs(size.width - sent.width) < CONTENT_SIZE_STEP && Math.abs(size.height - sent.height) < CONTENT_SIZE_STEP) return;
       sent = size;
       bridge.window.setContentSize(size);
     };
