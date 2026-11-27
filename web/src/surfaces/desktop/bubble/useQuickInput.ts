@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type SayReplyTo } from '../../../bridge';
 import { useAttachment, type Attachment } from '../cmd/input/selection';
-import { why } from './useThoughtMute';
+import { why } from './why';
 
 /** One unfolding of 快速输入; `n` counts them, so each open starts its box afresh. */
 export interface OpenInput {

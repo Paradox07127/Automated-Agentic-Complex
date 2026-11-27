@@ -233,11 +233,6 @@
   gap: 6px var(--ef-sp-8);
 }
 
-/* The disclosed buttons continue the same row. */
-.moreActs {
-  display: contents;
-}
-
 /* Text buttons on the band: the text in a thin pill shell, no icon. */
 .act,
 .more {
@@ -298,6 +293,11 @@
 .act:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+.vote[aria-pressed='true'] {
+  opacity: 1;
+  background: color-mix(in srgb, var(--bubble-t1) 24%, transparent);
 }
 
 /* The aibark head card: dot tile under a vignette, her comm portrait, then the frame (corner dots, the deco line and tick) and the radio icon bottom right. */

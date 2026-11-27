@@ -33,14 +33,14 @@ for (const [theme, text] of [['dark', 'rgb(237, 237, 237)'], ['light', 'rgb(22, 
   });
 }
 
-test('reply and disclosure show on hover; reply quotes the thought', async ({ page }) => {
+test('reply and the feedback icons show on hover; reply quotes the thought', async ({ page }) => {
   const errors = collectErrors(page);
   await open(page, { demo: 'thought' });
   const card = page.locator('[data-bubble]');
   await card.hover();
   await expect(card.getByRole('button', { name: '回复', exact: true })).toBeVisible();
-  await card.getByRole('button', { name: '更多操作' }).click();
-  for (const name of ['复制', '关闭此类']) await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+  for (const name of ['有帮助', '减少此类提示']) await expect(card.getByRole('button', { name, exact: true })).toBeVisible();
+  await expect(card.getByRole('button', { name: '更多操作' })).toHaveCount(0);
   await page.getByRole('button', { name: '回复', exact: true }).click();
   await expect(card.getByRole('dialog', { name: '快速输入' })).toBeVisible();
   await expect(card).toContainText('引用：测试又红了');

@@ -55,6 +55,8 @@ export type IconName =
   | 'bolt'
   | 'upload'
   | 'star'
+  | 'thumbup'
+  | 'thumbdown'
   | 'g-chat'
   | 'g-ask'
   | 'g-topic'

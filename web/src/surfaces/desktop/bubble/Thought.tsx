@@ -3,7 +3,7 @@ import { getBridge, type SayResult } from '../../../bridge';
 import { Btn } from '../../../ui/Btn';
 import type { PresenceThought } from '../tags/presence';
 import type { Ritual } from '../tags/useRitual';
-import { why, type ThoughtMute } from './useThoughtMute';
+import { why } from './why';
 import styles from './Bubble.module.css';
 
 type Offer = 'idle' | 'busy' | 'sent' | { failed: string };
@@ -18,25 +18,11 @@ function sayFailure(r: Extract<SayResult, { ok: false }>): string {
 
 /**
  * 想法: her latest thought, once per thought, with her offer (sent as the user's 好 through `desktop.say`) and a ritual she may
- * claim as its suggested action. Muted, it shows 撤销 for a few seconds, then nothing.
+ * claim as its suggested action.
  */
-export function Thought({ thought, ritual, mute, composing }: { thought: PresenceThought | null; ritual: Ritual | null; mute: ThoughtMute; composing: boolean }) {
+export function Thought({ thought: shown, ritual, composing }: { thought: PresenceThought | null; ritual: Ritual | null; composing: boolean }) {
   const [offer, setOffer] = useState<{ id: string; state: Offer } | null>(null);
   const [claim, setClaim] = useState<{ ritual: Ritual; state: Offer } | null>(null);
-  const m = mute.mute;
-  if (m?.phase === 'undo')
-    return (
-      <div className={styles.main} data-kind="thought">
-        <p className={styles.note}>
-          已关闭此类想法提示，后续不再显示
-          <Btn variant="text" size="sm" onClick={() => void mute.undo(m.before)}>
-            撤销
-          </Btn>
-        </p>
-      </div>
-    );
-
-  const shown = thought && !mute.closed ? thought : null;
   if (!shown && !ritual) return null;
   const sent = shown && offer?.id === shown.id ? offer.state : 'idle';
   const claimed = claim && claim.ritual.kind === ritual?.kind && claim.ritual.since === ritual.since ? claim.state : 'idle';
@@ -97,7 +83,6 @@ export function Thought({ thought, ritual, mute, composing }: { thought: Presenc
       )}
       {typeof sent === 'object' && <p className={styles.err}>发送失败：{sent.failed}</p>}
       {typeof claimed === 'object' && <p className={styles.err} role="alert">{claimed.failed}</p>}
-      {m?.phase === 'failed' && <p className={styles.err}>{m.text}</p>}
     </div>
   );
 }

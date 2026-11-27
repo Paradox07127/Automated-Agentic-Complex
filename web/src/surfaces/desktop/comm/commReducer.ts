@@ -10,7 +10,7 @@ export interface LineReason {
   minutes?: number;
   away_min?: number;
   dwell_min?: number;
-  /** A proactive line's gate category (what 「关闭此类」 mutes); a ritual's ritual. */
+  /** A proactive line's gate category; a ritual's ritual. */
   kind?: string;
   /** agentd's 「为什么现在说」 for a proactive line. */
   text?: string;
@@ -243,6 +243,3 @@ export function commReducer(s: CommState, a: CommAction): CommState {
 
 /** /feedback counts proactive lines only; a ritual or tap line is a reply to a tap (turns.py `start_line`). */
 export const asksFeedback = (r: LineReason | null) => r != null && r.code !== 'ritual' && r.code !== 'tap';
-
-/** 「关闭此类」 needs the line's category (POST /feedback `mute`, GET /proactive/mutes). */
-export const canMute = (r: LineReason | null) => asksFeedback(r) && typeof r?.kind === 'string';

@@ -22,8 +22,7 @@ import { useBubbleCards } from './bubble/useBubbleCards';
 import { useCollapse, type CollapseTarget } from './bubble/useCollapse';
 import { useQuickInput } from './bubble/useQuickInput';
 import { useSpeech } from './bubble/useSpeech';
-import { useThoughtMute } from './bubble/useThoughtMute';
-import { asksFeedback, canMute, ERROR_MS, failOf, lingerMs, type Bar } from './comm/commReducer';
+import { asksFeedback, ERROR_MS, failOf, lingerMs, type Bar } from './comm/commReducer';
 import { Subtitle } from './comm/Subtitle';
 import { useAnchor } from './hooks/useAnchor';
 import { useContentSize } from './hooks/useContentSize';
@@ -97,7 +96,6 @@ export function BubbleRoot() {
   const view = useMemo(() => readPresence(presence), [presence]);
   const cards = useBubbleCards(demoCards);
   const ritual = useRitual(null, view.ritual);
-  const mute = useThoughtMute(view.thought?.id ?? null);
   const input = useQuickInput();
   const { notice, unfold } = useCommands();
   // Feedback stays attached to the originating line as the bubble content changes.
@@ -157,7 +155,7 @@ export function BubbleRoot() {
 
   // A thought pops up once: a thought already shown, or put away, does not come back.
   const [goneThoughts, setGoneThoughts] = useState<ReadonlySet<string>>(new Set());
-  const thought = view.thought && !mute.closed && !goneThoughts.has(view.thought.id) ? view.thought : null;
+  const thought = view.thought && !goneThoughts.has(view.thought.id) ? view.thought : null;
 
   let kind: BubbleKind = 'speech';
   let main: ReactNode = null;
@@ -167,7 +165,6 @@ export function BubbleRoot() {
   let stop: (() => void) | null = null;
   let away: CollapseTarget | null = null;
   let replyTo: SayReplyTo | undefined;
-  let onMute: (() => void) | null = null;
   let onClose: (() => void) | null = null;
   let vote: ActsProps['vote'] = null;
   /** Her line from the reducer is what the bubble shows. */
@@ -238,26 +235,17 @@ export function BubbleRoot() {
     line = true;
     text = bar.text;
     replyTo = { kind: 'line', id: bar.id };
-    if (canMute(bar.reason))
-      onMute = () => {
-        setFeedbackError(null);
-        void bridge.agentd.request('POST', '/feedback', { line_id: bar.id, value: 'dont_disturb', mute: true }).then((result) => {
-          if (result.status >= 200 && result.status < 300) dispatch({ type: 'close', id: bar.id });
-          else setFeedbackError(bar.id);
-        }, () => setFeedbackError(bar.id));
-      };
     if (asksFeedback(bar.reason)) vote = voteOn(bar.id);
     onClose = () => {
       if (asksFeedback(bar.reason)) void feedback(bar.id, 'dismissed');
       dispatch({ type: 'close', id: bar.id });
     };
     if (bar.phase === 'linger') away = { key: `line:${bar.id}`, text: bar.text, ms: lingerMs(bar.text) };
-  } else if (!bar && (thought || ritual || mute.mute?.phase === 'undo')) {
-    main = <Thought thought={thought} ritual={ritual} mute={mute} composing={input.open != null} />;
+  } else if (!bar && (thought || ritual)) {
+    main = <Thought thought={thought} ritual={ritual} composing={input.open != null} />;
     if (thought) {
       text = thought.text;
       replyTo = { kind: 'thought', id: thought.id };
-      onMute = () => void mute.off();
       vote = voteOn(thought.id);
       onClose = () => {
         void feedback(thought.id, 'dismissed');
@@ -303,7 +291,7 @@ export function BubbleRoot() {
   const room = anchor?.room.width ?? 0;
   const sizing = room > 0 ? ({ '--bubble-w': `${Math.max(160, Math.min(300, Math.floor(room) - 40))}px` } as CSSProperties) : undefined;
   const acts = replyTo || onClose ? (
-    <Acts key={replyTo?.id ?? 'idle'} text={text} replyLabel="回复" onReply={() => input.reply(text, replyTo)} onMute={onMute} onClose={onClose} vote={vote} onStop={stop} />
+    <Acts key={replyTo?.id ?? 'idle'} replyLabel="回复" onReply={() => input.reply(text, replyTo)} onClose={onClose} vote={vote} onStop={stop} />
   ) : stop ? <StopAct onStop={stop} /> : null;
 
   let body: ReactNode = null;

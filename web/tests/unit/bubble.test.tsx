@@ -443,9 +443,7 @@ describe('the bubble', () => {
 
 const NO_SUPPORTED: AgentdResponse<unknown> = { status: 400, body: { error: 'no_supported_files' }, error: { code: 'no_supported_files' } };
 
-describe('the bubble’s thought and mute', () => {
-  const openMore = () => fireEvent.click(screen.getByRole('button', { name: '更多操作' }));
-
+describe('the bubble’s thought and acts', () => {
   it('shows the thought while presence carries one, and none once it is gone or proactive speech is off', async () => {
     const b = mountBubble();
     await b.presence(presenceOf());
@@ -465,24 +463,6 @@ describe('the bubble’s thought and mute', () => {
     expect(screen.queryByRole('button', { name: THOUGHT.offer })).toBeNull();
     await b.presence(presenceOf({ thought: { ...THOUGHT, reply: null } }));
     expect(screen.queryByRole('button', { name: THOUGHT.offer })).toBeNull();
-  });
-
-  it('关闭此类 adds thought to the muted kinds with PUT /proactive/mutes, and 撤销 puts the list back', async () => {
-    const b = mountBubble();
-    const request = vi.spyOn(b.bridge.agentd, 'request').mockImplementation(async (method: string, _path: string, body?: unknown) =>
-      (method === 'GET' ? { status: 200, body: { muted: ['comment'] } } : { status: 200, body }) as AgentdResponse<never>,
-    );
-    await b.presence(presenceOf());
-    openMore();
-    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '关闭此类' })));
-    const puts = () => request.mock.calls.filter((c) => c[0] === 'PUT');
-    expect(request.mock.calls[0]?.slice(0, 2)).toEqual(['GET', '/proactive/mutes']);
-    expect(puts()).toEqual([['PUT', '/proactive/mutes', { muted: ['comment', 'thought'] }]]);
-    expect(said(THOUGHT.text)).toBeNull();
-    screen.getByText('已关闭此类想法提示，后续不再显示');
-    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '撤销' })));
-    expect(puts().at(-1)).toEqual(['PUT', '/proactive/mutes', { muted: ['comment'] }]);
-    screen.getByText(THOUGHT.text);
   });
 
   it('回复 sends what is typed under it from the bubble_reply surface', async () => {
@@ -542,26 +522,6 @@ describe('the bubble’s thought and mute', () => {
     });
   });
 
-  it('复制 writes her line to the clipboard', async () => {
-    const b = mountBubble();
-    const write = vi.spyOn(b.bridge.clipboard, 'writeText');
-    await b.presence(presenceOf());
-    await b.line('r1', 'Le renard brun.', true);
-    openMore();
-    fireEvent.click(screen.getByRole('button', { name: '复制' }));
-    expect(write).toHaveBeenCalledWith('Le renard brun.');
-  });
-
-  it('关闭此类 on a line she said on her own posts /feedback with mute', async () => {
-    const b = mountBubble();
-    const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: {} });
-    await b.presence(presenceOf());
-    await b.line('d-pro', '要不要我帮你把报错整理一下？', true, { code: 'long_dwell', kind: 'comment', text: '你在这个窗口停了 12 分钟', dwell_min: 12 });
-    openMore();
-    fireEvent.click(screen.getByRole('button', { name: '关闭此类' }));
-    expect(request).toHaveBeenCalledWith('POST', '/feedback', { line_id: 'd-pro', value: 'dont_disturb', mute: true });
-  });
-
   it('drags by the strip along its top, reported as a drag region without hovering', async () => {
     const b = mountBubble();
     const report = vi.spyOn(b.bridge.window, 'setInteractiveRegions');
@@ -608,34 +568,34 @@ describe('the bubble’s thought and mute', () => {
     expect(request.mock.calls).toEqual([['POST', '/feedback', { line_id: 'd-pro', value: 'dismissed' }]]);
   });
 
-  it('有用 and 少说点 show on her own line and on a thought, not on a reply', async () => {
+  it('有用 and 少说点 show as icons on her own line and on a thought, not on a reply, with no 更多操作 anywhere', async () => {
     const b = mountBubble();
+    const votes = () => ['有帮助', '减少此类提示'].map((name) => screen.queryByRole('button', { name }));
+    const noMore = () => ['更多操作', '复制', '关闭此类'].forEach((name) => expect(screen.queryByRole('button', { name })).toBeNull());
     await b.presence(presenceOf());
-    openMore();
-    screen.getByRole('button', { name: '有帮助' });
-    screen.getByRole('button', { name: '减少此类提示' });
+    for (const v of votes()) {
+      expect(v?.querySelector('svg')).not.toBeNull();
+      expect(v?.textContent).toBe('');
+    }
+    noMore();
     await b.line('c1', '我先去看看日志。', true);
-    openMore();
-    expect(screen.queryByRole('button', { name: '有帮助' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '减少此类提示' })).toBeNull();
+    expect(votes()).toEqual([null, null]);
+    noMore();
     await b.line('d-pro', '要不要我帮你把报错整理一下？', true, { code: 'stuck', kind: 'stuck' });
-    openMore();
-    screen.getByRole('button', { name: '有帮助' });
-    screen.getByRole('button', { name: '减少此类提示' });
+    for (const v of votes()) expect(v).not.toBeNull();
+    noMore();
   });
 
   it('少说点 posts /feedback less once and shows it was sent, until the next thought', async () => {
     const b = mountBubble();
     const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: {} });
     await b.presence(presenceOf());
-    openMore();
     await flush(async () => fireEvent.click(screen.getByRole('button', { name: '减少此类提示' })));
     expect(request.mock.calls).toEqual([['POST', '/feedback', { line_id: 't1', value: 'less' }]]);
     const sent = screen.getByRole('button', { name: '减少此类提示（已发送）' });
     expect(sent.hasAttribute('disabled')).toBe(true);
     expect(screen.getByRole('button', { name: '有帮助' }).hasAttribute('disabled')).toBe(true);
     await b.presence(presenceOf({ thought: { ...THOUGHT, id: 't2', text: '窗口里的报错换了一条。' } }));
-    openMore();
     await flush(async () => fireEvent.click(screen.getByRole('button', { name: '有帮助' })));
     expect(request.mock.calls.at(-1)).toEqual(['POST', '/feedback', { line_id: 't2', value: 'useful' }]);
     screen.getByRole('button', { name: '有帮助（已发送）' });
@@ -645,7 +605,6 @@ describe('the bubble’s thought and mute', () => {
     const b = mountBubble();
     vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 404, body: null });
     await b.presence(presenceOf());
-    openMore();
     await flush(async () => fireEvent.click(screen.getByRole('button', { name: '有帮助' })));
     expect(screen.getByRole('button', { name: '有帮助' }).hasAttribute('disabled')).toBe(false);
   });

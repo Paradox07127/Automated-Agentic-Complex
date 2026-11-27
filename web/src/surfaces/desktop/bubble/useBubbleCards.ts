@@ -5,7 +5,7 @@ import type { NoticeVariant } from '../../../domain';
 import type { ApprovalStackItem } from '../../../features/approval';
 import { isStackApproval, type StackCard } from '../../stack/model';
 import { stageDrop } from '../cmd/input/selection';
-import { why } from './useThoughtMute';
+import { why } from './why';
 
 export type ReminderCard = Extract<StackCard, { variant: NoticeVariant }> & { variant: 'reminder' };
 type DropCard = Extract<StackCard, { variant: 'drop' }>;
