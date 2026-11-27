@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopState } from '../../src/bridge/protocol';
@@ -6,8 +6,8 @@ import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { QuickInputBox } from '../../src/surfaces/desktop/cmd/input/QuickInputBox';
 import { stubMatchMedia } from './mediaStub';
 
-// 快速输入 under the bubble names the push-to-talk key (`hotkeys.hk_ptt`) while push-to-talk is on (`pips.voice`), so a
-// click on her can be answered by voice too.
+// 快速输入 under the bubble: no key hints; 附上当前窗口, 无痕对话 and, while push-to-talk is on (`pips.voice`), 语音输入 are icons
+// beside 发送消息.
 
 stubMatchMedia();
 afterEach(() => {
@@ -44,27 +44,44 @@ async function mount(hotkeys: Record<string, string>, voice: DesktopState['pips'
   return screen.findByRole('dialog', { name: '快速输入' });
 }
 
-describe('快速输入 voice hint', () => {
-  it('shows 按住 <key> 语音输入 with a push-to-talk key', async () => {
-    await mount({ hk_ptt: '右⌥', hk_quick: '⌃Space' });
-    const hint = await screen.findByText('语音输入', { exact: false });
-    expect(hint.textContent).toBe('按住右⌥语音输入');
-    expect(hint.querySelector('kbd')?.textContent).toBe('右⌥');
+describe('快速输入 controls', () => {
+  it('shows no key hints, and its options are icon buttons in the row of 发送消息', async () => {
+    const dialog = await mount({ hk_ptt: '右⌥', hk_quick: '⌃Space' });
+    expect(dialog.querySelectorAll('kbd')).toHaveLength(0);
+    expect(within(dialog).queryByText(/按住/)).toBeNull();
+    const send = within(dialog).getByRole('button', { name: '发送消息' });
+    for (const name of [/^附上当前窗口/, '无痕对话', '语音输入']) {
+      const b = within(dialog).getByRole('button', { name });
+      expect(b.querySelector('svg')).not.toBeNull();
+      expect(b.textContent).toBe('');
+      expect(b.closest('[data-row="send"]')).toBe(send.closest('[data-row="send"]'));
+    }
   });
 
-  it('shows nothing without one', async () => {
-    const dialog = await mount({ hk_quick: '⌃Space' });
-    expect(screen.queryByText(/按住/)).toBeNull();
-    expect(Array.from(dialog.querySelectorAll('kbd'), (el) => el.textContent)).toEqual(['⌘2', '⏎']);
-  });
-
-  it('shows nothing while push-to-talk is off or the microphone is denied, though the key is saved', async () => {
+  it('leaves 语音输入 out while push-to-talk is off or the microphone is denied', async () => {
     for (const voice of ['off', 'denied'] as const) {
       const dialog = await mount({ hk_ptt: '右⌥' }, voice);
-      expect(screen.queryByText(/按住/)).toBeNull();
-      expect(Array.from(dialog.querySelectorAll('kbd'), (el) => el.textContent)).toEqual(['⌘2', '⏎']);
+      expect(within(dialog).queryByRole('button', { name: '语音输入' })).toBeNull();
       cleanup();
     }
+  });
+
+  it('语音输入 records from one click to the next', async () => {
+    const dialog = await mount({});
+    const action = vi.spyOn(window.agenticComplex!.desktop, 'action').mockResolvedValue();
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '语音输入' })));
+    expect(action).toHaveBeenLastCalledWith('talk', 'start');
+    const live = within(dialog).getByRole('button', { name: '录音中，点击发送' });
+    expect(live.getAttribute('aria-pressed')).toBe('true');
+    await act(async () => fireEvent.click(live));
+    expect(action).toHaveBeenLastCalledWith('talk', 'stop');
+  });
+
+  it('opens the chat page from the head', async () => {
+    const dialog = await mount({});
+    const open = vi.spyOn(window.agenticComplex!.window, 'openMain');
+    fireEvent.click(within(dialog).getByRole('button', { name: '打开对话页' }));
+    expect(open).toHaveBeenCalledWith(expect.stringContaining('chat'));
   });
 });
 

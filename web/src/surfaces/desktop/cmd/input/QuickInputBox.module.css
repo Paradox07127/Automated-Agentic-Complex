@@ -1,42 +1,8 @@
 /* Borrowed parts in the page's appearance; the tips-card errors carry `data-theme="dark"`. */
 .box {
-  /* The strip left of the parts that holds the structure line and its keycaps. */
-  --rail: 32px;
   position: relative;
   width: 420px;
-  padding-left: var(--rail);
   animation: hud-in var(--ef-dur-g-panel-in) var(--ef-ease-g-enter);
-}
-
-/* The 1 px structure line on the left, keycaps hanging on it. */
-.sline {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(var(--rail) / 2);
-  width: 1px;
-  background: var(--ef-text-1);
-}
-
-.cap {
-  position: absolute;
-  left: 0;
-  min-width: 20px;
-  padding: 1px 4px;
-  border: var(--ef-lw-hair) solid var(--ef-line-strong);
-  background: var(--ef-hud-field);
-  color: var(--ef-text-1);
-  font: var(--ef-fw-semibold) var(--ef-fs-eyebrow) / 14px var(--ef-font-din);
-  text-align: center;
-  transform: translate(-50%, -50%);
-}
-
-.cap:first-child {
-  top: 14px;
-}
-
-.cap:last-child {
-  top: calc(100% - 22px);
 }
 
 /* A failed send: a red line down the field's left edge. */
@@ -87,6 +53,12 @@
   margin-left: auto;
 }
 
+/* 无痕对话 on: the bubble's edge turns dashed. */
+:global([data-bubble]):has(.box[data-nomem]) {
+  outline: 1.5px dashed var(--bubble-t2);
+  outline-offset: -1.5px;
+}
+
 /* The field is TextArea's HUD look; this holds the failed-send line over it. */
 .body {
   position: relative;
@@ -98,31 +70,15 @@
   flex-wrap: wrap;
 }
 
-.opts {
+.footer {
   display: flex;
   align-items: center;
   gap: var(--ef-sp-6);
   padding-top: var(--ef-sp-8);
 }
 
-.footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ef-sp-6);
-  padding-top: var(--ef-sp-6);
-}
-
-/* A plain hint, no plate: it is not a control. */
-.talk {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ef-sp-4);
-  margin-right: var(--ef-sp-8);
-  color: var(--ef-text-2);
-  font-size: var(--ef-fs-caption);
-  text-shadow: var(--ef-hud-text-shadow);
+.send {
+  margin-left: auto;
 }
 
 @keyframes hud-in {

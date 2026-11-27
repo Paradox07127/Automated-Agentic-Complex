@@ -120,6 +120,24 @@ test('dock: closed by native, it shows nothing and reports no region', async ({ 
   await expect(page.locator('[data-stub="OptionStack"]')).toHaveCount(0);
 });
 
+for (const side of ['right', 'left'] as const)
+  test(`dock (${side}): the rows share one width that ends just past the longest name`, async ({ page }) => {
+    await open(page, '/dock', { dock: side });
+    const rows = page.locator('[data-stub="OptionStack"] button');
+    await expect(rows).toHaveCount(4);
+    const { widths, longest } = await rows.evaluateAll((els, left) => {
+      // Mirrored on the left: the name sits at the row's left end.
+      const reach = (el: Element) => {
+        const row = el.getBoundingClientRect(), name = el.lastElementChild!.getBoundingClientRect();
+        return left ? row.right - name.left : name.right - row.left;
+      };
+      return { widths: els.map((el) => Math.round(el.getBoundingClientRect().width)), longest: Math.max(...els.map(reach)) };
+    }, side === 'left');
+    expect(new Set(widths).size).toBe(1);
+    // The fade after the longest name: at most 32 px.
+    expect(widths[0]! - longest).toBeLessThanOrEqual(32);
+  });
+
 test('console reports a new content size when it opens', async ({ page }) => {
   const sent = await watchOps(page);
   await open(page, '/console', {});

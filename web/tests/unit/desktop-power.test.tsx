@@ -173,8 +173,7 @@ describe('快速输入', () => {
 
   it('keeps 附上当前窗口 with 屏幕识读 off, as 已关闭, and a click opens its switch', async () => {
     const m = mount({ plugins: ['light_ai'] });
-    const chip = await screen.findByRole('button', { name: /已关闭.*附上当前窗口/ });
-    expect(chip.querySelector('[data-stub="PowerMark"] svg')?.getAttribute('data-shape')).toBe('off');
+    const chip = await screen.findByRole('button', { name: '附上当前窗口（已关闭，点击前往设置开启屏幕识读）' });
     fireEvent.click(chip);
     expect(m.openMain.mock.calls[0]![0]).toMatch(/^\/settings\?.*group=privacy.*item=plugins\.screen_reading/);
   });

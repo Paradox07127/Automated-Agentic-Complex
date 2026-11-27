@@ -64,6 +64,7 @@ export const ICON_PATHS: Record<IconName, string> = {
   // Chat page set: drawn on the 24 grid after the game's SNS icons (solid blocks, negative cut-outs, bar stripes).
   thumbup: 'M1 21h4V9H1zM23 10c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73z',
   thumbdown: 'M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.73v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zM19 3v12h4V3z',
+  ghost: 'M4 11a8 8 0 0 1 16 0v10l-2.67-2-2.66 2L12 19l-2.67 2-2.66-2L4 21zM9 9.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM15 9.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z',
   'g-chat': 'M2 3h14v10H7l-4 4v-4H2zM5 6h3v3.5H6.8V11H5zM10 6h3v3.5h-1.2V11H10z M18 7h4v11h-2v3l-3.2-3H9v-3h11V10h-2z',
   'g-ask': 'M3 4h8v3H6v4h4v3H6v7H3z M13 3h8v10h-8zM16.1 4.6h1.8v4.6h-1.8zM16.1 10.2h1.8v1.6h-1.8z M8 16h13v3H8z',
   'g-topic': 'M3 5h8v2H5v12h14v-5h2v7H8.5L5 24v-3H3z M13 2h8v10h-8zM16.1 3.6h1.8v4.6h-1.8zM16.1 9.2h1.8v1.6h-1.8z M7 10h4v2H7zM7 14h9v2H7z',

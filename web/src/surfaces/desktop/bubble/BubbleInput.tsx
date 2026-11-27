@@ -26,7 +26,7 @@ export function BubbleInput({ open, state, attachment, onDrop, onClose }: Bubble
         key={open.n}
         role={state?.character?.name ?? '角色'}
         prefill={open.prefill}
-        talkKey={state?.pips.voice === 'on' ? state.hotkeys.hk_ptt : undefined}
+        voice={state?.pips.voice === 'on'}
         autoFocus={q.get('still') !== '1'}
         look={state?.plugins.includes('screen_reading') ?? false}
         initial={open.n === 1 ? preset : undefined}

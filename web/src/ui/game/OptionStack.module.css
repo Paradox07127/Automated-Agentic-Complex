@@ -1,4 +1,5 @@
-/* The F interaction options (interactoptionpanel, rows 407×66 every 78, the key 53×52) at half size. */
+/* The F interaction options (interactoptionpanel, rows 66 high every 78, the key 53×52) at half size; every row as wide as
+   the one with the longest name, then a short fade. */
 .stack {
   --os-row: var(--ef-g-watch-map);
   --os-ink: var(--ef-g-watch-ink);
@@ -11,6 +12,7 @@
 
   position: relative;
   display: grid;
+  justify-items: stretch;
   width: max-content;
 }
 
@@ -26,8 +28,6 @@
 .stack[data-side='left'] {
   --os-dir: 270deg;
   --os-nudge: -3px;
-
-  justify-items: end;
 }
 
 /* The bracket beside the column. */
@@ -54,13 +54,12 @@
   display: flex;
   gap: 9px;
   align-items: center;
-  width: 196px;
   height: 33px;
   margin: 3px 0;
-  padding: 0 50px 0 4px;
+  padding: 0 28px 0 4px;
   border: 0;
   border-radius: 17px 0 0 17px;
-  background: linear-gradient(var(--os-dir), var(--os-row) 0 calc(100% - 70px), color-mix(in srgb, var(--os-row) 45%, transparent) calc(100% - 30px), transparent);
+  background: linear-gradient(var(--os-dir), var(--os-row) 0 calc(100% - 28px), transparent);
   color: var(--os-ink);
   font: inherit;
   text-align: left;
@@ -73,7 +72,7 @@
 
 .stack[data-side='left'] .opt {
   flex-direction: row-reverse;
-  padding: 0 4px 0 50px;
+  padding: 0 4px 0 28px;
   border-radius: 0 17px 17px 0;
   text-align: right;
   box-shadow: inset -1.5px 0 0 var(--os-edge);
@@ -97,7 +96,7 @@
   border: 1.5px solid var(--os-sel);
   border-radius: inherit;
   opacity: 0;
-  mask: linear-gradient(var(--os-dir), #000 60%, transparent 88%);
+  mask: linear-gradient(var(--os-dir), #000 calc(100% - 36px), transparent calc(100% - 8px));
   transition: opacity var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
 }
 
@@ -181,6 +180,10 @@
   background: linear-gradient(90deg, var(--os-row), transparent);
   color: var(--os-ink-2);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 22px var(--ef-font-sans);
+}
+
+.stack[data-side='left'] .note {
+  justify-self: end;
 }
 
 @keyframes os-in {

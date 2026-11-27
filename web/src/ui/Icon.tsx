@@ -57,6 +57,7 @@ export type IconName =
   | 'star'
   | 'thumbup'
   | 'thumbdown'
+  | 'ghost'
   | 'g-chat'
   | 'g-ask'
   | 'g-topic'

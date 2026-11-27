@@ -41,8 +41,8 @@ export interface QuickInputProps {
   /** Character name. */
   role: string;
   prefill?: string;
-  /** The push-to-talk key's label; none hides 按住…说话. */
-  talkKey?: string;
+  /** Push-to-talk is on: 语音输入 shows. */
+  voice?: boolean;
   autoFocus: boolean;
   /** 屏幕识读 is on: 附上当前窗口 works; off, it shows as 已关闭 and opens its switch. */
   look: boolean;
@@ -62,7 +62,7 @@ export interface QuickInputProps {
 
 /** 快速输入 through `desktop.say`: a sent line echoes in place for 2 s; a failed one stays with its reason and a fix. Without
  *  agentd or a model it opens as 未接入, before anything is sent. */
-export function QuickInput({ role, prefill, talkKey, autoFocus, look, initial, attachment, surface, replyTo, onDrop, onClose }: QuickInputProps) {
+export function QuickInput({ role, prefill, voice, autoFocus, look, initial, attachment, surface, replyTo, onDrop, onClose }: QuickInputProps) {
   const bridge = getBridge();
   const [text, setText] = useState(initial?.text ?? prefill ?? draft);
   const [attach, setAttach] = useState(false);
@@ -70,6 +70,9 @@ export function QuickInput({ role, prefill, talkKey, autoFocus, look, initial, a
   const [error, setError] = useState<SayFailure | null>(initial?.error ?? null);
   const [sending, setSending] = useState(false);
   const [echo, setEcho] = useState<string | null>(null);
+  const [talking, setTalking] = useState(false);
+  const talkingRef = useRef(false);
+  talkingRef.current = talking;
   /** The last request sent, which 重新检测 sends again. */
   const last = useRef<SayRequest | null>(null);
   const inFlight = useRef(false);
@@ -77,6 +80,15 @@ export function QuickInput({ role, prefill, talkKey, autoFocus, look, initial, a
   closeRef.current = onClose;
   const offline = readPresence(usePresence()).offline;
   const noModel = useNoModel();
+
+  // Closed while it records: the recording ends and goes out as it would on the second click.
+  useEffect(() => () => void (talkingRef.current && bridge.desktop.action('talk', 'stop').catch(() => {})), [bridge]);
+
+  const talk = () => {
+    const next = !talking;
+    setTalking(next);
+    bridge.desktop.action('talk', next ? 'start' : 'stop').catch(() => setTalking(false));
+  };
 
   useEffect(() => {
     if (echo == null) return;
@@ -146,7 +158,7 @@ export function QuickInput({ role, prefill, talkKey, autoFocus, look, initial, a
         setError(null);
       }}
       prefix={prefill}
-      talkKey={talkKey}
+      voice={voice ? { live: talking, onToggle: talk } : undefined}
       attachment={attachment && <Attached attachment={attachment} typed={text} sending={sending} onDrop={() => onDrop?.()} onSend={(r) => void send(r)} />}
       blank={
         attachment?.kind === 'window'

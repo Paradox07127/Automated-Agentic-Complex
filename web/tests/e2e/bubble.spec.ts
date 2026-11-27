@@ -18,18 +18,18 @@ async function open(page: Page, params: Record<string, string>) {
 }
 
 for (const [theme, text] of [['dark', 'rgb(237, 237, 237)'], ['light', 'rgb(22, 22, 22)']] as const) {
-  test(`${theme} 快速输入: the input takes the bubble's theme and its keycaps stay inside the band`, async ({ page }) => {
+  test(`${theme} 快速输入: the input takes the bubble's theme, with no rail or keycaps left of it`, async ({ page }) => {
     await open(page, { mode: 'input', theme });
     const dialog = page.locator('[data-bubble]').getByRole('dialog', { name: '快速输入' });
     await expect(dialog).toBeVisible();
     expect(await dialog.getByRole('textbox').evaluate((el) => getComputedStyle(el).color)).toBe(text);
-    const out = await dialog.evaluate((box) => {
-      const band = box.closest('[data-bubble]')?.querySelector<HTMLElement>(':scope > div')?.getBoundingClientRect();
-      const caps = [...box.querySelectorAll<HTMLElement>(':scope > [aria-hidden="true"] > span')].map((c) => c.getBoundingClientRect());
-      if (!band || caps.length !== 2) return ['no band or caps'];
-      return caps.filter((c) => c.left < band.left - 0.5 || c.right > band.right + 0.5).map((c) => `${c.left}..${c.right} outside ${band.left}..${band.right}`);
+    const gap = await dialog.evaluate((box) => {
+      const head = box.querySelector<HTMLElement>(':scope > div')!.getBoundingClientRect();
+      return { caps: box.querySelectorAll(':scope > [aria-hidden="true"]').length, inset: head.left - box.getBoundingClientRect().left };
     });
-    expect(out).toEqual([]);
+    expect(gap).toEqual({ caps: 0, inset: 0 });
+    // Nothing in it is wider than the bubble, so the bubble keeps its rounded right edge.
+    expect(await page.locator('[data-bubble]').evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);
   });
 }
 
