@@ -3077,6 +3077,28 @@ class LocalMotionsTest(SpatialCase):
         self.assertIn((within["behavior_id"], "replaced", None), self.cancels())
         self.assertValid()
 
+    def test_the_fullscreen_give_way_leaves_what_plays_within_her_sit_and_her_seated_playhead(self):
+        self.spatial.set_capabilities("local", {"sit": None, "perform": None, "idle": "off"})  # no fullscreen idle
+        self.start(enter=False)
+        self.sit()
+        sit = self.sent[-1]
+        self.run_clock(2)
+        self.spatial.motion_intent({"intent": "think", "state": "thinking", "activity": None, "mood": None,
+                                    "display_session": "claude:A"}, False)
+        for _ in range(200):
+            if any(m["behavior_id"] in self.spatial.active for m in self.within()):
+                break
+            self.run_clock(spatial.MOTION_WAKE)
+        [within] = [m for m in self.within() if m["behavior_id"] in self.spatial.active]
+        chooser = self.spatial.chooser
+        clip = chooser.playhead()[0]
+        self.step(0, fullscreen=True)
+        self.assertEqual(self.cancels(), [])
+        self.assertIn(within["behavior_id"], self.spatial.active)
+        self.assertIn(sit["behavior_id"], self.spatial.active)
+        self.assertEqual(chooser.playhead()[0], clip)
+        self.assertValid()
+
     def test_a_seated_detour_carries_its_pose_gap_blend_in_and_out(self):
         self.start(families_pack(self.root), enter=False)
         self.sit()
@@ -3376,7 +3398,7 @@ class HandoverTest(SpatialCase):
         start = self.think(HELD_THINK)
         self.assertEqual((start["clip"], start["exit"], start["ttl_s"]),
                          ({"id": "think1_start", "chain": ["think1_loop", "think1_end"], "hold": "think1_loop",
-                           "release": "cycle_end"}, ["request_end"], spatial.LOOP_TTL))
+                           "release": "now"}, ["request_end"], spatial.LOOP_TTL))
         self.run_clock(25)
         [renewal] = self.after(start)
         self.assertEqual((renewal["clip"], renewal["replaces"]), (start["clip"], start["behavior_id"]))
@@ -3419,6 +3441,268 @@ class HandoverTest(SpatialCase):
         self.assertEqual([m["clip"] for m in self.after(start)], [{"id": "base_loop"}])
         self.assertValid()
 
+    def test_a_held_chain_is_released_now_where_the_chooser_leaves_its_loop_at_once(self):
+        for row, release in (({"interruptible": True}, "now"), ({"exit_condition": "immediate"}, "now"),
+                             ({"interruptible": True, "exit_condition": "cycle_end"}, "cycle_end"), ({}, "cycle_end")):
+            with self.subTest(row=row):
+                self.setUp()
+                start = self.think({**HELD_THINK, "think1_loop": (2.0, True, {"hold_policy": "while_requested",
+                                                                              "exit": "think1_end", **row})})
+                self.assertEqual((start["clip"]["hold"], start["clip"]["release"]), ("think1_loop", release))
+
+    def choose(self, clip, why):
+        """The chooser's choice of clip, proposed at the next wake."""
+        with self.spatial._lock:
+            self.spatial._chosen.append(({"clip": clip, "why": why, "t_s": self.spatial.chooser.t_s}, None, "event",
+                                         None, (self.spatial.trace_id(), None)))
+
+    def test_a_restart_of_the_running_chain_that_may_not_start_leaves_the_chain_running(self):
+        for hold in ("user_play", "fullscreen"):
+            with self.subTest(hold=hold):
+                self.setUp()
+                start = self.think(TIMED_THINK)
+                chain = start["behavior_id"]
+                self.run_clock(0.5)
+                if hold == "user_play":
+                    self.spatial.user_play(True)  # a perform does not hold her body against it
+                else:
+                    self.spatial.set_switches({**SWITCHES, "fullscreen_give_way": False})
+                    self.step(0, fullscreen=True)
+                    self.spatial.set_switches(SWITCHES)  # the give-way starts at the next poll
+                self.flush()
+                self.choose("think1_start", "session.thinking")
+                self.run_clock(spatial.MOTION_WAKE)
+                self.assertIn(chain, self.spatial.active)
+                self.assertEqual(self.cancels(), [])
+                self.assertEqual(self.after(start), [])
+        self.setUp()
+        start = self.think(TIMED_THINK)
+        self.run_clock(0.5)
+        self.choose("think1_start", "session.thinking")
+        self.run_clock(spatial.MOTION_WAKE)
+        [again] = self.after(start)
+        self.assertEqual(self.cancels(), [(start["behavior_id"], "replaced", None)])
+        self.assertEqual((again["clip"], again["replaces"]), (start["clip"], None))
+        self.assertLess(self.log.index(next(m for m in self.log if m["event"] == "behavior_cancel")),
+                        self.log.index(again))
+        self.assertValid()
+
+    def test_a_late_state_of_a_chain_that_ended_moves_nothing(self):
+        start = self.think(TIMED_THINK)
+        old, chooser = start["behavior_id"], self.spatial.chooser
+        self.run_clock(0.3)
+        self.choose("think1_start", "session.thinking")
+        self.run_clock(spatial.MOTION_WAKE)
+        [again] = self.after(start)
+        self.state(again["behavior_id"], "think1_start", "started")
+        before = chooser.playhead()
+        with self.spatial._lock:
+            self.spatial._busy["x"] = self.now + 5
+        self.state(old, "think1_end", "started")
+        self.state(old, "think1_start", "ended")
+        self.assertEqual(chooser.playhead(), before)
+        self.assertEqual(self.spatial.active[again["behavior_id"]].get("step"), ("think1_start", chooser.t_s))
+        self.assertIn("x", self.spatial._busy)
+        self.assertValid()
+
+    def test_a_late_or_repeated_start_of_a_step_leaves_the_step_the_renderer_plays(self):
+        start = self.think(TIMED_THINK)
+        chain, chooser = start["behavior_id"], self.spatial.chooser
+        self.run_clock(0.3)
+        self.state(chain, "think1_loop", "started")
+        since = chooser.t_s
+        self.run_clock(0.5)
+        self.state(chain, "think1_start", "started")  # the intro's started arrives late
+        self.state(chain, "think1_loop", "started")
+        with self.spatial._lock:
+            clip, time_s = self.spatial._played()
+        self.assertEqual(clip, "think1_loop")
+        self.assertAlmostEqual(time_s, chooser.t_s - since)
+        self.assertGreater(time_s, 0.4)
+        self.assertValid()
+
+    def test_a_greeting_that_draws_the_chain_s_end_clip_goes_out_as_its_own_perform(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = think_pack(root, TIMED_THINK)
+        path = pack / "c7" / "animation" / "intent-motion-map.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["events"]["user.greet"]["pool"] = [{"clip": "think1_end"}]
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        self.spatial.set_capabilities("think", self.CHAINS)
+        self.spatial.use_motion(MotionChooser(pack))
+        self.run_clock(1)
+        self.registry.set_role_focus(role("thinking"), generation=self.generation)
+        self.run_clock(spatial.MOTION_WAKE)
+        start = self.performs()[-1]
+        chain = start["behavior_id"]
+        self.state(chain, "think1_start", "started")
+        self.run_clock(0.3)
+        self.state(chain, "think1_start", "ended")
+        self.state(chain, "think1_loop", "started")
+        self.run_clock(2)
+        self.spatial.motion({"kind": "event", "key": "user.greet"})
+        self.flush()
+        [greet] = self.after(start)
+        self.assertEqual((greet["clip"], greet["trigger"]["event"], greet["replaces"]),
+                         ({"id": "think1_end"}, "user.greet", chain))
+        self.assertIn(greet["behavior_id"], self.spatial.active)
+        self.assertValid()
+
+    def play_timed_think_to_its_end(self):
+        """A timed think chain the renderer has played to its end clip, which it still plays; its perform."""
+        start = self.think(TIMED_THINK)
+        chain = start["behavior_id"]
+        self.state(chain, "think1_start", "started")
+        self.run_clock(0.3)
+        self.state(chain, "think1_start", "ended")
+        self.state(chain, "think1_loop", "started")
+        self.run_clock(9.5)
+        self.state(chain, "think1_loop", "ended")
+        self.state(chain, "think1_end", "started")
+        return start
+
+    def test_the_latest_choice_that_waits_for_a_chain_s_end_goes_out_at_its_end(self):
+        start = self.play_timed_think_to_its_end()
+        self.run_clock(2)
+        self.assertEqual(self.spatial.chooser.playhead()[0], "relax_loop")
+        self.spatial.motion({"kind": "event", "key": "user.greet"})
+        self.flush()
+        self.assertEqual(self.spatial.chooser.playhead()[0], "wave")
+        self.assertEqual(self.after(start), [])
+        self.state(start["behavior_id"], "think1_end", "ended", busy=False)
+        self.receipt(start["behavior_id"], "completed")
+        [wave] = self.after(start)
+        self.assertEqual((wave["clip"], wave["layer"]), ({"id": "wave"}, "base"))
+        self.assertIn(wave["behavior_id"], self.spatial.active)
+        self.assertValid()
+
+    def test_a_chain_perform_that_runs_out_before_its_receipt_leaves_the_chooser_on_what_the_base_layer_plays(self):
+        start = self.play_timed_think_to_its_end()
+        chain, chooser = start["behavior_id"], self.spatial.chooser
+        self.run_clock(2)
+        self.assertIsNotNone(self.spatial._waiting)  # her next choice waits for the chain's end
+        self.unity.pop(chain)  # the renderer's expired comes later
+        self.now = start["expires_at_ms"] / 1000 + 0.05
+        self.spatial.poll()
+        self.flush()
+        self.assertNotIn(chain, self.spatial.active)
+        self.assertIsNone(self.spatial._waiting)
+        self.assertEqual(chooser.playhead()[0], "base_loop")
+        self.receipt(chain, "expired")
+        self.run_clock(spatial.MOTION_WAKE)
+        [back] = self.after(start)
+        self.assertEqual((back["clip"], back["layer"]), ({"id": "base_loop"}, "base"))
+        self.assertIn(back["behavior_id"], self.spatial.active)
+        self.assertValid()
+
+    def test_a_report_without_perform_chain_ends_the_chain_perform_and_her_next_base_perform_is_one_clip(self):
+        start = self.think(HELD_THINK)
+        chain = start["behavior_id"]
+        self.run_clock(2)
+        self.spatial.set_capabilities("think", {"perform": None})
+        self.flush()
+        self.assertEqual(self.cancels(), [(chain, "switch_off", None)])
+        self.assertNotIn(chain, self.spatial.active)
+        self.run_clock(3)
+        after = self.after(start)
+        self.assertEqual([m["clip"] for m in after][:1], [{"id": "think1_start"}])
+        self.assertFalse([m for m in after if "chain" in m["clip"]])
+        self.assertIn(after[-1]["behavior_id"], self.spatial.active)
+        self.assertValid()
+
+    def test_a_chain_whose_lease_or_timed_loop_it_cannot_carry_goes_out_one_clip_per_perform(self):
+        long_loop = {**HELD_THINK, "think1_loop": (9.0, True, HELD_THINK["think1_loop"][2]),
+                     "think1_end": (1.5, False, {"next": None})}  # one more cycle and the end outlast LOOP_RENEW
+        no_time = {**TIMED_THINK, "think1_loop": (2.0, True, {**TIMED_THINK["think1_loop"][2], "hold_seconds": 0.0004})}
+        for clips in (long_loop, no_time):
+            with self.subTest(clips=clips["think1_loop"]):
+                self.setUp()
+                start = self.think(clips)
+                self.assertEqual(start["clip"], {"id": "think1_start"})
+        self.setUp()
+        fits = {**long_loop, "think1_end": (1.0, False, {"next": None})}
+        self.assertEqual(self.think(fits)["clip"]["hold"], "think1_loop")
+
+    def test_a_clip_object_s_key_order_does_not_change_its_perform_s_key(self):
+        spec = spatial._spec("perform", None, "session", "session.thinking", 0, ("full_body",), (), 0.5, 30.0)
+        one = {**spec, "clip": {"id": "think1_start", "chain": ["think1_loop"], "hold": "think1_loop"}}
+        other = {**spec, "clip": {"hold": "think1_loop", "chain": ["think1_loop"], "id": "think1_start"}}
+        self.assertEqual(spatial._key(one), spatial._key(other))
+
+    def test_the_exit_of_a_session_loop_keeps_the_session_source(self):
+        self.think(HELD_THINK, None)
+        self.run_clock(3)
+        self.assertEqual((self.performs()[-1]["clip"], self.performs()[-1]["trigger"]["source"]),
+                         ({"id": "think1_loop"}, "session"))
+        self.registry.set_role_focus(role("done"), generation=self.generation)
+        self.run_clock(spatial.MOTION_WAKE)
+        end = next(m for m in self.performs() if m["clip"] == {"id": "think1_end"})
+        self.assertEqual(end["trigger"], {"source": "session", "event": "exit of think1_loop"})
+        self.assertValid()
+
+    def test_a_held_think_chain_the_renderer_cancels_starts_again_from_its_start(self):
+        start = self.think(HELD_THINK)
+        chooser = self.spatial.chooser
+        self.run_clock(2)
+        self.receipt(start["behavior_id"], "cancelled", "give_way")
+        self.assertEqual(chooser.playhead()[0], "base_loop")
+        self.run_clock(5)
+        again = [m for m in self.after(start) if m["clip"]["id"] == "think1_start"]
+        self.assertEqual(len(again), 1)
+        self.assertEqual(again[0]["clip"]["hold"], "think1_loop")
+        self.assertIn(again[0]["behavior_id"], self.spatial.active)
+        self.assertEqual(chooser.requested.start, "think1_start")
+        self.assertValid()
+
+    def test_an_interrupted_request_that_stops_is_over_and_what_it_left_pending_goes_on(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        chooser = MotionChooser(think_pack(root, HELD_THINK))
+        for _ in range(60):
+            chooser.tick()
+        chooser.send({"kind": "event", "key": "session.thinking"})
+        for _ in range(30):
+            chooser.tick()
+        self.assertEqual(chooser.requested.start, "think1_start")
+        chooser.interrupt("think1_loop", 0.5)  # a clip of the request: nothing changes
+        self.assertEqual(chooser.requested.start, "think1_start")
+        chooser.send({"kind": "event", "key": "user.greet"})
+        self.assertTrue(chooser.requested.stopping)
+        chooser.interrupt("base_loop", 0.0)
+        self.assertEqual((chooser.requested, chooser.pending), (None, ("event", "user.greet")))
+        choices = [c for _ in range(130) for c in chooser.tick()]
+        self.assertIn("wave", [c["clip"] for c in choices])
+
+    def test_a_held_think_chain_the_fullscreen_give_way_cancels_starts_again_once_it_is_over(self):
+        start = self.think(HELD_THINK)
+        chooser = self.spatial.chooser
+        self.run_clock(2)
+        self.step(0, fullscreen=True)
+        self.assertIn((start["behavior_id"], "fullscreen", None), self.cancels())
+        self.run_clock(5)
+        self.step(0, fullscreen=False)
+        self.run_clock(5)
+        think = [m for m in self.after(start) if m["clip"]["id"].startswith("think1_")
+                 and m["behavior_id"] in self.spatial.active]
+        self.assertEqual(len(think), 1)
+        self.assertIsNotNone(chooser.requested)
+        self.assertIn(chooser.playhead()[0], ("think1_start", "think1_loop"))
+        self.assertValid()
+
+    def test_a_fullscreen_refusal_leaves_the_chooser_on_the_clip_it_chose(self):
+        self.run_clock(1)
+        self.step(0, fullscreen=True)
+        chooser, count = self.spatial.chooser, len(self.performs())
+        self.spatial.motion({"kind": "event", "key": "user.greet"})
+        self.flush()
+        self.assertEqual(self.spatial.diag()["refused"], {"fullscreen": 1})
+        self.assertEqual(chooser.playhead()[0], "wave")
+        self.run_clock(5)
+        self.assertEqual(self.spatial.diag()["refused"], {"fullscreen": 1})
+        self.assertEqual({m["clip"]["id"] for m in self.performs()[count:]} - {"base_loop"}, set())
+        self.assertValid()
+
     def test_a_rejected_one_shot_over_a_chain_puts_the_chooser_on_the_step_the_renderer_plays(self):
         start = self.think(TIMED_THINK)
         chain, chooser = start["behavior_id"], self.spatial.chooser
@@ -3457,22 +3741,16 @@ class HandoverTest(SpatialCase):
             self.step(0)
             self.run_clock(1)
         during = [m for m in self.performs()[count:] if m["layer"] == "base"]
-        self.assertTrue(during)
-        self.assertEqual({m["clip"]["id"] for m in during}, {"base_loop"})
+        self.assertEqual({m["clip"]["id"] for m in during} - {"base_loop"}, set())
         self.assertTrue(all(self.spatial.records[m["behavior_id"]]["spec"]["rest"] for m in during
                             if m["behavior_id"] in self.spatial.records))
-        self.spatial.motion({"kind": "event", "key": "user.greet"})
-        self.flush()
-        self.assertEqual(self.spatial.diag()["refused"], {"fullscreen": 1})
-        self.assertEqual(self.spatial.chooser.playhead()[0], "base_loop")
+        self.assertEqual(set(self.spatial.diag()["refused"]), {"fullscreen"})
+        self.assertEqual(self.spatial.chooser.requested.start, "think1_start")  # her session still thinks
         self.step(0, fullscreen=False)
-        self.run_clock(31)  # past user.greet's cooldown_s
-        rest = self.performs()[-1]
-        self.spatial.motion({"kind": "event", "key": "user.greet"})
-        self.flush()
-        wave = self.performs()[-1]
-        self.assertEqual((wave["clip"], wave["replaces"]), ({"id": "wave"}, rest["behavior_id"]))
-        self.assertIn(wave["behavior_id"], self.spatial.active)
+        self.run_clock(2)
+        loop = self.performs()[-1]
+        self.assertEqual((loop["clip"], loop["layer"]), ({"id": "think1_loop"}, "base"))
+        self.assertIn(loop["behavior_id"], self.spatial.active)
         self.assertValid()
 
     OLD = [({"id": "base_loop"}, "hold"), ({"id": "think1_start"}, "session.thinking"),

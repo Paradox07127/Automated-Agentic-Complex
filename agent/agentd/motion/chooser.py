@@ -130,6 +130,11 @@ class Entry:
     def held(self):
         return self.hold_policy == "while_requested"
 
+    @property
+    def exits_at_once(self):
+        """Its safe exit is any frame, not its cycle or clip end."""
+        return self.exit_condition == "immediate" or self.exit_condition is None and self.interruptible is True
+
 
 @dataclass
 class Rule:
@@ -690,6 +695,32 @@ class MotionChooser:
         p = self._play
         p.active, p.time, p.target = clip, f32(time_s), None
 
+    def interrupt(self, clip, time_s):
+        """report_playhead after the renderer's base layer left what the chooser chose. When clip is none of the
+        requested chain's clips (its chain, its loop's exit chain and idle variants, the detour it plays): a request
+        that holds starts again from its start at the next safe exit, one that stops or exits is over and what it
+        left pending goes on."""
+        r = self.requested
+        inside = r is not None and (clip in self._request_clips(r) or self.detour_loop is not None
+                                    and clip == self.current)
+        self.report_playhead(clip, time_s)
+        if r is None or inside:
+            return
+        pending = self.pending if r.stopping or r.exiting else ("held", r.start, r.owner)
+        self._clear_requested()
+        self.pending = pending
+
+    def _request_clips(self, r):
+        """Its start's chain, its held loop's exit chain and idle variants; for an idle variant's request also those of
+        the loop it varies."""
+        p, clips = self.pack, []
+        for start in [r.start] + [c for c, e in p.entries.items() if r.start in (e.idle_variants or [])]:
+            clips += p.chain(start)
+            e = p.entries.get(p.requested_loop(start))
+            if e is not None:
+                clips += (p.chain(e.exit) if e.exit else []) + list(e.idle_variants or [])
+        return clips
+
     def playhead(self):
         """The modelled clip, its time and, while it is still blending in, the blend's seconds (else None)."""
         p = self._play
@@ -1206,7 +1237,7 @@ class MotionChooser:
         if a.target is not None:
             return False
         e = p.entries.get(clip)
-        if e is None or e.exit_condition == "immediate" or (e.exit_condition is None and e.interruptible is True):
+        if e is None or e.exits_at_once:
             return True
         length = p.lengths.get(clip)
         if not length or length <= 0:
