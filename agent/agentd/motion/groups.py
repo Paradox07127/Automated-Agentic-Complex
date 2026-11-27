@@ -22,7 +22,7 @@ RULES = json.loads(Path(__file__).with_name("groups.json").read_text(encoding="u
 def _pack_rows(p, key):
     """(clip, weight) the pack's pool `key` draws without overrides; [] for an event key the pack lacks."""
     event = p.pack_events.get(key)
-    if key.startswith("click.") and key != "click.repeat":  # play_click_reaction reads only the events pool
+    if key.startswith("click.") and key != "click.repeat":  # the renderer's click reactions (MotionChooser.pool) draw only from the events pool
         return list(event.pool) if event else []
     if p.contexts.get(key):
         return [(c, p.weight(c, key)) for c in p.contexts[key]]

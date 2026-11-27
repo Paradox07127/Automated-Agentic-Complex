@@ -322,6 +322,7 @@ class Spatial:
         self._held = False  # whether the current chooser has had a base loop sent
         self._user_play = False  # the user's own play or pose scene holds the base layer: no base clip goes out
         self._local_busy = False  # the renderer's local reaction chain holds her body: no chosen perform goes out
+        self._giving_way = False  # the last poll saw the fullscreen give-way hold
         self._chains_off = False  # a chain perform got rejected / unsupported: one perform per clip until a new report
         # (behavior id of the chain perform, _choose's arguments but s and now) of the first choice that waits for that
         # chain to end
@@ -406,6 +407,10 @@ class Spatial:
                     else:
                         self._end(record, "expired")
             give_way = s["fullscreen"] and self.switches["fullscreen_give_way"]
+            if give_way != self._giving_way:
+                self._giving_way = give_way
+                if give_way:
+                    self._give_way(now)
             event, posture = self._event(s), self._posture(s, now)
             if not give_way:
                 self._renew(s, now, (event, posture))
@@ -437,6 +442,20 @@ class Spatial:
                 if spec is not None:
                     self._send(spec, s, now)
             self._exit(s)
+
+    def _give_way(self, now):
+        """The fullscreen give-way starts: each chosen base perform but the rest loop gets `behavior_cancel` /
+        fullscreen, as the renderer's give-way walk waits while an agent clip holds her body, and the chooser goes on
+        from what the base layer plays. Overlay performs play on."""
+        ended = [r for r in self.active.values()
+                 if r["spec"].get("chosen") and r["spec"]["layer"] == "base" and not r["spec"].get("rest")]
+        for record in ended:
+            self._end(record, "fullscreen")
+            self.publish("behavior_cancel", {"behavior_id": record["behavior"]["behavior_id"], "reason": "fullscreen",
+                                             "turn_generation": self.generation()})
+        if ended and self.chooser is not None:
+            self._advance(now)  # its frames up to now, as the poll reads its playhead outside a motion step
+            self.chooser.report_playhead(*self._played())
 
     def running(self):
         """Every behavior that runs, oldest first (the C1 snapshot's `behaviors`); [] when none does."""
@@ -684,8 +703,9 @@ class Spatial:
         """Whether a proposal may run now: (True, None), or (False, the first check that fails): stale (its
         turn_generation is not the current one; a character switch moves it too), unsupported, switch_off, lifted (a sit
         while the chooser holds her in an air or boss posture), user_play (one that holds her body while the user's own
-        play is asked for or plays), local (a chosen perform while the renderer's local reaction holds her body), stage,
-        typing, speech, posture, busy (a higher priority owns one of its channels; a lapsed record owns none; a
+        play is asked for or plays), local (a chosen perform while the renderer's local reaction holds her body),
+        fullscreen (a chosen base perform but the rest loop while the fullscreen give-way holds), stage, typing,
+        speech, posture, busy (a higher priority owns one of its channels; a lapsed record owns none; a
         chosen perform takes no channel another owner holds; an expired sit owns its channels and its within until the
         renderer has stood her up). Changes nothing."""
         with self._lock:
@@ -707,6 +727,9 @@ class Spatial:
                 return False, "user_play"
             if self._local_busy and spec.get("chosen"):
                 return False, "local"
+            if spec.get("chosen") and spec["layer"] == "base" and not spec.get("rest") \
+                    and s["fullscreen"] and self.switches["fullscreen_give_way"]:
+                return False, "fullscreen"
             stage = self.stage()
             edge = target is not None and target["kind"] == "edge"
             # offstage keeps base rest only; quiet keeps task behaviors off the body but its own walk to the edge
@@ -1299,6 +1322,8 @@ class Spatial:
                 spec["priority"] = 0
             if not self._waits_busy(spec, now) and self._send(spec, s, now, self._lapsed(), renews=base)[0]:
                 self._new_base(now)
+                if "step" in base:  # the renewal goes on in the step the renderer plays
+                    self.active[self._base_id]["step"] = base["step"]
             return
         if steps is not None:
             return
@@ -1410,6 +1435,8 @@ class Spatial:
         if body["phase"] in ("cycle_end", "ended"):
             self._busy.clear()
         clip, (current, time_s, _) = body.get("clip"), self.chooser.playhead()
+        if body["phase"] == "started" and clip in steps:
+            record["step"] = (clip, self.chooser.t_s)  # the step and its start on the chooser's clock, for _played
         if clip not in steps or current not in steps:
             return
         at, on, hold = steps.index(clip), steps.index(current), record["spec"]["clip"].get("hold")
@@ -1447,10 +1474,12 @@ class Spatial:
             self._choose(choice, source, kind, blend, self._seen, self.clock(), cause)
 
     def _played(self):
-        """The clip the base layer plays and its time on the chooser's clock; the pack's overview, the renderer's
-        default rest loop, when no chosen perform holds it."""
-        if self._base_id in self.active:
-            return self.active[self._base_id]["spec"]["clip"]["id"], self.chooser.t_s - self._base_since
+        """The clip the base layer plays and its time on the chooser's clock, for a chain perform the step the renderer
+        last reported started; the pack's overview, the renderer's default rest loop, when no chosen perform holds it."""
+        base = self.active.get(self._base_id)
+        if base is not None:
+            clip, since = base.get("step") or (base["spec"]["clip"]["id"], self._base_since)
+            return clip, self.chooser.t_s - since
         return self.chooser.pack.overview, 0.0
 
     def _edge_walk(self, s, now):
@@ -1862,10 +1891,13 @@ class Spatial:
                 and (r["behavior"]["priority"] <= spec["priority"] or r in lapsed)
                 and (set(r["behavior"]["channels"]) & set(spec["channels"])
                      or s["typing"] and "user_typing" in r["behavior"]["exit"])]
-        # replaces names one: the renewed one when this is a renewal, else the latest; each other one is cancelled.
+        # replaces names one: the renewed one when this is a renewal, else her sit on the same target (the renderer
+        # switches its variant without standing her up), else the latest; each other one is cancelled.
         # The renderer rejects a replacement of a higher priority as busy, so a lapsed higher one is cancelled.
         lower = [r for r in gone if r["behavior"]["priority"] <= spec["priority"]]
-        named = next((r for r in lower if _key(r["spec"]) == _key(spec)), lower[-1] if lower else None)
+        seat = next((r for r in lower if spec["type"] == r["behavior"]["type"] == "sit"
+                     and r["behavior"]["target"] == spec["target"]), None)
+        named = next((r for r in lower if _key(r["spec"]) == _key(spec)), seat or (lower[-1] if lower else None))
         renewal = spec["type"] == "sit" and named is not None and named["spec"] == spec
         # her state counts what Spatial does, not each clip the chooser plays
         state_id = None if spec.get("chosen") else named["state_id"] if renewal else behavior_id
@@ -1985,7 +2017,7 @@ class Spatial:
             "channels": list(spec["channels"]), "reason": reason})
 
     def _end(self, record, why):
-        """agentd stops counting it as running: expired, replaced, switch_off, exit or character_switch."""
+        """agentd stops counting it as running: expired, replaced, switch_off, exit, fullscreen or character_switch."""
         record["ended"] = why
         self.active.pop(record["behavior"]["behavior_id"], None)
         self._rows.discard(record["behavior"]["behavior_id"])

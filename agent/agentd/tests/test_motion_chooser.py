@@ -1,5 +1,5 @@
-"""The motion chooser on a small synthetic pack: idle tiers, events, clicks, the budget, no-repeat draws and the six
-random streams."""
+"""The motion chooser on a small synthetic pack: idle tiers, events, the budget, no-repeat draws and the five random
+streams."""
 import json
 import math
 from pathlib import Path
@@ -29,12 +29,11 @@ def replay(chooser, seconds, inputs=()):
 
 class LcgTest(unittest.TestCase):
     def test_each_stream_starts_at_its_seed_and_steps_by_the_formula(self):
-        self.assertEqual(SEEDS, {"activity": 1018, "event": 2110, "tier": 1021, "fidget": 20261018, "gesture": 2026,
-                                 "click": 1810})
+        self.assertEqual(SEEDS, {"activity": 1018, "event": 2110, "tier": 1021, "fidget": 20261018, "gesture": 2026})
         # x = 1664525 x + 1013904223 mod 2^32, three steps from each seed.
         first = {"activity": [2708390673, 2641404220, 3661695851], "event": [231084677, 2849759776, 2379362047],
                  "tier": [2713384248, 3810113335, 3894160170], "fidget": [1901682481, 3853471452, 1933417611],
-                 "gesture": [91264577, 190675628, 165328411], "click": [4026694473, 1942965268, 607766627]}
+                 "gesture": [91264577, 190675628, 165328411]}
         for stream, seed in SEEDS.items():
             x, values = seed, []
             for _ in range(3):
@@ -73,13 +72,6 @@ class ChooserTest(unittest.TestCase):
         self.assertEqual(choices, [{"t_s": 2.0, "clip": "wave", "why": "user.greet"},
                                    {"t_s": 3.767, "clip": "base_loop", "why": "return to base"}])
 
-    def test_clicks_wait_one_and_a_half_seconds_and_do_not_repeat_the_last_clip(self):
-        click = {"kind": "click"}
-        choices = replay(MotionChooser(PACK), 5, [dict(click, t_s=1), dict(click, t_s=2), dict(click, t_s=3)])
-        clicks = [c for c in choices if c["why"] == "click.single region none"]
-        self.assertEqual([c["t_s"] for c in clicks], [1.0, 3.0])
-        self.assertEqual({c["clip"] for c in clicks}, {"tap", "nod"})
-
     def test_speech_lets_a_playing_one_shot_finish_before_the_base_changes(self):
         """wave is 2 s from t 2: speech from 2.3 leaves it to its end instead of cutting it there."""
         choices = replay(MotionChooser(PACK), 6, [{"kind": "event", "key": "user.greet", "t_s": 2},
@@ -95,11 +87,6 @@ class ChooserTest(unittest.TestCase):
         self.assertEqual(choices[0], {"t_s": 2.0, "clip": "wave", "why": "user.greet"})
         cheer = next(c for c in choices if c["clip"] == "cheer")
         self.assertGreaterEqual(cheer["t_s"], 2.0 + 2.0 - 0.25 - FRAME, choices)
-
-    def test_a_click_still_cuts_a_playing_one_shot(self):
-        choices = replay(MotionChooser(PACK), 4, [{"kind": "event", "key": "user.greet", "t_s": 2},
-                                                  {"kind": "click", "t_s": 2.3}])
-        self.assertEqual([(c["t_s"], c["why"]) for c in choices[:2]], [(2.0, "user.greet"), (2.3, "click.single region none")])
 
     def test_a_restart_draws_the_same_clips_again(self):
         chooser = MotionChooser(PACK)
@@ -259,14 +246,6 @@ class PoseFamilyTest(unittest.TestCase):
                 [after] = replay(chooser, 1)
                 self.assertEqual(after["clip"], "sit_enter" if item["kind"] == "sit" else "wave")
                 self.assertGreaterEqual(after["t_s"] - start, 1.0 - 0.25 - FRAME)  # muse_end plays out first
-
-    def test_the_user_s_click_cuts_the_loop_at_once(self):
-        chooser = MotionChooser(self.pack)
-        replay(chooser, 1)
-        chooser.report_playhead("muse_loop", 0.5)
-        [base] = chooser.send({"kind": "click"})
-        self.assertEqual(base["clip"], "base_loop")
-        self.assertTrue(base["why"].startswith("base before "), base)
 
 
 class MotionSettingsTest(unittest.TestCase):

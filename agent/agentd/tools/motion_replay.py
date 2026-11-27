@@ -323,9 +323,16 @@ class Replay:
 
     def answer(self, event, data):
         """The fake renderer, for a behavior the recording has no answers for: prepared and running at once, a
-        one-shot clip's end after its length, cancelled when cancelled or replaced, expired when it runs out."""
+        one-shot clip's end after its length, a chain's after its steps (a held one's once request_end released it,
+        after the steps past its hold), cancelled when cancelled or replaced, expired when it runs out."""
         if event == "behavior_cancel" and data["behavior_id"] in self.live:
-            self.receipt(data["behavior_id"], "cancelled", None)
+            behavior_id, clip = data["behavior_id"], self.live[data["behavior_id"]].get("clip") or {}
+            if data.get("condition") == "request_end" and "hold" in clip:
+                steps = [clip["id"]] + clip["chain"]
+                self.queue.append((self.now + self.played(clip, steps[steps.index(clip["hold"]) + 1:]), len(self.c1),
+                                   lambda: self.ended(behavior_id)))
+            else:
+                self.receipt(behavior_id, "cancelled", None)
         if event != "behavior" or self.recorded(data["behavior_id"]) in self.answered:
             return
         behavior_id, sp = data["behavior_id"], self.spatial
@@ -334,16 +341,28 @@ class Replay:
         self.live[behavior_id] = data
         self.receipt(behavior_id, "prepared", None)
         self.receipt(behavior_id, "running", None)
-        clip = (data.get("clip") or {}).get("id")
-        if clip is not None and not data.get("loop") and sp.chooser is not None and clip in sp.chooser.pack.lengths:
-            self.queue.append((self.now + sp.chooser.pack.lengths[clip], len(self.c1), lambda: self.ended(behavior_id)))
+        clip = data.get("clip") or {}
+        if "chain" in clip:
+            if "hold" not in clip:
+                self.queue.append((self.now + self.played(clip, [clip["id"]] + clip["chain"]), len(self.c1),
+                                   lambda: self.ended(behavior_id)))
+        elif "id" in clip and not data.get("loop") and sp.chooser is not None and clip["id"] in sp.chooser.pack.lengths:
+            self.queue.append((self.now + sp.chooser.pack.lengths[clip["id"]], len(self.c1),
+                               lambda: self.ended(behavior_id)))
         self.queue.append((data["expires_at_ms"] / 1000, len(self.c1), lambda: self.expired(behavior_id)))
+
+    def played(self, clip, steps):
+        """Seconds a chain perform's steps play: each step's length and a timed loop's hold_s, as Spatial's lifetime of
+        it counts them."""
+        lengths, timed = self.spatial.chooser.pack.lengths, clip.get("hold_s", {})
+        return sum(lengths[c] + timed.get(c, 0.0) for c in steps)
 
     def ended(self, behavior_id):
         data = self.live.get(behavior_id)
         if data is not None:
             self.spatial.motion_state({"behavior_id": behavior_id, "origin": "agent", "phase": "ended",
-                                       "resting": False, "busy": False, "clip": data["clip"]["id"]})
+                                       "resting": False, "busy": False,
+                                       "clip": ([data["clip"]["id"]] + data["clip"].get("chain", []))[-1]})
             self.receipt(behavior_id, "completed", None)
 
     def expired(self, behavior_id):

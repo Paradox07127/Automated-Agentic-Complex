@@ -71,8 +71,8 @@ DEFAULT_BUDGET = {"idle_per_min": 2, "idle_gap_s": 15, "busy_per_min": 4, "seate
 BLEND_CURVE = [(f32(cm), f32(s)) for cm, s in [(8, 0.25), (25, 0.6), (40, 0.9), (55, 0.9), (75, 1.2)]]
 SEAMLESS_CM = BLEND_CURVE[0][0]
 EXCLUDED_FAMILIES = frozenset(["boss", "other"])
-# The six random streams and their seeds; one step is the 32-bit LCG x = 1664525 x + 1013904223.
-SEEDS = {"activity": 1018, "event": 2110, "tier": 1021, "fidget": 20261018, "gesture": 2026, "click": 1810}
+# The five random streams and their seeds; one step is the 32-bit LCG x = 1664525 x + 1013904223.
+SEEDS = {"activity": 1018, "event": 2110, "tier": 1021, "fidget": 20261018, "gesture": 2026}
 HISTORY = 16
 SEAT_BLEND = f32(0.25)
 SEAT_RETURN = f32(0.8)  # the least blend from a seated detour back to the seat's loop: HostSeat's offLoopReturnBlend
@@ -696,8 +696,8 @@ class MotionChooser:
         return (p.target, p.target_time, p.blend_duration) if p.target else (p.active, p.time, None)
 
     def pool(self, event):
-        """The clips and weights a standing `event` draws from, weight > 0 only, as play_event and, for
-        `click.single`, play_click_reaction draw them; [] when neither the pack nor an override fills it."""
+        """The clips and weights a standing `event` draws from, weight > 0 only, as play_event draws them and, for
+        `click.single`, the renderer's click reaction; [] when neither the pack nor an override fills it."""
         p = self.pack
         key = p.event_key(event, "stand")
         if event == "click.single":
@@ -746,8 +746,6 @@ class MotionChooser:
             self.retract_gesture(i["intent"])
         elif kind == "semantic":  # agentd hands back the intent its own gestures took, without a clip
             self.semantic = i["intent"]
-        elif kind == "click":
-            self.play_click_reaction(i.get("region"))
         elif kind == "event":
             self.play_event(i["key"], i.get("waits", True))
         elif kind == "immediate_event":
@@ -775,14 +773,12 @@ class MotionChooser:
         self.completing = False
         self.departed_base = self.posture_base = self.posture_event = self.detour_loop = None
         self.exact_owned, self.exact_pending_input, self.exact_event, self.exact_event_key = False, None, None, None
-        self.last_click_pool = None
-        inf = float("inf")
-        self.since_click = self.since_user = inf
+        self.since_user = float("inf")
         self.idle_clock = self.speech_clock = self.repick_clock = self.next_repick = self.idle_total = 0.0
         self.tier_clock = self.tier_interval = 0.0
         self.exact_tier = self.lifted_tier = None
         self.tier, self.tier_enter, self.tier_last = -1, None, {}
-        self.drawn, self.clicks_drawn, self.drawn_at, self.event_at = [], [], {}, {}
+        self.drawn, self.drawn_at, self.event_at = [], {}, {}
         self.starts = []
         self.repicking, self.intent_session = False, None
         self.next_fidget = self._range(p.fidget[1], "fidget")
@@ -906,12 +902,12 @@ class MotionChooser:
         x = self._step(stream)
         return f32(r[0] + f32(f32(f32(r[1] - r[0]) * (x >> 8)) / 16777216))
 
-    def _draw(self, clips, weights, no_repeat, stream, click=False, strict=False):
+    def _draw(self, clips, weights, no_repeat, stream, strict=False):
         """A weighted pick that leaves out the families of the last `no_repeat` picks, and under a budget the last
         one's; it falls back to only the last one's family when that leaves weight (always for strict under a budget),
         else to none. No step when nothing can be drawn."""
         p = self.pack
-        history = self.clicks_drawn if click else self.drawn
+        history = self.drawn
         last = {p.family(history[-1])} if p.budget and history else set()
         recent = {p.family(c) for c in (history[-no_repeat:] if no_repeat > 0 else [])} | last
 
@@ -2005,36 +2001,6 @@ class MotionChooser:
         self._transition(p.entries[start].exit or p.relax, p.crossfade, over_gap=True)
         return True
 
-    def play_click_reaction(self, region=None):
-        p = self.pack
-        posture = self.posture
-        keys = ["click." + region] + REGION_KEYS.get(region, []) if region else []
-        region_pool = next((k for k in (p.event_key(k, posture) for k in keys) if k), None)
-        pool_key = region_pool or ("click.single" if "click.single" in p.events else "click_reactions")
-        if pool_key in self.pool_overrides:
-            rows = self.pool_overrides[pool_key]
-        elif region_pool:
-            rows = p.events[region_pool].pool
-        elif "click.single" in p.events:
-            rows = p.events["click.single"].pool
-        else:
-            rows = [(c, 1) for c in p.click_reactions or []]
-        if self.exact_owned or self.exact_acquisition_pending or not rows or self.since_click < 1.5 \
-                or self.playback_speech:
-            return False
-        c = self._draw([c for c, _ in rows], [w if self._open(c) else 0 for c, w in rows], 1, "click", click=True)
-        if c is None:
-            return False
-        self.last_click_pool = pool_key
-        self._tag(c, ("click", "%s region %s" % (pool_key, region or "none")))
-        if self.requested or self.pending:
-            self._request(("reaction", c))
-        else:
-            self._transition(c, p.crossfade, entry=True)
-            self.activity_start = None
-        self.since_click = self.since_user = 0.0
-        return True
-
     # The frame.
 
     def _tick(self, dt):
@@ -2045,7 +2011,6 @@ class MotionChooser:
                              start_time=d.start_time)
         dt = a.advance(dt)
         self.clock = f32(self.clock + dt)
-        self.since_click = f32(self.since_click + dt)
         self.since_user = f32(self.since_user + dt)
         if self.exact_owned:
             self.exact_tier = self._due_tier(dt)
