@@ -27,6 +27,8 @@ RENEWED = ("accompany", "sit", "listen", "attend_session")
 BLOCKED_FOR = 60.0  # seconds a target that got `blocked` is not chosen again
 UNSUPPORTED_FOR = 1800.0  # seconds a type that got `rejected` / `unsupported` is not sent again
 BUSY_FOR = 10.0  # seconds at most a proposal of hers that got `rejected` / `busy` waits for a sign her body came free
+EXIT_WAIT = 10.0  # seconds an expired floor sit holds her body without the renderer's terminal receipt
+LOCAL_BUSY_MAX = 15.0  # seconds her local reaction holds the chosen performs after its last busy motion_state
 WANDER = (180.0, 600.0)  # seconds from a short walk sent to the earliest next random one, uniform
 WALK_BIAS = {"more": 0.5, "normal": 1.0, "less": 2.0, "stay": 1.0}  # walk_bias hint -> factor on the WANDER gap
 SESSION_SETTLE = 1.5  # inferred session poses wait for a stable state; direct user signals do not
@@ -323,8 +325,10 @@ class Spatial:
         self._held = False  # whether the current chooser has had a base loop sent
         self._user_play = False  # the user's own play or pose scene holds the base layer: no base clip goes out
         self._local_busy = False  # the renderer's local reaction chain holds her body: no chosen perform goes out
+        self._local_at = 0.0  # clock time of her local reaction's last busy motion_state
         self._giving_way = False  # the last poll saw the fullscreen give-way hold
-        self._chains_off = False  # a chain perform got rejected / unsupported: one perform per clip until a new report
+        # a chain perform got rejected / unsupported: one perform per clip until a report, a lost renderer or cancel_all
+        self._chains_off = False
         # (behavior id of the chain perform, _choose's arguments but s and now) of the first choice that waits for that
         # chain to end
         self._waiting = None
@@ -336,7 +340,8 @@ class Spatial:
         self._variant = None  # and the variant of the sit she sits in
         self._clauses = OrderedDict()  # clause key -> the intent of its clause_intent, until its clause_end
         self._reactions = None  # the chooser's snapshot reaction table
-        self._standing = True  # what that table was built for: no sit, walk or window hold runs
+        # what that table was built for: the chooser's posture is stand and no sit, walk or window hold runs
+        self._standing = True
         self._seen = None  # the latest observe(), which chosen performs are admitted against
         self._return = None  # while the return performance plays: {steps, part, clip, intent, semantic}
         self._returned = []  # behavior ids of its clips; once it is over they lapse for the chooser's next clip
@@ -404,13 +409,16 @@ class Spatial:
             for record in list(self.active.values()):
                 if record["behavior"]["expires_at_ms"] <= now * 1000 and not record.get("exiting"):
                     if _waits_for_exit(record["behavior"]) and record["phase"] is not None:
-                        record["exiting"] = True  # it holds her body until the renderer's terminal receipt
+                        # it holds her body until the renderer's terminal receipt, or EXIT_WAIT without one
+                        record["exiting"], record["exiting_at"] = True, now
                     else:
                         self._end(record, "expired")
                         # its receipt comes after it ended here, so the chooser hears its end now
                         if record["behavior"]["behavior_id"] == self._base_id and self.chooser is not None \
                                 and self._steps(record) is not None:
                             self._chain_over(record, "expired")
+                elif record.get("exiting") and now - record["exiting_at"] >= EXIT_WAIT:
+                    self._end(record, "expired")
             give_way = s["fullscreen"] and self.switches["fullscreen_give_way"]
             if give_way != self._giving_way:
                 self._giving_way = give_way
@@ -463,9 +471,11 @@ class Spatial:
             self.chooser.interrupt(*self._played())
 
     def running(self):
-        """Every behavior that runs, oldest first (the C1 snapshot's `behaviors`); [] when none does."""
+        """Every behavior that runs, oldest first (the C1 snapshot's `behaviors`), but an expired sit the renderer stands
+        her up from and what plays within it; [] when none does."""
         with self._lock:
-            return [dict(record["behavior"]) for record in self.active.values() if not record.get("exiting")]
+            return [dict(record["behavior"]) for record in self.active.values() if not record.get("exiting")
+                    and not (self.active.get(record["spec"].get("within")) or {}).get("exiting")]
 
     def facing_available(self):
         with self._lock:
@@ -516,13 +526,16 @@ class Spatial:
     def set_capabilities(self, character, capabilities):
         """The actual loaded character's supported behaviors; values are null or an unavailable reason."""
         with self._lock:
-            if self.capability_character == character and self.capabilities == capabilities:
+            # a report, also the same one again, comes from a renderer that may have lost what it told before
+            same = self.capability_character == character and self.capabilities == capabilities
+            if not same or self._chains_off or self._local_busy:
+                self._trace_input("behavior.capabilities", {"character": character, "capabilities": dict(capabilities)})
+            self._chains_off = self._local_busy = False
+            if same:
                 return dict(self.capabilities)
             self.capability_character = character
             self.capabilities = dict(capabilities)
-            self._trace_input("behavior.capabilities", {"character": character, "capabilities": dict(capabilities)})
             self._unsupported.clear()
-            self._chains_off = False
             self._event_key = self._posture_key = None
             for record in list(self.active.values()):
                 b = record["behavior"]
@@ -565,8 +578,8 @@ class Spatial:
 
     def set_switches(self, switches):
         """PUT /behavior/switches (body checked by c1.check_switches): a running behavior they now forbid gets
-        `behavior_cancel` / `switch_off`; `bust_framing` also limits the chooser to standing clips; `hold_free_walks`
-        only stops new ones (_free). Returns the stored values."""
+        `behavior_cancel` / `switch_off`, but an expired sit the renderer stands her up from; `bust_framing` also limits
+        the chooser to standing clips; `hold_free_walks` only stops new ones (_free). Returns the stored values."""
         with self._lock:
             self.switches = dict(switches)
             self._trace_input("behavior.switches", {"switches": dict(switches)})
@@ -575,7 +588,7 @@ class Spatial:
                 self._publish_reactions()
             for record in list(self.active.values()):
                 behavior = record["behavior"]
-                if self._forbidden(behavior["type"], behavior["target"], False):
+                if not record.get("exiting") and self._forbidden(behavior["type"], behavior["target"], False):
                     self._end(record, "switch_off")
                     self.publish("behavior_cancel", {"behavior_id": behavior["behavior_id"], "reason": "switch_off",
                                                      "turn_generation": self.generation()})
@@ -591,6 +604,9 @@ class Spatial:
                                                  "turn_generation": self.generation()})
             self._event_key = self._posture_key = None  # a row that still holds is sent again at the next poll
             self._unsupported.clear()  # the next character may run other types
+            self._busy.clear()
+            self._waiting = None
+            self._chains_off = self._local_busy = False
             if reason == "character_switch":
                 self.capabilities = None
                 self.capability_character = None
@@ -603,7 +619,8 @@ class Spatial:
         with self._lock:
             if s is not None:
                 self._trace_observed(s, "receipt")
-            record = self.records.get(body["behavior_id"])
+            # the history keeps KEPT records, which may leave out one that still runs
+            record = self.active.get(body["behavior_id"]) or self.records.get(body["behavior_id"])
             if record is None:
                 return False, "unknown_behavior"
             if record["phase"] in c1.ENDED:
@@ -647,6 +664,8 @@ class Spatial:
             # the Performer's asked-for motion or action is not proposed again
             if phase == "rejected" and body.get("reason") == "busy" \
                     and not (spec["type"] == "perform" and "clip" not in spec):
+                for key in [key for key, until in self._busy.items() if until <= now]:
+                    del self._busy[key]
                 self._busy[_key(spec)] = now + BUSY_FOR
             elif phase in c1.ENDED and phase != "rejected":
                 self._busy.clear()
@@ -654,7 +673,7 @@ class Spatial:
                 self._user_play = True  # its started may come after this receipt
             if body.get("reason") == "connection_lost":
                 self._unsupported.clear()  # the next Avatar may run other types
-                self._local_busy = False
+                self._local_busy = self._chains_off = False
                 if self._user_play:
                     self._trace_clock()
                 self._user_play_over()
@@ -721,7 +740,8 @@ class Spatial:
         fullscreen (a chosen base perform but the rest loop while the fullscreen give-way holds), stage, typing,
         speech, posture, busy (a higher priority owns one of its channels; a lapsed record owns none; a
         chosen perform takes no channel another owner holds; an expired sit owns its channels and its within until the
-        renderer has stood her up). Changes nothing."""
+        renderer has stood her up; or the renderer rejected its key busy and her body has not come free since).
+        Changes nothing."""
         with self._lock:
             kind, target, source = spec["type"], spec["target"], spec["trigger"]["source"]
             renewal = self._running(_key(spec))
@@ -757,7 +777,7 @@ class Spatial:
             if speaking and source in SPOKEN and body \
                     and any(r["behavior"]["type"] in HELD for r in self.active.values()):
                 return False, "posture"
-            if self._contended(spec, lapsed):
+            if self._contended(spec, lapsed) or self._waits_busy(spec, now):
                 return False, "busy"
             return True, None
 
@@ -811,7 +831,8 @@ class Spatial:
             self._returned = []
             self._hold_at, self._seated, self._voice, self._held = 0.0, False, False, False
             self._enter, self._within, self._variant, self._user_play = chooser is not None, None, None, False
-            self._local_busy = False
+            self._local_busy, self._waiting = False, None
+            self._busy.clear()
             self._intents.clear()
             self._clauses.clear()
             self._trace_chooser(None)
@@ -1046,6 +1067,8 @@ class Spatial:
                             input=body["origin"] != "agent")
             if body["origin"] == "local":
                 self._local_busy = body["busy"]
+                if body["busy"]:
+                    self._local_at = self.clock()
                 if freed:
                     self._busy.clear()
                 if freed and self.chooser is not None and self._seen is not None:
@@ -1102,7 +1125,8 @@ class Spatial:
 
     def motion_step(self):
         """One wake of the motion clock: the chooser's frames up to now with the registry's intents at their times,
-        each choice proposed, and the chooser's loop kept on the base layer and renewed."""
+        each choice proposed, and the chooser's loop kept on the base layer and renewed. Her local reaction holds no
+        more once LOCAL_BUSY_MAX passed without a local motion_state."""
         observed = self._seen is None
         if observed:
             self._seen = self.observe()
@@ -1112,9 +1136,14 @@ class Spatial:
             if self.chooser is None:
                 return
             now = self.clock()
+            if self._local_busy and now - self._local_at >= LOCAL_BUSY_MAX:
+                # the renderer drops motion states over its rate limit and on a lost connection; the host still
+                # rejects a perform busy that its reaction holds her body against
+                self._local_busy = False
             self._advance(now)
             if self.chooser.holds_lifted:  # an air or boss activity stands her up
-                for record in [r for r in self.active.values() if r["behavior"]["type"] in SEATED]:
+                for record in [r for r in self.active.values() if r["behavior"]["type"] in SEATED
+                               and not r.get("exiting")]:
                     self._end(record, "expired")
                     self.publish("behavior_cancel", {"behavior_id": record["behavior"]["behavior_id"],
                                                      "reason": "expired", "turn_generation": self.generation()})
@@ -1130,8 +1159,10 @@ class Spatial:
             elif sit is not None and sit.get("variant") != self._variant:
                 self._input({"kind": "sit_variant", "variant": sit.get("variant")}, None)
             self._variant = sit and sit.get("variant")
-            # running only: a snapshot that lists a behavior the renderer rejected meanwhile would resume it
-            standing = not any(r["phase"] == "running" and r["behavior"]["type"] in HELD for r in self.active.values())
+            # running only: a snapshot that lists a behavior the renderer rejected meanwhile would resume it; so a sent
+            # sit decides once it runs, not the chooser that plays her seat from the start
+            standing = (self._seated or self.chooser.posture == "stand") \
+                and not any(r["phase"] == "running" and r["behavior"]["type"] in HELD for r in self.active.values())
             if standing != self._standing:
                 self._standing = standing
                 self._publish_reactions()
@@ -1331,7 +1362,8 @@ class Spatial:
         """Renews the chosen base loop, or the chain perform that holds a loop, before its ttl_s runs out, and proposes
         the chooser's loop when the base layer does not play it (at the start, after another owner or the stage took the
         body), with the playhead's blend. Nothing while her local reaction or the renderer's exit from a sit holds the
-        body, and no proposal while a chain perform holds the base layer."""
+        body, and no proposal while a chain perform holds the base layer or, but for a rest loop, while the fullscreen
+        give-way holds."""
         if self._user_play or self._local_busy or any(r.get("exiting") for r in self.active.values()):
             return
         base = self.active.get(self._base_id)
@@ -1361,6 +1393,8 @@ class Spatial:
         spec = self._chosen_spec(clip, "base", self._source("hold"), "hold", blend)
         if self._waits_busy(spec, now):  # it goes out at the first step after its wait is over
             return
+        if not spec.get("rest") and s["fullscreen"] and self.switches["fullscreen_give_way"]:
+            return  # admit refuses it until the give-way is over, at whose first step it goes out
         self._hold_at = now + HOLD_RETRY
         if not self._held:
             spec["start"] = "sync"  # after an agentd restart the renderer still plays this loop: no restart from 0
@@ -1609,15 +1643,17 @@ class Spatial:
         return idle is not None and (hour >= NIGHT[0] or hour < NIGHT[1])
 
     def _take_posture(self, posture, s, now):
-        """Sends a posture once per run of it; a long-work sit does not start while the user types or speaks."""
+        """Sends a posture once per run of it, again at the next poll after a busy refusal; a long-work sit does not
+        start while the user types or speaks."""
         key = posture and _key(posture)
         if key is None:
             self._posture_key = None
         elif key != self._posture_key and not s["typing"] and not s["user_speaking"]:
             self._posture_key = key
             if not self._running(key) and self._blocked.get(_target_key("sit", None), 0) <= now \
-                    and self._unsupported.get(_unsupported_key("sit", None), 0) <= now:
-                self._send(posture, s, now)
+                    and self._unsupported.get(_unsupported_key("sit", None), 0) <= now \
+                    and self._send(posture, s, now)[1] == "busy":
+                self._posture_key = None
 
     def _react(self, s, now, event, posture):
         """Her body answers the user's activity once it held USER_SETTLE: one answer per run, the first in
@@ -1639,8 +1675,9 @@ class Spatial:
                     or self._blocked.get(_target_key(kind, target), 0) > now \
                     or any(self._unsupported.get(key, 0) > now for key in
                            (_unsupported_key(kind, target), _unsupported_key(kind, target, variant))) \
-                    or any(set(channels) & set(r["behavior"]["channels"]) and r["behavior"]["priority"] > 0
-                           and not (r["behavior"]["trigger"]["event"] or "").startswith("activity:")
+                    or any(set(channels) & set(r["behavior"]["channels"])
+                           and (r.get("exiting") or r["behavior"]["priority"] > 0
+                                and not (r["behavior"]["trigger"]["event"] or "").startswith("activity:"))
                            for r in self.active.values()):
                 continue
             run["tries"] += 1
@@ -1768,7 +1805,8 @@ class Spatial:
             behavior = record["behavior"]
             if behavior["type"] == kind and behavior["target"] == target:
                 return False
-            if (behavior["priority"] > 0 or behavior['type']=='face') and channels & set(behavior["channels"]):
+            if (behavior["priority"] > 0 or behavior['type']=='face' or record.get("exiting")) \
+                    and channels & set(behavior["channels"]):
                 return False  # the renderer would answer rejected / busy
         return True
 
