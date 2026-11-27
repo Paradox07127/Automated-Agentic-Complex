@@ -56,7 +56,7 @@ class DiscoveryFilesTest(unittest.TestCase):
                     with self.subTest(written.name):
                         value = json.loads(written.read_text(encoding="utf-8"))
                         self.assertEqual(shape(value), shape(json.loads((EXAMPLES / written.name).read_text(encoding="utf-8"))))
-                        self.assertEqual(value["schema"], 1)
+                        self.assertEqual(value["schema"], json.loads((EXAMPLES / written.name).read_text(encoding="utf-8"))["schema"])
                         self.assertEqual(value["base_url"].rsplit(":", 1)[0], "http://127.0.0.1")
                         self.assertEqual(stat.S_IMODE(os.stat(written).st_mode), 0o600)
             finally:

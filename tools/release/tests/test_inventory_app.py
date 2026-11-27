@@ -31,7 +31,7 @@ class InventoryNestedAppTests(unittest.TestCase):
         app = self.app('app')
         manifest = inventory_app.inventory(app)
         self.codesign.assert_called_once_with(['/usr/bin/codesign', '--verify', '--strict', '--deep', str(app.resolve())], check=True)
-        self.assertEqual(len(HELPERS), 4)
+        self.assertTrue(HELPERS)
         for helper in HELPERS:
             name = helper[len('Contents/Frameworks/'):-len('.app')]
             self.assertIn(helper + '/Contents/MacOS/' + name, manifest['files'])

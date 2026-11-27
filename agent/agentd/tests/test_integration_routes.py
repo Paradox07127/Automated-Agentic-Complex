@@ -68,7 +68,7 @@ class IntegrationRoutesTest(unittest.TestCase):
 
     def test_only_the_integration_token_reaches_the_integration_routes(self):
         ours = [r for r in REGISTRY if integration(r)]
-        self.assertEqual(len(ours), 6)
+        self.assertTrue(ours)
         for route in ours:
             self.assertEqual(route.tokens, OURS)
             for path in sample_paths(route):

@@ -28,7 +28,6 @@ class BlacklistTest(unittest.TestCase):
         Blacklist(self.path)
         data = json.loads(self.path.read_text(encoding="utf-8"))
         self.assertEqual(data, DEFAULTS)
-        self.assertEqual(data["schema"], 1)
         self.assertIn("com.apple.keychainaccess", data["bundle_ids"])
         self.assertIn("Endfield.exe", data["app_names"])
         self.assertTrue(data["incognito"])
