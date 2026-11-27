@@ -1,0 +1,44 @@
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from character import pack_rows
+
+
+class PackRowsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.c7 = Path(self.tmp.name)/'c7'
+        (self.c7/'interaction').mkdir(parents=True); (self.c7/'interaction/a.json').write_text('{}')
+        (self.c7/'animation').mkdir(); (self.c7/'animation/palette-contract.json').write_text('{}')
+        (Path(self.tmp.name)/'outside.json').write_text('{}')
+        self.pack = dict(animation=dict(palette_contract=dict(file='palette-contract.json'), data=[]),
+                         interaction=dict(data=[dict(file='a.json'), dict(file='gone.json'), dict(file='../outside.json')]))
+
+    def tearDown(self):self.tmp.cleanup()
+
+    def test_names_lists_file_only_rows_and_rejects_bad_rows(self):
+        self.assertEqual(pack_rows.names(self.pack, 'interaction'), ['a.json', 'gone.json', '../outside.json'])
+        self.assertEqual(pack_rows.names(self.pack, 'render'), [])
+        with self.assertRaisesRegex(ValueError, 'pack_row_duplicate:interaction/a.json'):
+            pack_rows.names(dict(interaction=dict(data=[dict(file='a.json'), dict(file='a.json')])), 'interaction')
+        with self.assertRaisesRegex(ValueError, 'pack_row_invalid:interaction'):
+            pack_rows.names(dict(interaction=dict(data=[dict(sha256='0'*64)])), 'interaction')
+
+    def test_find_and_need_resolve_listed_files_beside_the_pack(self):
+        self.assertEqual(pack_rows.find(self.c7, self.pack, 'interaction', 'a.json'), (self.c7/'interaction/a.json').resolve())
+        self.assertIsNone(pack_rows.find(self.c7, self.pack, 'interaction', 'b.json'))
+        with self.assertRaisesRegex(ValueError, 'pack_row_missing:interaction/b.json'):pack_rows.need(self.c7, self.pack, 'interaction', 'b.json')
+        with self.assertRaisesRegex(ValueError, 'pack_file_missing:gone.json'):pack_rows.find(self.c7, self.pack, 'interaction', 'gone.json')
+        with self.assertRaisesRegex(ValueError, 'pack_file_escapes:../outside.json'):pack_rows.find(self.c7, self.pack, 'interaction', '../outside.json')
+
+    def test_single_reads_a_named_row(self):
+        self.assertEqual(pack_rows.single(self.pack, 'animation', 'palette_contract'), 'palette-contract.json')
+        with self.assertRaisesRegex(ValueError, r'pack_row_missing:render.config'):pack_rows.single(self.pack, 'render', 'config')
+        self.assertEqual(json.loads(pack_rows.resolve(self.c7/'animation', 'palette-contract.json').read_text()), {})
+
+
+if __name__ == '__main__':
+    unittest.main()
