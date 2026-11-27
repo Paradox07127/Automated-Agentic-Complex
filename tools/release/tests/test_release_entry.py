@@ -145,7 +145,7 @@ class CanonicalReleaseTests(unittest.TestCase):
         if renderer:(root/'private/renderer/host').mkdir(parents=True)
         catalog=root/'library/current.json';catalog.parent.mkdir(parents=True);catalog.write_text('{}')
         profile=dict(schema='endfield-release-config/v1',character_catalog='library/current.json',
-            catalog_sha256=hashlib.sha256(b'{}').hexdigest(),ui_art='.local/art',output_root='out')
+            ui_art='.local/art',output_root='out')
         for name in [*release.source_fingerprint.RELEASE_TOOLS,'tools/qa/suites.json']:
             path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.touch()
         path=root/'app/packaging/release.json';path.parent.mkdir(parents=True);path.write_text(json.dumps(profile))

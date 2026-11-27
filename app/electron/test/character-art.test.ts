@@ -39,21 +39,23 @@ function pack(id: string, files: Record<string, string>, ui: (r: Record<string, 
 pack('si', { 'ui/head.png': 'head', 'ui/portrait.png': 'portrait', 'ui/background.png': 'background' },
   (r) => ({ head: r['ui/head.png'], portrait: r['ui/portrait.png'], background: r['ui/background.png'] }));
 pack('cedar', { 'ui/head.png': 'head' }, (r) => ({ head: { ...r['ui/head.png'], sha256: '0'.repeat(64) } }));
+pack('dahlia', { 'ui/head.png': 'head' }, (r) => ({ head: { ...r['ui/head.png'], byte_count: 5 } }));
 pack('voice_a', { 'ui/head.png': 'head' }, (r) => ({ head: r['ui/head.png'] }), false);
 pack('ember', {}, () => ({ head: ref('../../secret.png', 'secret'), portrait: ref('/etc/hosts', 'x') }));
 pack('wulfgard', { 'ui/head.py': 'head' }, (r) => ({ head: r['ui/head.py'] }));
 pack('yvonne', { 'ui/head.png': 'head' }, (r) => ({ head: r['ui/head.png'] }));
 rmSync(join(library, 'yvonne', 'ui', 'head.png'));
-writeFileSync(catalog, JSON.stringify({ schema: 'endfield-character-library/v1', characters: ['si', 'cedar', 'voice_a', 'ember', 'wulfgard',
+writeFileSync(catalog, JSON.stringify({ schema: 'endfield-character-library/v1', characters: ['si', 'cedar', 'dahlia', 'voice_a', 'ember', 'wulfgard',
   'yvonne'].map((id) => ({ id, definition: { file: `${id}/character.json` } })) }));
 
-test('the art file is the package\'s ui reference when it is listed, inside the package and of its size and sha256', () => {
+test('the art file is the package\'s ui reference when it is listed, inside the package and of its size', () => {
   // The library's directory with its symbolic links resolved.
   const real = realpathSync(library);
   assert.equal(characterArt(catalog, 'si', 'head'), join(real, 'si', 'ui', 'head.png'));
   assert.equal(characterArt(catalog, 'si', 'portrait'), join(real, 'si', 'ui', 'portrait.png'));
   assert.equal(characterArt(catalog, 'si', 'background'), join(real, 'si', 'ui', 'background.png'));
-  assert.equal(characterArt(catalog, 'cedar', 'head'), null, 'sha256 mismatch');
+  assert.equal(characterArt(catalog, 'cedar', 'head'), join(real, 'cedar', 'ui', 'head.png'), 'the listed sha256 is not checked');
+  assert.equal(characterArt(catalog, 'dahlia', 'head'), null, 'size mismatch');
   assert.equal(characterArt(catalog, 'cedar', 'portrait'), null, 'no portrait');
   assert.equal(characterArt(catalog, 'voice_a', 'head'), null, 'not in the inventory');
   assert.equal(characterArt(catalog, 'ember', 'head'), null, 'leaves the package');
@@ -86,9 +88,10 @@ test('character.list gives head, portrait and background URLs only for the art t
   assert.deepEqual(listed.map((e) => [e.id, e.head ?? null, e.portrait ?? null, e.background ?? null]), [
     ['si', 'agentic-complex-ui://app/characters/si/head.png', 'agentic-complex-ui://app/characters/si/portrait.png',
       'agentic-complex-ui://app/characters/si/background.png'],
-    ['cedar', null, null, null], ['voice_a', null, null, null], ['ember', null, null, null], ['wulfgard', null, null, null], ['yvonne', null, null, null],
+    ['cedar', 'agentic-complex-ui://app/characters/cedar/head.png', null, null], ['dahlia', null, null, null], ['voice_a', null, null, null],
+    ['ember', null, null, null], ['wulfgard', null, null, null], ['yvonne', null, null, null],
   ]);
-  assert.equal('head' in listed[1]!, false, 'absent, as Swift leaves a nil key out');
+  assert.equal('head' in listed[2]!, false, 'absent, as Swift leaves a nil key out');
 });
 
 test('the scheme serves the head and background as they are and the portrait at most 1024 pixels on its longest side, once per character', () => {
@@ -114,7 +117,7 @@ test('the scheme serves the head and background as they are and the portrait at 
   assert.equal(serve('agentic-complex-ui://app/characters/si/portrait.png').status, 200);
   assert.deepEqual(images, [join(realpathSync(library), 'si', 'ui', 'portrait.png')], 'the downscaled portrait is kept');
   for (const url of [
-    'agentic-complex-ui://app/characters/cedar/head.png',
+    'agentic-complex-ui://app/characters/dahlia/head.png',
     'agentic-complex-ui://app/characters/ember/head.png',
     'agentic-complex-ui://app/characters/si/head.jpg',
     'agentic-complex-ui://app/characters/si/face.png',

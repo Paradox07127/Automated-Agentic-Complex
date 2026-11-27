@@ -202,7 +202,7 @@ function contained(root: string, file: string): string {
 }
 
 /** The package file behind `characters/<id>/<kind>.png` as CharacterPackage.resolve finds it
- *  (a listed reference, inside the package with no symbolic link on the way, of its size and sha256); null for an unknown id
+ *  (a listed reference, inside the package with no symbolic link on the way, of its size); null for an unknown id
  *  or a missing or refused file. */
 export function characterArt(catalog: string, id: string, kind: ArtKind): string | null {
   try {
@@ -212,8 +212,7 @@ export function characterArt(catalog: string, id: string, kind: ArtKind): string
     const ref = artReference(readFileSync(definition, 'utf8'), kind);
     if (ref === null) return null;
     const file = contained(dirname(definition), ref.file);
-    const bytes = readFileSync(file);
-    return bytes.length === ref.byteCount && createHash('sha256').update(bytes).digest('hex') === ref.sha256 ? file : null;
+    return lstatSync(file).size === ref.byteCount ? file : null;
   } catch {
     return null;
   }

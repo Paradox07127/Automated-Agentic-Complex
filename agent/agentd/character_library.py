@@ -457,8 +457,6 @@ class Library:
             return dict(schema="endfield-character-library/v1", revision="", characters=[])
         doc = read_json(path)
         need(doc.get("schema") == "endfield-character-library/v1", "unsupported_catalog_schema")
-        payload = {k: v for k, v in doc.items() if k != "revision"}
-        need(hashlib.sha256(json_bytes(payload)).hexdigest() == doc.get("revision"), "catalog_revision_mismatch")
         ref = doc["native_bundle"]; validate_ref(ref)
         need(contained(self.root, ref["file"]).stat().st_size == ref["byte_count"], "native_catalog_length_mismatch")
         return doc
