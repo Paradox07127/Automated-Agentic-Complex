@@ -185,7 +185,7 @@ codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Com
 - `build_app.sh` 是唯一的 macOS 发行入口，默认读公开 profile `app/packaging/release.json`，本机 profile 存在时用本机的，最后一行 JSON 给出 app 路径。默认 `--layout portable` 只产出一个 `Agentic Complex.app`；`--layout split` 另在 app 旁边放 `components/`。两种版本旁边都只有 JSON 构建回执，不打 DMG。
 - 两种版本的组件、比对、安装和缺组件时的表现见 [components.md](components.md)。
 - **Windows 便携目录（开发中）**：`tools/release/package_windows.py` 在 Windows 上生成 `Agentic Complex/` 便携目录，细节见[发行组件 · Windows 便携版](components.md#windows-便携版)。
-- `release.py` 要求 HEAD 在 `main` 上（打包途中 `main` 又前进不影响），`--skip-notarization` 只签名不公证，打出的 app 只给本机用。`release.py` 还要求发行相关源码没有未提交改动，并要求同一份源码有 `commit` 或 `release` 档的通过回执。`python3 -I tools/qa/gate.py --profile commit` 生成这份回执，默认写在 `.local/gate-receipts/`；`--gate-receipt <文件>` 可以指定另一份。
+- `release.py` 要求发行相关源码没有未提交改动，并要求同一份源码有 `commit` 或 `release` 档的通过回执。`python3 -I tools/qa/gate.py --profile commit` 生成这份回执，默认写在 `.local/gate-receipts/`；`--gate-receipt <文件>` 可以指定另一份。
 - 构建仅生成产物。安装时先退出正在运行的 app，再按[对应布局的说明](components.md#4-安装和运行)替换。配置和数据保存在 `~/Library/Application Support/`。
 - 装完启动 App 后先跑 `python3 -I tools/qa/live_routes.py`（只发 GET，用真实库逐个请求界面能读的接口），汇总行失败数为 0 才算装好。
 - 打包工具和 app 包里各部分的来历见[发行组件 · 打包内部](components.md#7-打包内部)。
@@ -193,7 +193,6 @@ codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Com
 ### 发行配置
 
 - `python3 -I tools/release/release.py --print-profile` 打印实际用的发行配置路径。
-- 发行包不带角色：`release.py` 只打包一个空角色库，角色包之后在 app 里导入。配置的 `character_catalog` 和 `catalog_sha256` 只给开发面板和门禁找角色库用。
 - 公开 profile 不带角色库。`ui_art` 指仓库里的自绘 UI 美术 `app/packaging/ui-art`：源是 `app/packaging/ui-art-src/` 的 SVG，改完跑 `python3 -I tools/release/render_ui_art.py` 重出 PNG、`AppIcon.icns` 和 `art-manifest.json`。
 - `content_overrides`（`{组件内的相对路径: 仓库相对的源文件}`）在签名前把源文件放进对应组件，路径不能跳出组件目录。
 
