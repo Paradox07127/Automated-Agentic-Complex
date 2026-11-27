@@ -185,23 +185,25 @@ def _relocates(kind, target):
     return kind in PARKED or kind == "sit" and target is not None
 
 
-def _reactions(chooser, standing):
+def _reactions(chooser, standing, posture):
     """C1 snapshot `reactions`: each trigger the chooser's pack has a pool for -> its clips, weights and layer; a clip
     that starts a pack chain plays it, a clip in it for its pack hold_seconds, and on a trigger with an end its first
     loop is held instead. A region trigger draws from the first of its region's pools the pack has; with the pack's
     lift roles the pick-up is their chain and the drop plays nothing more, or land_start's chain when the pack has it.
     Hover's pool is standing, so it plays only while she stands. Standing, every reaction plays on the base layer: the
-    game's clips are whole-body, and on the overlay their spine keeps the lean that offsets their own pelvis."""
+    game's clips are whole-body, and on the overlay their spine keeps the lean that offsets their own pelvis. posture:
+    her body's, which closes the standing clips when it is not stand."""
     pack, pools = chooser.pack, {}
+    pool = lambda event: chooser.pool(event, posture)  # noqa: E731
     for trigger, event in REACTION_EVENTS.items():
-        pools[trigger] = chooser.pool(event) if standing or trigger != "hover" else []
+        pools[trigger] = pool(event) if standing or trigger != "hover" else []
     for trigger, region in REGION_TRIGGERS.items():
-        pools[trigger] = next((pool for pool in map(chooser.pool, REGION_KEYS[region]) if pool), [])
+        pools[trigger] = next((rows for rows in map(pool, REGION_KEYS[region]) if rows), [])
     ends = {}
     if pack.lift is not None:
-        pools["drag_lift"] = [(pack.lift[0], 1)] if chooser._open(pack.lift[0]) else []
+        pools["drag_lift"] = [(pack.lift[0], 1)] if chooser._open(pack.lift[0], posture) else []
         pools["drop"], ends["drag_lift"] = [], pack.lift[1]
-        if pack.land is not None and chooser._open(pack.land):
+        if pack.land is not None and chooser._open(pack.land, posture):
             pools["drop"] = [(pack.land, 1)]
     table = {}
     for trigger, pool in pools.items():
@@ -340,8 +342,8 @@ class Spatial:
         self._variant = None  # and the variant of the sit she sits in
         self._clauses = OrderedDict()  # clause key -> the intent of its clause_intent, until its clause_end
         self._reactions = None  # the chooser's snapshot reaction table
-        # what that table was built for: the chooser's posture is stand and no sit, walk or window hold runs
-        self._standing = True
+        # what that table was built for: her body's posture is stand and no sit, walk or window hold runs; that posture
+        self._standing, self._body_posture = True, "stand"
         self._seen = None  # the latest observe(), which chosen performs are admitted against
         self._return = None  # while the return performance plays: {steps, part, clip, intent, semantic}
         self._returned = []  # behavior ids of its clips; once it is over they lapse for the chooser's next clip
@@ -838,8 +840,8 @@ class Spatial:
             self._trace_chooser(None)
             if chooser is not None:
                 chooser.set_framing("bust" if self.switches.get("bust_framing") else "full")
-            self._standing = True
-            self._reactions = None if chooser is None else _reactions(chooser, self._standing)
+            self._standing, self._body_posture = True, "stand"
+            self._reactions = None if chooser is None else _reactions(chooser, self._standing, self._body_posture)
             if replaced:
                 self.publish("snapshot", {"behaviors": self.running(), "reactions": self._reactions or {},
                                           "stage": self.stage_level(),
@@ -894,7 +896,7 @@ class Spatial:
 
     def _publish_reactions(self):
         """Under the lock: a snapshot with the chooser's reaction table when it changed."""
-        reactions = _reactions(self.chooser, self._standing)
+        reactions = _reactions(self.chooser, self._standing, None if self._seated else self._body_posture)
         if reactions != self._reactions:
             self._reactions = reactions
             self.publish("snapshot", {"behaviors": self.running(), "reactions": reactions, "stage": self.stage_level(),
@@ -1159,12 +1161,15 @@ class Spatial:
             elif sit is not None and sit.get("variant") != self._variant:
                 self._input({"kind": "sit_variant", "variant": sit.get("variant")}, None)
             self._variant = sit and sit.get("variant")
+            # her body's posture from the clip her base layer plays, which a choice the renderer refused is not; while
+            # told she sits it stays, and the table takes the chooser's seat
+            posture = self._body_posture if self._seated else self.chooser.pack.posture(self._played()[0])
             # running only: a snapshot that lists a behavior the renderer rejected meanwhile would resume it; so a sent
             # sit decides once it runs, not the chooser that plays her seat from the start
-            standing = (self._seated or self.chooser.posture == "stand") \
+            standing = (self._seated or posture == "stand") \
                 and not any(r["phase"] == "running" and r["behavior"]["type"] in HELD for r in self.active.values())
-            if standing != self._standing:
-                self._standing = standing
+            if (standing, posture) != (self._standing, self._body_posture):
+                self._standing, self._body_posture = standing, posture
                 self._publish_reactions()
             if self._enter and not self._seated and self.stage() not in BLOCKING:
                 self._enter = False

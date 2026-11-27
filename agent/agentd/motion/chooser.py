@@ -726,17 +726,18 @@ class MotionChooser:
         p = self._play
         return (p.target, p.target_time, p.blend_duration) if p.target else (p.active, p.time, None)
 
-    def pool(self, event):
+    def pool(self, event, posture=None):
         """The clips and weights a standing `event` draws from, weight > 0 only, as play_event draws them and, for
-        `click.single`, the renderer's click reaction; [] when neither the pack nor an override fills it."""
+        `click.single`, the renderer's click reaction; [] when neither the pack nor an override fills it. posture: the
+        one that closes standing clips, the chooser's when None."""
         p = self.pack
         key = p.event_key(event, "stand")
         if event == "click.single":
             rows = self.pool_overrides.get(event) or (
                 p.events[event].pool if event in p.events else [(c, 1) for c in p.click_reactions or []])
-            clips, weights = [c for c, _ in rows], [w if self._open(c) else 0 for c, w in rows]
+            clips, weights = [c for c, _ in rows], [w if self._open(c, posture) else 0 for c, w in rows]
         elif key is not None:
-            clips, weights = self._pool(key, p.events[key].pool)
+            clips, weights = self._pool(key, p.events[key].pool, posture=posture)
         else:
             return []
         return [(c, w) for c, w in zip(clips, weights) if w > 0]
@@ -961,9 +962,9 @@ class MotionChooser:
             return c
         return None
 
-    def _pool(self, context, fallback, allowed=None):
+    def _pool(self, context, fallback, allowed=None, posture=None):
         p = self.pack
-        ok = lambda c: self._open(c) and (allowed is None or allowed(c))  # noqa: E731
+        ok = lambda c: self._open(c, posture) and (allowed is None or allowed(c))  # noqa: E731
         if context in self.pool_overrides:
             rows = self.pool_overrides[context]
             return [c for c, _ in rows], [w if ok(c) else 0 for c, w in rows]
@@ -1022,15 +1023,15 @@ class MotionChooser:
     def _drawable(self, clip):
         return self._enabled(clip) and clip not in self.pack.excluded and clip not in self.pack.absent
 
-    def _open(self, clip):
-        return self._drawable(clip) and not self._seated_blocks(clip)
+    def _open(self, clip, posture=None):
+        return self._drawable(clip) and not self._seated_blocks(clip, posture)
 
     def _resting(self, clip):
         p = self.pack
         return clip in p.idle_bases or (p.posture(clip) != "stand" and p.loop(clip))
 
-    def _seated_blocks(self, clip):
-        p, posture = self.pack, self.posture
+    def _seated_blocks(self, clip, posture=None):
+        p, posture = self.pack, posture or self.posture
         return posture != "stand" and clip in p.stances and p.stances[clip][0] == "stand" and not (
             posture in LIFTED and clip == p.normal)
 

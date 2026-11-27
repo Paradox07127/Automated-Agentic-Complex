@@ -3275,6 +3275,19 @@ class LocalMotionsTest(SpatialCase):
         self.assertValid()
 
 
+    def test_her_reactions_follow_the_clip_she_plays_not_an_air_choice_her_local_reaction_refused(self):
+        self.start(enter=False)
+        standing = self.spatial.reactions()
+        self.spatial.motion_state({"behavior_id": None, "origin": "local", "phase": "started", "resting": False,
+                                   "busy": True, "clip": "tap"})
+        self.spatial.motion({"kind": "intent", "intent": "idle", "state": None, "activity": "fly", "mood": None,
+                             "display_session": None})
+        self.run_clock(2)
+        self.assertEqual(self.spatial.chooser.posture, "air")
+        self.assertNotIn("fly_start", [m["clip"]["id"] for m in self.performs()])
+        self.assertEqual(self.spatial.reactions(), standing)
+        self.assertValid()
+
 THINK = {"think1_start": (1.0, False, {"next": "think1_loop", "interruptible": True}),
          "think1_loop": (2.0, True, {"hold_policy": "while_requested", "interruptible": True})}
 # the think chain of a real pack: its loop plays hold_seconds, then its end
