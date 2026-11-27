@@ -2,7 +2,7 @@
 // restarts it after a crash with the backoff, fails without a restart on exit 78 or 69, and stops it on quit (C3 quit
 // first, SIGTERM only without a handshaken link, SIGKILL after 4 s).
 import { type ChildProcess, spawn } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { closeSync, existsSync, fchmodSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync } from 'node:fs';
 import { constants } from 'node:os';
 import { join, resolve } from 'node:path';
