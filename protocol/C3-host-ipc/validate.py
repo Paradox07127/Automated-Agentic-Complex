@@ -1324,15 +1324,9 @@ def check_presentation_state(m, _):
     coverage=m.get("coverage")
     if not (isinstance(coverage,dict) and all(is_num(coverage.get(k)) and 0<=coverage[k]<=1 for k in ("drops","wetness","snow"))):
         errors.append("presentation coverage must be finite normalized values")
-    if 'facial_animations' in m:
-        rows=m['facial_animations']
-        if not (isinstance(rows,list) and len(rows)<=512 and all(isinstance(r,dict) and is_str(r.get('id')) and len(r['id'].encode())<=64 and is_str(r.get('name')) and is_num(r.get('duration')) and 0<r['duration']<=300 for r in rows)
-                and len({r['id']for r in rows})==len(rows)):
-            errors.append('invalid facial timeline library')
-        else:
-            p=m.get('facial_animation')
-            if not (isinstance(p,dict) and 'id'in p and (p['id']is None or p['id']in {r['id']for r in rows}) and is_num(p.get('time')) and p['time']>=0 and isinstance(p.get('completed'),bool)):
-                errors.append('invalid facial timeline playback')
+    p=m.get('facial_animation')
+    if 'facial_animation' in m and not (isinstance(p,dict) and 'id'in p and (p['id']is None or is_str(p['id']) and len(p['id'].encode())<=64) and is_num(p.get('time')) and p['time']>=0 and isinstance(p.get('completed'),bool)):
+        errors.append('invalid facial timeline playback')
     return errors
 
 

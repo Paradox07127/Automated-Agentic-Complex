@@ -205,7 +205,8 @@ test('inbound: presentation_state for the shown character only; the open speeche
   await withLink({ onPresentationState: (s) => states.push(s), onPlayback: (p) => playbacks.push(p) }, async (link, log) => {
     const a = await attach(link, { pid: 99, capabilities: ['presentation', 'playback'] });
     const state = { req: 3, character: 'aster', phase: 'applied', frame: 120, expressions: ['smile'], expression: 'smile',
-      weather_supported: true, face_effect_supported: false, coverage: { drops: 0.2, wetness: 0.1, snow: 0 } };
+      weather_supported: true, face_effect_supported: false, coverage: { drops: 0.2, wetness: 0.1, snow: 0 },
+      facial_animation: { id: 'face_source', time: 1, completed: false } };
     a.send({ type: 'presentation_state', ...state, character: 'cedar' });
     a.send({ type: 'presentation_state', ...state, phase: 'applied', frame: undefined });
     a.send({ type: 'presentation_state', ...state });

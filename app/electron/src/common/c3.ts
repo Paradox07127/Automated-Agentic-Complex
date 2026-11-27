@@ -531,14 +531,9 @@ export function presentationStateProblem(m: Fields, character: string | null): s
   if (typeof m.weather_supported !== 'boolean' || typeof m.face_effect_supported !== 'boolean') return 'supported';
   const cov = m.coverage;
   if (!object(cov) || ![cov.drops, cov.wetness, cov.snow].every((v) => inRange(v, 0, 1))) return 'coverage';
-  const clips = m.facial_animations;
-  const ids = Array.isArray(clips) ? clips.map((c) => (object(c) ? c.id : undefined)) : [];
-  if (clips != null && (!Array.isArray(clips) || clips.length > 512 || new Set(ids).size !== clips.length
-    || !clips.every((c) => object(c) && id64(c.id) && typeof c.name === 'string' && c.name !== '' && finite(c.duration) && c.duration > 0
-      && c.duration <= 300))) return 'facial_animations';
   const play = m.facial_animation;
   if (play != null && (!object(play) || !finite(play.time) || play.time < 0 || typeof play.completed !== 'boolean'
-    || (play.id !== null && !ids.includes(play.id)))) return 'facial_animation';
+    || (play.id !== null && !id64(play.id)))) return 'facial_animation';
   return null;
 }
 

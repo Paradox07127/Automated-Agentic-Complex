@@ -28,9 +28,11 @@ class PresentationContractTests(unittest.TestCase):
         for a in [dict(id=''),dict(id='a'*65),dict(id='source',rate=float('nan')),dict(id='source',rate=3),dict(id='source',weight=True)]:
             self.assertTrue(validate.check_presentation_request(dict(m,facial_animation=a),None))
         r=dict(type='presentation_state',req=4,character='birch',phase='applied',frame=20,expressions=[],expression=None,weather_supported=False,face_effect_supported=False,
-               coverage=dict(drops=0,wetness=0,snow=0),facial_animations=[dict(id='face_source',name='original_name',duration=2)],facial_animation=dict(id='face_source',time=1,completed=False))
+               coverage=dict(drops=0,wetness=0,snow=0),facial_animation=dict(id='face_source',time=1,completed=False))
         self.assertEqual(validate.check_presentation_state(r,None),[])
-        self.assertTrue(validate.check_presentation_state(dict(r,facial_animation=dict(id='foreign',time=0,completed=False)),None))
+        self.assertEqual(validate.check_presentation_state(dict(r,facial_animation=dict(id=None,time=0,completed=True)),None),[])
+        for a in [None,dict(id='a'*65,time=0,completed=False),dict(id='face_source',time=-1,completed=False),dict(id='face_source',time=0,completed=1)]:
+            self.assertTrue(validate.check_presentation_state(dict(r,facial_animation=a),None))
 
 
 if __name__=='__main__':unittest.main()
