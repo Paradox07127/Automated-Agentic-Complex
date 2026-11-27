@@ -111,7 +111,7 @@ SCHEMA = (
     " answer TEXT NOT NULL, at REAL NOT NULL)",
     # day: a local date, ISO; count: proactive lines said that day; blocked: non-P0 lines refused that day
     "CREATE TABLE IF NOT EXISTS gate_day (day TEXT PRIMARY KEY, count INTEGER NOT NULL, blocked INTEGER NOT NULL)",
-    # kind: a gate category the user muted (PUT /proactive/mutes, POST /feedback with mute)
+    # kind: a gate category the user muted (the character's settings tool)
     "CREATE TABLE IF NOT EXISTS gate_mute (kind TEXT PRIMARY KEY)",
     "CREATE TABLE IF NOT EXISTS proactive_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS proactive_log (id TEXT PRIMARY KEY, channel TEXT NOT NULL, trigger TEXT NOT NULL,"

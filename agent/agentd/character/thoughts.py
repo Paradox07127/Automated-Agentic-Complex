@@ -11,7 +11,7 @@ from character_agent.services.semantic import room
 from observation.activity import CONFIDENCE, INTERPRETED_FRESH
 from observation.user_now import ABSENT
 
-CATEGORY = "thought"  # gate category; mutable through PUT /proactive/mutes
+CATEGORY = "thought"  # gate category; mutable through the settings tool (Gate.set_muted)
 LEVEL = "P2"
 GAP = 90.0  # seconds between two thoughts at least
 MAX_GAP = 900.0  # the gap doubles up to this while triggers bring no new facts
