@@ -7,7 +7,7 @@
   display: grid;
   gap: 15px;
   justify-items: center;
-  width: min(500px, calc(100vw - 2 * var(--ef-sp-24)));
+  width: min(720px, calc(100vw - 2 * var(--ef-sp-24)));
   padding: 0 12.5px;
   transform: translateX(-50%);
   pointer-events: none;

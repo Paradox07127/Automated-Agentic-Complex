@@ -8,7 +8,7 @@ import { Icon, type IconName } from './Icon';
 import { IconBtn } from './IconBtn';
 import styles from './Toast.module.css';
 
-/** Toast：普通条为深色点角板，系统级为带图标列的框；停留 2.5 s，带操作的 4 s，带操作的出错类不自动消失。 */
+/** Toast：普通条为深色点角板，系统级为带图标列的框；停留 2.5 s，带操作的 4 s，出错类和 persistent 5 s。 */
 export interface ToastProps {
   /** 文字 */
   message: string;
@@ -20,7 +20,7 @@ export interface ToastProps {
   icon?: IconName;
   /** 操作，例如「重新派发」 */
   action?: { label: string; onClick?: () => void };
-  /** 不自动消失（出错类） */
+  /** 停留 5 s 并带关闭键（出错类） */
   persistent?: boolean;
   /** 消失时（超时、关闭、点了操作）通知队列 */
   onClose?: () => void;
@@ -28,6 +28,7 @@ export interface ToastProps {
 
 const HOLD = 2500;
 const HOLD_ACTION = 4000;
+const HOLD_LONG = 5000;
 /** Matches --ef-dur-g-toast-out: the toast stays mounted while its exit plays. */
 const OUT = 167;
 /** systemtoast_in is in, hold and out in one clip; it holds at SYS_HOLD until the toast leaves. */
@@ -88,8 +89,8 @@ export function Toast({ message, kind = 'normal', severity = 'neutral', icon, ac
   useGameClip(gameClips.toastIn, root, { autoplay: !sys });
   const out = useGameClip(gameClips.toastOut, root);
   const sysLeave = useSystemClip(root, sys);
-  const sticky = persistent || (severity === 'danger' && action != null);
-  const hold = action ? HOLD_ACTION : HOLD;
+  const long = persistent || (severity === 'danger' && action != null);
+  const hold = long ? HOLD_LONG : action ? HOLD_ACTION : HOLD;
   const latest = useRef(onClose);
   latest.current = onClose;
   const left = useRef(false);
@@ -120,12 +121,12 @@ export function Toast({ message, kind = 'normal', severity = 'neutral', icon, ac
     };
   }, [hover]);
 
-  // Hover pauses the timer; sticky toasts and still screenshots never time out.
+  // Hover pauses the timer; still screenshots never time out.
   useEffect(() => {
-    if (sticky || hover || leaving || isStill()) return;
+    if (hover || leaving || isStill()) return;
     const t = setTimeout(close, hold);
     return () => clearTimeout(t);
-  }, [sticky, hover, leaving, close, hold]);
+  }, [hover, leaving, close, hold]);
 
   if (gone) return null;
 
@@ -141,7 +142,7 @@ export function Toast({ message, kind = 'normal', severity = 'neutral', icon, ac
       data-kind={kind}
       data-severity={severity}
       data-icon={icon}
-      data-persistent={sticky || undefined}
+      data-persistent={long || undefined}
       data-leaving={leaving || undefined}
       inert={leaving}
       data-g={sys ? 'sysToast' : 'toast'}
@@ -182,7 +183,7 @@ export function Toast({ message, kind = 'normal', severity = 'neutral', icon, ac
           </Btn>
         </span>
       )}
-      {sticky && <IconBtn icon="close" label="关闭" size="sm" onClick={close} />}
+      {long && <IconBtn icon="close" label="关闭" size="sm" onClick={close} />}
     </div>
   );
 }

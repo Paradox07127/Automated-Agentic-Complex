@@ -51,7 +51,7 @@ describe('Toast danger hold', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a danger toast with an action, and a persistent one', () => {
+  it('holds a danger toast with an action, and a persistent one, 5 s, then times them out', () => {
     const onClose = vi.fn();
     render(
       <>
@@ -59,7 +59,9 @@ describe('Toast danger hold', () => {
         <Toast message="没有保存" severity="warning" persistent onClose={onClose} />
       </>,
     );
-    act(() => vi.advanceTimersByTime(10_000));
+    act(() => vi.advanceTimersByTime(4_900));
     expect(onClose).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(400));
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

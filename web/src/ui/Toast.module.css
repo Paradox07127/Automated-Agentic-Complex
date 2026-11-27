@@ -13,7 +13,7 @@
   align-items: center;
   justify-content: center;
   gap: 3.5px;
-  min-width: 180px;
+  min-width: 360px;
   max-width: 100%;
   min-height: 18.5px;
   padding: 2px 43px 1px 39px;
@@ -25,7 +25,6 @@
     var(--toast-plate);
   color: var(--ef-toast-text);
   font: var(--ef-fw-medium) var(--ef-fs-body) / 1.4 var(--ef-font-sans);
-  white-space: nowrap;
 }
 
 /* Recipe toast-plate, sliced 47 / 16 at half scale, over the darkened plate; it brings its own dots. */
@@ -60,11 +59,12 @@
 }
 
 .msg {
+  display: -webkit-box;
   min-width: 0;
   overflow: hidden;
   text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .action button {

@@ -17,6 +17,7 @@ import type { Native } from '../../src/pages/settings/native';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { groupOf, searchSettings } from '../../src/pages/settings/registry';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
+import { CHATGPT } from '../../src/mock/fixtures/modelSettings';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
 beforeEach(() => pluginsOn());
@@ -203,6 +204,36 @@ describe('settings › 内核 › 选择内核', () => {
       expect(puts(request).at(-1)).toMatchObject(want);
       cleanup();
     }
+  });
+});
+
+describe('settings › 内核 › 模型', () => {
+  it('lists a signed-in ChatGPT account\'s models without 刷新列表, and keeps the ID field while signed out', async () => {
+    const catalogs = vi.fn();
+    const request = window.agenticComplex!.agentd.request;
+    window.agenticComplex!.agentd.request = ((method: Parameters<typeof request>[0], path: string, body?: unknown) => {
+      if (path === '/model/catalog') catalogs();
+      return request(method, path, body);
+    }) as typeof request;
+    const piChatgpt = () => runtimeView({ ...WIRE_RUNTIME, backend: 'pi', provider: '', auth_source: 'existing_login' } as WireRuntimePublic);
+    models = { ...models, provider: 'chatgpt', chatgpt: { ...CHATGPT, active: null } };
+    const { unmount } = render(
+      <Harness runtime={piChatgpt()}>
+        <PiSections />
+      </Harness>,
+    );
+    await act(async () => {});
+    expect(catalogs).not.toHaveBeenCalled();
+    expect(within(row('chatModel') as HTMLElement).getByRole('textbox')).toBeTruthy();
+    unmount();
+    models = { ...models, chatgpt: CHATGPT };
+    render(
+      <Harness runtime={piChatgpt()}>
+        <PiSections />
+      </Harness>,
+    );
+    expect(await within(row('chatModel') as HTMLElement).findByRole('button', { name: '默认模型' })).toBeTruthy();
+    expect(catalogs).toHaveBeenCalledTimes(1);
   });
 });
 

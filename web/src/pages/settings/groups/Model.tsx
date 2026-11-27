@@ -65,11 +65,14 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
       took(r);
       model.notify({ message: `已获取模型列表：${r.models.length} 个可用` });
     }, fail('未能获取模型列表'));
-  // Pi's own catalog is offline and needs no key: read it as the page opens.
-  const offline = !listsOwnModels(svc) && !svcDraft;
+  // Read as the page opens: Pi's offline catalog, or a signed-in ChatGPT account's own list. A compatible API's list would
+  // start its service, so it waits for 刷新列表.
+  const gpt = models?.chatgpt;
+  const signedIn = svc === 'chatgpt' && !!gpt?.profiles.some((p) => p.id === gpt.active && p.connected);
+  const auto = (!listsOwnModels(svc) || signedIn) && !svcDraft;
   useEffect(() => {
     setCatalog(null);
-    if (!offline) return;
+    if (!auto) return;
     let live = true;
     readCatalog().then(
       (r) => live && took(r),
@@ -78,7 +81,7 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
     return () => {
       live = false;
     };
-  }, [offline, svc, cfg?.pi_provider]);
+  }, [auto, svc, cfg?.pi_provider, gpt?.active]);
   const runTest = async () => {
     setTesting(true);
     try {
