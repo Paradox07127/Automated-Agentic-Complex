@@ -65,43 +65,8 @@ describe('settings › 声音 › muted kinds', () => {
     expect(container.querySelector('[data-row="speakWhen"]')?.textContent).toContain('关联思考');
   });
 
-  it('lists each muted kind with 恢复, which puts the rest back', async () => {
-    const request = vi
-      .spyOn(window.agenticComplex!.agentd, 'request')
-      .mockImplementation(async (method) => ({ status: 200, body: { muted: method === 'GET' ? ['comment', 'stuck'] : ['stuck'] } }) as never);
-    render(
-      <Harness>
-        <SpeakGroup />
-      </Harness>,
-    );
-    const comment = await screen.findByRole('group', { name: '长时间注视同一窗口时发起提醒' });
-    screen.getByRole('group', { name: '检测到操作受阻时主动询问' });
-    await act(async () => fireEvent.click(within(comment).getByRole('button', { name: '恢复' })));
-    expect(request).toHaveBeenCalledWith('PUT', '/proactive/mutes', { muted: ['stuck'] });
-    expect(screen.queryByRole('group', { name: '长时间注视同一窗口时发起提醒' })).toBeNull();
-  });
-
-  it('restores one kind against the list as it is now, keeping a kind the bubble muted since the page read it', async () => {
-    let gets = 0;
-    const request = vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(async (method, path, body) => {
-      if (path !== '/proactive/mutes') return { status: 200, body: {} } as never;
-      if (method === 'GET') return { status: 200, body: { muted: (gets += 1) === 1 ? ['comment'] : ['comment', 'stuck'] } } as never;
-      return { status: 200, body } as never;
-    });
-    render(
-      <Harness>
-        <SpeakGroup />
-      </Harness>,
-    );
-    const comment = await screen.findByRole('group', { name: '长时间注视同一窗口时发起提醒' });
-    expect(screen.queryByRole('group', { name: '检测到操作受阻时主动询问' })).toBeNull();
-    await act(async () => fireEvent.click(within(comment).getByRole('button', { name: '恢复' })));
-    expect(request).toHaveBeenCalledWith('PUT', '/proactive/mutes', { muted: ['stuck'] });
-    expect(screen.getByRole('group', { name: '检测到操作受阻时主动询问' })).toBeTruthy();
-  });
-
-  it('leaves the row out while none is muted, and drops it once the last kind is restored', async () => {
-    vi.spyOn(window.agenticComplex!.agentd, 'request').mockResolvedValue({ status: 200, body: { muted: [] } });
+  it('has no row of muted kinds and never reads /proactive/mutes', async () => {
+    const request = vi.spyOn(window.agenticComplex!.agentd, 'request').mockResolvedValue({ status: 200, body: { muted: ['comment'] } });
     const { container } = render(
       <Harness>
         <SpeakGroup />
@@ -110,18 +75,7 @@ describe('settings › 声音 › muted kinds', () => {
     await act(async () => {});
     expect(container.querySelector('[data-row="mutes"]')).toBeNull();
     expect(screen.queryByText('已关闭的主动交互类别')).toBeNull();
-    cleanup();
-    vi.restoreAllMocks();
-    vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(async (method) => ({ status: 200, body: { muted: method === 'GET' ? ['comment'] : [] } }) as never);
-    const again = render(
-      <Harness>
-        <SpeakGroup />
-      </Harness>,
-    );
-    const comment = await screen.findByRole('group', { name: '长时间注视同一窗口时发起提醒' });
-    expect(again.container.querySelector('[data-row="mutes"]')?.textContent).toContain('可通过气泡「更多操作」中的「关闭此类」添加');
-    await act(async () => fireEvent.click(within(comment).getByRole('button', { name: '恢复' })));
-    expect(again.container.querySelector('[data-row="mutes"]')).toBeNull();
+    expect(request.mock.calls.some(([, path]) => path === '/proactive/mutes')).toBe(false);
   });
 });
 

@@ -1,15 +1,15 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { getBridge } from '../../../bridge';
 import { resetVoice } from '../../../bridge/agentd';
 import type { VisualStateKey } from '../../../domain/states';
 import { voiceSource, voiceState, voiceText, type Voice, type VoiceState } from '../../../domain/voiceState';
 import { useCountdown } from '../../../features/approval/useCountdown';
-import { failure, readMutes, saveMutes } from '../api';
+import { failure } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import type { DiagView } from '../diag';
 import { REPLY_LANGUAGE } from '../fields';
-import { Btn, Pill, RadioDot, RadioDotGroup, Switch } from '../../../ui';
+import { Btn, RadioDot, RadioDotGroup, Switch } from '../../../ui';
 import { GameSeg, PowerState, StatusLamp } from '../../../ui/game';
 import { Dis } from '../kit';
 import { optionsOf } from '../native';
@@ -28,19 +28,6 @@ const NOTIFY: Array<[id: string, label: string, note: string]> = [
   ['n_brief', '简短播报', '进度摘要播报'],
   ['n_remind', '提醒', '已设定的提醒事项'],
 ];
-
-/** The proactive kinds agentd may mute (proactive.py `MUTABLE`). */
-const MUTED_KIND: Record<string, string> = {
-  comment: '长时间注视同一窗口时发起提醒',
-  back: '返回电脑时汇报期间摘要',
-  break: '休息提醒',
-  water: '饮水提醒',
-  stuck: '检测到操作受阻时主动询问',
-  thought: '关联思考提示',
-  session: '会话异常时通知',
-  task: '任务中止时通知',
-  repeat: '检测到重复操作时建议创建定时任务',
-};
 
 export const VOICE_TONE: Record<VoiceState, VisualStateKey> = { ready: 'ok', unknown: 'idle', probing: 'waiting', cold: 'waiting', unreachable: 'broken', off: 'stopped' };
 
@@ -167,7 +154,6 @@ export function SpeakGroup() {
             indent control={c.select('proactive', levels, ['active'])} />
           <QuietHoursRow ps={ps} disabled={ro} />
         </SpeakWhenRow>
-        <MutedRow disabled={ro} />
       </SetSection>
 
       <SetSection title="通知送达">
@@ -250,55 +236,5 @@ function Linked({ down, action, children }: { down: boolean; action: { label: st
     <PowerState state="unlinked" mode="block" title="语音服务" reason="无法连接外部语音服务，当前仅使用文字回复" action={action}>
       {children}
     </PowerState>
-  );
-}
-
-/** Proactive kinds turned off with the bubble's 关闭此类 (GET /proactive/mutes), each a chip with 恢复; absent while none is. */
-function MutedRow({ disabled }: { disabled: boolean }) {
-  const { model } = useSettings();
-  const [muted, setMuted] = useState<string[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    readMutes().then(
-      (r) => live && setMuted(r.muted),
-      () => {}, // stays 未读到
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
-  // The PUT is the whole list: read it again first, so a kind the bubble muted since stays muted.
-  const restore = (kind: string, label: string) =>
-    void readMutes().then((r) => saveMutes(r.muted.filter((k) => k !== kind))).then(
-      (r) => setMuted(r.muted),
-      (e) => model.notify({ message: `未能恢复「${label}」：${failure(e).text}`, severity: 'danger', persistent: true }),
-    );
-  if (muted?.length === 0) return null;
-  return (
-    <SetRow
-      id="mutes"
-      title={labelOf('mutes')}
-      desc="可通过气泡「更多操作」中的「关闭此类」添加"
-      wrap
-      control={
-        muted == null ? (
-          <span className={styles.t3} title="已关闭的主动交互类别：尚未读取到后台服务状态">
-            未读取
-          </span>
-        ) : (
-          muted.map((kind) => {
-            const label = MUTED_KIND[kind] ?? kind;
-            return (
-              <span key={kind} role="group" aria-label={label}>
-                <Pill size="lg">
-                  {label}
-                  {!disabled && <Btn variant="link" onClick={() => restore(kind, label)}>恢复</Btn>}
-                </Pill>
-              </span>
-            );
-          })
-        )
-      }
-    />
   );
 }

@@ -85,24 +85,6 @@ describe('主动提示 and developer proactive readout', () => {
     expect(active.getAttribute('aria-checked')).toBe('false');
   });
 
-  it('maps session, task, and repeat mute categories in 声音 settings', async () => {
-    vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(
-      async (_method, path) =>
-        ({
-          status: 200,
-          body: path === '/proactive/mutes' ? { muted: ['session', 'task', 'repeat'] } : { companion_mode: false },
-        }) as never,
-    );
-    render(
-      <Harness>
-        <SpeakGroup />
-      </Harness>,
-    );
-    await screen.findByRole('group', { name: '会话异常时通知' });
-    screen.getByRole('group', { name: '任务中止时通知' });
-    screen.getByRole('group', { name: '检测到重复操作时建议创建定时任务' });
-  });
-
   it('shows proactive stats readout in GatePanel only when developer mode is on', async () => {
     const { unmount } = render(<GatePanel cooldowns={[]} gate={WIRE_DIAG_GATE} />);
     expect(screen.queryByText(/有回应/)).toBeNull();

@@ -80,10 +80,6 @@ export const installAcpAgent = (agent_id: string) => post<AcpInstall>('/characte
 
 export const readDiag = () => get<WireDiagSlice>('/diag/state');
 
-/** Proactive line kinds turned off with the bubble's 关闭此类; PUT replaces the whole list. */
-export const readMutes = () => get<{ muted: string[] }>('/proactive/mutes');
-export const saveMutes = (muted: string[]) => put<{ muted: string[] }>('/proactive/mutes', { muted });
-
 export interface ProactiveTriggerStats {
   shown: number;
   replied: number;
