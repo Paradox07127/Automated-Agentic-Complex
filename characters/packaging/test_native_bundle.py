@@ -28,14 +28,19 @@ class BundleTests(unittest.TestCase):
  def blob(self,path,data=b'asset'):
   p=self.inputs/path;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(data);return dict(file=p.name,sha256=n.digest(p),byte_count=len(data))
  def doc(self,path,data):return self.blob(path,n.json_bytes(data))
- def recipe(self,oracle=False):
+ def recipe(self,oracle=False,base=False):
   # Synthetic closure fixtures, never a third character or renderer oracle.
   asset=self.blob('source/data.bin');source=self.doc('source/manifest.json',dict(schema='endfield-native-character-manifest-v1',draws=[dict(mesh='body',pass_name='ForwardLit',queue=2000,indices=asset,attributes=[],resources=[dict(asset,previous_probe_resource=dict(file='not-shipped-old-probe.bin',sha256='0'*64))])]))
   graph=self.doc('graph/frame-graph.json',frame_graph())
   metal=self.blob('programs/program.metallib');lib=self.doc('programs/manifest.json',dict(schema='metal-program-library-v1',programs=[dict(library=metal)],inputs=[dict(file='/not-a-runtime-input/old-manifest',sha256='0'*64)]))
   keys=self.blob('actor/clips/curve.keys',b'EFKEY001');keys['file']='clips/curve.keys'
   if oracle:oracle=self.blob('actor/clips/curve.oracle',b'EFPOSE01');oracle['file']='clips/curve.oracle'
-  clip=self.doc('actor/clips/clip.json',dict(schema='metal-actor-clip-v1',keys=keys,oracle=oracle or keys));clip['file']='clips/clip.json';clip.update(name='idle',length=1,loop=True,curve_count=0)
+  extra={}
+  if base:
+   bk=self.blob('actor/motion-base/b.keys',b'EFKEY002 base');bk['file']='motion-base/b.keys'
+   bb=self.doc('actor/motion-base/b.json',dict(schema='endfield-motion-base-bones/v1',bones=['Root/Bip001']));bb['file']='motion-base/b.json'
+   extra=dict(schema='metal-actor-clip-v2',base=dict(keys=bk,bones=bb))
+  clip=self.doc('actor/clips/clip.json',dict(dict(schema='metal-actor-clip-v1',keys=keys,oracle=oracle or keys),**extra));clip['file']='clips/clip.json';clip.update(name='idle',length=1,loop=True,curve_count=0)
   rig=self.doc('actor/rig.json',dict(schema='metal-actor-rig-v1',nodes=[]));archive=self.doc('actor/manifest.json',dict(schema='metal-actor-source-export-v1',rig=rig,clips=[clip]))
   contract=self.doc('c7/animation/palette.json',dict(meshes=[dict(mesh='body')]))
   config=self.doc('c7/render/config.json',dict(camera='fixture'));bundle=self.blob('c7/animation/clips.bundle',b'opaque source container, not runtime Unity')
@@ -67,6 +72,12 @@ class BundleTests(unittest.TestCase):
   n.verify(self.withoutClipFile('curve.oracle'))
  def testClipWhoseKeysFileIsAbsentFails(self):
   with self.assertRaisesRegex(n.BundleError,'reference/inventory mismatch: characters/fixture/actor/clips/curve.keys'):n.verify(self.withoutClipFile('curve.keys'))
+ def testAClipWithAMotionBaseShipsAndNeedsItsBaseFiles(self):
+  out=n.build(self.recipe(base=True),self.root/'bundle');n.verify(out)
+  for name in ['b.keys','b.json']:self.assertTrue((out/'characters/fixture/actor/motion-base'/name).is_file(),name)
+  rel='characters/fixture/actor/motion-base/b.keys';(out/rel).unlink()
+  manifest=n.load(out/'bundle.json');manifest['files']=[f for f in manifest['files'] if f['file']!=rel];(out/'bundle.json').write_bytes(n.json_bytes(manifest))
+  with self.assertRaisesRegex(n.BundleError,'reference/inventory mismatch: '+rel):n.verify(out)
  def testClipWhoseOracleInputIsAbsentBuildsWithoutIt(self):
   recipe=self.recipe(oracle=True);(self.inputs/'actor/clips/curve.oracle').unlink();out=n.build(recipe,self.root/'bundle')
   self.assertFalse((out/'characters/fixture/actor/clips/curve.oracle').exists());n.verify(out)

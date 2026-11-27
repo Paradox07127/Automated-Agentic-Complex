@@ -77,9 +77,10 @@ def references(doc,kind):
         yield ('rig',),doc['rig'],'opaque',''
         for i,r in enumerate(doc['clips']):yield ('clips',i),r,'actor_clip',''
     elif kind=='actor_clip':
-        require(doc.get('schema')=='metal-actor-clip-v1','unknown actor clip schema')
+        require(doc.get('schema') in ('metal-actor-clip-v1','metal-actor-clip-v2') and (doc['schema']=='metal-actor-clip-v2')==('base' in doc),'unknown actor clip schema')
         # The oracle file is test and build-time evidence; a release bundle may leave it out.
         yield ('keys',),doc['keys'],'blob','';yield ('oracle',),doc['oracle'],'optional_blob',''
+        if 'base' in doc:yield ('base','keys'),doc['base']['keys'],'blob','';yield ('base','bones'),doc['base']['bones'],'blob',''
     elif kind=='c7':
         require(doc.get('schema')=='endfield-character-pack/v1','unknown C7 schema')
         for section in ['render','animation','interaction']:
