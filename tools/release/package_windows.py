@@ -90,14 +90,11 @@ def stage_host(host, electron_runtime, electron_dir, helper, product_name, app_v
     return first + sorted(path for path in rest if path not in first)
 
 
-def stage_renderer(renderer, build, window_envelopes, library):
-    """Copy efw.exe, the product .spv and window-envelopes.json it loads from its own directory; the file needs a row at the
-    package version of each character of `library` that renders. Return their names, efw.exe first."""
+def stage_renderer(renderer, build, window_envelopes):
+    """Copy efw.exe, the product .spv and window-envelopes.json it loads from its own directory. Return their names, efw.exe
+    first."""
     shaders = sorted(path.name for path in Path(build).glob('*.spv'))
     if not shaders: raise ValueError('renderer_shaders_missing: ' + str(build))
-    rows = json.loads(Path(window_envelopes).read_text())['characters']
-    stale = sorted(p.id for p in Library(library).packages() if p.render_enabled and rows.get(p.id, {}).get('package_version') != p.version)
-    if stale: raise ValueError('window_envelopes_stale: ' + ', '.join(stale))
     renderer.mkdir(parents=True)
     for name in [RENDERER, *shaders]: shutil.copy2(Path(build) / name, renderer / name)
     shutil.copy2(window_envelopes, renderer / WINDOW_ENVELOPES)
@@ -223,7 +220,7 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
         host = component_stage / 'host/payload'
         product_name, app_version = product_name or 'Agentic Complex', app_version or '0.2.0'
         host_paths = stage_host(host, electron_runtime, electron_dir, helper, product_name, app_version)
-        renderer_paths = stage_renderer(component_stage / 'renderer/payload', renderer, window_envelopes, library)
+        renderer_paths = stage_renderer(component_stage / 'renderer/payload', renderer, window_envelopes)
         # Before the fuses: the resource update rewrites the exe.
         branding = {path.name: brand(path, ui_art, product_name, app_version, build_version)
                     for path in (host / EXECUTABLE, host / HELPER, component_stage / 'renderer/payload' / RENDERER)}

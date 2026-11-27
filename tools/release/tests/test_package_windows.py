@@ -70,7 +70,7 @@ class PackageWindowsTests(unittest.TestCase):
         self.fbx_tool = self.root / 'fbx-motion.exe'; self.fbx_tool.write_text('fbx')
         self.envelopes = self.root / 'window-envelopes.json'
         self.envelopes.write_text(json.dumps(dict(schema='endfield-window-envelopes/v1', guard_pt=16, characters=dict(
-            fixture=dict(package_version='1.0.0', extents_pt=dict(left=1, right=1, top=1, bottom=1), clips_pt={})))))
+            fixture=dict(extents_pt=dict(left=1, right=1, top=1, bottom=1), clips_pt={})))))
         self.output = self.root / 'pack out'
         self.profile = self.root / 'release.json'
         self.profile.write_text(json.dumps(dict(schema='endfield-release-config/v1')))
@@ -254,12 +254,6 @@ class PackageWindowsTests(unittest.TestCase):
         shutil.rmtree(self.output)
         (self.web / at_limit).unlink(); (self.web / (at_limit + 'b')).write_text('web')
         with self.assertRaisesRegex(ValueError, f'^package_path_too_long: 1 over 192, longest {prefix}a+b$'): self.stage()
-
-    def test_window_envelopes_without_a_row_at_a_rendering_characters_package_version_are_refused(self):
-        for rows in (dict(fixture=dict(package_version='0.9.0')), {}):
-            self.envelopes.write_text(json.dumps(dict(characters=rows)))
-            with self.assertRaisesRegex(ValueError, 'window_envelopes_stale: fixture'): self.stage()
-            shutil.rmtree(self.output)
 
     def test_the_profiles_guard_override_ships_its_exact_bytes(self):
         guard = self.root / 'canon-windows.json'
