@@ -26,6 +26,7 @@ RENEW = 30.0  # accompany and sit are renewed this many seconds before they expi
 RENEWED = ("accompany", "sit", "listen", "attend_session")
 BLOCKED_FOR = 60.0  # seconds a target that got `blocked` is not chosen again
 UNSUPPORTED_FOR = 1800.0  # seconds a type that got `rejected` / `unsupported` is not sent again
+BUSY_FOR = 10.0  # seconds at most a proposal of hers that got `rejected` / `busy` waits for a sign her body came free
 WANDER = (180.0, 600.0)  # seconds from a short walk sent to the earliest next random one, uniform
 WALK_BIAS = {"more": 0.5, "normal": 1.0, "less": 2.0, "stay": 1.0}  # walk_bias hint -> factor on the WANDER gap
 SESSION_SETTLE = 1.5  # inferred session poses wait for a stable state; direct user signals do not
@@ -294,6 +295,10 @@ class Spatial:
         self._next_tick = None
         self._blocked = {}  # target key -> clock time it may be chosen again
         self._unsupported = {}  # _unsupported_key the renderer does not run -> clock time it may be sent again
+        # _key of a proposal the renderer rejected busy -> clock time it may be sent again; a sign that her body came
+        # free (a terminal receipt, the end of the user's play or of her local reaction, a chosen clip's cycle end or
+        # end) clears them all
+        self._busy = {}
         self._wander_at = None  # clock time a random short_walk may be sent again; a character switch keeps it
         self._walked_at = None  # clock time the last short_walk was sent
         self._focus = None  # {window_id, since, moved}: the focus run; moved None until it stays FOCUS_SETTLE
@@ -588,6 +593,13 @@ class Spatial:
                 behavior = record["behavior"]
                 self._unsupported[_unsupported_key(behavior["type"], behavior["target"], behavior.get("variant"))] = \
                     now + UNSUPPORTED_FOR
+            spec = record["spec"]
+            # the Performer's asked-for motion or action is not proposed again
+            if phase == "rejected" and body.get("reason") == "busy" \
+                    and not (spec["type"] == "perform" and "clip" not in spec):
+                self._busy[_key(spec)] = now + BUSY_FOR
+            elif phase in c1.ENDED and phase != "rejected":
+                self._busy.clear()
             if phase == "cancelled" and body.get("reason") == "user_play":
                 self._user_play = True  # its started may come after this receipt
             if body.get("reason") == "connection_lost":
@@ -691,15 +703,21 @@ class Spatial:
             if speaking and source in SPOKEN and body \
                     and any(r["behavior"]["type"] in HELD for r in self.active.values()):
                 return False, "posture"
-            channels = set(spec["channels"])
-            if (self.active.get(spec.get("within")) or {}).get("exiting"):
-                return False, "busy"
-            if any(c1.contends(r["behavior"], spec) and channels & set(r["behavior"]["channels"])
-                   and (r.get("exiting") or r not in lapsed and (r["behavior"]["priority"] > spec["priority"]
-                                                                 or spec.get("chosen") and not r["spec"].get("chosen")))
-                   for r in self.active.values()):
+            if self._contended(spec, lapsed):
                 return False, "busy"
             return True, None
+
+    def _contended(self, spec, lapsed=()):
+        """Under the lock: whether a running behavior keeps spec off its channels (admit's busy). A higher priority owns
+        one of its channels; a lapsed record owns none; a chosen perform takes no channel another owner holds; an
+        expired sit owns its channels and its within until the renderer has stood her up."""
+        channels = set(spec["channels"])
+        if (self.active.get(spec.get("within")) or {}).get("exiting"):
+            return True
+        return any(c1.contends(r["behavior"], spec) and channels & set(r["behavior"]["channels"])
+                   and (r.get("exiting") or r not in lapsed and (r["behavior"]["priority"] > spec["priority"]
+                                                                 or spec.get("chosen") and not r["spec"].get("chosen")))
+                   for r in self.active.values())
 
     def offer(self, spec):
         """A proposal from outside the poll (the Performer's perform), admitted and sent as Spatial's own; spec's
@@ -972,6 +990,8 @@ class Spatial:
                             input=body["origin"] != "agent")
             if body["origin"] == "local":
                 self._local_busy = body["busy"]
+                if freed:
+                    self._busy.clear()
                 if freed and self.chooser is not None and self._seen is not None:
                     self._hold_at = 0.0  # now, not at the next retry
                     self._hold(self._seen, self.clock())
@@ -980,11 +1000,13 @@ class Spatial:
                 if body["phase"] == "started":
                     self._user_play = True
                 else:
+                    self._busy.clear()
                     self._user_play_over()
                 return
             if self.chooser is None or record is None or not record["spec"].get("chosen") \
                     or body["phase"] not in ("cycle_end", "ended"):
                 return
+            self._busy.clear()
             clip = record["spec"]["clip"]["id"]
             current, time_s, _ = self.chooser.playhead()
             if current != clip:  # the chooser has moved on from it
@@ -1228,7 +1250,7 @@ class Spatial:
             spec = {k: v for k, v in base["spec"].items() if k != "start"}
             if self._return is None:
                 spec["priority"] = 0
-            if self._send(spec, s, now, self._lapsed(), renews=base)[0]:
+            if not self._waits_busy(spec, now) and self._send(spec, s, now, self._lapsed(), renews=base)[0]:
                 self._new_base(now)
             return
         clip, _, blend = self.chooser.playhead()
@@ -1236,10 +1258,12 @@ class Spatial:
         if self._seated or now < self._hold_at or not pack.loop(clip) \
                 or base is not None and base["spec"]["clip"]["id"] == clip:
             return
-        self._hold_at = now + HOLD_RETRY
         if blend is None:  # the chooser has blended into it: the renderer blends as a move to it does
             blend = pack.blend_in.get(clip, pack.crossfade)
         spec = self._chosen_spec(clip, "base", self._source("hold"), "hold", blend)
+        if self._waits_busy(spec, now):  # it goes out at the first step after its wait is over
+            return
+        self._hold_at = now + HOLD_RETRY
         if not self._held:
             spec["start"] = "sync"  # after an agentd restart the renderer still plays this loop: no restart from 0
         if self._send(spec, s, now, self._lapsed())[0]:
@@ -1485,7 +1509,7 @@ class Spatial:
                     and self._blocked.get(_target_key(behavior["type"], behavior["target"]), 0) <= now
             else:
                 holds = _key(spec) in keys
-            if holds:
+            if holds and not self._waits_busy(spec, now):
                 self._send(spec, s, now, renews=record)  # same channels: it replaces the old one
 
     def _forbidden(self, kind, target, typing):
@@ -1521,7 +1545,9 @@ class Spatial:
                 or kind == "short_walk" and target is None and self._wander_at is not None and now < self._wander_at \
                 or kind == "short_walk" and self._walk_bias() == "stay" \
                 or kind in PARKED and self._edge is not None \
-                or self.switches.get("hold_free_walks", False) and _relocates(kind, target):
+                or self.switches.get("hold_free_walks", False) and _relocates(kind, target) \
+                or any(key[:2] == (kind, json.dumps(target, sort_keys=True)) and until > now
+                       for key, until in self._busy.items()):  # whatever its trigger, which is not known yet here
             return False
         channels = set(TICKED[kind][0])
         for record in self.active.values():
@@ -1653,6 +1679,11 @@ class Spatial:
 
     def _running(self, key):
         return any(_key(record["spec"]) == key for record in self.active.values())
+
+    def _waits_busy(self, spec, now):
+        """The renderer rejected a proposal with spec's key busy, and neither has her body come free since nor BUSY_FOR
+        passed."""
+        return self._busy.get(_key(spec), 0) > now
 
     def _send(self, spec, s, now, lapsed=(), chosen=None, renews=None):
         """Sends spec once admit lets it; a refused one is dropped, counted in diag(), logged and traced, and cancels

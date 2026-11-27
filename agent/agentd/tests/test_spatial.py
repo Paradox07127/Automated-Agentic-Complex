@@ -72,7 +72,7 @@ class SpatialCase(unittest.TestCase):
                                clock=lambda: self.now, rng=self.rng, session_settle=0, session_min_hold=0, recovery_delay=0)
         self.log, self.seen, self.unity, self.sent = [], 0, {}, []
         self.unsupported = set()  # types (or "type@target kind") the fake renderer answers with rejected / unsupported
-        self.busy = set()  # perform clips the fake renderer answers with rejected / busy
+        self.busy = set()  # perform clips or types the fake renderer answers with rejected / busy
 
     def use(self, rng):
         self.spatial.rng = self.rng = rng
@@ -91,7 +91,8 @@ class SpatialCase(unittest.TestCase):
                 self.sent.append(message)
                 old = self.unity.get(message["replaces"])
                 if old is not None and old["priority"] > message["priority"] \
-                        or (message.get("clip") or {}).get("id") in self.busy:  # outranked, or a held body
+                        or (message.get("clip") or {}).get("id") in self.busy \
+                        or message["type"] in self.busy:  # outranked, or a held body
                     self.receipt(message["behavior_id"], "rejected", "busy")
                     continue
                 on = message["target"] and f"{message['type']}@{message['target']['kind']}"
@@ -3319,4 +3320,66 @@ class HandoverTest(SpatialCase):
         [loop] = self.performs()
         self.assertEqual(loop["trigger"]["event"], "hold")
         self.assertIn("blend_s", loop)
+        self.assertValid()
+
+    def holds(self):
+        return [m for m in self.performs() if m["trigger"]["event"] == "hold"]
+
+    def test_a_loop_the_renderer_rejects_busy_waits_for_a_behavior_to_end_or_busy_for(self):
+        self.busy = {"base_loop"}  # something the renderer does on its own holds her body
+        self.run_clock(spatial.MOTION_WAKE)
+        self.assertEqual(len(self.holds()), 1)
+        self.run_clock(5)
+        self.assertEqual(len(self.holds()), 1)  # not again each HOLD_RETRY
+        with self.spatial._lock:
+            self.assertTrue(self.spatial._send(spatial._spec("observe", None, "tick", None, 0, spatial.EYES, (), 0.5,
+                                                             600.0), self.s, self.now)[0])
+        self.flush()
+        self.receipt(self.sent[-1]["behavior_id"], "completed")
+        self.run_clock(spatial.MOTION_WAKE)
+        self.assertEqual(len(self.holds()), 2)  # a behavior's end may have freed her body
+        self.run_clock(9.5)
+        self.assertEqual(len(self.holds()), 2)
+        self.run_clock(1)
+        self.assertEqual(len(self.holds()), 3)  # no signal: once BUSY_FOR is over
+        self.assertValid()
+
+    def test_the_end_of_her_local_reaction_ends_the_wait_of_a_loop_rejected_busy(self):
+        self.busy = {"base_loop"}
+        self.run_clock(spatial.MOTION_WAKE)
+        self.run_clock(3)
+        self.assertEqual(len(self.holds()), 1)
+        self.local("started", True)
+        self.run_clock(3)
+        self.busy = set()
+        self.local("ended", False)
+        self.flush()
+        self.assertEqual(len(self.holds()), 2)
+        self.assertIn(self.holds()[-1]["behavior_id"], self.spatial.active)
+        self.assertValid()
+
+
+class WalkRoutine(ObserveRoutine):
+    """A routine that picks a short walk whenever one may start."""
+
+    def choose(self, now, kinds, context):
+        return ("walk", types.SimpleNamespace(kind="short_walk", variant=None), 60.0) if "short_walk" in kinds else None
+
+
+class BusyTest(SpatialCase):
+    """A proposal of her own the renderer rejects busy waits for her body to come free before it goes out again."""
+
+    def test_a_routine_walk_rejected_busy_while_her_sit_holds_her_goes_out_once(self):
+        self.spatial._next_tick = T0 + 10_000
+        sit = spatial._spec("sit", None, "tick", "routine:tea", 0, spatial.POSTURE, ("user_drag",), 0.3, 600.0)
+        self.assertEqual(self.spatial.offer(sit), (True, None))
+        self.flush()
+        self.busy = {"short_walk"}  # the renderer does not let the walk take her out of the sit
+        self.spatial.routine, self.spatial._next_tick = WalkRoutine(), None
+        for _ in range(10):
+            self.spatial._wander_at = None  # the wander gap a sent walk starts is not what is tested here
+            self.step()
+        walks = [m for m in self.sent if m["type"] == "short_walk"]
+        self.assertEqual(len(walks), 1)
+        self.assertEqual(self.receipts(walks[0]["behavior_id"]), [("rejected", "busy")])
         self.assertValid()
