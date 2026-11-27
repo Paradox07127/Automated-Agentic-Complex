@@ -145,7 +145,7 @@
       "group": "attention", "platforms": ["macos", "windows"], "timeout_ms": 2000,
       "params": {"app_id": "str+"},
       "result": {"url_host": "str?", "incognito": "bool?"},
-      "errors": ["automation_denied", "process_gone"]
+      "errors": ["automation_denied", "automation_undetermined", "process_gone"]
     },
     "input.modifiers": {
       "group": "attention", "platforms": ["macos", "windows"], "timeout_ms": 1000,
@@ -341,12 +341,13 @@
                  "automation": "enum(granted|denied|notDetermined|notApplicable)",
                  "inputMonitoring": "enum(granted|denied|notDetermined|notApplicable)"},
       "result_optional": {"speech": "enum(granted|denied|notDetermined|notApplicable)",
-                          "notifications": "enum(granted|denied|notDetermined|notApplicable)"},
+                          "notifications": "enum(granted|denied|notDetermined|notApplicable)",
+                          "browserAutomation": "enum(granted|denied|notDetermined|notApplicable)"},
       "errors": []
     },
     "permissions.request": {
       "group": "permissions", "platforms": ["macos", "windows"], "timeout_ms": 120000,
-      "params": {"kind": "enum(accessibility|screenRecording|microphone|automation|inputMonitoring|notifications)"},
+      "params": {"kind": "enum(accessibility|screenRecording|microphone|automation|browserAutomation|inputMonitoring|notifications)"},
       "result": {"state": "enum(granted|denied|notDetermined|notApplicable)"},
       "errors": []
     },

@@ -113,6 +113,7 @@ const RAW: Raw[] = [
   ['microphone', 'perm', '系统权限', '麦克风与语音识别', 'TCC'],
   ['inputMonitoring', 'perm', '系统权限', '输入监控', 'TCC 按住语音输入 快捷键'],
   ['automation', 'perm', '系统权限', '自动化（终端）', 'TCC 自动化 终端 跳转至终端'],
+  ['browserAutomation', 'perm', '系统权限', '自动化（浏览器）', 'TCC 自动化 浏览器 Safari Chrome 网址'],
   ['notifications', 'perm', '系统权限', '通知权限', 'TCC 系统通知'],
   ['out', 'privacy', '外发', '外部数据流向', '外发 外发总览 云端 截图 流向'],
   ['plugins.screen_awareness', 'privacy', '屏幕感知', '屏幕感知', '观察 屏幕 活动 注意力 窗口文本 时间线 浏览器'],

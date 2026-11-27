@@ -5,19 +5,21 @@ import XCTest
 
 final class PermissionsTests: XCTestCase {
     private static let states: [String: String] = ["accessibility": "granted", "screenRecording": "denied", "microphone": "granted",
-                                                   "automation": "notDetermined", "inputMonitoring": "denied", "notifications": "granted"]
+                                                   "automation": "notDetermined", "inputMonitoring": "denied", "notifications": "granted",
+                                                   "browserAutomation": "denied"]
 
     /// Prompts that record what was called; the microphone answers `micGranted`, the speech permission is `speechUndecided`.
     private func prompts(_ calls: Recorder, micGranted: Bool = true, speechUndecided: Bool = true) -> PermissionPrompts {
         PermissionPrompts(accessibility: { calls.add("accessibility") }, screenRecording: { calls.add("screenRecording") },
                           microphone: { calls.add("microphone"); return micGranted },
                           speechUndecided: { calls.add("speechUndecided"); return speechUndecided }, speech: { calls.add("speech") },
-                          automation: { calls.add("automation") }, inputMonitoring: { calls.add("inputMonitoring") },
+                          automation: { calls.add("automation") }, browserAutomation: { calls.add("browserAutomation") },
+                          inputMonitoring: { calls.add("inputMonitoring") },
                           notifications: { calls.add("notifications") }, states: { calls.add("states"); return Self.states })
     }
 
     func testEachKindAsksItsOwnPromptThenReadsItsState() {
-        for kind in ["accessibility", "screenRecording", "automation", "inputMonitoring", "microphone", "notifications"] {
+        for kind in ["accessibility", "screenRecording", "automation", "browserAutomation", "inputMonitoring", "microphone", "notifications"] {
             let calls = Recorder()
             let answer = Permissions.request(["kind": kind], prompts(calls, speechUndecided: false))
             let asked = kind == "microphone" ? ["microphone", "speechUndecided"] : [kind]
@@ -35,6 +37,22 @@ final class PermissionsTests: XCTestCase {
             _ = Permissions.request(["kind": "microphone"], prompts(calls, micGranted: granted, speechUndecided: undecided))
             XCTAssertEqual(calls.names, asked + ["states"], "granted \(granted), undecided \(undecided)")
         }
+    }
+
+    func testTheBrowsersGrantIsDeniedIfAnyIsThenUndecidedIfAnyIsThenGranted() {
+        let granted = OSStatus(noErr), undecided = OSStatus(errAEEventWouldRequireUserConsent)
+        let denied = OSStatus(errAEEventNotPermitted), gone = OSStatus(procNotFound)
+        for (statuses, state) in [([granted, denied, undecided], "denied"), ([granted, undecided], "notDetermined"),
+                                  ([granted, gone], "granted"), ([gone, gone], "notDetermined"), ([], "notDetermined")] {
+            XCTAssertEqual(Browser.automation(statuses), state, "\(statuses)")
+        }
+    }
+
+    func testTheFrontTabFailureNamesAnUndecidedGrantApartFromARefusedOne() {
+        XCTAssertNil(Browser.failure(OSStatus(noErr)))
+        XCTAssertEqual(Browser.failure(OSStatus(errAEEventWouldRequireUserConsent)), "automation_undetermined")
+        XCTAssertEqual(Browser.failure(OSStatus(errAEEventNotPermitted)), "automation_denied")
+        XCTAssertEqual(Browser.failure(OSStatus(procNotFound)), "process_gone")
     }
 
     func testTheNotificationGrantReadsAsTheContractStates() {

@@ -33,7 +33,7 @@ class FakeHelper {
 }
 
 const NONE = { accessibility: 'denied', screenRecording: 'denied', microphone: 'granted', automation: 'granted',
-  inputMonitoring: 'granted', notifications: 'granted' };
+  inputMonitoring: 'granted', notifications: 'granted', browserAutomation: 'notDetermined' };
 
 function setup(helper: FakeHelper, platform: 'mac' | 'windows' = 'mac') {
   const dir = mkdtempSync(join(tmpdir(), 'plugin-grants-'));
@@ -95,13 +95,13 @@ test('a grant already given, turning a plug-in off, or another key asks for noth
   }
 });
 
-test('屏幕感知 and 电脑操作 at launch ask for accessibility and screen recording, each once', async () => {
+test('屏幕感知 and 电脑操作 at launch ask for accessibility, the browsers\' Automation and screen recording, each once', async () => {
   const helper = new FakeHelper(NONE);
   const { ctx, done } = setup(helper);
   try {
     await askForPluginGrants(ctx, ['light_ai', 'screen_awareness', 'computer_use']);
     assert.deepEqual(helper.requests, [['permissions.status', {}], ['permissions.request', { kind: 'accessibility' }],
-      ['permissions.request', { kind: 'screenRecording' }]]);
+      ['permissions.request', { kind: 'browserAutomation' }], ['permissions.request', { kind: 'screenRecording' }]]);
   } finally {
     done();
   }

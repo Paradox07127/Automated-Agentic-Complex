@@ -337,14 +337,38 @@ enum Browser {
             return .failure(code: "process_gone", message: "no running app has that app id")
         }
         guard appId == safari || appId == chrome else { return .success(["url_host": NSNull(), "incognito": NSNull()]) }
-        let target = NSAppleEventDescriptor(bundleIdentifier: appId)
-        let status = withExtendedLifetime(target) {
-            AEDeterminePermissionToAutomateTarget(target.aeDesc, AEEventClass(typeWildCard), AEEventID(typeWildCard), false)
-        }
-        if Int(status) == Int(procNotFound) { return .failure(code: "process_gone", message: "the app quit") }
-        guard status == noErr else { return .failure(code: "automation_denied", message: "Automation of that app is not allowed") }
+        if let code = failure(permission(appId, ask: false)) { return .failure(code: code, message: "the tab of that app cannot be read") }
         let tab = tab(appId: appId, output: AppleScript.run(appId == safari ? safariSource : chromeSource).output)
         return .success(["url_host": JSON.optional(tab.host), "incognito": JSON.optional(tab.incognito)])
+    }
+
+    static let all = [safari, chrome]
+
+    /// With `ask`, shows the Automation prompt for that browser while the decision is still open; waits for the answer.
+    static func permission(_ appId: String, ask: Bool) -> OSStatus {
+        let target = NSAppleEventDescriptor(bundleIdentifier: appId)
+        return withExtendedLifetime(target) {
+            AEDeterminePermissionToAutomateTarget(target.aeDesc, AEEventClass(typeWildCard), AEEventID(typeWildCard), ask)
+        }
+    }
+
+    /// browser.front_tab's error code for a permission reading, nil when granted.
+    static func failure(_ status: OSStatus) -> String? {
+        switch Int(status) {
+        case Int(noErr): nil
+        case Int(procNotFound): "process_gone"
+        case Int(errAEEventWouldRequireUserConsent): "automation_undetermined"
+        default: "automation_denied"
+        }
+    }
+
+    /// permissions.status' browserAutomation from the readings of the browsers: one refused is denied, then one undecided
+    /// is notDetermined; one that is not running tells nothing.
+    static func automation(_ statuses: [OSStatus]) -> String {
+        let codes = statuses.map(failure)
+        if codes.contains("automation_denied") { return "denied" }
+        if codes.contains("automation_undetermined") { return "notDetermined" }
+        return codes.contains(where: { $0 == nil }) ? "granted" : "notDetermined"
     }
 
     /// The script's output: Safari's URL, or Chrome's URL and window mode as osascript prints the list, "url, mode".

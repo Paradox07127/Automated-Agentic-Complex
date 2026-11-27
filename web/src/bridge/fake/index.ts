@@ -206,7 +206,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const plugins = demoPlugins(hashQuery().get('plugins'));
   const permissions: Record<PermissionKind, PermissionState> = {
     accessibility: 'granted', screenRecording: 'granted', microphone: 'granted',
-    automation: 'denied', inputMonitoring: 'notDetermined', notifications: 'granted',
+    automation: 'denied', browserAutomation: 'notDetermined', inputMonitoring: 'notDetermined', notifications: 'granted',
   };
 
   return gate({

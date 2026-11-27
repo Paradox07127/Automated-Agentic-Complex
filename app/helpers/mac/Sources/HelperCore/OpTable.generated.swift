@@ -55,7 +55,7 @@ enum C12Ops {
         Op(name: "control.listen", platforms: .both, params: [("endpoint", "str+"), ("token_file", "str+")], optional: [], oneOf: []),
         Op(name: "control.respond", platforms: .both, params: [("conn", "int+"), ("response", "obj")], optional: [], oneOf: []),
         Op(name: "permissions.status", platforms: .both, params: [], optional: [], oneOf: []),
-        Op(name: "permissions.request", platforms: .both, params: [("kind", "enum(accessibility|screenRecording|microphone|automation|inputMonitoring|notifications)")], optional: [], oneOf: []),
+        Op(name: "permissions.request", platforms: .both, params: [("kind", "enum(accessibility|screenRecording|microphone|automation|browserAutomation|inputMonitoring|notifications)")], optional: [], oneOf: []),
         Op(name: "clipboard.read", platforms: .both, params: [], optional: [("first_only", "bool"), ("max_items", "int+"), ("max_text_bytes", "int+")], oneOf: []),
         Op(name: "apps.running", platforms: .both, params: [], optional: [("regular_only", "bool")], oneOf: []),
         Op(name: "apps.installed", platforms: .both, params: [], optional: [], oneOf: []),

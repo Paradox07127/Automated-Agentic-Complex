@@ -20,6 +20,7 @@ enum Permissions {
             "inputMonitoring": inputMonitoring(IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)),
             "speech": speech(SFSpeechRecognizer.authorizationStatus(), askable: speechAskable()),
             "notifications": notifications(),
+            "browserAutomation": Browser.automation(Browser.all.map { Browser.permission($0, ask: false) }),
         ]
     }
 
@@ -103,6 +104,7 @@ struct PermissionPrompts {
     let speechUndecided: () -> Bool
     let speech: () -> Void
     let automation: () -> Void
+    let browserAutomation: () -> Void
     let inputMonitoring: () -> Void
     let notifications: () -> Void
     let states: () -> [String: String]
@@ -128,6 +130,8 @@ struct PermissionPrompts {
             done.wait()
         },
         automation: { _ = Permissions.automationStatus(ask: true) },
+        // Only a running browser can be asked; one after the other, as each prompt waits for its answer.
+        browserAutomation: { for appId in Browser.all { _ = Browser.permission(appId, ask: true) } },
         inputMonitoring: { _ = CGRequestListenEventAccess() },
         // Asking also lists the app in System Settings › Notifications. Outside an app bundle the center raises.
         notifications: {
@@ -157,6 +161,7 @@ extension Permissions {
         case "microphone":
             if prompts.microphone(), prompts.speechUndecided() { prompts.speech() }
         case "automation": prompts.automation()
+        case "browserAutomation": prompts.browserAutomation()
         case "notifications": prompts.notifications()
         default: prompts.inputMonitoring()
         }

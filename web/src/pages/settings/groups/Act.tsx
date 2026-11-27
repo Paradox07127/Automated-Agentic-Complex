@@ -22,7 +22,7 @@ const STATE: Record<PermRow['state'], [VisualStateKey, string]> = {
 };
 
 /** Kinds whose system prompt only shows on request; 去系统设置 stays beside 允许, since a request can come back unanswered or be ignored after a refusal. */
-const ASKABLE: ReadonlySet<PermissionKind> = new Set(['microphone', 'inputMonitoring', 'automation', 'notifications']);
+const ASKABLE: ReadonlySet<PermissionKind> = new Set(['microphone', 'inputMonitoring', 'automation', 'browserAutomation', 'notifications']);
 
 /** 能力: whether she may ask you, the capabilities she can take on (each a band), and the system permissions they need. */
 export function ActGroup() {
@@ -66,7 +66,7 @@ export function ActGroup() {
   );
 }
 
-const PERM_KINDS: ReadonlySet<string> = new Set(['screenRecording', 'accessibility', 'microphone', 'inputMonitoring', 'automation', 'notifications']);
+const PERM_KINDS: ReadonlySet<string> = new Set(['screenRecording', 'accessibility', 'microphone', 'inputMonitoring', 'automation', 'browserAutomation', 'notifications']);
 
 /** 系统权限: one summary line, then a fold with a row per permission, its fix path and a re-check; open while one is missing. */
 function PermSection({ open: linked }: { open: boolean }) {
@@ -101,6 +101,7 @@ function PermSection({ open: linked }: { open: boolean }) {
     if (s === 'granted') model.notify({ message: `${p.label}：已授予，${p.features.join('、')} 现已可用`, severity: 'success' });
     // Terminal answers only while it runs, and the system lists it under the app only after that.
     else if (s === 'notDetermined' && p.kind === 'automation') model.notify({ message: '未检测到「终端」自动化授权。请先启动「终端」，然后重新点击「请求授权」。', severity: 'warning', persistent: true });
+    else if (s === 'notDetermined' && p.kind === 'browserAutomation') model.notify({ message: '未检测到运行中的 Safari 或 Chrome。请先打开浏览器，然后重新点击「请求授权」。', severity: 'warning', persistent: true });
     // No prompt came up, or it was refused: the switch is in system settings.
     else await openSettings(p);
   };
@@ -130,7 +131,7 @@ function PermSection({ open: linked }: { open: boolean }) {
             const ok = p.state === 'granted';
             const isKnown = p.state !== 'loading' && p.state !== 'unread';
             const askable = p.state === 'notDetermined' && ASKABLE.has(p.kind);
-            const [tone, text] = p.kind === 'automation' && p.state === 'notDetermined' ? (['waiting', '尚未确认'] as const) : STATE[p.state];
+            const [tone, text] = (p.kind === 'automation' || p.kind === 'browserAutomation') && p.state === 'notDetermined' ? (['waiting', '尚未确认'] as const) : STATE[p.state];
             return (
               <SetRow
                 key={p.kind}

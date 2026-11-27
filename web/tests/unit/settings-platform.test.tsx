@@ -15,7 +15,7 @@ afterEach(() => {
   delete window.agenticComplex;
 });
 
-const MAC_ONLY = ['screenRecording', 'accessibility', 'inputMonitoring', 'automation'];
+const MAC_ONLY = ['screenRecording', 'accessibility', 'inputMonitoring', 'automation', 'browserAutomation'];
 
 /** The bridge the Windows shell hands the main window: its capability bits, platform and `permissions.status` answer. */
 function installWindows() {
@@ -145,6 +145,6 @@ describe('settings on the macOS shell', () => {
     expect(within(row('hk_quick') as HTMLElement).getByRole('button', { name: '改用 ⌃⌥Space' })).toBeTruthy();
     cleanup();
     await mount('&q=系统权限');
-    expect(await screen.findByRole('list', { name: '搜索结果 7 项' })).toBeTruthy();
+    expect(await screen.findByRole('list', { name: '搜索结果 8 项' })).toBeTruthy();
   });
 });

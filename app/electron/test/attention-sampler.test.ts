@@ -340,6 +340,20 @@ test('Safari and Chrome are asked for their tab; another app is not', async () =
   assert.equal(other.ops().includes('browser.front_tab'), false);
 });
 
+test('a browser in front whose Automation grant is undecided has the helper ask once for it; a refused one is not asked', async () => {
+  const chrome = sampleResult({ front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'A tab' } } });
+  const t = setup({ helper: { 'attention.sample': ok(chrome), 'browser.front_tab': err('automation_undetermined'),
+    'permissions.request': ok({ state: 'notDetermined' }) } });
+  t.sampler.agentd(true);
+  await t.second();
+  await t.second();
+  assert.deepEqual(t.requests.filter(([op]) => op === 'permissions.request'), [['permissions.request', { kind: 'browserAutomation' }]]);
+  const refused = setup({ helper: { 'attention.sample': ok(chrome), 'browser.front_tab': err('automation_denied') } });
+  refused.sampler.agentd(true);
+  await refused.second();
+  assert.equal(refused.ops().includes('permissions.request'), false);
+});
+
 test('fullscreen, the last sample and the system pause are readable; onSample sees each beat', async () => {
   const full = sampleResult({ front: { pid: 7, name: 'Keynote', app_id: 'com.apple.iWork.Keynote', window: { window_id: 3, pid: 7, bounds: { x: 0, y: 0, width: 1440, height: 900 } } } });
   const t = setup({ helper: { 'attention.sample': ok(full) } });

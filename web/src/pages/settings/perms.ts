@@ -12,6 +12,7 @@ const PERM_INFO: Array<Omit<PermRow, 'state'>> = [
   { kind: 'microphone', label: '麦克风与语音识别', purpose: '用于按住语音输入', features: ['按住语音输入'] },
   { kind: 'inputMonitoring', label: '输入监控', purpose: '用于按住语音输入全局快捷键', features: ['按住语音输入'] },
   { kind: 'automation', label: '自动化（终端）', purpose: '用于控制「终端」以跳转至编码会话', features: ['跳转至终端'] },
+  { kind: 'browserAutomation', label: '自动化（浏览器）', purpose: '用于读取 Safari 与 Chrome 当前标签页的网址', features: ['读取浏览器网址'] },
   { kind: 'notifications', label: '通知', purpose: '用于发送系统通知', features: ['系统通知'] },
 ];
 
@@ -22,6 +23,7 @@ export const PERM_TIP: Partial<Record<PermissionKind, string>> = {
   microphone: '按住语音输入时用于录制音频并转写为文字；未授予时仅支持键盘输入。',
   inputMonitoring: '当按住语音输入设置为右 Option 键时，需此权限以在后台全局响应按键；改用常规组合快捷键时无需此权限。',
   automation: 'macOS 的自动化权限按目标应用分别授予。此处仅检测 Agentic Complex 是否具备控制「终端」的权限（仅在终端运行中时可检测）。系统设置中其他关联应用的权限相互独立。',
+  browserAutomation: '允许应用读取 Safari 与 Chrome 前台标签页的网址，以及它是否为无痕窗口，不读取网页内容。开启屏幕感知时向正在运行的浏览器请求一次，未运行的浏览器在首次切到前台时请求。仅在浏览器运行中时可检测。',
   notifications: '允许应用发送系统通知。当「设置 › 交流」中开启系统通知且角色隐藏或应用全屏时，提醒将由系统通知中心送达。',
 };
 

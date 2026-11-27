@@ -76,6 +76,8 @@ export class AttentionSampler {
   private inputActivity = new InputActivity();
   private readonly capture = new CaptureTracker();
   private readonly callMic = new CallMic();
+  /** Browsers whose Automation grant this run asked for. */
+  private readonly askedAutomation = new Set<string>();
   private readonly reflexes: Reflex;
   private pendingEdges: PresenceEdge[] = [];
   /** Kept until a coarse POST that carried the first one succeeded. */
@@ -316,6 +318,11 @@ export class AttentionSampler {
         : this.ports.helper.request('browser.front_tab', { app_id: bundleId }).then((r) => {
           if (r.ok && r.result.incognito !== true) this.cachedTab = { key: tabKey, at: nowMs, reply: r };
           else if (this.cachedTab?.key === tabKey) this.cachedTab = null;
+          if (!r.ok && r.error.code === 'automation_undetermined' && !this.askedAutomation.has(bundleId!)) {
+            this.askedAutomation.add(bundleId!);
+            // The prompt waits for the user's answer, so the beat does not.
+            void this.ports.helper.request('permissions.request', { kind: 'browserAutomation' });
+          }
           return r;
         }),
       needScreens ? this.ports.helper.request('screens.list') : Promise.resolve(null),

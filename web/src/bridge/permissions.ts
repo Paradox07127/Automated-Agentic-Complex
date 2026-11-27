@@ -4,6 +4,7 @@ export type PermissionKind =
   | 'screenRecording'
   | 'microphone'
   | 'automation'
+  | 'browserAutomation'
   | 'inputMonitoring'
   | 'notifications';
 

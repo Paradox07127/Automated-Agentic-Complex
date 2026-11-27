@@ -163,6 +163,7 @@
       "screenRecording": "granted",
       "microphone": "granted",
       "automation": "granted",
+      "browserAutomation": "granted",
       "inputMonitoring": "granted",
       "notifications": "granted"
     }

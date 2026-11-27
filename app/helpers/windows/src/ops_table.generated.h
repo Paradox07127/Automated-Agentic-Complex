@@ -67,7 +67,7 @@ inline const std::vector<Op>& ops() {
         {"control.listen", Platforms::both, {{"endpoint", "str+"}, {"token_file", "str+"}}, {}, {}},
         {"control.respond", Platforms::both, {{"conn", "int+"}, {"response", "obj"}}, {}, {}},
         {"permissions.status", Platforms::both, {}, {}, {}},
-        {"permissions.request", Platforms::both, {{"kind", "enum(accessibility|screenRecording|microphone|automation|inputMonitoring|notifications)"}}, {}, {}},
+        {"permissions.request", Platforms::both, {{"kind", "enum(accessibility|screenRecording|microphone|automation|browserAutomation|inputMonitoring|notifications)"}}, {}, {}},
         {"clipboard.read", Platforms::both, {}, {{"first_only", "bool"}, {"max_items", "int+"}, {"max_text_bytes", "int+"}}, {}},
         {"apps.running", Platforms::both, {}, {{"regular_only", "bool"}}, {}},
         {"apps.installed", Platforms::both, {}, {}, {}},

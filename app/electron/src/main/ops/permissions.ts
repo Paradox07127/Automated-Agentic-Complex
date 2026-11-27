@@ -6,7 +6,7 @@ import type { ShellPlatform } from '../../common/config.ts';
 import type { PluginId } from '../../common/plugins.ts';
 import type { Ops, OpsContext } from './context.ts';
 
-export const PERMISSION_KINDS = ['accessibility', 'screenRecording', 'microphone', 'automation', 'inputMonitoring', 'notifications'];
+export const PERMISSION_KINDS = ['accessibility', 'screenRecording', 'microphone', 'automation', 'browserAutomation', 'inputMonitoring', 'notifications'];
 
 type WebState = 'granted' | 'denied' | 'notDetermined' | 'unsupported';
 type Helper = NonNullable<OpsContext['helper']>;
@@ -47,7 +47,7 @@ export async function helperRequest(ctx: Pick<OpsContext, 'helper' | 'log'>, kin
 
 /** The grants each plug-in's captures need, as the settings page's bands list them. */
 const PLUGIN_GRANTS: Partial<Record<PluginId, string[]>> = {
-  screen_awareness: ['accessibility', 'screenRecording'], screen_reading: ['screenRecording'], computer_use: ['accessibility', 'screenRecording'],
+  screen_awareness: ['accessibility', 'screenRecording', 'browserAutomation'], screen_reading: ['screenRecording'], computer_use: ['accessibility', 'screenRecording'],
 };
 
 /** On macOS, has the helper, which captures, ask once for each grant `plugins` need and it lacks: its captures only check,
@@ -66,7 +66,7 @@ const SECURITY = 'x-apple.systempreferences:com.apple.preference.security?';
 const PANES: Record<ShellPlatform, Record<string, string>> = {
   mac: {
     screenRecording: `${SECURITY}Privacy_ScreenCapture`, accessibility: `${SECURITY}Privacy_Accessibility`,
-    microphone: `${SECURITY}Privacy_Microphone`, automation: `${SECURITY}Privacy_Automation`,
+    microphone: `${SECURITY}Privacy_Microphone`, automation: `${SECURITY}Privacy_Automation`, browserAutomation: `${SECURITY}Privacy_Automation`,
     loginItems: 'x-apple.systempreferences:com.apple.LoginItems-Settings.extension', inputMonitoring: `${SECURITY}Privacy_ListenEvent`,
     notifications: 'x-apple.systempreferences:com.apple.Notifications-Settings.extension',
   },

@@ -107,7 +107,7 @@ const failure = (r: Reply) => {
 };
 
 const READINGS = { accessibility: 'denied', screenRecording: 'granted', microphone: 'notDetermined', automation: 'denied',
-  inputMonitoring: 'notApplicable', notifications: 'denied' };
+  inputMonitoring: 'notApplicable', notifications: 'denied', browserAutomation: 'notDetermined' };
 const STATUS = ok(READINGS);
 
 test('permissions.status reads the helper and answers in the web page\'s values, notifications among them', async () => {
@@ -116,7 +116,7 @@ test('permissions.status reads the helper and answers in the web page\'s values,
   assert.deepEqual(value(await call('permissions.status')), {
     // WebPermissions.status: a missing screen recording or accessibility grant reads as not determined.
     accessibility: 'notDetermined', screenRecording: 'granted', microphone: 'notDetermined', automation: 'denied',
-    inputMonitoring: 'unsupported', notifications: 'denied',
+    browserAutomation: 'notDetermined', inputMonitoring: 'unsupported', notifications: 'denied',
   });
   assert.deepEqual(helper.requests, [['permissions.status', {}]], 'never permissions.request');
 });
@@ -133,7 +133,7 @@ test('permissions.status: macOS has the notification grant the helper reads, uns
 
 test('permissions.status without an answer from the helper reads every helper permission as unsupported', async () => {
   const unsupported = { accessibility: 'unsupported', screenRecording: 'unsupported', microphone: 'unsupported', automation: 'unsupported',
-    inputMonitoring: 'unsupported', notifications: 'unsupported' };
+    browserAutomation: 'unsupported', inputMonitoring: 'unsupported', notifications: 'unsupported' };
   for (const helper of [new FakeHelper({ 'permissions.status': err('internal') }), exited, null]) {
     assert.deepEqual(value(await setup({ helper }).call('permissions.status')), unsupported);
   }
