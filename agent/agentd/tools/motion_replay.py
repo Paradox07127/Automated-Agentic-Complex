@@ -213,7 +213,7 @@ class Replay:
         elif kind == "motion.state":
             behavior_id = a["behavior_id"] and self.replayed(a["behavior_id"])
             if a["behavior_id"] is None or behavior_id is not None:
-                sp.motion_state({**a, "behavior_id": behavior_id, "resting": False, "busy": False})
+                sp.motion_state({"resting": False, "busy": False, **a, "behavior_id": behavior_id})  # older traces lack both
         elif kind == "behavior.receipt":
             if index not in self.consumed:
                 self.feed(index)

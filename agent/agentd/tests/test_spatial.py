@@ -2570,7 +2570,7 @@ class MotionLaneTest(SpatialCase):
         self.assertEqual((state["kind"], state["trace_id"], state["causation_id"]),
                          ("motion.state", signal["trace_id"], dispatched["event_id"]))
         self.assertEqual(state["attrs"], {"origin": "agent", "phase": "started", "clip": "point",
-                                          "behavior_id": gesture["behavior_id"]})
+                                          "behavior_id": gesture["behavior_id"], "resting": False, "busy": True})
         self.assertEqual(self.lane.newest, (signal["trace_id"], signal["event_id"]))  # her own perform is no input
 
     def test_each_tick_of_her_own_starts_its_own_trace(self):
@@ -3196,4 +3196,127 @@ class LocalMotionsTest(SpatialCase):
         self.run_clock(2)
         self.assertIn({"id": "fly_start"}, [m["clip"] for m in self.performs()])
         self.assertEqual(self.sit(), (False, "lifted"))
+        self.assertValid()
+
+
+def think_pack(root):
+    """The demo pack in root whose session.thinking starts a chain: think1_start, then its loop think1_loop."""
+    pack = Path(root) / "think"
+    shutil.copytree(PACK, pack)
+    clips = {"think1_start": (1.0, False, {"next": "think1_loop", "interruptible": True}),
+             "think1_loop": (2.0, True, {"hold_policy": "while_requested", "interruptible": True})}
+
+    def edit(name, change):
+        path = pack / name
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        change(doc)
+        path.write_text(json.dumps(doc), encoding="utf-8")
+
+    def motion_map(m):
+        m["clips"].update({name: row[2] for name, row in clips.items()})
+        m["events"]["session.thinking"]["pool"] = [{"clip": "think1_start"}]
+    edit("actor/manifest.json", lambda d: d["clips"].extend(
+        {"name": n, "length": r[0], "loop": r[1]} for n, r in clips.items()))
+    edit("c7/animation/palette-contract.json", lambda d: d["clips"].extend(
+        {"name": n, "loop": r[1]} for n, r in clips.items()))
+    edit("c7/animation/intent-motion-map.json", motion_map)
+    edit("c7/interaction/motion-metadata.json", lambda d: d["clips"].update(
+        {n: {"stance_start": "stand", "stance_end": "stand"} for n in clips}))
+    return pack
+
+
+class HandoverTest(SpatialCase):
+    """The chooser's performs hand the body over: a chain's next clip, her local reaction, the end of a sit."""
+    run_clock, performs = ChooserTest.run_clock, ChooserTest.performs
+    LOCAL = {"behavior_id": None, "origin": "local", "resting": False, "clip": "tap"}
+
+    def flush(self):
+        super().flush()
+        for message in self.sent:
+            self.at.setdefault(message["behavior_id"], self.now)
+
+    def setUp(self):
+        super().setUp()
+        self.spatial._next_tick = self.now + 10 ** 6  # no random tick
+        self.stage, self.at = "normal", {}
+        self.spatial.stage = lambda: self.stage
+        self.registry.on_intent = self.spatial.motion_intent
+        self.spatial.use_motion(MotionChooser(PACK))
+
+    def local(self, phase, busy):
+        self.spatial.motion_state({**self.LOCAL, "phase": phase, "busy": busy})
+
+    def test_a_session_chain_s_next_loop_goes_out_while_her_turn_speaks(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        self.spatial.use_motion(MotionChooser(think_pack(root)))
+        self.run_clock(1)
+        self.registry.set_role_focus(role("thinking"), generation=self.generation)
+        self.run_clock(spatial.MOTION_WAKE)
+        start = self.performs()[-1]
+        self.assertEqual((start["clip"], start["trigger"]), ({"id": "think1_start"},
+                                                              {"source": "session", "event": "session.thinking"}))
+        self.step(0, speaking=True, line_id="l-1")  # the model's turn begins
+        self.run_clock(1.5)
+        loop = self.performs()[-1]
+        self.assertEqual((loop["clip"], loop["trigger"]), ({"id": "think1_loop"},
+                                                            {"source": "session", "event": "next of think1_start"}))
+        self.assertNotIn("speech", self.spatial.diag()["refused"])
+        self.assertValid()
+
+    def test_her_local_reaction_holds_the_chosen_performs_and_its_end_sends_the_playhead_at_once(self):
+        self.run_clock(1)
+        [loop] = self.performs()
+        chooser, reported = self.spatial.chooser, []
+        report = chooser.report_playhead
+        chooser.report_playhead = lambda clip, time_s: (reported.append(clip), report(clip, time_s))
+        self.local("started", True)
+        self.receipt(loop["behavior_id"], "cancelled", "user_click")  # the reaction took the base layer
+        self.sent.clear()
+        self.run_clock(30)
+        self.assertEqual(self.performs(), [])
+        self.assertIn("idle.t1", [c["why"] for c in chooser.choices])  # chosen meanwhile, not sent
+        self.assertEqual(reported, [])  # and the playhead not put back each time
+        for _ in range(100):
+            if chooser.pack.loop(chooser.playhead()[0]):
+                break
+            self.run_clock(spatial.MOTION_WAKE)
+        self.local("ended", True)  # a step of the chain that still holds her
+        self.flush()
+        self.assertEqual(self.performs(), [])
+        self.local("ended", False)  # the chain's last step
+        self.flush()
+        [held] = self.performs()
+        self.assertEqual((held["clip"], held["layer"]), ({"id": chooser.playhead()[0]}, "base"))
+        self.assertIn("blend_s", held)
+        self.assertValid()
+
+    def test_an_expired_sit_holds_the_body_until_the_renderer_s_terminal_receipt(self):
+        self.run_clock(1)
+        sit = spatial._spec("sit", None, "user", "test", 0, spatial.POSTURE, ("user_drag",), 0.3, 5.0)
+        self.assertEqual(self.spatial.offer(sit), (True, None))
+        self.flush()
+        sit = self.sent[-1]
+        self.run_clock(4)
+        self.now += 2  # past its time: the renderer stands her up, which takes a while
+        self.spatial.poll()
+        self.flush()
+        self.sent.clear()
+        self.run_clock(3)
+        walk = spatial._spec("short_walk", None, "tick", None, 0, ("full_body",), ("user_drag",), 0.5, 60.0)
+        self.assertEqual(self.spatial.offer(walk), (False, "busy"))
+        self.spatial.poll()
+        self.flush()
+        self.assertEqual(self.sent, [])  # nothing the renderer would reject busy
+        self.assertEqual(self.spatial.running(), [])
+        self.receipt(sit["behavior_id"], "expired")
+        self.run_clock(1)
+        self.assertEqual([m["clip"] for m in self.performs()], [{"id": "base_loop"}])
+        self.assertValid()
+
+    def test_the_loop_the_chooser_holds_goes_out_with_its_blend(self):
+        self.run_clock(spatial.MOTION_WAKE)
+        [loop] = self.performs()
+        self.assertEqual(loop["trigger"]["event"], "hold")
+        self.assertIn("blend_s", loop)
         self.assertValid()
