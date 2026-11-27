@@ -2,6 +2,7 @@ import contextlib
 import copy
 import io
 import json
+import math
 from pathlib import Path
 import sys
 import tempfile
@@ -679,9 +680,18 @@ class ChainPerformTest(unittest.TestCase):
                 alone = {"id": "think_loop", key: self.CHAIN["clip"][key]}
                 self.assertTrue(self.changed(lambda m: m.update(clip=alone)))
 
+    def test_a_timed_hold_is_finite(self):
+        problems = self.changed(lambda m: m["clip"].update(hold_s={"think_start": math.inf}))
+        self.assertTrue(any("hold_s" in p for p in problems), problems)
+
     def test_a_held_chain_lists_request_end(self):
         self.assertTrue(self.changed(lambda m: m.update(exit=[])))
         self.assertEqual(c1.check_message(self.RELEASE), [])
+
+    def test_only_a_perform_lists_request_end(self):
+        sit = {**LocalMotionsTest.SIT, "exit": ["user_drag", "request_end"]}
+        problems = c1.check_message(sit)
+        self.assertTrue(any("request_end" in p for p in problems), problems)
 
     def test_request_end_releases_the_hold_and_the_chain_completes(self):
         at = self.CHAIN["expires_at_ms"] - 1000
@@ -693,6 +703,31 @@ class ChainPerformTest(unittest.TestCase):
         unlisted = {**PlayerPrimitivesTest.LOOP, "behavior_id": "b-e9-1"}
         problems = self.file(unlisted, running, self.RELEASE)
         self.assertTrue(any("request_end" in p for p in problems), problems)
+
+    def test_a_released_chain_runs_until_its_terminal_receipt(self):
+        at = self.CHAIN["expires_at_ms"] - 1000
+        running = MessageTest.receipt("running", at - 10, behavior_id="b-e9-1", gen=2)
+        completed = MessageTest.receipt("completed", at, behavior_id="b-e9-1", gen=2)
+        rest = {**PlayerPrimitivesTest.LOOP, "behavior_id": "b-e9-2", "seq": 7}
+        self.assertIn("#3: overlaps b-e9-1; name it in replaces or cancel it (replaced) first",
+                      self.file(self.CHAIN, running, self.RELEASE, rest))
+        self.assertEqual(self.file(self.CHAIN, running, self.RELEASE, completed, rest), [])
+
+    def test_a_released_chain_may_expire(self):
+        at = self.CHAIN["expires_at_ms"] - 1000
+        running = MessageTest.receipt("running", at - 10, behavior_id="b-e9-1", gen=2)
+        self.assertEqual(self.file(self.CHAIN, running, self.RELEASE,
+                                   MessageTest.receipt("expired", at, behavior_id="b-e9-1", gen=2)), [])
+
+    def test_a_cancel_or_a_replacement_after_request_end_ends_the_chain_cancelled(self):
+        at = self.CHAIN["expires_at_ms"] - 1000
+        running = MessageTest.receipt("running", at - 10, behavior_id="b-e9-1", gen=2)
+        cancelled = MessageTest.receipt("cancelled", at, behavior_id="b-e9-1", gen=2)
+        fullscreen = {"event": "behavior_cancel", "seq": 7, "behavior_id": "b-e9-1", "reason": "fullscreen",
+                      "turn_generation": 2}
+        self.assertEqual(self.file(self.CHAIN, running, self.RELEASE, fullscreen, cancelled), [])
+        rest = {**PlayerPrimitivesTest.LOOP, "behavior_id": "b-e9-2", "seq": 7, "replaces": "b-e9-1"}
+        self.assertEqual(self.file(self.CHAIN, running, self.RELEASE, rest, cancelled), [])
 
 
 PLAYER = FIXTURES / "player"

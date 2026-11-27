@@ -182,8 +182,8 @@ def _clip(m):
         problems.append("clip.hold is its id or one of its chain")
     timed = clip.get("hold_s", {})
     if not isinstance(timed, dict) or not all(k in clips and k != clip.get("hold") and _number_in(v, (0, math.inf))
-                                              and v > 0 for k, v in timed.items()):
-        problems.append("clip.hold_s maps its id and chain but the hold to seconds > 0")
+                                              and math.isfinite(v) and v > 0 for k, v in timed.items()):
+        problems.append("clip.hold_s maps its id and chain but the hold to finite seconds > 0")
     if clip.get("release", "cycle_end") not in RELEASES:
         problems.append(f"clip.release is one of {RELEASES}")
     if m.get("layer", "base") != "base" or "within" in m or "loop" in m or m.get("start", "now") != "now":
@@ -290,6 +290,8 @@ def _behavior(m):
     exits = m.get("exit")
     if not isinstance(exits, list) or any(e not in EXITS for e in exits):
         problems.append("exit: a list of known exit conditions")
+    elif "request_end" in exits and m["type"] != "perform":
+        problems.append("request_end is in the exit of a perform only")
     if not _str_or_none(m.get("replaces")) or not isinstance(m.get("trace_id"), str):
         problems.append("replaces is a behavior_id or null; trace_id is a string")
     if (m.get("trigger") or {}).get("event") == "typing" and isinstance(intensity, (int, float)) \
@@ -496,6 +498,9 @@ def check_file(data):
         problems += [f"#{i}: {p}" for p in check_message(message)]
         if not isinstance(message, dict):
             continue
+        # a chain released with request_end plays its tail and runs until its terminal receipt
+        released = message.get("event") == "behavior_cancel" and message.get("reason") == "exit" \
+            and message.get("condition") == "request_end"
         if "seq" in message and message["event"] != "receipt":
             if last is not None and message["seq"] <= last:
                 problems.append(f"#{i}: seq does not increase")
@@ -529,12 +534,14 @@ def check_file(data):
             if displaced:
                 problems.append(f"#{i}: overlaps {displaced[0]}; name it in replaces or cancel it (replaced) first")
             sent[message.get("behavior_id")] = message
+            if exited.get(message.get("replaces")) == "request_end":
+                del exited[message["replaces"]]
             running.pop(message.get("replaces"), None)
             running[message.get("behavior_id")] = key
             seen.add(message.get("behavior_id"))
         elif message.get("event") in ("receipt", "behavior_cancel") and message.get("behavior_id") not in seen:
             problems.append(f"#{i}: behavior_id {message.get('behavior_id')!r} was not sent before")
-        elif message.get("event") == "behavior_cancel" or message.get("phase") in ENDED:
+        elif message.get("event") == "behavior_cancel" and not released or message.get("phase") in ENDED:
             running.pop(message.get("behavior_id"), None)
             for b in [b for b in running if sent.get(b, {}).get("within") == message.get("behavior_id")]:
                 del running[b]  # a clip within a sit or climb ends with it
@@ -542,6 +549,8 @@ def check_file(data):
             if message.get("condition") not in (sent.get(message.get("behavior_id")) or {}).get("exit", ()):
                 problems.append(f"#{i}: condition {message.get('condition')!r} is not in the behavior's exit")
             exited[message.get("behavior_id")] = message.get("condition")
+        elif message.get("event") == "behavior_cancel" and exited.get(message.get("behavior_id")) == "request_end":
+            del exited[message["behavior_id"]]
         if message.get("event") == "clause_intent" and message.get("clause_id") is not None:
             key = tuple(message.get(k) for k in ("utterance_id", "clause_id", "spoken_text_revision"))
             if key in clauses:
@@ -553,8 +562,10 @@ def check_file(data):
                                                              phases.get(message.get("behavior_id")))]
             last_phase = phases.get(message.get("behavior_id"))
             condition = exited.get(message.get("behavior_id"))
-            if condition in EXIT_RECEIPTS and message.get("phase") != EXIT_RECEIPTS[condition]:
-                problems.append(f"#{i}: after an exit on {condition} the receipt is {EXIT_RECEIPTS[condition]}")
+            ends = (EXIT_RECEIPTS[condition], "expired") if condition == "request_end" \
+                else (EXIT_RECEIPTS.get(condition),)
+            if condition in EXIT_RECEIPTS and message.get("phase") not in ends:
+                problems.append(f"#{i}: after an exit on {condition} the receipt is {' or '.join(ends)}")
             if last_phase is None and message.get("phase") not in ("prepared", "running", "rejected"):
                 problems.append(f"#{i}: the first receipt of a behavior is prepared, running or rejected")
             if last_phase in ENDED:
