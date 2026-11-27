@@ -109,6 +109,11 @@ class RouteErrorTest(unittest.TestCase):
         for secret in ("secret-day", "fact-secret", "秘密", "token=abc"):
             self.assertNotIn(secret, text)
 
+    def test_the_speech_stream_without_tts_is_not_an_error(self):
+        self.assertEqual(self.request("GET", "/speech"), (503, {"error": "no_tts"}))
+        self.server.errors.flush(everything=True)
+        self.assertEqual(records(self.lines), [])
+
     def test_an_uncaught_exception_is_one_internal_error_record_with_its_class_and_first_line(self):
         with unittest.mock.patch.object(Handler, "_dispatch", side_effect=RuntimeError("boom\nsecond line")), \
                 unittest.mock.patch("sys.stderr"):

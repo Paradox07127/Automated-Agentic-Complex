@@ -164,6 +164,7 @@ class SpeechMixin:
         `stream_seq`; blank-line heartbeat every 10 s."""
         relay = self.server.speech
         if relay is None:
+            self._error_recorded = True  # voice is off: the avatar host asks once per /events connection
             return self._json(503, {"error": "no_tts"})
         after = parse_qs(urlparse(self.path).query).get("after", [None])[0]
         try:  # before the headers, as in _sse
