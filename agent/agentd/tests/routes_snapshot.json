@@ -348,13 +348,6 @@
   ],
   [
     "GET",
-    "/proactive/mutes",
-    [
-      "ui_token"
-    ]
-  ],
-  [
-    "GET",
     "/proactive/settings",
     [
       "ui_token"
@@ -1259,13 +1252,6 @@
   [
     "PUT",
     "/observation/quiet",
-    [
-      "ui_token"
-    ]
-  ],
-  [
-    "PUT",
-    "/proactive/mutes",
     [
       "ui_token"
     ]

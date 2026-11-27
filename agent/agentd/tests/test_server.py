@@ -2796,17 +2796,8 @@ class CharacterStateServerTest(unittest.TestCase):
         before = self.server.state.snapshot()
         self.assertTrue(self.server.feedback("line", "useful"))
         self.assertTrue(self.server.feedback("line", "dont_disturb"))
-        self.server.proactive.feedback.assert_called_once_with("line", "useful", False, "line")
+        self.server.proactive.feedback.assert_called_once_with("line", "useful", "line")
         self.assertEqual(self.server.state.snapshot(), before)
-
-    def test_mute_after_a_vote_still_turns_the_category_off(self):
-        from character.proactive import Proactive
-        self.server.proactive = Proactive(None, self.server.gate, lambda e, d: None, None, lambda: False)
-        self.server.proactive._line_kinds["line"] = "comment"
-        self.server._proactive_lines.append("line")
-        self.assertTrue(self.server.feedback("line", "useful"))
-        self.assertTrue(self.server.feedback("line", "dont_disturb", mute=True))
-        self.assertIn("comment", self.server.gate.muted)
 
     def test_set_character_moves_state_and_events_to_its_own_row(self):
         state = self.server.state = SayTest.her_state(self, 12)

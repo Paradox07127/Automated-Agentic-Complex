@@ -5,7 +5,6 @@ from urllib.parse import parse_qs, urlparse
 
 import c1
 from character.interactions import PRESETS
-from character.proactive import MUTABLE
 from personal.brief_day import brief_day
 
 RESET_CONFIRM = "delete all local data"  # POST /reset's body must be {"confirm": RESET_CONFIRM}
@@ -154,9 +153,6 @@ class SettingsMixin:
         self.server.apply_live_settings(body)
         self._json(200, {"ok": True})
 
-    def _proactive_mutes_get(self):
-        self._json(200, {"muted": sorted(self.server.gate.muted)})
-
     def _proactive_settings_get(self):
         on, ranges = self.server.gate.quiet_settings
         self._json(200, {"companion_mode": self.server.gate.companion, "quiet_enabled": on, "quiet_ranges": ranges})
@@ -208,18 +204,6 @@ class SettingsMixin:
         if not 0 <= (date.fromtimestamp(now) - day).days <= 6:
             return self._json(400, {"error": "date_out_of_range"})
         return self._json(200, brief_day(self.server, day, now))
-
-    def _proactive_mutes_put(self):
-        """PUT /proactive/mutes: the whole list of muted proactive kinds each time."""
-        try:
-            body = self._body()
-        except ValueError:
-            body = None
-        muted = body.get("muted") if isinstance(body, dict) else None
-        if not isinstance(muted, list) or not all(kind in MUTABLE for kind in muted):
-            return self._json(400, {"error": "invalid_payload"})
-        self.server.gate.set_muted(muted)
-        self._json(200, {"muted": sorted(self.server.gate.muted)})
 
     def _reset(self):
         """POST /reset: only the exact confirmation the user typed starts it."""

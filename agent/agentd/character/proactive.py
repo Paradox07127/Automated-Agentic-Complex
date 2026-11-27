@@ -61,7 +61,6 @@ WANT_RESULT = {"id": "want_comment", "type": "yes_no",
                        "meeting, watching video or a late-night push; with the result just in, a line that is glad for "
                        "them or mentions the next step in passing has value. Answer yes when the value is greater, else no."}
 MUTABLE = ("comment", "back", "break", "water", "stuck", "thought", "session", "task", "repeat")  # gate categories the user may mute; thought: character.thoughts
-LINE_KINDS = 64  # started lines whose category a later /feedback mute can find
 LESS_STEP, LESS_MAX = 1.5, 4  # each 少说点 multiplies the shared line and thought factor by LESS_STEP, up to LESS_MAX
 # A line's "why now" text, shown with it, by reply language code; "harness" (None) takes the Chinese one.
 REASONS = {"zh-Hans": {"back": "检测到离开 {minutes} 分钟后返回", "break": "已连续使用电脑 {minutes} 分钟",
@@ -143,7 +142,6 @@ class Proactive:
         self._present = False  # the last heartbeat had input within UNKNOWN_IDLE seconds
         self._subjects = collections.deque(maxlen=SUBJECT_MEMORY)
         self._judge_lines = collections.OrderedDict()  # bounded local line -> judge id for explicit feedback
-        self._line_kinds = collections.OrderedDict()  # line_id -> gate category of the last LINE_KINDS started lines
         self._pending = None  # (line_id, subject) of the last started comment; voiced() takes its subject
         self.misses = 0  # proactive lines in a row that got no answer
         self._open = None  # [line_id, clock time its speech ended or None] of a voiced line not yet settled
@@ -191,10 +189,9 @@ class Proactive:
             if self._open is not None and reply_to == {"kind": "line", "id": self._open[0]}:
                 self._answered(self._open[0])
 
-    def feedback(self, line_id, value, mute=False, channel="line"):
+    def feedback(self, line_id, value, channel="line"):
         """useful answers line_id; less settles it without a miss; dont_disturb and dismissed settle it as a miss
-        when it is the open line, and dont_disturb with mute turns its category off in the gate. useful and less, on
-        a line or a thought (channel "thought", which touches no line), divide or multiply the 少说点 factor."""
+        when it is the open line. useful and less, on a line or a thought (channel "thought", which touches no line), divide or multiply the 少说点 factor."""
         with self._lock:
             self._close()
             if self.log is not None and value in ("useful", "less"):
@@ -208,8 +205,6 @@ class Proactive:
                 else:
                     self._missed()
             self._scale()
-            if mute and value == "dont_disturb" and line_id in self._line_kinds:
-                self.gate.set_muted(self.gate.muted | {self._line_kinds[line_id]})
             judge_id = self._judge_lines.pop(line_id, None) if value in ("useful", "dont_disturb") else None
         if judge_id is not None and value in ("useful", "dont_disturb"):
             try:
@@ -220,7 +215,6 @@ class Proactive:
     def reset_feedback(self):
         with self._lock:
             self._judge_lines.clear()
-            self._line_kinds.clear()
             self._pending = self._open = None
             self._subjects.clear()
 
@@ -785,10 +779,5 @@ class Proactive:
             self.start_line(line_id, text, reason=line_reason)
 
     def _nudge(self, kind, target, line_id, speak, reason):
-        if line_id is not None:
-            with self._lock:
-                self._line_kinds[line_id] = kind
-                while len(self._line_kinds) > LINE_KINDS:
-                    self._line_kinds.popitem(last=False)
         self.publish("nudge", {"nudge_id": secrets.token_hex(6), "kind": kind, "level": LEVEL, "target": target,
                                "line_id": line_id, "speak": speak, "gate": reason})

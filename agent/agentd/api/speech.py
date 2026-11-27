@@ -153,10 +153,9 @@ class SpeechMixin:
 
     def _feedback(self, body):
         line_id = body.get("line_id") if isinstance(body, dict) else None
-        if not isinstance(line_id, str) or not 0 < len(line_id.encode()) <= 64 or body.get("value") not in FEEDBACK \
-                or not isinstance(body.get("mute", False), bool):
+        if not isinstance(line_id, str) or not 0 < len(line_id.encode()) <= 64 or body.get("value") not in FEEDBACK:
             return self._json(400, {"error": "invalid_payload"})
-        if not self.server.feedback(line_id, body["value"], body.get("mute", False)):
+        if not self.server.feedback(line_id, body["value"]):
             return self._json(404, {"error": "unknown_line"})
         self._json(200, {})
 

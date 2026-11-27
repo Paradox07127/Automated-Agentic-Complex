@@ -1232,23 +1232,6 @@ class ProactiveServerTest(test_server.FeedServerCase):
                          [{"code": "long_dwell", "kind": "comment", "text": "已在当前窗口停留 3 分钟",
                            "activity": None, "dwell_min": 3}] * len(lines))
 
-    def test_dont_disturb_with_mute_silences_the_kind_until_restored(self):
-        line_id, _ = self.comment_line()
-        self.assertEqual(self.request("GET", "/proactive/mutes"), (200, {"muted": []}))
-        self.assertEqual(self.request("POST", "/feedback", {"line_id": line_id, "value": "dont_disturb", "mute": 1}),
-                         (400, {"error": "invalid_payload"}))
-        self.assertEqual(self.request("POST", "/feedback", {"line_id": line_id, "value": "dont_disturb", "mute": True}),
-                         (200, {}))
-        self.assertEqual(self.request("GET", "/proactive/mutes"), (200, {"muted": ["comment"]}))
-        self.assertEqual(self.server.gate.check("comment"), "muted")
-        for body in ({"muted": ["session_failed"]}, {"muted": "comment"}, {}):
-            with self.subTest(body=body):
-                self.assertEqual(self.request("PUT", "/proactive/mutes", body), (400, {"error": "invalid_payload"}))
-        self.assertEqual(self.request("PUT", "/proactive/mutes", {"muted": ["stuck", "back"]}),
-                         (200, {"muted": ["back", "stuck"]}))
-        self.assertNotEqual(self.server.gate.check("comment"), "muted")
-        self.assertEqual(self.server.gate.check("back"), "muted")
-
     def test_feedback_takes_less_and_dismissed_but_not_ignored(self):
         line_id, _ = self.comment_line()
         self.assertEqual(self.request("POST", "/feedback", {"line_id": line_id, "value": "ignored"}),

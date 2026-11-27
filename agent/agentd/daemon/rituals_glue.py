@@ -221,17 +221,15 @@ class RitualsGlueMixin:
         if not (self.proactive is not None and self.proactive.voiced(line_id)):
             self.gate.commit("comment")
 
-    def feedback(self, line_id, value, mute=False):
+    def feedback(self, line_id, value):
         """line_id: a proactive line's or a logged thought's id. The first explicit vote wins; retries cannot relabel
-        or reward twice. mute: see Proactive.feedback."""
+        or reward twice."""
         with self._feedback_lock:
             if self.resetting or value not in FEEDBACK:
                 return False
             if line_id in self._proactive_lines:
                 channel = "line"
                 if line_id in self._feedback_seen:
-                    if mute and value == "dont_disturb" and self.proactive is not None:
-                        self.proactive.feedback(line_id, value, mute, "line")
                     return True
                 self._feedback_seen.intersection_update(self._proactive_lines)
                 self._feedback_seen.add(line_id)
@@ -244,7 +242,7 @@ class RitualsGlueMixin:
                     return True
             self._decision("proactive.feedback", {"line_id": line_id, "value": value}, line_id)
             if self.proactive is not None:
-                self.proactive.feedback(line_id, value, mute, channel)
+                self.proactive.feedback(line_id, value, channel)
             if self.proactive_log is not None:
                 self.proactive_log.feedback(line_id, value, self.clock())
             if self.state is not None and value == "useful":

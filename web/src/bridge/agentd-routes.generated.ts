@@ -68,7 +68,6 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'DELETE', path: '^/schedules/([^/]{1,64})$', templates: ['/schedules/:schedule_id'], class: 'write', surfaces: ['main'], plugin: 'personal_agent' },
   { method: 'POST', path: '^/schedules/([^/]{1,64})/run$', templates: ['/schedules/:schedule_id/run'], class: 'write', surfaces: ['main'], plugin: 'personal_agent' },
   { method: 'GET', path: '/focus', templates: ['/focus'], class: 'read', surfaces: ['main', 'stack'], response: 'focus.json' },
-  { method: 'GET', path: '/proactive/mutes', templates: ['/proactive/mutes'], class: 'read', surfaces: ['main', 'stack'], plugin: 'light_ai' },
   { method: 'GET', path: '/proactive/settings', templates: ['/proactive/settings'], class: 'read', surfaces: ['main', 'onboarding'], plugin: 'light_ai' },
   { method: 'GET', path: '/proactive/stats', templates: ['/proactive/stats'], class: 'read', surfaces: ['main'], plugin: 'light_ai' },
   { method: 'GET', path: '/brief/day', templates: ['/brief/day'], class: 'read', surfaces: ['main'] },
@@ -199,7 +198,6 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'PUT', path: '/observation/paused', templates: ['/observation/paused'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness' },
   { method: 'PUT', path: '/observation/meeting', templates: ['/observation/meeting'], class: 'write', surfaces: ['main', 'stack'] },
   { method: 'PUT', path: '/observation/quiet', templates: ['/observation/quiet'], class: 'write', surfaces: ['main', 'stack'] },
-  { method: 'PUT', path: '/proactive/mutes', templates: ['/proactive/mutes'], class: 'write', surfaces: ['main', 'stack'], plugin: 'light_ai' },
   { method: 'PUT', path: '/proactive/settings', templates: ['/proactive/settings'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai' },
   { method: 'PUT', path: '/motion/settings', templates: ['/motion/settings'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
   { method: 'PUT', path: '/context/activity', templates: ['/context/activity'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness' },
@@ -242,22 +240,22 @@ export type AgentdRouteKey =
   | 'GET /motion/settings' | `GET /motions/${string}/meta` | `GET /motions/${string}/keys`
   | `GET /motions/${string}/tracks` | 'GET /tasks' | 'GET /capabilities' | 'GET /day/segments' | 'GET /episodes'
   | 'GET /commitments' | 'GET /schedules' | 'POST /schedules' | `PUT /schedules/${string}`
-  | `DELETE /schedules/${string}` | `POST /schedules/${string}/run` | 'GET /focus' | 'GET /proactive/mutes'
-  | 'GET /proactive/settings' | 'GET /proactive/stats' | 'GET /brief/day' | 'GET /summary/runs' | 'GET /trace/turns'
-  | 'GET /trace/decisions' | 'GET /trace/export' | 'GET /trace/events' | `GET /sessions/${string}/lines`
-  | `GET /trace/turns/${string}` | `GET /episodes/${string}/evidence` | `GET /diag/observations/${string}`
-  | 'GET /conversations' | `GET /conversations/${string}/turns` | 'GET /character/runtime'
-  | 'GET /character/capabilities' | 'GET /character/local-kernels' | 'GET /character/acp/agents' | 'GET /agent/scopes'
-  | 'GET /agent/runs' | `GET /agent/runs/${string}/items` | 'GET /memory/runs' | `GET /memory/runs/${string}`
-  | 'GET /agent/goals' | 'GET /agent/jobs' | 'GET /agent/tasks' | `GET /agent/tasks/${string}`
-  | `GET /agent/tasks/${string}/steps` | `GET /agent/tasks/${string}/files` | 'GET /agent/deliveries'
-  | `POST /agent/tasks/${string}/accept` | `POST /agent/tasks/${string}/reject`
-  | `POST /agent/deliveries/${string}/presented` | `POST /agent/deliveries/${string}/viewed`
-  | `POST /agent/deliveries/${string}/opened` | 'GET /task-understanding' | 'GET /observation/state'
-  | 'GET /observation/sources' | `GET /observation/sources/${string}` | `GET /observation/sources/${string}/changes`
-  | `GET /observation/sources/${string}/image` | 'POST /observation/analyze' | 'POST /observation/refresh'
-  | 'GET /observation/briefs' | 'GET /observation/briefs/settings' | `GET /observation/briefs/${string}`
-  | 'POST /observation/briefs' | 'POST /observation/briefs/settings' | `DELETE /observation/briefs/${string}`
+  | `DELETE /schedules/${string}` | `POST /schedules/${string}/run` | 'GET /focus' | 'GET /proactive/settings'
+  | 'GET /proactive/stats' | 'GET /brief/day' | 'GET /summary/runs' | 'GET /trace/turns' | 'GET /trace/decisions'
+  | 'GET /trace/export' | 'GET /trace/events' | `GET /sessions/${string}/lines` | `GET /trace/turns/${string}`
+  | `GET /episodes/${string}/evidence` | `GET /diag/observations/${string}` | 'GET /conversations'
+  | `GET /conversations/${string}/turns` | 'GET /character/runtime' | 'GET /character/capabilities'
+  | 'GET /character/local-kernels' | 'GET /character/acp/agents' | 'GET /agent/scopes' | 'GET /agent/runs'
+  | `GET /agent/runs/${string}/items` | 'GET /memory/runs' | `GET /memory/runs/${string}` | 'GET /agent/goals'
+  | 'GET /agent/jobs' | 'GET /agent/tasks' | `GET /agent/tasks/${string}` | `GET /agent/tasks/${string}/steps`
+  | `GET /agent/tasks/${string}/files` | 'GET /agent/deliveries' | `POST /agent/tasks/${string}/accept`
+  | `POST /agent/tasks/${string}/reject` | `POST /agent/deliveries/${string}/presented`
+  | `POST /agent/deliveries/${string}/viewed` | `POST /agent/deliveries/${string}/opened` | 'GET /task-understanding'
+  | 'GET /observation/state' | 'GET /observation/sources' | `GET /observation/sources/${string}`
+  | `GET /observation/sources/${string}/changes` | `GET /observation/sources/${string}/image`
+  | 'POST /observation/analyze' | 'POST /observation/refresh' | 'GET /observation/briefs'
+  | 'GET /observation/briefs/settings' | `GET /observation/briefs/${string}` | 'POST /observation/briefs'
+  | 'POST /observation/briefs/settings' | `DELETE /observation/briefs/${string}`
   | `POST /task-understanding/${string}/correct` | `GET /agent/jobs/${string}` | 'GET /agent/interactions'
   | 'POST /hook/claude' | 'POST /hook/codex' | 'POST /context/browser' | 'POST /integration/notify'
   | 'POST /integration/reminders' | `GET /integration/reminders/${string}` | 'GET /integration/memory'
@@ -285,15 +283,15 @@ export type AgentdRouteKey =
   | `POST /agent/interactions/${string}/answer` | `POST /agent/interactions/${string}/dismiss`
   | `POST /agent/interactions/${string}/continue` | 'POST /agent/goals' | `POST /agent/goals/${string}`
   | 'POST /agent/jobs' | `POST /agent/jobs/${string}/cancel` | `POST /agent/jobs/${string}/resume`
-  | 'PUT /observation/paused' | 'PUT /observation/meeting' | 'PUT /observation/quiet' | 'PUT /proactive/mutes'
-  | 'PUT /proactive/settings' | 'PUT /motion/settings' | 'PUT /context/activity' | 'PUT /behavior/capabilities'
-  | 'PUT /behavior/motion_prefs' | 'PUT /behavior/switches' | 'PUT /settings/live' | 'PUT /avatar/visibility'
-  | 'PUT /character/state/switch' | 'PUT /memory/paused' | `PUT /memory/facts/${string}/locked`
-  | `PUT /memory/facts/${string}/quiet` | `PUT /conversations/${string}` | `PUT /sessions/${string}`
-  | 'PUT /character/runtime' | `PATCH /memory/facts/${string}` | 'DELETE /attention' | 'DELETE /focus'
-  | 'DELETE /memory' | 'DELETE /observation' | 'DELETE /blacklist' | 'DELETE /character/state'
-  | `DELETE /memory/facts/${string}` | `DELETE /context/items/${string}` | `DELETE /episodes/${string}`
-  | `DELETE /conversations/${string}` | `DELETE /sessions/${string}`;
+  | 'PUT /observation/paused' | 'PUT /observation/meeting' | 'PUT /observation/quiet' | 'PUT /proactive/settings'
+  | 'PUT /motion/settings' | 'PUT /context/activity' | 'PUT /behavior/capabilities' | 'PUT /behavior/motion_prefs'
+  | 'PUT /behavior/switches' | 'PUT /settings/live' | 'PUT /avatar/visibility' | 'PUT /character/state/switch'
+  | 'PUT /memory/paused' | `PUT /memory/facts/${string}/locked` | `PUT /memory/facts/${string}/quiet`
+  | `PUT /conversations/${string}` | `PUT /sessions/${string}` | 'PUT /character/runtime'
+  | `PATCH /memory/facts/${string}` | 'DELETE /attention' | 'DELETE /focus' | 'DELETE /memory' | 'DELETE /observation'
+  | 'DELETE /blacklist' | 'DELETE /character/state' | `DELETE /memory/facts/${string}`
+  | `DELETE /context/items/${string}` | `DELETE /episodes/${string}` | `DELETE /conversations/${string}`
+  | `DELETE /sessions/${string}`;
 
 /** protocol/C6-agentd-api/fixtures/health.json */
 export interface HealthResponse { status: string; degraded: string[]; c6_contract: string }

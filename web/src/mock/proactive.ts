@@ -1,9 +1,7 @@
-// Proactive settings, mutes and stats (api/settings.py `_proactive_*`): mutes PUT replaces the whole list; settings PUT takes any non-empty subset of {companion_mode, quiet_enabled: boolean, quiet_ranges: up to 8 [start, end] hours 0-23, start != end}.
+// Proactive settings and stats (api/settings.py `_proactive_*`): settings PUT takes any non-empty subset of {companion_mode, quiet_enabled: boolean, quiet_ranges: up to 8 [start, end] hours 0-23, start != end}.
 import type { ProactiveStats } from '../pages/settings/api';
 import type { MockRoute } from './types';
 
-const MUTABLE = ['back', 'break', 'comment', 'repeat', 'session', 'stuck', 'task', 'thought', 'water'];
-let muted: string[] = [];
 let settings = { companion_mode: false, quiet_enabled: false, quiet_ranges: [[22, 8]] };
 const hour = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 23;
 const ranges = (v: unknown) =>
@@ -16,17 +14,6 @@ const STATS: ProactiveStats = {
 };
 
 export const routes: MockRoute[] = [
-  { method: 'GET', path: '/proactive/mutes', handler: () => ({ status: 200, body: { muted } }) },
-  {
-    method: 'PUT',
-    path: '/proactive/mutes',
-    handler: ({ body }) => {
-      const next = (body as { muted?: unknown } | null)?.muted;
-      if (!Array.isArray(next) || !next.every((k) => MUTABLE.includes(k as string))) return { status: 400, body: { error: 'invalid_payload' } };
-      muted = [...new Set(next as string[])].sort();
-      return { status: 200, body: { muted } };
-    },
-  },
   { method: 'GET', path: '/proactive/settings', handler: () => ({ status: 200, body: settings }) },
   {
     method: 'PUT',
