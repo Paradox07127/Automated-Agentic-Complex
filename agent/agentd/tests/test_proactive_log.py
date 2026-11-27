@@ -193,7 +193,7 @@ class ProactiveLoggingTest(unittest.TestCase):
         self.server.proactive_log.shown("t1", "thought", "finished", None, "想法", None, None, 1.0)
         self.assertTrue(self.server.feedback("t1", "less"))
         self.assertTrue(self.server.feedback("t1", "dismissed"))
-        self.server.proactive.feedback.assert_called_once_with("t1", "less", False, "thought")
+        self.server.proactive.feedback.assert_called_once_with("t1", "less", "thought")
         self.assertEqual(db.execute("SELECT outcome FROM proactive_log WHERE id = 't1'").fetchone(), ("less",))
         self.server.proactive_log.shown("t2", "thought", "finished", None, "又一个", None, None, 2.0)
         self.assertEqual(db.execute("SELECT outcome FROM proactive_log WHERE id = 't1'").fetchone(), ("less",))
