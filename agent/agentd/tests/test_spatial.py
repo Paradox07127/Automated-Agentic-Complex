@@ -2681,9 +2681,9 @@ class ChooserServerTest(ServerCase):
     def test_the_snapshot_carries_the_reaction_table_and_a_switch_sends_the_new_one(self):
         self.server.spatial.use_motion(MotionChooser(PACK))
         snapshot = self.snapshot()
-        overlay = lambda *clips: [{"clip": c, "weight": 1, "layer": "overlay"} for c in clips]  # noqa: E731
-        self.assertEqual(snapshot["reactions"], {"click": overlay("tap", "nod"), "pat": overlay("pat_react"),
-                                                 "attention_left": overlay("look_left")})
+        whole_body = lambda *clips: [{"clip": c, "weight": 1, "layer": "base"} for c in clips]  # noqa: E731
+        self.assertEqual(snapshot["reactions"], {"click": whole_body("tap", "nod"), "pat": whole_body("pat_react"),
+                                                 "attention_left": whole_body("look_left")})
         self.assertEqual(c1.check_message({**snapshot, "event": "snapshot"}), [])
         other = Path(tempfile.mkdtemp()) / "other"
         self.addCleanup(shutil.rmtree, other.parent)
@@ -2697,13 +2697,13 @@ class ChooserServerTest(ServerCase):
         self.assertEqual(status, 200)
         self.assertEqual(self.request("POST", "/character/commit", {"switch_id": body["switch_id"]})[0], 200)
         [sent] = [i for i in self.server.registry.intents_since(seq) if i["event"] == "snapshot"]
-        self.assertEqual(sent["reactions"]["click"], overlay("wave"))
+        self.assertEqual(sent["reactions"]["click"], whole_body("wave"))
         self.assertEqual(c1.check_message(sent), [])
         self.assertEqual(self.snapshot()["reactions"], sent["reactions"])
 
 
-def overlay(*clips):
-    return [{"clip": c, "weight": 1, "layer": "overlay"} for c in clips]
+def whole_body(*clips):
+    return [{"clip": c, "weight": 1, "layer": "base"} for c in clips]
 
 
 NO_OVERRIDES = {"chains": {}, "pools": {}, "blend_in": {}}
@@ -2727,7 +2727,7 @@ class MotionPrefsTest(SpatialCase):
 
     def test_a_setting_that_turns_a_clip_off_publishes_the_table_without_it(self):
         before = self.spatial.reactions()
-        self.assertEqual((before["click"], before["hover"]), (overlay("tap", "nod"), overlay("glance")))
+        self.assertEqual((before["click"], before["hover"]), (whole_body("tap", "nod"), whole_body("glance")))
         seq = self.registry.intent_seq
         reply = self.spatial.set_motion_prefs({"touch_tap": False}, {**NO_OVERRIDES, "blend_in": {"ghost": 1.0}})
         chooser = self.spatial.chooser
@@ -2737,7 +2737,7 @@ class MotionPrefsTest(SpatialCase):
                                                                     "reason": "unknown_clip"}]}})
         self.assertFalse(chooser.switches["touch_tap"])
         [snapshot] = self.snapshots(seq)
-        self.assertEqual(snapshot["reactions"], {**before, "click": overlay("nod")})
+        self.assertEqual(snapshot["reactions"], {**before, "click": whole_body("nod")})
         self.assertEqual(self.spatial.reactions(), snapshot["reactions"])
         self.assertEqual(c1.check_message(snapshot), [])
         # The same table again publishes nothing.
@@ -2793,7 +2793,7 @@ class MotionPrefsServerTest(ServerCase):
                                                       "adjusted": []}})
         self.assertEqual((chooser.switches["touch_tap"], chooser.disabled_chains), (False, {"shrug"}))
         reactions = self.snapshot()["reactions"]
-        self.assertEqual((reactions["click"], reactions["hover"]), (overlay("nod"), overlay("glance")))
+        self.assertEqual((reactions["click"], reactions["hover"]), (whole_body("nod"), whole_body("glance")))
         self.assertEqual(self.request("PUT", self.PATH, {**self.body, "character_id": "aster"}),
                          (409, {"error": "character_changed"}))
         self.server.motion_chooser = lambda cid: MotionChooser(self.pack)
@@ -2802,7 +2802,7 @@ class MotionPrefsServerTest(ServerCase):
         self.assertEqual(self.request("POST", "/character/commit", {"switch_id": body["switch_id"]})[0], 200)
         chooser = self.server.spatial.chooser
         self.assertEqual((chooser.switches["touch_tap"], chooser.disabled_chains), (True, set()))
-        self.assertEqual(self.snapshot()["reactions"]["click"], overlay("tap", "nod"))
+        self.assertEqual(self.snapshot()["reactions"]["click"], whole_body("tap", "nod"))
         self.assertEqual(self.request("PUT", self.PATH, {**self.body, "character_id": "aster"})[0], 200)
 
     def test_bad_bodies_are_400_and_a_wrong_token_401(self):
@@ -2936,7 +2936,7 @@ class LocalMotionsTest(SpatialCase):
     def test_the_table_holds_the_chains_of_pat_look_present_and_the_lift_times_the_others_and_names_the_new_triggers(
             self):
         self.start()
-        entry = lambda clip, layer="overlay", **more: {"clip": clip, "weight": 1, "layer": layer, **more}  # noqa: E731
+        entry = lambda clip, layer="base", **more: {"clip": clip, "weight": 1, "layer": layer, **more}  # noqa: E731
         self.assertEqual(self.spatial.reactions(), {
             "click": [entry("tap"), entry("nod")],
             "pat": [entry("pat_start", chain=["pat_loop", "pat_end"], hold="pat_loop")],
@@ -2950,7 +2950,7 @@ class LocalMotionsTest(SpatialCase):
         snapshot = next(m for m in reversed(self.log) if m["event"] == "snapshot")
         self.assertEqual(c1.check_message(snapshot), [])
         self.spatial.set_motion_prefs({}, {**NO_OVERRIDES, "pools": {"click.head": [{"clip": "tap", "weight": 2}]}})
-        self.assertEqual(self.spatial.reactions()["click_head"], [{"clip": "tap", "weight": 2, "layer": "overlay"}])
+        self.assertEqual(self.spatial.reactions()["click_head"], [{"clip": "tap", "weight": 2, "layer": "base"}])
 
     def test_with_lift_roles_the_lift_holds_their_chain_and_the_drop_plays_nothing_more(self):
         self.start(local_pack(Path(self.root) / "roles", {"lift_start": "pat_start", "lift_end": "land"}))
@@ -3190,14 +3190,14 @@ class LocalMotionsTest(SpatialCase):
 
     def test_hover_plays_no_standing_clip_while_she_sits_and_the_standing_one_again_after(self):
         self.start(self.hover_pack(), enter=False)
-        self.assertEqual(self.published_hover(), (overlay("nod"), overlay("nod")))
+        self.assertEqual(self.published_hover(), (whole_body("nod"), whole_body("nod")))
         self.sit()
         sit = self.sent[-1]
         self.run_clock(1)
         self.assertEqual(self.published_hover(), (None, None))
         self.receipt(sit["behavior_id"], "completed")
         self.run_clock(1)
-        self.assertEqual(self.published_hover(), (overlay("nod"), overlay("nod")))
+        self.assertEqual(self.published_hover(), (whole_body("nod"), whole_body("nod")))
         self.assertValid()
 
     def test_hover_plays_nothing_while_she_walks(self):
@@ -3210,7 +3210,21 @@ class LocalMotionsTest(SpatialCase):
         self.assertEqual(self.published_hover(), (None, None))
         self.receipt(walk["behavior_id"], "completed")
         self.run_clock(1)
-        self.assertEqual(self.published_hover(), (overlay("nod"), overlay("nod")))
+        self.assertEqual(self.published_hover(), (whole_body("nod"), whole_body("nod")))
+        self.assertValid()
+
+    def test_reactions_play_on_her_whole_body_while_she_stands_and_on_her_upper_body_while_she_sits(self):
+        self.start(enter=False)
+        layers = lambda: {t: {e["layer"] for e in rows} for t, rows in self.spatial.reactions().items()}  # noqa: E731
+        self.assertEqual(set().union(*layers().values()), {"base"})
+        self.sit()
+        sit = self.sent[-1]
+        self.run_clock(1)
+        for trigger, used in layers().items():
+            self.assertEqual(used, {"base" if trigger in spatial.BASE_REACTIONS else "overlay"}, trigger)
+        self.receipt(sit["behavior_id"], "completed")
+        self.run_clock(1)
+        self.assertEqual(set().union(*layers().values()), {"base"})
         self.assertValid()
 
     def test_an_air_activity_stands_her_up_and_keeps_her_from_sitting(self):

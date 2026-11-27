@@ -101,7 +101,7 @@ REACTION_EVENTS = {"click": "click.single", "pat": "pat.head", "pinch": "pinch.c
                    "hover": "user.hover", "click_repeat": "click.repeat", "pinch_annoyed": "pinch.annoyed",
                    "drop": "drag.land"}
 REGION_TRIGGERS = {"click_head": "head_top", "click_cheek": "cheek_l", "click_hand": "hand_l"}  # -> chooser region
-BASE_REACTIONS = ("drag_lift", "drop")  # reactions on the base layer; the rest play on the overlay
+BASE_REACTIONS = ("drag_lift", "drop")  # reactions on the base layer while she sits, walks or holds an edge too
 SEAT_MOVES = ("enter ", "loop ")  # why prefixes of the chooser's own seat clips, which the sit plays itself
 # the least fade_s of a loop within a sit that the chooser leaves for the sit's own loop: HostSeat's offLoopReturnBlend
 WITHIN_FADE = 0.8
@@ -188,7 +188,8 @@ def _reactions(chooser, standing):
     that starts a pack chain plays it, a clip in it for its pack hold_seconds, and on a trigger with an end its first
     loop is held instead. A region trigger draws from the first of its region's pools the pack has; with the pack's
     lift roles the pick-up is their chain and the drop plays nothing more, or land_start's chain when the pack has it.
-    Hover's pool is standing, so it plays only while she stands."""
+    Hover's pool is standing, so it plays only while she stands. Standing, every reaction plays on the base layer: the
+    game's clips are whole-body, and on the overlay their spine keeps the lean that offsets their own pelvis."""
     pack, pools = chooser.pack, {}
     for trigger, event in REACTION_EVENTS.items():
         pools[trigger] = chooser.pool(event) if standing or trigger != "hover" else []
@@ -202,7 +203,7 @@ def _reactions(chooser, standing):
             pools["drop"] = [(pack.land, 1)]
     table = {}
     for trigger, pool in pools.items():
-        layer = "base" if trigger in BASE_REACTIONS else "overlay"
+        layer = "base" if standing or trigger in BASE_REACTIONS else "overlay"
         for clip, weight in pool:
             entry = {"clip": clip, "weight": weight, "layer": layer}
             chain, hold, timed = pack.reaction_chain(clip, trigger in c1.HOLD_TRIGGERS, ends.get(trigger))

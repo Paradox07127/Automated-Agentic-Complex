@@ -411,7 +411,14 @@ class EventKeysTest(unittest.TestCase):
         chooser = MotionChooser(PACK)
         self.assertNotIn("pinch_annoyed", _reactions(chooser, True))
         chooser.set_motion_overrides({}, {"pinch.annoyed": [{"clip": "tap", "weight": 1}]}, {})
-        self.assertEqual(_reactions(chooser, True)["pinch_annoyed"], [{"clip": "tap", "weight": 1, "layer": "overlay"}])
+        self.assertEqual(_reactions(chooser, True)["pinch_annoyed"], [{"clip": "tap", "weight": 1, "layer": "base"}])
+
+    def test_reactions_take_her_whole_body_standing_and_her_upper_body_otherwise(self):
+        from observation.spatial import _reactions
+        chooser = MotionChooser(PACK)
+        standing, held = _reactions(chooser, True), _reactions(chooser, False)
+        self.assertEqual({e["layer"] for rows in standing.values() for e in rows}, {"base"})
+        self.assertEqual({e["layer"] for e in held["click"]}, {"overlay"})
 
     def test_a_pack_event_key_agentd_does_not_know_fails_the_load(self):
         root = Path(tempfile.mkdtemp())
