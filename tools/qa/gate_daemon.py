@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The one gate runner: verifies each new main commit in its own checkout and keeps refs/endfield/green.
 
-Usage: gate_daemon.py ensure | serve | status [--json] | link <worktree> | pack [--profile FILE] | release [--sha SHA] [--profile FILE]
+Usage: gate_daemon.py ensure | serve | status [--json] | link <worktree> | pack [--profile FILE] [--local] | release [--sha SHA] [--profile FILE]
 link    gives a session's worktree the runner's links to the main checkout's ignored inputs and a cloned agent/.venv;
         it and each runner checkout sync that venv to the checkout's hashed Python locks with uv when they change.
 ensure  starts serve in the background unless it runs; serve runs from the runner checkout, not the caller's tree.
@@ -9,8 +9,9 @@ serve   every 30 s: a new refs/heads/main runs `gate.py --profile commit` in <ro
         refs/endfield/green; FAIL reruns once on the same commit (a second PASS is recorded as flaky), and a second
         FAIL bisects the first-parent commits since green with --only <red suites and what they require>. Idle, it
         runs --no-cache on green once a day. Receipts go to the main checkout's .local/gate-receipts.
-pack    builds the gated release of main in <root>/.claude/worktrees/pk; release.py builds it only with a PASS commit
-        or release receipt for main.
+pack    builds the gated release of main, as main is when pack starts, in <root>/.claude/worktrees/pk; release.py builds
+        it only with a PASS commit or release receipt for that commit. The app ships no characters.
+        --local signs without notarizing: an app for this Mac only.
         --profile <file> builds with that release profile (AAC_RELEASE_PROFILE, which the fingerprint, the dirty check,
         the receipts and packaging read); without a PASS receipt of its fingerprint, it runs `gate.py --profile commit`
         on main in the runner checkout first (FAIL reruns once) and builds only when that passes.
@@ -476,8 +477,9 @@ def gate_main(daemon, sha, profile):
     return passed
 
 
-def pack(daemon, profile=None):
-    """The gated release of main, which needs a PASS commit or release receipt; with profile, of that release profile."""
+def pack(daemon, profile=None, local=False):
+    """The gated release of main as it is now, which needs a PASS commit or release receipt; with profile, of that release
+    profile; local skips notarization."""
     sha = rev(daemon.root, MAIN)
     if profile:
         os.environ[PROFILE_ENV] = str(Path(profile).resolve())
@@ -494,7 +496,7 @@ def pack(daemon, profile=None):
         for package in ('web', 'app/electron'):
             subprocess.run(['npm', '--prefix', package, 'ci', '--ignore-scripts', '--prefer-offline'], cwd=daemon.pk,
                            check=True, stdout=subprocess.DEVNULL)
-        built = subprocess.run(['bash', 'app/build_app.sh'], cwd=daemon.pk, stdout=subprocess.PIPE, text=True)
+        built = subprocess.run(['bash', 'app/build_app.sh', *(['--skip-notarization'] if local else [])], cwd=daemon.pk, stdout=subprocess.PIPE, text=True)
         # One-line receipts only: a failed smoke prints its JSON across lines, opening with a lone "{".
         receipts = [line for line in built.stdout.splitlines() if line.startswith('{') and line.endswith('}')]
         if built.returncode == 0 and receipts:
@@ -524,7 +526,9 @@ def main(argv=None):
     sub.add_parser('serve')
     sub.add_parser('link').add_argument('checkout', type=Path)
     sub.add_parser('status').add_argument('--json', action='store_true')
-    sub.add_parser('pack').add_argument('--profile', type=Path)
+    packed = sub.add_parser('pack')
+    packed.add_argument('--profile', type=Path)
+    packed.add_argument('--local', action='store_true', help='skip notarization: for an app run on this Mac only')
     released = sub.add_parser('release')
     released.add_argument('--sha')
     released.add_argument('--profile', type=Path)
@@ -546,7 +550,7 @@ def main(argv=None):
     if args.command == 'status':
         return status(daemon, args.json)
     if args.command == 'pack':
-        return pack(daemon, args.profile)
+        return pack(daemon, args.profile, args.local)
     return release(daemon, args.sha, args.profile)
 
 

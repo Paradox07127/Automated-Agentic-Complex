@@ -309,6 +309,20 @@ class GateDaemonTest(unittest.TestCase):
                                         capture_output=True, text=True).stdout.strip(), c1)
         self.assertEqual(sorted(p.name for p in releases.iterdir()), ['.DS_Store', 'new'])
 
+    def test_a_local_pack_builds_without_notarization(self):
+        bin_dir = self.tmp / 'bin'
+        bin_dir.mkdir()
+        (bin_dir / 'npm').write_text('#!/bin/bash\n')
+        (bin_dir / 'npm').chmod(0o755)
+        self.write('app/' + 'build_app.sh', f'echo "build $*" >> {self.ctl}/tools.log\n')
+        self.commit('Add build stub')
+        self.daemon.tick()
+        path = mock.patch.dict(os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}')
+        path.start()
+        self.addCleanup(path.stop)
+        gate_daemon.pack(self.daemon, local=True)
+        self.assertEqual((self.ctl / 'tools.log').read_text().splitlines(), ['build --skip-notarization'])
+
     def test_pack_reports_a_failed_build_whose_output_ends_in_a_multiline_json_object(self):
         bin_dir = self.tmp / 'bin'
         bin_dir.mkdir()

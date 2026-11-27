@@ -71,7 +71,8 @@ def source_state(root):
 
 def release_guard(root):
     state=source_state(root)
-    if state['head']!=state['main']:raise ValueError('Release HEAD is not main. Integrate the feature branch first.')
+    if subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',state['head'],state['main']]).returncode:
+        raise ValueError('Release HEAD is not on main. Integrate the feature branch first.')
     if state['dirty_shipping']:raise ValueError('Uncommitted shipping sources; commit and validate before release: '+', '.join(state['dirty_shipping'][:12]))
     return state
 
@@ -136,11 +137,11 @@ def build_fbx_tool(root,directory):
 
 def build(args,root=ROOT):
     from harness_runtime import lock_hashes, prepare, validate_runtime
-    import local_paths
     profile_path=getattr(args,'profile',None) or default_profile(root)
     profile_bytes=profile_path.read_bytes();profile=json.loads(profile_bytes)
     if profile['schema']!='endfield-release-config/v1':raise ValueError('Unsupported release profile')
-    if profile.get('notary_keychain_profile') and not signing_identity(root).startswith('Developer ID Application:'):
+    notary=None if getattr(args,'skip_notarization',False) else profile.get('notary_keychain_profile')
+    if notary and not signing_identity(root).startswith('Developer ID Application:'):
         raise ValueError('Notarization requires a Developer ID Application: identity. Set AAC_SIGN_IDENTITY to the full certificate name.')
     # A profile's ui_art names the art directory; null or absent ships without UI art and without an app icon.
     art=None if profile.get('ui_art') is None else root/profile['ui_art']
@@ -159,13 +160,6 @@ def build(args,root=ROOT):
         gate_error=str(e)
     gated=dict(source_fingerprint=fingerprint,gate_receipt=str(gate[0]) if gate else None,
         gate_profile=gate[1]['profile'] if gate else None,gate_result=gate[1]['result'] if gate else None)
-    # A profile's character_catalog null ships an empty library; characters are imported later.
-    catalog=args.library.resolve()/'current.json' if args.library else None if profile.get('character_catalog') is None else root/profile['character_catalog']
-    if catalog is not None and not catalog.is_file():raise ValueError('Private release character library missing: '+str(catalog))
-    sha=None if catalog is None else hashlib.sha256(catalog.read_bytes()).hexdigest()
-    if catalog is not None and not args.library and sha!=profile['catalog_sha256']:raise ValueError('Default release catalog SHA differs from the pinned profile')
-    if catalog is not None:local_paths.require_none(catalog.parent)
-    if catalog is not None:check_no_imported_appearance(catalog)
     stamp=datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
     base=root/profile['output_root'];output=args.output or base/(stamp+'-'+state['head'][:8])
     if output.exists():raise ValueError('Release output already exists')
@@ -175,7 +169,7 @@ def build(args,root=ROOT):
     if args.check:
         ready=harness.exists()
         if ready:validate_runtime(harness,root)
-        print(json.dumps(dict(checked=True,**state,layout=layout,catalog=catalog and str(catalog),catalog_sha256=sha,output=str(output),
+        print(json.dumps(dict(checked=True,**state,layout=layout,output=str(output),
             personal_agent_runtime=str(harness),personal_agent_runtime_prepared=ready,
             **(dict(source_fingerprint=fingerprint,gate_receipt_error=gate_error) if gate_error else gated))))
         return int(gate_error is not None)
@@ -183,9 +177,8 @@ def build(args,root=ROOT):
     web=tempfile.TemporaryDirectory(prefix='endfield-web-')
     ui=build_web(root,Path(web.name)/'ui')
     python=Path(subprocess.check_output(['bash',str(root/'tools/platform/agentd-python.sh')],text=True).strip())
-    # An empty directory is a library without characters to package_app.py.
-    library=Path(web.name)/'library' if catalog is None else catalog.parent
-    if catalog is None:library.mkdir()
+    # The app ships no characters: an empty directory is a library without characters to package_app.py.
+    library=Path(web.name)/'library';library.mkdir()
     runtime=args.python_runtime or Path(subprocess.check_output([str(python),'-I','-c','import sys;print(sys.base_prefix)'],text=True).strip())
     if getattr(args,'harness_runtime',None):validate_runtime(harness,root,execute=True)
     else:prepare(harness,python,root)
@@ -219,9 +212,9 @@ def build(args,root=ROOT):
     subprocess.run(['bash',str(root/'tools/platform/sign_bundle.sh'),str(app)],check=True)
     # Only a Developer ID signature can be notarized; the ticket is stapled before the inventory and the smoke.
     notarization=None
-    if profile.get('notary_keychain_profile'):
+    if notary:
         import notarize
-        try:notarization=notarize.notarize(app,profile['notary_keychain_profile'])
+        try:notarization=notarize.notarize(app,notary)
         except notarize.NotarizationError as e:raise ValueError(str(e)) from e
     subprocess.run([str(python),'-I',str(root/'tools/release/inventory_app.py'),'--app',str(app),'--output',str(output/'bundle-manifest.json')],check=True)
     smoke_path=Path(web.name)/'artifact-smoke.json'
@@ -241,7 +234,7 @@ def build(args,root=ROOT):
         gated['gate_receipt']=gate_receipt.LATEST
     if sources_moved(state,source_state(root)):raise ValueError('Sources changed while building')
     (output/'release-receipt.json').write_text(json.dumps(dict(schema='endfield-canonical-release/v1',**state,
-        layout=layout,catalog_sha256=sha,app=app.name,distribution=layout,
+        layout=layout,app=app.name,distribution=layout,
         electron_runtime={k:v for k,v in electron.items() if k!='files'},electron_fuses=staged['electron_fuses'],notarization=notarization,
         host=staged['host'],components=staged['components'],**gated,artifact_smoke=smoke),indent=2)+'\n')
     print(json.dumps(dict(release_ready=True,app=str(app),**state)))
@@ -249,7 +242,8 @@ def build(args,root=ROOT):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    for name in ['library','output','python-runtime','harness-runtime']:p.add_argument('--'+name,type=Path)
+    for name in ['output','python-runtime','harness-runtime']:p.add_argument('--'+name,type=Path)
+    p.add_argument('--skip-notarization',action='store_true',help='Sign but do not notarize: for an app run on this Mac only')
     p.add_argument('--profile',type=Path,help='Release config; default: the local profile when present, else app/packaging/release.json')
     p.add_argument('--print-profile',action='store_true',help='Print the path of the profile in use and exit')
     p.add_argument('--port',type=int)

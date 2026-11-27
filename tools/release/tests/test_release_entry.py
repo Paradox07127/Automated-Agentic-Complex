@@ -124,7 +124,12 @@ class CanonicalReleaseTests(unittest.TestCase):
     def test_unmerged_feature_head_cannot_be_released(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=self.repo(root);self.git(root,'switch','-c','codex/feature');source.write_text('feature');self.git(root,'add','.');self.git(root,'commit','-m','feature')
-            with self.assertRaisesRegex(ValueError,'not main'):release_guard(root)
+            with self.assertRaisesRegex(ValueError,'not on main'):release_guard(root)
+    def test_a_head_main_has_moved_past_can_be_released(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);source=self.repo(root);source.write_text('later');self.git(root,'commit','-qam','later');self.git(root,'switch','-q','--detach','HEAD~1')
+            state=release_guard(root)
+            self.assertNotEqual(state['head'],state['main'])
     def test_build_survives_main_moving_but_not_its_own_head_or_sources(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=self.repo(root);self.git(root,'switch','-q','--detach')
@@ -157,7 +162,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             runner_sha256=gate_receipt.runner_digest(root))
         receipt.update(fields);return receipt
     def args(self,**fields):
-        values=dict(layout='portable',library=None,output=None,port=None,build_version='1',check=False,
+        values=dict(layout='portable',skip_notarization=False,output=None,port=None,build_version='1',check=False,
             harness_runtime=None,python_runtime=Path('/runtime'),gate_receipt=None)
         values.update(fields);return argparse.Namespace(**values)
     def build(self,root,args,run=None):
@@ -245,15 +250,6 @@ class CanonicalReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'gate receipt.*suites'):self.build(root,self.args(gate_receipt=path))
             path.write_text(json.dumps(self.receipt(root,suites_sha256=sha('tools/qa/suites.json','private/suites.json'))))
             with self.assertRaisesRegex(AssertionError,'before the gate receipt'):self.build(root,self.args(gate_receipt=path))
-    def test_a_library_holding_a_local_absolute_path_is_refused(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);self.release_repo(root);gate_receipt.write(self.receipt(root),store=gate_receipt.store_dir(root))
-            leak=root/'library/packages/a/source.json';leak.parent.mkdir(parents=True);leak.write_text(json.dumps(dict(source_spirv='/Users/someone/v.spv')))
-            for args in [self.args(),self.args(library=root/'library')]:
-                with self.assertRaisesRegex(ValueError,'release library holds 2 local absolute paths: packages/a/source.json source_spirv, packages/a/source.json$'):
-                    self.build(root,args)
-            leak.write_text(json.dumps(dict(source_spirv='A/v.spv')))
-            with self.assertRaisesRegex(AssertionError,'before the gate receipt'):self.build(root,self.args())
     def test_check_reports_gate_receipt_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root)
@@ -285,16 +281,18 @@ class CanonicalReleaseTests(unittest.TestCase):
             self.assertEqual(receipt['artifact_smoke'],dict(result='PASS',error=None,app='Agentic Complex.app'))
             self.assertEqual((receipt['layout'],receipt['distribution']),('portable','portable'))
             self.assertIn('release_ready',out.getvalue())
-    def test_package_app_gets_the_profile_library_after_the_renderer_libraries_are_built(self):
+    def test_the_packager_gets_an_empty_library_though_the_profile_names_one(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root);output=root/'out/release'
             gate_receipt.write(self.receipt(root),store=gate_receipt.store_dir(root))
             package,seen=self.packaging(output,'PASS'),[]
             def run(argv,**kwargs):
-                if len(argv)>2 and 'package_app.py' in argv[2]:seen.append(argv[argv.index('--library')+1])
+                if len(argv)>2 and 'package_app.py' in argv[2]:
+                    library=Path(argv[argv.index('--library')+1]);seen.append((library,sorted(library.iterdir())))
                 return package(argv,**kwargs)
             with mock.patch('sys.stdout',new_callable=io.StringIO):self.build(root,self.args(output=output),run=run)
-            self.assertEqual(seen,[str(root/'library')])
+            self.assertEqual(len(seen),1);self.assertNotEqual(seen[0][0],root/'library');self.assertEqual(seen[0][1],[])
+            self.assertNotIn('catalog_sha256',json.loads((output/'release-receipt.json').read_text()))
     def test_shipped_receipts_omit_builder_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root);output=root/'out/release'
@@ -392,13 +390,6 @@ class CanonicalReleaseTests(unittest.TestCase):
             doc=json.loads((root/'app/packaging/release.json').read_text());del doc['ui_art']
             command=self.release_command(root,doc)
             self.assertNotIn('--ui-art',command)
-    def test_profile_with_null_character_catalog_packages_an_empty_library(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);self.release_repo(root);(root/'library/current.json').unlink()
-            command=self.profile_release(root,'.local/art',character_catalog=None,catalog_sha256=None)
-            self.assertNotEqual(command[command.index('--library')+1],str(root/'library'))
-            receipt=json.loads((root/'out/release/release-receipt.json').read_text())
-            self.assertIsNone(receipt['catalog_sha256'])
     def test_release_python_is_resolved_not_the_checkout_venv(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root)
@@ -423,7 +414,7 @@ class CanonicalReleaseTests(unittest.TestCase):
                 self.build(root,self.args(output=output),run=self.packaging(output,'FAIL'))
             self.assertNotIn('release_ready',out.getvalue())
             self.assertFalse((output/'release-receipt.json').exists())
-    def shell_release(self,root,identity='-',status='Accepted',**fields):
+    def shell_release(self,root,identity='-',status='Accepted',skip=False,**fields):
         """A full stubbed release on the fixture profile plus fields, signed as identity; returns (commands, receipt)."""
         doc=json.loads((root/'app/packaging/release.json').read_text());doc.update(fields)
         output=root/'out/release';profile=root/'public.json';profile.write_text(json.dumps(doc))
@@ -438,7 +429,7 @@ class CanonicalReleaseTests(unittest.TestCase):
         with mock.patch.dict('os.environ',{'AAC_SIGN_IDENTITY':identity,'AAC_RELEASE_PROFILE':str(profile)}),\
                 mock.patch.object(notarize,'notarize',side_effect=notarized),mock.patch('sys.stdout',new_callable=io.StringIO):
             gate_receipt.write(self.receipt(root),store=gate_receipt.store_dir(root))
-            self.build(root,self.args(output=output,profile=profile),run=run)
+            self.build(root,self.args(output=output,profile=profile,skip_notarization=skip),run=run)
         return commands,json.loads((output/'release-receipt.json').read_text())
     def test_a_release_builds_the_main_process_and_helper_and_stages_the_locked_electron(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -494,6 +485,13 @@ class CanonicalReleaseTests(unittest.TestCase):
             root=Path(tmp);self.release_repo(root)
             commands,receipt=self.shell_release(root,'Developer ID Application: Example (TEAMID1234)')
             self.assertFalse([argv for argv,_ in commands if argv[0]=='notarize'])
+            self.assertIsNone(receipt['notarization'])
+    def test_skipping_notarization_signs_with_any_identity_and_records_none(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.release_repo(root)
+            commands,receipt=self.shell_release(root,'-',skip=True,notary_keychain_profile='ac-notary')
+            self.assertFalse([argv for argv,_ in commands if argv[0]=='notarize'])
+            self.assertTrue([argv for argv,_ in commands if any('sign_bundle.sh' in part for part in argv)])
             self.assertIsNone(receipt['notarization'])
     def test_requested_notarization_rejects_identities_without_developer_id_signing(self):
         for identity in ('Apple Development: Example (TEAMID1234)','-','0123456789abcdef'*2+'01234567'):
