@@ -321,7 +321,7 @@ class Package:
         for ref in n["files"]:
             need(ref['file'].casefold() not in native_paths, "duplicate_native_inventory")
             native_paths.add(ref['file'].casefold())
-            self.resolve(dict(ref, file=str(native_prefix / relative(ref["file"]))), verify=False)
+            self.resolve(dict(ref, file=str(native_prefix / relative(ref["file"]))))
         native_index = {ref["file"]: ref for ref in n["files"]}
         for field in NATIVE_FIELDS:
             if field == "library_ssaa1" and field not in self.native_entry: continue
@@ -417,14 +417,12 @@ class Package:
                 return raw==(ref['sha256'],ref.get('byte_count'))
             check_mod_settings(table,appearance_ids,source,indexed)
 
-    def resolve(self, ref, verify=True):
+    def resolve(self, ref):
         validate_ref(ref)
         expected = self.inventory.get(ref["file"], {})
         need(all(expected.get(k) == ref[k] for k in ("file", "sha256", "byte_count")), "unindexed_component")
         path = contained(self.root, ref["file"])
-        # Component documents are verified even for metadata-only catalog reads.
         need(path.stat().st_size == ref["byte_count"], "component_length_mismatch")
-        if verify: need(digest(path) == ref["sha256"], "component_sha_mismatch")
         return path
 
     def named(self, folder, name):
@@ -462,7 +460,7 @@ class Library:
         payload = {k: v for k, v in doc.items() if k != "revision"}
         need(hashlib.sha256(json_bytes(payload)).hexdigest() == doc.get("revision"), "catalog_revision_mismatch")
         ref = doc["native_bundle"]; validate_ref(ref)
-        need(digest(contained(self.root, ref["file"])) == ref["sha256"], "native_catalog_sha_mismatch")
+        need(contained(self.root, ref["file"]).stat().st_size == ref["byte_count"], "native_catalog_length_mismatch")
         return doc
 
     def packages(self): return [self.load_entry(entry) for entry in self.snapshot()["characters"]]

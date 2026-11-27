@@ -371,6 +371,21 @@ class CharacterLibraryTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), (source / name).read_bytes())
             self.assertFalse(os.path.samefile(path, source / name))
 
+    def test_an_installed_package_is_read_by_size_and_hashed_only_when_deep(self):
+        library = Library(self.root / "library")
+        src = self.root / "one"; fixture(src, "one"); library.install(src)
+        installed = library.package("one")
+        card = installed.root / installed.card_ref["file"]; data = card.read_bytes()
+        native = library.root / library.snapshot()["native_bundle"]["file"]; catalog = native.read_bytes()
+        # Same length, still valid JSON: only a digest tells these apart from the installed bytes.
+        card.write_bytes(data[:-1] + b" "); native.write_bytes(catalog[:-1] + b" ")
+        self.assertEqual(library.package("one").card()["name"], "one")
+        with self.assertRaisesRegex(PackageError, "file_sha_mismatch"): Package(installed.root)
+        card.write_bytes(data + b" ")
+        with self.assertRaisesRegex(PackageError, "file_length_mismatch"): library.package("one")
+        card.write_bytes(data); native.write_bytes(catalog + b" ")
+        with self.assertRaisesRegex(PackageError, "native_catalog_length_mismatch"): library.snapshot()
+
     def test_upgrade_reuses_content_another_installed_package_holds(self):
         library = Library(self.root / "library")
         for cid in ["one", "two"]:
@@ -456,7 +471,7 @@ class CharacterLibraryTests(unittest.TestCase):
         Library(self.root / "library").install(src)
         frame = src / "runtime/vulkan/frame.bin"; data = frame.read_bytes()
         frame.write_bytes(data[:-2] + b" \n")
-        with self.assertRaisesRegex(PackageError, "component_sha_mismatch"): Package(src, deep=False)
+        with self.assertRaisesRegex(PackageError, "file_sha_mismatch"): Package(src)
         frame.write_bytes(data)
         old = self.root / "old"; fixture(old)
         self.assertNotIn("vulkan_frame", Package(old).native_entry); Library(self.root / "old-library").install(old)

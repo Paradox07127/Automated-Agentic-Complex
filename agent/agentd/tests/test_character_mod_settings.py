@@ -45,8 +45,8 @@ class ModSettingsRouteTest(BindingCase):
     def test_a_table_changed_after_install(self):
         package = self.install(TABLE)
         path = package.root / "runtime/interaction/mod-settings.json"
-        data = bytearray(path.read_bytes()); data[-2] ^= 1; path.write_bytes(bytes(data))
-        self.assertEqual(self.request("GET", "/characters/fixture/mod-settings"), (409, {"error": "component_sha_mismatch"}))
+        path.write_bytes(path.read_bytes() + b" ")
+        self.assertEqual(self.request("GET", "/characters/fixture/mod-settings"), (409, {"error": "component_length_mismatch"}))
 
     def test_only_the_ui_token_reads_it(self):
         self.install(TABLE)

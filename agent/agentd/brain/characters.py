@@ -122,7 +122,7 @@ class Repository:
     def load_card(self, cid):
         """A copy of the parsed card, parsed again (and its sha256 checked again) only when its file changed."""
         package = self.package(cid)
-        path = package.resolve(package.card_ref, verify=False)
+        path = package.resolve(package.card_ref)
         stamp = path.stat().st_mtime_ns
         cached = self._cards.get(path)
         if cached is None or cached[0] != stamp:
