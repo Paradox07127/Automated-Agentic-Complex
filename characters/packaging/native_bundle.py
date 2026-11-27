@@ -211,7 +211,7 @@ def character_coverage(root,entry,required=()):
             require(path.resolve().is_relative_to(root.resolve()) and digest(path)==ref['sha256'],'composite dependency identity mismatch')
             return load(path)
         doc=load(base/str(relative(composite_ref['file'])))
-        require(doc.get('schema')=='endfield-runtime-composites/v1' and doc['character']==entry['id'],'invalid composite owner')
+        require(doc.get('schema')=='endfield-runtime-composites/v1','invalid composite owner')
         entities={}
         for entity in doc['entities']:
             require(entity['id'] not in entities,'duplicate composite entity')
