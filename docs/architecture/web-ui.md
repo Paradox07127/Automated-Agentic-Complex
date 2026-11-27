@@ -64,7 +64,7 @@ src/
   domain/   状态联合类型、实体类型和时间格式等
   mock/fixtures/  共享的 mock 数据
 tests/      unit/（vitest）  e2e/（Playwright）  fixtures/catalog/（只给测试的组件目录挂载页）  route-contract.baseline.json
-scripts/    check-size.mjs  check-copy.mjs  check-boundary.mjs  route-contract.ts
+scripts/    check-copy.mjs  check-boundary.mjs  route-contract.ts
 ```
 
 ## 加页面

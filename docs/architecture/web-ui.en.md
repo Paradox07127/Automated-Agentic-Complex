@@ -64,7 +64,7 @@ src/
   domain/   state unions, entity types, time formats and the like
   mock/fixtures/  shared mock data
 tests/      unit/ (vitest)  e2e/ (Playwright)  fixtures/catalog/ (component catalog mount, for tests only)  route-contract.baseline.json
-scripts/    check-size.mjs  check-copy.mjs  check-boundary.mjs  route-contract.ts
+scripts/    check-copy.mjs  check-boundary.mjs  route-contract.ts
 ```
 
 ## Adding a page

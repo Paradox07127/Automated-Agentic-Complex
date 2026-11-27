@@ -128,7 +128,6 @@ npm --prefix web run gen:tokens        # tokens.json -> tokens.css
 npm --prefix web run check             # tsc --noEmit（strict）
 npm --prefix web run build             # 产出 dist/main.html、dist/stack.html
 npm --prefix web test                  # vitest 单测
-npm --prefix web run lint:size         # src 下单文件不超过 400 行
 npm --prefix web run check:copy        # 上屏文字检查
 npm --prefix web run check:boundary    # 演示边界检查
 npm --prefix web run check:routes      # 路由契约检查

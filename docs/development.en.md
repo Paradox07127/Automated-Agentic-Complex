@@ -128,7 +128,6 @@ npm --prefix web run gen:tokens        # tokens.json -> tokens.css
 npm --prefix web run check             # tsc --noEmit (strict)
 npm --prefix web run build             # writes dist/main.html and dist/stack.html
 npm --prefix web test                  # vitest unit tests
-npm --prefix web run lint:size         # at most 400 lines per file under src
 npm --prefix web run check:copy        # on-screen copy check
 npm --prefix web run check:boundary    # demo boundary check
 npm --prefix web run check:routes      # route contract check

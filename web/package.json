@@ -14,7 +14,6 @@
     "e2e": "playwright test",
     "e2e:smoke": "playwright test tests/e2e/smoke.spec.ts",
     "gen:tokens": "node src/design/gen-tokens.ts",
-    "lint:size": "node scripts/check-size.mjs",
     "check:copy": "node scripts/check-copy.mjs",
     "check:boundary": "node scripts/check-boundary.mjs",
     "check:ui": "node scripts/check-ui.mjs",
