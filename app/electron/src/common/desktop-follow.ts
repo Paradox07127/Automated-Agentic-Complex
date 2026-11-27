@@ -118,6 +118,7 @@ export class DesktopFollow {
   state: FollowState = 'docked';
   /** The command layer's mode while it is open. */
   cmdMode: CmdMode | null = null;
+  private lastOpen: DesktopCommand | null = null;
   /** 快速输入 in the bubble, from `openQuickInput` to `closeQuickInput`. */
   quickInputOpen = false;
   /** The console under the menu bar button, from `openConsole` to `closeConsole`, apart from the command layer. */
@@ -196,6 +197,11 @@ export class DesktopFollow {
     return this.cmdMode !== null || this.consoleOpen || KINDS.some((k) => this.panels[k]?.isShown);
   }
 
+  /** The open the command layer went out with, while it is open. */
+  get openCommand(): DesktopCommand | null {
+    return this.cmdMode === null ? null : this.lastOpen;
+  }
+
   /** The wheel and the console close on a click outside them; input only on esc or send. */
   get closesOnOutsideClick(): boolean {
     return this.consoleOpen || (this.cmdMode !== null && this.cmdMode !== 'input');
@@ -218,7 +224,8 @@ export class DesktopFollow {
       const f = this.wheel = wheelFrame(c, WHEEL_PANEL * ratio, wheel.screens);
       if (wheel.at) at = { x: Math.round((c.x - f.x) / ratio), y: Math.round((maxY(f) - c.y) / ratio) };
     }
-    this.command({ kind: 'open', mode, ...(prefill === undefined ? {} : { prefill }), ...(at ? { at } : {}) });
+    this.lastOpen = { kind: 'open', mode, ...(prefill === undefined ? {} : { prefill }), ...(at ? { at } : {}) };
+    this.command(this.lastOpen);
     cmd?.takeKey();
   }
 

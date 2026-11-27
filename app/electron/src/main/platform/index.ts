@@ -176,7 +176,7 @@ const windowsOverlays = new Map<BrowserWindow, number>();
 /** Windows: the shown overlays to the front, lowest level first, so a higher level ends in front. `moveTop` is the only
  *  call that does it: `showInactive` and `setAlwaysOnTop` at the same level leave a window behind the avatar's, and
  *  `focus` sends a raised one behind it again. */
-function raiseOverlays(): void {
+export function raiseOverlays(): void {
   [...windowsOverlays].filter(([w]) => !w.isDestroyed() && w.isVisible()).sort((a, b) => a[1] - b[1]).forEach(([w]) => w.moveTop());
 }
 

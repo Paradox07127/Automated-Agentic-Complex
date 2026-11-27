@@ -99,7 +99,7 @@ import { AvatarPlacer } from './placement/controller.ts';
 import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
 import { nextTraceEpoch } from './placement/store.ts';
 import {
-  c3Dip, c3Space, c3Transport, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags,
+  c3Dip, c3Space, c3Transport, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
   setNotificationId, shellPlatform, trayImage,
 } from './platform/index.ts';
 import type { PlacementSpace } from './platform/screens.ts';
@@ -278,6 +278,7 @@ const hostLink = config && new HostLink({
   buttonsDown: (): boolean => watchers?.buttonsDown ?? false,
   traceEpoch: () => nextTraceEpoch(config!.supportDir),
   recordError: (e) => recordError(config!.supportDir, e),
+  onAvatarShown: raiseOverlays,
   ...(forwarding && { onTrace: forwarding.onTrace, onBehaviorReceipt: forwarding.onBehaviorReceipt, onMotionState: forwarding.onMotionState,
     onUserPlay: forwarding.onUserPlay, onMotionRequest: forwarding.onMotionRequest, onReaction: forwarding.onReaction, onDragBegin: forwarding.onDragBegin }),
   ...reports?.options,

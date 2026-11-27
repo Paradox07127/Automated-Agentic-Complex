@@ -113,6 +113,16 @@ export class DesktopAssembly {
   private readonly command = new PushSource('command', { replay: false });
   /** The console page's `desktop.onCommand`; the other pages' commands never reach it, nor its theirs. */
   private readonly consoleCommand = new PushSource('command', { replay: false });
+  /** `command` for the command panel's page, which also gets the open layer's open: the first open loads the page, and goes
+   *  out before the page listens. */
+  private readonly cmdCommands: EventSource = {
+    subscribe: (afterSeq, onEvent) => {
+      const cancel = this.command.subscribe(afterSeq, onEvent);
+      const open = this.follow.openCommand;
+      if (open) onEvent({ event: 'command', id: null, data: JSON.stringify(open) });
+      return cancel;
+    },
+  };
   private readonly recent = new PushSource('recent');
   private readonly panels: Record<PanelKind, DesktopPanel>;
   private readonly follow: DesktopFollow;
@@ -530,7 +540,7 @@ export class DesktopAssembly {
       ['stack.onCards', watch('stack.onCards', this.source)],
       ['desktop.onState', watch('desktop.onState', this.state)],
       ['desktop.onPresence', watch('desktop.onPresence', this.presence)],
-      ['desktop.onCommand', watch('desktop.onCommand', kind === 'console' ? this.consoleCommand : this.command)],
+      ['desktop.onCommand', watch('desktop.onCommand', kind === 'console' ? this.consoleCommand : kind === 'cmd' ? this.cmdCommands : this.command)],
       ['desktop.onRecent', watch('desktop.onRecent', this.recent)],
       ...this.recentOps(),
       ['window.setInteractiveRegions', ([list, glass]) => {

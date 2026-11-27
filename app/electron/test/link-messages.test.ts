@@ -86,6 +86,24 @@ test('hello: without the new callbacks it is the same line as before; with them 
   });
 });
 
+test('onAvatarShown: after a shown renderer\'s hello and each set_visible true it acks; not for a hidden one', { skip: UNIX_LINK }, async () => {
+  let shown = 0;
+  await withLink({ onAvatarShown: () => { shown += 1; } }, async (link) => {
+    const a = await attach(link, { pid: 99 });
+    assert.ok(await until(1, () => shown === 1), `${shown}`);
+    link.setVisible(false);
+    assert.ok(await until(1, () => a.got.some((m) => m.type === 'set_visible')));
+    a.socket.destroy();
+    const b = await attach(link, { pid: 100 });
+    await sleep(0.1);
+    assert.equal(shown, 1);
+    b.replies = true;
+    link.setVisible(true);
+    assert.ok(await until(1, () => shown === 2), `${shown}`);
+    b.socket.destroy();
+  });
+});
+
 test('hello: another peer\'s hello while a renderer is connected is refused and closed; the next renderer is taken once that one is gone', { skip: UNIX_LINK }, async () => {
   const clicks: unknown[] = [];
   await withLink({ onClick: (c) => clicks.push(c) }, async (link, log) => {

@@ -351,6 +351,18 @@ test('The hover buttons do not open while she walks, and do once she stops', asy
   h.done();
 });
 
+test('A wheel opened before its page listens reaches each of the page\'s command subscriptions; a closed one does not', () => {
+  const h = setup(['--no-attention']);
+  h.desktop.start();
+  h.desktop.openWheel({ x: 700, y: 500 });
+  const first = h.watch('/cmd', 'desktop.onCommand') as Record<string, unknown>[];
+  const second = h.watch('/cmd', 'desktop.onCommand') as Record<string, unknown>[];
+  for (const got of [first, second]) assert.deepEqual(got.map((c) => [c.kind, c.mode]), [['open', 'ring']]);
+  h.desktop.close();
+  assert.deepEqual(h.watch('/cmd', 'desktop.onCommand'), []);
+  h.done();
+});
+
 test('The wheel a held right press opened gets its moves and release in its page\'s CSS px; one a click opened gets none', () => {
   const h = setup(['--no-attention']);
   h.desktop.start();

@@ -146,6 +146,8 @@ export interface LinkOptions {
    *  saved setting, hiding, showing, a pause); the tier changes between them use the values last read. */
   fps(): { idleLowFps: boolean; userFps: number; batteryLow: boolean };
   log(line: string): void;
+  /** Her window came to the front: a renderer that is not hidden said hello, or acked a `set_visible` true. */
+  onAvatarShown?(): void;
   /** Gets each message the contract rejects (log.ts recordError). */
   recordError?(e: ErrorInput): void;
   remembered?: Remembered;
@@ -756,6 +758,7 @@ export class HostLink {
     }
     this.write(c, companionHello(this.options.pid, this.options.build, capabilities, c.traceEpoch));
     if (this._hidden) this.command(c, { v: 1, type: 'set_visible', visible: false });
+    else this.options.onAvatarShown?.();
     this.updateFpsTier(c, true);
     // The touch switches after the tier.
     this.sendTouchSettings(c);
@@ -1261,7 +1264,7 @@ export class HostLink {
     this._hidden = !visible;
     const c = this.conn;
     if (c?.hello == null) return false;
-    this.command(c, { v: 1, type: 'set_visible', visible });
+    this.command(c, { v: 1, type: 'set_visible', visible }, (r) => { if (visible && r.ok) this.options.onAvatarShown?.(); });
     this.updateFpsTier(c, true);
     return true;
   }
