@@ -89,7 +89,7 @@ export function webRoot(resources: string, launch: PackagedLaunch | null): strin
 const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 
 /**
- * Removes what an upgrade or import superseded in `library`: package directories, catalog revisions and native bundles its
+ * Removes what an upgrade or import superseded in `library`: package directories and native bundles its
  * current.json does not name. Only before agentd and the renderer start, when no reader holds an older catalog.
  */
 function pruneLibrary(library: string): void {
@@ -101,7 +101,7 @@ function pruneLibrary(library: string): void {
     if (realpathSync(path).startsWith(root + sep)) rmSync(path, { recursive: true });
   };
   const current = JSON.parse(readFileSync(join(library, 'current.json'), 'utf8')) as
-    { revision?: string; native_bundle?: { file?: string }; characters: { definition: { file: string } }[] };
+    { native_bundle?: { file?: string }; characters: { definition: { file: string } }[] };
   // `packages/<id>/<sha>/character.json`.
   const files = current.characters.map((c) => c.definition.file.split('/'));
   const ids = new Set(files.map((parts) => parts[1])), kept = new Set(files.map((parts) => parts.slice(0, 3).join('/')));
@@ -118,8 +118,7 @@ function pruneLibrary(library: string): void {
     }
   }
   for (const name of readdirSync(library)) {
-    if ((/^catalog-.*\.json$/.test(name) && name !== `catalog-${current.revision}.json`)
-      || (/^native-.*\.json$/.test(name) && name !== current.native_bundle?.file)) rmSync(join(library, name));
+    if (/^native-.*\.json$/.test(name) && name !== current.native_bundle?.file) rmSync(join(library, name));
   }
 }
 

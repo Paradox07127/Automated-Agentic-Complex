@@ -15,8 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_library import Library, Package, PackageError, write_json, export_package, relative
 
 
-def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, background=False, neutral=False, vulkan=False, pool=()):
-    """pool: the bytes of each file of the source manifest's Files/ pool."""
+def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, background=False, vulkan=False, pool=(), metallib=False):
+    """pool: the bytes of each file of the source manifest's Files/ pool; metallib: the program library names a Metal artifact."""
     root.mkdir(parents=True)
     inventory = []
     def blob(path, value):
@@ -48,17 +48,14 @@ def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, back
     pack = component("pack.json", {"schema": "endfield-character-pack/v1", "id": cid,
                                   "render": {"manifest": source}, "appearances": appearances,"animation":animation})
     archive = component("actor.json", {"schema": "metal-actor-source-export-v1", "clips": [{"name": "idle"}]})
-    library = component("programs.json", {"schema": "metal-program-library-v1", "programs": []})
+    programs = [{"library": dict(component("artifacts/program.metallib", b"metal program bytes"), file="artifacts/program.metallib")}] if metallib else []
+    library = component("programs.json", {"schema": "metal-program-library-v1", "programs": programs})
     lighting = component("lighting.json", {"schema": "metal-product-lighting/v1"})
-    coverage = component("coverage.json", {"appearances": [x['id'] for x in appearances], "blocked": {}})
-    # The installer only checks the neutral package's digests; native_bundle.verify checks that it emits the graph.
-    neutral = {field: component(path, {"schema": field}) for field, path in (("neutral_scene", "neutral/scene.json"),
-               ("neutral_build_record", "neutral/build-record.json"), ("metal_product", "metal/product.json"))} if neutral else {}
-    if vulkan: neutral["vulkan_frame"] = component("vulkan/frame.bin", {"schema": "vulkan_frame"})
+    frame = {"vulkan_frame": component("vulkan/frame.bin", {"schema": "vulkan_frame"})} if vulkan else {}
     for data in pool: component("Files/" + hashlib.sha256(data).hexdigest() + ".bytes", data)
     native = blob("runtime/bundle.json", {"schema": "metal-native-character-bundle/v1", "characters": [dict(
         id=cid, default_clip="idle", default_appearance="default", c7=pack, actor_archive=archive,
-        source=source, library=library, graph=graph, lighting=lighting, coverage=coverage, **neutral)], "files": runtime_files})
+        source=source, library=library, graph=graph, lighting=lighting, **frame)], "files": runtime_files})
     doc = dict(schema="endfield-character-definition", schema_version=1, game="arknights_endfield",
         id=cid, version="1.0.0", source_identity=dict(character_id="chr_9999_" + cid, snapshot="fixture-v1"),
         display=dict(name={"zh-Hans": cid}), aliases=[], components=dict(
@@ -239,9 +236,11 @@ class CharacterLibraryTests(unittest.TestCase):
         from brain.characters import Repository
         from brain.parser import parse_command
         library = Library(self.root / "library")
-        src = self.root / "first"; fixture(src, "one", voice=True); first = library.install(src)
+        src = self.root / "first"; fixture(src, "one", voice=True); library.install(src)
+        self.assertEqual(list(library.root.glob("catalog-*.json")), [])
         repository = Repository(library.root / "current.json")
-        frozen = Repository(library.root / ("catalog-" + first["revision"] + ".json"))
+        (library.root / "frozen.json").write_bytes((library.root / "current.json").read_bytes())
+        frozen = Repository(library.root / "frozen.json")
         self.assertEqual(repository.voice("one"), ("one", "zh"))
         src = self.root / "third"; fixture(src, "three"); library.install(src)
         self.assertEqual(repository.ids(), ["one", "three"])
@@ -441,52 +440,36 @@ class CharacterLibraryTests(unittest.TestCase):
         for deep in [True, False]:
             with self.subTest(deep=deep), self.assertRaisesRegex(PackageError, "file_length_mismatch"): Package(src, deep=deep)
 
-    def test_the_neutral_package_is_optional_and_its_digests_are_checked(self):
-        old = self.root / "old"; fixture(old)
-        self.assertFalse({"neutral_scene", "neutral_build_record", "metal_product"} & set(Package(old).native_entry))
-        Library(self.root / "old-library").install(old)
-        src = self.root / "role"; fixture(src, neutral=True)
-        self.assertEqual(Package(src).native_entry["neutral_scene"]["file"], "neutral/scene.json")
-        Library(self.root / "library").install(src)
-        scene = src / "runtime/neutral/scene.json"; data = scene.read_bytes()
-        scene.write_bytes(data[:-2] + b" \n")
-        with self.assertRaisesRegex(PackageError, "component_sha_mismatch"): Package(src, deep=False)
-        scene.write_bytes(data)
-        def edit(change):
-            path = src / "runtime/bundle.json"; native = json.loads(path.read_text(encoding="utf-8")); change(native)
-            data = (json.dumps(native, ensure_ascii=False, sort_keys=True) + "\n").encode(); path.write_bytes(data)
-            doc = json.loads((src / "character.json").read_text(encoding="utf-8"))
-            ref = dict(file="runtime/bundle.json", sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data))
-            doc["components"]["render"]["native_bundle"] = ref
-            doc["inventory"] = [r for r in doc["inventory"] if r["file"] != ref["file"]] + [ref]; write_json(src / "character.json", doc)
-        edit(lambda n: n["files"].remove(n["characters"][0]["metal_product"]))
-        with self.assertRaisesRegex(PackageError, "native_reference_not_indexed"): Package(src)
-        edit(lambda n: n["characters"][0].pop("metal_product"))
-        with self.assertRaisesRegex(PackageError, "incomplete_neutral_package"): Package(src)
-
-    def test_the_vulkan_frame_is_optional_needs_the_neutral_package_and_its_digest_is_checked(self):
-        src = self.root / "role"; fixture(src, neutral=True, vulkan=True)
+    def test_the_vulkan_frame_is_optional_and_its_digest_is_checked(self):
+        src = self.root / "role"; fixture(src, vulkan=True)
         self.assertEqual(Package(src).native_entry["vulkan_frame"]["file"], "vulkan/frame.bin")
         Library(self.root / "library").install(src)
         frame = src / "runtime/vulkan/frame.bin"; data = frame.read_bytes()
         frame.write_bytes(data[:-2] + b" \n")
         with self.assertRaisesRegex(PackageError, "component_sha_mismatch"): Package(src, deep=False)
         frame.write_bytes(data)
-        bare = self.root / "bare"; fixture(bare, vulkan=True)
-        with self.assertRaisesRegex(PackageError, "vulkan_frame_without_neutral_package"): Package(bare)
-        old = self.root / "old"; fixture(old, neutral=True)
+        old = self.root / "old"; fixture(old)
         self.assertNotIn("vulkan_frame", Package(old).native_entry); Library(self.root / "old-library").install(old)
 
-    def test_the_library_bundle_resolves_the_neutral_package_and_the_vulkan_frame(self):
-        src = self.root / "role"; fixture(src, neutral=True, vulkan=True)
+    def test_a_package_that_still_names_a_coverage_receipt_and_the_neutral_package_loads(self):
+        src = self.root / "role"; fixture(src)
+        path = src / "runtime/bundle.json"; native = json.loads(path.read_text(encoding="utf-8"))
+        absent = dict(file="absent.json", sha256="0" * 64, byte_count=1)
+        native["characters"][0].update(coverage=absent, neutral_scene=absent)
+        data = (json.dumps(native, ensure_ascii=False, sort_keys=True) + "\n").encode(); path.write_bytes(data)
+        doc = json.loads((src / "character.json").read_text(encoding="utf-8"))
+        ref = dict(file="runtime/bundle.json", sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data))
+        doc["components"]["render"]["native_bundle"] = ref
+        doc["inventory"] = [r for r in doc["inventory"] if r["file"] != ref["file"]] + [ref]; write_json(src / "character.json", doc)
+        Package(src); Library(self.root / "library").install(src)
+
+    def test_the_library_bundle_resolves_the_vulkan_frame(self):
+        src = self.root / "role"; fixture(src, vulkan=True)
         library = Library(self.root / "library"); library.install(src)
         native = json.loads((library.root / library.snapshot()["native_bundle"]["file"]).read_text(encoding="utf-8"))
-        entry = native["characters"][0]
-        for field in ("neutral_scene", "neutral_build_record", "metal_product", "vulkan_frame"):
-            with self.subTest(field=field):
-                path = library.root / entry[field]["file"]
-                self.assertTrue(path.is_file(), entry[field]["file"])
-                self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), entry[field]["sha256"])
+        path = library.root / native["characters"][0]["vulkan_frame"]["file"]
+        self.assertTrue(path.is_file(), path)
+        self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), native["characters"][0]["vulkan_frame"]["sha256"])
 
     def test_native_scene_objects_must_be_an_indexed_file_beside_the_bundle(self):
         src = self.root / "role"; fixture(src)

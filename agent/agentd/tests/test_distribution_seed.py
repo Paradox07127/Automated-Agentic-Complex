@@ -13,7 +13,6 @@ from character_library import Library, PackageError, digest, read_json, write_js
 from distribution_seed import merge_seed
 from test_character_library import fixture, tool_command
 from test_motion_tool import motion_fixture, needs_numpy
-import native_bundle  # test_motion_tool puts the packaging folder on sys.path
 from test_import_outfit import package_fixture, si_mod, write_map
 
 CLOTH = 'S_actor_test_cloth_01_lod0'
@@ -38,8 +37,6 @@ def packaged(root, cid, version, scene, rig=None, **options):
         write_json(animation / 'actions.json', {'schema': 'endfield-character-actions-v1', 'actions': []})
         pack['animation']['data'].append(ref(animation / 'actions.json', animation)); write_json(pack_path, pack)
         entry['c7'] = ref(pack_path, runtime)
-        coverage = runtime / entry['coverage']['file']
-        write_json(coverage, native_bundle.character_coverage(runtime, entry)); entry['coverage'] = ref(coverage, runtime)
     objects = runtime / 'scene/objects.json'
     write_json(objects, {'schema': 'endfield-scene-objects-v1', 'objects': [scene]})
     native['scene'] = {'objects': ref(objects, runtime)}

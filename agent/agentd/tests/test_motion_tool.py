@@ -25,19 +25,19 @@ from infra.platform import lock_file
 REPO = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(REPO / "characters/packaging"), str(REPO / "characters"),
                 str(REPO / "characters/Tests/Python")]
-import native_bundle
 
 NUMPY = importlib.util.find_spec("numpy") is not None
 needs_numpy = unittest.skipUnless(NUMPY, "the importer needs numpy; run with .local/venvs/pipeline/bin/python3")
 
 
-def motion_fixture(root, cid="fixture", rows=1, rig=None, imported=(), motion=None):
+def motion_fixture(root, cid="fixture", rows=1, rig=None, imported=(), motion=None, stale=()):
     """test_character_library's package with a runtime the importer can extend: a rig, one idle clip and the action files.
 
     imported: (actions.json row, provenance report) pairs written as an earlier import would have left them.
     motion: {"clips": {name: (length, loop)}} archive clips after idle, {"animation"|"interaction": {file: document}} data files
     that replace or follow the default ones, a None document leaving that file out, {"metadata": {name: fields}} replacing
-    fields of a clip's metadata. A rig with nodes gets test_vmd_import's humanoid.json of it by default."""
+    fields of a clip's metadata. A rig with nodes gets test_vmd_import's humanoid.json of it by default.
+    stale: runtime paths of packaged files that no runtime document names."""
     motion = motion or {}
     doc = fixture(root, cid)
     shutil.rmtree(root / "runtime"); runtime = root / "runtime"
@@ -75,7 +75,7 @@ def motion_fixture(root, cid="fixture", rows=1, rig=None, imported=(), motion=No
         library=put("programs.json", {"schema": "metal-program-library-v1", "programs": []}),
         graph=put("graph.json", {"schema": "metal-frame-graph-v1", "manifest_sha256": source["sha256"], "passes": []}),
         lighting=put("lighting.json", {"schema": "metal-product-lighting/v1", "sphere_source": put("sphere.json", {})}))
-    entry["coverage"] = put("coverage.json", native_bundle.character_coverage(runtime, entry))
+    for path in stale: put(path, b"stale")
     files = [dict(put(p.relative_to(runtime).as_posix(), p.read_bytes()), roles=["runtime"]) for p in sorted(runtime.rglob("*")) if p.is_file()]
     native = put("bundle.json", {"schema": "metal-native-character-bundle/v1", "characters": [entry], "files": files})
     doc["components"]["render"]["native_bundle"] = dict(native, file="runtime/bundle.json")

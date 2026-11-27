@@ -189,6 +189,7 @@ def chain_package(package_root, output, proposal):
             folder = pack_path.parent/section
             pack[section]['data'] = [dict(x, **ref(folder/x['file'], folder)) for x in pack[section]['data']]
         write_json(pack_path, pack); entry['c7'] = ref(pack_path, runtime)
+        native_bundle.prune(runtime, native)
         previous = {x['file']: x for x in native['files']}
         native['files'] = [dict(previous[p.relative_to(runtime).as_posix()], **cloned_ref(package, stage, p, runtime)) for p in sorted(runtime.rglob('*')) if p.is_file() and p != native_path]
         write_json(native_path, native); native_bundle.verify(runtime)

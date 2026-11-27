@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build/verify relocatable native character assets without Unity, Metal or network.
-Only the generated HDRI/lighting descriptors may be rebased; original documents
-and every payload/program byte are retained and SHA-bound separately.
+Only the generated HDRI/lighting descriptors may be rebased; every payload/program
+byte is SHA-bound.
 """
 from __future__ import annotations
 import argparse, hashlib, json, os, pathlib, shutil, tempfile, uuid, sys
@@ -12,9 +12,7 @@ import pool_codec
 import neutral_package, package_format
 
 class BundleError(ValueError): pass
-# The neutral package written beside each character's frame graph: entry field, path in the folder that holds graph/.
-NEUTRAL=(('neutral_scene','neutral/scene.json'),('neutral_build_record','neutral/build-record.json'),('metal_product','metal/product.json'))
-# The Windows frame table in the same folder; its blob records name files of that folder.
+# The Windows frame table: entry field, path in the folder that holds graph/; its blob records name files of that folder.
 VULKAN=('vulkan_frame','vulkan/frame.bin')
 
 def require(ok, message):
@@ -64,9 +62,10 @@ def references(doc,kind):
         if doc.get('original_cube'):yield ('original_cube',),doc['original_cube'],'blob',''
     elif kind=='library':
         require(doc.get('schema')=='metal-program-library-v1','unknown program schema')
+        # A Windows package leaves the Metal artifacts out and keeps the manifest.
         for i,p in enumerate(doc['programs']):
             for artifact in ['library','msl','air','reflection']:
-                if p.get(artifact):yield ('programs',i,artifact),p[artifact],'blob',''
+                if p.get(artifact):yield ('programs',i,artifact),p[artifact],'optional_blob',''
     elif kind=='graph':
         require(doc.get('schema')=='metal-frame-graph-v1','unknown graph schema')
         for key in ['textures','passes','frame_inputs']:
@@ -124,7 +123,7 @@ class Copied:
     def ref(self):return dict(file=self.path,sha256=self.sha256,byte_count=self.byte_count)
 
 class Builder:
-    def __init__(self,root):self.root=pathlib.Path(root);self.files={};self.folded={};self.documents={};self.relocations=[];self.provenance_paths=[]
+    def __init__(self,root):self.root=pathlib.Path(root);self.files={};self.folded={};self.documents={}
     def target(self,path):
         p=relative(str(path));fold=str(p).casefold()
         require(fold not in self.folded or self.folded[fold]==str(p),'case-colliding portable path')
@@ -143,11 +142,6 @@ class Builder:
         if not out.exists():clone_or_copy(source,out)
         require(digest(out)==sha and out.stat().st_size==size,'copied bytes mismatch: '+str(out))
         return self.record(target,sha,size,role)
-    def write(self,value,target,role):
-        data=json_bytes(value);out=self.target(target);sha=hashlib.sha256(data).hexdigest()
-        if out.exists():require(out.read_bytes()==data,'generated path collision')
-        else:out.write_bytes(data)
-        return self.record(target,sha,len(data),role)
     def component(self,source,target,kind,expected=None,expected_size=None,actor_source_root=None,actor_target_root=None,pool=None):
         """pool: for a graph, (source Files directory, its bundle path), where a blob absent under graph/ is read by SHA, as verify does."""
         source=pathlib.Path(source).resolve();target=str(relative(str(target)))
@@ -162,8 +156,6 @@ class Builder:
         original=self.copy(source,target,expected,expected_size,'runtime_'+kind)
         if kind in ['blob','opaque']:self.documents[identity]=original;return original
         doc=load(source);changed=False
-        # Retain exact source documents outside the runtime input tree.
-        self.copy(source,'provenance/documents/'+original.sha256+'.json',original.sha256,original.byte_count,'source_document')
         refs=list(references(doc,kind));runtime_pointers={p for p,_,_,_ in refs}
         for p,r,sub,section in refs:
             raw=r['file'];abs_path=pathlib.PurePosixPath(raw).is_absolute()
@@ -180,20 +172,11 @@ class Builder:
             if child is None:continue
             if child.sha256 != r['sha256'] or rel != raw:
                 require(kind in ['hdri','lighting'],'unexpected payload/source mutation')
-                old=dict(r);r['file']=rel;r['sha256']=child.sha256
+                r['file']=rel;r['sha256']=child.sha256
                 if 'byte_count' in r:r['byte_count']=child.byte_count
-                changed=True;self.relocations.append(dict(document=target,pointer='/'.join(map(str,p)),before=old,after=dict(r)))
-        # Absolute provenance is reported, never opened as an implicit dependency.
-        def strings(v,p=()):
-            if isinstance(v,str) and v.startswith('/'):yield p,v
-            elif isinstance(v,dict):
-                for k,x in v.items():yield from strings(x,p+(k,))
-            elif isinstance(v,list):
-                for i,x in enumerate(v):yield from strings(x,p+(i,))
-        for p,value in strings(doc):self.provenance_paths.append(dict(document=target,pointer='/'.join(map(str,p)),value=value,runtime_dependency=False))
+                changed=True
         if changed:
-            # The original is retained above; only this generated descriptor is
-            # rewritten. Its consuming reference receives the new SHA.
+            # Only this generated descriptor is rewritten. Its consuming reference receives the new SHA.
             out=self.root/target;data=json_bytes(doc);out.write_bytes(data)
             self.files.pop(target);original=self.record(target,hashlib.sha256(data).hexdigest(),len(data),'runtime_'+kind)
         self.documents[identity]=original;return original
@@ -281,14 +264,13 @@ def motion_media_faces(root,entry):
     require(all(isinstance(f,dict) and isinstance(f.get('facial_animation'),str) and f['facial_animation'] in ids for f in faces),'motion media face names an absent facial animation')
 
 def emitted(scene,record,metal):return neutral_package.dumps(neutral_package.emit_metal(scene,metal,record)).encode()
-def neutral_documents(raw):
-    """The neutral scene, build record and Metal product of the frame graph bytes raw, in NEUTRAL order; they must emit raw byte for byte."""
+def require_emitted(raw):
+    """The frame graph bytes raw must be in emit_metal's form: the Windows packager splits them into the neutral package."""
     scene,metal,record=neutral_package.split(json.loads(raw))
     require(emitted(scene,record,metal)==raw,'neutral package does not emit the frame graph byte for byte')
-    return scene,record,metal
 def neutral_path(entry,path):return str(pathlib.PurePosixPath(entry['graph']['file']).parent.parent/path)
-def vulkan_blobs(data,scene_sha256):
-    """(name, sha256, size) of each blob record of the frame table bytes data, which must be bound to the neutral scene scene_sha256."""
+def vulkan_blobs(data):
+    """(name, sha256, size) of each blob record of the frame table bytes data."""
     f=package_format;head=f.STRUCTS['Header']
     require(data[:8]==f.MAGIC and len(data)>=head.size,'vulkan frame table is not '+f.MAGIC.decode())
     h=head.unpack(data)
@@ -297,7 +279,6 @@ def vulkan_blobs(data,scene_sha256):
     for t in f.TABLES:
         size=1 if t=='strings' else f.table_struct(t).size
         require(head.size<=h[t+'_offset'] and h[t+'_offset']+h[t+'_count']*size<=len(data),'vulkan frame table lies outside the file: '+t)
-    require(h['scene_sha256'].hex()==scene_sha256,f"vulkan frame table is bound to neutral scene {h['scene_sha256'].hex()}, not {scene_sha256}")
     strings=data[h['strings_offset']:h['strings_offset']+h['strings_count']];blob=f.table_struct('blobs')
     for i in range(h['blobs_count']):
         b=blob.unpack(data,h['blobs_offset']+i*blob.size);end=strings.find(b'\0',b['file'])
@@ -305,9 +286,9 @@ def vulkan_blobs(data,scene_sha256):
         require(f.blob_name_ok(name),'vulkan blob name leaves the character directory: '+name)
         yield name,b['sha256'].hex(),b['size']
 def write_neutral(root,entry,graph):
-    """For tools that change a frame graph: writes graph as entry's frame graph, in emit_metal's form, and its neutral package beside it,
-    and points entry's NEUTRAL fields at them. root is the bundle directory; the caller lists the files in bundle.json."""
-    # The Vulkan frame table is bound to the scene it was built from.
+    """For tools that change a frame graph: writes graph as entry's frame graph, in emit_metal's form.
+    root is the bundle directory; the caller lists the file in bundle.json."""
+    # The Vulkan frame table was built from the old graph.
     entry.pop(VULKAN[0],None)
     for p in graph['passes']:
         for f in p.get('fullscreen') or []:
@@ -315,10 +296,7 @@ def write_neutral(root,entry,graph):
             for key in neutral_package.ADAPTER_KEYS:
                 if key in f:f[key]=f.pop(key)
     scene,metal,record=neutral_package.split(graph)
-    root=pathlib.Path(root);raw=emitted(scene,record,metal);(root/entry['graph']['file']).write_bytes(raw)
-    for (field,path),value in zip(NEUTRAL,(scene,record,metal)):
-        rel=neutral_path(entry,path);data=json_bytes(value);out=root/rel;out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(data)
-        entry[field]=dict(file=rel,sha256=hashlib.sha256(data).hexdigest(),byte_count=len(data))
+    (pathlib.Path(root)/entry['graph']['file']).write_bytes(emitted(scene,record,metal))
 
 def build(recipe_path,output):
     recipe_path=pathlib.Path(recipe_path).resolve();recipe=load(recipe_path);require(recipe.get('schema')=='metal-native-bundle-recipe/v1','unknown recipe')
@@ -336,8 +314,7 @@ def build(recipe_path,output):
             pack=load(staging/e['c7']['file']);graph=load(staging/e['graph']['file'])
             require(pack['id']==name and pack['render']['manifest']['sha256']==e['source']['sha256'],'C7/native source identity mismatch')
             require(graph['manifest_sha256']==e['source']['sha256'],'graph/source identity mismatch')
-            for (field,path),value in zip(NEUTRAL,neutral_documents((staging/e['graph']['file']).read_bytes())):e[field]=b.write(value,neutral_path(e,path),'runtime_'+field).ref()
-            coverage=character_coverage(staging,e);e['coverage']=b.write(coverage,f'characters/{name}/coverage.json','closure_receipt').ref()
+            require_emitted((staging/e['graph']['file']).read_bytes())
             if 'library_ssaa1' in c:
                 # Fixed name beside manifest.json, whose artifacts it shares.
                 item=c['library_ssaa1'];path=pathlib.Path(item['file']);path=path if path.is_absolute() else recipe_path.parent/path
@@ -348,9 +325,7 @@ def build(recipe_path,output):
         if 'scene' in recipe:
             item=recipe['scene']['objects'];path=pathlib.Path(item['file']);path=path if path.is_absolute() else recipe_path.parent/path
             scene['objects']=b.component(path,'scene/objects.json','scene_objects',item['sha256'],item.get('byte_count')).ref()
-        b.write(recipe,'provenance/build-recipe.json','provenance_not_runtime')
-        b.write(dict(relocations=b.relocations,ignored_absolute_provenance=b.provenance_paths),'provenance/relocations.json','provenance_not_runtime')
-        manifest=dict(schema='metal-native-character-bundle/v1',characters=entries,**(dict(scene=scene) if scene else {}),files=[b.files[k] for k in sorted(b.files)],requirements=dict(platform='macOS',minimum_os='26',host_supplied_separately=True,unity_runtime_required=False),claims=dict(byte_closed=True,gpu_revalidated=False,third_character_validated=False,full_feature_migration=False))
+        manifest=dict(schema='metal-native-character-bundle/v1',characters=entries,**(dict(scene=scene) if scene else {}),files=[b.files[k] for k in sorted(b.files)])
         (staging/'bundle.json').write_bytes(json_bytes(manifest));verify(staging);staging.rename(output);return output
     except BaseException:
         shutil.rmtree(staging);raise
@@ -362,6 +337,53 @@ def holds(root,item,sha,size=None):
     try:raw=pool_codec.raw_identity(root/item['file'],item['byte_count'])
     except ValueError:return False
     return raw[0]==sha and size in (None,raw[1])
+def reached(root,manifest,indexed,holds_ref):
+    """The paths of indexed ({bundle path: inventory row}) that the runtime documents of manifest, the bundle at root, reach.
+    holds_ref(row, sha256, byte_count) is true when a reached row holds the bytes its reference names."""
+    visited=set();runtime=set();pools={}
+    def visit(ref,kind,actor_root=None,pool=None):
+        named=path=str(relative(ref['file']));item=indexed.get(path)
+        # As the runtime does, a graph blob absent under graph/ is read from the character's source Files by SHA.
+        if item is None and pool is not None:path=str(pool/(ref['sha256']+'.bytes'));item=indexed.get(path)
+        if item is None and kind=='optional_blob':return
+        require(item is not None and holds_ref(item,ref['sha256'],ref.get('byte_count')),'reference/inventory mismatch: '+named);runtime.add(path)
+        if (path,kind) in visited:return
+        visited.add((path,kind))
+        if kind in ['opaque','blob','optional_blob']:return
+        for _,child,sub,section in references(load(root/path),kind):
+            relative(child['file']);base=actor_root if kind=='actor_clip' else pathlib.PurePosixPath(path).parent;require(base is not None,'actor clip root missing');target=str(base/section/child['file']);visit(dict(child,file=target),sub,pathlib.PurePosixPath(path).parent if kind=='archive' else None,pools.get(path) if kind=='graph' else None)
+    for e in manifest['characters']:
+        pools[str(relative(e['graph']['file']))]=pathlib.PurePosixPath(e['source']['file']).parent/'Files'
+        for field,kind in [('c7','c7'),('actor_archive','archive'),('source','source'),('library','library'),('graph','graph'),('lighting','lighting')]:visit(e[field],kind)
+        if 'library_ssaa1' in e:visit(e['library_ssaa1'],'library')
+        if VULKAN[0] in e:
+            require(e[VULKAN[0]]['file']==neutral_path(e,VULKAN[1]),'vulkan_frame must be '+neutral_path(e,VULKAN[1]))
+            visit(e[VULKAN[0]],'opaque');folder=pathlib.PurePosixPath(e[VULKAN[0]]['file']).parent.parent
+            for name,sha,size in vulkan_blobs((root/e[VULKAN[0]]['file']).read_bytes()):
+                path=str(folder/name);item=indexed.get(path);require(item is not None,'vulkan blob is not in the bundle: '+path)
+                require(holds_ref(item,sha,size),'vulkan blob does not match its sha256/size: '+path);runtime.add(path)
+    if 'scene' in manifest:visit(manifest['scene']['objects'],'scene_objects')
+    # The readers of the documents references() leaves opaque open the files they name by a "file" key, relative to the
+    # document's folder or a folder above it.
+    def names(value):
+        if isinstance(value,dict):
+            if isinstance(value.get('file'),str):yield value['file']
+            for child in value.values():yield from names(child)
+        elif isinstance(value,list):
+            for child in value:yield from names(child)
+    queue=[path for path in runtime if path.endswith('.json')];scanned=set()
+    while queue:
+        path=queue.pop()
+        if path in scanned:continue
+        scanned.add(path)
+        for name in names(load(root/path)):
+            name=pathlib.PurePosixPath(name)
+            if name.is_absolute() or '..' in name.parts:continue
+            for folder in pathlib.PurePosixPath(path).parents:
+                if (named:=str(folder/name)) in indexed:
+                    runtime.add(named)
+                    if named.endswith('.json'):queue.append(named)
+    return runtime
 def verify(root,known=None):
     """known: {inventory path: sha256} the caller has already checked; those files are not hashed again."""
     known=known or {}
@@ -373,41 +395,25 @@ def verify(root,known=None):
         require(path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root),'absent/escaping/nonregular packaged file: '+rel)
         require(path.stat().st_size==item['byte_count'] and (known[rel] if rel in known else digest(path))==item['sha256'],'packaged SHA/length mismatch: '+rel);indexed[rel]=item;bytes_total+=item['byte_count']
     for rel in known:require(rel in indexed,'vouched file is not in the inventory: '+rel)
-    visited=set();runtime=set();pools={}
-    def visit(ref,kind,actor_root=None,pool=None):
-        named=path=str(relative(ref['file']));item=indexed.get(path)
-        # As the runtime does, a graph blob absent under graph/ is read from the character's source Files by SHA.
-        if item is None and pool is not None:path=str(pool/(ref['sha256']+'.bytes'));item=indexed.get(path)
-        if item is None and kind=='optional_blob':return
-        require(item is not None and holds(root,item,ref['sha256'],ref.get('byte_count')),'reference/inventory mismatch: '+named);runtime.add(path)
-        if (path,kind) in visited:return
-        visited.add((path,kind))
-        if kind in ['opaque','blob','optional_blob']:return
-        for _,child,sub,section in references(load(root/path),kind):
-            relative(child['file']);base=actor_root if kind=='actor_clip' else pathlib.PurePosixPath(path).parent;require(base is not None,'actor clip root missing');target=str(base/section/child['file']);visit(dict(child,file=target),sub,pathlib.PurePosixPath(path).parent if kind=='archive' else None,pools.get(path) if kind=='graph' else None)
-    for e in manifest['characters']:
-        pools[str(relative(e['graph']['file']))]=pathlib.PurePosixPath(e['source']['file']).parent/'Files'
-        for field,kind in [('c7','c7'),('actor_archive','archive'),('source','source'),('library','library'),('graph','graph'),('lighting','lighting')]:visit(e[field],kind)
-        visit(e['coverage'],'opaque')
-        if 'library_ssaa1' in e:visit(e['library_ssaa1'],'library')
-        # Packages built before the neutral package have none of its fields.
-        if any(field in e for field,_ in NEUTRAL):
-            require(all(field in e for field,_ in NEUTRAL),'neutral package is incomplete')
-            for field,_ in NEUTRAL:visit(e[field],'opaque')
-            require(emitted(*(load(root/e[field]['file']) for field,_ in NEUTRAL))==(root/e['graph']['file']).read_bytes(),'neutral package does not emit the frame graph byte for byte')
-        if VULKAN[0] in e:
-            require(all(field in e for field,_ in NEUTRAL),'vulkan_frame needs the neutral package')
-            require(e[VULKAN[0]]['file']==neutral_path(e,VULKAN[1]),'vulkan_frame must be '+neutral_path(e,VULKAN[1]))
-            visit(e[VULKAN[0]],'opaque');folder=pathlib.PurePosixPath(e[VULKAN[0]]['file']).parent.parent
-            for name,sha,size in vulkan_blobs((root/e[VULKAN[0]]['file']).read_bytes(),e['neutral_scene']['sha256']):
-                path=str(folder/name);item=indexed.get(path);require(item is not None,'vulkan blob is not in the bundle: '+path)
-                require(holds(root,item,sha,size),'vulkan blob does not match its sha256/size: '+path);runtime.add(path)
-        require(character_coverage(root,e)==load(root/e['coverage']['file']),'coverage receipt differs')
-        motion_media_faces(root,e)
-    if 'scene' in manifest:visit(manifest['scene']['objects'],'scene_objects')
+    runtime=reached(root,manifest,indexed,lambda item,sha,size:holds(root,item,sha,size))
+    for e in manifest['characters']:character_coverage(root,e);motion_media_faces(root,e)
+    unreached=sorted(set(indexed)-runtime);require(not unreached,'packaged files no runtime document names: '+', '.join(unreached))
     # No symlink or unlisted asset may smuggle an external dependency into copy.
     actual={p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()};require(actual==set(indexed)|{'bundle.json'},'unlisted/absent bundle file')
     return dict(schema='metal-native-bundle-verify/v1',bundle_sha256=digest(root/'bundle.json'),characters=[e['id'] for e in manifest['characters']],**({'scene':manifest['scene']} if 'scene' in manifest else {}),file_count=len(indexed),runtime_file_count=len(runtime),byte_count=bytes_total,all_runtime_dependencies_relative=True,unity_runtime_required=False)
+
+def prune(root,manifest):
+    """For a tool that edits the bundle at root, before it lists root's files again: deletes each file under root that the runtime
+    documents of manifest (its bundle.json as the tool will write it) do not reach, its row in manifest['files'] and each character
+    field naming it. Returns the deleted paths."""
+    root=pathlib.Path(root)
+    present={rel:dict(file=rel) for rel in (p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()) if rel!='bundle.json'}
+    gone=set(present)-reached(root,manifest,present,lambda item,sha,size:True)
+    for rel in gone:(root/rel).unlink()
+    manifest['files']=[r for r in manifest['files'] if r['file'] not in gone]
+    for e in manifest['characters']:
+        for field in [k for k,v in e.items() if isinstance(v,dict) and v.get('file') in gone]:del e[field]
+    return sorted(gone)
 
 def verify_isolated(root):
     root=pathlib.Path(root).resolve()

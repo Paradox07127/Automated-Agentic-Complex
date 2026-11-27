@@ -286,13 +286,12 @@ class OutfitToolTests(unittest.TestCase):
                 self.assertEqual(grafted.sha256, imported.sha256)
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_remove_rewrites_the_neutral_package_of_the_graph(self):
+    def test_remove_rewrites_the_graph_in_emit_form(self):
         import native_bundle
         def draws(package):
-            runtime, entry = package.root / "runtime", package.native_entry
-            scene, record, metal = (read_json(runtime / entry[field]["file"]) for field, _ in native_bundle.NEUTRAL)
-            self.assertEqual(native_bundle.emitted(scene, record, metal), (runtime / entry["graph"]["file"]).read_bytes())
-            return scene["passes"][0]["draws"]
+            path = package.root / "runtime" / package.native_entry["graph"]["file"]
+            native_bundle.require_emitted(path.read_bytes())
+            return read_json(path)["passes"][0]["draws"]
         aid = self.success(tool_command("outfit_tool.py", *self.import_args(self.host())))["appearance"]["id"]
         [package] = Library(self.library.root).packages()
         self.assertEqual(draws(package), [0, 1, 2, 3, 4])

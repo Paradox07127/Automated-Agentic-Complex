@@ -128,12 +128,10 @@ def extend_frame(d, frame_path):
         return raw
     archive = d.runtime / d.entry["actor_archive"]["file"]
     rig = read_json(archive.parent / read_json(archive)["rig"]["file"])
-    scene = d.entry["neutral_scene"]["sha256"]
-    table, written = vulkan_outfit.extend(character_dir, frame_path.read_bytes(), d.source, d.entry["source"]["sha256"], scene,
-                                          d.graph, d.palette, d.pack, rig, read)
+    table, written = vulkan_outfit.extend(character_dir, frame_path.read_bytes(), d.source, d.graph, d.palette, d.pack, rig, read)
     blobs = character_dir / vulkan_outfit.OWN; blobs.mkdir(parents=True, exist_ok=True)
     for name, raw in written.items(): (blobs / name).write_bytes(raw)
-    named = {name for name, _, _ in native_bundle.vulkan_blobs(table, scene)}
+    named = {name for name, _, _ in native_bundle.vulkan_blobs(table)}
     for path in blobs.iterdir():
         if vulkan_outfit.OWN + path.name not in named: path.unlink()
     frame_path.write_bytes(table)
@@ -141,11 +139,11 @@ def extend_frame(d, frame_path):
 
 
 def finish(output, d, definition, reference):
-    """Write the changed documents d of the copy output and index it again: its native bundle, coverage and inventory."""
+    """Write the changed documents d of the copy output and index it again: its native bundle and inventory."""
     ref = outfit_module("common").reference
     native_bundle = importlib.import_module("native_bundle")  # the importer package puts it on sys.path
     runtime, entry, native, animation, pack = d.runtime, d.entry, d.native, d.animation, d.pack
-    # write_neutral drops the Windows frame table, which is bound to the old neutral scene.
+    # write_neutral drops the Windows frame table, which was built from the old graph.
     frame = entry.get(native_bundle.VULKAN[0])
     write_json(d.source_path, d.source)
     d.graph["manifest_sha256"] = digest(d.source_path); native_bundle.write_neutral(runtime, entry, d.graph)
@@ -159,7 +157,7 @@ def finish(output, d, definition, reference):
     pack["render"]["manifest"] = ref(d.source_path, d.source_path.parent); write_json(d.pack_path, pack)
     for key, path in (("source", d.source_path), ("graph", d.graph_path), ("c7", d.pack_path)): entry[key] = ref(path, runtime)
     if frame is not None: entry[native_bundle.VULKAN[0]] = extend_frame(d, runtime / frame["file"])
-    cp = runtime / entry["coverage"]["file"]; write_json(cp, native_bundle.character_coverage(runtime, entry)); entry["coverage"] = ref(cp, runtime)
+    native_bundle.prune(runtime, native)
     roles = {x["file"]: x.get("roles", ["runtime_imported_outfit"]) for x in native["files"]}
     native["files"] = [dict(**reference(p, runtime), roles=roles.get(p.relative_to(runtime).as_posix(), ["runtime_imported_outfit"]))
                        for p in sorted(runtime.rglob("*")) if p.is_file() and p != d.native_path]

@@ -18,6 +18,7 @@ sys.path[:0] = [str(CHARACTERS), str(CHARACTERS.parent/'agent/agentd/tests'), st
 from agentic_complex_build import efmi_mod, import_outfit, texture_dhash
 from character_library import Package, read_json, write_json
 import native_bundle
+import neutral_package
 import package_format
 import vulkan_outfit
 from test_character_library import fixture
@@ -43,13 +44,13 @@ def dds(width, height, dxgi=None, fourcc=b'DX10', fill=None):
     return b'DDS '+bytes(header)+dx10+bytes([fill if fill is not None else dxgi or 7])*16*((width+3)//4)*((height+3)//4)
 
 
-def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, skinned=False, tables={}, neutral=True, vulkan=False, texcoord5=False, outline=False):
+def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, skinned=False, tables={}, receipts=False, vulkan=False, texcoord5=False, outline=False):
     """test_character_library's package with a runtime of three meshes: O1, its same-IB vfxpart twin O3, and two-submesh O2.
 
     `cloth_extra` adds (name, format, srgb, binding, size) textures to O1; `second_material` a draw of O1's submesh in material
     M_cloth_b, whose _BaseMap is 8x8; `atlas` a self-shadow atlas pass casting O1, its blobs beside the frame graph; `skinned`
     rig ids 11-13 for the three bones and O1's weights and bone indices (channels 12 and 13); `tables` ({file: document}) files
-    of interaction/ that the pack lists; without `neutral` the bundle has no neutral package, as one built before it; `vulkan` a
+    of interaction/ that the pack lists; `receipts` a coverage receipt and the neutral package beside the graph, as older builds wrote; `vulkan` a
     Windows frame table (vulkan_frame_fixture); `texcoord5` O1's channel 9 holding its positions, as the weather step writes it; `outline` an outline pass of O1
     that samples _BaseMap and an _OutlineMask."""
     doc = fixture(root, 'fixture')
@@ -115,9 +116,12 @@ def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, sk
     entry = dict(id='fixture', default_clip='idle', default_appearance='default', c7=pack, actor_archive=archive, source=source,
         library=put('programs.json', {'schema': 'metal-program-library-v1', 'programs': []}), graph=put('graph.json', graph),
         lighting=put('lighting.json', {'schema': 'metal-product-lighting/v1', 'sphere_source': put('sphere.json', {})}))
-    if neutral:native_bundle.write_neutral(runtime, entry, graph); entry['graph'] = put('graph.json', (runtime/'graph.json').read_bytes())
+    native_bundle.write_neutral(runtime, entry, graph); entry['graph'] = put('graph.json', (runtime/'graph.json').read_bytes())
     if vulkan:entry['vulkan_frame'] = put('vulkan/frame.bin', vulkan_frame_fixture(runtime, draws, palette, read_json(runtime/'pack.json'), entry))
-    entry['coverage'] = put('coverage.json', native_bundle.character_coverage(runtime, entry))
+    if receipts:
+        scene, metal, record = neutral_package.split(read_json(runtime/'graph.json'))
+        entry.update(neutral_scene=put('neutral/scene.json', scene), neutral_build_record=put('neutral/build-record.json', record),
+                     metal_product=put('metal/product.json', metal), coverage=put('coverage.json', native_bundle.character_coverage(runtime, entry)))
     files = [put(p.relative_to(runtime).as_posix(), p.read_bytes()) for p in sorted(runtime.rglob('*')) if p.is_file()]
     native = put('bundle.json', {'schema': 'metal-native-character-bundle/v1', 'characters': [entry], 'files': files})
     doc['components']['render']['native_bundle'] = dict(native, file='runtime/bundle.json')
@@ -158,8 +162,7 @@ def vulkan_frame_fixture(runtime, draws, palette, pack, entry):
         for bi, _ in enumerate(m['bones']):pkg.add('actors', dict(kind=E['ActorKind']['bone'], index=bi, parent=mi, node=bi))
     (runtime/vulkan_outfit.OWN).mkdir(parents=True, exist_ok=True)
     for digest, raw in pkg.written.items():(runtime/vulkan_outfit.OWN/digest).write_bytes(raw)
-    header = dict(width=4, height=4, output_target=NONE, character=pkg.string('fixture'), scene_sha256=bytes.fromhex(entry['neutral_scene']['sha256']),
-                  manifest_sha256=bytes.fromhex(entry['source']['sha256']))
+    header = dict(width=4, height=4, output_target=NONE, character=pkg.string('fixture'))
     return vulkan_outfit.write_table(header, tables)
 
 
@@ -548,32 +551,19 @@ class ImportOutfitTests(unittest.TestCase):
         meshes = {m['mesh']: m.get('appearances') for m in palette['meshes']}
         self.assertEqual(meshes, {CLOTH: ['default', 'top'], BODY: ['default', 'top'], TWIN: ['top'], new: [aid]})
         self.assertEqual(pack['appearances'][-1]['kind'], 'imported')
-        coverage = read_json(runtime/package.native_entry['coverage']['file'])
+        coverage = native_bundle.character_coverage(runtime, package.native_entry)
         self.assertEqual((coverage['appearances'], coverage['blocked']), (['default', 'top', aid], {}))
         self.assertTrue((self.root/'out/provenance'/('outfit-'+aid+'.json')).is_file())
 
-    def neutral(self, runtime, entry):
-        """The neutral scene of entry and whether its neutral package emits its frame graph byte for byte."""
-        scene, record, metal = (read_json(runtime/entry[field]['file']) for field, _ in native_bundle.NEUTRAL)
-        return scene, native_bundle.emitted(scene, record, metal) == (runtime/entry['graph']['file']).read_bytes()
-
-    def test_the_import_writes_the_neutral_package_of_the_new_graph(self):
-        self.package = package_fixture(self.root/'old', neutral=False)
-        self.assertFalse(any(field in self.package.native_entry for field, _ in native_bundle.NEUTRAL))
+    def test_the_import_drops_the_receipts_of_older_builds_and_writes_the_graph_in_emit_form(self):
+        self.package = package_fixture(self.root/'old', receipts=True)
         self.si_import(textures={'1': '_MetallicGlossMap'})
         package, runtime, _, _, _, graph = self.staged(self.root/'out')
-        scene, same = self.neutral(runtime, package.native_entry)
-        self.assertTrue(same)
-        self.assertEqual(scene['passes'][0]['draws'], graph['passes'][0]['draws'])
-        self.assertEqual(scene['frame_inputs']['visible_draws'], graph['frame_inputs']['visible_draws'])
-        files = {f['file'] for f in read_json(runtime/'bundle.json')['files']}
-        self.assertTrue({package.native_entry[field]['file'] for field, _ in native_bundle.NEUTRAL} <= files)
-        import_outfit.import_outfit(self.root/'out', tools_mod(self.root/'tools'), self.root/'again')
-        again, runtime, _, _, _, graph = self.staged(self.root/'again')
-        scene, same = self.neutral(runtime, again.native_entry)
-        self.assertTrue(same)
-        self.assertNotEqual(again.native_entry['neutral_scene'], package.native_entry['neutral_scene'])
-        self.assertEqual(scene['passes'][0]['draws'], graph['passes'][0]['draws'])
+        self.assertFalse({'coverage', 'neutral_scene', 'neutral_build_record', 'metal_product'} & set(package.native_entry))
+        self.assertFalse({'coverage.json', 'neutral/scene.json', 'neutral/build-record.json', 'metal/product.json'} & {f['file'] for f in package.native['files']})
+        self.assertFalse([p for p in ('neutral/scene.json', 'neutral/build-record.json', 'metal/product.json', 'coverage.json') if (runtime/p).exists()])
+        native_bundle.require_emitted((runtime/package.native_entry['graph']['file']).read_bytes())
+        self.assertEqual(graph['passes'][0]['draws'], [0, 1, 2, 3, 4])
 
     def test_the_import_carries_the_clone_into_the_windows_frame_table(self):
         self.package = package_fixture(self.root/'windows', skinned=True, vulkan=True)
@@ -582,7 +572,7 @@ class ImportOutfitTests(unittest.TestCase):
         entry, aid = package.native_entry, report['appearance']['id']
         self.assertIn('vulkan_frame', entry)
         header, t = vulkan_outfit.read_table((runtime/entry['vulkan_frame']['file']).read_bytes())
-        self.assertEqual((header['manifest_sha256'].hex(), header['scene_sha256'].hex()), (entry['source']['sha256'], entry['neutral_scene']['sha256']))
+        self.assertEqual((header['manifest_sha256'], header['scene_sha256']), (bytes(32), bytes(32)))
         def text(o):return t['strings'][o:t['strings'].index(b'\0', o)].decode()
         new = 'outfit:'+aid+'/'+CLOTH
         self.assertEqual([(text(d['mesh']), d['source_draw']) for d in t['draws']], [(CLOTH, 0), (BODY, 1), (BODY, 2), (TWIN, 3), (new, 4)])

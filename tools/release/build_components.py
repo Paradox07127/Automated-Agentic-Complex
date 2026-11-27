@@ -181,7 +181,8 @@ def stage_runtime_python_windows(stage, *, python, prepared_site, pins):
 def stage_character(package, target, platform):
     """Copy package to target. A macOS payload leaves out the Vulkan frame table and its blobs, which only the Windows
     renderer reads, stores its pool files compressed where that is smaller, and is sealed again: its character.json and
-    native bundle differ from the library's."""
+    native bundle differ from the library's. A Windows payload leaves out the Metal program artifacts and keeps their manifests,
+    and is sealed again when it had any."""
     for name in ('character.json', *package.inventory):
         destination = target / name
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -189,7 +190,22 @@ def stage_character(package, target, platform):
     expected = package.sha256
     package = Package(target)
     if package.sha256 != expected: raise ValueError('definition_sha_mismatch')
-    if platform != 'macos-arm64' or not package.render_enabled: return
+    if not package.render_enabled: return
+    if platform == 'windows-x64':
+        prefix = PurePosixPath(package.native_ref['file']).parent
+        artifacts = set()
+        for field in ('library', 'library_ssaa1'):
+            if field not in package.native_entry: continue
+            manifest = PurePosixPath(package.native_entry[field]['file'])
+            programs = json.loads((target / prefix / manifest).read_bytes())['programs']
+            artifacts |= {str(manifest.parent / program[kind]['file']) for program in programs
+                          for kind in ('library', 'msl', 'air', 'reflection') if program.get(kind)}
+        dropped = {ref['file'] for ref in package.native['files'] if ref['file'] in artifacts}
+        if not dropped: return
+        for file in dropped: (target / prefix / file).unlink()
+        native = dict(package.native, files=[ref for ref in package.native['files'] if ref['file'] not in dropped])
+        seal(package, target, native, {}, {str(prefix / file) for file in dropped})
+        return
     if 'vulkan_frame' in package.native_entry:
         prefix = PurePosixPath(package.native_ref['file']).parent
         folder = PurePosixPath(package.native_entry['vulkan_frame']['file']).parent

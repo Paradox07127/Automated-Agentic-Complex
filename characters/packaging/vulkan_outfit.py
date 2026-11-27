@@ -6,7 +6,7 @@ program, state and sampler they draw with is already in the table, so this copie
 the game's SPIR-V again: a clone's draw takes the template draw's programs, layout, states and samplers, and its own vertex
 buffers, indices, textures and dynamic address defaults; its palette mesh gets a mesh record and bone records, the new
 appearance an appearance record, and every mesh's appearance gate follows the palette. Each variant texture gets a Texture
-row, found by its blob's SHA-256. The table is then bound to the import's manifest and neutral scene.
+row, found by its blob's SHA-256.
 """
 import hashlib
 import struct
@@ -171,9 +171,9 @@ def template_of(candidates, new, label):
     return next(((i, g) for i, g in same if g['indices']['sha256'] == new['indices']['sha256']), same[0])
 
 
-def extend(character_dir, data, manifest, manifest_sha256, scene_sha256, graph, palette, pack, rig, read):
-    """The bytes of frame table `data` with the clones, appearances, texture variants and cutout masks the import added, bound to the manifest
-    and scene, and {sha256: bytes} of the blobs to write under vulkan/blobs/. read(ref, 'source' | 'graph') returns a blob's bytes."""
+def extend(character_dir, data, manifest, graph, palette, pack, rig, read):
+    """The bytes of frame table `data` with the clones, appearances, texture variants and cutout masks the import added, and
+    {sha256: bytes} of the blobs to write under vulkan/blobs/. read(ref, 'source' | 'graph') returns a blob's bytes."""
     t = Table(data, character_dir, read); draws, passes = t.t['draws'], t.t['passes']; K = E['DrawKind']
     mesh_of = {i: d['mesh'] for i, d in enumerate(manifest['draws'])}
     by_pass = []
@@ -216,7 +216,8 @@ def extend(character_dir, data, manifest, manifest_sha256, scene_sha256, graph, 
     for v in manifest.get('texture_variants') or []:t.texture(v, 'source')
     for d in manifest['draws']:
         if 'cutout' in d:t.texture(d['cutout'], 'source')
-    t.header.update(manifest_sha256=bytes.fromhex(manifest_sha256), scene_sha256=bytes.fromhex(scene_sha256))
+    # No reader checks these two header digests.
+    t.header.update(manifest_sha256=bytes(32), scene_sha256=bytes(32))
     return write_table(t.header, t.t), t.written
 
 

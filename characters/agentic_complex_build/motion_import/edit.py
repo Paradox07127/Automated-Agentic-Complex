@@ -173,7 +173,7 @@ def edit_package(package_root, output, *, action, title=None, remove=False, musi
             folder = pack_path.parent/section
             pack[section]['data'] = [dict(x, **ref(folder/x['file'], folder)) for x in pack[section]['data']]
         write_json(pack_path, pack); entry['c7'] = ref(pack_path, runtime); entry['actor_archive'] = ref(archive_path, runtime)
-        cp = inside(runtime, entry['coverage']['file']); write_json(cp, native_bundle.character_coverage(runtime, entry)); entry['coverage'] = ref(cp, runtime)
+        native_bundle.prune(runtime, native)
         roles = {x['file']: x.get('roles', ['runtime_imported_motion']) for x in native['files']}
         native['files'] = [dict(**cloned_ref(package, stage, p, runtime), roles=roles.get(p.relative_to(runtime).as_posix(), ['runtime_imported_motion'])) for p in sorted(runtime.rglob('*')) if p.is_file() and p != native_path]
         write_json(native_path, native); native_bundle.verify(runtime)

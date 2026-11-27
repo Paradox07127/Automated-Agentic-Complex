@@ -26,10 +26,8 @@ BASE = {"render.default", "motion.idle", "motion.preview", "persona.dialogue"}
 # A package whose components have no render key is text-only and needs only these.
 TEXT_ONLY_BASE = {"persona.dialogue"}
 EXECUTABLES = {".py", ".pyc", ".sh", ".command", ".dylib", ".so", ".exe", ".dll"}
-NATIVE_FIELDS = ("c7", "actor_archive", "source", "library", "graph", "lighting", "coverage", "library_ssaa1")
-# The neutral package beside the frame graph: all three or none (packages built before it).
-NEUTRAL_FIELDS = ("neutral_scene", "neutral_build_record", "metal_product")
-# The Windows frame table, bound to the neutral scene: only with the neutral package.
+NATIVE_FIELDS = ("c7", "actor_archive", "source", "library", "graph", "lighting", "library_ssaa1")
+# The Windows frame table.
 VULKAN_FIELDS = ("vulkan_frame",)
 MAX_FILES = 50000
 MAX_BYTES = 32 * 1024 ** 3
@@ -324,11 +322,7 @@ class Package:
             validate_ref(ref)
             need(native_index.get(ref["file"]) == ref or all(native_index.get(ref["file"], {}).get(k) == ref[k]
                  for k in ("file", "sha256", "byte_count")), "native_reference_not_indexed")
-        neutral = [field for field in NEUTRAL_FIELDS if field in self.native_entry]
-        need(len(neutral) in (0, len(NEUTRAL_FIELDS)), "incomplete_neutral_package")
-        vulkan = [field for field in VULKAN_FIELDS if field in self.native_entry]
-        need(not vulkan or neutral, "vulkan_frame_without_neutral_package")
-        for field in neutral + vulkan:
+        for field in [field for field in VULKAN_FIELDS if field in self.native_entry]:
             ref = self.native_entry[field]; validate_ref(ref)
             need(all(native_index.get(ref["file"], {}).get(k) == ref[k] for k in ("file", "sha256", "byte_count")), "native_reference_not_indexed")
             self.resolve(dict(ref, file=str(native_prefix / ref["file"])))
@@ -347,8 +341,6 @@ class Package:
         need(graph.get('manifest_sha256') == self.native_entry['source']['sha256'], "graph_source_identity_mismatch")
         appearance=self.native_entry.get('default_appearance')
         need(appearance in [a.get('id') for a in pack.get('appearances',[])], "missing_default_appearance")
-        coverage=read_json(self.resolve(dict(self.native_entry['coverage'],file=str(native_prefix / self.native_entry['coverage']['file']))))
-        need(appearance in coverage.get('appearances',[]) and not coverage.get('blocked',{}).get(appearance+':'+self.native_entry['default_clip']), "blocked_default_appearance")
         weapon=c['render'].get('weapon_visibility')
         need((weapon is not None)==('render.weapon_toggle' in d['capabilities']), 'weapon_capability_mismatch')
         if weapon is not None:
@@ -357,8 +349,6 @@ class Package:
             shown,hidden=weapon.get('shown_appearance'),weapon.get('hidden_appearance')
             ids={a['id'] for a in pack['appearances']}
             need(shown in ids and hidden in ids and shown!=hidden,'weapon_appearance_missing')
-            for value in [shown,hidden]:
-                need(value in coverage.get('appearances',[]) and not coverage.get('blocked',{}).get(value+':'+self.native_entry['default_clip']), 'weapon_appearance_unprepared')
             palette_ref=pack.get('animation',{}).get('palette_contract');validate_ref(palette_ref)
             palette_path=native_prefix/PurePosixPath(self.native_entry['c7']['file']).parent/'animation'/palette_ref['file']
             meshes=read_json(self.resolve(dict(palette_ref,file=str(palette_path))))['meshes']
@@ -603,7 +593,7 @@ class Library:
             if not package.render_enabled: continue
             native_prefix = str(PurePosixPath(prefix) / PurePosixPath(package.native_ref["file"]).parent)
             entry = copy.deepcopy(package.native_entry)
-            for field in NATIVE_FIELDS + NEUTRAL_FIELDS + VULKAN_FIELDS:
+            for field in NATIVE_FIELDS + VULKAN_FIELDS:
                 if field in entry: entry[field]["file"] = native_prefix + "/" + entry[field]["file"]
             native_entries.append(entry)
             for ref in package.native["files"]:
@@ -624,7 +614,6 @@ class Library:
                        native_bundle=dict(file=native_file, sha256=sha, byte_count=len(native_bytes)),
                        **(dict(default_character=default) if default is not None else {}))
         snapshot = dict(payload, revision=hashlib.sha256(json_bytes(payload)).hexdigest())
-        write_json(self.root / ("catalog-" + snapshot["revision"] + ".json"), snapshot)
         write_json(self.root / "current.json", snapshot)
         return snapshot
 

@@ -319,10 +319,10 @@ function upgradedLibrary(dir: string): void {
     native_bundle: { file: 'native-cur.json' }, characters: [{ id: 'a', definition: { file: `packages/a/${sha1}/character.json` } }] }));
   write(join(dir, `packages/a/${sha1}/character.json`), JSON.stringify({ id: 'a', display: { name: { 'zh-Hans': '甲' } } }));
   for (const path of [`packages/a/${'0'.repeat(64)}/character.json`, `packages/gone/${'2'.repeat(64)}/character.json`,
-    'catalog-old.json', 'catalog-r1.json', 'native-old.json', 'native-cur.json', 'outfit-imports/a/imports.json']) write(join(dir, path), '{}');
+    'native-old.json', 'native-cur.json', 'outfit-imports/a/imports.json']) write(join(dir, path), '{}');
 }
 
-test('a launch drops the package directories, catalogs and native bundles its own library current.json no longer names', (t) => {
+test('a launch drops the package directories and native bundles its own library current.json no longer names', (t) => {
   const app = packagedApp(temp(t)), tools = fakeTools();
   const configPath = preparePackaged(app.options, tools.ports)!.configPath;
   const seeded = dirname(String(readJSON(configPath).character_catalog));
@@ -332,7 +332,7 @@ test('a launch drops the package directories, catalogs and native bundles its ow
   assert.deepEqual(readdirSync(join(seeded, 'packages')), ['a']);
   assert.deepEqual(readdirSync(join(seeded, 'packages/a')), ['1'.repeat(64)]);
   assert.deepEqual(readdirSync(seeded).sort(),
-    ['catalog-r1.json', 'current.json', 'distribution-seed.json', 'native-cur.json', 'outfit-imports', 'packages']);
+    ['current.json', 'distribution-seed.json', 'native-cur.json', 'outfit-imports', 'packages']);
   assert.ok(existsSync(join(seeded, 'outfit-imports/a/imports.json')));
 });
 

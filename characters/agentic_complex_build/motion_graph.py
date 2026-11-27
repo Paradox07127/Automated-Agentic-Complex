@@ -1004,6 +1004,7 @@ def graft(package_path, output):
         pack = read_json(pack_path)
         pack['animation']['data'] = [r for r in pack['animation']['data'] if r['file'] != FILE] + [reference(path, animation)]
         write_json(pack_path, pack); entry['c7'] = reference(pack_path, root)
+        native_bundle.prune(root, native)
         roles = {r['file']: r['roles'] for r in native['files']}
         native['files'] = [dict(**reference(p, root), roles=roles.get(p.relative_to(root).as_posix(), ['motion_graph']))
                            for p in sorted(root.rglob('*')) if p.is_file() and p != native_path]

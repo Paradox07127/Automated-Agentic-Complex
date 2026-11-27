@@ -458,5 +458,13 @@ class VmdImportTests(unittest.TestCase):
         self.assertIn(report['clip'],[c['name'] for c in graph['clips']])
         native_bundle.verify(self.root/'imported/runtime')
 
+    def testAnImportDeletesAPackagedFileNoRuntimeDocumentNames(self):
+        sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd/tests'))
+        from test_motion_tool import motion_fixture
+        stale='render/Files/'+'1'*64+'.bytes';source=self.root/'source';motion_fixture(source,rig=authored_rig(),stale=[stale])
+        with self.assertRaisesRegex(native_bundle.BundleError,'packaged files no runtime document names: '+stale+'$'):native_bundle.verify(source/'runtime')
+        import_motion(source,self.motion(),self.root/'imported',foot_ik=False)
+        self.assertFalse((self.root/'imported/runtime'/stale).exists());native_bundle.verify(self.root/'imported/runtime')
+
 
 if __name__=='__main__':unittest.main()

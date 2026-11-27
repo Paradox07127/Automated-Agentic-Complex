@@ -1114,12 +1114,11 @@ def write_package(package, copy, output, appearance, cloned, hidden, fields, pro
             if not path.is_file():path = source_path.parent/'Files'/(r['sha256']+'.bytes')
             stored = path.read_bytes(); raw = stored if len(stored) == r['byte_count'] else pool_codec.decode(stored)
             need(sha256_bytes(raw) == r['sha256'], 'file_sha_mismatch'); return raw
-        table, written = vulkan_outfit.extend(character_dir, frame_path.read_bytes(), source, entry['source']['sha256'], entry['neutral_scene']['sha256'],
-                                              graph, palette, pack, rig, read_any)
+        table, written = vulkan_outfit.extend(character_dir, frame_path.read_bytes(), source, graph, palette, pack, rig, read_any)
         (character_dir/vulkan_outfit.OWN).mkdir(parents=True, exist_ok=True)
         for digest, raw in written.items():(character_dir/vulkan_outfit.OWN/digest).write_bytes(raw)
         frame_path.write_bytes(table); entry[native_bundle.VULKAN[0]] = ref(frame_path, runtime)
-    cp = runtime/entry['coverage']['file']; write_json(cp, native_bundle.character_coverage(runtime, entry)); entry['coverage'] = ref(cp, runtime)
+    native_bundle.prune(runtime, native)
     kept = {}
     def reference(p, root):
         """ref(p, root); a file still as cloned (cp -c keeps size and mtime) keeps the hash of the installed package's inventory,

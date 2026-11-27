@@ -231,7 +231,7 @@ class BuildComponentsTests(unittest.TestCase):
                          {'a.py', 'brain/x.json'})
 
     def test_a_macos_character_payload_is_sealed_without_its_vulkan_files(self):
-        source = self.root / 'role'; character_fixture(source, neutral=True, vulkan=True)
+        source = self.root / 'role'; character_fixture(source, vulkan=True)
         package = Package(source)
         build_components.stage_character(package, self.root / 'mac', 'macos-arm64')
         build_components.stage_character(package, self.root / 'windows', 'windows-x64')
@@ -248,13 +248,26 @@ class BuildComponentsTests(unittest.TestCase):
         build_components.stage_character(Package(plain), self.root / 'plain-mac', 'macos-arm64')
         self.assertEqual(self.files(self.root / 'plain-mac'), self.files(plain))
 
+    def test_a_windows_character_payload_is_sealed_without_its_metal_artifacts(self):
+        source = self.root / 'role'; character_fixture(source, metallib=True)
+        package = Package(source)
+        build_components.stage_character(package, self.root / 'mac', 'macos-arm64')
+        build_components.stage_character(package, self.root / 'windows', 'windows-x64')
+        self.assertTrue((self.root / 'mac/runtime/artifacts/program.metallib').is_file())
+        self.assertEqual(list((self.root / 'windows').rglob('*.metallib')), [])
+        windows = Package(self.root / 'windows')
+        self.assertNotEqual(windows.sha256, package.sha256)
+        self.assertEqual(set(windows.inventory), set(package.inventory) - {'runtime/artifacts/program.metallib'})
+        self.assertEqual({ref['file'] for ref in windows.native['files']}, {ref['file'] for ref in package.native['files']} - {'artifacts/program.metallib'})
+        self.assertEqual(windows.native_entry, package.native_entry)
+
     def test_a_macos_character_payload_stores_its_compressible_pool_files_as_containers(self):
         compressible, incompressible = b''.join(b'texel %d ' % (i % 89) for i in range(5000)), os.urandom(4096)
         sha = lambda data: hashlib.sha256(data).hexdigest()
         files = ['runtime/Files/' + sha(compressible) + '.bytes', 'runtime/Files/' + sha(incompressible) + '.bytes']
         for name, vulkan in (('framed', True), ('plain', False)):
             with self.subTest(name):
-                source = self.root / name; character_fixture(source, neutral=vulkan, vulkan=vulkan, pool=[compressible, incompressible])
+                source = self.root / name; character_fixture(source, vulkan=vulkan, pool=[compressible, incompressible])
                 package = Package(source)
                 build_components.stage_character(package, self.root / (name + '-mac'), 'macos-arm64')
                 build_components.stage_character(package, self.root / (name + '-windows'), 'windows-x64')
