@@ -85,6 +85,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '^/conversations/([a-f0-9]{32})/turns$', templates: ['/conversations/:conversation_id/turns'], class: 'read', surfaces: ['main'], response: 'conversations-turns.json' },
   { method: 'GET', path: '/character/runtime', templates: ['/character/runtime'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], response: 'character-runtime.json' },
   { method: 'GET', path: '/character/capabilities', templates: ['/character/capabilities'], class: 'read', surfaces: ['main'], response: 'character-capabilities.json' },
+  { method: 'GET', path: '/character/local-kernels', templates: ['/character/local-kernels'], class: 'read', surfaces: ['main', 'onboarding'] },
   { method: 'GET', path: '/character/acp/agents', templates: ['/character/acp/agents'], class: 'read', surfaces: ['main'], plugin: 'harness_bridge' },
   { method: 'GET', path: '/agent/scopes', templates: ['/agent/scopes'], class: 'read', surfaces: ['main', 'stack'], plugin: 'personal_agent' },
   { method: 'GET', path: '/agent/runs', templates: ['/agent/runs'], class: 'read', surfaces: ['main'], plugin: 'personal_agent' },
@@ -246,17 +247,17 @@ export type AgentdRouteKey =
   | 'GET /trace/decisions' | 'GET /trace/export' | 'GET /trace/events' | `GET /sessions/${string}/lines`
   | `GET /trace/turns/${string}` | `GET /episodes/${string}/evidence` | `GET /diag/observations/${string}`
   | 'GET /conversations' | `GET /conversations/${string}/turns` | 'GET /character/runtime'
-  | 'GET /character/capabilities' | 'GET /character/acp/agents' | 'GET /agent/scopes' | 'GET /agent/runs'
-  | `GET /agent/runs/${string}/items` | 'GET /memory/runs' | `GET /memory/runs/${string}` | 'GET /agent/goals'
-  | 'GET /agent/jobs' | 'GET /agent/tasks' | `GET /agent/tasks/${string}` | `GET /agent/tasks/${string}/steps`
-  | `GET /agent/tasks/${string}/files` | 'GET /agent/deliveries' | `POST /agent/tasks/${string}/accept`
-  | `POST /agent/tasks/${string}/reject` | `POST /agent/deliveries/${string}/presented`
-  | `POST /agent/deliveries/${string}/viewed` | `POST /agent/deliveries/${string}/opened` | 'GET /task-understanding'
-  | 'GET /observation/state' | 'GET /observation/sources' | `GET /observation/sources/${string}`
-  | `GET /observation/sources/${string}/changes` | `GET /observation/sources/${string}/image`
-  | 'POST /observation/analyze' | 'POST /observation/refresh' | 'GET /observation/briefs'
-  | 'GET /observation/briefs/settings' | `GET /observation/briefs/${string}` | 'POST /observation/briefs'
-  | 'POST /observation/briefs/settings' | `DELETE /observation/briefs/${string}`
+  | 'GET /character/capabilities' | 'GET /character/local-kernels' | 'GET /character/acp/agents' | 'GET /agent/scopes'
+  | 'GET /agent/runs' | `GET /agent/runs/${string}/items` | 'GET /memory/runs' | `GET /memory/runs/${string}`
+  | 'GET /agent/goals' | 'GET /agent/jobs' | 'GET /agent/tasks' | `GET /agent/tasks/${string}`
+  | `GET /agent/tasks/${string}/steps` | `GET /agent/tasks/${string}/files` | 'GET /agent/deliveries'
+  | `POST /agent/tasks/${string}/accept` | `POST /agent/tasks/${string}/reject`
+  | `POST /agent/deliveries/${string}/presented` | `POST /agent/deliveries/${string}/viewed`
+  | `POST /agent/deliveries/${string}/opened` | 'GET /task-understanding' | 'GET /observation/state'
+  | 'GET /observation/sources' | `GET /observation/sources/${string}` | `GET /observation/sources/${string}/changes`
+  | `GET /observation/sources/${string}/image` | 'POST /observation/analyze' | 'POST /observation/refresh'
+  | 'GET /observation/briefs' | 'GET /observation/briefs/settings' | `GET /observation/briefs/${string}`
+  | 'POST /observation/briefs' | 'POST /observation/briefs/settings' | `DELETE /observation/briefs/${string}`
   | `POST /task-understanding/${string}/correct` | `GET /agent/jobs/${string}` | 'GET /agent/interactions'
   | 'POST /hook/claude' | 'POST /hook/codex' | 'POST /context/browser' | 'POST /integration/notify'
   | 'POST /integration/reminders' | `GET /integration/reminders/${string}` | 'GET /integration/memory'

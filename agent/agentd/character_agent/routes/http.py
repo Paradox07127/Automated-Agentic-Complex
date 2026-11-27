@@ -21,7 +21,7 @@ def route(handler, method, path):
     run_items = re.fullmatch(r'/agent/runs/([A-Za-z0-9_-]{1,128})/items', path)
     canonical = re.fullmatch(r'/agent/tasks/([^/]{1,196})(?:/(steps|files|accept|reject))?', path)
     delivery = re.fullmatch(r'/agent/deliveries/(delivery-[a-f0-9]{32})(?:/(presented|viewed|opened))?', path)
-    if path not in ("/character/runtime", "/character/capabilities", "/character/acp/agents", "/character/acp/install", "/character/login/start", "/character/login/cancel", "/character/login/logout", "/agent/scopes", "/agent/runs", "/memory/runs", '/agent/goals', '/agent/jobs', '/agent/interactions', '/agent/tasks', '/agent/deliveries', '/agent/artifacts/revert') and not interaction and not task and not scope and not memory_run and not goal and not job and not run and not run_items and not canonical and not delivery:
+    if path not in ("/character/runtime", "/character/capabilities", "/character/acp/agents", "/character/local-kernels", "/character/acp/install", "/character/login/start", "/character/login/cancel", "/character/login/logout", "/agent/scopes", "/agent/runs", "/memory/runs", '/agent/goals', '/agent/jobs', '/agent/interactions', '/agent/tasks', '/agent/deliveries', '/agent/artifacts/revert') and not interaction and not task and not scope and not memory_run and not goal and not job and not run and not run_items and not canonical and not delivery:
         return False
     h, server = handler, handler.server
     def reply(status, data):
@@ -89,6 +89,8 @@ def route(handler, method, path):
                 return reply(200, value) if value else reply(404, {'error': 'not_found'})
             if path == "/character/capabilities":
                 return reply(200, controller.public(discover=True)["capabilities"])
+            if path == "/character/local-kernels":
+                return reply(200, controller.local_kernels())
             if path == "/character/acp/agents":
                 return reply(200, controller.acp_agents(refresh=parse_qs(urlparse(h.path).query).get("refresh") == ["1"]))
             if path == "/memory/runs" or memory_run:

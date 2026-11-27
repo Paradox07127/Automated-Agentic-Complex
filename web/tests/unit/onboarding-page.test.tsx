@@ -10,6 +10,10 @@ import { OnboardingPage } from '../../src/pages/onboarding/Page';
 import { CHATGPT, MODELS } from '../../src/mock/fixtures/modelSettings';
 import type { WireCatalog } from '../../src/pages/settings/wire';
 
+const LOCAL_KERNELS = [
+  { backend: 'codex', acp_agent: null, name: 'Codex', version: '0.130.0' },
+  { backend: 'acp', acp_agent: 'deepseek-harness', name: 'DeepSeek Harness', version: null },
+];
 const UNKNOWN = { context_window: null, max_tokens: null, input: null, reasoning: null, thinking_levels: null, priced: null };
 /** `POST /model/catalog` of a ChatGPT subscription: its own /models, without Pi's capabilities. */
 const GPT_CATALOG: WireCatalog = { providers: [], models: [{ id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', ...UNKNOWN }, { id: 'gpt-6-luna', name: 'GPT-6 Luna', ...UNKNOWN }] };
@@ -26,9 +30,12 @@ let diagReads: number;
 let modelPosts: unknown[];
 /** How many POST /model/test the guide sends. */
 let modelTests: number;
+/** Every PUT /character/runtime body. */
+let runtimePuts: unknown[];
 
 /** `chatgpt`: agentd's settings are a signed-in ChatGPT subscription with no model saved, as agentd starts. */
-function install(over: Partial<OnboardingOps> = {}, opts: { testOk?: boolean; tokenSet?: boolean; chatgpt?: boolean } = {}) {
+/** `local`: GET /character/local-kernels finds a signed-in Codex and DeepSeek Harness. */
+function install(over: Partial<OnboardingOps> = {}, opts: { testOk?: boolean; tokenSet?: boolean; chatgpt?: boolean; local?: boolean } = {}) {
   const fake = createFakeBridge({ surface: 'onboarding', still: true });
   const log = <K extends keyof OnboardingOps>(k: K) =>
     ((...a: unknown[]) => {
@@ -47,6 +54,8 @@ function install(over: Partial<OnboardingOps> = {}, opts: { testOk?: boolean; to
     request: ((method, path, body) => {
       if (method === 'POST' && path === '/model/settings') modelPosts.push(body);
       if (path === '/model/test') modelTests += 1;
+      if (method === 'PUT' && path === '/character/runtime') runtimePuts.push(body);
+      if (opts.local && path === '/character/local-kernels') return Promise.resolve({ status: 200, body: { kernels: LOCAL_KERNELS } });
       if (opts.chatgpt && path === '/model/settings') {
         if (method === 'POST' && typeof (body as { model?: unknown }).model === 'string') gptModel = (body as { model: string }).model;
         return Promise.resolve({ status: 200, body: gpt() });
@@ -91,6 +100,7 @@ beforeEach(() => {
   diagReads = 0;
   modelPosts = [];
   modelTests = 0;
+  runtimePuts = [];
   calls = [];
   asked = [];
   saves = [];
@@ -233,6 +243,38 @@ describe('onboarding page', () => {
     await waitFor(() => expect(modelPosts).toContainEqual(expect.objectContaining({ provider: 'chatgpt', model: 'gpt-6.2-sol' })));
     await within(guide()).findByText(/^已连接 │ 耗时/);
     expect(modelTests).toBe(1);
+  });
+
+  it('offers no kernel row when no kernel is signed in on this machine', async () => {
+    install();
+    mount();
+    await roster();
+    await toStep(2);
+    await within(guide()).findByText(/^已连接 │ 耗时/);
+    expect(document.querySelector('[data-row="kernel"]')).toBeNull();
+  });
+
+  it('a kernel signed in on this machine takes over 对话: its runtime, the bridge, and back to Pi', async () => {
+    install({}, { local: true });
+    mount();
+    await roster();
+    await toStep(2);
+    const row = () => document.querySelector('[data-row="kernel"]') as HTMLElement;
+    await waitFor(() => expect(row()).toBeTruthy());
+    const pick = async (name: string) => {
+      fireEvent.click(within(row()).getByRole('button', { name: '执行内核' }));
+      fireEvent.click(within(await screen.findByRole('listbox', { name: '执行内核' })).getByRole('option', { name }));
+    };
+    await pick('DeepSeek Harness（本机）');
+    await waitFor(() =>
+      expect(runtimePuts).toEqual([{ backend: 'acp', runtime_source: 'local', auth_source: 'existing_login', acp_agent: 'deepseek-harness', acp_launcher: 'local' }]),
+    );
+    await waitFor(() => expect(saves).toContainEqual({ 'plugins.harness_bridge': true }));
+    expect(document.querySelector('[data-row="svc"]')).toBeNull();
+    await pick('Pi（内置）');
+    await waitFor(() => expect(runtimePuts.at(-1)).toEqual({ backend: 'pi', runtime_source: 'bundled', auth_source: 'existing_login' }));
+    await waitFor(() => expect(saves).toContainEqual({ 'plugins.harness_bridge': false }));
+    await waitFor(() => expect(document.querySelector('[data-row="svc"]')).toBeTruthy());
   });
 
   it('drops an API key typed for one service when another is picked, so it is never saved for that one', async () => {

@@ -246,6 +246,8 @@ REGISTRY = (
     Route("GET", "/character/capabilities", UI, "read", ("main",),
           owner=AGENT_HTTP, summary="Personal agent runtime capabilities",
           response="character-capabilities.json"),
+    Route("GET", "/character/local-kernels", UI, "read", ("main", "onboarding"),
+          owner=AGENT_HTTP, summary="Codex, Claude Code and DeepSeek Harness already signed in on this machine; probes them"),
     Route("GET", "/character/acp/agents", UI, "read", ("main",),
           owner=AGENT_HTTP, summary="Local and launchable ACP agents; refresh=1 probes the local ones"),
     Route("GET", "/agent/scopes", UI, "read", ("main", "stack"),

@@ -1,12 +1,13 @@
 import type { BridgeError, CharacterEntry, OnboardingOps, PermissionKind, PermissionState, SettingValue } from '../../bridge';
 import type { DemoState } from '../../shell/demo';
 import type { WireModelSettings } from '../settings/wire';
+import type { LocalKernel } from './useGuideSettings';
 
 // The browser preview's views (`?demo=`); the native guide never reads them.
 
 /** The step each view opens on; the steps before it count as passed. */
 const STEP: Record<string, number> = {
-  chat: 2, 'chat-ok': 2, 'chat-off': 2, 'chat-key': 2, 'agentd-off': 2, skip: 2,
+  chat: 2, 'chat-ok': 2, 'chat-off': 2, 'chat-key': 2, 'chat-local': 2, 'agentd-off': 2, skip: 2,
   voice: 3, 'voice-novoice': 3, 'voice-granted': 3,
   done: 4,
 };
@@ -54,6 +55,16 @@ export function demoModels(demo: string | null, m: WireModelSettings): WireModel
       ? { active: 'demo', pending: false, error: null, profiles: [{ id: 'demo', label: '连接 1', email: 'me@example.com', connected: true, sharing: false }] }
       : { active: null, pending: false, error: null, profiles: [] },
   };
+}
+
+/** The view's kernels signed in on this machine: Codex and DeepSeek Harness on chat-local. */
+export function demoKernels(demo: string | null, found: LocalKernel[]): LocalKernel[] {
+  return demo === 'chat-local'
+    ? [
+        { backend: 'codex', acp_agent: null, name: 'Codex', version: '0.130.0' },
+        { backend: 'acp', acp_agent: 'deepseek-harness', name: 'DeepSeek Harness', version: null },
+      ]
+    : found;
 }
 
 /** The view's permissions: on voice the microphone refused and input monitoring never asked. */

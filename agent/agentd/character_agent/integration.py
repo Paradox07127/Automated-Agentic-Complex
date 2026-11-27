@@ -745,6 +745,22 @@ class CharacterAgentController:
             return self.logins.logout(config["backend"], selected["path"])
         return self.logins.start(config["backend"], selected["path"])
 
+    def local_kernels(self):
+        """{kernels}: Codex and Claude Code whose CLI login is signed in, and DeepSeek Harness whose desktop client is,
+        one row per kernel. With harness_bridge off it probes once here, for the first-run guide to offer them."""
+        from character_agent.harness import acp_agents
+        discovery = self.discovery or DiscoveryService(path=self.state_dir / "runtime-discovery.json")
+        rows = {}
+        for row in discovery.scan(refresh=True)["runtimes"]:
+            backend = DISCOVERED.get(row["backend"], row["backend"])
+            if backend in HARNESSES and row["entry_supported"] and row["authenticated"]:
+                rows.setdefault(backend, {"backend": backend, "acp_agent": None, "name": HARNESSES[backend].title,
+                                          "version": row["version"]})
+        dsh = next((a for a in acp_agents.find_local() if a["id"] == "deepseek-harness"), None)
+        if dsh and acp_agents.deepseek_signed_in(deepseek_account_command(dsh)):
+            rows["acp"] = {"backend": "acp", "acp_agent": dsh["id"], "name": dsh["name"], "version": None}
+        return {"kernels": list(rows.values())}
+
     def acp_agents(self, refresh=False):
         """Local ACP agents (initialize-probed on refresh) and the registry's npx/uvx ones, which are never run here."""
         from concurrent.futures import ThreadPoolExecutor

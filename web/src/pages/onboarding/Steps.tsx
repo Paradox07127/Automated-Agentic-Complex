@@ -21,6 +21,7 @@ import { SetSection } from '../settings/SetSection';
 import { Slab } from '../settings/Slab';
 import type { WireCatalog } from '../settings/wire';
 import { STEPS, doneCopy, pad2 } from './copy';
+import { KernelRow } from './KernelRow';
 import { type GuideSettings } from './useGuideSettings';
 import type { Desk, Onboarding } from './useOnboarding';
 import card from './GuideCard.module.css';
@@ -242,7 +243,8 @@ export function StepChat({ g }: { g: GuideSettings }) {
       {restarting && <ErrBar tone="warning" message="正在重启后台服务，就绪后可恢复编辑账号配置" />}
       <Band plugin="light_ai" fold="模型提供方、账号、测试连接">
         <SettingsCtx.Provider value={{ ...ctx, ro, roReason: restarting ? '正在重启后台服务' : '后台服务未运行' }}>
-          <AccountRows connected={connected} />
+          <KernelRow g={g} />
+          {g.kernel === 'pi' && <AccountRows connected={connected} />}
           <SetRow
             id="mtest"
             title={labelOf('mtest')}

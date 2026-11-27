@@ -467,6 +467,13 @@
   ],
   [
     "GET",
+    "/character/local-kernels",
+    [
+      "ui_token"
+    ]
+  ],
+  [
+    "GET",
     "/character/acp/agents",
     [
       "ui_token"

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBridge, type PermissionKind, type SettingValue } from '../../bridge';
+import { get } from '../../bridge/agentd';
+import type { WireRuntimePublic, WireRuntimeSettings } from '../../domain';
 import { useDemo } from '../../shell/demo';
 import { pluginKey, setPlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
-import { failure, readDiag, readModels, testModels } from '../settings/api';
+import { failure, readDiag, readModels, saveRuntime, testModels } from '../settings/api';
 import type { SettingsCtxValue } from '../settings/ctx';
 import { diagView } from '../settings/diag';
 import { SVC, targetOf, type Target } from '../settings/fields';
@@ -12,13 +14,26 @@ import type { Native } from '../settings/native';
 import { usePerms } from '../settings/perms';
 import { labelOf } from '../settings/registry';
 import type { WireDiagSlice, WireModelSettings } from '../settings/wire';
-import { demoAgentdOff, demoModels, demoPerms, demoSaved } from './demo';
+import { demoAgentdOff, demoKernels, demoModels, demoPerms, demoSaved } from './demo';
 
 /** 测试连接 of the account: idle until run, then testing, ok or bad with its line. */
 export interface ModelTest {
   state: 'idle' | 'testing' | 'ok' | 'bad';
   text: string;
 }
+
+/** GET /character/local-kernels (integration.py local_kernels): a kernel the user already signed in to on this machine. */
+export interface LocalKernel {
+  backend: 'codex' | 'claude' | 'acp';
+  acp_agent: string | null;
+  name: string;
+  version: string | null;
+}
+
+/** The guide's kernel value: `pi`, `codex`, `claude` or `acp:<agent>`. */
+export const kernelId = (k: { backend: string; acp_agent: string | null }) => (k.backend === 'acp' ? `acp:${k.acp_agent}` : k.backend);
+
+const BRIDGE = pluginKey('harness_bridge');
 
 export interface GuideSettings {
   ctx: SettingsCtxValue;
@@ -31,6 +46,12 @@ export interface GuideSettings {
   connected: boolean;
   test: ModelTest;
   runTest: () => void;
+  /** The kernels signed in on this machine; empty until agentd answers. */
+  kernels: LocalKernel[];
+  /** The kernel that runs (`kernelId`): the saved one with harness_bridge on, else Pi. */
+  kernel: string;
+  /** Saves the kernel, then turns harness_bridge on for a local one and off for Pi. */
+  pickKernel: (id: string) => void;
   /** The service's name for the result board. */
   service: string | null;
   retryAgentd: () => void;
@@ -54,6 +75,8 @@ export function useGuideSettings(): GuideSettings {
   const [agentdOff, setAgentdOff] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [test, setTest] = useState<ModelTest>({ state: 'idle', text: '' });
+  const [kernels, setKernels] = useState<LocalKernel[]>([]);
+  const [savedKernel, setKernel] = useState('pi');
 
   const loadModels = useCallback(
     () =>
@@ -174,7 +197,54 @@ export function useGuideSettings(): GuideSettings {
   const talks = model.value(pluginKey('light_ai')) === true;
   const svc = String(model.value('svc') ?? models?.provider ?? '');
   const gpt = models?.chatgpt;
-  const connected = svc === 'chatgpt' ? !!gpt?.profiles.some((p) => p.id === gpt.active && p.connected) : !!models?.backends[svc as keyof WireModelSettings['backends']]?.has_key;
+  // Another kernel runs only with the bridge on; with it off agentd answers plugin_off and the guide stays on Pi.
+  const kernel = model.value(BRIDGE) === true ? savedKernel : 'pi';
+  const local = kernel !== 'pi';
+  // A local kernel holds its own login.
+  const connected =
+    local || (svc === 'chatgpt' ? !!gpt?.profiles.some((p) => p.id === gpt.active && p.connected) : !!models?.backends[svc as keyof WireModelSettings['backends']]?.has_key);
+
+  useEffect(() => {
+    if (!talks || agentdOff || restarting) return;
+    let live = true;
+    get<WireRuntimePublic>('/character/runtime').then(
+      (r) => live && setKernel(r.backend === 'pi' ? 'pi' : kernelId(r)),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [talks, agentdOff, restarting]);
+  // Probing the local kernels runs their CLIs for seconds: once per guide, its answer kept whatever changed meanwhile.
+  const probed = useRef(false);
+  useEffect(() => {
+    if (!talks || agentdOff || probed.current) return;
+    probed.current = true;
+    get<{ kernels: LocalKernel[] }>('/character/local-kernels').then(
+      (r) => setKernels(preview ? demoKernels(demo, r.kernels) : r.kernels),
+      () => {
+        probed.current = false;
+      },
+    );
+  }, [talks, agentdOff, preview, demo]);
+
+  const pickKernel = useCallback(
+    (id: string) => {
+      const k = kernels.find((x) => kernelId(x) === id);
+      const body: Partial<WireRuntimeSettings> = k
+        ? { backend: k.backend, runtime_source: 'local', auth_source: 'existing_login', ...(k.acp_agent ? { acp_agent: k.acp_agent, acp_launcher: 'local' as const } : {}) }
+        : { backend: 'pi', runtime_source: 'bundled', auth_source: 'existing_login' };
+      saveRuntime(body).then(
+        () => {
+          setKernel(id);
+          setTest({ state: 'idle', text: '' });
+          if ((model.value(BRIDGE) === true) !== !!k) set(BRIDGE, !!k);
+        },
+        (e: unknown) => notify({ message: `未能切换内核：${failure(e).text}`, severity: 'danger', persistent: true }),
+      );
+    },
+    [kernels, model, set, notify],
+  );
 
   const runTest = useCallback(() => {
     setTest({ state: 'testing', text: '' });
@@ -188,7 +258,7 @@ export function useGuideSettings(): GuideSettings {
   const tested = useRef<string | null>(null);
   // agentd answers select_model until the service has a model, so the test waits for one.
   const chosen = models?.backends[svc as keyof WireModelSettings['backends']]?.model;
-  const account = connected && chosen ? `${svc}:${gpt?.active ?? ''}:${chosen}` : null;
+  const account = !connected ? null : local ? kernel : chosen ? `${svc}:${gpt?.active ?? ''}:${chosen}` : null;
   useEffect(() => {
     if (!talks || !account || agentdOff || restarting || tested.current === account) return;
     tested.current = account;
@@ -253,6 +323,6 @@ export function useGuideSettings(): GuideSettings {
     [guideModel, agentdOff, demo, bridge, native, models, view, reload, perms, recheckPerms],
   );
 
-  const service = SVC.find((o) => o.value === svc)?.label ?? (svc || null);
-  return { ctx, restarting, agentdOff, talks, connected, test, runTest, service, retryAgentd };
+  const service = local ? (kernels.find((k) => kernelId(k) === kernel)?.name ?? kernel) : (SVC.find((o) => o.value === svc)?.label ?? (svc || null));
+  return { ctx, restarting, agentdOff, talks, connected, test, runTest, kernels, kernel, pickKernel, service, retryAgentd };
 }
