@@ -474,7 +474,7 @@ def install_clips(package,output,clips,report_name,report):
                 face_path=animation/'face'/(name+'.json');write_json(face_path,face['document'])
                 library_path=animation/'facial-animations.json'
                 library=read_json(library_path) if library_path.exists() else dict(schema='endfield-runtime-facial-library/v1',
-                    character=pack['id'],controls_sha256=digest(animation/'original-face-controls.json'),clips=[])
+                    character=pack['id'],clips=[])
                 library['clips'].append(dict(id=action,name=clip['title'],duration=metadata['length'],animation=ref(face_path,animation),motion_only=True))
                 write_json(library_path,library)
                 if not any(x['file']=='facial-animations.json'for x in pack['animation']['data']):pack['animation']['data'].append(dict(file='facial-animations.json'))

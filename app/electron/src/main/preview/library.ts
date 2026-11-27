@@ -1,7 +1,6 @@
 // What a preview `load` needs of a character package: its native bundle and the bundle's sha256 (on Windows the character
 // directory efw takes as `--package` and its vulkan/frame.bin's sha256), and the archive clip that plays an action. Each
-// document is checked against its reference's size and sha256 and must stay in the package.
-import { createHash } from 'node:crypto';
+// document is read by its reference's file and must stay in the package.
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import { parseCatalogDocument, type ShellPlatform } from '../../common/config.ts';
@@ -39,13 +38,9 @@ export function loadMotionLibrary(catalog: string, characterID: string, platform
     return real;
   };
   const reference = (owner: string, raw: unknown) => {
-    if (!isObject(raw) || typeof raw.file !== 'string' || typeof raw.sha256 !== 'string' || typeof raw.byte_count !== 'number') {
-      throw new MotionError('motion_reference');
-    }
+    if (!isObject(raw) || typeof raw.file !== 'string') throw new MotionError('motion_reference');
     const path = contained(resolve(dirname(owner), raw.file));
-    const data = readFileSync(path);
-    if (data.length !== raw.byte_count || createHash('sha256').update(data).digest('hex') !== raw.sha256) throw new MotionError('motion_identity');
-    return { path, document: parseDocument(data.toString('utf8')) };
+    return { path, document: parseDocument(readFileSync(path, 'utf8')) };
   };
   const def = parseDocument(readFileSync(definition, 'utf8'));
   const render = isObject(def.components) ? def.components.render : undefined;

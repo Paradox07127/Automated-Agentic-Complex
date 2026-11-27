@@ -698,8 +698,10 @@ test('the motion library takes the bundle and its sha256 from character.json and
     assert.equal(got.sha256, bundle.sha256);
     assert.deepEqual(got.clips, [{ clip: 'A_idle', actionID: null }, { clip: 'A_walk', actionID: null }, { clip: 'A_wave', actionID: 'wave' }]);
     assert.equal(loadMotionLibrary(join(dir, 'current.json'), 'nobody'), null);
+    // A pack row names its document by file only, and the document is read as it is.
+    writeFileSync(join(dir, pkg, 'runtime/c7/pack.json'), JSON.stringify({ animation: { data: [{ file: 'actions.json' }] } }));
     writeFileSync(join(dir, pkg, 'runtime/c7/animation/actions.json'), '{"actions":[]}');
-    assert.throws(() => loadMotionLibrary(join(dir, 'current.json'), 'si'), /motion_identity/);
+    assert.deepEqual(loadMotionLibrary(join(dir, 'current.json'), 'si')!.clips.map((c) => c.actionID), [null, null, null]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
