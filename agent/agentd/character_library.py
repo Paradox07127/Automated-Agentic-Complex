@@ -545,10 +545,9 @@ class Library:
         """Publish a higher version of an installed character built from its current package, under the same catalog path.
 
         The base package directory stays on disk until the shell removes it at the next app launch.
-        The tools build source as a clone of the base package, so its files are copied without indexing the installed ones.
         """
-        # materialize checks the SHA-256 of every copied file before it is published.
-        package = Package(source, deep=False)
+        # Checked here, not after the copy: a file reused from another installed package is never read from source.
+        package = Package(source)
         with (self.root / ".lock").open("a", encoding="utf-8") as lock:
             lock_file(lock)
             old = self.packages()
@@ -556,7 +555,10 @@ class Library:
             need(current is not None, "unknown_character")
             need(current.sha256 == base_sha256, "upgrade_base_changed")
             need(tuple(map(int, package.version.split("."))) > tuple(map(int, current.version.split("."))), "upgrade_requires_higher_version")
-            return self.publish(self.materialize(old, package))
+            for existing in old:
+                for ref in existing.inventory.values():
+                    self.resources.register(contained(existing.root, ref['file']), ref)
+            return self.publish(self.materialize(old, package, deep=False))
 
     def materialize(self, old, package, deep=True):
         """Copy package to packages/<id>/<sha> under the held lock; returns the catalog's packages with it in place of its ID."""

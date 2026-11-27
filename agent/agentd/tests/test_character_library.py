@@ -369,7 +369,17 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(set(files), set(package.inventory) | {"character.json"})
         for name, path in files.items():
             self.assertEqual(path.read_bytes(), (source / name).read_bytes())
-            self.assertEqual(path.stat().st_nlink, 1)
+            self.assertFalse(os.path.samefile(path, source / name))
+
+    def test_upgrade_reuses_content_another_installed_package_holds(self):
+        library = Library(self.root / "library")
+        for cid in ["one", "two"]:
+            src = self.root / cid; fixture(src, cid); library.install(src)
+        base = library.package("one").sha256
+        # A new Library, as each tool process has; the source is written fresh, not cloned from an installed package.
+        upgrading = Library(library.root)
+        upgrading.upgrade(self.upgrade_source("update", "1.0.1"), base)
+        self.assertGreater(upgrading.resources.stats["content_reuses"], 0)
 
     def test_package_rereads_the_catalog_on_every_call(self):
         library = Library(self.root / "library")
