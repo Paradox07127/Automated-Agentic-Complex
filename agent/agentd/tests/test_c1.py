@@ -633,6 +633,68 @@ class LocalMotionsTest(unittest.TestCase):
                 self.assertTrue(c1.check_player_fixture(fixture))
 
 
+class ChainPerformTest(unittest.TestCase):
+    """A base clip perform that plays a whole chain, holds one loop of it until agentd releases it with request_end."""
+    CHAIN = {**{k: v for k, v in PlayerPrimitivesTest.LOOP.items() if k != "loop"}, "behavior_id": "b-e9-1",
+             "exit": ["request_end"],
+             "clip": {"id": "think_start", "chain": ["think_loop", "think_end"], "hold": "think_loop",
+                      "hold_s": {"think_start": 0.5}, "release": "cycle_end"}}
+    RELEASE = {"event": "behavior_cancel", "seq": 6, "behavior_id": "b-e9-1", "reason": "exit",
+               "condition": "request_end", "turn_generation": 2}
+
+    def changed(self, change):
+        bad = copy.deepcopy(self.CHAIN)
+        change(bad)
+        return c1.check_message(bad)
+
+    def file(self, *messages):
+        return c1.check_file({"description": "x", "messages": list(messages)})
+
+    def test_a_chain_perform_passes(self):
+        self.assertEqual(c1.check_message(self.CHAIN), [])
+        timed = {"id": "think_start", "chain": ["think_loop", "think_end"], "hold_s": {"think_loop": 10}}
+        self.assertEqual(self.changed(lambda m: m.update(clip=timed, exit=[])), [])
+        self.assertEqual(self.changed(lambda m: m["clip"].update(release="now")), [])
+        self.assertEqual(self.changed(lambda m: m["clip"].update(hold="think_start", hold_s={"think_end": 1})), [])
+        self.assertEqual(self.changed(lambda m: m.update(start="now")), [])
+
+    def test_a_chain_plays_on_the_base_layer_alone(self):
+        overlay = {"layer": "overlay", "channels": ["head", "left_hand", "right_hand"]}
+        for change in (overlay, {"within": "b-e8-1"}, {"loop": True}, {"loop": False}, {"start": "sync"},
+                       {"start": "cycle_end"}):
+            with self.subTest(change=change):
+                problems = self.changed(lambda m: m.update(change))
+                self.assertTrue(problems)
+                self.assertTrue(any("chain" in p for p in problems), problems)
+
+    def test_the_chain_fields_follow_the_contract(self):
+        bad = ({"chain": []}, {"chain": "think_loop"}, {"chain": [f"c{n}" for n in range(9)]}, {"chain": ["", "x"]},
+               {"hold": "other"}, {"hold": None}, {"hold_s": {"other": 1}}, {"hold_s": {"think_loop": 1}},
+               {"hold_s": {"think_start": 0}}, {"hold_s": [1]}, {"release": "later"}, {"release": None})
+        for change in bad:
+            with self.subTest(change=change):
+                self.assertTrue(self.changed(lambda m: m["clip"].update(change)))
+        for key in ("hold", "hold_s", "release"):
+            with self.subTest(alone=key):
+                alone = {"id": "think_loop", key: self.CHAIN["clip"][key]}
+                self.assertTrue(self.changed(lambda m: m.update(clip=alone)))
+
+    def test_a_held_chain_lists_request_end(self):
+        self.assertTrue(self.changed(lambda m: m.update(exit=[])))
+        self.assertEqual(c1.check_message(self.RELEASE), [])
+
+    def test_request_end_releases_the_hold_and_the_chain_completes(self):
+        at = self.CHAIN["expires_at_ms"] - 1000
+        running = MessageTest.receipt("running", at - 10, behavior_id="b-e9-1", gen=2)
+        self.assertEqual(self.file(self.CHAIN, running, self.RELEASE,
+                                   MessageTest.receipt("completed", at, behavior_id="b-e9-1", gen=2)), [])
+        self.assertTrue(self.file(self.CHAIN, running, self.RELEASE,
+                                  MessageTest.receipt("cancelled", at, behavior_id="b-e9-1", gen=2)))
+        unlisted = {**PlayerPrimitivesTest.LOOP, "behavior_id": "b-e9-1"}
+        problems = self.file(unlisted, running, self.RELEASE)
+        self.assertTrue(any("request_end" in p for p in problems), problems)
+
+
 PLAYER = FIXTURES / "player"
 INVALID = FIXTURES / "invalid"
 
@@ -737,7 +799,9 @@ class InvalidFixtureTest(unittest.TestCase):
                  "snapshot-stroke-off-present": "stroke_s", "perform-within-on-overlay": "within",
                  "perform-within-no-sit": "within", "snapshot-hold-s-not-in-list": "hold_s",
                  "snapshot-hold-s-on-the-hold": "hold_s", "snapshot-hold-s-not-positive": "hold_s",
-                 "receipt-user-play-not-cancelled": "user_play"}
+                 "receipt-user-play-not-cancelled": "user_play", "perform-chain-on-overlay": "chain",
+                 "perform-chain-within": "within", "perform-chain-hold-not-in-chain": "hold",
+                 "cancel-request-end-not-in-exit": "request_end"}
         for name, word in words.items():
             with self.subTest(name):
                 problems = c1.check_file(json.loads((INVALID / f"{name}.json").read_text(encoding="utf-8")))

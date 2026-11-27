@@ -1,0 +1,67 @@
+{
+ "description": "不合法（校验器要报错）：坐着时的链不作为链式 perform 发出，带 within 的 clip perform 不能带 chain",
+ "messages": [
+  {
+   "event": "behavior",
+   "seq": 1,
+   "behavior_id": "b-e9-1",
+   "type": "sit",
+   "target": null,
+   "trigger": {
+    "source": "tick",
+    "event": "routine:test"
+   },
+   "display_session": null,
+   "turn_id": null,
+   "turn_generation": 5,
+   "priority": 0,
+   "expires_at_ms": 4102444800000,
+   "intensity": 0.3,
+   "channels": [
+    "full_body",
+    "contact"
+   ],
+   "exit": [
+    "target_gone",
+    "user_drag"
+   ],
+   "replaces": null,
+   "trace_id": "t-1"
+  },
+  {
+   "event": "behavior",
+   "seq": 2,
+   "behavior_id": "b-e9-2",
+   "type": "perform",
+   "target": null,
+   "trigger": {
+    "source": "session",
+    "event": "session.thinking"
+   },
+   "display_session": null,
+   "turn_id": null,
+   "turn_generation": 5,
+   "priority": 0,
+   "expires_at_ms": 4102444800000,
+   "intensity": 0.5,
+   "channels": [
+    "full_body"
+   ],
+   "exit": [],
+   "replaces": null,
+   "trace_id": "t-2",
+   "clip": {
+    "id": "think1_start",
+    "chain": [
+     "think1_loop",
+     "think1_end"
+    ],
+    "hold_s": {
+     "think1_loop": 10
+    }
+   },
+   "layer": "base",
+   "within": "b-e9-1"
+  }
+ ]
+}

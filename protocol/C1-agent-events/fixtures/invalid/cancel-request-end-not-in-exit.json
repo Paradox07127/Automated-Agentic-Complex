@@ -1,0 +1,55 @@
+{
+ "description": "不合法（校验器要报错）：behavior_cancel / exit / request_end 只能结束 exit 里列了 request_end 的行为",
+ "messages": [
+  {
+   "event": "behavior",
+   "seq": 1,
+   "behavior_id": "b-e9-2",
+   "type": "perform",
+   "target": null,
+   "trigger": {
+    "source": "session",
+    "event": "session.thinking"
+   },
+   "display_session": null,
+   "turn_id": null,
+   "turn_generation": 5,
+   "priority": 0,
+   "expires_at_ms": 1762250060000,
+   "intensity": 0.5,
+   "channels": [
+    "full_body"
+   ],
+   "exit": [],
+   "replaces": null,
+   "trace_id": "t-3",
+   "clip": {
+    "id": "think2_start",
+    "chain": [
+     "think2_loop",
+     "think2_end"
+    ],
+    "hold_s": {
+     "think2_loop": 10
+    }
+   },
+   "layer": "base"
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-e9-2",
+   "phase": "running",
+   "reason": null,
+   "at_ms": 1762250000100,
+   "turn_generation": 5
+  },
+  {
+   "event": "behavior_cancel",
+   "seq": 2,
+   "behavior_id": "b-e9-2",
+   "reason": "exit",
+   "condition": "request_end",
+   "turn_generation": 5
+  }
+ ]
+}

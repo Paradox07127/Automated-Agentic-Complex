@@ -109,7 +109,8 @@ class SpatialCase(unittest.TestCase):
                     self.receipt(message["behavior_id"], "blocked", "target_gone")  # nowhere to look
                 else:
                     self.receipt(message["behavior_id"], "running")
-            elif message["event"] == "behavior_cancel" and message["behavior_id"] in self.unity:
+            elif message["event"] == "behavior_cancel" and message["behavior_id"] in self.unity \
+                    and message.get("condition") != "request_end":  # a released chain plays on to its end
                 done = message["reason"] == "exit" and message["condition"] in COMPLETED_BY
                 self.receipt(message["behavior_id"], "completed" if done else "cancelled")
 
@@ -2181,6 +2182,11 @@ class CapabilityServerTest(ServerCase):
         self.assertEqual(self.request('PUT', '/behavior/capabilities', body)[0], 200)
         self.assertEqual(self.server.spatial.diag()['capabilities'], caps)
 
+    def test_a_renderer_that_plays_chain_performs_reports_perform_chain(self):
+        body = {'character_id': self.server.character, 'capabilities': {'perform': None, 'perform/chain': None}}
+        self.assertEqual(self.request('PUT', '/behavior/capabilities', body)[0], 200)
+        self.assertEqual(self.server.spatial.diag()['capabilities'], body['capabilities'])
+
 
 PACK = Path(__file__).resolve().parent / "fixtures" / "motion-chooser" / "demo"  # a runtime character directory
 
@@ -3200,12 +3206,23 @@ class LocalMotionsTest(SpatialCase):
         self.assertValid()
 
 
-def think_pack(root):
+THINK = {"think1_start": (1.0, False, {"next": "think1_loop", "interruptible": True}),
+         "think1_loop": (2.0, True, {"hold_policy": "while_requested", "interruptible": True})}
+# the think chain of a real pack: its loop plays hold_seconds, then its end
+TIMED_THINK = {"think1_start": (1.0, False, {"next": "think1_loop", "exit": "think1_end"}),
+               "think1_loop": (2.0, True, {"hold_seconds": 10, "next": "think1_end", "exit": "think1_end",
+                                           "interruptible": True}),
+               "think1_end": (1.0, False, {"next": None})}
+# a held think loop that leaves through its end once the request is over
+HELD_THINK = {**THINK, "think1_loop": (2.0, True, {"hold_policy": "while_requested", "interruptible": True,
+                                                   "exit": "think1_end"}),
+              "think1_end": (1.0, False, {"next": None})}
+
+
+def think_pack(root, clips=THINK):
     """The demo pack in root whose session.thinking starts a chain: think1_start, then its loop think1_loop."""
     pack = Path(root) / "think"
     shutil.copytree(PACK, pack)
-    clips = {"think1_start": (1.0, False, {"next": "think1_loop", "interruptible": True}),
-             "think1_loop": (2.0, True, {"hold_policy": "while_requested", "interruptible": True})}
 
     def edit(name, change):
         path = pack / name
@@ -3264,6 +3281,124 @@ class HandoverTest(SpatialCase):
                                                             {"source": "session", "event": "next of think1_start"}))
         self.assertNotIn("speech", self.spatial.diag()["refused"])
         self.assertValid()
+
+    CHAINS = {"perform": None, "perform/chain": None}
+
+    def think(self, clips, capabilities=CHAINS, unsupported=()):
+        """The think pack with clips, the renderer's capabilities (None: no report), and her session thinking, which
+        the fake renderer answers rejected / unsupported for the types in unsupported; the perform of the chain's
+        start."""
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        if capabilities is not None:
+            self.spatial.set_capabilities("think", capabilities)
+        self.spatial.use_motion(MotionChooser(think_pack(root, clips)))
+        self.run_clock(1)
+        self.unsupported = set(unsupported)
+        self.registry.set_role_focus(role("thinking"), generation=self.generation)
+        self.run_clock(spatial.MOTION_WAKE)
+        self.unsupported = set()
+        return self.performs()[-1]
+
+    def state(self, behavior_id, clip, phase, busy=True):
+        self.spatial.motion_state({"behavior_id": behavior_id, "origin": "agent", "phase": phase, "clip": clip,
+                                   "resting": False, "busy": busy})
+
+    def after(self, message):
+        return self.performs()[self.performs().index(message) + 1:]
+
+    def test_a_think_chain_goes_out_as_one_base_perform_whose_steps_move_the_chooser(self):
+        start = self.think(TIMED_THINK)
+        chain = start["behavior_id"]
+        self.assertEqual((start["clip"], start["layer"], start["exit"], start["trigger"]["event"]),
+                         ({"id": "think1_start", "chain": ["think1_loop", "think1_end"], "hold_s": {"think1_loop": 10}},
+                          "base", [], "session.thinking"))
+        self.assertFalse({"loop", "ttl_s", "start"} & set(start))
+        chooser = self.spatial.chooser
+        self.state(chain, "think1_start", "started")
+        self.run_clock(0.3)
+        self.state(chain, "think1_start", "ended")
+        self.state(chain, "think1_loop", "started")  # the renderer's blend went sooner than the chooser's
+        self.assertEqual(chooser.playhead()[:2], ("think1_loop", 0.0))
+        self.run_clock(4)
+        self.state(chain, "think1_loop", "cycle_end")
+        self.assertEqual(chooser.playhead()[:2], ("think1_loop", 4.0))
+        self.run_clock(5.5)
+        self.state(chain, "think1_loop", "ended")
+        self.state(chain, "think1_end", "started")
+        self.assertEqual(chooser.playhead()[:2], ("think1_end", 0.0))
+        self.run_clock(2)
+        self.assertEqual(self.after(start), [])  # neither its steps nor the base she goes back to meanwhile
+        self.assertEqual(chooser.playhead()[0], "relax_loop")
+        self.state(chain, "think1_end", "ended", busy=False)
+        self.receipt(chain, "completed")
+        [back] = self.after(start)
+        self.assertEqual((back["clip"], back["replaces"]), ({"id": "relax_loop"}, None))
+        self.assertValid()
+
+    def test_a_held_think_chain_is_renewed_released_with_request_end_and_its_completed_ends_the_request(self):
+        start = self.think(HELD_THINK)
+        self.assertEqual((start["clip"], start["exit"], start["ttl_s"]),
+                         ({"id": "think1_start", "chain": ["think1_loop", "think1_end"], "hold": "think1_loop",
+                           "release": "cycle_end"}, ["request_end"], spatial.LOOP_TTL))
+        self.run_clock(25)
+        [renewal] = self.after(start)
+        self.assertEqual((renewal["clip"], renewal["replaces"]), (start["clip"], start["behavior_id"]))
+        chain, chooser = renewal["behavior_id"], self.spatial.chooser
+        self.state(chain, "think1_loop", "cycle_end")
+        self.registry.set_role_focus(role("done"), generation=self.generation)
+        self.run_clock(spatial.MOTION_WAKE)
+        self.assertEqual(self.cancels(), [(chain, "exit", "request_end")])
+        self.assertEqual(self.after(renewal), [])  # the renderer plays the end clip itself
+        self.state(chain, "think1_loop", "ended")
+        self.state(chain, "think1_end", "started")
+        self.receipt(chain, "completed")
+        self.run_clock(spatial.MOTION_WAKE)
+        self.assertIsNone(chooser.requested)
+        self.run_clock(1)
+        self.assertEqual([m["clip"] for m in self.after(renewal)], [{"id": "relax_loop"}, {"id": "cheer"}])
+        self.assertValid()
+
+    def test_a_chain_perform_rejected_unsupported_falls_back_to_one_perform_per_clip(self):
+        start = self.think(TIMED_THINK, unsupported={"perform"})
+        self.assertIn("chain", start["clip"])
+        self.assertEqual(self.receipts(start["behavior_id"]), [("rejected", "unsupported")])
+        self.assertEqual(self.spatial.diag()["unsupported"], {})  # her other performs still go out
+        self.registry.set_role_focus(role("done"), generation=self.generation)
+        self.run_clock(3)
+        self.assertIn({"id": "cheer"}, [m["clip"] for m in self.after(start)])
+        self.registry.set_role_focus(role("thinking"), generation=self.generation)
+        self.run_clock(30)
+        self.assertNotIn("chain", self.performs()[-1]["clip"])
+        self.spatial.set_capabilities("think", {**self.CHAINS, "face": None})  # a new report: chains again
+        self.assertTrue(self.spatial._chains())
+
+    def test_a_chain_perform_the_renderer_cancels_leaves_the_chooser_on_what_the_base_layer_plays(self):
+        start = self.think(TIMED_THINK)
+        self.run_clock(2)
+        self.assertEqual(self.spatial.chooser.playhead()[0], "think1_loop")
+        self.receipt(start["behavior_id"], "cancelled", "give_way")
+        self.assertEqual(self.spatial.chooser.playhead()[0], "base_loop")
+        self.run_clock(spatial.MOTION_WAKE)
+        self.assertEqual([m["clip"] for m in self.after(start)], [{"id": "base_loop"}])
+        self.assertValid()
+
+    OLD = [({"id": "base_loop"}, "hold"), ({"id": "think1_start"}, "session.thinking"),
+           ({"id": "think1_loop"}, "next of think1_start"), ({"id": "think1_end"}, "next of think1_loop"),
+           ({"id": "relax_loop"}, "return to base"), ({"id": "cheer"}, "session.done"),
+           ({"id": "relax_loop"}, "return to base")]
+
+    def test_without_perform_chain_each_clip_of_the_chain_goes_out_as_before(self):
+        for capabilities in (None, {"perform": None}, {"perform": None, "perform/chain": "no chain player"}):
+            with self.subTest(capabilities=capabilities):
+                self.setUp()
+                self.think(TIMED_THINK, capabilities)
+                self.run_clock(13)
+                self.registry.set_role_focus(role("done"), generation=self.generation)
+                self.run_clock(6)
+                self.assertEqual([(m["clip"], m["trigger"]["event"]) for m in self.performs()], self.OLD)
+                self.assertEqual([m["exit"] for m in self.performs()], [[]] * len(self.OLD))
+                self.assertValid()
 
     def test_her_local_reaction_holds_the_chosen_performs_and_its_end_sends_the_playhead_at_once(self):
         self.run_clock(1)

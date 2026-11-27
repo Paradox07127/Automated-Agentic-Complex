@@ -1,0 +1,40 @@
+{
+ "description": "不合法（校验器要报错）：hold 必须是 clip.id 或 chain 里的一个片段",
+ "messages": [
+  {
+   "event": "behavior",
+   "seq": 1,
+   "behavior_id": "b-e9-1",
+   "type": "perform",
+   "target": null,
+   "trigger": {
+    "source": "session",
+    "event": "session.thinking"
+   },
+   "display_session": null,
+   "turn_id": null,
+   "turn_generation": 5,
+   "priority": 0,
+   "expires_at_ms": 1762250030000,
+   "intensity": 0.5,
+   "channels": [
+    "full_body"
+   ],
+   "exit": [
+    "request_end"
+   ],
+   "replaces": null,
+   "trace_id": "t-1",
+   "clip": {
+    "id": "think1_start",
+    "chain": [
+     "think1_loop",
+     "think1_end"
+    ],
+    "hold": "other_loop"
+   },
+   "layer": "base",
+   "ttl_s": 30
+  }
+ ]
+}

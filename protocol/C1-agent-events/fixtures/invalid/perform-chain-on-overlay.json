@@ -1,0 +1,37 @@
+{
+ "description": "不合法（校验器要报错）：chain 只用于基础层的 clip perform，叠加层的不能带",
+ "messages": [
+  {
+   "event": "behavior",
+   "seq": 1,
+   "behavior_id": "b-e9-1",
+   "type": "perform",
+   "target": null,
+   "trigger": {
+    "source": "session",
+    "event": "session.done"
+   },
+   "display_session": null,
+   "turn_id": null,
+   "turn_generation": 5,
+   "priority": 0,
+   "expires_at_ms": 1762250010000,
+   "intensity": 0.5,
+   "channels": [
+    "head",
+    "left_hand",
+    "right_hand"
+   ],
+   "exit": [],
+   "replaces": null,
+   "trace_id": "t-1",
+   "clip": {
+    "id": "wave_start",
+    "chain": [
+     "wave_end"
+    ]
+   },
+   "layer": "overlay"
+  }
+ ]
+}

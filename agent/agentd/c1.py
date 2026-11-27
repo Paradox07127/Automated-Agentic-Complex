@@ -13,12 +13,13 @@ from brain.markers import INTENTS  # noqa: E402
 TYPES = ("idle", "observe", "short_walk", "sit", "hold_window_edge", "climb_window_top", "attend_session",
          "accompany", "listen", "think", "face", "perform")
 CHANNELS = ("voice", "mouth", "eyes", "head", "left_hand", "right_hand", "full_body", "contact")
-EXITS = ("focus_change", "session_state", "speech_start", "speech_end", "user_typing", "target_gone", "user_drag")
+EXITS = ("focus_change", "session_state", "speech_start", "speech_end", "user_typing", "target_gone", "user_drag",
+         "request_end")
 TRIGGERS = ("tick", "session", "user", "speech", "receipt", "agent", "decision")
 CANCEL_REASONS = ("replaced", "switch_off", "fullscreen", "turn_cancelled", "expired", "exit", "character_switch")
 # exit condition agentd judges (behavior_cancel / exit) -> the renderer's receipt after it
 EXIT_RECEIPTS = {"speech_start": "cancelled", "speech_end": "completed", "session_state": "completed",
-                 "focus_change": "completed", "user_typing": "cancelled"}
+                 "focus_change": "completed", "user_typing": "cancelled", "request_end": "completed"}
 PHASES = ("prepared", "rejected", "running", "completed", "blocked", "cancelled", "expired")
 ENDED = ("rejected", "completed", "blocked", "cancelled", "expired")  # phases after which a behavior no longer runs
 PHASE_REASONS = {"rejected": ("stale", "busy", "unsupported", "switch_off", "target_gone"),
@@ -71,7 +72,9 @@ REACTION_TRIGGERS = ("click", "pat", "pinch", "drag_lift", "drop", "attention_le
 HOLD_TRIGGERS = ("pat", "present", "drag_lift", "attention_left", "attention_right")  # triggers with an end to hold for
 STROKE_TRIGGERS = ("present",)
 ENDED_TRIGGERS = ("pat", "present")  # triggers a player fixture's local step may end
-CHAIN_MAX = 8  # clips a reaction entry's chain plays after its clip
+CHAIN_MAX = 8  # clips a reaction entry's or a chain perform's chain plays after its clip
+CHAIN_FIELDS = ("chain", "hold", "hold_s", "release")  # a clip perform's chain; the last three come with chain only
+RELEASES = ("cycle_end", "now")  # how a chain perform leaves its hold on request_end
 WITHIN = ("sit", "climb_window_top")  # behaviors a base clip perform may play within
 STAGE_LEVELS = ("offstage", "quiet", "normal", "engaged")
 CONSUMED_MAX = 64
@@ -162,11 +165,32 @@ def _action(action):
     return problems
 
 
-def _clip(clip):
-    """Problems with a perform's clip object: one clip of the character's motion metadata."""
+def _clip(m):
+    """Problems with a perform's clip object: one clip of the character's motion metadata, or that clip and a chain
+    after it that the renderer plays as one behavior, with a reaction entry's hold and hold_s."""
+    clip = m["clip"]
     if not isinstance(clip, dict) or not _short_str(clip.get("id"), CLIP_ID_MAX):
         return [f"clip is {{id}}, a string of 1-{CLIP_ID_MAX} bytes"]
-    return []
+    if not any(k in clip for k in CHAIN_FIELDS):
+        return []
+    chain = clip.get("chain")
+    if not isinstance(chain, list) or not 1 <= len(chain) <= CHAIN_MAX or not all(_short_str(x, CLIP_ID_MAX)
+                                                                                  for x in chain):
+        return [f"clip.chain is a list of 1-{CHAIN_MAX} clip ids; hold, hold_s and release come with it only"]
+    problems, clips = [], [clip["id"]] + chain
+    if "hold" in clip and clip["hold"] not in clips:
+        problems.append("clip.hold is its id or one of its chain")
+    timed = clip.get("hold_s", {})
+    if not isinstance(timed, dict) or not all(k in clips and k != clip.get("hold") and _number_in(v, (0, math.inf))
+                                              and v > 0 for k, v in timed.items()):
+        problems.append("clip.hold_s maps its id and chain but the hold to seconds > 0")
+    if clip.get("release", "cycle_end") not in RELEASES:
+        problems.append(f"clip.release is one of {RELEASES}")
+    if m.get("layer", "base") != "base" or "within" in m or "loop" in m or m.get("start", "now") != "now":
+        problems.append("a clip chain plays on layer base only, without within or loop, and starts now")
+    if "hold" in clip and "request_end" not in (m.get("exit") if isinstance(m.get("exit"), list) else ()):
+        problems.append("a clip chain with a hold lists request_end in its exit")
+    return problems
 
 
 def _play(m):
@@ -234,7 +258,7 @@ def _behavior(m):
         elif payloads == ["action"]:
             problems += _action(m["action"])
         elif payloads == ["clip"]:
-            problems += _clip(m["clip"])
+            problems += _clip(m)
         else:
             problems += _motion(m.get("motion"))
         problems += _play(m)
