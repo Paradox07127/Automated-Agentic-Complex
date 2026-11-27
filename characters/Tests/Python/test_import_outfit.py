@@ -1003,7 +1003,7 @@ filename = Textures/new.dds
         code = ('import sys,json;from pathlib import Path;sys.path[:0]=sys.argv[1:4];import content.import_outfit as m;'
                 'pack=(Path(sys.argv[4]),json.loads(sys.argv[5]));print(json.dumps([m.slot_hints("fixture",*pack), m.lod1_bones("fixture",*pack)]))')
         return subprocess.run([sys.executable, '-I', '-c', code, str(content.parent), str(content), str(CHARACTERS.parent/'agent/agentd'),
-                               str(folder), json.dumps(listed)], capture_output=True, text=True)
+                               str(folder.parent), json.dumps(dict(interaction=dict(data=listed)))], capture_output=True, text=True)
 
     def test_the_app_content_reads_no_hint_tables_beside_the_module(self):
         hints = {'M_cloth': {'ps-t18': '_ClearCoatMask'}}
@@ -1030,7 +1030,10 @@ filename = Textures/new.dds
     def test_a_pack_row_that_names_only_its_file_reads_the_table(self):
         raw = json.dumps(dict(schema=import_outfit.HINTS_SCHEMA, characters=dict(fixture=dict(p=dict(_BaseMap='t0'))))).encode()
         folder = self.root/'interaction'; folder.mkdir(); (folder/import_outfit.HINTS_FILE).write_bytes(raw)
-        self.assertEqual(import_outfit.slot_hints('fixture', folder, [dict(file=import_outfit.HINTS_FILE)]), dict(p=dict(_BaseMap='t0')))
+        pack = dict(interaction=dict(data=[dict(file=import_outfit.HINTS_FILE)]))
+        self.assertEqual(import_outfit.slot_hints('fixture', folder.parent, pack), dict(p=dict(_BaseMap='t0')))
+        pack['interaction']['data'].append(dict(file=import_outfit.HINTS_FILE))
+        with self.assertRaisesRegex(ValueError, 'pack_row_duplicate:interaction/'+import_outfit.HINTS_FILE):import_outfit.slot_hints('fixture', folder.parent, pack)
 
     def test_without_a_packed_hint_table_there_are_no_hints(self):
         run = self.shipped_tables({})

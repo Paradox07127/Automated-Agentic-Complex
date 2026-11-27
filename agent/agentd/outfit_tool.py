@@ -17,6 +17,7 @@ from types import SimpleNamespace
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
+from character import pack_rows
 from character_library import Library, Package, PackageError, contained, read_json, relative, validate_pack, write_json
 from infra.platform import lock_file
 from motion.zip_import import Failure, fail
@@ -90,10 +91,9 @@ def documents(root, package):
     d.source_path, d.graph_path, d.pack_path = (d.runtime / d.entry[k]["file"] for k in ("source", "graph", "c7"))
     d.source, d.graph, d.pack = read_json(d.source_path), read_json(d.graph_path), read_json(d.pack_path)
     d.animation = d.pack_path.parent / "animation"
-    d.palette_path = d.animation / d.pack["animation"]["palette_contract"]["file"]; d.palette = read_json(d.palette_path)
+    d.palette_path = pack_rows.resolve(d.animation, pack_rows.single(d.pack, "animation", "palette_contract")); d.palette = read_json(d.palette_path)
     d.settings_path = d.pack_path.parent / "interaction" / "mod-settings.json"
-    listed = any(r["file"] == "mod-settings.json" for r in d.pack["interaction"]["data"])
-    d.settings = read_json(d.settings_path) if listed else None
+    d.settings = read_json(d.settings_path) if pack_rows.listed(d.pack, "interaction", "mod-settings.json") else None
     # A blob name is relative to the folder of the document naming it: the source manifest or the graph.
     d.folders = {d.source_path.parent: [d.source]}
     d.folders.setdefault(d.graph_path.parent, []).append(d.graph)
@@ -147,13 +147,13 @@ def finish(output, d, definition, reference):
     frame = entry.get(native_bundle.VULKAN[0])
     write_json(d.source_path, d.source)
     d.graph.pop("manifest_sha256", None); native_bundle.write_neutral(runtime, entry, d.graph)
-    write_json(d.palette_path, d.palette); pack["animation"]["palette_contract"] = dict(file=pack["animation"]["palette_contract"]["file"])
+    write_json(d.palette_path, d.palette); pack["animation"]["palette_contract"] = dict(file=pack_rows.single(pack, "animation", "palette_contract"))
     if (animation / "supplemental-clips.json").exists():
         clips = read_json(animation / "supplemental-clips.json"); clips.pop("base_contract_sha256", None)
         write_json(animation / "supplemental-clips.json", clips)
     # The pack names its documents by file alone.
-    for section in ["animation", "interaction"]: pack[section]["data"] = [dict(file=x["file"]) for x in pack[section]["data"]]
-    pack["render"]["manifest"] = dict(file=pack["render"]["manifest"]["file"]); write_json(d.pack_path, pack)
+    for section in ["animation", "interaction"]: pack[section]["data"] = [dict(file=x) for x in pack_rows.names(pack, section)]
+    pack["render"]["manifest"] = dict(file=pack_rows.single(pack, "render", "manifest")); write_json(d.pack_path, pack)
     for key, path in (("source", d.source_path), ("graph", d.graph_path), ("c7", d.pack_path)): entry[key] = ref(path, runtime)
     if frame is not None: entry[native_bundle.VULKAN[0]] = extend_frame(d, runtime / frame["file"])
     native_bundle.prune(runtime, native)

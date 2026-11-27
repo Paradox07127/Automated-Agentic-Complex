@@ -9,6 +9,7 @@ from dataclasses import dataclass
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[2]/'agent/agentd'))
 from resource_store import clone_or_copy
 import pool_codec
+from character import pack_rows
 import neutral_package, package_format
 
 class BundleError(ValueError): pass
@@ -186,11 +187,12 @@ class Builder:
 def character_coverage(root,entry,required=()):
     """required: appearances besides the default that must show the default clip fully prepared."""
     source=load(root/entry['source']['file']);graph=load(root/entry['graph']['file']);pack=load(root/entry['c7']['file']);archive=load(root/entry['actor_archive']['file'])
-    contract=load((root/entry['c7']['file']).parent/'animation'/pack['animation']['palette_contract']['file'])
+    c7=(root/entry['c7']['file']).parent
+    contract=load(pack_rows.resolve(c7/'animation',pack_rows.single(pack,'animation','palette_contract')))
     aliases={}
-    shared=next((r for r in pack['interaction']['data'] if r['file']=='shared-interactions.json'),None)
+    shared=pack_rows.find(c7,pack,'interaction','shared-interactions.json')
     if shared:
-        doc=load((root/entry['c7']['file']).parent/'interaction'/str(relative(shared['file'])));require(doc['schema']=='endfield-shared-interactions/v1','unsupported shared interactions')
+        doc=load(shared);require(doc['schema']=='endfield-shared-interactions/v1','unsupported shared interactions')
         aliases=doc['visibility_aliases']
         original={c['name'] for c in contract['clips']};playable={c['name'] for c in archive['clips']}
         require(set(aliases).issubset(playable) and all(v in original and k not in original for k,v in aliases.items()),'invalid derived visibility aliases')
@@ -203,14 +205,14 @@ def character_coverage(root,entry,required=()):
     require(entry['default_appearance'] in appearances,'default appearance absent from C7')
     require(entry['default_clip'] in {c['name'] for c in archive['clips']},'default clip absent from ActorArchive')
     composites={}
-    composite_ref=next((r for r in pack['interaction']['data'] if r['file']=='composites.json'),None)
-    if composite_ref:
-        base=(root/entry['c7']['file']).parent/'interaction'
+    composite_path=pack_rows.find(c7,pack,'interaction','composites.json')
+    if composite_path:
+        base=c7/'interaction'
         def checked(ref):
             path=base/str(relative(ref['file']))
             require(path.resolve().is_relative_to(root.resolve()) and digest(path)==ref['sha256'],'composite dependency identity mismatch')
             return load(path)
-        doc=load(base/str(relative(composite_ref['file'])))
+        doc=load(composite_path)
         require(doc.get('schema')=='endfield-runtime-composites/v1','invalid composite owner')
         entities={}
         for entity in doc['entities']:
@@ -253,9 +255,9 @@ def character_coverage(root,entry,required=()):
 def motion_media_faces(root,entry):
     pack=load(root/entry['c7']['file']);base=(root/entry['c7']['file']).parent/'animation'
     def checked(file):
-        ref=next((r for r in pack['animation']['data'] if r['file']==file),None)
-        if ref is None:return None
-        return load(base/str(relative(ref['file'])))
+        path=pack_rows.find(base.parent,pack,'animation',file)
+        if path is None:return None
+        return load(path)
     media=checked('motion-media.json')
     if media is None or media['schema']!='endfield-motion-media/v2':return
     faces=[t['face'] for t in media['tracks'] if 'face' in t]

@@ -14,6 +14,8 @@ import math
 from pathlib import Path
 import struct
 
+from character import pack_rows
+
 LOG = logging.getLogger(__name__)
 _F32 = struct.Struct("<f")
 
@@ -205,10 +207,10 @@ class Pack:
         self.id = root.name
         c7 = root / "c7"
         pack = _read(c7 / "pack.json")
-        animation = {r["file"] for r in pack["animation"]["data"]}
+        animation = set(pack_rows.names(pack, "animation"))
         manifest = {c["name"]: c for c in _read(root / "actor" / "manifest.json")["clips"]}
         self.lengths = {name: f32(c["length"]) for name, c in manifest.items()}
-        rows = _read(c7 / "animation" / pack["animation"]["palette_contract"]["file"])["clips"]
+        rows = _read(pack_rows.resolve(c7 / "animation", pack_rows.single(pack, "animation", "palette_contract")))["clips"]
         if "supplemental-clips.json" in animation:
             rows = rows + _read(c7 / "animation" / "supplemental-clips.json")["clips"]
         self.rules = {r["name"]: Rule(loop=r["loop"], return_clip=r.get("auto_return_clip"),

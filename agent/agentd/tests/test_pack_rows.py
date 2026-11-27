@@ -11,9 +11,9 @@ from character import pack_rows
 class PackRowsTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.c7 = Path(self.tmp.name)/'c7'
-        (self.c7/'interaction').mkdir(parents=True); (self.c7/'interaction/a.json').write_text('{}')
-        (self.c7/'animation').mkdir(); (self.c7/'animation/palette-contract.json').write_text('{}')
-        (Path(self.tmp.name)/'outside.json').write_text('{}')
+        (self.c7/'interaction').mkdir(parents=True); (self.c7/'interaction/a.json').write_text('{}', encoding='utf-8')
+        (self.c7/'animation').mkdir(); (self.c7/'animation/palette-contract.json').write_text('{}', encoding='utf-8')
+        (Path(self.tmp.name)/'outside.json').write_text('{}', encoding='utf-8')
         self.pack = dict(animation=dict(palette_contract=dict(file='palette-contract.json'), data=[]),
                          interaction=dict(data=[dict(file='a.json'), dict(file='gone.json'), dict(file='../outside.json')]))
 
@@ -37,7 +37,7 @@ class PackRowsTest(unittest.TestCase):
     def test_single_reads_a_named_row(self):
         self.assertEqual(pack_rows.single(self.pack, 'animation', 'palette_contract'), 'palette-contract.json')
         with self.assertRaisesRegex(ValueError, r'pack_row_missing:render.config'):pack_rows.single(self.pack, 'render', 'config')
-        self.assertEqual(json.loads(pack_rows.resolve(self.c7/'animation', 'palette-contract.json').read_text()), {})
+        self.assertEqual(json.loads(pack_rows.resolve(self.c7/'animation', 'palette-contract.json').read_text(encoding='utf-8')), {})
 
 
 if __name__ == '__main__':

@@ -22,8 +22,8 @@ STAGE = {"schema": "endfield-character-stage/v1", "id": "charinfo", "display": {
                              "source_manifest_sha256": ["a" * 64]}}
 
 
-def staged(root, meshes=MESHES, stage=STAGE):
-    """The weapon fixture with its palette rewritten and, unless stage is None, stage.json listed in interaction.data."""
+def staged(root, meshes=MESHES, stage=STAGE, rows=1):
+    """The weapon fixture with its palette rewritten and, unless stage is None, stage.json listed rows times in interaction.data."""
     doc = fixture(root, weapon=True)
     def rewrite(path, value):
         data = (json.dumps(value, ensure_ascii=False, sort_keys=True) + "\n").encode()
@@ -39,7 +39,7 @@ def staged(root, meshes=MESHES, stage=STAGE):
     files = {"animation/palette.json": palette}
     if stage is not None:
         ref = files["interaction/stage.json"] = runtime(rewrite("runtime/interaction/stage.json", stage))
-        pack["interaction"] = {"data": [dict(ref, file="stage.json")]}
+        pack["interaction"] = {"data": [dict(ref, file="stage.json")] * rows}
     c7 = files["pack.json"] = runtime(rewrite("runtime/pack.json", pack))
     bundle["files"] = [r for r in bundle["files"] if r["file"] not in files] + list(files.values())
     bundle["characters"][0]["c7"] = c7
@@ -64,6 +64,10 @@ class CharacterLibraryStageTests(unittest.TestCase):
                 Package(src)
         src = self.root / "old"; fixture(src)
         Package(src)
+
+    def test_stage_listed_twice_is_rejected(self):
+        src = self.root / "twice"; staged(src, rows=2)
+        with self.assertRaisesRegex(PackageError, "^pack_row_duplicate:interaction/stage.json$"): Package(src)
 
     def test_stage_missing_a_required_field_is_rejected(self):
         for field in STAGE:

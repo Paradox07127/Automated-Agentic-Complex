@@ -14,6 +14,7 @@ import re
 
 import numpy as np
 
+from character import pack_rows
 from . import keys_v2
 from .mmd.rig_math import DIGITS, bone, humanoid_ids, pack_humanoid
 
@@ -62,10 +63,10 @@ def pack_pelvis(pack_path):
     """The path the rig-profile.json that the C7 pack at pack_path lists in interaction.data gives its PELVIS slot, None
     without either."""
     pack_path = Path(pack_path)
-    ref = next((r for r in json.loads(pack_path.read_text())['interaction']['data'] if r['file'] == 'rig-profile.json'), None)
-    if ref is None:
+    path = pack_rows.find(pack_path.parent, json.loads(pack_path.read_text()), 'interaction', 'rig-profile.json')
+    if path is None:
         return None
-    blob = (pack_path.parent/'interaction'/ref['file']).read_bytes()
+    blob = path.read_bytes()
     return next((b['path'] for b in json.loads(blob)['bones'] if b['slot'] == PELVIS), None)
 
 

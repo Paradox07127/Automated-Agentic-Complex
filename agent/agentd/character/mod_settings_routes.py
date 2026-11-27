@@ -1,7 +1,8 @@
 """GET /characters/<id>/mod-settings: each appearance's settings from the installed pack's interaction/mod-settings.json."""
 from pathlib import PurePosixPath
 
-from character_library import PackageError, read_json
+from character import pack_rows
+from character_library import PackageError, pack_row, read_json
 from route_registry import CHARACTER_MOD_SETTINGS_PATH
 
 SCHEMA = "endfield-mod-settings/v1"
@@ -16,9 +17,8 @@ def read(package):
         return None, table
     c7 = PurePosixPath(package.native_ref["file"]).parent / package.native_entry["c7"]["file"]
     pack = read_json(package.resolve(dict(package.native_entry["c7"], file=str(c7))))
-    ref = next((r for r in pack.get("interaction", {}).get("data", []) if r.get("file") == "mod-settings.json"), None)
-    if ref is not None:
-        data = read_json(package.named(c7.parent / "interaction", ref))
+    if pack_row(pack_rows.listed, pack, "interaction", "mod-settings.json"):
+        data = read_json(package.named(c7.parent / "interaction", "mod-settings.json"))
         table.update(schema=data["schema"], appearances={
             appearance: {"settings": [{k: s[k] for k in FIELDS if k in s} for s in entry["settings"]]}
             for appearance, entry in data["appearances"].items()})

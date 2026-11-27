@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import numpy as np
+from character import pack_rows
 from . import rotation
 
 HUMANOID_FILE='humanoid.json';HUMANOID_SCHEMA='endfield-humanoid-map/v1'
@@ -29,9 +30,9 @@ def humanoid_ids(document,paths):
 def pack_humanoid(pack_path):
     """The humanoid.json document the C7 pack at pack_path lists in animation.data, None without one."""
     pack_path=Path(pack_path)
-    ref=next((r for r in json.loads(pack_path.read_text(encoding='utf-8'))['animation']['data'] if r['file']==HUMANOID_FILE),None)
-    if ref is None:return None
-    return json.loads((pack_path.parent/'animation'/HUMANOID_FILE).read_bytes())
+    path=pack_rows.find(pack_path.parent,json.loads(pack_path.read_text(encoding='utf-8')),'animation',HUMANOID_FILE)
+    if path is None:return None
+    return json.loads(path.read_bytes())
 
 def unit(v):
     return np.asarray(v)/max(np.linalg.norm(v),1e-12)

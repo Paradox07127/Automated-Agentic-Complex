@@ -24,6 +24,7 @@ import zlib
 
 import numpy as np
 
+from character import pack_rows
 from character_library import Package, read_json, write_json, need
 import native_bundle
 import pool_codec
@@ -497,24 +498,24 @@ def hint_name(programs):
     return '|'.join(programs)
 
 
-def config_table(name, schema, reason, folder=None, listed=()):
-    """The config table that `listed` (a pack's interaction data, in `folder`) names; without one no hints."""
-    row = next((r for r in listed if r['file'] == name), None)
-    if row is None:return dict(characters={})
-    table = json.loads((folder/row['file']).read_bytes())
+def config_table(name, schema, reason, c7=None, pack=None):
+    """The config table in c7/interaction that `pack` (the pack.json in c7) lists; without one no hints."""
+    path = None if pack is None else pack_rows.find(c7, pack, 'interaction', name)
+    if path is None:return dict(characters={})
+    table = json.loads(path.read_bytes())
     if table.get('schema') != schema:raise ValueError(reason)
     return table
 
 
-def slot_hints(character, folder=None, listed=()):
+def slot_hints(character, c7=None, pack=None):
     """Program (or shader family) name -> slot -> resource that sample mods showed for `character` (efmi_slot_hints.py)."""
-    return config_table(HINTS_FILE, HINTS_SCHEMA, 'invalid_slot_hints', folder, listed)['characters'].get(character, {})
+    return config_table(HINTS_FILE, HINTS_SCHEMA, 'invalid_slot_hints', c7, pack)['characters'].get(character, {})
 
 
-def lod1_bones(character, folder=None, listed=()):
+def lod1_bones(character, c7=None, pack=None):
     """LOD1 submesh region hash -> {lod1_mesh, lod0_mesh, index_count, bones} of `character`, bone i of the lod1 mesh being
     bone bones[i] of the lod0 mesh's palette."""
-    return config_table(LOD1_FILE, LOD1_SCHEMA, 'invalid_lod1_bones', folder, listed)['characters'].get(character, {})
+    return config_table(LOD1_FILE, LOD1_SCHEMA, 'invalid_lod1_bones', c7, pack)['characters'].get(character, {})
 
 
 def bone_sources(components, by_component, lod1):
@@ -918,7 +919,7 @@ class Copy:
         self.source_path, self.graph_path, self.pack_path = (self.runtime/self.entry[k]['file'] for k in ('source', 'graph', 'c7'))
         self.source, self.graph, self.pack = read_json(self.source_path), read_json(self.graph_path), read_json(self.pack_path)
         self.animation = self.pack_path.parent/'animation'
-        self.palette_path = self.animation/self.pack['animation']['palette_contract']['file']; self.palette = read_json(self.palette_path)
+        self.palette_path = pack_rows.resolve(self.animation, pack_rows.single(self.pack, 'animation', 'palette_contract')); self.palette = read_json(self.palette_path)
         archive_path = self.runtime/self.entry['actor_archive']['file']
         self.rig = read_json(archive_path.parent/read_json(archive_path)['rig']['file'])
         self.rig_ids = {n['source_id'] for n in self.rig['nodes'] if n.get('source_id') is not None}
@@ -1094,13 +1095,13 @@ def write_package(package, copy, output, appearance, cloned, hidden, fields, pro
     write_json(source_path, source)
     frame_ref = entry.get(native_bundle.VULKAN[0])
     graph.pop('manifest_sha256', None); native_bundle.write_neutral(runtime, entry, graph)
-    write_json(palette_path, palette); pack['animation']['palette_contract'] = dict(file=pack['animation']['palette_contract']['file'])
+    write_json(palette_path, palette); pack['animation']['palette_contract'] = dict(file=pack_rows.single(pack, 'animation', 'palette_contract'))
     if (animation/'supplemental-clips.json').exists():
         clips = read_json(animation/'supplemental-clips.json'); clips.pop('base_contract_sha256', None)
         write_json(animation/'supplemental-clips.json', clips)
     # The pack names its documents by file alone.
-    for section in ['animation', 'interaction']:pack[section]['data'] = [dict(file=x['file']) for x in pack[section]['data']]
-    pack['render']['manifest'] = dict(file=pack['render']['manifest']['file']); write_json(pack_path, pack)
+    for section in ['animation', 'interaction']:pack[section]['data'] = [dict(file=x) for x in pack_rows.names(pack, section)]
+    pack['render']['manifest'] = dict(file=pack_rows.single(pack, 'render', 'manifest')); write_json(pack_path, pack)
     for key, path in (('source', source_path), ('graph', graph_path), ('c7', pack_path)):entry[key] = ref(path, runtime)
     if frame_ref:
         # The Windows frame table gets the clones from its own records; without one the character has no Windows section.
@@ -1173,7 +1174,7 @@ def import_outfit(package_root, mod_dir, stage, name=None, mapping=None, progres
         # An underwear switch is held where it draws most, for the defaults and every switch's values alike.
         lod0, pinned = switches.pin(LOD0)
         values.update(lod0)
-        tables = pack_path.parent/'interaction', pack['interaction']['data']
+        tables = pack_path.parent, pack
         hints, base = slot_hints(package.id, *tables), efmi_mod.components(mod, lod0)
         # The slot formats a component is evaluated with are its mesh's, so the mesh is found first.
         components = evaluate(mod, source, match_components(mod, source, palette, read_blob, mapping, values, base)[3], hints, base, lod0)
@@ -1345,7 +1346,7 @@ def import_outfit(package_root, mod_dir, stage, name=None, mapping=None, progres
         settings = mod_settings.entry(plan, segments, variant_textures)
         if settings['settings']:
             folder = pack_path.parent/'interaction'
-            listed = any(r['file'] == mod_settings.FILE for r in pack['interaction']['data'])
+            listed = pack_rows.listed(pack, 'interaction', mod_settings.FILE)
             table = read_json(folder/mod_settings.FILE) if listed else dict(schema=mod_settings.SCHEMA, appearances={})
             table['appearances'][appearance['id']] = settings; write_json(folder/mod_settings.FILE, table)
             if not listed:pack['interaction']['data'].append(dict(file=mod_settings.FILE))

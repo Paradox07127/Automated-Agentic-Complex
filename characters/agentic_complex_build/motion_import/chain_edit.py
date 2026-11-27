@@ -14,6 +14,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
+from character import pack_rows
 from character_library import Package, PackageError, need, read_json, write_json
 import native_bundle
 from resource_store import clone_or_copy
@@ -130,8 +131,8 @@ def plan(package, proposal):
     metadata = read_json(interaction/'motion-metadata.json')['clips']
     acted = {name: read_json(pack_path.parent/name) for name in ['animation/actions.json', 'interaction/actions.json']}
     actions = [row for document in acted.values() for row in document['actions']]
-    families = next((d for d in (read_json(animation/r['file']) for r in pack['animation']['data']) if d.get('schema') == POSE_FAMILIES), None)
-    rules = {r['name']: r for r in read_json(animation/pack['animation']['palette_contract']['file'])['clips']}
+    families = next((d for d in (read_json(pack_rows.resolve(animation, x)) for x in pack_rows.names(pack, 'animation')) if d.get('schema') == POSE_FAMILIES), None)
+    rules = {r['name']: r for r in read_json(pack_rows.resolve(animation, pack_rows.single(pack, 'animation', 'palette_contract')))['clips']}
     if (animation/'supplemental-clips.json').exists():
         rules.update({r['name']: r for r in read_json(animation/'supplemental-clips.json')['clips']})
     returns = {n: r['auto_return_clip'] for n, r in rules.items() if r.get('auto_return_clip')}
@@ -186,7 +187,7 @@ def chain_package(package_root, output, proposal):
         for name, document in result['documents'].items(): write_document(pack_path.parent/name, document)
         if result['graph'] is not None: (pack_path.parent/'animation'/GRAPH).write_text(text(result['graph']), encoding='utf-8')
         # The pack names its documents by file alone.
-        for section in ['animation', 'interaction']: pack[section]['data'] = [dict(file=x['file']) for x in pack[section]['data']]
+        for section in ['animation', 'interaction']: pack[section]['data'] = [dict(file=x) for x in pack_rows.names(pack, section)]
         write_json(pack_path, pack); entry['c7'] = ref(pack_path, runtime)
         native_bundle.prune(runtime, native)
         previous = {x['file']: x for x in native['files']}

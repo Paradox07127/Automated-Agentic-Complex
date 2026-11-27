@@ -3,12 +3,14 @@
 The clone keeps the template's programs, render state and bones, after which it may append bones; its draws are appended to
 the source and each one is scheduled in its template's pass where the runtime's full-frame draw order puts it, so the default
 appearance keeps its draws and their order. Each self-shadow atlas entry of the template gets the clone's own entries.
-Standard library only: this module ships in the app's content.
+Standard library and agentd only: this module ships in the app's content.
 """
 import array
 import copy
 import hashlib
 from dataclasses import dataclass, field
+
+from character import pack_rows
 
 TEXTURE_FORMATS = {'BC7_SRGB_BLOCK', 'BC7_UNORM_BLOCK', 'BC5_UNORM_BLOCK', 'BC6H_UFLOAT_BLOCK', 'BC3_SRGB_BLOCK', 'BC3_UNORM_BLOCK',
                    'R8G8B8A8_SRGB', 'R8G8B8A8_UNORM'}
@@ -259,8 +261,7 @@ def remove_appearance(source, graph, palette, pack, appearance_id, mod_settings=
     kinds = {a['id']: a.get('kind') for a in pack['appearances']}
     # Character.m requires the current appearance id to be listed, and `default` is the fallback.
     if appearance_id == 'default' or kinds.get(appearance_id) != 'imported':raise ValueError('not_imported')
-    data = pack.get('interaction', {}).get('data', [])
-    if mod_settings is None and any(r['file'] == 'mod-settings.json' for r in data):raise ValueError('mod_settings_required')
+    if mod_settings is None and pack_rows.listed(pack, 'interaction', 'mod-settings.json'):raise ValueError('mod_settings_required')
     prefix = 'outfit:'+appearance_id+'/'
     removed = [i for i, d in enumerate(source['draws']) if d['mesh'].startswith(prefix)]
     kept = [i for i in range(len(source['draws'])) if not source['draws'][i]['mesh'].startswith(prefix)]
@@ -300,7 +301,7 @@ def remove_appearance(source, graph, palette, pack, appearance_id, mod_settings=
     if mod_settings is not None:
         mod_settings['appearances'].pop(appearance_id, None); state = 'kept'
         if not mod_settings['appearances']:
-            pack['interaction']['data'] = [r for r in data if r['file'] != 'mod-settings.json']; state = 'removed'
+            pack['interaction']['data'] = [dict(file=x) for x in pack_rows.names(pack, 'interaction') if x != 'mod-settings.json']; state = 'removed'
     return dict(appearance=appearance_id, meshes=meshes, draws=removed, atlas=atlas, texture_variants=variants, mod_settings=state)
 
 
@@ -316,7 +317,7 @@ def graft_appearance(source, graph, palette, pack, old, appearance_id, mod_setti
     if appearance_id == 'default' or kinds.get(appearance_id) != 'imported':raise ValueError('not_imported')
     if appearance_id in {a['id'] for a in pack['appearances']}:raise ValueError('duplicate_appearance')
     for doc, table in ((pack, mod_settings), (old_pack, old_settings)):
-        if table is None and any(r['file'] == 'mod-settings.json' for r in doc.get('interaction', {}).get('data', [])):
+        if table is None and pack_rows.listed(doc, 'interaction', 'mod-settings.json'):
             raise ValueError('mod_settings_required')
     prefix = 'outfit:'+appearance_id+'/'
     old_meshes, meshes = {m['mesh']: m for m in old_palette['meshes']}, {m['mesh']: m for m in palette['meshes']}

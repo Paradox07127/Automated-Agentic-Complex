@@ -126,6 +126,9 @@ class BundleTests(unittest.TestCase):
   pack['interaction']['data']=[dict(file=alias_path.name)];pack_path.write_bytes(n.json_bytes(pack))
   coverage=n.character_coverage(out,entry)
   self.assertEqual(coverage['blocked_clip_appearance_count'],0);self.assertEqual(coverage['clip_count'],2)
+  pack['interaction']['data']*=2;pack_path.write_bytes(n.json_bytes(pack))
+  with self.assertRaisesRegex(ValueError,'pack_row_duplicate:interaction/shared-interactions.json$'):n.character_coverage(out,entry)
+  pack['interaction']['data']=[dict(file=alias_path.name)];pack_path.write_bytes(n.json_bytes(pack))
   alias['visibility_aliases']['shared-walk']='foreign-role-motion';alias_path.write_bytes(n.json_bytes(alias))
   self.assertRaises(n.BundleError,n.character_coverage,out,entry)
  def testActionOnlyPropMustHaveDrawsAndBlocksOnlyItsAction(self):

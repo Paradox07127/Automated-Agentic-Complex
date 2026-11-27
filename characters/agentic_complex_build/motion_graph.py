@@ -20,6 +20,7 @@ import tempfile
 from collections import defaultdict
 from pathlib import Path
 
+from character import pack_rows
 from character_library import Library, Package, need, read_json, write_json
 import native_bundle
 from resource_store import clone_or_copy
@@ -975,7 +976,7 @@ def pack_graph(character, pack, archive_path, animation=None, interaction=None, 
     for section, name in DOCUMENTS:
         path = pack.parent/section/name
         documents[f'{section}/{name}'] = planned[section].get(name) or (read(path) if path.is_file() else None)
-    documents['palette'] = read(pack.parent/'animation'/read(pack)['animation']['palette_contract']['file'])
+    documents['palette'] = read(pack_rows.resolve(pack.parent/'animation', pack_rows.single(read(pack), 'animation', 'palette_contract')))
     archive = read(archive_path)
     clips = {r['name']: r for r in archive['clips']}
     humanoid = pack_humanoid(pack)
@@ -1002,7 +1003,7 @@ def graft(package_path, output):
         document = pack_graph(package.id, pack_path, root/entry['actor_archive']['file'])
         path = animation/FILE; path.write_text(text(document), encoding='utf-8')
         pack = read_json(pack_path)
-        pack['animation']['data'] = [r for r in pack['animation']['data'] if r['file'] != FILE] + [dict(file=FILE)]
+        pack['animation']['data'] = [dict(file=x) for x in pack_rows.names(pack, 'animation') if x != FILE] + [dict(file=FILE)]
         write_json(pack_path, pack); entry['c7'] = reference(pack_path, root)
         native_bundle.prune(root, native)
         roles = {r['file']: r['roles'] for r in native['files']}

@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 import zipfile
 import fsutil
+from character import pack_rows
 from infra.platform import lock_file, plain_path, sync_directory
 import pool_codec
 from resource_store import ResourceRepository, clone_or_copy
@@ -42,6 +43,12 @@ class PackageError(ValueError):
 def need(value, reason):
     if not value:
         raise PackageError(reason)
+
+
+def pack_row(read, *args):
+    """read(*args) of pack_rows, its ValueError a PackageError as every package check raises."""
+    try: return read(*args)
+    except ValueError as error: raise PackageError(str(error)) from None
 
 
 def json_bytes(value):
@@ -346,8 +353,7 @@ class Package:
             shown,hidden=weapon.get('shown_appearance'),weapon.get('hidden_appearance')
             ids={a['id'] for a in pack['appearances']}
             need(shown in ids and hidden in ids and shown!=hidden,'weapon_appearance_missing')
-            palette_ref=pack.get('animation',{}).get('palette_contract')
-            meshes=read_json(self.named(native_prefix/PurePosixPath(self.native_entry['c7']['file']).parent/'animation',palette_ref))['meshes']
+            meshes=read_json(self.named(native_prefix/PurePosixPath(self.native_entry['c7']['file']).parent/'animation',pack_row(pack_rows.single,pack,'animation','palette_contract')))['meshes']
             need(set(weapon['meshes']).issubset({m['mesh'] for m in meshes}), 'weapon_mesh_missing')
             for mesh in meshes:
                 show=mesh.get('appearances') is None or shown in mesh['appearances']
@@ -357,8 +363,7 @@ class Package:
         appearance_ids=[a.get('id') for a in pack.get('appearances',[])]
         layers=pack.get('layers')
         if layers is not None:
-            palette_ref=pack.get('animation',{}).get('palette_contract')
-            palette={m['mesh']:m for m in read_json(self.named(native_prefix/PurePosixPath(self.native_entry['c7']['file']).parent/'animation',palette_ref))['meshes']}
+            palette={m['mesh']:m for m in read_json(self.named(native_prefix/PurePosixPath(self.native_entry['c7']['file']).parent/'animation',pack_row(pack_rows.single,pack,'animation','palette_contract')))['meshes']}
             need(isinstance(layers,list) and len(layers)<=16,'invalid_layers')
             layer_ids,used=set(),set()
             for layer in layers:
@@ -381,13 +386,11 @@ class Package:
                   isinstance(source.get('fingerprint'),str) and SHA.fullmatch(source['fingerprint']) and
                   isinstance(source.get('imported_at'),str)),'invalid_appearances')
         c7_dir=native_prefix/PurePosixPath(self.native_entry['c7']['file']).parent
-        palette_ref=pack.get('animation',{}).get('palette_contract')
-        if palette_ref is not None:
-            for mesh in read_json(self.named(c7_dir/'animation',palette_ref))['meshes']:
+        if 'palette_contract' in pack.get('animation',{}):
+            for mesh in read_json(self.named(c7_dir/'animation',pack_row(pack_rows.single,pack,'animation','palette_contract')))['meshes']:
                 need('scene' not in mesh or isinstance(mesh['scene'],str) and mesh['scene'],'invalid_palette_scene')
-        stage_ref=next((r for r in pack.get('interaction',{}).get('data',[]) if r.get('file')=='stage.json'),None)
-        if stage_ref is not None:
-            stage=read_json(self.named(c7_dir/'interaction',stage_ref))
+        if pack_row(pack_rows.listed,pack,'interaction','stage.json'):
+            stage=read_json(self.named(c7_dir/'interaction','stage.json'))
             number=lambda x:type(x) in (int,float)
             need(isinstance(stage,dict) and stage.get('schema')=='endfield-character-stage/v1' and isinstance(stage.get('id'),str) and stage['id'] and
                  isinstance(stage.get('display'),dict) and isinstance(stage['display'].get('name'),str) and stage['display']['name'] and
@@ -399,9 +402,8 @@ class Package:
                  isinstance(stage.get('excluded'),list) and all(isinstance(x,dict) and isinstance(x.get('node'),str) and
                      isinstance(x.get('reason'),str) for x in stage['excluded']) and
                  isinstance(stage.get('source_identity'),dict),'invalid_stage')
-        settings_ref=next((r for r in pack.get('interaction',{}).get('data',[]) if r.get('file')=='mod-settings.json'),None)
-        if settings_ref is not None:
-            table=read_json(self.named(c7_dir/'interaction',settings_ref))
+        if pack_row(pack_rows.listed,pack,'interaction','mod-settings.json'):
+            table=read_json(self.named(c7_dir/'interaction','mod-settings.json'))
             source_ref=self.native_entry['source']
             source=read_json(self.resolve(dict(source_ref,file=str(native_prefix/source_ref['file']))))
             # Variant files are relative to the manifest, like its draws' resources.
@@ -425,10 +427,9 @@ class Package:
         if verify: need(digest(path) == ref["sha256"], "component_sha_mismatch")
         return path
 
-    def named(self, folder, row):
-        """The path of the package file in folder that a pack row names by its file alone; its inventory row holds its sha256."""
-        need(isinstance(row, dict), "invalid_reference")
-        file = str(folder / relative(row.get("file"))); ref = self.inventory.get(file)
+    def named(self, folder, name):
+        """The path of the package file name in folder, the name a pack row gives; its inventory row holds its sha256."""
+        file = str(folder / relative(name)); ref = self.inventory.get(file)
         need(ref is not None, "unindexed_component: " + file)
         return self.resolve(ref)
 

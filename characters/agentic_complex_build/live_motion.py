@@ -7,6 +7,7 @@ import io
 from pathlib import Path
 
 import numpy as np
+from character import pack_rows
 from character_library import Package, digest, read_json, write_json
 from .common import canonical_json, need, sha256_bytes
 from .import_generated import KIND, DEFAULT_MODEL, FPS, SomaToRig, check_skeleton, contact_intervals, read_motion
@@ -29,7 +30,7 @@ def seat_offset(package):
     """Unity rig root offset from the pelvis to the seat centre, averaged over the authored seat loop; None without seat anchors
     or an affordance seat use."""
     pack_path = package.root/Path(package.native_ref['file']).parent/package.native_entry['c7']['file']
-    files = {ref['file'] for ref in read_json(pack_path)['interaction']['data']}
+    files = set(pack_rows.names(read_json(pack_path), 'interaction'))
     if 'seat-anchors.json' not in files or 'affordance-uses.json' not in files: return None
     interaction = pack_path.parent/'interaction'; anchors = read_json(interaction/'seat-anchors.json')
     # The host's choice of the loop: the affordance seat use's.
