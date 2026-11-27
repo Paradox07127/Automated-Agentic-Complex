@@ -241,10 +241,11 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     def _dispatch(self):
         """Hands the request to the owner of the route parse_request matched."""
         route, path = self.route, urlparse(self.path).path
-        if route.plugin and not plugins.on(route.plugin):
-            return self._json(409, {"error": "plugin_off", "plugin": route.plugin})
-        if route.shared_plugins and not any(map(plugins.on, route.shared_plugins)):
-            return self._json(409, {"error": "plugin_off", "plugin": route.shared_plugins[0]})
+        off = route.plugin if route.plugin and not plugins.on(route.plugin) else route.shared_plugins[0] \
+            if route.shared_plugins and not any(map(plugins.on, route.shared_plugins)) else None
+        if off is not None:
+            self._error_recorded = True  # pages read plugin_off as a state (isPluginOff), not a failure
+            return self._json(409, {"error": "plugin_off", "plugin": off})
         if self.server.no_character and (self.command, path) in CHARACTER_ROUTES:
             return self._json(409, {"error": "no_character"})
         if route.owner != SERVER and import_module(route.owner).route(self, self.command, path):

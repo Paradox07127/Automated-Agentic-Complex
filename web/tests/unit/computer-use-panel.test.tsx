@@ -33,6 +33,8 @@ function mount() {
     stop: vi.spyOn(bridge.computerUse, 'stop'),
     size: vi.spyOn(bridge.window, 'setContentSize'),
   };
+  // jsdom lays nothing out; an empty size is not reported.
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 320, 240));
   window.agenticComplex = bridge;
   render(<ComputerUseRoot />);
   return { calls, show: (p: ComputerUsePanel) => act(() => push(p)) };

@@ -13,6 +13,7 @@ from daemon.agentd_server import AgentdServer
 from observation.blacklist import Blacklist
 from observation.capture import CaptureManager
 from daemon.error_record import ErrorLog, failure
+from infra import plugins
 import test_trace_server
 from test_turn import relay_for, wait_for
 
@@ -111,6 +112,12 @@ class RouteErrorTest(unittest.TestCase):
 
     def test_the_speech_stream_without_tts_is_not_an_error(self):
         self.assertEqual(self.request("GET", "/speech"), (503, {"error": "no_tts"}))
+        self.server.errors.flush(everything=True)
+        self.assertEqual(records(self.lines), [])
+
+    def test_a_route_of_a_plugin_that_is_off_is_not_an_error(self):
+        with unittest.mock.patch.dict(plugins.resolved, {"personal_agent": False}):
+            self.assertEqual(self.request("GET", "/tasks"), (409, {"error": "plugin_off", "plugin": "personal_agent"}))
         self.server.errors.flush(everything=True)
         self.assertEqual(records(self.lines), [])
 

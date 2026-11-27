@@ -66,6 +66,28 @@ describe('useContentSize', () => {
     observed();
     expect(sent.mock.calls.at(-1)).toEqual([{ width: 464, height: 56 }]);
   });
+
+  it('sends no empty size when the panel collapses', () => {
+    globalThis.ResizeObserver = class {
+      constructor(cb: () => void) {
+        observed = cb;
+      }
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ ...size, x: 0, y: 0, top: 0, left: 0, right: size.width, bottom: size.height, toJSON: () => ({}) }));
+    const bridge = stackBridge();
+    const sent = vi.spyOn(bridge.window, 'setContentSize').mockImplementation(() => {});
+    size = { width: 0, height: 0 };
+    render(<Panel />);
+    size = { width: 356, height: 349 };
+    observed();
+    size = { width: 356, height: 0 };
+    observed();
+    size = { width: 356, height: 349 };
+    observed();
+    expect(sent.mock.calls).toEqual([[{ width: 356, height: 349 }]]);
+  });
 });
 
 describe('HUD height', () => {
