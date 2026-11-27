@@ -214,7 +214,7 @@ test('menus: ⌘W closes the focused window, never a desktop overlay', () => {
   const win = (name: string) => ({ close: () => closed.push(name), setAlwaysOnTop() {}, setVisibleOnAllWorkspaces() {}, setIgnoreMouseEvents() {},
     setHiddenInMissionControl() {} }) as unknown as BrowserWindow;
   const main = win('main'), console = win('console');
-  makeOverlay(console, 'console', null);
+  makeOverlay(console, 'console', null, 'mac');
   const press = close.click as (item: unknown, focused: BrowserWindow | undefined, event: unknown) => void;
   press(close, console, {});
   press(close, undefined, {});

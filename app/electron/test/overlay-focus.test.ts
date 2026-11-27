@@ -17,9 +17,39 @@ test('overlay levels: 调整大小 and 调整镜头 over her hover buttons and t
   const calls: unknown[][] = [];
   const win = { setAlwaysOnTop: (...a: unknown[]) => calls.push(a), setVisibleOnAllWorkspaces() {}, setIgnoreMouseEvents() {},
     setHiddenInMissionControl() {} } as unknown as BrowserWindow;
-  makeOverlay(win, 'resize', null);
-  makeOverlay(win, 'control', null);
+  makeOverlay(win, 'resize', null, 'mac');
+  makeOverlay(win, 'control', null, 'mac');
   assert.deepEqual(calls, [[true, 'status', L.resize], [true, 'status', L.control]]);
+});
+
+test('overlay: on Windows each overlay that shows or takes key raises the shown ones, lowest level first, over the avatar window', () => {
+  const raised: string[] = [];
+  const shown = new Set<string>();
+  const make = (name: string) => Object.assign(new EventEmitter(), {
+    setAlwaysOnTop() {}, setVisibleOnAllWorkspaces() {}, setIgnoreMouseEvents() {}, setHiddenInMissionControl() {},
+    isDestroyed: () => false, isVisible: () => shown.has(name), moveTop: () => raised.push(name),
+  });
+  const cmd = make('cmd'), bubble = make('bubble'), control = make('control'), mac = make('mac-cmd');
+  makeOverlay(cmd as unknown as BrowserWindow, 'cmd', null, 'windows');
+  makeOverlay(bubble as unknown as BrowserWindow, 'bubble', null, 'windows');
+  makeOverlay(control as unknown as BrowserWindow, 'control', null, 'windows');
+  makeOverlay(mac as unknown as BrowserWindow, 'cmd', null, 'mac');
+  shown.add('bubble').add('cmd');
+  cmd.emit('show');
+  assert.deepEqual(raised, ['bubble', 'cmd']);
+  // Taking key sends it behind the avatar again, so its focus raises them too.
+  raised.length = 0;
+  cmd.emit('focus');
+  assert.deepEqual(raised, ['bubble', 'cmd']);
+  // A closed overlay is left out; the Mac's levels keep their order without it.
+  raised.length = 0;
+  bubble.emit('closed');
+  shown.add('mac-cmd');
+  mac.emit('show');
+  assert.deepEqual(raised, []);
+  cmd.emit('show');
+  assert.deepEqual(raised, ['cmd']);
+  for (const w of [cmd, control, mac]) w.emit('closed');
 });
 
 test('overlay: on Windows a panel window is made unfocusable and kept out of the taskbar; on the Mac it is a panel', () => {

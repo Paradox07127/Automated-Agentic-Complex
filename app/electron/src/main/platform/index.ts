@@ -160,7 +160,8 @@ export type Overlay = PanelKind | 'resize' | 'camera' | 'control' | 'title';
  * The overlays' stacking, lowest first, as levels over the avatar window's status level (25): bubble, chip and 雷霆大字, her
  * hover buttons, the full-screen 调整大小 and 调整镜头 frames over those while they edit, the command layer and the console
  * at NSPopUpMenuWindowLevel (101), and the computer control approval over all of them. macOS keeps a higher level in
- * front. Windows has no levels: every overlay is topmost alike and the one shown last is in front of the others.
+ * front. Windows has no levels: every overlay is topmost alike, a shown one stays where it was in the order, and the
+ * avatar window moves to the front each time it shows, so `makeOverlay` raises the shown overlays by these levels.
  */
 export const OVERLAY_LEVELS: Readonly<Record<Overlay, number>> = {
   bubble: 1, chip: 1, title: 1, dock: 2, resize: 4, camera: 4, cmd: 76, console: 76, control: 77,
@@ -169,6 +170,16 @@ export const OVERLAY_LEVELS: Readonly<Record<Overlay, number>> = {
 /** The windows `makeOverlay` made. Only their owner closes them: one closed otherwise is gone until the app starts again. */
 const overlays = new WeakSet<BaseWindow>();
 
+/** Windows: each overlay window not yet closed, with its level. */
+const windowsOverlays = new Map<BrowserWindow, number>();
+
+/** Windows: the shown overlays to the front, lowest level first, so a higher level ends in front. `moveTop` is the only
+ *  call that does it: `showInactive` and `setAlwaysOnTop` at the same level leave a window behind the avatar's, and
+ *  `focus` sends a raised one behind it again. */
+function raiseOverlays(): void {
+  [...windowsOverlays].filter(([w]) => !w.isDestroyed() && w.isVisible()).sort((a, b) => a[1] - b[1]).forEach(([w]) => w.moveTop());
+}
+
 export function isOverlay(win: BaseWindow): boolean {
   return overlays.has(win);
 }
@@ -176,12 +187,19 @@ export function isOverlay(win: BaseWindow): boolean {
 /**
  * `overlay`'s place in OVERLAY_LEVELS, on every Space and over fullscreen apps, clicks
  * passing through until the pointer reaches an interactive region, and on macOS clicks in it never activating the app
- * (`_setPreventsActivation:`; on Windows `overlayOptions` already made it unfocusable); `addon` is the macOS one, null
- * elsewhere.
+ * (`_setPreventsActivation:`; on Windows `overlayOptions` already made it unfocusable, and each show or focus raises
+ * the shown overlays); `addon` is the macOS one, null elsewhere.
  */
-export function makeOverlay(win: BrowserWindow, overlay: Overlay, addon: Pick<MacAddon, 'setPreventsActivation'> | null): void {
+export function makeOverlay(win: BrowserWindow, overlay: Overlay, addon: Pick<MacAddon, 'setPreventsActivation'> | null,
+  platform: ShellPlatform = shellPlatform()): void {
   overlays.add(win);
   win.setAlwaysOnTop(true, 'status', OVERLAY_LEVELS[overlay]);
+  if (platform === 'windows') {
+    windowsOverlays.set(win, OVERLAY_LEVELS[overlay]);
+    win.on('show', raiseOverlays);
+    win.on('focus', raiseOverlays);
+    win.on('closed', () => windowsOverlays.delete(win));
+  }
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   win.setIgnoreMouseEvents(true, { forward: true });
   if (mac) win.setHiddenInMissionControl(true);
