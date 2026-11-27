@@ -118,7 +118,7 @@ export interface LaunchInput {
 }
 
 /** Fullscreen only: `scene_mode` box passes `<support>/scenes/<scene_id>/scene.json` (an empty
- *  `scene_id` takes the first id in sorted order) and its SHA-256, stage the 3D stage id; any other mode nothing. */
+ *  `scene_id` takes the first id in sorted order), stage the 3D stage id; any other mode nothing. */
 export function sceneArguments(s: Record<string, unknown>, viewport: string, supportDir: string): string[] {
   if (viewport !== 'fullscreen') return [];
   if (s.scene_mode === 'stage') return ['--agentic-complex-scene-stage', 'charinfo'];
@@ -136,14 +136,7 @@ export function sceneArguments(s: Record<string, unknown>, viewport: string, sup
   }
   const file = ids.filter(valid).map(pack).find((f) => f !== null);
   if (!file) return [];
-  let data: Buffer;
-  try {
-    data = readFileSync(file);
-  } catch {
-    return [];
-  }
-  return ['--agentic-complex-scene-pack', file, '--agentic-complex-scene-pack-sha256', createHash('sha256').update(data).digest('hex'),
-    ...(s.scene_parallax === false ? ['--agentic-complex-scene-parallax', '0'] : [])];
+  return ['--agentic-complex-scene-pack', file, ...(s.scene_parallax === false ? ['--agentic-complex-scene-parallax', '0'] : [])];
 }
 
 /** The renderer's launch arguments. */

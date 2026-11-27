@@ -135,7 +135,7 @@ test('the preview rendezvous goes last, after the socket; never without one', ()
   }
 });
 
-test('the scene arguments: box passes a pack and its SHA-256, stage the stage id, both only fullscreen', () => {
+test('the scene arguments: box passes a pack, stage the stage id, both only fullscreen', () => {
   const s = setup('');
   try {
     const scene = (id: string) => {
@@ -149,15 +149,13 @@ test('the scene arguments: box passes a pack and its SHA-256, stage the stage id
       const a = args(settings);
       return a.slice(a.indexOf('--agentic-complex-capture-dir') + 2, -2);
     };
-    // sha256 of "{}".
-    const sha = '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a';
     assert.deepEqual(tail({ scene_mode: 'box' }), []);
     scene('zone');
     const alpha = scene('alpha');
     scene('Upper');
-    assert.deepEqual(tail({ scene_mode: 'box' }), ['--agentic-complex-scene-pack', alpha, '--agentic-complex-scene-pack-sha256', sha]);
-    assert.deepEqual(tail({ scene_mode: 'box', scene_id: 'zone', scene_parallax: false }).slice(3),
-      [sha, '--agentic-complex-scene-parallax', '0']);
+    assert.deepEqual(tail({ scene_mode: 'box' }), ['--agentic-complex-scene-pack', alpha]);
+    assert.deepEqual(tail({ scene_mode: 'box', scene_id: 'zone', scene_parallax: false }).slice(2),
+      ['--agentic-complex-scene-parallax', '0']);
     assert.deepEqual(tail({ scene_mode: 'box', scene_id: 'Upper' }), []);
     assert.deepEqual(tail({ scene_mode: 'box', scene_id: '../scenes/alpha' }), []);
     assert.deepEqual(tail({ scene_mode: 'box', scene_id: 'missing' }), []);
@@ -166,10 +164,6 @@ test('the scene arguments: box passes a pack and its SHA-256, stage the stage id
     assert.deepEqual(tail({ scene_mode: 'stage', viewport: 'window' }), []);
     assert.deepEqual(tail({ scene_mode: 'weird' }), []);
     assert.deepEqual(tail({}), []);
-    // A scene.json that cannot be read passes nothing.
-    rmSync(alpha);
-    mkdirSync(alpha);
-    assert.deepEqual(tail({ scene_mode: 'box', scene_id: 'alpha' }), []);
   } finally {
     s.done();
   }

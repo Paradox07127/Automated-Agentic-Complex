@@ -50,7 +50,7 @@ const service = raw.rendezvous()!;
 // The real renderer serves the preview beside its desktop character, so it starts as the desktop renderer does.
 const desktop = real ? (() => {
   const library = loadMotionLibrary(catalog!, character!)!;
-  return ['--bundle', library.bundle, '--bundle-sha256', library.sha256, '--default-character', character!,
+  return ['--bundle', library.bundle, '--default-character', character!,
     '--agentic-complex-character', character!, '--agentic-complex-parent-pid', String(process.pid), '--resident'];
 })() : [];
 const host = spawn(hostPath, [...desktop, '--agentic-complex-preview-rendezvous', service], { stdio: ['ignore', 'ignore', 'inherit'] });
