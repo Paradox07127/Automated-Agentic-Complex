@@ -179,10 +179,8 @@ class VmdImportTests(unittest.TestCase):
         pack=self.root/'c7/pack.json';animation=pack.parent/'animation';animation.mkdir(parents=True)
         pack.write_text(json.dumps(dict(animation=dict(data=[]))));self.assertIsNone(pack_humanoid(pack))
         path=animation/'humanoid.json';path.write_text(json.dumps(humanoid_map(authored_rig())))
-        pack.write_text(json.dumps(dict(animation=dict(data=[ref(path,animation)]))))
+        pack.write_text(json.dumps(dict(animation=dict(data=[dict(file='humanoid.json')]))))
         self.assertEqual(pack_humanoid(pack),humanoid_map(authored_rig()))
-        path.write_text('{}')
-        with self.assertRaisesRegex(ValueError,'sha256'):pack_humanoid(pack)
     def testNativeCurveAndOraclePayloadKeepsRestScales(self):
         doc=authored_rig();doc['nodes'][0]['scale']=[.7,.7,.7];rig=NativeRig(doc,humanoid_map(doc))
         path=self.root/'manifest.json';path.write_text(json.dumps(dict(clips=[],source_bundle_sha256='a'*64)))

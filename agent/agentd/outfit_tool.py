@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
-from character_library import Library, Package, PackageError, contained, digest, read_json, relative, validate_pack, write_json
+from character_library import Library, Package, PackageError, contained, read_json, relative, validate_pack, write_json
 from infra.platform import lock_file
 from motion.zip_import import Failure, fail
 from motion_tool import Progress
@@ -146,22 +146,23 @@ def finish(output, d, definition, reference):
     # write_neutral drops the Windows frame table, which was built from the old graph.
     frame = entry.get(native_bundle.VULKAN[0])
     write_json(d.source_path, d.source)
-    d.graph["manifest_sha256"] = digest(d.source_path); native_bundle.write_neutral(runtime, entry, d.graph)
-    write_json(d.palette_path, d.palette); pack["animation"]["palette_contract"] = ref(d.palette_path, animation)
+    d.graph.pop("manifest_sha256", None); native_bundle.write_neutral(runtime, entry, d.graph)
+    write_json(d.palette_path, d.palette); pack["animation"]["palette_contract"] = dict(file=pack["animation"]["palette_contract"]["file"])
     if (animation / "supplemental-clips.json").exists():
-        clips = read_json(animation / "supplemental-clips.json"); clips["base_contract_sha256"] = digest(d.palette_path)
+        clips = read_json(animation / "supplemental-clips.json"); clips.pop("base_contract_sha256", None)
         write_json(animation / "supplemental-clips.json", clips)
-    for section in ["animation", "interaction"]:
-        folder = d.pack_path.parent / section
-        pack[section]["data"] = [dict(x, **ref(folder / x["file"], folder)) for x in pack[section]["data"]]
-    pack["render"]["manifest"] = ref(d.source_path, d.source_path.parent); write_json(d.pack_path, pack)
+    # The pack names its documents by file alone.
+    for section in ["animation", "interaction"]: pack[section]["data"] = [dict(file=x["file"]) for x in pack[section]["data"]]
+    pack["render"]["manifest"] = dict(file=pack["render"]["manifest"]["file"]); write_json(d.pack_path, pack)
     for key, path in (("source", d.source_path), ("graph", d.graph_path), ("c7", d.pack_path)): entry[key] = ref(path, runtime)
     if frame is not None: entry[native_bundle.VULKAN[0]] = extend_frame(d, runtime / frame["file"])
     native_bundle.prune(runtime, native)
     roles = {x["file"]: x.get("roles", ["runtime_imported_outfit"]) for x in native["files"]}
     native["files"] = [dict(**reference(p, runtime), roles=roles.get(p.relative_to(runtime).as_posix(), ["runtime_imported_outfit"]))
                        for p in sorted(runtime.rglob("*")) if p.is_file() and p != d.native_path]
-    write_json(d.native_path, native); native_bundle.verify(runtime)
+    weapon = definition["components"]["render"].get("weapon_visibility")
+    required = {entry["id"]: [weapon["shown_appearance"], weapon["hidden_appearance"]]} if weapon else None
+    write_json(d.native_path, native); native_bundle.verify(runtime, required=required)
     definition["components"]["render"]["native_bundle"] = ref(d.native_path, output)
     definition["inventory"] = [reference(p, output) for p in sorted(output.rglob("*")) if p.is_file() and p != output / "character.json"]
     write_json(output / "character.json", definition)
@@ -213,7 +214,7 @@ def graft(package_root, donor_root, output, appearances, version):
             if not origin.exists(): origin, target = (f / "Files" / Path(name).name for f in (old.source_path.parent, d.source_path.parent))
             if not target.exists(): target.parent.mkdir(exist_ok=True); shutil.copyfile(origin, target)
     definition = read_json(output / "character.json")
-    definition["base_package_version"] = definition["version"]; definition["version"] = version
+    definition["version"] = version
     return finish(output, d, definition, reference)
 
 

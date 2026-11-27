@@ -185,9 +185,8 @@ def chain_package(package_root, output, proposal):
         pack_path = runtime/entry['c7']['file']; pack = read_json(pack_path)
         for name, document in result['documents'].items(): write_document(pack_path.parent/name, document)
         if result['graph'] is not None: (pack_path.parent/'animation'/GRAPH).write_text(text(result['graph']), encoding='utf-8')
-        for section in ['animation', 'interaction']:
-            folder = pack_path.parent/section
-            pack[section]['data'] = [dict(x, **ref(folder/x['file'], folder)) for x in pack[section]['data']]
+        # The pack names its documents by file alone.
+        for section in ['animation', 'interaction']: pack[section]['data'] = [dict(file=x['file']) for x in pack[section]['data']]
         write_json(pack_path, pack); entry['c7'] = ref(pack_path, runtime)
         native_bundle.prune(runtime, native)
         previous = {x['file']: x for x in native['files']}

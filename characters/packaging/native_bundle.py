@@ -36,14 +36,15 @@ def relative(value):
     require(not p.is_absolute() and '..' not in p.parts and p.as_posix()==value and value not in ('.','..'),'path must be normalized and stay inside its component: '+value)
     return p
 
-def pointers(value,prefix=()):
+def pointers(value,prefix=(),pinned=True):
+    """pinned: a reference must carry its sha256; a row naming a JSON document by its file alone is one without."""
     if isinstance(value,dict):
-        if isinstance(value.get('file'),str) and isinstance(value.get('sha256'),str):
+        if isinstance(value.get('file'),str) and (not pinned or isinstance(value.get('sha256'),str)):
             yield prefix,value
             return
-        for key,child in value.items():yield from pointers(child,prefix+(key,))
+        for key,child in value.items():yield from pointers(child,prefix+(key,),pinned)
     elif isinstance(value,list):
-        for i,child in enumerate(value):yield from pointers(child,prefix+(i,))
+        for i,child in enumerate(value):yield from pointers(child,prefix+(i,),pinned)
 
 def references(doc,kind):
     """Only fields actually consumed by the current typed native readers.
@@ -81,11 +82,12 @@ def references(doc,kind):
     elif kind=='c7':
         require(doc.get('schema')=='endfield-character-pack/v1','unknown C7 schema')
         for section in ['render','animation','interaction']:
-            for p,r in pointers(doc.get(section),(section,)):
-                # render.manifest names the native source manifest by identity; it is not a file under render/.
+            for p,r in pointers(doc.get(section),(section,),pinned=False):
+                # render.manifest names the native source manifest; it is not a file under render/.
                 if p==('render','manifest'):continue
                 typed={'motion-media.json':'motion_media','facial-animations.json':'facial_library'} if section=='animation' else {'bone-physics.json':'bone_physics','composites.json':'composites'} if section=='interaction' else {}
-                yield p,r,typed.get(r['file'],'opaque'),section
+                # The pack names its documents by file; a sha256 a row still carries is not checked.
+                yield p,dict(file=r['file']),typed.get(r['file'],'opaque'),section
     elif kind=='facial_library':
         require(doc.get('schema')=='endfield-runtime-facial-library/v1','unknown facial library schema')
         for i,row in enumerate(doc['clips']):yield ('clips',i,'animation'),row['animation'],'opaque',''
@@ -168,9 +170,9 @@ class Builder:
             else:rel=raw
             dst=target_base/section/rel
             if pool is not None and not src.is_file():src=pool[0]/(r['sha256']+'.bytes');dst=pool[1]/(r['sha256']+'.bytes')
-            child=self.component(src,str(dst),sub,r['sha256'],r.get('byte_count'),source.parent if kind=='archive' else None,pathlib.PurePosixPath(target).parent if kind=='archive' else None)
+            child=self.component(src,str(dst),sub,r.get('sha256'),r.get('byte_count'),source.parent if kind=='archive' else None,pathlib.PurePosixPath(target).parent if kind=='archive' else None)
             if child is None:continue
-            if child.sha256 != r['sha256'] or rel != raw:
+            if 'sha256' in r and child.sha256 != r['sha256'] or rel != raw:
                 require(kind in ['hdri','lighting'],'unexpected payload/source mutation')
                 r['file']=rel;r['sha256']=child.sha256
                 if 'byte_count' in r:r['byte_count']=child.byte_count
@@ -181,15 +183,14 @@ class Builder:
             self.files.pop(target);original=self.record(target,hashlib.sha256(data).hexdigest(),len(data),'runtime_'+kind)
         self.documents[identity]=original;return original
 
-def character_coverage(root,entry):
+def character_coverage(root,entry,required=()):
+    """required: appearances besides the default that must show the default clip fully prepared."""
     source=load(root/entry['source']['file']);graph=load(root/entry['graph']['file']);pack=load(root/entry['c7']['file']);archive=load(root/entry['actor_archive']['file'])
     contract=load((root/entry['c7']['file']).parent/'animation'/pack['animation']['palette_contract']['file'])
     aliases={}
     shared=next((r for r in pack['interaction']['data'] if r['file']=='shared-interactions.json'),None)
     if shared:
-        path=(root/entry['c7']['file']).parent/'interaction'/shared['file']
-        require(digest(path)==shared['sha256'],'shared interaction identity mismatch')
-        doc=load(path);require(doc['schema']=='endfield-shared-interactions/v1','unsupported shared interactions')
+        doc=load((root/entry['c7']['file']).parent/'interaction'/str(relative(shared['file'])));require(doc['schema']=='endfield-shared-interactions/v1','unsupported shared interactions')
         aliases=doc['visibility_aliases']
         original={c['name'] for c in contract['clips']};playable={c['name'] for c in archive['clips']}
         require(set(aliases).issubset(playable) and all(v in original and k not in original for k,v in aliases.items()),'invalid derived visibility aliases')
@@ -201,7 +202,6 @@ def character_coverage(root,entry):
     require(pack['id']==entry['id'],'bundle/C7 character identity mismatch')
     require(entry['default_appearance'] in appearances,'default appearance absent from C7')
     require(entry['default_clip'] in {c['name'] for c in archive['clips']},'default clip absent from ActorArchive')
-    require(pack['render']['manifest']['sha256']==entry['source']['sha256'] and graph['manifest_sha256']==entry['source']['sha256'],'C7/graph/native source identity mismatch')
     composites={}
     composite_ref=next((r for r in pack['interaction']['data'] if r['file']=='composites.json'),None)
     if composite_ref:
@@ -210,7 +210,7 @@ def character_coverage(root,entry):
             path=base/str(relative(ref['file']))
             require(path.resolve().is_relative_to(root.resolve()) and digest(path)==ref['sha256'],'composite dependency identity mismatch')
             return load(path)
-        doc=checked(composite_ref)
+        doc=load(base/str(relative(composite_ref['file'])))
         require(doc.get('schema')=='endfield-runtime-composites/v1' and doc['character']==entry['id'],'invalid composite owner')
         entities={}
         for entity in doc['entities']:
@@ -246,6 +246,8 @@ def character_coverage(root,entry):
             missing.extend(extra.get(name,()))
             if missing:blocked[appearance+':'+name]=missing
     require(entry['default_appearance']+':'+entry['default_clip'] not in blocked,'default clip is not fully prepared')
+    for appearance in required:
+        require(appearance in appearances and appearance+':'+entry['default_clip'] not in blocked,'default clip is not fully prepared in appearance '+appearance)
     return dict(clip_count=len(archive['clips']),appearances=appearances,prepared_draws=len(prepared),source_draws=len(source['draws']),blocked_clip_appearance_count=len(blocked),blocked=blocked,scope='geometry draw closure only; no GPU, fidelity, missing-UV or material acceptance inferred')
 
 def motion_media_faces(root,entry):
@@ -253,9 +255,7 @@ def motion_media_faces(root,entry):
     def checked(file):
         ref=next((r for r in pack['animation']['data'] if r['file']==file),None)
         if ref is None:return None
-        path=base/str(relative(ref['file']))
-        require(path.resolve().is_relative_to(root.resolve()) and digest(path)==ref['sha256'],'motion media dependency identity mismatch')
-        return load(path)
+        return load(base/str(relative(ref['file'])))
     media=checked('motion-media.json')
     if media is None or media['schema']!='endfield-motion-media/v2':return
     faces=[t['face'] for t in media['tracks'] if 'face' in t]
@@ -311,9 +311,7 @@ def build(recipe_path,output):
                 item=c[field];path=pathlib.Path(item['file']);path=path if path.is_absolute() else recipe_path.parent/path;dest=f'characters/{name}/{directory}/{path.name}'
                 if field=='source':pool=(path.resolve().parent/'Files',pathlib.PurePosixPath(dest).parent/'Files')
                 e[field]=b.component(path,dest,kind,item['sha256'],item.get('byte_count'),pool=pool if kind=='graph' else None).ref()
-            pack=load(staging/e['c7']['file']);graph=load(staging/e['graph']['file'])
-            require(pack['id']==name and pack['render']['manifest']['sha256']==e['source']['sha256'],'C7/native source identity mismatch')
-            require(graph['manifest_sha256']==e['source']['sha256'],'graph/source identity mismatch')
+            require(load(staging/e['c7']['file'])['id']==name,'C7/native character identity mismatch')
             require_emitted((staging/e['graph']['file']).read_bytes())
             if 'library_ssaa1' in c:
                 # Fixed name beside manifest.json, whose artifacts it shares.
@@ -346,7 +344,7 @@ def reached(root,manifest,indexed,holds_ref):
         # As the runtime does, a graph blob absent under graph/ is read from the character's source Files by SHA.
         if item is None and pool is not None:path=str(pool/(ref['sha256']+'.bytes'));item=indexed.get(path)
         if item is None and kind=='optional_blob':return
-        require(item is not None and holds_ref(item,ref['sha256'],ref.get('byte_count')),'reference/inventory mismatch: '+named);runtime.add(path)
+        require(item is not None and ('sha256' not in ref or holds_ref(item,ref['sha256'],ref.get('byte_count'))),'reference/inventory mismatch: '+named);runtime.add(path)
         if (path,kind) in visited:return
         visited.add((path,kind))
         if kind in ['opaque','blob','optional_blob']:return
@@ -384,9 +382,10 @@ def reached(root,manifest,indexed,holds_ref):
                     runtime.add(named)
                     if named.endswith('.json'):queue.append(named)
     return runtime
-def verify(root,known=None):
-    """known: {inventory path: sha256} the caller has already checked; those files are not hashed again."""
-    known=known or {}
+def verify(root,known=None,required=None):
+    """known: {inventory path: sha256} the caller has already checked; those files are not hashed again.
+    required: {character id: appearances besides its default that must show its default clip fully prepared}."""
+    known=known or {};required=required or {}
     root=pathlib.Path(root).resolve();manifest=load(root/'bundle.json');require(manifest.get('schema')=='metal-native-character-bundle/v1','unknown bundle')
     require(len({e['id'] for e in manifest['characters']})==len(manifest['characters']),'duplicate character ID')
     indexed={};folded=set();bytes_total=0
@@ -396,7 +395,7 @@ def verify(root,known=None):
         require(path.stat().st_size==item['byte_count'] and (known[rel] if rel in known else digest(path))==item['sha256'],'packaged SHA/length mismatch: '+rel);indexed[rel]=item;bytes_total+=item['byte_count']
     for rel in known:require(rel in indexed,'vouched file is not in the inventory: '+rel)
     runtime=reached(root,manifest,indexed,lambda item,sha,size:holds(root,item,sha,size))
-    for e in manifest['characters']:character_coverage(root,e);motion_media_faces(root,e)
+    for e in manifest['characters']:character_coverage(root,e,required.get(e['id'],()));motion_media_faces(root,e)
     unreached=sorted(set(indexed)-runtime);require(not unreached,'packaged files no runtime document names: '+', '.join(unreached))
     # No symlink or unlisted asset may smuggle an external dependency into copy.
     actual={p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()};require(actual==set(indexed)|{'bundle.json'},'unlisted/absent bundle file')
@@ -405,11 +404,13 @@ def verify(root,known=None):
 def prune(root,manifest):
     """For a tool that edits the bundle at root, before it lists root's files again: deletes each file under root that the runtime
     documents of manifest (its bundle.json as the tool will write it) do not reach, its row in manifest['files'] and each character
-    field naming it. Returns the deleted paths."""
+    field naming it, and each directory it leaves empty. Returns the deleted paths."""
     root=pathlib.Path(root)
     present={rel:dict(file=rel) for rel in (p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()) if rel!='bundle.json'}
     gone=set(present)-reached(root,manifest,present,lambda item,sha,size:True)
-    for rel in gone:(root/rel).unlink()
+    for rel in gone:
+        (root/rel).unlink();folder=(root/rel).parent
+        while folder!=root and not any(folder.iterdir()):folder.rmdir();folder=folder.parent
     manifest['files']=[r for r in manifest['files'] if r['file'] not in gone]
     for e in manifest['characters']:
         for field in [k for k,v in e.items() if isinstance(v,dict) and v.get('file') in gone]:del e[field]

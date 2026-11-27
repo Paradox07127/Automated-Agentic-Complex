@@ -236,8 +236,6 @@ def entry_paths(library, entry):
 def bumped(package, current):
     """current, chained from package, as package's next patch version, ready to validate and publish."""
     definition = read_json(current.root / "character.json")
-    # The host finds the window envelope of an imported package by the version it derives from.
-    definition.setdefault("base_package_version", package.version)
     major, minor, patch = map(int, package.version.split("."))
     definition["version"] = f"{major}.{minor}.{patch + 1}"
     write_json(current.root / "character.json", definition)

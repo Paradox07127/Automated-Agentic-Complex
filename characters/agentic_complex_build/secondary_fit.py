@@ -8,7 +8,6 @@ sampled densely (RATE) with ActorCurves.swift's evaluation; the clips' oracle sa
     python3 -m agentic_complex_build.secondary_fit --package <package> --out model.json --report report.json
 """
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -67,7 +66,6 @@ def pack_pelvis(pack_path):
     if ref is None:
         return None
     blob = (pack_path.parent/'interaction'/ref['file']).read_bytes()
-    _need(hashlib.sha256(blob).hexdigest() == ref['sha256'], 'rig_profile_sha256_mismatch')
     return next((b['path'] for b in json.loads(blob)['bones'] if b['slot'] == PELVIS), None)
 
 

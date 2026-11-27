@@ -336,9 +336,6 @@ class Package:
         need(self.native_entry.get("default_clip") in [x.get("name") for x in archive.get("clips", [])], "missing_default_clip")
         pack = read_json(self.resolve(dict(self.native_entry["c7"], file=str(native_prefix / self.native_entry["c7"]["file"]))))
         need(pack.get("id") == self.id, "c7_identity_mismatch")
-        need(pack.get('render',{}).get('manifest',{}).get('sha256') == self.native_entry['source']['sha256'], "c7_source_identity_mismatch")
-        graph=read_json(self.resolve(dict(self.native_entry['graph'],file=str(native_prefix / self.native_entry['graph']['file']))))
-        need(graph.get('manifest_sha256') == self.native_entry['source']['sha256'], "graph_source_identity_mismatch")
         appearance=self.native_entry.get('default_appearance')
         need(appearance in [a.get('id') for a in pack.get('appearances',[])], "missing_default_appearance")
         weapon=c['render'].get('weapon_visibility')
@@ -349,9 +346,8 @@ class Package:
             shown,hidden=weapon.get('shown_appearance'),weapon.get('hidden_appearance')
             ids={a['id'] for a in pack['appearances']}
             need(shown in ids and hidden in ids and shown!=hidden,'weapon_appearance_missing')
-            palette_ref=pack.get('animation',{}).get('palette_contract');validate_ref(palette_ref)
-            palette_path=native_prefix/PurePosixPath(self.native_entry['c7']['file']).parent/'animation'/palette_ref['file']
-            meshes=read_json(self.resolve(dict(palette_ref,file=str(palette_path))))['meshes']
+            palette_ref=pack.get('animation',{}).get('palette_contract')
+            meshes=read_json(self.named(native_prefix/PurePosixPath(self.native_entry['c7']['file']).parent/'animation',palette_ref))['meshes']
             need(set(weapon['meshes']).issubset({m['mesh'] for m in meshes}), 'weapon_mesh_missing')
             for mesh in meshes:
                 show=mesh.get('appearances') is None or shown in mesh['appearances']
@@ -361,9 +357,8 @@ class Package:
         appearance_ids=[a.get('id') for a in pack.get('appearances',[])]
         layers=pack.get('layers')
         if layers is not None:
-            palette_ref=pack.get('animation',{}).get('palette_contract');validate_ref(palette_ref)
-            palette_path=native_prefix/PurePosixPath(self.native_entry['c7']['file']).parent/'animation'/palette_ref['file']
-            palette={m['mesh']:m for m in read_json(self.resolve(dict(palette_ref,file=str(palette_path))))['meshes']}
+            palette_ref=pack.get('animation',{}).get('palette_contract')
+            palette={m['mesh']:m for m in read_json(self.named(native_prefix/PurePosixPath(self.native_entry['c7']['file']).parent/'animation',palette_ref))['meshes']}
             need(isinstance(layers,list) and len(layers)<=16,'invalid_layers')
             layer_ids,used=set(),set()
             for layer in layers:
@@ -388,12 +383,11 @@ class Package:
         c7_dir=native_prefix/PurePosixPath(self.native_entry['c7']['file']).parent
         palette_ref=pack.get('animation',{}).get('palette_contract')
         if palette_ref is not None:
-            validate_ref(palette_ref)
-            for mesh in read_json(self.resolve(dict(palette_ref,file=str(c7_dir/'animation'/palette_ref['file']))))['meshes']:
+            for mesh in read_json(self.named(c7_dir/'animation',palette_ref))['meshes']:
                 need('scene' not in mesh or isinstance(mesh['scene'],str) and mesh['scene'],'invalid_palette_scene')
         stage_ref=next((r for r in pack.get('interaction',{}).get('data',[]) if r.get('file')=='stage.json'),None)
         if stage_ref is not None:
-            stage=read_json(self.resolve(dict(stage_ref,file=str(c7_dir/'interaction'/'stage.json'))))
+            stage=read_json(self.named(c7_dir/'interaction',stage_ref))
             number=lambda x:type(x) in (int,float)
             need(isinstance(stage,dict) and stage.get('schema')=='endfield-character-stage/v1' and isinstance(stage.get('id'),str) and stage['id'] and
                  isinstance(stage.get('display'),dict) and isinstance(stage['display'].get('name'),str) and stage['display']['name'] and
@@ -407,7 +401,7 @@ class Package:
                  isinstance(stage.get('source_identity'),dict),'invalid_stage')
         settings_ref=next((r for r in pack.get('interaction',{}).get('data',[]) if r.get('file')=='mod-settings.json'),None)
         if settings_ref is not None:
-            table=read_json(self.resolve(dict(settings_ref,file=str(c7_dir/'interaction'/'mod-settings.json'))))
+            table=read_json(self.named(c7_dir/'interaction',settings_ref))
             source_ref=self.native_entry['source']
             source=read_json(self.resolve(dict(source_ref,file=str(native_prefix/source_ref['file']))))
             # Variant files are relative to the manifest, like its draws' resources.
@@ -430,6 +424,13 @@ class Package:
         need(path.stat().st_size == ref["byte_count"], "component_length_mismatch")
         if verify: need(digest(path) == ref["sha256"], "component_sha_mismatch")
         return path
+
+    def named(self, folder, row):
+        """The path of the package file in folder that a pack row names by its file alone; its inventory row holds its sha256."""
+        need(isinstance(row, dict), "invalid_reference")
+        file = str(folder / relative(row.get("file"))); ref = self.inventory.get(file)
+        need(ref is not None, "unindexed_component: " + file)
+        return self.resolve(ref)
 
     def card(self): return read_json(self.resolve(self.card_ref))
     def game_data(self): return read_json(self.resolve(self.game_ref))

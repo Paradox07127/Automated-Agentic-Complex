@@ -28,7 +28,7 @@ out=$(mktemp -d)/lib && agent/.venv/bin/python3 -I agent/agentd/character_tool.p
 
 ## 原生包打包
 
-`characters/packaging/native_bundle.py` 按显式绑定 SHA 的输入新建一个目录。它原样复制 C7、actor archive、draw 清单、programs 和 payload。生成的光照/HDRI 描述文件会改写路径，SHA 随之级联变化；原件保留在 `provenance/` 下。打包和校验不启动 Metal、不联网、不启动宿主。
+`characters/packaging/native_bundle.py` 按显式绑定 SHA 的输入新建一个目录。它原样复制 C7、actor archive、draw 清单、programs 和 payload。生成的光照/HDRI 描述文件会改写路径，SHA 随之级联变化。打包和校验不启动 Metal、不联网、不启动宿主。
 
 在 `characters/` 目录下运行：
 
@@ -40,8 +40,10 @@ python3 packaging/host_inputs.py NEW_DIRECTORY <id> --shell-arguments
 python3 -m unittest discover -s packaging -p 'test_*.py'
 ```
 
-- `build` 还在每个角色的 frame graph 旁写出它的中性包：`neutral/scene.json`、`neutral/build-record.json` 和 `metal/product.json`。三者由 `neutral_package.py` 从 `graph/frame-graph.json` 拆出，条目字段 `neutral_scene`、`neutral_build_record`、`metal_product` 指向它们。拆出的三份不能逐字节还原 graph 时，`build` 拒绝。`verify` 对每个带这三个字段的条目做同样的检查，三个字段都没有的条目也接受。改 frame graph 的工具用 `write_neutral` 一起重写 graph 和这三个文件。渲染器不读这三个文件。
-- 条目还可以有 `vulkan_frame`：Windows 渲染器的帧表 `vulkan/frame.bin`（magic `EFWVKP01`，程序是游戏原版 SPIR-V），放在同一个角色目录里，格式定义在 `characters/packaging/package_format.py`。`bundle.json` 列出它和 `vulkan/blobs/`。`build` 不写它。条目有它时，`verify` 要求：三个中性字段齐全；帧表的 magic 和版本是 `VK_MAGIC`、`VK_VERSION`；帧表头的 `scene_sha256` 等于 `neutral_scene` 文件的 SHA-256；每条 blob 记录的名字通过 `blob_name_ok`，指向角色目录里一个列出的文件，且 SHA-256 和大小与记录相符。`write_neutral` 会去掉 `vulkan_frame`，因为帧表属于旧的 scene。
+- 角色在 `bundle.json` 里的条目用 `file`、`sha256`、`byte_count` 指向它的文档（`c7`、`actor_archive`、`source`、`library`、`graph`、`lighting`，可选 `library_ssaa1` 和 `vulkan_frame`），`files` 列出每个打包文件和它的 SHA-256；文档指向的每个 blob 也带自己的 SHA-256。C7 包只用 `file` 指向自己的文档（`render`、`animation.palette_contract`、`animation.data`、`interaction.data`）：读者按路径打开文件，检查它的 JSON 和字段；这类行若仍带 `sha256`，不检查。文档之间不用 SHA-256 互相绑定（frame graph 不带 `manifest_sha256`，C7 包不带 source 身份）；文档按名字查找而找不到时报错，错误里写明文档和名字。
+- 有打包文件没有任何运行时文档引用到时，`verify` 报错。它还检查默认外观下默认动作完全备好；调用方用 `required` 传入其他外观时，这些外观也要备好：换装工具传入武器开关的两个外观。包里没有 coverage 收据。改包的工具在重新列出文件之前调用 `prune`：它删掉没有运行时文档引用到的文件和因此变空的目录。
+- frame graph 不是 `neutral_package.emit_metal` 的写法时，`build` 拒绝；Windows 打包器按这种写法把它拆成中性包。改 frame graph 的工具用 `write_neutral` 按这种写法写回。包里不带中性包。
+- 条目还可以有 `vulkan_frame`：Windows 渲染器的帧表 `vulkan/frame.bin`（magic `EFWVKP01`，程序是游戏原版 SPIR-V），放在同一个角色目录里，格式定义在 `characters/packaging/package_format.py`。`bundle.json` 列出它和 `vulkan/blobs/`。`build` 不写它。条目有它时，`verify` 要求帧表的 magic 和版本是 `package_format.MAGIC`、`VERSION`，每条 blob 记录的名字通过 `blob_name_ok`，指向角色目录里一个列出的文件，且 SHA-256 和大小与记录相符。写入方把帧表头的 `scene_sha256` 和 `manifest_sha256` 写成全零，没有读者检查它们。`write_neutral` 会去掉 `vulkan_frame`，因为帧表是从旧 graph 建的。
 - `host_inputs.py` 校验包，然后打印宿主现有的启动参数，不启动任何东西。JSON 里的 `argv` 可直接用于 `subprocess.run([host, *argv, ...])`，不经 shell。角色 id 取自包目录，没有内置角色列表；未知 id 报错。
 
 ## 动作生成服务

@@ -1096,15 +1096,14 @@ def write_package(package, copy, output, appearance, cloned, hidden, fields, pro
     progress('compose', 1); progress('write', 0)
     write_json(source_path, source)
     frame_ref = entry.get(native_bundle.VULKAN[0])
-    graph['manifest_sha256'] = sha256_file(source_path); native_bundle.write_neutral(runtime, entry, graph)
-    write_json(palette_path, palette); pack['animation']['palette_contract'] = ref(palette_path, animation)
+    graph.pop('manifest_sha256', None); native_bundle.write_neutral(runtime, entry, graph)
+    write_json(palette_path, palette); pack['animation']['palette_contract'] = dict(file=pack['animation']['palette_contract']['file'])
     if (animation/'supplemental-clips.json').exists():
-        clips = read_json(animation/'supplemental-clips.json'); clips['base_contract_sha256'] = sha256_file(palette_path)
+        clips = read_json(animation/'supplemental-clips.json'); clips.pop('base_contract_sha256', None)
         write_json(animation/'supplemental-clips.json', clips)
-    for section in ['animation', 'interaction']:
-        folder = pack_path.parent/section
-        pack[section]['data'] = [dict(x, **ref(folder/x['file'], folder)) for x in pack[section]['data']]
-    pack['render']['manifest'] = ref(source_path, source_path.parent); write_json(pack_path, pack)
+    # The pack names its documents by file alone.
+    for section in ['animation', 'interaction']:pack[section]['data'] = [dict(file=x['file']) for x in pack[section]['data']]
+    pack['render']['manifest'] = dict(file=pack['render']['manifest']['file']); write_json(pack_path, pack)
     for key, path in (('source', source_path), ('graph', graph_path), ('c7', pack_path)):entry[key] = ref(path, runtime)
     if frame_ref:
         # The Windows frame table gets the clones from its own records; without one the character has no Windows section.
@@ -1136,10 +1135,10 @@ def write_package(package, copy, output, appearance, cloned, hidden, fields, pro
     native['files'] = [dict(**reference(p, runtime), roles=roles.get(p.relative_to(runtime).as_posix(), ['runtime_imported_outfit']))
                        for p in sorted(runtime.rglob('*')) if p.is_file() and p != native_path]
     # verify hashes only what reference did not take from the installed package's inventory.
-    write_json(native_path, native); native_bundle.verify(runtime, kept)
+    weapon = definition['components']['render'].get('weapon_visibility')
+    required = {entry['id']: [weapon['shown_appearance'], weapon['hidden_appearance']]} if weapon else None
+    write_json(native_path, native); native_bundle.verify(runtime, kept, required)
     definition['components']['render']['native_bundle'] = ref(native_path, tmp)
-    # The host finds the window envelope of an imported package by the version it derives from.
-    definition.setdefault('base_package_version', definition['version'])
     major, minor, patch = map(int, definition['version'].split('.')); definition['version'] = f'{major}.{minor}.{patch+1}'
     report = dict(schema='endfield-outfit-import/v1', character=package.id, version=definition['version'],
                   appearance=dict(id=appearance['id'], name=appearance['name']), source=appearance['source'], **fields)

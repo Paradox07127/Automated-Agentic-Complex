@@ -151,7 +151,7 @@ def edit_package(package_root, output, *, action, title=None, remove=False, musi
             if any('face' in x or 'camera' in x for x in media['tracks']): media['schema'] = 'endfield-motion-media/v2'
             if media['tracks']:
                 write_json(media_path, media)
-                if not any(x['file'] == 'motion-media.json' for x in pack['animation']['data']): pack['animation']['data'].append(ref(media_path, animation))
+                if not any(x['file'] == 'motion-media.json' for x in pack['animation']['data']): pack['animation']['data'].append(dict(file='motion-media.json'))
             elif media_path.exists():
                 media_path.unlink()
                 pack['animation']['data'] = [x for x in pack['animation']['data'] if x['file'] != 'motion-media.json']
@@ -163,15 +163,14 @@ def edit_package(package_root, output, *, action, title=None, remove=False, musi
             # A removed file is published nowhere, so only here can it fail the edit.
             need(all(digest(package.root/key) == known['sha256'] for key, known in package.inventory.items() if not (stage/key).exists()),
                  'file_sha_mismatch')
-        write_json(palette_path, palette); pack['animation']['palette_contract'] = ref(palette_path, animation)
+        write_json(palette_path, palette); pack['animation']['palette_contract'] = dict(file=pack['animation']['palette_contract']['file'])
         if (animation/'supplemental-clips.json').exists():
-            change(animation, 'supplemental-clips.json', lambda d: d.update(base_contract_sha256=digest(palette_path)))
+            change(animation, 'supplemental-clips.json', lambda d: d.pop('base_contract_sha256', None))
         if (animation/GRAPH).exists():
             # From the old graph's poses: the app's content lacks the interaction_motion that sampling the archive needs.
             graph = inside(animation, GRAPH); graph.write_text(text(pack_graph(package.id, pack_path, archive_path, previous=read_json(graph))), encoding='utf-8')
-        for section in ['animation', 'interaction']:
-            folder = pack_path.parent/section
-            pack[section]['data'] = [dict(x, **ref(folder/x['file'], folder)) for x in pack[section]['data']]
+        # The pack names its documents by file alone.
+        for section in ['animation', 'interaction']: pack[section]['data'] = [dict(file=x['file']) for x in pack[section]['data']]
         write_json(pack_path, pack); entry['c7'] = ref(pack_path, runtime); entry['actor_archive'] = ref(archive_path, runtime)
         native_bundle.prune(runtime, native)
         roles = {x['file']: x.get('roles', ['runtime_imported_motion']) for x in native['files']}

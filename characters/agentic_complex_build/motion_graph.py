@@ -1002,7 +1002,7 @@ def graft(package_path, output):
         document = pack_graph(package.id, pack_path, root/entry['actor_archive']['file'])
         path = animation/FILE; path.write_text(text(document), encoding='utf-8')
         pack = read_json(pack_path)
-        pack['animation']['data'] = [r for r in pack['animation']['data'] if r['file'] != FILE] + [reference(path, animation)]
+        pack['animation']['data'] = [r for r in pack['animation']['data'] if r['file'] != FILE] + [dict(file=FILE)]
         write_json(pack_path, pack); entry['c7'] = reference(pack_path, root)
         native_bundle.prune(root, native)
         roles = {r['file']: r['roles'] for r in native['files']}

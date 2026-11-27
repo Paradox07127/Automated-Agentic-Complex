@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -19,7 +20,7 @@ from infra.platform import lock_file
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(REPO / "characters"), str(REPO / "characters/Tests/Python")]
-from test_import_outfit import CLOTH, eff_mod_fixture, geometry_mod, package_fixture, si_mod, write_map
+from test_import_outfit import CLOTH, TWIN, eff_mod_fixture, geometry_mod, package_fixture, si_mod, write_map
 # protocol/C3-host-ipc has a test_mod_settings module of its own.
 spec = importlib.util.spec_from_file_location("pipeline_test_mod_settings", REPO / "characters/Tests/Python/test_mod_settings.py")
 pipeline_mod_settings = importlib.util.module_from_spec(spec); spec.loader.exec_module(pipeline_mod_settings)
@@ -284,6 +285,20 @@ class OutfitToolTests(unittest.TestCase):
                 def files(root): return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
                 self.assertEqual(files(grafted.root), files(imported.root))
                 self.assertEqual(grafted.sha256, imported.sha256)
+
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
+    def test_strip_requires_both_weapon_appearances_to_show_the_default_clip(self):
+        import native_bundle, outfit_tool
+        aid = self.success(tool_command("outfit_tool.py", *self.import_args(self.host())))["appearance"]["id"]
+        [package] = Library(self.library.root).packages(); copy = self.root / "weapon"; shutil.copytree(package.root, copy)
+        definition = read_json(copy / "character.json"); definition["capabilities"].append("render.weapon_toggle")
+        definition["components"]["render"]["weapon_visibility"] = dict(meshes=[TWIN], shown_appearance="top", hidden_appearance="default")
+        (copy / "character.json").write_text(json.dumps(definition, ensure_ascii=False), encoding="utf-8")
+        calls, original = [], native_bundle.verify
+        def verify(root, known=None, required=None):
+            calls.append(required); return original(root, known, required)
+        with mock.patch.object(native_bundle, "verify", verify): outfit_tool.strip(copy, self.root / "stripped", [aid], True)
+        self.assertEqual(calls, [{"fixture": ["top", "default"]}])
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_remove_rewrites_the_graph_in_emit_form(self):

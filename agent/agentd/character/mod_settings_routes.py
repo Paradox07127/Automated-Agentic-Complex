@@ -18,7 +18,7 @@ def read(package):
     pack = read_json(package.resolve(dict(package.native_entry["c7"], file=str(c7))))
     ref = next((r for r in pack.get("interaction", {}).get("data", []) if r.get("file") == "mod-settings.json"), None)
     if ref is not None:
-        data = read_json(package.resolve(dict(ref, file=str(c7.parent / "interaction" / "mod-settings.json"))))
+        data = read_json(package.named(c7.parent / "interaction", ref))
         table.update(schema=data["schema"], appearances={
             appearance: {"settings": [{k: s[k] for k in FIELDS if k in s} for s in entry["settings"]]}
             for appearance, entry in data["appearances"].items()})

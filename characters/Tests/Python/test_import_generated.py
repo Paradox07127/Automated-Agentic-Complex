@@ -141,10 +141,8 @@ class GeneratedImportTests(unittest.TestCase):
         self.assertIsNone(secondary_fit.pack_pelvis(pack))
         raw=json.dumps(dict(bones=[dict(slot='Bip001',path='Root/Bip001'),dict(slot='Pelvis',path='Root/Bip001/Bip001_Pelvis')])).encode()
         (interaction/'rig-profile.json').write_bytes(raw)
-        pack.write_text(json.dumps(dict(interaction=dict(data=[dict(file='rig-profile.json',sha256=hashlib.sha256(raw).hexdigest())]))))
+        pack.write_text(json.dumps(dict(interaction=dict(data=[dict(file='rig-profile.json')]))))
         self.assertEqual(secondary_fit.pack_pelvis(pack),'Root/Bip001/Bip001_Pelvis')
-        (interaction/'rig-profile.json').write_bytes(raw+b' ')
-        with self.assertRaisesRegex(ValueError,'rig_profile_sha256_mismatch'):secondary_fit.pack_pelvis(pack)
     def bent_forearm(self,degrees,flip=None):
         """30 frames of the right forearm bending by degrees(f) about x, its hand and fingertips following; flip (frames,
         degrees) rolls those frames about the forearm."""

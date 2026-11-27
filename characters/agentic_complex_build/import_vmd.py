@@ -477,7 +477,7 @@ def install_clips(package,output,clips,report_name,report):
                     character=pack['id'],controls_sha256=digest(animation/'original-face-controls.json'),clips=[])
                 library['clips'].append(dict(id=action,name=clip['title'],duration=metadata['length'],animation=ref(face_path,animation),motion_only=True))
                 write_json(library_path,library)
-                if not any(x['file']=='facial-animations.json'for x in pack['animation']['data']):pack['animation']['data'].append(ref(library_path,animation))
+                if not any(x['file']=='facial-animations.json'for x in pack['animation']['data']):pack['animation']['data'].append(dict(file='facial-animations.json'))
             camera=clip.get('camera')
             if camera:
                 camera_path=animation/'camera'/(name+'.json');camera_path.parent.mkdir(exist_ok=True);write_json(camera_path,camera)
@@ -494,25 +494,22 @@ def install_clips(package,output,clips,report_name,report):
                 media['tracks'].append(track)
                 if any('face' in x or 'camera' in x for x in media['tracks']):media['schema']='endfield-motion-media/v2'
                 write_json(media_path,media)
-                if not any(x['file']=='motion-media.json'for x in pack['animation']['data']):pack['animation']['data'].append(ref(media_path,animation))
+                if not any(x['file']=='motion-media.json'for x in pack['animation']['data']):pack['animation']['data'].append(dict(file='motion-media.json'))
             installed.append((metadata,music_info))
-        write_json(palette_path,palette); pack['animation']['palette_contract']=ref(palette_path,animation)
+        write_json(palette_path,palette); pack['animation']['palette_contract']=dict(file=pack['animation']['palette_contract']['file'])
         if (animation/'supplemental-clips.json').exists():
-            change(animation,'supplemental-clips.json',lambda d:d.update(base_contract_sha256=digest(palette_path)))
+            change(animation,'supplemental-clips.json',lambda d:d.pop('base_contract_sha256',None))
         if (animation/GRAPH).exists():
             # From the old graph's poses, as motion_import.edit does; the new clips are unmeasured.
             (animation/GRAPH).write_text(text(pack_graph(package.id,pack_path,archive_path,previous=read_json(animation/GRAPH))),encoding='utf-8',newline='\n')
-        for section in ['animation','interaction']:
-            folder=pack_path.parent/section
-            pack[section]['data']=[dict(x,**ref(folder/x['file'],folder))for x in pack[section]['data']]
+        # The pack names its documents by file alone.
+        for section in ['animation','interaction']:pack[section]['data']=[dict(file=x['file'])for x in pack[section]['data']]
         write_json(pack_path,pack);entry['c7']=ref(pack_path,runtime);entry['actor_archive']=ref(archive_path,runtime)
         native_bundle.prune(runtime,native)
         roles={x['file']:x.get('roles',['runtime_imported_motion']) for x in native['files']}
         native['files']=[dict(**reference(p,runtime),roles=roles.get(p.relative_to(runtime).as_posix(),['runtime_imported_motion']))for p in sorted(runtime.rglob('*'))if p.is_file() and p!=native_path]
         write_json(native_path,native);native_bundle.verify(runtime)
         definition['components']['render']['native_bundle']=ref(native_path,stage)
-        # The host finds the window envelope of an imported package by the version it derives from.
-        definition.setdefault('base_package_version',definition['version'])
         major,minor,patch=map(int,definition['version'].split('.'));definition['version']=f'{major}.{minor}.{patch+1}'
         report=report(installed,digest(archive_path.parent/archive['rig']['file'])==archive['rig']['sha256'])
         write_json(stage/'provenance'/(report_name+'.json'),report)

@@ -1,6 +1,5 @@
 """Original-rig math and compact GLB export for the local and remote experiment."""
 from pathlib import Path
-import hashlib
 import json
 import numpy as np
 from . import rotation
@@ -32,9 +31,7 @@ def pack_humanoid(pack_path):
     pack_path=Path(pack_path)
     ref=next((r for r in json.loads(pack_path.read_text(encoding='utf-8'))['animation']['data'] if r['file']==HUMANOID_FILE),None)
     if ref is None:return None
-    blob=(pack_path.parent/'animation'/HUMANOID_FILE).read_bytes()
-    if hashlib.sha256(blob).hexdigest()!=ref['sha256']:raise ValueError('humanoid_map_sha256_mismatch')
-    return json.loads(blob)
+    return json.loads((pack_path.parent/'animation'/HUMANOID_FILE).read_bytes())
 
 def unit(v):
     return np.asarray(v)/max(np.linalg.norm(v),1e-12)

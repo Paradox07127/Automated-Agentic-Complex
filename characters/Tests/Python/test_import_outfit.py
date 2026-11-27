@@ -16,7 +16,7 @@ import zlib
 CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS), str(CHARACTERS.parent/'agent/agentd/tests'), str(Path(__file__).resolve().parent)]
 from agentic_complex_build import efmi_mod, import_outfit, texture_dhash
-from character_library import Package, read_json, write_json
+from character_library import Package, read_json
 import native_bundle
 import neutral_package
 import package_format
@@ -597,13 +597,22 @@ class ImportOutfitTests(unittest.TestCase):
         bones = t['actors'][mesh['first']:mesh['first']+mesh['count']]
         self.assertEqual([(b['kind'], b['parent'], b['node']) for b in bones], [(K['bone'], mesh['index'], n) for n in range(3)])
 
-    def test_the_import_names_the_version_it_derives_from(self):
-        self.si_import(textures={'1': '_MetallicGlossMap'})
-        self.assertEqual(read_json(self.root/'out/character.json')['base_package_version'], '1.0.0')
-        definition = read_json(self.package.root/'character.json'); definition['base_package_version'] = '0.9.0'
-        write_json(self.package.root/'character.json', definition)
-        import_outfit.import_outfit(self.package.root, si_mod(self.root/'si2'), self.root/'out2', mapping=write_map(self.root/'map2.json', textures={'1': '_MetallicGlossMap'}))
-        self.assertEqual(read_json(self.root/'out2/character.json')['base_package_version'], '0.9.0')
+    def test_the_pack_names_its_documents_by_file_and_no_document_binds_another_by_sha(self):
+        self.si_import(textures={'1': '_MetallicGlossMap'}); runtime = self.root/'out/runtime'; pack = read_json(runtime/'pack.json')
+        rows = [pack['render']['manifest'], pack['animation']['palette_contract'], *pack['animation']['data'], *pack['interaction']['data']]
+        self.assertEqual({tuple(row) for row in rows}, {('file',)})
+        self.assertNotIn('manifest_sha256', read_json(runtime/'graph.json'))
+        self.assertNotIn('base_package_version', read_json(self.root/'out/character.json'))
+
+    def test_the_import_requires_both_weapon_appearances_to_show_the_default_clip(self):
+        definition = read_json(self.package.root/'character.json'); definition['capabilities'].append('render.weapon_toggle')
+        definition['components']['render']['weapon_visibility'] = dict(meshes=[TWIN], shown_appearance='top', hidden_appearance='default')
+        (self.package.root/'character.json').write_text(json.dumps(definition, ensure_ascii=False))
+        calls, original = [], native_bundle.verify
+        def verify(root, known=None, required=None):
+            calls.append(required); return original(root, known, required)
+        with mock.patch.object(native_bundle, 'verify', verify):self.si_import(textures={'1': '_MetallicGlossMap'})
+        self.assertEqual(calls, [{'fixture': ['top', 'default']}])
 
     def test_the_appearance_is_named_by_the_mod_fingerprint(self):
         report, mod = self.si_import(textures={'1': '_ClearCoatMask'})
@@ -1519,8 +1528,8 @@ filename = Textures/new.dds
 
     def test_import_vouches_only_for_files_still_as_cloned(self):
         calls, original = [], native_bundle.verify
-        def verify(root, known=None):
-            calls.append((Path(root), dict(known or {}))); return original(root, known)
+        def verify(root, known=None, required=None):
+            calls.append((Path(root), dict(known or {}))); return original(root, known, required)
         with mock.patch.object(native_bundle, 'verify', verify):self.si_import(textures={'1': '_MetallicGlossMap'})
         (root, known), = calls
         listed = {f['file']: f['sha256'] for f in read_json(self.root/'out/runtime/bundle.json')['files']}

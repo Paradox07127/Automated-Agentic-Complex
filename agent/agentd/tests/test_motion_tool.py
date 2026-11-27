@@ -595,14 +595,14 @@ class MotionToolTests(unittest.TestCase):
 
     @needs_numpy
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_imports_and_mmd_sync_record_the_version_they_derive_from(self):
+    def test_imports_and_mmd_sync_bump_the_patch_version(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig()); self.second_character(authored_rig())
         self.success(self.run_import(self.vmd(), self.host()))
         self.success(self.run_import(self.vmd(seconds=2), self.host()))
         self.sync(self.host())
-        self.assertEqual({p.id: (p.version, p.document["base_package_version"]) for p in self.library.packages()},
-                         dict(fixture=("1.0.2", "1.0.0"), second=("1.0.1", "1.0.0")))
+        self.assertEqual({p.id: (p.version, "base_package_version" in p.document) for p in self.library.packages()},
+                         dict(fixture=("1.0.2", False), second=("1.0.1", False)))
 
     @needs_numpy
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")

@@ -88,7 +88,7 @@ class DistributionSeedTests(unittest.TestCase):
                        digest(old.root / 'current.json'), out, validate_with=self.host(root))
             packages = {p.id: p for p in Library(out).packages()}
             package, second = packages['fixture'], packages['second']
-            self.assertEqual((package.version, package.document['base_package_version']), ('1.0.6', '1.0.5'))
+            self.assertEqual((package.version, 'base_package_version' in package.document), ('1.0.6', False))
             self.assertEqual(package.native['scene'], seed.package('fixture').native['scene'])
             pack = read_json(package.root / 'runtime' / package.native_entry['c7']['file'])
             self.assertEqual([a['id'] for a in pack['appearances']], ['default', 'top', aid])
@@ -131,7 +131,7 @@ class DistributionSeedTests(unittest.TestCase):
             merge_seed(seed.root / 'current.json', BUILD, old.root / 'current.json',
                        digest(old.root / 'current.json'), out, validate_with=self.host(root))
             package = Library(out).package('fixture')
-            self.assertEqual((package.version, package.document['base_package_version']), ('1.0.6', '1.0.5'))
+            self.assertEqual((package.version, 'base_package_version' in package.document), ('1.0.6', False))
             self.assertEqual(package.native['scene'], seed.package('fixture').native['scene'])
             pack = package.root / 'runtime' / package.native_entry['c7']['file']
             self.assertIn(action, [a['id'] for a in read_json(pack.parent / 'animation/actions.json')['actions']])
@@ -172,7 +172,7 @@ class DistributionSeedTests(unittest.TestCase):
             entries = read_json(root / 'next/motion-imports/fixture/imports.json')['imports']
             self.assertEqual([(e['action'], e['removed_at']) for e in entries], [(action, None) for action in actions])
             package = Library(root / 'next').package('fixture')
-            self.assertEqual((package.version, package.document['base_package_version']), ('1.0.6', '1.0.5'))
+            self.assertEqual((package.version, 'base_package_version' in package.document), ('1.0.6', False))
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_an_import_the_seed_cannot_take_keeps_the_seed_package_and_marks_its_record(self):

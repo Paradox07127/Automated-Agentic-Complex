@@ -101,9 +101,8 @@ class MotionArchive:
         """(clip document, times, {positions, rotations, scales}) at every baked frame, or only at the baked frame indices `frames`."""
         meta = read_json(self.resolve(self.clips[name]))
         if meta.get('source_clip_name'):
-            source=meta['source_clip_name'];row=self.clips[source]
-            require(meta['source_clip_sha256']==row['sha256'],'motion_window_source_identity')
-            original=read_json(self.resolve(row))
+            source=meta['source_clip_name'];require(source in self.clips,'motion_window_source_absent: %s names %s, which the archive lacks'%(name,source))
+            original=read_json(self.resolve(self.clips[source]))
             require(not original.get('source_clip_name'),'nested_motion_window')
             times=baked_times(original);start,end=meta['source_time_range']
             take=np.where((times>=start-1e-5)&(times<=end+1e-5))[0]

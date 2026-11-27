@@ -13,10 +13,10 @@ def other_container(data):
  # A container whose header names bytes other than data.
  c=pool_codec.encode(data);return c[:20]+hashlib.sha256(b'other').digest()+c[pool_codec.HEADER.size:]
 
-def frame_graph(manifest):
+def frame_graph():
  # One original pass and one product pass, in the shape neutral_package splits.
  target=lambda name:dict(target=name,load='clear',store='store',clear=[0,0,0,0])
- return dict(schema='metal-frame-graph-v1',manifest_sha256=manifest,width=1,height=1,
+ return dict(schema='metal-frame-graph-v1',width=1,height=1,
   targets=[dict(id='hdr',width=1,height=1,format='rgba16Float'),dict(id='l1',width=1,height=1,format='rgba16Float')],textures=[],sampler_overrides={},
   passes=[dict(id='forward',phase='forward',kind='render',colors=[target('hdr')],reads=[],draws=[0]),
           dict(id='linearize-post',phase='l1',kind='linearize_post',colors=[target('l1')],reads=['hdr'])],
@@ -31,7 +31,7 @@ class BundleTests(unittest.TestCase):
  def recipe(self,oracle=False):
   # Synthetic closure fixtures, never a third character or renderer oracle.
   asset=self.blob('source/data.bin');source=self.doc('source/manifest.json',dict(schema='endfield-native-character-manifest-v1',draws=[dict(mesh='body',pass_name='ForwardLit',queue=2000,indices=asset,attributes=[],resources=[dict(asset,previous_probe_resource=dict(file='not-shipped-old-probe.bin',sha256='0'*64))])]))
-  graph=self.doc('graph/frame-graph.json',frame_graph(source['sha256']))
+  graph=self.doc('graph/frame-graph.json',frame_graph())
   metal=self.blob('programs/program.metallib');lib=self.doc('programs/manifest.json',dict(schema='metal-program-library-v1',programs=[dict(library=metal)],inputs=[dict(file='/not-a-runtime-input/old-manifest',sha256='0'*64)]))
   keys=self.blob('actor/clips/curve.keys',b'EFKEY001');keys['file']='clips/curve.keys'
   if oracle:oracle=self.blob('actor/clips/curve.oracle',b'EFPOSE01');oracle['file']='clips/curve.oracle'
@@ -39,7 +39,8 @@ class BundleTests(unittest.TestCase):
   rig=self.doc('actor/rig.json',dict(schema='metal-actor-rig-v1',nodes=[]));archive=self.doc('actor/manifest.json',dict(schema='metal-actor-source-export-v1',rig=rig,clips=[clip]))
   contract=self.doc('c7/animation/palette.json',dict(meshes=[dict(mesh='body')]))
   config=self.doc('c7/render/config.json',dict(camera='fixture'));bundle=self.blob('c7/animation/clips.bundle',b'opaque source container, not runtime Unity')
-  c7=self.doc('c7/pack.json',dict(schema='endfield-character-pack/v1',id='fixture',appearances=[dict(id='default')],render=dict(manifest=source,config=config),animation=dict(palette_contract=contract,clips=bundle,data=[]),interaction=dict(data=[])))
+  # The pack names its documents by file alone.
+  c7=self.doc('c7/pack.json',dict(schema='endfield-character-pack/v1',id='fixture',appearances=[dict(id='default')],render=dict(manifest=dict(file=source['file']),config=dict(file=config['file'])),animation=dict(palette_contract=dict(file=contract['file']),clips=bundle,data=[]),interaction=dict(data=[])))
   evidence=self.doc('proof.json',dict(proof=True));evidence['file']=str(self.inputs/'proof.json')
   sourceproof=self.doc('lighting/env/provenance.json',dict(source='proof only'));cube=self.blob('lighting/env/cube.bytes');hdri=self.doc('lighting/env/hdri.json',dict(schema='metal-product-hdri-environment-input-v1',source_manifest=sourceproof,probe_evidence=evidence,reflection_cube=cube));hdri['file']='env/hdri.json'
   sphere=self.doc('lighting/sphere.json',dict(spheres=[]));lighting=self.doc('lighting/lighting.json',dict(schema='metal-product-lighting/v1',sphere_source=sphere,environment=hdri))
@@ -99,10 +100,7 @@ class BundleTests(unittest.TestCase):
   recipe=self.recipe();r=n.load(recipe);e=r['characters'][0];source=self.inputs/'source/manifest.json';s=n.load(source)
   s['draws'][0]['cutout']=dict(self.blob('source/Files/cutout.bytes',b'cutout mask'),file='Files/cutout.bytes',channel=3,threshold=0.5)
   s['texture_variants']=[dict(self.blob('source/Files/variant.bytes',b'variant texels'),file='Files/variant.bytes')];source.write_bytes(n.json_bytes(s))
-  c7=self.inputs/'c7/pack.json';pack=n.load(c7);pack['render']['manifest'].update(sha256=n.digest(source),byte_count=source.stat().st_size);c7.write_bytes(n.json_bytes(pack))
-  e['c7'].update(sha256=n.digest(c7),byte_count=c7.stat().st_size);e['source'].update(sha256=n.digest(source),byte_count=source.stat().st_size)
-  graph=self.inputs/'graph/frame-graph.json';g=n.load(graph);g['manifest_sha256']=n.digest(source);graph.write_bytes(n.json_bytes(g))
-  e['graph'].update(sha256=n.digest(graph),byte_count=graph.stat().st_size);recipe.write_bytes(n.json_bytes(r))
+  e['source'].update(sha256=n.digest(source),byte_count=source.stat().st_size);recipe.write_bytes(n.json_bytes(r))
   out=n.build(recipe,self.root/'bundle');manifest=n.load(out/'bundle.json')
   for name in ['cutout.bytes','variant.bytes']:
    with self.subTest(name=name):
@@ -125,11 +123,10 @@ class BundleTests(unittest.TestCase):
   alias_path=pack_path.parent/'interaction/shared-interactions.json';alias_path.parent.mkdir(exist_ok=True)
   alias=dict(schema='endfield-shared-interactions/v1',visibility_aliases={'shared-walk':'idle'})
   alias_path.write_bytes(n.json_bytes(alias))
-  pack['interaction']['data']=[dict(file=alias_path.name,sha256=n.digest(alias_path))];pack_path.write_bytes(n.json_bytes(pack))
+  pack['interaction']['data']=[dict(file=alias_path.name)];pack_path.write_bytes(n.json_bytes(pack))
   coverage=n.character_coverage(out,entry)
   self.assertEqual(coverage['blocked_clip_appearance_count'],0);self.assertEqual(coverage['clip_count'],2)
   alias['visibility_aliases']['shared-walk']='foreign-role-motion';alias_path.write_bytes(n.json_bytes(alias))
-  pack['interaction']['data'][0]['sha256']=n.digest(alias_path);pack_path.write_bytes(n.json_bytes(pack))
   self.assertRaises(n.BundleError,n.character_coverage,out,entry)
  def testActionOnlyPropMustHaveDrawsAndBlocksOnlyItsAction(self):
   out=n.build(self.recipe(),self.root/'bundle');entry=n.load(out/'bundle.json')['characters'][0]
@@ -142,14 +139,30 @@ class BundleTests(unittest.TestCase):
   coverage=n.character_coverage(out,entry)
   self.assertEqual(coverage['blocked'],{'default:read':[dict(mesh='book',reason='absent_source_mesh')]})
   self.assertNotIn('default:idle',coverage['blocked'])
+ def testAnAppearanceTheCallerRequiresMustShowTheDefaultClipFullyPrepared(self):
+  # As the outfit tools require of a weapon toggle's two appearances.
+  out=n.build(self.recipe(),self.root/'bundle');manifest=n.load(out/'bundle.json');entry=manifest['characters'][0]
+  pack_path=out/entry['c7']['file'];pack=n.load(pack_path);pack['appearances'].append(dict(id='armed'));pack_path.write_bytes(n.json_bytes(pack))
+  contract_path=pack_path.parent/'animation'/pack['animation']['palette_contract']['file'];contract=n.load(contract_path)
+  contract['meshes'].append(dict(mesh='sword',appearances=['armed']));contract_path.write_bytes(n.json_bytes(contract))
+  entry['c7'].update(sha256=n.digest(pack_path),byte_count=pack_path.stat().st_size);self.relist(out,manifest)
+  n.verify(out);n.verify(out,required={'fixture':['default']})
+  for appearance in ['armed','absent']:
+   with self.subTest(appearance=appearance),self.assertRaisesRegex(n.BundleError,'default clip is not fully prepared in appearance '+appearance+'$'):
+    n.verify(out,required={'fixture':[appearance]})
+ def testPackRowsAreReadByFileAndNoCrossDocumentShaIsChecked(self):
+  # As packages built before carry them: pack rows pinned by a sha256, a graph and a pack bound to a source manifest by its sha256.
+  out=n.build(self.recipe(),self.root/'bundle');manifest=n.load(out/'bundle.json');e=manifest['characters'][0]
+  pack_path=out/e['c7']['file'];pack=n.load(pack_path)
+  for row in [pack['render']['manifest'],pack['render']['config'],pack['animation']['palette_contract']]:row.update(sha256='0'*64,byte_count=1)
+  def write(pack):pack_path.write_bytes(n.json_bytes(pack));e['c7'].update(sha256=n.digest(pack_path),byte_count=pack_path.stat().st_size)
+  write(pack);g=n.load(out/e['graph']['file']);g['manifest_sha256']='f'*64;self.rewrite(out,e,g);self.relist(out,manifest);n.verify(out)
+  pack['interaction']['data'].append(dict(file='absent.json'));write(pack);self.relist(out,manifest)
+  with self.assertRaisesRegex(n.BundleError,'reference/inventory mismatch: characters/fixture/c7/interaction/absent.json$'):n.verify(out)
  def testADrawWhoseMaterialDisablesItsPassIsNotRequired(self):
   recipe=self.recipe();r=n.load(recipe);e=r['characters'][0];source=self.inputs/'source/manifest.json';s=n.load(source)
   s['draws'].append(dict(s['draws'][0],pass_name='CharacterOutline',serialized_disabled_lightmode_match=True));source.write_bytes(n.json_bytes(s))
-  c7=self.inputs/'c7/pack.json';pack=n.load(c7)
-  pack['render']['manifest'].update(sha256=n.digest(source),byte_count=source.stat().st_size);c7.write_bytes(n.json_bytes(pack))
-  e['c7'].update(sha256=n.digest(c7),byte_count=c7.stat().st_size);e['source'].update(sha256=n.digest(source),byte_count=source.stat().st_size)
-  graph=self.inputs/'graph/frame-graph.json';g=n.load(graph);g['manifest_sha256']=n.digest(source);graph.write_bytes(n.json_bytes(g))
-  e['graph'].update(sha256=n.digest(graph),byte_count=graph.stat().st_size);recipe.write_bytes(n.json_bytes(r))
+  e['source'].update(sha256=n.digest(source),byte_count=source.stat().st_size);recipe.write_bytes(n.json_bytes(r))
   out=n.build(recipe,self.root/'bundle');coverage=n.character_coverage(out,n.load(out/'bundle.json')['characters'][0])
   self.assertEqual((coverage['blocked'],coverage['prepared_draws'],coverage['source_draws']),({},1,2))
  def testIndependentCompositeAndFacialPayloadsRemainClosedAfterRelocation(self):
@@ -165,10 +178,8 @@ class BundleTests(unittest.TestCase):
   facial=self.doc('c7/animation/facial-animations.json',dict(schema='endfield-runtime-facial-library/v1',clips=[dict(animation=curve)]));pack['animation']['data'].append(facial)
   c7.write_bytes(n.json_bytes(pack));r['characters'][0]['c7'].update(sha256=n.digest(c7),byte_count=c7.stat().st_size)
   source=self.inputs/'source/manifest.json';s=n.load(source);s['draws'].append(dict(s['draws'][0],mesh='entity:ink/body'));source.write_bytes(n.json_bytes(s))
-  # Keep C7's source and graph identities in step with the fixture.
-  pack['render']['manifest'].update(sha256=n.digest(source),byte_count=source.stat().st_size);c7.write_bytes(n.json_bytes(pack));r['characters'][0]['c7'].update(sha256=n.digest(c7),byte_count=c7.stat().st_size)
   r['characters'][0]['source'].update(sha256=n.digest(source),byte_count=source.stat().st_size)
-  graph=self.inputs/'graph/frame-graph.json';g=n.load(graph);g['manifest_sha256']=n.digest(source);g['passes'][0]['draws']=[0,1];graph.write_bytes(n.json_bytes(g));r['characters'][0]['graph'].update(sha256=n.digest(graph),byte_count=graph.stat().st_size);recipe.write_bytes(n.json_bytes(r))
+  graph=self.inputs/'graph/frame-graph.json';g=n.load(graph);g['passes'][0]['draws']=[0,1];graph.write_bytes(n.json_bytes(g));r['characters'][0]['graph'].update(sha256=n.digest(graph),byte_count=graph.stat().st_size);recipe.write_bytes(n.json_bytes(r))
   out=n.build(recipe,self.root/'bundle');e=n.load(out/'bundle.json')['characters'][0]
   self.assertEqual(n.character_coverage(out,e)['blocked'],{})
   gp=out/e['graph']['file'];g=n.load(gp);g['passes'][0]['draws']=[0];gp.write_bytes(n.json_bytes(g))
@@ -290,6 +301,9 @@ class BundleTests(unittest.TestCase):
   extra=out/'characters/fixture/source/Files/stale.bytes';extra.parent.mkdir();extra.write_bytes(b'stale')
   self.assertEqual(n.prune(out,manifest),['characters/fixture/coverage.json','characters/fixture/metal/product.json','characters/fixture/neutral/scene.json','characters/fixture/source/Files/stale.bytes'])
   self.assertFalse({'coverage','neutral_scene','metal_product'}&set(e));self.assertFalse(extra.exists());self.assertFalse((out/'characters/fixture/coverage.json').exists())
+  # The directories it empties go with them.
+  for folder in ['neutral','metal','source/Files']:self.assertFalse((out/'characters/fixture'/folder).exists(),folder)
+  self.assertTrue((out/'characters/fixture/source').is_dir())
   self.assertNotIn('characters/fixture/coverage.json',{f['file'] for f in manifest['files']})
   self.relist(out,manifest);n.verify_isolated(out)
  def testFilesThatOpaqueDocumentsNameAreReached(self):

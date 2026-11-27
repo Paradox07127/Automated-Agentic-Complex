@@ -68,7 +68,7 @@ def reapply(target, base, previous, host, work):
             entry["action"], entry["clip"] = parts["action"]["id"], parts["action"]["clip"]
     if current is not base:
         definition = read_json(current.root / "character.json")
-        definition["version"] = f"{major}.{minor}.{patch + 1}"; definition["base_package_version"] = base.version
+        definition["version"] = f"{major}.{minor}.{patch + 1}"
         write_json(current.root / "character.json", definition)
         try:
             # Library.upgrade checks every file's SHA-256 in the copy it publishes.
