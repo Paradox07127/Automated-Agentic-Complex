@@ -35,7 +35,7 @@ class BlacklistWriterTest(unittest.TestCase):
         self.assertEqual(shape(written), shape(self.example))
         self.assertEqual(shape(written["allow"]), shape(self.example["allow"]))
         self.assertEqual(written["schema"], 1)
-        self.assertEqual(written["mode"], "allow")
+        self.assertEqual(written["mode"], "deny")
 
     def test_a_rewrite_adds_schema_to_a_file_without_it(self):
         self.path.write_text(json.dumps({k: v for k, v in self.example.items() if k != "schema"}), encoding="utf-8")

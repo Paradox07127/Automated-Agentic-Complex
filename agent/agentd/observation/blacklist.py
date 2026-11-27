@@ -1,7 +1,8 @@
 """<state-dir>/blacklist.json (C10): windows, domains and titles that never leave the collector.
 
-Collectors drop matches before sending; agentd checks again on receive. In "allow" mode (the default) only the
-windows and hosts on the allow lists are read; a deny entry hides a window in both modes."""
+Collectors drop matches before sending; agentd checks again on receive. In "deny" mode (the default) every window but
+the deny entries is read; in "allow" mode only the windows and hosts on the allow lists are, and a deny entry still
+hides a window."""
 import json
 import os
 import re
@@ -38,7 +39,7 @@ DEFAULTS = {
                 "web.telegram.org", "discord.com", "app.slack.com", "wx.qq.com"],
     "title_patterns": [],
     "incognito": True,
-    "mode": "allow",
+    "mode": "deny",
     "allow": {"bundle_ids": [], "app_names": [], "domains": []},
 }
 

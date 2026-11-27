@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   AttentionBeats, AttentionSleepState, type AttentionSample, attentionPayload, type BlacklistRules, browserAsks,
-  browserState, CaptureTracker, chooseTitle, coarseBeat, composeSample, coversDisplay, decodeAttention, EMPTY_BLACKLIST, focusLine, frontAudioOut,
+  browserState, CallMic, CALL_MIC_AFTER, CaptureTracker, chooseTitle, coarseBeat, composeSample, coversDisplay, decodeAttention, EMPTY_BLACKLIST, focusLine, frontAudioOut,
   gateLine, isBrowser, helperEdge, hides, InputActivity, type InputSnapshot, parseBlacklist, PresenceEdges, redactText, Reflex, sensedFields, appKitY,
   helperY,
 } from '../src/common/attention.ts';
@@ -595,7 +595,7 @@ const SNAPSHOT: InputSnapshot = { idles: { key: 1.4, pointer: 0.2, scroll: 12, c
   moves10s: 5, switches60s: 1, nearClicks10s: 4 };
 
 const coarse = (r: Record<string, unknown>, o: Partial<Parameters<typeof coarseBeat>[1]> = {}, input = true) => coarseBeat(decodeAttention(r), {
-  displays: [{ x: 0, y: 0, width: 1440, height: 900 }], asleep: false, edge: null, userSpeaking: null, screenCaptured: null, ownPids: OWN,
+  displays: [{ x: 0, y: 0, width: 1440, height: 900 }], asleep: false, edge: null, userSpeaking: null, screenCaptured: null, callMic: null,
   input: null, ...o,
 }, { input });
 
@@ -607,7 +607,7 @@ test('coarseBeat: only the coarse keys whatever the reading holds; input only wh
     audio_clients: [{ pid: 611, app_id: 'com.apple.Safari', name: 'Safari', running_input: false, running_output: true },
       { pid: 9, app_id: 'us.zoom.xos', name: 'zoom.us', running_input: true, running_output: null }],
   });
-  const on = coarse(r, { input: SNAPSHOT, edge: 'lock', asleep: true, userSpeaking: true, screenCaptured: false });
+  const on = coarse(r, { input: SNAPSHOT, edge: 'lock', asleep: true, userSpeaking: true, screenCaptured: false, callMic: true });
   assert.ok(Object.keys(on).every((k) => COARSE_KEYS.includes(k)), Object.keys(on).join(' '));
   assert.deepEqual(on, {
     ts: 1763539200.25, idle_s: 1.4, locked: false, asleep: true, edge: 'lock', fullscreen: true, front_video: true, front_audio_out: true,
@@ -627,12 +627,27 @@ test('coarseBeat: unknown fields are null; no front app has no video, GPU or aud
   });
 });
 
-test('coarseBeat: the mic is not in use when only this shell records with it', () => {
-  const client = (pid: number, input: boolean) => ({ pid, app_id: `app${pid}`, name: `app${pid}`, running_input: input, running_output: false });
-  assert.equal(coarse(textEdit({ mic_active: true, audio_clients: [client(4000, true), client(9, false)] })).mic_active, false);
-  assert.equal(coarse(textEdit({ mic_active: true, audio_clients: [client(4000, true), client(9, true)] })).mic_active, true);
-  assert.equal(coarse(textEdit({ mic_active: true, audio_clients: [] })).mic_active, true);
-  assert.equal(coarse(textEdit({ mic_active: false, audio_clients: [client(9, false)] })).mic_active, false);
+test('CallMic: a call app on the mic is a call at once; other mic use only after CALL_MIC_AFTER; this shell alone is none', () => {
+  const client = (pid: number, input: boolean, appId = `app${pid}`) => ({ pid, bundleId: appId, app: appId, runningInput: input, runningOutput: false });
+  assert.equal(new CallMic().update(0, true, [client(9, true, 'us.zoom.xos')], OWN), true);
+  assert.equal(new CallMic().update(0, true, [client(9, true, 'zoom.exe')], OWN), true);
+  assert.equal(new CallMic().update(0, true, [client(4000, true), client(9, false)], OWN), false);
+  assert.equal(new CallMic().update(0, false, [client(9, true)], OWN), false);
+  assert.equal(new CallMic().update(0, null, [client(9, true)], OWN), null);
+  const dictation = new CallMic();
+  assert.equal(dictation.update(100, true, [client(9, true)], OWN), false);
+  assert.equal(dictation.update(100 + CALL_MIC_AFTER - 1, true, [client(9, true)], OWN), false);
+  assert.equal(dictation.update(100 + CALL_MIC_AFTER, true, [client(9, true)], OWN), true);
+  assert.equal(dictation.update(100 + CALL_MIC_AFTER + 1, false, [], OWN), false);
+  assert.equal(dictation.update(100 + CALL_MIC_AFTER + 2, true, [client(9, true)], OWN), false, 'a pause starts the count again');
+  const unlisted = new CallMic();
+  assert.equal(unlisted.update(0, true, null, OWN), false, 'the helper not naming who records is other mic use');
+  assert.equal(unlisted.update(CALL_MIC_AFTER, true, [], OWN), true);
+});
+
+test('coarseBeat: mic_active is the call-mic reading, not the raw device state', () => {
+  assert.equal(coarse(textEdit({ mic_active: true }), { callMic: false }).mic_active, false);
+  assert.equal(coarse(textEdit({ mic_active: false }), { callMic: true }).mic_active, true);
 });
 
 // ---- Log lines

@@ -1,16 +1,26 @@
-// The browser extension's native messaging host on Windows, where Chrome and Edge find a host's manifest through HKCU
-// (macOS has agent/browser/install.sh): written at each agentd start while the plug-in that reads the browser is on, removed
-// once it is off.
+// The browser extension's native messaging host: Chrome and Edge on Windows find its manifest through HKCU, Chromium
+// browsers on macOS in their NativeMessagingHosts directory. Written at each agentd start while the plug-in that reads the
+// browser is on, removed once it is off.
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, win32 } from 'node:path';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, win32 } from 'node:path';
+import type { ShellPlatform } from '../common/config.ts';
 import { nativeHostScript } from '../common/onboarding.ts';
 
 export const HOST_NAME = 'local.agenticcomplex.agentd';
 export const HOST_KEYS = [`HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${HOST_NAME}`,
   `HKCU\\Software\\Microsoft\\Edge\\NativeMessagingHosts\\${HOST_NAME}`];
 
-/** A registry key's default value. */
+/** macOS browsers' user data directories, under ~/Library/Application Support. */
+const MAC_BROWSERS = ['Google/Chrome', 'Chromium', 'Microsoft Edge', 'BraveSoftware/Brave-Browser'];
+
+/** The NativeMessagingHosts directories of the macOS browsers whose user data directory is there. */
+export function macHostKeys(home: string): string[] {
+  const support = join(home, 'Library', 'Application Support');
+  return MAC_BROWSERS.filter((b) => existsSync(join(support, b))).map((b) => join(support, b, 'NativeMessagingHosts'));
+}
+
+/** Where a browser finds the manifest: a registry key's default value, or a directory holding a copy of it. */
 export interface RegistryPort {
   set(key: string, value: string): Promise<void>;
   /** Fails when the key is not there. */
@@ -25,6 +35,14 @@ export function regExe(env: NodeJS.ProcessEnv = process.env): RegistryPort {
   return { set: (key, value) => run(['add', key, '/ve', '/t', 'REG_SZ', '/d', value, '/f']), remove: (key) => run(['delete', key, '/f']) };
 }
 
+/** RegistryPort over macOS NativeMessagingHosts directories: `set` copies the manifest into the directory. */
+export function manifestDirs(): RegistryPort {
+  return {
+    set: async (dir, manifest) => { mkdirSync(dir, { recursive: true }); copyFileSync(manifest, join(dir, basename(manifest))); },
+    remove: async (dir) => rmSync(join(dir, `${HOST_NAME}.json`)),
+  };
+}
+
 export interface BrowserHostOptions {
   /** `<support>/native-host` gets the manifest and the `.cmd` it names. */
   supportDir: string;
@@ -35,31 +53,35 @@ export interface BrowserHostOptions {
   /** agent/browser/native_host.py; `extension-origin` beside it names the extension. */
   script: string;
   registry: RegistryPort;
+  /** HOST_KEYS on Windows, macHostKeys on macOS. */
+  keys: readonly string[];
+  platform: ShellPlatform;
   log(line: string): void;
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Registers the host for Chrome and Edge when `on` and the script is there; else takes a registration made before away. */
+/** Registers the host for the browsers when `on` and the script is there; else takes a registration made before away. */
 export async function syncBrowserHost(on: boolean, o: BrowserHostOptions): Promise<void> {
   const dir = join(o.supportDir, 'native-host'), manifest = join(dir, `${HOST_NAME}.json`);
   const script = existsSync(o.script);
   if (on && !script) o.log(`BROWSER_HOST not registered: ${o.script} missing`);
   if (!on || !script) {
     if (!existsSync(manifest)) return;
-    for (const key of HOST_KEYS) await o.registry.remove(key).catch((e: unknown) => o.log(`BROWSER_HOST ${key} not removed: ${message(e)}`));
+    for (const key of o.keys) await o.registry.remove(key).catch((e: unknown) => o.log(`BROWSER_HOST ${key} not removed: ${message(e)}`));
     rmSync(dir, { recursive: true, force: true });
     o.log('BROWSER_HOST removed');
     return;
   }
   try {
     const origin = readFileSync(join(dirname(o.script), 'extension-origin'), 'utf8').trim();
-    const cmd = nativeHostScript(o.python, o.pythonFlags, o.script, o.agentdStateDir), wrapper = join(dir, cmd.name);
+    const cmd = nativeHostScript(o.python, o.pythonFlags, o.script, o.agentdStateDir, o.platform), wrapper = join(dir, cmd.name);
     mkdirSync(dir, { recursive: true });
     writeFileSync(wrapper, cmd.text);
+    if (o.platform === 'mac') chmodSync(wrapper, 0o700);
     writeFileSync(manifest, `${JSON.stringify({ name: HOST_NAME, description: 'Agentic Complex agentd browser bridge', path: wrapper,
       type: 'stdio', allowed_origins: [origin] }, null, 2)}\n`);
-    for (const key of HOST_KEYS) await o.registry.set(key, manifest);
+    for (const key of o.keys) await o.registry.set(key, manifest);
     o.log(`BROWSER_HOST registered ${manifest}`);
   } catch (e) {
     o.log(`BROWSER_HOST not registered: ${message(e)}`);

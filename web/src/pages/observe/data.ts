@@ -111,7 +111,7 @@ const MODE_LABEL: Readonly<Record<string, string>> = {
   ocr: '识别文字',
 };
 const REASON_LABEL: Readonly<Record<string, string>> = {
-  blacklisted: '命中排除名单',
+  blacklisted: '按名单不读取',
   incognito: '无痕窗口，始终排除',
   budget: '截图额度已满',
   timeout: '超时',

@@ -31,7 +31,7 @@ Page text is read only after at least 5 seconds in the foreground. DOM changes o
 ## Installation and updates
 
 1. Build Companion: `bash app/build_app.sh`.
-2. On first install, run `sh agent/browser/install.sh [state-dir]` (macOS only; the default state-dir is `~/Library/Application Support/AgenticComplex/agentd`). It writes `<state-dir>/native-host.sh` and the Chrome NativeMessagingHosts manifest `local.agenticcomplex.agentd.json`; the host uses the Python in the repository's `agent/.venv`. An existing install needs no rewrite.
+2. While the `screen_awareness` plug-in is on, the app writes the native host manifest `local.agenticcomplex.agentd.json` at each agentd start: on macOS into the NativeMessagingHosts directory of each installed Chrome, Chromium, Edge and Brave, on Windows into Chrome's and Edge's HKCU keys. It removes them once the plug-in is off. To run agentd without the app, `sh agent/browser/install.sh [state-dir]` writes Chrome's manifest (macOS only; the host uses the Python in the repository's `agent/.venv`).
 3. In Chrome, open `chrome://extensions`, turn on developer mode, and load or reload `agent/browser/extension`. The extension id is fixed: `oahafcajijleoficnkbfaedkmnkhnief`.
 4. Reload pages that are already open so the new content script takes effect.
 

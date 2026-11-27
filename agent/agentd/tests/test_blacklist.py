@@ -32,7 +32,13 @@ class BlacklistTest(unittest.TestCase):
         self.assertIn("com.apple.keychainaccess", data["bundle_ids"])
         self.assertIn("Endfield.exe", data["app_names"])
         self.assertTrue(data["incognito"])
-        self.assertEqual((data["mode"], data["allow"]), ("allow", {"bundle_ids": [], "app_names": [], "domains": []}))
+        self.assertEqual((data["mode"], data["allow"]), ("deny", {"bundle_ids": [], "app_names": [], "domains": []}))
+
+    def test_a_new_file_reads_every_window_but_the_default_entries(self):
+        blacklist = Blacklist(self.path)
+        self.assertFalse(blacklist.hides({"app": "TextEdit", "bundle_id": "com.apple.TextEdit", "title": "notes"}))
+        self.assertFalse(blacklist.hides_domain("github.com"))
+        self.assertTrue(blacklist.hides({"app": "1Password", "bundle_id": "com.1password.1password", "title": "x"}))
 
     def test_defaults_hide_the_same_apps_on_windows_by_the_helpers_app_id(self):
         blacklist = self.denying()
@@ -217,6 +223,7 @@ class BlacklistTest(unittest.TestCase):
                                    "category": "public.app-category.utilities"}), HIDDEN)
 
     def test_an_empty_allow_list_hides_everything(self):
+        self.path.write_text(json.dumps({**DEFAULTS, "mode": "allow"}), encoding="utf-8")
         bl = Blacklist(self.path)
         for window in ({"app": "Code", "bundle_id": "com.microsoft.VSCode"}, {"app": "Safari", "url_host": "github.com"},
                        {"app": None, "bundle_id": None}, {}):
@@ -228,7 +235,7 @@ class BlacklistTest(unittest.TestCase):
     def test_allow_mode_shows_only_listed_apps_and_browser_hosts(self):
         allow = {"bundle_ids": ["com.microsoft.VSCode", "local.agenticcomplex.companion"], "app_names": ["Terminal"],
                  "domains": ["GitHub.com", "icbc.com.cn"]}
-        self.path.write_text(json.dumps({**DEFAULTS, "title_patterns": ["工资"], "allow": allow}), encoding="utf-8")
+        self.path.write_text(json.dumps({**DEFAULTS, "mode": "allow", "title_patterns": ["工资"], "allow": allow}), encoding="utf-8")
         bl = Blacklist(self.path)
         for window, hidden in (
                 ({"app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "日志"}, False),

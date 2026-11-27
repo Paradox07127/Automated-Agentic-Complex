@@ -611,6 +611,14 @@ console.log(JSON.stringify(prepareComponents({resources, support, layout:'split'
         self.assertEqual((payload / 'tools/fbx-motion').read_bytes(), self.args.fbx_tool.read_bytes())
         self.assertTrue((payload / 'licenses/ufbx').is_file())
 
+    def test_the_browser_host_sits_beside_agentd_where_the_shell_looks_for_it(self):
+        stage(self.args)
+        # app/electron/src/main/index.ts: resolve(agentdDir, '..', 'browser', 'native_host.py').
+        browser = self.components / 'agentd/payload/browser'
+        self.assertEqual(sorted(path.name for path in browser.iterdir()), ['extension-origin', 'native_host.py'])
+        for name in ('native_host.py', 'extension-origin'):
+            self.assertEqual((browser / name).read_bytes(), (package_app.ROOT / 'agent/browser' / name).read_bytes())
+
     def test_portable_lock_and_all_manifests_pass_c11_validator(self):
         stage(self.args)
         lock_path = self.resources / 'composition.lock.json'

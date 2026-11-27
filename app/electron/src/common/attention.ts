@@ -274,6 +274,30 @@ export class CaptureTracker {
   }
 }
 
+/** Seconds others than a call app must keep the mic before it counts as a call: voice input holds it for minutes. */
+export const CALL_MIC_AFTER = 300;
+/** macOS bundle ids and Windows app ids of call apps: their mic use is a call at once. */
+const CALL_APPS = new Set(['us.zoom.xos', 'com.microsoft.teams2', 'com.microsoft.teams', 'com.apple.FaceTime', 'com.tencent.meeting',
+  'com.bytedance.macos.feishu', 'com.electron.lark', 'Cisco-Systems.Spark',
+  'zoom.exe', 'ms-teams.exe', 'teams.exe', 'msteams', 'wemeetapp.exe', 'feishu.exe', 'lark.exe', 'webex.exe']);
+
+/** Whether the mic is in a call: a call app records with it, or others than this shell have kept it for CALL_MIC_AFTER.
+ *  Times in Unix seconds. */
+export class CallMic {
+  private since: number | null = null;
+
+  update(ts: number, micActive: boolean | null, clients: readonly AudioClient[] | null, ownPids: readonly number[]): boolean | null {
+    const recording = clients?.filter((a) => a.runningInput) ?? [];
+    const others = recording.filter((a) => !ownPids.includes(a.pid));
+    if (micActive !== true || (recording.length > 0 && others.length === 0)) {
+      this.since = null;
+      return micActive === null ? null : false;
+    }
+    this.since ??= ts;
+    return others.some((a) => a.bundleId !== null && CALL_APPS.has(a.bundleId)) || ts - this.since >= CALL_MIC_AFTER;
+  }
+}
+
 /** Sliding counts over the last 60 s, from counter deltas between samples and front bundle changes. */
 export class InputActivity {
   private last: InputCounters | null = null;
@@ -611,8 +635,8 @@ export interface CoarseContext {
   edge: PresenceEdge | null;
   userSpeaking: boolean | null;
   screenCaptured: boolean | null;
-  /** This shell's processes: a mic only they record with is not in use. */
-  ownPids: readonly number[];
+  /** CallMic's reading. */
+  callMic: boolean | null;
   input: InputSnapshot | null;
 }
 
@@ -621,8 +645,6 @@ export interface CoarseContext {
 export function coarseBeat(raw: RawAttention, c: CoarseContext, sensing: { input: boolean }): Record<string, unknown> {
   const f = raw.front;
   const bounds = f?.window?.bounds ?? null;
-  const recording = raw.audioClients?.filter((a) => a.runningInput) ?? [];
-  const onlyOwnMic = recording.length > 0 && recording.every((a) => c.ownPids.includes(a.pid));
   const body: Record<string, unknown> = {
     ts: raw.ts, idle_s: raw.idleSeconds, locked: raw.locked, asleep: c.asleep, edge: c.edge,
     fullscreen: bounds !== null && coversDisplay(bounds, c.displays),
@@ -630,7 +652,7 @@ export function coarseBeat(raw: RawAttention, c: CoarseContext, sensing: { input
     front_audio_out: raw.audioClients && frontAudioOut(raw.audioClients, f?.pid ?? null),
     front_gpu: f ? raw.frontGpuBusy : null,
     camera_active: raw.cameraActive,
-    mic_active: onlyOwnMic ? false : raw.micActive,
+    mic_active: c.callMic,
     screen_captured: c.screenCaptured, user_speaking: c.userSpeaking,
   };
   if (sensing.input && c.input) {

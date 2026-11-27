@@ -60,6 +60,10 @@ def stage_ui(web_dist, ui_art, target, skipped_art=()):
     return ui_art_receipt
 
 
+# What agent/browser/native_host.py reads at run time; main/index.ts looks for it in browser/ beside agentd/.
+BROWSER_HOST_FILES = ('native_host.py', 'extension-origin')
+
+
 def stage_agentd(service):
     """Copy the files git tracks in agent/agentd (no tests or caches) into service."""
     service.mkdir(parents=True)
@@ -290,6 +294,8 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art, librar
                            provides={}, requires={}))
     service = stage / 'agentd/payload'
     stage_agentd(service / 'agentd')
+    (service / 'browser').mkdir()
+    for name in BROWSER_HOST_FILES: shutil.copy2(ROOT / 'agent/browser' / name, service / 'browser' / name)
     stage_content(service / 'content')
     stage_fbx_tool(fbx_tool, service, fbx_name)
     shutil.copy2(ROOT / 'app/Resources/agentd_launcher.py', service / 'agentd_launcher.py')

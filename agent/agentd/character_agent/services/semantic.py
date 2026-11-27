@@ -12,9 +12,8 @@ import time
 import uuid
 
 from brain import language
-from brain.persona import addressed, localized, render_persona
+from brain.persona import addressed, localized
 from character.binding import bound, effective
-from character_agent.services.personal import persona_personal_instructions
 from character_agent.services.settings import RuntimeSettings
 from infra.platform import USER_MACHINE
 from models.usage import BACKGROUND, UsageMeter
@@ -34,9 +33,6 @@ ROUTE = {'proactive_decide': 'judge', 'facing_decide': 'judge', 'review': 'judge
          'observation_interpret': 'understand', 'observation_vision': 'understand', 'user_vision': 'understand',
          'observation_brief': 'understand', 'observation_summary': 'understand',
          'memory_extract': 'memory', 'worklog_fast': 'memory', 'worklog_deep': 'memory'}
-# Purposes whose JSON only a program reads: one line of identity in place of the persona.
-ANALYSIS = frozenset(('proactive_decide', 'repeat', 'worklog_fast', 'worklog_deep', 'memory_extract',
-                      'observation_brief', 'observation_interpret', 'observation_vision', 'user_vision', 'review', 'observation_summary'))
 # The vision purposes get only observation_image, added with their image.
 NO_TOOLS = frozenset(('proactive_decide', 'thought', 'repeat', 'worklog_fast', 'worklog_deep', 'observation_vision', 'user_vision', 'observation_summary'))
 # The context beside evidence a purpose reads; the others get evidence only.
@@ -220,13 +216,8 @@ class SemanticService:
                 knowledge.observation_briefs = None  # derived reports never feed their own analysis
             card, _ = bound(s.characters.load_card(cid), effective(s, cid))
             reply = c.reply_language.current(settings['reply_language'])
-            if purpose in ANALYSIS:
-                system = (f"You run a background analysis for the desktop character {card['name']}; "
-                          'a program parses your output.')
-            elif purpose == 'thought':
-                system = thought_persona(localized(card, reply))
-            else:
-                system = render_persona(card) + '\n' + persona_personal_instructions(card)
+            system = thought_persona(localized(card, reply)) if purpose == 'thought' else \
+                'You run a background analysis; a program parses your output.'
             needs = CONTEXT.get(purpose, ())
             system += ('\n<semantic_task>\nPurpose: ' + purpose + '. The user message is a JSON object: evidence is the material '
                 'to work on' + (', profile is the user\'s personal profile' if 'profile' in needs else '')

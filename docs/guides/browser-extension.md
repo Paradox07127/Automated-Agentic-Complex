@@ -31,7 +31,7 @@ Chrome MV3 扩展 `agent/browser/extension` 经 Native Messaging 把普通窗口
 ## 安装与更新
 
 1. 构建 Companion：`bash app/build_app.sh`。
-2. 第一次安装时运行 `sh agent/browser/install.sh [state-dir]`（只支持 macOS；默认 state-dir 是 `~/Library/Application Support/AgenticComplex/agentd`）。它写入 `<state-dir>/native-host.sh` 和 Chrome 的 NativeMessagingHosts 清单 `local.agenticcomplex.agentd.json`，host 用仓库里 `agent/.venv` 的 Python。已有安装不需要重写。
+2. `screen_awareness` 插件开着时，app 每次启动 agentd 都写入 native host 清单 `local.agenticcomplex.agentd.json`：macOS 写进已安装的 Chrome、Chromium、Edge、Brave 各自的 NativeMessagingHosts 目录，Windows 写 Chrome 和 Edge 的 HKCU 注册表项。插件关掉后删除。不经 app 单独跑 agentd 时，可以用 `sh agent/browser/install.sh [state-dir]` 写 Chrome 的清单（只支持 macOS，host 用仓库里 `agent/.venv` 的 Python）。
 3. 在 Chrome 的 `chrome://extensions` 打开开发者模式，加载或重新加载 `agent/browser/extension`。扩展 id 固定为 `oahafcajijleoficnkbfaedkmnkhnief`。
 4. 刷新已经打开的网页，让新的内容脚本生效。
 

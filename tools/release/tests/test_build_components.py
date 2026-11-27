@@ -147,7 +147,7 @@ class BuildComponentsTests(unittest.TestCase):
         self.assertEqual((pi / 'licenses/Node-LICENSE').read_bytes(), (self.prepared / 'node/LICENSE').read_bytes())
         self.assertEqual(self.files(pi / 'pi-runtime'), self.files(self.prepared / 'pi-runtime'))
         service = self.stage / 'agentd/payload'
-        self.assertEqual({p.name for p in service.iterdir()}, {'agentd', 'content', 'agentd_launcher.py', 'tools', 'licenses'})
+        self.assertEqual({p.name for p in service.iterdir()}, {'agentd', 'browser', 'content', 'agentd_launcher.py', 'tools', 'licenses'})
         self.assertEqual((service / 'tools/fbx-motion').read_bytes(), self.fbx_tool.read_bytes())
         self.assertTrue((service / 'tools/fbx-motion').stat().st_mode & 0o111)
         self.assertEqual((service / 'licenses/ufbx').read_bytes(), build_components.UFBX_LICENSE.read_bytes())

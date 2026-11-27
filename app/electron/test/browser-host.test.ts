@@ -1,10 +1,10 @@
 // The browser extension's native messaging host on Windows (src/main/browser-host.ts) over a fake registry.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { HOST_KEYS, HOST_NAME, type RegistryPort, syncBrowserHost } from '../src/main/browser-host.ts';
+import { HOST_KEYS, HOST_NAME, macHostKeys, manifestDirs, type RegistryPort, syncBrowserHost } from '../src/main/browser-host.ts';
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), 'browser-host-')), browser = join(root, 'agent', 'browser');
@@ -20,7 +20,8 @@ function setup() {
     },
   };
   const options = { supportDir: join(root, 'Agentic Complex'), agentdStateDir: join(root, 'state 状态'), python: join(root, 'runtime', 'python', 'python.exe'),
-    pythonFlags: ['-I', '-B'], script: join(browser, 'native_host.py'), registry, log: (l: string) => lines.push(l) };
+    pythonFlags: ['-I', '-B'], script: join(browser, 'native_host.py'), registry, keys: HOST_KEYS, platform: 'windows' as const,
+    log: (l: string) => lines.push(l) };
   return { root, keys, calls, lines, options, done: () => rmSync(root, { recursive: true, force: true }) };
 }
 
@@ -66,5 +67,28 @@ test('browser host: without native_host.py nothing is registered and an earlier 
   assert.equal(h.keys.size, 0);
   assert.deepEqual(h.lines.slice(1).map((l) => l.replace(/: .*/, '')), ['BROWSER_HOST not registered', `BROWSER_HOST ${HOST_KEYS[1]} not removed`,
     'BROWSER_HOST removed']);
+  h.done();
+});
+
+test('browser host on macOS: each installed Chromium browser\'s NativeMessagingHosts dir gets the manifest naming an executable sh wrapper', async () => {
+  const h = setup();
+  const home = join(h.root, 'home'), support = join(home, 'Library', 'Application Support');
+  for (const dir of ['Google/Chrome', 'BraveSoftware/Brave-Browser']) mkdirSync(join(support, dir), { recursive: true });
+  const keys = macHostKeys(home);
+  assert.deepEqual(keys, [join(support, 'Google/Chrome', 'NativeMessagingHosts'), join(support, 'BraveSoftware/Brave-Browser', 'NativeMessagingHosts')]);
+  const options = { ...h.options, python: join(h.root, 'runtime', 'bin', 'python3'), registry: manifestDirs(), keys, platform: 'mac' as const };
+  await syncBrowserHost(true, options);
+  const wrapper = join(options.supportDir, 'native-host', 'native-host');
+  for (const key of keys) {
+    const m = JSON.parse(readFileSync(join(key, `${HOST_NAME}.json`), 'utf8')) as Record<string, unknown>;
+    assert.equal(m.path, wrapper);
+    assert.deepEqual(m.allowed_origins, ['chrome-extension://abcdefghijklmnopabcdefghijklmnop/']);
+  }
+  assert.equal(statSync(wrapper).mode & 0o777, 0o700);
+  const sh = readFileSync(wrapper, 'utf8');
+  assert.ok(sh.startsWith('#!/bin/sh\nexec '), sh);
+  for (const part of [options.python, options.script, options.agentdStateDir]) assert.ok(sh.includes(part), sh);
+  await syncBrowserHost(false, options);
+  for (const key of keys) assert.equal(existsSync(join(key, `${HOST_NAME}.json`)), false);
   h.done();
 });

@@ -63,7 +63,7 @@ import {
 import { agentdLook, anyOwnCapture, lookReceipt, shellContext, type ShellContext } from './context/shell.ts';
 import { CONTROL_PANEL_WINDOW, ControlPanel } from './control/panel.ts';
 import { shellControl } from './control/shell.ts';
-import { regExe, syncBrowserHost } from './browser-host.ts';
+import { HOST_KEYS, macHostKeys, manifestDirs, regExe, syncBrowserHost } from './browser-host.ts';
 import { DesktopAssembly } from './desktop/assembly.ts';
 import { trayClick, trayClickOf } from './desktop/tray.ts';
 import { devReload } from './dev-reload.ts';
@@ -404,11 +404,11 @@ const supervisor = config && new AgentdSupervisor({
     // Before agentd first runs there is no ui-runtime.json; connecting earlier only grows the reconnect backoff.
     if (state.kind === 'running') {
       setAppMenu();
-      if (shellPlatform() === 'windows') {
-        void syncBrowserHost(supervisor!.plugins.screen_awareness, { supportDir: config.supportDir, agentdStateDir: config.agentdStateDir,
-          python: config.python, pythonFlags: PYTHON_FLAGS, script: resolve(config.agentdDir, '..', 'browser', 'native_host.py'),
-          registry: regExe(), log: (line) => appendLog(config.supportDir, 'companion', line) });
-      }
+      const platform = shellPlatform();
+      void syncBrowserHost(supervisor!.plugins.screen_awareness, { supportDir: config.supportDir, agentdStateDir: config.agentdStateDir,
+        python: config.python, pythonFlags: PYTHON_FLAGS, script: resolve(config.agentdDir, '..', 'browser', 'native_host.py'),
+        registry: platform === 'windows' ? regExe() : manifestDirs(), keys: platform === 'windows' ? HOST_KEYS : macHostKeys(homedir()),
+        platform, log: (line) => appendLog(config.supportDir, 'companion', line) });
       store?.start();
       void seedTts(state);
       renderer?.startIfStopped();

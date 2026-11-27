@@ -42,7 +42,7 @@ export const OBS_RESULT: Readonly<Record<string, { state: VisualStateKey; label:
   cancelled: { state: 'cancelled', label: '取消' },
 };
 export const OBS_REASON: Readonly<Record<string, string>> = {
-  blacklisted: '命中排除名单',
+  blacklisted: '按名单不读取',
   incognito: '隐私/无痕窗口',
   budget: '截图额度已用尽',
   timeout: '超时',

@@ -118,7 +118,7 @@ class TimelineTest(unittest.TestCase):
 
     def test_allow_mode_keeps_only_allowed_apps(self):
         path = self.root / "allow.json"
-        path.write_text(json.dumps({**DEFAULTS, "allow": {"bundle_ids": ["x.Code"], "app_names": [], "domains": []}}),
+        path.write_text(json.dumps({**DEFAULTS, "mode": "allow", "allow": {"bundle_ids": ["x.Code"], "app_names": [], "domains": []}}),
                         encoding="utf-8")
         timeline = Timeline(self.root / "allow.sqlite", Blacklist(path), clock=lambda: self.now)
         self.addCleanup(timeline.close)

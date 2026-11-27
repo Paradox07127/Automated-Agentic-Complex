@@ -4,7 +4,7 @@
 // or the system or display sleeps.
 import {
   AttentionBeats, attentionPayload, type AttentionSample, AttentionSleepState, type BlacklistRules, browserAsks,
-  browserState, CaptureTracker, coarseBeat, type CoarseContext, composeSample, decodeAttention, decodeRect, focusLine, frontAudioOut,
+  browserState, CallMic, CaptureTracker, coarseBeat, type CoarseContext, composeSample, decodeAttention, decodeRect, focusLine, frontAudioOut,
   gateLine, helperEdge, InputActivity, type HelperY, type PresenceEdge, PresenceEdges, type RawAttention, type Rect, Reflex,
   type ReflexState, sensedFields,
 } from '../../common/attention.ts';
@@ -75,6 +75,7 @@ export class AttentionSampler {
   private readonly sleepState = new AttentionSleepState();
   private inputActivity = new InputActivity();
   private readonly capture = new CaptureTracker();
+  private readonly callMic = new CallMic();
   private readonly reflexes: Reflex;
   private pendingEdges: PresenceEdge[] = [];
   /** Kept until a coarse POST that carried the first one succeeded. */
@@ -341,7 +342,8 @@ export class AttentionSampler {
     const sample = composeSample(raw, {
       browser: browserState(bundleId, tab), displays, asleep, userSpeaking, sensed, screenCaptured,
     });
-    const coarse: CoarseContext = { displays, asleep, edge: null, userSpeaking, screenCaptured, ownPids, input: sensed.input };
+    const callMic = this.callMic.update(raw.ts, raw.micActive, raw.audioClients, ownPids);
+    const coarse: CoarseContext = { displays, asleep, edge: null, userSpeaking, screenCaptured, callMic, input: sensed.input };
     let videoRect: Rect | null = null;
     if (sample.frontVideo === true && front) {
       const video = await this.ports.helper.request('ax.video_rect', { pid: front.pid });

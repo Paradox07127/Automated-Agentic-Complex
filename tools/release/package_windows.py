@@ -52,8 +52,6 @@ RUNTIME_IMPORTS = 'ssl, sqlite3, ctypes, httpx, jwt, mcp, numpy, pydantic_core, 
 ICON_SOURCE = 'brand/AppIcon-1024.png'
 # Electron's locales\*.pak the package keeps: Chromium falls back to en-US.pak for any other system language.
 LOCALES = ('en-US', 'ja', 'zh-CN', 'zh-TW')
-# What agent/browser/native_host.py reads at run time; main/index.ts looks for it in browser\ beside agentd\.
-BROWSER_HOST_FILES = ('native_host.py', 'extension-origin')
 # contents() lists every file at least this large.
 LARGE_FILE = 100 * 1024 * 1024
 # The longest package path that fits MAX_PATH (259 characters and the NUL) under the longest installed root,
@@ -215,8 +213,6 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
             fbx_tool=fbx_tool, platform=PLATFORM)
         build_components.stage_release_content({component['id']: component_stage / component['id'] / 'payload' for component in components},
                                                overrides, library)
-        browser = component_stage / 'agentd/payload/browser'; browser.mkdir()
-        for name in BROWSER_HOST_FILES: shutil.copy2(ROOT / 'agent/browser' / name, browser / name)
         host = component_stage / 'host/payload'
         product_name, app_version = product_name or 'Agentic Complex', app_version or '0.2.0'
         host_paths = stage_host(host, electron_runtime, electron_dir, helper, product_name, app_version)
