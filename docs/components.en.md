@@ -28,7 +28,7 @@ The same component has the same contents in both layouts. C11 manifests and comp
 
 - Build from the current `main` commit with clean shipping sources. The build checks both conditions at the start and end. Keep `main` at the same commit throughout the build.
 - Prepare a full passing gate receipt for the same source fingerprint from the `commit` or `release` profile. Not a partial one. `python3 -I tools/qa/gate.py --profile commit` produces the receipt; see [development and releases](development.en.md#verification-gates).
-- Put Node.js 24.22.1 or later on PATH and prepare the character library and any UI art required by the release profile. The build stops when a required input is missing. The release reads the public profile `app/packaging/release.json` by default, or the local profile when one exists.
+- Put Node.js 24.22.1 or later on PATH and prepare any UI art required by the release profile. The build stops when a required input is missing. The release reads the public profile `app/packaging/release.json`.
 
 ```sh
 bash app/build_app.sh                    # Portable
@@ -121,7 +121,7 @@ The commands below can run without other release components installed. `<python>
 | Component | Run independently | When a peer is absent | Gate suite |
 |---|---|---|---|
 | `host` | `app/electron/test/e2e-headless.test.ts` starts the main process's supervision, agentd from the checkout, a simulated renderer (fixtures in `app/Tests/Fixtures/HeadlessE2E`), and fake TTS without windows. It covers missing agentd and missing renderer. After `npm --prefix app/electron run build`, run `AAC_ELECTRON_E2E=1 node --test test/e2e-headless.test.ts` in `app/electron`. Tests skip unless `AAC_ELECTRON_E2E=1` is set. | The missing subprocess is marked failed. Other subprocesses continue. | `electron-e2e` |
-| `renderer` | `Agentic Complex.app/Contents/MacOS/AgenticComplexMetalAvatar --describe` prints supported interface versions. `--validate-pack <bundle.json>` validates a character package. Omitting `--agentic-complex-host-socket` runs the renderer independently of Companion. | If agentd is unavailable it reports `configuration_unavailable`, retries periodically, and continues showing the character. | `host-link` (real renderer reads C1 fixtures), `metal-host` |
+| `renderer` | `Agentic Complex.app/Contents/MacOS/AgenticComplexMetalAvatar --describe` prints supported interface versions. `--validate-pack <bundle.json>` validates a character package. Omitting `--agentic-complex-host-socket` runs the renderer independently of Companion. | If agentd is unavailable it reports `configuration_unavailable`, retries periodically, and continues showing the character. | — |
 | `web-ui` | Run `npm --prefix web run dev` and open `/main.html#/overview`. The fake bridge supplies host and agentd responses. | — | `web-unit`, `web-visual` |
 | `runtime.python` | `<python> -c 'import sys; print(sys.version)'` | — | Release `artifact_smoke.py` |
 | `agentd` | `<python> <agentd>/agentd_launcher.py --agentd-dir <agentd>/agentd -- --port 0 --state-dir <dir> --character-catalog <library>/current.json`. Port 0 asks the operating system to choose a port, written to `<dir>/ui-runtime.json`. The bundled component requires `--character-catalog` because the checkout's sample library under `characters/sample-library` is absent. Use `-- --describe` to print contract versions. | Runs without the host. | `agentd-unit` (including `test_c9_process.py`) |
@@ -154,7 +154,6 @@ The release entry point is `bash app/build_app.sh`, which calls `tools/release/r
 |---|---|---|
 | `product_name` | `"Agentic Complex"` | `productName` of `Resources/app/package.json`, plus `CFBundleName` and `CFBundleDisplayName`. The app directory stays `Agentic Complex.app` |
 | `app_version` | `"0.2.0"` | `version` of `Resources/app/package.json` and `CFBundleShortVersionString` |
-| `notary_keychain_profile` | absent | A `notarytool store-credentials` profile name. With it the signing identity must start with `Developer ID Application:`; after signing the release notarizes and staples the app through `tools/release/notarize.py` and records the submission id and status as `notarization` in `release-receipt.json` |
 
 The character library, art and `content_overrides` keys are in [development and releases · release profile](development.en.md#release-profile).
 

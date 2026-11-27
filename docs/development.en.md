@@ -28,7 +28,7 @@
   uv pip install --python .local/venvs/pipeline/bin/python3 -r characters/agentic_complex_build/requirements-mmd.txt
   ```
 
-- Keep local character package inputs in `.local/inputs/` or `.local/output/<task>/`, outside version control. External tools generate character packages.
+- Keep assets out of version control. External tools generate character packages.
 - **Windows x64 (WIP)**: Requires Visual Studio 2022 (C++ x64 build tools), Node.js ≥ 24.22.1, and Python 3.12 to build `ac-helper.exe`, the Electron shell, and the portable directory package (`efw.exe` is a private component and not in the public repository). See the [Windows](#windows) section below.
 
 ## Local development (Dev Console)
@@ -59,7 +59,7 @@ config.json is in the main checkout's `.local/cache/dev-console/support/` (the s
 
 Logs are in the main checkout's `.local/cache/dev-console/`: `web.log`, `shell.log` (build steps and Electron's output), and under the shell's support directory `support/logs/companion.log` (page sources logged as `DEV_WEB …`), `agentd.log`, `avatar.log` (the renderer) and `helper.log`. The console shows them all.
 
-The console's own arguments (not passed to the shell): `--help`; `--release-renderer`; `--python <path>`, the Python agentd runs with; `--catalog <current.json>`, the character library (default: a copy of the release profile's library in the main checkout's `.local/dev-library/`, in the public profile a copy of the sample library `characters/sample-library/`: motions and outfits imported in the console go into the copy only, and the release library stays at the version `catalog_sha256` pins; when the release library's `current.json` changes, the next start copies it again and the copy's imports are dropped); `--check`, below. When the shell or agentd does not start, the console prints one `dev console: …` line with the reason in the terminal and exits with 1.
+The console's own arguments (not passed to the shell): `--help`; `--release-renderer`; `--python <path>`, the Python agentd runs with; `--catalog <current.json>`, the character library (default: a copy of the sample library `characters/sample-library/` in the main checkout's `.local/dev-library/`: motions and outfits imported in the console go into the copy only); `--check`, below. When the shell or agentd does not start, the console prints one `dev console: …` line with the reason in the terminal and exits with 1.
 
 ```sh
 python3 -I tools/dev/dev_console.py --check [--catalog <current.json>] [shell arguments…]
@@ -182,7 +182,7 @@ bash app/build_app.sh
 codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Complex.app"
 ```
 
-- `build_app.sh` is the sole macOS release entry point. By default it reads the public profile `app/packaging/release.json`, or the local profile when one exists. The final JSON line includes the app path. The default `--layout portable` produces one `Agentic Complex.app`. `--layout split` also writes a `components/` directory beside the app. Both layouts include JSON build receipts and skip DMG creation.
+- `build_app.sh` is the sole macOS release entry point. It reads the public profile `app/packaging/release.json`. The final JSON line includes the app path. The default `--layout portable` produces one `Agentic Complex.app`. `--layout split` also writes a `components/` directory beside the app. Both layouts include JSON build receipts and skip DMG creation.
 - See [release components](components.en.md) for layout comparison, installation, and what happens when components are missing.
 - **Windows portable directory (WIP)**: `tools/release/package_windows.py` builds a portable `Agentic Complex/` directory on Windows; see [release components · Windows portable directory](components.en.md#windows-portable-directory).
 - `release.py` needs shipping sources with no uncommitted changes and a passing `commit` or `release` gate receipt for the same sources. `python3 -I tools/qa/gate.py --profile commit` writes this receipt to `.local/gate-receipts/` by default; `--gate-receipt <file>` names another one.

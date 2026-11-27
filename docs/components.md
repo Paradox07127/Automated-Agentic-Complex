@@ -30,7 +30,7 @@ Agentic Complex 由 7 种组件组成（`characters.<id>` 每个角色一个）�
 
 - 在 main 的检出里构建，发行相关的源码没有未提交改动。构建开始和结束时各查一次，构建期间不要推进 main。
 - 同一源码指纹有一份通过的门禁回执：`commit` 或 `release` profile，不是 partial。回执由 `python3 -I tools/qa/gate.py --profile commit` 生成，见[开发与发行](development.md#门禁)。
-- PATH 上有 Node.js 24.22.1 或更新版本。先准备发行角色库及配置所需的 UI 美术，缺少必需输入时构建会报错退出。发行配置默认读公开 profile `app/packaging/release.json`；本机 profile 存在时用本机的。
+- PATH 上有 Node.js 24.22.1 或更新版本。先准备配置所需的 UI 美术，缺少必需输入时构建会报错退出。发行配置读公开 profile `app/packaging/release.json`。
 
 ```sh
 bash app/build_app.sh                    # portable 版
@@ -123,7 +123,7 @@ python3 -I tools/release/compare_layouts.py --portable "$portable_dir" --split "
 | 组件 | 单独运行 | 对端不在时 | 门禁套件 |
 |---|---|---|---|
 | `host` | `app/electron/test/e2e-headless.test.ts`：不开窗口，起主进程的进程监督、本检出的 agentd、模拟渲染器（夹具 `app/Tests/Fixtures/HeadlessE2E`）和假 TTS，包括缺 agentd、缺 renderer 两个场景。`npm --prefix app/electron run build` 后在 `app/electron` 里跑 `AAC_ELECTRON_E2E=1 node --test test/e2e-headless.test.ts`；不设 `AAC_ELECTRON_E2E=1` 时全部跳过 | 缺的子进程停在「失败：缺 `<ID>` 组件」，其余子进程照常 | `electron-e2e` |
-| `renderer` | `Agentic Complex.app/Contents/MacOS/AgenticComplexMetalAvatar --describe` 打印它实现的接口版本；`--validate-pack <bundle.json>` 只校验角色包。不带 `--agentic-complex-host-socket` 时独立运行，不连 Companion | 连不上 agentd 时报 `configuration_unavailable`，定时重连，角色照常显示 | `host-link`（真渲染器读 C1 样例）、`metal-host` |
+| `renderer` | `Agentic Complex.app/Contents/MacOS/AgenticComplexMetalAvatar --describe` 打印它实现的接口版本；`--validate-pack <bundle.json>` 只校验角色包。不带 `--agentic-complex-host-socket` 时独立运行，不连 Companion | 连不上 agentd 时报 `configuration_unavailable`，定时重连，角色照常显示 | — |
 | `web-ui` | `npm --prefix web run dev`，打开 `/main.html#/overview`。假桥代替宿主和 agentd | — | `web-unit`、`web-visual` |
 | `runtime.python` | `<python> -c 'import sys; print(sys.version)'` | — | 发行时的 `artifact_smoke.py` |
 | `agentd` | `<python> <agentd>/agentd_launcher.py --agentd-dir <agentd>/agentd -- --port 0 --state-dir <目录> --character-catalog <角色库>/current.json`。端口为 0 时由系统挑，实际端口写在 `<目录>/ui-runtime.json`。用组件跑时必须带 `--character-catalog`；不带时 agentd 读仓库里 `characters/sample-library` 的样例库，组件里没有这个目录，启动就失败。参数换成 `-- --describe` 时只打印契约版本 | 不需要宿主 | `agentd-unit`（`test_c9_process.py` 等） |
@@ -156,7 +156,6 @@ python3 -I tools/release/compare_layouts.py --portable "$portable_dir" --split "
 |---|---|---|
 | `product_name` | `"Agentic Complex"` | `Resources/app/package.json` 的 `productName`，以及 `CFBundleName`、`CFBundleDisplayName`。app 目录名仍是 `Agentic Complex.app` |
 | `app_version` | `"0.2.0"` | `Resources/app/package.json` 的 `version` 和 `CFBundleShortVersionString` |
-| `notary_keychain_profile` | 不设 | `notarytool store-credentials` 的 profile 名。设了它时签名身份必须以 `Developer ID Application:` 开头；签名后发行经 `tools/release/notarize.py` 公证并装订票据，把提交 id 和状态记进 `release-receipt.json` 的 `notarization` |
 
 角色库、美术和 `content_overrides` 这些键见[开发与发行 · 发行配置](development.md#发行配置)。
 

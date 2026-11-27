@@ -28,7 +28,7 @@
   uv pip install --python .local/venvs/pipeline/bin/python3 -r characters/agentic_complex_build/requirements-mmd.txt
   ```
 
-- 生成角色包用的本地输入放在 `.local/inputs/` 或 `.local/output/<任务>/`，不要把素材放进仓库。角色包由外部工具生成。
+- 不要把素材放进仓库。角色包由外部工具生成。
 - **Windows x64（开发中）**：需要 Visual Studio 2022（C++ x64 构建工具）、Node.js ≥ 24.22.1 与 Python 3.12，用于构建 `ac-helper.exe`、Electron 外壳与便携目录（`efw.exe` 是私有组件，不在公开仓库）。具体见下面的 [Windows](#windows) 一节。
 
 ## 开发运行（Dev Console）
@@ -59,7 +59,7 @@ config.json 在主检出的 `.local/cache/dev-console/support/`（外壳的支�
 
 日志在主检出的 `.local/cache/dev-console/`：`web.log`、`shell.log`（构建步骤和 Electron 的输出），以及外壳支持目录下的 `support/logs/companion.log`（页面来源记作 `DEV_WEB …`）、`agentd.log`、`avatar.log`（渲染器）和 `helper.log`。面板里都能看。
 
-面板自己的参数（不传给外壳）：`--help`；`--release-renderer`；`--python <路径>`，agentd 用的 Python；`--catalog <current.json>`，角色库（默认是主检出 `.local/dev-library/` 里发行配置角色库的副本，公开配置下是示例角色库 `characters/sample-library/` 的副本：面板里导入的动作和服装只写进副本，发行角色库保持 `catalog_sha256` 固定的那一版；发行库的 `current.json` 变了，下次启动重新复制，副本里的导入随之丢弃）；`--check`，见下。外壳或 agentd 起不来时，面板在终端打一行 `dev console: …` 说明原因，然后以 1 退出。
+面板自己的参数（不传给外壳）：`--help`；`--release-renderer`；`--python <路径>`，agentd 用的 Python；`--catalog <current.json>`，角色库（默认是示例角色库 `characters/sample-library/` 在主检出 `.local/dev-library/` 里的副本：面板里导入的动作和服装只写进副本）；`--check`，见下。外壳或 agentd 起不来时，面板在终端打一行 `dev console: …` 说明原因，然后以 1 退出。
 
 ```sh
 python3 -I tools/dev/dev_console.py --check [--catalog <current.json>] [外壳参数…]
@@ -182,7 +182,7 @@ bash app/build_app.sh
 codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Complex.app"
 ```
 
-- `build_app.sh` 是唯一的 macOS 发行入口，默认读公开 profile `app/packaging/release.json`，本机 profile 存在时用本机的，最后一行 JSON 给出 app 路径。默认 `--layout portable` 只产出一个 `Agentic Complex.app`；`--layout split` 另在 app 旁边放 `components/`。两种版本旁边都只有 JSON 构建回执，不打 DMG。
+- `build_app.sh` 是唯一的 macOS 发行入口，读公开 profile `app/packaging/release.json`，最后一行 JSON 给出 app 路径。默认 `--layout portable` 只产出一个 `Agentic Complex.app`；`--layout split` 另在 app 旁边放 `components/`。两种版本旁边都只有 JSON 构建回执，不打 DMG。
 - 两种版本的组件、比对、安装和缺组件时的表现见 [components.md](components.md)。
 - **Windows 便携目录（开发中）**：`tools/release/package_windows.py` 在 Windows 上生成 `Agentic Complex/` 便携目录，细节见[发行组件 · Windows 便携版](components.md#windows-便携版)。
 - `release.py` 要求发行相关源码没有未提交改动，并要求同一份源码有 `commit` 或 `release` 档的通过回执。`python3 -I tools/qa/gate.py --profile commit` 生成这份回执，默认写在 `.local/gate-receipts/`；`--gate-receipt <文件>` 可以指定另一份。
