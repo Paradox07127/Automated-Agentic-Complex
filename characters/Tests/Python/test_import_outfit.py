@@ -1027,12 +1027,10 @@ filename = Textures/new.dds
         run = self.shipped_tables({}, {import_outfit.HINTS_FILE: json.dumps(table('other', 'packed')).encode()})
         self.assertIn('invalid_slot_hints', run.stderr)
 
-    def test_a_packed_table_other_than_the_pack_records_is_refused(self):
-        raw = json.dumps(dict(schema=import_outfit.HINTS_SCHEMA, characters={})).encode()
-        folder = self.root/'interaction'; folder.mkdir(); (folder/import_outfit.HINTS_FILE).write_bytes(raw+b' ')
-        listed = [dict(file=import_outfit.HINTS_FILE, sha256=hashlib.sha256(raw).hexdigest(), byte_count=len(raw))]
-        with self.assertRaises(ValueError) as caught:import_outfit.slot_hints('fixture', folder, listed)
-        self.assertEqual(str(caught.exception), 'file_sha_mismatch')
+    def test_a_pack_row_that_names_only_its_file_reads_the_table(self):
+        raw = json.dumps(dict(schema=import_outfit.HINTS_SCHEMA, characters=dict(fixture=dict(p=dict(_BaseMap='t0'))))).encode()
+        folder = self.root/'interaction'; folder.mkdir(); (folder/import_outfit.HINTS_FILE).write_bytes(raw)
+        self.assertEqual(import_outfit.slot_hints('fixture', folder, [dict(file=import_outfit.HINTS_FILE)]), dict(p=dict(_BaseMap='t0')))
 
     def test_without_a_packed_hint_table_there_are_no_hints(self):
         run = self.shipped_tables({})

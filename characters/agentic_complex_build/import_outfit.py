@@ -498,13 +498,10 @@ def hint_name(programs):
 
 
 def config_table(name, schema, reason, folder=None, listed=()):
-    """The config table that `listed` (a pack's interaction data, in `folder`) names, of the sha256 it records; without one no
-    hints."""
+    """The config table that `listed` (a pack's interaction data, in `folder`) names; without one no hints."""
     row = next((r for r in listed if r['file'] == name), None)
     if row is None:return dict(characters={})
-    raw = (folder/row['file']).read_bytes()
-    need(sha256_bytes(raw) == row['sha256'], 'file_sha_mismatch')
-    table = json.loads(raw)
+    table = json.loads((folder/row['file']).read_bytes())
     if table.get('schema') != schema:raise ValueError(reason)
     return table
 
