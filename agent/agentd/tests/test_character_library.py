@@ -389,8 +389,8 @@ class CharacterLibraryTests(unittest.TestCase):
     def test_catalog_revision_is_a_generation_name_not_rechecked(self):
         library = Library(self.root / "library")
         src = self.root / "one"; fixture(src, "one"); library.install(src)
-        current = library.root / "current.json"; doc = json.loads(current.read_text())
-        current.write_text(json.dumps(dict(doc, revision="0" * 64)))
+        current = library.root / "current.json"; doc = json.loads(current.read_bytes())
+        current.write_bytes(json.dumps(dict(doc, revision="0" * 64)).encode())
         self.assertEqual([p.id for p in library.packages()], ["one"])
 
     def test_upgrade_reuses_content_another_installed_package_holds(self):
