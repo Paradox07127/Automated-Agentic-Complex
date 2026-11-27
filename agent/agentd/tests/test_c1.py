@@ -576,7 +576,7 @@ class LocalMotionsTest(unittest.TestCase):
         after = {**self.PAT, "chain": ["pat_loop", "pat_end", "rest_loop"], "hold_s": {"rest_loop": 2.5}}
         self.assertEqual(self.table({"pat": [after]}), [])
         for hold_s in ({"other": 4}, {"pat_loop": 4}, {"pat_end": 0}, {"pat_end": -1}, {"pat_end": True},
-                       {"pat_end": "4"}, [4]):
+                       {"pat_end": "4"}, {"pat_end": math.inf}, [4]):
             with self.subTest(hold_s=hold_s):
                 self.assertTrue(self.table({"pat": [{**self.PAT, "hold_s": hold_s}]}))
 

@@ -396,8 +396,9 @@ def _entry(trigger, c):
         problems.append(f"reactions.{trigger}: hold is its clip or one of its chain, and only on {HOLD_TRIGGERS}")
     timed = c.get("hold_s", {})
     if "hold_s" in c and (not isinstance(timed, dict) or not all(
-            k in clips and k != c.get("hold") and _number_in(v, (0, math.inf)) and v > 0 for k, v in timed.items())):
-        problems.append(f"reactions.{trigger}: hold_s maps its clip and chain but the hold to seconds > 0")
+            k in clips and k != c.get("hold") and _number_in(v, (0, math.inf)) and math.isfinite(v) and v > 0
+            for k, v in timed.items())):
+        problems.append(f"reactions.{trigger}: hold_s maps its clip and chain but the hold to finite seconds > 0")
     stroke = c.get("stroke_s", {})
     if "stroke_s" in c and (trigger not in STROKE_TRIGGERS or not isinstance(stroke, dict)
                             or not all(k in clips and _number_in(v, (0, math.inf)) for k, v in stroke.items())):
