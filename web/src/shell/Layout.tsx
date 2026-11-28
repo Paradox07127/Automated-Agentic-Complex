@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useRouterState } from '@tanstack/react-router';
-import { MODAL_ROOT_ID } from '../ui';
+import { MODAL_ROOT_ID, overlayOpen } from '../ui';
 import { CmdPalette } from './CmdPalette';
 import { CommandBar } from './CommandBar';
 import { COMPUTER_USE_DEMO, ComputerUseBanner } from './ComputerUseBanner';
@@ -84,7 +84,7 @@ export function Layout() {
       if (e.key.toLowerCase() === 'n') {
         if (e.defaultPrevented || !getPlugins().personal_agent || !getPlugins().daily_brief) return;
         e.preventDefault();
-        if (document.querySelector('[aria-modal="true"]')) return;
+        if (overlayOpen()) return;
         setPalette(false);
         navigate({ page: 'overview', create: 'role', focus: 'task-create' });
         return;

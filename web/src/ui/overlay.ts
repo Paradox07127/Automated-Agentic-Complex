@@ -5,6 +5,20 @@ import { runsEnd, startClip } from './ToggleClip';
 /** Element the main-window shell provides so a dialog covers the whole window, sidebar included. */
 export const MODAL_ROOT_ID = 'ef-modal-root';
 
+const FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+const OVERLAY = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="listbox"][data-overlay]';
+
+/** Whether keys sent to `t` are typed into a field. */
+export function isTyping(t: EventTarget | null): boolean {
+  return t instanceof Element && (t.closest(FIELD) != null || (t as HTMLElement).isContentEditable === true);
+}
+
+/** Whether a dialog, sheet, menu or dropdown list is open; it owns the keys meanwhile. */
+export const overlayOpen = (): boolean => document.querySelector(OVERLAY) != null;
+
+/** Page hotkeys stay off while the key is typed into a field or an overlay is open. */
+export const pageKeysOff = (e: KeyboardEvent): boolean => isTyping(e.target) || overlayOpen();
+
 /**
  * Keeps a copy of the closed overlay on screen while its exit plays: the `out` clip when given, else its `[data-closing]`
  * CSS animation. The copy is inert and hidden from assistive tech; with no exit (reduced motion, still shots) it is dropped at once.

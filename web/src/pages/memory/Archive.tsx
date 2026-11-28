@@ -3,7 +3,7 @@ import { keyText } from '../../bridge/platformText';
 import type { Fact, FactKind } from '../../domain';
 import { BottomBarSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
-import { Btn, Empty, ErrBar, Pill, SearchField, SecHead, Select, Skel } from '../../ui';
+import { Btn, Empty, ErrBar, pageKeysOff, Pill, SearchField, SecHead, Select, Skel } from '../../ui';
 import { IndexCell } from '../../ui/game';
 import { Detail } from './Detail';
 import { Keys } from './Keys';
@@ -97,9 +97,8 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
   keys.current = { order, open, listing, narrow };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || pageKeysOff(e)) return;
       const el = e.target instanceof Element ? e.target : null;
-      if (el?.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="alertdialog"], [role="menu"]')) return;
       const { order: rows, open: cur, listing: on, narrow: drawn } = keys.current;
       if (!on) return;
       // Enter and Delete belong to a focused control, unless it is a row of the list.

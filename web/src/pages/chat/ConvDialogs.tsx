@@ -19,7 +19,7 @@ function PaperBody({ title, warn, onClose, children }: { title: string; warn?: b
   const trap = useOverlayFocus(panel, onClose);
   const head = useId();
   return (
-    <div className={styles.back} onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={styles.back} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={panel} className={styles.card} data-warn={warn || undefined} data-theme="light" role="dialog" aria-modal="true" aria-labelledby={head} tabIndex={-1} onKeyDown={trap}>
         <h4 id={head} className={styles.h}>
           {title}

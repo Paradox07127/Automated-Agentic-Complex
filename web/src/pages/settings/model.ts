@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { getBridge, type PickedHandle, type SettingValue } from '../../bridge';
+import { saveRefused } from '../../bridge/settings';
 import type { Severity } from '../../domain';
 import type { WireRuntimePublic } from '../../domain/wire';
 import { clock, failure, saveModels, saveRuntime } from './api';
@@ -128,9 +129,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
         return failed;
       }
       if (res.error) {
-        // The shell's text may carry an option key or a system message: logged, not shown.
-        console.warn('settings.save refused', res.error);
-        setToast({ message: `没有保存「${what}」：桌面端没有接受这次修改`, severity: 'danger', persistent: true });
+        setToast({ message: `没有保存「${what}」：${saveRefused(res.error)}`, severity: 'danger', persistent: true });
         return failed;
       }
       setVals((v) => ({ ...v, ...changes }));
@@ -339,7 +338,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     if (Object.keys(back).length === 0) return true;
     const res = await bridge.settings.save(back).catch(() => ({ error: 'no reply' }));
     if (res.error) {
-      setToast({ message: '没能撤销等重启的改动：桌面端没有接受', severity: 'danger', persistent: true });
+      setToast({ message: `没能撤销等重启的改动：${saveRefused(res.error)}`, severity: 'danger', persistent: true });
       return false;
     }
     setVals((v) => ({ ...v, ...back }));

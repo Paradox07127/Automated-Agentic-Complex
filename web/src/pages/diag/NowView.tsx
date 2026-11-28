@@ -8,7 +8,7 @@ import { DIAG_STATE_KEY } from '../../data/diag';
 import { formatAgo } from '../../domain/time';
 import { formatClock, formatDuration, type WireDiagState, type WireVoice } from '../../domain';
 import { isoToMsOrNull } from '../../domain/units';
-import { Btn, Dialog, Empty, ErrBar, Kbd, Menu, Skel, type IconName } from '../../ui';
+import { Btn, Dialog, Empty, ErrBar, Kbd, Menu, pageKeysOff, Skel, type IconName } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import { useDemo } from '../../shell/demo';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
@@ -52,7 +52,6 @@ const ROW_ITEMS = new Set(['agentd', 'avatar', 'voice']);
 /** Trace kinds that add a turn to the list or settle one. */
 const LIST_KINDS = new Set(['input.received', 'model.finished', 'playback.ended', 'playback.interrupted', 'cancel.acked', 'turn.settled']);
 const USER = new Set(['text', 'voice']);
-export const TYPING = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="dialog"], [role="menu"]';
 
 export interface NowViewProps {
   tab: DiagTab;
@@ -211,8 +210,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   // Space pauses, Esc first clears the picked flow node.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
-      if (e.target instanceof Element && e.target.closest(TYPING)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || pageKeysOff(e)) return;
       if (e.key === 'Escape' && node) {
         e.preventDefault();
         e.stopPropagation();

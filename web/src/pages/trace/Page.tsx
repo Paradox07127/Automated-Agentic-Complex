@@ -14,7 +14,7 @@ import { useDemo } from '../../shell/demo';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as jump } from '../../shell/nav';
 import { useToast } from '../../shell/toast';
-import { Btn, Kbd, type KbdItem, Sheet } from '../../ui';
+import { Btn, isTyping, Kbd, type KbdItem, overlayOpen, pageKeysOff, Sheet } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import { demoSource, learnedOf, useTraceRow, useTraceRows, useTurnFacts } from '../chat/useTurnData';
 import { useDiagStream } from '../diag/useDiag';
@@ -61,7 +61,6 @@ function useNarrow() {
     return () => m?.removeEventListener('change', on);
   }, narrowNow);
 }
-const editable = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
 export interface TraceViewProps {
   tab: 'turns' | 'lanes' | 'logs';
@@ -189,10 +188,10 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   latest.current = { tab, sel };
   useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role="menu"], [role="dialog"]')) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || overlayOpen()) return;
       const l = latest.current;
       const stop = () => (e.preventDefault(), e.stopPropagation());
-      if (editable(document.activeElement)) return stop(), (document.activeElement as HTMLElement).blur();
+      if (isTyping(document.activeElement)) return stop(), (document.activeElement as HTMLElement).blur();
       if (l.tab === 'logs' && l.sel.size) return stop(), setSel(new Set());
     };
     window.addEventListener('keydown', onEsc, true);
@@ -200,7 +199,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   }, []);
   const keyed = useRef<(e: KeyboardEvent) => void>(() => {});
   keyed.current = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || editable(e.target) || document.querySelector('[role="dialog"]')) return;
+    if (e.defaultPrevented || pageKeysOff(e)) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c' && tab === 'logs' && sel.size && !window.getSelection()?.toString()) {
       e.preventDefault();
       copySel();

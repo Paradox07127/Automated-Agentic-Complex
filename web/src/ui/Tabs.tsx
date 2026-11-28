@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { gameClips } from '../design/gameClips.generated';
 import { Icon, type IconName } from './Icon';
 import { Kbd } from './Kbd';
+import { pageKeysOff } from './overlay';
 import { playClip } from './ToggleClip';
 import { useControlled } from './useControlled';
 import styles from './Tabs.module.css';
@@ -52,7 +53,6 @@ export type TabStep = 'done' | 'todo' | 'mark' | 'skip';
 
 const STEP_WORD: Record<TabStep, string> = { done: '完成', todo: '未到', mark: '要处理', skip: '跳过' };
 
-const TYPING = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="dialog"]';
 /** valuabledepot_tab_select_out: the tab just left folds its plate for this long. */
 const LEAVE_MS = 333;
 
@@ -97,15 +97,14 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
     if (focus) refs.current[j]?.focus();
   };
 
-  // Q / E switch tabs from anywhere on the page, except while typing or inside a dialog.
+  // Q / E switch tabs from anywhere on the page, except while typing or while an overlay is open.
   const latest = useRef({ index, go, loop, n: tabs.length });
   latest.current = { index, go, loop, n: tabs.length };
   useEffect(() => {
     if (!keys) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
-      const el = e.target instanceof Element ? e.target : null;
-      if (el?.closest(TYPING)) return;
+      if (pageKeysOff(e)) return;
       const k = e.key.toLowerCase();
       if (k !== 'q' && k !== 'e') return;
       e.preventDefault();

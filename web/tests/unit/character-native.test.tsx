@@ -116,7 +116,7 @@ describe('render settings (rnd.*)', () => {
     await tune();
     const shadow = await screen.findByRole('radiogroup', { name: '自阴影精度' });
     await click(within(shadow).getByRole('radio', { name: '中（512）' }));
-    expect(toasts()).toEqual(['未能保存「自阴影精度」：应用宿主未接受本次修改']);
+    expect(toasts()).toEqual(['未能保存「自阴影精度」：桌面端没有接受这次修改']);
     expect(within(shadow).getByRole('radio', { name: '高（1024）' }).getAttribute('aria-checked')).toBe('true');
   });
 
@@ -125,7 +125,7 @@ describe('render settings (rnd.*)', () => {
     vi.spyOn(bridge.settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: 'authored: The file couldn’t be saved.' } as SettingsSaveResult);
     await tune();
     await click(within(await screen.findByRole('radiogroup', { name: '自阴影精度' })).getByRole('radio', { name: '中（512）' }));
-    expect(toasts()).toEqual(['未能保存「自阴影精度」：应用宿主未接受本次修改']);
+    expect(toasts()).toEqual(['未能保存「自阴影精度」：桌面端没有接受这次修改']);
     expect(warn.mock.calls.flat().join(' ')).toContain('authored: The file couldn’t be saved.');
   });
 

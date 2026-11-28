@@ -9,7 +9,7 @@ import { stateVisual } from '../../domain/status';
 import { useDemo } from '../../shell/demo';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { useGo } from '../../shell/nav';
-import { Btn, ErrBar, Kbd, type KbdItem, Skel } from '../../ui';
+import { Btn, ErrBar, Kbd, type KbdItem, pageKeysOff, Skel } from '../../ui';
 import { GameFrame, LoadBar, StatusLamp } from '../../ui/game';
 import { StateGlyph } from '../../ui/game/StateGlyph';
 import { added14, isCandidate, SRC_ORDER, sum } from '../memory/model';
@@ -29,7 +29,6 @@ import styles from './Pipeline.module.css';
 
 const DAY_MS = 86_400_000;
 const NO_DIAG: Partial<WireDiagState> = {};
-const editable = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 const offlineOf = (e: unknown) => e instanceof AgentdCallError && e.code === 'offline';
 
 const KEYS: KbdItem[] = [
@@ -223,8 +222,7 @@ export function PipelineView() {
   latest.current = { sel, row, rowIds, runData };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || editable(e.target)) return;
-      if (document.querySelector('[role="dialog"], [aria-modal="true"], [role="menu"]')) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || pageKeysOff(e)) return;
       const l = latest.current;
       const k = e.key;
       const step = k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0;

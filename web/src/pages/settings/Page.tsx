@@ -12,7 +12,7 @@ import { isDevMode } from '../../shell/devMode';
 import { setPlugins } from '../../shell/plugins';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
-import { Btn, ErrBar, Region, type RegionSource } from '../../ui';
+import { Btn, ErrBar, pageKeysOff, Region, type RegionSource } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { playClip } from '../../ui/ToggleClip';
 import { ApplyBar } from './ApplyBar';
@@ -62,9 +62,6 @@ const DEMO_NATIVE: Record<'loading' | 'error', RegionSource<Native>> = {
   loading: { status: 'pending', data: undefined },
   error: { status: 'error', data: undefined, error: new Error('config.json 读不到') },
 };
-
-/** Keys typed into these do not switch the group. */
-const TYPING = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="dialog"]';
 
 function useSearchParams() {
   const search = useRouterState({ select: (s) => s.location.searchStr });
@@ -196,7 +193,7 @@ function SettingsBody() {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || e.repeat) return;
       const step = e.key === 'q' || e.key === 'Q' ? -1 : e.key === 'e' || e.key === 'E' ? 1 : 0;
-      if (!step || (e.target instanceof Element && e.target.closest(TYPING)) || document.querySelector('[data-stub="SettingsConfirm"]')) return;
+      if (!step || pageKeysOff(e)) return;
       const i = GROUP_IDS.indexOf(group);
       goGroup(GROUP_IDS[(i + step + GROUP_IDS.length) % GROUP_IDS.length]!);
     };

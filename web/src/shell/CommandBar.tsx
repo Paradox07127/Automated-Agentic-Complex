@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { gameClips } from '../design/gameClips.generated';
 import { keyText } from '../bridge/platformText';
-import { fxCalm, Icon, IconBtn, Kbd, Menu, useGameClip, type MenuItem } from '../ui';
+import { fxCalm, Icon, IconBtn, isTyping, Kbd, Menu, pageKeysOff, useGameClip, type MenuItem } from '../ui';
 import { useDevMode } from './devMode';
 import { navigate, type PageId } from './nav';
 import { usePlugins } from './plugins';
@@ -12,14 +12,6 @@ import more from './CommandBar.more.module.css';
 
 /** Narrower than this, a cut status slot shows none of its readouts. */
 const FOLD_BELOW = 64;
-
-const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
-
-function isEditable(t: EventTarget | null): boolean {
-  if (!(t instanceof Element)) return false;
-  if (t.closest(EDITABLE)) return true;
-  return (t as HTMLElement).isContentEditable === true;
-}
 
 /** Scrolls the plate just enough that the selected cell and its block clear the plate's faded edges. */
 function reveal(on: HTMLElement | null) {
@@ -168,8 +160,7 @@ export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, ac
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
       const k = e.key.toLowerCase();
       if (k !== 'q' && k !== 'e' && k !== 'escape') return;
-      if (isEditable(e.target) || isEditable(document.activeElement)) return;
-      if (document.querySelector('[role="dialog"], [aria-modal="true"], [role="menu"], [role="listbox"][data-overlay]')) return;
+      if (pageKeysOff(e) || isTyping(document.activeElement)) return;
       if (k === 'escape') {
         e.preventDefault();
         home();

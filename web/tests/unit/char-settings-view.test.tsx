@@ -175,7 +175,7 @@ describe('CharacterSettings', () => {
     try {
       fireEvent.change(pitch, { target: { value: '15' } });
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.pitch': 15 }));
-      await waitFor(() => expect(toast).toHaveBeenCalledWith('未能保存「俯仰角度」：应用宿主未接受本次修改', expect.anything()));
+      await waitFor(() => expect(toast).toHaveBeenCalledWith('未能保存「俯仰角度」：桌面端没有接受这次修改', expect.anything()));
       await waitFor(() => expect(pitch.value).toBe(stored));
     } finally {
       save.mockRestore();

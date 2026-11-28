@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ContextMenu, Tabs, type MenuItem } from '../../ui';
+import { ContextMenu, pageKeysOff, Tabs, type MenuItem } from '../../ui';
 import type { ChatCharacter } from './useChatData';
 import styles from './CharTabs.module.css';
-
-const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
 /** Her head art in a round face, else a drawn head-and-shoulders. */
 export function Face({ c }: { c: ChatCharacter | undefined }) {
@@ -38,9 +36,7 @@ export function CharTabs({ chars, selected, present, onPick, menuFor }: CharTabs
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
       const k = e.key.toLowerCase();
       if (k !== 'q' && k !== 'e') return;
-      const t = e.target instanceof Element ? e.target : null;
-      if (t?.closest(EDITABLE) || (t as HTMLElement | null)?.isContentEditable) return;
-      if (document.querySelector('[role="dialog"], [aria-modal="true"], [role="menu"]')) return;
+      if (pageKeysOff(e)) return;
       const at = chars.findIndex((c) => c.id === selected);
       const next = chars[(at + (k === 'e' ? 1 : chars.length - 1)) % chars.length];
       if (at < 0 || !next) return;

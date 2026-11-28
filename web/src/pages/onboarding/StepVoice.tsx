@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { getBridge, type CharacterEntry } from '../../bridge';
-import { AgentdCallError, saveVoiceToken, testVoice } from '../../bridge/agentd';
+import { saveVoiceToken } from '../../bridge/agentd';
 import { hotkeyText } from '../../bridge/platformText';
 import type { VisualStateKey } from '../../domain/states';
 import { voiceText, type VoiceState } from '../../domain/voiceState';
 import { failure } from '../settings/api';
 import { useSettings } from '../settings/ctx';
 import { capsOf } from '../settings/groups/Keys';
+import { VoiceTestRow } from '../settings/groups/SpeakService';
 import { Btn, Field } from '../../ui';
 import { GameSeg, StatusLamp } from '../../ui/game';
 import { Dis, KeyCell } from '../settings/kit';
@@ -20,23 +21,12 @@ import { Frame } from './Steps';
 
 const VOICE_TONE: Record<VoiceState, VisualStateKey> = { ready: 'ok', unknown: 'idle', probing: 'waiting', cold: 'waiting', unreachable: 'broken', off: 'stopped' };
 
-/** POST /voice/test `reason` → what the test row says. */
-function voiceTestFailure(reason: string | null): string {
-  const status = /^http_(\d+)$/.exec(reason ?? '')?.[1];
-  if (reason === 'http_401') return '令牌不对';
-  if (status) return `服务返回 ${status}`;
-  const text: Record<string, string> = { invalid_url: '地址不可用：要以 http:// 或 https:// 开头', unreachable: '连不上', bad_stream: '返回的不是语音流', timeout: '超时' };
-  return text[reason ?? ''] ?? '没有通过';
-}
-
 /** 她的声音: 出声 and the self-hosted service's state, token and test; a character without a voice says so instead. Its address is
  *  in the settings' 服务. */
 function HerVoice({ her }: { her: CharacterEntry | null }) {
   const { model, agentdOff, diag, reload } = useSettings();
   // The token is sent to agentd and never read back; /diag/state says whether one is saved.
   const [token, setToken] = useState('');
-  const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
-  const [testing, setTesting] = useState(false);
   if (her && !her.voice)
     return <SetRow id="tts" title={`${her.name}念出回答`} desc="没有声线的角色不出声，也不换成系统朗读" control={<Dis>{`${her.name}没有声线，只显示文字`}</Dis>} />;
   const remote = !diag.voiceNone;
@@ -50,17 +40,6 @@ function HerVoice({ her }: { her: CharacterEntry | null }) {
       },
       (e: unknown) => model.notify({ message: `没能保存令牌：${failure(e).text}`, severity: 'danger', persistent: true }),
     );
-  const runTest = async () => {
-    setTesting(true);
-    const t = token.trim();
-    try {
-      const r = await testVoice(t ? { token: t } : {});
-      setTest({ ok: r.ok, text: r.ok ? `通过 │ 首声 ${r.first_audio_ms} ms` : voiceTestFailure(r.reason) });
-    } catch (e) {
-      setTest({ ok: false, text: e instanceof AgentdCallError && e.code === 'no_tts' ? '语音没有启用' : failure(e).text });
-    }
-    setTesting(false);
-  };
   const mute = model.value('mute');
   return (
     <>
@@ -112,19 +91,7 @@ function HerVoice({ her }: { her: CharacterEntry | null }) {
               </>
             }
           />
-          <SetRow
-            id="ttsTest"
-            title="测试连接"
-            indent
-            control={
-              <>
-                {test && <StatusLamp size="sm" state={test.ok ? 'ok' : 'broken'} label={test.text} />}
-                <Btn loading={testing} disabled={agentdOff} disabledReason="后台服务没有运行" onClick={() => void runTest()}>
-                  测试
-                </Btn>
-              </>
-            }
-          />
+          <VoiceTestRow token={token} indent />
         </>
       )}
     </>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBridge, type PermissionKind, type SettingValue } from '../../bridge';
 import { get } from '../../bridge/agentd';
+import { saveRefused } from '../../bridge/settings';
 import { readDiagState } from '../../data/diag';
 import type { WireRuntimePublic, WireRuntimeSettings } from '../../domain';
 import { useDemo } from '../../shell/demo';
@@ -176,8 +177,7 @@ export function useGuideSettings(): GuideSettings {
       void bridge.settings.save({ [id]: v }).then(
         (res) => {
           if (res.error) {
-            console.warn('settings.save refused', res.error);
-            notify({ message: `未能保存「${labelOf(id)}」：配置校验未通过`, severity: 'danger', persistent: true });
+            notify({ message: `未能保存「${labelOf(id)}」：${saveRefused(res.error)}`, severity: 'danger', persistent: true });
             return;
           }
           setVals((vals) => {

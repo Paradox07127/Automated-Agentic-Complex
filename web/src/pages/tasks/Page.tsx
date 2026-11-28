@@ -9,7 +9,7 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { useGo } from '../../shell/nav';
 import { isPluginOff, usePlugins } from '../../shell/plugins';
 import { useToast } from '../../shell/toast';
-import { Btn, Dialog, Empty, SearchField, Skel, Tabs } from '../../ui';
+import { Btn, Dialog, Empty, isTyping, overlayOpen, SearchField, Skel, Tabs } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { TasksLoadError } from '../../data/tasksBase';
 import { useCharacters } from '../chat/useChatData';
@@ -36,7 +36,6 @@ const TABS = [
 ];
 /** 已完成 shows this many more per 再往前. */
 const PAGE = 20;
-const TYPING = 'input, textarea, select, [contenteditable="true"]';
 
 export function TasksPage() {
   const { state, demo } = useDemo();
@@ -160,8 +159,8 @@ export function TasksPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const l = latest.current;
-      if (e.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
-      const typing = e.target instanceof Element && e.target.closest(TYPING);
+      if (e.defaultPrevented || overlayOpen()) return;
+      const typing = isTyping(e.target);
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n') {
         e.preventDefault();
         l.openNew(l.tab === 'sched' ? 'sched' : 'role');

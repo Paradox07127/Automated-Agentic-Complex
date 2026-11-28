@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { ChartStatus } from '../../charts';
 import { isoToMs } from '../../domain';
-import { Empty, Menu, type MenuItem, Pill, Row, SecHead } from '../../ui';
+import { Empty, isTyping, Menu, type MenuItem, overlayOpen, Pill, Row, SecHead } from '../../ui';
 import { GameFrame, GameSeg, StatusLamp } from '../../ui/game';
 import { clockOf, LAMP, type Shape } from './data';
 import { causesOf, effectsOf, inWindow, labelOf, LANE_NAME, laneOf, lanesOf, type LaneEvent, type LaneId, pack, type Range, RANGES, toneOf, walkOf } from './lanes';
@@ -28,8 +28,6 @@ const valueOf = (v: unknown): string => {
   }
   return String(v);
 };
-
-const editable = (el: Element | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
 interface Mark {
   e: LaneEvent;
@@ -92,7 +90,7 @@ export function LaneView({ events, st, now }: LaneViewProps) {
   useEffect(() => {
     if (!sel) return;
     const esc = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || editable(document.activeElement) || document.querySelector('[role="menu"], [role="dialog"]')) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || isTyping(document.activeElement) || overlayOpen()) return;
       e.preventDefault();
       setSel(null);
     };

@@ -679,6 +679,7 @@ describe('外部语音服务', () => {
     ['http_502', '服务返回状态码 502'],
     ['bad_stream', '返回值非有效语音流'],
     ['timeout', '超时'],
+    ['no_voice', '当前角色没有声线'],
   ])('shows the failure %s as %s', async (reason, text) => {
     render(<Harness d={d}><TtsSecretRows pending={false} /></Harness>);
     request.mockResolvedValueOnce({ status: 200, body: { ok: false, first_audio_ms: null, total_ms: null, reason } } as never);

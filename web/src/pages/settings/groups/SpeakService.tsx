@@ -11,29 +11,16 @@ function voiceTestFailure(reason: string | null): string {
   const status = /^http_(\d+)$/.exec(reason ?? '')?.[1];
   if (reason === 'http_401') return '令牌无效';
   if (status) return `服务返回状态码 ${status}`;
-  const text: Record<string, string> = { invalid_url: '地址格式无效：须以 http:// 或 https:// 开头', unreachable: '无法连接', bad_stream: '返回值非有效语音流', timeout: '请求超时' };
+  const text: Record<string, string> = { invalid_url: '地址格式无效：须以 http:// 或 https:// 开头', unreachable: '无法连接', bad_stream: '返回值非有效语音流', timeout: '请求超时', no_voice: '当前角色没有声线' };
   return text[reason ?? ''] ?? '测试未通过';
 }
 
-/**
- * The voice service card's token and test: the token goes to agentd and is never read back; the test may try the one on screen.
- * Both act on the running address, so they wait while the card has a draft.
- */
-export function TtsSecretRows({ pending }: { pending: boolean }) {
-  const { model, agentdOff, diag, reload } = useSettings();
-  const [token, setToken] = useState('');
+/** 测试连接 of the voice service in use (settings and the guide), with `token` when one is on screen. `pending`: the card has a
+ *  draft, so the running address is not the one shown. */
+export function VoiceTestRow({ token, pending = false, indent }: { token: string; pending?: boolean; indent?: boolean }) {
+  const { agentdOff } = useSettings();
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [testing, setTesting] = useState(false);
-
-  const saveToken = () =>
-    void saveVoiceToken(token.trim()).then(
-      () => {
-        setToken('');
-        reload('diag');
-        model.notify({ message: '令牌已保存', severity: 'success' });
-      },
-      (e) => model.notify({ message: `未能保存令牌：${failure(e).text}`, severity: 'danger', persistent: true }),
-    );
   const runTest = async () => {
     setTesting(true);
     const t = token.trim();
@@ -45,6 +32,40 @@ export function TtsSecretRows({ pending }: { pending: boolean }) {
     }
     setTesting(false);
   };
+  return (
+    <SetRow
+      id="ttsTest"
+      title="测试连接"
+      indent={indent}
+      control={
+        <>
+          {test && <StatusLamp size="sm" state={test.ok ? 'ok' : 'broken'} label={test.text} />}
+          <Btn loading={testing} disabled={agentdOff || pending} disabledReason={agentdOff ? '后台服务未运行' : '请先点击底部「应用」保存上方更改'} onClick={() => void runTest()}>
+            测试
+          </Btn>
+        </>
+      }
+    />
+  );
+}
+
+/**
+ * The voice service card's token and test: the token goes to agentd and is never read back; the test may try the one on screen.
+ * Both act on the running address, so they wait while the card has a draft.
+ */
+export function TtsSecretRows({ pending }: { pending: boolean }) {
+  const { model, agentdOff, diag, reload } = useSettings();
+  const [token, setToken] = useState('');
+
+  const saveToken = () =>
+    void saveVoiceToken(token.trim()).then(
+      () => {
+        setToken('');
+        reload('diag');
+        model.notify({ message: '令牌已保存', severity: 'success' });
+      },
+      (e) => model.notify({ message: `未能保存令牌：${failure(e).text}`, severity: 'danger', persistent: true }),
+    );
 
   return (
     <>
@@ -62,18 +83,7 @@ export function TtsSecretRows({ pending }: { pending: boolean }) {
           </>
         }
       />
-      <SetRow
-        id="ttsTest"
-        title="测试连接"
-        control={
-          <>
-            {test && <StatusLamp size="sm" state={test.ok ? 'ok' : 'broken'} label={test.text} />}
-            <Btn loading={testing} disabled={agentdOff || pending} disabledReason={agentdOff ? '后台服务未运行' : '请先点击底部「应用」保存上方更改'} onClick={() => void runTest()}>
-              测试
-            </Btn>
-          </>
-        }
-      />
+      <VoiceTestRow token={token} pending={pending} />
     </>
   );
 }

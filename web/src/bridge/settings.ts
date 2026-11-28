@@ -29,6 +29,13 @@ export interface SettingsSaveResult {
   error?: string;
 }
 
+/** What every page says when the shell refused a settings.save. The shell's `error` may carry an option key or a system
+ *  message: logged, not shown. */
+export function saveRefused(error: string): string {
+  console.warn('settings.save refused', error);
+  return '桌面端没有接受这次修改';
+}
+
 /** `settings.onChange`: saved values changed, by any page, window or menu. */
 export interface SettingsChange {
   ids: SettingId[];

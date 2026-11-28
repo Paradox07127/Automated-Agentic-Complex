@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Fact } from '../../domain';
 import { toast } from '../../shell/toast';
-import { Btn, Fold, InfoTip, SecHead, TextArea } from '../../ui';
+import { Btn, Fold, InfoTip, pageKeysOff, SecHead, TextArea } from '../../ui';
 import { useEvidence, type Evidence } from './data';
 import { catLabel, SRC, stamp } from './model';
 import { Glyph, Lnk } from './parts';
@@ -115,9 +115,7 @@ export function Votes({ asks, now, still, onConfirm, onFix, onDeny, onJump }: Vo
   act.current = decide;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || !/^[123]$/.test(e.key)) return;
-      const el = e.target instanceof Element ? e.target : null;
-      if (el?.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="alertdialog"]')) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || !/^[123]$/.test(e.key) || pageKeysOff(e)) return;
       const f = first.current;
       if (!f) return;
       e.preventDefault();

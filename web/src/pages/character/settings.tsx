@@ -2,6 +2,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { getBridge, type SettingValue } from '../../bridge';
+import { saveRefused } from '../../bridge/settings';
 import type { ToastOptions } from '../../shell/toast';
 import { Select, Slider, Switch } from '../../ui';
 import { GameSeg } from '../../ui/game';
@@ -42,9 +43,7 @@ export async function saveSettings(
     return false;
   }
   if (res.error) {
-    // The shell's text may carry an option key or a system message: logged, not shown.
-    console.warn('settings.save refused', res.error);
-    toast(`${text.fail}：应用宿主未接受本次修改`, { severity: 'danger', persistent: true });
+    toast(`${text.fail}：${saveRefused(res.error)}`, { severity: 'danger', persistent: true });
     return false;
   }
   toast(`${text.ok} │ ${RESTART[res.restart] ?? RESTART.none}`);
