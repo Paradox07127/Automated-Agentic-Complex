@@ -3,6 +3,7 @@
 // the user plays on her.
 import { BridgeFailure, type Handler } from './bridge.ts';
 import type { ActionPlayed, ActionRow, C3Message } from './c3.ts';
+import { asObject } from './json.ts';
 
 export const DESKTOP_ACTIONS = ['look', 'hide', 'show', 'clickThroughAll', 'quiet', 'quietEnd', 'gift', 'freeRoam', 'resetPosition', 'resize', 'photo', 'quit',
   'resetBoxes', 'openStack', 'claimRitual', 'quickInput', 'talk', 'stopPlay', 'pose'] as const;
@@ -205,7 +206,7 @@ export function localIso(ms: number, offset: number): string {
  *  for the ritual tag's tap; `status` 0 when agentd did not answer. */
 export function ritualFailure(status: number, body: unknown, count: number | null): string | null {
   if (status === 202) return null;
-  const o = typeof body === 'object' && body !== null && !Array.isArray(body) ? body as Record<string, unknown> : {};
+  const o = asObject(body) ?? {};
   if (status === 409 && o.while === 'working') return '角色正在处理上一轮对话，请稍候';
   // A direct character click already cut the voice off.
   if (status === 409 && o.while === 'speaking') return count === null ? '角色正在语音播报，请稍后再试' : null;

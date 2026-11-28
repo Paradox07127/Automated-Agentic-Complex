@@ -138,7 +138,7 @@ function pattern(p: string): RegExp | null {
 }
 
 const record = (v: unknown): Record<string, unknown> =>
-  (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {});
+  (asObject(v) ?? {});
 
 export function parseBlacklist(json: unknown): BlacklistRules {
   const o = record(json), allow = record(o.allow);

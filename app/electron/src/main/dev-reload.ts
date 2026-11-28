@@ -4,6 +4,7 @@
 import { type FSWatcher, type Stats, readFileSync, watch } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { asObject } from '../common/json.ts';
 
 export interface DevReloadOptions {
   /** config.json `dev_resources`; null watches nothing. */
@@ -30,7 +31,7 @@ const readText = (path: string) => {
 const parse = (text: string): Record<string, unknown> | null => {
   try {
     const v: unknown = JSON.parse(text);
-    return typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null;
+    return asObject(v);
   } catch {
     return null;
   }

@@ -32,3 +32,19 @@ test('no file under src outside common/json.ts defines its own plain-object guar
     .map((f) => `src/${f}`);
   assert.deepEqual(found, []);
 });
+
+const INLINE = new RegExp(String.raw`typeof\s+([\w.\[\]'"]+)\s*===\s*'object'\s*&&\s*\1\s*!==\s*null\s*&&\s*!Array\.isArray\(\1\)`);
+
+test('the inline pattern finds the three-part check on a name or a property path and passes the two-part one', () => {
+  assert.match(`const o = typeof body === 'object' && body !== null && !Array.isArray(body) ? body : {};`, INLINE);
+  assert.match(`typeof out.plugins === 'object' && out.plugins !== null && !Array.isArray(out.plugins)`, INLINE);
+  assert.doesNotMatch(`typeof x === 'object' && x !== null ? x : {}`, INLINE);
+});
+
+test('no file under src outside common/json.ts and common/shim.ts writes the plain-object check inline', () => {
+  const found = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+    .filter((f) => f.endsWith('.ts') && !ALLOWED.has(f.split('\\').join('/')))
+    .filter((f) => INLINE.test(readFileSync(new URL(f, SRC), 'utf8')))
+    .map((f) => `src/${f}`);
+  assert.deepEqual(found, []);
+});

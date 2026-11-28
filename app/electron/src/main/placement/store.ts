@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import {
   type AvatarPlacement, decodePlacements, decodePositions, type Placements, type Positions, type Rect, type ScreenInfo, withPosition,
 } from '../../common/placement.ts';
+import { asObject, isObject } from '../../common/json.ts';
 import { writeAtomic } from '../files.ts';
 
 function readJson(path: string): unknown {
@@ -26,14 +27,14 @@ function writeJson(path: string, value: unknown): void {
 /** `<support>/state.json` as an object; `{}` when it is missing or not one. */
 export function readState(supportDir: string): Record<string, unknown> {
   const v = readJson(join(supportDir, 'state.json'));
-  return typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {};
+  return asObject(v) ?? {};
 }
 
 /** state.json's per-character saves: `state[key][character] = value`. */
 function savePerCharacter(supportDir: string, key: string, character: string, value: unknown): void {
   const state = readState(supportDir);
   const per = state[key];
-  state[key] = { ...(typeof per === 'object' && per !== null && !Array.isArray(per) ? per : {}), [character]: value };
+  state[key] = { ...(isObject(per) ? per : {}), [character]: value };
   writeJson(join(supportDir, 'state.json'), state);
 }
 

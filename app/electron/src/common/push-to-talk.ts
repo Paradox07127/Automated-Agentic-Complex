@@ -3,6 +3,7 @@
 // recording hint and hands the transcript to agentd's POST /say.
 import type { AgentdApi } from './c6.ts';
 import { postSay } from './desktop-say.ts';
+import { asObject } from './json.ts';
 import { canonicalHotkey } from './settings.ts';
 import { markNow, type TurnMarks } from './turn-marks.ts';
 
@@ -197,7 +198,7 @@ type Phase = 'idle' | 'confirming' | 'typing' | 'starting' | 'recording' | 'stop
 const object = (text: string): Record<string, unknown> | null => {
   try {
     const v: unknown = JSON.parse(text);
-    return typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null;
+    return asObject(v);
   } catch {
     return null;
   }

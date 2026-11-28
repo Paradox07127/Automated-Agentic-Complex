@@ -2,6 +2,7 @@
 // `set`, and the user's lock per character in config.json `pose_lock`, sent again when the character's list arrives; the
 // menu's pose items.
 import type { ActionRow } from '../../common/c3.ts';
+import { isObject } from '../../common/json.ts';
 import type { CommandResult, LinkEvent, PoseState } from '../renderer/link.ts';
 import { readObject, writeObject } from '../ops/settings.ts';
 
@@ -156,8 +157,8 @@ export function linkPoses(o: {
     setLock: (character, id) => {
       try {
         const object = readObject(o.configPath);
-        const all = typeof object.pose_lock === 'object' && object.pose_lock !== null && !Array.isArray(object.pose_lock)
-          ? { ...object.pose_lock as Record<string, unknown> } : {};
+        const all = isObject(object.pose_lock)
+          ? { ...object.pose_lock } : {};
         if (id === null) delete all[character];
         else all[character] = id;
         writeObject(o.configPath, { ...object, pose_lock: all });

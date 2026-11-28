@@ -28,6 +28,7 @@ import { type Config, configLogLine, launchCharacter, SERVICE_IDS, type ServiceI
 import { FeedSource, SharedSource } from '../common/feed.ts';
 import { processStatus } from '../common/menus.ts';
 import { hookCommand } from '../common/onboarding.ts';
+import { asObject } from '../common/json.ts';
 import { PageSession, pageSessionFor } from '../common/page.ts';
 import { DEFAULT_PLUGINS, enabledPlugins, shellPlan, type Subsystem } from '../common/plugins.ts';
 import { PushSource } from '../common/push.ts';
@@ -215,7 +216,7 @@ function readSaved(path: string): Record<string, unknown> | null {
     const hit = savedCache.get(path);
     if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit.value;
     const v: unknown = JSON.parse(readFileSync(path, 'utf8'));
-    const value = typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null;
+    const value = asObject(v);
     savedCache.set(path, { mtimeMs: st.mtimeMs, size: st.size, value });
     return value;
   } catch {

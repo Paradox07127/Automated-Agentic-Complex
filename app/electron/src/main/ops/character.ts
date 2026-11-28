@@ -13,6 +13,7 @@ import {
 import { parseCatalogDocument } from '../../common/config.ts';
 import { silentSource } from '../../common/feed.ts';
 import { type ImportKind, type ImportProgress, ImportTracker } from '../../common/import-state.ts';
+import { isObject } from '../../common/json.ts';
 import { MMD_SYNC_IDLE, MmdSync, mmdSyncArgs, mmdSyncResult } from '../../common/mmd-sync.ts';
 import {
   BGM_EXTENSIONS, firstMissingComponent, importedMotion, importedOutfit, mediaChanged, MMD_SCAN_EXTENSIONS, mmdImportArgs, mmdMediaArgs,
@@ -470,7 +471,7 @@ const SCAN_GONE: MotionFailure = { reason: 'scan_gone', detail: '识别结果已
 function mmdDetail(line: Record<string, unknown>): Record<string, unknown> {
   const bad = () => new MotionFailureError({ reason: 'internal', detail: `motion_tool printed no detail: ${JSON.stringify(line)}` });
   const object = (v: unknown): Record<string, unknown> => {
-    if (typeof v === 'object' && v !== null && !Array.isArray(v)) return v as Record<string, unknown>;
+    if (isObject(v)) return v;
     throw bad();
   };
   const of = <T>(is: (v: unknown) => v is T) => (v: unknown): T => {

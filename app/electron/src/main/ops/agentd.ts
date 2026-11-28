@@ -1,5 +1,6 @@
 // `agentd.*`: requests to agentd on the page's behalf and the `/feed` connection's state.
 import { agentdError, checkRequest, HandleRequired, rejected, RouteTable, swapHandles } from '../../common/routes.ts';
+import { asObject } from '../../common/json.ts';
 import type { Interaction } from '../../common/stack-cards.ts';
 import { type Approval, answerQuestion, approvalQuestion } from '../../common/stack-source.ts';
 import { markNow } from '../../common/turn-marks.ts';
@@ -33,7 +34,7 @@ async function decisionGate(agentd: AgentdClient, confirm: (text: string) => Pro
   if (row === undefined) return rejected('stale', `no live ${decision ? 'approval' : 'interaction'} ${id}`);
   const answers = body?.answers;
   const question = decision ? approvalQuestion(row as Approval, body?.decision, body?.mode)
-    : answerQuestion(row as Interaction, typeof answers === 'object' && answers !== null && !Array.isArray(answers) ? answers as Record<string, unknown> : {});
+    : answerQuestion(row as Interaction, asObject(answers) ?? {});
   return question !== null && !(await confirm(question)) ? rejected('declined', `${method} ${route}`) : null;
 }
 
@@ -84,7 +85,7 @@ export function agentdOps(ctx: OpsContext): Ops {
         json = JSON.parse(data.toString('utf8'));
       } catch { /* not JSON: null */ }
       if (message) {
-        ctx.turnMarks?.acceptedBody(status, typeof json === 'object' && json !== null && !Array.isArray(json) ? json as Record<string, unknown> : null,
+        ctx.turnMarks?.acceptedBody(status, asObject(json),
           submittedAt);
       }
       const reply: Record<string, unknown> = { status, body: json };

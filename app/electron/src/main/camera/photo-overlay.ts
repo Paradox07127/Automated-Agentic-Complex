@@ -4,6 +4,7 @@
 // Frames are in the placement space (y up) unless named DIP or page.
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
+import { asObject } from '../../common/json.ts';
 import type { PageSession } from '../../common/page.ts';
 import { type ScreenInfo, screenUnderFoot } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
@@ -69,7 +70,7 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
     return {
       'photo.onState': watch('photo.onState', this.states),
       'photo.set': ([s]) => {
-        const o = typeof s === 'object' && s !== null && !Array.isArray(s) ? s as Record<string, unknown> : null;
+        const o = asObject(s);
         const { aperture, focus } = o ?? {};
         if (typeof aperture !== 'number' || aperture < APERTURE.min || aperture > APERTURE.max
           || !(focus === 'auto' || (typeof focus === 'number' && focus >= FOCUS.min && focus <= FOCUS.max))) {

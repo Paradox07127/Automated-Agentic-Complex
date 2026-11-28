@@ -7,6 +7,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, join, sep } from 'node:path';
 import { CatalogError, ConfigError, IDS, parseConfig, type ShellPlatform } from '../common/config.ts';
+import { asObject } from '../common/json.ts';
 import { type Composition, prepareComponents, setComposition } from './components.ts';
 import { readCatalog } from './config.ts';
 import { writeAtomic } from './files.ts';
@@ -26,7 +27,7 @@ function distribution(resources: string): Distribution | null {
   } catch {
     throw new ConfigError('无效的发行配置');
   }
-  const o = (typeof m === 'object' && m !== null && !Array.isArray(m) ? m : {}) as Record<string, unknown>;
+  const o = asObject(m) ?? {};
   const { id, layout, port, buildVersion } = o, defaultCharacter = o.defaultCharacter ?? null;
   if (o.schema !== 'endfield-distribution/v3' || (layout !== 'portable' && layout !== 'split')
     || typeof id !== 'string' || !/^[a-z0-9][a-z0-9.-]{0,79}$/.test(id)

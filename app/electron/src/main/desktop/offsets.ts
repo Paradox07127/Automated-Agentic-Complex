@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { OffsetStore } from '../../common/desktop-follow.ts';
 import type { PanelKind, UserOffset } from '../../common/desktop-layout.ts';
+import { asObject } from '../../common/json.ts';
 import { writeAtomic } from '../files.ts';
 
 const PREFIX = 'desktopPanelOffset.v3.';
@@ -41,7 +42,7 @@ export class OffsetFile implements OffsetStore {
   private read(): Record<string, unknown> {
     try {
       const v: unknown = JSON.parse(readFileSync(this.path, 'utf8'));
-      return typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {};
+      return asObject(v) ?? {};
     } catch {
       return {};
     }

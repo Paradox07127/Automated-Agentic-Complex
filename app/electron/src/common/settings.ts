@@ -1,6 +1,7 @@
 // `settings.*` over config.json: the rows the web pages edit, by web id, with the items behind them. Reading and writing the file is
 // the caller's.
 import type { ShellPlatform } from './config.ts';
+import { isObject } from './json.ts';
 import { PLUGINS, type PluginId } from './plugins.generated.ts';
 import { contextPolicy, revokedKinds } from './screen-context.ts';
 
@@ -18,7 +19,7 @@ export function settingValues(raw: Record<string, unknown>): Record<string, Sett
   const values: Record<string, SettingValue> = Object.fromEntries(Object.entries(raw)
     .filter((e): e is [string, SettingValue] => ['boolean', 'number', 'string'].includes(typeof e[1])));
   const plugins = raw.plugins;
-  if (typeof plugins === 'object' && plugins !== null && !Array.isArray(plugins)) {
+  if (isObject(plugins)) {
     for (const [id, on] of Object.entries(plugins)) if (typeof on === 'boolean') values[`plugins.${id}`] = on;
   }
   return values;
@@ -32,7 +33,7 @@ export function withSettings(object: Record<string, unknown>, values: Record<str
       out[key] = value;
       continue;
     }
-    const plugins = typeof out.plugins === 'object' && out.plugins !== null && !Array.isArray(out.plugins) ? out.plugins : {};
+    const plugins = isObject(out.plugins) ? out.plugins : {};
     out.plugins = { ...plugins, [key.slice('plugins.'.length)]: value };
   }
   return out;

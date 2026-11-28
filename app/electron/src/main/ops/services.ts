@@ -4,6 +4,7 @@ import { existsSync, renameSync } from 'node:fs';
 import { ttsTokenFile } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { isServiceId, SERVICE_DEFAULTS, SERVICE_IDS, type ServiceId, serviceRecord, ServiceRecordError, type ServiceRecord } from '../../common/config.ts';
+import { asObject, isObject } from '../../common/json.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { readObject, writeObject } from './settings.ts';
 
@@ -15,7 +16,7 @@ export function servicesOps(ctx: OpsContext): Ops {
   const path = ctx.config.path;
   /** config.json's `services`, each id it leaves out at its default. */
   const stored = (raw: Record<string, unknown>): Record<ServiceId, ServiceRecord> => {
-    const all = typeof raw.services === 'object' && raw.services !== null && !Array.isArray(raw.services) ? raw.services as Record<string, unknown> : {};
+    const all = asObject(raw.services) ?? {};
     return Object.fromEntries(SERVICE_IDS.map((id) => [id, Object.hasOwn(all, id) ? serviceRecord(id, all[id]) : SERVICE_DEFAULTS[id]])) as
       Record<ServiceId, ServiceRecord>;
   };
@@ -49,7 +50,7 @@ export function servicesOps(ctx: OpsContext): Ops {
       // config.json may have changed while the dialog was open.
       if (!read()) return { ok: false, error: 'config_unreadable' };
     }
-    const services = typeof raw.services === 'object' && raw.services !== null && !Array.isArray(raw.services) ? raw.services : {};
+    const services = isObject(raw.services) ? raw.services : {};
     try {
       writeObject(path, { ...raw, services: { ...services, [id]: record } });
     } catch (e) {

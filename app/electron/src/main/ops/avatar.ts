@@ -11,6 +11,7 @@ import {
 } from '../../common/c3.ts';
 import { decodePlaylists, type Playlist } from '../../common/character.ts';
 import type { ShellPlatform } from '../../common/config.ts';
+import { asObject } from '../../common/json.ts';
 import {
   type AppearanceOption, type LayerOption, modAppearance, type ModReceipt, modValues, type ModValues, type SwitchReply,
 } from '../../common/looks.ts';
@@ -81,7 +82,7 @@ export interface AvatarPlacement {
   keepClearOfMain(on: boolean): void;
 }
 
-const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {});
+const obj = (v: unknown): Record<string, unknown> => asObject(v) ?? {};
 const num = (v: unknown): number => (typeof v === 'number' ? v : 0);
 
 /** protocol.ts `AvatarState`; `speaking` has no source. */
@@ -548,7 +549,7 @@ export function avatarOps(ctx: OpsContext): Ops {
     },
     'avatar.setLayers': ([of, change]) => {
       const expected = characterArg(of);
-      const c = (typeof change === 'object' && change !== null && !Array.isArray(change) ? change : {}) as Record<string, unknown>;
+      const c = asObject(change) ?? {};
       const ids = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string' && x !== '');
       if (!ids(c.hide) || !ids(c.show)) throw new BridgeFailure('invalid_args', '{hide, show: layer ids}');
       const hide = c.hide, show = c.show;
@@ -592,7 +593,7 @@ export function avatarOps(ctx: OpsContext): Ops {
     },
     'avatar.modSettings.set': ([o]) => {
       const store = looks('avatar.modSettings.set');
-      const r = (typeof o === 'object' && o !== null && !Array.isArray(o) ? o : {}) as Record<string, unknown>;
+      const r = asObject(o) ?? {};
       const appearance = modAppearance(r.appearance), values = modValues(r.values);
       if (typeof r.character !== 'string' || r.character === '' || appearance === null || values === null) {
         throw new BridgeFailure('invalid_args', '{character, appearance of 1–64 bytes, values: ≤64 switch ids → 0–255}');
@@ -667,7 +668,7 @@ export function avatarOps(ctx: OpsContext): Ops {
     'avatar.motionChain.check': motionChain(true),
     'avatar.motionChain.apply': motionChain(false),
     'avatar.playPlaylist': ([value]) => {
-      const o = typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null;
+      const o = asObject(value);
       const start = o?.start === undefined ? 0 : o.start;
       if ((value !== undefined && value !== null && o === null) || typeof start !== 'number' || !Number.isInteger(start) || start < 0) {
         throw new BridgeFailure('invalid_args', '{start?: item index}');
