@@ -89,6 +89,25 @@ test('trace events go to POST /trace/events in batches after 0.5 s or 200 events
   }
 });
 
+test('a batch whose timer fires before its clock says it is due is sent once the clock gets there', async () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let now = 0;
+  const sent: number[] = [];
+  const f = new TraceForwarder(77, async (events) => (sent.push(events.length), 200), () => now);
+  try {
+    f.emit('k', 't', 'l', 1, { wall: 0, monoMs: 0 });
+    // The 0.5 s timer fires while the clock still reads 0.4.
+    now = TRACE_FORWARD.flushAfter - 0.1;
+    await sleep(TRACE_FORWARD.flushAfter * 1000 + 100);
+    assert.deepEqual(sent, []);
+    now = 1;
+    await sleep(300);
+    assert.deepEqual(sent, [1]);
+  } finally {
+    f.stop();
+  }
+});
+
 test('trace, behavior receipts in their order and motion requests reach agentd on their routes', async () => {
   const posts: [string, unknown][] = [], lines: string[] = [];
   let release: (() => void) | null = null;

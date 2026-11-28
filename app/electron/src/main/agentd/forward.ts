@@ -6,8 +6,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { ReactionTrigger } from '../../common/c3.ts';
 import type { Mark } from '../../common/turn-marks.ts';
 
-/** Seconds for `flushAfter` and `tick`. */
-export const TRACE_FORWARD = { batchSize: 200, flushAfter: 0.5, maxBuffered: 2000, tick: 0.05 } as const;
+/** `flushAfter` in seconds. */
+export const TRACE_FORWARD = { batchSize: 200, flushAfter: 0.5, maxBuffered: 2000 } as const;
 
 type Event = Record<string, unknown>;
 
@@ -55,7 +55,11 @@ export class TraceForwarder {
   }
 
   tick(): void {
-    if (this.firstAt !== null && this.clock() - this.firstAt >= TRACE_FORWARD.flushAfter) this.flush();
+    if (this.firstAt === null) return;
+    const wait = Math.max(this.firstAt + TRACE_FORWARD.flushAfter, this.retryAt) - this.clock();
+    // A timer can fire before `clock` reaches the time it was set for; it is set again so the batch is not left behind.
+    if (wait > 0) this.schedule(wait);
+    else this.flush();
   }
 
   /** Drops the oldest events beyond `maxBuffered`, counting them for the next `trace.dropped`. */
