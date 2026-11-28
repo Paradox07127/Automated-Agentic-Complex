@@ -30,6 +30,20 @@ describe('agentd connection', () => {
     off();
   });
 
+  it('stays offline when agentd stops while a read is still on its way', async () => {
+    const client = new QueryClient();
+    let push: (s: RuntimeSnapshot) => void = () => {};
+    refetchFailedWhenAgentdUp(client, (cb) => ((push = cb), () => {}));
+    let answer: (c: AgentdConnection) => void = () => {};
+    const observer = new QueryObserver(client, agentdConnectionQuery(() => new Promise<AgentdConnection>((r) => { answer = r; })));
+    const off = observer.subscribe(() => {});
+    push(snap('backoff'));
+    answer('connected');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(client.getQueryData(AGENTD_CONNECTION_KEY)).toBe('offline');
+    off();
+  });
+
   it('turns offline when agentd stops running', () => {
     const client = new QueryClient();
     let push: (s: RuntimeSnapshot) => void = () => {};
