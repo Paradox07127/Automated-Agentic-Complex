@@ -200,7 +200,6 @@ class ClaudeRunner(Runner):
         self.workspace = None
         self.bridge = None
         self.native = False
-        self.permissions = {}
 
     def capabilities(self):
         return {"cancel": "native", "tool_injection": "mcp_stdio", "builtin_tools": "unverified",
@@ -283,34 +282,14 @@ class ClaudeRunner(Runner):
         # The bridge's own tools carry their own product approvals.
         if tool.startswith(TOOL_PREFIX) and tool.removeprefix(TOOL_PREFIX) in self.allowed_names:
             return True
-        request_id = secrets.token_hex(12)
-        future = asyncio.get_running_loop().create_future()
-        self.permissions[request_id] = (run["id"], future)
         path = raw.get("file_path") if isinstance(raw, dict) else None
         # The card shows title and locations, not raw_input.
         command = raw.get("command") if isinstance(raw, dict) else None
-        frame = {"type": "permission_request", "run_id": run["id"], "request_id": request_id,
-                 "title": (f"{tool}: {command}" if isinstance(command, str) else tool)[:500],  # the whole command is in raw_input
-                 "kind": None, "locations": [path] if isinstance(path, str) else None,
-                 "raw_input": preview_input(raw) if isinstance(raw, dict) else None, "options": PERMISSION_OPTIONS}
-        try:
-            try:
-                self.emit(frame)
-            except RunnerFailure:
-                self.emit({**frame, "raw_input": {"truncated": True}})
-            option_id = await asyncio.wait_for(future, self.config.get("permission_timeout", 180))
-        except asyncio.TimeoutError:
-            option_id = None
-        finally:
-            self.permissions.pop(request_id, None)
+        option_id = await self.ask_permission(run, {
+            "title": (f"{tool}: {command}" if isinstance(command, str) else tool)[:500],  # the whole command is in raw_input
+            "kind": None, "locations": [path] if isinstance(path, str) else None,
+            "raw_input": preview_input(raw) if isinstance(raw, dict) else None, "options": PERMISSION_OPTIONS})
         return option_id == "allow_once" and not run["cancelled"] and self.active is run
-
-    def _accept(self, message):
-        if message.get("type") != "permission_result":
-            return super()._accept(message)
-        match = self.permissions.get(message.get("request_id"))
-        if match and match[0] == message.get("run_id") and not match[1].done():
-            match[1].set_result(message.get("option_id"))
 
     def fail(self, code):
         self.failure = code
@@ -488,9 +467,7 @@ class ClaudeRunner(Runner):
         for pending_run, future in list(self.pending.values()):
             if pending_run == run_id and not future.done():
                 future.cancel()
-        for pending_run, future in list(self.permissions.values()):
-            if pending_run == run_id and not future.done():
-                future.set_result(None)
+        self.release_permissions(run_id)
         # By the time the request fails, run_task may be the next run's.
         task = self.run_task
         try:

@@ -17,10 +17,11 @@ if __package__ in (None, ""):
     # Insert the package parent, not this directory: personal HTTP helpers must
     # never shadow Python's standard-library http package.
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from character_agent.harness.transport import MAX_FRAME, PROTOCOL_VERSION, classify_failure
+    from character_agent.harness.transport import MAX_FRAME, PROTOCOL_VERSION, TOOL_TIMEOUT, classify_failure
 else:
-    from .transport import MAX_FRAME, PROTOCOL_VERSION, classify_failure
+    from .transport import MAX_FRAME, PROTOCOL_VERSION, TOOL_TIMEOUT, classify_failure
 from infra.platform import new_group_options, on_stop_signals, release_group, signal_group, stop_own_group, track_group
+from tool_gateway.policy import POLICY
 
 TOOL_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 
@@ -119,6 +120,8 @@ class Runner:
         self.active = None
         self.run_task = None
         self.pending = {}
+        # request_id -> (run id, future of the option_id agentd answers).
+        self.permissions = {}
         self.allowed_names = set()
         self.shutdown = False
         self.config = {}
@@ -133,6 +136,11 @@ class Runner:
         sys.stdout.buffer.flush()
 
     def _accept(self, message):
+        if message.get("type") == "permission_result":
+            match = self.permissions.get(message.get("request_id"))
+            if match and match[0] == message.get("run_id") and not match[1].done():
+                match[1].set_result(message.get("option_id"))
+            return
         try:
             self.queue.put_nowait(message)
         except asyncio.QueueFull:
@@ -173,7 +181,7 @@ class Runner:
         try:
             self.emit({"type": "tool_request", "run_id": run["id"], "tool_call_id": call_id,
                        "name": name, "args": args, "item_id": item_id or call_id, "kind": kind, "status": "started"})
-            answer = await asyncio.wait_for(future, timeout=self.config.get("tool_timeout", 210))
+            answer = await asyncio.wait_for(future, timeout=self.config.get("tool_timeout", TOOL_TIMEOUT))
             if self.active is not run or run["cancelled"]:
                 return {"isError": True, "content": [{"type": "text", "text": "run_cancelled"}]}
             result = answer.get("result")
@@ -188,6 +196,29 @@ class Runner:
             return {"isError": True, "content": [{"type": "text", "text": "tool_failed"}]}
         finally:
             self.pending.pop(call_id, None)
+
+    async def ask_permission(self, run, card):
+        """Emit a permission_request frame of run with card's title, kind, locations, raw_input and options; the
+        option_id agentd answers, None on timeout or after release_permissions."""
+        request_id = secrets.token_hex(12)
+        future = asyncio.get_running_loop().create_future()
+        self.permissions[request_id] = (run["id"], future)
+        frame = {"type": "permission_request", "run_id": run["id"], "request_id": request_id, **card}
+        try:
+            try:
+                self.emit(frame)
+            except RunnerFailure:
+                self.emit({**frame, "raw_input": {"truncated": True}})
+            return await asyncio.wait_for(future, self.config.get("permission_timeout", POLICY.window("exact_call")))
+        except asyncio.TimeoutError:
+            return None
+        finally:
+            self.permissions.pop(request_id, None)
+
+    def release_permissions(self, run_id):
+        for pending_run, future in list(self.permissions.values()):
+            if pending_run == run_id and not future.done():
+                future.set_result(None)
 
     def steer_result(self, message, code=None):
         """The one answer to a steer frame: accepted without a code, refused with one."""
@@ -451,7 +482,6 @@ class CodexRunner(Runner):
         self.turn_id = None
         self.model = None
         self.token_usage = {}
-        self.permissions = {}
 
     async def _command(self, *argv, env=None):
         root = Path(self.config['state_dir']).resolve()
@@ -599,21 +629,11 @@ class CodexRunner(Runner):
                 "system_prompt": "native", "usage": "tokens", "event_scope": "global",
                 "native_questions": "ask_user" in self.allowed_names, "steer": "native"}
 
-    def _accept(self, message):
-        if message.get("type") != "permission_result":
-            return super()._accept(message)
-        match = self.permissions.get(message.get("request_id"))
-        if match and match[0] == message.get("run_id") and not match[1].done():
-            match[1].set_result(message.get("option_id"))
-
     async def approval(self, method, params):
         """Ask the user's approval card; anything but allow_once declines."""
         run = self.active
         allowed = False
         if run and not run["cancelled"] and params.get("threadId") == self.thread_id and params.get("turnId") == self.turn_id:
-            request_id = secrets.token_hex(12)
-            future = asyncio.get_running_loop().create_future()
-            self.permissions[request_id] = (run["id"], future)
             if method == "item/commandExecution/requestApproval":
                 title, kind = params.get("command") or params.get("reason") or "", "execute"
             elif method == "item/fileChange/requestApproval":
@@ -621,21 +641,11 @@ class CodexRunner(Runner):
             else:
                 title, kind = params.get("reason") or "", "other"
             location = params.get("grantRoot") if kind == "edit" else params.get("cwd")
-            frame = {"type": "permission_request", "run_id": run["id"], "request_id": request_id,
-                     "title": title[:500] if isinstance(title, str) else "", "kind": kind,
-                     "locations": [location] if isinstance(location, str) else None, "raw_input": preview_input(params),
-                     "options": [{"option_id": "allow_once", "name": "Allow once", "kind": "allow_once"},
-                                 {"option_id": "reject_once", "name": "Reject", "kind": "reject_once"}]}
-            try:
-                try:
-                    self.emit(frame)
-                except RunnerFailure:
-                    self.emit({**frame, "raw_input": {"truncated": True}})
-                option_id = await asyncio.wait_for(future, self.config.get("permission_timeout", 180))
-            except asyncio.TimeoutError:
-                option_id = None
-            finally:
-                self.permissions.pop(request_id, None)
+            option_id = await self.ask_permission(run, {
+                "title": title[:500] if isinstance(title, str) else "", "kind": kind,
+                "locations": [location] if isinstance(location, str) else None, "raw_input": preview_input(params),
+                "options": [{"option_id": "allow_once", "name": "Allow once", "kind": "allow_once"},
+                            {"option_id": "reject_once", "name": "Reject", "kind": "reject_once"}]})
             allowed = option_id == "allow_once" and self.active is run and not run["cancelled"]
         if method == "item/permissions/requestApproval":
             return {"permissions": params.get("permissions", {}) if allowed else {}, "scope": "turn"}
@@ -832,9 +842,7 @@ class CodexRunner(Runner):
         for pending_run, future in list(self.pending.values()):
             if pending_run == run_id and not future.done():
                 future.cancel()
-        for pending_run, future in list(self.permissions.values()):
-            if pending_run == run_id and not future.done():
-                future.set_result(None)
+        self.release_permissions(run_id)
         if self.turn_id:
             # By the time the request fails, run_task may be the next run's.
             task = self.run_task

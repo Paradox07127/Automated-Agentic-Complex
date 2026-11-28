@@ -1,10 +1,9 @@
 """The local Claude Code CLI behind the shared product-facing stream contract."""
 from dataclasses import dataclass, field
-import math
 from pathlib import Path
 import sys
 
-from .transport import ManagedClaudeSession
+from .transport import STARTUP_TIMEOUT, TOOL_TIMEOUT, ManagedClaudeSession, check_cli_path, check_local_config
 
 
 @dataclass(frozen=True)
@@ -15,8 +14,8 @@ class ClaudeConfig:
     api_key: str = field(default="", repr=False)
     python: str = sys.executable
     cli_path: str | None = None
-    startup_timeout: float = 30.0
-    tool_timeout: float = 210.0
+    startup_timeout: float = STARTUP_TIMEOUT
+    tool_timeout: float = TOOL_TIMEOUT
     persist_session: bool = False
     # The CLI owns its login.
     auth_mode: str = "existing_login"
@@ -30,27 +29,10 @@ class ClaudeConfig:
     native_tools: bool = field(kw_only=True)
 
     def validate(self, require_key=True):
-        if self.effort not in (None, "low", "medium", "high"):
-            raise ValueError("invalid_reasoning_effort")
+        check_local_config(self, self.startup_timeout, self.tool_timeout)
         if self.auth_mode not in ("existing_login", "product_login"):
             raise ValueError("unsupported_auth_source")
-        if self.runtime_source != "local":
-            raise ValueError("invalid_runtime_source")
-        if not isinstance(self.model, str) or len(self.model) > 256:
-            raise ValueError("invalid_model")
-        if not isinstance(self.workspace_dir, str) or not Path(self.workspace_dir).is_absolute():
-            raise ValueError("workspace_dir_must_be_absolute")
-        if type(self.native_tools) is not bool:
-            raise ValueError("invalid_native_tools")
-        for value in (self.startup_timeout, self.tool_timeout):
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
-                raise ValueError("invalid_budget")
-        if not Path(self.python).is_absolute():
-            raise ValueError("python_path_must_be_absolute")
-        if not self.cli_path:
-            raise ValueError("local_cli_path_required")
-        if not Path(self.cli_path).is_absolute():
-            raise ValueError("cli_path_must_be_absolute")
+        check_cli_path(self.cli_path)
         if self.persist_session:
             raise ValueError("claude_native_session_persistence_not_supported")
         return self

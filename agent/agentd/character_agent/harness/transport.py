@@ -6,6 +6,7 @@ separate write lock lets interrupt bypass a tool waiting for native consent.
 import contextvars
 import json
 import logging
+import math
 import os
 from pathlib import Path
 import queue
@@ -52,6 +53,39 @@ _frame_log_failed = False
 _reaping = {}
 _reapers = set()
 _reaping_lock = threading.Lock()
+# Seconds; every harness Config's defaults.
+STARTUP_TIMEOUT = 30.0
+TOOL_TIMEOUT = 210.0
+
+
+def check_budget(*values):
+    for value in values:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+            raise ValueError("invalid_budget")
+
+
+def check_local_config(config, *budgets):
+    """The checks every local CLI or ACP agent Config shares; budgets are its timeouts. An empty model: the kernel's own."""
+    if config.effort not in (None, "low", "medium", "high"):
+        raise ValueError("invalid_reasoning_effort")
+    if config.runtime_source != "local":
+        raise ValueError("invalid_runtime_source")
+    if not isinstance(config.model, str) or len(config.model) > 256:
+        raise ValueError("invalid_model")
+    if not isinstance(config.workspace_dir, str) or not Path(config.workspace_dir).is_absolute():
+        raise ValueError("workspace_dir_must_be_absolute")
+    if type(config.native_tools) is not bool:
+        raise ValueError("invalid_native_tools")
+    check_budget(*budgets)
+    if not Path(config.python).is_absolute():
+        raise ValueError("python_path_must_be_absolute")
+
+
+def check_cli_path(cli_path):
+    if not cli_path:
+        raise ValueError("local_cli_path_required")
+    if not Path(cli_path).is_absolute():
+        raise ValueError("cli_path_must_be_absolute")
 
 
 def join_reapers():

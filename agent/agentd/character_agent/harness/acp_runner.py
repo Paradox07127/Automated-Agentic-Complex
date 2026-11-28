@@ -309,7 +309,6 @@ class AcpRunner(Runner):
         self.ready_sent = False
         self.workspace = None
         self.bridge = None
-        self.permissions = {}
 
     def read(self, loop):
         """Runner.read, except that once a session exists the end of stdin is a plain close, so the agent
@@ -479,27 +478,14 @@ class AcpRunner(Runner):
         if not self.config.get("native_tools"):
             return permission_outcome(options)
 
-        request_id = secrets.token_hex(12)
-        future = asyncio.get_running_loop().create_future()
-        self.permissions[request_id] = (run["id"], future)
         locations = tool_call.get("locations")
-        frame = {"type": "permission_request", "run_id": run["id"], "request_id": request_id,
-                 "title": tool_call["title"] if isinstance(tool_call.get("title"), str) else "", "kind": kind,
-                 "locations": [entry["path"] for entry in locations if isinstance(entry, dict) and
-                               isinstance(entry.get("path"), str)] if isinstance(locations, list) else None,
-                 "raw_input": tool_call["rawInput"] if isinstance(tool_call.get("rawInput"), dict) else None,
-                 "options": [{"option_id": o["optionId"], "name": o["name"] if isinstance(o.get("name"), str) else "",
-                              "kind": o["kind"] if isinstance(o.get("kind"), str) else ""} for o in options]}
-        try:
-            try:
-                self.emit(frame)
-            except RunnerFailure:
-                self.emit({**frame, "raw_input": {"truncated": True}})
-            option_id = await asyncio.wait_for(future, self.config.get("permission_timeout", 180))
-        except asyncio.TimeoutError:
-            option_id = None
-        finally:
-            self.permissions.pop(request_id, None)
+        option_id = await self.ask_permission(run, {
+            "title": tool_call["title"] if isinstance(tool_call.get("title"), str) else "", "kind": kind,
+            "locations": [entry["path"] for entry in locations if isinstance(entry, dict) and
+                          isinstance(entry.get("path"), str)] if isinstance(locations, list) else None,
+            "raw_input": tool_call["rawInput"] if isinstance(tool_call.get("rawInput"), dict) else None,
+            "options": [{"option_id": o["optionId"], "name": o["name"] if isinstance(o.get("name"), str) else "",
+                         "kind": o["kind"] if isinstance(o.get("kind"), str) else ""} for o in options]})
         # ACP: after session/cancel every pending permission request is answered cancelled.
         if run["cancelled"]:
             return CANCELLED
@@ -514,11 +500,7 @@ class AcpRunner(Runner):
         # The agent heads its own tree, so a stop before ready ends it here; initialize() may be blocked on it.
         if message.get("type") == "close" and not self.ready_sent and self.client and self.client.proc:
             self.client.end_tree()
-        if message.get("type") != "permission_result":
-            return super()._accept(message)
-        match = self.permissions.get(message.get("request_id"))
-        if match and match[0] == message.get("run_id") and not match[1].done():
-            match[1].set_result(message.get("option_id"))
+        super()._accept(message)
 
     def agent_notification(self, method, params):
         if method != "session/update" or params.get("sessionId") != self.session_id:
@@ -632,9 +614,7 @@ class AcpRunner(Runner):
         for pending_run, future in list(self.pending.values()):
             if pending_run == run_id and not future.done():
                 future.cancel()
-        for pending_run, future in list(self.permissions.values()):
-            if pending_run == run_id and not future.done():
-                future.set_result(None)
+        self.release_permissions(run_id)
         # By the time the notification fails, run_task may be the next run's.
         task = self.run_task
         try:

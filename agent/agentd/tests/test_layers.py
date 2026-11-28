@@ -38,6 +38,14 @@ class LayerTest(unittest.TestCase):
                if isinstance(node, ast.ImportFrom) and node.level > 0]
         self.assertEqual(bad, [], "import absolutely (from observation.blacklist import X)")
 
+    def test_harness_writes_each_default_once(self):
+        # The approval window is POLICY's; the budget check and the timeout defaults are harness/transport.py's.
+        texts = ('"permission_timeout", 180', '"tool_timeout", 210', "= 180.0", "= 210.0", "= 30.0",
+                 'ValueError("invalid_budget")')
+        bad = [f"{p.name}: {text}" for p in sorted((ROOT / "character_agent" / "harness").glob("*.py"))
+               if p.name != "transport.py" for text in texts if text in p.read_text(encoding="utf-8")]
+        self.assertEqual(bad, [])
+
 
 if __name__ == "__main__":
     unittest.main()

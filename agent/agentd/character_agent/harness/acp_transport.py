@@ -1,13 +1,12 @@
 """A local ACP agent behind the shared product-facing stream contract."""
 from dataclasses import dataclass, field
-import math
 from pathlib import Path
 import sys
 
 from tool_gateway.policy import POLICY
 
 from .acp_agents import search_path
-from .transport import HarnessError, ManagedClaudeSession
+from .transport import TOOL_TIMEOUT, HarnessError, ManagedClaudeSession, check_local_config
 
 
 @dataclass(frozen=True)
@@ -24,7 +23,7 @@ class AcpConfig:
     api_key: str = field(default="", repr=False)
     python: str = sys.executable
     startup_timeout: float = 120.0
-    tool_timeout: float = 210.0
+    tool_timeout: float = TOOL_TIMEOUT
     runtime_source: str = "local"
     # The agent owns its credentials.
     auth_mode: str = field(default="existing_login", init=False)
@@ -34,9 +33,7 @@ class AcpConfig:
     native_tools: bool = field(kw_only=True)
 
     def validate(self, require_key=True):
-        if self.effort not in (None, "low", "medium", "high"): raise ValueError("invalid_reasoning_effort")
-        if self.runtime_source != "local":
-            raise ValueError("invalid_runtime_source")
+        check_local_config(self, self.startup_timeout, self.tool_timeout, self.permission_timeout)
         if not isinstance(self.agent_id, str) or not self.agent_id:
             raise ValueError("acp_agent_missing")
         command = self.agent_command
@@ -51,18 +48,6 @@ class AcpConfig:
             raise ValueError("invalid_session_meta")
         if self.mode is not None and not isinstance(self.mode, str):
             raise ValueError("invalid_acp_mode")
-        # Empty: the agent's own model.
-        if not isinstance(self.model, str) or len(self.model) > 256:
-            raise ValueError("invalid_model")
-        if not isinstance(self.workspace_dir, str) or not Path(self.workspace_dir).is_absolute():
-            raise ValueError("workspace_dir_must_be_absolute")
-        if type(self.native_tools) is not bool:
-            raise ValueError("invalid_native_tools")
-        for value in (self.startup_timeout, self.tool_timeout, self.permission_timeout):
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
-                raise ValueError("invalid_budget")
-        if not Path(self.python).is_absolute():
-            raise ValueError("python_path_must_be_absolute")
         return self
 
     def wire(self):
