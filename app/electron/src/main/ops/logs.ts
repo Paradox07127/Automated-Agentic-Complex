@@ -4,16 +4,14 @@
 import { closeSync, openSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { webLogsDir } from '../../common/config.ts';
-import { isLogSource, LOG_SOURCES, type LogLine, type LogSourceId, parseLog, type RawLine } from '../../common/log-line.ts';
-import { DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR } from '../config.ts';
+import { ERROR_FILES, isLogSource, LOG_SOURCES, type LogLine, type LogSourceId, parseLog, type RawLine } from '../../common/log-line.ts';
+import { logPath, webLogs } from '../log.ts';
 import type { Ops, OpsContext } from './context.ts';
 
 export const MAX_LINES = 1000;
 export const MAX_BYTES = 2 * 1024 * 1024;
 /** Lines `logs.errors` reads from the end of each error file. */
 export const MAX_ERROR_RECORDS = 500;
-const ERROR_FILES = [['shell', 'error.jsonl'], ['agentd', 'agentd-error.jsonl']] as const;
 
 /** `start`..`end` of the file as lines that end in a line break; `skipFirst` drops the partial line a mid-file start lands in. */
 function readLines(path: string, start: number, end: number, skipFirst: boolean): { rows: RawLine[]; next: number } {
@@ -45,18 +43,18 @@ function readLines(path: string, start: number, end: number, skipFirst: boolean)
 }
 
 export function logsOps(ctx: OpsContext): Ops {
-  const dirs = () => {
+  const supportDir = () => {
     const support = ctx.config.supportDir;
     if (support === null) throw new BridgeFailure('failed', '没有数据目录（配置出错）');
-    return { support: join(support, 'logs'), web: webLogsDir(support, DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR) };
+    return support;
   };
   return {
     'logs.sources': () => {
-      const d = dirs();
+      const support = supportDir();
       return {
-        dirs: d,
+        dirs: { support: join(support, 'logs'), web: webLogs(support) },
         sources: LOG_SOURCES.map((s) => {
-          const st = statSync(join(d[s.dir], s.file), { throwIfNoEntry: false });
+          const st = statSync(logPath(support, s.id), { throwIfNoEntry: false });
           const file = st?.isFile() ?? false;
           return { id: s.id, file: s.file, bytes: file ? st!.size : 0, mtime: file ? st!.mtimeMs : null, exists: file };
         }),
@@ -69,13 +67,12 @@ export function logsOps(ctx: OpsContext): Ops {
       const after = (typeof r.after === 'object' && r.after !== null ? r.after : {}) as Record<string, unknown>;
       if (Object.entries(after).some(([k, v]) => !isLogSource(k) || !Number.isSafeInteger(v) || (v as number) < 0)) throw new BridgeFailure('invalid_args', 'after');
       const ids = [...new Set(r.sources as LogSourceId[])];
-      const d = dirs();
+      const support = supportDir();
       const budget = Math.floor(MAX_BYTES / ids.length), share = Math.floor(MAX_LINES / ids.length);
       const cursor: Partial<Record<LogSourceId, number>> = {}, truncated: LogSourceId[] = [];
       const lines: LogLine[] = [], read: { id: LogSourceId; lines: LogLine[]; next: number }[] = [];
       for (const id of ids) {
-        const s = LOG_SOURCES.find((x) => x.id === id)!;
-        const path = join(d[s.dir], s.file);
+        const path = logPath(support, id);
         const st = statSync(path, { throwIfNoEntry: false });
         if (!st?.isFile()) {
           cursor[id] = 0;
@@ -109,9 +106,9 @@ export function logsOps(ctx: OpsContext): Ops {
     },
     // 诊断's 错误: the last records of the shell's and agentd's error files (common/error-record.ts), newest first.
     'logs.errors': () => {
-      const dir = dirs().support;
+      const dir = join(supportDir(), 'logs');
       const text = (v: unknown) => (typeof v === 'string' ? v : null);
-      const records = ERROR_FILES.flatMap(([source, file]) => {
+      const records = Object.entries(ERROR_FILES).flatMap(([source, file]) => {
         const path = join(dir, file);
         const st = statSync(path, { throwIfNoEntry: false });
         if (!st?.isFile() || st.size === 0) return [];

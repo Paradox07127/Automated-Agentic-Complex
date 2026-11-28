@@ -2,9 +2,23 @@
 import { chmodSync, closeSync, copyFileSync, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, truncateSync,
   writeSync } from 'node:fs';
 import { join } from 'node:path';
+import { webLogsDir } from '../common/config.ts';
 import { ERROR_LOG, type ErrorInput, ErrorLog } from '../common/error-record.ts';
+import { ERROR_FILES, LOG_SOURCES, type LogSourceId } from '../common/log-line.ts';
+import { DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR } from './config.ts';
 
 const prepared = new Set<string>();
+
+/** The pages' logs dir of `supportDir` (common/config.ts webLogsDir). */
+export function webLogs(supportDir: string): string {
+  return webLogsDir(supportDir, DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR);
+}
+
+/** The file of log source `id` (common/log-line.ts LOG_SOURCES) for `supportDir`. */
+export function logPath(supportDir: string, id: LogSourceId): string {
+  const s = LOG_SOURCES.find((x) => x.id === id)!;
+  return join(s.dir === 'web' ? webLogs(supportDir) : join(supportDir, 'logs'), s.file);
+}
 
 /** A log past this moves to `<name>.1`, at shell start and while it runs. */
 export const LOG_ROTATE_BYTES = 20 * 1024 * 1024;
@@ -33,7 +47,7 @@ export function rotateLogs(supportDir: string): void {
   } catch {
     return;
   }
-  for (const name of names) if (name.endsWith('.log') || name.endsWith('error.jsonl')) rotate(join(logs, name));
+  for (const name of names) if (name.endsWith('.log') || Object.values<string>(ERROR_FILES).includes(name)) rotate(join(logs, name));
 }
 
 /** Once per support dir: the directories 0700, every log 0600, a `.log` over 20 MiB moved to `.log.1`. */
@@ -71,12 +85,12 @@ function timestamp(d: Date): string {
     + `.${p(d.getMilliseconds(), 3)}${sign}${p(Math.floor(abs / 60))}:${p(abs % 60)}`;
 }
 
-/** Appends timestamped lines to `<supportDir>/logs/<file>`, which moves to `.1` once past LOG_ROTATE_BYTES; at most once a
+/** Appends timestamped lines to the log of `source`, which moves to `.1` once past LOG_ROTATE_BYTES; at most once a
  *  minute it looks at the other logs too (rotateLogs). */
-export function appendLog(supportDir: string, component: string, line: string, file = 'companion.log'): void {
+export function appendLog(supportDir: string, component: string, line: string, source: LogSourceId = 'companion'): void {
   prepareLogs(supportDir);
   const prefix = `${timestamp(new Date())} pid=${process.pid} ${component}: `;
-  const path = join(supportDir, 'logs', file);
+  const path = logPath(supportDir, source);
   let fd: number;
   try {
     fd = openSync(path, 'a', 0o600);
@@ -103,7 +117,7 @@ export function recordError(supportDir: string, input: ErrorInput): void {
   let log = errorLogs.get(supportDir);
   if (!log) {
     prepareLogs(supportDir);
-    const path = join(supportDir, 'logs', 'error.jsonl');
+    const path = join(supportDir, 'logs', ERROR_FILES.shell);
     log = new ErrorLog((text) => {
       let fd: number;
       try {

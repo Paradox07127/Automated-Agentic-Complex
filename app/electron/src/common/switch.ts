@@ -3,6 +3,7 @@
 // character once it is up. `switchOutcome` is `character.switchTo`'s answer.
 import type { AgentdApi } from './c6.ts';
 import type { CharacterView } from './runtime.ts';
+import { sleep } from './sleep.ts';
 
 /** HostLink's CharacterEvent: a hello's character, the reply to an open `set_character`, or one after its timeout. */
 export type CharacterEvent =
@@ -43,8 +44,6 @@ export interface SwitchFailure { target: string; stage: 'prepare' | 'avatar' | '
 export type SwitchOutcome = { kind: 'switched' } | { kind: 'failed'; stage: string; reason: string } | { kind: 'superseded' } | { kind: 'noAvatar' };
 
 type Reply = { kind: 'changed'; id: string } | { kind: 'failed'; id: string; reason: string };
-
-const sleep = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000));
 
 /** The ports that go to agentd. */
 export function agentdSwitchPorts(agentd: Pick<AgentdApi, 'json'>):
@@ -179,7 +178,7 @@ export class CharacterSwitch {
     for (let attempt = 1; attempt <= this.readAttempts; attempt++) {
       const read = await this.ports.readAgentd();
       if (read !== null) return this.agentdReported(read.character);
-      if (attempt < this.readAttempts) await sleep(this.readRetry);
+      if (attempt < this.readAttempts) await sleep(this.readRetry * 1000);
     }
     this.ports.log('agentd character unknown: GET /state failed for 10 s');
   }

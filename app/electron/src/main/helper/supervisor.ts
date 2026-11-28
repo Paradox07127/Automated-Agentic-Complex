@@ -3,10 +3,9 @@
 // up on a protocol mismatch (exit 3), and on quit sends shutdown, then ends the process.
 import { type ChildProcess, spawn } from 'node:child_process';
 import { constants } from 'node:os';
-import { join } from 'node:path';
 import { Backoff, type ChildState, launchFailure, sameState, stateText } from '../../common/agentd.ts';
 import { running, spawnWithLog, stopChild } from '../child.ts';
-import { appendLog, prepareLogs, recordError } from '../log.ts';
+import { appendLog, logPath, prepareLogs, recordError } from '../log.ts';
 import { HelperConnection, type HelperEvent, type HelperReply, localError, PROTOCOL } from './client.ts';
 
 /** Seconds. */
@@ -142,7 +141,7 @@ export class HelperSupervisor {
     this.setState({ kind: 'starting' });
     this.generation += 1;
     const gen = this.generation, executable = this.options.executable;
-    const child = spawnWithLog(join(this.options.supportDir, 'logs', 'helper.log'),
+    const child = spawnWithLog(logPath(this.options.supportDir, 'helper'),
       (fd) => spawn(executable, this.options.prefix ?? [], { windowsHide: true, stdio: ['pipe', 'pipe', fd] }));
     if (typeof child === 'string') return this.setState({ kind: 'failed', reason: child });
     // Writing to a helper that has just exited fails with EPIPE, which unhandled would end the shell.

@@ -18,6 +18,9 @@ export const LOG_SOURCES: ReadonlyArray<{ id: LogSourceId; file: string; dir: 's
 
 export const isLogSource = (v: unknown): v is LogSourceId => LOG_SOURCES.some((s) => s.id === v);
 
+/** The error records (common/error-record.ts) of the shell and of agentd, in `<support dir>/logs`. */
+export const ERROR_FILES = { shell: 'error.jsonl', agentd: 'agentd-error.jsonl' } as const;
+
 /** A traceback, JSON block or stack keeps at most this many continuation lines. */
 export const MAX_MORE = 200;
 

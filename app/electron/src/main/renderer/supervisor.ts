@@ -12,7 +12,7 @@ import { rendererExit, rendererPreflight } from '../../common/components.ts';
 import type { Config, ShellPlatform } from '../../common/config.ts';
 import { modArgument, storedModSettings } from '../../common/looks.ts';
 import { running, spawnWithLog, stopChild } from '../child.ts';
-import { appendLog, recordError } from '../log.ts';
+import { appendLog, logPath, recordError } from '../log.ts';
 
 /** Seconds. */
 export const RENDERER_TIMING = { startup: 180, poll: 0.2, stop: 4 } as const;
@@ -438,13 +438,13 @@ export class RendererSupervisor {
     this.setState({ kind: 'starting' });
     this.generation += 1;
     const gen = this.generation;
-    const logPath = join(this.config.supportDir, 'logs', 'avatar.log');
+    const avatarLog = logPath(this.config.supportDir, 'avatar');
     try {
       mkdirSync(join(this.config.supportDir, 'logs'), { recursive: true, mode: 0o700 });
     } catch { /* the log then does not open either */ }
     let logStart = 0;
     const began = performance.now();
-    const child = spawnWithLog(logPath, (fd, size) => {
+    const child = spawnWithLog(avatarLog, (fd, size) => {
       logStart = size;
       return spawn(executable, args, { windowsHide: true, stdio: ['ignore', fd, fd] });
     });
@@ -466,7 +466,7 @@ export class RendererSupervisor {
       const quit = this.quitReasons.get(gen);
       this.quitReasons.delete(gen);
       const how = signal !== null ? `signal=${constants.signals[signal] ?? signal}` : `status=${code}`;
-      const cause = quit === undefined && how !== 'status=0' ? lastErrorLine(logPath, logStart) : null;
+      const cause = quit === undefined && how !== 'status=0' ? lastErrorLine(avatarLog, logStart) : null;
       const outcome = quit !== undefined ? `closed(quit) child=avatar reason=${quit.reason}` : `exit child=avatar ${how}`;
       if (quit?.logged !== true) this.log(`${outcome} runtime=${((performance.now() - began) / 1000).toFixed(3)}s${cause === null ? '' : ` cause=${cause}`}`);
       if (quit === undefined && how !== 'status=0') {

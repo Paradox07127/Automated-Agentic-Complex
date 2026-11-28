@@ -1,7 +1,7 @@
 // What each page's WebContents gets: navigation stays on the UI scheme, with http(s) links handed to the system browser
 // and no new windows; an edit menu only in text fields; the page's errors in `ui.log`.
 import { appendFileSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname } from 'node:path';
 import type { WebContents } from 'electron';
 import type { ErrorInput } from '../common/error-record.ts';
 import { editMenu, type EditItem, externalUrl, navigationAllowed, WEB_LOG, WebErrorLog } from '../common/web-guard.ts';
@@ -12,8 +12,8 @@ export interface WebGuardPorts {
   /** Gets http and https URLs only. */
   openExternal(url: string): void;
   popUpMenu(contents: WebContents, items: EditItem[]): void;
-  /** Where `ui.log` goes (config.ts `webLogsDir`). */
-  logsDir: string;
+  /** The pages' log (log.ts logPath `ui`). */
+  uiLog: string;
   /** With pages from the vite dev server: gets its client's `[vite] …` console lines, prefixed with the surface. */
   devLog?: (line: string) => void;
   /** Gets each exception of the page (log.ts recordError). */
@@ -31,11 +31,10 @@ export function pageException(message: string, source: string): ErrorInput | nul
   return null;
 }
 
-/** Appends to `<dir>/ui.log`, first moving it to `ui.log.1` once it has reached `maxFileBytes`. */
-function appendUiLog(dir: string, line: string): void {
-  const path = join(dir, 'ui.log');
+/** Appends to `path`, first moving it to `<path>.1` once it has reached `maxFileBytes`. */
+function appendUiLog(path: string, line: string): void {
   try {
-    mkdirSync(dir, { recursive: true });
+    mkdirSync(dirname(path), { recursive: true });
     if ((statSync(path, { throwIfNoEntry: false })?.size ?? 0) >= WEB_LOG.maxFileBytes) {
       rmSync(`${path}.1`, { force: true });
       renameSync(path, `${path}.1`);
@@ -59,7 +58,7 @@ export function guardWebContents(contents: WebContents, surface: string, ports: 
     const items = editMenu(params);
     if (items.length > 0) ports.popUpMenu(contents, items);
   });
-  const log = new WebErrorLog(surface, (line) => appendUiLog(ports.logsDir, line));
+  const log = new WebErrorLog(surface, (line) => appendUiLog(ports.uiLog, line));
   contents.on('console-message', (e) => {
     if (ports.devLog && e.message.startsWith('[vite]')) ports.devLog(`DEV_WEB ${surface} ${e.message}`);
     if (e.level !== 'error') return;

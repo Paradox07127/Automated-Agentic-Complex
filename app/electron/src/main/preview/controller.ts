@@ -2,6 +2,7 @@
 // first archive clip of the action or her idle.
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { EventSource } from '../../common/page.ts';
+import { sleep } from '../../common/sleep.ts';
 import type { PreviewHost, PreviewRect } from '../ops/preview.ts';
 import type { MotionLibrary } from './library.ts';
 import type { CameraView, PreviewSelection, StageControl } from './session.ts';
@@ -70,7 +71,7 @@ export class PreviewController implements PreviewHost {
     this.options.view.place(rect);
     // The canvas follows each rect at once; the load waits until the size stops changing, and a newer show takes over.
     if (resized) {
-      await new Promise((r) => setTimeout(r, SIZE_SETTLE_MS));
+      await sleep(SIZE_SETTLE_MS);
       if (this.request !== expected) return false;
     }
     const id = this.options.avatar().character;

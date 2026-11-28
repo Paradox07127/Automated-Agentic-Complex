@@ -95,7 +95,7 @@ test('navigation stays on the scheme with the dev server; only the vite client l
       const contents = Object.assign(new EventEmitter(), { getURL: () => `${ORIGIN}/main.html`, setWindowOpenHandler() {} });
       const lines: string[] = [];
       guardWebContents(contents as unknown as WebContents, 'stack', { origin: ORIGIN, openExternal() {}, popUpMenu() {},
-        logsDir: join(dir, 'logs'), ...(dev && { devLog: (l: string) => lines.push(l) }) });
+        uiLog: join(dir, 'logs', 'ui.log'), ...(dev && { devLog: (l: string) => lines.push(l) }) });
       for (const message of ['[vite] connected.', 'other']) contents.emit('console-message', { level: 'debug', message, sourceId: '', lineNumber: 0 });
       let prevented = false;
       contents.emit('will-frame-navigate', { url: `${VITE}/main.html`, isMainFrame: true, preventDefault: () => { prevented = true; } });

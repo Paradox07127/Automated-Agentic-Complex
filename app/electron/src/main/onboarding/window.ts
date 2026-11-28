@@ -7,6 +7,7 @@ import type { Handler } from '../../common/bridge.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import type { ShellPlatform } from '../../common/config.ts';
 import { PageSession, pageSessionFor } from '../../common/page.ts';
+import { segment } from '../../common/stack-source.ts';
 import { ORIGIN } from '../../common/ui.ts';
 import { readObject } from '../ops/settings.ts';
 import { type CommandResult, LINK_TIMING, type LinkEvent } from '../renderer/link.ts';
@@ -43,9 +44,9 @@ export async function greetOnDesktop(o: GreetPorts, destination: OnboardingDesti
  *  (`GET /characters/:id/motion-groups`). A character without one does nothing. */
 async function greetingMotion(o: GreetPorts): Promise<void> {
   const none = (why: string) => o.log(`ONBOARDING no greeting: ${why}`);
-  const character = o.character();
-  if (character === null) return none('no character');
-  const reply = await o.agentd.text('GET', `/characters/${encodeURIComponent(character)}/motion-groups`);
+  const character = o.character(), id = character === null ? null : segment(character);
+  if (character === null || id === null) return none('no character');
+  const reply = await o.agentd.text('GET', `/characters/${id}/motion-groups`);
   if (reply.status !== 200) return none(`motion-groups ${reply.status}`);
   const pools = (JSON.parse(reply.body) as { pools?: Record<string, { pack?: { clip?: unknown }[] }> }).pools ?? {};
   const clip = GREETING_POOLS.map((key) => pools[key]?.pack?.[0]?.clip).find((c): c is string => typeof c === 'string' && c !== '');

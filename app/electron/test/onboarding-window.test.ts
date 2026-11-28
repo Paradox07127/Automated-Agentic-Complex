@@ -177,8 +177,8 @@ test('begin without the built web UI or without config logs why and opens nothin
 test('the guide\'s page has the main window\'s guards: links to the system browser, no new window, edit menu, ui.log', () => {
   const opened: string[] = [], menus: unknown[] = [];
   const s0 = guideSetup();
-  const logsDir = join(s0.dir, 'web-logs');
-  const s = guideSetup({ guard: { origin: ORIGIN, openExternal: (u) => opened.push(u), popUpMenu: (_c, items) => menus.push(items), logsDir } });
+  const uiLog = join(s0.dir, 'web-logs', 'ui.log');
+  const s = guideSetup({ guard: { origin: ORIGIN, openExternal: (u) => opened.push(u), popUpMenu: (_c, items) => menus.push(items), uiLog } });
   try {
     s.guide.begin();
     const contents = s.made[0]!.fake.win.webContents;
@@ -190,7 +190,7 @@ test('the guide\'s page has the main window\'s guards: links to the system brows
     contents.emit('context-menu', {}, { isEditable: true, selectionText: '', editFlags: { canCut: true, canCopy: true, canPaste: true, canSelectAll: true } });
     assert.equal(menus.length, 1, 'a text field has the edit menu');
     contents.emit('console-message', { level: 'error', message: 'boom', sourceId: 'main.js', lineNumber: 3 });
-    assert.match(readFileSync(join(logsDir, 'ui.log'), 'utf8'), /boom/);
+    assert.match(readFileSync(uiLog, 'utf8'), /boom/);
   } finally {
     rmSync(s0.dir, { recursive: true, force: true });
     rmSync(s.dir, { recursive: true, force: true });

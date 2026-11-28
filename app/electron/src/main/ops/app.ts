@@ -4,9 +4,11 @@ import { availableParallelism, loadavg } from 'node:os';
 import { dirname, join } from 'node:path';
 import { stateText } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { SERVICE_IDS, type ShellPlatform, webLogsDir } from '../../common/config.ts';
+import { SERVICE_IDS, type ShellPlatform } from '../../common/config.ts';
 import { diagnosticsText, errorLines, errorRecords, logTail } from '../../common/diagnostics.ts';
-import { DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR, supportDirOf } from '../config.ts';
+import { ERROR_FILES } from '../../common/log-line.ts';
+import { supportDirOf } from '../config.ts';
+import { logPath } from '../log.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { slotText } from './supervisor.ts';
@@ -121,7 +123,7 @@ export function appOps(ctx: OpsContext): Ops {
           return null;
         case 'copy_diagnostics': {
           // Also while config.json does not load: the logs its error went to.
-          const support = ctx.config.supportDir ?? supportDirOf(ctx.config.path, dirname(ctx.config.path)), logs = join(support, 'logs');
+          const support = ctx.config.supportDir ?? supportDirOf(ctx.config.path, dirname(ctx.config.path));
           const agentd = stateText(ctx.supervisor?.state() ?? { kind: 'stopped' });
           const avatar = stateText(ctx.supervisor?.avatar() ?? { kind: 'stopped' });
           const services = SERVICE_IDS.flatMap((id): [string, string][] => {
@@ -129,11 +131,11 @@ export function appOps(ctx: OpsContext): Ops {
             return state === null ? [] : [[id, slotText(state)]];
           });
           ctx.clipboard.writeText(diagnosticsText(ctx.app.version, ctx.app.build ?? '?', [['agentd', agentd], ['avatar', avatar], ...services],
-            errorLines(readText(join(logs, 'companion.log')), readText(join(logs, 'agentd.log'))), {
-              records: errorRecords(readTail(join(logs, 'error.jsonl'), 256 * 1024)),
+            errorLines(readText(logPath(support, 'companion')), readText(logPath(support, 'agentd'))), {
+              records: errorRecords(readTail(join(support, 'logs', ERROR_FILES.shell), 256 * 1024)),
               // The renderer's run report at its exit can be thousands of lines.
-              avatar: logTail(readTail(join(logs, 'avatar.log'), 4 * 1024 * 1024)),
-              ui: logTail(readTail(join(webLogsDir(support, DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR), 'ui.log'), 256 * 1024)),
+              avatar: logTail(readTail(logPath(support, 'avatar'), 4 * 1024 * 1024)),
+              ui: logTail(readTail(logPath(support, 'ui'), 256 * 1024)),
             }));
           return null;
         }

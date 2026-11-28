@@ -21,13 +21,14 @@ import {
 } from '../../common/motion-overrides.ts';
 import type { Cancel, EventSource, StreamEvent } from '../../common/page.ts';
 import { PlaylistPlayer, type PlaylistState } from '../../common/playlist.ts';
+import { sleep } from '../../common/sleep.ts';
 import type { HelperReply } from '../helper/client.ts';
 import {
   ActionFailure, type ActionProgress, type CommandResult, LINK_TIMING, type LinkEvent, type MotionOverrides, type TransportOp,
 } from '../renderer/link.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
-import { holdingMotions, listed, reloadAvatar, sleep } from './holding.ts';
+import { holdingMotions, listed, reloadAvatar } from './holding.ts';
 import { readObject, writeObject } from './settings.ts';
 
 /** What the ops need of the host link. */

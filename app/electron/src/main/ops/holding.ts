@@ -1,10 +1,9 @@
 // A tool run that rewrites the current character's package: the
 // switch is held while it runs, then the renderer restarts on the new package. `avatar.motionChain.apply` and the import ops.
 import { BridgeFailure } from '../../common/bridge.ts';
+import { sleep } from '../../common/sleep.ts';
 import type { AvatarHost } from './avatar.ts';
 import type { OpsContext } from './context.ts';
-
-export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** What she lists in her hello; empty without one. */
 export const listed = (host: Pick<AvatarHost, 'hello'>): string[] => host.hello?.capabilities ?? [];

@@ -4,7 +4,8 @@ import { Backoff } from '../../common/agentd.ts';
 import { feedStreamEdge } from '../../common/c6.ts';
 import type { EventFeed } from '../../common/feed.ts';
 import type { Cancel, StreamEvent } from '../../common/page.ts';
-import { AgentdClient, FeedStatusError, sleep } from './client.ts';
+import { sleep } from '../../common/sleep.ts';
+import { AgentdClient, FeedStatusError } from './client.ts';
 
 export type Connection = 'offline' | 'connected' | 'unauthorized';
 

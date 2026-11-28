@@ -5,6 +5,7 @@ import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { Backoff, type Health, parseHealth } from '../../common/agentd.ts';
 import { type AgentdApi, type AgentdState, decodeRuntime, decodeState, feedStreamEdge, type Runtime, type SSEEvent, SSEParser } from '../../common/c6.ts';
 import { asObject } from '../../common/json.ts';
+import { sleep } from '../../common/sleep.ts';
 
 /** One `GET /health` probe: 1 s without a byte or 2 s in all is unreachable. */
 export function health(port: number): Promise<Health> {
@@ -209,18 +210,6 @@ export class AgentdClient implements AgentdApi {
     });
   }
 }
-
-/** Resolves after `ms`, or at once when `signal` aborts; leaves no listener on `signal` either way. */
-export const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) => {
-  if (signal.aborted) return resolve();
-  const timer = setTimeout(done, ms);
-  function done() {
-    clearTimeout(timer);
-    signal.removeEventListener('abort', done);
-    resolve();
-  }
-  signal.addEventListener('abort', done);
-});
 
 /** Follows an agentd event stream (`GET /feed` by default) and reconnects after each end or failure, waiting
  *  `Backoff.delay` seconds of the consecutive failures (a connection that opened counts from zero again). */

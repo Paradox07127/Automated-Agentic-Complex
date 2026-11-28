@@ -141,7 +141,8 @@ export function answerQuestion(q: Interaction, answers: Record<string, unknown>)
   return `批准这条危险操作？\n\n${q.data.preview_text ?? questionsOf(q)[0]?.question ?? ''}`;
 }
 
-/** A path segment, `:`, `/`, `?`, `%`, `=` and `+` escaped; null for a value no route can name. */
+/** A path segment, `:`, `/`, `?`, `%`, `=` and `+` escaped; null for a value no route can name. `:` matters for ids that
+ *  carry one: /sessions matches `own:…` unescaped (web bridge/agentd.ts `seg` keeps it), so a session id cannot go here. */
 export function segment(value: string): string | null {
   if (value === '' || new TextEncoder().encode(value).length > 2048) return null;
   return encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);

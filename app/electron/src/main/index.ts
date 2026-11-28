@@ -24,7 +24,7 @@ import { AVATAR_STAGE_TITLES } from '../common/stack-source.ts';
 import { shownFrame } from '../common/keepclear.ts';
 import type { Rect } from '../common/placement.ts';
 import { rendererPreflight } from '../common/components.ts';
-import { type Config, configLogLine, launchCharacter, SERVICE_IDS, type ServiceId, statusTitle, webLogsDir } from '../common/config.ts';
+import { type Config, configLogLine, launchCharacter, SERVICE_IDS, type ServiceId, statusTitle } from '../common/config.ts';
 import { FeedSource, SharedSource } from '../common/feed.ts';
 import { processStatus } from '../common/menus.ts';
 import { hookCommand } from '../common/onboarding.ts';
@@ -60,7 +60,7 @@ import { desktopPoses, wheelPose } from './camera/pose.ts';
 import { CAMERA_OFFERS, shellCamera } from './camera/shell.ts';
 import { looksCommands } from './commands/looks.ts';
 import {
-  configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR, lastCharacter, loadConfig, quitAfterFromArgs, supportDirOf,
+  configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, lastCharacter, loadConfig, quitAfterFromArgs, supportDirOf,
 } from './config.ts';
 import { agentdLook, agentdPost, anyOwnCapture, lookReceipt, shellContext, type ShellContext } from './context/shell.ts';
 import { CONTROL_PANEL_WINDOW, ControlPanel } from './control/panel.ts';
@@ -75,7 +75,7 @@ import { shellWindowHandover } from './handover/window.ts';
 import { HotkeyRecorder } from './hotkeys/record.ts';
 import { type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/shell.ts';
 import { interactionShell } from './interaction/shell.ts';
-import { appendLog, flushErrors, recordError } from './log.ts';
+import { appendLog, flushErrors, logPath, recordError } from './log.ts';
 import { appMenu, pageShortcut } from './menus/app.ts';
 import { SettingsChanges } from './menus/items.ts';
 import { type IconBitmap, iconBitmap, squareIcon } from './menus/icon.ts';
@@ -734,7 +734,7 @@ const webGuard: WebGuardPorts = {
   origin: ORIGIN,
   openExternal: (url) => { void shell.openExternal(url); },
   popUpMenu: (contents, items) => Menu.buildFromTemplate(items).popup({ window: BrowserWindow.fromWebContents(contents) ?? undefined }),
-  logsDir: webLogsDir(config?.supportDir ?? supportDir, DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR),
+  uiLog: logPath(config?.supportDir ?? supportDir, 'ui'),
   ...(DEV_WEB !== null && { devLog: (line: string) => log(line) }),
   recordError: (e) => recordError(config?.supportDir ?? supportDir, e),
 };

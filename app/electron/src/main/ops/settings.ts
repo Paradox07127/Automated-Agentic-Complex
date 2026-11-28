@@ -10,9 +10,10 @@ import {
   allowsRightOption, behaviorSwitches, idsOfKeys, isHotkeyRow, parseChanges, planSave, Rejection, REVOKE_KINDS, rowById, schema, type SettingValue,
   settingValues, snapshot, validateHotkey, webHotkey, withSettings,
 } from '../../common/settings.ts';
-import { agentdLive, webLogsDir } from '../../common/config.ts';
-import { DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR, loadConfig } from '../config.ts';
+import { agentdLive } from '../../common/config.ts';
+import { loadConfig } from '../config.ts';
 import { writeAtomic } from '../files.ts';
+import { logPath, webLogs } from '../log.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { clearPasted } from './adopt.ts';
@@ -57,10 +58,10 @@ export function saveSettings(path: string, values: Record<string, SettingValue>)
 function wipeLocalFiles(supportDir: string): number {
   clearPasted(supportDir);
   let count = 0;
-  const logs = join(supportDir, 'logs'), web = webLogsDir(supportDir, DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR);
+  const logs = join(supportDir, 'logs'), ui = logPath(supportDir, 'ui');
   const logFiles = [
     ...(existsSync(logs) ? readdirSync(logs).map((name) => join(logs, name)) : []),
-    ...(web === logs ? [] : ['ui.log', 'ui.log.1'].map((name) => join(web, name)).filter((p) => existsSync(p))),
+    ...(webLogs(supportDir) === logs ? [] : [ui, `${ui}.1`].filter((p) => existsSync(p))),
   ];
   for (const file of logFiles) {
     try {

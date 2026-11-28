@@ -27,7 +27,7 @@ function harness() {
   const dir = mkdtempSync(join(tmpdir(), 'guard-'));
   const opened: string[] = [], menus: EditItem[][] = [];
   const ports: WebGuardPorts = { origin: ORIGIN, openExternal: (u) => opened.push(u), popUpMenu: (_c, items) => menus.push(items),
-    logsDir: join(dir, 'logs') };
+    uiLog: join(dir, 'logs', 'ui.log') };
   return { dir, opened, menus, ports, log: () => readFileSync(join(dir, 'logs', 'ui.log'), 'utf8'),
     done: () => rmSync(dir, { recursive: true, force: true }) };
 }
@@ -127,9 +127,9 @@ test('ui.log moves to ui.log.1 once it has reached 1 MiB', () => {
     const { contents } = fakeContents();
     guardWebContents(contents as unknown as WebContents, 'stack', h.ports);
     contents.emit('console-message', { level: 'error', message: 'first', lineNumber: 1, sourceId: 's' });
-    writeFileSync(join(h.ports.logsDir, 'ui.log'), 'x'.repeat(WEB_LOG.maxFileBytes));
+    writeFileSync(h.ports.uiLog, 'x'.repeat(WEB_LOG.maxFileBytes));
     contents.emit('console-message', { level: 'error', message: 'second', lineNumber: 1, sourceId: 's' });
-    assert.equal(readFileSync(join(h.ports.logsDir, 'ui.log.1'), 'utf8').length, WEB_LOG.maxFileBytes);
+    assert.equal(readFileSync(`${h.ports.uiLog}.1`, 'utf8').length, WEB_LOG.maxFileBytes);
     assert.match(h.log(), /^[^\t]+\tstack\t#\/settings\tsecond\ts:1\n$/);
   } finally {
     h.done();
@@ -168,7 +168,7 @@ test('a desktop panel guards its page when it is given the ports', () => {
     assert.deepEqual(h.opened, ['https://example.com/']);
     contents.emit('console-message', { level: 'error', message: 'oops', lineNumber: 3, sourceId: 'p.js' });
     assert.match(h.log(), /\tstack\t#\/bubble\toops\tp\.js:3\n$/);
-    assert.equal(existsSync(join(h.ports.logsDir, 'ui.log.1')), false);
+    assert.equal(existsSync(`${h.ports.uiLog}.1`), false);
   } finally {
     h.done();
   }
