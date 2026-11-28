@@ -92,7 +92,7 @@
   {"method": "POST", "path": "/observation/briefs", "class": "write", "surfaces": ["main"], "plugin": "daily_brief"},
   {"method": "POST", "path": "/observation/briefs/settings", "class": "write", "surfaces": ["main"], "plugin": "daily_brief"},
   {"method": "DELETE", "path": "^/observation/briefs/(brief-[a-f0-9]{32})$", "class": "write", "surfaces": ["main"], "plugin": "daily_brief"},
-  {"method": "POST", "path": "^/task-understanding/[A-Za-z0-9_-]{1,132}/correct$", "class": "write", "surfaces": ["main"], "plugin": "screen_awareness"},
+  {"method": "POST", "path": "^/task-understanding/(?:seg-|hyp-)?[A-Za-z0-9_-]{1,128}/correct$", "class": "write", "surfaces": ["main"], "plugin": "screen_awareness"},
   {"method": "GET", "path": "^/agent/jobs/([a-f0-9]{32})$", "class": "read", "surfaces": ["main"], "plugin": "personal_agent"},
   {"method": "GET", "path": "/agent/interactions", "class": "read", "surfaces": ["main"], "plugin": "personal_agent"},
   {"method": "POST", "path": "/hook/claude", "class": "hook_only", "surfaces": [], "plugin": "coding_sessions"},

@@ -46,7 +46,7 @@ CANONICAL_TASK_DECISION_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/(accept|re
 DELIVERY_RECEIPT_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/(presented|viewed)$")
 DELIVERY_OPENED_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/opened$")
 OBSERVATION_SOURCE_PATH = re.compile(r"^/observation/sources/(?:(?:obs-|work-)[a-f0-9]{32}(?:/(?:changes|image))?|tl-[0-9]{1,18})$")
-TASK_UNDERSTANDING_PATH = re.compile(r"^/task-understanding/[A-Za-z0-9_-]{1,132}/correct$")
+TASK_UNDERSTANDING_PATH = re.compile(r"^/task-understanding/(?:seg-|hyp-)?[A-Za-z0-9_-]{1,128}/correct$")
 
 # server attribute names of the tokens a route accepts
 NONE = ()

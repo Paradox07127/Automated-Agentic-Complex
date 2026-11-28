@@ -77,6 +77,11 @@ class TaskHTTPTests(test_server.FeedServerCase):
                 self.assertEqual(self.request('POST',path,body)[0],400)
         self.assertEqual(self.request('POST',path,{'revision':1,'action':'reject'})[0],200)
 
+    def test_id_is_an_optional_seg_or_hyp_prefix_and_at_most_128_chars(self):
+        for ident,code in (('a'*128,400),('seg-'+'a'*128,400),('hyp-'+'a'*128,400),('a'*129,404),('seg-'+'a'*129,404)):
+            with self.subTest(length=len(ident)):
+                self.assertEqual(self.request('POST','/task-understanding/'+ident+'/correct',{})[0],code)
+
     def test_epoch_revocation_and_role_switch_reject_stale_correction(self):
         # Else the tick thread can take the revocation and still be clearing when the GET returns.
         self.server._stopped.set();self.server._ticker.join(2)

@@ -191,7 +191,7 @@ class WorkLogService:
                 try:
                     self.tick(self.clock())
                 except Exception as exc:  # the next tick tries again
-                    LOG.warning("tick failed: %s", type(exc).__name__)
+                    LOG.warning("tick raised %s, will retry next tick", type(exc).__name__)
         self.worker = threading.Thread(target=loop, name="worklog", daemon=True)
         self.worker.start()
 

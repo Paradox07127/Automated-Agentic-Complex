@@ -656,7 +656,7 @@
   ],
   [
     "POST",
-    "^/task-understanding/[A-Za-z0-9_-]{1,132}/correct$",
+    "^/task-understanding/(?:seg-|hyp-)?[A-Za-z0-9_-]{1,128}/correct$",
     [
       "ui_token"
     ]

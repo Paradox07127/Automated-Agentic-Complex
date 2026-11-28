@@ -2297,9 +2297,23 @@ class ScopedCancelTests(unittest.TestCase):
                 self.assertEqual(self.c.jobs.store.get(queued['job_id'])['state'], 'queued')
 
     def test_cancel_routes_auth_reset_and_payload_validation(self):
+        import http.client
+        from daemon.agentd_server import AgentdServer
+        from support import serve_in_thread
         paths = [('/conversations/' + self.a + '/cancel', {'run_id': 'run', 'generation': 1}),
                  ('/agent/runs/run/cancel', {'generation': 1})]
+        served = AgentdServer(('127.0.0.1', 0), 'hook', 'ui', events_token='events')
+        self.addCleanup(served.server_close)
+        self.addCleanup(serve_in_thread(served).join, 2)
+        self.addCleanup(served.shutdown)
         for path, valid in paths:
+            for token in (None, 'hook', 'events'):
+                conn = http.client.HTTPConnection('127.0.0.1', served.server_port, timeout=2)
+                conn.request('POST', path, json.dumps(valid), {'Content-Type': 'application/json',
+                                                               **({'Authorization': 'Bearer ' + token} if token else {})})
+                response = conn.getresponse()
+                self.assertEqual((response.status, json.loads(response.read())), (401, {'error': 'unauthorized'}), (path, token))
+                conn.close()
             self.server.resetting = True
             self.assertEqual(self.request(path, valid)[0], 503)
             self.server.resetting = False

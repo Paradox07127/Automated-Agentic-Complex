@@ -187,8 +187,14 @@ class ControlPanelTest(test_server.FeedServerCase):
                 'kind': 'turn', 'id': 'turn-asked', 'speaker': speaker, 'text': text})
         self.assertEqual(self.history.conversations.turn(item['id'], 'turn-asked', states=('completed',))['reply'], 'first answer')
         self.assertIsNone(self.history.conversations.turn(item['id'], 'turn-asked', states=('interrupted',)))
-        self.assertEqual(self.request('POST', path, {'text': 'hi', 'quote_turn': {'turn_id': 'turn-gone', 'part': 'user'}}),
+        other = self.history.conversations.create()['id']
+        self.history.record(turn_id='turn-other', source='text', character_id=self.server.character, persona_revision='1',
+                            user_text='elsewhere', reply='other answer', state='completed', started_at=3, conversation_id=other)
+        topics = self.history.conversations
+        topics.update(item['id'], {'expected_version': topics.get(item['id'])['revision']}, activate=True)
+        self.assertEqual(self.request('POST', path, {'text': 'hi', 'quote_turn': {'turn_id': 'turn-other', 'part': 'user'}}),
                          (400, {'error': 'invalid_quote_turn'}))
+        self.assertEqual(self.server.say.call_count, 2)
 
     def test_send_while_the_role_works_goes_to_say(self):
         item = self.conversations()[0]

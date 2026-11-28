@@ -112,7 +112,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/observation/briefs', templates: ['/observation/briefs'], class: 'write', surfaces: ['main'], plugin: 'daily_brief' },
   { method: 'POST', path: '/observation/briefs/settings', templates: ['/observation/briefs/settings'], class: 'write', surfaces: ['main'], plugin: 'daily_brief' },
   { method: 'DELETE', path: '^/observation/briefs/(brief-[a-f0-9]{32})$', templates: ['/observation/briefs/:brief_id'], class: 'write', surfaces: ['main'], plugin: 'daily_brief' },
-  { method: 'POST', path: '^/task-understanding/[A-Za-z0-9_-]{1,132}/correct$', templates: ['/task-understanding/:item_id/correct'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness' },
+  { method: 'POST', path: '^/task-understanding/(?:seg-|hyp-)?[A-Za-z0-9_-]{1,128}/correct$', templates: ['/task-understanding/:item_id/correct'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness' },
   { method: 'GET', path: '^/agent/jobs/([a-f0-9]{32})$', templates: ['/agent/jobs/:job_id'], class: 'read', surfaces: ['main'], plugin: 'personal_agent' },
   { method: 'GET', path: '/agent/interactions', templates: ['/agent/interactions'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-interactions.json' },
   { method: 'POST', path: '/hook/claude', templates: ['/hook/claude'], class: 'hook_only', surfaces: [], plugin: 'coding_sessions' },

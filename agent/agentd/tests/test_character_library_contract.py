@@ -2,6 +2,7 @@
 import ast
 import json
 from pathlib import Path
+import re
 import sys
 import unittest
 
@@ -59,7 +60,8 @@ class CharacterLibraryContractTest(unittest.TestCase):
         for key, files in users.items():
             for rel in files:
                 with self.subTest(key=key, file=rel):
-                    self.assertIn(schemas[key], (root / rel).read_text(encoding="utf-8"), "schemas." + key)
+                    literal = re.search("(['\"])" + re.escape(schemas[key]) + r"\1", (root / rel).read_text(encoding="utf-8"))
+                    self.assertIsNotNone(literal, "schemas." + key)
 
 
 if __name__ == "__main__":

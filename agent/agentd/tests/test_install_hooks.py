@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -545,12 +546,12 @@ class WindowsFormTest(InstallerCase):
         self.assertEqual(json.loads(self.settings.read_text(encoding="utf-8")), USER_SETTINGS)
         self.assertFalse(self.hooks_json.exists())
 
-    @unittest.skipUnless(sys.platform == "win32", "the state dir comes from infra.paths.app_state_dir of the real OS")
     def test_the_token_file_defaults_to_the_shells_agentd_state_dir(self):
         local = self.root / "Local"
         argv = ["--claude-settings", str(self.settings), "--codex-home", str(self.codex), "--url", URL,
                 "--hook-script", str(self.script), "--target", "codex"]
-        with mock.patch.dict(os.environ, {"LOCALAPPDATA": str(local)}), contextlib.redirect_stdout(io.StringIO()):
+        with mock.patch.dict(os.environ, {"LOCALAPPDATA": str(local)}), contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch("infra.paths.os", SimpleNamespace(name="nt", environ=os.environ)):  # app_state_dir reads os.name
             self.assertEqual(install_hooks.main(argv), 0)
         token = os.path.join(str(local), "Agentic Complex", "agentd", "hook.token")
         command = json.loads(self.hooks_json.read_text(encoding="utf-8"))["hooks"]["Stop"][0]["hooks"][0]["command"]
