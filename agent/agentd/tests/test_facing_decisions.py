@@ -1,4 +1,5 @@
 import copy
+import os
 from pathlib import Path
 import sys
 import threading
@@ -21,6 +22,9 @@ class RuleFacingTests(unittest.TestCase):
         from daemon.agentd_server import AgentdServer
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as directory:
             path=Path(directory)/'config.json'
+            def save(text):
+                # As the shell's writeAtomic does: a new file each time; one mtime for all, as a coarse Windows clock gives.
+                staged=path.with_suffix('.tmp'); staged.write_text(text, encoding='utf-8'); os.utime(staged, ns=(1, 1)); os.replace(staged, path)
             execute=Mock()
             service=FacingDecisions(Semantic(),execute)
             server=SimpleNamespace(activity=lambda:dict(activity='reading',related_session_ids=[]),attention=None,
@@ -33,11 +37,11 @@ class RuleFacingTests(unittest.TestCase):
                 spatial=SimpleNamespace(switches={'fullscreen_give_way':True},running=lambda:[],
                     facing_status=lambda:{},facing_available=lambda:True))
             for mode in ('front','side','back'):
-                path.write_text(json.dumps({'render_facing_mode':mode}), encoding='utf-8')
+                save(json.dumps({'render_facing_mode':mode}))
                 service.last=-float('inf')
                 AgentdServer.spatial_situation(server)
                 execute.assert_not_called()
-            path.write_text(json.dumps({'render_facing_mode':'auto'}), encoding='utf-8')
+            save(json.dumps({'render_facing_mode':'auto'}))
             AgentdServer.spatial_situation(server)
             self.assertEqual(execute.call_args[0][0],0)
             for body in ('{', '[]', None):  # unreadable, not an object, missing: the saved mode is unknown
@@ -45,7 +49,7 @@ class RuleFacingTests(unittest.TestCase):
                 if body is None:
                     path.unlink()
                 else:
-                    path.write_text(body, encoding='utf-8')
+                    save(body)
                 AgentdServer.spatial_situation(server)
                 execute.assert_not_called()
             server.privacy_config=None
