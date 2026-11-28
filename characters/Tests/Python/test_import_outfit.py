@@ -15,7 +15,7 @@ import zlib
 
 CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS), str(CHARACTERS.parent/'agent/agentd/tests'), str(Path(__file__).resolve().parent)]
-from agentic_complex_build import efmi_geometry, efmi_mod, import_outfit, texture_dhash
+from agentic_complex_build import efmi_geometry, efmi_mod, import_outfit, outfit_compose, texture_dhash
 from character_library import Package, read_json
 import native_bundle
 import neutral_package
@@ -507,6 +507,9 @@ class ImportOutfitTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name).resolve()
         self.package = package_fixture(self.root/'package')
+
+    def test_importer_dxgi_formats_are_vulkan_texture_formats(self):
+        for code, name in outfit_compose.DXGI_FORMATS.items():self.assertEqual(vulkan_outfit.TEXTURE_FORMAT.get(name), code)
 
     def staged(self, output):
         package = Package(output); runtime = output/'runtime'; native_bundle.verify(runtime)

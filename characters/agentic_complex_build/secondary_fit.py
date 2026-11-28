@@ -18,6 +18,7 @@ from character import pack_rows
 from . import keys_v2
 from .common import need
 from .mmd.rig_math import DIGITS, bone, humanoid_ids, pack_humanoid
+from .mmd.skeleton import qconj, qmat, qmul
 
 SCHEMA = 'endfield-secondary-fit-v1'
 # The body bones: the anatomical pelvis, rig-profile.json's PELVIS slot (no humanoid bone is it; the hips carry the
@@ -88,17 +89,6 @@ def roles(rig_doc, humanoid=None, pelvis=None):
 
 
 # Quaternions are Unity xyzw.
-def qmul(a, b):
-    ax, ay, az, aw = np.moveaxis(a, -1, 0)
-    bx, by, bz, bw = np.moveaxis(b, -1, 0)
-    return np.stack([aw*bx+ax*bw+ay*bz-az*by, aw*by-ax*bz+ay*bw+az*bx,
-                     aw*bz+ax*by-ay*bx+az*bw, aw*bw-ax*bx-ay*by-az*bz], -1)
-
-
-def qconj(q):
-    return q*np.array([-1, -1, -1, 1.])
-
-
 def qlog(q):
     """Rotation vector, angle in [0, pi]."""
     q = np.where(q[..., 3:] < 0, -q, q)
@@ -113,16 +103,10 @@ def qexp(v):
     return np.concatenate([v*k, np.cos(angle/2)], -1)
 
 
-def qangle(a, b):
+def angle_between_deg(a, b):
     """Angle between rotations, degrees."""
     d = np.abs(np.sum(a*b, -1))/(np.linalg.norm(a, axis=-1)*np.linalg.norm(b, axis=-1))
     return np.degrees(2*np.arccos(np.clip(d, 0, 1)))
-
-
-def qmatrix(q):
-    x, y, z, w = q
-    return np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)], [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)],
-                     [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])
 
 
 def qmean(q):
@@ -244,7 +228,7 @@ def dataset(package_dir, rate=RATE):
             continue
         for (_, truth), got in zip(oracle, pose[len(times):]):
             check['position'] = max(check['position'], float(np.abs(truth[nodes, :3]-got[:, :3]).max()))
-            check['rotation_deg'] = max(check['rotation_deg'], float(qangle(truth[nodes, 3:7], got[:, 3:7]).max()))
+            check['rotation_deg'] = max(check['rotation_deg'], float(angle_between_deg(truth[nodes, 3:7], got[:, 3:7]).max()))
             check['samples'] += 1
         poses.append(pose[:len(times)])
         groups += [len(clip_names)]*len(times)
@@ -425,7 +409,7 @@ def twist_rules(rig_doc, humanoid=None):
     nodes = rig_doc['nodes']
     world_r, world_p = [None]*len(nodes), [None]*len(nodes)
     for i, n in enumerate(nodes):
-        r, p = qmatrix(np.array(n['rotation'], float))*np.array(n['scale'], float), np.array(n['position'], float)
+        r, p = qmat(np.array(n['rotation'], float))*np.array(n['scale'], float), np.array(n['position'], float)
         par = n['parent']
         world_r[i], world_p[i] = (r, p) if par < 0 else (world_r[par] @ r, world_r[par] @ p+world_p[par])
     frame = [r/np.linalg.norm(r, axis=0) for r in world_r]
@@ -490,23 +474,23 @@ def evaluate(data):
             cls = data['kinds'][name]
             pos = lambda p: 1000*np.linalg.norm(p-truth[:, k, :3], axis=-1)
             for method, (q, t) in predicted.items():
-                add(cls, method, name, pos(t[:, k]), qangle(q[:, k], truth[:, k, 3:7]))
-            add(cls, 'rest', name, pos(rest[k, :3]), qangle(rest[k, 3:7], truth[:, k, 3:7]))
+                add(cls, method, name, pos(t[:, k]), angle_between_deg(q[:, k], truth[:, k, 3:7]))
+            add(cls, 'rest', name, pos(rest[k, :3]), angle_between_deg(rest[k, 3:7], truth[:, k, 3:7]))
             if name in rules:
                 src, u, axis, share = rules[name]
                 s = column[src]
                 tau = roll(qmul(truth[:, s, 3:7], qconj(rest[s, 3:7])), u)
                 rule = qmul(qexp(axis*(share*tau)[:, None]), np.broadcast_to(rest[k, 3:7], (len(tau), 4)))
-                add(cls, 'share_rule', name, pos(rest[k, :3]), qangle(rule, truth[:, k, 3:7]))
+                add(cls, 'share_rule', name, pos(rest[k, :3]), angle_between_deg(rule, truth[:, k, 3:7]))
         for side, clusters in model['fingers']['clusters'].items():
             fingers = list(clusters[0]['pose'])
             cols = [column[n] for n in fingers]
             real = truth[:, cols, 3:7]
             default = np.array([model['fingers']['default'][n] for n in fingers])
             centre = np.array([[c['pose'][n] for n in fingers] for c in clusters])
-            near = np.stack([qangle(c[None], real) for c in centre])
+            near = np.stack([angle_between_deg(c[None], real) for c in centre])
             best = near.mean(2).argmin(0)
-            for name, err in [('default', qangle(default[None], real)), ('rest', qangle(rest[cols, 3:7][None], real)),
+            for name, err in [('default', angle_between_deg(default[None], real)), ('rest', angle_between_deg(rest[cols, 3:7][None], real)),
                               ('nearest_cluster', near[best, np.arange(len(best))])]:
                 add('finger', name, side, None, err)
     report = dict(folds=FOLDS, classes={}, per_bone={})

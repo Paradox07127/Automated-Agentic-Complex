@@ -11,13 +11,10 @@ from pathlib import Path
 import re
 import struct
 
-from .outfit_compose import TextureBlob
+from .outfit_compose import DXGI_FORMATS, TextureBlob
 
 MAX_FILE_BYTES = 256 * 2**20
 MAX_TOTAL_BYTES = 2**30
-# DXGI_FORMAT values of a DDS DX10 header -> the renderer's rd_format_name.
-DXGI_FORMATS = {98: 'BC7_UNORM_BLOCK', 99: 'BC7_SRGB_BLOCK', 83: 'BC5_UNORM_BLOCK', 95: 'BC6H_UFLOAT_BLOCK',
-                77: 'BC3_UNORM_BLOCK', 78: 'BC3_SRGB_BLOCK', 28: 'R8G8B8A8_UNORM', 29: 'R8G8B8A8_SRGB'}
 # Legacy FourCCs of a DDS without a DX10 header; mods write BC5 and BC3 this way.
 FOURCC_FORMATS = {b'BC5U': 'BC5_UNORM_BLOCK', b'ATI2': 'BC5_UNORM_BLOCK', b'DXT5': 'BC3_UNORM_BLOCK'}
 FOURCC_DXGI = {b'BC5U': 83, b'ATI2': 83, b'DXT5': 77}

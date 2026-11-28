@@ -207,7 +207,7 @@ HINTS_FILE = 'efmi-slot-hints.json'
 HINTS_SCHEMA = 'endfield-efmi-slot-hints/v1'
 # The variables the mod's command lists are evaluated with: the game draws level 0.
 LOD0 = {'$lod_level': 0}
-DXGI_CODES = {name: code for code, name in efmi_mod.DXGI_FORMATS.items()}
+DXGI_CODES = {name: code for code, name in outfit_compose.DXGI_FORMATS.items()}
 # A filter's match_format (a DXGI name without DXGI_FORMAT_) -> rd_format_name.
 DXGI_NAMES = {'BC7_UNORM': 'BC7_UNORM_BLOCK', 'BC7_UNORM_SRGB': 'BC7_SRGB_BLOCK', 'BC5_UNORM': 'BC5_UNORM_BLOCK', 'BC6H_UF16': 'BC6H_UFLOAT_BLOCK',
               'BC3_UNORM': 'BC3_UNORM_BLOCK', 'BC3_UNORM_SRGB': 'BC3_SRGB_BLOCK', 'R8G8B8A8_UNORM': 'R8G8B8A8_UNORM',
@@ -536,7 +536,7 @@ def dds_format(path):
     with Path(path).open('rb') as f:head = f.read(148)
     if len(head) < 128 or head[:4] != b'DDS ':return None
     fourcc = head[84:88]
-    if fourcc == b'DX10':return efmi_mod.DXGI_FORMATS.get(struct.unpack_from('<I', head, 128)[0]) if len(head) == 148 else None
+    if fourcc == b'DX10':return outfit_compose.DXGI_FORMATS.get(struct.unpack_from('<I', head, 128)[0]) if len(head) == 148 else None
     if fourcc in efmi_mod.FOURCC_FORMATS:return efmi_mod.FOURCC_FORMATS[fourcc]
     if fourcc == b'\0\0\0\0' and struct.unpack_from('<I', head, 80)[0] & 0x40 and struct.unpack_from('<5I', head, 88) == efmi_mod.RGBA_MASKS:
         return 'R8G8B8A8_UNORM'

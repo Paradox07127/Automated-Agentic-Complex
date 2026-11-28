@@ -12,8 +12,10 @@ from dataclasses import dataclass, field
 
 from character import pack_rows
 
-TEXTURE_FORMATS = {'BC7_SRGB_BLOCK', 'BC7_UNORM_BLOCK', 'BC5_UNORM_BLOCK', 'BC6H_UFLOAT_BLOCK', 'BC3_SRGB_BLOCK', 'BC3_UNORM_BLOCK',
-                   'R8G8B8A8_SRGB', 'R8G8B8A8_UNORM'}
+# DXGI_FORMAT values of a DDS DX10 header -> the renderer's rd_format_name.
+DXGI_FORMATS = {98: 'BC7_UNORM_BLOCK', 99: 'BC7_SRGB_BLOCK', 83: 'BC5_UNORM_BLOCK', 95: 'BC6H_UFLOAT_BLOCK',
+                77: 'BC3_UNORM_BLOCK', 78: 'BC3_SRGB_BLOCK', 28: 'R8G8B8A8_UNORM', 29: 'R8G8B8A8_SRGB'}
+TEXTURE_FORMATS = frozenset(DXGI_FORMATS.values())
 MIP_FIELDS = ('level', 'width', 'height', 'offset', 'size')
 
 
