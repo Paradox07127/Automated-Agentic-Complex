@@ -12,5 +12,10 @@ process.stdout.write(out);
 const count = (key) => Number(new RegExp(`^# ${key} (\\d+)\\r?$`, 'm').exec(out)?.[1] ?? 0);
 const [pass, fail, skipped] = [count('pass'), count('fail'), count('skipped')];
 console.log(`${label} ${pass} passed ${fail} failed ${skipped} skipped`);
+// AAC_REQUIRE_PASS: a pattern at least one passed (not skipped) test name must match, so a host missing what those tests
+// need fails instead of skipping them all.
+const required = process.env.AAC_REQUIRE_PASS ? new RegExp(process.env.AAC_REQUIRE_PASS) : null;
+const requiredPassed = !required || out.split(/\r?\n/).some((l) => /^ok \d+ - /.test(l) && !/# SKIP/.test(l) && required.test(l));
+if (!requiredPassed) console.log(`${label} no passed test matches AAC_REQUIRE_PASS ${required}`);
 // Not process.exit: on macOS it drops what a pipe has not taken yet.
-process.exitCode = run.status === 0 && fail === 0 && pass > 0 ? 0 : 1;
+process.exitCode = run.status === 0 && fail === 0 && pass > 0 && requiredPassed ? 0 : 1;
