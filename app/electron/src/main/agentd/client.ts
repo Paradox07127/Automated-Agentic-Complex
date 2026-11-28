@@ -4,6 +4,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { Backoff, type Health, parseHealth } from '../../common/agentd.ts';
 import { type AgentdApi, type AgentdState, decodeRuntime, decodeState, feedStreamEdge, type Runtime, type SSEEvent, SSEParser } from '../../common/c6.ts';
+import { asObject } from '../../common/json.ts';
 
 /** One `GET /health` probe: 1 s without a byte or 2 s in all is unreachable. */
 export function health(port: number): Promise<Health> {
@@ -145,12 +146,13 @@ export class AgentdClient implements AgentdApi {
   }
 
   async json(method: string, path: string, json?: unknown, extra?: Record<string, string>): Promise<{ status: number; body: Record<string, unknown> | null }> {
-    const reply = await this.text(method, path, json, extra);
+    const reply = await this.request(method, path, json, extra);
     let body: unknown = null;
     try {
-      body = JSON.parse(reply.body);
+      // TextDecoder drops a leading BOM, which JSON.parse refuses.
+      body = JSON.parse(new TextDecoder().decode(reply.body));
     } catch { /* not JSON: null */ }
-    return { status: reply.status, body: typeof body === 'object' && body !== null && !Array.isArray(body) ? body as Record<string, unknown> : null };
+    return { status: reply.status, body: asObject(body) };
   }
 
   async state(): Promise<AgentdState> {

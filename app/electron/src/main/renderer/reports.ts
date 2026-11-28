@@ -96,7 +96,7 @@ export function rendererReports(o: ReportPorts) {
       for (let i = 0; i < 12; i++) {
         try {
           const r = await o.agentd.request('PUT', '/behavior/motion_prefs', body);
-          answer = { status: r.status, reply: r.body.length ? JSON.parse(Buffer.from(r.body).toString('utf8')) : {} };
+          answer = { status: r.status, reply: JSON.parse(Buffer.from(r.body).toString('utf8')) };
         } catch {
           answer = { status: 0, reply: {} };
         }

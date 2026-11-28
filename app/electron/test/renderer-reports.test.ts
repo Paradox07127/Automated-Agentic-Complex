@@ -339,6 +339,19 @@ test('her motion settings go to PUT /behavior/motion_prefs once per agentd run a
   assert.deepEqual(puts()[3]![2], { character_id: 'birch', action_switches: {}, motion_overrides: NO_OVERRIDES });
 });
 
+test('an empty 200 to PUT /behavior/motion_prefs is not a delivery: logged as status 0 and sent again', async () => {
+  const calls: string[] = [], log: string[] = [];
+  const reports = rendererReports({ agentd: { request: async (_m, path) => { calls.push(path); return { status: 200, body: Buffer.alloc(0) }; } },
+    agentdRunning: () => true, settings: () => structuredClone(PREFS), log: (line) => log.push(line), companionLog: () => {}, stroke: () => {},
+    wait: async () => {} });
+  reports.options.onMotionSettings('aster');
+  assert.ok(await until(1, () => log.length === 1));
+  reports.options.onMotionSettings('aster');
+  assert.ok(await until(1, () => log.length === 2));
+  assert.deepEqual(calls, ['/behavior/motion_prefs', '/behavior/motion_prefs']);
+  assert.deepEqual(log, ['motion_prefs aster status=0', 'motion_prefs aster status=0']);
+});
+
 test('a 409 character_changed is tried again every 250 ms, 12 times in all; no_motion is not', async () => {
   let error = 'character_changed';
   const { reports, calls, waits, log } = setup({ settings: structuredClone(PREFS),

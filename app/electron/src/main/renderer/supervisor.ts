@@ -444,8 +444,8 @@ export class RendererSupervisor {
     } catch { /* the log then does not open either */ }
     let logStart = 0;
     const began = performance.now();
-    const child = spawnWithLog(logPath, (fd) => {
-      logStart = fstatSync(fd).size;
+    const child = spawnWithLog(logPath, (fd, size) => {
+      logStart = size;
       return spawn(executable, args, { windowsHide: true, stdio: ['ignore', fd, fd] });
     });
     if (typeof child === 'string') {

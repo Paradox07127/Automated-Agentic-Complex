@@ -511,8 +511,8 @@ async function seedTts(run: ChildState): Promise<void> {
   if (agentdClient === null) return;
   const seen = voiceStates;
   try {
-    const reply = await agentdClient.json('GET', '/diag/state');
-    const tts = reply.status === 200 ? diagTts(reply.body) : null;
+    const reply = await agentdClient.text('GET', '/diag/state');
+    const tts = reply.status === 200 ? diagTts(JSON.parse(reply.body)) : null;
     if (tts && agentdState === run && voiceStates === seen) runtime.send({ kind: 'tts', view: tts });
   } catch (e) {
     appendLog(config!.supportDir, 'companion', `tts state: /diag/state failed: ${e instanceof Error ? e.message : String(e)}`);

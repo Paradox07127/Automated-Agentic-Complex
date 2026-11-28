@@ -1,11 +1,12 @@
 // The renderer's supervision (src/main/renderer/supervisor.ts) over small Node scripts, and the host link
 // (src/main/renderer/link.ts) and avatar ops against an in-test avatar on a temp socket or named pipe.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { type ChildState, stateText } from '../src/common/agentd.ts';
 import { handle } from '../src/common/bridge.ts';
@@ -219,6 +220,22 @@ for (const [status, reason] of [[78, '角色包与程序版本不符'], [69, '�
     }
   });
 }
+
+test('a log that opens but whose size cannot be read fails like a log that does not open, and launches nothing', () => {
+  const s = setup(STAY);
+  const fstat = mock.method(fs, 'fstatSync', () => { throw new Error('EIO'); });
+  syncBuiltinESMExports();
+  try {
+    const r = s.supervisor();
+    assert.doesNotThrow(() => r.start());
+    assert.equal(stateText(r.state), `failed(无法打开日志 ${join(s.config.supportDir, 'logs', 'avatar.log')})`);
+    assert.equal(s.count(), 0);
+  } finally {
+    fstat.mock.restore();
+    syncBuiltinESMExports();
+    s.done();
+  }
+});
 
 test('an exit on its own logs the last `error:` line of its output as the cause, past a long JSON report, and records host_exit', async () => {
   const s = setup(`console.error('error: an earlier one');
