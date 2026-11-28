@@ -4,7 +4,7 @@
 // Frames are in the placement space (y up) unless named DIP.
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
-import { cameraArea, CameraMode, type CameraValue } from '../../common/camera-model.ts';
+import { cameraArea, CameraMode, type CameraValue, type Framing } from '../../common/camera-model.ts';
 import type { PageSession } from '../../common/page.ts';
 import { type ScreenInfo, screenUnderFoot } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
@@ -24,6 +24,8 @@ export interface CameraOverlayOptions extends OverlayOptions {
 }
 
 const ACTIONS = ['fullBody', 'closeup', 'reset', 'commit', 'cancel'] as const;
+/** 半身 has no 全身 or 近景. */
+const BUST_ACTIONS: readonly (typeof ACTIONS)[number][] = ['reset', 'commit', 'cancel'];
 
 export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions> implements CameraOverlay {
   /** `camera.onState`: the area, the value and what the buttons may do; the last one replayed to a new page. */
@@ -35,7 +37,7 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
 
   protected get dragging(): boolean { return this.mode?.dragging === true; }
 
-  begin(visual: Box, value: CameraValue, closeupZoom: number | null): void {
+  begin(visual: Box, value: CameraValue, closeupZoom: number | null, framing: Framing): void {
     if (this.mode) return;
     const figure = this.o.fromC3(visual);
     const screen = screenUnderFoot(figure, this.o.screens());
@@ -51,7 +53,7 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
       onCommit: (v) => this.o.camera.commit(v),
       onCancel: () => this.o.camera.cancelled(),
       onFinish: () => this.end(),
-    });
+    }, framing);
     this.push();
     this.show(win, visible);
   }
@@ -84,8 +86,14 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
         editing().magnify(numbers(args, 1, 'magnification: finite')[0]!);
         return null;
       },
+      // 半身's 裁切 slider; nothing in full.
+      'camera.cut': (args) => {
+        editing().setCut(numbers(args, 1, 'cut: finite, kept in 0…2')[0]!);
+        return null;
+      },
       'camera.act': ([name]) => {
-        if (!(ACTIONS as readonly unknown[]).includes(name)) throw new BridgeFailure('invalid_args', ACTIONS.join(' | '));
+        const actions: readonly unknown[] = this.mode?.framing === 'bust' ? BUST_ACTIONS : ACTIONS;
+        if (!actions.includes(name)) throw new BridgeFailure('invalid_args', actions.join(' | '));
         editing()[name as (typeof ACTIONS)[number]]();
         return null;
       },
@@ -106,7 +114,7 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
   private push(): void {
     const m = this.mode;
     if (!m || !this.area) return;
-    this.states.send({ area: this.area, value: m.value, editing: m.phase === 'editing', closeup: m.closeupEnabled });
+    this.states.send({ area: this.area, value: m.value, editing: m.phase === 'editing', closeup: m.closeupEnabled, framing: m.framing });
   }
 
   /** Leaves camera mode without committing or reverting and destroys the transient overlay window. */

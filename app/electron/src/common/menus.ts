@@ -10,6 +10,8 @@ export interface MenuState {
   recent: MenuAnnouncement[];
   quiet: boolean;
   freeRoam: boolean;
+  /** config.json `framing` is 半身: 自由活动 is not offered. */
+  bust: boolean;
   characters: MenuOption[];
   currentCharacter: string | null;
   characterSwitching: boolean;
@@ -24,7 +26,7 @@ export interface MenuState {
 
 /** The menu state before anything is known. */
 export const MENU_STATE_DEFAULTS: MenuState = {
-  recent: [], quiet: false, freeRoam: true,
+  recent: [], quiet: false, freeRoam: true, bust: false,
   characters: [], currentCharacter: null, characterSwitching: false,
   appearances: [], currentAppearance: null, appearanceSwitchingTo: null,
   configError: null,

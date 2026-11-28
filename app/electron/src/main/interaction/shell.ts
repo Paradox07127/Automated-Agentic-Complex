@@ -41,7 +41,7 @@ export interface Interaction {
   /** HostLink's `onRightDrag`: its `down` is a right click that stays held. */
   rightDrag(e: RightDragEvent): void;
   /** `desktop.action`'s ports that act on her. */
-  actions: Required<Pick<DesktopActionPorts, 'claimRitual' | 'gift' | 'freeRoam' | 'clickThroughAll'>>;
+  actions: Required<Pick<DesktopActionPorts, 'claimRitual' | 'gift' | 'freeRoam' | 'framing' | 'clickThroughAll'>>;
 }
 
 export function interactionShell(o: InteractionOptions): Interaction {
@@ -130,10 +130,19 @@ export function interactionShell(o: InteractionOptions): Interaction {
         });
       },
       freeRoam: async () => {
-        const stay = !['stay', 'bust'].includes(o.settings().stay_mode as string);
+        const stay = o.settings().stay_mode !== 'stay';
         const r = await o.saveSettings({ 'beh.stay': stay ? 'stay' : 'roam' });
         if (r.error !== undefined) {
           o.log(`free roam not saved: ${r.error}`);
+          throw new BridgeFailure('failed', r.error);
+        }
+        o.desktop()?.pushState();
+      },
+      framing: async () => {
+        const bust = o.settings().framing !== 'bust';
+        const r = await o.saveSettings({ 'beh.framing': bust ? 'bust' : 'full' });
+        if (r.error !== undefined) {
+          o.log(`framing not saved: ${r.error}`);
           throw new BridgeFailure('failed', r.error);
         }
         o.desktop()?.pushState();

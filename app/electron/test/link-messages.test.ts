@@ -607,6 +607,18 @@ test('camera: sendCameraLive merges samples within 1/30 s and a set_render camer
     assert.equal(link.sendCloseup(true), false, 'camera_free');
     assert.equal(link.sendPhoto(true, 2.8, null), false, 'photo');
     b.socket.destroy();
+
+    // 半身's cut and a ±30° pitch, only to an avatar that lists camera_bust.
+    for (const [pid, capabilities, cut] of [[101, ALL_AVATAR, { bust_cut: 0.9 }], [102, ALL_AVATAR.filter((x) => x !== 'camera_bust'), {}]] as const) {
+      const c = await attach(link, { pid, capabilities: [...capabilities] });
+      const cameras = () => c.got.filter((m) => m.type === 'set_render').map((m) => m.camera);
+      assert.ok(link.sendCameraLive(0, 25, 1.5, 0.9));
+      assert.ok(link.sendSetRender({ camera: { pitch: -30, framing: 'bust', bust_cut: 0.9 } }));
+      assert.ok(await until(1, () => cameras().length === 2));
+      assert.deepEqual(cameras(), [{ yaw: 0, pitch: 25, zoom: 1.5, live: true, ...cut },
+        { pitch: -30, ...('bust_cut' in cut ? { framing: 'bust', ...cut } : {}) }], String(pid));
+      c.socket.destroy();
+    }
   });
   await withLink({}, async (link) => {
     const a = await attach(link, { pid: 99, capabilities: ALL_AVATAR });

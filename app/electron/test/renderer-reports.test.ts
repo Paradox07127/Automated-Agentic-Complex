@@ -176,7 +176,7 @@ test('each agentd run gets PUT /behavior/switches and /character/state/switch fr
   const dir = mkdtempSync(join(tmpdir(), 'ready-')), runtime = join(dir, 'ui-runtime.json');
   writeFileSync(runtime, JSON.stringify({ base_url: base, ui_token: 'token-1' }));
   const log: string[] = [];
-  let settings: Record<string, unknown> | null = { stay_mode: 'bust', sit_on_windows: false, state_affects_behavior: false };
+  let settings: Record<string, unknown> | null = { framing: 'bust', sit_on_windows: false, state_affects_behavior: false };
   const read = () => {
     if (settings === null) throw new Error('config.json is not an object');
     return settings;
@@ -219,7 +219,7 @@ test('each agentd run gets PUT /behavior/switches and /character/state/switch fr
 });
 
 test('her hover buttons opening or closing put config.json\'s switches again, with hold_free_walks while they are open', async () => {
-  const { reports, calls, state } = setup({ settings: { stay_mode: 'bust', sit_on_windows: false } });
+  const { reports, calls, state } = setup({ settings: { framing: 'bust', sit_on_windows: false } });
   const switches = { stay_in_place: true, sit_window_top: false, hold_window_edge: true, bust_framing: true };
   state.dock = true;
   reports.dockChanged();
@@ -289,7 +289,7 @@ test('through the link: hello lists touch and sends the switches, and each messa
 const PREFS = {
   action_switches: { aster: { wave: false } },
   motion_overrides: { aster: { chains: { wave: false }, pools: {}, blend_in: { nod: 0.5 }, notes: { wave: '不要挥手' } } },
-  stay_mode: 'bust',
+  framing: 'bust',
 };
 const NO_OVERRIDES = { chains: {}, pools: {}, blend_in: {} };
 const prefs = (switches: Record<string, boolean>,

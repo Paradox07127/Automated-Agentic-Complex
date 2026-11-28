@@ -314,7 +314,17 @@ const CASES: [Record<string, unknown>, Record<string, string>, Record<string, st
   [{ render_camera_track: {} }, {}, {}],
   [{ stay_mode: 'stay' }, {}, {}],
   [{ stay_mode: 'roam' }, {}, {}],
-  [{ stay_mode: 'bust' }, {}, { 'camera-framing': 'bust' }],
+  // No framing since 半身 has its own key.
+  [{ stay_mode: 'bust' }, {}, {}],
+  [{ framing: 'bust' }, {}, { 'camera-framing': 'bust', 'camera-bust-cut': '0.7' }],
+  [{ framing: 'full' }, {}, {}],
+  [{ framing: 'BUST' }, {}, {}],
+  [{ framing: true }, {}, {}],
+  // 半身 launches on its own camera, its pitch to ±30, yaw and pitch to the nearest 0.5.
+  [{ framing: 'bust', render_camera_yaw: 20, render_camera_zoom: 3, bust_camera_yaw: -30.2, bust_camera_pitch: 27.3, bust_camera_zoom: 1.5,
+    bust_cut: 1.25 }, {}, { 'camera-yaw': '-30', 'camera-pitch': '27.5', 'camera-zoom': '1.5', 'camera-framing': 'bust', 'camera-bust-cut': '1.25' }],
+  [{ framing: 'bust', bust_camera_pitch: 31, bust_cut: 2.5 }, {}, { 'camera-framing': 'bust', 'camera-bust-cut': '0.7' }],
+  [{ render_camera_pitch: 25, bust_camera_yaw: 40 }, {}, {}],
   [{ stay_mode: 'BUST' }, {}, {}],
   [{ stay_mode: 'bogus' }, {}, {}],
   [{ stay_mode: '' }, {}, {}],
@@ -328,20 +338,22 @@ const CASES: [Record<string, unknown>, Record<string, string>, Record<string, st
   [{ stay_mode: {} }, {}, {}],
   [{ render_ssaa: false, render_shadow: '256', render_outline: 'subtle', render_light_yaw: '-15', render_light_pitch: '10',
     render_light_strength: '0.75', render_secondary_motion: false, render_ground_shadow: 'contact', render_dof: 'closeup',
-    render_resolution: 'display', render_fps: '30', render_camera_mode: 'overview', render_camera_yaw: -90.5, render_camera_pitch: 12.3,
-    render_facing_mode: 'side', render_ambient: 'wallpaper', render_light_wrap: true, speech_expressions: false, render_camera_zoom: 2.5,
-    render_camera_sway: true, render_camera_track: 'off', stay_mode: 'bust' },
+    render_resolution: 'display', render_fps: '30', render_camera_mode: 'overview', bust_camera_yaw: -90.5, bust_camera_pitch: 12.3,
+    render_facing_mode: 'side', render_ambient: 'wallpaper', render_light_wrap: true, speech_expressions: false, bust_camera_zoom: 2.5,
+    render_camera_sway: true, render_camera_track: 'off', framing: 'bust', bust_cut: 0.5 },
   { 'ssaa': '1', 'shadow-resolution': '256', 'outline': 'subtle', 'light-yaw': '-15', 'light-pitch': '10', 'light-strength': '0.75',
     'secondary-motion': '0', 'ground-shadow': 'contact', 'dof': 'closeup' },
   { 'ssaa': '1', 'shadow-resolution': '256', 'outline': 'subtle', 'light-yaw': '-15', 'light-pitch': '10', 'light-strength': '0.75',
     'secondary-motion': '0', 'ground-shadow': 'contact', 'dof': 'closeup', 'display-resolution': 'true', 'render-fps': '30',
     'camera-mode': 'overview', 'camera-yaw': '-90.5', 'camera-pitch': '12.5', 'facing-mode': 'side', 'ambient': 'wallpaper',
-    'light-wrap': '1', 'speech-expressions': 'off', 'camera-zoom': '2.5', 'camera-sway': '1', 'camera-track': 'off', 'camera-framing': 'bust' }],
+    'light-wrap': '1', 'speech-expressions': 'off', 'camera-zoom': '2.5', 'camera-sway': '1', 'camera-track': 'off', 'camera-framing': 'bust',
+    'camera-bust-cut': '0.5' }],
   [{ render_ssaa: 'bogus', render_shadow: 'bogus', render_outline: 'bogus', render_light_yaw: 'bogus', render_light_pitch: 'bogus',
     render_light_strength: 'bogus', render_secondary_motion: 'bogus', render_ground_shadow: 'bogus', render_dof: 'bogus',
     render_resolution: 'bogus', render_fps: 'bogus', render_camera_mode: 'bogus', render_camera_yaw: 'bogus', render_camera_pitch: 'bogus',
     render_facing_mode: 'bogus', render_ambient: 'bogus', render_light_wrap: 'bogus', speech_expressions: 'bogus',
-    render_camera_zoom: 'bogus', render_camera_sway: 'bogus', render_camera_track: 'bogus', stay_mode: 'bogus' }, {}, {}],
+    render_camera_zoom: 'bogus', render_camera_sway: 'bogus', render_camera_track: 'bogus', stay_mode: 'bogus', framing: 'bogus',
+    bust_camera_yaw: 'bogus', bust_camera_pitch: 'bogus', bust_camera_zoom: 'bogus', bust_cut: 'bogus' }, {}, {}],
   [{ plugins: { light_ai: false }, viewport: 'window', render_fps: '30', render_camera_yaw: -45.5, unrelated: { a: 1 } }, {},
     { 'render-fps': '30', 'camera-yaw': '-45.5' }],
 ];
@@ -370,6 +382,9 @@ test('behaviorSwitches: sitting on and leaning against windows are on unless sto
   assert.deepEqual(switches({ sit_on_windows: false, lean_on_edges: false }), [false, false]);
   assert.deepEqual(switches({ sit_on_windows: 1, lean_on_edges: 'false' }), [true, true]);
   assert.deepEqual(switches({ sit_on_windows: null, lean_on_edges: 0 }), [true, true]);
-  assert.deepEqual(behaviorSwitches({ stay_mode: 'bust', sit_on_windows: false }, true),
+  assert.deepEqual(behaviorSwitches({ framing: 'bust', stay_mode: 'roam', sit_on_windows: false }, true),
     { stay_in_place: true, sit_window_top: false, hold_window_edge: true, bust_framing: true, hold_free_walks: true });
+  // The old stay_mode bust is no stay mode.
+  assert.deepEqual(behaviorSwitches({ stay_mode: 'bust' }, false), { stay_in_place: false, sit_window_top: true, hold_window_edge: true });
+  assert.equal(behaviorSwitches({ stay_mode: 'stay', framing: 'full' }, false).stay_in_place, true);
 });

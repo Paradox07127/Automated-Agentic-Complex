@@ -65,7 +65,8 @@ const NOTIFY: [string, string][] = [['sound', '卡片并提示音'], ['card', '�
 /** The items the web rows use (the first item of each key). */
 const ITEMS: Item[] = [
   toggle('launch_at_login', '登录后自动启动', true),
-  choice('stay_mode', '活动模式', [['stay', '原地停驻'], ['roam', '自由活动'], ['bust', '半身固定']], 'roam'),
+  choice('stay_mode', '活动模式', [['stay', '原地停驻'], ['roam', '自由活动']], 'roam'),
+  choice('framing', '展示方式', [['full', '全身'], ['bust', '半身']], 'full'),
   toggle('sit_on_windows', '允许坐在窗口顶部', true),
   toggle('lean_on_edges', '允许扶靠窗口边缘', true),
   toggle('look_at_cursor', '注视鼠标指针', true),
@@ -102,6 +103,11 @@ const ITEMS: Item[] = [
   slider('render_camera_yaw', '水平旋转', -180, 180, 0.5, 'degrees', 0),
   slider('render_camera_pitch', '俯仰角度', -20, 20, 0.5, 'degrees', 0),
   slider('render_camera_zoom', '镜头缩放', 1, 4, 0.05, 'percent', 1),
+  // 半身's own camera; the preset is shared with 全身.
+  slider('bust_camera_yaw', '水平旋转', -180, 180, 0.5, 'degrees', 0),
+  slider('bust_camera_pitch', '俯仰角度', -30, 30, 0.5, 'degrees', 0),
+  slider('bust_camera_zoom', '镜头缩放', 1, 4, 0.05, 'percent', 1),
+  slider('bust_cut', '裁切', 0, 2, 0.05, 'percent', 0.7),
   toggle('render_camera_sway', '呼吸微动', false),
   choice('render_camera_auto_closeup', '自动近景切换', [['off', '关闭'], ['session', '总览任务进行时']], 'off'),
   choice('render_camera_track', '舞蹈播放', [['off', '原地'], ['stage', '全屏居中']], 'stage'),
@@ -166,7 +172,7 @@ const REGISTRY_ROWS: [string, string, string][] = [
   ['proxy', 'services', 'proxy_url'],
   ['appTheme', 'display', 'app_theme'], ['winBg', 'display', 'window_background'], ['glassAlpha', 'display', 'window_glass_alpha'],
   ['reduceMotion', 'display', 'reduce_motion'], ['uiZoom', 'display', 'ui_zoom'],
-  ['beh.stay', '@character', 'stay_mode'], ['beh.range', '@character', 'viewport'], ['rnd.fps', '@character', 'render_fps'],
+  ['beh.stay', '@character', 'stay_mode'], ['beh.framing', '@character', 'framing'], ['beh.range', '@character', 'viewport'], ['rnd.fps', '@character', 'render_fps'],
   ...PLUGINS.map((p): [string, string, string] => [`plugins.${p.id}`, 'plugins', `plugins.${p.id}`]),
 ];
 
@@ -185,6 +191,7 @@ const CHARACTER_ROWS: [string, string][] = [
   ['scn.mode', 'scene_mode'], ['scn.parallax', 'scene_parallax'],
   ['rnd.zoom', 'render_camera_zoom'], ['rnd.sway', 'render_camera_sway'], ['rnd.closeup', 'render_camera_auto_closeup'],
   ['rnd.track', 'render_camera_track'],
+  ['rnd.bustYaw', 'bust_camera_yaw'], ['rnd.bustPitch', 'bust_camera_pitch'], ['rnd.bustZoom', 'bust_camera_zoom'], ['rnd.bustCut', 'bust_cut'],
 ];
 
 export interface Row { id: string; group: string; item: Item }
@@ -371,7 +378,7 @@ export function snapshot(saved: Record<string, SettingValue>, login: boolean | n
   const caps = (name: string) => (platform === 'windows' ? windowsCaps(webHotkey(name) ?? name) : webHotkey(name) ?? name);
   for (const [id, name] of Object.entries(state.unregistered)) statuses[id] = `快捷键「${caps(name)}」未能注册，可能已被其他应用占用，请更换`;
   if (!state.loginFromSystem) statuses.login = '非正式打包实例不修改系统开机启动项';
-  if (!cameraBust) statuses['beh.stay'] = '当前版本角色暂不支持半身固定模式';
+  if (!cameraBust) statuses['beh.framing'] = '当前版本角色暂不支持半身固定模式';
   const values = Object.fromEntries(ROWS.map((row) => [row.id, webValue(row, state.values[row.item.key]!)]));
   if (!glass) {
     values.winBg = 'opaque';
@@ -483,7 +490,7 @@ export type SaveEffect =
   | { kind: 'fps' }
   /** Each changed hot key with its new name, sorted by key; one moved onto another changed one's old key again after them. */
   | { kind: 'hotkeys'; saved: [string, string][] }
-  /** The changed ones of LIVE_RENDER_KEYS in that order, then `stay_mode` into or out of `bust`; only without `restartAvatar`. */
+  /** The changed ones of LIVE_RENDER_KEYS in that order, then `framing`; only without `restartAvatar`. */
   | { kind: 'renderLive'; keys: string[] }
   /** The changed ones of AGENTD_LIVE_KEYS: agentd takes them all again (`PUT /settings/live`). */
   | { kind: 'agentdLive'; keys: string[] }
@@ -500,7 +507,8 @@ const AGENTD_LIVE_KEYS = ['mute', 'proactive_speech', 'interaction_preset', 'red
   'share_typed_text', 'share_agent_sessions', 'share_screenshots'];
 const LIVE_RENDER_KEYS = ['render_outline', 'render_light_yaw', 'render_light_pitch', 'render_light_strength', 'render_camera_mode',
   'render_camera_yaw', 'render_camera_pitch', 'render_facing_mode', 'render_ground_shadow', 'render_ambient', 'render_light_wrap',
-  'render_camera_zoom', 'render_camera_sway', 'render_camera_track', 'render_dof'];
+  'render_camera_zoom', 'render_camera_sway', 'render_camera_track', 'render_dof', 'bust_camera_yaw', 'bust_camera_pitch', 'bust_camera_zoom',
+  'bust_cut'];
 
 export interface SavePlan {
   /** Changed values to write, as config.json keeps them; empty when nothing changed. */
@@ -556,7 +564,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   if (changed.includes('state_affects_behavior') && typeof next.state_affects_behavior === 'boolean') {
     effects.push({ kind: 'stateAffectsBehavior', on: next.state_affects_behavior });
   }
-  const behavior = ['stay_mode', 'sit_on_windows', 'lean_on_edges'].filter((k) => changed.includes(k));
+  const behavior = ['stay_mode', 'framing', 'sit_on_windows', 'lean_on_edges'].filter((k) => changed.includes(k));
   if (behavior.length > 0) effects.push({ kind: 'behaviorSwitches', keys: behavior });
   if (['render_fps', 'battery_low_fps', 'idle_low_fps'].some((k) => changed.includes(k))) effects.push({ kind: 'fps' });
   const hotkeysChanged = hotkeys.map((r) => r.item.key).filter((k) => changed.includes(k) && typeof next[k] === 'string').sort();
@@ -572,8 +580,8 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
     || (platform === 'windows' && changed.includes('hide_on_screen_capture'));
   if (restartAvatar) effects.push({ kind: 'restartAvatar' });
   const live = LIVE_RENDER_KEYS.filter((k) => changed.includes(k));
-  // 半身固定 frames her from the waist up.
-  if ((old.stay_mode === 'bust') !== (next.stay_mode === 'bust')) live.push('stay_mode');
+  // 半身 frames her from the waist up.
+  if (changed.includes('framing')) live.push('framing');
   if (live.length > 0 && !restartAvatar) effects.push({ kind: 'renderLive', keys: live });
   const agentdLive = AGENTD_LIVE_KEYS.filter((k) => changed.includes(k));
   if (agentdLive.length > 0) effects.push({ kind: 'agentdLive', keys: agentdLive });
@@ -586,13 +594,13 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
 
 /** `PUT /behavior/switches`'s body from config.json; dockOpen, her hover buttons are open: she starts no free walk. */
 export function behaviorSwitches(raw: Record<string, unknown>, dockOpen: boolean): Record<string, boolean> {
-  const mode = raw.stay_mode, values = current(settingValues(raw), null).values;
+  const values = current(settingValues(raw), null).values, bust = values.framing === 'bust';
   const body: Record<string, boolean> = {
-    stay_in_place: mode === 'stay' || mode === 'bust',
+    stay_in_place: values.stay_mode === 'stay' || bust,
     sit_window_top: values.sit_on_windows as boolean,
     hold_window_edge: values.lean_on_edges as boolean,
   };
-  if (mode === 'bust') body.bust_framing = true;
+  if (bust) body.bust_framing = true;
   if (dockOpen) body.hold_free_walks = true;
   return body;
 }

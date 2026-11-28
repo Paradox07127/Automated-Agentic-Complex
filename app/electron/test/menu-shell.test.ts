@@ -51,7 +51,7 @@ function setup(over: Partial<ShellMenusOptions> = {}) {
     settings: () => ({}),
     characters: () => [{ id: 'aster', name: '示例甲' }, { id: 'birch', name: '示例乙' }], launched: 'aster',
     processes: () => ({ agentdConnected: true, childFailed: false, restarting: false }),
-    link, looks, switcher, observation, pushToTalk, interaction: null,
+    link, looks, switcher, observation, pushToTalk, interaction: null, camera: null,
     desktop: () => desktop, placer: () => null,
     restartChildren: () => calls.push('restartChildren'),
     openMain: (route) => calls.push(`openMain ${route}`), quit: () => calls.push('quit'),
@@ -114,11 +114,19 @@ test('a character pick that fails says why on the stack; one that switched or wa
   assert.deepEqual(await pick({ kind: 'failed', stage: 'commit', reason: '' }), ['switch birch', 'notice switch-failed 没能切换到 示例乙']);
 });
 
-test('自由活动 from the menu that was not saved is logged', async () => {
-  const h = setup({ interaction: { actions: { freeRoam: async () => { throw new Error('config.json 读不了，没有保存'); } } } as unknown as ShellMenusOptions['interaction'] });
+test('自由活动 and 半身 from the menu that were not saved are logged; 调整镜头 begins camera mode', async () => {
+  const fail = async () => { throw new Error('config.json 读不了，没有保存'); };
+  let begun = 0;
+  const h = setup({ interaction: { actions: { freeRoam: fail, framing: fail } } as unknown as ShellMenusOptions['interaction'],
+    camera: { begin: () => { begun += 1; return true; } } });
   h.menus.ports().toggleFreeRoam!();
+  h.menus.ports().toggleFraming!();
+  h.menus.ports().adjustCamera!();
   await settle();
-  assert.deepEqual(h.calls, ['log free roam from the menu failed: config.json 读不了，没有保存']);
+  assert.equal(begun, 1);
+  assert.deepEqual(h.calls, ['log free roam from the menu failed: config.json 读不了，没有保存',
+    'log framing from the menu failed: config.json 读不了，没有保存']);
+  assert.equal(setup().menus.ports().adjustCamera, undefined);
 });
 
 test('icon: the pending count from StackSource.onCount shows as the badge, redrawn only when it changes', () => {
@@ -171,7 +179,10 @@ test('icon: redrawn when a character switch starts and when it ends', () => {
 test('menuState keeps what index.ts filled: roster, 自由活动, and the config error without a roster', () => {
   const h = setup({ settings: () => ({ stay_mode: 'stay' }) });
   const s = h.menus.state();
-  assert.deepEqual([s.currentCharacter, s.characterSwitching, s.freeRoam, s.configError], ['aster', false, false, null]);
+  assert.deepEqual([s.currentCharacter, s.characterSwitching, s.freeRoam, s.bust, s.configError], ['aster', false, false, false, null]);
+  const bust = setup({ settings: () => ({ stay_mode: 'roam', framing: 'bust' }) }).menus.state();
+  assert.deepEqual([bust.freeRoam, bust.bust], [false, true]);
+  assert.ok(!trayMenu(bust, h.menus.ports()).some((i) => i.label === '自由活动'), 'no 自由活动 in 半身');
   const failed = setup({ characters: () => null, link: null });
   const f = failed.menus.state();
   assert.equal(f.configError, '请检查配置文件或前往设置排查');

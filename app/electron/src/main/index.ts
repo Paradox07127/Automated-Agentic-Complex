@@ -307,7 +307,7 @@ const weather = config && hostLink && new WeatherDriver({ link: hostLink,
     }
   },
   log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`) });
-/** The gesture camera, the conversation close-up and the poses (camera/shell.ts); 调整镜头's window is not there yet. */
+/** The gesture camera, the conversation close-up and the poses (camera/shell.ts). */
 /** 调整镜头's window, kept to end it at quit. */
 let cameraOverlay: CameraOverlayWindow | null = null;
 const camera = config && hostLink && shellCamera({ link: hostLink, configPath, avatarPid: () => renderer?.pid,
@@ -1049,7 +1049,8 @@ function desktopState(): Record<string, unknown> {
   const id = currentCharacterOf(switcher, hostLink, launched);
   const name = (c: string) => config?.characters.find((x) => x.id === c)?.name ?? c;
   return {
-    hidden: hostLink?.hidden ?? false, clickThroughAll: hostLink?.clickThroughAll ?? false, freeRoam: !['stay', 'bust'].includes(s.stay_mode as string),
+    hidden: hostLink?.hidden ?? false, clickThroughAll: hostLink?.clickThroughAll ?? false, freeRoam: s.stay_mode !== 'stay' && s.framing !== 'bust',
+    framing: s.framing === 'bust' ? 'bust' : 'full',
     quietUntil: observation?.quietUntil() ?? null, hiddenUntil: hostLink?.hidden ? visibility.hiddenUntil : null,
     showPresence: s.desktop_presence !== false, showHoverHints: s.desktop_hover_hints !== false,
     character: id && { id, name: name(id) }, characters: (config?.characters ?? []).map((c) => ({ id: c.id, name: c.name })),
@@ -1119,7 +1120,7 @@ const menus = shellMenus({
   launched,
   processes: () => processStatus(config === null, agentdState, rendererState, [rendererState, agentdState,
     ...[...services?.values() ?? []].flatMap((s) => (s.supervised ? [s.state.kind === 'external' ? { kind: 'running' } as const : s.state] : []))]),
-  link: hostLink, looks, switcher, observation, pushToTalk, interaction,
+  link: hostLink, looks, switcher, observation, pushToTalk, interaction, camera: camera ? camera.camera : null,
   desktop: () => desktop, placer: () => placer,
   restartChildren: () => {
     void supervisor?.restart();
@@ -1216,6 +1217,7 @@ function startDesktop(): void {
       resetPosition: () => placer?.resetPosition(),
       resize: () => { resizeOverlay?.begin(); },
       photo: () => { photoOverlay?.begin(); },
+      ...(camera && { adjustCamera: () => { camera.camera.begin(); } }),
       quit: () => app.quit(),
       stopPlay: () => play.stop((m) => hostLink?.send(m) ?? false, hostLink?.capabilities ?? []),
       ...(camera && { pose: (id: string | null) => wheelPose(camera.poses, id) }),
@@ -1359,7 +1361,10 @@ void app.whenReady().then(async () => {
     const space = c3Space(screen);
     const p = placer = new AvatarPlacer({
       link: hostLink, supportDir: config.supportDir, space,
-      stayInPlace: () => ['stay', 'bust'].includes(readObject(configPath).stay_mode as string),
+      stayInPlace: () => {
+        const s = readObject(configPath);
+        return s.stay_mode === 'stay' || s.framing === 'bust';
+      },
       // Whole seconds of no input of any kind, not only key presses.
       keyIdle: () => powerMonitor.getSystemIdleTime(),
       // Electron has no occlusion state: a covered main window still counts as shown.

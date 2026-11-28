@@ -92,3 +92,19 @@ test('a stored hot key that is not a name shows the default, and the status quot
 test('idle_low_fps is off by default: she runs at the full frame rate while idle', () => {
   assert.equal(current({}, null).values.idle_low_fps, false);
 });
+
+test('展示方式 is 全身 or 半身 on the character page, 活动模式 only stay or roam, and 半身 has its own camera rows', () => {
+  assert.deepEqual([rowById('beh.framing')?.group, rowById('beh.framing')?.item.key, rowById('beh.framing')?.item.control],
+    ['@character', 'framing', { kind: 'choice', options: [['full', '全身'], ['bust', '半身']], value: 'full' }]);
+  assert.deepEqual(rowById('beh.stay')?.item.control, { kind: 'choice', options: [['stay', '原地停驻'], ['roam', '自由活动']], value: 'roam' });
+  // The old 半身固定 value is not kept: it reads as the default.
+  assert.deepEqual([current({ stay_mode: 'bust' }, null).values.stay_mode, current({ stay_mode: 'bust' }, null).values.framing], ['roam', 'full']);
+  const slider = (id: string) => {
+    const c = rowById(id)!.item.control;
+    return c.kind === 'slider' ? [rowById(id)!.item.key, c.min, c.max, c.step, c.value] : null;
+  };
+  assert.deepEqual(['rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustZoom', 'rnd.bustCut', 'rnd.pitch'].map(slider), [
+    ['bust_camera_yaw', -180, 180, 0.5, 0], ['bust_camera_pitch', -30, 30, 0.5, 0], ['bust_camera_zoom', 1, 4, 0.05, 1],
+    ['bust_cut', 0, 2, 0.05, 0.7], ['render_camera_pitch', -20, 20, 0.5, 0]]);
+  assert.equal(rowById('rnd.bustCut')!.item.label, '裁切');
+});

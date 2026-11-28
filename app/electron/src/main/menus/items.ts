@@ -19,6 +19,10 @@ export interface MenuPorts {
   setQuiet?(until: number | null): Promise<void>;
   /** Flips config.json's `stay_mode` and PUTs the switches. */
   toggleFreeRoam?(): void;
+  /** Flips config.json's `framing` between 全身 and 半身. */
+  toggleFraming?(): void;
+  /** 调整镜头 on her. */
+  adjustCamera?(): void;
   resetPosition?(): void;
   switchCharacter?(id: string): void;
   switchAppearance?(id: string): void;
@@ -75,11 +79,16 @@ export function quietItem(s: MenuState, ports: MenuPorts): MenuItem {
   ], { checked: s.quiet });
 }
 
-/** 自由活动. */
+/** 自由活动: 全身 only. */
 export function freeRoamItem(s: MenuState, ports: MenuPorts): MenuItem | null {
-  if (ABSENT_FEATURES.has('freeRoam')) return null;
+  if (ABSENT_FEATURES.has('freeRoam') || s.bust) return null;
   const toggle = ports.toggleFreeRoam;
   return item('freeRoam', '自由活动', toggle, { checked: s.freeRoam });
+}
+
+/** 半身, checked in bust, and 调整镜头…. */
+export function framingItems(s: MenuState, ports: MenuPorts): MenuItem[] {
+  return [item('framing', '半身', ports.toggleFraming, { checked: s.bust }), item('adjustCamera', '调整镜头…', ports.adjustCamera)];
 }
 
 /** The character list and 打开角色页…, under 切换角色. */

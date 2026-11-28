@@ -79,12 +79,19 @@ export type DesktopActionName =
   /** 停止 on her wheel: ends the user's play on her, whichever page or panel started it. */
   | 'stopPlay'
   /** Her wheel's 姿态: holds the pose row `arg`; none is 自动. */
-  | 'pose';
+  | 'pose'
+  /** 半身 / 全身: flips config.json `framing`. */
+  | 'framing'
+  /** 调整镜头: camera mode on her. */
+  | 'adjustCamera';
 
 export interface DesktopState {
   hidden: boolean;
   clickThroughAll: boolean;
+  /** Always false in bust. */
   freeRoam: boolean;
+  /** config.json `framing`; 自由活动 is for full only. */
+  framing?: 'full' | 'bust';
   quietUntil: number | null;
   /** Epoch ms her hide expires; null while she shows or the hide does not expire. */
   hiddenUntil?: number | null;

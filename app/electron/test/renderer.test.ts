@@ -65,7 +65,7 @@ test("the renderer's command line: fixed head, remembered state, render settings
   try {
     const args = rendererArguments({ config: s.config, character: 'aster', parentPid: 42, startupPath: '/r/startup-1.json',
       socketPath: '/r/avatar.sock', captureDir: '/p',
-      settings: { viewport: 'window', battery_low_fps: false, render_camera_yaw: 12.3, render_fps: '45', stay_mode: 'bust' },
+      settings: { viewport: 'window', battery_low_fps: false, bust_camera_yaw: 12.3, render_fps: '45', framing: 'bust' },
       state: { last_appearance: { aster: 'toppotential' }, hidden_layers: { aster: ['coat', 'hat'] }, window_scale: { aster: 1.25 } } });
     assert.deepEqual(args.slice(0, 10), ['--agentic-complex-window-level', 'status', '--agentic-complex-parent-pid', '42',
       '--agentic-complex-agentd', `${s.config.agentdStateDir}/events-runtime.json`, '--agentic-complex-character', 'aster',
@@ -79,6 +79,7 @@ test("the renderer's command line: fixed head, remembered state, render settings
     assert.equal(value('--agentic-complex-camera-yaw'), '12.5');
     assert.equal(value('--agentic-complex-render-fps'), '45');
     assert.equal(value('--agentic-complex-camera-framing'), 'bust');
+    assert.equal(value('--agentic-complex-camera-bust-cut'), '0.7');
     assert.equal(value('--agentic-complex-capture-dir'), '/p');
     assert.deepEqual(args.slice(-4), ['--character-catalog', '/c.json', '--agentic-complex-host-socket', '/r/avatar.sock']);
     const plain = rendererArguments({ config: s.config, character: 'aster', parentPid: 42, startupPath: '/x', socketPath: null,

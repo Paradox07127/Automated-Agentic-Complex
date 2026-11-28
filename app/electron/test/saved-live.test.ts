@@ -16,7 +16,7 @@ function setup(f: { sent?: boolean; link?: boolean } = {}) {
     },
     touchSettingsChanged: () => { touches += 1; return true; },
   };
-  const saved = liveSaved({ link: f.link === false ? null : link, settings: () => ({ render_outline: 'subtle', stay_mode: 'bust' }),
+  const saved = liveSaved({ link: f.link === false ? null : link, settings: () => ({ render_outline: 'subtle', framing: 'bust', bust_cut: 1 }),
     restartAvatar: () => { restarts += 1; }, log: (line) => log.push(line) });
   return { saved, renders, results, log, touches: () => touches, restarts: () => restarts };
 }
@@ -30,14 +30,14 @@ test('a save of the touch switches sends them to the renderer again (touchSettin
 
 test('live render settings go as one set_render of the saved values; a failed or unsent one restarts her (renderLiveSaved)', () => {
   const s = setup();
-  s.saved.renderLive(['render_outline', 'stay_mode']);
+  s.saved.renderLive(['render_outline', 'framing']);
   assert.equal(s.renders.length, 1);
   assert.equal(s.renders[0]!.outline, 'subtle');
-  assert.equal((s.renders[0]!.camera as { framing: string }).framing, 'bust');
+  assert.deepEqual([(s.renders[0]!.camera as { framing: string }).framing, (s.renders[0]!.camera as { bust_cut: number }).bust_cut], ['bust', 1]);
   s.results[0]!({ ok: true });
   assert.deepEqual([s.restarts(), s.log], [0, []]);
   s.results[0]!({ ok: false, reason: 'timeout' });
-  assert.deepEqual([s.restarts(), s.log], [1, ['render live fallback keys=render_outline,stay_mode why=timeout']]);
+  assert.deepEqual([s.restarts(), s.log], [1, ['render live fallback keys=render_outline,framing why=timeout']]);
   const unsent = setup({ sent: false });
   unsent.saved.renderLive(['render_dof']);
   assert.deepEqual([unsent.restarts(), unsent.log], [1, ['render live fallback keys=render_dof why=not_sent']]);

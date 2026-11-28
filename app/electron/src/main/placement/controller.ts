@@ -29,7 +29,7 @@ export interface PlacerOptions {
   link: PlacementLink;
   supportDir: string;
   space: PlacementSpace;
-  /** config.json `stay_mode` is `stay` or `bust`: she gives way to nothing. */
+  /** config.json `stay_mode` is `stay` or `framing` is `bust`: she gives way to nothing. */
   stayInPlace(): boolean;
   /** Seconds since the user last pressed a key. */
   keyIdle(): number;

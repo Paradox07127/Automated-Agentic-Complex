@@ -1,7 +1,7 @@
 // The menu bar icon's menu, built afresh each time it opens.
 import type { ShellPlatform } from '../../common/config.ts';
 import { MENU_ROUTES, type MenuState } from '../../common/menus.ts';
-import { appearanceItem, characterEntries, freeRoamItem, item, label, type MenuItem, type MenuPorts, page, quietItem, SEPARATOR,
+import { appearanceItem, characterEntries, framingItems, freeRoamItem, item, label, type MenuItem, type MenuPorts, page, quietItem, SEPARATOR,
   submenu } from './items.ts';
 
 export function trayMenu(s: MenuState, ports: MenuPorts): MenuItem[] {
@@ -27,6 +27,7 @@ export function trayMenu(s: MenuState, ports: MenuPorts): MenuItem[] {
     submenu('recent', '最近播报', recent), SEPARATOR,
     quietItem(s, ports),
   ];
+  e.push(...framingItems(s, ports));
   const freeRoam = freeRoamItem(s, ports);
   if (freeRoam) e.push(freeRoam);
   e.push(item('resetPosition', '重置角色位置', ports.resetPosition), item('resetPanels', '重置桌面浮窗', ports.resetPanels), SEPARATOR,

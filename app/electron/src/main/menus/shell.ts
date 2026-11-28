@@ -5,6 +5,7 @@ import type { PushToTalk } from '../../common/push-to-talk.ts';
 import type { RecentAnnouncements } from '../../common/recent-announcements.ts';
 import { mainRoute } from '../../common/stack-cards.ts';
 import type { CharacterSwitch, SwitchOutcome } from '../../common/switch.ts';
+import type { AvatarCamera } from '../camera/gesture.ts';
 import type { DesktopAssembly } from '../desktop/assembly.ts';
 import type { Interaction } from '../interaction/shell.ts';
 import type { ObservationControl } from '../ops/observation.ts';
@@ -30,6 +31,8 @@ export interface ShellMenusOptions {
   observation: Pick<ObservationControl, 'state' | 'quietUntil' | 'load' | 'setQuiet'> | null;
   pushToTalk: Pick<PushToTalk, 'held'> | null;
   interaction: Pick<Interaction, 'actions'> | null;
+  /** 调整镜头; null without a link. */
+  camera: Pick<AvatarCamera, 'begin'> | null;
   /** The desktop panels; null until the app is ready. */
   desktop(): Pick<DesktopAssembly, 'resetOffsets'> | null;
   placer(): Pick<AvatarPlacer, 'resetPosition'> | null;
@@ -80,7 +83,7 @@ export function openAnnouncement(recent: Pick<RecentAnnouncements, 'open'>, open
 }
 
 export function shellMenus(o: ShellMenusOptions): ShellMenus {
-  const { link, looks, switcher, observation, interaction } = o;
+  const { link, looks, switcher, observation, interaction, camera } = o;
   let pending = 0;
 
   const refreshIcon = () => {
@@ -106,7 +109,8 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
       recent: o.recent?.rows() ?? [],
       configError: characters ? null : '请检查配置文件或前往设置排查',
       quiet: (observation?.quietUntil() ?? null) !== null,
-      freeRoam: !['stay', 'bust'].includes(saved.stay_mode as string),
+      freeRoam: saved.stay_mode !== 'stay' && saved.framing !== 'bust',
+      bust: saved.framing === 'bust',
       characters: characters ?? [],
       currentCharacter: current(),
       characterSwitching: switcher?.busy ?? false,
@@ -131,6 +135,10 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
       toggleFreeRoam: interaction ? () => {
         interaction.actions.freeRoam().catch((e: unknown) => o.log(`free roam from the menu failed: ${message(e)}`));
       } : undefined,
+      toggleFraming: interaction ? () => {
+        interaction.actions.framing().catch((e: unknown) => o.log(`framing from the menu failed: ${message(e)}`));
+      } : undefined,
+      adjustCamera: camera ? () => { camera.begin(); } : undefined,
       resetPosition: placer ? () => placer.resetPosition() : undefined,
       resetPanels: desktop ? () => desktop.resetOffsets() : undefined,
       switchCharacter: switcher ? (id) => {

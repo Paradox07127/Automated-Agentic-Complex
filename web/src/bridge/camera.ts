@@ -2,11 +2,13 @@
 import type { Region } from './desktop';
 import type { Unsubscribe } from './protocol';
 
-/** The camera as config.json keeps it: degrees and a zoom of 1 to 4. */
+/** The camera of the framing config.json holds: degrees and a zoom of 1 to 4. */
 export interface CameraValue {
   yaw: number;
   pitch: number;
   zoom: number;
+  /** 半身's `bust_cut`, 0 to 2; only in bust. */
+  cut?: number;
 }
 
 export interface CameraOverlayState {
@@ -15,11 +17,13 @@ export interface CameraOverlayState {
   value: CameraValue;
   /** 全身, 复位 and 完成 may be clicked. */
   editing: boolean;
-  /** 近景 may be clicked: the host reported a close-up zoom. */
+  /** 近景 may be clicked: the host reported a close-up zoom; never in bust. */
   closeup: boolean;
+  /** config.json `framing`: bust has 裁切 and no 全身 or 近景. */
+  framing: 'full' | 'bust';
 }
 
-/** 全身, 近景, 复位, 完成 and leaving without saving. */
+/** 全身, 近景, 复位, 完成 and leaving without saving; bust takes no `fullBody` or `closeup`. */
 export type CameraAction = 'fullBody' | 'closeup' | 'reset' | 'commit' | 'cancel';
 
 export interface CameraOps {
@@ -32,5 +36,7 @@ export interface CameraOps {
   scroll(deltaY: number): Promise<void>;
   /** A pinch step, positive zooms in. */
   magnify(magnification: number): Promise<void>;
+  /** 裁切 in bust, kept in 0 to 2; nothing in full. */
+  cut(value: number): Promise<void>;
   act(action: CameraAction): Promise<void>;
 }

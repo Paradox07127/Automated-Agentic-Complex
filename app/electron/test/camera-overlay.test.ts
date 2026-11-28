@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BrowserWindow } from 'electron';
-import { cameraArea, CameraMode, type CameraValue } from '../src/common/camera-model.ts';
+import { cameraArea, CameraMode, type CameraValue, type Framing } from '../src/common/camera-model.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
 import { CameraOverlayWindow } from '../src/main/camera/overlay.ts';
@@ -11,11 +11,11 @@ import { shellCamera } from '../src/main/camera/shell.ts';
 const K = 0.4;
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
-function mode(value: CameraValue, closeupZoom: number | null = null) {
+function mode(value: CameraValue, closeupZoom: number | null = null, framing: Framing = 'full') {
   const live: CameraValue[] = [], commits: CameraValue[] = [], cancels: CameraValue[] = [];
   let finished = 0;
   const m = new CameraMode(value, closeupZoom, { onChange: (v) => live.push(v), onCommit: (v) => commits.push(v),
-    onCancel: (v) => cancels.push(v), onFinish: () => { finished += 1; } });
+    onCancel: (v) => cancels.push(v), onFinish: () => { finished += 1; } }, framing);
   return { m, live, commits, cancels, finished: () => finished };
 }
 
@@ -86,6 +86,25 @@ test('AvatarCameraModelTests.testCancelGoesBackToTheEntryValues, testCancelWitho
   assert.equal(c.finished(), 1);
 });
 
+test('半身 camera mode: pitch to ±30, 裁切 in 0…2, no close-up, 复位 to the bust rows\' defaults, 完成 keeps the cut', () => {
+  const a = mode({ yaw: 0, pitch: 0, zoom: 2, cut: 0.7 }, 3.2, 'bust');
+  assert.equal(a.m.closeupEnabled, false);
+  a.m.drag(0, 1e6);
+  assert.equal(a.m.value.pitch, 30);
+  a.m.setCut(1.25);
+  a.m.setCut(9);
+  assert.deepEqual(a.live.map((v) => v.cut), [0.7, 1.25, 2]);
+  a.m.reset();
+  assert.deepEqual(a.m.value, { yaw: 0, pitch: 0, zoom: 1, cut: 0.7 });
+  a.m.setCut(0.4);
+  a.m.commit();
+  assert.deepEqual(a.commits, [{ yaw: 0, pitch: 0, zoom: 1, cut: 0.4 }]);
+  // 全身 has no cut to set.
+  const b = mode({ yaw: 0, pitch: 0, zoom: 1 });
+  b.m.setCut(1);
+  assert.deepEqual([b.live, b.m.value], [[], { yaw: 0, pitch: 0, zoom: 1 }]);
+});
+
 const SCREENS: ScreenInfo[] = [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } },
   { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1050 } }];
 
@@ -143,9 +162,9 @@ function overlayWith() {
     },
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
     camera: {
-      live: (v) => camera.push(`live ${v.yaw},${v.pitch},${v.zoom}`),
+      live: (v) => camera.push(`live ${v.yaw},${v.pitch},${v.zoom}${v.cut === undefined ? '' : `,${v.cut}`}`),
       cancelled: () => camera.push('cancelled'),
-      commit: (v) => camera.push(`commit ${v.yaw},${v.pitch},${v.zoom}`),
+      commit: (v) => camera.push(`commit ${v.yaw},${v.pitch},${v.zoom}${v.cut === undefined ? '' : `,${v.cut}`}`),
     },
   });
   const pushed: unknown[] = [];
@@ -159,12 +178,12 @@ function overlayWith() {
 test('begin covers her screen\'s visible frame without taking the front app, pushes the area and value, and the page drags her', () => {
   const o = overlayWith();
   assert.equal(o.overlay.open, false);
-  o.overlay.begin({ x: 1600, y: 100, w: 200, h: 400 }, { yaw: 10, pitch: 0, zoom: 1 }, 2);
+  o.overlay.begin({ x: 1600, y: 100, w: 200, h: 400 }, { yaw: 10, pitch: 0, zoom: 1 }, 2, 'full');
   assert.equal(o.overlay.open, true);
   assert.deepEqual(o.calls, ['focusable false', 'load agentic-complex-ui://app/stack.html#/camera', 'bounds 1440,-150 1920x1050', 'showInactive']);
   o.call('camera.onState', 1);
   assert.deepEqual(o.pushed, [{ area: { x: 136, y: 526, width: 248, height: 448 }, value: { yaw: 10, pitch: 0, zoom: 1 }, editing: true,
-    closeup: true }]);
+    closeup: true, framing: 'full' }]);
   // Page drags are y down: 10 right and 5 down turn her right and tilt the camera down.
   o.call('camera.drag', 10, 5);
   o.call('camera.endDrag');
@@ -180,17 +199,31 @@ test('begin covers her screen\'s visible frame without taking the front app, pus
   assert.equal(o.calls.at(-1), 'destroy');
   assert.equal(o.listeners.size, 0);
   // The next 调整镜头 creates a fresh window since end() destroyed the transient overlay.
-  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null);
+  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');
   assert.equal(o.made(), 2);
   assert.deepEqual(o.pushed.at(-1), { area: { x: 76, y: 351, width: 248, height: 448 }, value: { yaw: 0, pitch: 0, zoom: 1 }, editing: true,
-    closeup: false });
+    closeup: false, framing: 'full' });
   o.overlay.stop();
   assert.equal(o.overlay.open, false);
 });
 
+test('in 半身 the page gets the framing and the cut, sets the cut live, has no 全身 or 近景, and 完成 commits the cut', () => {
+  const o = overlayWith();
+  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 2, cut: 0.7 }, 2, 'bust');
+  o.call('camera.onState', 1);
+  assert.deepEqual(o.pushed, [{ area: { x: 76, y: 351, width: 248, height: 448 }, value: { yaw: 0, pitch: 0, zoom: 2, cut: 0.7 }, editing: true,
+    closeup: false, framing: 'bust' }]);
+  for (const name of ['fullBody', 'closeup']) assert.throws(() => o.call('camera.act', name), /invalid_args/);
+  assert.throws(() => o.call('camera.cut', 'x'), /invalid_args/);
+  o.call('camera.cut', 1.1);
+  assert.deepEqual((o.pushed.at(-1) as { value: CameraValue }).value, { yaw: 0, pitch: 0, zoom: 2, cut: 1.1 });
+  o.call('camera.act', 'commit');
+  assert.deepEqual(o.camera, ['live 0,0,2,1.1', 'commit 0,0,2,1.1']);
+});
+
 test('Esc cancels and Return finishes once the overlay is key; a press outside the area and the bar cancels, one inside does not', () => {
   const o = overlayWith();
-  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null);
+  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');
   o.call('window.setInteractiveRegions', [{ x: 76, y: 351, width: 248, height: 448 }]);
   // A press in a region keys the window, as a desktop panel's requestKey does.
   o.emit('before-mouse-event', {}, { type: 'mouseDown', button: 'left', x: 80, y: 400 });
@@ -203,10 +236,10 @@ test('Esc cancels and Return finishes once the overlay is key; a press outside t
   assert.equal(o.overlay.open, true);
   o.emit('before-input-event', { preventDefault: () => { prevented += 1; } }, { type: 'keyDown', key: 'Escape' });
   assert.deepEqual([o.overlay.open, prevented, o.camera.at(-1)], [false, 1, 'cancelled']);
-  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null);
+  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');
   o.emit('before-input-event', { preventDefault: () => {} }, { type: 'keyDown', key: 'Enter' });
   assert.deepEqual([o.overlay.open, o.camera.at(-1)], [false, 'commit 0,0,1']);
-  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null);
+  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');
   o.call('window.setInteractiveRegions', [{ x: 76, y: 351, width: 248, height: 448 }]);
   o.press({ x: 900, y: 300 });
   assert.equal(o.overlay.open, false);
@@ -214,7 +247,7 @@ test('Esc cancels and Return finishes once the overlay is key; a press outside t
 
 test('the pointer poll takes clicks over the area and the bar only, and never lets go mid-drag', () => {
   const o = overlayWith();
-  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null);
+  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');
   o.call('window.setInteractiveRegions', [{ x: 76, y: 351, width: 248, height: 448 }]);
   // The window's DIP bounds start at y 25 (900 − 875).
   o.setCursor({ x: 100, y: 400 });
@@ -235,7 +268,7 @@ for (const event of ['render-process-gone', 'unresponsive']) {
   test(`a page that is ${event === 'unresponsive' ? 'hung' : 'gone'} mid-drag cancels the edit and lets clicks through again`, () => {
     const o = overlayWith();
     try {
-      o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null);
+      o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');
       o.call('window.setInteractiveRegions', [{ x: 76, y: 351, width: 248, height: 448 }]);
       o.setCursor({ x: 100, y: 400 });
       o.overlay.tick();
@@ -266,5 +299,5 @@ test('shellCamera gives the overlay factory the camera, and 调整镜头 opens i
     },
   });
   assert.equal(shell.camera.begin(), true);
-  assert.deepEqual(begun, [{ x: 1, y: 2, w: 3, h: 4 }, { yaw: 0, pitch: 0, zoom: 1 }, null]);
+  assert.deepEqual(begun, [{ x: 1, y: 2, w: 3, h: 4 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full']);
 });

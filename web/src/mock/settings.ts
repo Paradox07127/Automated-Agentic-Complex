@@ -63,7 +63,8 @@ const ROWS: Row[] = [
   ['glassAlpha', 'display', '磨砂强度', '55', 'none', [['35', '轻度'], ['55', '适中'], ['75', '较强']]],
   ['reduceMotion', 'display', '减弱动态效果', 'system', 'none', [['system', '跟随系统'], ['on', '开启']]],
   ['uiZoom', 'display', '界面缩放', '100', 'none', [['90', '90 %'], ['100', '100 %'], ['110', '110 %'], ['125', '125 %']]],
-  ['beh.stay', '@character', '活动模式', 'roam', 'none', [['stay', '原地停驻'], ['roam', '自由活动'], ['bust', '半身固定']]],
+  ['beh.stay', '@character', '活动模式', 'roam', 'none', [['stay', '原地停驻'], ['roam', '自由活动']]],
+  ['beh.framing', '@character', '展示方式', 'full', 'none', [['full', '全身'], ['bust', '半身']]],
   ['beh.range', '@character', '活动范围', 'default', 'avatar', [['default', '默认（全屏）'], ['window', '小窗口'], ['fullscreen', '全屏']]],
   ['rnd.fps', '@character', '帧率上限', '60', 'none', [['60', '60 fps'], ['45', '45 fps'], ['30', '30 fps']]],
   ['beh.sit', '@character', '允许坐在窗口顶部', true, 'none'], ['beh.lean', '@character', '允许扶靠窗口边缘', true, 'none'], ['beh.mouse', '@character', '注视鼠标指针', true, 'none'],
@@ -87,6 +88,9 @@ const ROWS: Row[] = [
   ['scn.mode', '@character', '场景模式', 'off', 'avatar', [['off', '关闭'], ['box', '舞台盒'], ['stage', '展示台']]], ['scn.parallax', '@character', '背景视差', true, 'avatar'],
   ['rnd.zoom', '@character', '镜头缩放', 1, 'none', { min: 1, max: 4, step: 0.05, format: 'percent' }], ['rnd.sway', '@character', '呼吸微动', false, 'none'],
   ['rnd.closeup', '@character', '自动近景切换', 'off', 'none', [['off', '关闭'], ['session', '总览任务进行时']]], ['rnd.track', '@character', '舞蹈播放', 'stage', 'none', [['off', '原地'], ['stage', '全屏居中']]],
+  ['rnd.bustYaw', '@character', '水平旋转', 0, 'none', DEG(180)], ['rnd.bustPitch', '@character', '俯仰角度', 0, 'none', DEG(30)],
+  ['rnd.bustZoom', '@character', '镜头缩放', 1, 'none', { min: 1, max: 4, step: 0.05, format: 'percent' }],
+  ['rnd.bustCut', '@character', '裁切', 0.7, 'none', { min: 0, max: 2, step: 0.05, format: 'percent' }],
 ];
 
 const DESTRUCTIVE = new Set(['wintext', 'web', 'typing', 'agent_sessions']);

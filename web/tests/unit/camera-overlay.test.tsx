@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 const STATE: CameraOverlayState = { area: { x: 76, y: 351, width: 248, height: 448 }, value: { yaw: 0, pitch: 0, zoom: 1 }, editing: true,
-  closeup: false };
+  closeup: false, framing: 'full' };
 
 function mount() {
   const bridge = createFakeBridge({ surface: 'stack', still: true });

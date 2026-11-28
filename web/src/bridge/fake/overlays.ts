@@ -12,6 +12,7 @@ export const CAMERA_DEMO: CameraOverlayState = {
   value: { yaw: 12, pitch: -4, zoom: 1.6 },
   editing: true,
   closeup: true,
+  framing: 'full',
 };
 
 export const RESIZE_DEMO: ResizeOverlayState = { frame: FRAME, scale: 1.2, limit: null, dragging: null };

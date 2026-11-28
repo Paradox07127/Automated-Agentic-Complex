@@ -6,7 +6,7 @@ import type { ActionPlayed, ActionRow, C3Message } from './c3.ts';
 import { asObject } from './json.ts';
 
 export const DESKTOP_ACTIONS = ['look', 'hide', 'show', 'clickThroughAll', 'quiet', 'quietEnd', 'gift', 'freeRoam', 'resetPosition', 'resize', 'photo', 'quit',
-  'resetBoxes', 'openStack', 'claimRitual', 'quickInput', 'talk', 'stopPlay', 'pose'] as const;
+  'resetBoxes', 'openStack', 'claimRitual', 'quickInput', 'talk', 'stopPlay', 'pose', 'framing', 'adjustCamera'] as const;
 export type DesktopActionName = (typeof DESKTOP_ACTIONS)[number];
 
 /** The optional ports below answer not_implemented while the shell gives none. */
@@ -27,6 +27,10 @@ export interface DesktopActionPorts {
   gift?(): Promise<void>;
   /** Saves 自由活动 flipped; throws when it was not saved. */
   freeRoam?(): Promise<void>;
+  /** Saves 半身 / 全身 flipped; throws when it was not saved. */
+  framing?(): Promise<void>;
+  /** Opens 调整镜头 on her; nothing without her figure. */
+  adjustCamera?(): void;
   /** 去处理: the stack to the front. */
   openStack?(): void;
   /** The ritual tag's tap: null when agentd took it, else why not. */
@@ -118,6 +122,8 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
       case 'clickThroughAll': given(ports.clickThroughAll)(); break;
       case 'gift': await given(ports.gift)(); break;
       case 'freeRoam': await given(ports.freeRoam)(); break;
+      case 'framing': await given(ports.framing)(); break;
+      case 'adjustCamera': given(ports.adjustCamera)(); break;
       case 'openStack': given(ports.openStack)(); break;
       case 'resize': given(ports.resize)(); break;
       case 'photo': given(ports.photo)(); break;

@@ -112,7 +112,10 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   if (o.argv.includes('--no-attention')) return null;
   const clock = o.clock ?? { now: () => performance.now(), every };
   const y = helperYFor(o.platform);
-  const stayInPlace = () => ['stay', 'bust'].includes(o.saved()?.stay_mode as string);
+  const stayInPlace = () => {
+    const s = o.saved();
+    return s?.stay_mode === 'stay' || s?.framing === 'bust';
+  };
   const seconds = () => clock.now() / 1000;
   const user = () => o.attention()?.user ?? NO_ANSWER;
   const link = o.link;

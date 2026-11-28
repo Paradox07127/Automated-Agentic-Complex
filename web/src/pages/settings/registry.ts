@@ -197,7 +197,8 @@ const RAW: Raw[] = [
   ['devparams', 'about', '排障', '启动参数', 'agentd_port 配置文件 开发者参数'],
   ['pause', '@overview', '每日简报 › 暂停', '暂停观察 1 小时', '暂停 观察 截图', true],
   ['dnd_quiet', '@overview', '每日简报 › 免打扰', '免打扰（30 分钟 / 1 小时 / 至次日 / 会议中）', '免打扰 会议 共享屏幕 勿扰 静音', true],
-  ['beh.stay', '@character', '角色 › 行为', '活动模式', '行为 半身固定 半身 上半身 机位 原地待机 自由活动'],
+  ['beh.stay', '@character', '角色 › 行为', '活动模式', '行为 原地待机 自由活动'],
+  ['beh.framing', '@character', '角色 › 行为', '展示方式', '行为 半身固定 半身 上半身 全身 机位 展示'],
   ['beh.range', '@character', '角色 › 行为', '活动范围', '行为'],
   ['avatar_click', '@character', '角色 › 行为', '点击角色', '角色互动 摸头 问候 打开快速输入 打字'],
   ['rnd.fps', '@character', '角色 › 画面', '帧率上限', 'fps 画面 渲染 显示 画质 分辨率 性能'],
@@ -239,6 +240,10 @@ const RAW: Raw[] = [
   ['rnd.sway', '@character', '角色 › 画面', '呼吸微动', '镜头 晃动 呼吸 微动 手持'],
   ['rnd.closeup', '@character', '角色 › 画面', '自动近景切换', '镜头 近景 自动 对话 会话 推近'],
   ['rnd.track', '@character', '角色 › 画面', '舞蹈播放', '舞蹈 MMD 全屏 居中 原地 镜头 相机轨 舞台'],
+  ['rnd.bustYaw', '@character', '角色 › 画面', '水平旋转', '半身 镜头 绕转 水平 旋转 朝向 yaw'],
+  ['rnd.bustPitch', '@character', '角色 › 画面', '俯仰角度', '半身 镜头 俯仰 角度 朝向 pitch'],
+  ['rnd.bustZoom', '@character', '角色 › 画面', '镜头缩放', '半身 镜头 缩放 放大 取景'],
+  ['rnd.bustCut', '@character', '角色 › 画面', '裁切', '半身 裁切 胸口 腰 取景 镜头'],
   ['about-you', '@memory', '记忆 › 用户档案', '称呼、生日等基本信息', '用户档案'],
 ];
 

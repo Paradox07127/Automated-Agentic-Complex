@@ -34,7 +34,7 @@ function ports(without: (keyof MenuPorts)[] = []) {
     openMain: rec('openMain'), quit: rec('quit'), log: rec('log'),
     openAnnouncement: rec('openAnnouncement'), markAllAnnouncementsRead: rec('markAllAnnouncementsRead'),
     setQuiet: async (until) => { calls.push(`setQuiet ${until}`); },
-    toggleFreeRoam: rec('toggleFreeRoam'),
+    toggleFreeRoam: rec('toggleFreeRoam'), toggleFraming: rec('toggleFraming'), adjustCamera: rec('adjustCamera'),
     resetPosition: rec('resetPosition'), switchCharacter: rec('switchCharacter'), switchAppearance: rec('switchAppearance'),
     restartChildren: rec('restartChildren'), resetPanels: rec('resetPanels'),
     now: () => Date.UTC(2026, 10, 20, 6, 0, 0),
@@ -61,7 +61,7 @@ test('menus: the tray menu has every title, submenus included', () => {
     '打开主页', '对话',
     '最近播报', '● claude:agentd 在等你批准', '● codex 会话没能启动', 'HostLink 的 click 已经接上', '已跳转到 Terminal',
     'TTS 隧道断开', '全部标为已读',
-    '免打扰', '30 分钟', '1 小时', '到明早 7:00', '结束免打扰', '自由活动', '重置角色位置', '重置桌面浮窗',
+    '免打扰', '30 分钟', '1 小时', '到明早 7:00', '结束免打扰', '半身', '调整镜头…', '自由活动', '重置角色位置', '重置桌面浮窗',
     '切换角色', '示例甲', '示例乙', '打开角色页…', '外观', '标准制服', '外勤', '休息日',
     '设置…', '诊断', '对话轮次', '重启后台服务与角色', '退出 Agentic Complex',
   ]);
@@ -83,6 +83,12 @@ test('menus: tray shortcuts, checks and greyed items follow the state; unread �
   assert.equal(find(sub(trayMenu({ ...SAMPLE, recent: [] }, ports().ports), '最近播报'), '全部标为已读').enabled, false);
   assert.equal(find(menu, '自由活动').checked, true);
   assert.equal(find(trayMenu({ ...SAMPLE, freeRoam: false }, ports().ports), '自由活动').checked, false);
+  assert.equal(find(menu, '半身').checked, false);
+  // 半身 stays in place: no 自由活动.
+  const bust = trayMenu({ ...SAMPLE, bust: true }, ports().ports);
+  assert.equal(find(bust, '半身').checked, true);
+  assert.ok(!titles(bust).includes('自由活动'));
+  assert.ok(titles(bust).includes('调整镜头…'));
   assert.equal(find(sub(menu, '切换角色'), '示例甲').checked, true);
   assert.equal(find(sub(menu, '外观'), '标准制服').checked, true);
   // Switching, one appearance.
@@ -125,20 +131,20 @@ test('menus: a config error keeps only the error, 打开主页, 诊断, a grey �
 test('menus: each tray item calls its port; a missing port greys its item', async () => {
   const h = ports();
   const menu = trayMenu(SAMPLE, h.ports);
-  for (const label of ['打开主页', '对话', '自由活动', '重置角色位置', '重置桌面浮窗', '设置…', '诊断', '对话轮次', '重启后台服务与角色',
-    '退出 Agentic Complex']) click(find(menu, label));
+  for (const label of ['打开主页', '对话', '半身', '调整镜头…', '自由活动', '重置角色位置', '重置桌面浮窗', '设置…', '诊断', '对话轮次',
+    '重启后台服务与角色', '退出 Agentic Complex']) click(find(menu, label));
   click(find(sub(menu, '最近播报'), '● codex 会话没能启动'));
   click(find(sub(menu, '最近播报'), '全部标为已读'));
   click(find(sub(menu, '切换角色'), '示例乙'));
   click(find(sub(menu, '切换角色'), '打开角色页…'));
   click(find(sub(menu, '外观'), '外勤'));
-  assert.deepEqual(h.calls, ['openMain "/home"', 'openMain "/chat"', 'toggleFreeRoam', 'resetPosition',
+  assert.deepEqual(h.calls, ['openMain "/home"', 'openMain "/chat"', 'toggleFraming', 'adjustCamera', 'toggleFreeRoam', 'resetPosition',
     'resetPanels', 'openMain "/settings"', 'openMain "/diag"', 'openMain "/diag?tab=turns"', 'restartChildren', 'quit',
     'openAnnouncement "a2"', 'markAllAnnouncementsRead', 'switchCharacter "birch"', 'openMain "/character"', 'switchAppearance "field"']);
 
-  const bare = trayMenu(SAMPLE, ports(['setQuiet', 'toggleFreeRoam', 'resetPosition', 'resetPanels', 'switchCharacter', 'switchAppearance',
+  const bare = trayMenu(SAMPLE, ports(['setQuiet', 'toggleFreeRoam', 'toggleFraming', 'adjustCamera', 'resetPosition', 'resetPanels', 'switchCharacter', 'switchAppearance',
     'restartChildren', 'openAnnouncement', 'markAllAnnouncementsRead']).ports);
-  for (const label of ['自由活动', '重置角色位置', '重置桌面浮窗', '重启后台服务与角色']) {
+  for (const label of ['半身', '调整镜头…', '自由活动', '重置角色位置', '重置桌面浮窗', '重启后台服务与角色']) {
     assert.equal(find(bare, label).enabled, false, label);
     assert.equal(find(bare, label).click, undefined, label);
   }

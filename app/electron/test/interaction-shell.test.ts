@@ -255,19 +255,19 @@ test('the gift plays her gift action at speed 1, then tells agentd; a missing on
   gone.done();
 });
 
-test('free roam flips stay_mode between stay and roam through the settings save: out of 半身固定 she is framed whole again', async () => {
+test('free roam flips stay_mode between stay and roam through the settings save and leaves her framing alone', async () => {
   const h = harness({ status: 503 });
-  writeFileSync(h.configPath, JSON.stringify({ stay_mode: 'bust', sit_on_windows: false, character: 'aster' }));
+  writeFileSync(h.configPath, JSON.stringify({ stay_mode: 'stay', sit_on_windows: false, character: 'aster' }));
   await h.shell.actions.freeRoam();
   assert.deepEqual(JSON.parse(readFileSync(h.configPath, 'utf8')), { character: 'aster', sit_on_windows: false, stay_mode: 'roam' });
-  assert.deepEqual(h.calls, ['renderLive stay_mode', 'pushState']);
+  assert.deepEqual(h.calls, ['pushState']);
   assert.deepEqual(h.requests.map((r) => [r.method, r.path, r.json]), [['PUT', '/behavior/switches',
     { stay_in_place: false, sit_window_top: false, hold_window_edge: true }]]);
   assert.deepEqual(h.lines, ['behavior switches put status=503']);
   await h.shell.actions.freeRoam();
   assert.equal(JSON.parse(readFileSync(h.configPath, 'utf8')).stay_mode, 'stay');
   assert.equal((h.requests[1]!.json as Record<string, unknown>).stay_in_place, true);
-  assert.equal(h.calls.filter((c) => c.startsWith('renderLive')).length, 1, 'roam to stay keeps her framing');
+  assert.equal(h.calls.filter((c) => c.startsWith('renderLive')).length, 0, 'roam to stay keeps her framing');
   // A config.json that does not read is not written over, and the action fails with why.
   writeFileSync(h.configPath, '[1]');
   await assert.rejects(h.shell.actions.freeRoam(), (e) => e instanceof BridgeFailure && e.code === 'failed'
@@ -275,6 +275,23 @@ test('free roam flips stay_mode between stay and roam through the settings save:
   assert.equal(readFileSync(h.configPath, 'utf8'), '[1]');
   assert.match(h.lines.at(-1)!, /^free roam not saved: /);
   assert.equal(h.calls.filter((c) => c === 'pushState').length, 2);
+  h.done();
+});
+
+test('半身 / 全身 flips framing through the settings save: live, no restart, she stays in place in 半身', async () => {
+  const h = harness({ status: 200 });
+  writeFileSync(h.configPath, JSON.stringify({ stay_mode: 'roam', character: 'aster' }));
+  await h.shell.actions.framing();
+  assert.deepEqual(JSON.parse(readFileSync(h.configPath, 'utf8')), { character: 'aster', framing: 'bust', stay_mode: 'roam' });
+  assert.deepEqual(h.calls, ['renderLive framing', 'pushState']);
+  assert.deepEqual(h.requests.map((r) => r.json), [{ stay_in_place: true, sit_window_top: true, hold_window_edge: true, bust_framing: true }]);
+  await h.shell.actions.framing();
+  assert.equal(JSON.parse(readFileSync(h.configPath, 'utf8')).framing, 'full');
+  assert.deepEqual(h.calls.slice(2), ['renderLive framing', 'pushState']);
+  assert.deepEqual(h.requests[1]!.json, { stay_in_place: false, sit_window_top: true, hold_window_edge: true });
+  writeFileSync(h.configPath, '[1]');
+  await assert.rejects(h.shell.actions.framing(), (e) => e instanceof BridgeFailure && e.code === 'failed');
+  assert.match(h.lines.at(-1)!, /^framing not saved: /);
   h.done();
 });
 

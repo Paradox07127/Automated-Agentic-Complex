@@ -1630,7 +1630,10 @@ export class HostLink {
         if (typeof camera.yaw === 'number') camera.yaw = Math.min(Math.max(camera.yaw, -90), 180);
       }
       if (!this.both(c, 'camera_track')) delete camera.track;
-      if (!this.both(c, 'camera_bust')) delete camera.framing;
+      if (!this.both(c, 'camera_bust')) {
+        delete camera.framing;
+        delete camera.bust_cut;
+      }
       m.camera = camera;
       // A live sample still waiting would land after this camera; its timer finds nothing and sends nothing.
       c.cameraLivePending = null;
@@ -1643,11 +1646,14 @@ export class HostLink {
   }
 
   /** A sample of a gesture in progress, without `req`; samples within
-   *  LINK_TIMING.cameraLive of the last one sent merge into the newest, which goes out then. */
-  sendCameraLive(yaw: number, pitch: number, zoom: number): boolean {
+   *  LINK_TIMING.cameraLive of the last one sent merge into the newest, which goes out then. `bustCut`, 半身's, only when
+   *  both list `camera_bust`. */
+  sendCameraLive(yaw: number, pitch: number, zoom: number, bustCut?: number): boolean {
     const c = this.listing('render_live', 'camera_free');
     if (c === null) return false;
-    const m: C3Message = { v: 1, type: 'set_render', camera: { yaw, pitch, zoom, live: true } };
+    const camera: Record<string, unknown> = { yaw, pitch, zoom, live: true };
+    if (bustCut !== undefined && this.both(c, 'camera_bust')) camera.bust_cut = bustCut;
+    const m: C3Message = { v: 1, type: 'set_render', camera };
     const why = outboundProblem(m, (x) => this.both(c, x));
     if (why !== null) {
       this.options.log(`not sent type=set_render why=${why}`);

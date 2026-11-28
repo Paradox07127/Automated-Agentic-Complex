@@ -1,6 +1,6 @@
 // Her camera as the user moves it: ⌘ drag, ⌘ wheel or pinch on her (`camera_gesture`) and 调整镜头's camera mode go out as live values and are saved to config.json at the end.
 import type { Box, C3Message } from '../../common/c3.ts';
-import { CAMERA_KEYS, type CameraValue, cameraSettings, committed, gestured, savedCamera, ZOOM } from '../../common/camera-model.ts';
+import { cameraKeys, type CameraValue, cameraSettings, committed, type Framing, gestured, savedCamera, savedFraming, ZOOM } from '../../common/camera-model.ts';
 import type { CameraGesture, CommandResult } from '../renderer/link.ts';
 import { sendLiveRender } from '../renderer/saved.ts';
 
@@ -8,8 +8,9 @@ import { sendLiveRender } from '../renderer/saved.ts';
 export interface CameraOverlay {
   /** Camera mode is open. */
   readonly open: boolean;
-  /** Enters camera mode on her `visual` box in C3 global points; `closeupZoom` is null until the host reports one. */
-  begin(visual: Box, value: CameraValue, closeupZoom: number | null): void;
+  /** Enters camera mode on her `visual` box in C3 global points on `framing`'s camera; `closeupZoom` is null until the host
+   *  reports one. */
+  begin(visual: Box, value: CameraValue, closeupZoom: number | null, framing: Framing): void;
 }
 
 export interface CameraPorts {
@@ -17,7 +18,7 @@ export interface CameraPorts {
     /** The avatar's hello capabilities. */
     readonly capabilities: string[];
     readonly lastPipeline: C3Message | null;
-    sendCameraLive(yaw: number, pitch: number, zoom: number): boolean;
+    sendCameraLive(yaw: number, pitch: number, zoom: number, bustCut?: number): boolean;
     sendSetRender(payload: Record<string, unknown>, onResult?: (r: CommandResult) => void): boolean;
   } | null;
   /** config.json as saved now; `{}` when it cannot be read. */
@@ -37,45 +38,50 @@ export interface CameraPorts {
 
 export class AvatarCamera {
   private readonly ports: CameraPorts;
-  /** The camera of the open `camera_gesture`; null between gestures. */
-  private gestureValue: CameraValue | null = null;
+  /** The camera of the open `camera_gesture` and the framing it began in; null between gestures. */
+  private gestureValue: { value: CameraValue; framing: Framing } | null = null;
 
   constructor(ports: CameraPorts) {
     this.ports = ports;
   }
 
-  /** 调整镜头: camera mode starts on her figure at the camera config.json holds. False when the
+  /** 调整镜头: camera mode starts on her figure at the camera config.json holds for its framing. False when the
    *  avatar does not list `camera_free` or has no figure. */
   begin(): boolean {
     const { link, overlay } = this.ports;
     const visual = this.ports.figure();
     if (!link?.capabilities.includes('camera_free') || overlay === null || visual === null) return false;
     const zoom = ((link.lastPipeline?.render as { camera?: { closeup_zoom?: unknown } } | undefined)?.camera)?.closeup_zoom;
-    overlay.begin(visual, savedCamera(this.ports.settings()), typeof zoom === 'number' && zoom >= ZOOM[0] && zoom <= ZOOM[1] ? zoom : null);
+    const s = this.ports.settings();
+    overlay.begin(visual, savedCamera(s), typeof zoom === 'number' && zoom >= ZOOM[0] && zoom <= ZOOM[1] ? zoom : null, savedFraming(s));
     return true;
   }
 
-  /** Starts at the camera config.json holds, goes out as camera mode's live values do and is saved at `ended` as 完成
-   *  saves. Ignored while camera mode is open. */
+  /** Starts at the camera config.json holds for its framing, goes out as camera mode's live values do and is saved at `ended`
+   *  as 完成 saves. Ignored while camera mode is open. */
   gesture(g: CameraGesture): void {
     if (this.ports.overlay?.open) {
       this.gestureValue = null;
       return;
     }
-    const start = g.phase !== 'began' && this.gestureValue !== null ? this.gestureValue : savedCamera(this.ports.settings());
-    const value = gestured(start, g.dx, g.dy, g.zoom);
+    let open = g.phase !== 'began' ? this.gestureValue : null;
+    if (open === null) {
+      const s = this.ports.settings();
+      open = { value: savedCamera(s), framing: savedFraming(s) };
+    }
+    const start = open.value, value = gestured(start, g.dx, g.dy, g.zoom, open.framing);
     if (g.phase === 'ended') {
       this.gestureValue = null;
-      this.commit(committed(value));
+      this.commit(committed(value, open.framing));
       return;
     }
-    this.gestureValue = value;
+    this.gestureValue = { value, framing: open.framing };
     if (value.yaw !== start.yaw || value.pitch !== start.pitch || value.zoom !== start.zoom) this.live(value);
   }
 
   /** Camera mode's live value. */
   live(v: CameraValue): void {
-    this.ports.link?.sendCameraLive(v.yaw, v.pitch, v.zoom);
+    this.ports.link?.sendCameraLive(v.yaw, v.pitch, v.zoom, v.cut);
   }
 
   /** Camera mode cancelled after a live value went out: the saved camera again. */
@@ -83,7 +89,7 @@ export class AvatarCamera {
     this.sendSaved([], this.ports.settings());
   }
 
-  /** 完成: writes the camera keys to config.json, tells open settings pages and sends the saved settings live. */
+  /** 完成: writes the camera keys of the saved framing to config.json, tells open settings pages and sends the saved settings live. */
   commit(v: CameraValue): void {
     let old: Record<string, unknown>;
     try {
@@ -91,7 +97,8 @@ export class AvatarCamera {
     } catch {
       return this.ports.log('camera: config.json unreadable, not saved');
     }
-    const changes = Object.fromEntries(Object.entries(cameraSettings(v)).filter(([key, value]) => old[key] !== value));
+    const framing = savedFraming(old);
+    const changes = Object.fromEntries(Object.entries(cameraSettings(v, framing)).filter(([key, value]) => old[key] !== value));
     if (Object.keys(changes).length > 0) {
       try {
         this.ports.save(changes);
@@ -101,7 +108,7 @@ export class AvatarCamera {
       this.ports.settingsChanged?.(Object.keys(changes).sort());
     }
     // Live samples moved her even when the save changed nothing.
-    this.sendSaved(CAMERA_KEYS.filter((key) => key in changes), { ...old, ...changes });
+    this.sendSaved(cameraKeys(framing).filter((key) => key in changes), { ...old, ...changes });
   }
 
   /** The saved settings as one `set_render` with `req`; restarts the avatar when that fails, as a settings save does. */
