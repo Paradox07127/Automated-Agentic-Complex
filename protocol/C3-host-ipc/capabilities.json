@@ -64,7 +64,8 @@
     "--agentic-complex-camera-sway": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-camera-track": {"mac": "applied", "windows": "fixed"},
     "--agentic-complex-capture-dir": {"mac": "applied", "windows": "applied"},
-    "--agentic-complex-camera-framing": {"mac": "applied", "windows": "applied"}
+    "--agentic-complex-camera-framing": {"mac": "applied", "windows": "applied"},
+    "--agentic-complex-camera-bust-cut": {"mac": "applied", "windows": "applied"}
   },
   "services": {
     "preview": {"mac": "yes", "windows": "yes"}
