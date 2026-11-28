@@ -136,7 +136,7 @@ python3 -I tools/release/compare_layouts.py --portable "$portable_dir" --split "
 
 ### 发行工具
 
-发行入口是 `bash app/build_app.sh`，它经 `app/package_release.sh` 调 `tools/release/release.py`。`tools/release/` 里的工具：
+发行入口是 `bash app/build_app.sh`，它调 `tools/release/release.py`。`tools/release/` 里的工具：
 
 - `release.py`：主线发行。检查 main 和未提交的产品源码、门禁回执和 UI 美术，构建网页、Electron 外壳和 Swift 二进制（helper、渲染器），再调 `package_app.py`、签名、`inventory_app.py` 和产物冒烟，写 `release-receipt.json`。
 - `package_app.py`：装配 `Agentic Complex.app` 和 C11 组件，写 `source-manifest.json` 和 `staging-manifest.json`。

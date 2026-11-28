@@ -42,9 +42,9 @@ def crc_table():
 CRC32C_TABLE = crc_table()
 
 
-def crc32c(data):
-    """CRC-32C (Castagnoli) with seed 0, XXMI's region hash of a submesh's index bytes."""
-    crc = 0xFFFFFFFF
+def crc32c(data, crc=0):
+    """CRC-32C (Castagnoli) continued from `crc`; with seed 0, XXMI's region hash of a submesh's index bytes."""
+    crc ^= 0xFFFFFFFF
     for b in data:crc = CRC32C_TABLE[(crc ^ b) & 0xFF] ^ (crc >> 8)
     return crc ^ 0xFFFFFFFF
 

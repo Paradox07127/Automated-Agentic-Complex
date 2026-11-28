@@ -503,7 +503,7 @@ class CanonicalReleaseTests(unittest.TestCase):
     def test_generated_builds_excluded_and_runtime_helpers_included(self):
         self.assertFalse(shipping_path('app/.swiftpm/ide-state'))
         self.assertFalse(shipping_path('app/build/releases/Agentic Complex.app/Contents/MacOS/AgenticComplex'))
-        self.assertTrue(shipping_path('app/package_release.sh'))
+        self.assertTrue(shipping_path('app/build_app.sh'))
         self.assertTrue(shipping_path('agent/agentd/distribution_seed.py'))
         self.assertTrue(shipping_path('private/renderer/host/Sources/NativeHostBridge/HostBridge.mm'))
     def test_the_electron_shell_and_helper_sources_ship_and_their_builds_and_tests_do_not(self):

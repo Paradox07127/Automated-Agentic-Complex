@@ -16,6 +16,7 @@ import numpy as np
 
 from character import pack_rows
 from . import keys_v2
+from .common import need
 from .mmd.rig_math import DIGITS, bone, humanoid_ids, pack_humanoid
 
 SCHEMA = 'endfield-secondary-fit-v1'
@@ -45,11 +46,6 @@ TWIST_RULES = (('UpperArm', 'LowerArm', 'self', ('UpperArmTwist', 'UpperArmTwist
                ('LowerLeg', 'Foot', 'child', ('LowerLegTwist', 'LowerLegTwist1'), (1/3, 2/3)))
 
 
-def _need(ok, reason):
-    if not ok:
-        raise ValueError(reason)
-
-
 def node_names(rig_doc):
     return [n['path'].split('/')[-1] for n in rig_doc['nodes']]
 
@@ -76,7 +72,7 @@ def roles(rig_doc, humanoid=None, pelvis=None):
     path, the one rig node at it or ending in '/' and it, None for no pelvis body bone."""
     names = node_names(rig_doc); ids = rig_humanoid(rig_doc, humanoid)
     at = [] if pelvis is None else [i for i, n in enumerate(rig_doc['nodes']) if n['path'] == pelvis or n['path'].endswith('/'+pelvis)]
-    _need(pelvis is None or len(at) == 1, 'pelvis_node_missing_or_ambiguous')
+    need(pelvis is None or len(at) == 1, 'pelvis_node_missing_or_ambiguous')
     body = [names[i] for i in at] + [names[ids[b]] for b in BODY if b in ids]
     twists = {names[j] for b, j in ids.items() if 'Twist' in b}
     joints = {side: {names[ids[f]] for f in FINGERS[side] if f in ids} for side in 'LR'}
@@ -149,7 +145,7 @@ def roll(d, axis):
 # Package reading.
 def actor_dir(package_dir):
     characters = sorted((Path(package_dir)/'runtime'/'characters').iterdir())
-    _need(len(characters) == 1, 'package_has_one_character')
+    need(len(characters) == 1, 'package_has_one_character')
     return characters[0]/'actor'
 
 
@@ -161,9 +157,9 @@ def _clips(actor):
 
 def _oracle(actor, clip):
     data = (actor/clip['oracle']['file']).read_bytes()
-    _need(data[:8] == b'EFPOSE01', 'not_an_efpose01_oracle')
+    need(data[:8] == b'EFPOSE01', 'not_an_efpose01_oracle')
     for s in clip['samples']:
-        _need(s['stride'] == 40 and s['offset']+40*s['node_count'] <= len(data), 'oracle_sample_out_of_range')
+        need(s['stride'] == 40 and s['offset']+40*s['node_count'] <= len(data), 'oracle_sample_out_of_range')
         yield s['time'], np.frombuffer(data, '<f4', s['node_count']*10, s['offset']).reshape(-1, 10).astype(float)
 
 
@@ -197,7 +193,7 @@ def evaluate_curve(keys, pre, post, time):
     t, v = keys['t'].astype(float), keys['v'].astype(float)
     if len(keys) == 1:
         return np.full(len(time), v[0])
-    _need(np.all(keys['m'] == 0), 'weighted_tangents')
+    need(np.all(keys['m'] == 0), 'weighted_tangents')
     time = _wrap(time, t[0], t[-1], pre, post)
     i = np.clip(np.searchsorted(t, time, 'right')-1, 0, len(t)-2)
     value = _segment(t[i], v[i], keys['o'][i].astype(float), t[i+1], v[i+1], keys['i'][i+1].astype(float), time)
@@ -209,7 +205,7 @@ def sample_clip(actor, clip, rest, times, nodes):
     raw = (actor/clip['keys']['file']).read_bytes()
     if raw[:8] == keys_v2.MAGIC2:
         raw = keys_v2.decode(raw)
-    _need(raw[:8] == keys_v2.MAGIC1, 'unknown_key_payload')
+    need(raw[:8] == keys_v2.MAGIC1, 'unknown_key_payload')
     keys = np.frombuffer(raw, keys_v2.KEY, offset=8)
     column = {n: k for k, n in enumerate(nodes)}
     pose = np.repeat(rest[None, nodes], len(times), 0)
@@ -253,7 +249,7 @@ def dataset(package_dir, rate=RATE):
         poses.append(pose[:len(times)])
         groups += [len(clip_names)]*len(times)
         clip_names.append(name)
-    _need(len(clip_names) >= FOLDS, 'too_few_clips')
+    need(len(clip_names) >= FOLDS, 'too_few_clips')
     sub = dict(nodes=[dict(rig_doc['nodes'][i], index=k) for k, i in enumerate(nodes)])
     return dict(rig=rig_doc, humanoid=humanoid, body=body, kinds=kinds, fingers=fingers, sub_rig=sub,
                 names=[names[i] for i in nodes], pose=np.concatenate(poses),

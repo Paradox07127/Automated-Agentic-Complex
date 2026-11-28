@@ -44,7 +44,7 @@ tree() {
     local r=$1 f
     for f in $extra; do mkdir -p "$(dirname "$r/$f")"; echo true > "$r/$f"; done
     for f in $scripts $runner; do mkdir -p "$(dirname "$r/$f")"; cp "$src/$f" "$r/$f"; done
-    for s in build_app.sh package_release.sh; do echo true > "$r/app/$s"; done
+    echo true > "$r/app/build_app.sh"
     swift_stub "$r/bin/swift" "Executed 103 tests, with 0 failures (0 unexpected)" 0
     printf '#!/bin/bash\nshift\nexec "$@"\n' > "$r/tools/platform/gpu-lock.sh"
     chmod +x "$r/tools/platform/gpu-lock.sh"
@@ -101,7 +101,7 @@ build_fails() {  # `swift build` (renderer-build) fails; `swift test` passes.
 }
 
 tree "$tmp/all_pass"; check all_pass pass $host
-tree "$tmp/script_syntax"; echo 'if' > "$tmp/script_syntax/app/package_release.sh"; check script_syntax fail $host
+tree "$tmp/script_syntax"; echo 'if' > "$tmp/script_syntax/app/build_app.sh"; check script_syntax fail $host
 tree "$tmp/one_test"; one_test "$tmp/one_test"; check one_test pass $host
 if [ -f "$src/private/suites.json" ]; then
     tree "$tmp/swift_fails"; stub "$tmp/swift_fails/bin/swift" "error: build failed" 1; check swift_fails fail $host

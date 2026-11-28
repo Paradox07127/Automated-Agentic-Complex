@@ -15,7 +15,7 @@ import zlib
 
 CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS), str(CHARACTERS.parent/'agent/agentd/tests'), str(Path(__file__).resolve().parent)]
-from agentic_complex_build import efmi_mod, import_outfit, texture_dhash
+from agentic_complex_build import efmi_geometry, efmi_mod, import_outfit, texture_dhash
 from character_library import Package, read_json
 import native_bundle
 import neutral_package
@@ -1513,7 +1513,9 @@ filename = Textures/new.dds
         for n in (0, 1, 7, 8, 4095, 4096, 4097, lanes-1, lanes, lanes+1, lanes*3+5, (1 << 20)+3):
             data = rng.randbytes(n)
             for seed in (0, 0x12345678, 0xFFFFFFFF):
-                with self.subTest(n=n, seed=seed):self.assertEqual(import_outfit.crc32c(data, seed), reference(data, seed))
+                with self.subTest(n=n, seed=seed):
+                    self.assertEqual(import_outfit.crc32c(data, seed), reference(data, seed))
+                    if n < lanes*3:self.assertEqual(efmi_geometry.crc32c(data, seed), reference(data, seed))
 
     def test_verify_hashes_every_file_it_is_not_vouched_for(self):
         self.si_import(textures={'1': '_MetallicGlossMap'}); runtime = self.root/'out/runtime'

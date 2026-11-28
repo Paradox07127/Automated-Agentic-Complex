@@ -100,7 +100,7 @@ class StubTree(unittest.TestCase):
             'package_windows.py', 'windows_exe.py')]
         inputs += ['tools/qa/artifact_smoke.py', 'protocol/C11-components/validate.py',
                    'tools/platform/sign_bundle.sh', 'tools/platform/gpu-lock.sh', 'tools/platform/agentd-python.sh',
-                   'app/build_app.sh', 'app/package_release.sh', 'characters/agentic_complex_build/motion_import/native/build.sh']
+                   'app/build_app.sh', 'characters/agentic_complex_build/motion_import/native/build.sh']
         inputs += ['app/electron/build.mjs', 'app/electron/native/mac/build.mjs', 'web/vite.config.ts']
         overrides = {'agentd/first': 'local/first', 'agentd/second': 'local/second'}
         write(self.root / 'app/packaging/release.json', json.dumps(dict(content_overrides=overrides)))

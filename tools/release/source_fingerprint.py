@@ -28,7 +28,7 @@ RELEASE_TOOLS = ['tools/release/' + name for name in (
     'tools/qa/gate.py', 'tools/qa/artifact_smoke.py', 'protocol/C11-components/validate.py',
     'tools/platform/agentd-python.sh', 'tools/platform/gpu-lock.sh', 'tools/platform/sign_bundle.sh',
     'app/electron/build.mjs', 'app/electron/native/mac/build.mjs', 'web/vite.config.ts',
-    'app/build_app.sh', 'app/package_release.sh', 'characters/agentic_complex_build/motion_import/native/build.sh']
+    'app/build_app.sh', 'characters/agentic_complex_build/motion_import/native/build.sh']
 PROFILE_KEY = '@release-profile'
 EXTRA_FILES = [f'{RENDERER}/host/Package.swift', f'{RENDERER}/runtime/Package.swift', f'{RENDERER}/preview/Package.swift',
                f'{RENDERER}/character-assets/Package.swift', f'{RENDERER}/core/build.sh', f'{RENDERER}/common/build.sh',

@@ -216,18 +216,8 @@ LOD1_FILE = 'efmi-lod1-bones.json'
 LOD1_SCHEMA = 'endfield-efmi-lod1-bones/v1'
 
 
-def crc_table():
-    table = []
-    for i in range(256):
-        c = i
-        for _ in range(8):c = (c >> 1) ^ (0x82F63B78 if c & 1 else 0)
-        table.append(c)
-    return table
-
-
-CRC32C_TABLE = crc_table()
 # Slicing-by-4 folded into two 16-bit tables: one step takes a little-endian word into the register.
-_T = [np.array(CRC32C_TABLE, np.uint32)]
+_T = [np.array(efmi_geometry.CRC32C_TABLE, np.uint32)]
 for _ in range(3):_T.append((_T[-1] >> 8) ^ _T[0][_T[-1] & 0xFF])
 _X = np.arange(1 << 16, dtype=np.uint32)
 CRC32C_LO, CRC32C_HI = _T[3][_X & 0xFF] ^ _T[2][_X >> 8], _T[1][_X & 0xFF] ^ _T[0][_X >> 8]
@@ -247,7 +237,7 @@ def gf2_apply(cols, x):
 
 def zero_bytes(n):
     """The map of the CRC register over n zero bytes (without the pre/post inversion), as images of its 32 bits."""
-    step, out = [CRC32C_TABLE[(1 << i) & 0xFF] ^ ((1 << i) >> 8) for i in range(32)], [1 << i for i in range(32)]
+    step, out = [efmi_geometry.CRC32C_TABLE[(1 << i) & 0xFF] ^ ((1 << i) >> 8) for i in range(32)], [1 << i for i in range(32)]
     while n:
         if n & 1:out = [gf2_apply(step, c) for c in out]
         n >>= 1
@@ -277,10 +267,10 @@ def crc32c_lanes(data, crc):
 
 def crc32c(data, crc=0):
     """Standard CRC-32C (Castagnoli) continued from `crc`, which XXMI calls with seed 0 as the hash of one submesh's index range."""
-    crc ^= 0xFFFFFFFF
-    if len(data) >= CRC32C_LANES*CRC32C_LANE_MIN:crc, data = crc32c_lanes(data, crc)
-    for b in data:crc = CRC32C_TABLE[(crc ^ b) & 0xFF] ^ (crc >> 8)
-    return crc ^ 0xFFFFFFFF
+    if len(data) >= CRC32C_LANES*CRC32C_LANE_MIN:
+        crc, data = crc32c_lanes(data, crc ^ 0xFFFFFFFF)
+        crc ^= 0xFFFFFFFF
+    return efmi_geometry.crc32c(data, crc)
 
 
 def positions(raw, stride):

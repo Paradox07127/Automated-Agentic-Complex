@@ -134,7 +134,7 @@ Components exchange data through their defined interfaces. The `cross-paths` gat
 
 ### Release tools
 
-The release entry point is `bash app/build_app.sh`, which calls `tools/release/release.py` through `app/package_release.sh`. The tools in `tools/release/`:
+The release entry point is `bash app/build_app.sh`, which calls `tools/release/release.py`. The tools in `tools/release/`:
 
 - `release.py`: the mainline release. It checks main and uncommitted product sources, the gate receipt and the UI art, builds the web UI, the Electron shell and the Swift binaries (helper, renderer), then calls `package_app.py`, signs, runs `inventory_app.py` and the artifact smoke test, and writes `release-receipt.json`.
 - `package_app.py`: assembles `Agentic Complex.app` and the C11 components, and writes `source-manifest.json` and `staging-manifest.json`.

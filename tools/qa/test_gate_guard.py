@@ -18,7 +18,6 @@ BLOCKED = [
     'bash app/build_app.sh --layout split',
     'app/build_app.sh',
     'bash app/build_app.sh --development',
-    'bash app/package_release.sh --layout split',
     'agent/.venv/bin/python -I tools/release/release.py --check',
     'echo start; python3 "$CLAUDE_PROJECT_DIR/tools/qa/gate.py" --profile commit',
     "bash <<'EOF'\nbash app/build_app.sh\nEOF",

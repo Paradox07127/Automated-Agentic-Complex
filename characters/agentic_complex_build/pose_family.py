@@ -6,6 +6,7 @@ stance.py's, from the same frames. Writes the endfield-pose-families/v1 document
 """
 import numpy as np
 
+from .common import need
 from .mmd.rig_math import humanoid_ids
 from .stance import Rig, _matrices
 
@@ -16,11 +17,6 @@ KEY_HUMANOID = (('hips',), ('spine',), ('upperChest', 'chest'), ('neck',), ('hea
 # An end farther than this from every base of its stance is 'other'.
 MATCH_CM = 8.0
 OTHER = 'other'
-
-
-def _need(ok, reason):
-    if not ok:
-        raise ValueError(reason)
 
 
 def gap_cm(a, b):
@@ -36,7 +32,7 @@ class Poses:
         self.keys = []
         for bones in KEY_HUMANOID:
             bone = next((b for b in bones if b in found), None)
-            _need(bone is not None, 'pose_bone_missing:'+bones[-1])
+            need(bone is not None, 'pose_bone_missing:'+bones[-1])
             self.keys.append(found[bone])
         self.thighs = [KEY_HUMANOID.index(('leftUpperLeg',)), KEY_HUMANOID.index(('rightUpperLeg',))]
 
@@ -44,7 +40,7 @@ class Poses:
         """[(stance, aligned key-bone points [bones, 3] in metres)] of the first and last of local TRS samples
         [frames, nodes, 4|3] in rig node order."""
         rotations, positions = np.asarray(rotations, dtype=float), np.asarray(positions, dtype=float)
-        _need(rotations.ndim == 3 and len(rotations) > 0, 'pose_shape')
+        need(rotations.ndim == 3 and len(rotations) > 0, 'pose_shape')
         ends = [0, -1]
         rotations, positions = rotations[ends], positions[ends]
         scales = np.broadcast_to(self.rig.scales, positions.shape) if scales is None else np.asarray(scales, dtype=float)[ends]
@@ -80,10 +76,10 @@ def families(rig_document, clips, bases, hub, bridges, references, humanoid=None
     bases: {family: clip id} of the standing bases that family_gaps_cm compares, hub one of them;
     bridges: {'A>B': clip id}, each starting in A and ending in B; references: {family: clip id} of further bases
     (e.g. a seat or floor loop) that classify clips without entering the gaps."""
-    _need(hub in bases, 'pose_hub_not_a_base')
+    need(hub in bases, 'pose_hub_not_a_base')
     poses = Poses(rig_document, humanoid)
     named = dict(bases, **references)
-    _need(set(named.values()) <= set(clips), 'pose_base_unmeasured')
+    need(set(named.values()) <= set(clips), 'pose_base_unmeasured')
     ends = {name: poses.endpoints(*clips[name]) for name in clips}
     first = {family: ends[name][0] for family, name in named.items()}
     rows = {}
@@ -92,7 +88,7 @@ def families(rig_document, clips, bases, hub, bridges, references, humanoid=None
         rows[name] = dict(start=start, end=end, start_cm=start_cm, end_cm=end_cm)
     for key, name in bridges.items():
         a, _, b = key.partition('>')
-        _need(name in rows and (rows[name]['start'], rows[name]['end']) == (a, b), 'pose_bridge_breaks:'+key)
+        need(name in rows and (rows[name]['start'], rows[name]['end']) == (a, b), 'pose_bridge_breaks:'+key)
     gaps = {a: {b: round(gap_cm(first[a][1], first[b][1]), 1) for b in bases if b != a} for a in bases}
     return dict(schema=SCHEMA, bases=dict(bases), references=dict(references), hub=hub, bridges=dict(bridges),
                 family_gaps_cm=gaps, clips=rows)

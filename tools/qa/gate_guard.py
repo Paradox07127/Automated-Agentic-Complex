@@ -23,7 +23,7 @@ RULES = [
      f'app/Tests/gate.sh 只由执行器跑：用 `{DAEMON} ensure` 和 `{DAEMON} status`'),
     (re.compile(RUNS.format(script=r'mac_gate\.sh')), None,
      f'mac_gate.sh 只由执行器跑：用 `{DAEMON} ensure` 和 `{DAEMON} status`'),
-    (re.compile(RUNS.format(script=r'(?:build_app|package_release)\.sh')), None,
+    (re.compile(RUNS.format(script=r'build_app\.sh')), None,
      f'打包只取最近一次全绿的提交：用 `{DAEMON} pack`'),
     (re.compile(RUNS.format(script=r'release/release\.py')), None,
      f'打包只取最近一次全绿的提交：用 `{DAEMON} pack`'),
