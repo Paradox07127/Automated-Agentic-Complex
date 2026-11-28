@@ -1,4 +1,5 @@
 import ast
+import graphlib
 import unittest
 from pathlib import Path
 
@@ -21,11 +22,52 @@ def imported_packages(package):
                 yield path, node.module.split(".")[0]
 
 
+
+def load_imports():
+    """agentd module -> the agentd modules its top-level statements import; an import inside a function runs on call."""
+    files = {}
+    for path in ROOT.rglob("*.py"):
+        rel = path.relative_to(ROOT)
+        if rel.parts[0] in ("tests", ".venv") or "__pycache__" in rel.parts:
+            continue
+        parts = rel.with_suffix("").parts
+        files[".".join(parts[:-1] if parts[-1] == "__init__" else parts)] = path
+
+    def known(name):
+        while name and name not in files:
+            name = name.rpartition(".")[0]
+        return name
+
+    graph = {}
+    for name, path in files.items():
+        package = name.split(".") if path.name == "__init__.py" else name.split(".")[:-1]
+        edges, body = set(), list(ast.parse(path.read_text(encoding="utf-8")).body)
+        while body:
+            node = body.pop()
+            if isinstance(node, (ast.If, ast.Try)):
+                body += [*node.body, *node.orelse, *getattr(node, "finalbody", []),
+                         *(s for handler in getattr(node, "handlers", []) for s in handler.body)]
+            elif isinstance(node, ast.Import):
+                edges.update(known(alias.name) for alias in node.names)
+            elif isinstance(node, ast.ImportFrom):
+                base = node.module or ""
+                if node.level:
+                    base = ".".join([*package[:len(package) - node.level + 1], *([node.module] if node.module else [])])
+                edges.update(known(f"{base}.{alias.name}") for alias in node.names)
+        graph[name] = {e for e in edges if e and e != name}
+    return graph
+
 class LayerTest(unittest.TestCase):
     def test_domain_packages_do_not_import_daemon_or_api(self):
         bad = [f"{p.relative_to(ROOT)}: {name}" for package in DOMAIN for p, name in imported_packages(package)
                if name in ("daemon", "api")]
         self.assertEqual(bad, [])
+
+    def test_no_import_cycle_at_load(self):
+        try:
+            graphlib.TopologicalSorter(load_imports()).prepare()
+        except graphlib.CycleError as error:
+            self.fail(f"agentd modules import each other at load time: {error.args[1]}")
 
     def test_infra_imports_no_upper_layer(self):
         bad = [f"{p.relative_to(ROOT)}: {name}" for p, name in imported_packages("infra") if name in UPPER]
