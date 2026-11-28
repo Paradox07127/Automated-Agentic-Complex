@@ -1,0 +1,41 @@
+// A page opened while the shell's feed was still reconnecting learns of the connection without being opened again.
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AgentdConnection } from '../../src/bridge/protocol';
+import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
+import { AGENTD_CONNECTION_KEY, agentdConnectionQuery } from '../../src/data/agentdConnection';
+import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
+
+const snap = (state: RuntimeSnapshot['processes']['agentd']['state']) =>
+  ({ processes: { agentd: { state } } }) as unknown as RuntimeSnapshot;
+
+afterEach(() => vi.useRealTimers());
+
+describe('agentd connection', () => {
+  it('is asked again while offline until the feed connects, then no more', async () => {
+    vi.useFakeTimers();
+    const client = new QueryClient();
+    let now: AgentdConnection = 'offline';
+    let reads = 0;
+    const observer = new QueryObserver(client, agentdConnectionQuery(async () => (reads += 1, now)));
+    const off = observer.subscribe(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(observer.getCurrentResult().data).toBe('offline');
+    now = 'connected';
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(observer.getCurrentResult().data).toBe('connected');
+    const settled = reads;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(reads).toBe(settled);
+    off();
+  });
+
+  it('turns offline when agentd stops running', () => {
+    const client = new QueryClient();
+    let push: (s: RuntimeSnapshot) => void = () => {};
+    refetchFailedWhenAgentdUp(client, (cb) => ((push = cb), () => {}));
+    client.setQueryData(AGENTD_CONNECTION_KEY, 'connected');
+    push(snap('backoff'));
+    expect(client.getQueryData(AGENTD_CONNECTION_KEY)).toBe('offline');
+  });
+});

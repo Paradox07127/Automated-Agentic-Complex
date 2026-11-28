@@ -10,6 +10,7 @@ import { demoDiag } from './demoInit';
 import { diagView } from './diag';
 import { loadNative, type SchemaRow } from './native';
 import type { WireModelSettings } from './wire';
+import { useAgentdConnection } from '../../data/agentdConnection';
 
 const once = { retry: false, refetchOnWindowFocus: false } as const;
 
@@ -29,7 +30,7 @@ export function useSettingsData(demo: string | null) {
     queryFn: async () => Object.fromEntries(((await bridge.settings.schema()) as SchemaRow[]).map((r) => [r.id, r])),
     ...once,
   });
-  const connection = useQuery({ queryKey: ['settings', 'connection', demo], queryFn: () => bridge.agentd.connection(), ...once });
+  const connection = useAgentdConnection();
   const runtime = useRuntimePublic({ demo });
   const models = useQuery({ queryKey: ['settings', 'models'], queryFn: () => (fake && demo ? get<WireModelSettings>(`/model/settings?demo=${demo}`) : readModels()), ...once });
   const diag = useDiagState(once);

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import { get, seg } from '../../bridge/agentd';
-import type { AgentdConnection } from '../../bridge/protocol';
 import { appNow } from '../../bridge/clock';
 import { pushDiagState, useDiagState } from '../../data/diag';
 import { useRuntimePublic } from '../../data/runtime';
@@ -10,6 +9,7 @@ import type { RenderSample, WireRuntimePublic, WireTraceTurn } from '../../domai
 import { DAY, isoWithOffset } from '../../domain/units';
 import { turnsView, TURN_LIMIT, type DiagTurns } from './model';
 import type { WireCapabilities, WireDiagItem, WireTraceEvent, WireTurnEvents } from './wire';
+import { AGENTD_CONNECTION_KEY, useAgentdConnection } from '../../data/agentdConnection';
 
 export const clock = appNow;
 
@@ -27,7 +27,7 @@ export function useDiagSnap(enabled: boolean) {
 export function useSideReads(enabled: boolean) {
   const bridge = getBridge();
   const supervisor = useQuery({ queryKey: ['diag', 'supervisor'], queryFn: () => bridge.supervisor.state(), enabled, ...opts });
-  const connection = useQuery({ queryKey: ['diag', 'connection'], queryFn: () => bridge.agentd.connection(), enabled, ...opts });
+  const connection = useAgentdConnection(enabled);
   const caps = useQuery({ queryKey: ['diag', 'capabilities'], queryFn: () => get<WireCapabilities>('/capabilities'), enabled, ...opts });
   const avatar = useQuery({ queryKey: ['diag', 'avatar'], queryFn: () => bridge.avatar.details(), enabled: enabled && bridge.capabilities.avatar, ...opts });
   const runtime = useRuntimePublic({ select: (r: WireRuntimePublic) => (Array.isArray(r.available_backends) ? r : null) });
@@ -36,8 +36,7 @@ export function useSideReads(enabled: boolean) {
   return { supervisor, connection, caps, runtime, avatar, perms, app };
 }
 
-/** The shell's runtime push: agentd out of running marks the connection offline (the diag stream reconnects silently),
- *  its return re-reads every diag query. */
+/** The shell's runtime push: agentd's return re-reads every diag query (the diag stream reconnects silently). */
 export function useAgentdRuntime(enabled: boolean) {
   const qc = useQueryClient();
   useEffect(() => {
@@ -45,8 +44,7 @@ export function useAgentdRuntime(enabled: boolean) {
     let up = true;
     return getBridge().app.onRuntime((s) => {
       const now = s.processes.agentd.state === 'running';
-      if (!now) qc.setQueryData<AgentdConnection>(['diag', 'connection'], 'offline');
-      else if (!up) void qc.invalidateQueries({ queryKey: ['diag'] });
+      if (now && !up) void qc.invalidateQueries({ queryKey: ['diag'] });
       up = now;
     });
   }, [enabled, qc]);
@@ -63,6 +61,7 @@ export function useDiagStream(live: boolean, onItem: (kind: 'trace' | 'decision'
     if (!live) return;
     const reset = () => {
       void qc.invalidateQueries({ queryKey: ['diag'] });
+      void qc.invalidateQueries({ queryKey: AGENTD_CONNECTION_KEY });
       void qc.invalidateQueries({ queryKey: ['trace-exact'] });
       reload.current?.();
     };
@@ -71,7 +70,7 @@ export function useDiagStream(live: boolean, onItem: (kind: 'trace' | 'decision'
         if (e.event === 'state') {
           pushDiagState(qc, e.data);
           void qc.invalidateQueries({ queryKey: ['diag', 'supervisor'] });
-          void qc.invalidateQueries({ queryKey: ['diag', 'connection'] });
+          void qc.invalidateQueries({ queryKey: AGENTD_CONNECTION_KEY });
           void qc.invalidateQueries({ queryKey: ['diag', 'avatar'] });
         } else if (e.event === 'trace' || e.event === 'decision') item.current(e.event, JSON.parse(e.data) as WireDiagItem);
         else if (e.event === 'reset' || e.event === 'gap') reset();

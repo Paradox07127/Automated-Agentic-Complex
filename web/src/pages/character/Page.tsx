@@ -24,6 +24,7 @@ import { useMotionImport } from './useMotionImport';
 import { useMotionLibrary } from '../../features/character/useMotionLibrary';
 import { useSwitch, type SwitchState } from './useSwitch';
 import styles from './Page.module.css';
+import { useAgentdConnection } from '../../data/agentdConnection';
 
 type Roster = CharacterEntry[];
 
@@ -67,7 +68,7 @@ export function CharacterPage() {
       return s;
     },
   });
-  const conn = useQuery({ queryKey: ['agentd', 'connection'], queryFn: () => getBridge().agentd.connection() });
+  const conn = useAgentdConnection();
   // No catalog when the shell has no avatar or does not implement the op.
   const noCatalog = !canAvatar || codeOf(list.error) === 'not_implemented';
   const roster = noCatalog ? NO_ROSTER : list.data;

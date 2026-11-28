@@ -9,6 +9,7 @@ import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { DIAG_STATE } from '../../src/mock/diag';
 import { NOW } from '../../src/mock/fixtures';
 import { DiagPage } from '../../src/pages/diag/Page';
+import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
 
 afterEach(() => {
   cleanup();
@@ -40,20 +41,24 @@ it('a streamed state with seq keeps the diag page up', async () => {
 });
 
 it('agentd leaving running in the shell\'s runtime push turns the header off 实时 and shows the offline banner; its return re-reads', async () => {
-  let runtime: (s: RuntimeSnapshot) => void = () => {};
+  const listeners = new Set<(s: RuntimeSnapshot) => void>();
+  const runtime = (s: RuntimeSnapshot) => listeners.forEach((cb) => cb(s));
   const fake = createFakeBridge({ surface: 'main' });
   const connection = vi.fn(fake.agentd.connection);
   const bridge: AgenticComplexBridge = {
     ...fake,
-    app: { ...fake.app, onRuntime: (cb) => ((runtime = cb), () => {}) },
+    app: { ...fake.app, onRuntime: (cb) => (listeners.add(cb), () => listeners.delete(cb)) },
     agentd: { ...fake.agentd, connection },
   };
   window.agenticComplex = bridge;
   const snap = await fake.app.runtime();
   const root = createRootRoute({ component: DiagPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/'] }) });
+  // As main.tsx wires every page.
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  refetchFailedWhenAgentdUp(client, (cb) => bridge.app.onRuntime(cb));
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );

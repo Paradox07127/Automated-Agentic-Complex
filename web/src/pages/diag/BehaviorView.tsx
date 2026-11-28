@@ -12,6 +12,7 @@ import { pageNow, useFeedback } from '../../features/character/feedback';
 import { DOWN } from '../character/Page';
 import { Behavior, type Range } from './Behavior';
 import styles from './Behavior.module.css';
+import { useAgentdConnection } from '../../data/agentdConnection';
 
 const DAY = 24 * 3600_000;
 /** readBeats asks agentd for at most this many decisions, newest first. */
@@ -37,7 +38,7 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
   });
   const log = useQuery({ queryKey: ['character', 'history', '24h'], queryFn: () => readHistory('24h', pageNow()) });
   const beats = useQuery({ queryKey: ['character', 'beats', range], queryFn: () => readBeats(startOf(range, pageNow())) });
-  const conn = useQuery({ queryKey: ['agentd', 'connection'], queryFn: () => getBridge().agentd.connection() });
+  const conn = useAgentdConnection();
   const sup = useQuery({ queryKey: ['supervisor', 'state'], queryFn: () => getBridge().supervisor.state() });
 
   const avatarState = demo === 'offline' ? 'stopped' : sup.data?.avatar?.state;
