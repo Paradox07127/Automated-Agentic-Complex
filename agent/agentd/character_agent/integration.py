@@ -39,6 +39,7 @@ from infra import plugins
 from infra.localtime import local_time
 from infra.platform import USER_MACHINE
 from infra.store import checkpoint
+from personal.worklog import work_row_allowed
 from sessions.danger import COMMAND_TOOLS, FILE_TOOLS
 from tool_gateway.gateway import SessionKey, ToolGateway
 from tool_gateway.ledger import ledger_path
@@ -999,10 +1000,8 @@ class CharacterAgentController:
             return False
         if source in ("history", "commitments"):
             return True
-        if source in ('sessions', 'tasks', 'days'):  # work memory: each row needs the consents its inputs needed
-            if server.observation_paused(): return False
-            permissions = server.consent.snapshot()[0]
-            return row is None or all(permissions.get(r, False) for r in row['requires'])
+        if source in ('sessions', 'tasks', 'days'):  # without a row: whether the source is open at all
+            return work_row_allowed(server, row or {'requires': []})
         if source == "memory":
             if row and row.get("source") not in ("asserted_by_user", "confirmed_by_user"):
                 return server.page_text_allowed() and not server.observation_paused()

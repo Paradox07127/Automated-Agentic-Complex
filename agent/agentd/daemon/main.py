@@ -38,7 +38,7 @@ from character.interactions import PRESETS, preset
 from character.judge import Judge
 from sessions.ledger import DEFAULT_ROOT
 from personal.memory import Memory
-from personal.worklog import WorkLog
+from personal.worklog import WorkLog, work_row_allowed
 from infra import paths, plugins
 from infra.localtime import wall
 from character.proactive import Proactive
@@ -524,17 +524,13 @@ def main(secret_store=None):
                                      language=server.character_agent.semantic.reply,
                                      absence=lambda: server.user_now.snapshot()["absence"])
 
-    def work_signal_allowed(row):
-        permissions = server.consent.snapshot()[0]
-        return not server.observation_paused() and all(permissions.get(item, False) for item in row['requires'])
-
     if light:
         server.thoughts = Thoughts(server.gate, server._proactive_publish, server.character_agent.semantic,
                                    scene=server.activity, context=server._attention_context,
                                    sessions=lambda: {"sessions": [row for row in server.registry.snapshot()["sessions"]
                                                                   if server._signals_allowed(row)]},
                                    consent=server.page_text_allowed,
-                                   egress=egress, work=(lambda cwds: thought_work(server, work_signal_allowed, cwds)) if server.worklog else None,
+                                   egress=egress, work=(lambda cwds: thought_work(server, lambda row: work_row_allowed(server, row), cwds)) if server.worklog else None,
                                    log=server.proactive_log, user=server.user_title,
                                    presence=lambda: server.user_now.snapshot()["presence"])
 
@@ -554,7 +550,7 @@ def main(secret_store=None):
                                  pending=server.broker.pending, clock=server.clock, worklog=server.worklog,
                                  semantic=server.character_agent.semantic,
                                  report_time=server.rituals.report_time, egress=egress,
-                                 work_allowed=work_signal_allowed,
+                                 work_allowed=lambda row: work_row_allowed(server, row),
                                  absent=lambda: server.user_now.snapshot()["absence"] is not None)
     server.spatial.routine = Routine(state=server.state_view)
     server.behavior = Behavior(server.situation, server.registry.set_activity,

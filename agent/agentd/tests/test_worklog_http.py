@@ -4,16 +4,18 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from api.handler import Handler
+from character_agent.integration import CharacterAgentController
 from daemon.agentd_server import AgentdServer
 from support import enable_plugins
 from infra.store import open_store
-from personal.worklog import WorkLog
+from personal.worklog import WorkLog, work_row_allowed
 
 FIXTURES = Path(__file__).resolve().parents[3] / 'protocol/C6-agentd-api/fixtures'
 DAY = '2026-11-04'
@@ -133,6 +135,24 @@ class WorklogHTTPTest(unittest.TestCase):
         self.assertEqual(len(self.request('GET', '/memory/tasks')[1]['tasks']), 1)
         self.assertEqual(len(self.request('GET', f'/memory/sessions?day={DAY}')[1]['sessions']), 1)
         self.assertEqual(len(self.request('GET', f'/memory/days?from={DAY}&to={DAY}')[1]['days']), 1)
+
+    def test_every_work_row_check_agrees(self):
+        for table in ('session_summaries', 'task_cards', 'day_summaries'):
+            self.db.execute(f'UPDATE {table} SET requires=?', ('["page_text"]',))
+        self.db.commit()
+        controller = SimpleNamespace(server=self.server)
+        for granted, paused in ((False, False), (True, False), (True, True)):
+            self.server.share_page_text = granted
+            if paused: self.server.set_paused_until(self.server.clock() + 60)
+            shown = granted and not paused
+            rows = {'tasks': self.work.task(self.task_id), 'sessions': self.work.sessions_on(DAY)[0], 'days': self.work.day(DAY)}
+            with self.subTest(granted=granted, paused=paused):
+                self.assertEqual(len(self.request('GET', '/memory/tasks')[1]['tasks']), shown)
+                self.assertEqual(len(self.request('GET', f'/memory/sessions?day={DAY}')[1]['sessions']), shown)
+                self.assertEqual(len(self.request('GET', f'/memory/days?from={DAY}&to={DAY}')[1]['days']), shown)
+                for source, row in rows.items():
+                    self.assertIs(CharacterAgentController._permitted(controller, source, row), shown)
+                    self.assertIs(work_row_allowed(self.server, row), shown)  # daemon.main's thoughts and signals
 
     def test_pause_hides_even_rows_without_requires(self):
         self.server.set_paused_until(self.server.clock() + 60)

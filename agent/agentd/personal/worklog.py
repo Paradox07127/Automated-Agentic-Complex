@@ -88,6 +88,13 @@ def _strings(value):
             yield from _strings(item)
 
 
+def work_row_allowed(server, row):
+    """A session, task or day row is shown only while observation is not paused and every consent its inputs
+    needed (row['requires']) is granted."""
+    permissions = server.consent.snapshot()[0]
+    return not server.observation_paused() and all(permissions.get(item, False) for item in row['requires'])
+
+
 class WorkLog:
     def __init__(self, db, character, lock=None, clock=time.time):
         """character: a callable giving the id of the character the rows are written and read for."""

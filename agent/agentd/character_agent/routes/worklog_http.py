@@ -3,6 +3,7 @@ import datetime
 import re
 from urllib.parse import parse_qs, urlparse
 
+from personal.worklog import work_row_allowed
 from route_registry import MEMORY_DAY_PATH, MEMORY_TASK_PATH, WORKLOG_HTTP, owns
 
 STATUSES = ('active', 'done', 'parked', 'uncertain')
@@ -51,11 +52,9 @@ def route(handler, method, path):
     server.sync_privacy()
     work = getattr(server, 'worklog', None)
     if work is None: return reply(503, {'error': 'worklog_unavailable'})
-    permissions = server.consent.snapshot()[0]
-    paused = server.observation_paused()
 
     def allowed(row):
-        return row is not None and not paused and all(permissions.get(item, False) for item in row['requires'])
+        return row is not None and work_row_allowed(server, row)
 
     def sessions(rows):
         return [_session(row) for row in rows if row['state'] == 'completed' and allowed(row)]
