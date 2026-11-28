@@ -913,9 +913,9 @@ def is_bool(x):
 # Yaw below -90 and the camera_free / camera_track fields are gated in check_capability; so are dof and photo
 # (photo).
 SET_RENDER_GROUPS = {
-    "camera": {"mode": one_of(CAMERA_MODES), "yaw": within(-180, 180), "pitch": within(-20, 20),
+    "camera": {"mode": one_of(CAMERA_MODES), "yaw": within(-180, 180), "pitch": within(-30, 30),
                "zoom": within(1, 4), "sway": is_bool, "closeup": is_bool, "live": is_bool, "track": one_of(CAMERA_TRACKS),
-               "framing": one_of(CAMERA_FRAMINGS)},
+               "framing": one_of(CAMERA_FRAMINGS), "bust_cut": within(0, 2)},
     "light": {"yaw": within(-15, 15), "pitch": within(-10, 10), "strength": within(0.5, 1.5)},
     "outline": one_of(PIPELINE_OUTLINES),
     "facing": one_of(FACING_MODES),
@@ -928,7 +928,7 @@ SET_RENDER_GROUPS = {
 PIPELINE_RENDER_GROUPS = {
     "camera": {"mode": one_of(CAMERA_MODES), "yaw": is_num, "pitch": is_num, "zoom": is_num, "sway": is_bool,
                "closeup": one_of(CLOSEUP_STATES), "closeup_zoom": within(1, 4), "track": one_of(CAMERA_TRACKS),
-               "stage": is_bool, "framing": one_of(CAMERA_FRAMINGS)},
+               "stage": is_bool, "framing": one_of(CAMERA_FRAMINGS), "bust_cut": is_num},
     "light": {"yaw": is_num, "pitch": is_num, "strength": is_num},
     "facing": one_of(FACING_MODES),
     "grounding": {"mode": one_of(GROUNDING_MODES)},
@@ -1185,7 +1185,7 @@ def check_capability(m, direction, caps):
             needs.append("camera_free")
         if "track" in cam:
             needs.append("camera_track")
-        if "framing" in cam:
+        if "framing" in cam or "bust_cut" in cam:
             needs.append("camera_bust")
     if t == "set_render" and ("dof" in m or "photo" in m):
         needs.append("photo")
