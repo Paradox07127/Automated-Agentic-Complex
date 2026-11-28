@@ -113,7 +113,7 @@ export class HelperConnection {
     } catch {
       return this.fail('a line is not JSON');
     }
-    if (!isObject(message) || message.v !== 1) return this.fail('a message has no "v": 1');
+    if (!isObject(message) || message.v !== PROTOCOL) return this.fail(`a message has no "v": ${PROTOCOL}`);
     if ('ok' in message && !('event' in message) && !('op' in message)) return this.answer(message);
     if ('event' in message && !('ok' in message) && !('op' in message)) {
       const { event, seq, data } = message;
