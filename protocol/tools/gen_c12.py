@@ -37,7 +37,11 @@ def load():
     types = [(name, shape.get("fields", {}), shape.get("optional", {})) for name, shape in spec["types"].items()
              if name in used]
     limits = [(name, key, value) for name, op in spec["ops"].items() for key, value in op.get("limits", {}).items()]
-    return ops, types, spec["secure_keywords"], limits
+    events = []
+    for name, event in spec["events"].items():
+        [op] = event["after"] + event.get("during", [])
+        events.append((name, PLATFORMS[tuple(sorted(event["platforms"]))], op))
+    return spec["protocol"], spec["max_line_bytes"], ops, types, events, spec["secure_keywords"], limits
 
 
 def quoted(names):
@@ -49,13 +53,17 @@ def camel(*parts):
     return words[0] + "".join(w[:1].upper() + w[1:] for w in words[1:])
 
 
-def render_swift(ops, types, keywords, limits):
+def render_swift(protocol, max_line_bytes, ops, types, events, keywords, limits):
     def fields(table):
         return "[" + ", ".join(f'("{name}", "{kind}")' for name, kind in table.items()) + "]"
 
     out = [f"// {NOTICE}", "",
            '/// ops.json "ops" in its order: name, the platforms whose `hello.ops` list it, params, params_optional, params_one_of.',
            "enum C12Ops {",
+           '    /// ops.json "protocol", and its "max_line_bytes", the newline included.',
+           f"    static let protocolVersion = {protocol}",
+           f"    static let maxLineBytes = {max_line_bytes}",
+           "",
            "    enum Platforms { case both, mac, windows }",
            "",
            "    struct Op {",
@@ -71,6 +79,12 @@ def render_swift(ops, types, keywords, limits):
            "        let optional: [(name: String, kind: String)]",
            "    }",
            "",
+           "    struct Event {",
+           "        let name: String",
+           "        let platforms: Platforms",
+           "        let op: String",
+           "    }",
+           "",
            "    static let ops: [Op] = ["]
     for name, platforms, params, optional, one_of in ops:
         out.append(f'        Op(name: "{name}", platforms: .{platforms}, params: {fields(params)}, optional: {fields(optional)}, '
@@ -78,6 +92,11 @@ def render_swift(ops, types, keywords, limits):
     out += ["    ]", "", '    /// ops.json "types" that params use.', "    static let paramTypes: [String: Shape] = ["]
     for name, required, optional in types:
         out.append(f'        "{name}": Shape(fields: {fields(required)}, optional: {fields(optional)}),')
+    out += ["    ]", "",
+            '    /// ops.json "events" in its order: name, the platforms that send it, the op whose success or run turns it on.',
+            "    static let events: [Event] = ["]
+    for name, platforms, op in events:
+        out.append(f'        Event(name: "{name}", platforms: .{platforms}, op: "{op}"),')
     out += ["    ]", "",
             '    /// ops.json "secure_keywords": lower case; a node whose role, title or description holds one is a password control.',
             f"    static let secureKeywords = [{quoted(keywords)}]", "",
@@ -88,17 +107,20 @@ def render_swift(ops, types, keywords, limits):
     return "\n".join(out)
 
 
-def render_cpp(ops, types, keywords, limits):
+def render_cpp(protocol, max_line_bytes, ops, types, events, keywords, limits):
     def fields(table):
         return "{" + ", ".join(f'{{"{name}", "{kind}"}}' for name, kind in table.items()) + "}"
 
-    out = [f"// {NOTICE}", "#pragma once", "", "#include <cstddef>", "#include <vector>", "", "namespace c12_generated {", "",
+    out = [f"// {NOTICE}", "#pragma once", "", "#include <cstddef>", "#include <cstdint>", "#include <vector>", "",
+           "namespace c12_generated {", "",
+           '// ops.json "protocol", and its "max_line_bytes", the newline included.',
+           f"constexpr int64_t protocol_version = {protocol};", f"constexpr size_t max_line_bytes = {max_line_bytes};", "",
            "enum class Platforms { both, mac, windows };", "",
            "struct Field {", "    const char* name;", "    const char* kind;", "};", "",
            "struct Op {", "    const char* name;", "    Platforms platforms;", "    std::vector<Field> params;",
            "    std::vector<Field> optional;", "    std::vector<const char*> one_of;", "};", "",
            "struct Type {", "    const char* name;", "    std::vector<Field> fields;", "    std::vector<Field> optional;", "};",
-           "",
+           "", "struct Event {", "    const char* name;", "    Platforms platforms;", "    const char* op;", "};", "",
            '// ops.json "ops" in its order: name, the platforms whose hello.ops list it, params, params_optional, params_one_of.',
            "inline const std::vector<Op>& ops() {", "    static const std::vector<Op> table = {"]
     for name, platforms, params, optional, one_of in ops:
@@ -108,6 +130,11 @@ def render_cpp(ops, types, keywords, limits):
             "inline const std::vector<Type>& param_types() {", "    static const std::vector<Type> table = {"]
     for name, required, optional in types:
         out.append(f'        {{"{name}", {fields(required)}, {fields(optional)}}},')
+    out += ["    };", "    return table;", "}", "",
+            '// ops.json "events" in its order: name, the platforms that send it, the op whose success or run turns it on.',
+            "inline const std::vector<Event>& events() {", "    static const std::vector<Event> table = {"]
+    for name, platforms, op in events:
+        out.append(f'        {{"{name}", Platforms::{platforms}, "{op}"}},')
     out += ["    };", "    return table;", "}", "",
             '// ops.json "secure_keywords": lower case; a control whose role, title or description holds one is a password',
             "// control.",

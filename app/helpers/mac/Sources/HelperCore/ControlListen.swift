@@ -8,7 +8,6 @@ import Foundation
 /// closes the connection.
 enum ControlListen {
     static let maxPathBytes = 103
-    static let maxLineBytes = 65_536
     static let maxConnections = 4
     static let ioSeconds = 2
 
@@ -222,7 +221,7 @@ enum ControlListen {
         var timeout = timeval(tv_sec: ioSeconds, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-        guard let line = readLine(fd, most: maxLineBytes), var request = JSON.parse(line) as? [String: Any] else { return closed(fd) }
+        guard let line = readLine(fd, most: C12Ops.Limits.controlListenLineBytes), var request = JSON.parse(line) as? [String: Any] else { return closed(fd) }
         guard let sent = request["token"] as? String, constantTimeEqual(Array(sent.utf8), from.token) else {
             let refusal: [String: Any] = ["id": request["id"] ?? NSNull(), "error": ["code": "unauthorized", "message": "the token is not valid"]]
             if var data = JSON.dump(refusal) {

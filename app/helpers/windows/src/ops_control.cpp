@@ -25,7 +25,7 @@
 
 namespace {
 
-constexpr size_t kMaxLineBytes = 65536;
+constexpr size_t kMaxLineBytes = c12_generated::limits::control_listen_line_bytes;
 constexpr int kMaxReading = 4;
 constexpr ULONGLONG kIoMs = 1500;  // under control.respond's timeout_ms, so that a stuck client answers conn_gone
 constexpr DWORD kPipeBuffer = 65536;

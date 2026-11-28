@@ -19,8 +19,6 @@
 
 namespace {
 
-constexpr size_t kMaxLineBytes = 16777216;  // ops.json max_line_bytes, the newline included
-constexpr int64_t kProtocol = 1;
 constexpr const char* kHelperVersion = "0.1.0";
 
 HANDLE g_stdout = nullptr;
@@ -41,7 +39,7 @@ bool is_session_op(const char* name) {
 bool write_message(const json::Value& message) {
     std::string line = json::dump(message);
     line += '\n';
-    if (line.size() > kMaxLineBytes) return false;
+    if (line.size() > c12_generated::max_line_bytes) return false;
     const char* data = line.data();
     size_t left = line.size();
     while (left > 0) {
@@ -103,10 +101,11 @@ std::string arch() {
 // Callers hold g_lock.
 void hello(int64_t id, const json::Value& params) {
     int64_t asked = params.get("protocol")->i;
-    if (asked != kProtocol) {
-        answer(id, failure("protocol_mismatch", "this helper speaks protocol 1"));
-        std::fprintf(stderr, "ac-helper: hello asked for protocol %lld; this helper speaks 1\n",
-                     static_cast<long long>(asked));
+    if (asked != c12_generated::protocol_version) {
+        answer(id, failure("protocol_mismatch",
+                           "this helper speaks protocol " + std::to_string(c12_generated::protocol_version)));
+        std::fprintf(stderr, "ac-helper: hello asked for protocol %lld; this helper speaks %lld\n",
+                     static_cast<long long>(asked), static_cast<long long>(c12_generated::protocol_version));
         std::fflush(stderr);
         ExitProcess(3);
     }
@@ -115,7 +114,7 @@ void hello(int64_t id, const json::Value& params) {
         if (is_session_op(op.name) || (on_windows(op) && find_handler(op.name))) ops.push(json::str(op.name));
     }
     json::Value result = json::object();
-    result.set("protocol", json::integer(kProtocol));
+    result.set("protocol", json::integer(c12_generated::protocol_version));
     result.set("platform", json::str("windows"));
     result.set("helper_version", json::str(kHelperVersion));
     result.set("os_version", json::str(os_version()));
@@ -123,7 +122,9 @@ void hello(int64_t id, const json::Value& params) {
     result.set("pid", json::integer(GetCurrentProcessId()));
     result.set("ops", std::move(ops));
     json::Value events = json::array();
-    for (const char* event : event_names()) events.push(json::str(event));
+    for (const c12_generated::Event& event : c12_generated::events()) {
+        if (on_windows(event) && find_handler(event.op)) events.push(json::str(event.name));
+    }
     result.set("events", std::move(events));
     g_ready = true;
     answer(id, success(std::move(result)));
@@ -268,14 +269,14 @@ int wmain(int argc, wchar_t** argv) {
     for (;;) {
         size_t newline = pending.find('\n', scanned);
         if (newline == std::string::npos) {
-            if (pending.size() >= kMaxLineBytes) protocol_error("a line is longer than max_line_bytes");
+            if (pending.size() >= c12_generated::max_line_bytes) protocol_error("a line is longer than max_line_bytes");
             scanned = pending.size();
             DWORD got = 0;
             if (!ReadFile(input, chunk.data(), static_cast<DWORD>(chunk.size()), &got, nullptr) || got == 0) break;
             pending.append(chunk.data(), got);
             continue;
         }
-        if (newline + 1 > kMaxLineBytes) protocol_error("a line is longer than max_line_bytes");
+        if (newline + 1 > c12_generated::max_line_bytes) protocol_error("a line is longer than max_line_bytes");
         std::string line = pending.substr(0, newline);
         pending.erase(0, newline + 1);
         scanned = 0;

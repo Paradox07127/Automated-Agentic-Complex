@@ -19,8 +19,7 @@ struct ControlTarget: Equatable {
 /// main process): each lives 15 s, at most 16 are kept, and any action ends all of them. Ids carry a prefix drawn per
 /// process, so an id from an earlier helper is stale here.
 final class ControlSnapshots: @unchecked Sendable {
-    static let lifetime: TimeInterval = 15
-    static let most = 16
+    static let lifetime = TimeInterval(C12Ops.Limits.controlObserveSnapshotLifetimeMs) / 1000
 
     struct Snapshot {
         let target: ControlTarget
@@ -38,7 +37,7 @@ final class ControlSnapshots: @unchecked Sendable {
     func add(_ target: ControlTarget, _ elements: [String: AXUIElement], now: TimeInterval) -> String {
         lock.withLock {
             kept = kept.filter { now - $0.value.at < Self.lifetime }
-            if kept.count >= Self.most, let oldest = kept.min(by: { $0.value.at < $1.value.at })?.key { kept[oldest] = nil }
+            if kept.count >= C12Ops.Limits.controlObserveSnapshotsKept, let oldest = kept.min(by: { $0.value.at < $1.value.at })?.key { kept[oldest] = nil }
             counter += 1
             let id = "o-\(prefix)-\(counter)"
             kept[id] = Snapshot(target: target, elements: elements, at: now)
@@ -126,11 +125,9 @@ enum ControlInput {
 /// without the grants, the blacklist and the redaction, which the main process does.
 enum Control {
     static let snapshots = ControlSnapshots()
-    static let maxTextBytes = 4096
-    static let actionGap: TimeInterval = 0.25
-    static let imageBytes = 2_500_000
+    static let actionGap = TimeInterval(C12Ops.Limits.controlActGapMs) / 1000
     /// The walk's own limit, under the op's 5 s with a capture after it.
-    static let walkSeconds: TimeInterval = 1
+    static let walkSeconds = TimeInterval(C12Ops.Limits.controlObserveWalkMs) / 1000
     private static let valueRoles: Set<String> = ["AXStaticText", "AXTextField", "AXTextArea"]
     /// One action at a time, at least `actionGap` apart, in system uptime.
     private static let acting = NSLock()
@@ -227,7 +224,7 @@ enum Control {
                 guard let encoded = Capture.encode(picture, jpeg: false, maxLongSide: nil) else {
                     return fail("internal", "the window image could not be encoded")
                 }
-                guard encoded.data.count <= imageBytes else {
+                guard encoded.data.count <= C12Ops.Limits.controlObserveImageBytes else {
                     return fail("too_large", "the window image has \(encoded.data.count) bytes, over 2.5 MB")
                 }
                 result["image"] = ["format": "png", "width": encoded.width, "height": encoded.height,
@@ -246,8 +243,8 @@ enum Control {
             if params["element_id"] == nil { return fail("element_required", "press needs an element_id from the snapshot") }
         case "set_value", "type":
             if params["element_id"] == nil { return fail("element_required", "\(action) needs an element_id from the snapshot") }
-            guard let text = params["text"] as? String, text.utf8.count <= maxTextBytes else {
-                return fail("invalid_text", "\(action) needs a text of at most 4096 bytes")
+            guard let text = params["text"] as? String, text.utf8.count <= C12Ops.Limits.controlActTextBytes else {
+                return fail("invalid_text", "\(action) needs a text of at most \(C12Ops.Limits.controlActTextBytes) bytes")
             }
         default:
             guard JSON.number(params["x"])?.isFinite == true, JSON.number(params["y"])?.isFinite == true else {

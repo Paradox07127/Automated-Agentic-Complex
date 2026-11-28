@@ -553,10 +553,3 @@ Handler find_handler(const std::string& name) {
     auto found = handlers.find(name);
     return found == handlers.end() ? nullptr : found->second;
 }
-
-const std::vector<const char*>& event_names() {
-    static const std::vector<const char*> names = {"workspace.changed", "presence.edge", "input.activity",
-                                                   "input.action", "ax.notification", "control.request", "ptt.down",
-                                                   "ptt.up", "mic.level", "speech.partial", "speech.download"};
-    return names;
-}

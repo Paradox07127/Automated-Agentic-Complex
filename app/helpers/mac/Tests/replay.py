@@ -62,18 +62,11 @@ def load_windows_replay():
 
 win = load_windows_replay()
 SESSION, C12 = win.SESSION, win.C12
-IMPLEMENTED = {'screens.list', 'windows.list', 'windows.at_point', 'clipboard.read', 'apps.running', 'apps.activate',
-               'process.usage', 'permissions.status', 'workspace.watch', 'attention.sample', 'presence.watch',
-               'browser.front_tab', 'input.modifiers', 'input.watch', 'input.actions', 'ax.focused', 'ax.dialog_buttons', 'ax.overlays',
-               'ax.hit_chain', 'ax.window_text', 'ax.window_tree', 'ax.selected_text', 'ax.video_rect', 'ax.watch', 'capture.window',
-               'capture.ambient', 'ocr.languages', 'ocr.recognize', 'speech.locales', 'mic.start', 'mic.stop',
-               'ptt.register', 'ptt.unregister', 'control.observe', 'control.act', 'control.read', 'control.listen',
-               'control.respond', 'apps.installed', 'permissions.request', 'terminal.focus'}
+IMPLEMENTED = {name for name, op in win.SPEC['ops'].items() if 'macos' in op['platforms']} - SESSION
 # Never sent with params that pass: they may show a system prompt or bring a terminal to the front. The unit tests check
 # them over fake system calls.
 NOT_SENT = {'permissions.request', 'terminal.focus'}
-EVENTS = {'workspace.changed', 'presence.edge', 'input.activity', 'input.action', 'ax.notification', 'mic.level', 'speech.partial',
-          'ptt.down', 'ptt.up', 'ptt.typed', 'speech.download', 'control.request'}
+EVENTS = {name for name, event in win.SPEC['events'].items() if 'macos' in event['platforms']}
 NEEDS_AX = {'ax.focused', 'ax.dialog_buttons', 'ax.overlays', 'ax.hit_chain', 'ax.window_text', 'ax.window_tree', 'ax.selected_text',
             'ax.video_rect', 'ax.watch', 'input.watch', 'input.actions', 'control.observe'}
 PERMISSION_STATES = {'granted', 'denied', 'notDetermined'}
@@ -151,7 +144,8 @@ def act_params_error(params):
     action = params['action']
     if action in ('press', 'set_value', 'type') and 'element_id' not in params:
         return 'element_required'
-    if action in ('set_value', 'type') and ('text' not in params or len(params['text'].encode('utf-8')) > 4096):
+    most = win.SPEC['ops']['control.act']['limits']['text_bytes']
+    if action in ('set_value', 'type') and ('text' not in params or len(params['text'].encode('utf-8')) > most):
         return 'invalid_text'
     if action in ('click', 'scroll') and not ('x' in params and 'y' in params):
         return 'invalid_point'

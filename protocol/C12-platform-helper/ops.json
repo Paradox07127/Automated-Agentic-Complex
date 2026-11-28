@@ -298,7 +298,8 @@
       "group": "control", "platforms": ["macos", "windows"], "timeout_ms": 5000,
       "params": {"pid": "int+", "window_id": "int+"},
       "params_optional": {"include_text": "bool", "include_image": "bool", "max_elements": "int+", "max_text_scalars": "int+"},
-      "limits": {"max_elements": 80, "max_text_scalars": 4000, "title_scalars": 256, "value_scalars": 512},
+      "limits": {"max_elements": 80, "max_text_scalars": 4000, "title_scalars": 256, "value_scalars": 512,
+                 "snapshot_lifetime_ms": 15000, "snapshots_kept": 16, "image_bytes": 2500000, "walk_ms": 1000},
       "result": {"snapshot_id": "str+", "target": "control_target", "elements": "arr<control_element>", "truncated": "bool",
                  "text_truncated": "bool"},
       "result_optional": {"image": "image"},
@@ -308,6 +309,7 @@
       "group": "control", "platforms": ["macos", "windows"], "timeout_ms": 3000,
       "params": {"snapshot_id": "str+", "action": "enum(press|set_value|type|click|scroll)"},
       "params_optional": {"element_id": "str+", "text": "str", "x": "num", "y": "num", "delta_y": "int"},
+      "limits": {"text_bytes": 4096, "gap_ms": 250},
       "result": {"effect": "enum(confirmed|unverifiable)"},
       "errors": ["permission_denied", "stale_snapshot", "element_required", "element_gone", "target_changed", "secure_element",
                  "secure_input", "action_refused", "unsupported_action", "invalid_text", "invalid_point", "invalid_scroll",
@@ -322,6 +324,7 @@
     "control.listen": {
       "group": "control", "platforms": ["macos", "windows"], "timeout_ms": 3000,
       "params": {"endpoint": "str+", "token_file": "str+"},
+      "limits": {"line_bytes": 65536},
       "result": {"endpoint": "str+"},
       "errors": ["already_running", "endpoint_unavailable"],
       "events": ["control.request"]
@@ -395,26 +398,28 @@
     }
   },
   "events": {
-    "workspace.changed": {"after": ["workspace.watch"], "data": {"reason": "enum(front_app|space|screens)", "front_pid": "int+?"}},
-    "presence.edge": {"after": ["presence.watch"], "data": {"edge": "enum(lock|unlock|sleep|wake|display_sleep|display_wake)"}},
-    "input.activity": {"after": ["input.watch"], "data": {"kind": "enum(key|mouse_down|mouse_up|scroll)"}},
+    "workspace.changed": {"platforms": ["macos", "windows"], "after": ["workspace.watch"], "data": {"reason": "enum(front_app|space|screens)", "front_pid": "int+?"}},
+    "presence.edge": {"platforms": ["macos", "windows"], "after": ["presence.watch"], "data": {"edge": "enum(lock|unlock|sleep|wake|display_sleep|display_wake)"}},
+    "input.activity": {"platforms": ["macos", "windows"], "after": ["input.watch"], "data": {"kind": "enum(key|mouse_down|mouse_up|scroll)"}},
     "input.action": {
+      "platforms": ["macos", "windows"],
       "after": ["input.actions"],
       "data": {"kind": "enum(click|context_menu|shortcut|submit)", "pid": "int+", "target": "ax_element?"},
       "data_optional": {"keys": "str+"}
     },
     "ax.notification": {
+      "platforms": ["macos", "windows"],
       "after": ["ax.watch"],
       "data": {"pid": "int+", "notification": "enum(focus|window|title|value|selection)", "element": "ax_element?"},
       "data_optional": {"source_key": "str", "window": "ax_window?", "watch_id": "str+"}
     },
-    "mic.level": {"after": ["mic.start"], "data": {"session": "str+", "rms": "num"}},
-    "speech.partial": {"after": ["mic.start"], "data": {"session": "str+", "text": "str"}},
-    "ptt.down": {"after": ["ptt.register"], "data": {}},
-    "ptt.up": {"after": ["ptt.register"], "data": {}},
-    "ptt.typed": {"after": ["ptt.register"], "data": {}},
-    "speech.download": {"after": [], "during": ["mic.start"],
+    "mic.level": {"platforms": ["macos", "windows"], "after": ["mic.start"], "data": {"session": "str+", "rms": "num"}},
+    "speech.partial": {"platforms": ["macos", "windows"], "after": ["mic.start"], "data": {"session": "str+", "text": "str"}},
+    "ptt.down": {"platforms": ["macos", "windows"], "after": ["ptt.register"], "data": {}},
+    "ptt.up": {"platforms": ["macos", "windows"], "after": ["ptt.register"], "data": {}},
+    "ptt.typed": {"platforms": ["macos"], "after": ["ptt.register"], "data": {}},
+    "speech.download": {"platforms": ["macos", "windows"], "after": [], "during": ["mic.start"],
                         "data": {"session": "str+", "fraction": "num", "completed": "uint", "total": "uint"}},
-    "control.request": {"after": ["control.listen"], "data": {"conn": "int+", "request": "obj"}}
+    "control.request": {"platforms": ["macos", "windows"], "after": ["control.listen"], "data": {"conn": "int+", "request": "obj"}}
   }
 }

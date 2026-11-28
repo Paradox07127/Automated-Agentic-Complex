@@ -2,9 +2,14 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 namespace c12_generated {
+
+// ops.json "protocol", and its "max_line_bytes", the newline included.
+constexpr int64_t protocol_version = 1;
+constexpr size_t max_line_bytes = 16777216;
 
 enum class Platforms { both, mac, windows };
 
@@ -25,6 +30,12 @@ struct Type {
     const char* name;
     std::vector<Field> fields;
     std::vector<Field> optional;
+};
+
+struct Event {
+    const char* name;
+    Platforms platforms;
+    const char* op;
 };
 
 // ops.json "ops" in its order: name, the platforms whose hello.ops list it, params, params_optional, params_one_of.
@@ -88,6 +99,25 @@ inline const std::vector<Type>& param_types() {
     return table;
 }
 
+// ops.json "events" in its order: name, the platforms that send it, the op whose success or run turns it on.
+inline const std::vector<Event>& events() {
+    static const std::vector<Event> table = {
+        {"workspace.changed", Platforms::both, "workspace.watch"},
+        {"presence.edge", Platforms::both, "presence.watch"},
+        {"input.activity", Platforms::both, "input.watch"},
+        {"input.action", Platforms::both, "input.actions"},
+        {"ax.notification", Platforms::both, "ax.watch"},
+        {"mic.level", Platforms::both, "mic.start"},
+        {"speech.partial", Platforms::both, "mic.start"},
+        {"ptt.down", Platforms::both, "ptt.register"},
+        {"ptt.up", Platforms::both, "ptt.register"},
+        {"ptt.typed", Platforms::mac, "ptt.register"},
+        {"speech.download", Platforms::both, "mic.start"},
+        {"control.request", Platforms::both, "control.listen"},
+    };
+    return table;
+}
+
 // ops.json "secure_keywords": lower case; a control whose role, title or description holds one is a password
 // control.
 inline const std::vector<const wchar_t*>& secure_keywords() {
@@ -107,6 +137,13 @@ constexpr size_t control_observe_max_elements = 80;
 constexpr size_t control_observe_max_text_scalars = 4000;
 constexpr size_t control_observe_title_scalars = 256;
 constexpr size_t control_observe_value_scalars = 512;
+constexpr size_t control_observe_snapshot_lifetime_ms = 15000;
+constexpr size_t control_observe_snapshots_kept = 16;
+constexpr size_t control_observe_image_bytes = 2500000;
+constexpr size_t control_observe_walk_ms = 1000;
+constexpr size_t control_act_text_bytes = 4096;
+constexpr size_t control_act_gap_ms = 250;
+constexpr size_t control_listen_line_bytes = 65536;
 }  // namespace limits
 
 }  // namespace c12_generated

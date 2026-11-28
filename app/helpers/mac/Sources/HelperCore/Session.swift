@@ -15,8 +15,6 @@ enum Outcome {
 /// exit. Requests other than hello, cancel and shutdown run off the reading thread; one lock guards stdout and the
 /// requests in flight, so every request gets exactly one answer and nothing follows the shutdown answer.
 public final class Session: @unchecked Sendable {
-    static let maxLineBytes = 16_777_216  // ops.json max_line_bytes, the newline included
-    static let protocolVersion = 1
     static let helperVersion = "0.1.0"
 
     private let lock = NSRecursiveLock()  // recursive: an event's `live` may ask whether a request was cancelled
@@ -55,7 +53,7 @@ public final class Session: @unchecked Sendable {
         var chunk = [UInt8](repeating: 0, count: 1 << 16)
         while true {
             guard let newline = pending[scanned...].firstIndex(of: 0x0A) else {
-                if pending.count >= Self.maxLineBytes { protocolError("a line is longer than max_line_bytes") }
+                if pending.count >= C12Ops.maxLineBytes { protocolError("a line is longer than max_line_bytes") }
                 scanned = pending.count
                 let got = chunk.withUnsafeMutableBytes { read(STDIN_FILENO, $0.baseAddress, $0.count) }
                 if got < 0 && errno == EINTR { continue }
@@ -63,7 +61,7 @@ public final class Session: @unchecked Sendable {
                 pending.append(contentsOf: chunk[0..<got])
                 continue
             }
-            if newline + 1 > Self.maxLineBytes { protocolError("a line is longer than max_line_bytes") }
+            if newline + 1 > C12Ops.maxLineBytes { protocolError("a line is longer than max_line_bytes") }
             let line = pending[0..<newline]
             handleLine(line)
             pending.removeFirst(newline + 1)
@@ -79,7 +77,7 @@ public final class Session: @unchecked Sendable {
     /// Nil once the message is out; else what keeps it from being one line, and nothing was written.
     private func write(_ message: [String: Any]) -> String? {
         guard var data = JSON.dump(message) else { return "holds a value JSON cannot write" }
-        guard data.count < Self.maxLineBytes else { return "is longer than max_line_bytes" }
+        guard data.count < C12Ops.maxLineBytes else { return "is longer than max_line_bytes" }
         data.append(0x0A)
         data.withUnsafeBytes { raw in
             var offset = 0
@@ -136,7 +134,7 @@ public final class Session: @unchecked Sendable {
         if line.allSatisfy({ $0 == 0x20 || $0 == 0x09 || $0 == 0x0D }) { return }
         guard let value = JSON.parse(line) else { protocolError("a line is not JSON") }
         guard let message = value as? [String: Any] else { protocolError("a line is not a JSON object") }
-        guard let v = JSON.int(message["v"]), v == Self.protocolVersion else { protocolError("a message has no \"v\": 1") }
+        guard let v = JSON.int(message["v"]), v == C12Ops.protocolVersion else { protocolError("a message has no \"v\": 1") }
         guard let op = message["op"] as? String, message["ok"] == nil, message["event"] == nil else {
             protocolError("a message from the main process is not a request")
         }
@@ -186,9 +184,10 @@ public final class Session: @unchecked Sendable {
     /// Callers hold the lock.
     private func hello(_ id: Int, _ params: [String: Any]) {
         let asked = JSON.int(params["protocol"])!
-        guard asked == Self.protocolVersion else {
-            answer(id, .failure(code: "protocol_mismatch", message: "this helper speaks protocol 1"))
-            FileHandle.standardError.write(Data("ac-helper: hello asked for protocol \(asked); this helper speaks 1\n".utf8))
+        guard asked == C12Ops.protocolVersion else {
+            answer(id, .failure(code: "protocol_mismatch", message: "this helper speaks protocol \(C12Ops.protocolVersion)"))
+            FileHandle.standardError.write(
+                Data("ac-helper: hello asked for protocol \(asked); this helper speaks \(C12Ops.protocolVersion)\n".utf8))
             exit(3)
         }
         let session: Set = ["hello", "cancel", "shutdown"]
@@ -201,9 +200,9 @@ public final class Session: @unchecked Sendable {
         #endif
         ready = true
         answer(id, .success([
-            "protocol": Self.protocolVersion, "platform": "macos", "helper_version": Self.helperVersion,
+            "protocol": C12Ops.protocolVersion, "platform": "macos", "helper_version": Self.helperVersion,
             "os_version": "macOS \(v.majorVersion).\(v.minorVersion).\(v.patchVersion)", "arch": arch,
-            "pid": Int(getpid()), "ops": ops, "events": Ops.events.filter { handlers($0.op) != nil }.map(\.event),
+            "pid": Int(getpid()), "ops": ops, "events": C12Ops.events.filter { $0.platforms != .windows && handlers($0.op) != nil }.map(\.name),
         ]))
     }
 

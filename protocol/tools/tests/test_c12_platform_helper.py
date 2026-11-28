@@ -7,7 +7,7 @@ import unittest
 C12 = Path(__file__).resolve().parents[2] / "C12-platform-helper"
 sys.path.insert(0, str(C12))
 
-from validate import check, check_spec, load_spec  # noqa: E402
+from validate import check, check_hello, check_spec, load_spec  # noqa: E402
 
 EXPECTED = {
     "bad-after-shutdown.ndjson": "line 4: message after shutdown",
@@ -38,6 +38,11 @@ class C12Test(unittest.TestCase):
 
     def test_spec_is_consistent(self):
         self.assertIsNone(check_spec(self.spec))
+
+    def test_hello_lists_only_its_platforms_events(self):
+        hello = {"protocol": 1, "platform": "windows", "ops": ["hello"], "events": ["ptt.down", "ptt.typed"]}
+        self.assertEqual(check_hello(hello, self.spec), "hello: lists ptt.typed, which windows does not emit")
+        self.assertIsNone(check_hello({**hello, "platform": "macos"}, self.spec))
 
     def test_valid_examples_pass(self):
         paths = sorted(C12.glob("examples/ok-*.ndjson"))

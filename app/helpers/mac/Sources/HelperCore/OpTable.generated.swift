@@ -2,6 +2,10 @@
 
 /// ops.json "ops" in its order: name, the platforms whose `hello.ops` list it, params, params_optional, params_one_of.
 enum C12Ops {
+    /// ops.json "protocol", and its "max_line_bytes", the newline included.
+    static let protocolVersion = 1
+    static let maxLineBytes = 16777216
+
     enum Platforms { case both, mac, windows }
 
     struct Op {
@@ -15,6 +19,12 @@ enum C12Ops {
     struct Shape {
         let fields: [(name: String, kind: String)]
         let optional: [(name: String, kind: String)]
+    }
+
+    struct Event {
+        let name: String
+        let platforms: Platforms
+        let op: String
     }
 
     static let ops: [Op] = [
@@ -71,6 +81,22 @@ enum C12Ops {
         "image": Shape(fields: [("format", "enum(png|jpeg)"), ("width", "int+"), ("height", "int+"), ("data", "b64")], optional: []),
     ]
 
+    /// ops.json "events" in its order: name, the platforms that send it, the op whose success or run turns it on.
+    static let events: [Event] = [
+        Event(name: "workspace.changed", platforms: .both, op: "workspace.watch"),
+        Event(name: "presence.edge", platforms: .both, op: "presence.watch"),
+        Event(name: "input.activity", platforms: .both, op: "input.watch"),
+        Event(name: "input.action", platforms: .both, op: "input.actions"),
+        Event(name: "ax.notification", platforms: .both, op: "ax.watch"),
+        Event(name: "mic.level", platforms: .both, op: "mic.start"),
+        Event(name: "speech.partial", platforms: .both, op: "mic.start"),
+        Event(name: "ptt.down", platforms: .both, op: "ptt.register"),
+        Event(name: "ptt.up", platforms: .both, op: "ptt.register"),
+        Event(name: "ptt.typed", platforms: .mac, op: "ptt.register"),
+        Event(name: "speech.download", platforms: .both, op: "mic.start"),
+        Event(name: "control.request", platforms: .both, op: "control.listen"),
+    ]
+
     /// ops.json "secure_keywords": lower case; a node whose role, title or description holds one is a password control.
     static let secureKeywords = ["secure", "password", "passcode", "密码", "口令"]
 
@@ -86,5 +112,12 @@ enum C12Ops {
         static let controlObserveMaxTextScalars = 4000
         static let controlObserveTitleScalars = 256
         static let controlObserveValueScalars = 512
+        static let controlObserveSnapshotLifetimeMs = 15000
+        static let controlObserveSnapshotsKept = 16
+        static let controlObserveImageBytes = 2500000
+        static let controlObserveWalkMs = 1000
+        static let controlActTextBytes = 4096
+        static let controlActGapMs = 250
+        static let controlListenLineBytes = 65536
     }
 }

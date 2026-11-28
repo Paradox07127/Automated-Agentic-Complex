@@ -117,6 +117,8 @@ def check_spec(spec):
         if not isinstance(op.get("timeout_ms"), int) or op["timeout_ms"] <= 0:
             return f"op {name}: timeout_ms"
     for name, event in spec["events"].items():
+        if not event.get("platforms") or not set(event["platforms"]) <= platforms:
+            return f"event {name}: platforms"
         for op in event.get("after", []) + event.get("during", []):
             if name not in spec["ops"].get(op, {}).get("events", []):
                 return f"event {name}: op {op} does not list it"
@@ -242,6 +244,8 @@ def check_hello(result, spec):
     for event in result["events"]:
         if event not in spec["events"]:
             return f"hello: lists unknown event {event}"
+        if result["platform"] not in spec["events"][event]["platforms"]:
+            return f"hello: lists {event}, which {result['platform']} does not emit"
     return None
 
 

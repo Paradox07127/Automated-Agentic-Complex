@@ -91,14 +91,6 @@ enum Ops {
         return table
     }()
 
-    /// ops.json "events" in its order, each with the op that turns it on.
-    static let events: [(event: String, op: String)] = [
-        ("workspace.changed", "workspace.watch"), ("presence.edge", "presence.watch"), ("input.activity", "input.watch"),
-        ("input.action", "input.actions"), ("ax.notification", "ax.watch"), ("mic.level", "mic.start"), ("speech.partial", "mic.start"),
-        ("ptt.down", "ptt.register"), ("ptt.up", "ptt.register"), ("ptt.typed", "ptt.register"),
-        ("speech.download", "mic.start"), ("control.request", "control.listen"),
-    ]
-
     static func handler(_ name: String) -> Handler? { handlers[name] }
 }
 

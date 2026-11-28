@@ -209,7 +209,7 @@ final class SessionTests: XCTestCase {
 
     func testAnAnswerOverMaxLineBytesIsAnInternalError() {
         let around = JSON.dump(["v": 1, "id": 2, "ok": true, "result": ["pad": ""]])!.count
-        let fits = Session.maxLineBytes - 1 - around  // the pad of a line of exactly max_line_bytes, newline included
+        let fits = C12Ops.maxLineBytes - 1 - around  // the pad of a line of exactly max_line_bytes, newline included
         var pad = 0
         let opened = Recorder()
         let (session, lines) = started(["screens.list": Handler(onMain: false, run: { _ in
@@ -218,13 +218,13 @@ final class SessionTests: XCTestCase {
         pad = fits
         send(session, ["v": 1, "id": 2, "op": "screens.list", "params": [:]])
         let exact = lines.next()
-        XCTAssertEqual(exact.map { $0.count + 1 }, Session.maxLineBytes)
+        XCTAssertEqual(exact.map { $0.count + 1 }, C12Ops.maxLineBytes)
         XCTAssertEqual(object(exact)["ok"] as? Bool, true)
         pad = fits + 1
         send(session, ["v": 1, "id": 3, "op": "screens.list", "params": [:]])
         let over = lines.next()
-        XCTAssertLessThan(over?.count ?? .max, Session.maxLineBytes, "the answer is over max_line_bytes")
-        guard (over?.count ?? .max) < Session.maxLineBytes else { return }
+        XCTAssertLessThan(over?.count ?? .max, C12Ops.maxLineBytes, "the answer is over max_line_bytes")
+        guard (over?.count ?? .max) < C12Ops.maxLineBytes else { return }
         XCTAssertEqual(object(over)["id"] as? Int, 3)
         XCTAssertEqual(code(object(over)), "internal")
         // The cancel is answered under the session's lock, so request 3 is through `answered` by then.
@@ -235,10 +235,10 @@ final class SessionTests: XCTestCase {
 
     func testAnEventOverMaxLineBytesIsDropped() {
         let (session, lines) = started([:])
-        session.emit("workspace.changed", ["pad": String(repeating: "x", count: Session.maxLineBytes)], { true })
+        session.emit("workspace.changed", ["pad": String(repeating: "x", count: C12Ops.maxLineBytes)], { true })
         session.emit("workspace.changed", ["reason": "activated", "front_pid": 1], { true })
         let line = lines.next()
-        XCTAssertLessThan(line?.count ?? .max, Session.maxLineBytes, "the event over max_line_bytes went out")
+        XCTAssertLessThan(line?.count ?? .max, C12Ops.maxLineBytes, "the event over max_line_bytes went out")
         let next = object(line)
         XCTAssertEqual(next["data"] as? [String: AnyHashable], ["reason": "activated", "front_pid": 1],
                        "the event over max_line_bytes went out")

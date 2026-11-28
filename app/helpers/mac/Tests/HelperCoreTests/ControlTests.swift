@@ -223,21 +223,21 @@ final class ControlTests: XCTestCase {
     }
 
     func testALineIsAtMostSixtyFourKiB() {
-        for (size, kept) in [(3, true), (ControlListen.maxLineBytes, true), (ControlListen.maxLineBytes + 1, false)] {
+        for (size, kept) in [(3, true), (C12Ops.Limits.controlListenLineBytes, true), (C12Ops.Limits.controlListenLineBytes + 1, false)] {
             let (reader, writer) = pair()
             let sender = Thread {
                 _ = ControlListen.writeAll(writer, [UInt8](repeating: 0x61, count: size) + [0x0A, 0x62])
                 close(writer)
             }
             sender.start()
-            let line = ControlListen.readLine(reader, most: ControlListen.maxLineBytes)
+            let line = ControlListen.readLine(reader, most: C12Ops.Limits.controlListenLineBytes)
             XCTAssertEqual(line?.count, kept ? size : nil, "a line of \(size) bytes")
             close(reader)
         }
         let (reader, writer) = pair()
         _ = ControlListen.writeAll(writer, Array("no newline".utf8))
         close(writer)
-        XCTAssertNil(ControlListen.readLine(reader, most: ControlListen.maxLineBytes), "the stream ends before the newline")
+        XCTAssertNil(ControlListen.readLine(reader, most: C12Ops.Limits.controlListenLineBytes), "the stream ends before the newline")
         close(reader)
     }
 

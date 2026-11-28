@@ -35,15 +35,15 @@ constexpr size_t kMaxElements = limits::control_observe_max_elements,
                  kValueScalars = limits::control_observe_value_scalars;
 constexpr size_t kExtraWork = 48, kChildrenEach = 80;  // the walk's queue: max_elements and 48 more, 80 per element
 constexpr int kValueUnits = 2 * static_cast<int>(kValueScalars);  // enough UTF-16 units for kValueScalars scalars
-constexpr size_t kMaxTextBytes = 4096;
-constexpr int64_t kImageBytes = 2500000;
-constexpr ULONGLONG kLifetimeMs = 15000;
-constexpr size_t kKept = 16;
-constexpr ULONGLONG kWalkMs = 1000;  // the walk's own limit, as on macOS
+constexpr size_t kMaxTextBytes = limits::control_act_text_bytes;
+constexpr int64_t kImageBytes = limits::control_observe_image_bytes;
+constexpr ULONGLONG kLifetimeMs = limits::control_observe_snapshot_lifetime_ms;
+constexpr size_t kKept = limits::control_observe_snapshots_kept;
+constexpr ULONGLONG kWalkMs = limits::control_observe_walk_ms;  // the walk's own limit
 // The waits for the UIA thread: the walk leaves control.observe's 5000 ms room for the image; act and read stay inside
 // their 3000 ms (after the 250 ms gap) and 2000 ms.
 constexpr DWORD kObserveMs = 2500, kActMs = 1500, kReadMs = 1500;
-constexpr auto kActionGap = std::chrono::milliseconds(250);
+constexpr auto kActionGap = std::chrono::milliseconds(limits::control_act_gap_ms);
 constexpr int kOwnerDepth = 32;  // ancestors searched for an element's window
 
 std::wstring wide(const std::string& text) {
@@ -487,7 +487,7 @@ Outcome control_act(const json::Value& params) {
     const json::Value* text = params.get("text");
     bool press = action == "press";
     if (!press && (!text || text->s.size() > kMaxTextBytes)) {
-        return failure("invalid_text", action + " needs a text of at most 4096 bytes");
+        return failure("invalid_text", action + " needs a text of at most " + std::to_string(kMaxTextBytes) + " bytes");
     }
     std::lock_guard<std::mutex> hold(g_acting);
     // The wait comes before the checks, so that the action goes out on what they saw.

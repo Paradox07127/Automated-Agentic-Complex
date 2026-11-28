@@ -47,14 +47,13 @@ using OpSpec = c12_generated::Op;
 
 // Its platforms hold windows.
 inline bool on_windows(const OpSpec& op) { return op.platforms != c12_generated::Platforms::mac; }
+inline bool on_windows(const c12_generated::Event& event) { return event.platforms != c12_generated::Platforms::mac; }
 const OpSpec* find_op(const std::string& name);
 // Empty when params fit the op (validate.py's rules), else the first problem.
 std::string params_error(const OpSpec& op, const json::Value& params);
 
 // The handler of an op this helper implements, else nullptr (ops_win32.cpp).
 Handler find_handler(const std::string& name);
-// The events those ops send; hello lists them (ops_win32.cpp).
-const std::vector<const char*>& event_names();
 
 // Writes one event while live holds, checked under the session lock (main.cpp), so that nothing follows the answer
 // that turned live off.

@@ -105,17 +105,9 @@ SESSION = {'hello', 'cancel', 'shutdown'}
 CONTROL = {'control.observe', 'control.act', 'control.read'}
 AX = {'ax.focused', 'ax.dialog_buttons', 'ax.overlays', 'ax.hit_chain', 'ax.window_text', 'ax.window_tree',
       'ax.selected_text', 'ax.watch'}
-IMPLEMENTED = {'screens.list', 'windows.list', 'windows.at_point', 'clipboard.read', 'apps.running', 'apps.activate',
-               'process.usage', 'permissions.status', 'permissions.request', 'apps.installed', 'workspace.watch',
-               'attention.sample', 'presence.watch', 'browser.front_tab', 'input.modifiers', 'input.watch',
-               'input.actions', 'capture.window', 'capture.ambient', 'ocr.languages', 'ocr.recognize',
-               'control.listen', 'control.respond', 'speech.locales', 'mic.start', 'mic.stop', 'ptt.register',
-               'ptt.unregister'} | AX | CONTROL
 # Without a desktop (session 0) these may fail, with one of their op's own codes.
 CAPTURES = {'capture.window', 'capture.ambient'}
 OCRS = {'ocr.languages', 'ocr.recognize'}
-EVENTS = {'workspace.changed', 'presence.edge', 'input.activity', 'input.action', 'ax.notification', 'control.request',
-          'ptt.down', 'ptt.up', 'mic.level', 'speech.partial', 'speech.download'}
 WATCHES = {'workspace.watch', 'presence.watch', 'input.watch', 'input.actions'}
 # attention.sample fields the Windows helper always answers null.
 NULL_ON_WINDOWS = ('video_pids', 'capture_indicator')
@@ -167,6 +159,8 @@ def load_validate():
 
 validate = load_validate()
 SPEC = validate.load_spec()
+IMPLEMENTED = {name for name, op in SPEC['ops'].items() if 'windows' in op['platforms']} - SESSION
+EVENTS = {name for name, event in SPEC['events'].items() if 'windows' in event['platforms']}
 HELLO = {'v': 1, 'id': 1, 'op': 'hello', 'params': {'protocol': 1, 'client': 'replay'}}
 
 
