@@ -2,7 +2,7 @@
 // agentic-complex-ui://app/, opens the main window, keeps a tray icon.
 import {
   app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, screen,
-  shell, systemPreferences, Tray, webContents,
+  shell, Tray, webContents,
   type NativeImage, type Rectangle,
 } from 'electron';
 import { randomUUID } from 'node:crypto';
@@ -10,7 +10,6 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, release } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
-import { a11ySource } from '../common/a11y.ts';
 import { appearanceOf, applyAppearance, glassSupported, mainWindowGround } from '../common/appearance.ts';
 import { type ChildState } from '../common/agentd.ts';
 import type { Rect as HelperRect } from '../common/attention.ts';
@@ -1226,9 +1225,6 @@ function startDesktop(): void {
     openMain: openMainAt,
     present: (token, side, phase) => hostLink?.sendPresent(token, side, phase) ?? false,
     guard: webGuard,
-    a11y: a11ySource(() => ({ reduceMotion: systemPreferences.getAnimationSettings().prefersReducedMotion,
-      reduceTransparency: nativeTheme.prefersReducedTransparency, increaseContrast: nativeTheme.shouldUseHighContrastColors }),
-    (changed) => { nativeTheme.on('updated', changed); }),
     recent: { rows: () => recent.rows(), open: (id) => openAnnouncement(recent, openMainAt, id), markAllRead: () => recent.markAllRead() },
     dockChanged: () => reports?.dockChanged(),
     systemPaused: () => attention?.systemPaused ?? false,

@@ -1,4 +1,4 @@
-// Shell and character page: live avatar state, 停止说话 in ⌘K, the computer-use banner and no window.onA11y on main.
+// Shell and character page: live avatar state, 停止说话 in ⌘K and the computer-use banner.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -119,12 +119,6 @@ describe('main window shell', () => {
     );
     await screen.findByRole('navigation', { name: '主导航' });
   }
-
-  it('does not subscribe to window.onA11y, which the main surface is not allowed', async () => {
-    const a11y = vi.spyOn(bridge.window, 'onA11y');
-    await mountLayout();
-    expect(a11y).not.toHaveBeenCalled();
-  });
 
   it('shows the computer-use banner only while a session observes or acts, with a stop button', async () => {
     let push: (s: ComputerUseState) => void = noop;

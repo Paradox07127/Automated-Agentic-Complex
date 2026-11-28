@@ -26,11 +26,11 @@ export const BRIDGE_OPS: readonly string[] = [
   'computerUse.resume', 'computerUse.dismiss', 'computerUse.onPanel', 'camera.onState', 'camera.drag', 'camera.endDrag',
   'camera.scroll', 'camera.magnify', 'camera.act', 'resize.onState', 'resize.drag', 'resize.endDrag', 'resize.act',
   'photo.onState', 'photo.set', 'photo.capture', 'photo.close', 'window.setInteractiveRegions', 'window.close',
-  'window.openMain', 'window.onRoute', 'window.onVisibility', 'window.onPointer', 'window.onA11y',
-  'window.setContentSize', 'window.releaseKey', 'window.onAnchor', 'window.logInfo', 'stack.onCards', 'stack.decide',
-  'stack.collapse', 'desktop.onState', 'desktop.onPresence', 'desktop.onCommand', 'desktop.say', 'desktop.action',
-  'desktop.notice', 'desktop.onRecent', 'desktop.openAnnouncement', 'desktop.markAllRead', 'onboarding.state',
-  'onboarding.advance', 'onboarding.back', 'onboarding.goto', 'onboarding.skip', 'onboarding.complete',
+  'window.openMain', 'window.onRoute', 'window.onVisibility', 'window.onPointer', 'window.setContentSize',
+  'window.releaseKey', 'window.onAnchor', 'window.logInfo', 'stack.onCards', 'stack.decide', 'stack.collapse',
+  'desktop.onState', 'desktop.onPresence', 'desktop.onCommand', 'desktop.say', 'desktop.action', 'desktop.notice',
+  'desktop.onRecent', 'desktop.openAnnouncement', 'desktop.markAllRead', 'onboarding.state', 'onboarding.advance',
+  'onboarding.back', 'onboarding.goto', 'onboarding.skip', 'onboarding.complete',
 ];
 
 /** Ops only the native shim sends; they are not bridge members. */
@@ -73,10 +73,10 @@ export const SURFACE_OPS: Readonly<Record<Surface, readonly string[]>> = {
     'camera.endDrag', 'camera.scroll', 'camera.magnify', 'camera.act', 'resize.onState', 'resize.drag',
     'resize.endDrag', 'resize.act', 'photo.onState', 'photo.set', 'photo.capture', 'photo.close',
     'window.setInteractiveRegions', 'window.close', 'window.openMain', 'window.onVisibility', 'window.onPointer',
-    'window.onA11y', 'window.setContentSize', 'window.releaseKey', 'window.onAnchor', 'window.logInfo', 'stack.onCards',
-    'stack.decide', 'stack.collapse', 'desktop.onState', 'desktop.onPresence', 'desktop.onCommand', 'desktop.say',
-    'desktop.action', 'desktop.notice', 'desktop.onRecent', 'desktop.openAnnouncement', 'desktop.markAllRead',
-    'feed.unsubscribe', 'events.unsubscribe',
+    'window.setContentSize', 'window.releaseKey', 'window.onAnchor', 'window.logInfo', 'stack.onCards', 'stack.decide',
+    'stack.collapse', 'desktop.onState', 'desktop.onPresence', 'desktop.onCommand', 'desktop.say', 'desktop.action',
+    'desktop.notice', 'desktop.onRecent', 'desktop.openAnnouncement', 'desktop.markAllRead', 'feed.unsubscribe',
+    'events.unsubscribe',
   ],
   onboarding: [
     'app.openQuickInput', 'agentd.request', 'settings.read', 'settings.save', 'settings.validateHotkey',
@@ -91,9 +91,9 @@ export const SURFACE_OPS: Readonly<Record<Surface, readonly string[]>> = {
 export const WATCH_OPS: readonly string[] = [
   'app.onRuntime', 'settings.onChange', 'avatar.onState', 'avatar.onStats', 'avatar.preview.onProgress',
   'avatar.preview.onPosition', 'avatar.onActionProgress', 'computerUse.onState', 'computerUse.onPanel',
-  'camera.onState', 'resize.onState', 'photo.onState', 'window.onVisibility', 'window.onPointer', 'window.onA11y',
-  'window.onAnchor', 'stack.onCards', 'desktop.onState', 'desktop.onPresence', 'desktop.onCommand', 'desktop.onRecent',
-  'mmd.onSync', 'character.onImport',
+  'camera.onState', 'resize.onState', 'photo.onState', 'window.onVisibility', 'window.onPointer', 'window.onAnchor',
+  'stack.onCards', 'desktop.onState', 'desktop.onPresence', 'desktop.onCommand', 'desktop.onRecent', 'mmd.onSync',
+  'character.onImport',
 ];
 
 /** Void ops sent without waiting for the reply. */

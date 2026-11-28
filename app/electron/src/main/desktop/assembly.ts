@@ -83,8 +83,6 @@ export interface DesktopOptions {
   openMain(route: string): void;
   /** The pages' navigation, edit menu and error log guards; absent leaves them off. */
   guard?: WebGuardPorts;
-  /** `window.onA11y`'s source; absent, the pages keep their defaults. */
-  a11y?: EventSource;
   /** 最近播报 for the console: its rows, and `open` reads one and shows its session; absent, `desktop.onRecent` is empty. */
   recent?: { rows(): MenuAnnouncement[]; open(id: string): void; markAllRead(): void };
   /** Her hover buttons opened or closed (`dockShown`). */
@@ -543,7 +541,6 @@ export class DesktopAssembly {
       ['window.onAnchor', watch('window.onAnchor', p.anchor)],
       ['window.onVisibility', watch('window.onVisibility', p.visibility)],
       ['window.onPointer', watch('window.onPointer', p.pointer)],
-      ...(this.o.a11y ? [['window.onA11y', watch('window.onA11y', this.o.a11y)] as [string, Handler<PageSession>]] : []),
       ['stack.onCards', watch('stack.onCards', this.source)],
       ['desktop.onState', watch('desktop.onState', this.state)],
       ['desktop.onPresence', watch('desktop.onPresence', this.presence)],

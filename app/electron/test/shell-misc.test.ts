@@ -1,10 +1,8 @@
-// `supervisor.state`'s CPU and memory, `desktop.onState`'s current screen, the hide that expires and `window.onA11y`.
+// `supervisor.state`'s CPU and memory, `desktop.onState`'s current screen and the hide that expires.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { a11ySource } from '../src/common/a11y.ts';
 import { currentScreen } from '../src/common/current-screen.ts';
 import { desktopScreens } from '../src/common/desktop-screens.ts';
-import type { StreamEvent } from '../src/common/page.ts';
 import type { ServiceView } from '../src/common/runtime.ts';
 import { AvatarVisibility, HIDE_EXPIRY_MS } from '../src/common/visibility-reason.ts';
 import type { HelperReply } from '../src/main/helper/client.ts';
@@ -195,19 +193,4 @@ test('hiddenUntil is when an expiring hide ends, epoch ms; null for a show and a
   assert.equal(v.hiddenUntil, 5_000 + HIDE_EXPIRY_MS);
   v.set(false, 'user');
   assert.equal(v.hiddenUntil, null);
-});
-
-test('window.onA11y sends the system display options with glass false at once and again on each change', () => {
-  let now = { reduceMotion: false, reduceTransparency: true, increaseContrast: false };
-  let changed: () => void = () => {};
-  const source = a11ySource(() => now, (fn) => { changed = fn; });
-  const got: unknown[] = [];
-  source.subscribe(null, (e: StreamEvent) => got.push([e.event, JSON.parse(e.data)]));
-  now = { ...now, reduceMotion: true };
-  changed();
-  changed();
-  assert.deepEqual(got, [
-    ['a11y', { glass: false, increaseContrast: false, reduceMotion: false, reduceTransparency: true }],
-    ['a11y', { glass: false, increaseContrast: false, reduceMotion: true, reduceTransparency: true }],
-  ]);
 });

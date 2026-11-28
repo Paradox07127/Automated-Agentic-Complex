@@ -63,7 +63,7 @@ export function Layout() {
 
   useLandingFocus(guide ? null : focus, `${pathname}?${searchStr}`, still);
   useSystemTheme(theme);
-  // Reduce Motion and Reduce Transparency come from the tokens' media queries; window.onA11y is the stack surface's only.
+  // Reduce Motion and Reduce Transparency come from the tokens' media queries.
 
   useEffect(() => {
     document.documentElement.classList.toggle('still', still);

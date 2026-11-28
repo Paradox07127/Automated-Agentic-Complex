@@ -158,14 +158,6 @@ export interface ComputerUseState {
 
 export type AnchorState = 'settled' | 'moving' | 'glide' | 'frozen' | 'dragging' | 'docked';
 
-export interface A11yState {
-  reduceMotion: boolean;
-  reduceTransparency: boolean;
-  increaseContrast: boolean;
-  /** Always false: native lays no glass under the `[data-glass]` cards. */
-  glass: boolean;
-}
-
 export interface PointerState {
   x: number;
   y: number;
@@ -251,7 +243,6 @@ export interface AgenticComplexBridge {
     onVisibility(cb: (visible: boolean) => void): Unsubscribe;
     /** Hover for non-key panels. */
     onPointer(cb: (p: PointerState) => void): Unsubscribe;
-    onA11y(cb: (a: A11yState) => void): Unsubscribe;
   };
   stack: {
     /** Pushes the whole card set on subscribe and after every change; `onError` when the source is unreachable. */

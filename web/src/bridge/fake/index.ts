@@ -1,5 +1,4 @@
 import type {
-  A11yState,
   AvatarDetails,
   AvatarState,
   AvatarStats,
@@ -158,17 +157,6 @@ function runtimeSnapshot(
     tts: TTS_DEMO[hashQuery().get('demo') ?? ''] ?? { provider: 'none', state: 'off', reason: 'not_configured', retry_after_s: null },
     services,
     degraded: [],
-  };
-}
-
-function readA11y(): A11yState {
-  const q = (m: string) => window.matchMedia(m).matches;
-  return {
-    reduceMotion: q('(prefers-reduced-motion: reduce)'),
-    reduceTransparency: q('(prefers-reduced-transparency: reduce)'),
-    increaseContrast: q('(prefers-contrast: more)'),
-    // A browser has no native glass behind the page.
-    glass: false,
   };
 }
 
@@ -366,14 +354,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       onRoute: () => none,
       onVisibility: () => none,
       onPointer: () => none,
-      onA11y: (cb) => {
-        const queries = ['(prefers-reduced-motion: reduce)', '(prefers-reduced-transparency: reduce)', '(prefers-contrast: more)'];
-        const lists = queries.map((m) => window.matchMedia(m));
-        const fire = () => cb(readA11y());
-        lists.forEach((l) => l.addEventListener('change', fire));
-        fire();
-        return () => lists.forEach((l) => l.removeEventListener('change', fire));
-      },
       onAnchor: desktop.onAnchor,
     },
     stack: {

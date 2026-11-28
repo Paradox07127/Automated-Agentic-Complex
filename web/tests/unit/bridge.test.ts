@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { A11yState, StreamEvent } from '../../src/bridge/protocol';
-import { stubMatchMedia } from './mediaStub';
+import type { StreamEvent } from '../../src/bridge/protocol';
 
 describe('motion metadata and onboarding', () => {
   it('includes motion metadata and missing-asset explanations', async () => {
@@ -121,15 +120,6 @@ describe('fake bridge feed', () => {
 });
 
 describe('fake bridge glass', () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  it('reports no native glass in a browser', () => {
-    stubMatchMedia();
-    const pushes: A11yState[] = [];
-    createFakeBridge({ surface: 'stack' }).window.onA11y((a) => pushes.push(a))();
-    expect(pushes).toEqual([{ reduceMotion: false, reduceTransparency: false, increaseContrast: false, glass: false }]);
-  });
-
   it('passes the glass rects of a region report on to the fake-op event', () => {
     const details: unknown[] = [];
     const watch = (e: Event) => details.push((e as CustomEvent).detail);
