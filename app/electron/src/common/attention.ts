@@ -123,18 +123,20 @@ export const EMPTY_BLACKLIST: BlacklistRules = { mode: 'allow', incognito: true,
 /** The Companion's own bundle, hidden whatever the blacklist file says. */
 export const OWN_BUNDLES: readonly string[] = ['local.agenticcomplex.companion'];
 
-const fold = (s: string) => s.toLowerCase();
+/** Python's str.casefold, as blacklist.py folds: equal exactly when the casefolded strings are (ß and ẞ fold as ss, ı
+ *  stays apart from i). */
+const fold = (s: string) => Array.from(s, (c) => (c === 'ı' ? c : c.toLowerCase().toUpperCase().toLowerCase())).join('');
 
 const strings = (v: unknown): string[] => (Array.isArray(v) && v.every((s) => typeof s === 'string') ? v : []);
 
-/** A pattern NSRegularExpression would take; one that compiles neither way is skipped. */
-function pattern(p: string): RegExp | null {
+/** A pattern NSRegularExpression would take; one that compiles neither way matches every non-empty title. */
+function pattern(p: string): RegExp {
   for (const flags of ['u', '']) {
     try {
       return new RegExp(p, flags);
     } catch { /* next */ }
   }
-  return null;
+  return /[\s\S]/;
 }
 
 const record = (v: unknown): Record<string, unknown> =>
@@ -149,7 +151,7 @@ export function parseBlacklist(json: unknown): BlacklistRules {
     bundles: new Set(strings(o.bundle_ids)),
     names: new Set(strings(o.app_names).map(fold)),
     domains: strings(o.domains).map(fold),
-    titles: strings(o.title_patterns).map(pattern).filter((r): r is RegExp => r !== null),
+    titles: strings(o.title_patterns).map(pattern),
     allowBundles: new Set(strings(allow.bundle_ids)),
     allowNames: new Set(strings(allow.app_names).map(fold)),
     allowDomains: strings(allow.domains).map(fold),

@@ -117,11 +117,19 @@ test('blacklist: a domain hides its host and every subdomain, not a suffix of an
   assert.equal(hides(bl, { ...w, urlHost: '' }, OWN), false);
 });
 
-test('blacklist: a title pattern is a regular expression searched in the title; a bad one is skipped', () => {
-  const bl = rules({ title_patterns: ['(unclosed', '工资\\d+'] });
+test('blacklist: a title pattern is a regular expression searched in the title', () => {
+  const bl = rules({ title_patterns: ['工资\\d+'] });
   const w = { app: 'Numbers', bundleId: 'com.apple.iWork.Numbers', pid: 1, windowId: 1, title: '2026 工资12 表', urlHost: null };
   assert.equal(hides(bl, w, OWN), true);
   assert.equal(hides(bl, { ...w, title: '预算' }, OWN), false);
+  assert.equal(hides(bl, { ...w, title: null }, OWN), false);
+});
+
+test('blacklist: a title pattern that does not compile hides every window with a title', () => {
+  const bl = rules({ title_patterns: ['(unclosed', '工资\\d+'] });
+  const w = { app: 'Numbers', bundleId: 'com.apple.iWork.Numbers', pid: 1, windowId: 1, title: '预算', urlHost: null };
+  assert.equal(hides(bl, w, OWN), true);
+  assert.equal(hides(bl, { ...w, title: '' }, OWN), false);
   assert.equal(hides(bl, { ...w, title: null }, OWN), false);
 });
 

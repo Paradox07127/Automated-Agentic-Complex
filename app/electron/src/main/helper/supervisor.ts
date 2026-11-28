@@ -1,9 +1,9 @@
 // Starts the platform helper (ac-helper on macOS, ac-helper.exe on Windows), says hello and watches it:
 // restarts after a crash with the 1, 2, 4 … 30 s backoff and asks the new helper for the watches in effect, gives
-// up on a protocol mismatch (exit 3), and on quit sends shutdown, then ends the process.
+// up on a protocol mismatch (exit 3) or after Backoff's crash limit, and on quit sends shutdown, then ends the process.
 import { type ChildProcess, spawn } from 'node:child_process';
 import { constants } from 'node:os';
-import { Backoff, type ChildState, launchFailure, sameState, stateText } from '../../common/agentd.ts';
+import { Backoff, type ChildState, crashState, launchFailure, sameState, stateText } from '../../common/agentd.ts';
 import { running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, prepareLogs, recordError } from '../log.ts';
 import { HelperConnection, type HelperEvent, type HelperReply, localError, PROTOCOL } from './client.ts';
@@ -54,7 +54,7 @@ export class HelperSupervisor {
   private helloResult: Record<string, unknown> | null = null;
   // Bumped whenever the current process is abandoned; stale handlers and timers compare against it.
   private generation = 0;
-  private consecutiveCrashes = 0;
+  private readonly backoff = new Backoff(() => Date.now() / 1000);
   private startedAt = 0;
   private stopping: Promise<void> | undefined;
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
@@ -167,6 +167,7 @@ export class HelperSupervisor {
     });
     child.once('spawn', () => {
       this.startedAt = performance.now();
+      this.backoff.recordStart();
       void this.sayHello(gen, connection);
     });
     child.once('exit', (code, signal) => this.exited(gen, connection, code, signal));
@@ -209,12 +210,11 @@ export class HelperSupervisor {
     this.child = this.connection = null;
     this.helloResult = null;
     if (code === 3) return this.setState({ kind: 'failed', reason: `版本不符：本程序用协议 ${PROTOCOL}` });
-    if (runtime >= Backoff.stableRun) this.consecutiveCrashes = 0;
-    this.consecutiveCrashes += 1;
-    const seconds = Backoff.delay(this.consecutiveCrashes);
-    this.setState({ kind: 'backoff', seconds });
+    const state = crashState(this.backoff.recordCrash());
+    this.setState(state);
+    if (state.kind !== 'backoff') return;
     const next = this.generation;
-    this.after(seconds, () => { if (next === this.generation) this.launch(); });
+    this.after(state.seconds, () => { if (next === this.generation) this.launch(); });
   }
 
   /** SIGTERM, then SIGKILL after killGrace. */

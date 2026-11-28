@@ -16,12 +16,13 @@ import { sleep, until } from './wait.ts';
 /**
  * A helper that speaks C12 enough for the supervisor: screens.list answers, windows.list never does, apps.running
  * exits 1, handles cancellation and shutdown. FAKE_MODE: mismatch (exit 3 on hello), garbage (a non-JSON line
- * after hello), stubborn (ignores shutdown and SIGTERM).
+ * after hello), stubborn (ignores shutdown and SIGTERM), crash (exits 1 at launch).
  */
 const FAKE = String.raw`
 const fs = require('node:fs');
 const [launches, received, mode] = process.argv.slice(2);
 fs.appendFileSync(launches, process.pid + '\n');
+if (mode === 'crash') process.exit(1);
 if (mode === 'stubborn') process.on('SIGTERM', () => {});
 const send = (m) => process.stdout.write(JSON.stringify({ v: 1, ...m }) + '\n');
 const running = new Set();
@@ -176,6 +177,20 @@ test('a crash fails the requests in flight with helper_exited and restarts after
     await s.helper.request('apps.running');
     assert.ok(await until(10, () => s.launches() === 3 && s.helper.state.kind === 'running'));
     assert.deepEqual(s.states.filter((x) => x.startsWith('backoff')), ['backoff(1)', 'backoff(2)']);
+  } finally {
+    await s.done();
+  }
+});
+
+test('a helper that crashes 5 times within 300 s is failed and not restarted again', async () => {
+  const s = setup('crash');
+  try {
+    s.helper.start();
+    assert.ok(await until(10, () => s.helper.state.kind === 'failed'), s.states.join(' '));
+    assert.equal(stateText(s.helper.state), 'failed(300 秒内崩溃 5 次)');
+    assert.deepEqual(s.states.filter((x) => x.startsWith('backoff')), ['backoff(1)', 'backoff(2)', 'backoff(4)', 'backoff(8)']);
+    await sleep(2000);
+    assert.equal(s.launches(), 5);
   } finally {
     await s.done();
   }
