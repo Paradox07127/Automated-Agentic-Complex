@@ -213,7 +213,7 @@ test('avatar.motionOverrides.set rejects when config.json cannot be written, and
   const f = fixture();
   try {
     // writeObject writes this temporary file first.
-    mkdirSync(join(f.dir, `config.json.tmp-${process.pid}`));
+    mkdirSync(join(f.dir, `config.json.${process.pid}.tmp`));
     const reply = await f.call('avatar.motionOverrides.set', 'si', OVERRIDES) as { error?: { code: string } };
     assert.equal(reply.error?.code, 'not_stored');
     assert.deepEqual(f.link!.overrides, []);

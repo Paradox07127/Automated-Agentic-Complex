@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -18,6 +18,7 @@ import { DropHandover } from '../src/main/handover/drop.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { reloadAvatar } from '../src/main/ops/holding.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
+import { writeObject } from '../src/main/ops/settings.ts';
 import { localPath } from '../src/main/platform/index.ts';
 
 const page0 = { mainFrame: true, origin: ORIGIN };
@@ -826,6 +827,22 @@ test('services.save asks before a new local command or cwd, and a no writes noth
   }
 });
 
+test('config.json is written with its keys sorted at every level, a two-space indent, no final newline and owner-only', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'config-'));
+  try {
+    const path = join(dir, 'config.json');
+    writeFileSync(path, '{}');
+    writeObject(path, { mute: true, characters: [{ name: '示例甲', id: 'aster' }], agentd_port: 48999, services: { tts: { url: 'u', mode: 'url' } } });
+    assert.equal(readFileSync(path, 'utf8'), [
+      '{', '  "agentd_port": 48999,', '  "characters": [', '    {', '      "id": "aster",', '      "name": "示例甲"', '    }', '  ],',
+      '  "mute": true,', '  "services": {', '    "tts": {', '      "mode": "url",', '      "url": "u"', '    }', '  }', '}',
+    ].join('\n'));
+    if (process.platform !== 'win32') assert.equal(statSync(path).mode & 0o777, 0o600);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a TTS token is revoked only once config.json holds the new address', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'services-'));
   try {
@@ -833,7 +850,7 @@ test('a TTS token is revoked only once config.json holds the new address', async
     writeFileSync(path, JSON.stringify({ services: { tts: { mode: 'url', url: 'http://127.0.0.1:19888' } } }));
     writeFileSync(token, 'reference\n', { mode: 0o600 });
     // The temporary file config.json is written through cannot be made.
-    mkdirSync(`${path}.tmp-${process.pid}`);
+    mkdirSync(`${path}.${process.pid}.tmp`);
     const ops = registry(context(dir));
     const reply = await handle('main', page0, { op: 'services.save', args: ['tts', { mode: 'url', url: 'https://gpu-box:19888' }] }, ops, new PageSession(() => {}));
     assert.ok(reply.ok);

@@ -100,7 +100,7 @@ import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
 import { nextTraceEpoch } from './placement/store.ts';
 import {
   c3Dip, c3Space, c3Transport, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
-  setNotificationId, shellPlatform, trayImage,
+  insertPageChrome, pageWindowOptions, setNotificationId, shellPlatform, trayImage,
 } from './platform/index.ts';
 import type { PlacementSpace } from './platform/screens.ts';
 import { PreviewController } from './preview/controller.ts';
@@ -825,14 +825,13 @@ function openMain(activate = true): void {
   }
   const win = new BrowserWindow({
     width: 1385, height: 770, minWidth: 900, minHeight: 600, show: false, title: 'Agentic Complex',
-    // The page draws up to the window's top edge; the traffic lights sit in its command bar, which leaves --ef-chrome-left for them.
-    ...(shellPlatform() === 'mac' ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 17 } } : {}),
+    ...pageWindowOptions(),
     // A glass ground while 外观 › 窗口背景 says 磨砂; the page then lays its own ground over it only in part.
     ...mainWindowGround(shellPlatform(), appearanceNow().glass),
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   const contents = win.webContents, id = contents.id;
-  if (shellPlatform() === 'mac') contents.on('dom-ready', () => void contents.insertCSS(':root { --ef-chrome-left: 84px; }'));
+  insertPageChrome(contents);
   // Each document gets the 外观 rows again (its root attributes), and the window its zoom.
   contents.on('dom-ready', () => applyAppearanceNow());
   // Windows shows no menu bar to hold the app menu's page keys.

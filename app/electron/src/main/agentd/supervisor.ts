@@ -1,7 +1,7 @@
 // Starts agentd as C9 describes, probes /health until ready, restarts it after a crash with the backoff, and stops it on
 // quit.
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
-import { closeSync, existsSync, fchmodSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fchmodSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { constants } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +13,7 @@ import { type Config, launchAgentdDir } from '../../common/config.ts';
 import { type Plugins, shellPlan } from '../../common/plugins.ts';
 import { appendLog, prepareLogs } from '../log.ts';
 import { cliScript, hookScript } from '../../common/onboarding.ts';
+import { writeAtomic } from '../files.ts';
 import { agentdStopRequest, portOwnersCommand, shellPlatform } from '../platform/index.ts';
 import { health } from './client.ts';
 
@@ -220,12 +221,11 @@ export class AgentdSupervisor {
     const hooks = shellPlan(this.config.plugins).has('hooks') ? [hookScript(this.config.python, flags, agentd, shellPlatform())] : [];
     const cli = this.config.plugins.external_access ? [cliScript(this.config.python, flags, agentd, this.config.agentdStateDir, dir, shellPlatform())] : [];
     for (const { name, text: script } of [...hooks, ...cli]) {
-      const path = join(dir, name), temp = `${path}.tmp`;
+      const path = join(dir, name);
       try {
         if (existsSync(path) && readFileSync(path, 'utf8') === script) continue;
         mkdirSync(dir, { recursive: true });
-        writeFileSync(temp, script, { mode: 0o755 });
-        renameSync(temp, path);
+        writeAtomic(path, script, 0o755);
       } catch (e) {
         this.log(`${name} not written: ${e instanceof Error ? e.message : String(e)}`);
       }

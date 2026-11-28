@@ -9,7 +9,7 @@ import { PageSession } from '../../common/page.ts';
 import { ORIGIN } from '../../common/ui.ts';
 import { readObject } from '../ops/settings.ts';
 import { type CommandResult, LINK_TIMING, type LinkEvent } from '../renderer/link.ts';
-import { shellPlatform } from '../platform/index.ts';
+import { insertPageChrome, pageWindowOptions, shellPlatform } from '../platform/index.ts';
 import { guardWebContents, type WebGuardPorts } from '../web-guard.ts';
 
 export type OnboardingDestination = 'home' | 'talk';
@@ -96,7 +96,7 @@ export function windowOptions(area: { width: number; height: number }, platform:
     width: Math.max(minWidth, Math.min(1080, area.width - FRAME)), height: Math.max(minHeight, Math.min(760, area.height - FRAME)),
     useContentSize: true, title: '首次设置向导', resizable: true, minWidth, minHeight, maximizable: false, fullscreenable: false,
     minimizable: true, closable: true, show: false,
-    ...(platform === 'mac' && { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 17 } }),
+    ...pageWindowOptions(platform),
   };
 }
 
@@ -149,8 +149,7 @@ export function onboardingWindow(o: OnboardingWindowOptions): OnboardingWindow {
       const platform = shellPlatform();
       const w = o.makeWindow(windowOptions(o.workArea(), platform));
       const contents = w.webContents, id = contents.id;
-      // The page's top bar leaves this much room for the traffic lights.
-      if (platform === 'mac') contents.on('dom-ready', () => void contents.insertCSS(':root { --ef-chrome-left: 84px; }'));
+      insertPageChrome(contents, platform);
       const page = new PageSession((sub, stream, kind, payload) => {
         if (!contents.isDestroyed()) contents.send('bridge:push', sub, stream, kind, payload);
       });

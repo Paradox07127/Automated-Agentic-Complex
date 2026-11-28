@@ -1,10 +1,11 @@
 // The placement files of a support dir: window-positions.json and placements.json (read once, written whole on each record) and the placement keys
 // of state.json (read, changed and written back on each save, its other keys kept).
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
   type AvatarPlacement, decodePlacements, decodePositions, type Placements, type Positions, type Rect, type ScreenInfo, withPosition,
 } from '../../common/placement.ts';
+import { writeAtomic } from '../files.ts';
 
 function readJson(path: string): unknown {
   try {
@@ -18,9 +19,7 @@ function readJson(path: string): unknown {
 function writeJson(path: string, value: unknown): void {
   try {
     mkdirSync(dirname(path), { recursive: true });
-    const temp = `${path}.${process.pid}.tmp`;
-    writeFileSync(temp, JSON.stringify(value));
-    renameSync(temp, path);
+    writeAtomic(path, JSON.stringify(value));
   } catch { /* a failed write is dropped */ }
 }
 

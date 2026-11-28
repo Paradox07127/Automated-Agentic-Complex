@@ -1,6 +1,6 @@
 // `settings.*` over config.json. A save runs the effects agentd and the login item take, and on Windows
 // restarts the renderer; not the hot keys'. Hot keys the system refused read as none.
-import { existsSync, readdirSync, readFileSync, renameSync, truncateSync, lstatSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, truncateSync, lstatSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { storedSwitches, withSwitches } from '../../common/looks.ts';
@@ -12,6 +12,7 @@ import {
 } from '../../common/settings.ts';
 import { agentdLive, webLogsDir } from '../../common/config.ts';
 import { DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR, loadConfig } from '../config.ts';
+import { writeAtomic } from '../files.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { clearPasted } from './adopt.ts';
@@ -37,19 +38,19 @@ const sortedKeys = (v: unknown): unknown => {
   return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortedKeys((v as Record<string, unknown>)[k])]));
 };
 
-/** Writes config.json with sorted keys through a temporary file. */
+/** config.json's text: keys sorted at every level, two-space indent, no final newline. */
+export function configText(object: Record<string, unknown>): string {
+  return JSON.stringify(sortedKeys(object), null, 2);
+}
+
+/** Writes config.json, owner-only. */
 export function writeObject(path: string, object: Record<string, unknown>): void {
-  const temp = `${path}.tmp-${process.pid}`;
-  writeFileSync(temp, JSON.stringify(sortedKeys(object), null, 2), { mode: 0o600 });
-  renameSync(temp, path);
+  writeAtomic(path, configText(object), 0o600);
 }
 
 /** Merges `values` into the file. */
 export function saveSettings(path: string, values: Record<string, SettingValue>): void {
-  const object = withSettings(existsSync(path) ? readObject(path) : {}, values);
-  const temp = `${path}.tmp-${process.pid}`;
-  writeFileSync(temp, JSON.stringify(sortedKeys(object), null, 2), { mode: 0o600 });
-  renameSync(temp, path);
+  writeObject(path, withSettings(existsSync(path) ? readObject(path) : {}, values));
 }
 
 /** Empties the logs and the web log (their writers hold them open); returns how many files. */

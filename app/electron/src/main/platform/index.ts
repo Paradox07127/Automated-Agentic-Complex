@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
-import type { App, BaseWindow, BrowserWindow, BrowserWindowConstructorOptions, NativeImage, Rectangle } from 'electron';
+import type { App, BaseWindow, BrowserWindow, BrowserWindowConstructorOptions, NativeImage, Rectangle, WebContents } from 'electron';
 import { IDS, type ShellPlatform } from '../../common/config.ts';
 import type { PanelKind } from '../../common/desktop-layout.ts';
 import type { Rect } from '../../common/placement.ts';
@@ -151,6 +151,17 @@ export function overlayOptions(platform: ShellPlatform = shellPlatform()): Brows
     minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, enableLargerThanScreen: true,
     ...(platform === 'mac' ? { type: 'panel', roundedCorners: false } : { focusable: false }),
   };
+}
+
+/** A page window's frame (the main window, the guide): on macOS the page draws up to the top edge and its top bar holds
+ *  the traffic lights; Windows keeps the system frame. */
+export function pageWindowOptions(platform: ShellPlatform = shellPlatform()): BrowserWindowConstructorOptions {
+  return platform === 'mac' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 17 } } : {};
+}
+
+/** Each document of a `pageWindowOptions` window gets `--ef-chrome-left`, the room its top bar leaves for the traffic lights. */
+export function insertPageChrome(contents: WebContents, platform: ShellPlatform = shellPlatform()): void {
+  if (platform === 'mac') contents.on('dom-ready', () => void contents.insertCSS(':root { --ef-chrome-left: 84px; }'));
 }
 
 /** Each overlay window: the desktop panels, 调整大小, 调整镜头, the computer control approval and 雷霆大字. */

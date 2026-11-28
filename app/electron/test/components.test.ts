@@ -12,8 +12,9 @@ import {
   ComponentFailure, componentPlatform, ImportFailure, parseIndex, parseLock, parseManifest, rendererExit, rendererPreflight,
 } from '../src/common/components.ts';
 import { ConfigError, parseConfig } from '../src/common/config.ts';
-import { installComponents, prepareComponents, resolveComponents, treeHash, writeComposition } from '../src/main/components.ts';
+import { type Composition, installComponents, prepareComponents, resolveComponents, setComposition, treeHash } from '../src/main/components.ts';
 import { loadConfig } from '../src/main/config.ts';
+import { readObject, writeObject } from '../src/main/ops/settings.ts';
 import { slotText } from '../src/main/ops/supervisor.ts';
 
 const REPO = resolve(import.meta.dirname, '../../..');
@@ -225,7 +226,12 @@ test('prepare writes missing_components and empty paths into config.json, and th
   assert.deepEqual(composition.missing, { agentd: 'componentMissing' });
   // The supervisor checks a ready agentd's c6_contract against it.
   assert.deepEqual(composition.hostRequires, { C6: '1' });
-  writeComposition(configPath, composition);
+  const writeComposition = (c: Composition) => {
+    const config = readObject(configPath);
+    setComposition(config, c);
+    writeObject(configPath, config);
+  };
+  writeComposition(composition);
   const written = JSON.parse(readFileSync(configPath, 'utf8'));
   assert.deepEqual(written.missing_components, { agentd: 'componentMissing' });
   assert.equal(written.agentd_dir, '');
@@ -238,7 +244,7 @@ test('prepare writes missing_components and empty paths into config.json, and th
   assert.equal(rendererPreflight(config), null);
 
   const whole = portableApp(join(app.support, '..', 'whole'));
-  writeComposition(configPath, prepareComponents({ resources: whole.resources, support: app.support, layout: 'portable', platform: 'mac' }));
+  writeComposition(prepareComponents({ resources: whole.resources, support: app.support, layout: 'portable', platform: 'mac' }));
   assert.equal('missing_components' in JSON.parse(readFileSync(configPath, 'utf8')), false);
 });
 

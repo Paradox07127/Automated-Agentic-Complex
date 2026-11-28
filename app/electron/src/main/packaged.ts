@@ -7,9 +7,11 @@ import {
 } from 'node:fs';
 import { basename, dirname, join, sep } from 'node:path';
 import { CatalogError, ConfigError, IDS, parseConfig, type ShellPlatform } from '../common/config.ts';
-import { type Composition, prepareComponents, setComposition, writeAtomic } from './components.ts';
+import { type Composition, prepareComponents, setComposition } from './components.ts';
 import { readCatalog } from './config.ts';
+import { writeAtomic } from './files.ts';
 import { appendLog } from './log.ts';
+import { configText, writeObject } from './ops/settings.ts';
 import { pythonFlags } from './platform/index.ts';
 
 interface Distribution { id: string; layout: 'portable' | 'split'; port: number; buildVersion: string; defaultCharacter: string | null }
@@ -266,13 +268,11 @@ export function preparePackaged(options: { resources: string; supportBase: strin
   setComposition(config, resolved);
   if (!Object.hasOwn(config, 'support_dir')) config.support_dir = support;
   if (!Object.hasOwn(config, 'agentd_state_dir')) config.agentd_state_dir = agentdStateDir;
-  // Sorted keys, at every level.
-  const text = JSON.stringify(config, (_key, value: unknown) => (typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : value), 2);
+  const text = configText(config);
   // Validate the complete prospective config before changing the old one.
   parseConfig(text, { supportDir: support, agentdStateDir, catalog: (path) => readCatalog(path, platform), platform });
   if (original !== text) {
-    writeAtomic(configPath, text, 0o600);
+    writeObject(configPath, config);
     if (migrationLog !== null && typeof config.character_catalog === 'string') {
       // Old generations only pin blocks of replaced app bundles; the new one holds its own clones.
       const current = basename(dirname(config.character_catalog)), libraries = join(support, 'character-libraries');

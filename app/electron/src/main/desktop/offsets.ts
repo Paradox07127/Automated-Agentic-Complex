@@ -1,9 +1,10 @@
 // The desktop panels' user offsets across launches: each under `desktopPanelOffset.v3.<kind>` in one JSON file of the
 // support dir.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { OffsetStore } from '../../common/desktop-follow.ts';
 import type { PanelKind, UserOffset } from '../../common/desktop-layout.ts';
+import { writeAtomic } from '../files.ts';
 
 const PREFIX = 'desktopPanelOffset.v3.';
 const SIDES = new Set(['left', 'right', 'above', 'below']);
@@ -50,9 +51,7 @@ export class OffsetFile implements OffsetStore {
   private write(value: Record<string, unknown>): void {
     try {
       mkdirSync(dirname(this.path), { recursive: true });
-      const temp = `${this.path}.${process.pid}.tmp`;
-      writeFileSync(temp, JSON.stringify(value));
-      renameSync(temp, this.path);
+      writeAtomic(this.path, JSON.stringify(value));
     } catch (e) {
       this.log(`DESKTOP offsets_write_failed ${e instanceof Error ? e.message : String(e)}`);
     }

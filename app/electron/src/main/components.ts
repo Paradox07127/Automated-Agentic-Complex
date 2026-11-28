@@ -3,7 +3,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
   constants, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync,
-  statSync, writeFileSync,
+  statSync,
 } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import {
@@ -11,6 +11,7 @@ import {
   parseLock, parseManifest, type Reason,
 } from '../common/components.ts';
 import { ConfigError, type ShellPlatform } from '../common/config.ts';
+import { writeAtomic } from './files.ts';
 import { appendLog } from './log.ts';
 
 export interface Tree { sha256: string; files: number; bytes: number }
@@ -131,12 +132,6 @@ function manifestAt(path: string, id: string, platform: ComponentPlatform): Mani
   if (manifest === null) throw new ComponentFailure(id, 'manifestInvalid');
   if (manifest.id !== id) throw new ComponentFailure(id, 'manifestMismatch');
   return manifest;
-}
-
-export function writeAtomic(path: string, text: string, mode?: number): void {
-  const temp = `${path}.${randomUUID()}.tmp`;
-  writeFileSync(temp, text, mode === undefined ? undefined : { mode });
-  renameSync(temp, path);
 }
 
 /**
@@ -304,15 +299,4 @@ export function setComposition(c: Record<string, unknown>, composition: Composit
   c.harness_sites = composition.harnessSites;
   if (Object.keys(composition.missing).length > 0) c.missing_components = composition.missing;
   else delete c.missing_components;
-}
-
-/** Writes the composition's paths and `missing_components` into config.json, keeping its other keys. */
-export function writeComposition(configPath: string, composition: Composition): void {
-  const original = readText(configPath);
-  const config: unknown = original === null ? {} : JSON.parse(original);
-  if (typeof config !== 'object' || config === null || Array.isArray(config)) throw new ConfigError('发行配置不是对象');
-  const c = config as Record<string, unknown>;
-  setComposition(c, composition);
-  const text = JSON.stringify(c, null, 2);
-  if (text !== original) writeAtomic(configPath, text, 0o600);
 }
