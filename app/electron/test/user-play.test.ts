@@ -24,9 +24,10 @@ async function until(seconds: number, ok: () => boolean): Promise<boolean> {
 }
 const strip = ({ v: _v, type: _type, ...body }: Record<string, unknown>) => body;
 
-/** A link forwarding to a fake agentd that records each POST; the fake avatar answers each `play_action` with `answer`. */
+/** A link forwarding to a fake agentd that records each POST; the fake avatar answers each `play_action` with `answer`.
+ *  At `timeScale` 0.01 a busy play is asked again for 100 ms in all. */
 async function linked(answer: (m: C3Message, n: number) => Record<string, unknown>[],
-  run: (link: HostLink, a: FakeAvatar, posted: [string, unknown][]) => Promise<void>) {
+  run: (link: HostLink, a: FakeAvatar, posted: [string, unknown][]) => Promise<void>, timeScale = 0.01) {
   const posted: [string, unknown][] = [], log: string[] = [];
   const forwarding = agentdForwarding({ epoch: 1, log: (l) => log.push(l), post: async (path, body) => {
     posted.push([path, body]);
@@ -34,7 +35,7 @@ async function linked(answer: (m: C3Message, n: number) => Record<string, unknow
   } });
   const dir = mkdtempSync(join(tmpdir(), 'c3-up-'));
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: (l) => log.push(l), timeScale: 0.01,
+    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: (l) => log.push(l), timeScale,
     onBehaviorReceipt: forwarding.onBehaviorReceipt, onMotionState: forwarding.onMotionState, onUserPlay: forwarding.onUserPlay });
   await link.start();
   const a = new FakeAvatar(link.path);
@@ -67,7 +68,7 @@ test('a play the renderer answers busy while her sit gives way plays once her bo
     a.send({ type: 'action_played', play_id: last.play_id, id: 'wave', phase: 'completed', reason: null });
     assert.ok(await until(2, () => userPlays(posted).length === 2));
     assert.deepEqual(userPlays(posted), [{ playing: true }, { playing: false }]);
-  });
+  }, 0.1);
 });
 
 test('a stopped play gives her body back', { skip: UNIX_LINK }, async () => {
