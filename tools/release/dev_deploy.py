@@ -18,6 +18,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_components
+import component_manifest
 import package_app
 from character_library import write_json
 from release import build_web, default_profile, source_state
@@ -66,7 +67,7 @@ def stage_web(target, web_dist, ui_art):
         if art and not (art / 'art-manifest.json').is_file(): raise ValueError('UI art missing: ' + str(art) + '. Render it with tools/release/render_ui_art.py.')
         with tempfile.TemporaryDirectory() as tmp:
             receipt = build_components.stage_ui(build_web(ROOT, Path(tmp) / 'ui'), art, target)
-    return package_app.tree_sha256(target / 'ui'), receipt
+    return component_manifest.tree_sha256(target / 'ui'), receipt
 
 
 def stage_agentd(runtime):
@@ -101,8 +102,8 @@ def deploy(part, base=BASE, web_dist=None, ui_art=None, now=None):
             else:
                 stage_agentd(staging / 'runtime')
         receipt = dict(schema=SCHEMA, commit=state['head'], dirty=dirty, part=part, created=now.isoformat(),
-                       ui_sha256=package_app.tree_sha256(staging / 'ui'),
-                       agentd_sha256=package_app.tree_sha256(staging / 'runtime/agentd'))
+                       ui_sha256=component_manifest.tree_sha256(staging / 'ui'),
+                       agentd_sha256=component_manifest.tree_sha256(staging / 'runtime/agentd'))
         write_json(staging / RECEIPT, receipt)
         staging.rename(out)
     except BaseException:

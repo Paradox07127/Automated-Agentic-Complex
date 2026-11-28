@@ -170,7 +170,7 @@ class SingleAppStageTests(unittest.TestCase):
             shipped = {p.relative_to(ui).as_posix(): package_app.digest(p) for p in sorted(ui.rglob('*')) if p.is_file()}
             self.assertIn('art/pages/overview/complete-halo.png', shipped)
             receipt = json.loads((args.output / 'staging-manifest.json').read_text())
-            self.assertEqual(receipt['ui_sha256'], hashlib.sha256(json.dumps(shipped, sort_keys=True).encode()).hexdigest())
+            self.assertEqual(receipt['ui_sha256'], component_manifest.tree_sha256(ui))
             self.assertEqual(receipt['ui_art'], dict(files=3, manifest_sha256=package_app.digest(art / 'art-manifest.json')))
             contents = args.output / 'Agentic Complex.app/Contents'
             self.assertEqual((contents / 'Resources/AppIcon.icns').read_bytes(), b'icns')

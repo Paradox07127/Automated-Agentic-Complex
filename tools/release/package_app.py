@@ -6,7 +6,6 @@ Never writes to the installed app, primary checkout or user configuration.
 App signing and hardware smoke follow staging and are recorded separately.
 """
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import plistlib
@@ -26,12 +25,6 @@ from harness_runtime import LAYOUT, validate_runtime
 import build_components
 import component_manifest
 import source_fingerprint
-
-
-def tree_sha256(root):
-    """SHA-256 of the sorted {relative path: file SHA-256} JSON of every file under root."""
-    files = {path.relative_to(root).as_posix(): digest(path) for path in sorted(root.rglob('*')) if path.is_file()}
-    return hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
 
 
 def sign_payload(payload):
@@ -203,7 +196,7 @@ def stage(args):
             characters=[dict(id=p.id, version=p.document['version'], definition_sha256=p.sha256,
                 portrait='portrait' in p.components.get('ui', {}), voice_enabled=p.voice_enabled) for p in packages],
             companion_sha256=digest(macos / 'AgenticComplex'), host_sha256=digest(macos / 'AgenticComplexMetalAvatar') if renderer else None,
-            ui_sha256=tree_sha256(ui), ui_art=ui_art, node_version=node_version, host=host_ref, components=refs, electron_fuses=fuses,
+            ui_sha256=component_manifest.tree_sha256(ui), ui_art=ui_art, node_version=node_version, host=host_ref, components=refs, electron_fuses=fuses,
             self_contained_runtime=layout == 'portable', personal_agent_runtime=harness_receipt,
             installed_app_modified=False, notarized=False))
     print(app, flush=True)

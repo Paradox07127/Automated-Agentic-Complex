@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import component_manifest
 import dev_deploy
 import package_app
 from test_harness_runtime import prepared_fixture
@@ -68,7 +69,7 @@ class DevDeployTests(unittest.TestCase):
                     self.assertEqual(files(current / directory), files(resources / bundled), directory)
                 self.assertEqual(sorted(p.name for p in current.iterdir()), ['dev-receipt.json', 'runtime', 'ui', 'ui-bridge'])
                 self.assertEqual(receipt['ui_sha256'], staged['ui_sha256'])
-                self.assertEqual(receipt['agentd_sha256'], package_app.tree_sha256(resources / 'components/agentd/payload/agentd'))
+                self.assertEqual(receipt['agentd_sha256'], component_manifest.tree_sha256(resources / 'components/agentd/payload/agentd'))
                 self.assertEqual(json.loads((current / 'dev-receipt.json').read_text()), receipt)
                 self.assertRegex(receipt['commit'], r'^[0-9a-f]{40}$')
                 self.assertIsInstance(receipt['dirty'], bool)
