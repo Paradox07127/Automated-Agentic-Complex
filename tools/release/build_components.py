@@ -16,7 +16,8 @@ import component_manifest
 import local_paths
 import pool_codec
 from harness_runtime import LAYOUT, copy_python_site, python_pins, validate_runtime
-from release import CONTENT_PACKAGES, CONTENT_SOURCES, check_no_imported_appearance
+from release import check_no_imported_appearance
+from source_fingerprint import BROWSER_HOST_FILES, CONTENT_PACKAGES, CONTENT_SOURCES
 
 UFBX_LICENSE = ROOT / 'characters/agentic_complex_build/motion_import/native/UFBX-LICENSE'
 # The release's distribution id, agentd port and app version when the packager is given none.
@@ -63,10 +64,6 @@ def stage_ui(web_dist, ui_art, target, skipped_art=()):
     (target / 'ui-bridge').mkdir()
     shutil.copy2(ROOT / 'protocol/ui-bridge/routes.json', target / 'ui-bridge/routes.json')
     return ui_art_receipt
-
-
-# What agent/browser/native_host.py reads at run time; main/index.ts looks for it in browser/ beside agentd/.
-BROWSER_HOST_FILES = ('native_host.py', 'extension-origin')
 
 
 def stage_agentd(service):
@@ -300,7 +297,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art, librar
     service = stage / 'agentd/payload'
     stage_agentd(service / 'agentd')
     (service / 'browser').mkdir()
-    for name in BROWSER_HOST_FILES: shutil.copy2(ROOT / 'agent/browser' / name, service / 'browser' / name)
+    for relative in BROWSER_HOST_FILES: shutil.copy2(ROOT / relative, service / 'browser' / Path(relative).name)
     stage_content(service / 'content')
     stage_fbx_tool(fbx_tool, service, fbx_name)
     shutil.copy2(ROOT / 'app/Resources/agentd_launcher.py', service / 'agentd_launcher.py')

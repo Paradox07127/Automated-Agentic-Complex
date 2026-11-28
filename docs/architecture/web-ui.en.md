@@ -8,7 +8,7 @@
 
 ## Build constraints
 
-- The release build uses the `node` on PATH (major version 24 or later). Without `node_modules` it first runs `npm ci --ignore-scripts --prefer-offline`, then `vite build --mode app`, which writes `main.html`, `stack.html` and `assets/` flat into the web-ui component's `payload/ui/`.
+- The release build uses the `node` on PATH (major version 24 or later). It always runs `npm ci --ignore-scripts --prefer-offline` first (reinstalling `node_modules` from `package-lock.json`), then `vite build --mode app`, which writes `main.html`, `stack.html` and `assets/` (the page list is `release.py`'s `WEB_PAGES`, which the gate's web-build suite checks too) flat into the web-ui component's `payload/ui/`.
 - The output must hold no `data:font`: the app's CSP allows fonts only from `agentic-complex-ui:`, so `vite.config.ts` sets `assetsInlineLimit: 0` and `tools/release/release.py` checks after the build.
 
 ## URL state

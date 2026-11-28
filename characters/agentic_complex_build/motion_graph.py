@@ -946,7 +946,7 @@ def text(document):
 def archive_frames(archive_path, names, humanoid):
     """({clip: (rotations, positions, scales) of its first and last frame}, {clip: clip document}, [clips not readable]);
     humanoid: the rig's humanoid.json document, as MotionArchive takes it."""
-    # interaction_motion is not in the shipped content (release.CONTENT_SOURCES); graph() runs without it.
+    # interaction_motion is not in the shipped content (source_fingerprint.CONTENT_SOURCES); graph() runs without it.
     from .interaction_motion import MotionArchive
     ends, meta, failed = {}, {}, []
     try:

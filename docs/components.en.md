@@ -143,7 +143,7 @@ The release entry point is `bash app/build_app.sh`, which calls `tools/release/r
 - `compare_layouts.py`: compares the two layouts; see [§3](#3-compare-layouts).
 - `harness_runtime.py`: prepares and validates the harness runtime (Python dependencies, Pi and Node); see [harness runtime](#harness-runtime) below.
 - `inventory_app.py`: the signed app's file list `bundle-manifest.json`.
-- `source_fingerprint.py`, `gate_receipt.py`: the source fingerprint and gate receipts, written by `tools/qa/gate.py` and checked by `release.py`.
+- `source_fingerprint.py`, `gate_receipt.py`: which files the release is built from (`shipping_path`: what ships plus the release tools), their source fingerprint, and gate receipts, written by `tools/qa/gate.py` and checked by `release.py`.
 - `dev_deploy.py`: deploys the web UI and agentd to an installed app without repackaging; see [development and releases · development deployment](development.en.md#development-deployment).
 
 ### Release profile keys

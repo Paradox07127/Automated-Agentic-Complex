@@ -9,7 +9,7 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools/release'))
-import release
+import source_fingerprint
 
 
 class Components(unittest.TestCase):
@@ -138,7 +138,7 @@ class Roots(unittest.TestCase):
     def test_agentd_content_roots_match_the_release_build(self):
         spec = json.loads((REPO / 'protocol/cross-paths.json').read_text())
         content = {p for p in spec['roots']['agentd'] if p.startswith('characters/')}
-        self.assertEqual(content, {*release.CONTENT_SOURCES, *release.CONTENT_PACKAGES})
+        self.assertEqual(content, {*source_fingerprint.CONTENT_SOURCES, *source_fingerprint.CONTENT_PACKAGES})
 
 
 if __name__ == '__main__':

@@ -154,7 +154,7 @@ class ChainEditTests(unittest.TestCase):
     def test_it_imports_from_the_shipped_content_with_numpy_alone(self):
         # The app stages CONTENT_SOURCES and CONTENT_PACKAGES as the package content; its runtime has numpy but not scipy.
         sys.path.insert(0,str(CHARACTERS.parent/'tools/release'))
-        from release import CONTENT_PACKAGES,CONTENT_SOURCES
+        from source_fingerprint import CONTENT_PACKAGES,CONTENT_SOURCES
         content=self.root/'shipped/content';content.mkdir(parents=True);(content/'__init__.py').write_text('')
         for relative in CONTENT_SOURCES:shutil.copy2(CHARACTERS.parent/relative,content/Path(relative).name)
         for package in CONTENT_PACKAGES:

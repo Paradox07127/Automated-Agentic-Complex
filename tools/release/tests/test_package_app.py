@@ -20,8 +20,8 @@ import build_components
 import component_manifest
 import package_app
 import release
-from release import CONTENT_SOURCES, shipping_path
 import source_fingerprint
+from source_fingerprint import CONTENT_SOURCES, shipping_path
 from test_harness_runtime import prepared_fixture
 
 sys.path.insert(0, str(package_app.ROOT / 'agent/agentd/tests'))

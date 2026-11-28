@@ -8,7 +8,6 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools/release'))
-import release
 import source_fingerprint
 
 # `/private/tmp`, `/private/var` and other absolute macOS paths do not match.
@@ -67,8 +66,7 @@ class PublicBoundary(unittest.TestCase):
         self.assertEqual(ignored, [])
 
     def test_release_lists_ship_no_private_file(self):
-        lists = dict(CONTENT_SOURCES=release.CONTENT_SOURCES, CONTENT_PACKAGES=release.CONTENT_PACKAGES,
-                     SCOPES=source_fingerprint.SCOPES, EXTRA_FILES=source_fingerprint.EXTRA_FILES)
+        lists = dict(SCOPES=source_fingerprint.SCOPES, EXTRA_FILES=source_fingerprint.EXTRA_FILES)
         # The fingerprint hashes the renderer's sources where a checkout has them; nothing else private.
         hits = [f'{name}: {path}' for name, paths in lists.items() for path in paths
                 if path.startswith('private/') and not path.startswith(source_fingerprint.RENDERER + '/')]
@@ -76,8 +74,8 @@ class PublicBoundary(unittest.TestCase):
         hits += [f'app/packaging/release.json {key}: {profile[key]}' for key in ('character_catalog', 'ui_art', 'output_root')
                  if profile[key] is not None and profile[key].startswith('private/')]
         self.assertEqual(hits, [])
-        self.assertFalse(release.shipping_path('private/x'))
-        self.assertTrue(release.shipping_path(source_fingerprint.RENDERER + '/host/Sources/MetalAvatarHost/App/Host.swift'))
+        self.assertFalse(source_fingerprint.shipping_path('private/x'))
+        self.assertTrue(source_fingerprint.shipping_path(source_fingerprint.RENDERER + '/host/Sources/MetalAvatarHost/App/Host.swift'))
 
 
 if __name__ == '__main__':

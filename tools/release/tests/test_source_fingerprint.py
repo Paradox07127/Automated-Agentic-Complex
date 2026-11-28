@@ -2,16 +2,40 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import source_fingerprint
 
 
 class SourceFingerprintTests(unittest.TestCase):
+    def test_shipped_files_of_any_kind_change_the_fingerprint(self):
+        # The web font, the browser host beside agentd and the vendored ufbx license all ship in the app.
+        inputs = ['web/src/assets/fonts/harmonyos-sans/HarmonyOS_Sans_SC.ttf', 'agent/browser/native_host.py',
+                  'agent/browser/extension-origin', 'characters/agentic_complex_build/motion_import/native/UFBX-LICENSE']
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for relative in inputs + source_fingerprint.EXTRA_FILES:
+                (root / relative).parent.mkdir(parents=True, exist_ok=True)
+                (root / relative).touch()
+            for relative in inputs:
+                with self.subTest(source=relative):
+                    before = source_fingerprint.compute(root)[1]
+                    (root / relative).write_text('changed')
+                    self.assertNotEqual(before, source_fingerprint.compute(root)[1])
+
+    def test_the_fingerprint_hashes_every_tracked_shipping_file_and_only_shipping_files(self):
+        tracked = subprocess.run(['git', '-C', str(ROOT), 'ls-files', '-z'], check=True, capture_output=True,
+                                 text=True).stdout.split('\0')
+        files = source_fingerprint.source_files(ROOT, profile_dirs=False)
+        self.assertEqual(sorted(p for p in tracked if p and source_fingerprint.shipping_path(p) and p not in files), [])
+        self.assertEqual(sorted(p for p in files if not p.startswith('@') and not source_fingerprint.shipping_path(p)), [])
+
     def test_selected_profile_content_changes_the_fingerprint(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / 'checkout'
@@ -61,34 +85,33 @@ class SourceFingerprintTests(unittest.TestCase):
                         before = source_fingerprint.compute(root)[1]
                         (root / relative).write_text('changed')
                         self.assertNotEqual(before, source_fingerprint.compute(root)[1])
-        import release
-        for relative in inputs[:8]: self.assertTrue(release.shipping_path(relative), relative)
+        for relative in inputs[:8]: self.assertTrue(source_fingerprint.shipping_path(relative), relative)
         for relative in ('private/renderer/core/tests/deform_tests.cpp', 'private/renderer/core/README.md',
                          'private/renderer/core/build/libplayer_core.a'):
-            self.assertFalse(release.shipping_path(relative), relative)
+            self.assertFalse(source_fingerprint.shipping_path(relative), relative)
 
     def test_profile_dirs_false_leaves_out_the_profile_directories_and_nothing_else(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for relative in source_fingerprint.EXTRA_FILES + ['app/packaging/ui-art/common/tab.png']:
+            for relative in source_fingerprint.EXTRA_FILES + ['.local/ui-art/common/tab.png']:
                 (root / relative).parent.mkdir(parents=True, exist_ok=True)
                 (root / relative).touch()
             profile = root / 'private/release/release.json'; profile.parent.mkdir(parents=True)
-            profile.write_text(json.dumps(dict(ui_art='app/packaging/ui-art')))
+            profile.write_text(json.dumps(dict(ui_art='.local/ui-art')))
             with patch.dict(os.environ, AAC_RELEASE_PROFILE=''):
                 files = source_fingerprint.compute(root, profile_dirs=False)[0]
                 self.assertIn(source_fingerprint.PROFILE_KEY, files)
                 self.assertFalse([name for name in files if name.startswith('@ui-art/')])
-                (root / 'app/packaging/ui-art/brand').mkdir(parents=True)
-                (root / 'app/packaging/ui-art/brand/AppIcon.icns').touch()
+                (root / '.local/ui-art/brand').mkdir(parents=True)
+                (root / '.local/ui-art/brand/AppIcon.icns').touch()
                 self.assertEqual(source_fingerprint.compute(root, profile_dirs=False)[0], files)
                 self.assertEqual(set(source_fingerprint.compute(root)[0]) - set(files),
                                  {'@ui-art/common/tab.png', '@ui-art/brand/AppIcon.icns'})
 
     def test_compute_hashes_scoped_sources_and_extra_files_only(self):
-        inside = ['agent/agentd/server.py', 'web/src/main.tsx', 'protocol/ui-bridge/routes.json']
-        outside = ['agent/agentd/notes.bin', 'agent/agentd/__pycache__/server.py',
-                   'web/node_modules/pkg/index.ts', 'characters/dist/out.json',
+        inside = ['agent/agentd/server.py', 'agent/agentd/notes.bin', 'web/src/main.tsx', 'protocol/ui-bridge/routes.json']
+        outside = ['agent/agentd/__pycache__/server.py', 'agent/agentd/tests/test_server.py', 'agent/agentd/.DS_Store',
+                   'web/node_modules/pkg/index.ts', 'web/tests/unit/main.test.ts', 'characters/dist/out.json',
                    'app/Tests/Probe.swift', 'app/Sources/Core.swift', 'app/Package.swift', 'elsewhere/linked.py']
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

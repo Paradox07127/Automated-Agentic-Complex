@@ -18,7 +18,8 @@ import harness_runtime
 import local_paths
 import notarize
 import release
-from release import release_guard,shipping_path,source_state,sources_moved
+from release import release_guard,source_state,sources_moved
+from source_fingerprint import shipping_path
 
 
 class CanonicalReleaseTests(unittest.TestCase):
@@ -468,6 +469,28 @@ class CanonicalReleaseTests(unittest.TestCase):
             self.assertEqual(run.call_args_list,[
                 mock.call(['npm','--prefix',str(electron),'ci','--ignore-scripts','--prefer-offline'],check=True),
                 mock.call(['npm','run','build'],cwd=electron,check=True)])
+    def test_existing_web_dependencies_are_installed_from_the_lock_before_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);web=root/'web';(web/'node_modules').mkdir(parents=True);ui=root/'ui'
+            (web/'package.json').write_text(json.dumps(dict(engines=dict(node='>=24'))))
+            def run(argv,**k):
+                if argv[1]=='build':
+                    ui.mkdir()
+                    for name in release.WEB_PAGES:(ui/name).write_text('page')
+            with mock.patch.object(subprocess,'check_output',return_value='v24.1.0\n'),mock.patch.object(subprocess,'run',side_effect=run) as called:
+                self.assertEqual(release.build_web(root,ui),ui)
+            self.assertEqual(called.call_args_list,[
+                mock.call(['npm','--prefix',str(web),'ci','--ignore-scripts','--prefer-offline'],check=True),
+                mock.call([str(web/'node_modules/.bin/vite'),'build','--mode','app','--outDir',str(ui),'--emptyOutDir'],cwd=web,check=True)])
+    def test_a_web_build_without_a_page_or_with_an_inlined_font_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ui=Path(tmp)
+            for name in release.WEB_PAGES:(ui/name).write_text('page')
+            release.check_web(ui)
+            (ui/'assets').mkdir();(ui/'assets/a.css').write_text('src:url(data:font/ttf;base64,AA)')
+            with self.assertRaisesRegex(ValueError,'^web build inlines data:font in assets/a.css$'):release.check_web(ui)
+            (ui/release.WEB_PAGES[-1]).unlink()
+            with self.assertRaisesRegex(ValueError,'^web build lacks '+release.WEB_PAGES[-1]+'$'):release.check_web(ui)
     def test_a_notary_profile_notarizes_only_a_developer_id_signature_after_signing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root);app=str(root/'out/release/Agentic Complex.app')

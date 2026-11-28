@@ -994,7 +994,7 @@ filename = Textures/new.dds
         the shipped importer's [slot_hints('fixture'), lod1_bones('fixture')] as a CompletedProcess; with `packed` ({file: bytes})
         those files also lie in a pack's interaction/ folder that lists them."""
         sys.path.insert(0, str(CHARACTERS.parent/'tools/release'))
-        from release import CONTENT_SOURCES
+        from source_fingerprint import CONTENT_SOURCES
         content = self.root/'shipped/content'; shutil.rmtree(content.parent, ignore_errors=True)
         content.mkdir(parents=True); (content/'__init__.py').write_text('')
         for relative in CONTENT_SOURCES:shutil.copy2(CHARACTERS.parent/relative, content/Path(relative).name)

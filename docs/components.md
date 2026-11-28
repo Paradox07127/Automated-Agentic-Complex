@@ -145,7 +145,7 @@ python3 -I tools/release/compare_layouts.py --portable "$portable_dir" --split "
 - `compare_layouts.py`：比对两种版本，见 [§3](#3-比对两种版本)。
 - `harness_runtime.py`：准备并校验内核运行时（Python 依赖、Pi 与 Node），见下面的[内核运行时](#内核运行时)。
 - `inventory_app.py`：签名后的 app 文件清单 `bundle-manifest.json`。
-- `source_fingerprint.py`、`gate_receipt.py`：源码指纹和门禁回执，由 `tools/qa/gate.py` 写、`release.py` 查。
+- `source_fingerprint.py`、`gate_receipt.py`：发行由哪些文件构建（`shipping_path`：发行携带的文件加发行工具）、它们的源码指纹，以及门禁回执，由 `tools/qa/gate.py` 写、`release.py` 查。
 - `dev_deploy.py`：不重新打包，把网页 UI 和 agentd 部署给已安装的 app，见[开发与发行 · 开发部署](development.md#开发部署)。
 
 ### 发行 profile 键

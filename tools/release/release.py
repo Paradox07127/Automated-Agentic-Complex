@@ -31,41 +31,10 @@ def default_profile(root=ROOT):
     return local if local.is_file() else Path(root)/'app/packaging/release.json'
 
 
-# The motion and outfit importers and the live Kimodo retarget staged in the agentd component's content/.
-CONTENT_SOURCES=('characters/agentic_complex_build/import_vmd.py','characters/agentic_complex_build/common.py',
-    'characters/agentic_complex_build/stance.py','characters/packaging/native_bundle.py','characters/packaging/neutral_package.py','characters/packaging/package_format.py','characters/packaging/vulkan_outfit.py',
-    'characters/agentic_complex_build/import_generated.py','characters/agentic_complex_build/secondary_fit.py',
-    'characters/agentic_complex_build/keys_v2.py','characters/agentic_complex_build/live_motion.py',
-    'characters/agentic_complex_build/style_retarget.py','characters/agentic_complex_build/kimodo_stand_reference.json',
-    'characters/agentic_complex_build/efmi_mod.py','characters/agentic_complex_build/eff_mod.py','characters/agentic_complex_build/outfit_compose.py',
-    'characters/agentic_complex_build/import_outfit.py','characters/agentic_complex_build/motion_graph.py',
-    'characters/agentic_complex_build/pose_family.py',
-    'characters/agentic_complex_build/motion_families.py',
-    'characters/agentic_complex_build/mesh_codec.py','characters/agentic_complex_build/efmi_geometry.py',
-    'characters/agentic_complex_build/mod_settings.py','characters/agentic_complex_build/texture_mips.py',
-    'characters/agentic_complex_build/texture_dhash.py','characters/agentic_complex_build/package_copy.py')
-CONTENT_PACKAGES=('characters/agentic_complex_build/mmd/','characters/agentic_complex_build/motion_import/')
-
-
-def shipping_path(path):
-    """True for a source that goes into the release app."""
-    parts=Path(path).parts
-    if any(x in ('.build','.swiftpm','build','__pycache__','tests','Tests','node_modules','dist','test-results','.shots','playwright-report') for x in parts):return False
-    if path in CONTENT_SOURCES or path.startswith(CONTENT_PACKAGES):return True
-    if path.startswith(('app/electron/','app/helpers/mac/')):
-        return parts[:3]!=source_fingerprint.ELECTRON_TESTS
-    if path.startswith(('app/Resources/','app/packaging/','web/','agent/agentd/',
-        'tools/release/','characters/sample-library/','protocol/ui-bridge/')):return True
-    if path.startswith(source_fingerprint.RENDERER+'/'):
-        return ('/Sources/' in path or path.endswith('/Package.swift') or path in source_fingerprint.EXTRA_FILES
-                or path.startswith(tuple(scope+'/' for scope in source_fingerprint.RENDERER_LIBRARIES)))
-    return path in ['AGENTS.md','tools/platform/sign_bundle.sh'] or path.startswith('app/') and path.endswith('.sh') and '/' not in path[len('app/'):]
-
-
 def source_state(root):
     head=git(root,'rev-parse','HEAD');main=git(root,'rev-parse','refs/heads/main')
     changed=set(git(root,'diff','--name-only','HEAD').splitlines()) | set(git(root,'ls-files','--others','--exclude-standard').splitlines())
-    dirty=sorted(p for p in changed if shipping_path(p))
+    dirty=sorted(p for p in changed if source_fingerprint.shipping_path(p))
     return dict(head=head,main=main,shipping_sources_clean=not dirty,dirty_shipping=dirty)
 
 
@@ -95,22 +64,30 @@ def check_no_imported_appearance(catalog):
     if found:raise ValueError('release_contains_imported_appearance: '+', '.join(found))
 
 
+# The pages the app loads; the web-build gate suite checks its build with check_web too.
+WEB_PAGES=('main.html','stack.html')
+
+
+def check_web(ui):
+    """Raises ValueError when the web build in ui lacks a page of WEB_PAGES or inlines a data: font."""
+    missing=[name for name in WEB_PAGES if not (ui/name).is_file()]
+    if missing:raise ValueError('web build lacks '+', '.join(missing))
+    # The app's CSP allows fonts only from agentic-complex-ui:, so an inlined data: font would not load.
+    inline=[str(p.relative_to(ui)) for p in sorted(ui.rglob('*')) if p.is_file() and b'data:font' in p.read_bytes()]
+    if inline:raise ValueError('web build inlines data:font in '+', '.join(inline))
+
+
 def build_web(root,ui):
-    """Builds web into ui with the node on PATH."""
+    """Builds web into ui with the node on PATH, on the packages web/package-lock.json names."""
     web=root/'web'
     floor=json.loads((web/'package.json').read_text(encoding='utf-8'))['engines']['node']
     try:version=subprocess.check_output(['node','--version'],text=True).strip()
     except OSError:version='none'
     if not version.startswith('v') or tuple(map(int,version[1:].split('.')))<tuple(map(int,floor.removeprefix('>=').split('.'))):
         raise ValueError(f'web build needs node {floor} on PATH; found '+version)
-    if not (web/'node_modules').exists():
-        subprocess.run(['npm','--prefix',str(web),'ci','--ignore-scripts','--prefer-offline'],check=True)
+    subprocess.run(['npm','--prefix',str(web),'ci','--ignore-scripts','--prefer-offline'],check=True)
     subprocess.run([str(web/'node_modules/.bin/vite'),'build','--mode','app','--outDir',str(ui),'--emptyOutDir'],cwd=web,check=True)
-    missing=[name for name in ('main.html','stack.html') if not (ui/name).is_file()]
-    if missing:raise ValueError('web build lacks '+', '.join(missing))
-    # The app's CSP allows fonts only from agentic-complex-ui:, so an inlined data: font would not load.
-    inline=[str(p.relative_to(ui)) for p in sorted(ui.rglob('*')) if p.is_file() and b'data:font' in p.read_bytes()]
-    if inline:raise ValueError('web build inlines data:font in '+', '.join(inline))
+    check_web(ui)
     return ui
 
 

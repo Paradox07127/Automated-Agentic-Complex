@@ -1,26 +1,47 @@
 #!/usr/bin/env python3
-"""Source fingerprint of a checkout: the value package_app writes to source-manifest.json.
+"""Which files the release is built from (shipping_path), and their fingerprint: the value package_app writes to
+source-manifest.json.
 
 Stdlib only, so gate runners can import it without the agentd tree.
 """
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 # The renderer's sources: a local checkout has them, a public one does not and builds an app without the renderer.
 RENDERER = 'private/renderer'
 # The player core's and host-common's static libraries, which core/build.sh and common/build.sh build and the host links.
 RENDERER_LIBRARIES = [f'{RENDERER}/core/src', f'{RENDERER}/core/include', f'{RENDERER}/core/third_party',
     f'{RENDERER}/common/src', f'{RENDERER}/common/include']
-SCOPES = ['app/electron', 'app/helpers/mac', 'app/Resources', 'app/packaging', 'agent/agentd',
-    'characters', f'{RENDERER}/host/Sources', f'{RENDERER}/runtime/Sources', f'{RENDERER}/preview/Sources',
-    f'{RENDERER}/character-assets/Sources', *RENDERER_LIBRARIES, 'web', 'protocol/ui-bridge']
+# The motion and outfit importers and the live Kimodo retarget staged in the agentd component's content/.
+CONTENT_SOURCES = ('characters/agentic_complex_build/import_vmd.py', 'characters/agentic_complex_build/common.py',
+    'characters/agentic_complex_build/stance.py', 'characters/packaging/native_bundle.py', 'characters/packaging/neutral_package.py',
+    'characters/packaging/package_format.py', 'characters/packaging/vulkan_outfit.py',
+    'characters/agentic_complex_build/import_generated.py', 'characters/agentic_complex_build/secondary_fit.py',
+    'characters/agentic_complex_build/keys_v2.py', 'characters/agentic_complex_build/live_motion.py',
+    'characters/agentic_complex_build/style_retarget.py', 'characters/agentic_complex_build/kimodo_stand_reference.json',
+    'characters/agentic_complex_build/efmi_mod.py', 'characters/agentic_complex_build/eff_mod.py',
+    'characters/agentic_complex_build/outfit_compose.py', 'characters/agentic_complex_build/import_outfit.py',
+    'characters/agentic_complex_build/motion_graph.py', 'characters/agentic_complex_build/pose_family.py',
+    'characters/agentic_complex_build/motion_families.py', 'characters/agentic_complex_build/mesh_codec.py',
+    'characters/agentic_complex_build/efmi_geometry.py', 'characters/agentic_complex_build/mod_settings.py',
+    'characters/agentic_complex_build/texture_mips.py', 'characters/agentic_complex_build/texture_dhash.py',
+    'characters/agentic_complex_build/package_copy.py')
+CONTENT_PACKAGES = ('characters/agentic_complex_build/mmd/', 'characters/agentic_complex_build/motion_import/')
+# What agent/browser/native_host.py reads at run time; main/index.ts looks for it in browser/ beside agentd/.
+BROWSER_HOST_FILES = ('agent/browser/native_host.py', 'agent/browser/extension-origin')
+# The directories whose every file ships, but those under UNSHIPPED_PARTS and ELECTRON_TESTS.
+SCOPES = ['app/electron', 'app/helpers/mac', 'app/Resources', 'app/packaging', 'agent/agentd', 'characters/sample-library',
+    *(package.rstrip('/') for package in CONTENT_PACKAGES), f'{RENDERER}/host/Sources', f'{RENDERER}/runtime/Sources',
+    f'{RENDERER}/preview/Sources', f'{RENDERER}/character-assets/Sources', *RENDERER_LIBRARIES, 'web', 'protocol/ui-bridge']
 # The Electron shell's own tests stay out.
 ELECTRON_TESTS = ('app', 'electron', 'test')
+# Build outputs and caches.
 EXCLUDED_PARTS = ('.build', '__pycache__', '.swiftpm', 'node_modules', 'dist', 'test-results', '.shots', 'playwright-report')
-SUFFIXES = ('.swift', '.py', '.json', '.h', '.hpp', '.c', '.cpp', '.m', '.metal', '.sh', '.txt', '.md', '.mjs', '.lock',
-            '.ts', '.tsx', '.css', '.html', '.plist')
+# Nothing under a build output, a cache or tests ships.
+UNSHIPPED_PARTS = (*EXCLUDED_PARTS, 'build', 'tests', 'Tests')
+# What builds, packages, signs and checks the release.
 RELEASE_TOOLS = ['tools/release/' + name for name in (
     'release.py', 'package_app.py', 'package_windows.py', 'windows_exe.py', 'build_components.py',
     'component_manifest.py', 'electron_runtime.py', 'harness_runtime.py', 'local_paths.py', 'inventory_app.py',
@@ -30,9 +51,10 @@ RELEASE_TOOLS = ['tools/release/' + name for name in (
     'app/electron/build.mjs', 'app/electron/native/mac/build.mjs', 'web/vite.config.ts',
     'app/build_app.sh', 'characters/agentic_complex_build/motion_import/native/build.sh']
 PROFILE_KEY = '@release-profile'
+# The single files the release is built from; each must exist but the renderer's.
 EXTRA_FILES = [f'{RENDERER}/host/Package.swift', f'{RENDERER}/runtime/Package.swift', f'{RENDERER}/preview/Package.swift',
                f'{RENDERER}/character-assets/Package.swift', f'{RENDERER}/core/build.sh', f'{RENDERER}/common/build.sh',
-               'characters/packaging/native_bundle.py', *RELEASE_TOOLS]
+               *CONTENT_SOURCES, *BROWSER_HOST_FILES, *RELEASE_TOOLS]
 # The profile's directories whose every file the app ships.
 PROFILE_DIRECTORIES = {'ui_art': '@ui-art/'}
 
@@ -65,20 +87,29 @@ def profile_inputs(root, directories=True):
     return inputs
 
 
+def shipping_path(path):
+    """True for a checkout-relative path the release is built from: a file that ships or a release tool."""
+    parts = PurePosixPath(path).parts
+    if path in EXTRA_FILES: return True
+    # Git ignores .DS_Store, so a copy made from git has none.
+    if any(part in UNSHIPPED_PARTS for part in parts) or parts[:3] == ELECTRON_TESTS or parts[-1] == '.DS_Store': return False
+    return path.startswith(tuple(scope + '/' for scope in SCOPES))
+
+
 def source_files(root, profile_dirs=True):
-    """SHA-256 by checkout-relative path, with a stable key for the selected profile in any checkout."""
+    """SHA-256 by checkout-relative path of every shipping_path file, with a stable key for the selected profile in any
+    checkout."""
     root = Path(root)
     files = profile_inputs(root, profile_dirs)
     for scope in SCOPES:
         # followlinks=False matches rglob('*'): symlinked directories are not entered, symlinked files are hashed.
         for directory, dirnames, filenames in os.walk(root / scope):
-            dirnames[:] = sorted(name for name in dirnames if name not in EXCLUDED_PARTS)
+            dirnames[:] = sorted(name for name in dirnames if name not in UNSHIPPED_PARTS)
             for name in sorted(filenames):
                 path = Path(directory, name)
-                relative = path.relative_to(root)
-                if any(p in EXCLUDED_PARTS for p in relative.parts) or relative.parts[:3] == ELECTRON_TESTS or not path.is_file(): continue
-                if path.suffix in SUFFIXES:
-                    files[relative.as_posix()] = digest(path)
+                relative = path.relative_to(root).as_posix()
+                if shipping_path(relative) and path.is_file():
+                    files[relative] = digest(path)
     for relative in EXTRA_FILES:
         if relative.startswith(RENDERER + '/') and not (root / relative).is_file(): continue
         files[relative] = digest(root / relative)
