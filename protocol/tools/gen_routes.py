@@ -121,6 +121,8 @@ def render_ts_routes():
         "  /** A response fixture under protocol/C6-agentd-api/fixtures. */",
         "  readonly response?: string;",
         "  readonly plugin?: PluginId;",
+        "  /** The templates agentd answers without reading a body. */",
+        "  readonly noBody?: readonly string[];",
         "}",
         "",
         "export const AGENTD_ROUTES: readonly AgentdRoute[] = [",
@@ -131,7 +133,8 @@ def render_ts_routes():
         out.append(f"  {{ method: {_ts_str(r.method)}, path: {_ts_str(path)}, templates: [{', '.join(map(_ts_str, templates))}],"
                    f" class: {_ts_str(r.ui_class)}, surfaces: [{', '.join(map(_ts_str, r.surfaces))}]"
                    + (f", plugin: {_ts_str(r.plugin)}" if r.plugin else "")
-                   + (f", response: {_ts_str(r.response)}" if r.response else "") + " },")
+                   + (f", response: {_ts_str(r.response)}" if r.response else "")
+                   + (f", noBody: [{', '.join(map(_ts_str, r.no_body))}]" if r.no_body else "") + " },")
         for t in templates:
             if ":" in t:
                 keys["`" + r.method + " " + re.sub(r":[A-Za-z_]\w*", "${string}", t) + "`"] = None

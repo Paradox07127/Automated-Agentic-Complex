@@ -1199,13 +1199,13 @@ class CharacterAgentController:
             if config["auth_source"] == "local_no_auth":
                 raise ValueError("local_no_auth_requires_compatible")
             return {"provider": provider, "auth_source": config["auth_source"]}
-        from urllib.parse import urlsplit
+        from infra.urls import is_loopback
         compatible = self.server.models.snapshot()["backends"]["compatible"]
         endpoint = self.server.models.llm_url
         if endpoint is None:
             raise ValueError("llm_service_off")
         auth = "none" if config["auth_source"] == "local_no_auth" else config["auth_source"]
-        if auth == "none" and urlsplit(endpoint).hostname not in ("localhost", "127.0.0.1", "::1"):
+        if auth == "none" and not is_loopback(endpoint):
             raise ValueError("unauthenticated_provider_requires_loopback")
         if auth == "existing_login":
             raise ValueError("native_login_requires_native_provider")

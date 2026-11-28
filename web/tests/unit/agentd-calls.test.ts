@@ -43,14 +43,14 @@ describe('agentd call body defaults', () => {
   });
 
   it('sends no body to the routes agentd does not read', async () => {
-    const paths = ['/sessions/own%3Aabc/interrupt', '/tasks/t1/accept', '/tasks/t1/reject', '/commitments/c1/cancel', '/commitments/c1/complete'];
+    const paths = ['/voice/reset', '/sessions/own%3Aabc/interrupt', '/tasks/t1/accept', '/tasks/t1/reject', '/commitments/c1/cancel', '/commitments/c1/complete'];
     const spy = install(paths.map((p) => echo('POST', p)));
     for (const p of paths) expect(await post(p), p).toEqual({ got: null });
     expect(spy.mock.calls.map((c) => c[2])).toEqual(paths.map(() => undefined));
   });
 
   it('still sends {} to look-alike routes that read the body', async () => {
-    const paths = ['/tasks/t1/continue', '/tasks/t1/cancel', '/commitments/c1/snooze'];
+    const paths = ['/reset', '/sessions/own%3Aabc/messages', '/tasks/t1/continue', '/tasks/t1/cancel', '/commitments/c1/snooze'];
     const spy = install(paths.map((p) => echo('POST', p)));
     for (const p of paths) await post(p);
     expect(spy.mock.calls.map((c) => c[2])).toEqual(paths.map(() => ({})));

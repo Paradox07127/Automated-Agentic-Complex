@@ -1,11 +1,10 @@
 """Local Codex backend behind the shared product-facing stream contract."""
 from dataclasses import dataclass, field
-import math
 from pathlib import Path
 import sys
-from urllib.parse import urlsplit
 
-from .transport import ManagedClaudeSession
+from infra.urls import api_url_problem
+from .transport import STARTUP_TIMEOUT, TOOL_TIMEOUT, ManagedClaudeSession, check_cli_path, check_local_config
 
 @dataclass(frozen=True)
 class CodexConfig:
@@ -14,8 +13,8 @@ class CodexConfig:
     api_key: str = field(default="", repr=False)
     python: str = sys.executable
     cli_path: str | None = None
-    startup_timeout: float = 30.0
-    tool_timeout: float = 210.0
+    startup_timeout: float = STARTUP_TIMEOUT
+    tool_timeout: float = TOOL_TIMEOUT
     persist_session: bool = False
     base_url: str = "https://api.openai.com/v1"
     auth_mode: str = "api_key"
@@ -29,32 +28,16 @@ class CodexConfig:
     native_tools: bool = field(kw_only=True)
 
     def validate(self, require_key=True):
-        if self.effort not in (None, 'low', 'medium', 'high'): raise ValueError('invalid_reasoning_effort')
+        check_local_config(self, self.startup_timeout, self.tool_timeout)
         if self.auth_mode not in ("api_key", "existing_login", "product_login"):
             raise ValueError("unsupported_auth_source")
-        if self.runtime_source != "local":
-            raise ValueError("invalid_runtime_source")
         if require_key and self.auth_mode == "api_key" and (not isinstance(self.api_key, str) or not self.api_key.strip()):
             raise ValueError("credentials_missing")
-        if not isinstance(self.model, str) or not self.model.strip() or len(self.model) > 256:
+        if not self.model.strip():
             raise ValueError("invalid_model")
-        if not isinstance(self.workspace_dir, str) or not Path(self.workspace_dir).is_absolute():
-            raise ValueError("workspace_dir_must_be_absolute")
-        if type(self.native_tools) is not bool:
-            raise ValueError("invalid_native_tools")
-        for value in (self.startup_timeout, self.tool_timeout):
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
-                raise ValueError("invalid_budget")
-        url = urlsplit(self.base_url)
-        if url.username or url.password or url.query or url.fragment or not url.hostname or (
-                url.scheme != "https" and not (url.scheme == "http" and url.hostname in ("127.0.0.1", "localhost", "::1"))):
+        if api_url_problem(self.base_url):
             raise ValueError("invalid_api_url")
-        if not Path(self.python).is_absolute():
-            raise ValueError("python_path_must_be_absolute")
-        if not self.cli_path:
-            raise ValueError("local_cli_path_required")
-        if not Path(self.cli_path).is_absolute():
-            raise ValueError("cli_path_must_be_absolute")
+        check_cli_path(self.cli_path)
         if self.auth_mode != "api_key" and self.base_url != "https://api.openai.com/v1":
             raise ValueError("native_login_requires_native_provider")
         if self.persist_session:

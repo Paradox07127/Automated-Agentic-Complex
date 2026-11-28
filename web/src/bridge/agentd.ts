@@ -1,14 +1,8 @@
 // Shared agentd request helper: body defaults and the thrown error shape every page uses.
+import { AGENTD_ROUTES } from './agentd-routes.generated';
 import { getBridge } from './index';
 import type { AgentdResponse, HttpMethod } from './protocol';
 import type { WireVoice, WireVoiceTest } from '../domain/wire';
-
-/** POST routes agentd answers without reading a body (server.py do_POST); a body sent there would stay on the keep-alive connection. */
-export const NO_BODY: readonly RegExp[] = [
-  /^\/sessions\/[^/]{1,200}\/interrupt$/,
-  /^\/tasks\/[^/]{1,64}\/(accept|reject)$/,
-  /^\/commitments\/[^/]{1,64}\/(cancel|complete)$/,
-];
 
 /** 409 codes meaning someone else changed the row first; reload and show「已在别处更新」. */
 export const CONFLICT_CODES: ReadonlySet<string> = new Set([
@@ -40,10 +34,11 @@ export const BRIDGE_REFUSED: ReadonlySet<string> = new Set([
   'declined',
 ]);
 
-/** True when agentd does not read a body on this route. */
+/** True when the path is one of a route's `noBody` templates; a body sent there would stay on the keep-alive connection. */
 export function noBody(method: HttpMethod, path: string): boolean {
   const route = path.split('?')[0] ?? '';
-  return method === 'POST' && NO_BODY.some((r) => r.test(route));
+  return AGENTD_ROUTES.some((r) => r.method === method
+    && (r.noBody ?? []).some((t) => new RegExp(`^${t.replace(/:[A-Za-z_]\w*/g, '[^/]+')}$`).test(route)));
 }
 
 /** One path segment (ids such as `own:…` or `job:…`). The colon stays literal: /sessions does not unquote and matches `own:` as is. */
@@ -65,7 +60,7 @@ export class AgentdCallError extends Error {
   }
 }
 
-/** Raw bridge request with the body defaults: POST/PUT/PATCH without a body send `{}` except on `NO_BODY` routes; GET and DELETE send none. */
+/** Raw bridge request with the body defaults: POST/PUT/PATCH without a body send `{}` except on `noBody` routes; GET and DELETE send none. */
 export function request<T>(method: HttpMethod, path: string, body?: unknown): Promise<AgentdResponse<T>> {
   const sent = body === undefined && (method === 'POST' || method === 'PUT' || method === 'PATCH') && !noBody(method, path) ? {} : body;
   return getBridge().agentd.request<T>(method, path, sent);

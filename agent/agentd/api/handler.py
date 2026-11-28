@@ -29,7 +29,7 @@ from personal.commitments import TRANSITIONS
 from daemon.constants import VIEW_FRESH, RECEIPTS_KEPT, SEEN
 from daemon.rituals_glue import TAP_REGION_TEXT
 from sessions.events import normalize_claude, normalize_codex
-from route_registry import COMMITMENT_PATH, REGISTRY, SERVER, SESSION_PATH, TASK_PATH
+from route_registry import COMMITMENT_PATH, REGISTRY, SERVER, SESSION_PATH, reads_no_body
 from infra import plugins
 from infra.localtime import midnight, wall
 from infra.secrets import ModelError
@@ -276,7 +276,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         path = urlparse(self.path).path
         self.server.sync_privacy()
         session_match = SESSION_PATH.match(path)
-        task_match = TASK_PATH.match(path)
         commitment_match = COMMITMENT_PATH.match(path)
         if self.server.closing and (path in ("/sessions", "/say") or session_match):
             return self._json(503, {"error": "shutting_down"})
@@ -284,8 +283,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             return getattr(self, action)()
         try:
             body = None if action == "_schedule_run" and not self._unread_body \
-                or session_match and session_match.group(2) == "interrupt" or task_match \
-                or commitment_match and commitment_match.group(2) != "snooze" else self._body()
+                or reads_no_body(self.route, path) else self._body()
         except (ValueError, TypeError, AttributeError) as e:
             if path == "/interaction/gift":
                 return self._json(400, {"error": "invalid_payload"})

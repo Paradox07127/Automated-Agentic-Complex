@@ -1,14 +1,16 @@
 """Pi SDK configuration. Provider credentials only cross the private pipe."""
 from dataclasses import dataclass, field
-import math
 import os
 from pathlib import Path
 import re
 import shutil
 import sys
-from urllib.parse import urlsplit
 
 from infra.platform import child_environment
+from infra.urls import api_url_problem, is_loopback
+from tool_gateway.policy import POLICY
+
+from .transport import STARTUP_TIMEOUT, TOOL_TIMEOUT, check_budget
 
 PI_VERSION = "1.4.0"
 PI_NODE_MINIMUM = "22.19.0"
@@ -53,15 +55,15 @@ class PiConfig:
     reasoning: bool = False
     max_turns: int = 24
     max_budget_usd: float = 1.0
-    startup_timeout: float = 30.0
-    tool_timeout: float = 210.0
+    startup_timeout: float = STARTUP_TIMEOUT
+    tool_timeout: float = TOOL_TIMEOUT
     runtime_source: str = "bundled"
     # Pi's own tools work in workspace_dir; native_tools False keeps them off (semantic work).
     workspace_dir: str | Path | None = None
     native_tools: bool = False
     # An approval card before each bash, powershell, write and edit call; a refusal or timeout blocks the call.
     tool_approval: bool = True
-    permission_timeout: float = 180.0
+    permission_timeout: float = POLICY.window("exact_call")
     # With native_tools: the user's own Pi agent directory (its mcp.json) and the Skill directories Pi reads.
     user_agent_dir: str | Path | None = None
     skill_dirs: tuple = ()
@@ -85,13 +87,9 @@ class PiConfig:
             raise ValueError("invalid_context_window")
         if type(self.reasoning) is not bool:
             raise ValueError("invalid_reasoning")
-        local = False
-        if self.base_url:
-            url = urlsplit(self.base_url)
-            local = url.hostname in ("127.0.0.1", "localhost", "::1")
-            if url.username or url.password or url.query or url.fragment or not url.hostname or (url.scheme != "https" and not (url.scheme == "http" and local)):
-                raise ValueError("invalid_api_url")
-        if self.auth_source == "none" and not (self.base_url and local):
+        if self.base_url and api_url_problem(self.base_url):
+            raise ValueError("invalid_api_url")
+        if self.auth_source == "none" and not (self.base_url and is_loopback(self.base_url)):
             raise ValueError("unauthenticated_provider_requires_loopback")
         if self.auth_source == "existing_login" and self.base_url:
             raise ValueError("native_login_requires_native_provider")
@@ -101,9 +99,7 @@ class PiConfig:
             raise ValueError("invalid_max_turns")
         if type(self.native_tools) is not bool or type(self.tool_approval) is not bool:
             raise ValueError("invalid_native_tools")
-        for value in (self.max_budget_usd, self.startup_timeout, self.tool_timeout, self.permission_timeout):
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
-                raise ValueError("invalid_budget")
+        check_budget(self.max_budget_usd, self.startup_timeout, self.tool_timeout, self.permission_timeout)
         for path in (self.node, self.runtime_dir, self.workspace_dir, self.user_agent_dir, *self.skill_dirs):
             if path is not None and not Path(path).is_absolute():
                 raise ValueError("pi_path_must_be_absolute")

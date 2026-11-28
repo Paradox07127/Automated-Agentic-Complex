@@ -95,6 +95,7 @@ class Route:
     response: str | None = None
     request: str | None = None
     stream: str | None = None
+    no_body: tuple = ()  # templates (or the literal path) agentd answers without reading a body
     plugin: str | None = field(init=False, default=None)
     shared_plugins: tuple = field(init=False, default=())
 
@@ -373,7 +374,7 @@ REGISTRY = (
     Route("POST", "/speech/playback", UI, "host_only", (),
           owner=SERVER, action="_speech_playback", summary="Speech playback receipt"),
     Route("POST", "/voice/reset", UI, "write", ("main", "onboarding"),
-          owner=SERVER, action="_voice_reset", summary="Reset the voice service"),
+          owner=SERVER, action="_voice_reset", summary="Reset the voice service", no_body=("/voice/reset",)),
     Route("POST", "/voice/test", UI, "write", ("main", "onboarding"),
           owner=SERVER, action="_voice_test", summary="Synthesize one test clause on a TTS service and check its C2 stream"),
     Route("POST", "/voice/token", UI, "write", ("main", "onboarding"),
@@ -460,16 +461,19 @@ REGISTRY = (
     Route("POST", DECISION_PATH, UI, "write", ("main", "stack"), templates=("/approvals/:request_id/decision",),
           owner=SERVER, action="_decision", summary="Decide an approval request"),
     Route("POST", SESSION_PATH, UI, "write", ("main",), templates=("/sessions/:session_id/messages", "/sessions/:session_id/interrupt"),
-          owner=SERVER, action="_session_post", summary="Follow up or interrupt a session"),
+          owner=SERVER, action="_session_post", summary="Follow up or interrupt a session",
+          no_body=("/sessions/:session_id/interrupt",)),
     Route("POST", CONFIRM_PATH, UI, "write", ("main",), templates=("/memory/facts/:fact_id/confirm",),
           owner=SERVER, action="_fact_post", summary="Confirm a memory fact"),
     Route("POST", re.compile(r"^/memory/facts/([^/]{1,64})/reject$"), UI, "write", ("main",), templates=("/memory/facts/:fact_id/reject",),
           owner=SERVER, action="_fact_post", summary="Reject a candidate memory fact"),
     Route("POST", TASK_PATH, UI, "write", ("main", "stack"), templates=("/tasks/:task_id/accept", "/tasks/:task_id/reject"),
-          owner=SERVER, action="_task_post", summary="Accept or reject a task under review"),
+          owner=SERVER, action="_task_post", summary="Accept or reject a task under review",
+          no_body=("/tasks/:task_id/accept", "/tasks/:task_id/reject")),
     Route("POST", COMMITMENT_PATH, UI, "write", ("main", "stack"),
           templates=("/commitments/:commitment_id/cancel", "/commitments/:commitment_id/snooze", "/commitments/:commitment_id/complete"),
-          owner=SERVER, action="_commitment_action", summary="Cancel, snooze or complete a reminder"),
+          owner=SERVER, action="_commitment_action", summary="Cancel, snooze or complete a reminder",
+          no_body=("/commitments/:commitment_id/cancel", "/commitments/:commitment_id/complete")),
     Route("POST", re.compile(r"^/commitments/([^/]{1,64})/seen$"), UI, "write", ("main", "stack"),
           templates=("/commitments/:commitment_id/seen",),
           owner=SERVER, action="_commitment_seen", summary="Receipt that a reminder's card was on screen"),
@@ -572,6 +576,11 @@ REGISTRY = (
     Route("DELETE", OWN_SESSION_PATH, UI, "write", ("main",), templates=("/sessions/:session_id",),
           owner=CONTROL_PANEL, summary="Delete an own session"),
 )
+
+
+def reads_no_body(route, path):
+    """True when path, which route matched, is one of the route's no_body templates."""
+    return any(re.fullmatch(re.sub(r":[A-Za-z_]\w*", "[^/]+", t), path) for t in route.no_body)
 
 
 def owns(owner, path):

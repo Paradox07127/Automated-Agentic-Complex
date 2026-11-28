@@ -9,7 +9,6 @@ import secrets
 import signal
 import sys
 import threading
-from urllib.parse import urlsplit
 
 from fsutil import atomic_write_json
 from api.handler import C6_CONTRACT
@@ -41,6 +40,7 @@ from personal.memory import Memory
 from personal.worklog import WorkLog, work_row_allowed
 from infra import paths, plugins
 from infra.localtime import wall
+from infra.urls import api_url_problem
 from character.proactive import Proactive
 from character.proactive_log import ProactiveLog
 from character.routine import Routine
@@ -164,11 +164,10 @@ def parse_args(argv=None):
     for flag in ("motion_url", "llm_url"):
         if getattr(args, flag) is None:
             continue
-        parts = urlsplit(getattr(args, flag))
-        if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password \
-                or parts.query or parts.fragment:
+        problem = api_url_problem(getattr(args, flag))
+        if problem == "malformed":
             parser.error(f"--{flag.replace('_', '-')}: expected an http:// or https:// URL without user information")
-        if flag == "llm_url" and parts.scheme == "http" and parts.hostname not in ("localhost", "127.0.0.1", "::1"):
+        if flag == "llm_url" and problem == "insecure":
             parser.error("--llm-url: http:// only to localhost; use https://")  # a model API key travels in the clear
         setattr(args, flag, getattr(args, flag).rstrip("/"))
     for service in ("tts", "motion", "llm"):

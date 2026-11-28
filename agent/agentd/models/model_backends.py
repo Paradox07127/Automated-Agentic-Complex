@@ -17,6 +17,7 @@ from infra import service_ensure
 from infra.secrets import setting_secret
 from infra.paths import model_settings
 from infra.tokens import ensure_state_dir
+from infra.urls import api_url_problem
 
 _BUDGET = {"max_output_tokens": 4096, "reasoning_effort": ""}
 DEFAULTS = {
@@ -175,11 +176,9 @@ class ModelSettings:
                     raise ModelError("invalid_pi_provider")
                 config["base_url"] = ""
             elif provider != "compatible":
-                parsed = urlparse(config["base_url"])
-                if parsed.username or parsed.password or parsed.query or parsed.fragment or not parsed.hostname or (
-                        parsed.scheme != "https" and not (parsed.scheme == "http" and parsed.hostname in ("localhost", "127.0.0.1", "::1"))):
+                if api_url_problem(config["base_url"]):
                     raise ModelError("invalid_base_url")
-                if parsed.hostname != host and "api_key" not in body:
+                if urlparse(config["base_url"]).hostname != host and "api_key" not in body:
                     key_value = ""  # a stored key never follows the URL to another host
                 config["base_url"] = config["base_url"].rstrip("/")
             if not key_only:

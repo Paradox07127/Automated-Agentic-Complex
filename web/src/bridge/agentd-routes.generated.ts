@@ -16,6 +16,8 @@ export interface AgentdRoute {
   /** A response fixture under protocol/C6-agentd-api/fixtures. */
   readonly response?: string;
   readonly plugin?: PluginId;
+  /** The templates agentd answers without reading a body. */
+  readonly noBody?: readonly string[];
 }
 
 export const AGENTD_ROUTES: readonly AgentdRoute[] = [
@@ -130,7 +132,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/say', templates: ['/say'], class: 'write', surfaces: ['main'] },
   { method: 'POST', path: '/speech/cancel', templates: ['/speech/cancel'], class: 'host_only', surfaces: [], plugin: 'light_ai' },
   { method: 'POST', path: '/speech/playback', templates: ['/speech/playback'], class: 'host_only', surfaces: [], plugin: 'light_ai' },
-  { method: 'POST', path: '/voice/reset', templates: ['/voice/reset'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai' },
+  { method: 'POST', path: '/voice/reset', templates: ['/voice/reset'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai', noBody: ['/voice/reset'] },
   { method: 'POST', path: '/voice/test', templates: ['/voice/test'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai' },
   { method: 'POST', path: '/voice/token', templates: ['/voice/token'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai' },
   { method: 'POST', path: '/turn/cancel', templates: ['/turn/cancel'], class: 'write', surfaces: ['main', 'stack'] },
@@ -173,11 +175,11 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/character/commit', templates: ['/character/commit'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/character/abort', templates: ['/character/abort'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '^/approvals/([0-9a-f]{1,64})/decision$', templates: ['/approvals/:request_id/decision'], class: 'write', surfaces: ['main', 'stack'] },
-  { method: 'POST', path: '^/sessions/([^/]{1,200})/(messages|interrupt)$', templates: ['/sessions/:session_id/messages', '/sessions/:session_id/interrupt'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions' },
+  { method: 'POST', path: '^/sessions/([^/]{1,200})/(messages|interrupt)$', templates: ['/sessions/:session_id/messages', '/sessions/:session_id/interrupt'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions', noBody: ['/sessions/:session_id/interrupt'] },
   { method: 'POST', path: '^/memory/facts/([^/]{1,64})/confirm$', templates: ['/memory/facts/:fact_id/confirm'], class: 'write', surfaces: ['main'], plugin: 'light_ai' },
   { method: 'POST', path: '^/memory/facts/([^/]{1,64})/reject$', templates: ['/memory/facts/:fact_id/reject'], class: 'write', surfaces: ['main'], plugin: 'light_ai' },
-  { method: 'POST', path: '^/tasks/([^/]{1,64})/(accept|reject)$', templates: ['/tasks/:task_id/accept', '/tasks/:task_id/reject'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent' },
-  { method: 'POST', path: '^/commitments/([^/]{1,64})/(cancel|snooze|complete)$', templates: ['/commitments/:commitment_id/cancel', '/commitments/:commitment_id/snooze', '/commitments/:commitment_id/complete'], class: 'write', surfaces: ['main', 'stack'] },
+  { method: 'POST', path: '^/tasks/([^/]{1,64})/(accept|reject)$', templates: ['/tasks/:task_id/accept', '/tasks/:task_id/reject'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent', noBody: ['/tasks/:task_id/accept', '/tasks/:task_id/reject'] },
+  { method: 'POST', path: '^/commitments/([^/]{1,64})/(cancel|snooze|complete)$', templates: ['/commitments/:commitment_id/cancel', '/commitments/:commitment_id/snooze', '/commitments/:commitment_id/complete'], class: 'write', surfaces: ['main', 'stack'], noBody: ['/commitments/:commitment_id/cancel', '/commitments/:commitment_id/complete'] },
   { method: 'POST', path: '^/commitments/([^/]{1,64})/seen$', templates: ['/commitments/:commitment_id/seen'], class: 'write', surfaces: ['main', 'stack'] },
   { method: 'POST', path: '/conversations', templates: ['/conversations'], class: 'write', surfaces: ['main'] },
   { method: 'POST', path: '^/conversations/([a-f0-9]{32})/(activate|messages|cancel)$', templates: ['/conversations/:conversation_id/activate', '/conversations/:conversation_id/messages', '/conversations/:conversation_id/cancel'], class: 'write', surfaces: ['main'] },

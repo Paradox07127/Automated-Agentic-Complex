@@ -88,6 +88,14 @@ class RouteRegistryTest(unittest.TestCase):
                     hits = [r for r in REGISTRY if r.method == route.method and matches(r.path, sample)]
                     self.assertEqual(hits, [route], sample)
 
+    def test_no_body_names_own_templates(self):
+        for route in REGISTRY:
+            with self.subTest(method=route.method, path=pattern_of(route.path)):
+                templates = route.templates or (route.path,)
+                self.assertLessEqual(set(route.no_body), set(templates))
+                for template in templates:
+                    self.assertEqual(route_registry.reads_no_body(route, concretise(template)), template in route.no_body)
+
     def test_ui_fields_match_routes_json(self):
         entries = json.loads(ROUTE_CLASSES.read_text(encoding="utf-8"))
         listed = {(e["method"], e["path"]): (e["class"], e["surfaces"]) for e in entries}
