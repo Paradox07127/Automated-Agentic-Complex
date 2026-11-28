@@ -20,6 +20,6 @@
     "pack": "endfield-character-pack/v1",
     "stage": "endfield-character-stage/v1",
     "mod_settings": "endfield-mod-settings/v1",
-    "distribution": "endfield-distribution/v2"
+    "distribution": "endfield-distribution/v3"
   }
 }
