@@ -4,7 +4,7 @@ When private/suites.json exists, its suites join the gate and its phases follow 
 
 Usage: gate.py --profile <name> [--checkout <dir>] [--logs <dir>] [--perf] [--jobs N] [--only a,b | --changed <base>]
        [--no-cache] [--dry-run] | --list
---changed runs only the suites whose paths hold a file changed since <base> (committed, staged, unstaged or untracked,
+--only also runs the suites those require. --changed runs only the suites whose paths hold a file changed since <base> (committed, staged, unstaged or untracked,
 or under a suite path git ignores and modified after <base>'s commit time), plus the suites they require; a changed
 file that no suite and no_suite lists runs the full profile, and so does no changed file unless the profile sets
 "empty_changes": "none".
@@ -284,13 +284,18 @@ def select(doc, changed):
         if not hit and not _under(path, doc.get('no_suite', [])):
             return None, f"{path} is in no suite's paths"
         picked |= hit
-    todo = list(picked)
+    return with_requires(suites, picked), None
+
+
+def with_requires(suites, picked):
+    """`picked` and every suite they require, transitively."""
+    picked, todo = set(picked), list(picked)
     while todo:
         for need in suites[todo.pop()].get('requires', []):
             if need not in picked:
                 picked.add(need)
                 todo.append(need)
-    return picked, None
+    return picked
 
 
 def private_changes(repo, doc, base):
@@ -770,7 +775,8 @@ def main(argv=None):
         doc = load_suites()
         if args.profile not in doc['profiles']:
             parser.error(f'--profile must be one of {", ".join(doc["profiles"])}')
-        only = set(args.only.split(',')) if args.only else None
+        named = set(args.only.split(',')) if args.only else set()
+        only = with_requires(doc['suites'], named & set(doc['suites'])) | named if args.only else None
         selection = None
         if args.changed:
             if subprocess.run(['git', '-C', str(repo), 'rev-parse', '--verify', '-q', f'{args.changed}^{{commit}}'],
@@ -788,8 +794,8 @@ def main(argv=None):
         phases = plan(doc, args.profile, args.perf, only, 'not reached by the changes' if args.changed else 'not in --only')
         known = {e[1]['id'] for lanes in phases for items in lanes for e in items if e[0] != 'block'}
         known |= {s['id'] for lanes in phases for items in lanes for e in items if e[0] == 'block' for s in e[2]}
-        if args.only and only - known:
-            parser.error(f'--only names suites not in {args.profile}: {", ".join(sorted(only - known))}')
+        if named - known:
+            parser.error(f'--only names suites not in {args.profile}: {", ".join(sorted(named - known))}')
         head = []
         if selection:
             head = [f'SELECT: full profile, {selection["full"]}' if selection['full'] else

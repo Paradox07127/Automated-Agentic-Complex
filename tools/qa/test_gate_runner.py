@@ -140,6 +140,12 @@ class StubTree(unittest.TestCase):
         self.assertTrue(any('partial' in problem for problem in gate_receipt.validate(receipt)))
         self.assertFalse((gate_receipt.store_dir(self.root) / 'agentd/gate-receipt.json').exists())
 
+    def test_only_also_plans_the_suites_its_suites_require(self):
+        result = self.gate('--profile', 'dev', '--only', 'electron-unit', '--dry-run')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn('electron-build: skipped', result.stdout)
+        self.assertIn('electron-unit:', result.stdout)
+
     def test_a_fatal_web_ci_failure_stops_its_lane(self):
         write(self.root / 'bin/node', '#!/bin/bash\ncase "$1" in -p) echo 24 ;; *) echo v24.1.0 ;; esac\n', 0o755)
         write(self.root / 'bin/npm', '#!/bin/bash\n[ "$1" = ci ] && exit 1\nexit 0\n', 0o755)
