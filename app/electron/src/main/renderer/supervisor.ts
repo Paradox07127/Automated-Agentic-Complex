@@ -3,7 +3,7 @@
 // first, SIGTERM only without a handshaken link, SIGKILL after 4 s).
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { closeSync, existsSync, fchmodSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync } from 'node:fs';
 import { constants } from 'node:os';
 import { join, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
@@ -11,6 +11,7 @@ import { Backoff, type ChildState, launchFailure, sameState, stateText } from '.
 import { rendererExit, rendererPreflight } from '../../common/components.ts';
 import type { Config, ShellPlatform } from '../../common/config.ts';
 import { modArgument, storedModSettings } from '../../common/looks.ts';
+import { running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, recordError } from '../log.ts';
 
 /** Seconds. */
@@ -249,7 +250,6 @@ export interface RendererOptions {
   timeScale?: number;
 }
 
-const running = (child: ChildProcess) => child.exitCode === null && child.signalCode === null;
 const seconds = () => Date.now() / 1000;
 
 export class RendererSupervisor {
@@ -439,25 +439,20 @@ export class RendererSupervisor {
     this.generation += 1;
     const gen = this.generation;
     const logPath = join(this.config.supportDir, 'logs', 'avatar.log');
-    let fd = -1, logStart = 0;
     try {
       mkdirSync(join(this.config.supportDir, 'logs'), { recursive: true, mode: 0o700 });
-      fd = openSync(logPath, 'a', 0o600);
-      fchmodSync(fd, 0o600);
+    } catch { /* the log then does not open either */ }
+    let logStart = 0;
+    const began = performance.now();
+    const child = spawnWithLog(logPath, (fd) => {
       logStart = fstatSync(fd).size;
-    } catch {
-      if (fd !== -1) closeSync(fd);
-      this.setState({ kind: 'failed', reason: `无法打开日志 ${logPath}` });
+      return spawn(executable, args, { windowsHide: true, stdio: ['ignore', fd, fd] });
+    });
+    if (typeof child === 'string') {
+      this.setState({ kind: 'failed', reason: child });
       return false;
     }
-    const began = performance.now();
     this.startedAt = began;
-    let child: ChildProcess;
-    try {
-      child = spawn(executable, args, { windowsHide: true, stdio: ['ignore', fd, fd] });
-    } finally {
-      closeSync(fd);
-    }
     if (child.pid === undefined) {
       // spawn reports ENOENT and EACCES asynchronously with no pid.
       child.once('error', (e: NodeJS.ErrnoException) => {
@@ -504,12 +499,7 @@ export class RendererSupervisor {
     this.clearStartupStatus();
     if (child !== null && live) {
       // After quit it gets the whole timeout; SIGTERM would cut its quit path.
-      if (this.options.link?.sendQuit(reason) !== true) child.kill('SIGTERM');
-      const deadline = performance.now() + RENDERER_TIMING.stop * 1000;
-      while (running(child) && performance.now() < deadline) {
-        await new Promise((r) => setTimeout(r, Math.min(50, deadline - performance.now())));
-      }
-      if (running(child)) child.kill('SIGKILL');
+      await stopChild(child, () => { if (this.options.link?.sendQuit(reason) !== true) child.kill('SIGTERM'); }, RENDERER_TIMING.stop * 1000);
     }
     const quit = this.quitReasons.get(gen);
     if (quit !== undefined && !quit.logged) {

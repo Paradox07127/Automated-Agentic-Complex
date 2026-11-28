@@ -2,10 +2,10 @@
 // restarts after a crash with the 1, 2, 4 … 30 s backoff and asks the new helper for the watches in effect, gives
 // up on a protocol mismatch (exit 3), and on quit sends shutdown, then ends the process.
 import { type ChildProcess, spawn } from 'node:child_process';
-import { closeSync, fchmodSync, openSync } from 'node:fs';
 import { constants } from 'node:os';
 import { join } from 'node:path';
 import { Backoff, type ChildState, launchFailure, sameState, stateText } from '../../common/agentd.ts';
+import { running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, prepareLogs, recordError } from '../log.ts';
 import { HelperConnection, type HelperEvent, type HelperReply, localError, PROTOCOL } from './client.ts';
 
@@ -16,8 +16,6 @@ export const HELPER_TIMING = {
   /** Between SIGTERM and SIGKILL; on Windows the first kill already ends the process (TerminateProcess). */
   killGrace: 2,
 } as const;
-
-const running = (child: ChildProcess) => child.exitCode === null && child.signalCode === null;
 
 const ON_OFF_WATCHES = new Set(['workspace.watch', 'presence.watch', 'input.watch', 'input.actions']);
 
@@ -144,21 +142,9 @@ export class HelperSupervisor {
     this.setState({ kind: 'starting' });
     this.generation += 1;
     const gen = this.generation, executable = this.options.executable;
-    const logPath = join(this.options.supportDir, 'logs', 'helper.log');
-    let fd = -1;
-    try {
-      fd = openSync(logPath, 'a', 0o600);
-      fchmodSync(fd, 0o600);
-    } catch {
-      if (fd !== -1) closeSync(fd);
-      return this.setState({ kind: 'failed', reason: `无法打开日志 ${logPath}` });
-    }
-    let child: ChildProcess;
-    try {
-      child = spawn(executable, this.options.prefix ?? [], { windowsHide: true, stdio: ['pipe', 'pipe', fd] });
-    } finally {
-      closeSync(fd);
-    }
+    const child = spawnWithLog(join(this.options.supportDir, 'logs', 'helper.log'),
+      (fd) => spawn(executable, this.options.prefix ?? [], { windowsHide: true, stdio: ['pipe', 'pipe', fd] }));
+    if (typeof child === 'string') return this.setState({ kind: 'failed', reason: child });
     // Writing to a helper that has just exited fails with EPIPE, which unhandled would end the shell.
     child.stdin?.on('error', () => {});
     this.child = child;
@@ -234,10 +220,7 @@ export class HelperSupervisor {
 
   /** SIGTERM, then SIGKILL after killGrace. */
   private terminate(child: ChildProcess): void {
-    if (!running(child)) return;
-    child.kill('SIGTERM');
-    const timer = setTimeout(() => { if (running(child)) child.kill('SIGKILL'); }, HELPER_TIMING.killGrace * 1000 * this.scale);
-    child.once('exit', () => clearTimeout(timer));
+    if (running(child)) void stopChild(child, () => child.kill('SIGTERM'), HELPER_TIMING.killGrace * 1000 * this.scale);
   }
 
   private async stopNow(): Promise<void> {

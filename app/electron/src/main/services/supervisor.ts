@@ -11,6 +11,7 @@ import { Backoff, crashState, launchFailure, stateText } from '../../common/agen
 import { type Config, firstMissingComponent, type ServiceId, type ServiceRecord, servicePort, type ShellPlatform } from '../../common/config.ts';
 import type { ServiceView, SlotState } from '../../common/runtime.ts';
 import { portAvailable } from '../agentd/supervisor.ts';
+import { running, stopChild } from '../child.ts';
 import { appendLog, prepareLogs } from '../log.ts';
 import { portOwnersCommand, shellPlatform } from '../platform/index.ts';
 
@@ -142,7 +143,6 @@ export function runRemote(host: string, script: string, action: RemoteAction, pl
 /** What `services.start`, `services.stop` and `services.restart` answer. */
 export type ServiceActionResult = { ok: true; line: string | null } | { ok: false; error: string; line: string | null };
 
-const running = (child: ChildProcess) => child.exitCode === null && child.signalCode === null;
 const seconds = () => Date.now() / 1000;
 const text = (s: SlotState) => (s.kind === 'external' ? 'external' : stateText(s));
 
@@ -426,12 +426,7 @@ export class ServiceSupervisor {
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
     if (child !== null && live) {
-      child.kill('SIGTERM');
-      const deadline = performance.now() + SERVICE_TIMING.stop * 1000 * this.scale;
-      while (running(child) && performance.now() < deadline) {
-        await new Promise((r) => setTimeout(r, Math.min(50, deadline - performance.now())));
-      }
-      if (running(child)) child.kill('SIGKILL');
+      await stopChild(child, () => child.kill('SIGTERM'), SERVICE_TIMING.stop * 1000 * this.scale);
     }
     const quit = this.quitReasons.get(gen);
     if (quit !== undefined && !quit.logged) {

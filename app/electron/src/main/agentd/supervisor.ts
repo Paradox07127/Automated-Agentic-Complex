@@ -1,7 +1,7 @@
 // Starts agentd as C9 describes, probes /health until ready, restarts it after a crash with the backoff, and stops it on
 // quit.
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
-import { closeSync, existsSync, fchmodSync, mkdirSync, openSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { constants } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +11,7 @@ import {
 } from '../../common/agentd.ts';
 import { type Config, launchAgentdDir } from '../../common/config.ts';
 import { type Plugins, shellPlan } from '../../common/plugins.ts';
+import { running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, prepareLogs } from '../log.ts';
 import { cliScript, hookScript } from '../../common/onboarding.ts';
 import { writeAtomic } from '../files.ts';
@@ -34,7 +35,6 @@ export function portOwners(port: number): Promise<number[]> {
   });
 }
 
-const running = (child: ChildProcess) => child.exitCode === null && child.signalCode === null;
 const seconds = () => Date.now() / 1000;
 
 export interface SupervisorOptions {
@@ -237,24 +237,14 @@ export class AgentdSupervisor {
     this.setState({ kind: 'starting' });
     this.generation += 1;
     const gen = this.generation;
-    const logPath = join(this.config.supportDir, 'logs', log);
-    let fd = -1;
-    try {
-      fd = openSync(logPath, 'a', 0o600);
-      fchmodSync(fd, 0o600);
-    } catch {
-      if (fd !== -1) closeSync(fd);
-      this.setState({ kind: 'failed', reason: `无法打开日志 ${logPath}` });
+    const began = performance.now();
+    const child = spawnWithLog(join(this.config.supportDir, 'logs', log), (fd) => spawn(executable, args,
+      { env: agentdEnv(this.config, process.env), windowsHide: true, stdio: [agentdStopRequest() === 'stdin' ? 'pipe' : 'ignore', fd, fd] }));
+    if (typeof child === 'string') {
+      this.setState({ kind: 'failed', reason: child });
       return false;
     }
-    const began = performance.now();
     this.startedAt = began;
-    let child: ChildProcess;
-    try {
-      child = spawn(executable, args, { env: agentdEnv(this.config, process.env), windowsHide: true, stdio: [agentdStopRequest() === 'stdin' ? 'pipe' : 'ignore', fd, fd] });
-    } finally {
-      closeSync(fd);
-    }
     // Ending the pipe of an agentd that has just exited fails with EPIPE, which unhandled would end the shell.
     child.stdin?.on('error', () => {});
     this.child = child;
@@ -305,13 +295,7 @@ export class AgentdSupervisor {
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
     if (child !== null && live) {
-      if (agentdStopRequest() === 'stdin') child.stdin?.end();
-      else child.kill('SIGTERM');
-      const deadline = performance.now() + TIMING.agentdStop * 1000;
-      while (running(child) && performance.now() < deadline) {
-        await new Promise((r) => setTimeout(r, Math.min(50, deadline - performance.now())));
-      }
-      if (running(child)) child.kill('SIGKILL');
+      await stopChild(child, () => { if (agentdStopRequest() === 'stdin') child.stdin?.end(); else child.kill('SIGTERM'); }, TIMING.agentdStop * 1000);
     }
     const quit = this.quitReasons.get(gen);
     if (quit !== undefined && !quit.logged) {
