@@ -4,9 +4,6 @@
 import type { SelectionDecision } from './screen-context.ts';
 import { canonicalHotkey } from './settings.ts';
 
-/** config.json's default `hotkey_quick_input`. */
-export const DEFAULT_QUICK_INPUT_HOTKEY = 'control+option+space';
-
 const PARTS: Record<string, string> = { control: 'Control', option: 'Alt', shift: 'Shift', command: 'Command', space: 'Space' };
 
 /** The Electron accelerator for a config.json name; null for right option, which a global shortcut cannot hold, and for a

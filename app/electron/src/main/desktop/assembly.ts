@@ -13,7 +13,8 @@ import { desktopAction, type DesktopActionPorts } from '../../common/desktop-act
 import { placementBox } from '../../common/desktop-anchor.ts';
 import { type DesktopCommand, DesktopFollow } from '../../common/desktop-follow.ts';
 import { DOCK_IDLE, dockOpen, type DockState, dockStep, ENTER_GROW, KEEP_GROW } from '../../common/desktop-hover.ts';
-import { DEFAULT_QUICK_INPUT_HOTKEY, QuickInputHotkey } from '../../common/desktop-hotkey.ts';
+import { QuickInputHotkey } from '../../common/desktop-hotkey.ts';
+import { current } from '../../common/settings.ts';
 import { CHEST, type CmdMode, type PanelKind } from '../../common/desktop-layout.ts';
 import { parseSay, say } from '../../common/desktop-say.ts';
 import type { MenuAnnouncement } from '../../common/menus.ts';
@@ -647,12 +648,13 @@ export class DesktopAssembly {
   }
 }
 
-/** config.json's `hotkey_quick_input`, read once at start. */
+/** config.json's `hotkey_quick_input`, read once at start; the settings table's default without one. */
 function quickInputHotkey(configPath: string): string {
+  const fallback = current({}, null).values.hotkey_quick_input as string;
   try {
     const v = (JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>).hotkey_quick_input;
-    return typeof v === 'string' ? v : DEFAULT_QUICK_INPUT_HOTKEY;
+    return typeof v === 'string' ? v : fallback;
   } catch {
-    return DEFAULT_QUICK_INPUT_HOTKEY;
+    return fallback;
   }
 }

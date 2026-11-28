@@ -1,6 +1,7 @@
 // The desktop commands' global hot keys as index.ts starts them:
 // 屏幕识读, 显示 / 隐藏角色, 临时全部点穿, 快捷轮盘 and 读取选中文字.
 // 快速输入's is the desktop panels' (desktop/assembly.ts), 按住说话's the helper's (common/push-to-talk.ts).
+import { current } from '../../common/settings.ts';
 import { GlobalHotkeys, HOTKEY_IDS, type HotkeyPorts, type SelectionCommand, selectionCommand } from '../../common/desktop-hotkey.ts';
 import type { CmdMode } from '../../common/desktop-layout.ts';
 import type { ShellContext } from '../context/shell.ts';
@@ -33,9 +34,8 @@ export interface ShellHotkeys {
   stop(): void;
 }
 
-/** The hot keys a config.json without them gets. */
-const DEFAULTS: Record<string, string> = { hotkey_look: 'control+option+l', hotkey_toggle_avatar: 'control+option+h',
-  hotkey_click_through: 'control+option+p', hotkey_radial_menu: 'control+option+r', hotkey_selection: 'control+option+s' };
+/** The hot keys a config.json without them gets: the settings table's defaults. */
+const DEFAULTS = current({}, null).values;
 
 /** Registers the hot keys at once; null with `--no-attention`. */
 export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys | null {
@@ -45,7 +45,7 @@ export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys | null {
   const ids = new Map<string, number>();
   const register = (key: string, id: number, action: () => void) => {
     const name = saved[key];
-    keys.register(typeof name === 'string' ? name : DEFAULTS[key]!, id, action);
+    keys.register(typeof name === 'string' ? name : DEFAULTS[key] as string, id, action);
     ids.set(key, id);
   };
   const context = o.context;
