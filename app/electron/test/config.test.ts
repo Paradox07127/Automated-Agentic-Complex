@@ -250,7 +250,11 @@ test("the installed app's directories: ~/Library on macOS; on Windows %APPDATA%,
   assert.ok(!windows.agentdStateDir.toLowerCase().startsWith(`${windows.supportDir.toLowerCase()}\\`));
 });
 
-test("Windows's known folders: from the environment, each at its default place when unset", () => {
+test("Windows's known folders: from the environment, each at its default place when unset or empty, as agentd's paths.py", () => {
+  for (const env of [{}, { APPDATA: '', LOCALAPPDATA: '', SystemRoot: '', ProgramFiles: '' }]) {
+    assert.deepEqual(windowsFolders(env, 'C:\\Users\\a'), { appData: 'C:\\Users\\a\\AppData\\Roaming', localAppData: 'C:\\Users\\a\\AppData\\Local',
+      systemRoot: 'C:\\Windows', programFiles: 'C:\\Program Files' });
+  }
   assert.deepEqual(windowsFolders({}, 'C:\\Users\\a'), { appData: 'C:\\Users\\a\\AppData\\Roaming', localAppData: 'C:\\Users\\a\\AppData\\Local',
     systemRoot: 'C:\\Windows', programFiles: 'C:\\Program Files' });
   assert.deepEqual(windowsFolders({ APPDATA: 'D:\\R', LOCALAPPDATA: 'D:\\L', SystemRoot: 'D:\\W', ProgramFiles: 'D:\\P' }, 'C:\\Users\\a'),

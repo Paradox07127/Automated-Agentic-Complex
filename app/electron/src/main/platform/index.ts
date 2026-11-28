@@ -19,11 +19,11 @@ export function shellPlatform(): ShellPlatform {
   return process.platform === 'win32' ? 'windows' : 'mac';
 }
 
-/** Windows's known folders from `env`, each at its default place when its variable is unset. */
+/** Windows's known folders from `env`, each at its default place when its variable is unset or empty. */
 export function windowsFolders(env: Readonly<Record<string, string | undefined>>, home = homedir()):
   { appData: string; localAppData: string; systemRoot: string; programFiles: string } {
-  return { appData: env.APPDATA ?? win32.join(home, 'AppData', 'Roaming'), localAppData: env.LOCALAPPDATA ?? win32.join(home, 'AppData', 'Local'),
-    systemRoot: env.SystemRoot ?? 'C:\\Windows', programFiles: env.ProgramFiles ?? 'C:\\Program Files' };
+  return { appData: env.APPDATA || win32.join(home, 'AppData', 'Roaming'), localAppData: env.LOCALAPPDATA || win32.join(home, 'AppData', 'Local'),
+    systemRoot: env.SystemRoot || 'C:\\Windows', programFiles: env.ProgramFiles || 'C:\\Program Files' };
 }
 
 /**
