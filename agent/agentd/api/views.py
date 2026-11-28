@@ -1,10 +1,9 @@
 """Module helpers the api and daemon modules share: JSON views and request checks."""
+import datetime
 import os
 import re
 
 from infra.localtime import wall
-# api.handler's names for them, until it imports infra.localtime
-from infra.localtime import midnight as _midnight, wall as _iso  # noqa: F401
 from observation.blacklist import bare_host
 from daemon.constants import RAW_KINDS, RAW_TEXT, RAW_PAST, RAW_AHEAD
 from sessions import threads
@@ -99,6 +98,16 @@ def _timeline_record(record, now):
     row["target"] = None if target is None else {k: cut(target.get(k), limit) for k, limit in TARGET_TEXT.items()}
     row["tree"] = None if tree is None else {"mode": tree["mode"], "text": tree["text"][:TREE_MAX]}
     return row
+
+
+def _query_date(raw):
+    """The date a YYYY-MM-DD query value names, else None."""
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", raw):  # fromisoformat alone also takes 20261022 and 2026-W43-4
+        return None
+    try:
+        return datetime.date.fromisoformat(raw)
+    except ValueError:
+        return None
 
 
 def _marked(markers, chunk):

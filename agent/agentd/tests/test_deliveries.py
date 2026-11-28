@@ -36,10 +36,10 @@ class DeliveryTests(unittest.TestCase):
     def tearDown(self):
         self.runs.close(); self.task_db.close(); self.db.close(); self.tmp.cleanup()
 
-    def request(self, method, path, body=None, token='ui'):
+    def request(self, method, path, body=None):
         responses = []
-        handler = SimpleNamespace(server=self.server, path=path, auth=lambda expected: token == expected,
-            body=lambda: body, json=lambda status, value: responses.append((status, value)))
+        handler = SimpleNamespace(server=self.server, path=path, body=lambda: body,
+            json=lambda status, value: responses.append((status, value)))
         self.assertTrue(route(handler, method, path.split('?')[0]))
         return responses[0]
 
@@ -204,7 +204,6 @@ class DeliveryTests(unittest.TestCase):
             {'path': '/in/a.md', 'op': 'read', 'added': None, 'removed': None, 'run_id': one['run_id']},
             {'path': '/out/b.md', 'op': 'modify', 'added': None, 'removed': None, 'run_id': two['run_id']}]})
         self.assertEqual(self.request('GET', '/agent/tasks/job:' + 'f' * 32 + '/files'), (404, {'error': 'not_found'}))
-        self.assertEqual(self.request('GET', '/agent/tasks/' + first['canonical_task_id'] + '/files', token='events')[0], 401)
 
     def test_legacy_and_standalone_tasks_remain_readable(self):
         self.tasks.create('legacy-task', 'codex', str(self.root), 'Old task', 'read_only')
@@ -282,8 +281,6 @@ class DeliveryTests(unittest.TestCase):
 
     def test_http_requires_ui_auth_revision_generation_and_does_not_view_on_list(self):
         job, delivery = self.produce_job()
-        for token in ('events', 'hook', None):
-            self.assertEqual(self.request('GET', '/agent/tasks', token=token)[0], 401)
         code, body = self.request('GET', '/agent/tasks?limit=1')
         self.assertEqual(code, 200); self.assertEqual(body['tasks'][0]['delivery']['state'], 'produced')
         path = '/agent/deliveries/' + delivery['delivery_id'] + '/viewed'
@@ -314,7 +311,6 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(self.request('POST', path, {'artifact_id': 'other'}), (404, {'error': 'unknown_artifact'}))
         for bad in ({}, {'artifact_id': 1}, {'artifact_id': 'artifact', 'expected_revision': 1}):
             self.assertEqual(self.request('POST', path, bad), (400, {'error': 'invalid_delivery_payload'}))
-        self.assertEqual(self.request('POST', path, {'artifact_id': 'artifact'}, token='hook')[0], 401)
         self.assertEqual(self.request('GET', path)[0], 405)
         self.service.revoke([job['run_id']])
         self.assertEqual(self.request('POST', path, {'artifact_id': 'artifact'}), (409, {'error': 'delivery_revoked'}))

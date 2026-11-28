@@ -107,13 +107,18 @@ class RouteRegistryTest(unittest.TestCase):
                 strings, names = owner_source(route.owner)
                 if isinstance(route.path, str):
                     self.assertTrue(route.path in strings, route.path)
-                elif route.path.pattern in constants:
+                else:  # the owner matches with the registry's named pattern
+                    self.assertIn(route.path.pattern, constants)
                     self.assertTrue(constants[route.path.pattern] in names, constants[route.path.pattern])
-                else:  # an inline pattern: the owner has its own regex literal for every template
-                    patterns = [re.compile(v) for v in strings if v.startswith(("/", "^/"))]
-                    for template in route.templates:
-                        sample = concretise(template)
-                        self.assertTrue(any(p.fullmatch(sample) for p in patterns), sample)
+
+    def test_owners_leave_tokens_and_path_patterns_to_the_registry(self):
+        """parse_request checks a route's tokens before its owner runs; owners write no token check or path regex."""
+        for owner in {r.owner for r in REGISTRY} - {"api.handler"}:
+            with self.subTest(owner=owner):
+                tree = ast.parse((AGENTD / (owner.replace(".", "/") + ".py")).read_text(encoding="utf-8"))
+                self.assertEqual([n.lineno for n in ast.walk(tree) if isinstance(n, ast.Attribute) and n.attr == "auth"], [])
+                strings, _ = owner_source(owner)
+                self.assertEqual([s for s in strings if s.startswith(("/", "^/")) and any(c in s for c in "([\\")], [])
 
 
 class ProactiveRoutesTest(unittest.TestCase):

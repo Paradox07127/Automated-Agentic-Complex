@@ -3,10 +3,12 @@ import importlib
 import inspect
 import textwrap
 import unittest
+import unittest.mock
 
 import support
 
 from api.handler import Handler  # noqa: E402
+from character_agent.routes import task_understanding_http  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from route_registry import REGISTRY, SERVER  # noqa: E402
 
@@ -52,12 +54,15 @@ class RouteDispatchTest(unittest.TestCase):
 
 
 class OwnerDeclinesTest(unittest.TestCase):
-    """The registry's /task-understanding/<id>/correct accepts 129-132 character ids the owner's route() does not."""
+    """An owner's route() that declines a path the registry matched."""
     request = support.request
-    path = "/task-understanding/" + "a" * 129 + "/correct"
+    path = "/task-understanding/hyp-1/correct"
 
     def setUp(self):
         support.enable_plugins(self, "screen_awareness")
+        decline = unittest.mock.patch.object(task_understanding_http, "route", return_value=False)
+        decline.start()
+        self.addCleanup(decline.stop)
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
         self.thread = support.serve_in_thread(self.server)
         self.addCleanup(self.thread.join, 2)

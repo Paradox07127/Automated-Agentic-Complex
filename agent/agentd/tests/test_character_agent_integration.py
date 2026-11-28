@@ -1913,11 +1913,11 @@ class ScopedCancelTests(unittest.TestCase):
             time.sleep(.01)
         self.fail('condition not reached')
 
-    def request(self, path, body, token='ui', method='POST'):
+    def request(self, path, body, method='POST'):
         from control_panel import route as control_route
         from character_agent.routes.http import route
-        h = SimpleNamespace(server=self.server, path=path, auth=lambda expected: token == expected,
-                            body=lambda: body, json=lambda status, value: result.append((status, value)))
+        h = SimpleNamespace(server=self.server, path=path, body=lambda: body,
+                            json=lambda status, value: result.append((status, value)))
         result = []
         if not control_route(h, method, path) and not route(h, method, path): return 404, {'error': 'not_found'}
         return result[0]
@@ -2300,7 +2300,6 @@ class ScopedCancelTests(unittest.TestCase):
         paths = [('/conversations/' + self.a + '/cancel', {'run_id': 'run', 'generation': 1}),
                  ('/agent/runs/run/cancel', {'generation': 1})]
         for path, valid in paths:
-            self.assertEqual(self.request(path, valid, token='hook')[0], 401)
             self.server.resetting = True
             self.assertEqual(self.request(path, valid)[0], 503)
             self.server.resetting = False

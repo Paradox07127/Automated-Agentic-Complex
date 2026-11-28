@@ -1,21 +1,21 @@
 """Authenticated control-panel operations, shared with every native UI entry point."""
-import re
 from urllib.parse import parse_qs, urlparse
 
 from daemon.constants import MAX_MESSAGE, say_text
-
-CONVERSATION = re.compile(r'^/conversations/([a-f0-9]{32})(?:/(activate|turns|messages|cancel))?$')
-SESSION = re.compile(r'^/sessions/(own:[a-f0-9]{12})$')
+from route_registry import (CONTROL_PANEL, CONVERSATION_ACTION_PATH, CONVERSATION_PATH, CONVERSATION_TURNS_PATH,
+                            OWN_SESSION_PATH, owns)
 
 
 def route(h, method, path):
-    conversation, session = CONVERSATION.fullmatch(path), SESSION.fullmatch(path)
-    if path != '/conversations' and not conversation and not session: return False
+    if not owns(CONTROL_PANEL, path): return False
+    session = OWN_SESSION_PATH.fullmatch(path)
+    # ['conversations', conversation id, action or None]
+    conversation = path.split('/')[1:] + [None] if any(p.fullmatch(path) for p in (
+        CONVERSATION_PATH, CONVERSATION_TURNS_PATH, CONVERSATION_ACTION_PATH)) else None
     def reply(status, data):
         h.json(status, data)
         return True
     server = h.server
-    if not h.auth(server.ui_token): return reply(401, {'error': 'unauthorized'})
     if server.resetting or server.closing: return reply(503, {'error': 'unavailable'})
     try:
         if session:
@@ -112,7 +112,7 @@ def route(h, method, path):
                     server.reload_conversation()
                 return reply(201, value)
             if not conversation: return reply(405, {'error': 'method_not_allowed'})
-            ident, action = conversation.groups()
+            ident, action = conversation[1:3]
             if action == 'cancel' and method == 'POST':
                 if set(body) != {'run_id', 'generation'} or not isinstance(body['run_id'], str) or type(body['generation']) is not int:
                     raise ValueError('invalid_payload')

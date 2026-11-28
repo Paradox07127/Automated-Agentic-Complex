@@ -5,30 +5,32 @@ from urllib.parse import parse_qs, unquote, urlparse
 from character_agent.services.workspace import WorkspaceError, _check_spec_for_path
 from character_agent.services.deliveries import DeliveryError
 from character_agent.integration import KernelNotReady
-
-
-TASK = re.compile(r"^/tasks/([^/]{1,128})/(continue|cancel)$")
-SCOPE = re.compile(r"^/agent/scopes/([^/]{1,128})/revoke$")
+from route_registry import (AGENT_HTTP, CANONICAL_TASK_DECISION_PATH, CANONICAL_TASK_FILES_PATH, CANONICAL_TASK_PATH,
+                            CHARACTER_TASK_PATH, DELIVERY_OPENED_PATH, DELIVERY_RECEIPT_PATH, GOAL_PATH,
+                            INTERACTION_PATH, JOB_ACTION_PATH, JOB_PATH, MEMORY_RUN_PATH, RUN_CANCEL_PATH,
+                            RUN_ITEMS_PATH, SCOPE_REVOKE_PATH, owns)
 
 
 def route(handler, method, path):
-    task, scope = TASK.fullmatch(path), SCOPE.fullmatch(path)
-    memory_run = re.fullmatch(r"/memory/runs/([A-Za-z0-9_-]{1,128})", path)
-    goal = re.fullmatch(r'/agent/goals/([a-f0-9]{32})', path)
-    interaction = re.fullmatch(r'/agent/interactions/([a-f0-9]{32})/(answer|dismiss|continue)', path)
-    job = re.fullmatch(r'/agent/jobs/([a-f0-9]{32})(?:/(cancel|resume))?', path)
-    run = re.fullmatch(r'/agent/runs/([A-Za-z0-9_-]{1,128})/cancel', path)
-    run_items = re.fullmatch(r'/agent/runs/([A-Za-z0-9_-]{1,128})/items', path)
-    canonical = re.fullmatch(r'/agent/tasks/([^/]{1,196})(?:/(steps|files|accept|reject))?', path)
-    delivery = re.fullmatch(r'/agent/deliveries/(delivery-[a-f0-9]{32})(?:/(presented|viewed|opened))?', path)
-    if path not in ("/character/runtime", "/character/capabilities", "/character/acp/agents", "/character/local-kernels", "/character/acp/install", "/character/login/start", "/character/login/cancel", "/character/login/logout", "/agent/scopes", "/agent/runs", "/memory/runs", '/agent/goals', '/agent/jobs', '/agent/interactions', '/agent/tasks', '/agent/deliveries', '/agent/artifacts/revert') and not interaction and not task and not scope and not memory_run and not goal and not job and not run and not run_items and not canonical and not delivery:
+    if not owns(AGENT_HTTP, path):
         return False
+    task, scope = CHARACTER_TASK_PATH.fullmatch(path), SCOPE_REVOKE_PATH.fullmatch(path)
+    memory_run = MEMORY_RUN_PATH.fullmatch(path)
+    goal = GOAL_PATH.fullmatch(path)
+    interaction = INTERACTION_PATH.fullmatch(path)
+    job_action = JOB_ACTION_PATH.fullmatch(path)
+    job = JOB_PATH.fullmatch(path) or job_action
+    run = RUN_CANCEL_PATH.fullmatch(path)
+    run_items = RUN_ITEMS_PATH.fullmatch(path)
+    # ['tasks', task id, 'steps'|'files'|'accept'|'reject'|None]
+    canonical = path.split('/')[2:] + [None] if any(p.fullmatch(path) for p in (
+        CANONICAL_TASK_PATH, CANONICAL_TASK_FILES_PATH, CANONICAL_TASK_DECISION_PATH)) else None
+    # ['deliveries', delivery id, receipt]
+    delivery = path.split('/')[2:] if DELIVERY_RECEIPT_PATH.fullmatch(path) or DELIVERY_OPENED_PATH.fullmatch(path) else None
     h, server = handler, handler.server
     def reply(status, data):
         h.json(status, data)
         return True
-    if not h.auth(server.ui_token):
-        return reply(401, {"error": "unauthorized"})
     if server.resetting or server.closing:
         return reply(503, {"error": "resetting" if server.resetting else "shutting_down"})
     controller = server.character_agent
@@ -81,7 +83,7 @@ def route(handler, method, path):
             if path == '/agent/interactions': return reply(200, {'requests': controller.interactions.list()})
             if path in ('/agent/goals', '/agent/jobs') or job:
                 if controller.jobs is None: return reply(503, {'error': 'job_store_unavailable'})
-                if job and job[2] is not None: return reply(405, {'error':'method_not_allowed'})
+                if job_action: return reply(405, {'error':'method_not_allowed'})
                 controller._recover_jobs()
                 if path == '/agent/goals': return reply(200, {'goals': controller.jobs.store.goals()})
                 if path == '/agent/jobs': return reply(200, {'jobs': controller.jobs.store.list()})
@@ -133,7 +135,7 @@ def route(handler, method, path):
         if run and method == 'POST':
             if set(body) != {'generation'} or type(body['generation']) is not int: raise ValueError('invalid_payload')
             return reply(*controller.cancel_run(run[1], body['generation']))
-        if path.startswith("/character/login/") and method == "POST":
+        if path in ("/character/login/start", "/character/login/cancel", "/character/login/logout") and method == "POST":
             return reply(200, controller.login(path.rsplit("/", 1)[1], body))
         if path == "/character/acp/install" and method == "POST":
             if set(body) != {"agent_id"} or not isinstance(body["agent_id"], str): raise ValueError("invalid_payload")
@@ -171,10 +173,10 @@ def route(handler, method, path):
                 except KernelNotReady as error:
                     return reply(503, {'error': error.code, 'runtime': error.runtime})
                 return reply(202, value)
-            if job and job[2] == 'cancel':
+            if job_action and job_action[2] == 'cancel':
                 if body: raise ValueError('invalid_payload')
                 return reply(202, {'job_id': job[1], 'cancelled': controller.jobs.cancel(job[1])})
-            if job and job[2] == 'resume':
+            if job_action and job_action[2] == 'resume':
                 if set(body) - {'text', 'use_current_backend'} or type(body.get('use_current_backend', False)) is not bool:
                     raise ValueError('invalid_payload')
                 return reply(202, controller.resume_job(job[1], text=body.get('text', ''), use_current_backend=body.get('use_current_backend', False)))

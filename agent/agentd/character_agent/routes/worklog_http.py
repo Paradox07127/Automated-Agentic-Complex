@@ -3,8 +3,8 @@ import datetime
 import re
 from urllib.parse import parse_qs, urlparse
 
-TASK = re.compile(r'^/memory/tasks/([^/]{1,64})$')
-DAY = re.compile(r'^/memory/days/(\d{4}-\d{2}-\d{2})$')
+from route_registry import MEMORY_DAY_PATH, MEMORY_TASK_PATH, WORKLOG_HTTP, owns
+
 STATUSES = ('active', 'done', 'parked', 'uncertain')
 SESSION_FIELDS = ('id', 'kind', 'agent', 'project', 'title', 'start', 'end', 'status', 'task_id')
 TASK_FIELDS = ('id', 'project', 'title', 'goal', 'goal_authority', 'status', 'progress', 'next_step', 'blockers',
@@ -38,16 +38,15 @@ def _day(row):
 
 
 def route(handler, method, path):
-    task_match, day_match = TASK.fullmatch(path), DAY.fullmatch(path)
-    if path not in ('/memory/sessions', '/memory/tasks', '/memory/days') and not task_match and not day_match:
+    if not owns(WORKLOG_HTTP, path):
         return False
+    task_match, day_match = MEMORY_TASK_PATH.fullmatch(path), MEMORY_DAY_PATH.fullmatch(path)
     server = handler.server
 
     def reply(code, body):
         handler.json(code, body)
         return True
 
-    if not handler.auth(server.ui_token): return reply(401, {'error': 'unauthorized'})
     if server.resetting or server.closing: return reply(503, {'error': 'unavailable'})
     server.sync_privacy()
     work = getattr(server, 'worklog', None)
@@ -92,17 +91,17 @@ def route(handler, method, path):
             cards = [row for row in work.tasks() if allowed(row)]
             return reply(200, {'tasks': [_task(row) for row in cards if row['status'] in statuses],
                                'counts': {status: sum(row['status'] == status for row in cards) for status in STATUSES}})
-        if day_match:
-            date = _date(day_match[1]).isoformat()
-            period = query.get('period', ['day'])[0]
-            if period not in ('day', 'week'): raise ValueError('invalid_period')
-            day = work.day(date, period)
-            if not allowed(day) or day['state'] != 'completed': return reply(404, {'error': 'day_not_found'})
-            return reply(200, _day(day))
-        start = _date(query.get('from', [today])[0])
-        end = _date(query.get('to', [today])[0])
-        if not 0 <= (end - start).days < 31: raise ValueError('invalid_range')
-        days = [work.day((start + datetime.timedelta(days=n)).isoformat()) for n in range((end - start).days + 1)]
-        return reply(200, {'days': [_day(day) for day in days if allowed(day) and day['state'] == 'completed']})
+        if path == '/memory/days':
+            start = _date(query.get('from', [today])[0])
+            end = _date(query.get('to', [today])[0])
+            if not 0 <= (end - start).days < 31: raise ValueError('invalid_range')
+            days = [work.day((start + datetime.timedelta(days=n)).isoformat()) for n in range((end - start).days + 1)]
+            return reply(200, {'days': [_day(day) for day in days if allowed(day) and day['state'] == 'completed']})
+        date = _date(day_match[1]).isoformat()
+        period = query.get('period', ['day'])[0]
+        if period not in ('day', 'week'): raise ValueError('invalid_period')
+        day = work.day(date, period)
+        if not allowed(day) or day['state'] != 'completed': return reply(404, {'error': 'day_not_found'})
+        return reply(200, _day(day))
     except ValueError as error:
         return reply(400, {'error': str(error)})

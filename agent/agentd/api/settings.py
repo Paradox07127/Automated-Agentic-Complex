@@ -1,9 +1,9 @@
 """POST /model/*, PUT /behavior/capabilities, /behavior/switches and /settings/live, /proactive/*, and POST /reset."""
 from datetime import date
-import re
 from urllib.parse import parse_qs, urlparse
 
 import c1
+from api.views import _query_date
 from character.interactions import PRESETS
 from personal.brief_day import brief_day
 
@@ -193,12 +193,8 @@ class SettingsMixin:
 
     def _brief_day_get(self):
         query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
-        raw = query.get("date", [""])[0]
-        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", raw):
-            return self._json(400, {"error": "invalid_date"})
-        try:
-            day = date.fromisoformat(raw)
-        except ValueError:
+        day = _query_date(query.get("date", [""])[0])
+        if day is None:
             return self._json(400, {"error": "invalid_date"})
         now = self.server.clock()
         if not 0 <= (date.fromtimestamp(now) - day).days <= 6:

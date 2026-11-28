@@ -24,6 +24,29 @@ CHARACTER_MOTION_GRAPH_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motio
 CHARACTER_MOTION_GROUPS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motion-groups$")
 CHARACTER_MOD_SETTINGS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/mod-settings$")
 INTEGRATION_REMINDER_PATH = re.compile(r"^/integration/reminders/([0-9a-f]{1,64})$")
+MEMORY_TASK_PATH = re.compile(r"^/memory/tasks/([^/]{1,64})$")
+MEMORY_DAY_PATH = re.compile(r"^/memory/days/(\d{4}-\d{2}-\d{2})$")
+MEMORY_RUN_PATH = re.compile(r"^/memory/runs/([A-Za-z0-9_-]{1,128})$")
+OWN_SESSION_PATH = re.compile(r"^/sessions/(own:[a-f0-9]{12})$")
+BRIEF_PATH = re.compile(r"^/observation/briefs/(brief-[a-f0-9]{32})$")
+CHARACTER_TASK_PATH = re.compile(r"^/tasks/([^/]{1,128})/(continue|cancel)$")
+SCOPE_REVOKE_PATH = re.compile(r"^/agent/scopes/([^/]{1,128})/revoke$")
+GOAL_PATH = re.compile(r"^/agent/goals/([a-f0-9]{32})$")
+INTERACTION_PATH = re.compile(r"^/agent/interactions/([a-f0-9]{32})/(answer|dismiss|continue)$")
+JOB_PATH = re.compile(r"^/agent/jobs/([a-f0-9]{32})$")
+JOB_ACTION_PATH = re.compile(r"^/agent/jobs/([a-f0-9]{32})/(cancel|resume)$")
+RUN_CANCEL_PATH = re.compile(r"^/agent/runs/([A-Za-z0-9_-]{1,128})/cancel$")
+RUN_ITEMS_PATH = re.compile(r"^/agent/runs/([A-Za-z0-9_-]{1,128})/items$")
+CONVERSATION_PATH = re.compile(r"^/conversations/([a-f0-9]{32})$")
+CONVERSATION_TURNS_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/turns$")
+CONVERSATION_ACTION_PATH = re.compile(r"^/conversations/([a-f0-9]{32})/(activate|messages|cancel)$")
+CANONICAL_TASK_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}(?:/steps)?$")
+CANONICAL_TASK_FILES_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/files$")
+CANONICAL_TASK_DECISION_PATH = re.compile(r"^/agent/tasks/[^/]{1,196}/(accept|reject)$")
+DELIVERY_RECEIPT_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/(presented|viewed)$")
+DELIVERY_OPENED_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/opened$")
+OBSERVATION_SOURCE_PATH = re.compile(r"^/observation/sources/(?:(?:obs-|work-)[a-f0-9]{32}(?:/(?:changes|image))?|tl-[0-9]{1,18})$")
+TASK_UNDERSTANDING_PATH = re.compile(r"^/task-understanding/[A-Za-z0-9_-]{1,132}/correct$")
 
 # server attribute names of the tokens a route accepts
 NONE = ()
@@ -137,14 +160,14 @@ REGISTRY = (
           owner=WORKLOG_HTTP, summary="Session summaries for one day", response="memory-sessions.json"),
     Route("GET", "/memory/tasks", UI, "read", ("main",),
           owner=WORKLOG_HTTP, summary="Task cards and visible status counts", response="memory-tasks.json"),
-    Route("GET", re.compile(r"^/memory/tasks/([^/]{1,64})$"), UI, "read", ("main",),
+    Route("GET", MEMORY_TASK_PATH, UI, "read", ("main",),
           templates=("/memory/tasks/:task_id",), owner=WORKLOG_HTTP,
           summary="One task card and its session summaries", response="memory-task.json"),
-    Route("PATCH", re.compile(r"^/memory/tasks/([^/]{1,64})$"), UI, "write", ("main",),
+    Route("PATCH", MEMORY_TASK_PATH, UI, "write", ("main",),
           templates=("/memory/tasks/:task_id",), owner=WORKLOG_HTTP, summary="Correct a task card at its revision"),
     Route("GET", "/memory/days", UI, "read", ("main",),
           owner=WORKLOG_HTTP, summary="Daily summaries for up to 31 days", response="memory-days.json"),
-    Route("GET", re.compile(r"^/memory/days/(\d{4}-\d{2}-\d{2})$"), UI, "read", ("main",),
+    Route("GET", MEMORY_DAY_PATH, UI, "read", ("main",),
           templates=("/memory/days/:date",), owner=WORKLOG_HTTP, summary="One day or week summary"),
     Route("GET", "/memory/export", UI, "read", ("main",),
           owner=SERVER, action="_memory_get", summary="Export the active facts, of one owner with ?owner="),
@@ -236,7 +259,7 @@ REGISTRY = (
     Route("GET", "/conversations", UI, "read", ("main",),
           owner=CONTROL_PANEL, summary="Conversations and whether one is busy",
           response="conversations.json"),
-    Route("GET", re.compile(r"^/conversations/([a-f0-9]{32})/turns$"), UI, "read", ("main",), templates=("/conversations/:conversation_id/turns",),
+    Route("GET", CONVERSATION_TURNS_PATH, UI, "read", ("main",), templates=("/conversations/:conversation_id/turns",),
           owner=CONTROL_PANEL, summary="Turns of one conversation", response="conversations-turns.json"),
     Route("GET", "/character/runtime", UI, "read", ("main", "stack", "onboarding"),
           owner=AGENT_HTTP, summary="Personal agent runtime settings and status",
@@ -252,11 +275,11 @@ REGISTRY = (
           owner=AGENT_HTTP, summary="Workspace scopes"),
     Route("GET", "/agent/runs", UI, "read", ("main",),
           owner=AGENT_HTTP, summary="Agent runs"),
-    Route("GET", re.compile(r"^/agent/runs/([A-Za-z0-9_-]{1,128})/items$"), UI, "read", ("main",), templates=("/agent/runs/:run_id/items",),
+    Route("GET", RUN_ITEMS_PATH, UI, "read", ("main",), templates=("/agent/runs/:run_id/items",),
           owner=AGENT_HTTP, summary="Items of one agent run"),
     Route("GET", "/memory/runs", UI, "read", ("main",),
           owner=AGENT_HTTP, summary="Memory pipeline runs"),
-    Route("GET", re.compile(r"^/memory/runs/([A-Za-z0-9_-]{1,128})$"), UI, "read", ("main",), templates=("/memory/runs/:run_id",),
+    Route("GET", MEMORY_RUN_PATH, UI, "read", ("main",), templates=("/memory/runs/:run_id",),
           owner=AGENT_HTTP, summary="One memory pipeline run"),
     Route("GET", "/agent/goals", UI, "read", ("main",),
           owner=AGENT_HTTP, summary="Background goals", response="agent-goals.json"),
@@ -264,20 +287,20 @@ REGISTRY = (
           owner=AGENT_HTTP, summary="Background jobs", response="agent-jobs.json"),
     Route("GET", "/agent/tasks", UI, "read", ("main",),
           owner=AGENT_HTTP, summary="Canonical tasks page", response="agent-tasks.json"),
-    Route("GET", re.compile(r"^/agent/tasks/[^/]{1,196}(?:/steps)?$"), UI, "read", ("main",),
+    Route("GET", CANONICAL_TASK_PATH, UI, "read", ("main",),
           templates=("/agent/tasks/:task_id", "/agent/tasks/:task_id/steps"),
           owner=AGENT_HTTP, summary="One canonical task or its steps"),
-    Route("GET", re.compile(r"^/agent/tasks/[^/]{1,196}/files$"), UI, "read", ("main",), templates=("/agent/tasks/:task_id/files",),
+    Route("GET", CANONICAL_TASK_FILES_PATH, UI, "read", ("main",), templates=("/agent/tasks/:task_id/files",),
           owner=AGENT_HTTP, summary="Files of one canonical task"),
     Route("GET", "/agent/deliveries", UI, "read", ("main",),
           owner=AGENT_HTTP, summary="Deliveries page"),
-    Route("POST", re.compile(r"^/agent/tasks/[^/]{1,196}/(accept|reject)$"), UI, "write", ("main", "stack"),
+    Route("POST", CANONICAL_TASK_DECISION_PATH, UI, "write", ("main", "stack"),
           templates=("/agent/tasks/:task_id/accept", "/agent/tasks/:task_id/reject"),
           owner=AGENT_HTTP, summary="Accept or reject a canonical task's delivery"),
-    Route("POST", re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/(presented|viewed)$"), UI, "write", ("main",),
+    Route("POST", DELIVERY_RECEIPT_PATH, UI, "write", ("main",),
           templates=("/agent/deliveries/:delivery_id/presented", "/agent/deliveries/:delivery_id/viewed"),
           owner=AGENT_HTTP, summary="Presented or viewed receipt for a delivery"),
-    Route("POST", re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/opened$"), UI, "write", ("main",),
+    Route("POST", DELIVERY_OPENED_PATH, UI, "write", ("main",),
           templates=("/agent/deliveries/:delivery_id/opened",),
           owner=AGENT_HTTP, summary="Mark one of a delivery's artifacts opened"),
     Route("GET", "/task-understanding", UI, "read", ("main",),
@@ -289,7 +312,7 @@ REGISTRY = (
     Route("GET", "/observation/sources", UI, "read", ("main",),
           owner=OBSERVATION_HTTP, summary="Search observation sources",
           response="observation-sources.json"),
-    Route("GET", re.compile(r"^/observation/sources/(?:(?:obs-|work-)[a-f0-9]{32}(?:/(?:changes|image))?|tl-[0-9]{1,18})$"), UI, "read", ("main",),
+    Route("GET", OBSERVATION_SOURCE_PATH, UI, "read", ("main",),
           templates=("/observation/sources/:source_id", "/observation/sources/:source_id/changes", "/observation/sources/:source_id/image"),
           owner=OBSERVATION_HTTP, summary="One observation source, its changes or image"),
     Route("POST", "/observation/analyze", UI, "write", ("main",),
@@ -302,18 +325,18 @@ REGISTRY = (
     Route("GET", "/observation/briefs/settings", UI, "read", ("main",),
           owner=BRIEFS_HTTP, summary="Observation brief settings",
           response="observation-briefs-settings.json"),
-    Route("GET", re.compile(r"^/observation/briefs/(brief-[a-f0-9]{32})$"), UI, "read", ("main",), templates=("/observation/briefs/:brief_id",),
+    Route("GET", BRIEF_PATH, UI, "read", ("main",), templates=("/observation/briefs/:brief_id",),
           owner=BRIEFS_HTTP, summary="One observation brief"),
     Route("POST", "/observation/briefs", UI, "write", ("main",),
           owner=BRIEFS_HTTP, summary="Request an observation brief"),
     Route("POST", "/observation/briefs/settings", UI, "write", ("main",),
           owner=BRIEFS_HTTP, summary="Change observation brief settings"),
-    Route("DELETE", re.compile(r"^/observation/briefs/(brief-[a-f0-9]{32})$"), UI, "write", ("main",), templates=("/observation/briefs/:brief_id",),
+    Route("DELETE", BRIEF_PATH, UI, "write", ("main",), templates=("/observation/briefs/:brief_id",),
           owner=BRIEFS_HTTP, summary="Dismiss an observation brief"),
-    Route("POST", re.compile(r"^/task-understanding/[A-Za-z0-9_-]{1,132}/correct$"), UI, "write", ("main",),
+    Route("POST", TASK_UNDERSTANDING_PATH, UI, "write", ("main",),
           templates=("/task-understanding/:item_id/correct",),
           owner=UNDERSTANDING_HTTP, summary="Correct a provisional task understanding"),
-    Route("GET", re.compile(r"^/agent/jobs/([a-f0-9]{32})$"), UI, "read", ("main",), templates=("/agent/jobs/:job_id",),
+    Route("GET", JOB_PATH, UI, "read", ("main",), templates=("/agent/jobs/:job_id",),
           owner=AGENT_HTTP, summary="One background job"),
     Route("GET", "/agent/interactions", UI, "read", ("main",),
           owner=AGENT_HTTP, summary="Open agent questions and approvals",
@@ -452,19 +475,19 @@ REGISTRY = (
           owner=SERVER, action="_commitment_seen", summary="Receipt that a reminder's card was on screen"),
     Route("POST", "/conversations", UI, "write", ("main",),
           owner=CONTROL_PANEL, summary="Create a conversation"),
-    Route("POST", re.compile(r"^/conversations/([a-f0-9]{32})/(activate|messages|cancel)$"), UI, "write", ("main",),
+    Route("POST", CONVERSATION_ACTION_PATH, UI, "write", ("main",),
           templates=("/conversations/:conversation_id/activate", "/conversations/:conversation_id/messages", "/conversations/:conversation_id/cancel"),
           owner=CONTROL_PANEL, summary="Activate, message or cancel a conversation"),
     Route("POST", "/agent/scopes", UI, "write", ("main", "stack"),
           owner=AGENT_HTTP, summary="Create a workspace scope"),
-    Route("POST", re.compile(r"^/agent/scopes/([^/]{1,128})/revoke$"), UI, "write", ("main", "stack"), templates=("/agent/scopes/:scope_id/revoke",),
+    Route("POST", SCOPE_REVOKE_PATH, UI, "write", ("main", "stack"), templates=("/agent/scopes/:scope_id/revoke",),
           owner=AGENT_HTTP, summary="Revoke a workspace scope"),
     Route("POST", "/agent/artifacts/revert", UI, "write", ("main",),
           owner=AGENT_HTTP, summary="Write an artifact's previous version back as its next version"),
-    Route("POST", re.compile(r"^/tasks/([^/]{1,128})/(continue|cancel)$"), UI, "write", ("main",),
+    Route("POST", CHARACTER_TASK_PATH, UI, "write", ("main",),
           templates=("/tasks/:task_id/continue", "/tasks/:task_id/cancel"),
           owner=AGENT_HTTP, summary="Continue or cancel a character task"),
-    Route("POST", re.compile(r"^/agent/runs/([A-Za-z0-9_-]{1,128})/cancel$"), UI, "write", ("main", "stack"),
+    Route("POST", RUN_CANCEL_PATH, UI, "write", ("main", "stack"),
           templates=("/agent/runs/:run_id/cancel",),
           owner=AGENT_HTTP, summary="Cancel an agent run"),
     Route("POST", "/character/acp/install", UI, "write", ("main",),
@@ -475,17 +498,17 @@ REGISTRY = (
           owner=AGENT_HTTP, summary="Cancel the in-app kernel sign-in"),
     Route("POST", "/character/login/logout", UI, "write", ("main",),
           owner=AGENT_HTTP, summary="Sign the saved kernel out of its in-app login"),
-    Route("POST", re.compile(r"^/agent/interactions/([a-f0-9]{32})/(answer|dismiss|continue)$"), UI, "write", ("main", "stack"),
+    Route("POST", INTERACTION_PATH, UI, "write", ("main", "stack"),
           templates=("/agent/interactions/:interaction_id/answer", "/agent/interactions/:interaction_id/dismiss", "/agent/interactions/:interaction_id/continue"),
           owner=AGENT_HTTP, summary="Answer, dismiss or continue an agent question or approval",
           request="approval-answer.schema.json"),
     Route("POST", "/agent/goals", UI, "write", ("main",),
           owner=AGENT_HTTP, summary="Create a background goal"),
-    Route("POST", re.compile(r"^/agent/goals/([a-f0-9]{32})$"), UI, "write", ("main",), templates=("/agent/goals/:goal_id",),
+    Route("POST", GOAL_PATH, UI, "write", ("main",), templates=("/agent/goals/:goal_id",),
           owner=AGENT_HTTP, summary="Update a background goal"),
     Route("POST", "/agent/jobs", UI, "write", ("main", "stack"),
           owner=AGENT_HTTP, summary="Submit a background job"),
-    Route("POST", re.compile(r"^/agent/jobs/([a-f0-9]{32})/(cancel|resume)$"), UI, "write", ("main", "stack"),
+    Route("POST", JOB_ACTION_PATH, UI, "write", ("main", "stack"),
           templates=("/agent/jobs/:job_id/cancel", "/agent/jobs/:job_id/resume"),
           owner=AGENT_HTTP, summary="Cancel or resume a background job"),
     Route("PUT", "/observation/paused", UI, "write", ("main",),
@@ -518,9 +541,9 @@ REGISTRY = (
     Route("PUT", FACT_MARK_PATH, UI, "write", ("main",),
           templates=("/memory/facts/:fact_id/locked", "/memory/facts/:fact_id/quiet"), owner=SERVER,
           action="_fact_mark_put", summary="Lock a memory fact, or mark it 不再提及"),
-    Route("PUT", re.compile(r"^/conversations/([a-f0-9]{32})$"), UI, "write", ("main",), templates=("/conversations/:conversation_id",),
+    Route("PUT", CONVERSATION_PATH, UI, "write", ("main",), templates=("/conversations/:conversation_id",),
           owner=CONTROL_PANEL, summary="Update or archive a conversation"),
-    Route("PUT", re.compile(r"^/sessions/(own:[a-f0-9]{12})$"), UI, "write", ("main",), templates=("/sessions/:session_id",),
+    Route("PUT", OWN_SESSION_PATH, UI, "write", ("main",), templates=("/sessions/:session_id",),
           owner=CONTROL_PANEL, summary="Update an own session"),
     Route("PUT", "/character/runtime", UI, "write", ("main", "onboarding"),
           owner=AGENT_HTTP, summary="Change personal agent runtime settings"),
@@ -544,8 +567,14 @@ REGISTRY = (
           owner=SERVER, action="_context_item_delete", summary="Clear one context item"),
     Route("DELETE", EPISODE_PATH, UI, "write", ("main",), templates=("/episodes/:episode_id",),
           owner=SERVER, action="_episode_remove", summary="Delete a summary"),
-    Route("DELETE", re.compile(r"^/conversations/([a-f0-9]{32})$"), UI, "write", ("main",), templates=("/conversations/:conversation_id",),
+    Route("DELETE", CONVERSATION_PATH, UI, "write", ("main",), templates=("/conversations/:conversation_id",),
           owner=CONTROL_PANEL, summary="Delete a conversation"),
-    Route("DELETE", re.compile(r"^/sessions/(own:[a-f0-9]{12})$"), UI, "write", ("main",), templates=("/sessions/:session_id",),
+    Route("DELETE", OWN_SESSION_PATH, UI, "write", ("main",), templates=("/sessions/:session_id",),
           owner=CONTROL_PANEL, summary="Delete an own session"),
 )
+
+
+def owns(owner, path):
+    """True when a route of owner, of any method, takes path."""
+    return any(r.path == path if isinstance(r.path, str) else r.path.fullmatch(path)
+               for r in REGISTRY if r.owner == owner)

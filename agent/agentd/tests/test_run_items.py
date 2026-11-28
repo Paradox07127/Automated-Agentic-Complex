@@ -267,9 +267,6 @@ class RunItemTests(unittest.TestCase):
         self.assertEqual([r['item_id'] for r in replies[-1][1]['items']], ['first', 'second'])
         self.assertTrue(route(handler, 'GET', '/agent/runs/missing/items'))
         self.assertEqual(replies[-1], (404, {'error': 'unknown_run'}))
-        handler.auth = lambda _: False
-        route(handler, 'GET', '/agent/runs/run/items')
-        self.assertEqual(replies[-1][0], 401)
 
     def test_transport_preserves_request_metadata_and_links_result_without_output(self):
         session = ManagedCodexSession(SimpleNamespace(), [{'name': 'lookup'}])

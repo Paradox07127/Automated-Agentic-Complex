@@ -30,10 +30,11 @@ from daemon.rituals_glue import TAP_REGION_TEXT
 from sessions.events import normalize_claude, normalize_codex
 from route_registry import COMMITMENT_PATH, REGISTRY, SERVER, SESSION_PATH, TASK_PATH
 from infra import plugins
+from infra.localtime import midnight, wall
 from infra.secrets import ModelError
 from infra.store import checkpoint
 from tools import install_hooks
-from api.views import _fact_text, _midnight, _iso
+from api.views import _fact_text, _query_date
 from daemon.error_record import SLUG
 
 NORMALIZERS = {"/hook/claude": normalize_claude, "/hook/codex": normalize_codex}
@@ -225,9 +226,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     def body(self):
         return self._body()
 
-    def auth(self, token):
-        return self._auth(token)
-
     @_answers_500
     def do_GET(self):
         try:
@@ -329,7 +327,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         if detail is None:
             return self._json(404, {"error": "observation_not_found"})
         for field in ("requested_at", "observed_at"):
-            detail[field] = _iso(detail[field]) if detail[field] is not None else None
+            detail[field] = wall(detail[field]) if detail[field] is not None else None
         items = self.server._assembled[1] if self.server._assembled is not None else None
         detail["used_in_last_turn"] = None if items is None else any(
             item.get("type") == "view" and item.get("observation_id") == detail["request_id"] for item in items)
@@ -360,11 +358,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         """GET /day/segments, /episodes and /summary/runs of ?date=, today by default."""
         path = urlparse(self.path).path
         day = parse_qs(urlparse(self.path).query).get("date", [datetime.date.today().isoformat()])[0]
-        try:  # fromisoformat alone also takes 20261022 and 2026-W43-4
-            valid = bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", day)) and bool(datetime.date.fromisoformat(day))
-        except ValueError:
-            valid = False
-        if not valid:
+        if _query_date(day) is None:
             return self._json(400, {"error": "invalid_date"})
         if path == "/episodes":
             return self._episodes_day(day)
@@ -427,7 +421,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     def _attention_browser(self):
         if self.server.attention is None:
             return self._json(503, {"error": "no_attention"})
-        summary = self.server.attention.browser_summary(_midnight(), self.server.attention.clock())
+        summary = self.server.attention.browser_summary(midnight(), self.server.attention.clock())
         if self.server.observation_paused():
             summary.update(current=None, focused=False)
         return self._json(200, summary)
