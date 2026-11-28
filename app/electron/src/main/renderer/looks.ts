@@ -1,5 +1,6 @@
 // Her look: what the renderer reports goes into state.json and config.json,
 // a remembered look that differs at hello is sent once, and the bridge ops wait for the renderer's reply. Platform-free.
+import type { AgentdApi } from '../../common/c6.ts';
 import {
   type ModReceipt, type ModValues, storedModSettings, storedSwitches, type SwitchReply, withModSettings, withSwitches, modArgument,
 } from '../../common/looks.ts';
@@ -48,10 +49,10 @@ export function rememberedLooks(supportDir: string, configPath: string): Remembe
 /** The character switch's ports over the host link, the support dir and agentd's HTTP API. */
 export function linkSwitchPorts(o: {
   link: Pick<HostLink, 'sendSetCharacter'>; supportDir: string;
-  agentd: ((method: string, path: string, json?: unknown) => Promise<{ status: number; body: Uint8Array }>) | null;
+  agentd: Pick<AgentdApi, 'json'> | null;
   agentdRunning(): boolean; restartAvatar(id: string): void; renderable(id: string): boolean; known(id: string): boolean; log(line: string): void;
 }): SwitchPorts {
-  const agentd = agentdSwitchPorts(o.agentd ?? (async () => { throw new Error('agentd 没有配置'); }));
+  const agentd = agentdSwitchPorts(o.agentd ?? { json: async () => { throw new Error('agentd 没有配置'); } });
   return {
     ...agentd, agentdRunning: o.agentdRunning, restartAvatar: o.restartAvatar, renderable: o.renderable, known: o.known,
     setCharacter: (id) => o.link.sendSetCharacter(id, lastAppearance(o.supportDir, id)),

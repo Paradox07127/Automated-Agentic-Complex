@@ -3,14 +3,15 @@
 // runs, and her character's motion settings from config.json; with the touch switches from config.json and her
 // `motion.stroke` for the stack.
 import { behaviorCapabilities, touchSettings } from '../../common/c3.ts';
+import type { AgentdApi } from '../../common/c6.ts';
 import { storedSwitches } from '../../common/looks.ts';
 import { loadOverrides, sentOverrides } from '../../common/motion-overrides.ts';
 import { behaviorSwitches } from '../../common/settings.ts';
 import type { LinkEvent, LinkOptions } from './link.ts';
 
 export interface ReportPorts {
-  /** agentd's client (AgentdClient.request); one that throws counts as status 0. */
-  agentd: { request(method: string, path: string, json?: unknown): Promise<{ status: number; body?: Uint8Array }> };
+  /** One that throws counts as status 0. */
+  agentd: Pick<AgentdApi, 'request'>;
   /** agentd is running. */
   agentdRunning(): boolean;
   /** config.json as saved now. */
@@ -95,7 +96,7 @@ export function rendererReports(o: ReportPorts) {
       for (let i = 0; i < 12; i++) {
         try {
           const r = await o.agentd.request('PUT', '/behavior/motion_prefs', body);
-          answer = { status: r.status, reply: r.body ? JSON.parse(Buffer.from(r.body).toString('utf8')) : {} };
+          answer = { status: r.status, reply: r.body.length ? JSON.parse(Buffer.from(r.body).toString('utf8')) : {} };
         } catch {
           answer = { status: 0, reply: {} };
         }

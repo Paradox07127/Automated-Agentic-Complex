@@ -1,6 +1,7 @@
 // The attention sampler as index.ts starts it: its ports over agentd's client, the blacklist file and config.json.
 import { join } from 'node:path';
 import type { AttentionSample, HelperY } from '../../common/attention.ts';
+import type { AgentdApi } from '../../common/c6.ts';
 import type { Subsystem } from '../../common/plugins.ts';
 import { agentdPost } from '../context/shell.ts';
 import { BlacklistFile } from './blacklist.ts';
@@ -10,7 +11,7 @@ export interface ShellAttentionOptions {
   /** The shell's arguments: `--no-attention` (test and host runs) starts no sampler, so no window title is read. */
   argv: readonly string[];
   helper: AttentionPorts['helper'];
-  agentd: { request(method: string, path: string, json?: unknown): Promise<{ status: number; body: Buffer }> };
+  agentd: Pick<AgentdApi, 'json'>;
   /** Shared blacklist instance; created if omitted. */
   blacklist?: BlacklistFile;
   /** `agentd_state_dir`, which holds blacklist.json. */

@@ -3,7 +3,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { Backoff, type Health, parseHealth } from '../../common/agentd.ts';
-import { type AgentdState, decodeRuntime, decodeState, feedStreamEdge, type Runtime, type SSEEvent, SSEParser } from '../../common/c6.ts';
+import { type AgentdApi, type AgentdState, decodeRuntime, decodeState, feedStreamEdge, type Runtime, type SSEEvent, SSEParser } from '../../common/c6.ts';
 
 /** One `GET /health` probe: 1 s without a byte or 2 s in all is unreachable. */
 export function health(port: number): Promise<Health> {
@@ -89,7 +89,7 @@ function loopbackOrigin(baseUrl: string): string {
   return url.origin;
 }
 
-export class AgentdClient {
+export class AgentdClient implements AgentdApi {
   readonly runtimePath: string;
   private readonly idleTimeout: number;
   private cached: { stamp: string; runtime: Runtime } | undefined;
@@ -137,6 +137,20 @@ export class AgentdClient {
     if (reply.status !== 401) return reply;
     const retry = this.target(path, true);
     return send(retry.url, method, headers(retry.auth), this.idleTimeout, body);
+  }
+
+  async text(method: string, path: string, json?: unknown, extra?: Record<string, string>): Promise<{ status: number; body: string }> {
+    const reply = await this.request(method, path, json, extra);
+    return { status: reply.status, body: reply.body.toString('utf8') };
+  }
+
+  async json(method: string, path: string, json?: unknown, extra?: Record<string, string>): Promise<{ status: number; body: Record<string, unknown> | null }> {
+    const reply = await this.text(method, path, json, extra);
+    let body: unknown = null;
+    try {
+      body = JSON.parse(reply.body);
+    } catch { /* not JSON: null */ }
+    return { status: reply.status, body: typeof body === 'object' && body !== null && !Array.isArray(body) ? body as Record<string, unknown> : null };
   }
 
   async state(): Promise<AgentdState> {

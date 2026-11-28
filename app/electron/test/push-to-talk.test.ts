@@ -40,7 +40,7 @@ function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string
   const requests: [string, Record<string, unknown>][] = [];
   const posts: [string, unknown][] = [];
   /** The headers of each post, in `posts`' order. */
-  const headers: Record<string, string>[] = [];
+  const headers: (Record<string, string> | undefined)[] = [];
   const stops: (number | undefined)[] = [];
   const hints: (VoiceHint | null)[] = [];
   const logs: string[] = [];

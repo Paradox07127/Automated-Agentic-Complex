@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { parseHealth } from '../src/common/agentd.ts';
 import { decodeRuntime, decodeState, feedStreamEdge, type SSEEvent, SSEParser } from '../src/common/c6.ts';
 import { agentdSwitchPorts } from '../src/common/switch.ts';
-import { AgentdClient, FeedClient, REQUEST_IDLE_TIMEOUT } from '../src/main/agentd/client.ts';
+import { AgentdClient, FeedClient, NotSentError, REQUEST_IDLE_TIMEOUT } from '../src/main/agentd/client.ts';
 
 const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../../protocol/C6-agentd-api/fixtures/${name}`, import.meta.url), 'utf8'));
@@ -122,6 +122,24 @@ test('a DELETE body goes with its Content-Length, which agentd reads the body by
   }).finally(() => fake.close());
 });
 
+test('text gives the reply as text; json only a JSON object, else null; both throw when agentd cannot be reached', async () => {
+  const bodies: Record<string, string> = { '/object': '{"a":"读"}', '/array': '[1]', '/number': '5', '/empty': '', '/html': '<html>' };
+  const fake = await fakeAgentd((req, res) => { res.writeHead(req.url === '/object' ? 200 : 500).end(bodies[req.url!]); });
+  await withRuntime(async (dir, write) => {
+    write(fake.url, 'tok');
+    const client = new AgentdClient(join(dir, 'ui-runtime.json'));
+    try {
+      assert.deepEqual(await client.text('GET', '/object'), { status: 200, body: '{"a":"读"}' });
+      assert.deepEqual(await client.json('GET', '/object'), { status: 200, body: { a: '读' } });
+      for (const path of ['/array', '/number', '/empty', '/html']) assert.deepEqual(await client.json('GET', path), { status: 500, body: null }, path);
+    } finally {
+      await fake.close();
+    }
+    await assert.rejects(client.text('GET', '/object'), NotSentError);
+    await assert.rejects(client.json('GET', '/object'), NotSentError);
+  });
+});
+
 test('the feed reconnects after the stream ends and resumes from the last event id', async () => {
   const connections: (string | undefined)[] = [];
   const fake = await fakeAgentd((req, res) => {
@@ -178,7 +196,7 @@ test('a request agentd never answers fails after the idle timeout, so a switch c
     const started = Date.now();
     await assert.rejects(client.request('POST', '/speech/cancel', {}), /timed out/);
     assert.ok(Date.now() - started < 2000, `${Date.now() - started} ms`);
-    const ports = agentdSwitchPorts((method, path, json) => client.request(method, path, json));
+    const ports = agentdSwitchPorts(client);
     assert.equal((await ports.commit('sw-1')).kind, 'failed');
     assert.equal((await ports.abort('sw-1')).kind, 'failed');
     assert.deepEqual(seen, ['POST /speech/cancel', 'POST /character/commit', 'POST /character/abort']);

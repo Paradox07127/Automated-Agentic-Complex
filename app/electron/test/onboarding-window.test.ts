@@ -216,13 +216,15 @@ async function greeting(groups: { status: number; body: unknown }, o: { characte
   let over = 0;
   await greetOnDesktop({
     character: () => (o.character === undefined ? 'aster' : o.character),
-    get: async (path) => {
-      asked.push(path);
-      return { status: groups.status, body: JSON.stringify(groups.body) };
-    },
-    post: async (path, json) => {
-      posted.push([path, json, over]);
-      return { status: o.opening ?? 202, body: '{}' };
+    agentd: {
+      text: async (method, path, json) => {
+        if (method === 'GET') {
+          asked.push(path);
+          return { status: groups.status, body: JSON.stringify(groups.body) };
+        }
+        posted.push([path, json, over]);
+        return { status: o.opening ?? 202, body: '{}' };
+      },
     },
     playChain: async (character, start) => {
       played.push([character, start]);

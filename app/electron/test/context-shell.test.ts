@@ -32,7 +32,7 @@ const TEXTEDIT = { window_id: 640, pid: 702, bounds: { x: 0, y: 25, width: 800, 
   app_name: 'TextEdit', app_id: 'com.apple.TextEdit' };
 
 function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?: Record<string, Answer>;
-  agentd?: (path: string, body: Record<string, unknown>) => { status: number; body: unknown } } = {}) {
+  agentd?: (path: string, body: Record<string, unknown>) => { status: number; body: Record<string, unknown> } } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ctx-'));
   writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
   let clock = 1_763_539_200_000;
@@ -66,13 +66,13 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
       },
     },
     agentd: {
-      request: async (method, path, json) => {
+      json: async (method, path, json) => {
         assert.equal(method, 'POST');
         const body = json as Record<string, unknown>;
         posts.push([path, body]);
         const r = o.agentd?.(path, body) ?? (path === '/context/image' ? { status: 'error' in body ? 200 : 202, body: {} }
           : path === '/context/text' ? { status: 202, body: { accepted: true } } : { status: 200, body: {} });
-        return { status: r.status, body: Buffer.from(JSON.stringify(r.body)) };
+        return { status: r.status, body: r.body };
       },
     },
     agentdStateDir: dir, settings: () => state.settings, ownPids: () => [4000], log: (line) => logs.push(line),
@@ -227,7 +227,7 @@ test('the automatic reads follow the attention sampler\'s answer; without a samp
 });
 
 test('look: agentd\'s POST /look answer, as ContextCapturer.lookNow and the main window\'s look read it', async () => {
-  const answers: Record<string, { status: number; body: unknown }> = {
+  const answers: Record<string, { status: number; body: Record<string, unknown> }> = {
     requested: { status: 202, body: { request_id: 'look-1' } },
     blocked: { status: 409, body: { error: 'blocked', reason: 'paused' } },
     rejected: { status: 503, body: { error: 'busy' } },
@@ -243,10 +243,10 @@ test('look: agentd\'s POST /look answer, as ContextCapturer.lookNow and the main
   assert.deepEqual(await s.context!.look(), { kind: 'requested', requestId: 'look-1' });
   assert.ok(s.logs.includes('LOOK result=requested(look-1)'), s.logs.join('\n'));
   s.done();
-  const unreachable = { request: async () => { throw new Error('ECONNREFUSED'); } };
+  const unreachable = { json: async () => { throw new Error('ECONNREFUSED'); } };
   const lines: string[] = [];
   assert.deepEqual(await agentdLook(unreachable, (l) => lines.push(l))(), { kind: 'failed' });
-  const main = agentdLook({ request: async () => ({ status: 202, body: Buffer.from('{"request_id":"look-2"}') }) }, (l) => lines.push(l));
+  const main = agentdLook({ json: async () => ({ status: 202, body: { request_id: 'look-2' } }) }, (l) => lines.push(l));
   assert.deepEqual(await main(), { kind: 'requested', requestId: 'look-2' });
   assert.deepEqual(lines, ['web-main look: failed', 'web-main look: requested(look-2)']);
 });
@@ -268,9 +268,9 @@ test('the attention sampler does not count a screenshot of the context capturer 
     } };
     const sampler = shellAttention({ argv: ['electron', '.'], helper, agentdStateDir: '/nonexistent', settings: () => ({}),
       plan: () => shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true }),
-      agentd: { request: async (_method, path, json) => {
+      agentd: { json: async (_method, path, json) => {
         if (path === '/context/attention') posts.push(json as Record<string, unknown>);
-        return { status: 200, body: Buffer.from('{}') };
+        return { status: 200, body: {} };
       } },
       ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {}, ownCaptureRecent: recent });
     sampler!.helper(true);

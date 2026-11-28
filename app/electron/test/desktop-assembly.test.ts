@@ -12,10 +12,10 @@ import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
 import type { BrowserWindow, Rectangle } from 'electron';
 import type { Handler } from '../src/common/bridge.ts';
+import type { AgentdApi } from '../src/common/c6.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { EventSource, StreamEvent } from '../src/common/page.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
-import type { Request } from '../src/common/stack-source.ts';
 import { TurnMarks } from '../src/common/turn-marks.ts';
 
 /** The tokens of the presents sent. */
@@ -50,7 +50,7 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 }
 
 /** An assembly on fake windows with `extra` arguments until `done`, with config.json in a temporary support dir. */
-function setup(extra: string[], o: { present?: boolean; request?: Request; marks?: TurnMarks; mouse?: () => { x: number; y: number };
+function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['text']; marks?: TurnMarks; mouse?: () => { x: number; y: number };
   mouseDowns?: (listener: () => void) => () => void; feed?: EventSource; noteLine?: () => void; makeWindow?: (kind: string) => void;
   toDip?: (f: Rect) => Rectangle; screens?: () => ScreenInfo[]; hovered?: boolean; talk?: (phase: 'start' | 'stop') => void;
   recent?: DesktopOptions['recent']; dockChanged?: () => void } = {}) {
@@ -551,7 +551,7 @@ test('the presence poll timer runs only while there is no feed or /desktop/prese
   const settle = () => new Promise((r) => setImmediate(r));
   try {
     let status = 200, n = 0;
-    const request: Request = async () => ({ status, body: JSON.stringify({ n: ++n }) });
+    const request: AgentdApi['text'] = async () => ({ status, body: JSON.stringify({ n: ++n }) });
     let feedListener: ((e: StreamEvent) => void) | null = null;
     const feed: EventSource = { subscribe: (_after, onEvent) => {
       feedListener = onEvent;

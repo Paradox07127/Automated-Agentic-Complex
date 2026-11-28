@@ -136,8 +136,8 @@ class FakeAvatar {
 function fakeAgentd() {
   const calls: string[] = [];
   let character = 'aster';
-  const reply = (status: number, body: unknown) => ({ status, body: Buffer.from(JSON.stringify(body)) });
-  const request = async (method: string, path: string, json?: unknown) => {
+  const reply = (status: number, body: Record<string, unknown>) => ({ status, body });
+  const respond = async (method: string, path: string, json?: unknown) => {
     const id = (json as Record<string, string> | undefined)?.id ?? (json as Record<string, string> | undefined)?.switch_id;
     calls.push(`${method} ${path}${id ? ` ${id}` : ''}`);
     if (path === '/state') return reply(200, { character });
@@ -153,7 +153,7 @@ function fakeAgentd() {
     }
     return reply(404, { error: 'not_found' });
   };
-  return { calls, request, character: () => character };
+  return { calls, json: respond, character: () => character };
 }
 
 /** A support dir and config.json, the host link at 1/100 of C3's timeouts, her looks, the switch and the bridge ops. */
@@ -172,7 +172,7 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
   looks.start();
   const agentd = fakeAgentd();
   const restarts: string[] = [];
-  const switcher = new CharacterSwitch(linkSwitchPorts({ link, supportDir: support, agentd: agentd.request, agentdRunning: () => true,
+  const switcher = new CharacterSwitch(linkSwitchPorts({ link, supportDir: support, agentd, agentdRunning: () => true,
     restartAvatar: (id) => restarts.push(id), renderable: () => true, known: (id) => id !== 'cedar', log }));
   link.on((e) => { if (e.kind === 'character') switcher.avatar(e.event); });
   await link.start();
@@ -392,10 +392,10 @@ test('One switch at a time; choices made while one runs keep only the last; prep
 test('agentd without a character (an empty library) is a read, not a failed one: no retries, no failure line', async () => {
   let reads = 0, status = 200;
   const logs: string[] = [];
-  const agentd = agentdSwitchPorts(async (method, path) => {
+  const agentd = agentdSwitchPorts({ json: async (method, path) => {
     if (method === 'GET' && path === '/state') reads++;
-    return { status, body: new TextEncoder().encode(JSON.stringify({ character: null, switching: null })) };
-  });
+    return { status, body: { character: null, switching: null } };
+  } });
   const sw = new CharacterSwitch({ ...agentd, agentdRunning: () => true, setCharacter: () => true, restartAvatar: () => {}, persist: () => {},
     renderable: () => true, known: () => true, log: (line) => logs.push(line) });
   sw.readRetry = 0.001;

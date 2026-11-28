@@ -2,11 +2,11 @@
 // `GET /state` `observation`, read when agentd is ready and after each quiet change, for `desktop.onState`'s `quietUntil`.
 // The settings page sets pause, meeting and the blacklist itself through `agentd.request`.
 import { BridgeFailure } from '../../common/bridge.ts';
+import type { AgentdApi } from '../../common/c6.ts';
 import { activeQuietUntil, observationState, type ObservationState, parseWall } from '../../common/desktop-action.ts';
 
 export interface ObservationPorts {
-  /** agentd's reply, the body as text; throws when agentd cannot be reached. */
-  request(method: string, path: string, json?: unknown): Promise<{ status: number; body: string }>;
+  request: AgentdApi['text'];
   /** Epoch milliseconds. */
   now(): number;
 }

@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type BrowserWindow, globalShortcut, Notification, type Rectangle, type WebContents } from 'electron';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
+import type { AgentdApi } from '../../common/c6.ts';
 import { desktopAction, type DesktopActionPorts } from '../../common/desktop-action.ts';
 import { placementBox } from '../../common/desktop-anchor.ts';
 import { type DesktopCommand, DesktopFollow } from '../../common/desktop-follow.ts';
@@ -19,7 +20,7 @@ import type { MenuAnnouncement } from '../../common/menus.ts';
 import type { Cancel, EventSource, PageSession } from '../../common/page.ts';
 import type { AvatarPlacement, Point, Rect, ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
-import { type Notify, type Request, StackDecisions, StackSource, type StackSourceOptions } from '../../common/stack-source.ts';
+import { type Notify, StackDecisions, StackSource, type StackSourceOptions } from '../../common/stack-source.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
 import { supportDirOf } from '../config.ts';
 import { subscriptionId } from '../ops/events.ts';
@@ -48,7 +49,7 @@ export interface DesktopOptions {
   unregister(id: number): void;
   /** The stack surface's ops every panel has (agentd, feed, avatar, …). */
   baseOps: ReadonlyMap<string, Handler<PageSession>>;
-  request: Request;
+  request: AgentdApi['text'];
   /** Gets the lines agentd took from `desktop.say`. */
   marks?: TurnMarks;
   /** The system notifications of the announcements. */

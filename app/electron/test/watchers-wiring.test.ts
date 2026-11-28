@@ -84,7 +84,7 @@ function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; pla
       cursorMoved: () => {},
       sendAttentionSide: (source, kind, side) => { sent.push({ type: 'attention_side', body: { source, kind, side } }); return true; },
     },
-    agentd: { request: async (method, path, json) => { posts.push([method, path, json]); return { status: 202 }; } },
+    agentd: { request: async (method, path, json) => { posts.push([method, path, json]); return { status: 202, body: Buffer.alloc(0) }; } },
     agentdStateDir: OPEN_STATE,
     saved: () => (o.saved === undefined ? {} : o.saved),
     plan: () => o.plan ?? AWARE,

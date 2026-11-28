@@ -2,15 +2,14 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { AttentionSample } from '../../common/attention.ts';
+import type { AgentdApi } from '../../common/c6.ts';
 import {
-  type AgentdReply, contextPolicy, type LookResult, lookResult, resultText, type SelectionDecision,
+  contextPolicy, type LookResult, lookResult, resultText, type SelectionDecision,
 } from '../../common/screen-context.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
 import { BlacklistFile } from '../attention/blacklist.ts';
 import { NO_ANSWER, type UserAnswer } from '../attention/sampler.ts';
 import { type ContextPorts, startContext } from './capturer.ts';
-
-type Agentd = { request(method: string, path: string, json?: unknown): Promise<{ status: number; body: Buffer }> };
 
 export interface ShellContextOptions {
   /** The shell's arguments: `--no-attention` (test and host runs) starts no capturer, so no window is read. */
@@ -20,7 +19,7 @@ export interface ShellContextOptions {
   axWatch?: AxWatchMux;
   /** Shared blacklist file; created if omitted. */
   blacklist?: BlacklistFile;
-  agentd: Agentd;
+  agentd: Pick<AgentdApi, 'json'>;
   /** `agentd_state_dir`, which holds blacklist.json. */
   agentdStateDir: string;
   /** config.json as saved now; `{}` when it cannot be read. */
@@ -53,15 +52,10 @@ export interface ShellContext {
 }
 
 /** A POST to agentd; status 0 when agentd could not be reached, a null body when it is not a JSON object. */
-export function agentdPost(agentd: Agentd): ContextPorts['post'] {
+export function agentdPost(agentd: Pick<AgentdApi, 'json'>): ContextPorts['post'] {
   return async (path, body) => {
     try {
-      const reply = await agentd.request('POST', path, body);
-      let json: unknown = null;
-      try {
-        json = JSON.parse(reply.body.toString('utf8'));
-      } catch { /* not JSON: null */ }
-      return { status: reply.status, body: typeof json === 'object' && json !== null && !Array.isArray(json) ? json as AgentdReply['body'] : null };
+      return await agentd.json('POST', path, body);
     } catch {
       return { status: 0, body: null };
     }
@@ -69,7 +63,7 @@ export function agentdPost(agentd: Agentd): ContextPorts['post'] {
 }
 
 /** The main window's `app.look`: agentd's `POST /look` without the capturer. */
-export function agentdLook(agentd: Agentd, log: (line: string) => void): () => Promise<LookResult> {
+export function agentdLook(agentd: Pick<AgentdApi, 'json'>, log: (line: string) => void): () => Promise<LookResult> {
   const post = agentdPost(agentd);
   return async () => {
     const result = lookResult(await post('/look', {}));

@@ -189,7 +189,7 @@ class Stack {
     this.looks.start();
     const client = new AgentdClient(this.runtimePath);
     const switcher = this.switcher = new CharacterSwitch(linkSwitchPorts({ link, supportDir: support,
-      agentd: (method, path, json) => client.request(method, path, json), agentdRunning: () => this.supervisor.state.kind === 'running',
+      agentd: client, agentdRunning: () => this.supervisor.state.kind === 'running',
       restartAvatar: () => { void avatar.restart(); }, renderable: (id) => this.config.characters.find((c) => c.id === id)?.renderEnabled !== false,
       known: (id) => this.config.characters.some((c) => c.id === id), log }));
     this.link.on((e) => { if (e.kind === 'character') switcher.avatar(e.event); });
@@ -923,7 +923,7 @@ if (process.platform === 'win32') for (const restartOnly of [false, true]) test(
       link, captureDir: join(stack.dir, 'captures'), platform: 'windows', prefix: ['--offscreen'], onStatus: (s) => states.push(stateText(s)) });
     link.on((e) => { if (e.kind === 'watchdog' && e.pid === renderer.pid) renderer.kill(e.reason); });
     const client = new AgentdClient(stack.runtimePath);
-    const sw = new CharacterSwitch(linkSwitchPorts({ link, supportDir: support, agentd: (method, path, json) => client.request(method, path, json),
+    const sw = new CharacterSwitch(linkSwitchPorts({ link, supportDir: support, agentd: client,
       agentdRunning: () => stack.supervisor.state.kind === 'running', restartAvatar: () => { void renderer.restart(); },
       renderable: (id) => config.characters.find((c) => c.id === id)?.renderEnabled !== false,
       known: (id) => config.characters.some((c) => c.id === id), log }));

@@ -1,6 +1,16 @@
-// C6 replies the main process decodes, C9's ui-runtime.json, and the `GET /feed` event-stream parser.
+// C6 replies the main process decodes, its port to agentd, C9's ui-runtime.json, and the `GET /feed` event-stream parser.
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** agentd's C6 API as main/agentd/client.ts's AgentdClient serves it: `path` includes the query, `json` undefined sends no
+ *  body. Each throws when agentd cannot be reached, as `request` does; a non-2xx reply is returned. */
+export interface AgentdApi {
+  request(method: string, path: string, json?: unknown, headers?: Record<string, string>): Promise<{ status: number; body: Uint8Array }>;
+  /** The reply's body as text. */
+  text(method: string, path: string, json?: unknown, headers?: Record<string, string>): Promise<{ status: number; body: string }>;
+  /** The reply's body when it is a JSON object, else null (also for an empty body). */
+  json(method: string, path: string, json?: unknown, headers?: Record<string, string>): Promise<{ status: number; body: Record<string, unknown> | null }>;
+}
 
 /** `<state-dir>/ui-runtime.json` (C9 「发现文件」); unknown keys are ignored. */
 export interface Runtime {

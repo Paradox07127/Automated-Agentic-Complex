@@ -4,12 +4,12 @@
 import { BridgeFailure } from '../../common/bridge.ts';
 import { type DesktopActionPorts, giftAction, localIso, opensQuickInput, RitualTap, RITUAL, ritualFailure } from '../../common/desktop-action.ts';
 import type { Actions } from '../../common/c3.ts';
-import type { Request } from '../../common/stack-source.ts';
+import type { AgentdApi } from '../../common/c6.ts';
 import type { ClickEvent, RightDragEvent } from '../renderer/link.ts';
 
 export interface InteractionOptions {
   /** agentd. */
-  request: Request;
+  request: AgentdApi['text'];
   /** config.json as saved now; `{}` when it cannot be read. */
   settings(): Record<string, unknown>;
   /** `settings.save` of the main window: free roam saves `beh.stay` as the settings page does, with its effects. */

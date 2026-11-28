@@ -2,6 +2,7 @@
 // `POST /say`. A refusal because the chat kernel is not ready is `kernel`, another refusal is `rejected`, each with
 // agentd's status and error code for the page to put in words; no answer is `agentd`.
 import { BridgeFailure } from './bridge.ts';
+import type { AgentdApi } from './c6.ts';
 import { markNow, type TurnMarks } from './turn-marks.ts';
 
 export interface SayRequest {
@@ -64,13 +65,9 @@ export function sayBody(r: SayRequest): Record<string, unknown> {
   return body;
 }
 
-/** agentd's API with request headers; `body` is the reply's text. Throws when agentd cannot be reached. */
-export type HeaderRequest = (method: string, path: string, json: unknown, headers: Record<string, string>) =>
-  Promise<{ status: number; body: string }>;
-
 /** POST /say: one Idempotency-Key per say and one retry with it after a dropped connection, so agentd
  *  takes the line at most once. Status 0 when agentd could not be reached twice. */
-export async function postSay(request: HeaderRequest, body: Record<string, unknown>):
+export async function postSay(request: AgentdApi['text'], body: Record<string, unknown>):
   Promise<{ status: number; body: Record<string, unknown> | null }> {
   const headers = { 'Idempotency-Key': crypto.randomUUID() };
   let reply: { status: number; body: string };
@@ -91,7 +88,7 @@ export async function postSay(request: HeaderRequest, body: Record<string, unkno
 }
 
 /** Sends `r`; `log` gets the `QUICKINPUT web say` line, `marks` the line agentd took. */
-export async function say(r: SayRequest, request: HeaderRequest, log: (line: string) => void, marks?: TurnMarks): Promise<SayResult> {
+export async function say(r: SayRequest, request: AgentdApi['text'], log: (line: string) => void, marks?: TurnMarks): Promise<SayResult> {
   const submitted = markNow();
   const { status, body } = await postSay(request, sayBody(r));
   marks?.acceptedBody(status, body, submitted);

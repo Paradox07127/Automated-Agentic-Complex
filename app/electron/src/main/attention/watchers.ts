@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { type ActivityPolicy, DEFAULT_POLICY } from '../../common/activity.ts';
 import { appKitY, type AttentionSample, type HelperY, helperY, type Rect as HelperRect, type ReflexState, toAppKit } from '../../common/attention.ts';
 import { type Box, type Capsule, capsuleHit, capsulesBox, CURSOR, readCapsules } from '../../common/c3.ts';
+import type { AgentdApi } from '../../common/c6.ts';
 import { FocusSide } from '../../common/focus-side.ts';
 import { FocusVisibility } from '../../common/focus-visibility.ts';
 import { ControlTargets, gap, KEEP_CLEAR, type KeepClearRect, NearClickCells, NearClickCount } from '../../common/keepclear.ts';
@@ -297,7 +298,7 @@ export interface RecorderOptions {
   axWatch?: AxWatchMux;
   /** Shared blacklist file; created if omitted. */
   blacklist?: BlacklistFile;
-  agentd: { request(method: string, path: string, json?: unknown): Promise<{ status: number }> };
+  agentd: Pick<AgentdApi, 'request'>;
   /** `agentd_state_dir`, which holds blacklist.json. */
   agentdStateDir: string;
   /** config.json as saved now; null when it is missing or not an object. */

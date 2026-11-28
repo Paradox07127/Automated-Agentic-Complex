@@ -37,7 +37,7 @@ function setup(f: { status?: (method: string, path: string) => number; running?:
       const status = f.status?.(method, path) ?? 200;
       if (status < 0) throw new Error('agentd is unreachable');
       const body = f.body?.(path);
-      return body === undefined ? { status } : { status, body: Buffer.from(JSON.stringify(body)) };
+      return { status, body: Buffer.from(JSON.stringify(body === undefined ? {} : body)) };
     } },
     agentdRunning: () => state.running,
     settings: () => state.settings,
@@ -76,7 +76,7 @@ test('each playback goes to POST /speech/playback as given; only a status other 
 
 test('each utterance\'s playback for the bubble: started plays, ended ends, interrupted or failed stops; a receipt without utterance_id goes by its speech', () => {
   let changed = 0;
-  const reports = rendererReports({ agentd: { request: async () => ({ status: 200 }) }, agentdRunning: () => true, settings: () => ({}),
+  const reports = rendererReports({ agentd: { request: async () => ({ status: 200, body: Buffer.from('{}') }) }, agentdRunning: () => true, settings: () => ({}),
     log: () => {}, companionLog: () => {}, stroke: () => {}, playbackChanged: () => { changed += 1; } });
   const clause = (speech: string, state: string, extra: Record<string, unknown> = {}) =>
     reports.options.onPlayback({ speech_id: speech, clause_id: `u1.c${speech}`, state, sample: 0, rate: 48000, ...extra });

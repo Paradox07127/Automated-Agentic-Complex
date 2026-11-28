@@ -4,6 +4,7 @@
 // cards the shell raises itself: avatar loading, computer use, voice hint, 屏幕识读 receipt, drop and resume notices. What
 // goes to a system notification goes through `notifier`; without one it is taken as handled and shows nothing.
 import { BridgeFailure } from './bridge.ts';
+import type { AgentdApi } from './c6.ts';
 import type { ComputerUsePanelState, ComputerUsePhase } from './computer-control.ts';
 import type { Cancel, EventSource, StreamEvent } from './page.ts';
 import type { VoiceHint } from './push-to-talk.ts';
@@ -20,9 +21,6 @@ export type AnnounceKind = 'done' | 'waiting' | 'error' | 'brief' | 'reminder';
 /** `notify_*` per announcement kind and `system_notifications`, read on each announcement. */
 export interface Notify { modes: Partial<Record<AnnounceKind, NotifyMode>>; systemNotifications?: boolean }
 
-/** `body` is the reply's text. Throws when agentd cannot be reached. */
-export type Request = (method: string, path: string, json?: unknown, headers?: Record<string, string>) => Promise<{ status: number; body: string }>;
-
 /** One system notification (SystemNotifier's `Announcement` with the sound its mode gives); `id` names it for `withdraw` and
  *  `StackSource.notificationPath`. */
 export interface SystemNote {
@@ -30,7 +28,7 @@ export interface SystemNote {
 }
 
 export interface StackSourceOptions {
-  request: Request;
+  request: AgentdApi['text'];
   notify(): Notify;
   avatarHidden(): boolean;
   frontFullscreen(): boolean;
@@ -1014,14 +1012,14 @@ const GESTURE_MS = 1_500;
 export class StackDecisions {
   private readonly inFlight = new Set<string>();
   private readonly source: StackSource;
-  private readonly request: Request;
+  private readonly request: AgentdApi['text'];
   private readonly confirm: (text: string) => Promise<boolean>;
   private readonly lastRegionClick: () => number | null;
   private readonly clock: () => number;
 
   /** `lastRegionClick` is the last mouse down (epoch ms) the panel saw inside an interactive region; `confirm` is the native
    *  dialog asked when there was none. */
-  constructor(source: StackSource, request: Request, confirm: (text: string) => Promise<boolean>, lastRegionClick: () => number | null,
+  constructor(source: StackSource, request: AgentdApi['text'], confirm: (text: string) => Promise<boolean>, lastRegionClick: () => number | null,
     clock: () => number = Date.now) {
     this.source = source;
     this.request = request;

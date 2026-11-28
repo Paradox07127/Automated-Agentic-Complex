@@ -55,7 +55,7 @@ async function until(seconds: number, ok: () => boolean): Promise<boolean> {
   return ok();
 }
 
-const unused = { request: async () => { throw new Error('not reached'); } };
+const unused = { json: async () => { throw new Error('not reached'); } };
 /** agentd's `/user/coarse` answer the fake agentd gives. */
 const ANSWER = { presence: 'present', stage: 'quiet', doing: 'idle', absence: null, revision: 4, typing: true };
 /** The plan with screen awareness on: the beats go to agentd. */
@@ -135,9 +135,9 @@ test('our own screen capture is not the user recording the screen: ownCaptureRec
       return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported' } };
     } };
     const sampler = shellAttention({ argv: ['electron', '.'], helper, agentdStateDir: '/nonexistent', settings: () => ({}), plan: () => AWARE,
-      agentd: { request: async (_method, path, json) => {
+      agentd: { json: async (_method, path, json) => {
         if (path === '/context/attention') posts.push(json as Record<string, unknown>);
-        return { status: 200, body: Buffer.from('{}') };
+        return { status: 200, body: {} };
       } },
       ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {}, ...(ownCaptureRecent && { ownCaptureRecent }) });
     sampler!.helper(true);
@@ -166,7 +166,7 @@ test('without screen awareness the beats still sample for give-way and the surfa
   } };
   const sampler = shellAttention({ argv: ['electron', '.'], helper, agentdStateDir: '/nonexistent', settings: () => ({ sense_input_counts: false }),
     plan: () => shellPlan(DEFAULT_PLUGINS),
-    agentd: { request: async (method, path, json) => { posts.push([method, path, json as Record<string, unknown>]); return { status: 200, body: Buffer.from('{}') }; } },
+    agentd: { json: async (method, path, json) => { posts.push([method, path, json as Record<string, unknown>]); return { status: 200, body: {} }; } },
     ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {}, onSample: (s) => samples.push(s) });
   sampler!.helper(true);
   sampler!.agentd(true);
@@ -192,9 +192,9 @@ test('the clicks near her reach the beat as `near_clicks_10s`; without the port 
       return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported' } };
     } };
     const sampler = shellAttention({ argv: ['electron', '.'], helper, agentdStateDir: '/nonexistent', settings: () => ({}), plan: () => AWARE,
-      agentd: { request: async (_method, path, json) => {
+      agentd: { json: async (_method, path, json) => {
         if (path === '/context/attention') posts.push(json as Record<string, unknown>);
-        return { status: 200, body: Buffer.from('{}') };
+        return { status: 200, body: {} };
       } },
       ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {}, ...(nearClicks && { nearClicks }) });
     sampler!.helper(true);
@@ -224,9 +224,9 @@ test('redact_sensitive is read from the saved settings at each beat, as the sens
     return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported' } };
   } };
   const sampler = shellAttention({ argv: ['electron', '.'], helper, agentdStateDir: dir, settings: () => saved, plan: () => AWARE,
-    agentd: { request: async (_method, path, json) => {
+    agentd: { json: async (_method, path, json) => {
       if (path === '/context/attention') posts.push(json as Record<string, unknown>);
-      return { status: 200, body: Buffer.from('{}') };
+      return { status: 200, body: {} };
     } },
     ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {} });
   const title = () => (posts.at(-1)!.front as Record<string, unknown>).title;

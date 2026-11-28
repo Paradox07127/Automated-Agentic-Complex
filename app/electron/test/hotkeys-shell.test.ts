@@ -53,7 +53,7 @@ function sample(): AttentionSample {
 }
 
 function setup(o: { argv?: string[]; capturer?: boolean; settings?: Record<string, unknown>; desktop?: boolean; selected?: string | null; secure?: boolean;
-  look?: { status: number; body: unknown }; link?: boolean } = {}) {
+  look?: { status: number; body: Record<string, unknown> }; link?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'hotkeys-'));
   writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
   const shortcut = new Shortcut();
@@ -78,10 +78,10 @@ function setup(o: { argv?: string[]; capturer?: boolean; settings?: Record<strin
       },
     },
     agentd: {
-      request: async (_method, path) => {
+      json: async (_method, path) => {
         requests.push(`POST ${path}`);
         const r = o.look ?? { status: 202, body: { request_id: 'look-1' } };
-        return { status: r.status, body: Buffer.from(JSON.stringify(r.body)) };
+        return { status: r.status, body: r.body };
       },
     },
     agentdStateDir: dir, settings: () => ({}), attention: () => null, ownPids: () => [4000], log: (line) => logs.push(line),

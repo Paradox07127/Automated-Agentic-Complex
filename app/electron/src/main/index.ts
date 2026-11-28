@@ -60,7 +60,7 @@ import { looksCommands } from './commands/looks.ts';
 import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR, lastCharacter, loadConfig, quitAfterFromArgs, supportDirOf,
 } from './config.ts';
-import { agentdLook, anyOwnCapture, lookReceipt, shellContext, type ShellContext } from './context/shell.ts';
+import { agentdLook, agentdPost, anyOwnCapture, lookReceipt, shellContext, type ShellContext } from './context/shell.ts';
 import { CONTROL_PANEL_WINDOW, ControlPanel } from './control/panel.ts';
 import { shellControl } from './control/shell.ts';
 import { HOST_KEYS, macHostKeys, manifestDirs, regExe, syncBrowserHost } from './browser-host.ts';
@@ -235,18 +235,7 @@ const forwarding = agentdClient === null ? null : (() => {
   const client = agentdClient;
   return agentdForwarding({
     epoch: Date.now(),
-    post: async (path, body) => {
-      try {
-        const reply = await client.request('POST', path, body);
-        let json: unknown = null;
-        try {
-          json = JSON.parse(reply.body.toString('utf8'));
-        } catch { /* not JSON: null */ }
-        return { status: reply.status, body: json };
-      } catch {
-        return { status: 0, body: null };
-      }
-    },
+    post: agentdPost(client),
     log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
   });
 })();
@@ -461,7 +450,7 @@ const restartAfterPackageChange = () => { void renderer?.restart(); preview?.pac
 const switcher = config && hostLink && (() => {
   const client = agentdClient;
   const sw = new CharacterSwitch(linkSwitchPorts({
-    link: hostLink, supportDir: config.supportDir, agentd: client && ((method, path, json) => client.request(method, path, json)),
+    link: hostLink, supportDir: config.supportDir, agentd: client,
     agentdRunning: () => agentdState.kind === 'running', restartAvatar: () => { void renderer?.restart(); },
     renderable: (id) => config!.characters.find((c) => c.id === id)?.renderEnabled !== false,
     known: (id) => config!.characters.some((c) => c.id === id),
@@ -580,10 +569,7 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
   const hotkey = readObject(configPath).voice_hotkey;
   return new PushToTalk(typeof hotkey === 'string' ? hotkey : 'right_option', {
     helper,
-    agentd: async (method, path, json, headers) => {
-      const reply = await client.request(method, path, json, headers);
-      return { status: reply.status, body: reply.body.toString('utf8') };
-    },
+    agentd: client.text.bind(client),
     ...(turnMarks && { marks: turnMarks }),
     stopSpeech: (generation) => { hostLink?.stopSpeech(generation); },
     onHint: (hint) => {
@@ -706,10 +692,7 @@ function c3Rect(r: Rect | null): HelperRect | null {
 const observation = agentdClient === null ? null : (() => {
   const client = agentdClient;
   return new ObservationControl({
-    request: async (method, path, json) => {
-      const reply = await client.request(method, path, json);
-      return { status: reply.status, body: reply.body.toString('utf8') };
-    },
+    request: client.text.bind(client),
     now: Date.now,
   });
 })();
@@ -757,10 +740,7 @@ const webGuard: WebGuardPorts = {
 const interaction = config && agentdClient !== null ? (() => {
   const client = agentdClient;
   return interactionShell({
-    request: async (method, path, json) => {
-      const reply = await client.request(method, path, json);
-      return { status: reply.status, body: reply.body.toString('utf8') };
-    },
+    request: client.text.bind(client),
     settings: () => readObject(configPath), link: hostLink, desktop: () => desktop,
     saveSettings: async (changes) => (await settingsOps(opsContext('main'))['settings.save']!([changes], new PageSession(() => {}))) as { error?: string },
     openSessions: () => openMainAt(sessionsRoute()),
@@ -1026,14 +1006,9 @@ function makeServe(): ((url: string) => UiResponse) | null {
 /** The guide's end has her greet over the C3 link, its clip from agentd, and her opening line from agentd. */
 function guideGreeting(link: HostLink, client: AgentdClient, dir: string): (destination: OnboardingDestination | null) => void {
   const note = (line: string) => appendLog(dir, 'companion', line);
-  const text = async (method: 'GET' | 'POST', path: string, json?: unknown) => {
-    const reply = await client.request(method, path, json);
-    return { status: reply.status, body: reply.body.toString('utf8') };
-  };
   return (destination) => void greetOnDesktop({
     character: () => link.currentCharacter,
-    get: (path) => text('GET', path),
-    post: (path, json) => text('POST', path, json),
+    agentd: client,
     playChain: (character, start) => playToEnd(link, randomUUID(), character, start, note),
     log: note,
   }, destination).catch((e: unknown) => note(`ONBOARDING greeting failed: ${e instanceof Error ? e.message : String(e)}`));
@@ -1196,10 +1171,7 @@ function startDesktop(): void {
     register: (contents, page, panelOps) => pages.set(contents.id, { surface: 'stack', page, ops: panelOps }),
     unregister: (id) => pages.delete(id),
     baseOps: surfaceOps('stack'),
-    request: async (method, path, json, headers) => {
-      const reply = await client.request(method, path, json, headers);
-      return { status: reply.status, body: reply.body.toString('utf8') };
-    },
+    request: client.text.bind(client),
     ...(turnMarks && { marks: turnMarks }),
     feed: store && new FeedSource(store),
     noteLine: () => hostLink?.noteLine(),

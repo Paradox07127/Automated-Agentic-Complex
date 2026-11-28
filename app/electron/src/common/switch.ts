@@ -1,6 +1,7 @@
 // The character switch: agentd's prepare, one `set_character`,
 // agentd's commit; one transaction at a time, only the user's last choice kept, and agentd brought back onto the current
 // character once it is up. `switchOutcome` is `character.switchTo`'s answer.
+import type { AgentdApi } from './c6.ts';
 import type { CharacterView } from './runtime.ts';
 
 /** HostLink's CharacterEvent: a hello's character, the reply to an open `set_character`, or one after its timeout. */
@@ -46,16 +47,9 @@ type Reply = { kind: 'changed'; id: string } | { kind: 'failed'; id: string; rea
 const sleep = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000));
 
 /** The ports that go to agentd. */
-export function agentdSwitchPorts(request: (method: string, path: string, json?: unknown) => Promise<{ status: number; body: Uint8Array }>):
+export function agentdSwitchPorts(agentd: Pick<AgentdApi, 'json'>):
   Pick<SwitchPorts, 'prepare' | 'commit' | 'abort' | 'setAgentdCharacter' | 'readAgentd'> {
-  const post = async (path: string, json: unknown): Promise<{ status: number; body: Record<string, unknown> | null }> => {
-    const reply = await request('POST', path, json);
-    let body: unknown = null;
-    try {
-      body = JSON.parse(new TextDecoder().decode(reply.body));
-    } catch { /* no JSON body */ }
-    return { status: reply.status, body: typeof body === 'object' && body !== null ? body as Record<string, unknown> : null };
-  };
+  const post = (path: string, json: unknown) => agentd.json('POST', path, json);
   const error = (body: Record<string, unknown> | null) => (typeof body?.error === 'string' ? body.error : '');
   const failed = (e: unknown) => ({ kind: 'failed' as const, reason: e instanceof Error ? e.message : String(e) });
   return {
@@ -88,9 +82,9 @@ export function agentdSwitchPorts(request: (method: string, path: string, json?:
     },
     readAgentd: async () => {
       try {
-        const reply = await request('GET', '/state');
-        if (reply.status !== 200) return null;
-        const character = (JSON.parse(new TextDecoder().decode(reply.body)) as Record<string, unknown>).character;
+        const reply = await agentd.json('GET', '/state');
+        if (reply.status !== 200 || reply.body === null) return null;
+        const character = reply.body.character;
         if (character === null) return { character: null };
         return typeof character === 'string' ? { character } : null;
       } catch {

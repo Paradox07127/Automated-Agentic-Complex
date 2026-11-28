@@ -4,6 +4,7 @@
 // 主页; the close button only closes it, so it opens again next launch.
 import type { BrowserWindow, BrowserWindowConstructorOptions, WebContents } from 'electron';
 import type { Handler } from '../../common/bridge.ts';
+import type { AgentdApi } from '../../common/c6.ts';
 import type { ShellPlatform } from '../../common/config.ts';
 import { PageSession } from '../../common/page.ts';
 import { ORIGIN } from '../../common/ui.ts';
@@ -23,10 +24,7 @@ const GREETING_POOLS = ['user.greet', 'character.enter'];
 export interface GreetPorts {
   /** Her current character; null while none is loaded. */
   character(): string | null;
-  /** An agentd GET with the ui token; `body` is the reply's text. */
-  get(path: string): Promise<{ status: number; body: string }>;
-  /** An agentd POST with the ui token; `body` is the reply's text. */
-  post(path: string, json: unknown): Promise<{ status: number; body: string }>;
+  agentd: Pick<AgentdApi, 'text'>;
   /** `play_chain` from `start`, resolved once it is over (`playToEnd`); false when it was not sent. */
   playChain(character: string, start: string): Promise<boolean>;
   log(line: string): void;
@@ -37,7 +35,7 @@ export interface GreetPorts {
 export async function greetOnDesktop(o: GreetPorts, destination: OnboardingDestination | null): Promise<void> {
   await greetingMotion(o);
   if (destination !== 'talk') return;
-  const reply = await o.post('/character/greeting', {});
+  const reply = await o.agentd.text('POST', '/character/greeting', {});
   if (reply.status !== 202) o.log(`ONBOARDING no opening line: ${reply.status} ${reply.body}`);
 }
 
@@ -47,7 +45,7 @@ async function greetingMotion(o: GreetPorts): Promise<void> {
   const none = (why: string) => o.log(`ONBOARDING no greeting: ${why}`);
   const character = o.character();
   if (character === null) return none('no character');
-  const reply = await o.get(`/characters/${encodeURIComponent(character)}/motion-groups`);
+  const reply = await o.agentd.text('GET', `/characters/${encodeURIComponent(character)}/motion-groups`);
   if (reply.status !== 200) return none(`motion-groups ${reply.status}`);
   const pools = (JSON.parse(reply.body) as { pools?: Record<string, { pack?: { clip?: unknown }[] }> }).pools ?? {};
   const clip = GREETING_POOLS.map((key) => pools[key]?.pack?.[0]?.clip).find((c): c is string => typeof c === 'string' && c !== '');

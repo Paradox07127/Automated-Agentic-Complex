@@ -1,7 +1,8 @@
 // 按住说话 over the platform helper: the helper registers the hot key and
 // sends ptt.down and ptt.up, this barges in, reads the microphone grant, records with mic.start and mic.stop, keeps the
 // recording hint and hands the transcript to agentd's POST /say.
-import { type HeaderRequest, postSay } from './desktop-say.ts';
+import type { AgentdApi } from './c6.ts';
+import { postSay } from './desktop-say.ts';
 import { canonicalHotkey } from './settings.ts';
 import { markNow, type TurnMarks } from './turn-marks.ts';
 
@@ -53,8 +54,7 @@ const NEEDED_OPS = ['ptt.register', 'ptt.unregister', 'mic.start', 'mic.stop'];
 export interface PushToTalkPorts {
   /** `hello` is the running helper's last hello answer, null while none runs. */
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer>; readonly hello: Record<string, unknown> | null };
-  /** agentd's API; throws when agentd cannot be reached. */
-  agentd: HeaderRequest;
+  agentd: AgentdApi['text'];
   /** The T1 marks of the line `/say` took. */
   marks?: TurnMarks;
   /** C3 `stop_speech` with reason `barge_in`. */
