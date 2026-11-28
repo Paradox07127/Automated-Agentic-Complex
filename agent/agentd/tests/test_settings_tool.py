@@ -14,7 +14,7 @@ from character_agent.services.orchestration import OrchestrationTurn
 from daemon.agentd_server import AgentdServer
 from infra.store import open_store
 from personal.memory import Memory
-from support import enable_plugins
+from support import enable_plugins, until
 import test_character_agent_integration as integration
 
 READ = {'companion_mode', 'quiet_enabled', 'quiet_ranges', 'muted', 'mutable_kinds', 'paused_until', 'quiet_until',
@@ -151,8 +151,8 @@ class SettingsToolTests(unittest.TestCase):
 
 class ReplyLanguageChangeTests(integration.IntegrationFixture):
     test_startup_discards_the_codex_log_database_an_unclean_exit_left = None  # runs in its own module
-    busy_foreground, until, reply_of, state = (integration.IntegrationTests.busy_foreground, integration.IntegrationTests.until,
-                                               integration.IntegrationTests.reply_of, integration.IntegrationTests.state)
+    busy_foreground, reply_of, state = (integration.IntegrationTests.busy_foreground, integration.IntegrationTests.reply_of,
+                                        integration.IntegrationTests.state)
 
     def test_reply_language_change_keeps_the_running_foreground_and_its_runtime(self):
         conn, response = self.open_feed(); self.addCleanup(conn.close)
@@ -166,7 +166,7 @@ class ReplyLanguageChangeTests(integration.IntegrationFixture):
         self.gates['TASK'].set()
         _, final = self.reply_of(response, task['line_id'])
         self.assertEqual((final['error'], final['cancelled']), (None, False))
-        self.until(lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines)
+        until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=3)
         self.line('next turn')
         self.assertIs(self.controller.runtime, runtime)
 

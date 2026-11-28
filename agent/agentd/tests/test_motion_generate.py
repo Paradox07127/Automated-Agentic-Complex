@@ -16,6 +16,7 @@ import c1  # noqa: E402
 from infra.secrets import MemorySecrets
 from motion import requests  # noqa: E402
 import test_motion_performer as base  # noqa: E402
+from support import wait_for  # noqa: E402
 
 S = 0.9247  # birch's SomaToRig scale
 
@@ -327,7 +328,7 @@ class GenerateRouteTest(base.MotionCase):
         self.performer()
         self.assertEqual(self.request("POST", "/motions/generate", request()),
                          (202, {"request_id": "mr-0123456789abcdef"}))
-        self.assertTrue(base.wait_for(lambda: self.traced))
+        self.assertTrue(wait_for(lambda: self.traced))
         self.assertEqual(self.traced[0][:2], ("motion.published", request_trace("mr-0123456789abcdef")))
         self.assertTrue(UUID.fullmatch(self.traced[0][1]), "trace events need a UUID trace_id")
         [event] = self.motions()
@@ -349,14 +350,14 @@ class GenerateRouteTest(base.MotionCase):
     def test_a_request_gives_the_service_the_hosts_2_5_s_less_the_retarget_reserve(self):
         self.performer()
         self.assertEqual(self.request("POST", "/motions/generate", request())[0], 202)
-        self.assertTrue(base.wait_for(lambda: self.motions()))
+        self.assertTrue(wait_for(lambda: self.motions()))
         self.assertAlmostEqual(self.client.timeout, 2.5 - 0.3)
 
     def test_the_ensurer_starts_the_service_before_the_retarget_and_the_generate(self):
         ensurer = base.FakeEnsurer(self.clock)
         self.performer(ensurer=ensurer)
         self.assertEqual(self.request("POST", "/motions/generate", request())[0], 202)
-        self.assertTrue(base.wait_for(lambda: self.motions()))
+        self.assertTrue(wait_for(lambda: self.motions()))
         self.assertTrue(self.motions()[0]["ok"])
         self.assertEqual(ensurer.calls, ["request", ("wait_ready", 2.5 - 0.3)])
         self.assertAlmostEqual(self.client.timeout, 2.5 - 0.3 - 0.5)
@@ -364,17 +365,17 @@ class GenerateRouteTest(base.MotionCase):
     def test_a_failed_ensure_answers_a_failed_motion(self):
         self.performer(ensurer=base.FakeEnsurer(self.clock, ready=False))
         self.assertEqual(self.request("POST", "/motions/generate", request())[0], 202)
-        self.assertTrue(base.wait_for(lambda: self.motions()))
+        self.assertTrue(wait_for(lambda: self.motions()))
         [event] = self.motions()
         self.assertEqual((event["ok"], event["reason"], self.client.calls), (False, "failed", []))
-        self.assertTrue(base.wait_for(lambda: self.traced))
+        self.assertTrue(wait_for(lambda: self.traced))
         self.assertEqual(self.traced[0][2]["reason"], "ensure_failed")
 
     def test_the_retarget_gets_the_hosts_geometry(self):
         self.performer()
         body = request("sit_exit", {"seat": [-0.043, 0.637, -0.465]}, behavior_id="b-sit-1")
         self.assertEqual(self.request("POST", "/motions/generate", body)[0], 202)
-        self.assertTrue(base.wait_for(lambda: self.motions()))
+        self.assertTrue(wait_for(lambda: self.motions()))
         self.assertTrue(self.motions()[0]["ok"])
         [retarget] = self.server.motion._retargets.values()
         self.assertEqual(retarget.geometry, body["geometry"])
@@ -383,7 +384,7 @@ class GenerateRouteTest(base.MotionCase):
         self.performer()
         body = request("sit_exit", {"seat": [-0.043, 0.637, -0.465]}, behavior_id="b-sit-1")
         self.assertEqual(self.request("POST", "/motions/generate", body)[0], 202)
-        self.assertTrue(base.wait_for(lambda: self.motions() and self.traced))
+        self.assertTrue(wait_for(lambda: self.motions() and self.traced))
         [retarget] = self.server.motion._retargets.values()
         self.assertEqual(retarget.headed, [])
         self.assertEqual(self.traced[0][0], "motion.published")
@@ -396,7 +397,7 @@ class GenerateRouteTest(base.MotionCase):
         performer._retarget = type("Retarget", (GeometryRetarget,), {"headings": headings})
         kind, geometry, seconds = WALK_3M
         self.assertEqual(self.request("POST", "/motions/generate", request(kind, geometry, seconds=seconds))[0], 202)
-        self.assertTrue(base.wait_for(lambda: self.motions() and self.traced))
+        self.assertTrue(wait_for(lambda: self.motions() and self.traced))
         [event] = self.motions()
         self.assertEqual(c1.check_message(event), [])
         return event, self.traced[0]
@@ -434,13 +435,13 @@ class GenerateRouteTest(base.MotionCase):
     def test_a_slow_service_publishes_a_timeout(self):
         self.performer(delay=3.0)
         self.assertEqual(self.request("POST", "/motions/generate", request())[0], 202)
-        self.assertTrue(base.wait_for(lambda: self.motions()))
+        self.assertTrue(wait_for(lambda: self.motions()))
         [event] = self.motions()
         self.assertEqual(c1.check_message(event), [])
         self.assertEqual({k: v for k, v in event.items() if k not in ("seq", "event")},
                          {"request_id": "mr-0123456789abcdef", "behavior_id": "b-walk-1", "ok": False,
                           "reason": "timeout"})
-        self.assertTrue(base.wait_for(lambda: self.traced))
+        self.assertTrue(wait_for(lambda: self.traced))
         self.assertEqual(self.traced[0][:2], ("motion.fallback", request_trace("mr-0123456789abcdef")))
         self.assertEqual(self.traced[0][2]["reason"], "timeout")
 
@@ -452,7 +453,7 @@ class GenerateRouteTest(base.MotionCase):
         performer.start("bows deeply", 2.0, 4, "trace-1")
         performer.start("claps her hands", 2.0, 4, "trace-2")
         gate.set()
-        self.assertTrue(base.wait_for(lambda: len(self.traced) == 4))
+        self.assertTrue(wait_for(lambda: len(self.traced) == 4))
         [event] = self.motions()
         self.assertTrue(event["ok"])
         self.assertIn(("motion.fallback", "trace-1", {"reason": "replaced"}), self.traced)
@@ -465,7 +466,7 @@ class GenerateRouteTest(base.MotionCase):
             body = request(behavior_id=behavior, request_id=f"mr-{n:016x}")
             self.assertEqual(self.request("POST", "/motions/generate", body)[0], 202)
         gate.set()
-        self.assertTrue(base.wait_for(lambda: len(self.motions()) == 3))
+        self.assertTrue(wait_for(lambda: len(self.motions()) == 3))
         outcome = {e["request_id"]: (e["ok"], e.get("reason")) for e in self.motions()}
         self.assertEqual(outcome, {"mr-0000000000000000": (True, None), "mr-0000000000000001": (False, "busy"),
                                    "mr-0000000000000002": (True, None)})
@@ -494,7 +495,7 @@ class GenerateRouteTest(base.MotionCase):
         self.assertEqual(self.request("POST", "/motions/generate", request()), (409, {"error": "motion_backend_game"}))
         self.server.character = "birch"
         self.assertEqual(self.request("POST", "/motions/generate", request(request_id="mr-00000000000000ff"))[0], 202)
-        self.assertTrue(base.wait_for(lambda: len(self.motions()) == 2))
+        self.assertTrue(wait_for(lambda: len(self.motions()) == 2))
         self.assertEqual(len(self.client.calls), 1)
 
     def test_tokens_and_bad_bodies(self):
@@ -507,7 +508,7 @@ class GenerateRouteTest(base.MotionCase):
 
     def test_tracks_are_unknown_for_a_perform_or_an_unknown_id(self):
         self.performer().start("waves her right hand happily", 3.0, 4, "trace-1")
-        self.assertTrue(base.wait_for(lambda: self.behaviors()))
+        self.assertTrue(wait_for(lambda: self.behaviors()))
         motion_id = self.behaviors()[0]["motion"]["id"]
         self.assertEqual(self.fetch(f"/motions/{motion_id}/meta")[0], 200)
         for path in (f"/motions/{motion_id}/tracks", "/motions/gm-0000000000000000/tracks"):
