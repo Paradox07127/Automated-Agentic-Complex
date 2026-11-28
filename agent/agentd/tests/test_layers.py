@@ -1,5 +1,6 @@
 import ast
 import graphlib
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -23,11 +24,12 @@ def imported_packages(package):
 
 
 
-def load_imports():
-    """agentd module -> the agentd modules its top-level statements import; an import inside a function runs on call."""
+def load_imports(root=ROOT):
+    """Module under root -> the modules loading it runs: its top-level imports and the packages they pass through. An
+    import inside a function runs on call, and one under `if TYPE_CHECKING:` never runs."""
     files = {}
-    for path in ROOT.rglob("*.py"):
-        rel = path.relative_to(ROOT)
+    for path in root.rglob("*.py"):
+        rel = path.relative_to(root)
         if rel.parts[0] in ("tests", ".venv") or "__pycache__" in rel.parts:
             continue
         parts = rel.with_suffix("").parts
@@ -44,7 +46,9 @@ def load_imports():
         edges, body = set(), list(ast.parse(path.read_text(encoding="utf-8")).body)
         while body:
             node = body.pop()
-            if isinstance(node, (ast.If, ast.Try)):
+            if isinstance(node, ast.If) and "TYPE_CHECKING" in ast.unparse(node.test):
+                body += node.orelse
+            elif isinstance(node, (ast.If, ast.Try)):
                 body += [*node.body, *node.orelse, *getattr(node, "finalbody", []),
                          *(s for handler in getattr(node, "handlers", []) for s in handler.body)]
             elif isinstance(node, ast.Import):
@@ -54,7 +58,10 @@ def load_imports():
                 if node.level:
                     base = ".".join([*package[:len(package) - node.level + 1], *([node.module] if node.module else [])])
                 edges.update(known(f"{base}.{alias.name}") for alias in node.names)
-        graph[name] = {e for e in edges if e and e != name}
+        # `import a.b.c` runs a/__init__ and a/b/__init__ first; the importer's own packages are already loading.
+        mine = {".".join(name.split(".")[:n]) for n in range(1, name.count(".") + 2)}
+        passed = {".".join(e.split(".")[:n]) for e in edges if e for n in range(1, e.count(".") + 1)}
+        graph[name] = {e for e in edges | {p for p in passed if p in files} if e and e not in mine}
     return graph
 
 class LayerTest(unittest.TestCase):
@@ -68,6 +75,21 @@ class LayerTest(unittest.TestCase):
             graphlib.TopologicalSorter(load_imports()).prepare()
         except graphlib.CycleError as error:
             self.fail(f"agentd modules import each other at load time: {error.args[1]}")
+
+    def test_load_imports_follows_package_inits_and_skips_type_checking(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "pkg").mkdir()
+            (root / "start.py").write_text("import pkg.child\nneeded = 1\n")
+            (root / "pkg" / "__init__.py").write_text("from start import needed\n")
+            (root / "pkg" / "child.py").write_text("")
+            (root / "a.py").write_text("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import b\n")
+            (root / "b.py").write_text("import a\n")
+            graph = load_imports(root)
+        self.assertEqual(graph["start"], {"pkg", "pkg.child"})
+        self.assertEqual(graph["a"], set())
+        with self.assertRaises(graphlib.CycleError):
+            graphlib.TopologicalSorter(graph).prepare()
 
     def test_infra_imports_no_upper_layer(self):
         bad = [f"{p.relative_to(ROOT)}: {name}" for p, name in imported_packages("infra") if name in UPPER]
