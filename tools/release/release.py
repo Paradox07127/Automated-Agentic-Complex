@@ -98,10 +98,11 @@ def check_no_imported_appearance(catalog):
 def build_web(root,ui):
     """Builds web into ui with the node on PATH."""
     web=root/'web'
+    floor=json.loads((web/'package.json').read_text(encoding='utf-8'))['engines']['node']
     try:version=subprocess.check_output(['node','--version'],text=True).strip()
     except OSError:version='none'
-    if not version.startswith('v') or int(version[1:].split('.')[0])<24:
-        raise ValueError('web build needs node >= 24 on PATH; found '+version)
+    if not version.startswith('v') or tuple(map(int,version[1:].split('.')))<tuple(map(int,floor.removeprefix('>=').split('.'))):
+        raise ValueError(f'web build needs node {floor} on PATH; found '+version)
     if not (web/'node_modules').exists():
         subprocess.run(['npm','--prefix',str(web),'ci','--ignore-scripts','--prefer-offline'],check=True)
     subprocess.run([str(web/'node_modules/.bin/vite'),'build','--mode','app','--outDir',str(ui),'--emptyOutDir'],cwd=web,check=True)
