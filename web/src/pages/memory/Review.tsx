@@ -14,6 +14,7 @@ import { LeftCol } from './Index';
 import { Keys } from './Keys';
 import { Block, DetailCol, DetailHead, Glyph, Kv, List, Lnk, Panel, Quote, Row, Sep, useNarrow } from './parts';
 import styles from './Cols.module.css';
+import { isAccessChange } from '../../data/accessReset';
 
 type SourceKind = 'work_events' | 'raw';
 type Metadata = Record<string, unknown>;
@@ -41,7 +42,6 @@ interface Reference {
 }
 
 const KEY = ['memory', 'activity'];
-const ACCESS_SETTINGS = new Set(['wintext', 'web', 'typing', 'agent_sessions', 'pause', 'exclude']);
 const SOURCE_ID = /^(?:obs|work)-[a-f0-9]{32}$/;
 const DAY = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' });
 const CLOCK = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -119,11 +119,10 @@ export function Review({ reads = true }: { reads?: boolean }) {
   useEffect(
     () =>
       getBridge().settings.onChange(({ ids }) => {
-        if (!ids.some((id) => ACCESS_SETTINGS.has(id))) return;
-        setSel(null);
-        void client.resetQueries({ queryKey: KEY });
+        // accessReset.ts drops the reads themselves.
+        if (isAccessChange(ids)) setSel(null);
       }),
-    [client],
+    [],
   );
 
   const items = [...new Map(list.data?.pages.flatMap((p) => p.items.map((item) => [item.id, item] as const))).values()];
