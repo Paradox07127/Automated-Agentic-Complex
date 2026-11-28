@@ -134,7 +134,7 @@ def parse_args(argv=None):
     parser.add_argument("--share-screenshots", action="store_true",
                         help="request budgeted window screenshots and describe them with Claude; off by default")
     parser.add_argument("--tts-token-file", default=os.environ.get("AAC_TTS_TOKEN_FILE"), help="TTS credential reference basename; default $AAC_TTS_TOKEN_FILE, "
-                        "else tts-token in the state directory")
+                        "else tts-token in the app support directory")
     parser.add_argument("--redact", action=argparse.BooleanOptionalAction, default=True,
                         help="mask API keys, tokens, emails and phone numbers before any model call; on by default")
     parser.add_argument("--mute", action=argparse.BooleanOptionalAction, default=False,
@@ -473,8 +473,7 @@ def main(secret_store=None):
     if light and args.tts_url:
         server.startup_stage = "speech"
 
-    tts_path = args.tts_token_file or state_dir / paths.TTS_TOKEN
-    server.tts_credential = TtsCredential(tts_path, secret_store)
+    server.tts_credential = TtsCredential(args.tts_token_file or paths.TTS_TOKEN_FILE, secret_store)
 
     def start_voice():
         try:

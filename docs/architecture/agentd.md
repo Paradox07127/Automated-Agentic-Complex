@@ -28,7 +28,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `motion/` | 动作目录、生成与导入（含 ZIP 导入）、动作设置和 `/motion*` 路由 |
 | `traces/` | T1 trace 格式校验（`trace_format`）和存储（`trace_store`） |
 | `tool_gateway/` | 工具网关，见[工具网关](tool-gateway.md) |
-| `brain/` | 「嘴」：按 id 读角色卡、设定和默认角色（`characters`）、角色卡排版（`persona`）、关键词设定（`lorebook`）、交给角色内核写台词（`provider`）、行内标记、确定性命令（`parser`）、出站遮蔽（`egress`）、构建期的原作台词检查（`outbound`） |
+| `brain/` | 「嘴」：按 id 读角色卡、设定和默认角色（`characters`）、角色卡排版（`persona`）、关键词设定（`lorebook`）、交给角色内核写台词（`provider`）、行内标记、确定性命令（`parser`）、出站遮蔽（`egress`） |
 | `character_agent/` | 角色主会话与可替换内核，见「角色内核」 |
 | `tools/` | 单独运行的脚本：`install_hooks.py`、`tts_token.py`、自有会话的桌面控制 MCP 门面 `computer_use_mcp.py`、外部 agent 接入 CLI `agentic_complex.py` |
 | `tests/` | unittest 测试、假 CLI（`fakes/`）、夹具（`fixtures/`）和共用的 `support.py` |
@@ -95,7 +95,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 ## 遮蔽
 
-- agentd 运行时不检查原作台词。`brain/outbound.py` 的 `OutboundGuard` 只在构建角色包时用。
+- agentd 运行时不检查原作台词；构建角色包时的检查在构建工具里。
 - 发给模型前遮蔽（`--redact` 默认开，`--no-redact` 关）：用户自己的话只遮 API key 和令牌；屏幕内容、观察结果和重发的她的台词还遮邮箱和电话。遮蔽次数按类累计，供诊断页读。
 
 ## 角色与对话请求
@@ -144,6 +144,7 @@ python3 agent/agentd/tools/install_hooks.py --target claude --uninstall   # 只�
 - 每组是 `{"hooks": [{"type": "command", "command": <一行命令>, "async": true, "onFailure": "continue", "timeout": 2}]}`；Codex 的组没有 `onFailure`。macOS 上两边都用 `sh -c` 按 `shlex` 转义；Windows 上 Claude 的组加 `"shell": "powershell"`，Codex 用 `%COMSPEC% /C`。
 - 只认自己的组：组里只有一个命令型 hook，命令行里有转发器（或 `agentic-complex-hook` 脚本）、`--observe` 和这次的 `--url`。用户自己的键、组和 hook 都不动、不换顺序；自己的旧组原地换新。`--uninstall` 只删自己的组。
 - 写法：经同目录临时文件改名替换，保留原权限；新建的文件为 0600。JSON 读不出或形状不对时退出 2，哪个文件都不改。`--dry-run` 只打印自己的组的 diff。
+- Codex 的 hook 一律装到 `~/.codex/hooks.json`，即使设了 `CODEX_HOME`；只有 `--codex-home` 能装到别处。MCP 配置（`tools/mcp_clients.py`）则跟随 `CODEX_HOME`。
 - 只观察：hook 什么都不打印、从不给决定；agentd 没开或卡住时转发器约 1 s 内退出 0。
 - Codex 只运行用户信任过的 hook：装完打开一次 codex，在启动时的 “Hooks need review” 里信任，或在 TUI 里用 `/hooks`。命令变了要重新信任。安装器不改 `config.toml`，不写 hook 信任。
 - 设置页的「解绑」走 `POST /integrations/hooks/disconnect`。外壳经 `app.info` 的 `hookInstallSteps` 把安装命令交给网页设置页，命令用宿主解析出的 Python 和 agentd 组件里的 `tools/install_hooks.py`。

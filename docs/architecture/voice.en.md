@@ -28,7 +28,6 @@
 |---|---|
 | `POST /speech_stream` | C2 speech stream; the response is `application/x-ndjson`, one C2 event per line |
 | `GET /health` | Service status; without a valid token it holds only `status` |
-| `POST /synthesize`, `POST /synthesize_stream`, `GET /artifacts/{id}/{audio,timing}` | Older format. `/synthesize` writes a WAV and returns `audio_url`; `/synthesize_stream` writes no files by default |
 
 ## Connection and token
 
@@ -54,7 +53,7 @@
 
 ## Cancellation
 
-After the client disconnects (the same for `/speech_stream` and `/synthesize_stream`), synthesis stops at the next write, before the next semantic token (`ar_predict_layer` in each T2S step), or before the next CFM step. It then releases the GPU lock and the next queued request starts. Work already queued on the GPU runs to completion first. Late MFA replies are dropped.
+After the client disconnects, synthesis stops at the next write, before the next semantic token (`ar_predict_layer` in each T2S step), or before the next CFM step. It then releases the GPU lock and the next queued request starts. Work already queued on the GPU runs to completion first. Late MFA replies are dropped.
 
 ## Tests
 

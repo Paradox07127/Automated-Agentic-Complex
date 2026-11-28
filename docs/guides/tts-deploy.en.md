@@ -115,7 +115,7 @@ The acoustic models default to `<TTS root>/models/mfa_root`; `MFA_ROOT_DIR` chan
 
 ## Debugging
 
-With `AAC_TTS_KEEP_FILES=1`, the streaming endpoints write a WAV, `.timing.json` and `.metrics.json` per request into `output/<run>/`. By default they write nothing; `/synthesize` always writes.
+With `AAC_TTS_KEEP_FILES=1`, the stream endpoint writes a WAV, `.timing.json` and `.metrics.json` per request into `output/<run>/`. By default it writes nothing.
 
 ## Limits
 

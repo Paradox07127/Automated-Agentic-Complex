@@ -1,5 +1,5 @@
 """HTTP adapter for renderer clients. Audio timing is sample-clock RMS."""
-import argparse,asyncio,base64,collections,contextlib,gc,json,os,pathlib,queue,subprocess,sys,threading,uuid
+import argparse,asyncio,collections,contextlib,gc,json,os,pathlib,queue,subprocess,sys,threading,uuid
 def parse_args(argv=None):
     parser=argparse.ArgumentParser()
     parser.add_argument('port',type=int,nargs='?',default=9888)
@@ -10,7 +10,7 @@ TOKEN_FILE=os.environ.get('AAC_TTS_TOKEN_FILE')
 if not TOKEN_FILE:raise SystemExit('Set AAC_TTS_TOKEN_FILE to the TTS token file (mode 0600)')
 import anyio
 from fastapi import FastAPI,HTTPException
-from fastapi.responses import FileResponse,StreamingResponse
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel,Field,field_validator
 from gsv_shared import REPO,ROOT
 from tts_runtime import LexiconInstalled,Runtime
@@ -32,7 +32,7 @@ KEEP_FILES=os.environ.get('AAC_TTS_KEEP_FILES')=='1'
 MFA=MfaClient([os.environ['AAC_MFA_PYTHON'],str(HERE/'mfa_worker.py')]) if os.environ.get('AAC_MFA_PYTHON') else None
 app=FastAPI(title='Endfield local character TTS',version='0.2-pilot')
 app.add_middleware(TokenAuth,token=load_token(TOKEN_FILE),remote_hosts=os.environ.get('AAC_TTS_REMOTE')=='1')
-lock=threading.Lock();loaded=None;loaded_key=None;artifacts={}
+lock=threading.Lock();loaded=None;loaded_key=None
 def free_gpu_bytes():
     import torch
     return torch.cuda.mem_get_info()[0]
@@ -128,45 +128,8 @@ def parameters(entry):
     values=entry.get('inference_parameters',{})
     assert set(values)<=set(['temperature','top_k','text_split_method','cfg_rate','sample_steps'])
     return values
-def attach_artifact(result,artifact_id):
-    if result['audio'] is None:return {**result,'id':artifact_id}
-    artifacts[artifact_id]={'audio':result['audio'],'timing':result['timing']}
-    return {**result,'id':artifact_id,'audio_url':'/artifacts/'+artifact_id+'/audio','timing_url':'/artifacts/'+artifact_id+'/timing'}
 @app.get('/health')
 def health():return {'status':'running','gpt_sovits_commit':GPT_SOVITS_COMMIT,'registry':registry(),'loaded':loaded_key,'resident_models':list(resident),'cache_max_models':MAX_MODELS,'timing_kind':'20ms_rms_envelope','exact_phoneme_timing':False,'true_token_streaming':False}
-@app.post('/synthesize')
-def synthesize(request:Request):
-    global loaded,loaded_key
-    entry=resolve(request)
-    with gpu():
-        load_entry(entry)
-        artifact_id=uuid.uuid4().hex
-        result=loaded.synthesize(request.text,'api-'+artifact_id,request.accelerated,reference_id=request.reference_id if request.reference_id is not None else entry.get('default_reference_id'),**parameters(entry))
-        return attach_artifact(result,artifact_id)
-@app.post('/synthesize_stream')
-def synthesize_stream(request:Request):
-    entry=resolve(request);messages=queue.Queue(maxsize=4);cancelled=threading.Event()
-    def put(value):
-        while not cancelled.is_set():
-            try:messages.put(value,timeout=.2);return
-            except queue.Full:pass
-        raise RuntimeError('Client disconnected')
-    def worker():
-        position=0
-        try:
-            with gpu():
-                load_entry(entry);artifact_id=uuid.uuid4().hex
-                def fragment(sr,chunk,elapsed):
-                    nonlocal position
-                    put({'event':'audio','sample_rate':sr,'format':'pcm_s16le','start_sample':position,'samples':len(chunk),'generated_after_seconds':elapsed,'pcm_base64':base64.b64encode(chunk.astype('<i2',copy=False).tobytes()).decode('ascii')});position+=len(chunk)
-                result=loaded.synthesize(request.text,'api-stream-'+artifact_id,request.accelerated,on_chunk=fragment,cancel=cancelled,keep_files=KEEP_FILES,reference_id=request.reference_id if request.reference_id is not None else entry.get('default_reference_id'),**parameters(entry))
-                put({'event':'complete',**attach_artifact(result,artifact_id),'delivery':'sentence_fragments','true_token_streaming':False})
-        except Exception as exc:
-            import traceback;traceback.print_exc()
-            if not cancelled.is_set():put({'event':'error','message':str(exc)})
-        finally:
-            if not cancelled.is_set():put(None)
-    return ndjson(worker,messages,cancelled)
 @app.post('/speech_stream')
 def speech_stream(request:SpeechRequest):
     """C2 speech timeline (protocol/C2-speech-stream): speech.begin, then segment+audio+cues(revision 1) per sentence fragment; cues revision 2 as MFA replies arrive."""
@@ -190,7 +153,6 @@ def speech_stream(request:SpeechRequest):
                     cues.fragment(chunk.astype('<i2',copy=False).tobytes(),len(chunk),meta,runtime.tail_samples,elapsed)
                 result=runtime.synthesize(request.text,'api-speech-'+artifact_id,request.accelerated,on_chunk=fragment,cancel=cancelled,keep_files=KEEP_FILES,reference_id=request.reference_id if request.reference_id is not None else entry.get('default_reference_id'),**parameters(entry))
                 if runtime.segments.ready:raise ValueError('Recorded text segments without audio')
-                result=attach_artifact(result,artifact_id)
             cues.complete(result)
         except Exception as exc:
             import traceback;traceback.print_exc()
@@ -198,11 +160,6 @@ def speech_stream(request:SpeechRequest):
         finally:
             if not cancelled.is_set():put(None)
     return ndjson(worker,messages,cancelled)
-@app.get('/artifacts/{artifact_id}/{kind}')
-def artifact(artifact_id:str,kind:str):
-    if artifact_id not in artifacts or kind not in ('audio','timing'):raise HTTPException(404)
-    path=pathlib.Path(artifacts[artifact_id][kind])
-    return FileResponse(path,media_type='audio/wav' if kind=='audio' else 'application/json')
 if __name__=='__main__':
     import uvicorn
     uvicorn.run(app,host=args.listen_address,port=args.port)

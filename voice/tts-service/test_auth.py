@@ -33,7 +33,7 @@ class TokenAuthTest(unittest.TestCase):
         self.assertEqual(headers[b'www-authenticate'],b'Bearer')
         self.assertEqual(sent[1]['body'],b'{"detail":"Unauthorized"}')
     def test_declared_oversize_is_refused_before_receiving_the_body(self):
-        scope=http('POST','/synthesize',f'Bearer {TOKEN}')
+        scope=http('POST','/speech_stream',f'Bearer {TOKEN}')
         scope['headers'].append((b'content-length',b'65537'))
         inner,sent,status=drive(scope)
         self.assertEqual(status,413)
@@ -119,7 +119,6 @@ class TokenAuthTest(unittest.TestCase):
     def test_right_token(self):
         inner,_,status=drive(http('POST','/speech_stream',f'Bearer {TOKEN}'))
         self.assertEqual(status,200);self.assertTrue(inner.called)
-    def test_artifacts_need_token(self):self.assert_rejected(http('GET','/artifacts/x/audio'))
     def test_health_without_valid_token_only_returns_status(self):
         for authorization in (None,'Bearer wrong',f'Basic {TOKEN}'):
             with self.subTest(authorization=authorization):

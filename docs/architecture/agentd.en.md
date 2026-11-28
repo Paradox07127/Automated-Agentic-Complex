@@ -28,7 +28,7 @@ A new module goes into the domain package it belongs to; the root holds only fil
 | `motion/` | Motion catalog, generation and import (including ZIP import), motion settings, the `/motion*` routes, and the clip chooser (`chooser.py`) |
 | `traces/` | T1 trace format checks (`trace_format`) and storage (`trace_store`) |
 | `tool_gateway/` | The tool gateway; see the [tool gateway](tool-gateway.en.md) |
-| `brain/` | The "mouth": character cards, lore and the default character by id (`characters`), card rendering (`persona`), keyword lore (`lorebook`), handing lines to the character kernel (`provider`), inline markers, deterministic commands (`parser`), outbound masking (`egress`), the build-time check against original lines (`outbound`) |
+| `brain/` | The "mouth": character cards, lore and the default character by id (`characters`), card rendering (`persona`), keyword lore (`lorebook`), handing lines to the character kernel (`provider`), inline markers, deterministic commands (`parser`), outbound masking (`egress`) |
 | `character_agent/` | The main character conversation and swappable kernels; see "Character kernels" |
 | `tools/` | Standalone scripts: `install_hooks.py`, `tts_token.py`, the desktop-control MCP facade for own sessions `computer_use_mcp.py`, the outside-agent CLI `agentic_complex.py` |
 | `tests/` | unittest tests, fake CLIs (`fakes/`), fixtures (`fixtures/`), and the shared `support.py` |
@@ -95,7 +95,7 @@ The amounts estimate what agentd can verify; they are not provider bills. Extern
 
 ## Redaction
 
-- agentd does not check text against original game lines at run time. `OutboundGuard` in `brain/outbound.py` is used only when a character package is built.
+- agentd does not check text against original game lines at run time; the build tools check them when a character package is built.
 - Before text goes to a model it is masked (`--redact`, on by default; `--no-redact` turns it off): the user's own words lose only API keys and tokens; screen content, observations and her lines sent again also lose email addresses and phone numbers. Mask counts per kind are kept for the diagnostics page.
 
 ## Characters and conversation requests
@@ -144,6 +144,7 @@ python3 agent/agentd/tools/install_hooks.py --target claude --uninstall   # unli
 - Each group is `{"hooks": [{"type": "command", "command": <one-line command>, "async": true, "onFailure": "continue", "timeout": 2}]}`; the Codex group has no `onFailure`. On macOS both tools run the command with `sh -c`, quoted with `shlex`; on Windows the Claude group adds `"shell": "powershell"` and Codex uses `%COMSPEC% /C`.
 - It recognizes only its own groups: a group with a single command hook whose command line contains the forwarder (or the `agentic-complex-hook` script), `--observe`, and this run's `--url`. The user's own keys, groups, and hooks are never touched or reordered; its own old groups are replaced in place. `--uninstall` removes only its own groups.
 - Writes go through a temporary file in the same directory and a rename, keeping the original mode; new files are 0600. If the JSON cannot be read or has the wrong shape, it exits with 2 and changes no file. `--dry-run` prints only the diff of its own groups.
+- Codex hooks always go to `~/.codex/hooks.json`, even when `CODEX_HOME` is set; `--codex-home` is the only way to install elsewhere. The MCP config (`tools/mcp_clients.py`) does follow `CODEX_HOME`.
 - Observe only: the hooks print nothing and never decide; when agentd is down or stuck, the forwarder exits 0 within about 1 s.
 - Codex runs only hooks the user trusted: after installing, open codex once and trust them in the "Hooks need review" prompt at startup, or with `/hooks` in the TUI. A changed command must be trusted again. The installer does not change `config.toml` and writes no hook trust.
 - The settings page's 解绑 (Unlink) uses `POST /integrations/hooks/disconnect`. The shell hands the install command to the web settings page through `hookInstallSteps` in `app.info`; the command uses the Python the host resolved and `tools/install_hooks.py` in the agentd component.

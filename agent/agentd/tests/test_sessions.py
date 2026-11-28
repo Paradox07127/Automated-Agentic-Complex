@@ -977,8 +977,10 @@ class SessionsTest(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(settings.stat().st_mode), 0o600)
             hooks = json.loads(settings.read_text(encoding="utf-8"))["hooks"]
             self.assertEqual(hooks["PermissionRequest"][0]["hooks"][0]["timeout"], 10)
-        self.assertEqual(child_env({"PATH": "/bin", "ANTHROPIC_API_KEY": "k", "AGENTD_HOOK_TOKEN": "t"}),
-                         {"PATH": "/bin"})
+        env = {"PATH": "/bin", "ANTHROPIC_API_KEY": "k", "AGENTD_HOOK_TOKEN": "t", "AGENTD_PORT": "1",
+               "AAC_CODEX_API_KEY": "c", "AAC_TTS_TOKEN": "s"}
+        with unittest.mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(child_env(), {"PATH": "/bin"})
 
 
 class LatestAnnouncementTest(unittest.TestCase):

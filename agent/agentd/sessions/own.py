@@ -8,7 +8,6 @@ import itertools
 import hashlib
 import json
 import logging
-import os
 from pathlib import Path
 import secrets
 import sqlite3
@@ -26,9 +25,8 @@ from tool_gateway import desktop
 from tool_gateway.ledger import EffectLedger
 from tool_gateway.policy import POLICY
 from brain.language import localized
+from character_agent.harness.transport import without_own_env
 
-# Child processes use the user's own CLI login; agentd's key and hook token never reach them.
-SCRUBBED_ENV = ("ANTHROPIC_API_KEY", "AGENTD_HOOK_TOKEN")
 DETAIL_MAX = 4000
 LINE_MAX = 200
 TITLE_MAX = 80
@@ -81,8 +79,9 @@ def codex_version(executable):
     return out[-1] if out else None
 
 
-def child_env(env=None):
-    return {k: v for k, v in (os.environ if env is None else env).items() if k not in SCRUBBED_ENV}
+def child_env():
+    """Child processes use the user's own CLI login: agentd's own variables and its key never reach them."""
+    return {k: v for k, v in without_own_env().items() if k != "ANTHROPIC_API_KEY"}
 
 
 def real_argv(target, settings=None, resume=None, mode="read_only"):

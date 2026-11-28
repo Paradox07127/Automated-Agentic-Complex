@@ -1017,6 +1017,31 @@ class ArgsTest(unittest.TestCase):
             self.assertEqual(parse_args([]).tts_token_file, "env-slot")
             self.assertEqual(parse_args(["--tts-token-file", "flag-slot"]).tts_token_file, "flag-slot")
 
+    def test_tts_credential_defaults_to_the_support_directory_token(self):
+        import daemon.main as agentd_main
+        from infra import paths
+
+        class Built(Exception):
+            pass
+
+        def proactive(*args, **kwargs):
+            owner = args[3].__self__
+            owner._stopped.set()
+            owner.server_close()
+            raise Built(owner)
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
+            argv = ["agentd", "--port", "0", "--state-dir", tmp, "--ledger-root", tmp, "--no-exit-with-parent", "--plugin-on", "screen_awareness"]
+            environ = {k: v for k, v in os.environ.items() if k != "AAC_TTS_TOKEN_FILE"}
+            with unittest.mock.patch.dict("infra.plugins.resolved"), unittest.mock.patch.dict(os.environ, environ, clear=True), \
+                    unittest.mock.patch.object(sys, "argv", argv), \
+                    unittest.mock.patch.object(agentd_main, "Proactive", proactive), \
+                    self.assertRaises(Built) as built:
+                agentd_main.main()
+            owner = built.exception.args[0]
+            self.assertEqual(owner.tts_credential.ref, Path(str(paths.TTS_TOKEN_FILE) + ".ref"))
+            owner.rituals.db.close()
+
     def test_capture_judge_uses_local_rules_and_only_vision_uses_semantic_service(self):
         from daemon.main import build_capture
         from observation.capture import QUESTIONS

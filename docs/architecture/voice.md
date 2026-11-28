@@ -28,7 +28,6 @@
 |---|---|
 | `POST /speech_stream` | C2 语音流，响应 `application/x-ndjson`，每行一个 C2 事件 |
 | `GET /health` | 服务状态；无有效令牌时只含 `status` |
-| `POST /synthesize`、`POST /synthesize_stream`、`GET /artifacts/{id}/{audio,timing}` | 旧格式。`/synthesize` 写 WAV 并给 `audio_url`；`/synthesize_stream` 默认不写文件 |
 
 ## 连接与令牌
 
@@ -54,7 +53,7 @@
 
 ## 取消
 
-客户端断开后（`/speech_stream` 和 `/synthesize_stream` 一样），合成在下一次写出时、下一个语义 token（T2S 每步的 `ar_predict_layer`）之前或下一个 CFM 步之前停下，然后释放 GPU 锁，排队的下一个请求接着做。已经排进 GPU 队列的计算会先跑完。迟到的 MFA 回复直接丢弃。
+客户端断开后，合成在下一次写出时、下一个语义 token（T2S 每步的 `ar_predict_layer`）之前或下一个 CFM 步之前停下，然后释放 GPU 锁，排队的下一个请求接着做。已经排进 GPU 队列的计算会先跑完。迟到的 MFA 回复直接丢弃。
 
 ## 测试
 

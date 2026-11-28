@@ -115,7 +115,7 @@ bash voice/tts-service/deploy/deploy.sh --root /srv/agentic-complex-tts --port 9
 
 ## 调试
 
-设 `AAC_TTS_KEEP_FILES=1` 时，流式端点每个请求在 `output/<run>/` 写 WAV、`.timing.json` 和 `.metrics.json`。默认不写；`/synthesize` 总是写。
+设 `AAC_TTS_KEEP_FILES=1` 时，流式端点每个请求在 `output/<run>/` 写 WAV、`.timing.json` 和 `.metrics.json`。默认不写。
 
 ## 限制
 
