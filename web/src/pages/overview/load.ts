@@ -1,6 +1,7 @@
 import { getBridge, type AgentdConnection } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
+import { readDiagState } from '../../data/diag';
 import {
   activityLabel,
   composeHealth,
@@ -33,16 +34,13 @@ import {
   type Session,
   type Task,
   type WireCharacterState,
-  type WireDiagState,
   type WireRun,
   type WireSession,
 } from '../../domain';
+import { dayKey } from '../../domain/time';
 import { errText, orNone } from './errors';
 import { roleOf, type RoleNow } from './role';
 import type { WireAgentSnapshot, WireCommitment, WireDaySegments, WireState } from './wire';
-
-/** The /diag/state blocks the overview reads. */
-type OverviewDiag = Pick<WireDiagState, 'budget' | 'gate' | 'connections' | 'context' | 'behavior' | 'observation' | 'body'>;
 
 export interface Reminder {
   id: string;
@@ -107,14 +105,6 @@ export interface OverviewSnapshot {
 }
 
 export const clock = appNow;
-
-const pad = (n: number) => String(n).padStart(2, '0');
-
-/** Local calendar day as `/day/segments?date=` takes it. */
-export function dayOf(ms: number): string {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
 
 /** One side read on its own: a failed read, or a reply its adapter cannot read, blanks only its region. */
 function part<W, D>(r: PromiseSettledResult<W>, adapt: (w: W) => D): D | null {
@@ -208,7 +198,7 @@ const reminderOf = (c: TimedCommitment): Reminder => ({
 
 /** Armed timed reminders, and today's that already went off (drawn greyed on the brief's ruler); one waiting for a trigger has no time to draw. */
 const shownReminder = (c: WireCommitment, now: number): c is TimedCommitment =>
-  c.due_at !== null && (c.state === 'armed' || (c.state !== 'cancelled' && dayOf(secToMs(c.due_at)) === dayOf(now)));
+  c.due_at !== null && (c.state === 'armed' || (c.state !== 'cancelled' && dayKey(secToMs(c.due_at)) === dayKey(now)));
 
 /** `/agent/snapshot` with the clock and connection it was read at. */
 export interface SnapshotRead {
@@ -252,7 +242,7 @@ export async function readRole(demo: string | null): Promise<RoleRead> {
     Promise.allSettled([
       get<WireState>(`/state${fake && demo ? `?demo=${demo}` : ''}`),
       get<WireCharacterState>('/character/state'),
-      get<OverviewDiag>('/diag/state'),
+      readDiagState(),
       bridge.character.list(),
       bridge.supervisor.state(),
     ]),
@@ -284,7 +274,7 @@ export async function readRole(demo: string | null): Promise<RoleRead> {
 /** Today's coding sessions per project, for 进行中 start times and the brief. */
 export function readDay(demo: string | null, now: number): Promise<WireDaySegments> {
   const fake = !window.agenticComplex;
-  return get<WireDaySegments>(`/day/segments?date=${dayOf(now)}${fake && demo ? `&demo=${demo}` : ''}`);
+  return get<WireDaySegments>(`/day/segments?date=${dayKey(now)}${fake && demo ? `&demo=${demo}` : ''}`);
 }
 
 /** The section reads that have answered so far; a missing one leaves its part empty. */
@@ -345,7 +335,7 @@ export function overviewOf(p: OverviewParts): OverviewSnapshot {
     day: {
       runs: wireRuns
         .map(fromRun)
-        .filter((r) => r.ended_at == null || dayOf(r.started_at) === dayOf(now))
+        .filter((r) => r.ended_at == null || dayKey(r.started_at) === dayKey(now))
         .map((r) => ({ ...r, task_id: r.task_id && (tasks.find((t) => t.run_id === r.run_id)?.id ?? null) })),
       segments: segments ?? [],
       lane_errors: laneErrors,

@@ -4,8 +4,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import { resetVoice } from '../../bridge/agentd';
 import { keyText } from '../../bridge/platformText';
+import { DIAG_STATE_KEY } from '../../data/diag';
 import { formatAgo } from '../../domain/time';
-import { formatClock, formatDuration, type WireVoice } from '../../domain';
+import { formatClock, formatDuration, type WireDiagState, type WireVoice } from '../../domain';
 import { isoToMsOrNull } from '../../domain/units';
 import { Btn, Dialog, Empty, ErrBar, Kbd, Menu, Skel, type IconName } from '../../ui';
 import { StatusLamp } from '../../ui/game';
@@ -24,7 +25,7 @@ import { renderWhy } from './renderWhy';
 import { overBudget, Resources } from './Resources';
 import { healthOf, issuesOf, processesOf } from './status';
 import { UsageCard } from './UsageCard';
-import { clock, STATE_KEY, type DiagSnap, useAgentdRuntime, useDecisions, useDiagState, useDiagStream, useFailEvents, useRenderStats, useSideReads, useTurns } from './useDiag';
+import { clock, useAgentdRuntime, useDecisions, useDiagSnap, useDiagStream, useFailEvents, useRenderStats, useSideReads, useTurns } from './useDiag';
 import { CONFIRM, serviceSettings, useDiagActions, viewLogs, type RestartTarget } from './useDiagActions';
 import { seedOf, useProcSamples } from './useProcSamples';
 import { reasonOf } from './reason';
@@ -77,7 +78,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const enabled = state !== 'loading';
   const base = useMemo(() => clock(), []);
   const now = useNow(base, still);
-  const ds = useDiagState(enabled);
+  const ds = useDiagSnap(enabled);
   const side = useSideReads(enabled);
   const turns = useTurns(range, enabled);
   const decisions = useDecisions(enabled);
@@ -100,12 +101,12 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   // 检测中 while the reset runs, then the state it answers; a failure rereads /diag/state.
   const reconnectVoice = useCallback(() => {
     const setTts = (v: Partial<WireVoice>) =>
-      qc.setQueryData<DiagSnap>(STATE_KEY, (s) => s && { ...s, state: { ...s.state, connections: { ...s.state.connections, tts: { ...s.state.connections.tts, ...v } } } });
+      qc.setQueryData<WireDiagState>(DIAG_STATE_KEY, (s) => s && { ...s, connections: { ...s.connections, tts: { ...s.connections.tts, ...v } } });
     setTts({ state: 'probing', retry_after_s: null });
     resetVoice().then(
       (r) => setTts(r.tts),
       (e: unknown) => {
-        void qc.invalidateQueries({ queryKey: STATE_KEY });
+        void qc.invalidateQueries({ queryKey: DIAG_STATE_KEY });
         toast(`没能重新连接语音：${reasonOf(e)}`, { severity: 'danger', persistent: true });
       },
     );
@@ -125,17 +126,17 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
     onTab(id);
   }, [onTab]);
   const togglePause = useCallback(() => {
-    if (paused) void qc.invalidateQueries({ queryKey: STATE_KEY });
+    if (paused) void qc.invalidateQueries({ queryKey: DIAG_STATE_KEY });
     setPaused((v) => !v);
   }, [paused, qc]);
 
-  const d = ds.data?.state ?? null;
+  const d = ds.data ?? null;
   const connection = ds.isError ? 'offline' : (side.connection.data ?? 'connected');
   const sup = side.supervisor.data ?? null;
   const last = samples.at(-1) ?? null;
   const health = d || ds.isError ? healthOf(connection, side.runtime.data ?? null, sup, d, last?.fps ?? null) : null;
   const offline = ds.isError || connection === 'offline';
-  const staleAt = offline ? (ds.data?.at ?? 0) : null;
+  const staleAt = offline ? (ds.data ? ds.at : 0) : null;
   const procs = sup ? processesOf(sup, side.connection.data ?? null) : null;
 
   const since = now - HOUR;

@@ -5,7 +5,7 @@ import { AgentdCallError, del, get, post, put, seg } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import type { ConversationsResponse } from '../../bridge/agentd-routes.generated';
 import { failureText } from '../../domain/errorText';
-import { formatClock } from '../../domain';
+import { formatClock, localMidnight } from '../../domain';
 import { fromSchedule, weekdayLabel, type Schedule, type ScheduleTrigger, type WireSchedule } from '../../domain/schedules';
 import type { DemoState } from '../../shell/demo';
 import type { PushToast } from '../../shell/toast';
@@ -141,11 +141,10 @@ export function triggerText(t: ScheduleTrigger): string {
 }
 
 const DAY = 86_400_000;
-const startOf = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
 
 /** 「今天 18:30」「明天 09:00」「昨天 18:30」「11.18 周三 09:26」. */
 export function dayText(ms: number, now: number): string {
-  const diff = Math.round((startOf(ms) - startOf(now)) / DAY);
+  const diff = Math.round((localMidnight(ms) - localMidnight(now)) / DAY);
   const word = diff === 0 ? '今天' : diff === 1 ? '明天' : diff === -1 ? '昨天' : null;
   const d = new Date(ms);
   return `${word ?? `${d.getMonth() + 1}.${d.getDate()} 周${'日一二三四五六'[d.getDay()]}`} ${formatClock(ms)}`;

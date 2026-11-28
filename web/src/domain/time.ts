@@ -9,6 +9,18 @@ export function formatClock(at: number, opts: { seconds?: boolean } = {}): strin
   return opts.seconds ? `${hm}:${pad2(d.getSeconds())}` : hm;
 }
 
+/** Local calendar day `2026-10-29`, as agentd's `?date=` takes it. */
+export function dayKey(at: number): string {
+  const d = new Date(at);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+/** The local midnight that starts `at`'s calendar day. */
+export function localMidnight(at: number): number {
+  const d = new Date(at);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
 /** Live running counter: `00:42`, `09:55`, `1:02:03`. Floors, so a longer span never prints smaller. */
 export function formatElapsed(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));

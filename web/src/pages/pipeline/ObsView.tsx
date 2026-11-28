@@ -1,7 +1,6 @@
-import { formatClock, formatMs } from '../../domain';
+import { formatClock, formatMs, type WireDiagState } from '../../domain';
 import { isoToMs, isoToMsOrNull } from '../../domain/units';
 import { GameTable, LoadBar, StatusLamp, type GameTableRow } from '../../ui/game';
-import type { DiagRead } from './data';
 import { None, Panel, Reads } from './Detail';
 import { MODE, OBS_REASON, OBS_RESULT } from './labels';
 import { OBS_ID, ObsRecord } from './ObsRecord';
@@ -18,7 +17,7 @@ const COLS = [
 ];
 
 /** What switches observation off right now, else 开着. */
-function switchWord(o: DiagRead['observation']): string {
+function switchWord(o: WireDiagState['observation'] | undefined): string {
   if (o?.off) return '观察已关闭';
   const paused = isoToMsOrNull(o?.paused_until);
   if (paused != null) return `暂停至 ${formatClock(paused)}`;
@@ -28,7 +27,7 @@ function switchWord(o: DiagRead['observation']): string {
 }
 
 /** 观察：额度读数和最近的请求，一行一次，展开看那一次的详情。 */
-export function ObsView({ diag, readAt, now, selected, onSelect }: { diag: DiagRead; readAt: number; now: number; selected: string | null; onSelect: (id: string) => void }) {
+export function ObsView({ diag, readAt, now, selected, onSelect }: { diag: Partial<WireDiagState>; readAt: number; now: number; selected: string | null; onSelect: (id: string) => void }) {
   const shots = diag.budget?.screenshots ?? null;
   const o = diag.observation;
   const pending = o?.pending ?? [];

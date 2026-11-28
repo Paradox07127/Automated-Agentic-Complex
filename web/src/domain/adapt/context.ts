@@ -2,6 +2,7 @@
 // Pure functions: anything clock-dependent takes the clock as an argument.
 import type { AppTime, AttentionSummary, Conversation, Episode, Fact, FactUse, Message } from '../context';
 import type { FactKind, ItemStatus, StepPhase } from '../states';
+import { localMidnight } from '../time';
 import { isoToMs, secToMs, secToMsOrNull } from '../units';
 import type {
   WireAttention,
@@ -123,10 +124,6 @@ const FACT_HOW: Readonly<Record<WireFact['source'], string>> = {
 const STALE_AFTER_MS = 30 * DAY_MS;
 const EPISODE_REF = /^episode:(\d+)@(\d{4}-\d{2}-\d{2})$/;
 
-const localMidnight = (ms: number) => {
-  const d = new Date(ms);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-};
 
 export function fromFact(w: WireFact, nowMs: number): Fact {
   const lastUsed = secToMsOrNull(w.last_used_at);

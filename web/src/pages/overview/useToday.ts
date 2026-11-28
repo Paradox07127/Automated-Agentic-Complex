@@ -5,8 +5,9 @@ import { get } from '../../bridge/agentd';
 import type { MemoryDaysResponse, MemorySessionsResponse } from '../../bridge/agentd-routes.generated';
 import type { DemoState } from '../../shell/demo';
 import { usePlugins } from '../../shell/plugins';
+import { dayKey } from '../../domain';
 import type { RegionSource } from '../../ui';
-import { clock, dayOf, readDay } from './load';
+import { clock, readDay } from './load';
 import { loadBrief } from './loadBrief';
 import { joined } from './regions';
 import { dayLineFromL3, summaryText, timelineFromDay, timelineFromL1, type DayLine, type TimelineEntry, type WireDaySummary, type WireSessionSummary } from './today';
@@ -45,7 +46,7 @@ export interface TodayReads {
 /** `day` is the `day=` URL value; anything but YYYY-MM-DD reads today. */
 export function useToday(ov: Overview, demo: string | null, state: DemoState | null, dayParam: string | null, now: number): TodayReads {
   const plugins = usePlugins();
-  const today = dayOf(clock());
+  const today = dayKey(clock());
   const day = dayParam && /^\d{4}-\d{2}-\d{2}$/.test(dayParam) ? dayParam : today;
   const isToday = day === today;
   const reads = state !== 'loading';

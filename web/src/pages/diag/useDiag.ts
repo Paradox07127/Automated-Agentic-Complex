@@ -1,30 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import { get, seg } from '../../bridge/agentd';
 import type { AgentdConnection } from '../../bridge/protocol';
 import { appNow } from '../../bridge/clock';
+import { pushDiagState, useDiagState } from '../../data/diag';
 import { useRuntimePublic } from '../../data/runtime';
 import type { RenderSample, WireRuntimePublic, WireTraceTurn } from '../../domain';
 import { DAY, isoWithOffset } from '../../domain/units';
 import { turnsView, TURN_LIMIT, type DiagTurns } from './model';
-import type { WireDiagState } from '../../domain/wire';
 import type { WireCapabilities, WireDiagItem, WireTraceEvent, WireTurnEvents } from './wire';
 
 export const clock = appNow;
 
 const opts = { retry: false, staleTime: Number.POSITIVE_INFINITY } as const;
 
-/** `/diag/state` and when it arrived (agentd sends no clock of its own). */
-export interface DiagSnap {
-  state: WireDiagState;
-  at: number;
-}
-
-export const STATE_KEY = ['diag', 'state'] as const;
-
-export function useDiagState(enabled: boolean) {
-  return useQuery<DiagSnap, Error>({ queryKey: STATE_KEY, queryFn: async () => ({ state: await get<WireDiagState>('/diag/state'), at: clock() }), enabled, ...opts });
+/** `/diag/state`, and `at`: when it arrived on the page clock (agentd sends no clock of its own). */
+export function useDiagSnap(enabled: boolean) {
+  const q = useDiagState({ enabled, ...opts });
+  const at = useMemo(() => clock(), [q.dataUpdatedAt]);
+  return { ...q, at };
 }
 
 /** Bridge-side readings the page needs besides `/diag/state`; each push of the diag stream re-reads them. */
@@ -73,9 +68,7 @@ export function useDiagStream(live: boolean, onItem: (kind: 'trace' | 'decision'
     return getBridge().diag.subscribe(
       (e) => {
         if (e.event === 'state') {
-          // feed.py Feed.publish adds the stream's `seq` beside the blocks; every other key is a block.
-          const { seq: _seq, ...state } = JSON.parse(e.data) as WireDiagState & { seq?: number };
-          qc.setQueryData<DiagSnap>(STATE_KEY, { state, at: clock() });
+          pushDiagState(qc, e.data);
           void qc.invalidateQueries({ queryKey: ['diag', 'supervisor'] });
           void qc.invalidateQueries({ queryKey: ['diag', 'connection'] });
           void qc.invalidateQueries({ queryKey: ['diag', 'avatar'] });

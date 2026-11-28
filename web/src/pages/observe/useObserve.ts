@@ -1,7 +1,8 @@
 // 观察页的读取：/diag/state、/task-understanding、/episodes、/attention/*、/blacklist、/memory；demo 只在这里裁剪数据。
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { AgentdCallError, get } from '../../bridge/agentd';
-import { fromAttention, fromBrowser, fromEpisode, type AttentionSummary, type AppTime, type BrowserNow, type Episode, type WireAttention, type WireBrowser, type WireEpisode } from '../../domain';
+import { useDiagState } from '../../data/diag';
+import { dayKey, fromAttention, fromBrowser, fromEpisode, type AttentionSummary, type AppTime, type BrowserNow, type Episode, type WireAttention, type WireBrowser, type WireEpisode } from '../../domain';
 import type { DemoFlags } from '../../shell/demo';
 import type { RegionSource } from '../../ui';
 import {
@@ -9,11 +10,9 @@ import {
   errorText,
   isMock,
   KEY,
-  localDate,
   nowOf,
   pageNow,
   pausedUntilOf,
-  readDiag,
   readTask,
   rulesOf,
   taskGuessOf,
@@ -103,7 +102,7 @@ export function useObserve(flags: DemoFlags, day: string, pausedOverride: number
   const { demo, state } = flags;
   const sparse = demo === 'sparse';
   const clock = pageNow();
-  const diag = useQuery({ queryKey: KEY.diag, queryFn: readDiag });
+  const diag = useDiagState();
   const off = demo === 'off' || diag.data?.observation?.off === true;
   const on = !off;
   const task = useQuery({ queryKey: KEY.task, queryFn: readTask, enabled: on });
@@ -179,7 +178,7 @@ export function useObserve(flags: DemoFlags, day: string, pausedOverride: number
   return {
     now: clock,
     day,
-    today: day === localDate(clock),
+    today: day === dayKey(clock),
     start: dayStart(day),
     off,
     src: {

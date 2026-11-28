@@ -4,10 +4,9 @@ import { useRouterState } from '@tanstack/react-router';
 import { AgentdCallError, BRIDGE_REFUSED, CONFLICT_CODES, get } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { serverFaultText } from '../../domain/errorText';
-import { activityLabel, isoToMs, isoToMsOrNull, secToMs, type WireContextBlock, type WireDiagBudget, type WireObservation } from '../../domain';
+import { activityLabel, isoToMs, isoToMsOrNull, secToMs, type WireDiagState } from '../../domain';
 
 export const KEY = {
-  diag: ['observe', 'diag'],
   task: ['observe', 'task'],
   episodes: ['observe', 'episodes'],
   attention: ['observe', 'attention'],
@@ -25,22 +24,6 @@ export const isMock = (): boolean => window.agenticComplex == null;
 export function usePageParams(): URLSearchParams {
   const search = useRouterState({ select: (s) => s.location.searchStr });
   return useMemo(() => new URLSearchParams(search), [search]);
-}
-
-/** The /diag/state blocks this page reads. */
-export interface WireDiagSeen {
-  context?: WireContextBlock;
-  budget?: Pick<WireDiagBudget, 'screenshots'>;
-  observation?: Partial<WireObservation> & {
-    recent?: Array<{
-      request_id: string;
-      mode: string;
-      state: string;
-      reason: string | null;
-      at: string;
-    }>;
-  };
-  proactive?: { focus: { category: string; dwell_s: number } | null } | null;
 }
 
 /** task_understanding.py `context()`; both sources include hypothesis state and epoch-second timestamps. */
@@ -73,16 +56,7 @@ export interface WireFactRef {
   evidence: string[];
 }
 
-export const readDiag = () => get<WireDiagSeen>('/diag/state');
 export const readTask = () => get<WireTaskUnderstanding>('/task-understanding');
-
-const pad = (n: number) => String(n).padStart(2, '0');
-
-/** Local calendar day as `/episodes?date=` takes it. */
-export function localDate(ms: number): string {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
 
 export function dayStart(day: string): number {
   const [y = 0, m = 1, d = 1] = day.split('-').map(Number);
@@ -96,7 +70,7 @@ export function parseEp(ep: string | null): { id: string; date: string | null } 
   return { id, date: date ?? null };
 }
 
-/** server.py CLEARABLE plus `lore`, which only the turn itself drops. */
+/** agentd daemon/constants.py CLEARABLE plus `lore`, which only the turn itself drops. */
 const ITEM_LABEL: Readonly<Record<string, string>> = {
   view: '截图',
   window_text: '窗口文字',
@@ -104,7 +78,8 @@ const ITEM_LABEL: Readonly<Record<string, string>> = {
   selection: '选中文字',
   lore: '设定资料',
 };
-const CLEARABLE = new Set(['view', 'window_text', 'page', 'selection']);
+/** agentd daemon/constants.py CLEARABLE: the kinds DELETE /context/items/{type} takes. */
+export const CLEARABLE: ReadonlySet<string> = new Set(['view', 'window_text', 'page', 'selection']);
 const MODE_LABEL: Readonly<Record<string, string>> = {
   image: '截图',
   text: '窗口文字',
@@ -146,7 +121,7 @@ export interface NowData {
 }
 
 /** Null when the reply has no context block. */
-export function nowOf(w: WireDiagSeen | undefined): NowData | null {
+export function nowOf(w: Partial<WireDiagState> | undefined): NowData | null {
   const c = w?.context;
   if (!c) return null;
   return {
@@ -181,7 +156,7 @@ export function nowOf(w: WireDiagSeen | undefined): NowData | null {
 }
 
 /** `observation.paused_until` as epoch ms. */
-export const pausedUntilOf = (w: WireDiagSeen | undefined): number | null => isoToMsOrNull(w?.observation?.paused_until);
+export const pausedUntilOf = (w: Partial<WireDiagState> | undefined): number | null => isoToMsOrNull(w?.observation?.paused_until);
 
 export interface TaskGuess {
   id: string;

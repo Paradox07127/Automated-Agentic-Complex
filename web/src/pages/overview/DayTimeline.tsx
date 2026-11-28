@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { formatClock, secToMs } from '../../domain';
+import { dayKey, formatClock, secToMs } from '../../domain';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { useGo } from '../../shell/nav';
 import { Btn, Fold, Icon, Region, Sheet, type IconName, type RegionSource } from '../../ui';
-import { localDate, memoriesOf, pageNow, parseEp } from '../observe/data';
+import { memoriesOf, pageNow, parseEp } from '../observe/data';
 import { EpisodeDetail } from '../observe/EpisodeDetail';
 import { EpisodeEvidence } from '../observe/EpisodeEvidence';
 import { episodeApps, rankFromSummary } from '../observe/model';
@@ -144,7 +144,7 @@ export function EpisodeSheet({ ep, onClose }: { ep: string; onClose: () => void 
   const flags = useDemo();
   const go = useGo();
   const ref = parseEp(ep);
-  const d = useObserve(flags, ref?.date ?? localDate(pageNow()), undefined);
+  const d = useObserve(flags, ref?.date ?? dayKey(pageNow()), undefined);
   const act = useActions(() => {});
   const [evidence, setEvidence] = useState<string | null>(null);
   const rank = useMemo(() => rankFromSummary(d.apps), [d.apps]);

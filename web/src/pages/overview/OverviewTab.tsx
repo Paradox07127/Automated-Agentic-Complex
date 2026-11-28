@@ -2,7 +2,7 @@
 // 做完了、聊了什么、观察日报和已提醒的提醒是折叠段，默认收起；有出错时自动打开。
 // 读数点开它数的那些：出错是这一天的出错列表，其余去各自的页面或页签。
 import { useState, type ReactNode } from 'react';
-import { formatClock } from '../../domain';
+import { dayKey, formatClock } from '../../domain';
 import { toCanonical } from '../../domain/ids';
 import { secToMs } from '../../domain/units';
 import type { WireBriefError } from '../../domain/wire';
@@ -73,8 +73,7 @@ function ObsBrief({ date }: { date: string }) {
   const b = useBriefs();
   const [open, setOpen] = useState(false);
   const [y = 0, m = 1, d = 1] = date.split('-').map(Number);
-  const prev = new Date(y, m - 1, d - 1);
-  const want = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}-${String(prev.getDate()).padStart(2, '0')}`;
+  const want = dayKey(new Date(y, m - 1, d - 1).getTime());
   const r = b.reports.find((x) => x.period === 'daily' && x.date === want && x.state === 'completed');
   return (
     <div className={s.pn}>

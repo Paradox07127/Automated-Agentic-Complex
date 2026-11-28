@@ -8,7 +8,7 @@ export { effectiveState, countByEffectiveState, countWaiting, stateVisual, isRev
 export type { EffectiveContext, StateVisual } from './status';
 export { pendingKind, sortPending } from './pending';
 export type { PendingSortable } from './pending';
-export { formatClock, formatDuration, formatElapsed, formatMs, formatRemaining, isUrgent, runTiming } from './time';
+export { dayKey, formatClock, formatDuration, formatElapsed, formatMs, formatRemaining, isUrgent, localMidnight, runTiming } from './time';
 export { fpsReadout, msReadout } from './num';
 export type * from './ids';
 export type * from './wire';

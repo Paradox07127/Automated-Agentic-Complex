@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBridge, type PermissionKind, type SettingValue } from '../../bridge';
 import { get } from '../../bridge/agentd';
+import { readDiagState } from '../../data/diag';
 import type { WireRuntimePublic, WireRuntimeSettings } from '../../domain';
 import { useDemo } from '../../shell/demo';
 import { pluginKey, setPlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
-import { failure, readDiag, readModels, saveRuntime, testModels } from '../settings/api';
+import { failure, readModels, saveRuntime, testModels } from '../settings/api';
 import type { SettingsCtxValue } from '../settings/ctx';
 import { diagView } from '../settings/diag';
 import { SVC, targetOf, type Target } from '../settings/fields';
@@ -88,7 +89,7 @@ export function useGuideSettings(): GuideSettings {
   );
   const loadDiag = useCallback(
     () =>
-      (preview && demoAgentdOff(demo) ? Promise.reject(new Error('demo')) : readDiag()).then(
+      (preview && demoAgentdOff(demo) ? Promise.reject(new Error('demo')) : readDiagState()).then(
         (d) => {
           setDiag(d);
           setAgentdOff(false);
@@ -137,7 +138,7 @@ export function useGuideSettings(): GuideSettings {
       setRestarting(true);
       const until = Date.now() + RESTART_LIMIT_MS;
       const poll = () =>
-        void readDiag().then(
+        void readDiagState().then(
           (d) => {
             const started = diagView(d).agentdStartedAt;
             if (started != null && started !== before) {

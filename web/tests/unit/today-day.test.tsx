@@ -10,7 +10,8 @@ import { WIRE_EPISODES } from '../../src/mock/fixtures/wire/memory';
 import memoryDays from '../../../protocol/C6-agentd-api/fixtures/memory-days.json';
 import memorySessions from '../../../protocol/C6-agentd-api/fixtures/memory-sessions.json';
 import { DayTimeline } from '../../src/pages/overview/DayTimeline';
-import { clock, dayOf } from '../../src/pages/overview/load';
+import { dayKey } from '../../src/domain/time';
+import { clock } from '../../src/pages/overview/load';
 import { OverviewPage } from '../../src/pages/overview/Page';
 import { timelineFromDay } from '../../src/pages/overview/today';
 import type { DayEpisode } from '../../src/pages/overview/loadBrief';
@@ -150,7 +151,7 @@ describe('今天: 今日一句', () => {
     const request = getBridge().agentd.request.bind(getBridge().agentd);
     vi.spyOn(getBridge().agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) =>
       method === 'GET' && path.startsWith('/memory/days?')
-        ? Promise.resolve({ status: 200, body: { days: [{ ...L3, date: dayOf(clock()) }] } })
+        ? Promise.resolve({ status: 200, body: { days: [{ ...L3, date: dayKey(clock()) }] } })
         : request(method as never, path, body)) as typeof request);
     mount();
     const l3 = await screen.findByRole('region', { name: '今日摘要' }, { timeout: 3000 });

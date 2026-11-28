@@ -11,7 +11,6 @@ import type {
   WireBlacklist,
   WireCatalog,
   WireChatgpt,
-  WireDiagSlice,
   WireModelSettings,
   WireModelTest,
   WireScope,
@@ -77,8 +76,6 @@ export interface AcpInstall {
 }
 /** A global `npm install -g` or `uv tool install` of a registry npx/uvx agent; it lists as local afterwards. */
 export const installAcpAgent = (agent_id: string) => post<AcpInstall>('/character/acp/install', { agent_id });
-
-export const readDiag = () => get<WireDiagSlice>('/diag/state');
 
 export interface ProactiveTriggerStats {
   shown: number;

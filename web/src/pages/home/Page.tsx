@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getBridge, type AgentdConnection } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { gameClips } from '../../design/gameClips.generated';
-import { formatClock, fromGoal, sortPending, type WireGoal } from '../../domain';
+import { formatClock, fromGoal, localMidnight, sortPending, type WireGoal } from '../../domain';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from '../../shell/desktopOps';
@@ -157,7 +157,7 @@ export function HomePage() {
     return [{ ...base, mark: closed ? <PowerMark state="off" compact reason={closed} /> : undefined, dot: k.id === 'facts' && asks > 0 ? `${asks} 条待处理` : undefined, onClick: () => to && go(to) }];
   });
   const next = q.data ? nextReminder(snap.reminders, now) : null;
-  const t0 = new Date(now).setHours(0, 0, 0, 0);
+  const t0 = localMidnight(now);
   const delivered = q.data ? snap.deliveries.filter((d) => !d.redacted && d.produced_at >= t0).sort((a, b) => b.produced_at - a.produced_at)[0] : undefined;
   const news: NewsItem[] = [
     ...(next ? [{ kind: '提醒', title: next.title, at: reminderTime(next.due_at, now), go: () => go({ page: 'overview', focus: 'reminders' }) }] : []),

@@ -1,4 +1,5 @@
 import type { WireEpisode, WireFact, WireTurn } from '../domain/wire';
+import { CLEARABLE } from '../pages/observe/data';
 import { isoWithOffset } from '../domain/units';
 import type { MockResponse, MockRoute } from './types';
 import { CHARACTER, E3, F1 } from './fixtures/ids';
@@ -26,7 +27,6 @@ const NOW_S = NOW / 1000;
 const TODAY = '2026-10-29';
 const KINDS = ['fact', 'preference', 'experience', 'agreement', 'name', 'birthday'];
 const ACTIVITIES = ['editing_code', 'build_failed', 'comparing_sources', 'watching_video', 'waiting_approval', 'typing', 'away', 'unreadable', 'reading', 'meeting', 'gaming', 'switching'];
-const CLEARABLE = ['view', 'window_text', 'page', 'selection'];
 
 const ok = (body: unknown, status = 200): MockResponse => ({ status, body });
 const bad = (error: string, status = 400, extra: object = {}): MockResponse => ({ status, body: { error, ...extra } });
@@ -363,6 +363,6 @@ export const routes: MockRoute[] = [
   {
     method: 'DELETE',
     path: '/context/items/:type',
-    handler: ({ params }) => (CLEARABLE.includes(params.type ?? '') ? ok({ type: params.type, cleared: true, cancelled_line: null }) : bad('invalid_type')),
+    handler: ({ params }) => (CLEARABLE.has(params.type ?? '') ? ok({ type: params.type, cleared: true, cancelled_line: null }) : bad('invalid_type')),
   },
 ];

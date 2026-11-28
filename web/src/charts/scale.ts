@@ -1,5 +1,5 @@
 // Pure scale, tick and threshold helpers shared by the charts.
-import { formatClock, formatElapsed, formatMs } from '../domain';
+import { formatClock, formatElapsed, formatMs, localMidnight } from '../domain';
 
 export const MAX_TICKS = 6;
 
@@ -53,9 +53,7 @@ export function timeStep(span: number, maxTicks = MAX_TICKS): number {
 export function timeTicks(start: number, end: number, maxTicks = MAX_TICKS): number[] {
   if (!(end > start)) return [start];
   const step = timeStep(end - start, maxTicks);
-  const day = new Date(start);
-  day.setHours(0, 0, 0, 0);
-  const base = day.getTime();
+  const base = localMidnight(start);
   const out: number[] = [];
   for (let t = base + Math.ceil((start - base) / step) * step; t <= end; t += step) out.push(t);
   return out.slice(0, maxTicks);

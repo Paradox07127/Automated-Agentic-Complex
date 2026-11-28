@@ -103,7 +103,7 @@ const IMAGE = /\.(png|jpe?g|gif|webp)$/i;
 const PREWARM_PAUSE_MS = 600;
 
 /** What one line may carry: agentd's text limit (invalid_text), its scope's file count and its image size. */
-const MAX_TEXT = 8000;
+export const MAX_TEXT = 8000;
 const MAX_FILES = 16;
 const MAX_IMAGE = 5 * 1024 * 1024;
 

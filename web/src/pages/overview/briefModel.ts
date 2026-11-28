@@ -1,5 +1,5 @@
 // 02 进行中 rows, today's coding session counts and reminder times, worked out from the overview's reads; no drawing here.
-import { formatClock, type Session, type Task } from '../../domain';
+import { formatClock, localMidnight, type Session, type Task } from '../../domain';
 import type { DayConv } from './loadBrief';
 import type { OverviewSnapshot, Reminder } from './load';
 
@@ -51,11 +51,9 @@ export function codeCounts(snap: OverviewSnapshot): { total: number; running: nu
   return { total: all.length, running, waiting, done: all.length - running - waiting };
 }
 
-const dayStart = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
-
 /** Due time: HH:MM today, 明天 HH:MM, else M/D HH:MM. */
 export function reminderTime(due: number, now: number): string {
-  const days = Math.round((dayStart(due) - dayStart(now)) / 86_400_000);
+  const days = Math.round((localMidnight(due) - localMidnight(now)) / 86_400_000);
   if (days === 0) return formatClock(due);
   if (days === 1) return `明天 ${formatClock(due)}`;
   const d = new Date(due);

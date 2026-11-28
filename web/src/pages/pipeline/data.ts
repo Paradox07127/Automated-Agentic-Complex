@@ -1,21 +1,8 @@
-// 记忆管线读的接口，照 agentd 的回包：/diag/state、/summary/runs、/episodes、/memory/runs(/{id})。
+// 记忆管线读的接口，照 agentd 的回包：/summary/runs、/episodes、/memory/runs(/{id})。
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
-import { fromSummaryRun, type SummaryRun, type WireContextBlock, type WireDiagObservation, type WireEpisode, type WireSummaryRun } from '../../domain';
+import { fromSummaryRun, type SummaryRun, type WireEpisode, type WireSummaryRun } from '../../domain';
 import { secToMs } from '../../domain/units';
-import { KEY } from '../observe/data';
-
-/** The /diag/state blocks this page reads. */
-export interface DiagRead {
-  context?: WireContextBlock;
-  budget?: { screenshots: { used: number; reserved: number; released: number; limit: number } | null };
-  observation?: Partial<WireDiagObservation>;
-  proactive?: { focus: { category: string; dwell_s: number } | null } | null;
-}
-
-/** 「现在」的写操作刷新 KEY.diag，本页读同一份。 */
-export const DIAG_KEY = KEY.diag;
-export const readDiag = () => get<DiagRead>('/diag/state');
 
 /** One interpretation run, with the episode it produced read as 「应用 · 标题」. */
 export interface InterpRun extends SummaryRun {

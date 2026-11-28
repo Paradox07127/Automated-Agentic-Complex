@@ -1,10 +1,9 @@
 // 简报「时间」页签（屏幕感知开着才挂载）：每小时在电脑前的分钟数、暂停和提醒，读数栏，这一天的时间线，截图配额或外发前遮蔽、她开口你回了两条胶囊，应用占比和网站。
 import { useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { HourArea } from '../../charts';
+import { useDiagState } from '../../data/diag';
 import { formatClock } from '../../domain';
 import { useDemo } from '../../shell/demo';
-import { readDiag } from '../settings/api';
 import type { BriefTabProps } from './briefTabs';
 import { DayTimeline, EpisodeSheet } from './DayTimeline';
 import { Bars, Big, dayClock, Panel } from './HerTab';
@@ -85,9 +84,9 @@ function DayLine({ date, partial, dayTimeline }: { date: string; partial: boolea
 export function TimeTab({ day, dayTimeline }: BriefTabProps) {
   const { items, focus, her: said } = day;
   const { hour, now } = dayClock(day);
-  const diag = useQuery({ queryKey: ['settings', 'diag'], queryFn: readDiag, enabled: items.shot.enabled });
+  const diag = useDiagState({ enabled: items.shot.enabled, select: (d) => d.budget?.screenshots?.limit ?? null });
   // Daily screenshot limit; null until /diag/state is read or when agentd sends no budget.
-  const limit = diag.data?.budget?.screenshots?.limit ?? null;
+  const limit = diag.data ?? null;
   // Masking has no limit: its capsule reads against the 7-day average, full at or above it.
   return (
     <div className={her.view}>

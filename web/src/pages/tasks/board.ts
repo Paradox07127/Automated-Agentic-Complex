@@ -1,7 +1,7 @@
 // Task board: one card per role task or coding session of today, from the task view and `/day/segments`.
 import { useQuery } from '@tanstack/react-query';
 import { get } from '../../bridge/agentd';
-import { formatDuration, secToMs, secToMsOrNull, type Task } from '../../domain';
+import { dayKey, formatDuration, localMidnight, secToMs, secToMsOrNull, type Task } from '../../domain';
 import { pendingOf, type TasksView } from './model';
 
 /** day_summary.py ledger session row (epoch seconds). */
@@ -48,16 +48,9 @@ export interface BoardData {
 /** The session uuid ledger session ids and display sessions (`claude:<uuid>`) end with. */
 export const uuidOf = (id: string | null | undefined): string | null => id?.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)?.[0] ?? null;
 
-const pad2 = (n: number) => String(n).padStart(2, '0');
-const dayOf = (ms: number) => {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-};
-export const startOfDay = (ms: number) => new Date(new Date(ms).setHours(0, 0, 0, 0)).getTime();
-
 /** Today's ledger sessions; a failed read leaves them empty (the cards still come from the task view). */
 export async function loadBoard(now: number): Promise<BoardData> {
-  const [day] = await Promise.allSettled([get<WireDaySegments>(`/day/segments?date=${dayOf(now)}`)]);
+  const [day] = await Promise.allSettled([get<WireDaySegments>(`/day/segments?date=${dayKey(now)}`)]);
   const sessions =
     day.status === 'fulfilled'
       ? day.value.projects.flatMap((p) =>
@@ -76,7 +69,7 @@ export async function loadBoard(now: number): Promise<BoardData> {
 }
 
 export function useBoard(now: number, enabled: boolean) {
-  return useQuery({ queryKey: ['tasks-board', dayOf(now)], queryFn: () => loadBoard(now), enabled, retry: false, staleTime: 30_000 });
+  return useQuery({ queryKey: ['tasks-board', dayKey(now)], queryFn: () => loadBoard(now), enabled, retry: false, staleTime: 30_000 });
 }
 
 export type CardTool = 'claude' | 'codex' | 'role';
@@ -130,7 +123,7 @@ function statusOf(t: Task, view: TasksView): { status: CardStatus; text: string;
 
 /** Cards active today: every task row, then ledger sessions no row covers. */
 export function buildCards(view: TasksView, board: BoardData | undefined, now: number): BoardCard[] {
-  const today = startOfDay(now);
+  const today = localMidnight(now);
   const sessions = board?.sessions ?? [];
   const used = new Set<string>();
   const out: BoardCard[] = [];

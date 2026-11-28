@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { SettingsChange, Unsubscribe } from '../bridge/protocol';
+import { DIAG_STATE_KEY } from './diag';
 
 /** The privacy rows, and the menu's pause and exclude: what agentd lets the pages read follows them. */
 const ACCESS_SETTINGS = new Set(['wintext', 'grain', 'web', 'typing', 'actions', 'agent_sessions', 'shot', 'keys', 'mask', 'pause', 'exclude']);
@@ -9,5 +10,7 @@ export function resetOnAccessChange(client: QueryClient, onChange: (cb: (c: Sett
   return onChange(({ ids }) => {
     if (!ids.some((id) => ACCESS_SETTINGS.has(id))) return;
     for (const queryKey of [['today'], ['overview'], ['memory'], ['observe'], ['brief'], ['pipeline']]) void client.resetQueries({ queryKey });
+    // Read again rather than dropped: the settings page, where these change, shows its rows from it.
+    void client.invalidateQueries({ queryKey: DIAG_STATE_KEY });
   });
 }

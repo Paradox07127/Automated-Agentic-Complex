@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
-import { formatClock } from '../../domain';
+import { formatClock, localMidnight } from '../../domain';
 import { useDemo } from '../../shell/demo';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { Btn, ErrBar, Spinner } from '../../ui';
@@ -17,7 +17,7 @@ const DAY = 24 * 3600_000;
 /** readBeats asks agentd for at most this many decisions, newest first. */
 const BEAT_LIMIT = 200;
 
-const startOf = (range: Range, now: number) => (range === 'today' ? new Date(now).setHours(0, 0, 0, 0) : now - DAY);
+const startOf = (range: Range, now: number) => (range === 'today' ? localMidnight(now) : now - DAY);
 
 export function BehaviorView({ tabs }: { tabs: ReactNode }) {
   const { state, demo } = useDemo();

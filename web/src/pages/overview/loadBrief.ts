@@ -1,6 +1,5 @@
 import { get, seg } from '../../bridge/agentd';
-import { isoToMs, isoWithOffset, secToMs, type WireConversation, type WireEpisode, type WireStatePoint, type WireTurn } from '../../domain';
-import { dayOf } from './load';
+import { dayKey, isoToMs, isoWithOffset, localMidnight, secToMs, type WireConversation, type WireEpisode, type WireStatePoint, type WireTurn } from '../../domain';
 import type { WireDecisionEvent } from './wire';
 
 /** One activity segment of today (`/episodes`): its main app and title. */
@@ -58,15 +57,15 @@ const episodeOf = (e: WireEpisode): DayEpisode => ({ id: String(e.id), t0: isoTo
 async function readConvs(now: number): Promise<DayConv[] | null> {
   const list = await settle(get<{ conversations: WireConversation[]; busy?: boolean }>('/conversations'));
   if (!list) return null;
-  const today = dayOf(now);
+  const today = dayKey(now);
   const rows = list.conversations
-    .filter((c) => !c.archived && dayOf(secToMs(c.updated_at)) === today)
+    .filter((c) => !c.archived && dayKey(secToMs(c.updated_at)) === today)
     .sort((a, b) => b.updated_at - a.updated_at)
     .slice(0, MAX_CONVS);
   return Promise.all(
     rows.map(async (c): Promise<DayConv> => {
       const r = await settle(get<{ turns: WireTurn[] }>(`/conversations/${seg(c.id)}/turns`));
-      const turns = (r?.turns ?? []).filter((t) => dayOf(secToMs(t.started_at)) === today);
+      const turns = (r?.turns ?? []).filter((t) => dayKey(secToMs(t.started_at)) === today);
       const last = [...(r?.turns ?? [])].reverse().find((t) => t.reply)?.reply ?? null;
       return {
         id: c.id,
@@ -87,8 +86,8 @@ const spoke = (e: WireDecisionEvent) => e.kind === 'gate.decided' && PROACTIVE.h
 
 /** `/episodes`, today's conversations and their turns, and proactive decisions. */
 export async function loadBrief(now: number): Promise<OverviewBrief> {
-  const day0 = new Date(now).setHours(0, 0, 0, 0);
-  const today = dayOf(now);
+  const day0 = localMidnight(now);
+  const today = dayKey(now);
   const [episodes, convs, decisions] = await Promise.all([
     settle(get<{ episodes: WireEpisode[] }>(`/episodes?date=${today}`)),
     readConvs(now),

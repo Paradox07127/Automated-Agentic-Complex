@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { getBridge } from '../../bridge';
 import { get } from '../../bridge/agentd';
-import { formatClock, sortPending } from '../../domain';
+import { dayKey, formatClock, sortPending } from '../../domain';
 import type { WireSchedule } from '../../domain/schedules';
 import { IconBtn, Menu, Btn, PageIssues, Region, Tabs, type IconName, type MenuItem } from '../../ui';
 import { PowerState, StatusLamp } from '../../ui/game';
@@ -21,7 +21,7 @@ import { usePins, type BriefTab, type BriefTabProps } from './briefTabs';
 import { EpisodeSheet } from './DayTimeline';
 import { DetailTab } from './DetailTab';
 import { HerTab } from './HerTab';
-import { clock, dayOf } from './load';
+import { clock } from './load';
 import { loadBrief } from './loadBrief';
 import { useGo, useNow } from './nav';
 import { ErrorSheet, OverviewTab } from './OverviewTab';
@@ -48,7 +48,7 @@ const BACK = 6;
 /** `YYYY-MM-DD` moved by `n` local days. */
 function shift(date: string, n: number): string {
   const [y = 0, m = 1, d = 1] = date.split('-').map(Number);
-  return dayOf(new Date(y, m - 1, d + n).getTime());
+  return dayKey(new Date(y, m - 1, d + n).getTime());
 }
 
 export function OverviewPage() {
@@ -80,7 +80,7 @@ export function OverviewPage() {
   }, [forward, params.create, history]);
 
   const url = new URLSearchParams(search);
-  const today = dayOf(clock());
+  const today = dayKey(clock());
   const asked = url.get('date');
   const date = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked >= shift(today, -BACK) && asked <= today ? asked : today;
   const isToday = date === today;

@@ -1,4 +1,4 @@
-import { formatClock, type Fact, type FactKind, type MemorySource, type WireFactVersion } from '../../domain';
+import { formatClock, localMidnight, type Fact, type FactKind, type MemorySource, type WireFactVersion } from '../../domain';
 
 /** Source words: short tag and full name; the key is `?src=`'s short form. */
 export const SRC: Record<MemorySource, { short: string; full: string; key: string }> = {
@@ -49,12 +49,8 @@ export const isCandidate = (f: Fact) => f.state === 'candidate';
 export const isDormant = (f: Fact) => f.stale === true;
 
 const DAY_MS = 86_400_000;
-const midnight = (t: number) => {
-  const d = new Date(t);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-};
 /** Whole calendar days from `then` to `now` (0 = same day). */
-export const daysAgo = (then: number, now: number) => Math.round((midnight(now) - midnight(then)) / DAY_MS);
+export const daysAgo = (then: number, now: number) => Math.round((localMidnight(now) - localMidnight(then)) / DAY_MS);
 
 export const md = (t: number) => `${new Date(t).getMonth() + 1}/${new Date(t).getDate()}`;
 /** 「2026.11.04」. */

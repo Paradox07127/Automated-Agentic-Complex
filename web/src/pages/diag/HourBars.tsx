@@ -1,4 +1,4 @@
-import { formatMs, type Turn } from '../../domain';
+import { formatMs, localMidnight, type Turn } from '../../domain';
 import { SecHead } from '../../ui';
 import { GameFrame, GameSeg } from '../../ui/game';
 import styles from './Flow.module.css';
@@ -24,7 +24,7 @@ const median = (v: number[]) => {
 /** 24 hourly or 7 daily buckets ending at `end`. */
 export function bucketsOf(turns: readonly Turn[], range: '24h' | '7d', end: number): HourBucket[] {
   const step = range === '7d' ? DAY : HOUR;
-  const last = range === '7d' ? new Date(end).setHours(0, 0, 0, 0) : Math.floor(end / HOUR) * HOUR;
+  const last = range === '7d' ? localMidnight(end) : Math.floor(end / HOUR) * HOUR;
   const len = range === '7d' ? 7 : 24;
   return Array.from({ length: len }, (_, i) => {
     const at = last - (len - 1 - i) * step;

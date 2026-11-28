@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AgentdCallError } from '../../bridge/agentd';
 import { keyText } from '../../bridge/platformText';
-import { formatClock, type MemorySource } from '../../domain';
+import { DIAG_STATE_KEY, useDiagState } from '../../data/diag';
+import { dayKey, formatClock, localMidnight, type MemorySource, type WireDiagState } from '../../domain';
 import { stateVisual } from '../../domain/status';
 import { useDemo } from '../../shell/demo';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
@@ -12,22 +13,22 @@ import { GameFrame, LoadBar, StatusLamp } from '../../ui/game';
 import { StateGlyph } from '../../ui/game/StateGlyph';
 import { added14, isCandidate, SRC_ORDER, sum } from '../memory/model';
 import { FACTS_KEY, readMemory } from '../memory/useFacts';
-import { KEY, localDate, nowOf, pageNow, readTask, taskGuessOf, usePageParams, type WireDiagSeen } from '../observe/data';
+import { KEY, nowOf, pageNow, readTask, taskGuessOf, usePageParams } from '../observe/data';
 import { useActions } from '../observe/useActions';
-import { DIAG_KEY, readDiag, RUNS_KEY, useInterp, useRuns, type DiagRead } from './data';
+import { RUNS_KEY, useInterp, useRuns } from './data';
 import { DetailHead } from './Detail';
 import { InterpView } from './InterpView';
 import { OBS_RESULT, RUN_STATE } from './labels';
 import { Line, type CardRead } from './Line';
 import { MemView } from './MemView';
-import { interpState, isStation, lineWord, memState, obsState, PHASE, startOfDay, STATIONS, storeState, troubled, type StationId, type StationState, type States } from './model';
+import { interpState, isStation, lineWord, memState, obsState, PHASE, STATIONS, storeState, troubled, type StationId, type StationState, type States } from './model';
 import { ObsView } from './ObsView';
 import { RunSheet } from './RunSheet';
 import { StoreView } from './StoreView';
 import styles from './Pipeline.module.css';
 
 const DAY_MS = 86_400_000;
-const NO_DIAG: DiagRead = {};
+const NO_DIAG: Partial<WireDiagState> = {};
 const editable = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 const offlineOf = (e: unknown) => e instanceof AgentdCallError && e.code === 'offline';
 
@@ -62,9 +63,9 @@ export function PipelineView() {
   const now = pageNow();
   const reads = state !== 'loading' && state !== 'error';
   const empty = state === 'empty';
-  const day = localDate(now);
+  const day = dayKey(now);
 
-  const diag = useQuery({ queryKey: DIAG_KEY, queryFn: readDiag, enabled: reads });
+  const diag = useDiagState({ enabled: reads });
   const task = useQuery({ queryKey: KEY.task, queryFn: readTask, enabled: reads && !empty });
   const mem = useQuery({ queryKey: FACTS_KEY, queryFn: () => readMemory(pageNow()), enabled: reads });
   const interp = useInterp(reads && !empty, day);
@@ -72,7 +73,7 @@ export function PipelineView() {
   const act = useActions(() => {});
 
   const offline = state === 'error' || [diag, mem, interp, runs].some((q) => offlineOf(q.error));
-  const diagData: DiagRead | undefined = empty ? NO_DIAG : diag.data;
+  const diagData: Partial<WireDiagState> | undefined = empty ? NO_DIAG : diag.data;
   const interpData = empty ? [] : interp.data;
   const runData = empty ? [] : runs.data;
   const facts = useMemo(() => (empty ? [] : mem.data?.facts), [empty, mem.data]);
@@ -80,7 +81,7 @@ export function PipelineView() {
   // Each station: its data derives the state; a read still on its way says 读取中, a failed one 读不到.
   const readOf = <T,>(data: T | undefined, failed: boolean, derive: (d: T) => StationState): StationState =>
     data !== undefined ? derive(data) : state !== 'loading' && (offline || failed) ? { phase: 'unread', why: null } : { phase: 'loading', why: null };
-  const dayStart = startOfDay(now);
+  const dayStart = localMidnight(now);
   const extract = (runData ?? []).filter((r) => r.purpose === 'extract');
   const today = (runData ?? []).filter((r) => r.at >= dayStart);
   const candidates = facts?.filter(isCandidate).length ?? 0;
@@ -111,7 +112,7 @@ export function PipelineView() {
   // Cards: today's throughput of each station.
   const shots = diagData?.budget?.screenshots ?? null;
   const recent = diagData?.observation?.recent ?? [];
-  const nowData = diagData ? nowOf(diagData as WireDiagSeen) : null;
+  const nowData = diagData ? nowOf(diagData) : null;
   const active = facts?.filter((f) => !isCandidate(f)) ?? [];
   const added = added14(facts ?? [], now);
   const todayDone = today.filter((r) => r.state !== 'running');
@@ -254,7 +255,7 @@ export function PipelineView() {
   }, [row]);
 
   const retry = () => {
-    void qc.invalidateQueries({ queryKey: DIAG_KEY });
+    void qc.invalidateQueries({ queryKey: DIAG_STATE_KEY });
     void qc.invalidateQueries({ queryKey: FACTS_KEY });
     void qc.invalidateQueries({ queryKey: RUNS_KEY });
     void qc.invalidateQueries({ queryKey: ['pipeline', 'interp'] });

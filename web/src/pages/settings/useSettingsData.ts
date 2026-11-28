@@ -2,12 +2,13 @@ import { useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get } from '../../bridge/agentd';
 import { getBridge } from '../../bridge';
+import { pushDiagState, useDiagState } from '../../data/diag';
 import { useRuntimePublic } from '../../data/runtime';
-import { readBlacklist, readDiag, readModels, readScopes } from './api';
+import { readBlacklist, readModels, readScopes } from './api';
 import { demoDiag } from './demoInit';
 import { diagView } from './diag';
 import { loadNative, type SchemaRow } from './native';
-import type { WireDiagSlice, WireModelSettings } from './wire';
+import type { WireModelSettings } from './wire';
 
 const once = { retry: false, refetchOnWindowFocus: false } as const;
 
@@ -30,7 +31,7 @@ export function useSettingsData(demo: string | null) {
   const connection = useQuery({ queryKey: ['settings', 'connection', demo], queryFn: () => bridge.agentd.connection(), ...once });
   const runtime = useRuntimePublic({ demo });
   const models = useQuery({ queryKey: ['settings', 'models'], queryFn: () => (fake && demo ? get<WireModelSettings>(`/model/settings?demo=${demo}`) : readModels()), ...once });
-  const diag = useQuery({ queryKey: ['settings', 'diag'], queryFn: readDiag, ...once });
+  const diag = useDiagState(once);
   const blacklist = useQuery({ queryKey: ['settings', 'blacklist'], queryFn: readBlacklist, ...once });
   const scopes = useQuery({ queryKey: ['settings', 'scopes'], queryFn: async () => (await readScopes()).scopes, ...once });
   useEffect(
@@ -39,7 +40,7 @@ export function useSettingsData(demo: string | null) {
         (e) => {
           if (e.event !== 'state') return;
           try {
-            qc.setQueryData(['settings', 'diag'], JSON.parse(e.data) as WireDiagSlice);
+            pushDiagState(qc, e.data);
           } catch {
             void diag.refetch();
           }

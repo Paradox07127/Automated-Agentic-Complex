@@ -2,11 +2,12 @@
 import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { del, post, put, seg } from '../../bridge/agentd';
+import { DIAG_STATE_KEY } from '../../data/diag';
 import { paused } from '../../domain/bodies';
-import type { Episode } from '../../domain';
+import type { Episode, WireDiagState } from '../../domain';
 import { toast } from '../../shell/toast';
 import { Btn, Dialog, ErrBar } from '../../ui';
-import { errorText, FIELD_OF, KEY, ruleLabel, type ExKind, type ExRule, type TaskGuess, type WireDiagSeen } from './data';
+import { errorText, FIELD_OF, KEY, ruleLabel, type ExKind, type ExRule, type TaskGuess } from './data';
 
 /** A confirm: the question, a note and a warning under it; danger makes the confirm red. */
 export interface ConfirmSpec {
@@ -62,10 +63,10 @@ export function useActions(setPausedDemo: (v: number | null | undefined) => void
   const setPause = async (minutes: number) => {
     const r = await put<{ paused_until: string | null }>('/observation/paused', paused(minutes));
     setPausedDemo(undefined);
-    qc.setQueryData<WireDiagSeen>(KEY.diag, (d) => ({
+    qc.setQueryData<WireDiagState>(DIAG_STATE_KEY, (d) => d && {
       ...d,
-      observation: { ...d?.observation, paused_until: r.paused_until },
-    }));
+      observation: { ...d.observation, paused_until: r.paused_until },
+    });
   };
   const resume = () => void run('恢复', () => setPause(0), '已恢复观察', []);
 
@@ -127,6 +128,7 @@ export function useActions(setPausedDemo: (v: number | null | undefined) => void
               toast(`清除失败：${errorText(e)}`);
             }
             void qc.invalidateQueries({ queryKey: ['observe'] });
+            void qc.invalidateQueries({ queryKey: DIAG_STATE_KEY });
           })(),
       }),
     deleteEpisode: (e, memories, done) =>
@@ -186,7 +188,7 @@ export function useActions(setPausedDemo: (v: number | null | undefined) => void
         '更正',
         () => put('/context/activity', code == null ? { activity: null } : { activity: code, minutes: CORRECTION_MIN }),
         code == null ? '已撤销更正' : `已更正：${label} │ 一小时内按此理解`,
-        [KEY.diag],
+        [DIAG_STATE_KEY],
       ),
     rejectGuess: (g) =>
       void run(
@@ -199,6 +201,6 @@ export function useActions(setPausedDemo: (v: number | null | undefined) => void
         `已记录：当前任务不是「${g.task}」`,
         [KEY.task],
       ),
-    clearItems: (types) => void run('清除', () => Promise.all(types.map((t) => del(`/context/items/${seg(t)}`))), '已清除本轮的上下文', [KEY.diag]),
+    clearItems: (types) => void run('清除', () => Promise.all(types.map((t) => del(`/context/items/${seg(t)}`))), '已清除本轮的上下文', [DIAG_STATE_KEY]),
   };
 }
