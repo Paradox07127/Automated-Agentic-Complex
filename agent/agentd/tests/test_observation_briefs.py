@@ -99,6 +99,8 @@ class BriefTests(unittest.TestCase):
         system = patch.dict(os.environ, {'TZ': 'America/New_York'}); system.start(); self.addCleanup(system.stop)
         self.now = dt.datetime(2026,10,31,14,tzinfo=ZoneInfo('America/New_York')).timestamp()
         self.service.clock = lambda:self.now
+        # The run journal purges runs older than 30 days by its own clock; the fixture's runs are in late October.
+        self.c.memory_journal.clock = lambda:self.now
         return self.service
 
     def segment(self, ident='seg-one', offset=0, subject='渲染测试失败，需要核验实际帧率', *, date='2026-10-30'):

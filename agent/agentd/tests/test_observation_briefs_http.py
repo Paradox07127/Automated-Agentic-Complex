@@ -47,6 +47,8 @@ class BriefHTTPFixture(test_server.FeedServerCase):
         # The fixture's dates are New York's, and the brief's default timezone is the system's.
         system=patch.dict(os.environ,{'TZ':'America/New_York'}); system.start(); self.addCleanup(system.stop)
         self.service.clock=lambda:dt.datetime(2026,10,31,2,tzinfo=ZoneInfo('America/New_York')).timestamp()
+        # The run journal purges runs older than 30 days by its own clock; the fixture's runs are on 10-29 and 10-30.
+        self.c.memory_journal.clock=self.service.clock
         start=window('daily','2026-10-30','America/New_York')[1]+3600
         run='fixture-episode-run'
         self.db.execute("INSERT INTO memory_agent_runs(run_id,backend,model,character_id,started_at,state,prompt_version,input_sha256) VALUES(?,?,?,?,?,'completed','fixture','fixture')",
