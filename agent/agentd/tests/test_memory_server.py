@@ -426,7 +426,7 @@ class ChangedSourceTest(MemoryServerCase):
         self.assertIn(("input.received", '{"text": "你好"}'),
                       [(kind, text) for kind, _, text in self.traced(other["line_id"])])
 
-    def test_a_failed_retract_fails_the_delete_after_taking_back_every_turn(self):
+    def test_a_failed_retract_is_logged_and_every_other_turn_still_goes(self):
         fact_id = self.memory.add("我养了一只猫", "asserted_by_user")
         self.use_mouth(["[intent:greet]你养了一只猫", "啊。"])
         older, _ = self.line(CAT)
@@ -439,9 +439,10 @@ class ChangedSourceTest(MemoryServerCase):
             return retract(line_id, **kwargs)
 
         with patch.object(self.server.history, "retract", side_effect=locked), \
-                contextlib.redirect_stderr(io.StringIO()):
-            status, body = self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade=")
-        self.assertEqual((status, body.get("error")), (500, "internal_error"))
+                self.assertLogs("daemon.memory_sync", "ERROR") as logged:
+            status, _ = self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade=")
+        self.assertEqual(status, 200)
+        self.assertIn("history_retract_failed", logged.output[0])
         self.assertEqual(self.row(latest["line_id"])["reply"], "")
         self.assertEqual((self.in_window(CAT), self.in_window("我养了一只猫，再说一句")), (False, False))
 

@@ -1,8 +1,11 @@
 """Facts a line uses and what follows a memory change."""
+import logging
 import sqlite3
 import threading
 
 from infra.store import checkpoint
+
+LOG = logging.getLogger(__name__)
 
 # Words a proactive line's reason code or a ritual's kind picks facts by; a code not here picks by activity alone.
 FACT_QUERIES = {"back": "回来", "break": "休息", "water": "喝水", "birthday": "生日", "morning": "早上 早安",
@@ -113,7 +116,6 @@ class MemorySyncMixin:
             if line in self._live_lines and not line.is_set() or self.speech is not None \
                     and self._voiced is not None and self._voiced[0] == turn["line_id"] and self.speech.busy():
                 self.cancel_turn("memory_changed")
-        failed = None  # raised once every line is out of the window, so the caller can answer the change failed
         with self._mouth_lock:  # free again only once that line has recorded its row
             self._apply_window_ops()  # first: a turn a receipt just kept is in the window to take back
             entries = []
@@ -125,13 +127,13 @@ class MemorySyncMixin:
                 if self.history is not None:
                     try:
                         self.history.retract(line_id, blank=deleted)
-                    except sqlite3.Error as error:
-                        failed = failed or error
+                    except sqlite3.Error:  # the other lines still go; their rows and the window must not wait on it
+                        LOG.exception("history_retract_failed")
             if deleted and self.trace is not None:
                 try:
                     self.trace.forget(line_ids)
-                except sqlite3.Error as error:
-                    failed = failed or error
+                except sqlite3.Error:
+                    LOG.exception("trace_forget_failed")
             if turn is not None:
                 entries.append(turn["entry"])
             entries = [entry for entry in entries if entry is not None]
@@ -139,8 +141,6 @@ class MemorySyncMixin:
             if entries and self.mouth is not None:
                 # Each request rebuilds the window's turn lists but keeps their messages.
                 self.mouth.history[:] = [t for t in self.mouth.history if not any(t[0] is e[0] for e in entries)]
-        if failed is not None:
-            raise failed
 
     def _context_changed(self, kind, *, reason="context_changed"):
         """A cleared or corrected context item of `kind` ends the current turn whose context used it, while its
