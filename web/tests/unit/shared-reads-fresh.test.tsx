@@ -49,8 +49,10 @@ it('a privacy change drops the cached /diag/state', () => {
   let push: (c: { ids: string[] }) => void = () => {};
   resetOnAccessChange(client, (cb) => ((push = cb), () => {}));
   client.setQueryData(DIAG_STATE_KEY, DIAG_STATE);
+  client.setQueryData(['cmd-palette', true], { facts: ['已删的事实'] });
   push({ ids: ['shot'] });
   expect(client.getQueryData(DIAG_STATE_KEY)).toBeUndefined();
+  expect(client.getQueryData(['cmd-palette', true])).toBeUndefined();
 });
 
 it('the diag page reads /diag/state on mount and dates a cached one by when it arrived', () => {

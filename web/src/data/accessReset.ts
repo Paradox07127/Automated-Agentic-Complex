@@ -9,7 +9,7 @@ const ACCESS_SETTINGS = new Set(['wintext', 'grain', 'web', 'typing', 'actions',
 
 /** Drops every cached read of what agentd recorded or lets the pages see; open pages read again. */
 export function dropRecordReads(client: QueryClient): void {
-  for (const queryKey of [['today'], ['overview'], ['memory'], ['observe'], ['brief'], ['pipeline'], EPISODES_KEY, BLACKLIST_KEY, DIAG_STATE_KEY]) void client.resetQueries({ queryKey });
+  for (const queryKey of [['today'], ['overview'], ['memory'], ['observe'], ['brief'], ['pipeline'], ['cmd-palette'], EPISODES_KEY, BLACKLIST_KEY, DIAG_STATE_KEY]) void client.resetQueries({ queryKey });
 }
 
 /** Once a consent or privacy setting changes, drops every cached read agentd filters by it. */
