@@ -59,6 +59,12 @@ export function nextTraceEpoch(supportDir: string, nowMs = Date.now()): number {
   return epoch;
 }
 
+/** state.json's `last_character`. */
+export function lastCharacter(supportDir: string): string | undefined {
+  const last = readState(supportDir).last_character;
+  return typeof last === 'string' ? last : undefined;
+}
+
 export function saveLastCharacter(supportDir: string, character: string): void {
   writeJson(supportDir, 'state.json', { ...readState(supportDir), last_character: character });
 }

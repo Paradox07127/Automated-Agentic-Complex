@@ -5,7 +5,7 @@ import type { WireRuntimePublic } from '../../domain/wire';
 import { clock, failure, saveModels, saveRuntime } from './api';
 import { modelsBody, modelVals, runtimeBody, runtimeVals, targetOf, type Handles, type Target, type Vals } from './fields';
 import type { Native } from './native';
-import { loadPending, PENDING_KEY, type Pending } from './pendingRestart';
+import { loadPendingRestart, type Pending, savePendingRestart } from './pendingRestart';
 import { DELETE_WHAT, DRAFT_SECTION, labelOf } from './registry';
 import { applyService, serviceOf, TOKEN_CLEARED, type ServiceDraft, type ServiceRejected } from './servicesDraft';
 import type { WireModelSettings } from './wire';
@@ -74,7 +74,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   // A demo's own pending rows are not stored.
   const stored = useRef(init.pending === undefined);
   const [pending, setPending] = useState<Record<string, Pending>>(() =>
-    init.pending ? Object.fromEntries(init.pending.map((id) => [id, { at: clock(), old: false }])) : loadPending());
+    init.pending ? Object.fromEntries(init.pending.map((id) => [id, { at: clock(), old: false }])) : loadPendingRestart());
   const [ok, setOk] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(init.confirm ?? null);
   const [toast, setToast] = useState<ToastSpec | null>(null);
@@ -101,11 +101,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   }, [src.agentdStartedAt]);
   useEffect(() => {
     if (!stored.current) return;
-    try {
-      localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
-    } catch {
-      // Storage off: the notice lasts while the page is open.
-    }
+    savePendingRestart(pending);
   }, [pending]);
 
   const value = useCallback((id: string): SettingValue | undefined => (id in draft ? draft[id] : vals[id]), [draft, vals]);

@@ -1,10 +1,10 @@
 // Her look: what the renderer reports goes into state.json and config.json,
 // a remembered look that differs at hello is sent once, and the bridge ops wait for the renderer's reply. Platform-free.
 import type { AgentdApi } from '../../common/c6.ts';
-import { isObject } from '../../common/json.ts';
 import {
   type ModReceipt, type ModValues, storedModSettings, storedSwitches, type SwitchReply, withModSettings, withSwitches, modArgument,
 } from '../../common/looks.ts';
+import { savedAppearance, savedHiddenLayers } from '../../common/placement.ts';
 import { agentdSwitchPorts, type SwitchPorts } from '../../common/switch.ts';
 import { readObject, writeObject } from '../ops/settings.ts';
 import { readState, saveHiddenLayers, saveLastAppearance, saveLastCharacter } from '../placement/store.ts';
@@ -25,16 +25,12 @@ function readConfig(path: string): Record<string, unknown> {
 }
 
 export function lastAppearance(supportDir: string, character: string): string | null {
-  const per = readState(supportDir).last_appearance;
-  const id = isObject(per) ? per[character] : undefined;
-  return typeof id === 'string' ? id : null;
+  return savedAppearance(readState(supportDir), character);
 }
 
 /** Null when none is remembered (all shown). */
 function hiddenLayers(supportDir: string, character: string): string[] | null {
-  const per = readState(supportDir).hidden_layers;
-  const hidden = isObject(per) ? per[character] : undefined;
-  return Array.isArray(hidden) && hidden.every((h) => typeof h === 'string') ? hidden : null;
+  return savedHiddenLayers(readState(supportDir), character);
 }
 
 /** What the host link sends of a character's remembered look, read at each use. */

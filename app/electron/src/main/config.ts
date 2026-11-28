@@ -85,14 +85,3 @@ export function loadConfig(path: string, platform: ShellPlatform = shellPlatform
     throw new ConfigError('JSON 无效');
   }
 }
-
-/** `<support_dir>/state.json`'s `last_character`. */
-export function lastCharacter(supportDir: string): string | undefined {
-  try {
-    const state: unknown = JSON.parse(readFileSync(join(supportDir, 'state.json'), 'utf8'));
-    const last = typeof state === 'object' && state !== null ? (state as Record<string, unknown>).last_character : undefined;
-    return typeof last === 'string' ? last : undefined;
-  } catch {
-    return undefined;
-  }
-}

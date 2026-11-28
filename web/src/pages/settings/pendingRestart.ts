@@ -7,14 +7,22 @@ export interface Pending {
 }
 
 /** The rows waiting for a backend restart; kept across pages and reloads. */
-export const PENDING_KEY = 'ef.settings.pendingRestart';
+const PENDING_KEY = 'ef.settings.pendingRestart';
 
-export function loadPending(): Record<string, Pending> {
+export function loadPendingRestart(): Record<string, Pending> {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(PENDING_KEY) ?? '{}');
     if (!v || typeof v !== 'object') return {};
     return Object.fromEntries(Object.entries(v).filter((e): e is [string, Pending] => typeof e[1]?.at === 'number' && e[1].old != null));
   } catch {
     return {};
+  }
+}
+
+export function savePendingRestart(pending: Record<string, Pending>): void {
+  try {
+    localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
+  } catch {
+    // Storage off: the notice lasts while the page is open.
   }
 }

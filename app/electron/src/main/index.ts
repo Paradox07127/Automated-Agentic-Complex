@@ -59,7 +59,7 @@ import { desktopPoses, wheelPose } from './camera/pose.ts';
 import { CAMERA_OFFERS, shellCamera } from './camera/shell.ts';
 import { looksCommands } from './commands/looks.ts';
 import {
-  configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, lastCharacter, loadConfig, quitAfterFromArgs, supportDirOf,
+  configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
 } from './config.ts';
 import { agentdLook, agentdPost, anyOwnCapture, lookReceipt, shellContext, type ShellContext } from './context/shell.ts';
 import { CONTROL_PANEL_WINDOW, ControlPanel } from './control/panel.ts';
@@ -98,7 +98,7 @@ import { HelperSupervisor } from './helper/supervisor.ts';
 import { type PackagedLaunch, packagedConfigPath, packagedContents, preparePackaged, webRoot } from './packaged.ts';
 import { AvatarPlacer } from './placement/controller.ts';
 import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
-import { nextTraceEpoch } from './placement/store.ts';
+import { lastCharacter, nextTraceEpoch } from './placement/store.ts';
 import {
   c3Dip, c3Space, c3Transport, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
   insertPageChrome, pageWindowOptions, setNotificationId, shellPlatform, trayImage,

@@ -115,9 +115,33 @@ export function windowTarget(positions: Positions, character: string, frame: Rec
   return defaultOrigin(frame, screens);
 }
 
+/** `state[key][character]` of state.json's per-character saves. */
+const perCharacter = (state: Record<string, unknown>, key: string, character: string): unknown => {
+  const per = state[key];
+  return isObject(per) ? per[character] : undefined;
+};
+
+/** The character's remembered appearance id. */
+export function savedAppearance(state: Record<string, unknown>, character: string): string | null {
+  const id = perCharacter(state, 'last_appearance', character);
+  return typeof id === 'string' ? id : null;
+}
+
+/** The character's remembered hidden layers. */
+export function savedHiddenLayers(state: Record<string, unknown>, character: string): string[] | null {
+  const hidden = perCharacter(state, 'hidden_layers', character);
+  return Array.isArray(hidden) && hidden.every((h) => typeof h === 'string') ? hidden : null;
+}
+
+/** The character's remembered window scale. */
+export function savedWindowScale(state: Record<string, unknown>, character: string): number | null {
+  const scale = perCharacter(state, 'window_scale', character);
+  return typeof scale === 'number' ? scale : null;
+}
+
 /** The character's last fullscreen display while it is connected, else `main`. */
 export function launchDisplay(state: Record<string, unknown>, character: string, connected: number[], main: number): number {
-  const last = isObject(state.last_display) ? state.last_display[character] : undefined;
+  const last = perCharacter(state, 'last_display', character);
   return typeof last === 'number' && Number.isInteger(last) && connected.includes(last) ? last : main;
 }
 

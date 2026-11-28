@@ -11,6 +11,7 @@ import { Backoff, type ChildState, launchFailure, sameState, stateText } from '.
 import { rendererExit, rendererPreflight } from '../../common/components.ts';
 import type { Config, ShellPlatform } from '../../common/config.ts';
 import { modArgument, storedModSettings } from '../../common/looks.ts';
+import { savedAppearance, savedHiddenLayers, savedWindowScale } from '../../common/placement.ts';
 import { current, settingValues } from '../../common/settings.ts';
 import { running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, recordError } from '../log.ts';
@@ -140,14 +141,13 @@ export function sceneArguments(s: Record<string, unknown>, viewport: string, sup
 /** The renderer's launch arguments. */
 export function rendererArguments(o: LaunchInput): string[] {
   const { config, settings, state, character } = o;
-  const per = (key: string) => (state[key] as Record<string, unknown> | undefined)?.[character];
   const args = ['--agentic-complex-window-level', 'status', '--agentic-complex-parent-pid', String(o.parentPid),
     '--agentic-complex-agentd', `${config.agentdStateDir}/events-runtime.json`,
     '--agentic-complex-character', character, '--agentic-complex-startup-status', o.startupPath];
-  const appearance = per('last_appearance');
-  if (typeof appearance === 'string') args.push('--agentic-complex-appearance', appearance);
-  const hidden = per('hidden_layers');
-  if (Array.isArray(hidden) && hidden.length > 0 && hidden.every((h) => typeof h === 'string')) {
+  const appearance = savedAppearance(state, character);
+  if (appearance !== null) args.push('--agentic-complex-appearance', appearance);
+  const hidden = savedHiddenLayers(state, character);
+  if (hidden !== null && hidden.length > 0) {
     args.push('--agentic-complex-hidden-layers', hidden.join(','));
   }
   const mods = modArgument(storedModSettings(settings, character));
@@ -156,8 +156,8 @@ export function rendererArguments(o: LaunchInput): string[] {
   args.push('--agentic-complex-viewport', viewport);
   // The window viewport places by window position. Fullscreen starts on the character's last screen.
   if (viewport === 'fullscreen' && o.placement) args.push('--agentic-complex-placement', o.placement);
-  const scale = per('window_scale');
-  if (typeof scale === 'number') args.push('--agentic-complex-scale', scale.toFixed(3));
+  const scale = savedWindowScale(state, character);
+  if (scale !== null) args.push('--agentic-complex-scale', scale.toFixed(3));
   if (settings.battery_low_fps === false) args.push('--agentic-complex-battery-low-fps', '0');
   args.push(...renderArguments(settings, o.captureDir));
   args.push(...sceneArguments(settings, viewport, config.supportDir));
