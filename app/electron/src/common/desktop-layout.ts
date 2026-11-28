@@ -86,7 +86,12 @@ export interface LayoutInput {
   now?: number;
   /** Her placement's scale; her face's width in the bubble's keep-out goes with it. */
   scale?: number;
+  /** Her bust framing; null or left out, her full figure. */
+  bust?: Bust | null;
 }
+
+/** The bust framing: `body` runs from her head top down to `cut` spans of her chest-to-head-top below her chest. */
+export interface Bust { cut: number }
 
 export interface PanelPlacement { frame: Rect; side: PanelSide; docked: DockReason | null; far: boolean }
 
@@ -125,18 +130,21 @@ export function keepOut(body: Rect): Rect {
   return inset(body, -KEEP_OUT_MARGIN);
 }
 
-/** Her `TORSO` and `FACE` on `body`, with her head top `head`. */
-export function torsoAndFace(body: Rect, head: Rect): { torso: Rect; face: Rect } {
+/** Her `TORSO` and `FACE` on `body`, with her head top `head`. In a `bust` her full figure is `tall` high with its top at
+ *  `body`'s: the bust is her chest-to-head-top span (1 − `CHEST`) × `tall` times 1 + `cut`; the shares are clipped to `body`. */
+export function torsoAndFace(body: Rect, head: Rect, bust: Bust | null = null): { torso: Rect; face: Rect } {
+  const tall = bust ? body.h / ((1 - CHEST) * (1 + bust.cut)) : body.h;
+  const share = (v: number) => (bust ? Math.min(Math.max(1 - (1 - v) * tall / body.h, 0), 1) : v);
   const box = (s: { from: number; to: number; half: number }): Rect =>
-    ({ x: midX(head) - s.half * body.h, y: body.y + s.from * body.h, w: 2 * s.half * body.h, h: (s.to - s.from) * body.h });
+    ({ x: midX(head) - s.half * tall, y: body.y + share(s.from) * body.h, w: 2 * s.half * tall, h: (share(s.to) - share(s.from)) * body.h });
   return { torso: box(TORSO), face: box(FACE) };
 }
 
 /** `kind`'s keep-out: the bubble's and the chip's is her face, `FACE_HALF_WIDTH` × `scale` either side of her head top over the
  *  body's; the dock's her torso and face grown by `KEEP_OUT_MARGIN`, so it may cover her arms, skirt and hair. */
-export function keepOutOf(kind: PanelKind, body: Rect, head: Rect, scale: number): Rect {
+export function keepOutOf(kind: PanelKind, body: Rect, head: Rect, scale: number, bust: Bust | null = null): Rect {
   if (kind === 'dock') {
-    const { torso: t, face: f } = torsoAndFace(body, head);
+    const { torso: t, face: f } = torsoAndFace(body, head, bust);
     const x = Math.min(t.x, f.x), y = Math.min(t.y, f.y);
     return inset({ x, y, w: Math.max(maxX(t), maxX(f)) - x, h: Math.max(maxY(t), maxY(f)) - y }, -KEEP_OUT_MARGIN);
   }
@@ -235,7 +243,7 @@ class Pass {
       } else delete this.memory[r.kind];
       return this.dockedPlacement(r, this.docked ?? 'hidden');
     }
-    const k = keepOutOf(r.kind, body, head, this.input.scale ?? 1);
+    const k = keepOutOf(r.kind, body, head, this.input.scale ?? 1, this.input.bust ?? null);
     if (r.pin) {
       const f = { x: r.pin.x, y: r.pin.y - r.size.h, w: r.size.w, h: r.size.h };
       return { frame: f, side: Pass.sideOf(cardIn(r.cardInsets, f), k), docked: null, far: true };
@@ -355,7 +363,7 @@ class Pass {
    *  room, else on her roomier side, else the other, else above her. */
   dock(r: PanelRequest, k: Rect, body: Rect, head: Rect): PanelPlacement {
     const v = this.v, i = r.cardInsets;
-    const top = midY(torsoAndFace(body, head).torso) + (r.size.h - i.top - i.bottom) / 2;
+    const top = midY(torsoAndFace(body, head, this.input.bust ?? null).torso) + (r.size.h - i.top - i.bottom) / 2;
     const last = this.memory.dock?.side;
     const first: PanelSide = last === 'left' || last === 'right' ? last : maxX(v) - maxX(k) >= k.x - v.x ? 'right' : 'left';
     for (const side of [first, first === 'left' ? 'right' : 'left', 'above'] as PanelSide[]) {

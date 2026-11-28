@@ -8,7 +8,7 @@ import { type AnchorInput, type AnchorSnapshot, AnchorTracker, shift } from './d
 import type { SelectionCommand } from './desktop-hotkey.ts';
 import type { WindowCommand } from './handover.ts';
 import {
-  anchorPayload, type AnchorPayload, cardIn, type CardInsets, type CmdMode, type DockReason, EDGE, fallbackInsets, type FollowState, GAP, inset,
+  anchorPayload, type AnchorPayload, type Bust, cardIn, type CardInsets, type CmdMode, type DockReason, EDGE, fallbackInsets, type FollowState, GAP, inset,
   keepOut, keepOutOf, type LayoutInput, type LayoutMemory, layoutScreen, overlaps, place, type PanelKind, type PanelPlacement, type PanelSide,
   type UserOffset, userOffset, WHEEL_PANEL, wheelFrame,
 } from './desktop-layout.ts';
@@ -144,6 +144,8 @@ export class DesktopFollow {
   private followedCapsules: Rect | null = null;
   private headDX: number | null = null;
   private scale = 1;
+  /** Her bust framing; null for her full figure. */
+  bust: Bust | null = null;
   private faceSince: number | null = null;
   private placedNow = false;
   private anchorBox: Rect | null = null;
@@ -382,7 +384,7 @@ export class DesktopFollow {
     this.collidingSince = colliding ? this.collidingSince ?? now : null;
     const onFace = snapshot.settledBody ? (() => {
       const box = snapshot.settledBody;
-      const face = keepOutOf('bubble', box, this.head(box), this.scale);
+      const face = keepOutOf('bubble', box, this.head(box), this.scale, this.bust);
       return this.attached(shown).some((p) => p.kind === 'bubble' && depth(p.card, face) > FACE_SLACK);
     })() : false;
     this.faceSince = onFace ? this.faceSince ?? now : null;
@@ -418,7 +420,7 @@ export class DesktopFollow {
     let placements: Partial<Record<PanelKind, PanelPlacement>> = {};
     const input: LayoutInput = {
       body: this.followed, head: this.followed && this.head(this.followed), screen: snapshot.screen?.id ?? null,
-      lastScreen: snapshot.lastScreen?.id ?? null, screens, docked, mouse, now, scale: this.scale, memory: this.memory,
+      lastScreen: snapshot.lastScreen?.id ?? null, screens, docked, mouse, now, scale: this.scale, bust: this.bust, memory: this.memory,
       requests: shown.map((kind) => ({ kind, size: this.size(kind), cardInsets: this.insets(kind), visible: true,
         userOffset: this.offsets.get(kind), pin: kind === 'cmd' && this.wheel ? { x: this.wheel.x, y: maxY(this.wheel) } : this.pins[kind]?.topLeft ?? null,
         ...(kind === 'cmd' && this.cmdMode ? { mode: this.cmdMode } : {}), ...(kind === 'console' ? { statusItem: this.statusItem } : {}) })),
@@ -519,7 +521,7 @@ export class DesktopFollow {
       this.pins[kind] = { topLeft: { x: frame.x, y: maxY(frame) }, screen: this.lastInput?.screen ?? null };
     } else {
       const head = this.head(live);
-      const o = userOffset(frame, keepOutOf(kind, live, head, this.scale), head);
+      const o = userOffset(frame, keepOutOf(kind, live, head, this.scale, this.bust), head);
       o.gap = Math.min(o.gap, MAX_USER_GAP);
       this.offsets.set(kind, o);
       this.sides[kind] = o.side;
@@ -679,7 +681,7 @@ export class DesktopFollow {
     const v = inset(screen.visibleFrame, EDGE);
     for (const p of this.attached(shown)) {
       if (p.kind !== 'bubble' && p.kind !== 'cmd') continue;
-      const k = keepOutOf(p.kind, box, head, this.scale);
+      const k = keepOutOf(p.kind, box, head, this.scale, this.bust);
       const i = this.insets(p.kind);
       const reachIn = GAP - (p.side === 'left' ? i.right : p.side === 'above' ? i.bottom : p.side === 'below' ? i.top : i.left);
       const w = reachIn + p.frame.w + (p.kind === 'cmd' ? 0 : GAP), h = reachIn + p.frame.h;
@@ -703,7 +705,7 @@ export class DesktopFollow {
     const capsules = this.capsules;
     const ahead = paced && capsules ? keepOut(offset(capsules, step.dx, step.dy)) : null;
     const next = offset(live, step.dx, step.dy);
-    const face = paced ? keepOutOf('bubble', next, this.head(next), this.scale) : null;
+    const face = paced ? keepOutOf('bubble', next, this.head(next), this.scale, this.bust) : null;
     for (const p of this.attached(shown)) {
       const k = p.kind === 'bubble' ? face : p.kind === 'cmd' ? ahead : null;
       if (k && overlaps(p.card, k)) return true;
