@@ -1,15 +1,17 @@
-// Counts UI drift per file under src/{pages,features,surfaces,shell} and fails when any count differs from
+// Counts UI drift per file under src/{pages,features,surfaces,shell,ui,charts} and fails when any count differs from
 // scripts/check-ui.baseline.json, so the baseline only goes down. Kinds: `btn` a bare <button with className or style, or any
 // element with role="button"; `fontPx` px font sizes (CSS font-size and the font shorthand, a numeric inline fontSize);
-// `color` colour literals (hex, rgb/hsl, color(srgb), and white/black in CSS). Comments are blanked first.
+// `color` colour literals (hex, rgb/hsl, color(srgb), and white/black in CSS); `space` px literals in padding, margin, gap
+// and inset, `radius` px literals in border radii (CSS values, a numeric or px-string inline style). Comments are blanked first.
 // `--write-baseline` rewrites the baseline from the current code.
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const KINDS = ['btn', 'fontPx', 'color'];
+export const KINDS = ['btn', 'fontPx', 'color', 'space', 'radius'];
 
-const DIRS = ['pages', 'features', 'surfaces', 'shell'];
+const DIRS = ['pages', 'features', 'surfaces', 'shell', 'ui', 'charts'];
+const PX = /(?<![\w.])-?\d*\.?\d+px\b/g;
 const SCANNED = /\.(tsx|ts|css)$/;
 
 /** Whether a path from the web root is skipped: tests, demos. */
@@ -103,6 +105,15 @@ export function hits(rel, src) {
       if (/\brole\s*=\s*(?:"button"|'button'|\{\s*['"]button['"]\s*\})/.test(tagAttrs(code, m.index + m[0].length))) out.btn.push(lineOf(code, m.index));
     }
     for (const m of code.matchAll(/\bfontSize\s*:\s*(?:\d|['"`]\d*\.?\d+px\b)/g)) out.fontPx.push(lineOf(code, m.index));
+    // A bare non-zero number is px in a React style; a string counts each px literal in it.
+    const inline = (kind, key) => {
+      for (const m of code.matchAll(new RegExp(`\\b(?:${key})\\s*:\\s*(?:(-?\\d*\\.?\\d+)(?![\\w.%])|(['"\`])([^'"\`\\n]*)\\2)`, 'g'))) {
+        if (m[1] !== undefined) { if (Number(m[1]) !== 0) out[kind].push(lineOf(code, m.index)); continue; }
+        for (const _ of m[3].matchAll(PX)) out[kind].push(lineOf(code, m.index));
+      }
+    };
+    inline('space', '(?:padding|margin|inset)(?:[A-Z][a-z]*)*|gap|rowGap|columnGap');
+    inline('radius', 'border(?:[A-Z][a-z]*)*Radius');
   }
   if (css) {
     for (const m of code.matchAll(/\bfont-size\s*:\s*\d*\.?\d+px\b/g)) out.fontPx.push(lineOf(code, m.index));
@@ -111,6 +122,13 @@ export function hits(rel, src) {
     for (const m of code.matchAll(/:([^;{}]*)/g)) {
       for (const n of m[1].matchAll(/(?<![\w.#/-])(?:white|black)(?![\w-])/g)) out.color.push(lineOf(code, m.index + 1 + n.index));
     }
+    const declared = (kind, re) => {
+      for (const m of code.matchAll(re)) {
+        for (const n of m[1].matchAll(PX)) out[kind].push(lineOf(code, m.index + m[0].length - m[1].length + n.index));
+      }
+    };
+    declared('space', /(?<![\w-])(?:(?:padding|margin|inset)(?:-[a-z]+)*|(?:row-|column-)?gap)\s*:([^;{}]*)/g);
+    declared('radius', /(?<![\w-])border(?:-[a-z]+)*-radius\s*:([^;{}]*)/g);
   }
   for (const m of code.matchAll(/(?<![\w&#-])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])|\b(?:rgba?|hsla?)\(|\bcolor\(\s*srgb\b/g)) {
     out.color.push(lineOf(code, m.index));

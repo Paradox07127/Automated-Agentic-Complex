@@ -1,4 +1,4 @@
-export type Kind = 'btn' | 'fontPx' | 'color';
+export type Kind = 'btn' | 'fontPx' | 'color' | 'space' | 'radius';
 export type Counts = Partial<Record<Kind, number>>;
 export type Row = [string, Kind, number, number];
 export declare const KINDS: Kind[];

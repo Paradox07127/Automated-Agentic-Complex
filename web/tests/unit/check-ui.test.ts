@@ -9,7 +9,7 @@ describe('check-ui counts', () => {
   });
 
   it('counts a <button> styled inline only, and any element with role="button"', () => {
-    expect(count('x.tsx', '<button style={{ padding: 4 }} onClick={f}>a</button>')).toEqual({ btn: 1 });
+    expect(count('x.tsx', '<button style={{ padding: 4 }} onClick={f}>a</button>')).toEqual({ btn: 1, space: 1 });
     expect(count('x.tsx', '<div role="button" className="k" tabIndex={0}>a</div>\n<span role="button">b</span>')).toEqual({ btn: 2 });
     expect(count('x.tsx', '<Btn role="button">a</Btn>')).toEqual({});
   });
@@ -37,6 +37,22 @@ describe('check-ui counts', () => {
     expect(count('x.css', '.a { color: hsl(0 0% 100%); background: hsla(0, 0%, 0%, 0.5); }')).toEqual({ color: 2 });
     expect(count('x.css', '.a { color: white; border: 1px solid black; }')).toEqual({ color: 2 });
     expect(count('x.css', '.white:hover .black { white-space: nowrap; color: var(--ef-white); }\n:global(.black) .a { x: 1 }')).toEqual({});
+  });
+
+  it('counts each px literal in CSS padding, margin, gap and inset, not tokens, custom properties or other units', () => {
+    expect(count('x.css', '.a { padding: 4px 10px; margin-top: -2px; gap: 6px; row-gap: 3px; inset-inline-start: 1.5px; }')).toEqual({ space: 6 });
+    expect(count('x.css', '.a { padding: var(--ef-sp-8) 0; margin: 0 auto; gap: 1em; --sep-gap: 11px; width: 12px; scroll-margin: 4px; }')).toEqual({});
+    expect(hits('x.css', '.a {\n  padding: 0\n    8px;\n}').space).toEqual([3]);
+  });
+
+  it('counts a numeric or px-string inline spacing in TSX and TS, not zero or tokens', () => {
+    expect(count('x.tsx', '<b style={{ padding: 4, marginTop: -2, gap: "6px 8px", rowGap: 0 }} />')).toEqual({ space: 4 });
+    expect(count('x.ts', "export const s = { paddingInline: 'var(--ef-sp-8)', margin: '0 auto', inset: '10%' };")).toEqual({});
+  });
+
+  it('counts px literals in border radii in CSS and inline styles', () => {
+    expect(count('x.css', '.a { border-radius: 4px; border-top-left-radius: 2px 3px; }\n.b { border-radius: var(--ef-r-panel); border: 1px solid; }')).toEqual({ radius: 3 });
+    expect(count('x.tsx', '<b style={{ borderRadius: 6, borderTopLeftRadius: "2px", borderRadius: "50%" }} />')).toEqual({ radius: 2 });
   });
 
   it('does not count hits inside comments', () => {
