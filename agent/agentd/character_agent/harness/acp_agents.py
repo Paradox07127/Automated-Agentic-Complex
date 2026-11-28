@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 
 from .acp_runner import CLIENT_CAPABILITIES, AcpAgent, AcpError, RunnerFailure
+from .transport import without_own_env
 
 REGISTRY = Path(__file__).resolve().with_name("acp_registry.json")
 SEARCH_DIRS = ("/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin", "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin",
@@ -135,8 +136,7 @@ def profile_env():
 def acp_child_env(extra=None):
     """The environment of an agent or installer this process starts: agentd's own AGENTD_* and AAC_* stay out, and
     `#!/usr/bin/env node` scripts find their interpreter on the search path."""
-    env = {key: value for key, value in os.environ.items() if not key.startswith(("AGENTD_", "AAC_"))}
-    return {**env, "PATH": search_path(), **profile_env(), **(extra or {})}
+    return {**without_own_env(), "PATH": search_path(), **profile_env(), **(extra or {})}
 
 
 def registry_env(distribution):

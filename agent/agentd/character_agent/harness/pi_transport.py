@@ -10,9 +10,8 @@ import time
 
 from infra.platform import new_group_options, release_group, signal_group, track_group
 
-from .codex_runner import classify_failure
 from .pi_config import PiConfig, pi_runner_environment
-from .transport import MAX_FRAME, HarnessError, ManagedClaudeSession, cancelled_now
+from .transport import MAX_FRAME, HarnessError, ManagedClaudeSession, cancelled_now, classify_failure
 
 RUNNER = Path(__file__).with_name("pi_runner.mjs")
 # pi_runner's result subtype when a run stops at config max_budget_usd or max_turns -> its failure code.

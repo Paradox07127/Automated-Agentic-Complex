@@ -792,7 +792,7 @@ class PersonalAgentRuntime:
                 return reply
             state = "interrupted" if cancelled_now and active.get('interrupted') else "cancelled" if cancelled_now else "failed"
             dependencies = knowledge.dependencies() if knowledge else dependencies
-            from character_agent.harness.codex_runner import classify_failure
+            from character_agent.harness.transport import classify_failure
             failure = (sdk_result or {}).get('failure') or classify_failure(code)
             memory_state = state
             if task_id is not None and self.tasks is not None:

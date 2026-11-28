@@ -2,7 +2,7 @@
 
 /** Sentences for the codes agentd and the bridge send. */
 const CODE_TEXT: Readonly<Record<string, string>> = {
-  // classify_failure() in character_agent/harness/runner.py
+  // classify_failure() in character_agent/harness/transport.py
   auth_expired: '登录已过期，请重新登录',
   quota_exhausted: '可用额度已用完，请检查账户额度',
   rate_limited: '请求过于频繁，请稍后重试',

@@ -17,13 +17,13 @@ import sys
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from character_agent.harness.codex_runner import Runner, RunnerFailure, TOOL_NAME, classify_failure, end_child
+    from character_agent.harness.codex_runner import Runner, RunnerFailure, TOOL_NAME, end_child
     from character_agent.harness.tool_bridge import BridgeServer
-    from character_agent.harness.transport import MAX_FRAME, PROTOCOL_VERSION
+    from character_agent.harness.transport import MAX_FRAME, PROTOCOL_VERSION, classify_failure
 else:
-    from .codex_runner import Runner, RunnerFailure, TOOL_NAME, classify_failure, end_child
+    from .codex_runner import Runner, RunnerFailure, TOOL_NAME, end_child
     from .tool_bridge import BridgeServer
-    from .transport import MAX_FRAME, PROTOCOL_VERSION
+    from .transport import MAX_FRAME, PROTOCOL_VERSION, classify_failure
 from infra.platform import new_group_options, release_group, signal_group, stop_own_group, track_group
 
 AGENT_EXITED = "acp_agent_exited"

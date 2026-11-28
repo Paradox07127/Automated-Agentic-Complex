@@ -66,14 +66,18 @@ def join_reapers():
 NATIVE_HOME_VAR = {"codex": "CODEX_HOME", "claude": "CLAUDE_CONFIG_DIR"}
 
 
+def without_own_env():
+    """os.environ without agentd's own AGENTD_* and AAC_* variables (AGENTD_HOOK_TOKEN, AAC_CODEX_API_KEY, AAC_TTS_*)."""
+    return {key: value for key, value in os.environ.items() if not key.startswith(("AGENTD_", "AAC_"))}
+
+
 def runner_environment(state_dir, *, auth_mode="api_key"):
     """The user's environment (search path, proxies, provider settings) without Endfield's own variables."""
     root = Path(state_dir).resolve()
     for child in (root, root / "workspace", root / "tmp"):
         make_private_dir(child)
     platform = child_environment(root / "tmp")
-    # AGENTD_HOOK_TOKEN, AAC_CODEX_API_KEY and the AAC_TTS_* tokens belong to Endfield, not to the harness.
-    env = {key: value for key, value in os.environ.items() if not key.startswith(("AGENTD_", "AAC_"))}
+    env = without_own_env()
     env.setdefault("PATH", platform["PATH"])
     env.update({key: value for key, value in platform.items() if key != "PATH"},
                HOME=str(Path.home()), LANG="en_US.UTF-8", PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1",
@@ -83,6 +87,41 @@ def runner_environment(state_dir, *, auth_mode="api_key"):
         for key in NATIVE_HOME_VAR.values():
             env.pop(key, None)
     return env
+
+
+def classify_failure(reason=None, errors=None, status=None, codex_info=None):
+    info = codex_info
+    if isinstance(info, dict):
+        info, details = next(iter(info.items()), (None, {}))
+        status = details.get('httpStatusCode') if isinstance(details, dict) else status
+    text = ' '.join(str(value) for value in [reason, *(errors or [])] if value).lower()
+    if info in ('usageLimitExceeded', 'sessionBudgetExceeded') or any(value in text for value in (
+            'insufficient_quota', 'quota_exhausted', 'quota exceeded', 'credit balance', 'billing', 'usage limit', 'budget')):
+        code = 'quota_exhausted'
+    elif info == 'unauthorized' or status in (401, 403) or any(value in text for value in (
+            'auth_expired', 'auth_required', 'authentication', 'unauthorized', 'token expired', 'token has expired', 'invalid api key', 'login required')):
+        code = 'auth_expired'
+    elif info in ('cyberPolicy', 'misalignmentPolicyViolation') or 'refusal' in text:
+        code = 'refusal'
+    elif status in (408, 504) or any(value in text for value in ('timeout', 'timed out', 'timedout')):
+        code = 'timeout'
+    elif info in ('rateLimitExceeded', 'serverOverloaded', 'flexUnavailable') or status in (429, 529) or any(
+            value in text for value in ('rate_limit', 'rate limit', 'ratelimit', 'overloaded')):
+        code = 'rate_limited'
+    elif info in ('httpConnectionFailed', 'responseStreamConnectionFailed', 'responseStreamDisconnected',
+                  'responseTooManyFailedAttempts', 'internalServerError') or status is not None and status >= 500 or any(
+            value in text for value in ('network', 'connection', 'disconnected', 'econn', 'dns')):
+        code = 'network'
+    elif info in ('sandboxError', 'tooManyDenials') or any(value in text for value in (
+            'tool_failed', 'tool failed', 'tool_error', 'tool error')):
+        code = 'tool_failed'
+    else:
+        code = 'unknown'
+    messages = {'auth_expired': '登录已过期，请重新登录。', 'quota_exhausted': '可用额度已用完，请检查账户额度。',
+                'rate_limited': '请求过于频繁，请稍后重试。', 'network': '连接服务失败，请稍后重试。',
+                'timeout': '请求超时，请重试。', 'refusal': '模型拒绝了这次请求，请调整请求内容。',
+                'tool_failed': '工具执行失败，请检查操作后重试。', 'unknown': '本次请求失败，请稍后再试。'}
+    return {'code': code, 'retryable': code in ('rate_limited', 'network', 'timeout'), 'public_message': messages[code]}
 
 
 class HarnessError(RuntimeError):

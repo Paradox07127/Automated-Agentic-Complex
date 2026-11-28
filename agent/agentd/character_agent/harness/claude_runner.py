@@ -21,15 +21,15 @@ import sys
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from character_agent.harness.acp_runner import ask_user_prompt, mcp_result
-    from character_agent.harness.codex_runner import (Runner, RunnerFailure, TOOL_NAME, classify_failure, end_child,
-                                                      history_prompt, preview_input)
+    from character_agent.harness.codex_runner import (Runner, RunnerFailure, TOOL_NAME, end_child, history_prompt,
+                                                      preview_input)
     from character_agent.harness.tool_bridge import BridgeServer
-    from character_agent.harness.transport import MAX_FRAME
+    from character_agent.harness.transport import MAX_FRAME, classify_failure
 else:
     from .acp_runner import ask_user_prompt, mcp_result
-    from .codex_runner import Runner, RunnerFailure, TOOL_NAME, classify_failure, end_child, history_prompt, preview_input
+    from .codex_runner import Runner, RunnerFailure, TOOL_NAME, end_child, history_prompt, preview_input
     from .tool_bridge import BridgeServer
-    from .transport import MAX_FRAME
+    from .transport import MAX_FRAME, classify_failure
 
 TOOL_PREFIX = "mcp__agentic_complex__"
 CLI_EXITED = "claude_cli_exited"

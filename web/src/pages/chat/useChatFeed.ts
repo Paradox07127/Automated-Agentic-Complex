@@ -25,7 +25,7 @@ export interface LiveReply {
   items: string;
   final: boolean;
   error: string | null;
-  /** Its run's failed `agent_run` (classify_failure() in harness/runner.py); the line itself carries only `error`. */
+  /** Its run's failed `agent_run` (classify_failure() in harness/transport.py); the line itself carries only `error`. */
   failure?: { code: string | null; public_message: string | null; retryable: boolean };
   provider?: string | null;
   account_label?: string | null;

@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness import acp_agents
-from character_agent.harness.codex_runner import classify_failure
+from character_agent.harness.transport import classify_failure
 from character_agent.harness.registry import HARNESSES
 from character_agent.harness.transport import HarnessError
 from character_agent.integration import CharacterAgentController

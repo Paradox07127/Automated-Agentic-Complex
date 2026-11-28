@@ -17,9 +17,9 @@ if __package__ in (None, ""):
     # Insert the package parent, not this directory: personal HTTP helpers must
     # never shadow Python's standard-library http package.
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from character_agent.harness.transport import MAX_FRAME, PROTOCOL_VERSION
+    from character_agent.harness.transport import MAX_FRAME, PROTOCOL_VERSION, classify_failure
 else:
-    from .transport import MAX_FRAME, PROTOCOL_VERSION
+    from .transport import MAX_FRAME, PROTOCOL_VERSION, classify_failure
 from infra.platform import new_group_options, on_stop_signals, release_group, signal_group, stop_own_group, track_group
 
 TOOL_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
@@ -27,41 +27,6 @@ TOOL_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 
 class RunnerFailure(Exception):
     pass
-
-
-def classify_failure(reason=None, errors=None, status=None, codex_info=None):
-    info = codex_info
-    if isinstance(info, dict):
-        info, details = next(iter(info.items()), (None, {}))
-        status = details.get('httpStatusCode') if isinstance(details, dict) else status
-    text = ' '.join(str(value) for value in [reason, *(errors or [])] if value).lower()
-    if info in ('usageLimitExceeded', 'sessionBudgetExceeded') or any(value in text for value in (
-            'insufficient_quota', 'quota_exhausted', 'quota exceeded', 'credit balance', 'billing', 'usage limit', 'budget')):
-        code = 'quota_exhausted'
-    elif info == 'unauthorized' or status in (401, 403) or any(value in text for value in (
-            'auth_expired', 'auth_required', 'authentication', 'unauthorized', 'token expired', 'token has expired', 'invalid api key', 'login required')):
-        code = 'auth_expired'
-    elif info in ('cyberPolicy', 'misalignmentPolicyViolation') or 'refusal' in text:
-        code = 'refusal'
-    elif status in (408, 504) or any(value in text for value in ('timeout', 'timed out', 'timedout')):
-        code = 'timeout'
-    elif info in ('rateLimitExceeded', 'serverOverloaded', 'flexUnavailable') or status in (429, 529) or any(
-            value in text for value in ('rate_limit', 'rate limit', 'ratelimit', 'overloaded')):
-        code = 'rate_limited'
-    elif info in ('httpConnectionFailed', 'responseStreamConnectionFailed', 'responseStreamDisconnected',
-                  'responseTooManyFailedAttempts', 'internalServerError') or status is not None and status >= 500 or any(
-            value in text for value in ('network', 'connection', 'disconnected', 'econn', 'dns')):
-        code = 'network'
-    elif info in ('sandboxError', 'tooManyDenials') or any(value in text for value in (
-            'tool_failed', 'tool failed', 'tool_error', 'tool error')):
-        code = 'tool_failed'
-    else:
-        code = 'unknown'
-    messages = {'auth_expired': '登录已过期，请重新登录。', 'quota_exhausted': '可用额度已用完，请检查账户额度。',
-                'rate_limited': '请求过于频繁，请稍后重试。', 'network': '连接服务失败，请稍后重试。',
-                'timeout': '请求超时，请重试。', 'refusal': '模型拒绝了这次请求，请调整请求内容。',
-                'tool_failed': '工具执行失败，请检查操作后重试。', 'unknown': '本次请求失败，请稍后再试。'}
-    return {'code': code, 'retryable': code in ('rate_limited', 'network', 'timeout'), 'public_message': messages[code]}
 
 
 def steer_refusal(error):
