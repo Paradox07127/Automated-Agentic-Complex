@@ -100,21 +100,15 @@ class WorklogHTTPTest(unittest.TestCase):
         row = next(r for r in body['sessions'] if r['id'] == ident)
         self.assertEqual(row['next_steps'], ['验证主窗口展示'])
 
-    def test_day_fixtures_and_week(self):
+    def test_day_fixtures(self):
         status, body = self.request('GET', f'/memory/days?from={DAY}&to={DAY}')
         self.assertEqual(status, 200)
         self.assertEqual(body, fixture('days'))
-        self.assertEqual(self.request('GET', f'/memory/days/{DAY}'), (200, fixture('days')['days'][0]))
-        day = self.work.day(DAY)
-        self.work.put_day('week', '2026-11-02', day)
-        status, body = self.request('GET', '/memory/days/2026-11-02?period=week')
-        self.assertEqual(status, 200)
-        self.assertEqual((body['period'], body['date']), ('week', '2026-11-02'))
 
     def test_ui_token_required_for_every_route(self):
         for method, path in [('GET', '/memory/tasks'), ('GET', f'/memory/sessions?day={DAY}'),
                              ('GET', f'/memory/tasks/{self.task_id}'), ('PATCH', f'/memory/tasks/{self.task_id}'),
-                             ('GET', f'/memory/days?from={DAY}&to={DAY}'), ('GET', f'/memory/days/{DAY}')]:
+                             ('GET', f'/memory/days?from={DAY}&to={DAY}')]:
             for token in (None, 'hook-token', 'events-token'):
                 with self.subTest(method=method, path=path, token=token):
                     self.assertEqual(self.request(method, path, token=token)[0], 401)
@@ -130,7 +124,6 @@ class WorklogHTTPTest(unittest.TestCase):
         self.assertEqual(self.request('GET', f'/memory/days?from={DAY}&to={DAY}'), (200, {'days': []}))
         for method in ('GET', 'PATCH'):
             self.assertEqual(self.request(method, f'/memory/tasks/{self.task_id}', {'expected_revision': 1})[0], 404)
-        self.assertEqual(self.request('GET', f'/memory/days/{DAY}')[0], 404)
         self.server.share_page_text = True
         self.assertEqual(len(self.request('GET', '/memory/tasks')[1]['tasks']), 1)
         self.assertEqual(len(self.request('GET', f'/memory/sessions?day={DAY}')[1]['sessions']), 1)
@@ -160,7 +153,6 @@ class WorklogHTTPTest(unittest.TestCase):
         self.assertEqual(self.request('GET', '/memory/tasks')[1]['tasks'], [])
         self.assertEqual(self.request('GET', f'/memory/days?from={DAY}&to={DAY}'), (200, {'days': []}))
         self.assertEqual(self.request('GET', f'/memory/tasks/{self.task_id}')[0], 404)
-        self.assertEqual(self.request('GET', f'/memory/days/{DAY}')[0], 404)
         self.assertEqual(self.request('PATCH', f'/memory/tasks/{self.task_id}', {'expected_revision': 1, 'title': '改名'})[0], 404)
 
     def test_patch_revision_and_user_authority(self):
@@ -183,7 +175,7 @@ class WorklogHTTPTest(unittest.TestCase):
         for path in ('/memory/sessions?day=2026-02-30', '/memory/sessions?day=',
                      '/memory/tasks?status=invalid', '/memory/tasks?status=',
                      '/memory/days?from=2026-01-01&to=2026-02-01', '/memory/days?from=2026-11-05&to=2026-11-04',
-                     '/memory/days?from=bad&to=bad', f'/memory/days/{DAY}?period=month'):
+                     '/memory/days?from=bad&to=bad'):
             with self.subTest(path=path):
                 self.assertEqual(self.request('GET', path)[0], 400)
         for body in ([], {}, {'expected_revision': True, 'title': 'a'}, {'expected_revision': 1, 'status': 'bad'},
@@ -210,7 +202,7 @@ class WorklogHTTPTest(unittest.TestCase):
         self.assertEqual(self.request('GET', '/memory/tasks')[1]['tasks'], [])
         self.assertEqual(self.request('GET', f'/memory/sessions?day={DAY}')[1]['sessions'], [])
         self.assertEqual(self.request('GET', f'/memory/tasks/{self.task_id}')[0], 404)
-        self.assertEqual(self.request('GET', f'/memory/days/{DAY}')[0], 404)
+        self.assertEqual(self.request('GET', f'/memory/days?from={DAY}&to={DAY}')[1]['days'], [])
 
     def test_incomplete_summaries_are_hidden(self):
         self.db.execute("UPDATE session_summaries SET state='pending'")
@@ -219,4 +211,3 @@ class WorklogHTTPTest(unittest.TestCase):
         self.assertEqual(self.request('GET', f'/memory/sessions?day={DAY}'), (200, {'day': DAY, 'sessions': []}))
         self.assertEqual(self.request('GET', f'/memory/tasks/{self.task_id}')[1]['sessions'], [])
         self.assertEqual(self.request('GET', f'/memory/days?from={DAY}&to={DAY}'), (200, {'days': []}))
-        self.assertEqual(self.request('GET', f'/memory/days/{DAY}')[0], 404)

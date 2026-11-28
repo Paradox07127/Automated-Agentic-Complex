@@ -24,7 +24,6 @@
         "/memory",
         "/model",
         "/character/runtime",
-        "/character/capabilities",
         "/feedback",
         "/proactive"
       ]
@@ -68,8 +67,6 @@
         "/attention",
         "/observation/state",
         "/observation/sources",
-        "/observation/analyze",
-        "/observation/refresh",
         "/observation/paused",
         "/diag/observations",
         "/blacklist",
@@ -258,8 +255,7 @@
       ],
       "routes": [
         "/character/acp",
-        "/character/runtime",
-        "/character/capabilities"
+        "/character/runtime"
       ]
     },
     "shell": {

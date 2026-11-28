@@ -40,8 +40,6 @@ class ObservationHTTPTests(fixture.BriefHTTPFixture):
         self.assertEqual(self.request('GET',path+'?offset=64000')[1]['text'],text[64000:80000])
         self.assertEqual(self.request('GET',path+'?offset=-1')[0],400)
         self.assertEqual(self.request('POST','/context/text',{**body,'snapshot_page':2})[0],400)
-        self.assertEqual(self.request('POST','/observation/refresh',{'mode':'text','observation_id':row['id']})[0],202)
-        self.assertEqual(self.request('POST','/observation/refresh',{'mode':'click'})[0],400)
 
     def test_original_image_before_any_ax_text_and_readback(self):
         self.ready();status,look=self.server.capture.look();self.assertEqual(status,202)
@@ -56,15 +54,13 @@ class ObservationHTTPTests(fixture.BriefHTTPFixture):
         self.assertFalse(self.request('GET','/observation/state')[1]['available'])
         self.assertEqual(self.request('GET','/observation/sources')[1]['items'],[])
 
-    def test_timeline_summary_ids_read_and_bad_refresh_ids_are_rejected(self):
+    def test_timeline_summary_ids_read(self):
         self.ready()
         with patch.object(self.c.observations,'read',return_value={'observation_id':'tl-123'}) as read:
             self.assertEqual(self.request('GET','/observation/sources/tl-123'),(200,{'observation_id':'tl-123'}))
         self.assertEqual(read.call_args.args[0],'tl-123')
         for path in ('/observation/sources/tl-123/changes','/observation/sources/tl-123/image'):
             self.assertEqual(self.request('GET',path)[0],404)
-        for ident in (['x'],{'a':1},7):
-            self.assertEqual(self.request('POST','/observation/refresh',{'observation_id':ident}),(400,{'error':'invalid_observation_request'}))
 
     def test_excluding_an_app_keeps_records_or_deletes_only_that_apps(self):
         self.ready();o=self.c.observations;now=time.time()

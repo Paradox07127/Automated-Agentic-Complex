@@ -11,7 +11,7 @@ import type { WireChatgpt, WireModelSettings, WireModelTest, WireScope } from '.
 import { at, atS, NOW } from './fixtures';
 import { ACP_AGENTS, ACP_INSTALL } from './fixtures/acpAgents';
 import { CATALOG, CHATGPT, MODELS } from './fixtures/modelSettings';
-import { CAPABILITIES, runtime } from './runtime';
+import { runtime } from './runtime';
 import type { MockResponse, MockRoute } from './types';
 
 const ok = (body: unknown): MockResponse => ({ status: 200, body });
@@ -221,7 +221,6 @@ const SIGNED_OUT: WireProductLogin = { pending: null, error: null, detail: null,
 export const routes: MockRoute[] = [
   { method: 'GET', path: '/character/runtime', handler: ({ query }) => ok(runtime(query.get('demo'))) },
   { method: 'GET', path: '/character/local-kernels', handler: () => ok({ kernels: [] }) },
-  { method: 'GET', path: '/character/capabilities', handler: () => ok(CAPABILITIES) },
   { method: 'GET', path: '/character/acp/agents', handler: () => ok(ACP_AGENTS) },
   {
     method: 'POST',

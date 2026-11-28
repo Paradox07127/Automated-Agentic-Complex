@@ -110,8 +110,6 @@ describe('fake agentd bodies match the C6 fixtures', () => {
       expect(res.status).toBe(200);
       expect(res.body).toEqual(read(name!));
     }
-    const days = read('memory-days.json') as { days: unknown[] };
-    expect((await bridge.agentd.request('GET', '/memory/days/2026-11-04')).body).toEqual(days.days[0]);
     const filtered = await bridge.agentd.request('GET', '/memory/tasks?status=done,uncertain');
     expect(filtered.body).toEqual({ tasks: [], counts: { active: 1, done: 0, parked: 0, uncertain: 0 } });
     const path = '/memory/tasks/task-hostlink';

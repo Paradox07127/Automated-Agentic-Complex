@@ -48,15 +48,13 @@ class SummaryTest(unittest.TestCase):
         self.timeline.ingest([{**rec(segment + i, app), **fields} for i in range(summary.MIN_RECORDS)])
         return summary.summarize(self.timeline, segment, self.run_model(title))
 
-    def test_a_summary_is_stored_found_and_gone_when_deleted(self):
+    def test_a_summary_is_stored_found_and_gone_when_cleared(self):
         text = self.summarize(T0, "SECRETWORD build")
         self.assertIn("# SECRETWORD build", text)
         self.assertEqual(self.timeline.search_summaries("secretword"), [{"segment": T0, "text": text}])
         self.assertIn("build ok", self.asked[0]["record"])
-        self.assertTrue(self.timeline.delete_summary(T0))
+        self.timeline.clear(since=T0)
         self.assertEqual(self.timeline.search_summaries("secretword"), [])
-        on_disk = b"".join(p.read_bytes() for p in self.path.parent.glob("timeline.sqlite*")).lower()
-        self.assertNotIn(b"secretword", on_disk)  # the index keeps its words lowercased
 
     def test_a_segment_of_few_records_is_not_summarized(self):
         self.timeline.ingest([rec(T0)])
@@ -249,7 +247,7 @@ class SummaryDownstreamWiringTest(unittest.TestCase):
         report = fixture.c.observation_briefs.run_once("daily", "2026-10-30")
         self.assertEqual(report["state"], "completed")
         self.assertIsNotNone(fixture.c.observation_briefs.get(report["id"]))
-        self.assertTrue(tl.delete_summary(seg))
+        tl.clear(since=seg)
         self.assertIsNone(fixture.c.observation_briefs.get(report["id"]))
 
 

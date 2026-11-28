@@ -265,15 +265,6 @@ class Timeline:
                                    (words, limit)).fetchall()
         return [{"segment": segment, "text": text} for segment, text in rows]
 
-    def delete_summary(self, segment):
-        """True when there was one."""
-        with self.lock:
-            deleted = self._drop_summaries("rowid = ?", (segment,))
-            self.db.commit()
-            if deleted:
-                self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-        return deleted > 0
-
     def _drop_summaries(self, where, args):
         """Under the lock; the caller commits. optimize rewrites the index without the deleted text, whose old pages
         secure_delete zeroes; a plain delete leaves the words in the index's segments until a later merge."""

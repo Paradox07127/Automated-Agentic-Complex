@@ -89,8 +89,6 @@ def route(handler, method, path):
                 if path == '/agent/jobs': return reply(200, {'jobs': controller.jobs.store.list()})
                 value = controller.jobs.store.get(job[1])
                 return reply(200, value) if value else reply(404, {'error': 'not_found'})
-            if path == "/character/capabilities":
-                return reply(200, controller.public(discover=True)["capabilities"])
             if path == "/character/local-kernels":
                 return reply(200, controller.local_kernels())
             if path == "/character/acp/agents":

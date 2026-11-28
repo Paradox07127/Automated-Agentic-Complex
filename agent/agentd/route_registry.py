@@ -15,7 +15,6 @@ CONTEXT_ITEM_PATH = re.compile(r"^/context/items/([^/]{1,64})$")
 TASK_PATH = re.compile(r"^/tasks/([^/]{1,64})/(accept|reject)$")
 COMMITMENT_PATH = re.compile(r"^/commitments/([^/]{1,64})/(cancel|snooze|complete)$")
 EPISODE_PATH = re.compile(r"^/episodes/(\d{1,18})$")
-TIMELINE_SUMMARY_PATH = re.compile(r"^/context/timeline/summaries/(\d{1,18})$")
 EVIDENCE_PATH = re.compile(r"^/episodes/([^/]{1,64})/evidence$")
 MOTION_FILE_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/(meta|keys)$")
 MOTION_TRACKS_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/tracks$")
@@ -25,7 +24,6 @@ CHARACTER_MOTION_GROUPS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/moti
 CHARACTER_MOD_SETTINGS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/mod-settings$")
 INTEGRATION_REMINDER_PATH = re.compile(r"^/integration/reminders/([0-9a-f]{1,64})$")
 MEMORY_TASK_PATH = re.compile(r"^/memory/tasks/([^/]{1,64})$")
-MEMORY_DAY_PATH = re.compile(r"^/memory/days/(\d{4}-\d{2}-\d{2})$")
 MEMORY_RUN_PATH = re.compile(r"^/memory/runs/([A-Za-z0-9_-]{1,128})$")
 OWN_SESSION_PATH = re.compile(r"^/sessions/(own:[a-f0-9]{12})$")
 BRIEF_PATH = re.compile(r"^/observation/briefs/(brief-[a-f0-9]{32})$")
@@ -168,8 +166,6 @@ REGISTRY = (
           templates=("/memory/tasks/:task_id",), owner=WORKLOG_HTTP, summary="Correct a task card at its revision"),
     Route("GET", "/memory/days", UI, "read", ("main",),
           owner=WORKLOG_HTTP, summary="Daily summaries for up to 31 days", response="memory-days.json"),
-    Route("GET", MEMORY_DAY_PATH, UI, "read", ("main",),
-          templates=("/memory/days/:date",), owner=WORKLOG_HTTP, summary="One day or week summary"),
     Route("GET", "/memory/export", UI, "read", ("main",),
           owner=SERVER, action="_memory_get", summary="Export the active facts, of one owner with ?owner="),
     Route("GET", re.compile(r"^/memory/facts/([^/]{1,64})/versions$"), UI, "read", ("main",),
@@ -265,9 +261,6 @@ REGISTRY = (
     Route("GET", "/character/runtime", UI, "read", ("main", "stack", "onboarding"),
           owner=AGENT_HTTP, summary="Personal agent runtime settings and status",
           response="character-runtime.json"),
-    Route("GET", "/character/capabilities", UI, "read", ("main",),
-          owner=AGENT_HTTP, summary="Personal agent runtime capabilities",
-          response="character-capabilities.json"),
     Route("GET", "/character/local-kernels", UI, "read", ("main", "onboarding"),
           owner=AGENT_HTTP, summary="Codex, Claude Code and DeepSeek Harness already signed in on this machine; probes them"),
     Route("GET", "/character/acp/agents", UI, "read", ("main",),
@@ -316,10 +309,6 @@ REGISTRY = (
     Route("GET", OBSERVATION_SOURCE_PATH, UI, "read", ("main",),
           templates=("/observation/sources/:source_id", "/observation/sources/:source_id/changes", "/observation/sources/:source_id/image"),
           owner=OBSERVATION_HTTP, summary="One observation source, its changes or image"),
-    Route("POST", "/observation/analyze", UI, "write", ("main",),
-          owner=OBSERVATION_HTTP, summary="Schedule an observation analysis"),
-    Route("POST", "/observation/refresh", UI, "write", ("main",),
-          owner=OBSERVATION_HTTP, summary="Refresh an observation"),
     Route("GET", "/observation/briefs", UI, "read", ("main",),
           owner=BRIEFS_HTTP, summary="Observation brief settings and reports",
           response="observation-briefs.json"),
@@ -394,8 +383,6 @@ REGISTRY = (
           request="context-timeline.json"),
     Route("GET", "/context/timeline/summaries", UI, "read", ("main",),
           owner=SERVER, action="_timeline_summaries_get", summary="List or search 10-minute timeline summaries"),
-    Route("DELETE", TIMELINE_SUMMARY_PATH, UI, "write", ("main",), templates=("/context/timeline/summaries/:segment",),
-          owner=SERVER, action="_timeline_summary_delete", summary="Delete one 10-minute timeline summary"),
     Route("POST", "/sessions", UI, "write", ("main",),
           owner=SERVER, action="_session_post", summary="Start a harness session"),
     Route("POST", "/context/text", UI, "host_only", (),

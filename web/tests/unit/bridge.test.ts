@@ -72,8 +72,8 @@ describe('fake bridge agentd.request', () => {
   it('passes query and path params to handlers', async () => {
     expect((await bridge.agentd.request('GET', '/agent/tasks')).status).toBe(200);
     expect((await bridge.agentd.request('GET', '/agent/tasks?fail=1')).status).toBe(404);
-    expect((await bridge.agentd.request('GET', '/memory/days/x')).status).toBe(400);
-    expect((await bridge.agentd.request('GET', '/memory/days/1999-01-01')).status).toBe(404);
+    expect((await bridge.agentd.request('GET', '/memory/tasks/task-hostlink')).status).toBe(200);
+    expect((await bridge.agentd.request('GET', '/memory/tasks/missing')).status).toBe(404);
   });
 
   it('answers 404 with an error for unknown paths and methods', async () => {

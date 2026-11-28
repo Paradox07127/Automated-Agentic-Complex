@@ -306,7 +306,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertNotIn('周末去爬山', prompt)
 
     def test_generation_endpoints_are_private_and_temporary_turn_keeps_no_content(self):
-        for path in ('/memory/runs', '/memory/runs/one', '/character/capabilities'):
+        for path in ('/memory/runs', '/memory/runs/one'):
             self.assertEqual(self.request('GET', path, token='hook-token')[0], 401)
         results = self.calling('memory_propose')
         self.line('查一下资料，这轮不保存生成内容', no_memory=True)

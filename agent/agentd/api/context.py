@@ -192,18 +192,6 @@ class ContextInputMixin:
             items = timeline.summaries(since=since, limit=limit)
         self._json(200, {"summaries": items})
 
-    def _timeline_summary_delete(self, raw_segment):
-        """DELETE /context/timeline/summaries/<segment>: delete one 10-minute timeline summary."""
-        timeline = self.server.timeline
-        if timeline is None:
-            return self._json(503, {"error": "no_timeline"})
-        try:
-            segment = int(raw_segment)
-        except ValueError:
-            return self._json(400, {"error": "invalid_segment"})
-        deleted = timeline.delete_summary(segment)
-        self._json(200, {"deleted": deleted, "segment": segment})
-
     def _context_text(self, body):
         optional_str = lambda v: v is None or isinstance(v, str)
         if not (isinstance(body, dict) and _window_id(body.get("window_id")) and isinstance(body.get("app"), str)

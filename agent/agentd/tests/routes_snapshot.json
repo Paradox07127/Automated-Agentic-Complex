@@ -171,13 +171,6 @@
   ],
   [
     "GET",
-    "^/memory/days/(\\d{4}-\\d{2}-\\d{2})$",
-    [
-      "ui_token"
-    ]
-  ],
-  [
-    "GET",
     "/memory/export",
     [
       "ui_token"
@@ -453,13 +446,6 @@
   ],
   [
     "GET",
-    "/character/capabilities",
-    [
-      "ui_token"
-    ]
-  ],
-  [
-    "GET",
     "/character/local-kernels",
     [
       "ui_token"
@@ -594,20 +580,6 @@
   [
     "GET",
     "^/observation/sources/(?:(?:obs-|work-)[a-f0-9]{32}(?:/(?:changes|image))?|tl-[0-9]{1,18})$",
-    [
-      "ui_token"
-    ]
-  ],
-  [
-    "POST",
-    "/observation/analyze",
-    [
-      "ui_token"
-    ]
-  ],
-  [
-    "POST",
-    "/observation/refresh",
     [
       "ui_token"
     ]
@@ -846,13 +818,6 @@
   [
     "GET",
     "/context/timeline/summaries",
-    [
-      "ui_token"
-    ]
-  ],
-  [
-    "DELETE",
-    "^/context/timeline/summaries/(\\d{1,18})$",
     [
       "ui_token"
     ]

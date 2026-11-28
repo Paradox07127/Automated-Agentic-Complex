@@ -1,12 +1,12 @@
-// `GET /character/runtime` and `/character/capabilities` in agentd's shapes; `?demo=…` picks a variant.
+// `GET /character/runtime` in agentd's shape; `?demo=…` picks a variant.
 import type { CharacterRuntimeResponse } from '../bridge/agentd-routes.generated';
 import type { WireRuntimePublic } from '../domain/wire';
 import { WIRE_RUNTIME } from './fixtures';
 
 const feature = (implemented: boolean, reason: string | null = null, enabled?: boolean) => ({ implemented, ...(enabled === undefined ? {} : { enabled }), reason });
 
-/** character_agent/services/capabilities.py describe() for the selected Codex; GET /character/capabilities. */
-export const CAPABILITIES = {
+/** character_agent/services/capabilities.py describe() for the selected Codex; public()'s `capabilities`. */
+const CAPABILITIES = {
   backend: WIRE_RUNTIME.backend,
   discovered: true,
   authenticated: true,

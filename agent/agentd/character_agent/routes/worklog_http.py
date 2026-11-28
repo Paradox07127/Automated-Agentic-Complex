@@ -4,7 +4,7 @@ import re
 from urllib.parse import parse_qs, urlparse
 
 from personal.worklog import work_row_allowed
-from route_registry import MEMORY_DAY_PATH, MEMORY_TASK_PATH, WORKLOG_HTTP, owns
+from route_registry import MEMORY_TASK_PATH, WORKLOG_HTTP, owns
 
 STATUSES = ('active', 'done', 'parked', 'uncertain')
 SESSION_FIELDS = ('id', 'kind', 'agent', 'project', 'title', 'start', 'end', 'status', 'task_id')
@@ -41,7 +41,7 @@ def _day(row):
 def route(handler, method, path):
     if not owns(WORKLOG_HTTP, path):
         return False
-    task_match, day_match = MEMORY_TASK_PATH.fullmatch(path), MEMORY_DAY_PATH.fullmatch(path)
+    task_match = MEMORY_TASK_PATH.fullmatch(path)
     server = handler.server
 
     def reply(code, body):
@@ -96,11 +96,5 @@ def route(handler, method, path):
             if not 0 <= (end - start).days < 31: raise ValueError('invalid_range')
             days = [work.day((start + datetime.timedelta(days=n)).isoformat()) for n in range((end - start).days + 1)]
             return reply(200, {'days': [_day(day) for day in days if allowed(day) and day['state'] == 'completed']})
-        date = _date(day_match[1]).isoformat()
-        period = query.get('period', ['day'])[0]
-        if period not in ('day', 'week'): raise ValueError('invalid_period')
-        day = work.day(date, period)
-        if not allowed(day) or day['state'] != 'completed': return reply(404, {'error': 'day_not_found'})
-        return reply(200, _day(day))
     except ValueError as error:
         return reply(400, {'error': str(error)})

@@ -81,14 +81,4 @@ export const routes: MockRoute[] = [
       return ok({ days: paused ? [] : memoryDays.days.filter((day) => day.date >= from && day.date <= to) });
     },
   },
-  {
-    method: 'GET', path: '/memory/days/:date',
-    handler: ({ params, query }) => {
-      if (!workDate(params.date ?? '')) return bad('invalid_date');
-      const period = query.get('period') ?? 'day';
-      if (period !== 'day' && period !== 'week') return bad('invalid_period');
-      const day = paused ? undefined : memoryDays.days.find((day) => day.date === params.date && day.period === period);
-      return day ? ok(day) : bad('day_not_found', 404);
-    },
-  },
 ];
