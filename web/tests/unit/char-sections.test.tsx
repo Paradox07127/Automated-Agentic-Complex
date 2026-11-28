@@ -13,7 +13,7 @@ import { setDevMode } from '../../src/shell/devMode';
 afterEach(cleanup);
 
 const draw = (n: Native, tab: CharTab, over: Partial<Parameters<typeof SettingRows>[0]> = {}) =>
-  render(<SettingRows n={n} tab={tab} set={vi.fn()} setMany={vi.fn(async () => true)} pending={new Set()} failed={{}} offline={false} {...over} />);
+  render(<SettingRows n={n} tab={tab} set={vi.fn()} setMany={vi.fn(async () => true)} pending={new Set()} failed={{}} offline={false} toast={vi.fn()} {...over} />);
 
 /** Web ids of the settings the preview takes: supervisor.ts lookArguments' config keys through settings.ts's id table. */
 function previewIds(): Set<string> {
@@ -155,7 +155,7 @@ describe('SettingRows', () => {
     const set = vi.fn(async () => true);
     vi.useFakeTimers();
     try {
-      render(<SettingRows n={n} tab="render" set={set} setMany={vi.fn(async () => true)} pending={new Set()} failed={{}} offline={false} />);
+      render(<SettingRows n={n} tab="render" set={set} setMany={vi.fn(async () => true)} pending={new Set()} failed={{}} offline={false} toast={vi.fn()} />);
       const yaw = screen.getByRole('slider', { name: '水平旋转' }) as HTMLInputElement;
       expect([yaw.min, yaw.max, yaw.step, yaw.value]).toEqual(['-180', '180', '0.5', '0']);
       for (const v of ['10', '20', '30.5']) fireEvent.change(yaw, { target: { value: v } });

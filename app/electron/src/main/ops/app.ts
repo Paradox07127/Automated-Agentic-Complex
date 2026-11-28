@@ -13,7 +13,7 @@ import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { slotText } from './supervisor.ts';
 
-const ACTIONS = new Set(['restart_backend', 'reveal_logs', 'copy_diagnostics', 'open_onboarding', 'open_data_folder', 'open_config',
+const ACTIONS = new Set(['restart_backend', 'reveal_logs', 'copy_diagnostics', 'open_onboarding', 'adjust_camera', 'open_data_folder', 'open_config',
   'test_approval_card', 'test_announcement']);
 
 const readText = (path: string) => {
@@ -145,6 +145,10 @@ export function appOps(ctx: OpsContext): Ops {
           if (!ctx.testCard(name === 'test_approval_card' ? 'approval' : 'announcement')) {
             throw new BridgeFailure('failed', '桌面卡片无法显示，请先显示角色');
           }
+          return null;
+        case 'adjust_camera':
+          if (!ctx.adjustCamera) throw new BridgeFailure('not_implemented', name);
+          if (!ctx.adjustCamera()) throw new BridgeFailure('failed', '角色未显示或当前角色不支持调整镜头');
           return null;
         default:
           // open_onboarding

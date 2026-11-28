@@ -165,6 +165,7 @@ export function CharacterSettings(p: CharacterSettingsProps) {
             pending={new Set(Object.keys(pending))}
             failed={failed}
             offline={p.offline}
+            toast={p.toast}
           />
         </div>
       </Linked>

@@ -537,6 +537,22 @@ test('push-to-talk hands every hint change its trial readout: the last 40 levels
   assert.deepEqual(trials.at(-1), listening, 'the sent hint keeps the readout of the try');
 });
 
+test('app.action adjust_camera opens the camera overlay through its port', async () => {
+  const dir = tempDir();
+  try {
+    let opened = 0;
+    const ops = registry(context(dir, { surface: 'main', adjustCamera: () => { opened += 1; return true; } }));
+    assert.deepEqual(await call(ops, 'app.action', ['adjust_camera'], undefined, 'main'), { ok: true, value: null });
+    assert.equal(opened, 1);
+    assert.deepEqual(await call(registry(context(dir, { surface: 'main', adjustCamera: () => false })), 'app.action', ['adjust_camera'], undefined, 'main'),
+      { ok: false, error: { code: 'failed', detail: '角色未显示或当前角色不支持调整镜头' } });
+    assert.deepEqual(await call(registry(context(dir, { surface: 'main' })), 'app.action', ['adjust_camera'], undefined, 'main'),
+      { ok: false, error: { code: 'not_implemented', detail: 'adjust_camera' } });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('app.action open_onboarding opens the guide through its port', async () => {
   const dir = tempDir();
   try {

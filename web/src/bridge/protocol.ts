@@ -88,6 +88,7 @@ export interface StreamEvent {
 export type AppActionName =
   | 'restart_backend'
   | 'open_onboarding'
+  | 'adjust_camera'
   | 'open_data_folder'
   | 'reveal_logs'
   | 'open_config'

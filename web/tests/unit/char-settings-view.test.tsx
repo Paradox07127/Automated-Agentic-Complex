@@ -70,6 +70,23 @@ describe('CharacterSettings', () => {
     expect(screen.queryByText('镜头、帧率、环境光和光线包裹只作用在桌面上的角色，预览不跟随')).toBeNull();
   });
 
+  it('opens 调整镜头 from the camera section and toasts the shell\'s refusal', async () => {
+    const action = vi.spyOn(getBridge().app, 'action').mockResolvedValueOnce().mockRejectedValueOnce(new Error('角色未显示或当前角色不支持调整镜头'));
+    const toast = vi.fn();
+    try {
+      view('render', vi.fn(), toast);
+      const btn = await screen.findByRole('button', { name: '调整镜头' });
+      expect(within(btn.closest('section')!).getByText('仅桌面')).toBeTruthy();
+      fireEvent.click(btn);
+      await waitFor(() => expect(action).toHaveBeenCalledWith('adjust_camera'));
+      expect(toast).not.toHaveBeenCalled();
+      fireEvent.click(btn);
+      await waitFor(() => expect(toast).toHaveBeenCalledWith('角色未显示或当前角色不支持调整镜头', expect.anything()));
+    } finally {
+      action.mockRestore();
+    }
+  });
+
   it('counts the changed rows of the page, dots the tabs with changes, and puts the page back with 恢复原作', async () => {
     setDevMode(false);
     const save = vi.spyOn(getBridge().settings, 'save');

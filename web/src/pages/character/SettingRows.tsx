@@ -2,7 +2,9 @@
 import { useRef, type KeyboardEvent } from 'react';
 import type { SettingValue } from '../../bridge';
 import { isDevMode, useDevMode } from '../../shell/devMode';
-import { DevMark, EffectTag, IconBtn, SecHead, SRow } from '../../ui';
+import { getBridge } from '../../bridge';
+import type { Toast } from '../../features/character/feedback';
+import { Btn, DevMark, EffectTag, IconBtn, SecHead, SRow } from '../../ui';
 import type { Native } from '../settings/native';
 import { CHAR_SECTIONS, CHAR_TABS, LIGHT_PAD, OFF_WHEN, OTHER_TITLE, placedTab, ROW_DESC, SEG_LABELS, SHOWN_WHEN, tabOf, DEV_ONLY_ROWS, type CharTab } from './sections';
 import { useCompact } from './compact';
@@ -20,6 +22,8 @@ export interface SettingRowsProps {
   /** Per row: why its last mid-drag save failed. */
   failed: Readonly<Record<string, string>>;
   offline: boolean;
+  /** Reports 调整镜头's refusal. */
+  toast: Toast;
 }
 
 const visible = (n: Native, id: string) =>
@@ -128,7 +132,7 @@ function LightPad({ n, disabled, setMany }: { n: Native; disabled: boolean; setM
   );
 }
 
-export function SettingRows({ n, tab, set, setMany, pending, failed, offline }: SettingRowsProps) {
+export function SettingRows({ n, tab, set, setMany, pending, failed, offline, toast }: SettingRowsProps) {
   const compact = useCompact();
   // Re-renders when 开发者模式 flips; visible() reads it.
   useDevMode();
@@ -193,12 +197,30 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline }: 
     );
   };
 
+  const adjustCamera = () =>
+    getBridge().app.action('adjust_camera').catch((e: unknown) => toast(e instanceof Error ? e.message : String(e), { severity: 'danger' }));
+
   const section = (key: string, title: string, en: string, ids: string[], desktopOnly = false) => {
     if (ids.length === 0) return null;
     const both = ids.includes(LIGHT_PAD.yaw) && ids.includes(LIGHT_PAD.pitch);
     return (
       <section key={key} className={styles.sec} aria-label={title}>
-        <SecHead title={title} micro={en} right={desktopOnly && <DesktopOnly />} />
+        <SecHead
+          title={title}
+          micro={en}
+          right={
+            (key === 'render/camera' || desktopOnly) && (
+              <>
+                {key === 'render/camera' && (
+                  <Btn size="sm" disabled={offline} onClick={adjustCamera}>
+                    调整镜头
+                  </Btn>
+                )}
+                {desktopOnly && <DesktopOnly />}
+              </>
+            )
+          }
+        />
         {ids.map((id) => (both && id === LIGHT_PAD.yaw ? pad() : both && id === LIGHT_PAD.pitch ? null : row(id)))}
       </section>
     );
