@@ -389,53 +389,10 @@ class UserStateTest(unittest.TestCase):
         self.assertEqual((result["mode"], result["thread"], result["on_mind"]), ("coding", "repo", mind))
 
 
-class JudgmentTest(unittest.TestCase):
-    def judgment(self, mode="reading", state="flowing", confidence=0.8, ago=10.0):
-        return {"mode": mode, "state": state, "on_mind": "读文档", "confidence": confidence, "ts": T0 - ago}
-
-    def test_needs_judgment(self):
-        for mode, state, expected in (("coding", "unknown", True), ("other", "flowing", True), ("other", "unknown", True),
-                                      ("coding", "stuck", False), ("reading", "idle", False),
-                                      ("away", "unknown", False), ("meeting", "unknown", False)):
-            with self.subTest(mode=mode, state=state):
-                self.assertEqual(user_state.needs_judgment(derived(mode, state)), expected)
-
-    def test_apply_judgment(self):
-        base = derived("other", "unknown", evidence=["x"])
-        apply = lambda d, j: user_state.apply_judgment(d, j, T0)  # noqa: E731
-        self.assertIs(apply(base, None), base)
-        self.assertIs(apply(base, self.judgment(ago=user_state.JUDGE_FRESH + 1)), base)
-        self.assertIs(apply(base, self.judgment(confidence=user_state.JUDGE_CONFIDENCE - 0.01)), base)
-        fresh = apply(base, self.judgment())
-        self.assertEqual((fresh["mode"], fresh["state"], fresh["evidence"], fresh["on_mind"]),
-                         ("reading", "flowing", ["x", "character_agent"], None))
-        self.assertEqual(base["evidence"], ["x"])
-        only_state = apply(derived("coding"), self.judgment())
-        self.assertEqual((only_state["mode"], only_state["state"], only_state["evidence"]),
-                         ("coding", "flowing", ["character_agent"]))
-        only_mode = apply(derived("other", "idle"), self.judgment(mode="writing", state="unknown"))
-        self.assertEqual((only_mode["mode"], only_mode["state"], only_mode["evidence"]),
-                         ("writing", "idle", ["character_agent"]))
-        for judged in (self.judgment(mode="away", state="unknown"), self.judgment(mode="meeting", state="unknown")):
-            with self.subTest(judged["mode"]):
-                same = apply(derived("other", "idle"), judged)
-                self.assertEqual((same["mode"], same["evidence"]), ("other", []))
-        away = derived("away")
-        self.assertIs(apply(away, self.judgment()), away)
-        unchanged = apply(derived("coding", "stuck"), self.judgment())
-        self.assertEqual((unchanged["state"], unchanged["evidence"]), ("stuck", []))
-
-
 class NamesTest(unittest.TestCase):
     def test_every_mode_state_and_source_has_a_name(self):
         self.assertEqual(set(user_state.MODE_NAMES), set(user_state.MODES))
         self.assertIsNone(re.search(r"[㐀-鿿]", "".join(user_state.MODE_NAMES.values())))  # they go into English prompts
-
-    def test_judge_instructions_are_english_and_name_every_mode_and_state(self):
-        text = user_state.JUDGE_INSTRUCTIONS
-        self.assertIsNone(re.search(r"[㐀-鿿]", text))
-        for name in user_state.MODES + user_state.STATES:
-            self.assertIn(f"{name} = ", text)
 
 
 if __name__ == "__main__":

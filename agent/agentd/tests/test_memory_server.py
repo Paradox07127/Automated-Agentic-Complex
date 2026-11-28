@@ -788,7 +788,6 @@ class DerivedFactsTest(MemoryServerCase):
 
     def assertDerivedGone(self, facts, other, line_id, count):
         self.assertEqual([f["fact_id"] for f in self.memory.active()], [other])
-        self.assertFalse(facts & {f["fact_id"] for f in self.memory.consolidated()})
         rows = open_store(self.db).execute("SELECT text, state FROM facts WHERE fact_id IN (?, ?)",
                                            tuple(facts)).fetchall()
         self.assertEqual(rows, [(None, "deleted")] * 2)
@@ -811,7 +810,7 @@ class DerivedFactsTest(MemoryServerCase):
         facts, other, _, _ = self.derive([old], [old])
         status, body = self.request("DELETE", "/observation?range=1h")
         self.assertEqual((status, body["episodes"], body["facts"]), (200, 1, 0))
-        self.assertEqual({f["fact_id"] for f in self.memory.consolidated()}, facts | {other})
+        self.assertEqual({f["fact_id"] for f in [*self.memory.active(), *self.memory.candidates()]}, facts | {other})
         self.assertEqual(self.deleted(), set())
 
     def test_blacklisting_an_app_takes_the_facts_of_its_episodes(self):

@@ -2,8 +2,7 @@
 
 derive() is pure: the events of recent_events(now - 600), activity.snapshot's inputs and activity.assemble's scene
 in, {"mode", "state", "thread", "on_mind", "blocker", "evidence"} out. UserState holds a change back until it has
-lasted HOLD seconds and keeps what was in effect when user_now's absence began. No model is asked here; apply_judgment()
-lays the on-device model's judgment, which the server asks for, over what the rules could not tell."""
+lasted HOLD seconds and keeps what was in effect when user_now's absence began. No model is asked here."""
 import itertools
 import os
 import re
@@ -51,22 +50,6 @@ THREAD_DEPTH = 8  # directories looked at for .git, the doc's own first
 HOLD = 30.0  # seconds a new mode or state must last before it takes effect
 IMMEDIATE = {"away", "meeting"}  # modes entered and left at once
 SUCCESS = "done"  # the registry outcome of a turn that ended well
-JUDGE_EVERY = 60.0  # seconds between questions to the on-device model
-JUDGE_FRESH = 120.0  # seconds a judgment stays usable after it was asked
-JUDGE_CONFIDENCE = 0.6
-JUDGE_MODES = {"coding", "reading", "writing", "relaxing"}  # modes a judgment may name in place of other
-JUDGE_INSTRUCTIONS = (
-    "From the activity records of the user's computer, judge the user's mode and state right now.\n"
-    "mode: coding = writing code, debugging or working in a terminal; reading = reading docs, web pages or material; "
-    "writing = writing articles, notes, messages or mail; relaxing = watching videos, listening to music, browsing "
-    "social sites or gaming; meeting = in a meeting or call; away = not at the computer; other = none of these.\n"
-    "state: stuck = hitting the same error again and again, or retrying without progress; flowing = typing and moving "
-    "forward steadily; searching = looking back and forth across several windows or pages; idle = resting on one "
-    "place with almost no input; unknown = cannot tell.\n"
-    "on_mind is one sentence on what the user is thinking about or doing now, at most 30 characters in Chinese or "
-    "Japanese or 12 words in English. confidence is a number from 0 to 1 for how sure you are.\n"
-    "Judge only from the records given; do not guess what they do not hold. When unsure, use unknown for state and "
-    "a low confidence.")
 SEARCH_ROLES = {"AXSearchField", "AXComboBox"}
 SEARCH_LABELS = ("搜索", "search", "查找", "検索")
 SENTENCE = re.compile(r"[。！？.!?\n]")
@@ -300,27 +283,6 @@ def _source(event, focus, kind):
     if role == "AXTextField" or role == "AXTextArea" and _kind(event, focus, kind) not in CODE_KINDS:
         return "field"
     return None
-
-
-def needs_judgment(derived):
-    """The rules told neither the state nor the mode, and the user is neither away nor in a meeting."""
-    return derived["mode"] not in ("away", "meeting") and (derived["state"] == "unknown" or derived["mode"] == "other")
-
-
-def apply_judgment(derived, judgment, now):
-    """derived with the unknown state and the other mode the judgment names, when it is fresh and confident enough
-    and derived needs one; evidence then ends with "character_agent". The judgment's on_mind is not used."""
-    if judgment is None or not needs_judgment(derived) or now - judgment["ts"] > JUDGE_FRESH \
-            or judgment["confidence"] < JUDGE_CONFIDENCE:
-        return derived
-    changed = {}
-    if derived["state"] == "unknown" and judgment["state"] != "unknown":
-        changed["state"] = judgment["state"]
-    if derived["mode"] == "other" and judgment["mode"] in JUDGE_MODES:
-        changed["mode"] = judgment["mode"]
-    if not changed:
-        return derived
-    return {**derived, **changed, "evidence": derived["evidence"] + ["character_agent"]}
 
 
 class UserState:

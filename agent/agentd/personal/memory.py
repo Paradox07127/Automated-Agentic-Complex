@@ -357,16 +357,6 @@ class Memory:
             self.revision += 1
         return True
 
-    def consolidated(self):
-        """The active and candidate observed facts with an "episode:" evidence item, with their state."""
-        with self.lock:
-            rows = self.db.execute(f"SELECT {', '.join(COLUMNS)}, state FROM facts WHERE {CONSOLIDATED}"
-                                   " ORDER BY recorded_at, id").fetchall()
-        facts = [dict(zip((*COLUMNS, "state"), row)) for row in rows]
-        for fact in facts:
-            fact["evidence"] = json.loads(fact["evidence"])
-        return [fact for fact in facts if any(_episode(item) for item in fact["evidence"])]
-
     def delete_derived(self, episode_ids=None):
         """Deletes the active and candidate observed facts with evidence from any of episode_ids (None: from any
         episode), every version as delete() does; returns their fact_ids."""
@@ -489,13 +479,8 @@ class Memory:
                                   (fact_id,)).fetchone()
         return None if row is None else row[0]
 
-    def injectable(self, character_id=None):
-        facts = [f for f in self.visible(character_id) if not f["quiet"]]
-        return {"trusted": [f for f in facts if f["source"] in TRUSTED],
-                "low_trust": [f for f in facts if f["source"] not in TRUSTED]}
-
     def select(self, query, k=2, now=None, derived=False, character_id=None):
-        """The facts one turn carries, split as injectable() splits them: up to RESIDENTS trusted name and agreement
+        """The facts one turn carries, split into trusted (TRUSTED sources) and low_trust: up to RESIDENTS trusted name and agreement
         facts, then up to k more by bigram overlap with query times 1 + evidence score, none under RELEVANT;
         SELECT_CHARS of text in all. Without derived, no OBSERVED fact: the consolidator writes them from episodes.
         A fact marked quiet is never carried."""

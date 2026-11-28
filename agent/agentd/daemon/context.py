@@ -101,13 +101,6 @@ class ContextMixin:
             self.facing_decisions.apply(context,allowed=self.quiet_until is None and self.spatial.facing_available() and facing_mode == 'auto',valid=valid)
         return situation
 
-    def _focus_cwd(self):
-        """(cwd, display_session, state) of the focus session; all None without one."""
-        snapshot = self.registry.snapshot()
-        focus = snapshot["focus"]
-        return next(((s["cwd"], focus["display_session"], focus["state"]) for s in snapshot["sessions"]
-                     if s["display_session"] == focus["display_session"]), (None, None, None))
-
     def context(self, said=None, look=None, refused=None, used=None, now=None, window=True):
         """said: the user's line; look: the request_id of this line's look; refused: why its look was refused.
         used: a list that gets (type, observation_id) of each source the text draws on. now: the turn's aware local time.
