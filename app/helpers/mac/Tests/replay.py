@@ -61,7 +61,7 @@ def load_windows_replay():
 
 
 win = load_windows_replay()
-SESSION, C12 = win.SESSION, win.C12
+SESSION, C12, PROTOCOL = win.SESSION, win.C12, win.PROTOCOL
 IMPLEMENTED = {name for name, op in win.SPEC['ops'].items() if 'macos' in op['platforms']} - SESSION
 # Never sent with params that pass: they may show a system prompt or bring a terminal to the front. The unit tests check
 # them over fake system calls.
@@ -129,7 +129,7 @@ class Helper(win.Helper):
 def read_grants(exe):
     helper = Helper(exe)
     helper.request(win.HELLO)
-    got = helper.request({'v': 1, 'id': 2, 'op': 'permissions.status', 'params': {}}) or {}
+    got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'permissions.status', 'params': {}}) or {}
     helper.exit_code()
     GRANTS.update(got.get('result', {}))
     return granted('accessibility')
@@ -393,7 +393,7 @@ def session_checks(exe, checks, trusted):
     # validate.check rejects these requests itself, so they get a session of their own.
     helper = Helper(exe)
     helper.request(win.HELLO)
-    got = helper.request({'v': 1, 'id': 99, 'op': 'cancel', 'params': {'target': 98}}) or {}
+    got = helper.request({'v': PROTOCOL, 'id': 99, 'op': 'cancel', 'params': {'target': 98}}) or {}
     checks.expect(got.get('result') == {'cancelled': False}, 'cancel of an id never sent', f'answer {got!r:.200}')
     for n, (op, params) in enumerate([
             ('ax.window_text', {'pid': me, 'level': 'page'}), ('ax.window_text', {'pid': me, 'level': 'window', 'max_nodes': 0}),
@@ -403,7 +403,7 @@ def session_checks(exe, checks, trusted):
             ('control.act', {'snapshot_id': 'o', 'action': 'drag'}), ('control.act', {'snapshot_id': 'o', 'action': 'scroll', 'delta_y': 1.5}),
             ('control.read', {'snapshot_id': '', 'element_id': 'e0'}), ('control.listen', {'endpoint': '/tmp/x.sock'}),
             ('control.respond', {'conn': 0, 'response': {}}), ('control.respond', {'conn': 1, 'response': []})], start=100):
-        got = helper.request({'v': 1, 'id': n, 'op': op, 'params': params}) or {}
+        got = helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
         checks.expect(got.get('error', {}).get('code') == 'bad_request', f'{op} {json.dumps(params)} answers bad_request',
                       f'answer {got!r:.200}')
     checks.expect(helper.exit_code() == 0, 'bad params session exit', '')
@@ -415,7 +415,7 @@ def session_checks(exe, checks, trusted):
     def ask(op, params):
         nonlocal n
         n += 1
-        return helper.request({'v': 1, 'id': n, 'op': op, 'params': params}) or {}
+        return helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
 
     gone = dead_pid()
     want = 'process_gone' if trusted else 'permission_denied'
@@ -439,8 +439,8 @@ def session_checks(exe, checks, trusted):
     # cancel right behind an AX read: one answer each, and cancelled exactly when the read was still running.
     target, cancel = n + 1, n + 2
     n += 2
-    lines = [{'v': 1, 'id': target, 'op': 'ax.window_text', 'params': {'pid': me, 'level': 'window'}},
-             {'v': 1, 'id': cancel, 'op': 'cancel', 'params': {'target': target}}]
+    lines = [{'v': PROTOCOL, 'id': target, 'op': 'ax.window_text', 'params': {'pid': me, 'level': 'window'}},
+             {'v': PROTOCOL, 'id': cancel, 'op': 'cancel', 'params': {'target': target}}]
     sent = [json.dumps(m, separators=(',', ':')) + '\n' for m in lines]
     helper.transcript.extend(sent)
     helper.send(''.join(sent).encode('utf-8'))
@@ -458,11 +458,11 @@ def session_checks(exe, checks, trusted):
 
 
 def protocol_error_checks(exe, checks):
-    """A request id not above every earlier one, a "v" that is not the integer 1 and a last
+    """A request id not above every earlier one, a "v" that is not the integer protocol version and a last
     line without its newline end the session with exit code 2 and a line on stderr, and get no answer."""
-    for label, data in [('a request id not above an earlier one', b'{"v":1,"id":1,"op":"screens.list","params":{}}\n'),
-                        ('"v": 1.0', b'{"v":1.0,"id":2,"op":"screens.list","params":{}}\n'),
-                        ('a last line without its newline', b'{"v":1,"id":2,"op":"screens.list","params":{}}')]:
+    for label, data in [('a request id not above an earlier one', f'{{"v":{PROTOCOL},"id":1,"op":"screens.list","params":{{}}}}\n'.encode()),
+                        (f'"v": {PROTOCOL}.0', f'{{"v":{PROTOCOL}.0,"id":2,"op":"screens.list","params":{{}}}}\n'.encode()),
+                        ('a last line without its newline', f'{{"v":{PROTOCOL},"id":2,"op":"screens.list","params":{{}}}}'.encode())]:
         helper = Helper(exe)
         helper.request(win.HELLO)
         helper.send(data)
@@ -488,7 +488,7 @@ def media_checks(exe, checks):
             ('ocr.recognize', {'image': dict(ONE_PIXEL, data='not base64')}), ('ocr.recognize', {'image': dict(ONE_PIXEL, data='AAAA')}),
             ('mic.start', {'session': '', 'locale': 'en-US'}), ('mic.start', {'session': 'm'}), ('mic.stop', {}),
             ('ptt.register', {'combo': ''})], start=2):
-        got = helper.request({'v': 1, 'id': n, 'op': op, 'params': params}) or {}
+        got = helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
         checks.expect(got.get('error', {}).get('code') == 'bad_request', f'{op} {json.dumps(params)[:60]} answers bad_request',
                       f'answer {shape(got)!r:.200}')
     checks.expect(helper.exit_code() == 0, 'bad media params session exit', '')
@@ -500,7 +500,7 @@ def media_checks(exe, checks):
     def ask(op, params):
         nonlocal n
         n += 1
-        return helper.request({'v': 1, 'id': n, 'op': op, 'params': params}) or {}
+        return helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
 
     def code(got):
         return got.get('error', {}).get('code')
@@ -562,14 +562,14 @@ def media_checks(exe, checks):
     checks.expect(answers == [{'registered': True}] * 2, 'ptt.register of the same combo twice', f'answers {answers}')
     other = Helper(exe)
     other.request(win.HELLO)
-    got = other.request({'v': 1, 'id': 2, 'op': 'ptt.register', 'params': {'combo': REPLAY_COMBO}}) or {}
+    got = other.request({'v': PROTOCOL, 'id': 2, 'op': 'ptt.register', 'params': {'combo': REPLAY_COMBO}}) or {}
     checks.expect(code(got) == 'hotkey_taken', 'ptt.register of a combo another helper holds answers hotkey_taken',
                   f'answer {got!r:.200}')
     got = ask('ptt.register', {'combo': 'control+f99'})
     checks.expect(code(got) == 'bad_hotkey', 'ptt.register of an unknown key', f'answer {got!r:.200}')
     got = ask('ptt.unregister', {})
     checks.expect(got.get('result') == {'unregistered': True}, 'ptt.unregister keeps the combo through a bad one', f'answer {got!r:.200}')
-    got = other.request({'v': 1, 'id': 3, 'op': 'ptt.register', 'params': {'combo': REPLAY_COMBO}}) or {}
+    got = other.request({'v': PROTOCOL, 'id': 3, 'op': 'ptt.register', 'params': {'combo': REPLAY_COMBO}}) or {}
     checks.expect(got.get('result') == {'registered': True}, 'the combo is free once unregistered', f'answer {got!r:.200}')
     checks.expect(other.exit_code() == 0, 'second helper exit', '')
     got = ask('ptt.register', {'combo': 'right_option'})
@@ -611,16 +611,16 @@ def denied_checks(exe, checks):
             ('ptt.register', {'combo': 'right_option'}), ('control.observe', {'pid': me, 'window_id': ABSENT_WINDOW}),
             ('control.act', {'snapshot_id': 'o-none-1', 'action': 'click', 'x': 1, 'y': 1})]
     for n, (op, params) in enumerate(asks, start=2):
-        got = helper.request({'v': 1, 'id': n, 'op': op, 'params': params}) or {}
+        got = helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
         checks.expect(got.get('error', {}).get('code') == 'permission_denied', f'{op} without the grant answers permission_denied',
                       f'answer {got!r:.200}')
     n = len(asks) + 2
     for op, params, want in [('ax.watch', {'pid': None, 'notifications': []}, {'watching': False, 'pid': None}),
                              ('input.watch', {'enabled': False}, {'watching': False})]:
-        got = helper.request({'v': 1, 'id': n, 'op': op, 'params': params}) or {}
+        got = helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
         checks.expect(got.get('result') == want, f'{op} stops without the grant', f'answer {got!r:.200}')
         n += 1
-    got = helper.request({'v': 1, 'id': n, 'op': 'attention.sample', 'params': {}}) or {}
+    got = helper.request({'v': PROTOCOL, 'id': n, 'op': 'attention.sample', 'params': {}}) or {}
     result = got.get('result', {})
     checks.expect(got.get('ok') is True and result.get('focus_role') is None and result.get('capture_indicator') is None,
                   'attention.sample without the grant leaves the AX fields null', f'answer {shape(got)!r:.300}')
@@ -669,7 +669,7 @@ def control_checks(exe, checks):
     def ask(op, params):
         nonlocal n
         n += 1
-        return helper.request({'v': 1, 'id': n, 'op': op, 'params': params}) or {}
+        return helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
 
     def code(got):
         return got.get('error', {}).get('code')
@@ -692,7 +692,7 @@ def control_checks(exe, checks):
     checks.expect(code(got) == 'already_running', 'a second control.listen answers already_running', f'answer {got!r:.200}')
     other = Helper(exe)
     other.request(win.HELLO)
-    got = other.request({'v': 1, 'id': 2, 'op': 'control.listen', 'params': listen}) or {}
+    got = other.request({'v': PROTOCOL, 'id': 2, 'op': 'control.listen', 'params': listen}) or {}
     checks.expect(code(got) == 'already_running', 'control.listen on the endpoint another helper holds answers already_running',
                   f'answer {got!r:.200}')
     checks.expect(other.exit_code() == 0 and os.path.exists(endpoint) and os.path.exists(token_file),
@@ -796,7 +796,7 @@ def window_checks(exe, checks, trusted):
         def ask(op, params):
             nonlocal n
             n += 1
-            return helper.request({'v': 1, 'id': n, 'op': op, 'params': params}) or {}
+            return helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
 
         def code(got):
             return got.get('error', {}).get('code')
@@ -870,7 +870,7 @@ def window_checks(exe, checks, trusted):
             del data, image
         other = Helper(exe)
         other.request(win.HELLO)
-        got = other.request({'v': 1, 'id': 2, 'op': 'control.read', 'params': {'snapshot_id': snapshot, 'element_id': 'e0'}}) or {}
+        got = other.request({'v': PROTOCOL, 'id': 2, 'op': 'control.read', 'params': {'snapshot_id': snapshot, 'element_id': 'e0'}}) or {}
         checks.expect(code(got) == 'stale_snapshot', "another helper's snapshot is stale", f'answer {got!r:.200}')
         other.exit_code()
         window.stdin.write('move\n')
@@ -883,7 +883,7 @@ def window_checks(exe, checks, trusted):
         checks.expect(code(got) == 'target_changed', 'control.act after the window moved answers target_changed', f'answer {got!r:.200}')
 
         def set_value(result, text, id):
-            return {'v': 1, 'id': id, 'op': 'control.act', 'params': {'snapshot_id': result.get('snapshot_id', 'none'), 'action': 'set_value',
+            return {'v': PROTOCOL, 'id': id, 'op': 'control.act', 'params': {'snapshot_id': result.get('snapshot_id', 'none'), 'action': 'set_value',
                                                                        'element_id': find(result, 'AXTextField').get('element_id', 'e1'), 'text': text}}
 
         result, got = observe()
@@ -892,7 +892,7 @@ def window_checks(exe, checks, trusted):
         target, cancel = n + 1, n + 2
         n += 2
         sent = [json.dumps(m, separators=(',', ':')) + '\n'
-                for m in (set_value(result, 'cancelled', target), {'v': 1, 'id': cancel, 'op': 'cancel', 'params': {'target': target}})]
+                for m in (set_value(result, 'cancelled', target), {'v': PROTOCOL, 'id': cancel, 'op': 'cancel', 'params': {'target': target}})]
         helper.transcript.extend(sent)
         helper.send(''.join(sent).encode('utf-8'))
         answers = {a['id']: a for a in (helper.answer(10), helper.answer(10)) if a}
@@ -960,7 +960,7 @@ def ax_watch_checks(exe, checks, trusted):
         def ask(op, params):
             nonlocal n
             n += 1
-            return helper.request({'v': 1, 'id': n, 'op': op, 'params': params}) or {}
+            return helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
 
         def notified(kind, wait=1.0):
             return [e for e in helper.events_named('ax.notification', wait) if e['notification'] == kind]
@@ -1022,7 +1022,7 @@ def ax_watch_checks(exe, checks, trusted):
             for params in ({'pid': pid, 'notifications': ['title'], 'watch_id': 'race'},
                            {'pid': None, 'notifications': [], 'watch_id': 'race'}):
                 n += 1
-                line = json.dumps({'v': 1, 'id': n, 'op': 'ax.watch', 'params': params}, separators=(',', ':'))
+                line = json.dumps({'v': PROTOCOL, 'id': n, 'op': 'ax.watch', 'params': params}, separators=(',', ':'))
                 helper.transcript.append(line + '\n')
                 helper.send(line.encode('utf-8') + b'\n')
                 time.sleep(0.05)
@@ -1072,7 +1072,7 @@ def window_text_checks(exe, checks, trusted):
         def ask(params):
             nonlocal n
             n += 1
-            return (helper.request({'v': 1, 'id': n, 'op': 'ax.window_text', 'params': params}) or {}).get('result', {})
+            return (helper.request({'v': PROTOCOL, 'id': n, 'op': 'ax.window_text', 'params': params}) or {}).get('result', {})
 
         values, cursor, pages = [], None, 0
         while pages < 30:
@@ -1095,7 +1095,7 @@ def window_text_checks(exe, checks, trusted):
         try:
             n += 1
             started = time.monotonic()
-            got = helper.request({'v': 1, 'id': n, 'op': 'ax.window_text', 'params': {'pid': pid, 'level': 'window', 'cursor': cursor}})
+            got = helper.request({'v': PROTOCOL, 'id': n, 'op': 'ax.window_text', 'params': {'pid': pid, 'level': 'window', 'cursor': cursor}})
             took = time.monotonic() - started
         finally:
             os.kill(window.pid, signal.SIGCONT)
@@ -1126,7 +1126,7 @@ def watch_order_checks(exe, checks, trusted):
     for n, (op, params, event) in enumerate(watches, start=2):
         if op in NEEDS_AX and not trusted:
             continue
-        line = json.dumps({'v': 1, 'id': n, 'op': op, 'params': params}, separators=(',', ':'))
+        line = json.dumps({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}, separators=(',', ':'))
         helper.transcript.append(line + '\n')
         helper.send(line.encode('utf-8') + b'\n')
         before, answer, deadline = [], None, time.monotonic() + 5
@@ -1157,7 +1157,7 @@ def voice_probe_checks(exe, checks):
     finally:
         del os.environ['AC_HELPER_PTT_PROBE'], os.environ['AC_HELPER_DOWNLOAD_PROBE']
     helper.request(win.HELLO)
-    got = helper.request({'v': 1, 'id': 2, 'op': 'ptt.register', 'params': {'combo': 'right_option'}}) or {}
+    got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'ptt.register', 'params': {'combo': 'right_option'}}) or {}
     names, deadline = [], time.monotonic() + 1.0
     while (left := deadline - time.monotonic()) > 0:
         line = helper.next_line(left)
@@ -1165,8 +1165,8 @@ def voice_probe_checks(exe, checks):
             names.append(json.loads(line)['event'])
     checks.expect(got.get('result') == {'registered': True} and names == ['ptt.down', 'ptt.typed', 'ptt.up'],
                   'ptt.typed comes once between ptt.down and ptt.up of a right_option hold with a key typed', f'events {names}')
-    helper.request({'v': 1, 'id': 3, 'op': 'ptt.unregister', 'params': {}})
-    line = json.dumps({'v': 1, 'id': 4, 'op': 'mic.start', 'params': {'session': 'd-1', 'locale': 'en-US', 'transcribe': False}},
+    helper.request({'v': PROTOCOL, 'id': 3, 'op': 'ptt.unregister', 'params': {}})
+    line = json.dumps({'v': PROTOCOL, 'id': 4, 'op': 'mic.start', 'params': {'session': 'd-1', 'locale': 'en-US', 'transcribe': False}},
                       separators=(',', ':'))
     helper.transcript.append(line + '\n')
     helper.send(line.encode('utf-8') + b'\n')
@@ -1184,7 +1184,7 @@ def voice_probe_checks(exe, checks):
     checks.expect(bool(answer and answer.get('ok')) and after == []
                   and [(m['event'], m['data']) for m in before] == [('speech.download', {'session': 'd-1', 'fraction': 0.5, 'completed': 1, 'total': 2})],
                   'speech.download comes before mic.start\'s answer and not after it', f'before {before}, {len(after)} after')
-    helper.request({'v': 1, 'id': 5, 'op': 'mic.stop', 'params': {'session': 'd-1', 'discard': True}})
+    helper.request({'v': PROTOCOL, 'id': 5, 'op': 'mic.stop', 'params': {'session': 'd-1', 'discard': True}})
     checks.expect(helper.exit_code() == 0, 'voice probe session exit', '')
     problem = win.validate.check(helper.transcript, win.SPEC)
     checks.expect(problem is None, 'voice probe session validate.check', problem)
@@ -1197,7 +1197,7 @@ def sweep(exe, checks, trusted):
     for n, (op, spec) in enumerate(sorted(win.SPEC['ops'].items()), start=2):
         if op in SESSION:
             continue
-        got = helper.request({'v': 1, 'id': n, 'op': op, 'params': {}}) or {}
+        got = helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': {}}) or {}
         if spec.get('params') or spec.get('params_one_of'):
             want = 'bad_request'
         elif op not in hello.get('ops', []):

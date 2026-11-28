@@ -65,7 +65,7 @@ export class HelperConnection {
   request(op: string, params: Record<string, unknown> = {}, signal?: AbortSignal): Promise<HelperReply> {
     if (this.broken) return Promise.resolve(localError('helper_exited', 'the helper is not running'));
     const id = ++this.lastId;
-    const line = `${JSON.stringify({ v: 1, id, op, params })}\n`;
+    const line = `${JSON.stringify({ v: PROTOCOL, id, op, params })}\n`;
     // The helper ends itself on a longer line, so the request goes no further than here.
     if (Buffer.byteLength(line) > MAX_LINE_BYTES) {
       return Promise.resolve<HelperReply>({ ok: false, error: { code: 'bad_request', message: 'the request is longer than max_line_bytes' } });

@@ -96,7 +96,7 @@ public final class Session: @unchecked Sendable {
 
     /// `answer`, false when `internal` went in place of the outcome. Callers hold the lock.
     private func delivered(_ id: Int, _ outcome: Outcome) -> Bool {
-        var message: [String: Any] = ["v": 1, "id": id]
+        var message: [String: Any] = ["v": C12Ops.protocolVersion, "id": id]
         switch outcome {
         case let .success(result):
             message["ok"] = true
@@ -117,7 +117,7 @@ public final class Session: @unchecked Sendable {
         defer { lock.unlock() }
         guard ready, live() else { return }
         seq += 1
-        if let problem = write(["v": 1, "event": name, "seq": seq, "data": data]) {
+        if let problem = write(["v": C12Ops.protocolVersion, "event": name, "seq": seq, "data": data]) {
             seq -= 1
             FileHandle.standardError.write(Data("ac-helper: dropped a \(name) event that \(problem)\n".utf8))
         }

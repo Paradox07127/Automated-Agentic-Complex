@@ -161,7 +161,8 @@ validate = load_validate()
 SPEC = validate.load_spec()
 IMPLEMENTED = {name for name, op in SPEC['ops'].items() if 'windows' in op['platforms']} - SESSION
 EVENTS = {name for name, event in SPEC['events'].items() if 'windows' in event['platforms']}
-HELLO = {'v': 1, 'id': 1, 'op': 'hello', 'params': {'protocol': 1, 'client': 'replay'}}
+PROTOCOL = SPEC['protocol']
+HELLO = {'v': PROTOCOL, 'id': 1, 'op': 'hello', 'params': {'protocol': PROTOCOL, 'client': 'replay'}}
 
 
 class Checks:
@@ -664,7 +665,7 @@ def find_test_window(exe, window, checks):
         return None
     helper = Helper(exe)
     helper.request(HELLO)
-    got = helper.request({'v': 1, 'id': 2, 'op': 'windows.list',
+    got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'windows.list',
                           'params': {'pid': os.getpid(), 'include_titles': True}})
     helper.exit_code()
     listed = (got or {}).get('result', {}).get('windows', [])
@@ -1009,7 +1010,7 @@ def voice(exe, checks):
     ids = iter(range(2, 1000))
 
     def ask(op, **params):
-        return helper.request({'v': 1, 'id': next(ids), 'op': op, 'params': params}) or {}
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
 
     def code(got):
         return got.get('error', {}).get('code')
@@ -1114,7 +1115,7 @@ def spoken_session(exe, checks, wav, words, env, label, attempts=1):
     ids = iter(range(2, 1000))
 
     def ask(op, **params):
-        return helper.request({'v': 1, 'id': next(ids), 'op': op, 'params': params}) or {}
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
 
     helper.request(HELLO)
     started, got = time.monotonic(), {}
@@ -1166,16 +1167,16 @@ def voice_cancel(exe, checks, wavs):
     ids = iter(range(4, 1000))
 
     def ask(op, **params):
-        return helper.request({'v': 1, 'id': next(ids), 'op': op, 'params': params}) or {}
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
 
     def cpu_ns():
         got = ask('process.usage', pids=[helper.proc.pid])
         return next((u['cpu_time_ns'] for u in got.get('result', {}).get('usage', [])), 0)
 
     helper.request(HELLO)
-    helper.send_request({'v': 1, 'id': 2, 'op': 'mic.start', 'params': {'session': 'c-1', 'locale': 'zh-CN'}})
+    helper.send_request({'v': PROTOCOL, 'id': 2, 'op': 'mic.start', 'params': {'session': 'c-1', 'locale': 'zh-CN'}})
     time.sleep(0.1)
-    helper.send_request({'v': 1, 'id': 3, 'op': 'cancel', 'params': {'target': 2}})
+    helper.send_request({'v': PROTOCOL, 'id': 3, 'op': 'cancel', 'params': {'target': 2}})
     got = helper.answers({2, 3}, 10)
     checks.expect((got.get(3) or {}).get('result') == {'cancelled': True}
                   and (got.get(2) or {}).get('error', {}).get('code') == 'cancelled',
@@ -1302,7 +1303,7 @@ def desktop(exe, checks, window, target):
     ids = iter(range(2, 1000))
 
     def ask(op, **params):
-        return helper.request({'v': 1, 'id': next(ids), 'op': op, 'params': params}) or {}
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
 
     helper.request(HELLO)
     before = foreground_pid()
@@ -1439,7 +1440,7 @@ def desktop_ax(exe, checks, window, target):
     me, bounds = os.getpid(), target['bounds']
 
     def ask(op, **params):
-        return helper.request({'v': 1, 'id': next(ids), 'op': op, 'params': params}) or {}
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
 
     def focus_event(subrole):
         return helper.wait_event(lambda e: e['event'] == 'ax.notification' and e['data'].get('notification') == 'focus'
@@ -1539,9 +1540,9 @@ def cancel_watch(helper, checks, ids, window, me):
     not stopped by a cancel and answers for itself."""
     def cancelled(op, params):
         request, stop = next(ids), next(ids)
-        helper.send_request({'v': 1, 'id': request, 'op': op, 'params': params})
+        helper.send_request({'v': PROTOCOL, 'id': request, 'op': op, 'params': params})
         time.sleep(0.1)
-        helper.send_request({'v': 1, 'id': stop, 'op': 'cancel', 'params': {'target': request}})
+        helper.send_request({'v': PROTOCOL, 'id': stop, 'op': 'cancel', 'params': {'target': request}})
         got = helper.answers({request, stop}, 5)
         return (got.get(stop) or {}).get('result', {}).get('cancelled'), got.get(request) or {}
 
@@ -1609,7 +1610,7 @@ def desktop_control(exe, checks, window, target):
     box = {'x': 0, 'y': 0, 'width': bounds['width'], 'height': bounds['height']}
 
     def ask(op, **params):
-        return helper.request({'v': 1, 'id': next(ids), 'op': op, 'params': params}) or {}
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
 
     def code(got):
         return got.get('error', {}).get('code')
@@ -1698,7 +1699,7 @@ def desktop_control(exe, checks, window, target):
     _, result = observe()
     other = Helper(exe)
     other.request(HELLO)
-    got = other.request({'v': 1, 'id': 2, 'op': 'control.read',
+    got = other.request({'v': PROTOCOL, 'id': 2, 'op': 'control.read',
                          'params': {'snapshot_id': result.get('snapshot_id', 'o-missing'), 'element_id': 'e0'}}) or {}
     other.exit_code()
     checks.expect(code(got) == 'stale_snapshot', 'desktop control.read in another helper of a live snapshot id is stale',
@@ -1714,9 +1715,9 @@ def desktop_control(exe, checks, window, target):
 def cancelled_act(helper, ids, params, delay):
     """control.act with params and a cancel of it delay seconds later: (cancel's cancelled, the act's answer)."""
     act, stop = next(ids), next(ids)
-    helper.send_request({'v': 1, 'id': act, 'op': 'control.act', 'params': params})
+    helper.send_request({'v': PROTOCOL, 'id': act, 'op': 'control.act', 'params': params})
     time.sleep(delay)
-    helper.send_request({'v': 1, 'id': stop, 'op': 'cancel', 'params': {'target': act}})
+    helper.send_request({'v': PROTOCOL, 'id': stop, 'op': 'cancel', 'params': {'target': act}})
     got = helper.answers({act, stop}, 6)
     return (got.get(stop) or {}).get('result', {}).get('cancelled'), got.get(act) or {}
 
@@ -1764,7 +1765,7 @@ def desktop_named(exe, checks, window):
     me = os.getpid()
 
     def ask(op, **params):
-        return helper.request({'v': 1, 'id': next(ids), 'op': op, 'params': params}) or {}
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
 
     helper.request(HELLO)
     got = ask('windows.list', pid=me, include_titles=True)
@@ -1857,7 +1858,7 @@ def browser_tab(exe, checks, target):
     ids = iter(range(2, 1000))
 
     def ask(op, **params):
-        return helper.request({'v': 1, 'id': next(ids), 'op': op, 'params': params}) or {}
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
 
     helper.request(HELLO)
     apps = ask('apps.running').get('result', {}).get('apps', [])
@@ -1891,7 +1892,7 @@ def permission_requests(exe, checks):
     helper = Helper(exe)
     helper.request(HELLO)
     for n, kind in enumerate(NOT_APPLICABLE, start=2):
-        request = {'v': 1, 'id': n, 'op': 'permissions.request', 'params': {'kind': kind}}
+        request = {'v': PROTOCOL, 'id': n, 'op': 'permissions.request', 'params': {'kind': kind}}
         got = helper.request(request) or {}
         checks.expect(got.get('ok') is True and got.get('result') == {'state': 'notApplicable'},
                       f'permissions.request {kind} answers notApplicable', f'answer {got!r:.300}')
@@ -1927,7 +1928,7 @@ def control_endpoint(exe, checks):
     token_file = Path(tempfile.gettempdir()) / f'c12-replay-{os.getpid()}' / 'computer-control.token'
     helper = Helper(exe)
     helper.request(HELLO)
-    listen = {'v': 1, 'id': 2, 'op': 'control.listen', 'params': {'endpoint': name, 'token_file': str(token_file)}}
+    listen = {'v': PROTOCOL, 'id': 2, 'op': 'control.listen', 'params': {'endpoint': name, 'token_file': str(token_file)}}
     got = helper.request(listen) or {}
     checks.expect(got.get('result') == {'endpoint': name}, 'control.listen answers its endpoint', f'answer {got!r:.300}')
     token = token_file.read_text(encoding='ascii') if token_file.is_file() else ''
@@ -1939,11 +1940,11 @@ def control_endpoint(exe, checks):
     other = Helper(exe)
     other.request(HELLO)
     other_token = str(token_file.with_name('other.token'))
-    got = other.request({'v': 1, 'id': 2, 'op': 'control.listen',
+    got = other.request({'v': PROTOCOL, 'id': 2, 'op': 'control.listen',
                          'params': {'endpoint': r'C:\c12-replay.sock', 'token_file': other_token}}) or {}
     checks.expect(got.get('error', {}).get('code') == 'endpoint_unavailable', 'control.listen of a name that is no pipe',
                   f'answer {got!r:.300}')
-    got = other.request({'v': 1, 'id': 3, 'op': 'control.listen', 'params': {'endpoint': name, 'token_file': other_token}}) or {}
+    got = other.request({'v': PROTOCOL, 'id': 3, 'op': 'control.listen', 'params': {'endpoint': name, 'token_file': other_token}}) or {}
     checks.expect(got.get('error', {}).get('code') == 'already_running', 'control.listen of a pipe another helper has',
                   f'answer {got!r:.300}')
     checks.expect(other.exit_code() == 0, 'second control helper exit', '')
@@ -1966,13 +1967,13 @@ def control_endpoint(exe, checks):
     checks.expect(data.get('request') == request, 'control.request carries the request without its token',
                   f'event {event!r:.300}')
     response = {'id': 'r1', 'result': {'enabled': True}}
-    got = helper.request({'v': 1, 'id': 4, 'op': 'control.respond',
+    got = helper.request({'v': PROTOCOL, 'id': 4, 'op': 'control.respond',
                           'params': {'conn': data.get('conn', 1), 'response': response}}) or {}
     checks.expect(got.get('result') == {'sent': True}, 'control.respond sends', f'answer {got!r:.300}')
     thread.join(10)
     checks.expect(reply.get('data', b'').endswith(b'\n') and json.loads(reply['data']) == response,
                   'the client reads the response and the end of the connection', f'got {reply!r:.300}')
-    got = helper.request({'v': 1, 'id': 5, 'op': 'control.respond',
+    got = helper.request({'v': PROTOCOL, 'id': 5, 'op': 'control.respond',
                           'params': {'conn': data.get('conn', 1), 'response': response}}) or {}
     checks.expect(got.get('error', {}).get('code') == 'conn_gone', 'control.respond again answers conn_gone',
                   f'answer {got!r:.300}')
@@ -2052,10 +2053,10 @@ def control_listen_cancel(exe, checks):
     helper.request(HELLO)
     try:
         checks.expect(held.granted, 'control.listen cancel: the replay holds an oplock on the token file', '')
-        helper.send_request({'v': 1, 'id': 2, 'op': 'control.listen',
+        helper.send_request({'v': PROTOCOL, 'id': 2, 'op': 'control.listen',
                              'params': {'endpoint': name, 'token_file': str(held_path)}})
         waiting = held.broken(5)
-        helper.send_request({'v': 1, 'id': 3, 'op': 'cancel', 'params': {'target': 2}})
+        helper.send_request({'v': PROTOCOL, 'id': 3, 'op': 'cancel', 'params': {'target': 2}})
         got = helper.answers({2, 3}, 5)
     finally:
         held.close()
@@ -2065,7 +2066,7 @@ def control_listen_cancel(exe, checks):
                   f'waited {waiting}, answers {got!r:.300}')
     deadline, n, again = time.monotonic() + 5, 4, {}
     while time.monotonic() < deadline:
-        again = helper.request({'v': 1, 'id': n, 'op': 'control.listen',
+        again = helper.request({'v': PROTOCOL, 'id': n, 'op': 'control.listen',
                                 'params': {'endpoint': name, 'token_file': str(second)}}) or {}
         n += 1
         if again.get('error', {}).get('code') != 'already_running':
@@ -2119,7 +2120,7 @@ def replay_bad(exe, checks):
 
 def padded_request(total):
     """A screens.list request line of exactly total bytes, newline included."""
-    head, tail = b'{"v":1,"id":2,"op":"screens.list","params":{"pad":"', b'"}}\n'
+    head, tail = f'{{"v":{PROTOCOL},"id":2,"op":"screens.list","params":{{"pad":"'.encode(), b'"}}\n'
     return head + b'x' * (total - len(head) - len(tail)) + tail
 
 
@@ -2130,13 +2131,13 @@ def edge_cases(exe, checks):
     helper.send(padded_request(limit))
     got = helper.next_line(30)
     checks.expect(got and json.loads(got).get('ok') is True, 'a line of exactly max_line_bytes is read', f'{got!r:.200}')
-    got = helper.request({'v': 1, 'id': 3, 'op': 'screens.list'})
+    got = helper.request({'v': PROTOCOL, 'id': 3, 'op': 'screens.list'})
     checks.expect(got and got.get('error', {}).get('code') == 'bad_request', 'a request without params',
                   f'answer {got!r:.200}')
     checks.expect(helper.exit_code() == 0, 'stdin closed exits 0', '')
 
     for label, data, code in [('a line one byte over max_line_bytes', padded_request(limit + 1), 2),
-                              ('a line that is not JSON', b'{"v":1,"id":2,\n', 2)]:
+                              ('a line that is not JSON', f'{{"v":{PROTOCOL},"id":2,\n'.encode(), 2)]:
         helper = Helper(exe)
         helper.request(HELLO)
         helper.send(data)
@@ -2146,7 +2147,7 @@ def edge_cases(exe, checks):
                       f'answer {got!r:.200}, exit {exit_code}')
 
     helper = Helper(exe)
-    got = helper.request(dict(HELLO, params={'protocol': 2, 'client': 'replay'}))
+    got = helper.request(dict(HELLO, params={'protocol': PROTOCOL + 1, 'client': 'replay'}))
     exit_code = helper.exit_code()
     checks.expect(got and got.get('error', {}).get('code') == 'protocol_mismatch' and exit_code == 3,
                   'hello with another protocol answers protocol_mismatch and exits 3', f'answer {got!r:.200}, exit {exit_code}')
@@ -2156,13 +2157,13 @@ def session_rules(exe, checks):
     for label, ids in [('a repeated request id', (2, 2)), ('a request id below an earlier one', (3, 2))]:
         helper = Helper(exe)
         helper.request(HELLO)
-        first = helper.request({'v': 1, 'id': ids[0], 'op': 'screens.list', 'params': {}})
-        got = helper.request({'v': 1, 'id': ids[1], 'op': 'screens.list', 'params': {}}, timeout=5)
+        first = helper.request({'v': PROTOCOL, 'id': ids[0], 'op': 'screens.list', 'params': {}})
+        got = helper.request({'v': PROTOCOL, 'id': ids[1], 'op': 'screens.list', 'params': {}}, timeout=5)
         exit_code = helper.exit_code()
         checks.expect(first and first.get('ok') is True and got is None and exit_code == 2 and helper.stderr,
                       f'{label} exits 2', f'first {first!r:.200}, then {got!r:.200}, exit {exit_code}')
 
-    for label, tail, code in [('a final line without a newline', b'{"v":1,"id":2,"op":"screens.list","params":{}}', 2),
+    for label, tail, code in [('a final line without a newline', f'{{"v":{PROTOCOL},"id":2,"op":"screens.list","params":{{}}}}'.encode(), 2),
                               ('final blanks without a newline', b' \t\r', 0)]:
         helper = Helper(exe)
         helper.request(HELLO)
@@ -2174,7 +2175,7 @@ def session_rules(exe, checks):
 
     helper = Helper(exe)
     helper.request(HELLO)
-    got = helper.request({'v': 1, 'id': 2, 'op': 'capture.ambient', 'params': {'source': 'screen|wallpaper', 'side': 2}})
+    got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'capture.ambient', 'params': {'source': 'screen|wallpaper', 'side': 2}})
     checks.expect(got and got.get('error', {}).get('code') == 'bad_request',
                   'capture.ambient source screen|wallpaper is bad_request', f'answer {got!r:.200}')
     checks.expect(helper.exit_code() == 0, 'bad source session exit', '')
@@ -2182,13 +2183,13 @@ def session_rules(exe, checks):
     helper = Helper(exe)
     helper.request(HELLO)
     # 2100 x 2100 RGBA is over 16 MiB once base64 encoded.
-    got = helper.request({'v': 1, 'id': 3, 'op': 'capture.ambient', 'params': {'source': 'wallpaper', 'side': 2100}},
+    got = helper.request({'v': PROTOCOL, 'id': 3, 'op': 'capture.ambient', 'params': {'source': 'wallpaper', 'side': 2100}},
                          timeout=30)
     size = len(helper.transcript[-1].encode('utf-8')) if got else None
     checks.expect(got and got.get('error', {}).get('code') == 'internal' and size < 4096,
                   'an answer over max_line_bytes is a short internal error',
                   f'{size} bytes, error {(got or {}).get("error")!r:.200}')
-    got = helper.request({'v': 1, 'id': 4, 'op': 'screens.list', 'params': {}})
+    got = helper.request({'v': PROTOCOL, 'id': 4, 'op': 'screens.list', 'params': {}})
     checks.expect(got and got.get('ok') is True, 'the session goes on after an answer over max_line_bytes',
                   f'answer {got!r:.200}')
     checks.expect(helper.exit_code() == 0, 'max_line_bytes session exit', '')
@@ -2199,14 +2200,14 @@ def session_rules(exe, checks):
     helper.request(HELLO)
 
     def cpu_ns(n):
-        got = helper.request({'v': 1, 'id': n, 'op': 'process.usage', 'params': {'pids': [helper.proc.pid]}}) or {}
+        got = helper.request({'v': PROTOCOL, 'id': n, 'op': 'process.usage', 'params': {'pids': [helper.proc.pid]}}) or {}
         return next((u['cpu_time_ns'] for u in got.get('result', {}).get('usage', [])), None)
 
     before = cpu_ns(2)
     # A wallpaper of 4000 x 4000 costs the handler far more CPU than the session layer spends on four requests.
     lines = [json.dumps(m, separators=(',', ':')) + '\n' for m in (
-        {'v': 1, 'id': 3, 'op': 'capture.ambient', 'params': {'source': 'wallpaper', 'side': 4000}},
-        {'v': 1, 'id': 4, 'op': 'cancel', 'params': {'target': 3}})]
+        {'v': PROTOCOL, 'id': 3, 'op': 'capture.ambient', 'params': {'source': 'wallpaper', 'side': 4000}},
+        {'v': PROTOCOL, 'id': 4, 'op': 'cancel', 'params': {'target': 3}})]
     helper.transcript.extend(lines)
     helper.send(''.join(lines).encode('utf-8'))
     answers = {}
@@ -2235,7 +2236,7 @@ def sweep(exe, checks):
     for n, (op, spec) in enumerate(sorted(SPEC['ops'].items()), start=2):
         if op in SESSION:
             continue
-        got = helper.request({'v': 1, 'id': n, 'op': op, 'params': {}}) or {}
+        got = helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': {}}) or {}
         needs = bool(spec.get('params')) or bool(spec.get('params_one_of'))
         want = 'bad_request' if needs else None if op in hello.get('ops', []) else 'unsupported'
         code = None if got.get('ok') else got.get('error', {}).get('code')

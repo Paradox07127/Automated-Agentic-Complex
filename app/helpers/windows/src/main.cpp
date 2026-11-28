@@ -54,7 +54,7 @@ bool write_message(const json::Value& message) {
 
 void answer(int64_t id, const Outcome& out) {
     json::Value message = json::object();
-    message.set("v", json::integer(1));
+    message.set("v", json::integer(c12_generated::protocol_version));
     message.set("id", json::integer(id));
     message.set("ok", json::boolean(out.ok));
     if (out.ok) {
@@ -218,7 +218,7 @@ void handle_line(const std::string& line) {
     if (!json::parse(line, message)) protocol_error("a line is not JSON");
     if (message.type != json::Type::Obj) protocol_error("a line is not a JSON object");
     const json::Value* v = message.get("v");
-    if (!v || !v->is_number() || v->n != 1) protocol_error("a message has no \"v\": 1");
+    if (!v || !v->is_number() || v->n != c12_generated::protocol_version) protocol_error("a message has no \"v\": 1");
     const json::Value* op = message.get("op");
     if (!op || op->type != json::Type::Str || message.get("ok") || message.get("event")) {
         protocol_error("a message from the main process is not a request");
@@ -245,7 +245,7 @@ void send_event(const char* name, json::Value data, const std::atomic<bool>& liv
     std::lock_guard<std::mutex> hold(g_lock);
     if (!live) return;
     json::Value message = json::object();
-    message.set("v", json::integer(1));
+    message.set("v", json::integer(c12_generated::protocol_version));
     message.set("event", json::str(name));
     message.set("seq", json::integer(++g_seq));
     message.set("data", std::move(data));
