@@ -143,17 +143,22 @@ export function cameraArea(visual: { x: number; y: number; w: number; h: number 
   return { x: x - visible.x, y: visible.y + visible.h - top, width: visual.w + 2 * AREA_OUTSET, height: visual.h + 2 * AREA_OUTSET };
 }
 
-/** The camera in settings `v` as `current` resolves them, yaw and pitch to the nearest 0.5. */
+/** config.json's values as `current` resolves them, with yaw and pitch first taken to the nearest 0.5. */
+function resolved(s: Record<string, unknown>): Record<string, SettingValue> {
+  const half = (x: unknown) => (typeof x === 'number' ? toHalf(x) : x);
+  return current(settingValues({ ...s, render_camera_yaw: half(s.render_camera_yaw), render_camera_pitch: half(s.render_camera_pitch) }), null).values;
+}
+
 const cameraOf = (v: Record<string, SettingValue>): CameraValue =>
-  ({ yaw: toHalf(v.render_camera_yaw as number), pitch: toHalf(v.render_camera_pitch as number), zoom: v.render_camera_zoom as number });
+  ({ yaw: v.render_camera_yaw as number, pitch: v.render_camera_pitch as number, zoom: v.render_camera_zoom as number });
 
 /** The camera config.json holds. */
-export const savedCamera = (s: Record<string, unknown>): CameraValue => cameraOf(current(settingValues(s), null).values);
+export const savedCamera = (s: Record<string, unknown>): CameraValue => cameraOf(resolved(s));
 
 /** The `set_render` groups with the values the renderer's launch arguments take from the same settings;
  *  HostLink.sendSetRender drops what the avatar does not list. */
 export function liveRenderPayload(s: Record<string, unknown>): Record<string, unknown> {
-  const v = current(settingValues(s), null).values;
+  const v = resolved(s);
   const camera = cameraOf(v);
   return {
     camera: { mode: v.render_camera_mode, yaw: camera.yaw, pitch: camera.pitch, zoom: camera.zoom, sway: v.render_camera_sway,

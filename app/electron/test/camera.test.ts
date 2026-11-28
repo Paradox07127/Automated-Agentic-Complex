@@ -102,6 +102,9 @@ test('camera model: savedCamera and liveRenderPayload read config.json as Avatar
   assert.deepEqual(savedCamera({ render_camera_yaw: -12.3, render_camera_pitch: 25, render_camera_zoom: 2.5 }), { yaw: -12.5, pitch: 0, zoom: 2.5 });
   // Only numbers and zooms in 1…4.
   assert.deepEqual(savedCamera({ render_camera_yaw: '30', render_camera_pitch: 'x', render_camera_zoom: 5 }), { yaw: 0, pitch: 0, zoom: 1 });
+  // Rounded before the range check, as the renderer's launch arguments are.
+  assert.deepEqual(savedCamera({ render_camera_yaw: 180.2, render_camera_pitch: -20.2 }), { yaw: 180, pitch: -20, zoom: 1 });
+  assert.deepEqual(liveRenderPayload({ render_camera_yaw: -180.2 }).camera, { mode: 'show', yaw: -180, pitch: 0, zoom: 1, sway: false, track: 'stage', framing: 'full' });
   assert.deepEqual(liveRenderPayload({}), {
     camera: { mode: 'show', yaw: 0, pitch: 0, zoom: 1, sway: false, track: 'stage', framing: 'full' },
     light: { yaw: 0, pitch: 0, strength: 1 }, outline: 'original', facing: 'auto', grounding: { mode: 'cast' },
