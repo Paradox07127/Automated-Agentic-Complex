@@ -18,7 +18,8 @@ import gate_receipt
 import source_fingerprint
 
 RUNNER_FILES = ['tools/qa/gate.py', 'tools/qa/gate_daemon.py', 'tools/qa/suites.json', 'tools/release/gate_receipt.py',
-                'tools/release/source_fingerprint.py', 'tools/release/release.py', 'tools/platform/agentd-python.sh']
+                'tools/release/source_fingerprint.py', 'tools/release/release.py', 'tools/release/harness_runtime.py',
+                'tools/platform/agentd-python.sh']
 # The awk program of app/Tests/gate.sh's metal().
 GATE_SH_AWK = r'''
         /error: -\[/ && shown < 8 { sub(/^.*error: /, ""); printf "%s case: %s\n", l, substr($0, 1, 240); shown++ }
@@ -104,8 +105,10 @@ class StubTree(unittest.TestCase):
         inputs += ['app/electron/build.mjs', 'app/electron/native/mac/build.mjs', 'web/vite.config.ts']
         overrides = {'agentd/first': 'local/first', 'agentd/second': 'local/second'}
         write(self.root / 'app/packaging/release.json', json.dumps(dict(content_overrides=overrides)))
+        # An input the stub tree already holds (the runner imports harness_runtime.py) keeps its real text.
         for name in inputs + list(overrides.values()):
-            write(self.root / name, 'original')
+            if not (self.root / name).exists():
+                write(self.root / name, 'original')
         result = self.gate('--profile', 'agentd')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         receipt = dict(self.receipt(), profile='commit')
@@ -113,12 +116,13 @@ class StubTree(unittest.TestCase):
         fingerprint = receipt['source']['fingerprint']
         self.assertEqual(gate_receipt.require(self.root, fingerprint)[0], path)
         for name in inputs + list(overrides.values()):
-            (self.root / name).write_text('changed')
+            original = (self.root / name).read_text()
+            (self.root / name).write_text(original + 'changed')
             with self.subTest(source=name):
                 self.assertNotEqual(source_fingerprint.compute(self.root)[1], fingerprint)
             with self.subTest(runner=name), self.assertRaisesRegex(ValueError, 'runner'):
                 gate_receipt.require(self.root, fingerprint)
-            (self.root / name).write_text('original')
+            (self.root / name).write_text(original)
 
     def test_a_suite_that_edits_a_scoped_file_fails_the_run(self):
         write(self.root / 'agent/agentd/tests/test_edit.py',

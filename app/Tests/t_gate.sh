@@ -12,7 +12,7 @@ trap 'rm -rf "$tmp"' EXIT
 export AGENTD_PYTHON="$(command -v python3)"
 scripts="app/Tests/gate.sh tools/qa/mac_gate.sh tools/qa/web_gate.sh tools/qa/agentd_gate.sh"
 runner="tools/qa/gate.py tools/qa/gate_daemon.py tools/qa/suites.json tools/release/gate_receipt.py
-    tools/release/source_fingerprint.py tools/release/release.py tools/platform/agentd-python.sh"
+    tools/release/source_fingerprint.py tools/release/release.py tools/release/harness_runtime.py tools/platform/agentd-python.sh"
 extra=$("$AGENTD_PYTHON" -I -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import source_fingerprint as s; print(*s.EXTRA_FILES)' \
     "$src/tools/release")
 
@@ -28,10 +28,11 @@ unit_module() { mkdir -p "$(dirname "$1")"; printf 'import unittest\n\n\nclass T
     for n in $(seq "$2"); do printf '    def test_%s(self):\n        self.assertTrue(%s)\n' "$n" "$3" >> "$1"; done; }
 # web_stub <tree> <step that fails: none, node, ci, check, unit or e2e>: the node, npm and npx that web_gate.sh calls.
 web_stub() {
-    local r=$1 fail=$2 major=24
-    [ "$fail" = node ] && major=22
+    local r=$1 fail=$2 major=24 old=0
+    [ "$fail" = node ] && { major=22; old=1; }
     mkdir -p "$r/bin" "$r/web"
-    printf '#!/bin/bash\ncase "$1" in -p) echo %s ;; *) echo v%s.1.0 ;; esac\n' $major $major > "$r/bin/node"
+    # `node -e <engines check>` exits 1 when the node is older than web/package.json's floor.
+    printf '#!/bin/bash\ncase "$1" in -e) exit %s ;; -p) echo %s ;; *) echo v%s.1.0 ;; esac\n' $old $major $major > "$r/bin/node"
     printf '#!/bin/bash\nstep=$1; [ "$1" = run ] && step=$2\n[ "$step" = e2e ] && echo "  3 passed (1.2s)"\n[ "$step" = %s ] && exit 1\nexit 0\n' \
         "$fail" > "$r/bin/npm"
     printf '#!/bin/bash\nif [ "$1" = vitest ]; then\n  [ %s = unit ] && { echo "      Tests  1 failed | 4 passed (5)"; exit 1; }\n  echo "      Tests  5 passed (5)"; exit 0\nfi\nwhile [ "$1" != --outDir ]; do shift; done\nmkdir -p "$2" && touch "$2/main.html" "$2/stack.html"\n' \
