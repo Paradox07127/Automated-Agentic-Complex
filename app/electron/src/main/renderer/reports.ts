@@ -7,6 +7,7 @@ import type { AgentdApi } from '../../common/c6.ts';
 import { storedSwitches } from '../../common/looks.ts';
 import { loadOverrides, sentOverrides } from '../../common/motion-overrides.ts';
 import { behaviorSwitches } from '../../common/settings.ts';
+import { sleep } from '../../common/sleep.ts';
 import type { LinkEvent, LinkOptions } from './link.ts';
 
 export interface ReportPorts {
@@ -50,7 +51,7 @@ export function rendererReports(o: ReportPorts) {
       return 0;
     }
   };
-  const wait = o.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const wait = o.wait ?? sleep;
 
   // The latest table, put again in each agentd run until one answers 2xx.
   let latest: { character: string; capabilities: Capabilities } | null = null;

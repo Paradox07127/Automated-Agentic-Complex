@@ -168,7 +168,7 @@ export const ttsTokenFile = (supportDir: string) => `${supportDir}/tts-token`;
 export const MAX_SOCKET_PATH = 103;
 
 /** FNV-1a 64 of the UTF-8 bytes, as 16 hex digits. */
-function supportHash(s: string): string {
+export function fnv1a64(s: string): string {
   let hash = 0xcbf29ce484222325n;
   for (const byte of new TextEncoder().encode(s)) hash = ((hash ^ BigInt(byte)) * 0x100000001b3n) & 0xffffffffffffffffn;
   return hash.toString(16).padStart(16, '0');
@@ -180,10 +180,10 @@ function supportHash(s: string): string {
  * the named pipe `\\.\pipe\agentic-complex-<hash>-<name>`, the support dir hashed in lower case.
  */
 export function runEndpoint(supportDir: string, name: string, platform: ShellPlatform, uid: number): string {
-  if (platform === 'windows') return `\\\\.\\pipe\\agentic-complex-${supportHash(supportDir.toLowerCase())}-${name}`;
+  if (platform === 'windows') return `\\\\.\\pipe\\agentic-complex-${fnv1a64(supportDir.toLowerCase())}-${name}`;
   const original = `${supportDir}/run/${name}.sock`;
   if (new TextEncoder().encode(original).length <= MAX_SOCKET_PATH) return original;
-  return `/tmp/agentic-complex-${uid}-${supportHash(supportDir.replace(/\/+$/, ''))}/${name}.sock`;
+  return `/tmp/agentic-complex-${uid}-${fnv1a64(supportDir.replace(/\/+$/, ''))}/${name}.sock`;
 }
 
 /**

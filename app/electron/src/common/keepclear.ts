@@ -1,5 +1,6 @@
 // on the Companion side: when to ask the renderer to walk her
 // clear of the user's targets over her body. Rects are in the placement space of src/common/placement.ts.
+import { fnv1a64 } from './agentd.ts';
 import { intersection, type Rect } from './placement.ts';
 
 export type KeepClearKind = 'text_input' | 'caret' | 'control' | 'dialog' | 'banner' | 'ime' | 'near_clicks' | 'video' | 'game';
@@ -20,9 +21,7 @@ const round = (v: number) => Math.sign(v) * Math.round(Math.abs(v));
 export function keepClearId(hits: KeepClearRect[]): string {
   const keys = hits.map((h) => `${[h.frame.x, h.frame.y, h.frame.w, h.frame.h].map((v) => String(round(v / KEEP_CLEAR.idGrid))).join(',')}:${h.kind}`)
     .sort();
-  let hash = 0xcbf29ce484222325n;
-  for (const byte of new TextEncoder().encode(keys.join(';'))) hash = ((hash ^ BigInt(byte)) * 0x100000001b3n) & 0xffffffffffffffffn;
-  return `kc-${hash.toString(16).padStart(16, '0')}`;
+  return `kc-${fnv1a64(keys.join(';'))}`;
 }
 
 /** The distance between two rects; 0 when they touch or overlap. */
