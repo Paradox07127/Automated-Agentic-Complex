@@ -9,6 +9,7 @@ import { ROWS } from '../src/common/settings.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 
 const EXAMPLES = resolve(import.meta.dirname, '../../../protocol/C10-shared-files/examples');
+const MATCHES = resolve(import.meta.dirname, '../../../protocol/C10-shared-files/fixtures/blacklist-matches.json');
 
 const window = (w: Partial<AttentionWindow>): AttentionWindow =>
   ({ app: null, bundleId: null, pid: null, windowId: null, title: null, urlHost: null, ...w });
@@ -52,5 +53,14 @@ test('each privacy-config.json key is a settings row storing the example\'s type
       assert.ok(c.kind === 'choice' || c.kind === 'dropdown', key);
       assert.ok(c.options.some(([v]) => v === value), `${key}: ${String(value)}`);
     }
+  }
+});
+
+test('the shared blacklist cases agentd\'s Blacklist.hides runs too', () => {
+  type Case = { name: string; rules: unknown; window: { app?: string; bundle_id?: string; title?: string; url_host?: string }; hidden: boolean };
+  for (const c of (JSON.parse(readFileSync(MATCHES, 'utf8')) as { cases: Case[] }).cases) {
+    const w = window({ app: c.window.app ?? null, bundleId: c.window.bundle_id ?? null, title: c.window.title ?? null,
+      urlHost: c.window.url_host ?? null });
+    assert.equal(hides(parseBlacklist(c.rules), w, []), c.hidden, c.name);
   }
 });

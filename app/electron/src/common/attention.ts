@@ -165,7 +165,8 @@ export function hides(rules: BlacklistRules, w: AttentionWindow, ownPids: readon
   if ((w.pid !== null && ownPids.includes(w.pid)) || OWN_BUNDLES.includes(w.bundleId ?? '')) return true;
   if (w.bundleId !== null && rules.bundles.has(w.bundleId)) return true;
   if (w.app !== null && rules.names.has(fold(w.app))) return true;
-  const host = w.urlHost !== null && w.urlHost !== '' ? fold(w.urlHost) : null;
+  // Folded and without its root dot, as blacklist.py's normal_host.
+  const host = w.urlHost !== null && w.urlHost !== '' ? fold(w.urlHost).replace(/\.$/, '') : null;
   if (host !== null && under(host, rules.domains)) return true;
   const title = w.title ?? '';
   if (rules.titles.some((r) => r.test(title))) return true;

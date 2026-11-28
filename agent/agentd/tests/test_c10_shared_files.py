@@ -11,6 +11,7 @@ import unittest
 AGENTD = Path(__file__).resolve().parents[1]
 ROOT = AGENTD.parents[1]
 EXAMPLES = ROOT / "protocol/C10-shared-files/examples"
+MATCHES = ROOT / "protocol/C10-shared-files/fixtures/blacklist-matches.json"
 SETTINGS = ROOT / "app/electron/src/common/settings.ts"
 sys.path.insert(0, str(AGENTD))
 
@@ -80,6 +81,17 @@ class BlacklistWriterTest(unittest.TestCase):
         written = json.loads(self.path.read_text(encoding="utf-8"))
         self.assertEqual(shape(written), shape(self.example))
         self.assertEqual(written["schema"], 1)
+
+
+class BlacklistMatchTest(unittest.TestCase):
+    def test_the_shared_cases(self):
+        """The cases the shell's attention hides() runs too."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for case in json.loads(MATCHES.read_text(encoding="utf-8"))["cases"]:
+                with self.subTest(case["name"]):
+                    path = Path(tmp) / "blacklist.json"
+                    path.write_text(json.dumps(case["rules"]), encoding="utf-8")
+                    self.assertEqual(Blacklist(path).hides(case["window"]), case["hidden"])
 
 
 class PrivacyReaderTest(unittest.TestCase):
