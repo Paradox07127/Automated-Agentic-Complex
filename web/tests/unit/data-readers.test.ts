@@ -11,12 +11,13 @@ function files(dir: string): string[] {
     e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []);
 }
 
-// agentd's connection state is cached under one key; a loader may still read it once with `await`.
-const CACHED_CONNECTION = /\bqueryFn\b.*\bagentd\.connection\(/;
+// agentd's connection state is cached under one key: a query function that returns agentd.connection() (within 200
+// characters of `queryFn:`) is a second cache. A loader may still read it with `await` for its own answer.
+const CACHED_CONNECTION = /\bqueryFn\s*:[\s\S]{0,200}?(?:=>|\breturn)\s*(?:await\s+)?[\w.()]*\bagentd\.connection\(/g;
 
 export function strayConnectionCaches(sources: Array<[string, string]>): string[] {
   return sources.flatMap(([path, text]) => path === 'data/agentdConnection.ts' ? []
-    : text.split('\n').flatMap((line, i) => CACHED_CONNECTION.test(line) ? [`${path}:${i + 1}`] : []));
+    : [...text.matchAll(CACHED_CONNECTION)].map((m) => `${path}:${text.slice(0, m.index).split('\n').length}`));
 }
 
 export function strayReads(sources: Array<[string, string]>): string[] {
@@ -36,7 +37,9 @@ describe('data readers', () => {
     expect(strayConnectionCaches([
       ['pages/x.tsx', "useQuery({ queryKey: ['x', 'connection'], queryFn: () => getBridge().agentd.connection() });"],
       ['pages/y.ts', 'const c = await getBridge().agentd.connection();'],
-    ])).toEqual(['pages/x.tsx:1']);
+      ['pages/w.ts', "useQuery({ queryKey: ['w'], queryFn: async () => {\n  const conn = await getBridge().agentd.connection();\n  return load(conn);\n} });"],
+      ['pages/z.tsx', "const a = 1;\nuseQuery({\n  queryKey: ['z'],\n  queryFn: async () => {\n    return getBridge().agentd.connection();\n  },\n});"],
+    ])).toEqual(['pages/x.tsx:1', 'pages/z.tsx:4']);
   });
 
   it('finds a page that fetches one of them itself', () => {
