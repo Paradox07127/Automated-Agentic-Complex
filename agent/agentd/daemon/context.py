@@ -7,11 +7,11 @@ import time
 
 from observation import activity
 from character.behavior import BUSY, category
-from infra.localtime import local_time
+from infra.localtime import local_time, midnight
 from daemon.constants import VIEW_FRESH, RAW_KINDS
 from observation import user_state
 from observation.user_now import typing
-from api.views import _window_id, _midnight
+from api.views import _window_id
 
 RECALL = re.compile(r"刚才(那|的)?(个)?(网)?页|上一页|之前(那|的)(个)?(网)?页")  # asks about an earlier page
 USER_KINDS = RAW_KINDS + ("prompt",)  # events_raw kinds of the user's own doing; "agent" rows stay out of the state
@@ -285,7 +285,7 @@ class ContextMixin:
                 + (f" on {a['target']}" if a["target"] else "") + (f" in {a['app']}" if a["app"] != current["app"] else "")
                 + (f': "{a["text"]}"' if a["text"] else "") for a in current["actions"])
             text += "\nNow: " + "; ".join(p for p in (where, actions and f"latest actions: {actions}") if p)
-        summary = self.attention.summary(_midnight(), datetime.datetime.now().timestamp(), "app")
+        summary = self.attention.summary(midnight(), datetime.datetime.now().timestamp(), "app")
         top = ", ".join(f"{i['key']} {round(i['seconds'] / 60)} min" for i in summary["items"][:5])
         text += f"\nActive today: {round(summary['active_s'] / 60)} min; most used: {top}" if summary["items"] else ""
         selection = self.attention.latest_selection() if self.page_text_allowed() else None

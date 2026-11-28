@@ -1,5 +1,4 @@
 """User fact memory:small, editable, versioned facts in the shared store, split by trust for injection."""
-import datetime
 import hashlib
 import heapq
 import json
@@ -9,6 +8,7 @@ import time
 import unicodedata
 import uuid
 
+from infra import localtime
 from personal.history import terms
 
 SOURCES = ("asserted_by_user", "observed_context", "inferred_hypothesis", "confirmed_by_user")
@@ -566,7 +566,7 @@ class Memory:
         """fact_id -> uses_today (lines since local midnight), last_injected_at, last_mentioned_at and its
         RECENT_USES latest {line_id, at, mode}, for every fact with a use."""
         now = self.clock() if now is None else now
-        midnight = datetime.datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+        midnight = localtime.midnight(now)
         with self.lock:
             rows = self.db.execute("SELECT fact_id, line_id, used_at, mode FROM fact_uses"
                                    " ORDER BY used_at DESC, rowid DESC").fetchall()

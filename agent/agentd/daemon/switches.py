@@ -5,7 +5,7 @@ import math
 from character.interactions import preset
 from infra import plugins
 from infra.store import checkpoint
-from api.views import _iso
+from infra.localtime import wall
 
 
 class SwitchesMixin:
@@ -207,6 +207,6 @@ class SwitchesMixin:
         "off": screen awareness disabled}."""
         self._quiet_due()
         until = self.paused_until
-        return {"paused_until": _iso(until) if until is not None and self.clock() < until else None,
-                "quiet_until": _iso(self.quiet_until) if self.quiet_until is not None else None,
+        return {"paused_until": wall(until) if until is not None and self.clock() < until else None,
+                "quiet_until": wall(self.quiet_until) if self.quiet_until is not None else None,
                 "meeting": self.gate.meeting_manual, "off": not plugins.on("screen_awareness")}

@@ -17,7 +17,8 @@ from observation.capture import TEXT_FAILURES, image_size
 from observation.privacy import saved_switch
 from observation.user_now import CONTENT_KINDS, typing
 from daemon.constants import RAW_PAST
-from api.views import _url_host, _window_id, _focus_window, _raw_event, _timeline_record, _midnight
+from infra.localtime import midnight
+from api.views import _url_host, _window_id, _focus_window, _raw_event, _timeline_record
 
 MAX_WINDOW_TEXT = 2_000_000
 MAX_IMAGE_EDGE = 16384
@@ -288,7 +289,7 @@ class ContextInputMixin:
         if by not in BUCKETS:
             return self._json(400, {"error": "invalid_by"})
         try:
-            since = float(query["since"][0]) if "since" in query else _midnight()
+            since = float(query["since"][0]) if "since" in query else midnight()
         except ValueError:
             return self._json(400, {"error": "invalid_since"})
         self._json(200, self.server.attention.summary(since, datetime.datetime.now().timestamp(), by))

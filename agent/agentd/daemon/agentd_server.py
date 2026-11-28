@@ -40,7 +40,7 @@ from observation.user_now import UserNow
 from observation.user_state import UserState
 from traces.motion_lane import MotionLane
 from traces.stage_times import StageTimes
-from api.views import _iso
+from infra.localtime import wall
 from voice.voice_provider import NoVoice
 
 PROACTIVE_LINES = 64  # proactive lines POST /feedback still knows
@@ -214,7 +214,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._state_lock = threading.Lock()  # activity() read to update vs forget_user_state(); taken before _judge_lock
         self.episodes = None  # Episodes; None keeps no episodes
         self.worklog = None  # WorkLog; None keeps no work memory
-        self.avatar ={"visible": True, "reason": None, "since": _iso(self.clock())}  # PUT /avatar/visibility
+        self.avatar ={"visible": True, "reason": None, "since": wall(self.clock())}  # PUT /avatar/visibility
         self.dispatcher = Dispatcher(self.broker, sessions)
         self._decision_traces = OrderedDict()  # decision key -> {"trace_id", "last", "at"} (see _decision)
         self._decision_lock = threading.Lock()

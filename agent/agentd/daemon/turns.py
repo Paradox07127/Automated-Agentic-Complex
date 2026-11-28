@@ -1,6 +1,5 @@
 """A turn: /say and /look, claiming and running a line, and its history row."""
 import contextvars
-import datetime
 import secrets
 import sqlite3
 import sys
@@ -20,7 +19,8 @@ from personal.memory import mentions
 from voice.speech import PLAYING
 from traces.trace_format import OBSERVATION_STATES
 from traces.trace_store import TURN_TRACE, new_span_id
-from api.views import _marked, _ms_since
+from infra.localtime import ms_since, wall
+from api.views import _marked
 from models.model_auth import ModelError
 
 LOOK_WAIT = 20.0  # seconds a 「看一下」 line waits for the image description before answering anyway
@@ -288,14 +288,14 @@ class TurnsMixin:
                     seen = "cancelled" if self._stale(cancel, generation) else "expired"
                 seen = seen if seen in OBSERVATION_STATES else "failed"
                 self._step(trace, "observation.settled", trace["observation"], status=OBSERVED.get(seen, "failed"),
-                           attrs={"request_id": wait, "state": seen}, duration_ms=_ms_since(looked))
+                           attrs={"request_id": wait, "state": seen}, duration_ms=ms_since(looked))
             if self.closing:  # shutting down: _run_line ends the line cancelled without reading a reply
                 self._run_line(line_id, text, cancel, generation, source, trace,
                                remember=remember, voice_timing=voice_timing, reason=reason, on_voiced=on_voiced)
                 return
             prepare = lambda: self.character_agent.prepare(line_id, text, cancel, generation, source, trace,
                 scope_id=scope_id, expected_outputs=expected_outputs, wait=wait, refused=refused,
-                resume_run_id=resume_run_id, side=side, look_wait_ms=_ms_since(looked))
+                resume_run_id=resume_run_id, side=side, look_wait_ms=ms_since(looked))
             worker = None
             if side:
                 prepared = prepare()
@@ -389,7 +389,7 @@ class TurnsMixin:
 
     def _context_assembled(self, trace, used, lore):
         """context.assembled, before the model call: used as context(..., used) fills it, lore as pick_lore returns."""
-        at = datetime.datetime.now().astimezone().isoformat(timespec="milliseconds")
+        at = wall()
         items = [{"type": kind, "observation_id": seen_id, "at": at} for kind, seen_id in used]
         items += [{"type": "lore", "observation_id": e["id"], "at": at, "reason": e["reason"]} for e in lore]
         self._assembled = (time.time(), items)

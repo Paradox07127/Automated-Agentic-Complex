@@ -6,7 +6,7 @@ from daemon.constants import SPEECH_TRACES, LINE_ENTRIES
 from personal.memory import mentions
 from voice.speech import PLAYING
 from traces.trace_store import new_span_id
-from api.views import _ms_since, _iso
+from infra.localtime import ms_since, wall
 
 # Each cut of a turn or its speech, as _cut runs it. by: cancel.requested by, None for no trace; line: the current
 # line ends, and its model stream; look: its pending look is cancelled (a superseded look still takes its image, as
@@ -361,7 +361,7 @@ class SpeechControlMixin:
     def _cancel_acked(self, trace):
         span, at = trace["cancel"] or (new_span_id(), None)
         self._step(trace, "cancel.acked", span, attrs={"target": "turn"},
-                   duration_ms=0 if at is None else _ms_since(at))
+                   duration_ms=0 if at is None else ms_since(at))
 
     def _speech_requested(self, trace, speech_id, line_id, text):
         span = new_span_id()
@@ -380,7 +380,7 @@ class SpeechControlMixin:
 
     def on_speech_event(self, kind, speech_id, attrs):
         """SpeechRelay.on_event: its first audio and end go into the voiced line's trace as producer tts."""
-        at, now = time.monotonic(), _iso(time.time())
+        at, now = time.monotonic(), wall(time.time())
         self.voice.on_speech(kind, attrs)
         if kind == "speech.first_audio":
             self._audible.append(speech_id)

@@ -8,6 +8,7 @@ import time
 
 from brain.persona import PROMPT_USER, USER_SLOT
 from character_agent.services.semantic import room
+from infra.localtime import wall
 from observation.activity import CONFIDENCE, INTERPRETED_FRESH
 from observation.user_now import ABSENT
 
@@ -59,10 +60,6 @@ ASK = ("This is not a conversation: you are watching {user_title}'s desktop and 
        'Return only one JSON object: {"thought": "...", "offer": "..." or null, "reply": "..." or null}, with no other text '
        'or code fence.')
 WORK_ASK = "\nWhen work memory names a next step, build the offer around that next step."
-
-
-def _iso(t):
-    return datetime.datetime.fromtimestamp(t).astimezone().isoformat(timespec="milliseconds")
 
 
 def _thread(fn):
@@ -236,7 +233,7 @@ class Thoughts:
         """Publish a template thought through the same logged feed as musings."""
         now = self.clock()
         data = {"id": secrets.token_hex(6), "offer": None, "reply": None, "session_id": None,
-                **data, "at": _iso(now)}
+                **data, "at": wall(now)}
         with self._lock:
             self._kept.append((now, data))
             self.publish("thought", data)
@@ -340,7 +337,7 @@ class Thoughts:
         self._count += 1
         self._gap = GAP if facts != self._facts else min(self._gap * 2, MAX_GAP)
         self._last, self._facts = now, facts
-        data = {**data, "at": _iso(now)}
+        data = {**data, "at": wall(now)}
         self._kept.append((now, data))
         self.publish("thought", data)
         if data["reason"] in self._rest:  # the probe after a rest: the next one waits for its answer or REST

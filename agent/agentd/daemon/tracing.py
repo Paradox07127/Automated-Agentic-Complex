@@ -8,7 +8,7 @@ from character.proactive import WANT_COMMENT
 from daemon.error_record import failure
 from traces.trace_format import ENDS, HEAD_MAX
 from traces.trace_store import DECISION_KINDS, DECISION_PREFIXES, new_span_id, new_trace_id
-from api.views import _ms_since, _iso
+from infra.localtime import ms_since, wall
 
 DECISION_TRACES = 256  # decision keys whose events can still find their trace (see _decision)
 TRACE_CODE = re.compile(r"[a-zA-Z0-9_-]{1,100}")
@@ -48,7 +48,7 @@ class TracingMixin:
                           {"event_id": event_id, "trace_id": trace_id, "turn_id": fields.get("turn_id"), "kind": kind,
                            "producer": fields.get("producer", "agentd"), "status": fields.get("status", "ok"),
                            "span_id": fields.get("span_id"), "parent_span_id": fields.get("parent_span_id"),
-                           "duration_ms": fields.get("duration_ms"), "at": _iso(time.time()), "attrs": attrs})
+                           "duration_ms": fields.get("duration_ms"), "at": wall(time.time()), "attrs": attrs})
         return event_id
 
     def _decision(self, kind, attrs, key, status="ok", trace_id=None):
@@ -62,14 +62,14 @@ class TracingMixin:
             while len(self._decision_traces) > DECISION_TRACES:
                 self._decision_traces.popitem(last=False)
             event_id = self._trace(kind, found["trace_id"], causation_id=found["last"], attrs=attrs, status=status,
-                                   duration_ms=_ms_since(found["at"]) if kind in ENDS else None)
+                                   duration_ms=ms_since(found["at"]) if kind in ENDS else None)
             found["last"] = event_id or found["last"]
         if kind == "approval.decided":
             self.focus.count("approvals")
         if kind in ("approval.opened", "approval.decided", "approval.retired"):
             self.feed.publish("approval", {"action": kind.split(".")[1], "request_id": key})
         if kind == "judge.decided" and WANT_COMMENT["id"] in {a["id"] for a in attrs["answers"]}:
-            self._last_judge = {"backend": attrs["backend"], "answers": attrs["answers"], "at": _iso(time.time())}
+            self._last_judge = {"backend": attrs["backend"], "answers": attrs["answers"], "at": wall(time.time())}
 
     def _open_trace(self, line_id, generation, source, text, trace_id=None, causation=None, remember=True,
                     voice_timing=None, gift=None, detached=False):
@@ -134,7 +134,7 @@ class TracingMixin:
                 self._step(trace, "tool.started", spans[ident][0], attrs=attrs)
         else:
             span, started, _ = spans.pop(ident, (new_span_id(), time.monotonic(), attrs["tool"]))
-            self._step(trace, "tool.settled", span, duration_ms=_ms_since(started),
+            self._step(trace, "tool.settled", span, duration_ms=ms_since(started),
                        attrs={**attrs, "outcome": outcome, "error_code": trace_error(error)})
 
     def _turn_settled(self, trace, state, started, error=None, outcome=None, message=None):
@@ -144,10 +144,10 @@ class TracingMixin:
         code, text = failure(error) if error is not None else (None, None)
         message = message or text
         for ident, (span, called, name) in trace.pop("tools", {}).items():
-            self._step(trace, "tool.settled", span, duration_ms=_ms_since(called),
+            self._step(trace, "tool.settled", span, duration_ms=ms_since(called),
                        attrs={"tool": name, "call_id": ident[:128], "outcome": "waiting_user" if state == "waiting_user" else "failed",
                               "error_code": trace_error(code) or (None if state == "waiting_user" else "tool_unfinished")})
-        self._step(trace, "turn.settled", new_span_id(), status=status, duration_ms=_ms_since(started),
+        self._step(trace, "turn.settled", new_span_id(), status=status, duration_ms=ms_since(started),
                    attrs={"state": state, "error_code": trace_error(code), "outcome": trace_error(outcome),
                           **({"error_message": message} if status == "failed" and message else {}),
                           **({"route": trace["route"]} if "route" in trace else {})})

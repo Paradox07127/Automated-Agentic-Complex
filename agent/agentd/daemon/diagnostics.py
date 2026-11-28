@@ -11,7 +11,8 @@ from observation.capture import WINDOW_TEXT_FRESH
 from daemon.constants import VIEW_FRESH
 from character.proactive import DWELL
 from tools import install_hooks
-from api.views import _ms, _iso, _shown, _stable, _settled_at, _why
+from infra.localtime import ms_between, wall
+from api.views import _shown, _stable, _settled_at, _why
 
 # trace event kind -> the turn phase it starts; other kinds keep the phase
 PHASES = {"input.received": "received", "observation.requested": "waiting_observation",
@@ -33,7 +34,7 @@ class DiagnosticsMixin:
                   "body": {"activity": self.registry.activity, "mood": self.registry.mood},
                   "sessions": {"sessions": [{"display_session": s["display_session"],
                                              "effective_state": s["effective_state"],
-                                             "observed_at": _iso(s["observed_at"]),
+                                             "observed_at": wall(s["observed_at"]),
                                              "stale": s["effective_state"] == "stale"}
                                             for s in self.registry.snapshot()["sessions"]]},
                   "budget": self._diag_budget(), "connections": self._diag_connections(),
@@ -41,7 +42,7 @@ class DiagnosticsMixin:
                   "character_state": self.character_state(), "interaction": self.interaction.describe(),
                   "rituals": self._diag_rituals(), "stages": self.stage_times.diag()}
         shown = {**blocks, "context": self._diag_context(True)} if with_text else dict(blocks)
-        now = _iso(time.time())
+        now = wall(time.time())
         with self._diag_lock:
             for name, block in blocks.items():
                 data = json.dumps(_stable(block), sort_keys=True, ensure_ascii=False)
@@ -73,11 +74,11 @@ class DiagnosticsMixin:
             new = PHASES.get(kind, phase)
             if new != phase:
                 if phase is not None:
-                    phases[phase] = phases.get(phase, 0) + _ms(since, at)
+                    phases[phase] = phases.get(phase, 0) + ms_between(since, at)
                 phase, since = new, at
         ended = phase == "ended" or trace["done"] and not (self.speech is not None and self.speech.busy())
         if phase not in (None, "ended"):
-            phases[phase] = phases.get(phase, 0) + _ms(since, marks[-1][1] if ended else time.monotonic())
+            phases[phase] = phases.get(phase, 0) + ms_between(since, marks[-1][1] if ended else time.monotonic())
         return {"turn_id": trace["turn_id"], "trace_id": trace["trace_id"], "source": trace["source"],
                 "generation": trace["generation"], "phase": "ended" if ended else phase, "phases_ms": phases,
                 "language": language}
@@ -145,7 +146,7 @@ class DiagnosticsMixin:
             self._hook_installed[path] = (key, value)
             return value
         return {target: {"installed": installed(self.hook_files.get(target)),
-                         "last_at": None if self.hook_seen.get(target) is None else _iso(self.hook_seen[target])}
+                         "last_at": None if self.hook_seen.get(target) is None else wall(self.hook_seen[target])}
                 for target in ("claude", "codex")}
 
     def _diag_proactive(self):
@@ -154,7 +155,7 @@ class DiagnosticsMixin:
         held = "companion_off" if self.gate.check("comment") == "companion_off" else None
         asks = run is not None and proactive is not None and proactive.judge is not None and proactive._asked != run[0]
         return {"focus": run and {"category": category(run[2]), "dwell_s": round(run[1], 1)},
-                "next_judge_at": _iso(run[0] + DWELL) if asks and held is None else None,
+                "next_judge_at": wall(run[0] + DWELL) if asks and held is None else None,
                 "held": held, "last_judge": self._last_judge,
                 "misses": proactive and proactive.misses, "factor": proactive and proactive.factor}
 
@@ -163,7 +164,7 @@ class DiagnosticsMixin:
         if self.rituals is None:
             return {"pending": [], "today": []}
         return {"pending": self.rituals.pending(),
-                "today": [{**entry, "at": _iso(entry["at"])} for entry in self.rituals.today()]}
+                "today": [{**entry, "at": wall(entry["at"])} for entry in self.rituals.today()]}
 
     def _diag_observation(self):
         capture = self.capture
@@ -179,7 +180,7 @@ class DiagnosticsMixin:
                              "waited_ms": round((now - r["requested_at"]) * 1000)}
                             for r in records if r["status"] == "pending"],
                 "recent": [{"request_id": r["request_id"], "mode": r["mode"], "state": r["status"],
-                            "reason": r["reason"], "at": _iso(_settled_at(r))} for r in ended],
+                            "reason": r["reason"], "at": wall(_settled_at(r))} for r in ended],
                 **self.observation_state()}
 
     def _diag_budget(self):
@@ -190,18 +191,18 @@ class DiagnosticsMixin:
                 "redactions": dict(self.egress.redactions) if self.egress is not None else None}
 
     def _diag_connections(self):
-        return {"agentd": {"started_at": _iso(self._started_at), "epoch": self.registry.epoch},
+        return {"agentd": {"started_at": wall(self._started_at), "epoch": self.registry.epoch},
                 "tts": {"configured": self.speech is not None, **(self._tts_last or {"result": None, "at": None}),
                         **self.voice.state().wire(self.voice.clock()),
                         "token_set": self.tts_credential is not None and self.tts_credential.saved()},
-                "browser": {"last_message_at": _iso(self._browser_at) if self._browser_at else None},
+                "browser": {"last_message_at": wall(self._browser_at) if self._browser_at else None},
                 "avatar": {"speech_readers": self.speech_readers, "heartbeat_at": None}}
 
     def _diag_behavior(self):
         state = self.spatial.diag()
         running, last = state["running"], state["last_receipt"]
-        return {"running": [{**r, "since": _iso(r["since"])} for r in running], "switches": state["switches"],
-                "last_receipt": last and {**last, "at": _iso(last["at"])},
+        return {"running": [{**r, "since": wall(r["since"])} for r in running], "switches": state["switches"],
+                "last_receipt": last and {**last, "at": wall(last["at"])},
                 "capability_character": state["capability_character"], "capabilities": state["capabilities"],
                 "unsupported": state["unsupported"]}
 
@@ -215,7 +216,7 @@ class DiagnosticsMixin:
                 if capture is not None and item["type"] == "view" and item["observation_id"] else None
             expires = ((seen or {}).get("observed_at") or assembled_at) + FRESH[item["type"]] \
                 if item["type"] in FRESH else None
-            shown.append({**item, "expires_at": expires and _iso(expires), "expired": bool(expires) and now > expires})
+            shown.append({**item, "expires_at": expires and wall(expires), "expired": bool(expires) and now > expires})
         text = lambda value: _shown(value, with_text)  # noqa: E731
         window = attention.focus() if attention is not None else None
         page = attention.current_page() if attention is not None else None
@@ -226,13 +227,13 @@ class DiagnosticsMixin:
         return {"items": shown,
                 "window": window and {"app": window.get("app"), "title": text(window.get("title"))},
                 "page": page and {"url_host": page["url_host"], "title": text(page["title"]),
-                                  "text": text(page["text"]), "at": _iso(page["ts"]),
-                                  "expires_at": _iso(page["ts"] + PAGE_FRESH)},
+                                  "text": text(page["text"]), "at": wall(page["ts"]),
+                                  "expires_at": wall(page["ts"] + PAGE_FRESH)},
                 "selection": selection and {"url_host": selection["url_host"], "title": text(selection["title"]),
-                                            "text": text(selection["text"]), "at": _iso(selection["ts"]),
-                                            "expires_at": _iso(selection["ts"] + SELECTION_FRESH)},
+                                            "text": text(selection["text"]), "at": wall(selection["ts"]),
+                                            "expires_at": wall(selection["ts"] + SELECTION_FRESH)},
                 "activity": scene and {"activity": scene["activity"], "confidence": scene["confidence"],
-                                       "corrected": scene["corrected"], "until": until and _iso(until),
+                                       "corrected": scene["corrected"], "until": until and wall(until),
                                        "mode": scene["mode"], "state": scene["state"], "evidence": scene["evidence"]},
                 "rejected": self._rejected(),
                 "sources": {"screenshots": connected(capture is not None and capture.vision is not None),
@@ -257,4 +258,4 @@ class DiagnosticsMixin:
         if not found:
             return None
         last = max(found, key=lambda r: r["at"])
-        return {**last, "at": _iso(last["at"]), "reason": _why(last["state"], last["detail"])}
+        return {**last, "at": wall(last["at"]), "reason": _why(last["state"], last["detail"])}

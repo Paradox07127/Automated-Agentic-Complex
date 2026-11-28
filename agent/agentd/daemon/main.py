@@ -41,6 +41,7 @@ from sessions.ledger import DEFAULT_ROOT
 from personal.memory import Memory
 from personal.worklog import WorkLog
 from infra import paths, plugins
+from infra.localtime import wall
 from character.proactive import Proactive
 from character.proactive_log import ProactiveLog
 from character.routine import Routine
@@ -281,8 +282,7 @@ def main(secret_store=None):
             with self.lock:
                 for part in text.splitlines(keepends=True):
                     if self.start:
-                        stamp = datetime.datetime.now().astimezone().isoformat(timespec="milliseconds")
-                        self.stream.write(f"{stamp} pid={os.getpid()} ")
+                        self.stream.write(f"{wall()} pid={os.getpid()} ")
                         # A traceback's indented lines continue the line above and stay untagged.
                         self.turn = None if part[:1].isspace() else TURN_TRACE.get()
                     self.start = part.endswith("\n")

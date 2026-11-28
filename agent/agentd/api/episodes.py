@@ -6,7 +6,8 @@ from urllib.parse import parse_qs, urlparse
 
 from infra.store import checkpoint
 from sessions import threads
-from api.views import _iso, _episode_json, _thread_json
+from infra.localtime import wall
+from api.views import _episode_json, _thread_json
 
 EPISODE_ID = re.compile(r"[0-9]{1,18}")
 DAY_THREADS = 6  # threads GET /episodes?date= lists at most
@@ -71,7 +72,7 @@ class EpisodesMixin:
             return self._json(503, {'error':'no_memory_journal'})
         start = datetime.datetime.combine(datetime.date.fromisoformat(day), datetime.time())
         runs = controller.memory_journal.index(start.timestamp(), (start+datetime.timedelta(days=1)).timestamp(), kinds)
-        self._json(200, {"date": day, "runs": [{**run, **{key: None if run[key] is None else _iso(run[key])
+        self._json(200, {"date": day, "runs": [{**run, **{key: None if run[key] is None else wall(run[key])
                                                           for key in ("started_at", "span_start", "span_end")}}
                                                for run in runs]})
 

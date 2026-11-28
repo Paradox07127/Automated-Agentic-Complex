@@ -6,7 +6,7 @@ from brain import persona
 from character.behavior import system_prompt
 from character.binding import effective
 from motion.chooser import MotionChooser, SEEDS
-from api.views import _iso
+from infra.localtime import wall
 
 SWITCH_LEASE = 25.0  # seconds an open character switch waits for commit or abort before it is aborted
 SWITCH_KEPT = 60.0  # seconds a committed switch_id still gets its commit answer
@@ -20,7 +20,7 @@ class CharacterSwitchMixin:
              "labels": None, "causes": []}
         rounded = {key: None if state[key] is None else round(state[key], 2)
                    for key in ("energy", "valence", "engagement")}
-        return {**state, **rounded, "causes": [{**c, "at": _iso(c["at"])} for c in state["causes"]],
+        return {**state, **rounded, "causes": [{**c, "at": wall(c["at"])} for c in state["causes"]],
                 "affects_behavior": self.state_affects}
 
     def user_title(self):
@@ -190,12 +190,12 @@ class CharacterSwitchMixin:
         """GET /state `switching`: {switch_id, to, expires_at (ISO 8601)}, or None."""
         switch = self.switch
         return switch and {"switch_id": switch["switch_id"], "to": switch["to"],
-                           "expires_at": _iso(switch["expires_at"])}
+                           "expires_at": wall(switch["expires_at"])}
 
     def set_avatar(self, visible, reason):
         """PUT /avatar/visibility:the new {visible, reason, since}. Hiding stops at once the speech of a
         proactive line or an announcement; a user's line plays on."""
-        since = self.avatar["since"] if visible == self.avatar["visible"] else _iso(self.clock())
+        since = self.avatar["since"] if visible == self.avatar["visible"] else wall(self.clock())
         hiding = self.avatar["visible"] and not visible
         self.avatar = {"visible": visible, "reason": reason, "since": since}
         if getattr(self, "spatial", None) is not None:

@@ -1,12 +1,13 @@
 """T1 trace events in the shared store: agentd's own, those posted by Companion and Avatar."""
 import contextvars
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 import json
 import secrets
 import threading
 import time
 import uuid
 
+from infra.localtime import local, wall
 from traces.trace_format import ENDS, HEAD_MAX, KINDS, TEXT_MAX, VERSION, validate_event
 
 # The trace_id of the turn the current thread works for; agentd's stderr lines end with it (see daemon.main).
@@ -40,14 +41,6 @@ def new_trace_id():
 
 def new_span_id():
     return secrets.token_hex(8)
-
-
-def _local(t):
-    return datetime.fromtimestamp(t, timezone.utc).astimezone()
-
-
-def _wall(t):
-    return _local(t).isoformat(timespec="milliseconds")
 
 
 def _parse(wall):
@@ -123,7 +116,7 @@ class TraceStore:
         event = {"v": VERSION, "event_id": str(uuid.uuid4()), "trace_id": trace_id, "turn_id": turn_id,
                  "turn_generation": turn_generation, "span_id": span_id or new_span_id(),
                  "parent_span_id": parent_span_id, "causation_id": causation_id, "producer": producer,
-                 "producer_epoch": self.producer_epoch, "seq": self.seq[producer] + 1, "kind": kind, "t_wall": _wall(now),
+                 "producer_epoch": self.producer_epoch, "seq": self.seq[producer] + 1, "kind": kind, "t_wall": wall(now),
                  "t_mono_ms": int(self.mono() * 1000), "status": status, "attrs": attrs}
         if duration_ms is not None:
             event["duration_ms"] = duration_ms
@@ -158,7 +151,7 @@ class TraceStore:
                 else:
                     now = self.clock()
                     self._roll_day(now)
-                    self._write({**event, "t_recv_wall": _wall(now)}, now)
+                    self._write({**event, "t_recv_wall": wall(now)}, now)
                     accepted += 1
                     continue
                 rejected.append({"index": index, "error": error})
@@ -167,11 +160,11 @@ class TraceStore:
 
     def _roll_day(self, now):
         # Before the new event takes its seq, so the report of the previous day comes first.
-        if self.dropped and _local(now).date().isoformat() != self.dropped_day:
+        if self.dropped and local(now).date().isoformat() != self.dropped_day:
             self._report_dropped()
 
     def _write(self, event, now):
-        day = _local(now).date().isoformat()
+        day = local(now).date().isoformat()
         if self.purged_at is None or now - self.purged_at >= PURGE_EVERY:
             keep = self.retention()
             if keep is not None:
@@ -181,7 +174,7 @@ class TraceStore:
             stored = self.db.execute("SELECT COUNT(*) FROM trace_events WHERE day = ?", (day,)).fetchone()[0]
             if stored >= self.daily_cap:
                 if not self.dropped:
-                    self.dropped_since, self.dropped_day = _wall(now), day
+                    self.dropped_since, self.dropped_day = wall(now), day
                 self.dropped += 1
                 if self.dropped >= self.dropped_every:
                     self._report_dropped()

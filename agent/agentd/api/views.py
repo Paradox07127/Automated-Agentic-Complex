@@ -1,9 +1,10 @@
-"""Module helpers the api and daemon modules share: JSON views, times and request checks."""
-import datetime
+"""Module helpers the api and daemon modules share: JSON views and request checks."""
 import os
 import re
-import time
 
+from infra.localtime import wall
+# api.handler's names for them, until it imports infra.localtime
+from infra.localtime import midnight as _midnight, wall as _iso  # noqa: F401
 from observation.blacklist import bare_host
 from daemon.constants import RAW_KINDS, RAW_TEXT, RAW_PAST, RAW_AHEAD
 from sessions import threads
@@ -100,12 +101,6 @@ def _timeline_record(record, now):
     return row
 
 
-def _midnight(t=None):
-    """Local midnight of the day of t (default now)."""
-    day = datetime.datetime.now() if t is None else datetime.datetime.fromtimestamp(t)
-    return day.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
-
-
 def _marked(markers, chunk):
     """markers.feed(chunk), and [(offset in its text, intent)] for each intent it found."""
     text, intents, points, at = "", [], [], []
@@ -116,18 +111,6 @@ def _marked(markers, chunk):
         points += found[2]
         at += [(len(text), intent) for intent in found[1]]
     return (text, intents, points), at
-
-
-def _ms_since(start):
-    return max(0, round((time.monotonic() - start) * 1000))
-
-
-def _ms(start, end):
-    return max(0, round((end - start) * 1000))
-
-
-def _iso(t):
-    return datetime.datetime.fromtimestamp(t).astimezone().isoformat(timespec="milliseconds")
 
 
 def _episode_json(episode):
@@ -143,8 +126,8 @@ def _episode_json(episode):
                 "evidence": [], "source_ids": [], "constraints": [], "decisions": [], "unresolved": [],
                 "next_steps": [], "requires": [], "scope_ids": []}
     episode = {**episode, "threads": [{**defaults, **thread} for thread in episode["threads"]]}
-    return {**episode, "start": _iso(episode["start"]), "end": _iso(episode["end"]),
-            "created_at": _iso(episode["created_at"])}
+    return {**episode, "start": wall(episode["start"]), "end": wall(episode["end"]),
+            "created_at": wall(episode["created_at"])}
 
 
 def _thread_json(thread):

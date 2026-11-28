@@ -7,7 +7,7 @@ from brain.persona import BASE_LANGUAGE
 from daemon.constants import FEEDBACK
 from personal.rituals import GREETING, TAP, TAPS, TEMPLATES, pick_line
 from sessions import day_summary, threads
-from api.views import _iso
+from infra.localtime import wall
 
 # The renderer's touch regions; left and right are hers.
 TAP_REGION_TEXT = {
@@ -160,7 +160,7 @@ class RitualsGlueMixin:
             if kinds == self._ritual_kinds:
                 return
             self._ritual_kinds, self._ritual_since = kinds, self.clock()
-            self.feed.publish("pending", {"kinds": kinds, "since": _iso(self._ritual_since)})
+            self.feed.publish("pending", {"kinds": kinds, "since": wall(self._ritual_since)})
 
     def _day_own_sessions(self):
         return [] if self.sessions is None else [s.to_dict() for s in list(self.sessions.sessions.values())]

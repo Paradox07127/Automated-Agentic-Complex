@@ -14,6 +14,7 @@ import time
 import uuid
 
 from infra import service_ensure
+from infra.localtime import ms_between
 from motion import catalog, requests
 from motion.client import MotionClient, ServiceError
 from motion.store import MotionStore
@@ -53,10 +54,6 @@ def live_retarget(package_root, cache_dir):
     """LiveRetarget from the app's runtime/content when it is there, else the dev checkout's agentic_complex_build."""
     from motion_tool import importer
     return importlib.import_module(importer() + ".live_motion").LiveRetarget(package_root, cache_dir)
-
-
-def _ms(start, end):
-    return max(0, round((end - start) * 1000))
 
 
 class Performer:
@@ -277,7 +274,7 @@ class Performer:
             if checks:
                 self.trace("motion.fallback", trace_id,
                            attrs={"reason": "quality", "checks": checks, "removed_travel_m": quality["removed_travel_m"],
-                                  "toe_min_cm": quality["toe_min_cm"], "total_ms": _ms(began, self.clock())},
+                                  "toe_min_cm": quality["toe_min_cm"], "total_ms": ms_between(began, self.clock())},
                            texts=texts)
                 return
             meta_bytes = json.dumps(meta).encode()
@@ -293,17 +290,17 @@ class Performer:
             admitted, refused = self.offer(spec)  # stale when the turn moved while it generated
         except Exception as error:  # the pack's gesture stands in for any failure
             reason = error.reason if isinstance(error, ServiceError) else f"{stage}_failed"
-            self.trace("motion.fallback", trace_id, attrs={"reason": reason, "total_ms": _ms(began, self.clock())},
+            self.trace("motion.fallback", trace_id, attrs={"reason": reason, "total_ms": ms_between(began, self.clock())},
                        texts=texts)
             return
         if not admitted:
-            self.trace("motion.fallback", trace_id, attrs={"reason": refused, "total_ms": _ms(began, self.clock())},
+            self.trace("motion.fallback", trace_id, attrs={"reason": refused, "total_ms": ms_between(began, self.clock())},
                        texts=texts)
             return
         self.trace("motion.published", trace_id,
                    attrs={"motion_id": motion_id, "behavior_id": spec["behavior_id"],
-                          "generate_ms": _ms(called, generated), "retarget_ms": _ms(generated, retargeted),
-                          "total_ms": _ms(began, self.clock())}, texts=texts)
+                          "generate_ms": ms_between(called, generated), "retarget_ms": ms_between(generated, retargeted),
+                          "total_ms": ms_between(began, self.clock())}, texts=texts)
 
     def _generate(self, body, began):
         stage, trace_id, checked = "retarget", request_trace(body["request_id"]), {}
@@ -351,9 +348,9 @@ class Performer:
             reason = error.reason if isinstance(error, ServiceError) else f"{stage}_failed"
             self._answer(body, {"ok": False, "reason": EVENT_REASONS.get(reason, "failed")})
             self.trace("motion.fallback", trace_id,
-                       attrs={"reason": reason, **checked, "total_ms": _ms(began, self.clock())})
+                       attrs={"reason": reason, **checked, "total_ms": ms_between(began, self.clock())})
             return
         self.trace("motion.published", trace_id,
                    attrs={"motion_id": motion_id, "behavior_id": body["behavior_id"], **checked,
-                          "generate_ms": _ms(called, generated), "retarget_ms": _ms(generated, retargeted),
-                          "total_ms": _ms(began, self.clock())})
+                          "generate_ms": ms_between(called, generated), "retarget_ms": ms_between(generated, retargeted),
+                          "total_ms": ms_between(began, self.clock())})

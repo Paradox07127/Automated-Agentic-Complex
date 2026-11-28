@@ -9,7 +9,7 @@ from observation.blacklist import ALLOW_FIELDS, FIELDS, MODES, bare_host, entry_
 from observation.privacy import PAUSE_MAX
 from daemon.constants import CLEARABLE, SEEN
 from infra.store import checkpoint
-from api.views import _midnight, _iso
+from infra.localtime import midnight, wall
 
 RANGES = {"15m": 900, "1h": 3600}  # DELETE /observation; "today" is since local midnight
 OBSERVED_SOURCES = ("observed_context", "inferred_hypothesis")  # facts DELETE /observation takes with it
@@ -81,7 +81,7 @@ class ObservationMixin:
         scene = server.activity()
         until, focus_id = server.clock() + minutes * 60, scene and scene["focus_id"]
         server.correction = {"activity": chosen, "until": until, "focus_id": focus_id}
-        self._json(200, {"activity": chosen, "until": _iso(until), "focus_id": focus_id,
+        self._json(200, {"activity": chosen, "until": wall(until), "focus_id": focus_id,
                          "cancelled_line": server._context_changed("activity")})
 
     def _observation_delete(self):
@@ -93,7 +93,7 @@ class ObservationMixin:
         if server.attention is None:
             return self._json(503, {"error": "no_attention"})
         now = server.clock()
-        cutoff = now - RANGES[span] if span in RANGES else _midnight(now)
+        cutoff = now - RANGES[span] if span in RANGES else midnight(now)
         events, context = server.attention.delete_since(cutoff)
         if getattr(server, "timeline", None) is not None:
             server.timeline.clear(since=cutoff)

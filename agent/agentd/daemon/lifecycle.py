@@ -7,7 +7,7 @@ import time
 from infra import paths
 from infra.data_lifecycle import DataLifecycle
 from infra.store import checkpoint, compact, count_rows, path_of
-from api.views import _iso
+from infra.localtime import wall
 
 
 class LifecycleMixin:
@@ -201,7 +201,7 @@ class LifecycleMixin:
             for buffer in (self.feed, self.diag, self.speech):
                 if buffer is not None:
                     buffer.reset()
-            self.feed.publish("reset", {"at": _iso(time.time())})
+            self.feed.publish("reset", {"at": wall(time.time())})
             rows = {table: count_rows(path, table) for table, path in files.items()}
             rows.update(lifecycle.counts())
             if self.character_agent is not None:

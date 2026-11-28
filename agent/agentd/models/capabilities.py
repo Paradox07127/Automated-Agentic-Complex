@@ -1,8 +1,6 @@
 """Capability snapshot: what agentd's existing state says each feature can do, without probing anything."""
-import datetime
-import time
-
 from infra import plugins
+from infra.localtime import wall
 
 MISSING = object()
 
@@ -64,5 +62,5 @@ def collect(server):
     if consent is not None:
         for kind, on in consent.snapshot()[0].items():
             items["share_" + kind] = _item("configured") if on else _item("unavailable", "off")
-    at = datetime.datetime.fromtimestamp(time.time()).astimezone().isoformat(timespec="milliseconds")
+    at = wall()
     return {"items": items, "plugins": plugins.resolved.copy(), "at": at}
