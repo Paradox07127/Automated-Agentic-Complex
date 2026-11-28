@@ -8,6 +8,7 @@ import { type AnchorPayload, type CardInsets, insetsOf, type PanelKind } from '.
 import { PageSession } from '../../common/page.ts';
 import type { Rect } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
+import { MAX_REGIONS } from '../interactive-overlay.ts';
 import { guardWebContents, type WebGuardPorts } from '../web-guard.ts';
 
 /** A region the page reported, in its CSS px, top-left origin. */
@@ -35,7 +36,6 @@ export interface PanelOptions {
   guard?: WebGuardPorts;
 }
 
-export const MAX_REGIONS = 32;
 const FREEZE_SLOP = 12;
 const HIDE_DELAY_MS = 1000;
 const THAW_DELAY_MS = 400;

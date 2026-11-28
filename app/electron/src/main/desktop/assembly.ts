@@ -25,6 +25,7 @@ import { supportDirOf } from '../config.ts';
 import { subscriptionId } from '../ops/events.ts';
 import type { WebGuardPorts } from '../web-guard.ts';
 import { OffsetFile } from './offsets.ts';
+import { MAX_REGIONS } from '../interactive-overlay.ts';
 import { DesktopPanel, type Region } from './panel.ts';
 
 export interface DesktopOptions {
@@ -549,11 +550,11 @@ export class DesktopAssembly {
       ['desktop.onRecent', watch('desktop.onRecent', this.recent)],
       ...this.recentOps(),
       ['window.setInteractiveRegions', ([list, glass]) => {
-        if (!Array.isArray(list) || list.length > 32) throw new BridgeFailure('invalid_args', 'Region[] of up to 32');
+        if (!Array.isArray(list) || list.length > MAX_REGIONS) throw new BridgeFailure('invalid_args', `Region[] of up to ${MAX_REGIONS}`);
         const regions: Region[] = list.map((r: Record<string, unknown>) => {
           const x = num(r?.x), y = num(r?.y), width = num(r?.width), height = num(r?.height);
           if (x === null || y === null || width === null || height === null || (r.drag != null && typeof r.drag !== 'boolean')) {
-            throw new BridgeFailure('invalid_args', 'Region[] of up to 32');
+            throw new BridgeFailure('invalid_args', `Region[] of up to ${MAX_REGIONS}`);
           }
           return { x, y, width, height, drag: r.drag === true };
         });
