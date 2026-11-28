@@ -179,7 +179,9 @@ void run(int64_t id, Handler handler, json::Value params, bool commits) {
     Outcome out;
     try {
         out = handler(params);
-    } catch (const std::exception&) {
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "ac-helper: an op threw: %s\n", e.what());
+        std::fflush(stderr);
         out = failure("internal", "the op threw an exception");
     }
     std::lock_guard<std::mutex> hold(g_lock);

@@ -15,6 +15,7 @@
 #include <atomic>
 #include <bitset>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <cwchar>
 #include <exception>
@@ -537,11 +538,17 @@ void start_watches() {
     uint64_t now = GetTickCount64();
     for (std::atomic<uint64_t>* last : {&g_last_key, &g_last_pointer, &g_last_scroll, &g_last_click}) *last = now;
     HANDLE started = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    if (!started) return;
+    if (!started) {
+        std::fprintf(stderr, "ac-helper: attention could not create its watch event (%lu)\n", GetLastError());
+        std::fflush(stderr);
+        return;
+    }
     try {
         std::thread(watch_thread, started).detach();
         WaitForSingleObject(started, INFINITE);
-    } catch (const std::exception&) {
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "ac-helper: attention could not start its watch thread: %s\n", e.what());
+        std::fflush(stderr);
     }
     CloseHandle(started);
 }
