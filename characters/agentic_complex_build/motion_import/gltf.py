@@ -12,7 +12,7 @@ import numpy as np
 
 from resource_store import digest
 from .humanoid_map import canonical_arrays, finger_arrays, map_skeleton
-from .take import FPS, Expression, MotionTake, frame_count
+from .take import FPS, Expression, MotionTake, bad_source, frame_count
 
 MAX_BYTES = 256 * 1024**2
 MAX_SAMPLES = 4_000_000  # frames x nodes
@@ -21,58 +21,54 @@ WIDTHS = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 PATHS = ('translation', 'rotation', 'scale', 'weights')
 
 
-def _bad(reason):
-    return ValueError('bad_source: ' + reason)
-
-
 def _glb(data):
     """(JSON document, BIN chunk or None) of a GLB 2 file."""
-    if len(data) < 20: raise _bad('glb')
+    if len(data) < 20: raise bad_source('glb')
     _, version, length = struct.unpack_from('<4sII', data)
-    if version != 2 or length > len(data): raise _bad('glb')
+    if version != 2 or length > len(data): raise bad_source('glb')
     offset = 12; document = bin = None
     while offset + 8 <= length:
         size, kind = struct.unpack_from('<I4s', data, offset); chunk = data[offset + 8:offset + 8 + size]
         if document is None:
-            if kind != b'JSON': raise _bad('glb')
+            if kind != b'JSON': raise bad_source('glb')
             document = chunk
         elif kind == b'BIN\0' and bin is None: bin = chunk
         offset += 8 + size
-    if document is None: raise _bad('glb')
+    if document is None: raise bad_source('glb')
     return document, bin
 
 
 def _buffer(base, buffer, index, bin):
     uri = buffer.get('uri')
     if uri is None:
-        if index != 0 or bin is None: raise _bad('buffer')
+        if index != 0 or bin is None: raise bad_source('buffer')
         return bin
     if uri.startswith('data:'):
         header, _, payload = uri.partition(',')
-        if not header.endswith(';base64'): raise _bad('data_uri')
+        if not header.endswith(';base64'): raise bad_source('data_uri')
         try: return base64.b64decode(payload, validate=True)
-        except ValueError: raise _bad('data_uri') from None
+        except ValueError: raise bad_source('data_uri') from None
     name = unquote(uri)
-    if urlsplit(uri).scheme or Path(name).is_absolute(): raise _bad('external_uri')
+    if urlsplit(uri).scheme or Path(name).is_absolute(): raise bad_source('external_uri')
     path = (base / name).resolve()
-    if not path.is_relative_to(base.resolve()): raise _bad('external_uri')
-    if path.stat().st_size > MAX_BYTES: raise _bad('file_size')
+    if not path.is_relative_to(base.resolve()): raise bad_source('external_uri')
+    if path.stat().st_size > MAX_BYTES: raise bad_source('file_size')
     return path.read_bytes()
 
 
 def read(path):
     path = Path(path)
-    if path.stat().st_size > MAX_BYTES: raise _bad('file_size')
+    if path.stat().st_size > MAX_BYTES: raise bad_source('file_size')
     data = path.read_bytes()
     text, bin = _glb(data) if data[:4] == b'glTF' else (data, None)
     try: doc = json.loads(text)
-    except ValueError: raise _bad('json') from None
-    if not isinstance(doc, dict): raise _bad('json')
+    except ValueError: raise bad_source('json') from None
+    if not isinstance(doc, dict): raise bad_source('json')
     buffers = []
     for index, buffer in enumerate(doc.get('buffers', [])):
         content = _buffer(path.parent, buffer, index, bin)
         # A GLB BIN chunk may carry up to 3 bytes of padding past byteLength.
-        if len(content) < buffer['byteLength']: raise _bad('buffer')
+        if len(content) < buffer['byteLength']: raise bad_source('buffer')
         buffers.append(bytes(content[:buffer['byteLength']]))
     return {'json': doc, 'buffers': buffers, 'base': path.parent}
 
@@ -96,17 +92,17 @@ def packed(path, folder):
 def accessor(doc, buffers, i):
     """(count,) for SCALAR, else (count, width), as float64; normalized integers per the glTF 2.0 formulas."""
     a = doc['accessors'][i]
-    if 'sparse' in a: raise _bad('sparse_accessor')
-    if a['componentType'] not in COMPONENTS or a['type'] not in WIDTHS: raise _bad('accessor')
+    if 'sparse' in a: raise bad_source('sparse_accessor')
+    if a['componentType'] not in COMPONENTS or a['type'] not in WIDTHS: raise bad_source('accessor')
     dtype, scale = COMPONENTS[a['componentType']]; width = WIDTHS[a['type']]; count = a['count']
-    if (scale is not None) != bool(a.get('normalized', False)): raise _bad('accessor')
+    if (scale is not None) != bool(a.get('normalized', False)): raise bad_source('accessor')
     if 'bufferView' not in a: values = np.zeros((count, width))
     else:
         view = doc['bufferViews'][a['bufferView']]; data = buffers[view['buffer']]
         start = view.get('byteOffset', 0); length = view['byteLength']; offset = a.get('byteOffset', 0)
         item = np.dtype(dtype).itemsize; stride = view.get('byteStride', item * width)
         if start + length > len(data) or (count and offset + stride * (count - 1) + item * width > length):
-            raise _bad('accessor')
+            raise bad_source('accessor')
         values = np.ndarray((count, width), dtype, memoryview(data)[start:start + length], offset,
                             (stride, item)).astype(float)
         if scale is not None: values = np.maximum(values / scale, -1.0)
@@ -188,7 +184,7 @@ def sample(doc, buffers, anim_index, fps=FPS):
     """Every node's TRS at fps from the animation's first key to its last; unanimated channels hold the node default."""
     animation = doc['animations'][anim_index]; nodes = doc.get('nodes', [])
     start, end = _span(doc, animation); F = frame_count(end - start, fps)
-    if F * max(len(nodes), 1) > MAX_SAMPLES: raise _bad('too_many_samples')
+    if F * max(len(nodes), 1) > MAX_SAMPLES: raise bad_source('too_many_samples')
     times = start + np.arange(F) / fps; times[-1] = end
     trs = {k: dict(zip(('translation', 'rotation', 'scale'), (np.tile(v, (F, 1)) for v in _rest(node))))
            for k, node in enumerate(nodes)}
@@ -197,13 +193,13 @@ def sample(doc, buffers, anim_index, fps=FPS):
         target = channel['target']; node = target.get('node'); path = target.get('path')
         if node is None or path not in PATHS: continue
         sampler = animation['samplers'][channel['sampler']]; mode = sampler.get('interpolation', 'LINEAR')
-        if mode not in ('STEP', 'LINEAR', 'CUBICSPLINE'): raise _bad('sampler')
+        if mode not in ('STEP', 'LINEAR', 'CUBICSPLINE'): raise bad_source('sampler')
         keys = accessor(doc, buffers, sampler['input']); values = accessor(doc, buffers, sampler['output'])
         parts = 3 if mode == 'CUBICSPLINE' else 1
         if keys.ndim != 1 or not len(keys) or np.any(np.diff(keys) <= 0) or values.size % (len(keys) * parts):
-            raise _bad('sampler')
+            raise bad_source('sampler')
         width = values.size // (len(keys) * parts)
-        if path != 'weights' and width != (4 if path == 'rotation' else 3): raise _bad('sampler')
+        if path != 'weights' and width != (4 if path == 'rotation' else 3): raise bad_source('sampler')
         values = values.reshape((len(keys), 3, width) if parts == 3 else (len(keys), width))
         value = _interpolate(keys, values, times, mode, path == 'rotation')
         if path == 'weights': weights[node] = value
@@ -216,9 +212,9 @@ def parents(doc):
     nodes = doc.get('nodes', []); parent = [-1] * len(nodes)
     for p, node in enumerate(nodes):
         for child in node.get('children', []):
-            if child == p or parent[child] != -1: raise _bad('hierarchy')
+            if child == p or parent[child] != -1: raise bad_source('hierarchy')
             parent[child] = p
-    if len(_order(nodes, parent)) != len(nodes): raise _bad('hierarchy')
+    if len(_order(nodes, parent)) != len(nodes): raise bad_source('hierarchy')
     return parent
 
 
@@ -245,7 +241,7 @@ def world(doc, trs, frames):
 def rotations(G):
     """The rotation of each G[..., :3, :3] with scale and shear taken out (polar decomposition)."""
     M = G[..., :3, :3]
-    if np.any(np.linalg.det(M) < 0): raise _bad('mirrored_node')
+    if np.any(np.linalg.det(M) < 0): raise bad_source('mirrored_node')
     U, _, Vt = np.linalg.svd(M)
     return U @ Vt
 
@@ -254,7 +250,7 @@ def open_take(path, take):
     """(document, the take sampled at FPS, number of takes)."""
     source = read(path); doc = source['json']; takes = len(doc.get('animations', []))
     if not takes: raise ValueError('no_animation')
-    if not 0 <= take < takes: raise _bad('take')
+    if not 0 <= take < takes: raise bad_source('take')
     return doc, sample(doc, source['buffers'], take), takes
 
 
@@ -289,7 +285,7 @@ def load(path, take=0, options=None):
 def probe(path, take=0):
     doc = read(path)['json']; takes = animations(doc)
     if not takes: raise ValueError('no_animation')
-    if not 0 <= take < len(takes): raise _bad('take')
+    if not 0 <= take < len(takes): raise bad_source('take')
     for entry in takes:
         entry.update(frames=frame_count(entry['duration_s']), frame_rate=float(FPS))
     has_face = any(c['target'].get('path') == 'weights' for c in doc['animations'][take]['channels'])

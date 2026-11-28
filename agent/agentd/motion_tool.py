@@ -29,7 +29,6 @@ from motion.zip_import import AUDIO, Failure, classify, extract, fail, placed, w
 
 # The host refuses a character with more action rows or motion media tracks than this.
 HOST_ROWS = 128
-MAX_SECONDS = 360
 # The importer's ValueError messages start with one of these reasons; any other message is a bad source.
 SOURCE_REASONS = ("unsupported_format", "bad_source", "bad_vmd", "no_animation", "unmapped_skeleton", "too_long")
 # Hashed in this order.
@@ -126,7 +125,8 @@ def precheck(package, source, fmt, take):
         try: motion = module(".import_vmd").checked_vmd(source)
         except ValueError as error: fail("bad_vmd", error)
         seconds = module(".mmd.io").last_frame(motion) / 30
-        if seconds > MAX_SECONDS: fail("too_long", "the motion lasts %.1f s; at most %d s" % (seconds, MAX_SECONDS))
+        limit = motion_import(".take").MAX_SECONDS
+        if seconds > limit: fail("too_long", "the motion lasts %.1f s; at most %d s" % (seconds, limit))
         if seconds <= 0: fail("bad_vmd", "the motion has a single frame")
     else:
         try: motion_import(".pipeline").probe_file(source, fmt, take)
@@ -661,11 +661,12 @@ def list_motions(args):
     library = Library(args.library)
     package = find(library, args.character)
     reports = {}
+    take = motion_import(".take")
     for path in sorted((package.root / "provenance").glob("*.json")):
         report = read_json(path)
-        if report.get("schema") == "endfield-vmd-import/v1":
+        if report.get("schema") == take.VMD_SCHEMA:
             reports[report["action"]] = dict(clip=report["clip"], format="vmd", has_bgm=report["bgm"] is not None, warnings=[])
-        elif report.get("schema") == "endfield-motion-import/v1":
+        elif report.get("schema") == take.RESULT_SCHEMA:
             reports[report["action"]["id"]] = dict(clip=report["action"]["clip"], format=report["format"],
                                                    has_bgm=report["tracks"]["audio"] is not None, warnings=report["warnings"])
     index = library.root / "motion-imports" / package.id / "imports.json"

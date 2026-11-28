@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from . import formats, vmd
+from .take import bad_source
 
 
 def probe_file(path, fmt='auto', take=0):
@@ -17,10 +18,10 @@ def import_file(package_root, path, fmt, output, *, take=0, title=None, bgm=None
     if fmt == 'auto': fmt = formats.detect(path)
     if title is None: title = Path(path).stem
     if fmt == 'vmd':
-        if take != 0: raise ValueError('bad_source: take')
+        if take != 0: raise bad_source('take')
         return vmd.import_file(package_root, path, output, title=title, bgm=bgm, bgm_start=bgm_start, foot_lock=foot_lock,
                                camera=camera, morph=morph, progress=progress, identity=identity)
-    if camera is not None or morph is not None: raise ValueError('bad_source: a camera or face VMD goes only with a VMD body motion')
+    if camera is not None or morph is not None: raise bad_source('a camera or face VMD goes only with a VMD body motion')
     module = formats.importer(fmt)
     motion = module.load(path, take, {'bone_map': bone_map})
     try: from .bake import import_take

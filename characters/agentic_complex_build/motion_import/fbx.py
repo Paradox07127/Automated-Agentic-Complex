@@ -13,7 +13,7 @@ import numpy as np
 from resource_store import digest
 from .gltf import rotations
 from .humanoid_map import canonical_arrays, finger_arrays, map_skeleton
-from .take import FPS, MotionTake, frame_count
+from .take import FPS, MotionTake, bad_source, frame_count
 
 TIMEOUT_S = 120
 
@@ -30,22 +30,22 @@ def _run(args):
     """The tool's stdout; its exit 2 failure line on stderr becomes the importer's ValueError."""
     # The tool prints UTF-8 names; Windows would decode a text pipe in its ANSI code page.
     try: run = subprocess.run([tool(), *map(str, args)], capture_output=True, encoding='utf-8', errors='strict', timeout=TIMEOUT_S)
-    except UnicodeDecodeError: raise ValueError('bad_source: fbx_tool') from None
+    except UnicodeDecodeError: raise bad_source('fbx_tool') from None
     if run.returncode == 2:
         error = json.loads(run.stderr.strip().splitlines()[-1])
         reason = error['error']
         if reason in ('no_animation', 'too_long'): raise ValueError(reason)
-        raise ValueError('bad_source: ' + (error['detail'] if reason == 'bad_source' else reason))
-    if run.returncode: raise ValueError('bad_source: fbx_tool')
+        raise bad_source(error['detail'] if reason == 'bad_source' else reason)
+    if run.returncode: raise bad_source('fbx_tool')
     return run.stdout
 
 
 def probe(path, take=0):
     info = json.loads(_run(['probe', path]))
-    if not info['right_handed']: raise ValueError('bad_source: left_handed_axes')
+    if not info['right_handed']: raise bad_source('left_handed_axes')
     takes = [{'index': t['index'], 'name': t['name'], 'duration_s': t['time_end'] - t['time_begin']} for t in info['takes']]
     if not takes: raise ValueError('no_animation')
-    if not 0 <= take < len(takes): raise ValueError('bad_source: take')
+    if not 0 <= take < len(takes): raise bad_source('take')
     for entry in takes:
         entry.update(frames=frame_count(entry['duration_s']), frame_rate=float(FPS))
     return {'takes': takes, 'has_face': False, 'has_camera': False, 'warnings': []}
@@ -60,7 +60,7 @@ def _sample(path, take):
     end = data.index(b'\n'); header = json.loads(data[:end])
     N = len(header['nodes']); F = header['frames']
     M = np.frombuffer(data, '<f8', offset=end + 1)
-    if M.size != (F + 1) * N * 12: raise ValueError('bad_source: fbx_tool')
+    if M.size != (F + 1) * N * 12: raise bad_source('fbx_tool')
     G = np.zeros((F + 1, N, 4, 4)); G[..., :3, :] = M.reshape(F + 1, N, 3, 4); G[..., 3, 3] = 1
     return [node['name'] for node in header['nodes']], [node['parent'] for node in header['nodes']], G
 

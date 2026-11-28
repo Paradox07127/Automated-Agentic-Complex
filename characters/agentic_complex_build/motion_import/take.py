@@ -7,6 +7,7 @@ import numpy as np
 from ..mmd import rotation
 
 RESULT_SCHEMA = 'endfield-motion-import/v1'
+VMD_SCHEMA = 'endfield-vmd-import/v1'
 INDEX_SCHEMA = 'endfield-motion-imports/v2'
 FORMATS = ('vmd', 'bvh', 'gltf', 'vrma', 'fbx', 'zip')
 FPS = 30
@@ -76,6 +77,10 @@ class MotionTake:
 
     def skeleton(self):
         return {'names': list(CANONICAL), 'parents': list(CANONICAL_PARENTS), 'neutral_joints': np.asarray(self.neutral, float).tolist()}
+
+
+def bad_source(reason):
+    return ValueError('bad_source: ' + reason)
 
 
 def frame_count(duration_s, fps=FPS):

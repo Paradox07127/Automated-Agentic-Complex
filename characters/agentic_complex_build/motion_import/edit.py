@@ -11,6 +11,7 @@ import native_bundle
 from resource_store import clone_or_copy, digest
 from ..common import canonical_json, reference as ref, sha256_bytes
 from ..motion_graph import FILE as GRAPH, pack_graph, text
+from .take import RESULT_SCHEMA, VMD_SCHEMA
 
 EDIT_SCHEMA = 'endfield-motion-edit/v1'
 MAP = 'intent-motion-map.json'
@@ -40,8 +41,8 @@ def imported_report(package_root, action):
     """The provenance report path and clip name of the import that added action, or (None, None)."""
     for path in sorted((Path(package_root)/'provenance').glob('*.json')):
         doc = read_json(path)
-        if doc.get('schema') == 'endfield-vmd-import/v1' and doc.get('action') == action: return path, doc['clip']
-        if doc.get('schema') == 'endfield-motion-import/v1' and doc['action']['id'] == action: return path, doc['action']['clip']
+        if doc.get('schema') == VMD_SCHEMA and doc.get('action') == action: return path, doc['clip']
+        if doc.get('schema') == RESULT_SCHEMA and doc['action']['id'] == action: return path, doc['action']['clip']
     return None, None
 
 
@@ -63,7 +64,7 @@ def edit_package(package_root, output, *, action, title=None, remove=False, musi
     need(report_path is not None, 'not_imported')
     op = 'remove' if remove else 'music' if music is not None else 'rename'
     if op == 'music':
-        need(read_json(report_path)['schema'] == 'endfield-vmd-import/v1', 'not_imported')
+        need(read_json(report_path)['schema'] == VMD_SCHEMA, 'not_imported')
         # prepare_music decodes with macOS afconvert; Windows ships no audio decoder program.
         need(sys.platform != 'win32' or music['source'] is None, 'bgm_unsupported_on_windows')
     if op == 'rename':

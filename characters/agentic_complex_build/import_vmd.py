@@ -24,6 +24,7 @@ from resource_store import clone_or_copy, digest
 from .common import canonical_json, reference as ref, sha256_bytes
 from .stance import stances
 from .motion_import.edit import write_document
+from .motion_import.take import MAX_SECONDS, VMD_SCHEMA
 from .motion_graph import FILE as GRAPH,pack_graph,text
 
 MAX_MUSIC_BYTES = 256 * 1024**2
@@ -281,7 +282,7 @@ def import_motion(package_path, vmd_path, output, source_model=None, duration=No
     source_frames=last_frame(vmd)+1
     first_src=round(start*src_fps); available=(source_frames-1-first_src)/src_fps
     seconds=available if duration is None else duration
-    need(math.isfinite(seconds) and 0 < seconds <= 360 and seconds <= available+1e-6, 'motion_range_limit_360_seconds')
+    need(math.isfinite(seconds) and 0 < seconds <= MAX_SECONDS and seconds <= available+1e-6, 'motion_range_limit_360_seconds')
     count=round(seconds*sample_rate)+1
     start=first_src/src_fps; seconds=(count-1)/sample_rate
     frame_times=first_src + np.arange(count, dtype=float)*(src_fps/sample_rate)
@@ -382,7 +383,7 @@ def import_motion(package_path, vmd_path, output, source_model=None, duration=No
                               mapped=mapped,unmapped=unmapped,controls=len(curves),keys=sum(map(len,curves.values())),tolerance=tolerance)
     def report(installed,rig_unchanged):
         [(metadata,music_info)]=installed
-        doc=dict(schema='endfield-vmd-import/v1',character=package.id,action=action,clip=name,frames=total_frames,duration=metadata['length'],target_nodes=rig.N,
+        doc=dict(schema=VMD_SCHEMA,character=package.id,action=action,clip=name,frames=total_frames,duration=metadata['length'],target_nodes=rig.N,
             provenance=provenance,coverage=coverage(conv,vmd),bgm=music_info,original_rig_unchanged=rig_unchanged,
             scope='retargeted body/fingers; source morph/camera/light/physics are not applied')
         # Without a face clip the report keeps its earlier bytes.

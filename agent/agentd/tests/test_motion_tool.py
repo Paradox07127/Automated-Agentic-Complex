@@ -465,10 +465,8 @@ class MotionToolTests(unittest.TestCase):
     def test_a_motion_of_360_seconds_passes_the_precheck(self):
         import motion_tool
         from test_vmd_import import authored_rig
-        from agentic_complex_build.motion_import import take
         package = self.install(rig=authored_rig())
         self.assertEqual(motion_tool.precheck(package, self.vmd(seconds=360), "vmd", 0), "vmd")
-        self.assertEqual(take.MAX_SECONDS, motion_tool.MAX_SECONDS)
 
     @needs_numpy
     def test_a_music_offset_that_is_not_finite_is_refused_before_any_write(self):

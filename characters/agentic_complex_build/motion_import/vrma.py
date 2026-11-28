@@ -9,18 +9,14 @@ import numpy as np
 from resource_store import digest
 from . import gltf
 from .humanoid_map import vrm_arrays, vrm_fingers
-from .take import FPS, Expression, MotionTake
+from .take import FPS, Expression, MotionTake, bad_source
 
 EXTENSION = 'VRMC_vrm_animation'
 
 
-def _bad(reason):
-    return ValueError('bad_source: ' + reason)
-
-
 def _node(entry, count):
     node = entry.get('node') if isinstance(entry, dict) else None
-    if not isinstance(node, int) or isinstance(node, bool) or not 0 <= node < count: raise _bad('vrm_animation')
+    if not isinstance(node, int) or isinstance(node, bool) or not 0 <= node < count: raise bad_source('vrm_animation')
     return node
 
 
@@ -32,7 +28,7 @@ def probe(path, take=0):
 def load(path, take=0, options=None):
     doc, s, takes = gltf.open_take(path, take); nodes = doc.get('nodes', []); trs = s['trs']; F = len(s['times'])
     extension = (doc.get('extensions') or {}).get(EXTENSION)
-    if not isinstance(extension, dict): raise _bad('vrm_animation')
+    if not isinstance(extension, dict): raise bad_source('vrm_animation')
     bones = {name: _node(entry, len(nodes))
              for name, entry in ((extension.get('humanoid') or {}).get('humanBones') or {}).items()}
     warnings = []

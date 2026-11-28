@@ -9,7 +9,7 @@ import numpy as np
 
 from resource_store import digest
 from .humanoid_map import canonical_arrays, finger_arrays, map_skeleton
-from .take import MotionTake
+from .take import MotionTake, bad_source
 
 MAX_JOINTS = 512
 MAX_BYTES = 64 * 1024**2
@@ -18,26 +18,22 @@ POSITIONS = ('Xposition', 'Yposition', 'Zposition')
 ROTATIONS = ('Xrotation', 'Yrotation', 'Zrotation')
 
 
-def _bad(reason):
-    return ValueError('bad_source: ' + reason)
-
-
 def parse(text):
     """(joints without End Sites, frame time in seconds, motion (F, C) in CHANNELS order)."""
     tokens = text.split(); cursor = [0]; joints = []
 
     def word():
-        if cursor[0] >= len(tokens): raise _bad('truncated')
+        if cursor[0] >= len(tokens): raise bad_source('truncated')
         cursor[0] += 1
         return tokens[cursor[0] - 1]
 
     def expect(*words):
-        if any(word() != w for w in words): raise _bad('hierarchy')
+        if any(word() != w for w in words): raise bad_source('hierarchy')
 
     def number(token):
         try: value = float(token)
-        except ValueError: raise _bad('number') from None
-        if not math.isfinite(value): raise _bad('number')
+        except ValueError: raise bad_source('number') from None
+        if not math.isfinite(value): raise bad_source('number')
         return value
 
     def offset():
@@ -45,31 +41,31 @@ def parse(text):
         return [number(word()) for _ in range(3)]
 
     def joint(parent):
-        if len(joints) >= MAX_JOINTS: raise _bad('too_many_joints')
+        if len(joints) >= MAX_JOINTS: raise bad_source('too_many_joints')
         index = len(joints); name = word(); expect('{')
         entry = {'name': name, 'parent': parent, 'offset': offset()}
         expect('CHANNELS'); count = word()
-        if not count.isdigit() or int(count) > 6: raise _bad('channels')
+        if not count.isdigit() or int(count) > 6: raise bad_source('channels')
         channels = [word() for _ in range(int(count))]
-        if any(c not in POSITIONS + ROTATIONS for c in channels) or len(set(channels)) != len(channels): raise _bad('channels')
+        if any(c not in POSITIONS + ROTATIONS for c in channels) or len(set(channels)) != len(channels): raise bad_source('channels')
         entry['channels'] = channels; joints.append(entry)
         while (token := word()) != '}':
             if token == 'JOINT': joint(index)
             elif token == 'End':
                 expect('Site', '{'); offset(); expect('}')
-            else: raise _bad('hierarchy')
+            else: raise bad_source('hierarchy')
     expect('HIERARCHY', 'ROOT'); joint(-1); expect('MOTION', 'Frames:')
     frames = word()
-    if not frames.isdigit(): raise _bad('frames')
+    if not frames.isdigit(): raise bad_source('frames')
     frames = int(frames)
     expect('Frame', 'Time:'); frame_time = number(word())
-    if frame_time <= 0: raise _bad('frame_time')
-    if frames * len(joints) > MAX_SAMPLES: raise _bad('too_many_samples')
+    if frame_time <= 0: raise bad_source('frame_time')
+    if frames * len(joints) > MAX_SAMPLES: raise bad_source('too_many_samples')
     columns = sum(len(j['channels']) for j in joints); values = tokens[cursor[0]:]
-    if len(values) != frames * columns: raise _bad('truncated')
+    if len(values) != frames * columns: raise bad_source('truncated')
     try: motion = np.array(values, float).reshape(frames, columns)
-    except ValueError: raise _bad('number') from None
-    if not np.isfinite(motion).all(): raise _bad('number')
+    except ValueError: raise bad_source('number') from None
+    if not np.isfinite(motion).all(): raise bad_source('number')
     return joints, frame_time, motion
 
 
@@ -106,8 +102,8 @@ def _neutral(joints):
 
 
 def _read(path, take):
-    if take != 0: raise _bad('take')
-    if Path(path).stat().st_size > MAX_BYTES: raise _bad('file_size')
+    if take != 0: raise bad_source('take')
+    if Path(path).stat().st_size > MAX_BYTES: raise bad_source('file_size')
     return parse(Path(path).read_text(encoding='utf-8', errors='replace'))
 
 
