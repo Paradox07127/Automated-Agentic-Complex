@@ -6,6 +6,7 @@ import {
   eventsBody, filterEvent,
 } from '../../common/activity.ts';
 import { type AttentionSample, type BlacklistRules, hides } from '../../common/attention.ts';
+import { asObject } from '../../common/json.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
 
@@ -48,7 +49,6 @@ function watchParams(front: Front, typed: boolean): Record<string, unknown> {
     ...(front.bundleId !== null && MANUAL_ACCESSIBILITY.has(front.bundleId) && { manual_accessibility: true }), watch_id: WATCH_ID };
 }
 
-const obj = (v: unknown): Record<string, unknown> | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null);
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 export class ActivityRecorder {
@@ -182,7 +182,7 @@ export class ActivityRecorder {
     const now = this.seconds();
     this.coalescer.app(appElement(front.pid, front.name, front.bundleId), now);
     // The watch's answer carries the window and the focus once (not on Windows).
-    if ('window' in reply.result) this.windowChanged(front, obj(reply.result.window), now);
+    if ('window' in reply.result) this.windowChanged(front, asObject(reply.result.window), now);
     const element = decodeElement(reply.result.element, front.pid, front.name, front.bundleId);
     if (element) {
       this.focusedInfo = element;
@@ -232,7 +232,7 @@ export class ActivityRecorder {
       case 'window':
       case 'title':
         if ('window' in data) {
-          this.windowChanged(target, obj(data.window), now);
+          this.windowChanged(target, asObject(data.window), now);
           return;
         }
         if (!element) return;

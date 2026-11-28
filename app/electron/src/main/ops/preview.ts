@@ -1,6 +1,7 @@
 // `avatar.preview.*`: the character page's live preview. Without a preview host (Windows for now) they are
 // `not_implemented`, after the argument checks.
 import { BridgeFailure } from '../../common/bridge.ts';
+import { isObject } from '../../common/json.ts';
 import type { EventSource } from '../../common/page.ts';
 import type { CameraView, StageControl } from '../preview/session.ts';
 import type { Ops, OpsContext } from './context.ts';
@@ -27,7 +28,6 @@ export interface PreviewHost {
 }
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 const numbers = (v: unknown, n: number): v is number[] => Array.isArray(v) && v.length === n && v.every(finite);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));

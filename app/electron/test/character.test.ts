@@ -38,16 +38,21 @@ interface Fake {
 }
 
 function setUp(dir: string, fake: Fake, surface: Surface = 'main') {
+  const request = async (method: string, path: string, json?: unknown) => {
+    if (path === '/state') fake.heldAtState.push(fake.switcher?.held);
+    if (fake.character === undefined) throw new Error('offline');
+    fake.sent.push(`${method} ${path}${json === undefined ? '' : ` ${JSON.stringify(json)}`}`);
+    const reply = (status: number, body: unknown) => ({ status, body: Buffer.from(JSON.stringify(body)) });
+    if (path === '/state') return reply(200, { character: fake.character });
+    if (path === '/memory') return reply(200, { facts: fake.facts });
+    if (path === '/diag/state') return reply(200, { hooks: { codex: { installed: false } } });
+    return reply(fake.writeStatus, {});
+  };
   const agentd = {
-    request: async (method: string, path: string, json?: unknown) => {
-      if (path === '/state') fake.heldAtState.push(fake.switcher?.held);
-      if (fake.character === undefined) throw new Error('offline');
-      fake.sent.push(`${method} ${path}${json === undefined ? '' : ` ${JSON.stringify(json)}`}`);
-      const reply = (status: number, body: unknown) => ({ status, body: Buffer.from(JSON.stringify(body)) });
-      if (path === '/state') return reply(200, { character: fake.character });
-      if (path === '/memory') return reply(200, { facts: fake.facts });
-      if (path === '/diag/state') return reply(200, { hooks: { codex: { installed: false } } });
-      return reply(fake.writeStatus, {});
+    request,
+    json: async (method: string, path: string, json?: unknown) => {
+      const reply = await request(method, path, json);
+      return { status: reply.status, body: JSON.parse(reply.body.toString('utf8')) as Record<string, unknown> };
     },
   } as unknown as AgentdClient;
   const ctx: OpsContext = {

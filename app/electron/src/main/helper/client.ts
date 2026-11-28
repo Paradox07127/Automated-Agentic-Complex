@@ -1,6 +1,7 @@
 // The main process's half of C12 (protocol/C12-platform-helper): NDJSON requests to the platform helper, their answers
 // and the helper's events, the per-op timeouts with `cancel`, and the checks that make the helper count as broken.
 import spec from '../../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
+import { isObject } from '../../common/json.ts';
 
 export const PROTOCOL = spec.protocol;
 export const MAX_LINE_BYTES = spec.max_line_bytes;
@@ -32,8 +33,6 @@ export interface ConnectionOptions {
   /** Multiplies every timeout; tests shorten them. */
   timeScale?: number;
 }
-
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** One helper process's session: ids, answers, timeouts and events. */
 export class HelperConnection {

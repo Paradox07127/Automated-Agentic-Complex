@@ -1,5 +1,6 @@
 // Appearance, layers, mod settings and action switches from the renderer and saved config.
 import { type C3Message, MAX_LINE } from './c3.ts';
+import { isObject } from './json.ts';
 
 export interface AppearanceOption { id: string; name: string; kind?: string; desc?: string }
 export interface LayerOption { id: string; name: string; appearances?: string[] }
@@ -24,7 +25,6 @@ const MAX_MODS = 64;
 
 const ID = /^[a-z][a-z0-9_]{0,31}$/;
 const bytes = (s: string) => new TextEncoder().encode(s).length;
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === 'string');
 
 /** reportAppearances: the list and the current one when they agree; otherwise none, with why for the log. */

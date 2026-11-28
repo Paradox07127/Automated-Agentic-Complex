@@ -3,6 +3,7 @@
 // `HelperY` says otherwise) unless a field says CG (the helper's: main display's top-left origin, y down).
 import { appKitY, type HelperY } from './attention.ts';
 import type { Box } from './c3.ts';
+import { isObject } from './json.ts';
 
 /** A 「桌面表面」 window item; `above` only on the attached track. */
 export interface SurfaceWindow { window_id: number; generation: number; display_id: number; frame: Box; order: number;
@@ -53,16 +54,15 @@ const sameRects = (a: readonly Box[] | null, b: readonly Box[] | null) => JSON.s
 const flip = (b: Box, mainHeight: number, y: HelperY = appKitY): Box => ({ x: b.x, y: y(b.y, b.h, mainHeight), w: b.w, h: b.h });
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** A C12 `rect` as a Box; null when it is not one. */
 function helperRect(v: unknown): Box | null {
-  if (!object(v) || ![v.x, v.y, v.width, v.height].every(finite)) return null;
+  if (!isObject(v) || ![v.x, v.y, v.width, v.height].every(finite)) return null;
   return { x: v.x as number, y: v.y as number, w: v.width as number, h: v.height as number };
 }
 
 /** Over `screens.list`: frames in global points, the primary display's height (0 without). */
 export function readScreens(result: Record<string, unknown>, y?: HelperY): { screens: SurfaceScreen[]; mainHeight: number } {
-  const list = Array.isArray(result.screens) ? result.screens.filter(object) : [];
+  const list = Array.isArray(result.screens) ? result.screens.filter(isObject) : [];
   const mainHeight = helperRect(list.find((s) => s.primary === true)?.frame)?.h ?? 0;
   const screens = list.flatMap((s) => {
     const frame = helperRect(s.frame), visible = helperRect(s.visible);
@@ -74,7 +74,7 @@ export function readScreens(result: Record<string, unknown>, y?: HelperY): { scr
 
 /** Over `windows.list`: only id, pid, layer (0 when absent), alpha (1 when absent) and bounds. */
 export function readWindows(result: Record<string, unknown>): RawWindow[] {
-  const list = Array.isArray(result.windows) ? result.windows.filter(object) : [];
+  const list = Array.isArray(result.windows) ? result.windows.filter(isObject) : [];
   return list.flatMap((w) => {
     const bounds = helperRect(w.bounds);
     if (!Number.isInteger(w.window_id) || !Number.isInteger(w.pid) || bounds === null) return [];
@@ -84,7 +84,7 @@ export function readWindows(result: Record<string, unknown>): RawWindow[] {
 
 /** Over `ax.hit_chain`: the hit element and its ancestors, frames in global points. */
 export function readHitChain(result: Record<string, unknown>, mainHeight: number, y?: HelperY): UnderlayElement[] {
-  const list = Array.isArray(result.chain) ? result.chain.filter(object) : [];
+  const list = Array.isArray(result.chain) ? result.chain.filter(isObject) : [];
   return list.map((e) => {
     const frame = helperRect(e.frame);
     return { role: typeof e.role === 'string' ? e.role : null, subrole: typeof e.subrole === 'string' ? e.subrole : null,

@@ -154,9 +154,9 @@ async function onOutfit<T>(ctx: OpsContext, expected: string | null,
 /** agentd's character (`GET /state`); while agentd does not answer, the switch's current one. Null for none. */
 async function currentCharacter(ctx: OpsContext): Promise<string | null> {
   try {
-    const reply = await ctx.agentd?.request('GET', '/state');
+    const reply = await ctx.agentd?.json('GET', '/state');
     if (reply?.status === 200) {
-      const character = (JSON.parse(reply.body.toString('utf8')) as Record<string, unknown>).character;
+      const character = reply.body?.character;
       if (typeof character === 'string' || character === null) return character;
     }
   } catch { /* falls back */ }

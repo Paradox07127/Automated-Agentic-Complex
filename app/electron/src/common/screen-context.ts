@@ -2,9 +2,9 @@
 // The privacy rules are attention.ts's and capture-rules.ts's; this file only applies them.
 import { type AttentionSample, type BlacklistRules, decodeRect, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
+import { asObject } from './json.ts';
 
 type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Obj : null);
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const int = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) ? v : null);
 
@@ -155,7 +155,7 @@ export function decodeWindows(result: Obj): RawWindow[] {
   const list = Array.isArray(result.windows) ? result.windows : [];
   const out: RawWindow[] = [];
   for (const v of list) {
-    const o = obj(v);
+    const o = asObject(v);
     const bounds = o && decodeRect(o.bounds);
     const windowId = o && int(o.window_id), pid = o && int(o.pid);
     if (!o || !bounds || windowId === null || pid === null) continue;
@@ -233,7 +233,7 @@ export function feedRequest(e: { event: string; data: string }): FeedRequest | n
   if (e.event !== 'request') return null;
   let o: Obj | null;
   try {
-    o = obj(JSON.parse(e.data));
+    o = asObject(JSON.parse(e.data));
   } catch {
     return null;
   }
@@ -266,7 +266,7 @@ export function axObservation(result: Obj, redact: boolean): { matched: boolean;
   const dropped = new Set<number>();
   const nodes: ObservationNode[] = [];
   for (const v of Array.isArray(result.nodes) ? result.nodes : []) {
-    const o = obj(v);
+    const o = asObject(v);
     const id = o && int(o.id), parent = o && int(o.parent), role = o && str(o.role);
     if (!o || id === null || parent === null || role === null) continue;
     const label = str(o.label);
@@ -278,7 +278,7 @@ export function axObservation(result: Obj, redact: boolean): { matched: boolean;
       bounds: rectArray(decodeRect(o.bounds)) });
   }
   const text = safe(str(result.text) ?? '') ?? '';
-  const c = obj(result.coverage);
+  const c = asObject(result.coverage);
   return {
     matched: result.matched === true,
     observation: {
@@ -298,7 +298,7 @@ export function ocrObservation(result: Obj, snapshotId: string, redact: boolean)
   const safe = (v: string) => (redact ? redactText(v) : v);
   const nodes: ObservationNode[] = [];
   for (const v of Array.isArray(result.lines) ? result.lines : []) {
-    const o = obj(v);
+    const o = asObject(v);
     const text = o && str(o.text), b = o && decodeRect(o.bounds);
     if (text === null) continue;
     nodes.push({ id: nodes.length, parent: -1, role: 'OCRText', label: null, value: safe(text), selection: null,
@@ -452,7 +452,7 @@ export interface ClipItem { types: string[]; text: string | null }
 
 /** `clipboard.read`'s first item; null when there is none (a concealed clipboard has none). */
 export function firstClipItem(result: Obj): ClipItem | null {
-  const o = obj(Array.isArray(result.items) ? result.items[0] : null);
+  const o = asObject(Array.isArray(result.items) ? result.items[0] : null);
   if (!o) return null;
   return { types: Array.isArray(o.types) ? o.types.filter((t): t is string => typeof t === 'string') : [], text: str(o.text) };
 }

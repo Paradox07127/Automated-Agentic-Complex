@@ -2,9 +2,9 @@
 // lines and failures, config.json `motion_playlists`.
 import { BridgeFailure } from './bridge.ts';
 import { parseCharacterDefinition } from './config.ts';
+import { isObject } from './json.ts';
 
 type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** protocol.ts `CharacterEntry` of a package's `character.json`. Appearances and layers come from the renderer, so none yet;
  *  head, portrait and background depend on the package's files. `voice`: the package has a voice profile (character_library.py

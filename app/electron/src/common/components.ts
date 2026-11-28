@@ -2,6 +2,7 @@
 // to the supervised children (docs/components.md §5). Reading files and the tree hash are src/main/components.ts's.
 import { type Backoff, type ChildState, crashState } from './agentd.ts';
 import type { Config, ShellPlatform } from './config.ts';
+import { isObject } from './json.ts';
 
 /** The values `missing_components` takes, and `lockInvalid` for a lock that cannot be used at all. */
 export type Reason = 'lockInvalid' | 'componentMissing' | 'manifestInvalid' | 'manifestMismatch' | 'entrypointMissing'
@@ -66,7 +67,6 @@ export function isRelative(path: string): boolean {
 }
 
 type Obj = Record<string, unknown>;
-const isObject = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 function json(text: string): unknown {
   try {

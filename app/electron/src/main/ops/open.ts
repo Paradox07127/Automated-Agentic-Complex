@@ -35,9 +35,9 @@ const exists = (path: string) => {
 /** Throws when agentd does not answer 200 with sessions that decode. */
 async function sessions(ctx: OpsContext): Promise<SessionInfo[]> {
   if (!ctx.agentd) throw new Error('agentd is unreachable');
-  const reply = await ctx.agentd.request('GET', '/sessions');
+  const reply = await ctx.agentd.json('GET', '/sessions');
   if (reply.status !== 200) throw new Error(`GET /sessions status=${reply.status}`);
-  return parseSessions(JSON.parse(reply.body.toString('utf8')));
+  return parseSessions(reply.body);
 }
 
 /** The sessions page's route, on session `id` when given: a hash route without `#`. */

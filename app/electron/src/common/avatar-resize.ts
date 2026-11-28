@@ -1,6 +1,6 @@
 // 调整大小's resize mode (board 07 P–R): one uniform scale in 0.5–2, dragged from any corner with the opposite corner
 // fixed; and where it starts. Rects are in the placement space (y up).
-import type { Point, Rect, ScreenInfo } from './placement.ts';
+import { type Point, type Rect, type ScreenInfo, screenUnderFoot } from './placement.ts';
 
 export const CORNERS = ['topLeft', 'topRight', 'bottomLeft', 'bottomRight'] as const;
 export type AvatarCorner = (typeof CORNERS)[number];
@@ -138,9 +138,7 @@ export function resizeStart(fullscreen: boolean, placement: { x: number; y: numb
     ? { x: placement.x - 270 * placement.scale, y: placement.y, w: 540 * placement.scale, h: 780 * placement.scale }
     : windowFrame;
   if (!frame) return null;
-  const foot = { x: frame.x + frame.w / 2, y: frame.y };
-  const screen = screens.find((s) => foot.x >= s.frame.x && foot.x < s.frame.x + s.frame.w && foot.y >= s.frame.y
-    && foot.y < s.frame.y + s.frame.h) ?? screens[0];
+  const screen = screenUnderFoot(frame, screens);
   if (!screen) return null;
   const v = screen.visibleFrame;
   // The window viewport fits the entire 540×780 pt surface inside its screen; the preview promises no more.

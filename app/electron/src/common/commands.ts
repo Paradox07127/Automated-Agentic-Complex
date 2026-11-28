@@ -1,4 +1,5 @@
 // agentd's `/feed` `looks` event.
+import { isObject } from './json.ts';
 import { modAppearance, modValues, type ModValues } from './looks.ts';
 
 /** agentd's `/feed` `looks` event: her own change of appearance, layers or one appearance's mod switches. */
@@ -13,7 +14,6 @@ export interface FeedLooks {
 }
 
 const LOOKS_KEYS = ['seq', 'request_id', 'character', 'appearance', 'layers', 'mod_settings'];
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const layerIds = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => modAppearance(x) !== null);
 
 /** Null for another event, or one with any part that does not decode: none of it is carried out. */

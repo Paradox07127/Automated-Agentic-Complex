@@ -1,4 +1,5 @@
 // The attention heartbeat's rules: the platform helper's `attention.sample` reading in, the bodies of agentd's `POST /context/attention` and `POST /user/coarse` and the derived scene state out.
+import { asObject } from './json.ts';
 import type { HelperAnswer } from './push-to-talk.ts';
 
 export interface Rect { x: number; y: number; width: number; height: number }
@@ -452,20 +453,19 @@ export interface RawAttention {
 }
 
 type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Obj : null);
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const bool = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null);
 
 export function decodeRect(v: unknown): Rect | null {
-  const o = obj(v);
+  const o = asObject(v);
   if (!o) return null;
   const [x, y, width, height] = [num(o.x), num(o.y), num(o.width), num(o.height)];
   return x === null || y === null || width === null || height === null ? null : { x, y, width, height };
 }
 
 function decodeWindow(v: unknown): RawWindow | null {
-  const o = obj(v);
+  const o = asObject(v);
   const bounds = o && decodeRect(o.bounds);
   if (!o || !bounds || num(o.window_id) === null || num(o.pid) === null) return null;
   return { windowId: o.window_id as number, pid: o.pid as number, bounds, title: str(o.title), appName: str(o.app_name), appId: str(o.app_id) };
@@ -473,8 +473,8 @@ function decodeWindow(v: unknown): RawWindow | null {
 
 /** `attention.sample`'s result; a field that is missing or of another type reads as null. */
 export function decodeAttention(r: Record<string, unknown>): RawAttention {
-  const front = obj(r.front);
-  const counters = obj(r.input_counters), idles = obj(r.input_idles);
+  const front = asObject(r.front);
+  const counters = asObject(r.input_counters), idles = asObject(r.input_idles);
   const c = counters && [num(counters.keys), num(counters.left_clicks), num(counters.right_clicks), num(counters.scrolls), num(counters.moves)];
   const i = idles && [num(idles.key), num(idles.pointer), num(idles.scroll), num(idles.click)];
   return {
@@ -493,7 +493,7 @@ export function decodeAttention(r: Record<string, unknown>): RawAttention {
     cameraActive: bool(r.camera_active),
     micActive: bool(r.mic_active),
     audioClients: Array.isArray(r.audio_clients)
-      ? r.audio_clients.map(obj).filter((a): a is Obj => a !== null && num(a.pid) !== null).map((a) => ({
+      ? r.audio_clients.map(asObject).filter((a): a is Obj => a !== null && num(a.pid) !== null).map((a) => ({
         pid: a.pid as number, bundleId: str(a.app_id), app: str(a.name), runningInput: a.running_input === true, runningOutput: bool(a.running_output),
       }))
       : null,

@@ -3,6 +3,7 @@
 // coordinates (the main display's top left, y down) and leave in C3 global points through a `HelperY`.
 // The helper already applies ScreenTargets.isEditable, caretRect, dialogButtons, bannerRects and imeRects (AX.swift AXRules).
 import { appKitY, type AttentionSample, decodeRect, type HelperY, type Rect as HelperRect, type ReflexState } from './attention.ts';
+import { asObject } from './json.ts';
 import type { KeepClearRect } from './keepclear.ts';
 import type { Rect } from './placement.ts';
 
@@ -15,7 +16,6 @@ export function fromHelper(r: HelperRect, mainHeight: number, y: HelperY = appKi
   return { x: r.x, y: y(r.y, r.height, mainHeight), w: r.width, h: r.height };
 }
 
-const obj = (v: unknown): Record<string, unknown> | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 /** The helper's `focus`, as far as the feed reads it. */
@@ -23,7 +23,7 @@ export interface Focus { pid: number; frame: HelperRect; caret: HelperRect | nul
 
 /** `ax.focused`'s `focus`; null when it is null or malformed. */
 export function decodeFocus(v: unknown): Focus | null {
-  const o = obj(v);
+  const o = asObject(v);
   const frame = o && decodeRect(o.frame);
   if (!o || !frame || num(o.pid) === null) return null;
   return { pid: o.pid as number, frame, caret: decodeRect(o.caret), editable: o.editable === true };

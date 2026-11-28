@@ -1,9 +1,9 @@
 // `avatar.motionChain.*`: motion_tool `chain` (C9) on a structure proposal, and
 // `avatar.playChain`'s argument and failures.
 import { BridgeFailure } from './bridge.ts';
+import { isObject } from './json.ts';
 
 const encoder = new TextEncoder();
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const bytesIn = (v: unknown, min: number, max: number): v is string =>
   typeof v === 'string' && encoder.encode(v).length >= min && encoder.encode(v).length <= max;
 const key = (v: unknown) => bytesIn(v, 1, 128);

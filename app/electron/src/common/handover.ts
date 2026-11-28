@@ -1,10 +1,10 @@
 // 交给她: which part of a drop on her
 // is a motion to import, the drops waiting for the desktop layer, and what an Option-held drag release
 // over a window does.
+import { isObject } from './json.ts';
 import type { DropItem } from './stack-cards.ts';
 
 type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 const AUDIO_EXTENSIONS = new Set(['mp3', 'm4a', 'wav', 'aac', 'flac', 'ogg', 'aif', 'aiff']);
 

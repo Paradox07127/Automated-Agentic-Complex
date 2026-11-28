@@ -2,6 +2,7 @@
 // request and answer shapes, and what each request asks of the platform helper. Times are Unix seconds.
 import { type BlacklistRules, hides, isBrowser, type Rect, redactText } from './attention.ts';
 import type { ShellPlatform } from './config.ts';
+import { asObject } from './json.ts';
 import type { Point, Rect as PlaceRect, ScreenInfo } from './placement.ts';
 
 export type ControlPermission = 'observation' | 'text' | 'image' | 'control';
@@ -306,14 +307,12 @@ export interface ControlRequest {
   waitForResume: boolean;
 }
 
-const obj = (v: unknown): Record<string, unknown> | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null);
-
 /** A request object as the socket handler reads it; null when it is not an object (the socket closes without an answer). */
 export function decodeRequest(raw: unknown): ControlRequest | null {
-  const o = obj(raw);
+  const o = asObject(raw);
   if (!o) return null;
   return { id: o.id ?? null, method: typeof o.method === 'string' ? o.method : null,
-    sessionId: typeof o.session_id === 'string' ? o.session_id : null, params: obj(o.params) ?? {},
+    sessionId: typeof o.session_id === 'string' ? o.session_id : null, params: asObject(o.params) ?? {},
     waitForPermission: o.wait_for_permission === true, waitForResume: o.wait_for_resume === true };
 }
 
@@ -435,11 +434,11 @@ export const safeText = (s: string): string => [...redactText(s)].slice(0, 512).
 /** `control.observe`'s elements as `desktop_observe` gives them: text redacted and only when asked. */
 export function observedElements(raw: unknown, text: boolean): Record<string, unknown>[] {
   if (!Array.isArray(raw)) return [];
-  return raw.map(obj).filter((e): e is Record<string, unknown> => e !== null && typeof e.element_id === 'string').map((e) => ({
+  return raw.map(asObject).filter((e): e is Record<string, unknown> => e !== null && typeof e.element_id === 'string').map((e) => ({
     element_id: e.element_id, role: e.role, enabled: e.enabled ?? true,
     ...(text && { title: safeText(typeof e.title === 'string' ? e.title : '') }),
     ...(text && 'value' in e && { value: safeText(typeof e.value === 'string' ? e.value : '') }),
-    ...(obj(e.bounds) && { bounds: e.bounds }),
+    ...(asObject(e.bounds) && { bounds: e.bounds }),
     actions: Array.isArray(e.actions) ? e.actions.filter((a) => a === 'AXPress') : [],
   }));
 }
@@ -448,7 +447,7 @@ export function observedElements(raw: unknown, text: boolean): Record<string, un
 export interface RunningApp { pid: number; name: string | null; appId: string; launchedAt: number }
 
 export function decodeApps(result: Record<string, unknown>): RunningApp[] {
-  const apps = Array.isArray(result.apps) ? result.apps.map(obj) : [];
+  const apps = Array.isArray(result.apps) ? result.apps.map(asObject) : [];
   return apps.filter((a): a is Record<string, unknown> => a !== null && Number.isInteger(a.pid)).map((a) => ({
     pid: a.pid as number, name: typeof a.name === 'string' ? a.name : null, appId: typeof a.app_id === 'string' ? a.app_id : '',
     launchedAt: typeof a.launched_at === 'number' ? a.launched_at : 0,

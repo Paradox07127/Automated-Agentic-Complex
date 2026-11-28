@@ -1,6 +1,7 @@
 // The shared MMD library's bake into the current character: `mmd.syncState`, the `mmd.onSync` events, and the `busy` the imports, renames and removals answer meanwhile.
 import { MotionFailureError } from './character.ts';
 import { type ImportProgress, moves } from './import-state.ts';
+import { isObject } from './json.ts';
 
 /** `mmd.syncState`: `character` and `stage` are null while idle; `total`, `done`, `failed` (dances that did not bake) and
  *  `fraction` stay from the last run. */
@@ -29,7 +30,6 @@ export interface MmdSyncResult {
   failed: { id: string; reason: string; detail: string }[];
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === 'string');
 
 /** The sync's arguments after the script. */

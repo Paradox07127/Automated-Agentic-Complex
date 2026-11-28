@@ -233,21 +233,18 @@ export function settingsOps(ctx: OpsContext): Ops {
       const kind = typeof id === 'string' ? REVOKE_KINDS[id] : undefined;
       if (kind === undefined) throw new BridgeFailure('unknown_setting', String(id));
       if (!ctx.agentd) throw new BridgeFailure('offline', 'agentd is unreachable');
-      let reply: { status: number; body: Buffer };
+      let reply: { status: number; body: Record<string, unknown> | null };
       try {
-        reply = await ctx.agentd.request('POST', '/context/privacy/sync', { revoke: [kind], dry_run: true });
+        reply = await ctx.agentd.json('POST', '/context/privacy/sync', { revoke: [kind], dry_run: true });
       } catch {
         throw new BridgeFailure('offline', 'agentd is unreachable');
       }
-      let body: unknown = null;
-      try {
-        body = JSON.parse(reply.body.toString('utf8'));
-      } catch { /* checked below */ }
+      const body = reply.body;
       if (reply.status < 200 || reply.status >= 300) {
         const e = agentdError(reply.status, body);
         throw new BridgeFailure(e.code, e.detail ?? `POST /context/privacy/sync status ${reply.status}`);
       }
-      const counts = (body as { counts?: unknown } | null)?.counts;
+      const counts = body?.counts;
       if (typeof counts !== 'object' || counts === null || !Object.values(counts).every(Number.isInteger)) {
         throw new BridgeFailure('failed', 'no counts in the dry run');
       }
@@ -269,21 +266,18 @@ export function settingsOps(ctx: OpsContext): Ops {
     /** agentd's `POST /reset`, then, only when it succeeded, the local files; the settings page's confirm card is the only ask. */
     'settings.wipeLocalData': async () => {
       if (!ctx.agentd) throw new BridgeFailure('failed', 'agentd is unreachable');
-      let reply: { status: number; body: Buffer };
+      let reply: { status: number; body: Record<string, unknown> | null };
       try {
-        reply = await ctx.agentd.request('POST', '/reset', { confirm: 'delete all local data' });
+        reply = await ctx.agentd.json('POST', '/reset', { confirm: 'delete all local data' });
       } catch (e) {
         throw new BridgeFailure('failed', e instanceof Error ? e.message : String(e));
       }
-      let body: Record<string, unknown> | null = null;
-      try {
-        body = JSON.parse(reply.body.toString('utf8')) as Record<string, unknown>;
-      } catch { /* checked below */ }
+      const body = reply.body;
       if (reply.status < 200 || reply.status >= 300) {
         const e = agentdError(reply.status, body);
         throw new BridgeFailure(e.code, e.detail ?? `POST /reset status ${reply.status}`);
       }
-      if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new BridgeFailure('failed', 'POST /reset: not an object');
+      if (body === null) throw new BridgeFailure('failed', 'POST /reset: not an object');
       if (ctx.config.supportDir === null) throw new BridgeFailure('failed', '没有数据目录（配置出错）');
       let files: number;
       try {

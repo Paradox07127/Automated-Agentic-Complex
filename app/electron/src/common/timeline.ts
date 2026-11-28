@@ -3,6 +3,7 @@
 // The privacy rules are capture-rules.ts's and attention.ts's; this file only applies them per record.
 import { type BlacklistRules, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
+import { asObject } from './json.ts';
 
 export type TimelineKind = 'window' | 'click' | 'context_menu' | 'shortcut' | 'submit' | 'text_input' | 'selection';
 
@@ -33,13 +34,11 @@ export interface TimelineRecord {
   tree: TimelineTree | null;
 }
 
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Obj : null);
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 /** An `input.action`'s `target`, whose `label` is AXTitle, else AXDescription, else the placeholder. */
 export function toTarget(raw: unknown): TimelineTarget | null {
-  const o = obj(raw);
+  const o = asObject(raw);
   if (!o) return null;
   return { role: str(o.role), subrole: str(o.subrole), title: str(o.title) ?? str(o.label), description: str(o.description),
     identifier: str(o.identifier), value: str(o.value) };

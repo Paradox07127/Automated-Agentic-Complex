@@ -10,6 +10,7 @@ import {
   helperFailure, initialPanelState, MESSAGES, observedElements, okResponse, PERMISSION_TITLES, PERMISSIONS, PID_MAX, requestedInteger,
   sameFrame, sameTarget, targetJSON, titleRefusal, validSession, WAIT_SECONDS, WINDOW_ID_MAX,
 } from '../../common/computer-control.ts';
+import { asObject } from '../../common/json.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { PushSource } from '../../common/push.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
@@ -41,9 +42,8 @@ interface Challenge { id: string; session: string; target: ControlTarget }
 /** Concurrent executions: ordinary requests at once; cancel and release always get through. */
 const EXECUTIONS = 4;
 
-const obj = (v: unknown): Record<string, unknown> | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null);
 const errorCode = (r: ControlResponse): string | null => {
-  const e = obj(r.error);
+  const e = asObject(r.error);
   return e && typeof e.code === 'string' ? e.code : null;
 };
 
@@ -373,7 +373,7 @@ export class ControlHost {
       permissions: live ? PERMISSIONS.filter((p) => granted.has(p)) : [], input_monitor_ready: this.inputMonitorAvailable, driver: DRIVER,
       actions: [...this.actions],
     };
-    const target = obj(params.target);
+    const target = asObject(params.target);
     if (enabled && target) status.windows = await this.statusTargets(target);
     return status;
   }
@@ -451,7 +451,7 @@ export class ControlHost {
   }
 
   private async observe(session: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const { target } = await this.resolve(obj(params.target) ?? params);
+    const { target } = await this.resolve(asObject(params.target) ?? params);
     this.require('observation', session, target);
     const text = params.include_text === true, image = params.include_image === true;
     if (text) this.require('text', session, target);
@@ -469,7 +469,7 @@ export class ControlHost {
     this.active = true;
     const result: Record<string, unknown> = { snapshot_id: snapshotId, target: targetJSON(target), elements, truncated: r.truncated === true,
       text_truncated: r.text_truncated === true, expires_in_s: 15 };
-    const picture = obj(r.image);
+    const picture = asObject(r.image);
     if (image && picture && typeof picture.data === 'string') result.image = { mime_type: 'image/png', data: picture.data };
     this.publish('ready', `已返回 ${elements.length} 个控件；只对这次观察执行操作`);
     return result;

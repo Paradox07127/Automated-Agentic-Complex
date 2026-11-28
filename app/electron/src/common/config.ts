@@ -1,4 +1,5 @@
 // config.json decoded: the keys the main process uses, with their defaults and error texts. Reading files is the caller's: `src/main/config.ts`.
+import { isObject } from './json.ts';
 import { DEFAULT_PLUGINS, isPluginId, type Plugins } from './plugins.ts';
 import { canonicalProxyUrl, unsafeSshHost, validProxyUrl } from './settings.ts';
 
@@ -201,7 +202,6 @@ type Check<T> = (v: unknown, path: string) => T;
 type JsonObject = Record<string, unknown>;
 
 const typeError = (path: string) => new ConfigError(`字段 ${path} 类型错误`);
-const isObject = (v: unknown): v is JsonObject => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 const str: Check<string> = (v, path) => { if (typeof v !== 'string') throw typeError(path); return v; };
 const bool: Check<boolean> = (v, path) => { if (typeof v !== 'boolean') throw typeError(path); return v; };

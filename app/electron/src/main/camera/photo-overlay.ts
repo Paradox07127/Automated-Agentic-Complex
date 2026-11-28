@@ -5,9 +5,9 @@
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
 import type { PageSession } from '../../common/page.ts';
-import type { ScreenInfo } from '../../common/placement.ts';
+import { type ScreenInfo, screenUnderFoot } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
-import { InteractiveOverlay, type OverlayOptions, type Region, screenUnderFoot } from '../interactive-overlay.ts';
+import { InteractiveOverlay, type OverlayOptions, type Region } from '../interactive-overlay.ts';
 import type { AvatarHost } from '../ops/avatar.ts';
 import { watch } from '../ops/events.ts';
 

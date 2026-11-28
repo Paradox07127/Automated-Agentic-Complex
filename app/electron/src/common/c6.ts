@@ -1,6 +1,5 @@
 // C6 replies the main process decodes, its port to agentd, C9's ui-runtime.json, and the `GET /feed` event-stream parser.
-
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+import { isObject } from './json.ts';
 
 /** agentd's C6 API as main/agentd/client.ts's AgentdClient serves it: `path` includes the query, `json` undefined sends no
  *  body. Each throws when agentd cannot be reached, as `request` does; a non-2xx reply is returned. */

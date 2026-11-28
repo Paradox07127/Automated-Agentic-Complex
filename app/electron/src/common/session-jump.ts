@@ -1,5 +1,6 @@
 // Feed commands and session jumps: where an external session runs, the
 // most precise way to bring it to the front, and which app or session a feed command's target names.
+import { isObject } from './json.ts';
 
 /** Where an external session runs, as agentd saw it in the hook's environment (`SessionOrigin`). */
 export interface SessionOrigin {
@@ -38,8 +39,6 @@ export type JumpPlan =
   | { kind: 'ghostty'; cwd: string }
   | { kind: 'activateBundle'; bundleId: string }
   | { kind: 'activatePid'; pid: number };
-
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 function field<T>(o: Record<string, unknown>, key: string, type: 'string' | 'number' | 'boolean', optional: true): T | null;
 function field<T>(o: Record<string, unknown>, key: string, type: 'string' | 'number' | 'boolean', optional?: false): T;

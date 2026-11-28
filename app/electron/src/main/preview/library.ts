@@ -4,6 +4,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import { parseCatalogDocument, type ShellPlatform } from '../../common/config.ts';
+import { isObject } from '../../common/json.ts';
 
 export interface MotionLibrary {
   /** The native bundle; on Windows the character directory. */
@@ -16,7 +17,6 @@ export interface MotionLibrary {
 }
 
 type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 class MotionError extends Error {}
 

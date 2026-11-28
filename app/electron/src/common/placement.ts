@@ -1,6 +1,7 @@
 // On the Companion side: where the avatar window or anchor goes, what is remembered per character and display, and
 // the shapes of window-positions.json, placements.json and the placement keys of state.json. Every point and rect is in
 // one global space with y up and `screens[0]` the main display (src/main/platform/screens.ts maps each platform onto it).
+import { isObject } from './json.ts';
 
 export interface Point { x: number; y: number }
 /** `x`, `y` is the bottom-left corner. */
@@ -50,6 +51,13 @@ export function screenFor(frame: Rect, screens: ScreenInfo[]): ScreenInfo | null
   return best;
 }
 
+/** The screen under the middle of `figure`'s bottom edge, else the main one. */
+export function screenUnderFoot(figure: Rect, screens: ScreenInfo[]): ScreenInfo | undefined {
+  const foot = { x: figure.x + figure.w / 2, y: figure.y };
+  return screens.find((s) => foot.x >= s.frame.x && foot.x < s.frame.x + s.frame.w && foot.y >= s.frame.y
+    && foot.y < s.frame.y + s.frame.h) ?? screens[0];
+}
+
 /** Moves `origin` so a window of `size` lies inside `visibleFrame`, keeping its bottom-left on screen if it is larger. */
 export function clamp(origin: Point, size: { w: number; h: number }, visibleFrame: Rect): Point {
   const vf = visibleFrame;
@@ -73,8 +81,6 @@ export function defaultAnchor(visibleFrame: Rect): Point {
 export type Positions = Record<string, Record<string, Point>>;
 /** placements.json (fullscreen viewport only): character → display id → the last placement. */
 export type Placements = Record<string, Record<string, { x: number; y: number; scale: number }>>;
-
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** JSONDecoder's all or nothing: one malformed entry and the whole file reads as empty. */
 function decode<T>(v: unknown, keys: string[]): Record<string, Record<string, T>> {

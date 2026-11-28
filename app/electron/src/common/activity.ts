@@ -3,6 +3,7 @@
 // The privacy rules are attention.ts's (`hides`, `redactText`, `mayBePrivate`); this file only applies them per event.
 import { type AttentionWindow, type BlacklistRules, mayBePrivate, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
+import { asObject } from './json.ts';
 
 export type ActivityKind = 'app' | 'window' | 'focus' | 'value' | 'selection';
 
@@ -57,15 +58,13 @@ function elementEvent(e: ActivityElement, kind: ActivityKind, ts: number): Activ
     role: e.role, subrole: e.subrole, label: e.label, value: null, valueLen: null, shrink: null, edits: null };
 }
 
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Obj : null);
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const int = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) ? v : null);
 
 /** An `ax.notification`'s `element` as the focused element of the watched app; null when the
  *  helper could not read one. The key is `element_key`, else the element's pid, roles and label. */
 export function decodeElement(raw: unknown, pid: number, app: string | null, bundleId: string | null): ActivityElement | null {
-  const o = obj(raw);
+  const o = asObject(raw);
   if (!o) return null;
   const role = str(o.role), subrole = str(o.subrole), label = str(o.label);
   return {

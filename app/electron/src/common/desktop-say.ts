@@ -3,6 +3,7 @@
 // agentd's status and error code for the page to put in words; no answer is `agentd`.
 import { BridgeFailure } from './bridge.ts';
 import type { AgentdApi } from './c6.ts';
+import { asObject } from './json.ts';
 import { markNow, type TurnMarks } from './turn-marks.ts';
 
 export interface SayRequest {
@@ -17,12 +18,10 @@ const ARGS = '{text, attachWindow, noMemory, scopeId?, surface?, quote?, replyTo
 
 /** agentd's `/say` takes 1–2000 characters once its surrounding whitespace is off (`say_text`). */
 const sayable = (t: unknown): t is string => typeof t === 'string' && t.trim() !== '' && [...t.trim()].length <= 2000;
-const obj = (v: unknown): Record<string, unknown> | null =>
-  typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null;
 const whole = (v: unknown, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max;
 
 export function parseSay(arg: unknown): SayRequest {
-  const r = obj(arg);
+  const r = asObject(arg);
   const bad = () => new BridgeFailure('invalid_args', ARGS);
   if (!r || !sayable(r.text) || typeof r.attachWindow !== 'boolean' || typeof r.noMemory !== 'boolean') throw bad();
   const out: SayRequest = { text: r.text, attachWindow: r.attachWindow, noMemory: r.noMemory };
@@ -35,17 +34,17 @@ export function parseSay(arg: unknown): SayRequest {
     out.surface = r.surface;
   }
   if (r.quote != null) {
-    const q = obj(r.quote);
+    const q = asObject(r.quote);
     if (!q || !sayable(q.text) || !(q.app == null || typeof q.app === 'string')) throw bad();
     out.quote = { text: q.text, app: typeof q.app === 'string' ? q.app : null };
   }
   if (r.replyTo != null) {
-    const t = obj(r.replyTo);
+    const t = asObject(r.replyTo);
     if (!t || (t.kind !== 'line' && t.kind !== 'thought') || typeof t.id !== 'string' || t.id === '') throw bad();
     out.replyTo = { kind: t.kind, id: t.id };
   }
   if (r.lookWindow != null) {
-    const w = obj(r.lookWindow);
+    const w = asObject(r.lookWindow);
     if (!w || !whole(w.windowId, 0xffff_ffff) || !whole(w.pid, 0x7fff_ffff)) throw bad();
     out.lookWindow = { windowId: w.windowId, pid: w.pid };
   }
@@ -81,7 +80,7 @@ export async function postSay(request: AgentdApi['text'], body: Record<string, u
     return { status: 0, body: null };
   }
   try {
-    return { status: reply.status, body: obj(JSON.parse(reply.body)) };
+    return { status: reply.status, body: asObject(JSON.parse(reply.body)) };
   } catch {
     return { status: reply.status, body: null };
   }

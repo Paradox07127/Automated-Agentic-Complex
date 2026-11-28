@@ -2,6 +2,7 @@
 // (native/win/preview.cpp) creates, each `ring`'s NT handles pulled out of the efw, and the hello's adapter checked against the
 // GPU process's before `connected`. To the session it is what the macOS addon is: hello kept from it, sends before a usable
 // hello kept and flushed after `connected`, the efw's end or a new hello delivered as one `disconnected`.
+import { isObject } from '../../common/json.ts';
 import type { PreviewSurface } from './session.ts';
 import type { PreviewAddon } from './window.ts';
 
@@ -46,7 +47,6 @@ const DISCONNECTED = JSON.stringify({ event: 'disconnected' });
 const LUID = /^[0-9a-f]{8}:[0-9a-f]{8}$/;
 
 type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isSize = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 240 && (v as number) <= 4096;
 const isHandle = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
 

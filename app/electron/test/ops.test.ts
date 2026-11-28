@@ -760,7 +760,7 @@ test('settings.wipeLocalData empties the web log and keeps config.json', async (
     mkdirSync(join(dir, 'logs'));
     writeFileSync(join(dir, 'logs', 'ui.log'), 'error\n');
     writeFileSync(join(dir, 'logs', 'ui.log.1'), 'older\n');
-    const agentd = { request: async () => ({ status: 200, body: Buffer.from('{"deleted":{}}') }) } as unknown as OpsContext['agentd'];
+    const agentd = { json: async () => ({ status: 200, body: { deleted: {} } }) } as unknown as OpsContext['agentd'];
     const r = await handle('main', page0, { op: 'settings.wipeLocalData', args: [] }, registry({ ...context(dir), agentd }), new PageSession(() => {}));
     assert.deepEqual(r, { ok: true, value: null });
     assert.equal(existsSync(join(dir, 'pasted', 'private.png')), false);

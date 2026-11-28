@@ -1,5 +1,6 @@
 // The motion, MMD, outfit and character package imports' progress: the tools' progress lines, and the state
 // `character.importState` answers and `character.onImport` sends.
+import { isObject } from './json.ts';
 
 const STAGES = new Set(['read', 'sample', 'retarget', 'compose', 'write', 'validate', 'publish']);
 
@@ -14,7 +15,6 @@ export interface ImportProgress {
   done?: number;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const absent = (v: unknown): v is undefined | null => v === undefined || v === null;
 
 /** Null for any other line, or one whose fields have the wrong types; a line without `fraction` gets done/total. */

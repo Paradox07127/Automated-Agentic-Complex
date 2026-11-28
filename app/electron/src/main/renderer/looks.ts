@@ -1,6 +1,7 @@
 // Her look: what the renderer reports goes into state.json and config.json,
 // a remembered look that differs at hello is sent once, and the bridge ops wait for the renderer's reply. Platform-free.
 import type { AgentdApi } from '../../common/c6.ts';
+import { isObject } from '../../common/json.ts';
 import {
   type ModReceipt, type ModValues, storedModSettings, storedSwitches, type SwitchReply, withModSettings, withSwitches, modArgument,
 } from '../../common/looks.ts';
@@ -12,7 +13,6 @@ import { ActionFailure, type HostLink, type LinkEvent, type Remembered } from '.
 type LooksLink = Pick<HostLink, 'on' | 'currentCharacter' | 'currentAppearance' | 'appearances' | 'layers' | 'hiddenLayers'
   | 'appearanceSwitching' | 'layersSwitching' | 'sendSetAppearance' | 'sendSetLayers' | 'saveSwitches' | 'setModSettings'>;
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const failed = (text: string) => new ActionFailure('failed', text);
 
 /** config.json as an object; `{}` when it does not read as one. For reads only: a write goes over `readObject`. */

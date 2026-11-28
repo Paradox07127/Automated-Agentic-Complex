@@ -2,13 +2,13 @@
 // surfaces in protocol/ui-bridge/routes.json, the body, and picked file handles in place of paths.
 import { MAX_SCOPE_FILES } from './adoption.ts';
 import type { Surface } from './bridge.ts';
+import { isObject } from './json.ts';
 
 /** One entry of protocol/ui-bridge/routes.json; a `path` starting with `^` is a pattern. */
 export interface Route { method: string; path: string; class: string; surfaces: string[] }
 
 export const METHODS: ReadonlySet<string> = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 

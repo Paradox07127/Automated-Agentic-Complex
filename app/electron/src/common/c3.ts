@@ -1,5 +1,6 @@
 // C3 as the Companion speaks it: the NDJSON framing, the messages this shell reads
 // and sends, the Companion's hello and the heartbeat watchdog. Sockets and processes are src/main's.
+import { isObject } from './json.ts';
 
 /** The longest line in bytes, its `\n` included; a longer one closes the connection. */
 export const MAX_LINE = 65536;
@@ -353,12 +354,11 @@ export function motionRequestProblem(m: Record<string, unknown>, bytes: number):
 /** The largest coordinate either side accepts. */
 export const MAX_COORDINATE = 100000;
 type Fields = Record<string, unknown>;
-const object = (v: unknown): v is Fields => typeof v === 'object' && v !== null && !Array.isArray(v);
 const text = (v: unknown, max: number) => typeof v === 'string' && v !== '' && encoder.encode(v).length <= max;
 const atLeast = (v: unknown, min: number) => Number.isInteger(v) && (v as number) >= min;
 const inRange = (v: unknown, min: number, max: number): v is number => finite(v) && v >= min && v <= max;
 const coordinate = (v: unknown) => inRange(v, -MAX_COORDINATE, MAX_COORDINATE);
-const rect = (v: unknown) => object(v) && [v.x, v.y, v.w, v.h].every(coordinate) && (v.w as number) > 0 && (v.h as number) > 0;
+const rect = (v: unknown) => isObject(v) && [v.x, v.y, v.w, v.h].every(coordinate) && (v.w as number) > 0 && (v.h as number) > 0;
 const only = (m: Fields, keys: string[]) => Object.keys(m).every((k) => keys.includes(k));
 
 /** Region names are `[a-z_]`, 1–32 bytes. */
@@ -378,7 +378,7 @@ export function clickProblem(m: Fields, regions: boolean): string | null {
  *  null or an unavailable reason (at most 512 bytes); null when the list has none or they are invalid. */
 export function behaviorCapabilities(m: Fields): Record<string, string | null> | null {
   const table = m.behavior_capabilities;
-  if (m.error !== undefined || !text(m.character, Infinity) || !object(table) || Object.keys(table).length > 16) return null;
+  if (m.error !== undefined || !text(m.character, Infinity) || !isObject(table) || Object.keys(table).length > 16) return null;
   const valid = Object.entries(table).every(([k, v]) => id64(k) && (v === null || text(v, 512)));
   return valid ? table as Record<string, string | null> : null;
 }
@@ -427,11 +427,11 @@ export function readMotionOverrides(m: Fields): MotionOverridesReceipt | string 
   if (!atLeast(m.req, 1)) return 'req';
   if (typeof m.character !== 'string' || m.character === '') return 'character';
   const a = m.applied;
-  if (!object(a) || !tally(a.chains, MOTION_OVERRIDES.chains) || !tally(a.pools, MOTION_OVERRIDES.pools)
+  if (!isObject(a) || !tally(a.chains, MOTION_OVERRIDES.chains) || !tally(a.pools, MOTION_OVERRIDES.pools)
     || !tally(a.blend_in, MOTION_OVERRIDES.blendIn)) return 'applied';
   const raw = m.adjusted;
   if (!Array.isArray(raw) || raw.length > MOTION_OVERRIDES.chains + MOTION_OVERRIDES.pools + MOTION_OVERRIDES.blendIn) return 'adjusted';
-  if (!raw.every((x) => object(x) && typeof x.kind === 'string' && overrideKey(x.key) && OVERRIDE_REASONS[x.kind]?.includes(x.reason as string))) {
+  if (!raw.every((x) => isObject(x) && typeof x.kind === 'string' && overrideKey(x.key) && OVERRIDE_REASONS[x.kind]?.includes(x.reason as string))) {
     return 'adjusted';
   }
   if (m.truncated !== undefined && m.truncated !== true) return 'truncated';
@@ -461,7 +461,7 @@ export function dropProblem(m: Fields): string | null {
   if (!coordinate(m.x) || !coordinate(m.y)) return 'coordinate';
   const items = m.items;
   if (!Array.isArray(items) || items.length < 1 || items.length > DROP_LIMITS.items) return 'items';
-  const fits = (i: unknown) => object(i) && (
+  const fits = (i: unknown) => isObject(i) && (
     (i.kind === 'file' && only(i, ['kind', 'path']) && typeof i.path === 'string' && absolutePath(i.path))
     || (i.kind === 'url' && only(i, ['kind', 'url']) && typeof i.url === 'string' && i.url !== '')
     || (i.kind === 'text' && only(i, ['kind', 'text']) && text(i.text, DROP_LIMITS.textBytes)));
@@ -530,9 +530,9 @@ export function presentationStateProblem(m: Fields, character: string | null): s
   if (m.expression != null && !ex.includes(m.expression)) return 'expression';
   if (typeof m.weather_supported !== 'boolean' || typeof m.face_effect_supported !== 'boolean') return 'supported';
   const cov = m.coverage;
-  if (!object(cov) || ![cov.drops, cov.wetness, cov.snow].every((v) => inRange(v, 0, 1))) return 'coverage';
+  if (!isObject(cov) || ![cov.drops, cov.wetness, cov.snow].every((v) => inRange(v, 0, 1))) return 'coverage';
   const play = m.facial_animation;
-  if (play != null && (!object(play) || !finite(play.time) || play.time < 0 || typeof play.completed !== 'boolean'
+  if (play != null && (!isObject(play) || !finite(play.time) || play.time < 0 || typeof play.completed !== 'boolean'
     || (play.id !== null && !id64(play.id)))) return 'facial_animation';
   return null;
 }
@@ -542,7 +542,7 @@ export function presentationInputProblem(m: Fields): string | null {
   const groups = ['weather', 'expression', 'face_effect', 'facial_animation'];
   if (!only(m, [...groups, 'valid_for_seconds'])) return 'field';
   if (!groups.some((k) => m[k] !== undefined)) return 'empty';
-  const keys = (v: unknown, required: string[], optional: string[]): v is Fields => object(v) && required.every((k) => k in v)
+  const keys = (v: unknown, required: string[], optional: string[]): v is Fields => isObject(v) && required.every((k) => k in v)
     && only(v, [...required, ...optional]);
   const unit = (x: unknown) => x === undefined || inRange(x, 0, 1);
   const w = m.weather;
@@ -562,12 +562,12 @@ export function presentationInputProblem(m: Fields): string | null {
 
 /** A 「桌面表面」 window item; `layering` allows `above`. */
 function surfaceWindowProblem(w: unknown, layering: boolean): string | null {
-  if (!object(w) || !atLeast(w.window_id, 1) || !atLeast(w.generation, 1) || !atLeast(w.display_id, 1)) return 'window';
+  if (!isObject(w) || !atLeast(w.window_id, 1) || !atLeast(w.generation, 1) || !atLeast(w.display_id, 1)) return 'window';
   if (!rect(w.frame) || !count(w.order)) return 'window';
   const edges = w.edges;
   if (!Array.isArray(edges) || edges.length > 3) return 'edges';
   for (const e of edges) {
-    if (!object(e) || !['top', 'left', 'right'].includes(e.side as string)) return 'side';
+    if (!isObject(e) || !['top', 'left', 'right'].includes(e.side as string)) return 'side';
     const segments = e.segments;
     if (!Array.isArray(segments) || segments.length > 8) return 'segments';
     let end = -Infinity;
@@ -588,7 +588,7 @@ function setRenderProblem(m: Fields, both: (c: string) => boolean): string | nul
   if (present.length === 0) return 'empty';
   if (!present.every((k) => groups.includes(k))) return 'group';
   if (m.req !== undefined && !atLeast(m.req, 1)) return 'req';
-  const group = (v: unknown, fields: Record<string, (x: unknown) => boolean>) => object(v) && Object.entries(v).every(([k, x]) => fields[k]?.(x) === true);
+  const group = (v: unknown, fields: Record<string, (x: unknown) => boolean>) => isObject(v) && Object.entries(v).every(([k, x]) => fields[k]?.(x) === true);
   const oneOf = (...xs: string[]) => (x: unknown) => xs.includes(x as string);
   const bool = (x: unknown) => typeof x === 'boolean';
   const free = both('camera_free');
@@ -613,13 +613,13 @@ function setRenderProblem(m: Fields, both: (c: string) => boolean): string | nul
 
 function motionOverridesProblem(m: Fields): string | null {
   const { chains, pools, blend_in: blend } = m;
-  if (!object(chains) || !object(pools) || !object(blend)) return 'missing';
+  if (!isObject(chains) || !isObject(pools) || !isObject(blend)) return 'missing';
   const chainList = Object.entries(chains), poolList = Object.entries(pools), blendList = Object.entries(blend);
   if (chainList.length > MOTION_OVERRIDES.chains || !chainList.every(([k, v]) => overrideKey(k) && typeof v === 'boolean')) return 'chains';
   if (poolList.length > MOTION_OVERRIDES.pools) return 'pools';
   for (const [k, entries] of poolList) {
     if (!overrideKey(k) || !Array.isArray(entries) || entries.length < 1 || entries.length > MOTION_OVERRIDES.poolEntries) return 'pools';
-    if (!entries.every((e) => object(e) && overrideKey(e.clip) && Number.isInteger(e.weight) && inRange(e.weight, 1, MOTION_OVERRIDES.weight))) {
+    if (!entries.every((e) => isObject(e) && overrideKey(e.clip) && Number.isInteger(e.weight) && inRange(e.weight, 1, MOTION_OVERRIDES.weight))) {
       return 'pools';
     }
     if (new Set(entries.map((e) => (e as Fields).clip)).size !== entries.length) return 'pools';
@@ -663,7 +663,7 @@ export function outboundProblem(m: C3Message, both: (c: string) => boolean): str
     case 'ambient_sample': {
       if (!['screen', 'wallpaper', 'appearance'].includes(m.source as string)) return 'source';
       const c = m.colors;
-      return object(c) && Object.keys(c).length === 5 && ['mean', 'top', 'bottom', 'left', 'right'].every((k) => Array.isArray(c[k])
+      return isObject(c) && Object.keys(c).length === 5 && ['mean', 'top', 'bottom', 'left', 'right'].every((k) => Array.isArray(c[k])
         && (c[k] as unknown[]).length === 3 && (c[k] as unknown[]).every((x) => inRange(x, 0, 1))) ? null : 'colors';
     }
     case 'touch_settings':

@@ -6,7 +6,7 @@ import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 import { BridgeFailure, type Handler } from '../common/bridge.ts';
 import type { Box } from '../common/c3.ts';
 import { PageSession, pageSessionFor } from '../common/page.ts';
-import type { Point, Rect, ScreenInfo } from '../common/placement.ts';
+import type { Point, Rect } from '../common/placement.ts';
 
 export interface OverlayOptions {
   /** `stack.html#<route>`. */
@@ -36,13 +36,6 @@ const POLL_MS = 1000 / 30;
 
 const within = (r: Region, x: number, y: number) => x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height;
 export const finite = (...v: unknown[]) => v.every((n) => typeof n === 'number' && Number.isFinite(n));
-
-/** The screen under the middle of `figure`'s bottom edge, else the main one. */
-export function screenUnderFoot(figure: Rect, screens: ScreenInfo[]): ScreenInfo | undefined {
-  const foot = { x: figure.x + figure.w / 2, y: figure.y };
-  return screens.find((s) => foot.x >= s.frame.x && foot.x < s.frame.x + s.frame.w && foot.y >= s.frame.y
-    && foot.y < s.frame.y + s.frame.h) ?? screens[0];
-}
 
 function parseRegions(list: unknown): Region[] {
   const invalid = () => new BridgeFailure('invalid_args', `Region[] of up to ${MAX_REGIONS}`);

@@ -61,9 +61,9 @@ function setup(f: Fakes = {}) {
   const calls: string[] = [], lines: string[] = [], routes_: string[] = [];
   const ctx: OpsContext = {
     surface: f.surface ?? 'main', routes, config: { path: join(tmpdir(), 'helper-ops-none', 'config.json'), supportDir: null, devResources: null },
-    agentd: { request: async (method: string, path: string) => {
+    agentd: { json: async (method: string, path: string) => {
       calls.push(`agentd ${method} ${path}`);
-      return { status: f.sessionsStatus ?? 200, body: Buffer.from(JSON.stringify({ sessions: f.sessions ?? [] })) };
+      return { status: f.sessionsStatus ?? 200, body: { sessions: f.sessions ?? [] } };
     } } as unknown as AgentdClient,
     store: null, diag: null, supervisor: null, library: null,
     confirm: async (text) => { calls.push(`confirm ${text}`); return f.confirm ?? true; },

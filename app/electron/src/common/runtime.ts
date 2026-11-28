@@ -3,6 +3,7 @@
 // wire (web/src/bridge/runtimeSnapshot.ts).
 import type { ChildState } from './agentd.ts';
 import { SERVICE_IDS, type ServiceId, type ServiceMode } from './config.ts';
+import { isObject } from './json.ts';
 import type { Cancel } from './page.ts';
 import type { SwitchFailure } from './switch.ts';
 
@@ -171,8 +172,6 @@ export function runtimePhase(s: Runtime): RuntimePhase {
   if (s.degraded.length > 0) return 'degraded';
   return 'interactive';
 }
-
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** agentd's voice state wire (`provider`, `state`, `reason`, `retry_after_s`); null when `v` is not one. An unknown `state`
  *  reads `unknown`. */

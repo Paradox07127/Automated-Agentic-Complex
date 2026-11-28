@@ -1,6 +1,7 @@
 // One character's whole motion override set as config.json `motion_overrides` keeps it
 // (`{character: {chains, pools, blend_in, notes?}}`) and `avatar.motionOverrides.*` carry it.
 import { MOTION_OVERRIDES } from './c3.ts';
+import { isObject } from './json.ts';
 
 export interface PoolEntry { clip: string; weight: number }
 
@@ -19,7 +20,6 @@ const NOTES = { count: MOTION_OVERRIDES.chains, characters: 500 } as const;
 
 const encoder = new TextEncoder();
 const graphemes = new Intl.Segmenter();
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const key = (v: unknown): v is string => typeof v === 'string' && v !== '' && encoder.encode(v).length <= MOTION_OVERRIDES.keyBytes;
 /** Grapheme clusters. */
 const characters = (s: string): number => [...graphemes.segment(s)].length;
