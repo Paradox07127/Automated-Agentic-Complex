@@ -16,6 +16,7 @@ import weakref
 from character_agent.services.interactions import REFUSED, approved
 from personal.memory import KINDS
 from tool_gateway.registry import tool_error
+from brain.language import localized
 
 DETAIL_KEEP = 48 * 3600
 RUN_KEEP = 30 * 86400
@@ -279,7 +280,7 @@ class MemoryTurn:
             card = self._card(args)
         if card is not None:
             language = self.journal.language()
-            outcome = approved(self.journal.interactions, self.run_id, CHANGE_CARD.get(language, CHANGE_CARD['zh-Hans'])[args['operation']]
+            outcome = approved(self.journal.interactions, self.run_id, localized(CHANGE_CARD, language)[args['operation']]
                                .format(*card), dict(args), valid=self.current, character_id=self.character_id, language=language)
             if outcome != 'allowed':
                 return tool_error(REFUSED[outcome])

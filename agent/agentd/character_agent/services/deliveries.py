@@ -10,6 +10,7 @@ import re
 import time
 
 from infra.store_schemas import DELIVERY_SCHEMA as SCHEMA, ensure_delivery_schema as ensure_schema
+from brain.language import localized
 
 
 TERMINAL_RESULTS = frozenset(('succeeded', 'needs_review', 'failed', 'accepted', 'rejected'))
@@ -338,7 +339,7 @@ class DeliveryService:
 
     def steps(self, canonical_task_id, *, cursor=None, limit=50, language=None):
         """language: the reply language code for the step summaries."""
-        summaries = STEP_SUMMARIES.get(language, STEP_SUMMARIES['zh-Hans'])
+        summaries = localized(STEP_SUMMARIES, language)
         with self.runs.lock, self.lock:
             tasks, runs, job_runs = self._canonical()
             task = next((row for row in tasks if row['canonical_task_id'] == canonical_task_id), None)

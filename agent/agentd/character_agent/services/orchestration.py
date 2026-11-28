@@ -1,5 +1,6 @@
 """Run-scoped goal/job tools. Workers cannot recursively create more workers."""
 from character_agent.services.interactions import REFUSED, approved
+from brain.language import localized
 
 
 SCHEDULE_ACTIONS = {
@@ -197,7 +198,7 @@ class OrchestrationTurn:
                             raise ValueError('invalid_schedule')
                         c.server.schedule_context(conversation_id, self.scope_id)
                         language = c.semantic.reply()
-                        title = SCHEDULE_ACTIONS.get(language, SCHEDULE_ACTIONS['zh-Hans'])['enable'].format(args['title'])
+                        title = localized(SCHEDULE_ACTIONS, language)['enable'].format(args['title'])
                         if (outcome := self._approved(title, args, language)) != 'allowed':
                             return {'error': {'code': REFUSED[outcome]}}
                         c.server.schedule_context(conversation_id, self.scope_id)
@@ -288,7 +289,7 @@ class OrchestrationTurn:
 
     def _approved_work(self, action, args, *names):
         language = self.controller.semantic.reply()
-        return self._approved(WORK_CARD.get(language, WORK_CARD['zh-Hans'])[action].format(*names), args, language)
+        return self._approved(localized(WORK_CARD, language)[action].format(*names), args, language)
 
     def _schedule_update(self, store, args):
         """One schedule change behind a single-use approval card, through the store calls the /schedules routes make."""
@@ -307,7 +308,7 @@ class OrchestrationTurn:
             shown = lambda key, value: _when(value) if key == 'trigger' else value
             label += ' (' + '; '.join(f'{shown(k, item[k])} → {shown(k, v)}' for k, v in changes.items()) + ')'
         language = c.semantic.reply()
-        title = SCHEDULE_ACTIONS.get(language, SCHEDULE_ACTIONS['zh-Hans'])[action].format(label)
+        title = localized(SCHEDULE_ACTIONS, language)[action].format(label)
         if (outcome := self._approved(title, args, language)) != 'allowed':
             return {'error': {'code': REFUSED[outcome]}}
         if action == 'enable':
@@ -347,7 +348,7 @@ class OrchestrationTurn:
             raise ValueError('invalid_quiet_ranges')
         current = self._settings_read()
         language = c.semantic.reply()
-        words = SETTINGS_CARD.get(language, SETTINGS_CARD['zh-Hans'])
+        words = localized(SETTINGS_CARD, language)
         def shown(key, value):
             if isinstance(value, bool):
                 return words['on' if value else 'off']

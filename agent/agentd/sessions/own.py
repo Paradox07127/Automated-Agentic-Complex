@@ -24,6 +24,7 @@ from sessions.lifecycle import SessionCancelled, SessionRun
 from tool_gateway import desktop
 from tool_gateway.ledger import EffectLedger, ledger_path
 from tool_gateway.policy import POLICY
+from brain.language import localized
 
 # Child processes use the user's own CLI login; agentd's key and hook token never reach them.
 SCRUBBED_ENV = ("ANTHROPIC_API_KEY", "AGENTD_HOOK_TOKEN")
@@ -850,7 +851,7 @@ class SessionManager:
                        "detail": text[:DETAIL_MAX] if text else None})
 
     def text(self, key, **fields):
-        return TEXT.get(self.reply_language(), TEXT["zh-Hans"])[key].format(**fields)
+        return localized(TEXT, self.reply_language())[key].format(**fields)
 
     def move_task(self, task_id, state, **attrs):
         """The task's transition; False without a ledger or when the task is unknown or already past it."""

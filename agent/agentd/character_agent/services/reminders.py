@@ -6,6 +6,7 @@ import math
 from character_agent.services.interactions import REFUSED, approved
 from character_agent.services.workspace import _validate_arguments
 from personal.commitments import SNOOZE_DELIVERED
+from brain.language import localized
 
 # The single-use approval card's title for cancelling a reminder, by reply language code.
 CANCEL_CARD = {'zh-Hans': '取消提醒：{}', 'en': 'Cancel reminder: {}', 'ja': 'リマインダーを取り消す：{}'}
@@ -116,7 +117,7 @@ class ReminderTurn:
                 if item is not None and item['revision'] == args['expected_revision']:
                     language = self.controller.semantic.reply()
                     outcome = approved(self.controller.interactions, self.run_id,
-                                       CANCEL_CARD.get(language, CANCEL_CARD['zh-Hans']).format(item['text']), dict(args),
+                                       localized(CANCEL_CARD, language).format(item['text']), dict(args),
                                        valid=self.current, character_id=self.character_id, scope_id=self.scope_id,
                                        language=language)
                     if outcome != 'allowed':

@@ -6,6 +6,7 @@ import re
 import secrets
 import threading
 import time
+from brain.language import localized
 
 TRANSITIONS = {"armed": ("armed", "triggered", "fulfilled", "missed", "cancelled"),
                "triggered": ("armed", "fulfilled", "missed", "cancelled"), "fulfilled": ("armed",),
@@ -148,7 +149,7 @@ AWAITED = {'zh-Hans': {'approval': '审批等满 {minutes} 分钟', 'agent': '{a
 
 def awaited(trigger, language):
     """What a trigger waits for, in words of the reply language code."""
-    words = AWAITED.get(language, AWAITED['zh-Hans'])
+    words = localized(AWAITED, language)
     if trigger["kind"] == "approval_waiting":
         return words['approval'].format(minutes=trigger['minutes'])
     return words['agent'].format(agent=trigger['agent']) if trigger.get("agent") else words['session']

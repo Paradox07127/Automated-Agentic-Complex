@@ -2,6 +2,7 @@
 import time
 
 from personal.commitments import parse_reminder
+from brain.language import localized
 
 # (chip label, reply it sends) for (tomorrow, daily) by reply language code; "harness" (None) takes the Chinese ones.
 # parse_reminder reads only the Chinese reply; the others go to the character, who sets the reminder with its tool.
@@ -33,9 +34,9 @@ def offer(title, next_step, now, repeat=None, language=None):
     daily = repeat == 'daily'
 
     def reply(code):
-        return (BARE.get(code, BARE['zh-Hans']) if not daily and not next_step
-                else TEXTS.get(code, TEXTS['zh-Hans'])[daily][1]).format(title=title, step=next_step)
+        return (localized(BARE, code) if not daily and not next_step
+                else localized(TEXTS, code)[daily][1]).format(title=title, step=next_step)
 
     if parse_reminder(reply('zh-Hans'), now) != (due, what, repeat):
         return None
-    return TEXTS.get(language, TEXTS['zh-Hans'])[daily][0], reply(language)
+    return localized(TEXTS, language)[daily][0], reply(language)

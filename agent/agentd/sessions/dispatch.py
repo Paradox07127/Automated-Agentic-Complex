@@ -6,6 +6,7 @@ import time
 from sessions.own import MODES, TITLE_MAX
 from sessions.tasks import check_verify
 from tool_gateway.policy import POLICY
+from brain.language import localized
 
 # Announcement headlines by reply language code; "harness" (None) takes the Chinese ones.
 HEADLINES = {"zh-Hans": {"dispatch_closed": "派给 {target} 的活过期了，没有开始", "dispatch_failed": "{target} 的任务没能开始"},
@@ -87,7 +88,7 @@ class Dispatcher:
 
     def _announce(self, kind, level, target, cwd, request):
         # No session exists to name the card, so the announcement carries its request_id.
-        headline = HEADLINES.get(self.sessions.reply_language(), HEADLINES["zh-Hans"])[kind].format(target=target)
+        headline = localized(HEADLINES, self.sessions.reply_language())[kind].format(target=target)
         self.sessions.announce({"ts": time.time(), "level": level, "kind": kind, "headline": headline,
                                 "project": cwd, "session_id": None, "detail": None,
                                 "origin": request.request_id})

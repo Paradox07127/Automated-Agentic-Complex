@@ -22,6 +22,7 @@ from api.observation import ObservationMixin
 from api.sessions import SessionsMixin
 from api.settings import SettingsMixin
 from api.speech import SpeechMixin
+from brain.language import localized
 from models import capabilities
 from observation.blacklist import ALLOW_FIELDS
 from personal.commitments import TRANSITIONS
@@ -506,7 +507,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self._json(200, {"target": target, **result})
 
     def _hook_detail(self, error):
-        return HOOK_DETAILS.get(self.server.reply_language_code(), HOOK_DETAILS["zh-Hans"])[error]
+        return localized(HOOK_DETAILS, self.server.reply_language_code())[error]
 
     def _privacy_sync(self):
         body = self._body_or_none()

@@ -10,6 +10,7 @@ from observation.summary import Summarizer
 from personal.commitments import awaited
 from sessions.ledger import TERMINAL
 from traces.trace_store import new_trace_id
+from brain.language import localized
 
 DIAG_EVERY = 1.0  # seconds between checks for a changed /diag/state while a stream is open
 ANNOUNCE_TTL = 15.0  # seconds an announcement waits in its slot for speech to end
@@ -55,7 +56,7 @@ class AnnounceMixin:
         return setting if setting in SUPPORTED else None
 
     def _headlines(self):
-        return HEADLINES.get(self.reply_language_code(), HEADLINES['zh-Hans'])
+        return localized(HEADLINES, self.reply_language_code())
 
     def _tick_loop(self, interval):
         checked = ritual_checked = privacy_checked = time.monotonic()

@@ -6,6 +6,7 @@ import time
 import uuid
 
 from tool_gateway.policy import POLICY
+from brain.language import localized
 
 
 def encoded(value):
@@ -132,7 +133,7 @@ class InteractionService:
         """language: the reply language code for the card's question."""
         digest=hashlib.sha256(encoded(preview).encode()).hexdigest()
         single_only=context.pop('single_only',False)
-        question=APPROVAL_QUESTION.get(language,APPROVAL_QUESTION['zh-Hans'])
+        question=localized(APPROVAL_QUESTION, language)
         if not context['valid']() or self.stopped.is_set():raise ValueError('approval_expired')
         if preview.get('server'):self.catalog_changed(preview['server'],preview.get('catalog_sha256'))
         with self.lock:

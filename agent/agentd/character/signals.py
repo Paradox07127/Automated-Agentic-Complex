@@ -14,6 +14,7 @@ from character.thoughts import OWN_BUDGET, UNHEARD, _factor, _heard, _thread, _t
 from character_agent.services.semantic import room
 from sessions.check_result import parse
 from sessions.registry import APPS, HISTORY, own_app_wait
+from brain.language import localized
 
 EVERY = 5.0
 DAILY_CAP = 12
@@ -175,7 +176,7 @@ class Signals:
             handled = False
             check = turn['check']
             language = self._language()
-            lines = LINES.get(language, LINES['zh-Hans'])
+            lines = localized(LINES, language)
             if event.kind in ('stop', 'stop_failure') and check and (check['failed'] or check['exit'] not in (0, None)):
                 n, label, suites = check['failed'] or None, check['label'], check['suites']
                 if n is None:
@@ -192,7 +193,7 @@ class Signals:
                                      subject=(row['display_session'], label, tuple(sorted(check['names']))), cooldown=600)
             if not handled and state == 'error' and was != 'error':
                 target = row.get('last_tool_target') or event.tool_target or event.tool_name or lines['tool']
-                detail = ERRORS.get(language, ERRORS['zh-Hans']).get(turn['error'], lines['error_default']) \
+                detail = localized(ERRORS, language).get(turn['error'], lines['error_default']) \
                     if event.kind == 'stop_failure' else lines['error_tools'].format(target=target)
                 handled = self._emit('session_error', row, lines['error'].format(agent=agent, project=project, detail=detail),
                                      lines['error_offer'], lines['error_reply'].format(project=project), cooldown=600)
@@ -224,7 +225,7 @@ class Signals:
                 self._release(now, live, pending)
             held_key = None if self._held is None else (self._held[1]['source'], self._held[1]['session_id'])
             self._turns = {key: turn for key, turn in self._turns.items() if key in live or key == held_key}
-            lines = LINES.get(self._language(), LINES['zh-Hans'])
+            lines = localized(LINES, self._language())
             for row in rows:
                 if self._own(row['session_id']) or not self.allowed(row):
                     self._turns.pop((row['source'], row['session_id']), None)
@@ -309,7 +310,7 @@ class Signals:
 
     def _tasks(self, now, rows):
         language = self._language()
-        lines = LINES.get(language, LINES['zh-Hans'])
+        lines = localized(LINES, language)
         for card in self.worklog.tasks(('active',)):
             if not self._task_eligible(card, now, rows):
                 continue
@@ -368,7 +369,7 @@ class Signals:
             # Reminders repeat only daily: a weekday or unclear routine gets no reminder chip.
             offer, reply = found['cadence'] == 'daily' and reminder_offer(what, '', now, repeat='daily',
                                                                           language=language) or (None, None)
-            text = REPEAT.get(language, REPEAT['zh-Hans']).format(days=days, what=what)
+            text = localized(REPEAT, language).format(days=days, what=what)
             with self._lock:
                 if generation == self._generation:
                     self._emit('repeat', row, text, offer, reply, cooldown=14 * 86400, now=now)

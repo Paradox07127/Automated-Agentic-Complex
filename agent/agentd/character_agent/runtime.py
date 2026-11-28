@@ -13,6 +13,7 @@ from brain.voice_check import for_replay, out_of_voice
 from character_agent.services.store import RunStore
 from character_agent.services.workspace import WorkspaceError
 from tool_gateway.gateway import ToolGateway
+from brain.language import localized
 
 # The note added to a reply whose check failed or still needs review, by reply language code; None takes the Chinese ones.
 CHECK_NOTES = {'zh-Hans': {'failed': '（产物检查没通过，这项任务不算完成，检查结果在任务卡里。）',
@@ -721,7 +722,7 @@ class PersonalAgentRuntime:
                 # A model-written checklist alone cannot certify the user's whole objective.
                 verified = result["ok"] and result.get("self_checked", False)
                 state = "succeeded" if no_deliverable or verified and expected_outputs is not None else "needs_review"
-                notes = CHECK_NOTES.get(language, CHECK_NOTES['zh-Hans'])
+                notes = localized(CHECK_NOTES, language)
                 if not result["ok"]:
                     state = "failed"
                     final_text = notes["failed"] + ("\n\n" + final_text if final_text else "")

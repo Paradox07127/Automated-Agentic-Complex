@@ -3,6 +3,7 @@ works; at its end she suggests a break with a recap of counts only. A restart in
 import threading
 import time
 
+from brain.language import localized
 from character.behavior import CATEGORY_NAMES
 from fsutil import atomic_write_json, read_json
 
@@ -112,7 +113,7 @@ class Focus:
 
     def recap(self, session):
         """focus_done's headline: how long it ran, what got done and app-category minutes, then a break."""
-        words = RECAP.get(self.language(), RECAP["zh-Hans"])
+        words = localized(RECAP, self.language())
         parts = [words[kind].format(session["counts"][kind]) for kind in COUNTS if session["counts"][kind]]
         minutes = sorted(((round(s / 60), c) for c, s in session["categories"].items() if c not in UNSHOWN),
                          key=lambda row: -row[0])

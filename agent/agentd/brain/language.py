@@ -15,6 +15,11 @@ _HAN = re.compile(r"[㐀-䶿一-鿿豈-﫿]")
 _WORD = re.compile(r"[A-Za-zÀ-ɏ]+")
 
 
+def localized(table, code):
+    """The table's entry for the language code, Chinese when the table has none for it."""
+    return table.get(code, table["zh-Hans"])
+
+
 def detect(text):
     """'ja', 'zh-Hans' or 'en' when the text clearly is that language, else None; code and URLs do not count."""
     text = _URL.sub(" ", _INLINE.sub(" ", _FENCE.sub(" ", text or "")))

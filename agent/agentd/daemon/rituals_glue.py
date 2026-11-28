@@ -3,6 +3,7 @@ import datetime
 import secrets
 
 from brain.events import cue
+from brain.language import localized
 from brain.persona import BASE_LANGUAGE
 from daemon.constants import FEEDBACK
 from personal.rituals import GREETING, TAP, TAPS, TEMPLATES, pick_line
@@ -145,7 +146,7 @@ class RitualsGlueMixin:
                                                        "count": gift["count"], "line_id": None, "reason": "no_llm"})
                             return
                     gift = self._gift_pending
-                    one, many = GIFT_TEXT.get(self.reply_language_code(), GIFT_TEXT["zh-Hans"])
+                    one, many = localized(GIFT_TEXT, self.reply_language_code())
                     text = one if gift["count"] == 1 else many.format(count=gift["count"])
                     if self.start_line(secrets.token_hex(6), text, source="gift", gift=gift, scripted=scripted) is not False:
                         self._gift_pending = None

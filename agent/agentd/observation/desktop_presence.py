@@ -6,6 +6,7 @@ from pathlib import PurePath
 from sessions.agent_state import agent_state
 from sessions.events import tool_category
 from sessions.registry import DESKTOP_DONE_SECONDS, own_app_wait
+from brain.language import localized
 
 
 ACTIVE = frozenset(('thinking', 'running_tool', 'awaiting_approval', 'awaiting_input', 'compacting', 'subagent',
@@ -132,13 +133,9 @@ def _action(row):
     return row['last_tool_name'], row['last_tool_target']
 
 
-def _in(table, language):
-    return table.get(language, table['zh-Hans'])
-
-
 def _doing(state, tool, target, language):
-    phrases = _in(PHRASES, language)
-    label = _in(LABELS, language).get(state, phrases['unknown'])
+    phrases = localized(PHRASES, language)
+    label = localized(LABELS, language).get(state, phrases['unknown'])
     if state == 'awaiting_approval':
         return ' '.join(part for part in (label, target) if part)
     if state != 'running_tool' or not tool:
@@ -150,17 +147,17 @@ def _doing(state, tool, target, language):
         if server.startswith('ccd_') or server == 'agentic_complex':
             return label
         return phrases['use_of'].format(server=server, name=name) if name else phrases['use'].format(tool=server)
-    return ' '.join(part for part in (_in(TOOL_VERBS, language).get(tool, phrases['use'].format(tool=tool)), target)
+    return ' '.join(part for part in (localized(TOOL_VERBS, language).get(tool, phrases['use'].format(tool=tool)), target)
                     if part)
 
 
 def _role_doing(state, tool, language):
-    labels = _in(LABELS, language)
+    labels = localized(LABELS, language)
     if state == 'running_tool':
         category = tool_category(tool)
-        doing = _in(ROLE_DOING, language)
+        doing = localized(ROLE_DOING, language)
         return doing.get(category, doing.get({'knowledge_read': 'read', 'knowledge_search': 'search'}.get(tool), labels[state]))
-    return labels.get(state, _in(PHRASES, language)['unknown'])
+    return labels.get(state, localized(PHRASES, language)['unknown'])
 
 
 def _place(cwd, language):
@@ -168,7 +165,7 @@ def _place(cwd, language):
     parts = PurePath(cwd).parts
     for i in range(1, len(parts) - 2):
         if parts[i:i + 2] == ('.claude', 'worktrees'):
-            return _in(PHRASES, language)['subtask'].format(place=parts[i - 1])
+            return localized(PHRASES, language)['subtask'].format(place=parts[i - 1])
     return PurePath(cwd).name
 
 
@@ -238,7 +235,7 @@ def acknowledge(server, session_id, updated_at=None):
 def snapshot(server, now=None):
     now = time.time() if now is None else now
     language = server.reply_language_code()
-    labels, intentions, phrases = _in(LABELS, language), _in(INTENTIONS, language), _in(PHRASES, language)
+    labels, intentions, phrases = localized(LABELS, language), localized(INTENTIONS, language), localized(PHRASES, language)
     sessions, observed_waiting = _session_rows(server, language)
     seen = getattr(server.registry, 'desktop_seen', {})
     work = [{'effective_state': s['state'], 'since': s['updated_at']} for s in sessions]
@@ -248,7 +245,7 @@ def snapshot(server, now=None):
                 s['state'] == 'stale' and seen.get(s['id']) != s['updated_at']]
     character = server.character_state()
     character_id = character.get('character_id') or server.character
-    activities = _in(ACTIVITIES, language)
+    activities = localized(ACTIVITIES, language)
     role = {'state': 'idle', 'activity': activities.get(server.registry.activity, labels['idle']),
             'doing': activities.get(server.registry.activity, labels['idle']),
             'intention': None, 'backend': None, 'mood': (character.get('labels') or {}).get('mood'), 'background_runs': 0,
@@ -270,7 +267,7 @@ def snapshot(server, now=None):
         # A finished run is fresh from its finish, not its start.
         work.append({'effective_state': run['state'], 'since': ended_at or run['since']})
         if run['phase'] == 'tool_started':
-            role['intention'] = _in(TOOL_INTENTIONS, language).get(run['tool_name'], intentions['tool_started'])
+            role['intention'] = localized(TOOL_INTENTIONS, language).get(run['tool_name'], intentions['tool_started'])
         if run['outcome'] == 'needs_review':
             role.update(activity=phrases['review'], intention=intentions['needs_review'])
         elif run['outcome'] == 'failed':

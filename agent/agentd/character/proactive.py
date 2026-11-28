@@ -9,6 +9,7 @@ import threading
 import time
 
 from brain.events import cue
+from brain.language import localized
 from brain.persona import PROMPT_USER
 from character.behavior import CATEGORY_NAMES, category
 from observation.activity import INTERPRETED_FRESH
@@ -678,7 +679,7 @@ class Proactive:
         return self.activity() if self.activity is not None else None
 
     def _reason(self, code, **values):
-        return REASONS.get(self.language(), REASONS["zh-Hans"])[code].format(**values)
+        return localized(REASONS, self.language())[code].format(**values)
 
     def _questions(self, *questions):
         """The judge questions with {user_title} filled in."""
