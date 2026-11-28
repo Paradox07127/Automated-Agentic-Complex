@@ -52,7 +52,7 @@ class CharacterLibraryContractTest(unittest.TestCase):
             "stage": ["agent/agentd/character_library.py"],
             "mod_settings": ["agent/agentd/character/mod_settings_routes.py", "agent/agentd/character_library.py",
                              "characters/agentic_complex_build/mod_settings.py"],
-            "distribution": ["tools/release/package_app.py", "tools/release/package_windows.py",
+            "distribution": ["tools/release/build_components.py",
                              "app/electron/src/main/packaged.ts", "tools/qa/artifact_smoke.py"],
         }
         schemas = self.contract["schemas"]
