@@ -225,7 +225,7 @@ enum Control {
                     return fail("internal", "the window image could not be encoded")
                 }
                 guard encoded.data.count <= C12Ops.Limits.controlObserveImageBytes else {
-                    return fail("too_large", "the window image has \(encoded.data.count) bytes, over 2.5 MB")
+                    return fail("too_large", "the window image has \(encoded.data.count) bytes, over \(C12Ops.Limits.controlObserveImageBytes)")
                 }
                 result["image"] = ["format": "png", "width": encoded.width, "height": encoded.height,
                                    "data": encoded.data.base64EncodedString()]
