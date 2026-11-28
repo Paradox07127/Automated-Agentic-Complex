@@ -1,6 +1,6 @@
 // Her camera as the user moves it: ⌘ drag, ⌘ wheel or pinch on her (`camera_gesture`) and 调整镜头's camera mode go out as live values and are saved to config.json at the end.
 import type { Box, C3Message } from '../../common/c3.ts';
-import { CAMERA_KEYS, type CameraValue, cameraSettings, committed, gestured, savedCamera } from '../../common/camera-model.ts';
+import { CAMERA_KEYS, type CameraValue, cameraSettings, committed, gestured, savedCamera, ZOOM } from '../../common/camera-model.ts';
 import type { CameraGesture, CommandResult } from '../renderer/link.ts';
 import { sendLiveRender } from '../renderer/saved.ts';
 
@@ -51,7 +51,7 @@ export class AvatarCamera {
     const visual = this.ports.figure();
     if (!link?.capabilities.includes('camera_free') || overlay === null || visual === null) return false;
     const zoom = ((link.lastPipeline?.render as { camera?: { closeup_zoom?: unknown } } | undefined)?.camera)?.closeup_zoom;
-    overlay.begin(visual, savedCamera(this.ports.settings()), typeof zoom === 'number' && zoom >= 1 && zoom <= 4 ? zoom : null);
+    overlay.begin(visual, savedCamera(this.ports.settings()), typeof zoom === 'number' && zoom >= ZOOM[0] && zoom <= ZOOM[1] ? zoom : null);
     return true;
   }
 

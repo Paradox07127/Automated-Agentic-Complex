@@ -1,11 +1,20 @@
 // The camera as config.json keeps it, as a gesture moves it and as 调整镜头's camera mode edits it, and the
 // `set_render` groups of the saved settings.
 
+import { current, ROWS, type SettingValue, settingValues } from './settings.ts';
+
 export interface CameraValue { yaw: number; pitch: number; zoom: number }
 
-const YAW: [number, number] = [-180, 180];
-const PITCH: [number, number] = [-20, 20];
-const ZOOM: [number, number] = [1, 4];
+/** A slider row's [min, max]. */
+function sliderRange(key: string): [number, number] {
+  const c = ROWS.find((r) => r.item.key === key)?.item.control;
+  if (c?.kind !== 'slider') throw new Error(`${key} is not a slider row`);
+  return [c.min, c.max];
+}
+
+const YAW = sliderRange('render_camera_yaw');
+const PITCH = sliderRange('render_camera_pitch');
+export const ZOOM = sliderRange('render_camera_zoom');
 /** Degrees of yaw and pitch per point dragged. */
 const DEGREES_PER_POINT = 0.4;
 export const CAMERA_KEYS = ['render_camera_yaw', 'render_camera_pitch', 'render_camera_zoom'] as const;
@@ -134,38 +143,26 @@ export function cameraArea(visual: { x: number; y: number; w: number; h: number 
   return { x: x - visible.x, y: visible.y + visible.h - top, width: visual.w + 2 * AREA_OUTSET, height: visual.h + 2 * AREA_OUTSET };
 }
 
-/** A number in `range` to the nearest 0.5; 0 otherwise. */
-function degrees(raw: unknown, range: [number, number]): number {
-  const value = typeof raw === 'number' ? raw : NaN;
-  const half = toHalf(value);
-  return Number.isFinite(half) && half >= range[0] && half <= range[1] ? half : 0;
-}
-
-const zoomOf = (s: Record<string, unknown>) => {
-  const z = s.render_camera_zoom;
-  return typeof z === 'number' && z >= ZOOM[0] && z <= ZOOM[1] ? z : 1;
-};
+/** The camera in settings `v` as `current` resolves them, yaw and pitch to the nearest 0.5. */
+const cameraOf = (v: Record<string, SettingValue>): CameraValue =>
+  ({ yaw: toHalf(v.render_camera_yaw as number), pitch: toHalf(v.render_camera_pitch as number), zoom: v.render_camera_zoom as number });
 
 /** The camera config.json holds. */
-export const savedCamera = (s: Record<string, unknown>): CameraValue =>
-  ({ yaw: degrees(s.render_camera_yaw, YAW), pitch: degrees(s.render_camera_pitch, PITCH), zoom: zoomOf(s) });
+export const savedCamera = (s: Record<string, unknown>): CameraValue => cameraOf(current(settingValues(s), null).values);
 
 /** The `set_render` groups with the values the renderer's launch arguments take from the same settings;
  *  HostLink.sendSetRender drops what the avatar does not list. */
 export function liveRenderPayload(s: Record<string, unknown>): Record<string, unknown> {
-  const option = (key: string, allowed: string[], fallback: string) => (allowed.includes(s[key] as string) ? s[key] as string : fallback);
-  const flag = (key: string, fallback: boolean) => (typeof s[key] === 'boolean' ? s[key] as boolean : fallback);
-  const camera = savedCamera(s);
+  const v = current(settingValues(s), null).values;
+  const camera = cameraOf(v);
   return {
-    camera: { mode: option('render_camera_mode', ['show', 'overview', 'document'], 'show'), yaw: camera.yaw, pitch: camera.pitch,
-      zoom: camera.zoom, sway: flag('render_camera_sway', false), track: option('render_camera_track', ['off', 'stage'], 'stage'),
-      framing: s.stay_mode === 'bust' ? 'bust' : 'full' },
-    light: { yaw: Number(option('render_light_yaw', ['-15', '0', '15'], '0')), pitch: Number(option('render_light_pitch', ['-10', '0', '10'], '0')),
-      strength: Number(option('render_light_strength', ['0.5', '0.75', '1', '1.25', '1.5'], '1')) },
-    outline: option('render_outline', ['original', 'subtle', 'contrast'], 'original'),
-    facing: option('render_facing_mode', ['auto', 'front', 'side', 'back'], 'auto'),
-    grounding: { mode: option('render_ground_shadow', ['off', 'contact', 'cast'], 'cast') },
-    ambient: { mode: option('render_ambient', ['off', 'wallpaper', 'screen'], 'off'), light_wrap: flag('render_light_wrap', false) },
-    dof: { mode: option('render_dof', ['off', 'closeup'], 'off') },
+    camera: { mode: v.render_camera_mode, yaw: camera.yaw, pitch: camera.pitch, zoom: camera.zoom, sway: v.render_camera_sway,
+      track: v.render_camera_track, framing: v.stay_mode === 'bust' ? 'bust' : 'full' },
+    light: { yaw: Number(v.render_light_yaw), pitch: Number(v.render_light_pitch), strength: Number(v.render_light_strength) },
+    outline: v.render_outline,
+    facing: v.render_facing_mode,
+    grounding: { mode: v.render_ground_shadow },
+    ambient: { mode: v.render_ambient, light_wrap: v.render_light_wrap },
+    dof: { mode: v.render_dof },
   };
 }
