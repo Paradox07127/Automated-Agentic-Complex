@@ -19,7 +19,9 @@
   "urls": {
     "tts": "http://127.0.0.1:9888"
   },
+  "files": {"agentd_error_log": "agentd-error.jsonl"},
   "copies": {
+    "files.agentd_error_log": ["agent/agentd/daemon/error_record.py", "app/electron/src/common/log-line.ts"],
     "bundle.companion": ["agent/agentd/infra/paths.py",
       "tools/release/build_components.py", "app/electron/src/common/config.ts",
       "app/electron/src/common/attention.ts", "app/electron/native/mac/preview.m"],
