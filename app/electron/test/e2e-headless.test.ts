@@ -319,7 +319,7 @@ e2e('a slow start that keeps answering starting is kept past the health timeout'
     const h = await health(stack.port);
     return h.kind === 'starting' && h.stage === 'recovery';
   }), '/health never answered starting(recovery)');
-  await sleep(Math.max(0, 20 - (Date.now() - launched) / 1000));
+  await sleep(Math.max(0, 20_000 - (Date.now() - launched)));
   assert.equal(stack.supervisor.state.kind, 'starting');
   assert.equal(stack.agentdLaunches, 1);
   assert.doesNotMatch(stack.companionLog, /KILL agentd/);
@@ -759,7 +759,7 @@ const renderer = new RendererSupervisor({ config, settings: () => ({}), state: (
   captureDir: config.supportDir });
 renderer.start();
 agentd.start();
-const sleeper = 'import os, sys, time; open(sys.argv[1], "w").write(str(os.getpid())); time.sleep(600000)';
+const sleeper = 'import os, sys, time; open(sys.argv[1], "w").write(str(os.getpid())); time.sleep(600)';
 const watcher = spawn(config.python, [watcherScript, '--parent-pid', String(process.pid), '--', config.python, '-I', '-c', sleeper, sleeperPid],
   { stdio: 'ignore' });
 setInterval(() => writeFileSync(pidsPath, JSON.stringify({ agentd: agentd.pid, renderer: renderer.pid, watcher: watcher.pid })), 100);
