@@ -353,8 +353,8 @@ export function aboveRects(input: SurfaceInput, windowId: number, body: Box | nu
   return rects;
 }
 
-/** and the key pause `covered` waits for; seconds. */
-export const COVER = { enterFraction: 0.15, leaveFraction: 0.05, dwell: 0.3, readInterval: 0.1, typingPause: 1.5 } as const;
+/** and the key pause `covered` waits for; seconds. `moved`: the points a frame side of the covering window moves to send it again. */
+export const COVER = { enterFraction: 0.15, leaveFraction: 0.05, dwell: 0.3, readInterval: 0.1, typingPause: 1.5, moved: 16 } as const;
 
 /** Whether the front app's window covers her, from window list reads and her body frame. */
 export class CoverState {

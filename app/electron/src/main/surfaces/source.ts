@@ -262,7 +262,7 @@ export class SurfaceSource {
       link.cursorMoved();
       this.ports.log(`SURFACES cover ${change}`);
     }
-    // `covered` on entering, again when another window takes over, and null on leaving.
+    // `covered` on entering, again when another window takes over or it moves, and null on leaving.
     if (link.capabilities.includes('opacity')) this.covered(c, change, latest);
     this.passThrough(c, now);
     link.setHitExclusions({ above: c.tracking?.attachedAbove ?? [], passThrough: c.passThrough.rects });
@@ -284,7 +284,9 @@ export class SurfaceSource {
     const at = c.coverSurfaces.presence(id);
     if (at.kind !== 'listed') return;
     const w = at.window;
-    if (w.window_id === c.coveredWindow?.window_id && w.generation === c.coveredWindow.generation) return;
+    const was = c.coveredWindow;
+    if (was !== null && w.window_id === was.window_id && w.generation === was.generation
+      && (['x', 'y', 'w', 'h'] as const).every((k) => Math.abs(w.frame[k] - was.frame[k]) < COVER.moved)) return;
     c.coveredWindow = w;
     this.ports.link.sendCovered({ window_id: w.window_id, generation: w.generation, frame: w.frame });
   }
