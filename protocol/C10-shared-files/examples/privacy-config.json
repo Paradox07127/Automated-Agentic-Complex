@@ -1,6 +1,8 @@
 {
+  "greet_on_resume" : true,
   "render_facing_mode" : "auto",
   "screen_context_level" : "window",
+  "sense_input_counts" : true,
   "share_actions" : false,
   "share_agent_sessions" : true,
   "share_page_text" : true,

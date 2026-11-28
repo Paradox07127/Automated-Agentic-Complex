@@ -40,6 +40,17 @@ class RuleFacingTests(unittest.TestCase):
             path.write_text(json.dumps({'render_facing_mode':'auto'}), encoding='utf-8')
             AgentdServer.spatial_situation(server)
             self.assertEqual(execute.call_args[0][0],0)
+            for body in ('{', '[]', None):  # unreadable, not an object, missing: the saved mode is unknown
+                execute.reset_mock();service.last=-float('inf')
+                if body is None:
+                    path.unlink()
+                else:
+                    path.write_text(body, encoding='utf-8')
+                AgentdServer.spatial_situation(server)
+                execute.assert_not_called()
+            server.privacy_config=None
+            AgentdServer.spatial_situation(server)
+            self.assertEqual(execute.call_args[0][0],0)
 
     def test_speech_and_attend_face_user_idle_keeps_and_unsafe_scenes_skip(self):
         for extra, yaw in (({'user_speaking':True},0), ({'speaking':True},0), ({'voicing':True},0),

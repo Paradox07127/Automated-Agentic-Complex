@@ -429,7 +429,6 @@ def main(secret_store=None):
     from observation.activity_decisions import ActivityDecisions
     from character_agent.integration import CharacterAgentController
     from character_agent.services.semantic import SemanticJudge
-    server.privacy_config = args.privacy_config
     server.share_typed_text = awareness and args.share_typed_text
     server.share_agent_sessions = plugins.on("coding_sessions") and args.share_agent_sessions
     if plugins.on("coding_sessions"):

@@ -29,12 +29,17 @@ def _saved(path):
     return body
 
 
+def saved_value(path, key, default):
+    """The saved value of key, default when the file lacks it; None when the file is unreadable."""
+    try:
+        return _saved(path).get(key, default)
+    except (OSError, ValueError, TypeError):
+        return None
+
+
 def saved_switch(path, key, *, default=False):
     """Whether the saved key is true; unreadable files always fail closed."""
-    try:
-        return _saved(path).get(key, default) is True
-    except (OSError, ValueError, TypeError):
-        return False
+    return saved_value(path, key, default) is True
 
 
 def saved_consent(path, capabilities):

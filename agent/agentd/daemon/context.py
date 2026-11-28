@@ -1,6 +1,5 @@
 """What the mouth and the body read: the situation, the live context and the activity."""
 import datetime
-import json
 import os
 import re
 import time
@@ -11,6 +10,7 @@ from infra.localtime import local_time, midnight
 from daemon.constants import VIEW_FRESH, RAW_KINDS
 from observation import user_state
 from observation.user_now import typing
+from observation.privacy import saved_value
 from api.views import _window_id
 
 RECALL = re.compile(r"刚才(那|的)?(个)?(网)?页|上一页|之前(那|的)(个)?(网)?页")  # asks about an earlier page
@@ -80,13 +80,7 @@ class ContextMixin:
         if self.facing_decisions is not None:
             controller = self.character_agent
             cid, generation, consent = self.character, self.turn_generation, self.consent.snapshot()[1]
-            facing_mode = 'auto'
-            if self.privacy_config is not None:
-                try:
-                    with open(self.privacy_config, encoding="utf-8") as source:
-                        facing_mode = json.load(source).get('render_facing_mode', 'auto')
-                except (OSError, ValueError):
-                    facing_mode = None
+            facing_mode = 'auto' if self.privacy_config is None else saved_value(self.privacy_config, 'render_facing_mode', 'auto')
             valid = lambda: controller is not None and not self.closing and not self.resetting \
                 and self.quiet_until is None \
                 and self.character == cid and self.turn_generation == generation \
