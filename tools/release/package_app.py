@@ -19,7 +19,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
-from character_library import Library, Package, digest, write_json
+from character_library import Library, Package, write_json
+from resource_store import digest
 from release import release_guard
 from harness_runtime import LAYOUT, validate_runtime
 import build_components

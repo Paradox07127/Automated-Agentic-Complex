@@ -549,8 +549,3 @@ REGISTRY = (
     Route("DELETE", re.compile(r"^/sessions/(own:[a-f0-9]{12})$"), UI, "write", ("main",), templates=("/sessions/:session_id",),
           owner=CONTROL_PANEL, summary="Delete an own session"),
 )
-
-
-def routes_table():
-    """server.ROUTES: (method, path, tokens) per entry."""
-    return tuple((r.method, r.path, r.tokens) for r in REGISTRY)

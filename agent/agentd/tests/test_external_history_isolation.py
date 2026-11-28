@@ -1,5 +1,6 @@
 """Live hooks remain usable without opening either vendor's native history."""
 import hashlib
+import io
 from pathlib import Path
 import sys
 import tempfile
@@ -35,7 +36,12 @@ class HookOnlyHistoryTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(self.native.read_bytes()).hexdigest(),self.before)
 
     def test_claude_and_codex_live_hooks_store_their_rows_without_reading_native_files(self):
-        with patch('sessions.session_digest.read',side_effect=AssertionError('digest read')):
+        real_open=io.open
+        def guarded(file,*args,**kwargs):
+            if str(file)==str(self.native):raise AssertionError('native history read')
+            return real_open(file,*args,**kwargs)
+        # Path.open calls io.open, the builtin open is a separate name
+        with patch('builtins.open',guarded),patch('io.open',guarded):
             for source in ('claude','codex'):
                 self.assertEqual(self.hook(source,'UserPromptSubmit',session='live-'+source,
                     prompt='LIVE-'+source,session_title='Hook title',transcript_path=str(self.native)),(200,{}))

@@ -13,12 +13,13 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from support import enable_plugins
-from api.handler import ROUTES  # noqa: E402
+from route_registry import REGISTRY  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 import daemon.main as agentd_main  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 
 TOKENS = {"hook_token": "hook-token", "ui_token": "ui-token", "events_token": "events-token"}
+ROUTES = tuple((r.method, r.path, r.tokens) for r in REGISTRY)
 
 
 def route_path(path):

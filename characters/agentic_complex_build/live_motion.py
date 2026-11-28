@@ -8,7 +8,8 @@ from pathlib import Path
 
 import numpy as np
 from character import pack_rows
-from character_library import Package, digest, read_json, write_json
+from character_library import Package, read_json, write_json
+from resource_store import digest
 from .common import canonical_json, need, sha256_bytes
 from .import_generated import KIND, DEFAULT_MODEL, FPS, SomaToRig, check_skeleton, contact_intervals, read_motion
 from .import_vmd import encode_clip, package_rig

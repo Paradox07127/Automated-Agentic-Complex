@@ -10,7 +10,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
-from character_library import Library, Package, digest, json_bytes
+from character_library import Library, Package, json_bytes
+from resource_store import digest
 import component_manifest
 import local_paths
 import pool_codec

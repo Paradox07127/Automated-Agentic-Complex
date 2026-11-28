@@ -6,9 +6,9 @@ import sys
 import tempfile
 
 from character import pack_rows
-from character_library import Package, PackageError, digest, need, read_json, relative, write_json
+from character_library import Package, PackageError, need, read_json, relative, write_json
 import native_bundle
-from resource_store import clone_or_copy
+from resource_store import clone_or_copy, digest
 from ..common import canonical_json, reference as ref, sha256_bytes
 from ..motion_graph import FILE as GRAPH, pack_graph, text
 

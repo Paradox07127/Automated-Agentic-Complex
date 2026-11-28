@@ -9,7 +9,8 @@ from unittest import mock
 import wave
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_library import Library, PackageError, digest, read_json, write_json
+from character_library import Library, PackageError, read_json, write_json
+from resource_store import digest
 from distribution_seed import merge_seed
 from test_character_library import fixture, tool_command
 from test_motion_tool import motion_fixture, needs_numpy

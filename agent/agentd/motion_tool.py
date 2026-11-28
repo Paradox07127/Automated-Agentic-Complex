@@ -22,7 +22,8 @@ import sys
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
-from character_library import Library, Package, PackageError, digest, read_json, validate_pack, write_json
+from character_library import Library, Package, PackageError, read_json, validate_pack, write_json
+from resource_store import digest
 from infra.platform import DECODES_MUSIC, lock_file
 from motion.zip_import import AUDIO, Failure, classify, extract, fail, placed, walk
 

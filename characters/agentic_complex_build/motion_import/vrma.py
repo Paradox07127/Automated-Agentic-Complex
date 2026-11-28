@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from character_library import digest
+from resource_store import digest
 from . import gltf
 from .humanoid_map import vrm_arrays, vrm_fingers
 from .take import FPS, Expression, MotionTake

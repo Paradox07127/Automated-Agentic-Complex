@@ -18,7 +18,7 @@ import fsutil
 from character import pack_rows
 from infra.platform import lock_file, plain_path, sync_directory
 import pool_codec
-from resource_store import ResourceRepository, clone_or_copy
+from resource_store import ResourceRepository, clone_or_copy, digest
 
 ID = re.compile(r"^[a-z0-9_]+$")
 VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
@@ -53,14 +53,6 @@ def pack_row(read, *args):
 
 def json_bytes(value):
     return (json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode()
-
-
-def digest(path):
-    result = hashlib.sha256()
-    with Path(path).open("rb") as stream:
-        while chunk := stream.read(4 * 1024 * 1024):
-            result.update(chunk)
-    return result.hexdigest()
 
 
 def read_json(path):

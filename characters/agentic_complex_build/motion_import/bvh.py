@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from character_library import digest
+from resource_store import digest
 from .humanoid_map import canonical_arrays, finger_arrays, map_skeleton
 from .take import MotionTake
 

@@ -12,8 +12,8 @@ import json
 import shutil
 
 import numpy as np
-from character_library import Package, Library, digest, read_json, write_json, need
-from resource_store import clone_or_copy
+from character_library import Package, Library, read_json, write_json, need
+from resource_store import clone_or_copy, digest
 from .common import canonical_json, sha256_bytes
 from .import_vmd import install_clips, package_rig
 from . import secondary_fit, style_retarget

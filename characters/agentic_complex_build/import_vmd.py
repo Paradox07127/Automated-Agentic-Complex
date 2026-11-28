@@ -18,9 +18,9 @@ import tempfile
 import wave
 
 from character import pack_rows
-from character_library import Package, Library, digest, read_json, write_json, need, export_package
+from character_library import Package, Library, read_json, write_json, need, export_package
 import native_bundle
-from resource_store import clone_or_copy
+from resource_store import clone_or_copy, digest
 from .common import canonical_json, reference as ref, sha256_bytes
 from .stance import stances
 from .motion_import.edit import write_document

@@ -10,7 +10,7 @@ import tempfile
 
 import numpy as np
 
-from character_library import digest
+from resource_store import digest
 from .gltf import rotations
 from .humanoid_map import canonical_arrays, finger_arrays, map_skeleton
 from .take import FPS, MotionTake, frame_count

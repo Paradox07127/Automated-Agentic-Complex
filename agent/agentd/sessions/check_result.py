@@ -2,8 +2,12 @@
 import re
 
 from sessions.events import command_text, tool_category
-from sessions.session_digest import COUNT, EXIT_TEXT, FAIL, TEST_CMD
 
+TEST_CMD = re.compile(r"unittest|pytest|swift test|xcodebuild\b.*\btest|_gate\.sh|\bgate\.sh|npm (run )?test|cargo test"
+                      r"|go test")
+COUNT = re.compile(r"Ran \d+ tests?|\d+ passed|\d+ failed|GATE PASS|GATE FAIL|\bFAILED\b|Executed \d+ tests?|^OK\b")
+FAIL = re.compile(r"GATE FAIL|\bFAILED\b|\b[1-9]\d* failed")
+EXIT_TEXT = re.compile(r"Exit code (\d+)")
 XCTEST = re.compile(r"Test Case '-\[([^\s]+) ([^\]]+)\]' failed")
 PYTEST = re.compile(r"^FAILED[ \t]+(?!\()(\S+)", re.M)
 UNITTEST = re.compile(r"^(?:FAIL|ERROR): (\S+) \(([^)]+)\)", re.M)

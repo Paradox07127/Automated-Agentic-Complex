@@ -28,7 +28,7 @@ from personal.commitments import TRANSITIONS
 from daemon.constants import VIEW_FRESH, RECEIPTS_KEPT, SEEN
 from daemon.rituals_glue import TAP_REGION_TEXT
 from sessions.events import normalize_claude, normalize_codex
-from route_registry import COMMITMENT_PATH, REGISTRY, SERVER, SESSION_PATH, TASK_PATH, routes_table
+from route_registry import COMMITMENT_PATH, REGISTRY, SERVER, SESSION_PATH, TASK_PATH
 from infra import plugins
 from infra.secrets import ModelError
 from infra.store import checkpoint
@@ -44,7 +44,6 @@ IDEMPOTENCY_KEY_MAX = 128  # bytes of an Idempotency-Key header
 # Endpoints that store nothing while observation is paused.
 PAUSED_INPUTS = ("/context/attention", "/context/events", "/context/timeline", "/context/browser", "/context/text",
                  "/context/image")
-ROUTES = routes_table()
 # Hook disconnect error details by reply language code; "harness" (None) takes the Chinese ones.
 HOOK_DETAILS = {
     "zh-Hans": {"hook_file_unavailable": "后台尚未定位此工具的配置文件，请重启后台后重试",

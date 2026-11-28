@@ -357,16 +357,6 @@ class Memory:
             self.revision += 1
         return True
 
-    def promote(self, fact_id):
-        """A candidate becomes active; False when fact_id is not a candidate."""
-        with self.lock:
-            changed = self.db.execute("UPDATE facts SET state = 'active' WHERE fact_id = ? AND state = 'candidate'",
-                                      (fact_id,)).rowcount
-            if changed:
-                self.db.commit()
-                self.revision += 1
-        return bool(changed)
-
     def consolidated(self):
         """The active and candidate observed facts with an "episode:" evidence item, with their state."""
         with self.lock:

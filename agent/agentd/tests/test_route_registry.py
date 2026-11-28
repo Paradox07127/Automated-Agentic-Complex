@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import route_registry  # noqa: E402
 from route_registry import REGISTRY  # noqa: E402
-from api.handler import ROUTES, Handler  # noqa: E402
+from api.handler import Handler  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from infra.store import open_store  # noqa: E402
@@ -74,8 +74,7 @@ def owner_source(owner):
 class RouteRegistryTest(unittest.TestCase):
     def test_routes_match_snapshot(self):
         snapshot = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
-        self.assertEqual([[m, pattern_of(p), list(t)] for m, p, t in ROUTES], snapshot)
-        self.assertEqual(ROUTES, tuple((r.method, r.path, r.tokens) for r in REGISTRY))
+        self.assertEqual([[r.method, pattern_of(r.path), list(r.tokens)] for r in REGISTRY], snapshot)
 
     def test_template_samples_match_exactly_one_route(self):
         for route in REGISTRY:

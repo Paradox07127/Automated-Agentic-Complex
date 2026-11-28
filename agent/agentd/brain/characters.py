@@ -78,7 +78,8 @@ class Repository:
                 self._reload()
 
     def _reload(self):
-        from character_library import Library, PackageError, contained, digest
+        from character_library import Library, PackageError, contained
+        from resource_store import digest
         paths = [self.catalog]
         stamps = _stamps(paths)
         library = Library(self.catalog.parent, catalog_name=self.catalog.name)

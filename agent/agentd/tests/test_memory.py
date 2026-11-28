@@ -495,14 +495,6 @@ class ConsolidatedTest(unittest.TestCase):
         self.assertEqual(self.memory.revision, revision)
         self.assertEqual([f["evidence"] for f in self.memory.consolidated()], [["episode:1@2026-10-21"]])
 
-    def test_promote_makes_a_candidate_active(self):
-        candidate = self.memory.add("可能常在晚上写代码", "inferred_hypothesis", state="candidate")
-        active = self.memory.add("可能喜欢猫", "inferred_hypothesis")
-        self.assertTrue(self.memory.promote(candidate))
-        self.assertEqual([f["fact_id"] for f in self.memory.active()], [candidate, active])
-        for fact_id in (candidate, active, "missing"):
-            self.assertFalse(self.memory.promote(fact_id), fact_id)
-
     def test_consolidated_lists_observed_facts_with_episode_evidence(self):
         guess = self.memory.add("可能常在晚上写代码", "inferred_hypothesis", evidence=["episode:1@2026-10-21"])
         candidate = self.memory.add("可能喜欢猫", "observed_context", evidence=["obs-1", "episode:2@2026-10-22"],

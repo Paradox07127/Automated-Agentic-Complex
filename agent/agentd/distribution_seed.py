@@ -14,9 +14,9 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from character_library import Library, Package, digest, need, read_json, validate_pack, write_json
+from character_library import Library, Package, need, read_json, validate_pack, write_json
 from motion.zip_import import Failure
-from resource_store import clone_or_copy
+from resource_store import clone_or_copy, digest
 
 # The library's import records and kept sources, carried to the new generation.
 RECORDS = ("outfit-imports", "mmd-library", "motion-imports")

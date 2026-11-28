@@ -9,7 +9,8 @@ import test_route_registry
 import test_server
 from brain.characters import Repository
 from character_tool import compose
-from character_library import digest, write_json
+from character_library import write_json
+from resource_store import digest
 from daemon.agentd_server import AgentdServer
 from infra.store import open_store
 from personal.rituals import Rituals

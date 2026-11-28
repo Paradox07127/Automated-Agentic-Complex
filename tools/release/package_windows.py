@@ -20,7 +20,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
-from character_library import Library, digest, write_json
+from character_library import Library, write_json
+from resource_store import digest
 import build_components
 import windows_exe
 

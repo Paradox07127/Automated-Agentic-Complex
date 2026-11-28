@@ -6,7 +6,7 @@ import json
 import re
 
 from sessions.events import command_text, tool_category
-from sessions.session_digest import COUNT, TEST_CMD
+from sessions.check_result import COUNT, TEST_CMD
 
 IDLE = 15 * 60  # a segment closes after this long without a frame of its session
 LONG = 90 * 60  # and at this length, as a phase the next segment continues from

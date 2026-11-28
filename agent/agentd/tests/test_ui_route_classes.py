@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from infra.plugins import DEFAULTS
-from api.handler import ROUTES  # noqa: E402
+from route_registry import REGISTRY  # noqa: E402
 
 ROUTE_CLASSES = Path(__file__).resolve().parents[3] / "protocol" / "ui-bridge" / "routes.json"
 CLASSES = {"read", "write", "confirm_native", "native_only", "host_only", "hook_only", "integration_only", "stream"}
@@ -50,9 +50,9 @@ class UIRouteClassesTest(unittest.TestCase):
     def test_every_route_has_exactly_one_entry(self):
         listed = Counter((entry["method"], entry["path"]) for entry in self.entries)
         self.assertEqual([key for key, n in listed.items() if n > 1], [])
-        routes = {route_key(method, path) for method, path, _ in ROUTES}
+        routes = {route_key(r.method, r.path) for r in REGISTRY}
         self.assertEqual(sorted(routes - listed.keys()), [], "missing from routes.json")
-        self.assertEqual(sorted(listed.keys() - routes), [], "not in server.ROUTES")
+        self.assertEqual(sorted(listed.keys() - routes), [], "not in REGISTRY")
 
     def test_fields_and_values(self):
         for entry in self.entries:
@@ -71,10 +71,10 @@ class UIRouteClassesTest(unittest.TestCase):
         by_key = {(entry["method"], entry["path"]): entry for entry in self.entries}
         self.assertEqual(sorted(key for key, entry in by_key.items() if "stack" in entry["surfaces"]), sorted(STACK))
         self.assertEqual(by_key[("POST", "/reset")]["class"], "confirm_native")
-        for method, path, tokens in ROUTES:
-            if tokens in (("hook_token",), ("integration_token",)):
-                with self.subTest(method=method, path=path):
-                    self.assertEqual(by_key[route_key(method, path)]["class"], tokens[0].replace("_token", "_only"))
+        for r in REGISTRY:
+            if r.tokens in (("hook_token",), ("integration_token",)):
+                with self.subTest(method=r.method, path=r.path):
+                    self.assertEqual(by_key[route_key(r.method, r.path)]["class"], r.tokens[0].replace("_token", "_only"))
 
 
 if __name__ == "__main__":

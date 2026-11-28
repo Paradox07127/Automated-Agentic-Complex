@@ -3,7 +3,8 @@ from dataclasses import replace
 
 import numpy as np
 
-from character_library import Package, digest
+from character_library import Package
+from resource_store import digest
 from ..common import canonical_json, sha256_bytes
 from ..import_generated import contact_intervals, despike, lock_schedule
 from ..import_vmd import install_clips, package_rig
