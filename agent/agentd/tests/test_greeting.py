@@ -10,7 +10,6 @@ from daemon.agentd_server import AgentdServer
 
 class GreetingTest(unittest.TestCase):
     request = test_route_registry.ProactiveRoutesTest.request
-    wait_for = test_server.RitualTapTest.wait_for
 
     def setUp(self):
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
@@ -29,7 +28,7 @@ class GreetingTest(unittest.TestCase):
     def greet(self):
         status, response = self.request("POST", "/character/greeting", {})
         self.assertEqual(status, 202, response)
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=2.0))
         lines = [item["data"] for item in self.server.feed.since(0)
                  if item["event"] == "line" and item["data"]["line_id"] == response["line_id"]]
         self.assertTrue(lines and lines[-1]["final"] and not lines[-1]["cancelled"], lines)

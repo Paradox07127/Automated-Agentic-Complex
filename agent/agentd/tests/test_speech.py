@@ -19,6 +19,7 @@ from voice.speech import SpeechRelay  # noqa: E402
 from infra.service_ensure import ServiceEnsurer  # noqa: E402
 from voice.voice_provider import make_provider  # noqa: E402
 from support import serve_in_thread  # noqa: E402
+from support import wait_for  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("c2_validate", ROOT / "protocol/C2-speech-stream/validate.py")
 c2 = importlib.util.module_from_spec(_spec)
@@ -128,14 +129,6 @@ class _TTSHandler(BaseHTTPRequestHandler):
             leave()
 
 
-def wait_until(check, timeout=5.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if check():
-            return True
-        time.sleep(0.02)
-    return False
-
 
 class SpeechRelayTest(unittest.TestCase):
     def test_http_and_https_endpoints_without_user_information(self):
@@ -177,7 +170,7 @@ class SpeechRelayTest(unittest.TestCase):
                 tts, relay = self.relay(status=status)
                 seen = self.failures(relay)
                 speech_id = relay.speak("line-1", "一")
-                self.assertTrue(wait_until(lambda: seen))
+                self.assertTrue(wait_for(lambda: seen))
                 self.assertEqual(seen, [("speech.failed", speech_id, {"reason": f"http_{status}"})])
                 self.assertFalse(relay.busy())
                 self.assertEqual(relay.lines.since(0), [])
@@ -186,7 +179,7 @@ class SpeechRelayTest(unittest.TestCase):
         relay = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
         seen = self.failures(relay)
         speech_id = relay.speak("line-1", "x")
-        self.assertTrue(wait_until(lambda: seen))
+        self.assertTrue(wait_for(lambda: seen))
         self.assertEqual(seen, [("speech.failed", speech_id, {"reason": "unreachable"})])
 
     def test_cut_before_begin_is_not_a_failure(self):
@@ -387,9 +380,9 @@ class SpeechRelayTest(unittest.TestCase):
             return real(conn)
         with mock.patch.object(speech_module.http.client.HTTPConnection, "connect", held):
             stuck = relay.speak("line-1", "一")
-            self.assertTrue(wait_until(lambda: connects))
+            self.assertTrue(wait_for(lambda: connects))
             threading.Thread(target=relay.cancel, daemon=True).start()
-            self.assertTrue(wait_until(lambda: relay._speeches[stuck].reason))
+            self.assertTrue(wait_for(lambda: relay._speeches[stuck].reason))
             started = time.monotonic()
             relay.busy()
             relay.receipt(stuck, "started", 0, 48000)
@@ -405,7 +398,7 @@ class SpeechRelayTest(unittest.TestCase):
     def test_cancel_returns_once_the_end_line_is_out_so_it_precedes_the_next_begin(self):
         _, relay = self.relay(segments=20, delay=0.05)
         relay.speak("line-1", "很长的一句")
-        self.assertTrue(wait_until(lambda: relay.lines.since(0)))
+        self.assertTrue(wait_for(lambda: relay.lines.since(0)))
         relay.cancel()
         self.assertEqual(relay.lines.since(0)[-1]["data"]["event"], "cancelled")
         relay.speak("line-2", "又一句")
@@ -541,7 +534,7 @@ class UtteranceTest(unittest.TestCase):
     def states(self, relay, utterance_id, count):
         """Each clause's end state once all `count` clauses have one."""
         settled = lambda: [c["state"] for c in relay.utterance(utterance_id)]
-        self.assertTrue(wait_until(lambda: len(settled()) == count and None not in settled()))
+        self.assertTrue(wait_for(lambda: len(settled()) == count and None not in settled()))
         return settled()
 
     def spoken(self, relay, texts, **begin):
@@ -619,7 +612,7 @@ class UtteranceTest(unittest.TestCase):
             with self.subTest(how=how):
                 tts, relay = self.relay(segments=10, delay=0.03)
                 utterance_id, _ = self.spoken(relay, ["第一个分句，", "第二个分句，", "第三个分句。"])
-                self.assertTrue(wait_until(lambda: relay.lines.since(0)))
+                self.assertTrue(wait_for(lambda: relay.lines.since(0)))
                 self.assertTrue(relay.busy())
                 if how == "by_id":
                     self.assertTrue(relay.cancel_utterance(utterance_id, "client_cancel"))
@@ -639,7 +632,7 @@ class UtteranceTest(unittest.TestCase):
                 tts, relay = self.relay(segments=10, delay=0.02)
                 utterance_id, _ = self.spoken(relay, ["第一个分句，", "第二个分句，", "第三个分句。"],
                                               interrupt_policy="clause_end")
-                self.assertTrue(wait_until(lambda: relay.lines.since(0)))
+                self.assertTrue(wait_for(lambda: relay.lines.since(0)))
                 if how == "by_id":
                     self.assertTrue(relay.cancel_utterance(utterance_id, "client_cancel"))
                 else:
@@ -660,7 +653,7 @@ class UtteranceTest(unittest.TestCase):
                 old = relay.begin_utterance("line-1", interrupt_policy=policy)
                 relay.add_clause(old, "旧台词第一句，")
                 relay.add_clause(old, "旧台词第二句。")
-                self.assertTrue(wait_until(lambda: relay.lines.since(0)))
+                self.assertTrue(wait_for(lambda: relay.lines.since(0)))
                 new = relay.begin_utterance("line-2")
                 relay.add_clause(new, "新台词的一句。")
                 relay.end_utterance(new)
@@ -696,7 +689,7 @@ class UtteranceTest(unittest.TestCase):
         old = relay.begin_utterance("line-1", generation=1, interrupt_policy="clause_end")
         relay.add_clause(old, "旧台词第一句，")
         relay.add_clause(old, "旧台词第二句。")
-        self.assertTrue(wait_until(lambda: relay.lines.since(0)))
+        self.assertTrue(wait_for(lambda: relay.lines.since(0)))
         new = relay.begin_utterance("line-2", generation=2)
         relay.generation = 2
         relay.add_clause(new, "新台词的一句。")
@@ -733,7 +726,7 @@ class UtteranceTest(unittest.TestCase):
         old = relay.begin_utterance("line-1", generation=1, interrupt_policy="clause_end")
         ids = [relay.add_clause(old, text) for text in ("甲乙丙丁，", "一二三四，", "五六七八。")]
         streamed = lambda: {item["data"]["speech_id"] for item in relay.lines.since(0)}
-        self.assertTrue(wait_until(lambda: ids[2] in streamed()))
+        self.assertTrue(wait_for(lambda: ids[2] in streamed()))
         relay.receipt(ids[0], "started", 0, 48000)  # the renderer plays clause 1; clause 2 waits there, clause 3 streams
         new = relay.begin_utterance("line-2", generation=2)
         relay.generation = 2
@@ -749,7 +742,7 @@ class UtteranceTest(unittest.TestCase):
         tts, relay = self.relay(segments=10, delay=0.03)
         utterance_id, _ = self.spoken(relay, ["第一个分句，", "第二个分句，", "第三个分句。"],
                                       interrupt_policy="clause_end")
-        self.assertTrue(wait_until(lambda: relay.lines.since(0)))
+        self.assertTrue(wait_for(lambda: relay.lines.since(0)))
         self.assertTrue(relay.cancel(immediate=True))
         lines = self.collect(relay, 1)
         self.assertEqual((lines[-1]["event"], lines[-1]["reason"]), ("cancelled", "client_cancel"))
@@ -760,7 +753,7 @@ class UtteranceTest(unittest.TestCase):
         tts, relay = self.relay(segments=10, delay=0.03)
         utterance_id, ids = self.spoken(relay, ["第一个分句，", "第二个分句，", "第三个分句。"],
                                         interrupt_policy="clause_end")
-        self.assertTrue(wait_until(lambda: relay.lines.since(0)))
+        self.assertTrue(wait_for(lambda: relay.lines.since(0)))
         self.assertEqual(relay.cancel_speech(ids[0]), "cancelled")
         lines = self.collect(relay, 1)
         self.assertEqual((lines[-1]["event"], lines[-1]["reason"]), ("cancelled", "client_cancel"))
@@ -865,7 +858,7 @@ class EnsureTest(unittest.TestCase):
         with mock.patch.object(speech_module.http.client.HTTPConnection, "connect", counted):
             seen = self.failures(relay)
             speech_id = relay.speak("line-1", "你好")
-            self.assertTrue(wait_until(lambda: seen))
+            self.assertTrue(wait_for(lambda: seen))
         self.assertEqual(seen, [("speech.failed", speech_id, {"reason": "unreachable"})])
         self.assertEqual(len(connects), 1)
         self.assertEqual(len(self.run.calls), 1)
@@ -875,10 +868,10 @@ class EnsureTest(unittest.TestCase):
         relay = self.relay(lambda: ("fail gpu busy\n", 1))
         seen = self.failures(relay)
         first = relay.speak("line-1", "你好")
-        self.assertTrue(wait_until(lambda: seen))
+        self.assertTrue(wait_for(lambda: seen))
         started = time.monotonic()
         second = relay.speak("line-2", "你好")
-        self.assertTrue(wait_until(lambda: len(seen) == 2, timeout=1.0))
+        self.assertTrue(wait_for(lambda: len(seen) == 2, timeout=1.0))
         self.assertLess(time.monotonic() - started, 1.0)
         self.assertEqual(seen, [("speech.failed", first, {"reason": "unreachable"}),
                                 ("speech.failed", second, {"reason": "unreachable"})])
@@ -946,14 +939,14 @@ class EnsureTest(unittest.TestCase):
         self.assertEqual(len(relay._utterances[third].queue), 1)  # not requested while the first one synthesizes
         ensurer.gate.set()
         self.assertTrue(relay._utterances[first].finished.wait(2))
-        self.assertTrue(wait_until(lambda: not relay._utterances[third].queue, timeout=2.0))
+        self.assertTrue(wait_for(lambda: not relay._utterances[third].queue, timeout=2.0))
 
     @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_without_an_ensurer_unreachable_is_reported_at_once(self):
         relay = self.relay(lambda: self.fail("no ensurer runs"), ensurer=False)
         seen = self.failures(relay)
         speech_id = relay.speak("line-1", "你好")
-        self.assertTrue(wait_until(lambda: seen, timeout=1.0))
+        self.assertTrue(wait_for(lambda: seen, timeout=1.0))
         self.assertEqual(seen, [("speech.failed", speech_id, {"reason": "unreachable"})])
 
 
@@ -977,7 +970,7 @@ class RemoteFailureTest(unittest.TestCase):
         relay.on_event = lambda kind, speech_id, attrs: (seen.append((kind, speech_id, attrs)),
                                                          voice.on_speech(kind, attrs))
         speech_id = relay.speak("line-1", "你好")
-        self.assertTrue(wait_until(lambda: not relay.busy() and seen))
+        self.assertTrue(wait_for(lambda: not relay.busy() and seen))
         self.assertEqual(other.bodies, [])
         self.assertEqual(len(tts.bodies), 1)
         self.assertEqual(seen, [("speech.failed", speech_id, {"reason": "http_503"})])
@@ -990,7 +983,7 @@ class RemoteFailureTest(unittest.TestCase):
         with mock.patch("voice.speech.CONNECT_S", 0.2):
             started = time.monotonic()
             speech_id = relay.speak("line-1", "你好")
-            self.assertTrue(wait_until(lambda: seen))
+            self.assertTrue(wait_for(lambda: seen))
         self.assertEqual(seen, [("speech.failed", speech_id, {"reason": "unreachable"})])
         self.assertLess(time.monotonic() - started, 5)
 

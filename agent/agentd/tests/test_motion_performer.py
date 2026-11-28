@@ -20,6 +20,7 @@ from motion.client import ServiceError  # noqa: E402
 from motion.performer import Performer  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
 import support  # noqa: E402
+from support import wait_for  # noqa: E402
 import test_server  # noqa: E402
 
 
@@ -36,12 +37,6 @@ SERVICE_URL = "http://127.0.0.1:48830"  # --motion-url
 SERVICE = {"backend": "generated", "token": "service-secret"}
 PACKAGES = Path(__file__).resolve().parent / "fixtures" / "motion-catalog"  # <id>/runtime/characters/<id>/c7/animation
 
-
-def wait_for(predicate, seconds=5.0):
-    deadline = time.monotonic() + seconds
-    while not predicate() and time.monotonic() < deadline:
-        time.sleep(0.01)
-    return predicate()
 
 
 class Clock:

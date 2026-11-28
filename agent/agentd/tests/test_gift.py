@@ -18,6 +18,7 @@ from infra.store import open_store  # noqa: E402
 from traces.trace_store import TraceStore, new_trace_id  # noqa: E402
 import test_server  # noqa: E402
 from support import serve_in_thread  # noqa: E402
+from support import until  # noqa: E402
 
 
 class GiftSourceTest(unittest.TestCase):
@@ -67,12 +68,6 @@ class GiftTest(unittest.TestCase):
         self.server.server_close()
         self.thread.join(2)
 
-    def wait_for(self, predicate):
-        deadline = time.monotonic() + 2
-        while not predicate() and time.monotonic() < deadline:
-            time.sleep(0.01)
-        self.assertTrue(predicate())
-
     def feed(self, event):
         return [{k: v for k, v in item["data"].items() if k != "seq"}
                 for item in self.server.feed.since(0) if item["event"] == event]
@@ -97,7 +92,7 @@ class GiftTest(unittest.TestCase):
                     while not events or events[-1]["event"] != "gift" \
                             or json.loads(events[-1]["data"])["state"] != "answered":
                         events.append(test_server.FeedServerCase.next_event(self, response))
-                    self.wait_for(lambda: not self.server._live_lines)
+                    until(self, lambda: not self.server._live_lines, timeout=2)
                 finally:
                     conn.close()
                 gifts = [json.loads(item["data"]) for item in events if item["event"] == "gift"]
@@ -150,7 +145,7 @@ class GiftTest(unittest.TestCase):
         self.assertEqual(self.feed("gift"), [
             {"gift_id": gift["gift_id"], "state": "queued", "count": 1, "line_id": None}])
         release.set()
-        self.wait_for(lambda: len(self.rows) == 2 and not self.server._live_lines)
+        until(self, lambda: len(self.rows) == 2 and not self.server._live_lines, timeout=2)
         self.assertEqual([(row["turn_id"], row["source"], row["state"]) for row in self.rows],
                          [(current["line_id"], "text", "completed"),
                           (self.feed("gift")[-1]["line_id"], "gift", "completed")])
@@ -173,7 +168,7 @@ class GiftTest(unittest.TestCase):
         self.assertTrue(all(g["line_id"] is None and g["state"] == "queued" for g in self.feed("gift")))
         self.assertEqual((self.rows, self.server.mouth.calls, self.server.speech.calls), ([], [], []))
         self.server.speech.playing = False
-        self.wait_for(lambda: len(self.rows) == 1 and not self.server._live_lines)
+        until(self, lambda: len(self.rows) == 1 and not self.server._live_lines, timeout=2)
         self.assertEqual((self.rows[0]["source"], self.rows[0]["user_text"]), ("gift", "（送了你 3 份礼物）"))
         self.assertEqual(len(self.server.mouth.calls), 1)
         self.assertEqual(self.feed("gift")[-1],
@@ -190,7 +185,7 @@ class GiftTest(unittest.TestCase):
                 self.assertEqual(len(self.rows), before)
                 self.assertEqual(self.feed("gift")[-1]["state"], "queued")
                 setattr(self.server, field, None if field == "switch" else False)
-                self.wait_for(lambda: len(self.rows) == before + 1 and not self.server._live_lines)
+                until(self, lambda: len(self.rows) == before + 1 and not self.server._live_lines, timeout=2)
                 self.assertEqual((self.feed("gift")[-1]["gift_id"], self.feed("gift")[-1]["state"]),
                                  (gift["gift_id"], "answered"))
 
@@ -215,7 +210,7 @@ class GiftTest(unittest.TestCase):
         with mock.patch.object(self.server.gate, "commit") as commit:
             status, _ = self.gift()
             self.assertEqual(status, 202)
-            self.wait_for(lambda: self.rows and not self.server._live_lines)
+            until(self, lambda: self.rows and not self.server._live_lines, timeout=2)
             line_id = self.rows[0]["turn_id"]
             self.assertEqual((self.server.gate._count, self.server.gate._last), (0, {}))
             commit.assert_not_called()
@@ -232,7 +227,7 @@ class GiftTest(unittest.TestCase):
                 self.server.muted = muted
                 before = len(self.rows)
                 self.assertEqual(self.gift()[0], 202)
-                self.wait_for(lambda: len(self.rows) == before + 1 and not self.server._live_lines)
+                until(self, lambda: len(self.rows) == before + 1 and not self.server._live_lines, timeout=2)
                 line_id = self.rows[-1]["turn_id"]
                 self.assertEqual({line["speak"] for line in self.feed("line") if line["line_id"] == line_id},
                                  {not muted})
@@ -244,7 +239,7 @@ class GiftTest(unittest.TestCase):
                 self.server.character_agent.settings = SimpleNamespace(snapshot=lambda: {"reply_language": code})
                 before = len(self.rows)
                 self.assertEqual(self.gift()[0], 202)
-                self.wait_for(lambda: len(self.rows) == before + 1 and not self.server._live_lines)
+                until(self, lambda: len(self.rows) == before + 1 and not self.server._live_lines, timeout=2)
                 self.assertEqual((self.rows[-1]["source"], self.rows[-1]["user_text"]), ("gift", text))
 
     def test_tick_without_a_waiting_gift_never_asks_the_runtime(self):
@@ -264,7 +259,7 @@ class GiftTest(unittest.TestCase):
             delivered=mock.Mock(), close=mock.Mock(), public=lambda discover=False, *, wait=True: {"ready": True, "routes": {"chat": {"ready": True}}},
             reply_language=ReplyLanguage(), settings=SimpleNamespace(snapshot=lambda: {"reply_language": "zh-Hans"}))
         self.assertEqual(self.gift()[0], 202)
-        self.wait_for(lambda: agent.delivered.called)
+        until(self, lambda: agent.delivered.called, timeout=2)
         self.assertEqual((agent.prepare.call_args.args[1], agent.prepare.call_args.args[4]),
                          ("（送了你一份礼物）", "gift"))
         self.assertEqual(self.server.mouth.calls, [])

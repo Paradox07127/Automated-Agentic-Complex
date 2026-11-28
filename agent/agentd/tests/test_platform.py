@@ -12,6 +12,7 @@ import warnings
 
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
+from support import wait_for  # noqa: E402
 from character_agent.harness.transport import runner_environment
 from infra.platform import (child_environment, lock_file, make_private_dir, new_group_options, release_group,
                             signal_group, track_group, unlock_file)
@@ -23,14 +24,6 @@ HOLDER = ("import sys,time;sys.path.insert(0,{agentd!r});from infra.platform imp
 PARENT = ("import subprocess,sys,time;subprocess.Popen([sys.executable,'-I','-c',sys.argv[1],*sys.argv[2:]],"
           "creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0));time.sleep(600)")
 
-
-def wait_for(predicate, seconds=10):
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(0.05)
-    return False
 
 
 def free(path):
@@ -72,11 +65,11 @@ class GroupTests(unittest.TestCase):
                                     **new_group_options())
             track_group(proc)
             try:
-                self.assertTrue(wait_for(ready.exists), "grandchild never took the lock")
+                self.assertTrue(wait_for(ready.exists, timeout=10), "grandchild never took the lock")
                 self.assertFalse(free(lock))
                 signal_group(proc, force=True)
                 proc.wait(timeout=5)
-                self.assertTrue(wait_for(lambda: free(lock)), "grandchild outlived its group")
+                self.assertTrue(wait_for(lambda: free(lock), timeout=10), "grandchild outlived its group")
             finally:
                 if proc.poll() is None:
                     proc.kill()

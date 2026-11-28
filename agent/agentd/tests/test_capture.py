@@ -21,6 +21,7 @@ from observation.attention import AttentionStore  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.main import build_capture  # noqa: E402
 from support import serve_in_thread  # noqa: E402
+from support import until  # noqa: E402
 from test_server import KernelLines, Script, ScriptedMouth  # noqa: E402
 
 T0 = 1792300000.0
@@ -1122,12 +1123,6 @@ class CaptureServerTest(unittest.TestCase):
         conn.close()
         return response.status, data
 
-    def wait_for(self, predicate):
-        deadline = time.monotonic() + 10
-        while not predicate() and time.monotonic() < deadline:
-            time.sleep(0.02)
-        self.assertTrue(predicate())
-
     def test_observation_detail_ui_only_and_policy_revocation(self):
         self.start(share=True)
         self.focus_code()
@@ -1137,7 +1132,7 @@ class CaptureServerTest(unittest.TestCase):
         request_id = request["request_id"]
         self.assertEqual(self.post("/context/image", {"request_id": request_id, "window_id": 2,
             "png_base64": base64.b64encode(png()).decode()})[0], 202)
-        self.wait_for(lambda: self.server.capture.result(request_id) == "ready")
+        until(self, lambda: self.server.capture.result(request_id) == "ready", timeout=10)
         self.server._assembled = (time.time(), [{"type": "view", "observation_id": request_id}])
 
         def get(token):
@@ -1169,7 +1164,7 @@ class CaptureServerTest(unittest.TestCase):
                                                        request_id=ocr["request_id"])),
                          (202, {"accepted": True}))
         judge_log = Path(self.tmp.name) / "capture-judge.jsonl"
-        self.wait_for(lambda: judge_log.exists() and '"need_image"' in judge_log.read_text(encoding="utf-8"))
+        until(self, lambda: judge_log.exists() and '"need_image"' in judge_log.read_text(encoding="utf-8"), timeout=10)
         self.assertTrue(all(json.loads(line)["backend"] == "rules" for line in judge_log.read_text(encoding="utf-8").splitlines()))
         status, look = self.post("/look", {})
         image = base64.b64encode(png()).decode()
@@ -1179,11 +1174,11 @@ class CaptureServerTest(unittest.TestCase):
             self.assertEqual(self.post("/context/image", {"request_id": look["request_id"], "window_id": 2,
                                                           "png_base64": image}),
                              (202, {"accepted": True, "request_id": look["request_id"], "status": "pending"}))
-            self.wait_for(lambda: self.server.capture.view() is not None)
+            until(self, lambda: self.server.capture.view() is not None, timeout=10)
         else:
             self.assertEqual((status, look), (409, {"error": "vision_off", "status": "unavailable"}))
         self.assertEqual(self.post("/say", {"text": "你好"})[0], 202)
-        self.wait_for(lambda: any(body.get("stream") for _, _, body in self.fake.bodies))
+        until(self, lambda: any(body.get("stream") for _, _, body in self.fake.bodies), timeout=10)
         sent = json.dumps([body for _, _, body in self.fake.bodies], ensure_ascii=False)
         # Judge and capture logs are on disk: window text and titles never go there, flags on or off.
         logs = "".join((Path(self.tmp.name) / name).read_text(encoding="utf-8") for name in ("capture-judge.jsonl", "capture.jsonl")
@@ -1221,13 +1216,13 @@ class CaptureServerTest(unittest.TestCase):
         self.focus_code()
         status, body = self.post("/say", {"text": "你看看这个", "source": "voice", "look": True})
         self.assertEqual((status, body.get("command")), (202, "look"))
-        self.wait_for(lambda: any(i["event"] == "request" for i in self.server.feed.since(0)))
+        until(self, lambda: any(i["event"] == "request" for i in self.server.feed.since(0)), timeout=10)
         [request] = [i["data"] for i in self.server.feed.since(0) if i["event"] == "request"]
         time.sleep(0.3)
         self.assertEqual(self.stream_bodies(), [])  # no answer before the image is in
         self.assertEqual(self.post("/context/image", {"request_id": request["request_id"], "window_id": 2,
                                                       "png_base64": base64.b64encode(png()).decode()})[0], 202)
-        self.wait_for(self.stream_bodies)
+        until(self, self.stream_bodies, timeout=10)
         [index] = self.stream_bodies()
         self.assertIn("The user's window, just looked at", json.dumps(self.fake.bodies[index][2], ensure_ascii=False))
         self.assertEqual(self.fake.bodies[index - 1][2]["messages"][0]["content"][0]["type"], "image")
@@ -1236,22 +1231,22 @@ class CaptureServerTest(unittest.TestCase):
         self.start(share=True)
         self.focus_code()
         self.assertEqual(self.post("/say", {"text": "看一下", "source": "voice", "look": True})[0], 202)
-        self.wait_for(lambda: any(i["event"] == "request" for i in self.server.feed.since(0)))
+        until(self, lambda: any(i["event"] == "request" for i in self.server.feed.since(0)), timeout=10)
         self.assertEqual(self.post("/say", {"text": "停下", "source": "voice"}), (200, {"command": "stop"}))
-        self.wait_for(lambda: any(i["event"] == "line" and i["data"]["final"] for i in self.server.feed.since(0)))
+        until(self, lambda: any(i["event"] == "line" and i["data"]["final"] for i in self.server.feed.since(0)), timeout=10)
         [line] = [i["data"] for i in self.server.feed.since(0) if i["event"] == "line"]
         self.assertTrue(line["cancelled"])
         time.sleep(0.3)
         self.assertEqual(self.stream_bodies(), [])
         # Control: the lock is free, so the next line streams.
         self.assertEqual(self.post("/say", {"text": "你好"})[0], 202)
-        self.wait_for(self.stream_bodies)
+        until(self, self.stream_bodies, timeout=10)
 
     def look_once(self):
         _, look = self.post("/look", {})
         self.assertEqual(self.post("/context/image", {"request_id": look["request_id"], "window_id": 2,
                                                       "png_base64": base64.b64encode(png()).decode()})[0], 202)
-        self.wait_for(lambda: self.server.capture.view() is not None)
+        until(self, lambda: self.server.capture.view() is not None, timeout=10)
 
     def requests(self):
         return [i["data"] for i in self.server.feed.since(0) if i["event"] == "request"]
@@ -1262,7 +1257,7 @@ class CaptureServerTest(unittest.TestCase):
         self.look_once()
         self.server.capture.budget.times.extend([time.time()] * 200)  # the daily cap is reached
         self.assertEqual(self.post("/say", {"text": "看一下", "source": "voice", "look": True})[0], 202)
-        self.wait_for(self.stream_bodies)
+        until(self, self.stream_bodies, timeout=10)
         [index] = self.stream_bodies()
         sent = json.dumps(self.fake.bodies[index][2], ensure_ascii=False)
         self.assertNotIn("The user's window, just looked at", sent)
@@ -1272,19 +1267,19 @@ class CaptureServerTest(unittest.TestCase):
         self.start(share=True)
         self.focus_code()
         self.assertEqual(self.post("/say", {"text": "看一下", "source": "voice", "look": True})[0], 202)
-        self.wait_for(lambda: len(self.requests()) == 1)
+        until(self, lambda: len(self.requests()) == 1, timeout=10)
         self.assertEqual(self.post("/say", {"text": "看一下", "source": "voice", "look": True})[0], 202)
-        self.wait_for(lambda: len(self.requests()) == 2)
+        until(self, lambda: len(self.requests()) == 2, timeout=10)
         first, second = self.requests()
         image = base64.b64encode(png()).decode()
         self.assertEqual(self.post("/context/image", {"request_id": first["request_id"], "window_id": 2,
                                                       "png_base64": image})[0], 202)
-        self.wait_for(lambda: '"type": "image"' in json.dumps([body for _, _, body in self.fake.bodies]))
+        until(self, lambda: '"type": "image"' in json.dumps([body for _, _, body in self.fake.bodies]), timeout=10)
         time.sleep(0.3)
         self.assertEqual(self.stream_bodies(), [])  # the older look's description does not answer the newer line
         self.assertEqual(self.post("/context/image", {"request_id": second["request_id"], "window_id": 2,
                                                       "png_base64": image})[0], 202)
-        self.wait_for(self.stream_bodies)
+        until(self, self.stream_bodies, timeout=10)
         [index] = self.stream_bodies()
         self.assertIn("The user's window, just looked at", json.dumps(self.fake.bodies[index][2], ensure_ascii=False))
 
@@ -1318,13 +1313,13 @@ class CaptureServerTest(unittest.TestCase):
         self.focus_code()
         self.look_once()
         self.assertEqual(self.post("/say", {"text": "看一下", "source": "voice", "look": True})[0], 202)
-        self.wait_for(lambda: len(self.requests()) == 2)
+        until(self, lambda: len(self.requests()) == 2, timeout=10)
         request_id = self.requests()[-1]["request_id"]
         reported = time.monotonic()
         failure = {"request_id": request_id, "window_id": 2, "error": "capture_failed"}
         self.assertEqual(self.post("/context/image", {**failure, "error": "nope"}), (400, {"error": "invalid_payload"}))
         self.assertEqual(self.post("/context/image", failure), (200, {"request_id": request_id, "status": "failed"}))
-        self.wait_for(self.stream_bodies)
+        until(self, self.stream_bodies, timeout=10)
         self.assertLess(time.monotonic() - reported, 5)
         [index] = self.stream_bodies()
         sent = json.dumps(self.fake.bodies[index][2], ensure_ascii=False)
@@ -1343,10 +1338,10 @@ class CaptureServerTest(unittest.TestCase):
         now = time.time()
         self.focus_on(safari, now - 8)
         self.assertEqual(self.post("/say", {"text": "看一下", "source": "voice", "look": True})[0], 202)
-        self.wait_for(lambda: len(self.requests()) == 1)
+        until(self, lambda: len(self.requests()) == 1, timeout=10)
         self.focus_on(CODE, now + 1)
         self.assertEqual(self.post("/say", {"text": "看一下", "source": "voice", "look": True})[0], 202)
-        self.wait_for(lambda: len(self.requests()) == 2)
+        until(self, lambda: len(self.requests()) == 2, timeout=10)
         a, b = self.requests()
         self.assertEqual((a["window_id"], b["window_id"]), (1, 2))
         for request, window_id, image in ((b, 2, second), (a, 1, first)):
@@ -1354,7 +1349,7 @@ class CaptureServerTest(unittest.TestCase):
                                                           "png_base64": base64.b64encode(image).decode()})[0], 202)
         vision.gates[second].set()
         vision.gates[first].set()
-        self.wait_for(self.stream_bodies)
+        until(self, self.stream_bodies, timeout=10)
         [index] = self.stream_bodies()
         sent = json.dumps(self.fake.bodies[index][2], ensure_ascii=False)
         self.assertIn("The user's window, just looked at: DESCRIBED-WINDOW-B", sent)
@@ -1363,7 +1358,7 @@ class CaptureServerTest(unittest.TestCase):
     def say_and_wait(self, words):
         count = len(self.stream_bodies())
         self.assertEqual(self.post("/say", {"text": words})[0], 202)
-        self.wait_for(lambda: len(self.stream_bodies()) == count + 1)
+        until(self, lambda: len(self.stream_bodies()) == count + 1, timeout=10)
         return json.dumps(self.fake.bodies[self.stream_bodies()[-1]][2], ensure_ascii=False)
 
     def test_page_text_reaches_the_mouth_only_with_the_switch(self):
@@ -1397,7 +1392,7 @@ class CaptureServerTest(unittest.TestCase):
         _, look = self.post("/look", {})
         self.post("/context/image", {"request_id": look["request_id"], "window_id": 2,
                                      "png_base64": base64.b64encode(png()).decode()})
-        self.wait_for(lambda: self.server.capture.result(look["request_id"]) == "ready")
+        until(self, lambda: self.server.capture.result(look["request_id"]) == "ready", timeout=10)
         self.server.capture.secure_input(True)
         self.server.capture.secure_input(False)
         context = self.server.context("看一下", look["request_id"])
@@ -1409,7 +1404,7 @@ class CaptureServerTest(unittest.TestCase):
         self.focus_code()
         status, body = self.post("/say", {"text": "看一下", "source": "voice", "look": True})
         self.assertEqual((status, body.get("command")), (202, "look"))
-        self.wait_for(self.stream_bodies)
+        until(self, self.stream_bodies, timeout=10)
         self.assertEqual([i for i in self.server.feed.since(0) if i["event"] == "request"], [])
 
     def test_say_with_look_waits_for_the_view_then_answers(self):
@@ -1417,13 +1412,13 @@ class CaptureServerTest(unittest.TestCase):
         self.focus_code()
         status, body = self.post("/say", {"text": "这个报错是什么意思", "look": True})
         self.assertEqual((status, body.get("command")), (202, "look"))
-        self.wait_for(lambda: len(self.requests()) == 1)
+        until(self, lambda: len(self.requests()) == 1, timeout=10)
         [request] = self.requests()
         time.sleep(0.3)
         self.assertEqual(self.stream_bodies(), [])  # no answer before the image is in
         self.assertEqual(self.post("/context/image", {"request_id": request["request_id"], "window_id": 2,
                                                       "png_base64": base64.b64encode(png()).decode()})[0], 202)
-        self.wait_for(self.stream_bodies)
+        until(self, self.stream_bodies, timeout=10)
         [index] = self.stream_bodies()
         self.assertIn("The user's window, just looked at", json.dumps(self.fake.bodies[index][2], ensure_ascii=False))
 
@@ -1435,7 +1430,7 @@ class CaptureServerTest(unittest.TestCase):
                                                                  step(trace, kind, span, **fields))[1]
         status, body = self.post("/say", {"text": "这里写了什么", "look_window": {"window_id": 77, "pid": 501}})
         self.assertEqual((status, body.get("command")), (202, "look"))
-        self.wait_for(lambda: len(self.requests()) == 1)
+        until(self, lambda: len(self.requests()) == 1, timeout=10)
         [request] = self.requests()
         self.assertEqual((request["window_id"], request["mode"], request["reason"]), (77, "text", "look_window"))
         self.assertEqual([attrs["mode"] for kind, attrs in steps if kind == "observation.requested"], ["text"])
@@ -1444,14 +1439,14 @@ class CaptureServerTest(unittest.TestCase):
         notes = {"window_id": 77, "app": "Notes", "bundle_id": "com.apple.Notes", "title": "清单"}
         self.assertEqual(self.post("/context/text", text(notes, "NOTES-WINDOW-TEXT " + LONG,
                                                          request_id=request["request_id"]))[0], 202)
-        self.wait_for(self.stream_bodies)
+        until(self, self.stream_bodies, timeout=10)
         [index] = self.stream_bodies()
         self.assertIn("The user's window, just looked at: NOTES-WINDOW-TEXT", json.dumps(self.fake.bodies[index][2], ensure_ascii=False))
 
     def look_window_fails(self):
         self.focus_code()
         self.assertEqual(self.post("/say", {"text": "这里写了什么", "look_window": {"window_id": 77}})[0], 202)
-        self.wait_for(lambda: len(self.requests()) == 1)
+        until(self, lambda: len(self.requests()) == 1, timeout=10)
         request_id = self.requests()[0]["request_id"]
         self.assertEqual(self.post("/context/image", {"request_id": request_id, "window_id": 77, "error": "ax_empty"}),
                          (200, {"request_id": request_id, "status": "unavailable"}))
@@ -1468,10 +1463,10 @@ class CaptureServerTest(unittest.TestCase):
         self.assertEqual(self.post("/context/text", text(notes, LONG))[0], 202)
         said = time.monotonic()
         self.look_window_fails()
-        self.wait_for(lambda: len(self.requests()) == 2)
+        until(self, lambda: len(self.requests()) == 2, timeout=10)
         image = self.requests()[1]
         self.assertEqual((image["window_id"], image["mode"], image["reason"]), (77, "image", "look_window"))
-        self.wait_for(self.stream_bodies)
+        until(self, self.stream_bodies, timeout=10)
         self.assertLess(time.monotonic() - said, turns.LOOK_WAIT + 1.5)
         [index] = self.stream_bodies()
         # The line waited for the image request, which never came back.
@@ -1482,7 +1477,7 @@ class CaptureServerTest(unittest.TestCase):
         self.server.capture.vision = None
         self.look_window_fails()
         reported = time.monotonic()
-        self.wait_for(self.stream_bodies)
+        until(self, self.stream_bodies, timeout=10)
         self.assertLess(time.monotonic() - reported, 5)
         self.assertEqual(len(self.requests()), 1)
         [index] = self.stream_bodies()
@@ -1494,7 +1489,7 @@ class CaptureServerTest(unittest.TestCase):
         status, body = self.post("/say", {"text": "这个报错是什么意思"})
         self.assertEqual(status, 202)
         self.assertNotIn("command", body)
-        self.wait_for(self.stream_bodies)
+        until(self, self.stream_bodies, timeout=10)
         self.assertEqual(self.requests(), [])
 
     def test_say_with_look_keeps_deterministic_commands(self):
@@ -1556,7 +1551,7 @@ class CaptureServerTest(unittest.TestCase):
                          (413, {"error": "too_large"}))
         self.assertEqual(self.post("/context/image", image(jpeg_base64=encode(jpeg(1280, 720, marker=0xC2)))),
                          (202, {"accepted": True, "request_id": request["request_id"], "status": "pending"}))
-        self.wait_for(lambda: self.server.capture.result(request["request_id"]) == "ready")
+        until(self, lambda: self.server.capture.result(request["request_id"]) == "ready", timeout=10)
         self.assertEqual(vision.images, [jpeg(1280, 720, marker=0xC2)])
 
 

@@ -20,6 +20,7 @@ import test_capture  # noqa: E402
 import test_server  # noqa: E402
 import test_speech  # noqa: E402
 from support import serve_in_thread  # noqa: E402
+from support import wait_for  # noqa: E402
 
 
 class GatedTTS(test_speech.FakeTTS):
@@ -115,12 +116,6 @@ def relay_for(case,tts_class=test_speech.FakeTTS, clock=time.monotonic, **fake):
     return tts, SpeechRelay(f"http://127.0.0.1:{tts.server_port}", epoch=1, character="voice_a", language="zh",
                             clock=clock)
 
-
-def wait_for(predicate, seconds=5.0):
-    deadline = time.monotonic() + seconds
-    while not predicate() and time.monotonic() < deadline:
-        time.sleep(0.01)
-    return predicate()
 
 
 class TurnTest(test_server.FeedServerCase):

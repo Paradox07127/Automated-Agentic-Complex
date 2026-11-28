@@ -20,6 +20,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import until  # noqa: E402
 from sessions.approvals import ApprovalBroker
 from tool_gateway.computer_use import (ComputerControlConfig, ComputerControlClient, ComputerUseError, SERVER_NAME, TOOLS,
                                        check_endpoint, endpoint_path, mcp_result)
@@ -526,12 +527,6 @@ class OwnComputerWiringTest(unittest.TestCase):
         patcher.start(); self.addCleanup(patcher.stop)
         return calls
 
-    def until(self, predicate):
-        deadline = time.monotonic() + 3
-        while not predicate():
-            if time.monotonic() > deadline: self.fail("condition not reached")
-            time.sleep(.01)
-
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_every_turn_end_releases_the_sessions_grant(self):
         calls = self.native_calls()
@@ -539,7 +534,7 @@ class OwnComputerWiringTest(unittest.TestCase):
             calls.clear()
             session = self.busy_session()
             self.manager.turn_ended(session, status, "text", backend=session.backend)
-            self.until(lambda: calls)
+            until(self, lambda: calls, timeout=3)
             time.sleep(.05)
             self.assertEqual(calls, [(session.session_id, "desktop_release")], status)
 
@@ -551,7 +546,7 @@ class OwnComputerWiringTest(unittest.TestCase):
         self.manager.turn_ended(session, "interrupted", None, run=SessionRun())
         self.assertTrue(session.busy)
         self.manager.turn_ended(session, "completed", "current", backend=session.backend)
-        self.until(lambda: calls)
+        until(self, lambda: calls, timeout=3)
         time.sleep(.05)
         self.assertEqual(calls, [(session.session_id, "desktop_release")])
 

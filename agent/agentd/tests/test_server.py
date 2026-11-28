@@ -2229,12 +2229,6 @@ class AvatarVisibilityTest(FeedServerCase):
         self.server.events_token = EVENTS
         self.server.character_agent = KernelLines(self.server)
 
-    def wait_for(self, predicate, timeout=2.0):
-        deadline = time.monotonic() + timeout
-        while not predicate() and time.monotonic() < deadline:
-            time.sleep(0.01)
-        return predicate()
-
     def visibility(self, visible, reason="user", token=UI):
         return self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": reason}, token)
 
@@ -2276,8 +2270,8 @@ class AvatarVisibilityTest(FeedServerCase):
                 events = self.lines_until_final(response)
                 conn.close()
                 self.assertEqual({e["speak"] for e in events}, {True})
-                self.assertTrue(self.wait_for(
-                    lambda: ("speak", body["line_id"], "你来了，管理员。") in self.server.speech.calls))
+                self.assertTrue(support.wait_for(
+                    lambda: ("speak", body["line_id"], "你来了，管理员。") in self.server.speech.calls, timeout=2.0))
 
     def test_a_proactive_line_is_text_only_while_hidden(self):
         rows = []
@@ -2285,7 +2279,7 @@ class AvatarVisibilityTest(FeedServerCase):
         self.server.mouth = FakeMouth(["[intent:greet]好久", "没动了。"])
         self.assertEqual(self.visibility(False)[0], 200)
         self.assertTrue(self.server.claim_line("p-1", "（主动搭话）"))
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=2.0))
         time.sleep(0.1)  # a clause sent to TTS would have arrived by now
         self.assertEqual(self.server.speech.calls, [])
         lines = [i["data"] for i in self.server.feed.since(0) if i["event"] == "line"]
@@ -2302,12 +2296,12 @@ class AvatarVisibilityTest(FeedServerCase):
         self.server.mouth = FakeMouth(["好久没动了。"])
         self.server.muted = True  # shown, not voiced
         self.assertTrue(self.server.claim_line("p-1", "（主动搭话）"))
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=2.0))
         self.assertEqual(self.server.speech.calls, [])
         self.assertEqual((self.server.gate._count, events.count("line")), (1, 1))
         self.server.mouth = FakeMouth([])  # an empty reply says nothing
         self.assertTrue(self.server.claim_line("p-2", "（主动搭话）"))
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=2.0))
         self.assertEqual((self.server.gate._count, events.count("line")), (1, 1))
 
     def test_hiding_stops_the_speech_of_a_proactive_line_only(self):
@@ -2323,7 +2317,7 @@ class AvatarVisibilityTest(FeedServerCase):
             yield "次再说。"
         self.server.mouth = SimpleNamespace(stream=hiding_mouth, history=[])
         self.assertTrue(self.server.claim_line("p-1", "（主动搭话）"))
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=2.0))
         self.assertEqual(relay.calls, [("speak", "p-1", "好久没动了。"), ("cancel", "client_cancel", True)])
         [cut] = cuts()
         self.assertEqual((cut["speech_id"], cut["reason"]), ("s-cut", "client_cancel"))
@@ -2349,7 +2343,7 @@ class AvatarVisibilityTest(FeedServerCase):
         self.server.history = SimpleNamespace(record=lambda **row: rows.append(row), conversations=SimpleNamespace(active=None))
         self.server.mouth = FakeMouth(["好久没动了。"])
         self.assertTrue(self.server.claim_line("p-1", "（主动搭话）", material="离开前在做：SECRET-THREAD"))
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines and rows))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines and rows, timeout=2.0))
         [(text, context)] = self.server.mouth.calls
         self.assertIn("离开前在做：SECRET-THREAD", context)
         self.assertNotIn("SECRET-THREAD", text)  # the text a mouth keeps in its history
@@ -2375,19 +2369,13 @@ class RitualTapTest(FeedServerCase):
         self.server.rituals = Rituals(self.db, clock=lambda: self.now, summary=lambda day: None,
                                       on_change=self.server.ritual_check)
 
-    def wait_for(self, predicate, timeout=2.0):
-        deadline = time.monotonic() + timeout
-        while not predicate() and time.monotonic() < deadline:
-            time.sleep(0.01)
-        return predicate()
-
     def tap(self, token=UI, **extra):
         return self.request("POST", "/interaction/tap", {"at": "2026-10-22T08:00:00+08:00", **extra}, token)
 
     def test_a_tap_says_the_morning_once(self):
         status, body = self.tap()
         self.assertEqual((status, body["kind"]), (202, "morning"))
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines and self.rows))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
         lines = [i["data"] for i in self.server.feed.since(0) if i["event"] == "line"]
         self.assertEqual({line["line_id"] for line in lines}, {body["line_id"]})
         self.assertEqual({json.dumps(line["reason"]) for line in lines},
@@ -2406,7 +2394,7 @@ class RitualTapTest(FeedServerCase):
         self.assertEqual((self.server.gate._count, self.server.gate._last), (0, {}))
         self.assertNotIn(body["line_id"], self.server._proactive_lines)
         self.assertEqual(self.tap()[1]["kind"], "tap")  # said: a later tap gets a tap line
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines and len(self.rows) == 2))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines and len(self.rows) == 2, timeout=2.0))
         self.server.speech = None  # FakeRelay has no played() for /diag/state
         today = self.request("GET", "/diag/state")[1]["rituals"]
         self.assertEqual(today["pending"], [])
@@ -2419,7 +2407,7 @@ class RitualTapTest(FeedServerCase):
         self.server.egress = SimpleNamespace(authored=lambda part, text: text, redactions={})
         status, _ = self.tap()
         self.assertEqual(status, 202)
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines and self.rows))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
 
     def test_pending_changes_reach_the_feed(self):
         self.server.speech = None  # FakeRelay has no played() for /diag/state
@@ -2428,7 +2416,7 @@ class RitualTapTest(FeedServerCase):
         self.assertEqual(self.request("GET", "/diag/state")[1]["rituals"]["pending"], ["break", "morning"])
         status, body = self.tap()
         self.assertEqual((status, body["kind"]), (202, "break"))
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines and self.rows))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
         pending = [i["data"] for i in self.server.feed.since(0) if i["event"] == "pending"]
         self.assertEqual([p["kinds"] for p in pending], [["morning"], ["break", "morning"], ["morning"]])
         datetime.datetime.fromisoformat(pending[0]["since"])
@@ -2442,7 +2430,7 @@ class RitualTapTest(FeedServerCase):
                                       arc=lambda day: "10:00–10:40 调试 SECRET-ARC")
         status, body = self.tap()
         self.assertEqual((status, body["kind"]), (202, "report"))
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines and self.rows))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
         [(text, context)] = self.server.mouth.calls
         self.assertIn("Today so far: 10:00–10:40 调试 SECRET-ARC", context)
         self.assertNotIn("SECRET-ARC", text)
@@ -2453,14 +2441,14 @@ class RitualTapTest(FeedServerCase):
         status, body = self.tap()
         self.assertEqual(status, 202)
         self.server.cancel_turn("barge_in")
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines and self.rows))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
         self.assertEqual(self.rows[-1]["state"], "cancelled")
         self.assertEqual(self.server.rituals.pending(), ["morning"])
         self.assertEqual(self.tap()[1]["kind"], "tap")  # waiting out RETRY_AFTER
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines and len(self.rows) == 2))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines and len(self.rows) == 2, timeout=2.0))
         self.now += 60
         self.assertEqual(self.tap()[1]["kind"], "morning")
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=2.0))
 
     def test_muted_or_meeting_ritual_is_text_only(self):
         for owner, name in ((self.server, "muted"), (self.server.gate, "meeting")):
@@ -2468,7 +2456,7 @@ class RitualTapTest(FeedServerCase):
                 setattr(owner, name, True)
                 self.server.rituals.set_pending("break", {"minutes": 50})
                 self.assertEqual(self.tap()[0], 202)
-                self.assertTrue(self.wait_for(lambda: not self.server._live_lines and self.rows))
+                self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
                 self.assertEqual([c for c in self.server.speech.calls if c[0] == "speak"], [])
                 self.server.muted = self.server.gate.meeting = False
                 del self.rows[:]
@@ -2504,7 +2492,7 @@ class RitualTapTest(FeedServerCase):
         self.now = time.mktime(datetime.datetime.now().replace(hour=4, minute=0, second=0, microsecond=0).timetuple())
         status, body = self.tap()
         self.assertEqual((status, body["kind"]), (202, "tap"))
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines and self.rows))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
         lines = [i["data"] for i in self.server.feed.since(0) if i["event"] == "line"]
         self.assertEqual({json.dumps(line["reason"]) for line in lines}, {json.dumps({"code": "tap"})})
         self.assertIn(("speak", body["line_id"], "早上好，管理员。"), self.server.speech.calls)
@@ -2516,7 +2504,7 @@ class RitualTapTest(FeedServerCase):
         self.assertNotIn(body["line_id"], self.server._proactive_lines)
         self.server.rituals = self.server.speech = None
         self.assertEqual(self.tap()[1]["kind"], "tap")
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines and len(self.rows) == 2))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines and len(self.rows) == 2, timeout=2.0))
         self.assertEqual(self.request("GET", "/diag/state")[1]["rituals"]["pending"], [])
 
     def test_a_tap_says_how_many_clicks(self):
@@ -2526,7 +2514,7 @@ class RitualTapTest(FeedServerCase):
             with self.subTest(count=count):
                 self.assertEqual(self.tap(count=count), (400, {"error": "invalid_payload", "field": "count"}))
         self.assertEqual(self.tap(count=3)[1]["kind"], "tap")
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines and self.rows))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
         self.assertEqual([text for text, _ in self.server.mouth.calls],
                          [f'<event kind="tap" count="3">\n{self.server.user_title()} touched you 3 times in a row.\n'
                           f'</event>\n{TAPS[1]}'])
@@ -2536,7 +2524,7 @@ class RitualTapTest(FeedServerCase):
         with unittest.mock.patch.object(self.server, "start_line", wraps=self.server.start_line) as start_line:
             status, body = self.tap(**extra)
         self.assertEqual((status, body["kind"]), (202, "tap"))
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines and self.rows))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
         [call] = start_line.call_args_list
         self.assertEqual(call.kwargs["reason"], {"code": "tap"})
         self.assertIsNone(call.kwargs.get("material"))  # the region is on the tag and in the facts
@@ -2567,13 +2555,13 @@ class RitualTapTest(FeedServerCase):
         self.now = time.mktime(datetime.datetime.now().replace(hour=4, minute=0, second=0, microsecond=0).timetuple())
         self.server.gate.meeting = True
         self.assertEqual(self.tap()[1]["kind"], "tap")
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines and self.rows))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
         self.assertEqual([c for c in self.server.speech.calls if c[0] == "speak"], [])
 
     def test_a_pending_ritual_wins_over_the_tap_line(self):
         self.server.rituals.set_pending("water", {"minutes": 90})
         self.assertEqual(self.tap()[1]["kind"], "water")
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines and self.rows))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
         [(text, _)] = self.server.mouth.calls
         self.assertIn("drink some water", text)
 
@@ -2596,7 +2584,7 @@ class RitualTapTest(FeedServerCase):
                                                                        microsecond=0).timetuple())
                 del requests[:], seen[:], self.rows[:]
                 self.assertEqual(self.tap()[1]["kind"], kind)
-                self.assertTrue(self.wait_for(lambda: not self.server._live_lines and self.rows))
+                self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
                 self.assertEqual(seen, [1])
         self.server.character_agent = None
 
@@ -2738,7 +2726,7 @@ class ClauseIntentTest(FeedServerCase):
         self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
         order = self.logged()
         line_id, _ = self.line(["[intent:greet]你好，", "管理员。[intent:explain]今天先看构建。"])
-        self.assertTrue(self.wait_for(lambda: len(self.text_lines()) == 2))
+        self.assertTrue(support.wait_for(lambda: len(self.text_lines()) == 2, timeout=2.0))
         started, ended = self.text_lines()
         generation, trace = self.server.turn_generation, started["trace_id"]
         self.assertEqual(started, {"seq": started["seq"], "event": "text_line", "line_id": line_id,
@@ -2764,20 +2752,14 @@ class ClauseIntentTest(FeedServerCase):
         self.server.mouth = FakeMouth(["你好，管理员。"] + ["二"] * 40 + ["[intent:explain]"], delay=0.05)
         conn, response = self.open_feed()
         self.say("你好")
-        self.assertTrue(self.wait_for(lambda: self.text_lines()))
+        self.assertTrue(support.wait_for(lambda: self.text_lines(), timeout=2.0))
         self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "client_cancel"})[0], 202)
         self.assertTrue(self.lines_until_final(response)[-1]["cancelled"])
         conn.close()
-        self.assertTrue(self.wait_for(lambda: len(self.text_lines()) == 2))
+        self.assertTrue(support.wait_for(lambda: len(self.text_lines()) == 2, timeout=2.0))
         self.assertEqual([(e["state"], e.get("hold_ms")) for e in self.text_lines()], [("started", None), ("ended", 0)])
         time.sleep(0.1)
         self.assertEqual(self.clause_intents(), [])
-
-    def wait_for(self, predicate, timeout=2.0):
-        deadline = time.monotonic() + timeout
-        while not predicate() and time.monotonic() < deadline:
-            time.sleep(0.01)
-        return predicate()
 
 
 class CharacterStateServerTest(unittest.TestCase):
@@ -3027,12 +3009,6 @@ class CharacterSwitchTest(FeedServerCase):
     def spoken(self):
         return [(turn_id, text) for what, turn_id, text in self.server.speech.calls if what == "speak"]
 
-    def wait_for(self, predicate, timeout=2.0):
-        deadline = time.monotonic() + timeout
-        while not predicate() and time.monotonic() < deadline:
-            time.sleep(0.01)
-        return predicate()
-
     def test_prepare_cuts_the_turn_and_holds_new_input(self):
         self.server.spatial.observe = lambda: dict(self.QUIET)
         self.server.spatial.poll()  # a random tick: one behavior runs
@@ -3139,7 +3115,7 @@ class CharacterSwitchTest(FeedServerCase):
         time.sleep(0.3)  # ticks run; the lease still holds
         self.assertEqual(self.state()["switching"]["switch_id"], switch_id)
         self.now[0] += 0.2
-        self.assertTrue(self.wait_for(lambda: self.state()["switching"] is None))
+        self.assertTrue(support.wait_for(lambda: self.state()["switching"] is None, timeout=2.0))
         self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
         self.assertEqual(self.commit(switch_id), (404, {"error": "unknown_switch"}))
         self.assertEqual((self.state()["character"], self.state()["character_generation"]), ("aster", 0))
@@ -3189,8 +3165,8 @@ class CharacterSwitchTest(FeedServerCase):
             self.assertEqual(self.events("behavior"), [])
             self.assertEqual(self.say("打开 Safari"), (409, {"error": "switching"}))  # the slots stay
             self.assertEqual(self.abort(switch_id), (200, {}))
-            self.assertTrue(self.wait_for(lambda: len(self.spoken()) == 2))
-            self.assertTrue(self.wait_for(lambda: self.events("behavior")))
+            self.assertTrue(support.wait_for(lambda: len(self.spoken()) == 2, timeout=2.0))
+            self.assertTrue(support.wait_for(lambda: self.events("behavior"), timeout=2.0))
             stop.set()
             loop.join(2)
         self.assertEqual([text for _, text in self.spoken()], ["A 门禁失败", "B 门禁失败"])
@@ -3222,7 +3198,7 @@ class CharacterSwitchTest(FeedServerCase):
         self.server.mouth.history = [["u", "live", "a"]]
         self.addCleanup(release.set)
         self.assertEqual(self.say("你好")[0], 202)
-        self.assertTrue(self.wait_for(self.server._mouth_lock.locked))
+        self.assertTrue(support.wait_for(self.server._mouth_lock.locked, timeout=2.0))
         return release
 
     def commit_in_background(self, switch_id):

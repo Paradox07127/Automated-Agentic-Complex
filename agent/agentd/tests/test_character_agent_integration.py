@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import ANY, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import until  # noqa: E402
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from models.model_backends import DEFAULTS as MODEL_DEFAULTS
@@ -200,7 +201,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertTrue(events[-1].get('error'), events)
         session = 'character:' + self.server.history.conversations.active
         self.assertIn((session, 'desktop_status'), [c[:2] for c in calls])
-        self.until(lambda: (session, 'desktop_release') in [c[:2] for c in calls])
+        until(self, lambda: (session, 'desktop_release') in [c[:2] for c in calls], timeout=3)
         self.assertEqual(self.controller.tools.desktop.held(), {})
 
     def test_run_without_desktop_tools_sends_no_desktop_cancel(self):
@@ -1119,14 +1120,8 @@ class IntegrationTests(IntegrationFixture):
         self.addCleanup(lambda: [gate.set() for gate in self.gates.values()])
         status, body = self.request('POST', '/say', {'text': '整理资料 TASK'})
         self.assertEqual(status, 202, body)
-        self.until(lambda: body['run_id'] in self.started and self.controller.busy())
+        until(self, lambda: body['run_id'] in self.started and self.controller.busy(), timeout=3)
         return body
-
-    def until(self, predicate):
-        deadline = time.monotonic() + 3
-        while not predicate():
-            if time.monotonic() > deadline: self.fail('condition not reached')
-            time.sleep(.01)
 
     def reply_of(self, response, line_id):
         text = ''
@@ -1155,7 +1150,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertNotIn('<main_session>', call['system_prompt'])
         self.assertEqual(results['task_plan']['error']['code'], 'tool_not_allowed_in_mode')
         self.gates['TASK'].set()
-        self.until(lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines)
+        until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=3)
         self.assertEqual(len(self.server.history.export()), 2)
         self.assertEqual(len(self.server.mouth.history), 2)
 
@@ -1168,7 +1163,7 @@ class IntegrationTests(IntegrationFixture):
             self.assertEqual(status, 202, side)
             text, final = self.reply_of(response, side['line_id'])
             self.assertEqual((text, final['error'], final['cancelled']), ('Hello', None, False))
-            self.until(lambda: any(c.args[1] == 'steer.settled' for c in step.call_args_list))
+            until(self, lambda: any(c.args[1] == 'steer.settled' for c in step.call_args_list), timeout=3)
         [(steered, run_id)] = self.sessions[0].steers
         self.assertTrue(steered.startswith(STEER_NOTE), steered)
         self.assertTrue(steered.endswith('换成表格吧'), steered)
@@ -1177,7 +1172,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(call.kwargs['attrs'], {'accepted': True, 'code': None})
         self.assertEqual(self.state(task['run_id']), 'running')
         self.gates['TASK'].set()
-        self.until(lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines)
+        until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=3)
 
     def test_a_side_turn_during_the_foreground_reaches_its_next_turn_as_unseen(self):
         conn, response = self.open_feed(); self.addCleanup(conn.close)
@@ -1186,10 +1181,10 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(status, 202, side)
         self.reply_of(response, side['line_id'])
         self.gates['TASK'].set()
-        self.until(lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines)
+        until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=3)
         status, body = self.request('POST', '/say', {'text': '继续'})
         self.assertEqual(status, 202, body)
-        self.until(lambda: len(self.sessions[0].calls) == 2 and not self.server._live_lines)
+        until(self, lambda: len(self.sessions[0].calls) == 2 and not self.server._live_lines, timeout=3)
         prompt = self.sessions[0].calls[-1]['prompt']
         self.assertIn('Turns this session has not seen', prompt)
         self.assertIn('顺便问一下今天几号', prompt.split('Turns this session has not seen')[1])
@@ -1201,12 +1196,12 @@ class IntegrationTests(IntegrationFixture):
         status, side = self.request('POST', '/say', {'text': '用这个 key：sk-abcdefghijklmnopqrstuvwx'})
         self.assertEqual(status, 202, side)
         self.reply_of(response, side['line_id'])
-        self.until(lambda: self.sessions[0].steers)
+        until(self, lambda: self.sessions[0].steers, timeout=3)
         [(steered, _)] = self.sessions[0].steers
         self.assertNotIn('sk-abcdefghijklmnopqrstuvwx', steered)
         self.assertTrue(steered.startswith(STEER_NOTE + '用这个 key：'), steered)
         self.gates['TASK'].set()
-        self.until(lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines)
+        until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=3)
 
     def test_a_temporary_or_her_own_side_line_is_not_steered(self):
         conn, response = self.open_feed(); self.addCleanup(conn.close)
@@ -1220,7 +1215,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(len(self.sessions), 3)
         self.assertEqual(self.sessions[0].steers, [])
         self.gates['TASK'].set()
-        self.until(lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines)
+        until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=3)
 
     def test_retention_only_change_keeps_the_running_foreground_and_its_runtime(self):
         conn, response = self.open_feed(); self.addCleanup(conn.close)
@@ -1237,7 +1232,7 @@ class IntegrationTests(IntegrationFixture):
         self.gates['TASK'].set()
         text, final = self.reply_of(response, task['line_id'])
         self.assertEqual((text, final['error'], final['cancelled']), ('Hello', None, False))
-        self.until(lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines)
+        until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=3)
         self.line('下一轮也整理资料')
         self.assertIs(self.controller.runtime, runtime)
         self.assertEqual(len(self.sessions), 1)
@@ -1260,7 +1255,7 @@ class IntegrationTests(IntegrationFixture):
         self.gates['TASK'].set()
         text, final = self.reply_of(response, task['line_id'])
         self.assertEqual((text, final['error'], final['cancelled']), ('Hello', None, False))
-        self.until(lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines)
+        until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=3)
 
     def lock_probe(self, thread_name):
         """Swap the controller lock for one that signals when thread_name has to wait for it."""
@@ -1326,7 +1321,7 @@ class IntegrationTests(IntegrationFixture):
             controller.configure({**before, 'model': 'm2'}); controller._ensure_runtime(); changed.set()
         threading.Thread(target=change, name='change').start()
         # The model change either finishes or has to wait for the paused PUT's lock; then that PUT resumes.
-        self.until(lambda: changed.is_set() or waiting.is_set())
+        until(self, lambda: changed.is_set() or waiting.is_set(), timeout=3)
         resume.set()
         stale.join(3)
         self.assertFalse(stale.is_alive())
@@ -1359,7 +1354,7 @@ class IntegrationTests(IntegrationFixture):
             controller.configure({**before, 'model': 'm2', 'scope_id': None}); controller._ensure_runtime(); changed.set()
         threading.Thread(target=change, name='change').start()
         # The model change either finishes or has to wait for the paused forget's lock; then that forget resumes.
-        self.until(lambda: changed.is_set() or waiting.is_set())
+        until(self, lambda: changed.is_set() or waiting.is_set(), timeout=3)
         resume.set()
         forget.join(3)
         self.assertFalse(forget.is_alive())
@@ -1375,7 +1370,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(status, 200, body)
         self.assertIsNot(self.controller.runtime, runtime)
         self.assertTrue(self.sessions[0].closed)
-        self.until(lambda: self.state(task['run_id']) == 'cancelled')
+        until(self, lambda: self.state(task['run_id']) == 'cancelled', timeout=3)
         self.assertEqual(self.request('GET', '/character/runtime')[1]['model'], 'synthetic-model')
 
     def test_foreground_harness_run_lines_are_agent_lane_with_their_run_id(self):
@@ -1392,7 +1387,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual((final['lane'], final['run_id'], final['conversation_id']),
                          ('side', None, self.server.history.conversations.active))
         self.gates['TASK'].set()
-        self.until(lambda: not self.server._live_lines)
+        until(self, lambda: not self.server._live_lines, timeout=3)
 
     def test_voice_stops_keep_the_foreground_and_end_the_side(self):
         task = self.busy_foreground()
@@ -1400,34 +1395,34 @@ class IntegrationTests(IntegrationFixture):
         for stop in ('barge_in', '停下'):
             with self.subTest(stop=stop):
                 side = self.request('POST', '/say', {'text': '问一句 SIDE'})[1]
-                self.until(lambda: side['line_id'] in self.started)
+                until(self, lambda: side['line_id'] in self.started, timeout=3)
                 if stop == 'barge_in':
                     self.assertEqual(self.request('POST', '/turn/cancel', {'reason': 'barge_in'})[0], 202)
                 else:
                     self.assertEqual(self.request('POST', '/say', {'text': stop})[0], 200)
-                self.until(lambda: self.state(side['line_id']) == 'cancelled')
+                until(self, lambda: self.state(side['line_id']) == 'cancelled', timeout=3)
                 self.assertEqual(self.state(task['run_id']), 'running')
                 self.assertEqual(self.sessions[0].interrupted, 0)
                 self.assertEqual(self.server.turn_generation, generation)
         self.gates['TASK'].set()
-        self.until(lambda: self.state(task['run_id']) == 'completed')
+        until(self, lambda: self.state(task['run_id']) == 'completed', timeout=3)
 
     def test_stop_task_ends_foreground_and_side(self):
         task = self.busy_foreground()
         side = self.request('POST', '/say', {'text': '停止任务'})
         self.assertEqual(side[0], 202)
-        self.until(lambda: (self.controller.store.get(side[1]['line_id']) or {}).get('state') == 'completed')
+        until(self, lambda: (self.controller.store.get(side[1]['line_id']) or {}).get('state') == 'completed', timeout=3)
         self.assertEqual(self.state(task['run_id']), 'running')
         run = self.controller.store.get(task['run_id'])
         self.assertEqual(self.request('POST', f"/agent/runs/{task['run_id']}/cancel", {'generation': run['generation']})[0], 202)
-        self.until(lambda: self.state(task['run_id']) == 'cancelled')
+        until(self, lambda: self.state(task['run_id']) == 'cancelled', timeout=3)
 
     def test_second_side_replaces_only_the_first(self):
         task = self.busy_foreground()
         one = self.request('POST', '/say', {'text': '第一问 SIDE'})[1]
-        self.until(lambda: one['line_id'] in self.started)
+        until(self, lambda: one['line_id'] in self.started, timeout=3)
         two = self.request('POST', '/say', {'text': '第二问 SIDE'})[1]
-        self.until(lambda: two['line_id'] in self.started and self.state(one['line_id']) == 'cancelled')
+        until(self, lambda: two['line_id'] in self.started and self.state(one['line_id']) == 'cancelled', timeout=3)
         self.assertEqual(self.state(two['line_id']), 'running')
         self.assertEqual(self.state(task['run_id']), 'running')
         self.assertEqual(self.sessions[0].interrupted, 0)
@@ -1437,12 +1432,12 @@ class IntegrationTests(IntegrationFixture):
         job = self.controller.submit_job('后台', '后台核查 SIDE', '核查')
         try:
             side = self.request('POST', '/say', {'text': '问一句 SIDE'})[1]
-            self.until(lambda: side['line_id'] in self.started and job['run_id'] in self.started)
+            until(self, lambda: side['line_id'] in self.started and job['run_id'] in self.started, timeout=3)
             conversation = self.server.history.conversations.active
             code, body = self.request('POST', '/conversations/' + conversation + '/cancel',
                                       {'run_id': side['line_id'], 'generation': side['generation']})
             self.assertEqual(code, 202, body)
-            self.until(lambda: self.state(side['line_id']) == 'cancelled')
+            until(self, lambda: self.state(side['line_id']) == 'cancelled', timeout=3)
             self.assertEqual(self.state(task['run_id']), 'running')
             self.assertEqual(self.sessions[0].interrupted, 0)
             self.assertEqual(self.controller.jobs.store.get(job['job_id'])['state'], 'running')
@@ -1455,9 +1450,9 @@ class IntegrationTests(IntegrationFixture):
         self.server._line_context[self.server._line_cancel] = (task['run_id'], {'page'})
         side = self.request('POST', '/say', {'text': '顺便问一下'})[1]
         self.reply_of(response, side['line_id'])
-        self.until(lambda: not any(v[0] == side['line_id'] for v in tuple(self.server._line_context.values())))
+        until(self, lambda: not any(v[0] == side['line_id'] for v in tuple(self.server._line_context.values())), timeout=3)
         self.server._context_changed('page')
-        self.until(lambda: self.state(task['run_id']) == 'interrupted')
+        until(self, lambda: self.state(task['run_id']) == 'interrupted', timeout=3)
 
 
 class RoleWorklogTests(IntegrationFixture):

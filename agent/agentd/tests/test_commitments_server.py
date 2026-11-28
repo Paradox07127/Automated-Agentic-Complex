@@ -16,7 +16,7 @@ from infra.store import open_store  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
 import test_server  # noqa: E402
-from support import enable_plugins, serve_in_thread  # noqa: E402
+from support import enable_plugins, serve_in_thread, wait_for  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 
@@ -29,7 +29,6 @@ def local(day, hour, minute=0):
 class CommitmentServerTest(unittest.TestCase):
     """MC: 「提醒我…」 is kept, confirmed, said when due and once when a restart missed it."""
     request = test_server.SayTest.request
-    wait_for = test_server.AvatarVisibilityTest.wait_for
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -69,7 +68,7 @@ class CommitmentServerTest(unittest.TestCase):
                 status, body = self.request("POST", "/say", {"text": text})
                 self.assertEqual(status, 202, body)
                 self.assertIn("run_id", body)
-                self.assertTrue(self.wait_for(lambda: not self.server._live_lines))
+                self.assertTrue(wait_for(lambda: not self.server._live_lines, timeout=2.0))
         self.assertEqual(self.server.commitments.list(), [])
 
     def test_without_commitments_a_due_tick_is_a_noop(self):
@@ -558,7 +557,6 @@ class CommitmentServerTest(unittest.TestCase):
 class SignalOfferServerTest(unittest.TestCase):
     """Exercise say and storage directly, without a listening HTTP transport."""
     feed = CommitmentServerTest.feed
-    wait_for = CommitmentServerTest.wait_for
 
     def setUp(self):
         from unittest.mock import patch
@@ -602,7 +600,7 @@ class SignalOfferServerTest(unittest.TestCase):
         self.assertEqual(self.feed('announce'), [])
         status, body = self.server.say(thought['reply'], reply_to={'kind': 'thought', 'id': thought['id']})
         self.assertEqual(status, 202)
-        self.wait_for(lambda: not self.server._live_lines)
+        wait_for(lambda: not self.server._live_lines, timeout=2.0)
         [log] = worklog.db.execute('SELECT outcome FROM proactive_log WHERE id = ?', (thought['id'],)).fetchall()
         self.assertEqual(log[0], 'accepted')
 

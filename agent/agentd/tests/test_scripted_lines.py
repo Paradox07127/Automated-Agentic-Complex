@@ -48,7 +48,6 @@ class CardLinesTest(unittest.TestCase):
 
 class ScriptedLinesTest(unittest.TestCase):
     request = test_route_registry.ProactiveRoutesTest.request
-    wait_for = test_server.RitualTapTest.wait_for
 
     def setUp(self):
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
@@ -69,7 +68,7 @@ class ScriptedLinesTest(unittest.TestCase):
         self.server.characters.load_card = lambda cid: self.card
 
     def delivered(self, line_id):
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=2.0))
         lines = [item["data"] for item in self.server.feed.since(0)
                  if item["event"] == "line" and item["data"]["line_id"] == line_id]
         self.assertTrue(lines and lines[-1]["final"] and not lines[-1]["cancelled"], lines)
@@ -124,7 +123,7 @@ class ScriptedLinesTest(unittest.TestCase):
     def test_gift_answers_with_the_same_line_id_as_the_bubble(self):
         status, gift = self.request("POST", "/interaction/gift", {})
         self.assertEqual(status, 202)
-        self.assertTrue(self.wait_for(lambda: not self.server._live_lines))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=2.0))
         states = [i["data"] for i in self.server.feed.since(0) if i["event"] == "gift"]
         self.assertEqual([g["state"] for g in states], ["queued", "answered"])
         self.assertEqual(states[-1]["gift_id"], gift["gift_id"])

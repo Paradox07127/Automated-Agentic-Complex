@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import threading
+import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -23,6 +24,26 @@ def serve_in_thread(server):
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
     return thread
+
+
+def wait_for(predicate, timeout=5.0, step=0.02):
+    """The last truthy predicate() within timeout seconds (checked once more at the deadline), else False."""
+    deadline = time.monotonic() + timeout
+    while True:
+        value = predicate()
+        if value:
+            return value
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(step)
+
+
+def until(case, predicate, timeout=5.0, message="condition not met"):
+    """wait_for that fails the test case when the predicate never holds; the truthy value."""
+    value = wait_for(predicate, timeout)
+    if not value:
+        case.fail(message)
+    return value
 
 
 def deny_blacklist(path):
