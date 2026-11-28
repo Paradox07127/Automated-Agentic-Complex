@@ -51,15 +51,14 @@ class LifecycleMixin:
             controller.forget()
         if self.state_dir is None:
             return
-        from tool_gateway.ledger import ledger_path
         from character_agent.services.store import RunStore
         from character_agent.services.workspace import WorkspaceService
-        ledger = ledger_path(self.state_dir)
+        ledger = paths.runs_db(self.state_dir)
         if controller is None and ledger.is_file():
             with closing(RunStore(ledger)) as store:
                 store.forget()
-        directory = self.state_dir / "character-agent" / "files"
-        if (controller is None or controller.workspace is None) and (directory / "character-workspace.sqlite").is_file():
+        directory = paths.character_files(self.state_dir)
+        if (controller is None or controller.workspace is None) and (directory / paths.WORKSPACE_DB).is_file():
             with closing(WorkspaceService(directory)) as workspace:
                 workspace.forget()
 

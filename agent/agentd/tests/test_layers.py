@@ -59,6 +59,15 @@ class LayerTest(unittest.TestCase):
                and "rewrite_jsonl" in p.read_text(encoding="utf-8")]
         self.assertEqual(bad, [], "keep a pruned JSONL log in an infra.store.PrunedLog")
 
+    def test_character_agent_state_names_are_infra_paths(self):
+        names = ("character-agent", "character-workspace.sqlite")
+        bad = [f"{p.relative_to(ROOT)}:{node.lineno}" for p in sorted(ROOT.rglob("*.py"))
+               if p != ROOT / "infra" / "paths.py" and "tests" not in p.relative_to(ROOT).parts
+               for node in ast.walk(ast.parse(p.read_text(encoding="utf-8")))
+               if isinstance(node, ast.Constant) and isinstance(node.value, str)
+               and any(name in node.value.split("/") for name in names)]
+        self.assertEqual(bad, [], "build character-agent state paths with infra.paths")
+
 
 if __name__ == "__main__":
     unittest.main()

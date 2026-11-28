@@ -28,6 +28,11 @@ CHARACTER_RUNTIME = "character-runtime.json"
 FOCUS = "focus.json"
 SPATIAL = "spatial.json"
 TTS_TOKEN = "tts-token"
+CHARACTER_AGENT = "character-agent"  # the character agent's subdir; RUNS_DB, RUNNER and FILES are in it
+RUNS_DB = "runs.sqlite"
+RUNNER = "runner"
+FILES = "files"
+WORKSPACE_DB = "character-workspace.sqlite"  # in FILES
 
 TTS_TOKEN_FILE = (Path(os.environ.get("APPDATA") or Path.home() / "AppData/Roaming") / "Agentic Complex"
                   if os.name == "nt" else COMPANION_SUPPORT_DIR) / TTS_TOKEN
@@ -53,6 +58,10 @@ def model_settings(state_dir): return Path(state_dir) / MODEL_SETTINGS
 def character_runtime(state_dir): return Path(state_dir) / CHARACTER_RUNTIME
 def focus(state_dir): return Path(state_dir) / FOCUS
 def spatial(state_dir): return Path(state_dir) / SPATIAL
+def character_agent(state_dir): return Path(state_dir) / CHARACTER_AGENT
+def runs_db(state_dir): return character_agent(state_dir) / RUNS_DB
+def runner(state_dir): return character_agent(state_dir) / RUNNER
+def character_files(state_dir): return character_agent(state_dir) / FILES
 
 
 def app_state_dir():

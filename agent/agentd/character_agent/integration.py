@@ -35,14 +35,13 @@ from character_agent.services.store import RunStore
 from character_agent.harness.discovery import DiscoveryService
 from character_agent.harness.registry import DISCOVERED, HARNESSES, acp_agent, deepseek_account_command, harness, pi_catalog
 from character_agent.services.workspace import WorkspaceService
-from infra import plugins
+from infra import paths, plugins
 from infra.localtime import local_time
 from infra.platform import USER_MACHINE
 from infra.store import checkpoint
 from personal.worklog import work_row_allowed
 from sessions.danger import COMMAND_TOOLS, FILE_TOOLS
 from tool_gateway.gateway import SessionKey, ToolGateway
-from tool_gateway.ledger import ledger_path
 from tool_gateway.policy import POLICY
 from traces.trace_store import TURN_TRACE, new_span_id, new_trace_id
 
@@ -140,7 +139,7 @@ class CharacterAgentController:
         self.server, self.state_dir = server, Path(state_dir)
         self.harness_sites = harness_sites or {}
         from character_agent.harness.profile_cleanup import purge_runner_indexes, purge_idle_runner_actors
-        runner_root = self.state_dir / 'character-agent' / 'runner'
+        runner_root = paths.runner(self.state_dir)
         # Remove vendor history indexes before any runtime can use them, but
         # do not let recursive disposal of idle actors block backend readiness.
         if plugins.on("harness_bridge"):
@@ -151,11 +150,11 @@ class CharacterAgentController:
         self.python = python or sys.executable
         self.session_factory_override, self.credential_override = session_factory, credential
         self._auto_chosen = False
-        self.workspace = (WorkspaceService(self.state_dir / "character-agent" / "files", egress=server.egress)
+        self.workspace = (WorkspaceService(paths.character_files(self.state_dir), egress=server.egress)
                           if plugins.on("personal_agent") else None)
         self.runtime = None
         self._closing = False
-        self.store = RunStore(ledger_path(self.state_dir), retention=self.retention)
+        self.store = RunStore(paths.runs_db(self.state_dir), retention=self.retention)
         self.tools = ToolGateway(self.store, computer_control=lambda: server.computer_control,
                                  egress=lambda: server.egress, report=server.broker.report)
         from character.looks import Looks
@@ -403,7 +402,7 @@ class CharacterAgentController:
             context['recent_conversation'] = [{'user': s.egress.user_text(turn['user_text']), 'reply': s.egress.observed(turn['reply'])}
                                               for turn in conversations.turns(job['conversation_id'], limit=6)['turns']]
         knowledge = self.knowledge(character_id=cid)
-        runtime = PersonalAgentRuntime(self.state_dir / 'character-agent', self._session_factory_bound(config, job['run_id']),
+        runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir), self._session_factory_bound(config, job['run_id']),
             lambda: knowledge, self.workspace, tasks=s.tasks, backend=config['backend'], model=self._model(config),
             event_sink=lambda event: self._event(event, work_kind='background', job_id=job['job_id']),
             run_store=self.store, tools=self.tools, effort=config['_turn_effort'])
@@ -1238,7 +1237,7 @@ class CharacterAgentController:
         if self.session_factory_override:
             return self.session_factory_override(definitions)
         key = self._credential(config) if config["auth_source"] == "api_key" else ""
-        runner_root = self.state_dir / "character-agent" / "runner" / config["backend"]
+        runner_root = paths.runner(self.state_dir) / config["backend"]
         if actor_id: runner_root = runner_root / 'jobs' / actor_id
         # private: an empty directory of the actor's own, never the user's workspace
         workspace = runner_root / "workspace" if private_workspace else self.settings.workspace()
@@ -1293,7 +1292,7 @@ class CharacterAgentController:
             if runtime is None or config != previous or native != runtime.native_tools:
                 if runtime:
                     runtime.close()
-                runtime = PersonalAgentRuntime(self.state_dir / "character-agent", self._session_factory_bound(config, spoken=True),
+                runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir), self._session_factory_bound(config, spoken=True),
                     self.knowledge, self.workspace, tasks=self.server.tasks, backend=config["backend"],
                     model=self._model(config), event_sink=self._event, run_store=self.store, tools=self.tools,
                     native_tools=native, native_handler=self._native, effort=config['_turn_effort'])
@@ -1750,7 +1749,7 @@ class CharacterAgentController:
         config = RuntimeSettings.route(snapshot, 'chat')
         native = dict(native_tools=self.tools.registry.native_definitions(desktop=bool(self.server.computer_control),
             desktop_task=self._computer_use_ready(snapshot)), native_handler=self._native) if one_off else {}
-        runtime = PersonalAgentRuntime(self.state_dir / 'character-agent',
+        runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
             self._session_factory_bound(config, ('line-' if one_off else 'side-') + line_id, spoken=True),
             self.knowledge, self.workspace, tasks=self.server.tasks, backend=config['backend'], model=self._model(config),
             event_sink=self._event, run_store=self.store, tools=self.tools, effort=config['_turn_effort'], **native)

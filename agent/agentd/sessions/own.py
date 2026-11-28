@@ -17,12 +17,13 @@ import threading
 import time
 
 from sessions.events import command_text, tool_summary
+from infra import paths
 from infra.platform import new_group_options, release_group, signal_group, track_group
 from infra.tokens import write_secret
 from tool_gateway.computer_use import ComputerUseError, SERVER_NAME, validate as validate_desktop
 from sessions.lifecycle import SessionCancelled, SessionRun
 from tool_gateway import desktop
-from tool_gateway.ledger import EffectLedger, ledger_path
+from tool_gateway.ledger import EffectLedger
 from tool_gateway.policy import POLICY
 from brain.language import localized
 
@@ -518,7 +519,7 @@ class SessionManager:
         # Absolute: claude runs with the project as cwd, where a relative --settings would not resolve.
         self.state_dir = state_dir.resolve()
         self.settings_paths = {mode: self.state_dir / f"own-claude-settings-{mode}.json" for mode in MODES}
-        self.ledger = ledger_path(self.state_dir)
+        self.ledger = paths.runs_db(self.state_dir)
         hook = {"type": "http", "url": hook_url.rstrip("/") + "/hook/claude", "timeout": 3,
                 "headers": {"Authorization": f"Bearer {hook_token}"}}
         hooks = {name: [{"hooks": [{**hook, "timeout": hook_timeout} if name == "PermissionRequest" else hook]}]

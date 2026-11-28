@@ -7,7 +7,8 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character_agent.services.store import RunStore  # noqa: E402
-from tool_gateway.ledger import EffectLedger, ledger_path  # noqa: E402
+from infra import paths  # noqa: E402
+from tool_gateway.ledger import EffectLedger  # noqa: E402
 import test_character_agent_runtime as runtime_fixtures  # noqa: E402
 from test_character_agent_workspace import WorkspaceCase  # noqa: E402
 
@@ -15,15 +16,18 @@ from test_character_agent_workspace import WorkspaceCase  # noqa: E402
 class LedgerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.root = Path(self.tmp.name)
-        self.path = ledger_path(self.root)
+        self.path = paths.runs_db(self.root)
         self.store = RunStore(self.path)
         self.ledger = EffectLedger(self.store)
 
     def tearDown(self):
         self.store.close(); self.tmp.cleanup()
 
-    def test_ledger_path(self):
+    def test_character_agent_paths(self):
         self.assertEqual(self.path, self.root / 'character-agent' / 'runs.sqlite')
+        self.assertEqual(paths.runner(self.root), self.root / 'character-agent' / 'runner')
+        self.assertEqual(paths.character_files(self.root) / paths.WORKSPACE_DB,
+                         self.root / 'character-agent' / 'files' / 'character-workspace.sqlite')
 
     def test_replay_returns_committed_receipt(self):
         receipt = {'effect': 'confirmed', 'tool': 'desktop_act'}

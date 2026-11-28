@@ -18,7 +18,8 @@ from character_agent.services.store import RunStore  # noqa: E402
 from tool_gateway.computer_use import ComputerControlConfig, ComputerUseError, SERVER_NAME  # noqa: E402
 import computer_use_mcp  # noqa: E402
 from sessions.own import OwnSession, SessionManager, real_argv  # noqa: E402
-from tool_gateway.ledger import EffectLedger, ledger_path  # noqa: E402
+from infra import paths  # noqa: E402
+from tool_gateway.ledger import EffectLedger  # noqa: E402
 
 ACT = {"snapshot_id": "snap-1", "action": "press", "element_id": "e1"}
 
@@ -43,7 +44,7 @@ def frames(*calls):
 class FacadeReceiptTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="tgr-", dir="/tmp")
-        self.path = ledger_path(self.tmp.name)
+        self.path = paths.runs_db(self.tmp.name)
         self.store = RunStore(self.path)
 
     def tearDown(self):
@@ -103,7 +104,7 @@ class OwnLedgerWiringTest(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_process_argv_passes_ledger_for_claude_and_codex(self):
-        expected = str(ledger_path(Path(self.tmp.name).resolve()))
+        expected = str(paths.runs_db(Path(self.tmp.name).resolve()))
         for target in ("codex", "claude"):
             session = OwnSession(target, self.tmp.name, "task", "workspace_write")
             args = self.manager.process_argv(session, real_argv(target, str(self.manager.settings_paths[session.mode]), mode=session.mode))
@@ -117,7 +118,7 @@ class OwnLedgerWiringTest(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_delete_forgets_own_receipts(self):
         self.manager.computer_control = None
-        store = RunStore(ledger_path(Path(self.tmp.name)))
+        store = RunStore(paths.runs_db(Path(self.tmp.name)))
         ledger = EffectLedger(store)
         session = OwnSession("claude", self.tmp.name, "task", "workspace_write")
         self.manager.sessions[session.session_id] = session

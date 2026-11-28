@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 from typing import Callable, Optional
 
+from infra import paths
+
 
 @dataclass(frozen=True)
 class Harness:
@@ -58,7 +60,7 @@ def pi_catalog(integration, provider):
     node, runtime_dir = resolve_pi_runtime(integration.harness_sites.get("harness.pi"))
     if config["backend"] == "pi" and config["runtime_source"] == "local":
         node = config["executable"]
-    return list_models(node, runtime_dir, integration.state_dir / "character-agent" / "runner" / "pi" / "catalog", provider)
+    return list_models(node, runtime_dir, paths.runner(integration.state_dir) / "pi" / "catalog", provider)
 
 
 def _cli_common(integration, config, common):

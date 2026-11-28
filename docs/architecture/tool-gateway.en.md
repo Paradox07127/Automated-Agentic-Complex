@@ -8,7 +8,7 @@ For each tool call offered to a model, `agent/agentd/tool_gateway/` selects the 
 |---|---|
 | [policy.py](../../agent/agentd/tool_gateway/policy.py) | `ApprovalPolicy` (the `POLICY` singleton), `Verdict`, `METHODS`, `WINDOWS`, `MIRRORS`, and `REVOKE_ON`. The only module that calls `danger.classify`. |
 | [registry.py](../../agent/agentd/tool_gateway/registry.py) | `ToolSpec`, `BUILTIN` (metadata for every built-in tool), `ToolRegistry.offer()`, and `mcp_tools()`. |
-| [ledger.py](../../agent/agentd/tool_gateway/ledger.py) | `EffectLedger`, the only read and write API for the `character_effects` table in `runs.sqlite`, and `ledger_path()`. |
+| [ledger.py](../../agent/agentd/tool_gateway/ledger.py) | `EffectLedger`, the only read and write API for the `character_effects` table in `runs.sqlite` (`infra.paths.runs_db()`). |
 | [desktop.py](../../agent/agentd/tool_gateway/desktop.py) | `DesktopLeases` for character runs, plus `release_session`, `status`, and `session_client` for app-owned sessions. This module is the only constructor of `ComputerControlClient`. |
 | [computer_toolset.py](../../agent/agentd/tool_gateway/computer_toolset.py) | `available()` and `run_desktop_task()`: `desktop_task` as one bounded sub-run on the `computer` route's kernel. Actions use the same lease through the host, independently of the CLI's computer-use tools. |
 | [gateway.py](../../agent/agentd/tool_gateway/gateway.py) | `ToolGateway` (one per `CharacterAgentController`, as `self.tools`), `ToolSession`, and `SessionKey`. |

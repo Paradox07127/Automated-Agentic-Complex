@@ -7,10 +7,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 
-def ledger_path(state_dir):
-    return Path(state_dir) / "character-agent" / "runs.sqlite"
-
-
 class Effect:
     """One prepared effect. replay is the answer for an id prepared before (None for a new one)."""
     def __init__(self, ledger, effect_id, old):

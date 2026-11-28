@@ -12,10 +12,12 @@ import sqlite3
 import sys
 import time
 
+from infra import paths
 from infra.platform import lock_file, open_private_file
 
 SQLITE_NAME = re.compile(r'state_[0-9]+\.sqlite')
 RUNNER_BACKENDS = ('codex',)
+OWNED_RUNNER = (paths.CHARACTER_AGENT, paths.RUNNER)  # the last parts of the product's runner location
 
 
 def _inside(path, root):
@@ -40,7 +42,7 @@ def lock_runner_actor(actor):
     actor = Path(actor).absolute()
     if '..' in actor.parts or actor.parent.name != 'jobs': return None
     runner = actor.parents[2]
-    if runner.parts[-2:] != ('character-agent', 'runner') or actor.parent.parent.name not in RUNNER_BACKENDS:
+    if runner.parts[-2:] != OWNED_RUNNER or actor.parent.parent.name not in RUNNER_BACKENDS:
         return None
     if sys.platform == 'win32':
         # A delete-on-close sibling can stay locked throughout removal of the actor.
@@ -129,7 +131,7 @@ def runner_indexes(runner):
 def purge_idle_runner_actors(runner, *, stopped=lambda: False):
     """Disposable tree removal may be slow; keep it outside readiness checks."""
     runner = Path(runner).absolute()
-    if runner.parts[-2:] != ('character-agent', 'runner'):
+    if runner.parts[-2:] != OWNED_RUNNER:
         raise ValueError('unowned_native_cache_root')
     for backend in RUNNER_BACKENDS:
         for actor in (runner / backend / 'jobs').glob('*'):
@@ -150,7 +152,7 @@ def purge_idle_runner_actors(runner, *, stopped=lambda: False):
 def purge_runner_indexes(runner, *, apply=False, remove_idle=True):
     runner = Path(runner).absolute()
     # Accept only the product's runner location, never an arbitrary native home.
-    if runner.parts[-2:] != ('character-agent', 'runner'):
+    if runner.parts[-2:] != OWNED_RUNNER:
         raise ValueError('unowned_native_cache_root')
     if apply and remove_idle: purge_idle_runner_actors(runner)
     items = runner_indexes(runner)

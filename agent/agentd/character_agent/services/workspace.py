@@ -17,6 +17,7 @@ import secrets
 import sqlite3
 import threading
 import time
+from infra import paths
 from infra.store import open_private_db
 
 TEXT_SUFFIXES = {
@@ -253,7 +254,7 @@ class WorkspaceService:
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.egress, self.clock = egress, clock
         self.lock = threading.RLock()
-        self.db = open_private_db(self.directory / 'character-workspace.sqlite', WORKSPACE_SCHEMA, row_factory=sqlite3.Row)
+        self.db = open_private_db(self.directory / paths.WORKSPACE_DB, WORKSPACE_SCHEMA, row_factory=sqlite3.Row)
 
     def forget(self):
         """Remove private indexes and revoke scopes; user deliverable files remain user-owned."""
