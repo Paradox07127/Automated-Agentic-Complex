@@ -589,12 +589,12 @@ test('host link: characterSwitching while a set_character waits for its reply; l
     avatar.send({ type: 'hit_capsules', space: 'global', capsules: [{ a: [1150, 1100], b: [1150, 1300], r: 40 }] });
     const cursors = () => avatar.got.filter((m) => m.type === 'cursor');
     assert.ok(await until(1, () => link.lastCursorHit));
-    assert.equal(cursors().at(-1)!.hit, true);
+    assert.ok(await until(1, () => cursors().at(-1)?.hit === true), JSON.stringify(cursors().at(-1)));
     link.sendSetCharacter('cedar', null);
     assert.equal(link.characterSwitching, true);
     // Switching sends `hit` false.
     assert.ok(await until(1, () => !link.lastCursorHit));
-    assert.equal(cursors().at(-1)!.hit, false);
+    assert.ok(await until(1, () => cursors().at(-1)?.hit === false), JSON.stringify(cursors().at(-1)));
     avatar.send({ type: 'character_changed', id: 'cedar', ms: 100 });
     assert.ok(await until(1, () => !link.characterSwitching));
     avatar.send({ type: 'hit_capsules', space: 'global', capsules: [{ a: [1150, 1100], b: [1150, 1300], r: 40 }] });
