@@ -1,7 +1,8 @@
 // 记忆管线读的接口，照 agentd 的回包：/summary/runs、/episodes、/memory/runs(/{id})。
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
-import { fromSummaryRun, type SummaryRun, type WireEpisode, type WireSummaryRun } from '../../domain';
+import { useEpisodes } from '../../data/episodes';
+import { fromSummaryRun, type SummaryRun, type WireSummaryRun } from '../../domain';
 import { secToMs } from '../../domain/units';
 
 /** One interpretation run, with the episode it produced read as 「应用 · 标题」. */
@@ -17,12 +18,7 @@ export function useInterp(enabled: boolean, day: string) {
       (await get<{ runs: WireSummaryRun[] }>(`/summary/runs?date=${day}&kinds=observation_interpret`)).runs.map(fromSummaryRun).sort((a, b) => b.at - a.at),
     enabled,
   });
-  const eps = useQuery({
-    queryKey: ['pipeline', 'episodes', day],
-    queryFn: async () => (await get<{ episodes: WireEpisode[] }>(`/episodes?date=${day}`)).episodes,
-    enabled: enabled && (runs.data ?? []).some((r) => r.episodeId != null),
-    retry: false,
-  });
+  const eps = useEpisodes(day, { enabled: enabled && (runs.data ?? []).some((r) => r.episodeId != null), retry: false, select: (r) => r.episodes });
   const piece = (id: number | null) => {
     const e = id == null ? undefined : eps.data?.find((x) => x.id === id);
     return e ? [e.apps?.[0], e.title].filter(Boolean).join(' │ ') : null;

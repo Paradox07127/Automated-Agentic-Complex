@@ -68,17 +68,6 @@ export interface WireCatalog {
   models: WireCatalogModel[];
 }
 
-export type BlacklistField = 'bundle_ids' | 'app_names' | 'domains' | 'title_patterns';
-export type AllowField = 'bundle_ids' | 'app_names' | 'domains';
-
-/** GET /blacklist (blacklist.py DEFAULTS shape); in mode allow only `allow` entries are read. */
-export type WireBlacklist = Record<BlacklistField, string[]> & {
-  version: number;
-  incognito: boolean;
-  mode: 'allow' | 'deny';
-  allow: Record<AllowField, string[]>;
-};
-
 /** GET /agent/scopes rows (workspace.py create_scope / get_scope); times are epoch seconds. */
 export interface WireScope {
   scope_id: string;

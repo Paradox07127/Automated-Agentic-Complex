@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
-import { formatClock, fromEpisode, type Fact, type WireEpisode } from '../../domain';
+import { EPISODES_KEY, useEpisodes } from '../../data/episodes';
+import { formatClock, fromEpisode, type Fact } from '../../domain';
 import { stamp } from './model';
 
 /** GET /memory/runs row (memory_service.py `list`). */
@@ -29,7 +30,6 @@ const RUNS_READ = 10;
 const isExtract = (r: WireRun) => r.prompt_version.startsWith('memory_extract') && (r.state === 'committed' || r.state === 'completed');
 
 const RUN_KEY = ['memory', 'run'] as const;
-const EPISODES_KEY = ['memory', 'episodes'] as const;
 /** The reads a fact's 出处 quotes from. */
 export const EVIDENCE_KEYS = [RUN_KEY, EPISODES_KEY] as const;
 
@@ -62,12 +62,7 @@ export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pendin
   const run = RUN_REF.exec(ref)?.[1] ?? null;
   const ep = EPISODE_REF.exec(ref);
   const runQ = useQuery({ queryKey: runKey(run ?? ''), queryFn: () => readRun(run ?? ''), enabled: run != null, retry: false, staleTime: Infinity });
-  const epQ = useQuery({
-    queryKey: [...EPISODES_KEY, ep?.[2] ?? ''],
-    queryFn: () => get<{ episodes: WireEpisode[] }>(`/episodes?date=${ep?.[2] ?? ''}`),
-    enabled: ep != null,
-    retry: false,
-  });
+  const epQ = useEpisodes(ep?.[2] ?? '', { enabled: ep != null, retry: false });
   if (run != null) {
     const d = runQ.data;
     const said = d?.detail?.proposals.find((p) => p.receipt.fact_id === f.id)?.proposal.evidence_quote || d?.detail?.user_input || null;

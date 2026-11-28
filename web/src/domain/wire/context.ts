@@ -114,6 +114,24 @@ export interface WireEpisode {
   [k: string]: unknown;
 }
 
+/** GET /episodes?date= reply, without the top-level `threads` no page reads. */
+export interface WireEpisodeDay {
+  date: string;
+  enabled: boolean;
+  episodes: WireEpisode[];
+}
+
+export type BlacklistField = 'bundle_ids' | 'app_names' | 'domains' | 'title_patterns';
+export type AllowField = 'bundle_ids' | 'app_names' | 'domains';
+
+/** GET /blacklist (blacklist.py DEFAULTS shape); in mode allow only `allow` entries are read. */
+export type WireBlacklist = Record<BlacklistField, string[]> & {
+  version: number;
+  incognito: boolean;
+  mode: 'allow' | 'deny';
+  allow: Record<AllowField, string[]>;
+};
+
 /** attention.py:444-446; GET /attention/summary?by= → this. */
 export interface WireAttention {
   since: number;

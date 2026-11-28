@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
+import type { AllowField } from '../../domain/wire';
 import { Btn, Field, Fold, IconBtn, Select } from '../../ui';
 import { addAllow, failure, removeAllow } from './api';
 import { useSettings } from './ctx';
 import { Slab } from './Slab';
-import type { AllowField } from './wire';
 import styles from './groups.module.css';
 
 const FIELD: Array<{ value: AllowField; label: string; hint: string }> = [

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { AgentdCallError } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
-import type { WireDiagConnections, WireRuntimePublic } from '../../src/domain/wire';
+import type { WireBlacklist, WireDiagConnections, WireRuntimePublic } from '../../src/domain/wire';
 import { PERMISSIONS, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS, WIRE_OBSERVATION, WIRE_TTS } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
@@ -23,7 +23,7 @@ import { SpeakGroup } from '../../src/pages/settings/groups/Speak';
 import { TtsSecretRows } from '../../src/pages/settings/groups/SpeakService';
 import { useSettingsModel, type ModelInit } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
-import type { WireBlacklist, WireDiagSlice, WireModelSettings, WireScope } from '../../src/pages/settings/wire';
+import type { WireDiagSlice, WireModelSettings, WireScope } from '../../src/pages/settings/wire';
 import { setPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
 

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { getBridge } from '../../bridge';
 import { gameClips } from '../../design/gameClips.generated';
+import { BLACKLIST_KEY } from '../../data/blacklist';
 import { DIAG_STATE_KEY } from '../../data/diag';
 import { refreshRuntime, runtimeKey } from '../../data/runtime';
 import { useDemo } from '../../shell/demo';
@@ -50,7 +51,7 @@ const GROUPS: Record<GroupId, ComponentType> = {
   about: AboutGroup,
 };
 
-const QUERY: Record<Exclude<Reloadable, 'runtime'>, readonly string[]> = { models: ['settings', 'models'], diag: DIAG_STATE_KEY, blacklist: ['settings', 'blacklist'], scopes: ['settings', 'scopes'] };
+const QUERY: Record<Exclude<Reloadable, 'runtime'>, readonly string[]> = { models: ['settings', 'models'], diag: DIAG_STATE_KEY, blacklist: BLACKLIST_KEY, scopes: ['settings', 'scopes'] };
 
 /** The read-only cause, said once in the bar above the group; the rows do not repeat it. */
 const NATIVE_RO = '读取设置失败，这一组暂不能修改';

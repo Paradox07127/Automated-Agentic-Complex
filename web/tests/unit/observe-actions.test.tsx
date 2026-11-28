@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { del, post, put } from '../../src/bridge/agentd';
 import { toast } from '../../src/shell/toast';
-import { KEY } from '../../src/pages/observe/data';
+import { FACTS_KEY, type MemoryView } from '../../src/data/memory';
 import { useActions, type ObserveActions } from '../../src/pages/observe/useActions';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
@@ -77,7 +77,7 @@ describe('observe actions', () => {
     act(() => actions().deleteEpisode(EPISODE, 0, () => {}));
     expect(screen.getByText('该片段的摘要将被删除，相关记忆亦将删除。')).toBeTruthy();
     expect(screen.queryByText(/截图/)).toBeNull();
-    act(() => qc.setQueryData(KEY.memory, { facts: [] }));
+    act(() => qc.setQueryData<MemoryView>(FACTS_KEY, { recording: true, facts: [], counts: { asserted_by_user: 0, confirmed_by_user: 0, observed_context: 0, inferred_hypothesis: 0 } }));
     act(() => actions().deleteEpisode(EPISODE, 2, () => {}));
     expect(screen.getByText('该片段的摘要将被删除，由其生成的 2 条记忆亦将一并删除。')).toBeTruthy();
   });

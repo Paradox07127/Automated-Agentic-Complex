@@ -2,9 +2,10 @@ import { useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get } from '../../bridge/agentd';
 import { getBridge } from '../../bridge';
+import { useBlacklist } from '../../data/blacklist';
 import { pushDiagState, useDiagState } from '../../data/diag';
 import { useRuntimePublic } from '../../data/runtime';
-import { readBlacklist, readModels, readScopes } from './api';
+import { readModels, readScopes } from './api';
 import { demoDiag } from './demoInit';
 import { diagView } from './diag';
 import { loadNative, type SchemaRow } from './native';
@@ -32,7 +33,7 @@ export function useSettingsData(demo: string | null) {
   const runtime = useRuntimePublic({ demo });
   const models = useQuery({ queryKey: ['settings', 'models'], queryFn: () => (fake && demo ? get<WireModelSettings>(`/model/settings?demo=${demo}`) : readModels()), ...once });
   const diag = useDiagState(once);
-  const blacklist = useQuery({ queryKey: ['settings', 'blacklist'], queryFn: readBlacklist, ...once });
+  const blacklist = useBlacklist(once);
   const scopes = useQuery({ queryKey: ['settings', 'scopes'], queryFn: async () => (await readScopes()).scopes, ...once });
   useEffect(
     () =>

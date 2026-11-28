@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerE
 import { useQuery } from '@tanstack/react-query';
 import { getBridge, type AgentdConnection } from '../../bridge';
 import { get } from '../../bridge/agentd';
+import { useMemory } from '../../data/memory';
 import { gameClips } from '../../design/gameClips.generated';
 import { formatClock, fromGoal, localMidnight, sortPending, type WireGoal } from '../../domain';
 import { useDemo } from '../../shell/demo';
@@ -21,9 +22,7 @@ import { isExpired } from '../overview/pending';
 import { useOverview } from '../overview/useOverview';
 import { useOverviewActions } from '../overview/useOverviewActions';
 import { useLook } from '../character/useLook';
-import { pageNow } from '../memory/api';
 import { isCandidate } from '../memory/model';
-import { factsKey, readMemory } from '../memory/useFacts';
 import { CreateDialog } from '../tasks/CreateDialog';
 import { draftFor, type CreateDraft } from '../tasks/CreateForm';
 import { useToast } from '../../shell/toast';
@@ -103,7 +102,7 @@ export function HomePage() {
   const act = useOverviewActions(snap, now, go, toast, () => void q.refetch());
   const [draft, setDraft] = useState<CreateDraft | null>(null);
   // 档案's 待确认 count: the memory page's own read, so either page fills the other's cache.
-  const facts = useQuery({ queryKey: factsKey(null), queryFn: () => readMemory(pageNow()), enabled: plugins.light_ai && state !== 'loading', retry: false });
+  const facts = useMemory({ enabled: plugins.light_ai && state !== 'loading', retry: false });
   const goals = useQuery({
     queryKey: ['home', 'goals'],
     queryFn: async () => (await get<{ goals: WireGoal[] }>('/agent/goals')).goals.map((g) => fromGoal(g, [])),

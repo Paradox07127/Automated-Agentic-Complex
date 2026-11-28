@@ -1,25 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { del, get, patch, post, put, seg } from '../../bridge/agentd';
-import { factWrite, fromFact, type Fact, type FactCounts, type FactKind, type WireFact, type WireFactVersion } from '../../domain';
+import { FACTS_KEY, factsKey, type MemoryView } from '../../data/memory';
+import { factWrite, type Fact, type FactCounts, type FactKind, type WireFactVersion } from '../../domain';
 import { errorText, isConflict } from './errors';
-
-export const FACTS_KEY = ['memory', 'facts'] as const;
-
-/** `GET /memory` with the facts read at `now`; `recording` is the inverse of agentd's `paused`. */
-export interface MemoryView {
-  recording: boolean;
-  facts: Fact[];
-  counts: FactCounts;
-}
-
-/** The read of one character's own facts is cached apart from the whole memory. */
-export const factsKey = (owner: string | null) => (owner ? [...FACTS_KEY, owner] : FACTS_KEY);
-
-/** `owner`: a character id, to read only the facts private to her. */
-export async function readMemory(now: number, owner: string | null = null): Promise<MemoryView> {
-  const w = await get<{ paused: boolean; facts: WireFact[]; counts: FactCounts }>(owner ? `/memory?owner=${encodeURIComponent(owner)}` : '/memory');
-  return { recording: !w.paused, facts: w.facts.map((f) => fromFact(f, now)), counts: w.counts };
-}
 
 export type WriteResult = { ok: true } | { ok: false; conflict: boolean; message: string };
 

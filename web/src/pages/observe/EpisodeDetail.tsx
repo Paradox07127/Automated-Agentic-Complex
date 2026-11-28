@@ -1,6 +1,5 @@
-import { formatClock, formatDuration, unhidden, type Episode } from '../../domain';
+import { formatClock, formatDuration, unhidden, type Episode, type Fact } from '../../domain';
 import { Btn, Icon, Plate } from '../../ui';
-import type { WireFactRef } from './data';
 import { catOf, colorOf, type AppRank } from './model';
 import s from './Timeline.module.css';
 
@@ -8,7 +7,7 @@ export interface EpisodeDetailProps {
   episode: Episode | null;
   /** Apps used inside the episode; minutes only with the observation events. */
   apps: Array<{ app: string; minutes: number | null }>;
-  memories: WireFactRef[];
+  memories: Fact[];
   rank: AppRank;
   now: number;
   onMemory: (factId: string) => void;
@@ -62,7 +61,7 @@ export function EpisodeDetail({ episode: e, apps, memories, rank, now, onMemory,
             </div>
             {memories.length ? (
               memories.map((m) => (
-                <button key={m.fact_id} type="button" className={s.mem} onClick={() => onMemory(m.fact_id)} title="在记忆页查看">
+                <button key={m.id} type="button" className={s.mem} onClick={() => onMemory(m.id)} title="在记忆页查看">
                   <span className={s.memT}>{m.text}</span>
                   <Icon name="chev" size={14} />
                 </button>

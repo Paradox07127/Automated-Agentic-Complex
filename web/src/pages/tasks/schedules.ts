@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AgentdCallError, del, get, post, put, seg } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
-import type { ConversationsResponse } from '../../bridge/agentd-routes.generated';
+import { readConversations } from '../../data/conversations';
 import { failureText } from '../../domain/errorText';
 import { formatClock, localMidnight } from '../../domain';
 import { fromSchedule, weekdayLabel, type Schedule, type ScheduleTrigger, type WireSchedule } from '../../domain/schedules';
@@ -56,7 +56,7 @@ export function useContextOptions(enabled: boolean) {
     queryFn: async () => {
       const [scopes, conversations] = await Promise.all([
         get<{ scopes: Array<WireScope & { files?: Array<{ path: string }> }> }>('/agent/scopes'),
-        get<ConversationsResponse>('/conversations'),
+        readConversations(),
       ]);
       return {
         scopes: scopes.scopes

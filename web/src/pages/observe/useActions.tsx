@@ -2,7 +2,10 @@
 import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { del, post, put, seg } from '../../bridge/agentd';
+import { BLACKLIST_KEY } from '../../data/blacklist';
 import { DIAG_STATE_KEY } from '../../data/diag';
+import { EPISODES_KEY } from '../../data/episodes';
+import { FACTS_KEY } from '../../data/memory';
 import { paused } from '../../domain/bodies';
 import type { Episode, WireDiagState } from '../../domain';
 import { toast } from '../../shell/toast';
@@ -76,8 +79,8 @@ export function useActions(setPausedDemo: (v: number | null | undefined) => void
       what,
       () => post<{ added: boolean }>('/blacklist', { field, value, delete_existing: false }),
       `已加入排除名单：${ruleLabel({ field, kind, value })}`,
-      [KEY.blacklist],
-      (r) => (r.added === true ? () => void run('撤销', () => del('/blacklist', { field, value }), '已撤销', [KEY.blacklist]) : undefined),
+      [BLACKLIST_KEY],
+      (r) => (r.added === true ? () => void run('撤销', () => del('/blacklist', { field, value }), '已撤销', [BLACKLIST_KEY]) : undefined),
     );
   };
 
@@ -127,8 +130,7 @@ export function useActions(setPausedDemo: (v: number | null | undefined) => void
             } catch (e) {
               toast(`清除失败：${errorText(e)}`);
             }
-            void qc.invalidateQueries({ queryKey: ['observe'] });
-            void qc.invalidateQueries({ queryKey: DIAG_STATE_KEY });
+            refresh(['observe'], EPISODES_KEY, FACTS_KEY, DIAG_STATE_KEY);
           })(),
       }),
     deleteEpisode: (e, memories, done) =>
@@ -136,7 +138,7 @@ export function useActions(setPausedDemo: (v: number | null | undefined) => void
         title: `删除片段「${e.title}」？`,
         // `memories` counts the facts of /memory, which reads 0 until it answers.
         note: `该片段的摘要将被删除${
-          qc.getQueryData(KEY.memory) === undefined ? '，相关记忆亦将删除。' : memories > 0 ? `，由其生成的 ${memories} 条记忆亦将一并删除。` : '。'
+          qc.getQueryData(FACTS_KEY) === undefined ? '，相关记忆亦将删除。' : memories > 0 ? `，由其生成的 ${memories} 条记忆亦将一并删除。` : '。'
         }`,
         warning: '删除后无法恢复',
         danger: true,
@@ -150,7 +152,7 @@ export function useActions(setPausedDemo: (v: number | null | undefined) => void
             } catch (err) {
               toast(`删除失败：${errorText(err)}`);
             }
-            refresh(KEY.episodes, KEY.memory);
+            refresh(EPISODES_KEY, FACTS_KEY);
           })(),
       }),
     exclude: (app) =>
@@ -166,7 +168,7 @@ export function useActions(setPausedDemo: (v: number | null | undefined) => void
         '移除',
         () => del<{ removed: boolean }>('/blacklist', { field: r.field, value: r.value }),
         `已移除：${ruleLabel(r)}`,
-        [KEY.blacklist],
+        [BLACKLIST_KEY],
         (reply) =>
           reply.removed === true
             ? () =>
@@ -179,7 +181,7 @@ export function useActions(setPausedDemo: (v: number | null | undefined) => void
                       delete_existing: false,
                     }),
                   '已撤销',
-                  [KEY.blacklist],
+                  [BLACKLIST_KEY],
                 )
             : undefined,
       ),

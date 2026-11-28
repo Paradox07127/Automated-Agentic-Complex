@@ -1,11 +1,11 @@
 import { useState } from 'react';
+import type { BlacklistField, WireBlacklist } from '../../domain/wire';
 import { Btn, Field, Fold, IconBtn, Select, Switch } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import { AllowList } from './AllowList';
 import { addBlacklist, failure, removeBlacklist, restoreBlacklist, setBlacklistMode } from './api';
 import { useSettings } from './ctx';
 import { Slab } from './Slab';
-import type { BlacklistField, WireBlacklist } from './wire';
 import styles from './groups.module.css';
 
 const FIELD: Array<{ value: BlacklistField; label: string; hint: string }> = [

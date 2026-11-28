@@ -1,5 +1,7 @@
 import { get, seg } from '../../bridge/agentd';
-import { dayKey, isoToMs, isoWithOffset, localMidnight, secToMs, type WireConversation, type WireEpisode, type WireStatePoint, type WireTurn } from '../../domain';
+import { readConversations } from '../../data/conversations';
+import { readEpisodes } from '../../data/episodes';
+import { dayKey, isoToMs, isoWithOffset, localMidnight, secToMs, type WireEpisode, type WireStatePoint, type WireTurn } from '../../domain';
 import type { WireDecisionEvent } from './wire';
 
 /** One activity segment of today (`/episodes`): its main app and title. */
@@ -55,7 +57,7 @@ const settle = async <T>(p: Promise<T>): Promise<T | null> => {
 const episodeOf = (e: WireEpisode): DayEpisode => ({ id: String(e.id), t0: isoToMs(e.start), t1: isoToMs(e.end), app: e.apps?.[0] ?? '其他', title: e.title });
 
 async function readConvs(now: number): Promise<DayConv[] | null> {
-  const list = await settle(get<{ conversations: WireConversation[]; busy?: boolean }>('/conversations'));
+  const list = await settle(readConversations());
   if (!list) return null;
   const today = dayKey(now);
   const rows = list.conversations
@@ -89,7 +91,7 @@ export async function loadBrief(now: number): Promise<OverviewBrief> {
   const day0 = localMidnight(now);
   const today = dayKey(now);
   const [episodes, convs, decisions] = await Promise.all([
-    settle(get<{ episodes: WireEpisode[] }>(`/episodes?date=${today}`)),
+    settle(readEpisodes(today)),
     readConvs(now),
     settle(get<{ events: WireDecisionEvent[] }>(`/trace/decisions?since=${encodeURIComponent(isoWithOffset(day0))}&limit=200`)),
   ]);

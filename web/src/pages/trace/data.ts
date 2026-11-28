@@ -2,8 +2,9 @@
 // conversation titles; and the words the list and the detail share.
 import { useQuery } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
+import { readConversations } from '../../data/conversations';
 import type { VisualStateKey } from '../../domain';
-import type { WireConversation, WireRunItem, WireTraceTurn } from '../../domain/wire';
+import type { WireRunItem, WireTraceTurn } from '../../domain/wire';
 import type { ChatDemoSource } from '../chat/demoTypes';
 import type { TraceEvent } from '../chat/turnTrace';
 
@@ -37,7 +38,7 @@ export function useTurnItems(row: WireTraceTurn | null, enabled: boolean) {
 export function useConvTitles(enabled: boolean) {
   return useQuery({
     queryKey: ['trace-conv-titles'],
-    queryFn: async () => new Map((await get<{ conversations: WireConversation[] }>('/conversations')).conversations.map((c) => [c.id, c.title])),
+    queryFn: async () => new Map((await readConversations()).conversations.map((c) => [c.id, c.title])),
     enabled,
     retry: false,
     staleTime: 60_000,

@@ -4,15 +4,12 @@ import { useRouterState } from '@tanstack/react-router';
 import { AgentdCallError, BRIDGE_REFUSED, CONFLICT_CODES, get } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { serverFaultText } from '../../domain/errorText';
-import { activityLabel, isoToMs, isoToMsOrNull, secToMs, type WireDiagState } from '../../domain';
+import { activityLabel, isoToMs, isoToMsOrNull, secToMs, type BlacklistField, type Fact, type WireBlacklist, type WireDiagState } from '../../domain';
 
 export const KEY = {
   task: ['observe', 'task'],
-  episodes: ['observe', 'episodes'],
   attention: ['observe', 'attention'],
   browser: ['observe', 'browser'],
-  blacklist: ['observe', 'blacklist'],
-  memory: ['observe', 'memory'],
 } as const;
 
 export const pageNow = appNow;
@@ -40,20 +37,6 @@ export interface WireTaskUnderstanding {
     goal?: string;
     next_step?: string;
   }>;
-}
-
-/** blacklist.py v1. */
-export type BlacklistField = 'bundle_ids' | 'app_names' | 'domains' | 'title_patterns';
-export type WireBlacklist = Record<BlacklistField, string[]> & {
-  version: number;
-  incognito: boolean;
-};
-
-/** `GET /memory` facts: only what the episode detail needs. */
-export interface WireFactRef {
-  fact_id: string;
-  text: string;
-  evidence: string[];
 }
 
 export const readTask = () => get<WireTaskUnderstanding>('/task-understanding');
@@ -179,7 +162,7 @@ export function taskGuessOf(w: WireTaskUnderstanding | undefined): TaskGuess | n
 }
 
 /** Facts whose evidence cites this episode (`episode:{id}@{date}`). */
-export const memoriesOf = (facts: ReadonlyArray<WireFactRef>, id: string): WireFactRef[] => facts.filter((f) => f.evidence.some((r) => r.startsWith(`episode:${id}@`)));
+export const memoriesOf = (facts: ReadonlyArray<Fact>, id: string): Fact[] => facts.filter((f) => f.evidence.some((r) => r.startsWith(`episode:${id}@`)));
 
 export type ExKind = 'app' | 'site' | 'title';
 export interface ExRule {

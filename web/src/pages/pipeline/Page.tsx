@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AgentdCallError } from '../../bridge/agentd';
 import { keyText } from '../../bridge/platformText';
 import { DIAG_STATE_KEY, useDiagState } from '../../data/diag';
+import { FACTS_KEY, useMemory } from '../../data/memory';
 import { dayKey, formatClock, localMidnight, type MemorySource, type WireDiagState } from '../../domain';
 import { stateVisual } from '../../domain/status';
 import { useDemo } from '../../shell/demo';
@@ -12,7 +13,6 @@ import { Btn, ErrBar, Kbd, type KbdItem, Skel } from '../../ui';
 import { GameFrame, LoadBar, StatusLamp } from '../../ui/game';
 import { StateGlyph } from '../../ui/game/StateGlyph';
 import { added14, isCandidate, SRC_ORDER, sum } from '../memory/model';
-import { FACTS_KEY, readMemory } from '../memory/useFacts';
 import { KEY, nowOf, pageNow, readTask, taskGuessOf, usePageParams } from '../observe/data';
 import { useActions } from '../observe/useActions';
 import { RUNS_KEY, useInterp, useRuns } from './data';
@@ -67,7 +67,7 @@ export function PipelineView() {
 
   const diag = useDiagState({ enabled: reads });
   const task = useQuery({ queryKey: KEY.task, queryFn: readTask, enabled: reads && !empty });
-  const mem = useQuery({ queryKey: FACTS_KEY, queryFn: () => readMemory(pageNow()), enabled: reads });
+  const mem = useMemory({ enabled: reads });
   const interp = useInterp(reads && !empty, day);
   const runs = useRuns(reads && !empty);
   const act = useActions(() => {});

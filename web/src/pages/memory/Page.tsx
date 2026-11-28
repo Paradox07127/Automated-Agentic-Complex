@@ -4,6 +4,8 @@ import { getBridge } from '../../bridge';
 import { AgentdCallError, del, get, put } from '../../bridge/agentd';
 import type { MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
 import type { BridgeError } from '../../bridge/protocol';
+import { EPISODES_KEY } from '../../data/episodes';
+import { FACTS_KEY, factsKey, useMemory, type MemoryView } from '../../data/memory';
 import { formatClock, type Fact, type FactKind } from '../../domain';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
@@ -21,7 +23,7 @@ import { ClearCard, CorrectCard } from './Papers';
 import { Off, Unlinked } from './Power';
 import { Projects } from './Projects';
 import { Review } from './Review';
-import { FACTS_KEY, factsKey, readCascade, readMemory, useFacts, type MemoryView, type WriteResult } from './useFacts';
+import { readCascade, useFacts, type WriteResult } from './useFacts';
 import styles from './Page.module.css';
 
 type View = 'about' | 'projects' | 'activity' | 'pipeline';
@@ -50,7 +52,7 @@ export function MemoryPage() {
   const now = pageNow();
 
   const owner = params.get('owner');
-  const mem = useQuery({ queryKey: factsKey(owner), queryFn: () => readMemory(pageNow(), owner), enabled: state !== 'loading' && state !== 'error' });
+  const mem = useMemory({ owner, enabled: state !== 'loading' && state !== 'error' });
   const roster = useQuery({ queryKey: ['character', 'list'], queryFn: () => getBridge().character.list(), enabled: owner != null });
   const who = owner ? (roster.data?.find((c) => c.id === owner)?.name ?? '这个角色') : null;
   const runs = useLastConsolidation(state == null || state === 'error');
@@ -83,7 +85,7 @@ export function MemoryPage() {
   useEffect(() => {
     return getBridge().feed.subscribe(
       (e) => {
-        if (e.event === 'reset') void qc.invalidateQueries({ queryKey: ['memory'] });
+        if (e.event === 'reset') for (const queryKey of [['memory'], EPISODES_KEY]) void qc.invalidateQueries({ queryKey });
         if (e.event !== 'memory') return;
         let d: { action?: string; fact_id?: string };
         try {
@@ -97,7 +99,9 @@ export function MemoryPage() {
         if (d.action === 'extracted') void qc.invalidateQueries({ queryKey: RUNS_KEY });
         if (d.action === 'added' && d.fact_id) setFresh((s) => new Set(s).add(d.fact_id ?? ''));
       },
-      () => void qc.invalidateQueries({ queryKey: ['memory'] }),
+      () => {
+        for (const queryKey of [['memory'], EPISODES_KEY]) void qc.invalidateQueries({ queryKey });
+      },
     );
   }, [qc]);
 

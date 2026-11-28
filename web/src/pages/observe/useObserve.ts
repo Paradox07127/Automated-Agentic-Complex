@@ -1,8 +1,11 @@
 // 观察页的读取：/diag/state、/task-understanding、/episodes、/attention/*、/blacklist、/memory；demo 只在这里裁剪数据。
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { AgentdCallError, get } from '../../bridge/agentd';
+import { useBlacklist } from '../../data/blacklist';
 import { useDiagState } from '../../data/diag';
-import { dayKey, fromAttention, fromBrowser, fromEpisode, type AttentionSummary, type AppTime, type BrowserNow, type Episode, type WireAttention, type WireBrowser, type WireEpisode } from '../../domain';
+import { useEpisodes } from '../../data/episodes';
+import { useMemory } from '../../data/memory';
+import { dayKey, fromAttention, fromBrowser, fromEpisode, type AttentionSummary, type AppTime, type BrowserNow, type Episode, type Fact, type WireAttention, type WireBrowser } from '../../domain';
 import type { DemoFlags } from '../../shell/demo';
 import type { RegionSource } from '../../ui';
 import {
@@ -19,8 +22,6 @@ import {
   type ExRule,
   type NowData,
   type TaskGuess,
-  type WireBlacklist,
-  type WireFactRef,
 } from './data';
 import { demo as slot } from './demoSlot';
 import type { ObsSegment, ObsShot } from './model';
@@ -64,7 +65,7 @@ export interface ObserveData {
   summary: AttentionSummary | null;
   browser: BrowserNow | null;
   rules: ExRule[];
-  facts: WireFactRef[];
+  facts: Fact[];
   /** Null unless an observation-events demo is open on the fake bridge. */
   spans: SpanData | null;
   sparse: boolean;
@@ -106,11 +107,7 @@ export function useObserve(flags: DemoFlags, day: string, pausedOverride: number
   const off = demo === 'off' || diag.data?.observation?.off === true;
   const on = !off;
   const task = useQuery({ queryKey: KEY.task, queryFn: readTask, enabled: on });
-  const eps = useQuery({
-    queryKey: [...KEY.episodes, day],
-    queryFn: () => get<{ enabled: boolean; episodes: WireEpisode[] }>(`/episodes?date=${day}`),
-    enabled: on,
-  });
+  const eps = useEpisodes(day, { enabled: on });
   const att = useQuery({
     queryKey: KEY.attention,
     queryFn: async () => fromAttention(await get<WireAttention>('/attention/summary?by=app'), await get<WireAttention>('/attention/summary?by=domain')),
@@ -121,17 +118,8 @@ export function useObserve(flags: DemoFlags, day: string, pausedOverride: number
     queryFn: async () => fromBrowser(await get<WireBrowser>('/attention/browser')),
     enabled: on,
   });
-  const black = useQuery({
-    queryKey: KEY.blacklist,
-    // A copy: the fake bridge hands back the one list it mutates, which would compare equal to the cached one.
-    queryFn: async () => structuredClone(await get<WireBlacklist>('/blacklist')),
-    enabled: on,
-  });
-  const mem = useQuery({
-    queryKey: KEY.memory,
-    queryFn: () => get<{ facts: WireFactRef[] }>('/memory'),
-    enabled: on,
-  });
+  const black = useBlacklist({ enabled: on });
+  const mem = useMemory({ enabled: on });
 
   const empty = state === 'empty';
   const offline = new AgentdCallError(0, 'offline', undefined, null, 'offline');

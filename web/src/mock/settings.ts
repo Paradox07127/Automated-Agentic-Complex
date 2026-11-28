@@ -3,11 +3,11 @@
 import { PLUGINS } from '../bridge/plugins.generated';
 import type { SettingValue } from '../bridge/protocol';
 import { isoWithOffset } from '../domain/units';
-import type { WireProductLogin, WireSummaryRun } from '../domain/wire';
+import type { AllowField, BlacklistField, WireBlacklist, WireProductLogin, WireSummaryRun } from '../domain/wire';
 import type { Native, SchemaRow } from '../pages/settings/native';
 import { labelOf } from '../pages/settings/registry';
 import { pluginKey } from '../shell/plugins';
-import type { AllowField, BlacklistField, WireBlacklist, WireChatgpt, WireModelSettings, WireModelTest, WireScope } from '../pages/settings/wire';
+import type { WireChatgpt, WireModelSettings, WireModelTest, WireScope } from '../pages/settings/wire';
 import { at, atS, NOW } from './fixtures';
 import { ACP_AGENTS, ACP_INSTALL } from './fixtures/acpAgents';
 import { CATALOG, CHATGPT, MODELS } from './fixtures/modelSettings';

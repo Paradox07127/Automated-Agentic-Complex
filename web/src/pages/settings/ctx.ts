@@ -1,13 +1,13 @@
 import { createContext, useContext } from 'react';
 import type { Capabilities, PermissionKind, PermissionState } from '../../bridge';
 import { fromRuntimePublic } from '../../domain/adapt';
-import type { WireRuntimePublic } from '../../domain/wire';
+import type { WireBlacklist, WireRuntimePublic } from '../../domain/wire';
 import type { DiagView } from './diag';
 import type { PermRow } from './perms';
 import type { SettingsModel } from './model';
 import type { Native, SchemaRow } from './native';
 import type { GroupId } from './registry';
-import type { WireBlacklist, WireModelSettings, WireScope } from './wire';
+import type { WireModelSettings, WireScope } from './wire';
 import type { Go } from '../../shell/nav';
 
 /** `/character/runtime` as one row per backend, with the reply it came from. */

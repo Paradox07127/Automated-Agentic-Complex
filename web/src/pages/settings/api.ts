@@ -4,11 +4,8 @@ import { appNow } from '../../bridge/clock';
 import { codeText, serverFaultText } from '../../domain/errorText';
 import { getBridge, type PickedHandle } from '../../bridge';
 import type { ObservationBriefsSettingsResponse } from '../../bridge/agentd-routes.generated';
-import type { WireProductLogin, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
+import type { AllowField, BlacklistField, WireBlacklist, WireProductLogin, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
 import type {
-  AllowField,
-  BlacklistField,
-  WireBlacklist,
   WireCatalog,
   WireChatgpt,
   WireModelSettings,
@@ -102,7 +99,6 @@ export const readBriefSettings = () => get<BriefSettings>('/observation/briefs/s
 /** Takes any subset of the settings keys and answers with all of them. */
 export const saveBriefSettings = (body: Partial<BriefSettings>) => post<BriefSettings>('/observation/briefs/settings', body);
 
-export const readBlacklist = () => get<WireBlacklist>('/blacklist');
 export const addBlacklist = (field: BlacklistField, value: string, delete_existing: boolean) =>
   post<{ added: boolean; deleted: Record<string, number> }>('/blacklist', { field, value, delete_existing });
 export const removeBlacklist = (field: BlacklistField, value: string) => del<{ removed: boolean }>('/blacklist', { field, value });
