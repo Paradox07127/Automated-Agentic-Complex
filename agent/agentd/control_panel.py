@@ -85,14 +85,11 @@ def route(h, method, path):
                         quote = body['quote_turn']
                         if not isinstance(quote, dict) or set(quote) != {'turn_id', 'part'} or not isinstance(quote['turn_id'], str) or quote['part'] not in ('user', 'reply'):
                             raise ValueError('invalid_quote_turn')
-                        with store.lock:
-                            row = store.db.execute("SELECT CASE WHEN h.resume_run_id IS NULL THEN h.user_text ELSE '' END,h.reply,h.character_id FROM history_turns h"
-                                " JOIN conversation_turns t USING(event_id) WHERE t.conversation_id=? AND h.turn_id=? ORDER BY h.id DESC LIMIT 1",
-                                (ident, quote['turn_id'])).fetchone()
+                        row = store.turn(ident, quote['turn_id'])
                         if row is None: raise ValueError('invalid_quote_turn')
                         user = quote['part'] == 'user'
-                        options['reply_to'] = {'kind': 'turn', 'id': quote['turn_id'], 'speaker': 'user' if user else row[2],
-                                               'text': row[0] if user else row[1]}
+                        options['reply_to'] = {'kind': 'turn', 'id': quote['turn_id'], 'speaker': 'user' if user else row['character_id'],
+                                               'text': row['user_text'] if user else row['reply']}
             if answered is not None:
                 return reply(200, controller.interactions.resume_answer(answered))
             return reply(*server.say(body['text'], conversation_id=ident, **options))
@@ -123,16 +120,13 @@ def route(h, method, path):
             activate, delete = action == 'activate', method == 'DELETE'
             if not ((activate and method == 'POST') or (action is None and method in ('PUT', 'DELETE'))):
                 return reply(405, {'error': 'method_not_allowed'})
-            turn_ids = []
             with server._write_lock:
                 item = store.get(ident)
                 if item is None: raise ValueError('unknown_conversation')
                 present = item['character_id'] == server.character
                 if present and _busy(server) and (activate or delete or item['active'] and body.get('archived')): raise ValueError('busy')
-                if delete:
-                    with store.lock:
-                        turn_ids = [r[0] for r in store.db.execute('SELECT h.turn_id FROM history_turns h JOIN conversation_turns t ON h.event_id=t.event_id WHERE t.conversation_id=?', (ident,))]
                 value = store.update(ident, body, activate=activate, delete=delete)
+                if delete: turn_ids, value = value, {'deleted': True}
                 reload = present and (delete or item['active'] != value['active'])
                 if reload: server.fence_conversation()
             if reload:

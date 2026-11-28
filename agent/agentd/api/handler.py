@@ -187,6 +187,11 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             # Do not turn it into duplicate handler tracebacks or retry a reply.
             self.close_connection = True
 
+    def _no_content(self):
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def finish(self):
         # A close with the body unread resets the connection, and Windows then drops the reply the client has not read.
         if self._unread_body and not self.headers.get("Transfer-Encoding"):
@@ -219,6 +224,13 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             raise ValueError("invalid_body_size")
         self._unread_body = False
         return json.loads(self.rfile.read(size))
+
+    def _body_or_none(self):
+        """The JSON body, or None for a missing, oversized or malformed one: routes that answer both alike."""
+        try:
+            return self._body()
+        except ValueError:
+            return None
 
     def json(self, code, data):
         self._json(code, data)
@@ -497,10 +509,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return HOOK_DETAILS.get(self.server.reply_language_code(), HOOK_DETAILS["zh-Hans"])[error]
 
     def _privacy_sync(self):
-        try:
-            body = self._body()
-        except ValueError:
-            return self._json(400, {"error": "invalid_payload"})
+        body = self._body_or_none()
         if not isinstance(body, dict) or set(body) - {"revoke", "dry_run"} or \
                 not isinstance(body.get("revoke", []), list) or \
                 any(kind not in ("window_text", "page_text", "screenshots", "typed_text", "agent_sessions")
@@ -620,10 +629,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self._episode_delete(int(episode_id))
 
     def _character_state_delete(self):
-        try:
-            body = self._body()
-        except ValueError:
-            body = None
+        body = self._body_or_none()
         expected = body.get("character_id") if isinstance(body, dict) else None
         if not isinstance(expected, str) or not expected:
             return self._json(400, {"error": "invalid_character_id"})

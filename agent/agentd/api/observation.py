@@ -134,10 +134,7 @@ class ObservationMixin:
 
     def _blacklist_remove(self):
         """DELETE /blacklist {field, value, list}: one entry out; records it hid stay deleted."""
-        try:
-            body = self._body()
-        except ValueError:
-            body = None
+        body = self._body_or_none()
         field, value = (body.get("field"), body.get("value")) if isinstance(body, dict) else (None, None)
         allow = isinstance(body, dict) and body.get("list") == "allow"
         if not (isinstance(body, dict) and body.get("list", "deny") in ("allow", "deny")

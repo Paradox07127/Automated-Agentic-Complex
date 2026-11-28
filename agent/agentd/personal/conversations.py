@@ -110,12 +110,22 @@ class Conversations:
             rows = [dict(zip(COLUMNS, row)) for row in cursor.fetchall()]
         return {'turns': list(reversed(rows[:limit])), 'before': rows[limit - 1]['id'] if len(rows) > limit else None}
 
+    def turn(self, ident, turn_id, states=None):
+        """The newest row of turn_id in conversation ident as turns() shows it, or None; states limits its state."""
+        among = "" if states is None else " AND h.state IN (" + ",".join("?" * len(states)) + ")"
+        with self.lock:
+            row = self.db.execute("SELECT " + SHOWN + " FROM history_turns h JOIN conversation_turns t ON t.event_id=h.event_id"
+                                  " WHERE t.conversation_id=? AND h.turn_id=?" + among + " ORDER BY h.id DESC LIMIT 1",
+                                  (ident, turn_id, *(states or ()))).fetchone()
+        return dict(zip(COLUMNS, row)) if row else None
+
     def has_live_job(self, ident):
         """Caller holds the history lock, including the delete transaction when this protects a topic."""
         return self.db.execute("SELECT 1 FROM personal_jobs WHERE conversation_id=? AND state IN ('queued','running') LIMIT 1",
                                (ident,)).fetchone() is not None
 
     def update(self, ident, body, *, activate=False, delete=False):
+        """The conversation after the change; a delete returns the turn_ids it deleted."""
         allowed = {'expected_version'} if activate or delete else {'expected_version', 'title', 'pinned', 'archived'}
         if not isinstance(body, dict) or set(body) - allowed or type(body.get('expected_version')) is not int:
             raise ValueError('invalid_conversation_update')
@@ -156,6 +166,7 @@ class Conversations:
                 for task_id in task_ids - other_tasks:
                     self.db.execute("DELETE FROM task_events WHERE task_id IN (SELECT task_id FROM tasks WHERE task_id=? AND target='character')", (task_id,))
                     self.db.execute("DELETE FROM tasks WHERE task_id=? AND target='character'", (task_id,))
+                turn_ids = [r[0] for r in self.db.execute('SELECT h.turn_id FROM history_turns h JOIN conversation_turns t ON h.event_id=t.event_id WHERE t.conversation_id=?', (ident,))]
                 self.db.execute('DELETE FROM history_fts WHERE rowid IN (SELECT h.id FROM history_turns h JOIN conversation_turns t ON h.event_id=t.event_id WHERE t.conversation_id=?)', (ident,))
                 self.db.execute('DELETE FROM history_turns WHERE event_id IN (SELECT event_id FROM conversation_turns WHERE conversation_id=?)', (ident,))
                 self.db.execute('DELETE FROM conversation_turns WHERE conversation_id=?', (ident,))
@@ -169,7 +180,7 @@ class Conversations:
                 self._create('新对话', character_id)
         if delete and self.run_store is not None:
             self.run_store.forget_runs((), conversation_id=ident)
-        return {'deleted': True} if delete else self.get(ident)
+        return turn_ids if delete else self.get(ident)
 
     def clear(self):
         # Caller holds history.lock.

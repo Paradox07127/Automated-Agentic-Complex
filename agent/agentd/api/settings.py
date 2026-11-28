@@ -115,10 +115,7 @@ class SettingsMixin:
                 "tokens": result.get("usage"), "cost_usd": result.get("cost_usd")}
 
     def _capabilities_put(self):
-        try:
-            body = self._body()
-        except ValueError:
-            return self._json(400, {"error": "invalid_capabilities"})
+        body = self._body_or_none()
         known = set(c1.TYPES) | {"sit@window", "attend_session@user", "auto_facing", "fullscreen_give_way"} \
             | {f"sit/{v}" for v in c1.VARIANTS} | {"perform/chain"}
         caps = body.get("capabilities") if isinstance(body, dict) else None
@@ -133,20 +130,14 @@ class SettingsMixin:
 
     def _switches_put(self):
         """PUT /behavior/switches:the whole switch object each time; kept in memory only."""
-        try:
-            body = self._body()
-        except ValueError:
-            return self._json(400, {"error": "invalid_switches"})
+        body = self._body_or_none()
         if c1.check_switches(body):
             return self._json(400, {"error": "invalid_switches"})
         self._json(200, self.server.spatial.set_switches(body))
 
     def _live_settings_put(self):
         """PUT /settings/live: the whole object each time; 200 once every value is in effect."""
-        try:
-            body = self._body()
-        except ValueError:
-            body = None
+        body = self._body_or_none()
         if not isinstance(body, dict) or set(body) != set(LIVE_SETTINGS) \
                 or not all(check(body[key]) for key, check in LIVE_SETTINGS.items()):
             return self._json(400, {"error": "invalid_settings"})
@@ -160,10 +151,7 @@ class SettingsMixin:
     def _proactive_settings_put(self):
         """Any non-empty part of {companion_mode, quiet_enabled, quiet_ranges}; quiet_ranges is 0 to 8 [start, end]
         pairs of whole local hours 0-23, start != end."""
-        try:
-            body = self._body()
-        except ValueError:
-            body = None
+        body = self._body_or_none()
         hour = lambda v: type(v) is int and 0 <= v <= 23  # noqa: E731
         if not isinstance(body, dict) or not body or not set(body) <= {"companion_mode", "quiet_enabled", "quiet_ranges"} \
                 or not all(isinstance(body[k], bool) for k in ("companion_mode", "quiet_enabled") if k in body) \
@@ -203,10 +191,7 @@ class SettingsMixin:
 
     def _reset(self):
         """POST /reset: only the exact confirmation the user typed starts it."""
-        try:
-            body = self._body()
-        except ValueError:
-            body = None
+        body = self._body_or_none()
         if body != {"confirm": RESET_CONFIRM}:
             return self._json(400, {"error": "confirmation_required"})
         self._json(*self.server.reset())

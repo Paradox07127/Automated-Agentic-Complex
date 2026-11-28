@@ -174,6 +174,22 @@ class ControlPanelTest(test_server.FeedServerCase):
                          (400, {'error': 'temporary_scope_not_allowed'}))
         self.assertEqual(self.server.say.call_count, 1)
 
+    def test_send_quotes_the_newest_row_of_a_turn_in_this_conversation(self):
+        item = self.conversations()[0]
+        path = '/conversations/' + item['id'] + '/messages'
+        self.record('asked', 'first answer')
+        self.history.record(turn_id='turn-asked', source='text', character_id=self.server.character, persona_revision='1',
+                            user_text='asked', reply='resumed answer', state='failed', started_at=2, resume_run_id='run-1')
+        self.server.say = Mock(return_value=(202, {'line_id': 'line-1'}))
+        for part, speaker, text in (('user', 'user', ''), ('reply', self.server.character, 'resumed answer')):
+            self.assertEqual(self.request('POST', path, {'text': 'hi', 'quote_turn': {'turn_id': 'turn-asked', 'part': part}})[0], 202)
+            self.server.say.assert_called_with('hi', conversation_id=item['id'], reply_to={
+                'kind': 'turn', 'id': 'turn-asked', 'speaker': speaker, 'text': text})
+        self.assertEqual(self.history.conversations.turn(item['id'], 'turn-asked', states=('completed',))['reply'], 'first answer')
+        self.assertIsNone(self.history.conversations.turn(item['id'], 'turn-asked', states=('interrupted',)))
+        self.assertEqual(self.request('POST', path, {'text': 'hi', 'quote_turn': {'turn_id': 'turn-gone', 'part': 'user'}}),
+                         (400, {'error': 'invalid_quote_turn'}))
+
     def test_send_while_the_role_works_goes_to_say(self):
         item = self.conversations()[0]
         self.server.say = Mock(return_value=(202, {'line_id': 'side-line'}))
