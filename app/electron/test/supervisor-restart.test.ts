@@ -215,7 +215,8 @@ test('a log whose mode cannot be set fails the agentd launch without keeping its
       supervisor.start();
       assert.ok(await until(10, () => supervisor.state.kind === 'failed'), JSON.stringify(supervisor.state));
       await new Promise((r) => setTimeout(r, 100));
-      assert.equal(readdirSync('/dev/fd').length, before);
+      // At most: a descriptor something else closes meanwhile is not a leak.
+      assert.ok(readdirSync('/dev/fd').length <= before, `${readdirSync('/dev/fd').length} > ${before}`);
     } finally {
       await supervisor.stop();
       execFileSync('chflags', ['nouappnd', log]);

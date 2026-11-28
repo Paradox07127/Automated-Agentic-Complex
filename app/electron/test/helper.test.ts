@@ -274,7 +274,8 @@ test('a log whose mode cannot be set fails the helper launch without keeping its
       const before = readdirSync('/dev/fd').length;
       s.helper.start();
       assert.equal(s.helper.state.kind, 'failed');
-      assert.equal(readdirSync('/dev/fd').length, before);
+      // At most: a descriptor something else closes meanwhile is not a leak.
+      assert.ok(readdirSync('/dev/fd').length <= before, `${readdirSync('/dev/fd').length} > ${before}`);
     } finally {
       execFileSync('chflags', ['nouappnd', log]);
       await s.done();
