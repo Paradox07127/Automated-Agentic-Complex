@@ -37,7 +37,8 @@ describe('fake bridge return contracts', () => {
       if (c.kind) expect(kind(result), c.op).toBe(c.kind);
       else expect(mismatches(c.value, result, c.nullable ?? [], c.free_keys ?? []), c.op).toEqual([]);
     }
-  });
+    // The avatar file's imports wait out about 5 s of the fake bridge's import progress.
+  }, 20_000);
 
   it('covers every promise-returning bridge call available to the UI', () => {
     const covered = new Set(FILES.flatMap(read).map((c) => c.op));
