@@ -1,7 +1,7 @@
 import AppKit
 import Darwin
 
-/// `apps.running`, `apps.installed`, `apps.activate` and `process.usage`.
+/// `apps.running`, `apps.activate` and `process.usage`.
 enum Apps {
     /// Main thread: NSWorkspace updates its list there.
     static func running(_ params: [String: Any]) -> Outcome {
@@ -13,20 +13,6 @@ enum Apps {
                     "app_id": JSON.optional(app.bundleIdentifier),
                     "path": JSON.optional((app.bundleURL ?? app.executableURL)?.path),
                     "launched_at": JSON.optional(app.launchDate?.timeIntervalSince1970), "regular": regular]
-        }
-        return .success(["apps": apps])
-    }
-
-    /// The `.app` entries of these directories, in their listing order.
-    static func installed(_ params: [String: Any]) -> Outcome {
-        let dirs = ["/Applications", "/Applications/Utilities", "/System/Applications",
-                    "/System/Applications/Utilities", NSHomeDirectory() + "/Applications"]
-        let fm = FileManager.default
-        let apps: [[String: Any]] = dirs.flatMap { dir in
-            ((try? fm.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".app") }.map { name in
-                let path = dir + "/" + name
-                return ["path": path, "name": fm.displayName(atPath: path)]
-            }
         }
         return .success(["apps": apps])
     }

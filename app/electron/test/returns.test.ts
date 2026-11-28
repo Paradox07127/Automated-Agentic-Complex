@@ -53,12 +53,11 @@ const IMPLEMENTED = [
   'services.read', 'services.save', 'services.start', 'services.stop', 'services.restart',
 ];
 
-/** A platform helper that has every grant, finds the fixtures' app and session, and activates what it is asked to. */
+/** A platform helper that has every grant and activates what it is asked to. */
 const HELPER: Record<string, Record<string, unknown>> = {
   'permissions.status': { accessibility: 'granted', screenRecording: 'granted', microphone: 'granted', automation: 'granted',
     inputMonitoring: 'granted' },
   'permissions.request': { state: 'granted' },
-  'apps.installed': { apps: [{ path: '/Applications/Session.app', name: 'Session' }] },
   'apps.activate': { activated: true, pid: 2 },
 };
 

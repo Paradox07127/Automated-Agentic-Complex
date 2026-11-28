@@ -64,7 +64,6 @@ enum Ops {
             "ax.watch": Handler(onMain: false, committing: AXWatch.watch, answered: AXWatch.answered),
             "capture.window": Handler(onMain: false, cancellable: Capture.window),
             "capture.ambient": Handler(onMain: false, cancellable: Capture.ambient),
-            "ocr.languages": Handler(onMain: false, run: OCR.languages),
             "ocr.recognize": Handler(onMain: false, cancellable: OCR.recognize),
             "ptt.register": Handler(onMain: true, run: PushToTalk.register),
             "ptt.unregister": Handler(onMain: true, run: PushToTalk.unregister),
@@ -75,7 +74,6 @@ enum Ops {
             "control.respond": Handler(onMain: false, run: ControlListen.respond),
             "clipboard.read": Handler(onMain: true, run: Clipboard.read),
             "apps.running": Handler(onMain: true, run: Apps.running),
-            "apps.installed": Handler(onMain: false, run: Apps.installed),
             "apps.activate": Handler(onMain: true, run: Apps.activate),
             "terminal.focus": Handler(onMain: false, run: { Terminal.focus($0, .live) }),
             "process.usage": Handler(onMain: false, run: Processes.usage),
@@ -84,7 +82,6 @@ enum Ops {
         ]
         // SpeechAnalyzer is macOS 26 and later; below it hello leaves these ops out and they answer unsupported.
         if #available(macOS 26, *) {
-            table["speech.locales"] = Handler(onMain: false, run: Mic.locales)
             table["mic.start"] = Handler(onMain: false, committing: Mic.start, answered: Mic.answered)
             table["mic.stop"] = Handler(onMain: false, run: Mic.stop)
         }

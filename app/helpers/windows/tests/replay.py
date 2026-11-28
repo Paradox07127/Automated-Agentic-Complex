@@ -14,9 +14,9 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
   (the helper's CPU time stays flat).
 - every op of ops.json sent with empty params: never unknown_op, bad_request exactly when the op has required params.
 - permissions.request of the four kinds without a Windows switch answers notApplicable.
-- ocr.languages must list the recognizer languages Windows PowerShell's OcrEngine lists; ocr_unavailable only when it
-  lists none. ocr.recognize answers are checked for shape (text is its lines joined, bounds within 0..1); by window_id
-  without a desktop it may fail with one of its op's codes.
+- ocr.recognize answers ocr_unavailable only when Windows PowerShell's OcrEngine lists no recognizer language; its
+  answers are checked for shape (text is its lines joined, bounds within 0..1, languages among PowerShell's); by
+  window_id without a desktop it may fail with one of its op's codes.
 - control.listen on a pipe of this run: its token file, already_running from the same and from a second helper,
   endpoint_unavailable for a name that is no pipe name; a client with a wrong token gets unauthorized and sends no
   control.request; one with the token gets its request out without the token, and control.respond's answer back;
@@ -32,7 +32,7 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
 - control.observe of the fixtures is aimed at the test window: without a desktop it answers window_gone. Their
   control.act and control.read name snapshot ids no helper gave, which are stale_snapshot; click is unsupported_action
   and a press without element_id element_required before that.
-- voice: speech.locales lists SenseVoice's locales; ptt.register registers Config.parseHotkey's combos and answers
+- voice: ptt.register registers Config.parseHotkey's combos and answers
   bad_hotkey for the Windows key and unknown keys; mic.start answers locale_unsupported, mic_busy and not_recording where
   due, and records (no_audio_device or permission_denied where the machine has no usable microphone) with mic.level
   for level_events. A Chinese and an English sentence spoken to 16 kHz WAVs by Windows' SAPI voices (System.Speech)
@@ -41,7 +41,7 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
   replay keeps the model in MODELS (AC_HELPER_MODELS_DIR), under the checkout, so the first run downloads it.
 Requests that would act on or read other programs' windows are aimed at a window this script opens itself. A
 microphone permissions.request is never sent (not_sent): it opens the microphone, which may show a system prompt.
-apps.installed is checked for shape only and reported as a count. capture.window and capture.ambient are aimed at
+capture.window and capture.ambient are aimed at
 the test window (the screen rect, excluding the helper's pid) and the primary display's wallpaper; their images must
 decode to the size they claim; without a desktop they may fail with one of their op's codes. The attention ops are checked for shape and for
 the fields Windows always answers the same way: from ssh the helper runs in session 0, with no desktop and no input.
@@ -107,14 +107,12 @@ AX = {'ax.focused', 'ax.dialog_buttons', 'ax.overlays', 'ax.hit_chain', 'ax.wind
       'ax.selected_text', 'ax.watch'}
 # Without a desktop (session 0) these may fail, with one of their op's own codes.
 CAPTURES = {'capture.window', 'capture.ambient'}
-OCRS = {'ocr.languages', 'ocr.recognize'}
 WATCHES = {'workspace.watch', 'presence.watch', 'input.watch', 'input.actions'}
 # attention.sample fields the Windows helper always answers null.
 NULL_ON_WINDOWS = ('video_pids', 'capture_indicator')
 FOCUS_FIELDS = ('focus_role', 'focus_native_role', 'focus_window_role', 'focus_window_native_role',
                 'focus_window_subrole')
-VOICE = {'speech.locales', 'mic.start', 'mic.stop', 'ptt.register', 'ptt.unregister'}
-LOCALES = {'engine': 'sherpa-onnx-sensevoice', 'locales': ['zh-CN', 'en-US', 'ja-JP', 'ko-KR', 'yue-HK']}
+VOICE = {'mic.start', 'mic.stop', 'ptt.register', 'ptt.unregister'}
 MODELS = REPO / '.local/cache/helper-models'
 MODEL_FILES = {'model.int8.onnx': 239233841, 'tokens.txt': 315894}  # ops_voice.cpp's kModel
 # (SAPI culture, sentence, words the recognizer must return) for the TTS check.
@@ -642,12 +640,6 @@ def not_sent(request):
     return request['op'] == 'permissions.request' and request['params'].get('kind') == 'microphone'
 
 
-def start_menus():
-    """The current user's and all users' Start menu folders, lower case, each ending in a separator."""
-    return tuple(os.path.join(os.environ[root], 'Microsoft', 'Windows', 'Start Menu', '').lower()
-                 for root in ('APPDATA', 'PROGRAMDATA'))
-
-
 def desktop_visible():
     """False in session 0 (ssh): its desktop window lacks WS_VISIBLE, so no top-level window counts as visible."""
     from ctypes import wintypes
@@ -792,7 +784,7 @@ def host_ocr_languages():
 
 
 def check_ocr(checks, name, request, got, target):
-    """ocr.languages against PowerShell's list; ocr.recognize's shape; ocr_unavailable only without a language."""
+    """ocr.recognize's shape and languages against PowerShell's list; ocr_unavailable only without a language."""
     op, params = request['op'], request['params']
     host = host_ocr_languages()
     code = got.get('error', {}).get('code')
@@ -806,10 +798,6 @@ def check_ocr(checks, name, request, got, target):
                       f'answer {got!a:.300}')
         return
     result = got['result']
-    if op == 'ocr.languages':
-        checks.expect(result['languages'] == host, f'{name} lists Windows\' recognizer languages',
-                      f'helper {result["languages"]}, PowerShell {host}')
-        return
     lines = result['lines']
     inside = all(0 <= b['x'] and 0 <= b['y'] and b['x'] + b['width'] <= 1.001 and b['y'] + b['height'] <= 1.001
                  for b in (line['bounds'] for line in lines))
@@ -822,7 +810,7 @@ def check_answer(checks, name, request, got, hello, helper, target, window):
     op, params = request['op'], request['params']
     if op in CAPTURES:
         return check_capture(checks, name, request, got, target, window)
-    if op in OCRS:
+    if op == 'ocr.recognize':
         return check_ocr(checks, name, request, got, target)
     if op in AX:
         return check_ax(checks, name, request, got)
@@ -877,14 +865,6 @@ def check_answer(checks, name, request, got, hello, helper, target, window):
         checks.expect(set(others.values()) == {'notApplicable'}, f'{name} on Windows', f'result {result}')
     elif op == 'permissions.request':
         checks.expect(result == {'state': 'notApplicable'}, f'{name} {params["kind"]} on Windows', f'result {result}')
-    elif op == 'apps.installed':
-        apps = result.get('apps', [])
-        roots = start_menus()
-        shaped = [a for a in apps if set(a) == {'path', 'name'} and isinstance(a['name'], str)
-                  and a['path'].lower().endswith('.lnk') and a['path'].lower().startswith(roots)]
-        print(f'note: {name} lists {len(apps)} shortcuts', flush=True)
-        checks.expect(bool(apps) and len(shaped) == len(apps), f'{name} lists Start menu shortcuts and names',
-                      f'{len(apps)} apps, {len(apps) - len(shaped)} of another shape')
 
 
 def check_ax(checks, name, request, got):
@@ -984,9 +964,7 @@ def check_voice(checks, name, request, got):
     """A fixture's voice op: combos by the Windows rules; a microphone may be missing or denied on this machine."""
     op, params = request['op'], request['params']
     error, result = got.get('error', {}), got.get('result')
-    if op == 'speech.locales':
-        checks.expect(result == LOCALES, f'{name} lists SenseVoice\'s locales', f'answer {got!r:.300}')
-    elif op == 'ptt.register':
+    if op == 'ptt.register':
         want = {'registered': True} if hotkey_ok(params['combo']) else None
         checks.expect(result == want if want else error.get('code') == 'bad_hotkey', f'{name} by the Windows rules',
                       f'answer {got!r:.300}')
@@ -1016,8 +994,6 @@ def voice(exe, checks):
         return got.get('error', {}).get('code')
 
     helper.request(HELLO)
-    got = ask('speech.locales')
-    checks.expect(got.get('result') == LOCALES, 'voice speech.locales', f'answer {got!r:.300}')
     for combo, want in (('command+space', 'bad_hotkey'), ('control+f99', 'bad_hotkey'), ('right_option', None),
                         ('right_option', None), ('control+option+space', None)):
         got = ask('ptt.register', combo=combo)

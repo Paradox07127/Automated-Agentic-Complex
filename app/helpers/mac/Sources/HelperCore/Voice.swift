@@ -31,7 +31,7 @@ struct Transcript {
     }
 }
 
-/// `speech.locales`, `mic.start` and `mic.stop`: an AVAudioEngine
+/// `mic.start` and `mic.stop`: an AVAudioEngine
 /// input tap feeding SpeechTranscriber through a SpeechAnalyzer, with each buffer's RMS for `mic.level`.
 @available(macOS 26, *)
 enum Mic {
@@ -111,14 +111,6 @@ enum Mic {
         Events.emit("speech.download", ["session": recording.id, "fraction": min(1, max(0, p.fractionCompleted)),
                                         "completed": max(0, Int(p.completedUnitCount)), "total": max(0, Int(p.totalUnitCount))],
                     live: { downloading(recording, cancelled) })
-    }
-
-    static func locales(_ params: [String: Any]) -> Outcome {
-        guard SpeechTranscriber.isAvailable else { return asrUnavailable("SpeechTranscriber is not available") }
-        guard let found = waitFor(4, { await SpeechTranscriber.supportedLocales }), case let .success(locales) = found else {
-            return asrUnavailable("SpeechTranscriber did not list its locales")
-        }
-        return .success(["engine": "SpeechTranscriber", "locales": locales.map { $0.identifier(.bcp47) }.sorted()])
     }
 
     private static func asrUnavailable(_ why: String, retryable: Bool = false) -> Outcome {

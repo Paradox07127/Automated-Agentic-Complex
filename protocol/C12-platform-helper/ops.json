@@ -34,7 +34,6 @@
       "fields": {"pid": "int+", "name": "str?", "app_id": "str?"},
       "optional": {"path": "str?", "launched_at": "num?", "regular": "bool"}
     },
-    "installed_app": {"fields": {"path": "str+", "name": "str"}},
     "audio_client": {
       "fields": {"pid": "int+", "app_id": "str?", "name": "str?", "running_input": "bool", "running_output": "bool?"}
     },
@@ -246,12 +245,6 @@
       "result": {"width": "int+", "height": "int+", "rgba": "b64"},
       "errors": ["permission_denied", "capture_failed"]
     },
-    "ocr.languages": {
-      "group": "ocr", "platforms": ["macos", "windows"], "timeout_ms": 2000,
-      "params": {},
-      "result": {"languages": "arr<str>"},
-      "errors": ["ocr_unavailable"]
-    },
     "ocr.recognize": {
       "group": "ocr", "platforms": ["macos", "windows"], "timeout_ms": 10000,
       "params": {},
@@ -259,12 +252,6 @@
       "params_one_of": ["window_id", "image"],
       "result": {"text": "str", "lines": "arr<ocr_line>", "languages": "arr<str>"},
       "errors": ["permission_denied", "window_gone", "capture_failed", "ocr_unavailable"]
-    },
-    "speech.locales": {
-      "group": "voice", "platforms": ["macos", "windows"], "timeout_ms": 5000,
-      "params": {},
-      "result": {"engine": "str", "locales": "arr<str>"},
-      "errors": ["asr_unavailable"]
     },
     "mic.start": {
       "group": "voice", "platforms": ["macos", "windows"], "timeout_ms": 120000,
@@ -366,12 +353,6 @@
       "params": {},
       "params_optional": {"regular_only": "bool"},
       "result": {"apps": "arr<app>"},
-      "errors": []
-    },
-    "apps.installed": {
-      "group": "apps", "platforms": ["macos", "windows"], "timeout_ms": 5000,
-      "params": {},
-      "result": {"apps": "arr<installed_app>"},
       "errors": []
     },
     "apps.activate": {

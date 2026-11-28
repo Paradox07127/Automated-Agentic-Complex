@@ -1,17 +1,14 @@
 // The C12 ops this helper implements with plain Win32 and COM: screens, windows, permissions, clipboard.read
-// (text only), apps.running, apps.installed, apps.activate and process.usage.
+// (text only), apps.running, apps.activate and process.usage.
 #define NOMINMAX
 #include <windows.h>
 #include <appmodel.h>
 #include <audioclient.h>
 #include <dwmapi.h>
-#include <knownfolders.h>
 #include <mmdeviceapi.h>
 #include <objbase.h>
 #include <psapi.h>
 #include <shellscalingapi.h>
-#include <shlobj.h>
-#include <shobjidl.h>
 #include <tlhelp32.h>
 #include <winver.h>
 
@@ -276,87 +273,6 @@ Outcome apps_running(const json::Value& params) {
     return success(std::move(result));
 }
 
-bool has_extension(const std::wstring& path, const wchar_t* extension) {
-    std::wstring name = lower(base_name(path));
-    size_t length = std::wcslen(extension);
-    return name.size() > length && name.compare(name.size() - length, length, extension) == 0;
-}
-
-// The .lnk files under dir and its subfolders; folders that are links are not followed.
-void find_shortcuts(const std::wstring& dir, std::vector<std::wstring>& into) {
-    WIN32_FIND_DATAW entry;
-    HANDLE find = FindFirstFileExW((dir + L"\\*").c_str(), FindExInfoBasic, &entry, FindExSearchNameMatch, nullptr,
-                                   FIND_FIRST_EX_LARGE_FETCH);
-    if (find == INVALID_HANDLE_VALUE) return;
-    do {
-        std::wstring name = entry.cFileName, full = dir + L"\\" + entry.cFileName;
-        if (entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-            if (name != L"." && name != L".." && !(entry.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
-                find_shortcuts(full, into);
-            }
-        } else if (has_extension(name, L".lnk")) {
-            into.push_back(full);
-        }
-    } while (FindNextFileW(find, &entry));
-    FindClose(find);
-}
-
-std::wstring known_folder(const KNOWNFOLDERID& id) {
-    PWSTR raw = nullptr;
-    std::wstring path;
-    if (SUCCEEDED(SHGetKnownFolderPath(id, 0, nullptr, &raw))) path = raw;
-    CoTaskMemFree(raw);
-    return path;
-}
-
-// The file a shortcut points at, or empty: shortcuts to packaged apps and advertised installer entries have none.
-// Not IShellLink::Resolve, which may search the disk or show a window.
-std::wstring shortcut_target(IShellLinkW* link, IPersistFile* file, const std::wstring& shortcut) {
-    wchar_t target[MAX_PATH] = {};
-    if (FAILED(file->Load(shortcut.c_str(), STGM_READ)) || link->GetPath(target, MAX_PATH, nullptr, 0) != S_OK) {
-        return {};
-    }
-    return target;
-}
-
-// The shortcuts of the current user's and all users' Start menu. The name is that of the exe a
-// shortcut starts; a shortcut that starts no exe is named by its own file name.
-Outcome apps_installed(const json::Value&) {
-    HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    IShellLinkW* link = nullptr;
-    IPersistFile* file = nullptr;
-    if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&link))) ||
-        FAILED(link->QueryInterface(IID_PPV_ARGS(&file)))) {
-        if (link) link->Release();
-        if (SUCCEEDED(com)) CoUninitialize();
-        return failure("internal", "cannot create a shell link object");
-    }
-    std::vector<std::wstring> shortcuts;
-    for (const KNOWNFOLDERID* folder : {&FOLDERID_StartMenu, &FOLDERID_CommonStartMenu}) {
-        std::wstring dir = known_folder(*folder);
-        if (!dir.empty()) find_shortcuts(dir, shortcuts);
-    }
-    json::Value apps = json::array();
-    for (const std::wstring& shortcut : shortcuts) {
-        std::wstring target = shortcut_target(link, file, shortcut), name;
-        if (has_extension(target, L".exe")) {
-            name = file_description(target);
-            if (name.empty()) name = stem(base_name(target));
-        }
-        if (name.empty()) name = stem(base_name(shortcut));
-        json::Value entry = json::object();
-        entry.set("path", json::str(utf8(shortcut)));
-        entry.set("name", json::str(utf8(name)));
-        apps.push(std::move(entry));
-    }
-    file->Release();
-    link->Release();
-    if (SUCCEEDED(com)) CoUninitialize();
-    json::Value result = json::object();
-    result.set("apps", std::move(apps));
-    return success(std::move(result));
-}
-
 // The process in this session whose app id is app_id, preferring one with an app window; 0 when none runs.
 DWORD running_app(const std::string& app_id) {
     std::wstring wanted = wide(app_id);
@@ -515,7 +431,6 @@ Handler find_handler(const std::string& name) {
         {"windows.at_point", windows_at_point},
         {"clipboard.read", clipboard_read},
         {"apps.running", apps_running},
-        {"apps.installed", apps_installed},
         {"apps.activate", apps_activate},
         {"process.usage", process_usage},
         {"permissions.status", permissions_status},
@@ -529,7 +444,6 @@ Handler find_handler(const std::string& name) {
         {"input.actions", input_actions},
         {"capture.window", capture_window},
         {"capture.ambient", capture_ambient},
-        {"ocr.languages", ocr_languages},
         {"ocr.recognize", ocr_recognize},
         {"ax.focused", ax_focused},
         {"ax.dialog_buttons", ax_dialog_buttons},
@@ -544,7 +458,6 @@ Handler find_handler(const std::string& name) {
         {"control.read", control_read},
         {"control.listen", control_listen},
         {"control.respond", control_respond},
-        {"speech.locales", speech_locales},
         {"mic.start", mic_start},
         {"mic.stop", mic_stop},
         {"ptt.register", ptt_register},

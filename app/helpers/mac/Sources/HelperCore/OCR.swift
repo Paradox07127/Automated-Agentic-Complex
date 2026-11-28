@@ -3,7 +3,7 @@ import Foundation
 import ImageIO
 import Vision
 
-/// `ocr.languages` and `ocr.recognize`: Vision's accurate level with
+/// `ocr.recognize`: Vision's accurate level with
 /// language correction.
 enum OCR {
     static let defaultLanguages = ["zh-Hans", "en-US"]
@@ -18,11 +18,6 @@ enum OCR {
     }
 
     static let unavailable = Outcome.failure(code: "ocr_unavailable", message: "Vision offers none of the languages")
-
-    static func languages(_ params: [String: Any]) -> Outcome {
-        let languages = supported()
-        return languages.isEmpty ? unavailable : .success(["languages": languages])
-    }
 
     /// One recognized line: its text, its Vision box (normalized, origin bottom left) and its confidence.
     typealias Found = (text: String, box: CGRect, confidence: Double?)

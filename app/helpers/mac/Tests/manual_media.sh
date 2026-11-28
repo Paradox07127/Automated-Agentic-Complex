@@ -59,7 +59,6 @@ line('capture.ambient screen 16', *ask('capture.ambient', {'source': 'screen', '
      lambda r: f'{r["width"]}x{r["height"]}, {len(base64.b64decode(r["rgba"]))} bytes')
 line('capture.ambient wallpaper', *ask('capture.ambient', {'source': 'wallpaper', 'side': 16}),
      lambda r: f'{r["width"]}x{r["height"]}, {len(base64.b64decode(r["rgba"]))} bytes')
-line('speech.locales', *ask('speech.locales'), lambda r: f'{r["engine"]}, {len(r["locales"])} locales')
 got, ms = ask('mic.start', {'session': 'manual', 'locale': 'zh-CN', 'level_events': True}, timeout=130)
 line('mic.start zh-CN', got, ms, lambda r: f'locale {r["locale"]}, {r["sample_rate"]} Hz')
 if got.get('ok'):

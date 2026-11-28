@@ -77,7 +77,6 @@ Outcome capture_ambient(const json::Value& params);
 std::string grab_window_frame(void* hwnd, unsigned& width, unsigned& height, std::vector<unsigned char>& bgra);
 
 // ops_ocr.cpp
-Outcome ocr_languages(const json::Value& params);
 Outcome ocr_recognize(const json::Value& params);
 
 // ops_control.cpp. control_stop closes the endpoint and deletes the token file; main calls it before
@@ -87,7 +86,6 @@ Outcome control_respond(const json::Value& params);
 void control_stop();
 
 // ops_voice.cpp
-Outcome speech_locales(const json::Value& params);
 Outcome mic_start(const json::Value& params);
 Outcome mic_stop(const json::Value& params);
 Outcome ptt_register(const json::Value& params);

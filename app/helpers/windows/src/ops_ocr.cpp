@@ -288,17 +288,6 @@ bool recognize(ocr::IOcrEngine* engine, imaging::ISoftwareBitmap* bitmap, size_t
 
 }  // namespace
 
-Outcome ocr_languages(const json::Value&) {
-    Com com;
-    std::vector<Language> languages = available(engines().Get());
-    if (languages.empty()) return failure("ocr_unavailable", "Windows.Media.Ocr has no recognizer language");
-    json::Value tags = json::array();
-    for (const Language& language : languages) tags.push(json::str(language.tag));
-    json::Value result = json::object();
-    result.set("languages", std::move(tags));
-    return success(std::move(result));
-}
-
 Outcome ocr_recognize(const json::Value& params) {
     Com com;
     ComPtr<ocr::IOcrEngineStatics> statics = engines();

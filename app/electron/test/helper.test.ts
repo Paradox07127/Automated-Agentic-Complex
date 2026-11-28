@@ -22,7 +22,7 @@ async function until(seconds: number, ok: () => boolean): Promise<boolean> {
 }
 
 /**
- * A helper that speaks C12 enough for the supervisor: screens.list answers, windows.list never does, apps.installed
+ * A helper that speaks C12 enough for the supervisor: screens.list answers, windows.list never does, apps.running
  * exits 1, handles cancellation and shutdown. FAKE_MODE: mismatch (exit 3 on hello), garbage (a non-JSON line
  * after hello), stubborn (ignores shutdown and SIGTERM).
  */
@@ -49,7 +49,7 @@ process.stdin.on('data', (chunk) => {
       if (mode === 'garbage') process.stdout.write('not json\n');
     } else if (op === 'screens.list') send({ id, ok: true, result: { screens: [] } });
     else if (op === 'windows.list') running.add(id);
-    else if (op === 'apps.installed') process.exit(1);
+    else if (op === 'apps.running') process.exit(1);
     else if (op === 'ax.watch' && params.pid === 999) send({ id, ok: false, error: { code: 'process_gone', message: 'gone' } });
     else if (op === 'ax.focused' || op === 'capture.window') send({ id, ok: false, error: { code: 'permission_denied', message: 'no grant' } });
     else if (op.endsWith('.watch') || op === 'ptt.register') send({ id, ok: true, result: {} });
@@ -176,12 +176,12 @@ test('a crash fails the requests in flight with helper_exited and restarts after
     s.helper.start();
     assert.ok(await until(10, () => s.helper.state.kind === 'running'));
     const pending = s.helper.request('windows.list');
-    const crash = await s.helper.request('apps.installed');
+    const crash = await s.helper.request('apps.running');
     assert.equal(crash.ok ? '' : crash.error.code, 'helper_exited');
     const reply = await pending;
     assert.equal(reply.ok ? '' : reply.error.code, 'helper_exited');
     assert.ok(await until(10, () => s.launches() === 2 && s.helper.state.kind === 'running'));
-    await s.helper.request('apps.installed');
+    await s.helper.request('apps.running');
     assert.ok(await until(10, () => s.launches() === 3 && s.helper.state.kind === 'running'));
     assert.deepEqual(s.states.filter((x) => x.startsWith('backoff')), ['backoff(1)', 'backoff(2)']);
   } finally {
@@ -205,7 +205,7 @@ test('after a restart the watches in effect are asked for again, one per watch_i
     ] as const;
     for (const [op, params] of watches) await s.helper.request(op, params);
     const before = s.received().length;
-    await s.helper.request('apps.installed');
+    await s.helper.request('apps.running');
     assert.ok(await until(10, () => s.launches() === 2 && s.helper.state.kind === 'running'), s.states.join(' '));
     // The fake helper logs what it reads a little after the supervisor has written it.
     await until(2, () => s.received().length >= before + 5);
@@ -227,16 +227,16 @@ test('without a watch in effect a restart asks for nothing but hello, also when 
     assert.ok(await until(10, () => s.helper.state.kind === 'running'));
     await s.helper.request('workspace.watch', { enabled: true });
     await s.helper.request('workspace.watch', { enabled: false });
-    await s.helper.request('apps.installed');
+    await s.helper.request('apps.running');
     assert.ok(await until(10, () => s.launches() === 2 && s.helper.state.kind === 'running'), s.states.join(' '));
-    assert.deepEqual(s.received().map((r) => r.op), ['hello', 'workspace.watch', 'workspace.watch', 'apps.installed', 'hello']);
+    assert.deepEqual(s.received().map((r) => r.op), ['hello', 'workspace.watch', 'workspace.watch', 'apps.running', 'hello']);
     await s.helper.request('presence.watch', { enabled: true });
-    await s.helper.request('apps.installed');
+    await s.helper.request('apps.running');
     assert.equal(s.helper.state.kind, 'backoff');
     // Stopped while no helper runs: the next one is not asked for it.
     await s.helper.request('presence.watch', { enabled: false });
     assert.ok(await until(10, () => s.launches() === 3 && s.helper.state.kind === 'running'), s.states.join(' '));
-    assert.deepEqual(s.received().slice(5).map((r) => r.op), ['presence.watch', 'apps.installed', 'hello']);
+    assert.deepEqual(s.received().slice(5).map((r) => r.op), ['presence.watch', 'apps.running', 'hello']);
   } finally {
     await s.done();
   }
@@ -248,7 +248,7 @@ test('a watch changed while no helper runs is asked for as changed after the res
     s.helper.start();
     assert.ok(await until(10, () => s.helper.state.kind === 'running'));
     await s.helper.request('ax.watch', { pid: 702, read_selected_text: true, watch_id: 'activity' });
-    await s.helper.request('apps.installed');
+    await s.helper.request('apps.running');
     assert.equal(s.helper.state.kind, 'backoff');
     const reply = await s.helper.request('ax.watch', { pid: 702, read_selected_text: false, watch_id: 'activity' });
     assert.equal(reply.ok ? '' : reply.error.code, 'helper_exited');

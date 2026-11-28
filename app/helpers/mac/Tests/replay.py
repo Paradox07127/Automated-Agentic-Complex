@@ -283,11 +283,6 @@ def check_answer(checks, name, request, got, hello, helper, trusted):
         apps = result.get('apps', [])
         checks.expect(all(a.get('regular') is True for a in apps) and any(a.get('app_id') == 'com.apple.finder' for a in apps),
                       f'{name} lists regular apps, Finder among them', f'{len(apps)} apps')
-    elif op == 'apps.installed':
-        apps = result.get('apps', [])
-        checks.expect(all(set(a) == {'path', 'name'} and a['path'].endswith('.app') and isinstance(a['name'], str) for a in apps)
-                      and any(a['path'].startswith('/System/Applications/') for a in apps),
-                      f'{name} lists .app paths and names, system apps among them', f'{len(apps)} apps')
     elif op == 'clipboard.read':
         checks.expect(result == {'items': [], 'concealed': False, 'truncated': False}, f'{name} reads the empty private pasteboard',
                       f'{len(result.get("items", []))} items')
@@ -338,15 +333,9 @@ def check_answer(checks, name, request, got, hello, helper, trusted):
         checks.expect(result.get('width') == side == result.get('height')
                       and len(base64.b64decode(result.get('rgba', ''))) == side * side * 4,
                       f'{name} answers side×side RGBA', f'result {shape(result)}')
-    elif op == 'ocr.languages':
-        checks.expect({'zh-Hans', 'en-US'} <= set(result.get('languages', [])), f'{name} has Chinese and English',
-                      f'{len(result.get("languages", []))} languages')
     elif op == 'ocr.recognize':
         checks.expect(result == {'text': '', 'lines': [], 'languages': params.get('languages', OCR_DEFAULTS)},
                       f'{name} reads nothing in one pixel, in the default languages', f'result {shape(result)}')
-    elif op == 'speech.locales':
-        checks.expect(result.get('engine') == 'SpeechTranscriber' and 'en-US' in result.get('locales', []),
-                      f'{name} lists SpeechTranscriber locales', f'result {shape(result)}')
     elif op == 'mic.start':
         checks.expect(result.get('session') == params['session'] and result.get('sample_rate') == 16000
                       and isinstance(result.get('locale'), str), f'{name} records the synthetic tone', f'result {shape(result)}')

@@ -1,4 +1,4 @@
-// The voice ops (speech.locales, mic.start, mic.stop, ptt.register, ptt.unregister) and their events.
+// The voice ops (mic.start, mic.stop, ptt.register, ptt.unregister) and their events.
 // The hot key reads the keyboard Raw Input of ops_attention.cpp's watch window; the microphone is a WASAPI
 // shared-mode capture that Windows converts to 16 kHz mono float; recognition is sherpa-onnx's offline SenseVoice
 // recognizer from the DLLs beside ac-helper.exe (third_party.ps1), with a model the first mic.start downloads.
@@ -67,7 +67,7 @@ const ModelFile kModel[] = {
      315894, "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"},
 };
 
-// speech.locales: the languages SenseVoice covers, and the language subtag each stands for.
+// The languages SenseVoice covers, and the language subtag each stands for.
 const std::pair<const char*, const char*> kLocales[] = {
     {"zh", "zh-CN"}, {"en", "en-US"}, {"ja", "ja-JP"}, {"ko", "ko-KR"}, {"yue", "yue-HK"}};
 
@@ -739,16 +739,6 @@ unsigned held_modifiers() {
 }
 
 }  // namespace
-
-Outcome speech_locales(const json::Value&) {
-    if (!sherpa()) return asr_unavailable("the sherpa-onnx DLLs beside ac-helper.exe are missing or do not load");
-    json::Value locales = json::array();
-    for (const auto& locale : kLocales) locales.push(json::str(locale.second));
-    json::Value result = json::object();
-    result.set("engine", json::str("sherpa-onnx-sensevoice"));
-    result.set("locales", std::move(locales));
-    return success(std::move(result));
-}
 
 Outcome mic_start(const json::Value& params) {
     uint64_t deadline = GetTickCount64() + kStartBudgetMs;
