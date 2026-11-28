@@ -36,7 +36,6 @@ async function nativeBridge(page: Page, anchor: Anchor = { docked: null, side: '
     };
     w.agenticComplex = deep({
       surface: 'stack',
-      capabilities: { clickThrough: true },
       app: deep({ runtime: () => Promise.reject(new Error('not_implemented: app.runtime')), onRuntime: () => none }),
       feed: deep({ subscribe: list(feed) }),
       agentd: deep({

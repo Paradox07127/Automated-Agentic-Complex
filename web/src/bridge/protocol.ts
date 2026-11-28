@@ -39,9 +39,6 @@ export type Unsubscribe = () => void;
 
 /** Reported by each platform shell; the UI hides or degrades features whose bit is false. */
 export interface Capabilities {
-  screenCapture: boolean;
-  computerUse: boolean;
-  pushToTalk: boolean;
   hotkeys: boolean;
   revealInFinder: boolean;
   /** `permissions.openSettings` can open the system settings pane. */
@@ -51,9 +48,7 @@ export interface Capabilities {
   nativeFilePicker: boolean;
   /** One open panel takes files and folders together (`mmd.scan`); without it the page asks for files or a folder first. */
   filesOrFolderPicker: boolean;
-  nativeConfirm: boolean;
   avatar: boolean;
-  clickThrough: boolean;
   /** The avatar lists C3 `action_loop`: `avatar.playAction` takes `{ loop: true }`, `avatar.stopAction` ends it. */
   actionLoop: boolean;
   /** The platform helper's `hello.ops` has the feature's ops (app/electron/src/common/bridge.ts `HELPER_BIT_OPS`), or no list is known. */

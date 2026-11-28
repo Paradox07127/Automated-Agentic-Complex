@@ -347,7 +347,6 @@ describe('permission rows', () => {
 
   it('the 操作电脑 band switch in 能做 can be turned on in the native main window, and there is no second switch for it', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    expect(window.agenticComplex!.capabilities.computerUse).toBe(false);
     render(<Harness d={d}><ActGroup /></Harness>);
     const band = document.querySelector('[data-row="plugins.computer_use"]') as HTMLElement;
     expect(screen.getAllByRole('switch', { name: '电脑操作' })).toEqual([within(band).getByRole('switch', { name: '电脑操作' })]);
@@ -361,7 +360,7 @@ describe('fake bridge capabilities', () => {
   it('match the shell per surface', () => {
     const main = createFakeBridge({ surface: 'main', still: true }).capabilities;
     const stack = createFakeBridge({ surface: 'stack', still: true }).capabilities;
-    expect([main.screenCapture, main.computerUse, main.pushToTalk, main.clickThrough, main.avatar, main.runInTerminal]).toEqual([false, false, false, false, true, true]);
-    expect([stack.avatar, stack.systemSettings, stack.runInTerminal, stack.revealInFinder, stack.nativeFilePicker, stack.clickThrough]).toEqual([true, false, false, true, false, true]);
+    expect([main.avatar, main.runInTerminal]).toEqual([true, true]);
+    expect([stack.avatar, stack.systemSettings, stack.runInTerminal, stack.revealInFinder, stack.nativeFilePicker]).toEqual([true, false, false, true, false]);
   });
 });

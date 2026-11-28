@@ -19,7 +19,7 @@ describe('motion metadata and onboarding', () => {
 
   it('gives the onboarding surface push-to-talk, system settings and the terminal', () => {
     const caps = createFakeBridge({ surface: 'onboarding', still: true }).capabilities;
-    expect(caps).toMatchObject({ pushToTalk: true, systemSettings: true, avatar: false, runInTerminal: true });
+    expect(caps).toMatchObject({ hotkeys: true, systemSettings: true, avatar: false, runInTerminal: true });
   });
 
   it('runs 角色 → 对话 → 声音 → 完成 with per-step results, jumps, and completes only at the end like the native host', async () => {
@@ -93,7 +93,7 @@ describe('fake bridge agentd.request', () => {
 
   it('reports surface and capability bits', () => {
     expect(bridge.surface).toBe('main');
-    expect(createFakeBridge({ surface: 'stack', capabilities: { screenCapture: false } }).capabilities.screenCapture).toBe(false);
+    expect(createFakeBridge({ surface: 'stack', capabilities: { hotkeys: false } }).capabilities.hotkeys).toBe(false);
   });
 });
 

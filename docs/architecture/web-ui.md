@@ -98,7 +98,7 @@ export const routes: MockRoute[] = [
 ## 桥
 
 - `getBridge()`：外壳注入了 `window.agenticComplex` 就用原生桥，否则用假桥。
-- 原生能力只经桥拿。按 `bridge.capabilities` 的能力位降级（如 `screenCapture`、`nativeFilePicker`），不按平台名分支；不写 AppKit、macOS 路径或 WebKit 专有接口。
+- 原生能力只经桥拿。按 `bridge.capabilities` 的能力位降级（如 `hotkeys`、`nativeFilePicker`），不按平台名分支；不写 AppKit、macOS 路径或 WebKit 专有接口。
 
 ## 演示边界
 

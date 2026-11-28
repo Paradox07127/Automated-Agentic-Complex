@@ -125,8 +125,6 @@ describe('main window shell', () => {
     vi.spyOn(bridge.computerUse, 'onState').mockImplementation((cb) => ((push = cb), noop));
     vi.spyOn(bridge.computerUse, 'state').mockResolvedValue({ granted: ['observation'], active: false });
     const stop = vi.spyOn(bridge.computerUse, 'stop').mockResolvedValue();
-    // The native main window reports computerUse false too: the banner does not depend on that bit.
-    expect(bridge.capabilities.computerUse).toBe(false);
     await mountLayout();
     expect(screen.queryByText('电脑操作进行中')).toBeNull();
     act(() => push({ granted: ['observation', 'control'], active: true }));

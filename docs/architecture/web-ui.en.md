@@ -98,7 +98,7 @@ Shared mock data (`src/mock/fixtures/`):
 ## Bridge
 
 - `getBridge()`: the native bridge when the shell injected `window.agenticComplex`, else the fake bridge.
-- Native features come only through the bridge. Degrade by the capability bits in `bridge.capabilities` (such as `screenCapture` and `nativeFilePicker`), never by platform name; write no AppKit, macOS paths or WebKit-only APIs.
+- Native features come only through the bridge. Degrade by the capability bits in `bridge.capabilities` (such as `hotkeys` and `nativeFilePicker`), never by platform name; write no AppKit, macOS paths or WebKit-only APIs.
 
 ## Demo boundary
 
