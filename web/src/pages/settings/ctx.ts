@@ -15,7 +15,8 @@ export type RuntimeView = ReturnType<typeof fromRuntimePublic> & { wire: WireRun
 
 export const runtimeView = (w: WireRuntimePublic): RuntimeView => ({ ...fromRuntimePublic(w), wire: w });
 
-export type Reloadable = 'runtime' | 'models' | 'diag' | 'blacklist' | 'scopes';
+/** `purged`: an exclusion deleted recorded data, so every page's reads of it are dropped. */
+export type Reloadable = 'runtime' | 'models' | 'diag' | 'blacklist' | 'scopes' | 'purged';
 
 /** Everything a settings group needs besides its own rows. */
 export interface SettingsCtxValue {

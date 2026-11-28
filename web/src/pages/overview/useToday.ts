@@ -13,7 +13,6 @@ import { joined } from './regions';
 import { dayLineFromL3, summaryText, timelineFromDay, timelineFromL1, type DayLine, type TimelineEntry, type WireDaySummary, type WireSessionSummary } from './today';
 import type { useOverview } from './useOverview';
 
-export { resetOnAccessChange } from '../../data/accessReset';
 
 type Overview = ReturnType<typeof useOverview>;
 

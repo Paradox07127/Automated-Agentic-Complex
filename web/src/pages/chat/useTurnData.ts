@@ -63,7 +63,7 @@ const liveByTurn = (v: MemoryView) => byTurn(v.facts);
 
 /** Facts injected into each turn (memory.py `uses`: recent_uses line_id is the turn_id). */
 export function useTurnFacts(enabled: boolean, src: ChatDemoSource | null): { data: Map<string, TiMem[]> | undefined } {
-  const live = useMemory({ enabled: enabled && src == null, retry: false, staleTime: 30_000, select: liveByTurn });
+  const live = useMemory({ enabled: enabled && src == null, retry: false, staleTime: 30_000, refetchOnMount: 'always', select: liveByTurn });
   const demo = useMemo(
     () => (src ? byTurn(src.facts.map((f) => ({ id: f.fact_id, text: f.text, uses: f.recent_uses.map((u) => ({ line_id: u.line_id, how: u.mode })) }))) : undefined),
     [src],

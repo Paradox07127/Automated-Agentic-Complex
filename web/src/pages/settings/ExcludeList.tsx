@@ -41,7 +41,7 @@ export function ExcludeList() {
     const send = () =>
       addBlacklist(field, v, purge).then((r) => {
         setValue('');
-        reload('blacklist');
+        reload(purge ? 'purged' : 'blacklist');
         const n = Object.values(r.deleted).reduce((a, b) => a + b, 0);
         model.notify({ message: purge ? `已添加「${v}」，删掉已记下的 ${n} 条，连同相关的活动摘要、工作记录和记忆` : `已添加「${v}」` });
       }, fail(`没能添加「${v}」`));

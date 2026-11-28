@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { A1, T1 } from '../../src/mock/fixtures/ids';
 import type { SettingsChange } from '../../src/bridge/protocol';
 import { OverviewPage } from '../../src/pages/overview/Page';
-import { resetOnAccessChange } from '../../src/pages/overview/useToday';
+import { resetOnAccessChange } from '../../src/data/accessReset';
 import { setDevMode } from '../../src/shell/devMode';
 import { useLandingFocus } from '../../src/shell/nav';
 import { ToastHost } from '../../src/shell/toast';

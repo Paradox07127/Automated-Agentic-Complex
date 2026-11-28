@@ -4,6 +4,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { getBridge } from '../../bridge';
 import { gameClips } from '../../design/gameClips.generated';
 import { BLACKLIST_KEY } from '../../data/blacklist';
+import { dropRecordReads } from '../../data/accessReset';
 import { DIAG_STATE_KEY } from '../../data/diag';
 import { refreshRuntime, runtimeKey } from '../../data/runtime';
 import { useDemo } from '../../shell/demo';
@@ -51,7 +52,7 @@ const GROUPS: Record<GroupId, ComponentType> = {
   about: AboutGroup,
 };
 
-const QUERY: Record<Exclude<Reloadable, 'runtime'>, readonly string[]> = { models: ['settings', 'models'], diag: DIAG_STATE_KEY, blacklist: BLACKLIST_KEY, scopes: ['settings', 'scopes'] };
+const QUERY: Record<Exclude<Reloadable, 'runtime' | 'purged'>, readonly string[]> = { models: ['settings', 'models'], diag: DIAG_STATE_KEY, blacklist: BLACKLIST_KEY, scopes: ['settings', 'scopes'] };
 
 /** The read-only cause, said once in the bar above the group; the rows do not repeat it. */
 const NATIVE_RO = '读取设置失败，这一组暂不能修改';
@@ -99,7 +100,10 @@ function SettingsBody() {
   const data = useSettingsData(demo);
   const nativeQ: RegionSource<Native> = state === 'loading' || state === 'error' ? DEMO_NATIVE[state] : data.native;
   const runtime = useMemo(() => (data.runtime.data ? runtimeView(data.runtime.data) : null), [data.runtime.data]);
-  const reload = useCallback((what: Reloadable) => void qc.invalidateQueries({ queryKey: what === 'runtime' ? runtimeKey(demo) : QUERY[what] }), [qc, demo]);
+  const reload = useCallback(
+    (what: Reloadable) => (what === 'purged' ? dropRecordReads(qc) : void qc.invalidateQueries({ queryKey: what === 'runtime' ? runtimeKey(demo) : QUERY[what] })),
+    [qc, demo],
+  );
   const merge = useCallback(
     (target: Target, reply: unknown) => {
       const key = target === 'runtime' ? runtimeKey(demo) : ['settings', target];

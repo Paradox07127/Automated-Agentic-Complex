@@ -15,10 +15,11 @@ export const clock = appNow;
 
 const opts = { retry: false, staleTime: Number.POSITIVE_INFINITY } as const;
 
-/** `/diag/state`, and `at`: when it arrived on the page clock (agentd sends no clock of its own). */
+/** `/diag/state`, read again on mount, and `at`: when it arrived on the page clock (agentd sends no clock of its own). */
 export function useDiagSnap(enabled: boolean) {
-  const q = useDiagState({ enabled, ...opts });
-  const at = useMemo(() => clock(), [q.dataUpdatedAt]);
+  const q = useDiagState({ enabled, ...opts, refetchOnMount: 'always' });
+  // dataUpdatedAt is wall time; moved onto the page clock, which the fake bridge pins.
+  const at = useMemo(() => q.dataUpdatedAt - Date.now() + clock(), [q.dataUpdatedAt]);
   return { ...q, at };
 }
 

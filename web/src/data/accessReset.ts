@@ -7,12 +7,14 @@ import { EPISODES_KEY } from './episodes';
 /** The privacy rows, and the menu's pause and exclude: what agentd lets the pages read follows them. */
 const ACCESS_SETTINGS = new Set(['wintext', 'grain', 'web', 'typing', 'actions', 'agent_sessions', 'shot', 'keys', 'mask', 'pause', 'exclude']);
 
-/** Once a consent or privacy setting changes, drops every cached read agentd filters by it; open pages read again. */
+/** Drops every cached read of what agentd recorded or lets the pages see; open pages read again. */
+export function dropRecordReads(client: QueryClient): void {
+  for (const queryKey of [['today'], ['overview'], ['memory'], ['observe'], ['brief'], ['pipeline'], EPISODES_KEY, BLACKLIST_KEY, DIAG_STATE_KEY]) void client.resetQueries({ queryKey });
+}
+
+/** Once a consent or privacy setting changes, drops every cached read agentd filters by it. */
 export function resetOnAccessChange(client: QueryClient, onChange: (cb: (c: SettingsChange) => void) => Unsubscribe): Unsubscribe {
   return onChange(({ ids }) => {
-    if (!ids.some((id) => ACCESS_SETTINGS.has(id))) return;
-    for (const queryKey of [['today'], ['overview'], ['memory'], ['observe'], ['brief'], ['pipeline'], EPISODES_KEY, BLACKLIST_KEY]) void client.resetQueries({ queryKey });
-    // Read again rather than dropped: the settings page, where these change, shows its rows from it.
-    void client.invalidateQueries({ queryKey: DIAG_STATE_KEY });
+    if (ids.some((id) => ACCESS_SETTINGS.has(id))) dropRecordReads(client);
   });
 }

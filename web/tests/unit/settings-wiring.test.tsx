@@ -419,7 +419,8 @@ describe('pi 账号与凭据', () => {
 
 describe('隐私 and 数据 through agentd', () => {
   it('lists the blacklist and adds, removes and restores through /blacklist', async () => {
-    render(<Harness d={d}><SeeGroup /></Harness>);
+    const reload = vi.fn();
+    render(<Harness d={d} reload={reload}><SeeGroup /></Harness>);
     expect(screen.getByText(/网站 │ icbc\.com\.cn/)).toBeTruthy();
     await click(screen.getByRole('button', { name: '移除 icbc.com.cn' }));
     expect(sent('DELETE', '/blacklist')).toEqual({ field: 'domains', value: 'icbc.com.cn' });
@@ -432,6 +433,7 @@ describe('隐私 and 数据 through agentd', () => {
     expect(ask.textContent).toContain('删除从这些窗口记下的活动、上下文、观察记录和操作时间线，连同由它们生成的活动摘要、工作记录和记忆，不能恢复。');
     await click(within(ask).getByRole('button', { name: '添加并删除' }));
     expect(sent('POST', '/blacklist')).toEqual({ field: 'app_names', value: '微信', delete_existing: true });
+    expect(reload).toHaveBeenLastCalledWith('purged');
     expect(screen.getByTestId('toast').textContent).toBe('已添加「微信」，删掉已记下的 4 条，连同相关的活动摘要、工作记录和记忆');
     await click(screen.getByRole('button', { name: '恢复默认排除' }));
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '恢复默认' }));
