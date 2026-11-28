@@ -94,14 +94,7 @@ class DiagMixin:
                 seq = diag.seq
                 self.wfile.write((f"id: {diag.stream_epoch}-{seq}\nevent: state\ndata: "
                                   + json.dumps(server.diag_state(), ensure_ascii=False) + "\n\n").encode())
-            while True:
-                for item in diag.since(seq):
-                    self.wfile.write((f"id: {diag.stream_epoch}-{item['seq']}\nevent: {item['event']}\ndata: "
-                                      + json.dumps(item["data"], ensure_ascii=False) + "\n\n").encode())
-                    seq = item["seq"]
-                self.wfile.write(b": heartbeat\n\n")
-                self.wfile.flush()
-                diag.wait(seq, 10)
+            self._pump(diag.since, diag.wait, seq, diag.stream_epoch)
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass
         finally:

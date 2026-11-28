@@ -728,14 +728,19 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             if stream is not None:
                 for event, data in [("stream", state)] + ([problem] if problem else []):
                     self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
-            while True:
-                for item in since(seq):
-                    ident = item["seq"] if stream is None else f"{stream.stream_epoch}-{item['seq']}"
-                    self.wfile.write((f"id: {ident}\nevent: {item['event']}\ndata: "
-                                      + json.dumps(item["data"], ensure_ascii=False) + "\n\n").encode())
-                    seq = item["seq"]
-                self.wfile.write(b": heartbeat\n\n")
-                self.wfile.flush()
-                wait(seq, 10)
+            self._pump(since, wait, seq, None if stream is None else stream.stream_epoch)
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass
+
+    def _pump(self, since, wait, seq, epoch):
+        """Write since(seq) items and a heartbeat every wait, until the client goes; ids are `<epoch>-<seq>`,
+        or the bare seq when epoch is None."""
+        while True:
+            for item in since(seq):
+                ident = item["seq"] if epoch is None else f"{epoch}-{item['seq']}"
+                self.wfile.write((f"id: {ident}\nevent: {item['event']}\ndata: "
+                                  + json.dumps(item["data"], ensure_ascii=False) + "\n\n").encode())
+                seq = item["seq"]
+            self.wfile.write(b": heartbeat\n\n")
+            self.wfile.flush()
+            wait(seq, 10)
