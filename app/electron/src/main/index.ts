@@ -1178,6 +1178,7 @@ function startDesktop(): void {
   const client = agentdClient;
   const toDip = c3Dip(screen), space = c3Space(screen);
   desktop = new DesktopAssembly({
+    configPath, argv: process.argv,
     makeWindow: (kind) => {
       const win = new BrowserWindow({ ...overlayOptions(), width: 100, height: 100,
         webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false } });

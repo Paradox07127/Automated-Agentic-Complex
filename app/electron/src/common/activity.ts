@@ -242,7 +242,7 @@ export function filterEvent(e: ActivityEvent, window: CaptureWindow, rules: Blac
   return out;
 }
 
-// ---- Queue and body (ActivityEventQueue, AgentdClient.postActivityEvents)
+// ---- Queue and body (ActivityEventQueue, eventsBody)
 
 /** Events waiting to be posted; past `CAPACITY` the oldest are dropped. */
 export class ActivityEventQueue {

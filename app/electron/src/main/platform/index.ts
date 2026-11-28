@@ -132,12 +132,12 @@ export function localPath(path: string, platform: NodeJS.Platform = process.plat
 
 /** The placement space and C3's coordinates over Electron's `screen` (screens.ts). */
 export function c3Space(screen: ElectronScreen): PlacementSpace {
-  return placementSpace(screen, process.platform === 'win32' ? 'windows' : 'mac');
+  return placementSpace(screen, shellPlatform());
 }
 
 /** `dipRect` for this platform: a placement space rect as an Electron DIP rect. */
 export function c3Dip(screen: ElectronScreen): (r: Rect) => Rectangle {
-  return dipRect(screen, process.platform === 'win32' ? 'windows' : 'mac');
+  return dipRect(screen, shellPlatform());
 }
 
 /**

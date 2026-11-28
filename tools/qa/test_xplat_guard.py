@@ -101,11 +101,13 @@ class Guard(unittest.TestCase):
     def test_electron_process_platform(self):
         self.source('app/electron/src/main/platform/index.ts', "export const mac = process.platform === 'darwin';\n")
         self.source('app/electron/src/main/index.ts', "if (process.platform === 'win32') {}\n")
+        self.source('app/electron/src/main/platform/screens.ts', '// picks one by process.platform\n')
         self.source('app/electron/src/preload/index.ts', 'const p = process.platform;\n')
         self.source('web/src/x.ts', 'const p = process.platform;\n')
         self.assertEqual(self.reasons(), [
-            'app/electron/src/main/index.ts: reads process.platform outside src/main/platform/',
-            'app/electron/src/preload/index.ts: reads process.platform outside src/main/platform/',
+            'app/electron/src/main/index.ts: reads process.platform outside src/main/platform/index.ts',
+            'app/electron/src/main/platform/screens.ts: reads process.platform outside src/main/platform/index.ts',
+            'app/electron/src/preload/index.ts: reads process.platform outside src/main/platform/index.ts',
         ])
 
     def test_agentd_platform_tests_only_go_down(self):

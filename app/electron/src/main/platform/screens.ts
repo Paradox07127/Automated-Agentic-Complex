@@ -2,7 +2,7 @@
 // displays, and the map between it and C3's coordinates. Electron gives DIPs, y down from the primary display's top-left.
 // macOS: C3 uses AppKit points, y up from the main display's bottom-left, which is the placement space.
 // Windows: C3 uses physical pixels, y down; the placement space is those pixels with y negated.
-// Both branches are pure over the `screen` passed in; platform/index.ts picks one by process.platform.
+// Both branches are pure over the `screen` passed in; platform/index.ts picks one by shellPlatform().
 import type { Display, Rectangle } from 'electron';
 import type { Point, Rect, ScreenInfo } from '../../common/placement.ts';
 

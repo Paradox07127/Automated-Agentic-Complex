@@ -1,6 +1,6 @@
 """Fails on tracked paths that break a Windows checkout, on a missing .gitattributes eol rule, and on the Electron
-shell's layer rules: app/electron/src/common/ imports neither electron nor node:*, and only src/main/platform/ reads
-process.platform; and on agentd source files outside infra/platform/ that test the operating system more often than
+shell's layer rules: app/electron/src/common/ imports neither electron nor node:*, and only src/main/platform/index.ts
+reads process.platform (in comments too); and on agentd source files outside infra/platform/ that test the operating system more often than
 AGENTD_PLATFORM_LIMITS allows. The layer and agentd rules read working-tree files, including non-ignored untracked
 sources."""
 import re
@@ -13,7 +13,7 @@ RESERVED = {'CON', 'PRN', 'AUX', 'NUL'} | {f'COM{i}' for i in range(1, 10)} | {f
 ILLEGAL = re.compile(r'[<>:"|?*\x00-\x1f]')
 ELECTRON_SRC = 'app/electron/src/'
 ELECTRON_COMMON = ELECTRON_SRC + 'common/'
-ELECTRON_PLATFORM = ELECTRON_SRC + 'main/platform/'
+ELECTRON_PLATFORM = ELECTRON_SRC + 'main/platform/index.ts'
 # `from 'x'`, `import 'x'`, `import('x')` and `require('x')` of electron, electron/<sub> or node:<name>.
 SHELL_IMPORT = re.compile(r'''(?:\bfrom|\bimport\s*\(?|\brequire\s*\()\s*['"](electron(?:/[^'"]*)?|node:[^'"]+)['"]''')
 PLATFORM_READ = re.compile(r'\bprocess\.platform\b')
@@ -49,8 +49,8 @@ def layer_violations(root):
         text = source.read_text(encoding='utf-8', errors='replace')
         if path.startswith(ELECTRON_COMMON):
             found += [(path, f"src/common imports '{m.group(1)}'") for m in SHELL_IMPORT.finditer(text)]
-        if not path.startswith(ELECTRON_PLATFORM) and PLATFORM_READ.search(text):
-            found.append((path, 'reads process.platform outside src/main/platform/'))
+        if path != ELECTRON_PLATFORM and PLATFORM_READ.search(text):
+            found.append((path, 'reads process.platform outside src/main/platform/index.ts'))
     return found
 
 

@@ -23,7 +23,7 @@ test('the returns fixtures\' shapes: a line agentd took is ok, a refusal is ok f
   assert.throws(() => parseSay(refused!.args[0]), (e) => e instanceof BridgeFailure && e.code === 'invalid_args');
 });
 
-test('the body is AgentdClient.say\'s: a window to read replaces look, the rest only when given', () => {
+test('the body is postSay\'s: a window to read replaces look, the rest only when given', () => {
   assert.deepEqual(sayBody(parseSay({ text: '你好', attachWindow: true, noMemory: false })), { text: '你好', source: 'text', look: true });
   assert.deepEqual(sayBody(parseSay({ text: '你好', attachWindow: true, noMemory: true, scopeId: 's1', surface: 'quick_input',
     quote: { text: '选中的', app: null }, replyTo: { kind: 'line', id: 'l9' }, lookWindow: { windowId: 812, pid: 4242 } })), {

@@ -51,7 +51,7 @@ export function parseSay(arg: unknown): SayRequest {
   return out;
 }
 
-/** AgentdClient.say's body. */
+/** postSay's body. */
 export function sayBody(r: SayRequest): Record<string, unknown> {
   const body: Record<string, unknown> = { text: r.text, source: 'text' };
   if (r.noMemory) body.no_memory = true;
@@ -68,7 +68,7 @@ export function sayBody(r: SayRequest): Record<string, unknown> {
 export type HeaderRequest = (method: string, path: string, json: unknown, headers: Record<string, string>) =>
   Promise<{ status: number; body: string }>;
 
-/** AgentdClient.say's send: one Idempotency-Key per say and one retry with it after a dropped connection, so agentd
+/** POST /say: one Idempotency-Key per say and one retry with it after a dropped connection, so agentd
  *  takes the line at most once. Status 0 when agentd could not be reached twice. */
 export async function postSay(request: HeaderRequest, body: Record<string, unknown>):
   Promise<{ status: number; body: Record<string, unknown> | null }> {

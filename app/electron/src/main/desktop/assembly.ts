@@ -21,13 +21,17 @@ import type { AvatarPlacement, Point, Rect, ScreenInfo } from '../../common/plac
 import { PushSource } from '../../common/push.ts';
 import { type Notify, type Request, StackDecisions, StackSource, type StackSourceOptions } from '../../common/stack-source.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
-import { configPathFromArgs, supportDirOf } from '../config.ts';
+import { supportDirOf } from '../config.ts';
 import { subscriptionId } from '../ops/events.ts';
 import type { WebGuardPorts } from '../web-guard.ts';
 import { OffsetFile } from './offsets.ts';
 import { DesktopPanel, type Region } from './panel.ts';
 
 export interface DesktopOptions {
+  /** The shell's config.json; desktop-offsets.json goes in its support dir. */
+  configPath: string;
+  /** The shell's arguments: `--no-attention` and `--open-desktop-command`. */
+  argv: readonly string[];
   /** A panel window at `kind`'s overlay level (platform OVERLAY_LEVELS). */
   makeWindow(kind: PanelKind): BrowserWindow;
   /** The page URL for a hash route. */
@@ -146,7 +150,7 @@ export class DesktopAssembly {
   private lastTyping = false;
   private readonly hotkey: QuickInputHotkey;
   /** `--no-attention` (test and host runs) registers no hot key, so none is taken from the user. */
-  private readonly hotkeyOn = !process.argv.includes('--no-attention');
+  private readonly hotkeyOn: boolean;
   /** The stack's cards at the last push. */
   private stackCards = 0;
   private testCommand: { mode: CmdMode | 'console'; after: number } | null;
@@ -178,7 +182,7 @@ export class DesktopAssembly {
     this.panels = { bubble: panel('bubble', '/bubble', 'window.onAnchor'), dock: panel('dock', '/dock', 'window.onAnchor'),
       cmd: panel('cmd', '/cmd', 'window.onAnchor'), console: panel('console', '/console', 'window.onAnchor'),
       chip: panel('chip', '/chip', 'window.onAnchor') };
-    this.follow = new DesktopFollow(this.panels, options.log, (c) => this.command.send(c), (c) => this.consoleCommand.send(c), new OffsetFile(join(supportDirOf(configPathFromArgs(process.argv), dirname(configPathFromArgs(process.argv))), OFFSETS_FILE), options.log),
+    this.follow = new DesktopFollow(this.panels, options.log, (c) => this.command.send(c), (c) => this.consoleCommand.send(c), new OffsetFile(join(supportDirOf(options.configPath, dirname(options.configPath)), OFFSETS_FILE), options.log),
     (screen) => screen.frame.w / options.toDip(screen.frame).width);
     // Without the helper's mouse presses (no 输入监控 grant, `--no-attention`) the wheel and the console still close when
     // their panel loses the keyboard. The console keeps open while the command layer it opened has the keyboard.
@@ -196,7 +200,8 @@ export class DesktopAssembly {
       log: options.log,
       notify: (title, body) => new Notification({ title, body }).show(),
     }, () => this.openQuickInput());
-    const arg = process.argv.map((a) => TEST_COMMAND.exec(a)).find((m) => m !== null);
+    this.hotkeyOn = !options.argv.includes('--no-attention');
+    const arg = options.argv.map((a) => TEST_COMMAND.exec(a)).find((m) => m !== null);
     this.testCommand = arg ? { mode: arg[1] as CmdMode | 'console', after: Number(arg[2] ?? 1) } : null;
     this.follow.onPresent = (token, side, open) => options.present?.(token, side, open ? 'open' : 'close') ?? false;
     this.source.onPush = (ids) => this.pushed(ids);
@@ -246,7 +251,7 @@ export class DesktopAssembly {
       else if (this.testCommand.mode !== 'input') this.panels.cmd.start();
     }
     this.recentChanged();
-    if (this.hotkeyOn) this.hotkey.register(quickInputHotkey());
+    if (this.hotkeyOn) this.hotkey.register(quickInputHotkey(this.o.configPath));
     this.started = true;
     void this.pollPresence();
     this.presencePolling();
@@ -644,9 +649,9 @@ export class DesktopAssembly {
 }
 
 /** config.json's `hotkey_quick_input`, read once at start. */
-function quickInputHotkey(): string {
+function quickInputHotkey(configPath: string): string {
   try {
-    const v = (JSON.parse(readFileSync(configPathFromArgs(process.argv), 'utf8')) as Record<string, unknown>).hotkey_quick_input;
+    const v = (JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>).hotkey_quick_input;
     return typeof v === 'string' ? v : DEFAULT_QUICK_INPUT_HOTKEY;
   } catch {
     return DEFAULT_QUICK_INPUT_HOTKEY;

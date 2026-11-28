@@ -23,7 +23,7 @@ export interface ReportPorts {
   companionLog(line: string): void;
   /** WebStack.stroke: her snap for the stack panel ended a stroke. */
   stroke(token: string): void;
-  /** AgentdClient.putBehaviorCapabilities' pause before it tries a 409 again; tests skip it. */
+  /** The pause before PUT /behavior/capabilities tries a 409 again; tests skip it. */
   wait?(ms: number): Promise<void>;
   /** An utterance's `playback()` changed. */
   playbackChanged?(): void;

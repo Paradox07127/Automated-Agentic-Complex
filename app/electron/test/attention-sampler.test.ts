@@ -169,7 +169,7 @@ test('a beat still in flight skips the next second', async () => {
   assert.equal(t.ops().filter((op) => op === 'attention.sample').length, 2);
 });
 
-test('agentd not answering does not stop the beats (AgentdClient.postAttention returns 0)', async () => {
+test('agentd not answering does not stop the beats (the attention post returns 0)', async () => {
   const t = setup({ post: async () => 0 });
   t.sampler.agentd(true);
   await t.second();

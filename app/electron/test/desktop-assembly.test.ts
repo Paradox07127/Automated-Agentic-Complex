@@ -56,8 +56,6 @@ function setup(extra: string[], o: { present?: boolean; request?: Request; marks
   recent?: DesktopOptions['recent']; dockChanged?: () => void } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ hotkey_quick_input: 'control+option+k' }));
-  const argv = process.argv;
-  process.argv = [...argv, '--config', join(dir, 'config.json'), ...extra];
   shortcuts.length = 0;
   const calls: string[] = [];
   /** Each panel's last bounds, in the fake DIP space. */
@@ -66,6 +64,7 @@ function setup(extra: string[], o: { present?: boolean; request?: Request; marks
   const routes = new Map<number, string>();
   const pages = new Map<string, { page: PageSession; ops: ReadonlyMap<string, Handler<PageSession>> }>();
   const desktop = new DesktopAssembly({
+    configPath: join(dir, 'config.json'), argv: extra,
     makeWindow: (kind) => {
       o.makeWindow?.(kind);
       const next = ++id;
@@ -117,7 +116,6 @@ function setup(extra: string[], o: { present?: boolean; request?: Request; marks
   const done = () => {
     if (!open.delete(done)) return;
     desktop.stop();
-    process.argv = argv;
     rmSync(dir, { recursive: true, force: true });
   };
   open.add(done);
@@ -142,6 +140,29 @@ test('--no-attention registers no 快速输入 hot key, at start or when it is s
   assert.deepEqual(shortcuts, ['register Control+Alt+K', 'unregister Control+Alt+K', 'register Control+Alt+J']);
   live.done();
   assert.deepEqual(shortcuts.slice(3), ['unregister Control+Alt+J']);
+});
+
+test('the 快速输入 hot key and desktop-offsets.json follow the config.json the shell passes, not --config', () => {
+  // A packaged app's config.json is not the one `--config` (or its default) names.
+  const decoy = mkdtempSync(join(tmpdir(), 'desktop-decoy-'));
+  writeFileSync(join(decoy, 'config.json'), JSON.stringify({ hotkey_quick_input: 'control+option+p' }));
+  const saved = JSON.stringify({ 'desktopPanelOffset.v3.dock': { side: 'left', gap: 12, along: 0.5 } });
+  writeFileSync(join(decoy, 'desktop-offsets.json'), saved);
+  const argv = process.argv;
+  process.argv = [...argv, '--config', join(decoy, 'config.json')];
+  try {
+    const h = setup([]);
+    writeFileSync(join(h.dir, 'desktop-offsets.json'), saved);
+    h.desktop.start();
+    h.desktop.resetOffsets();
+    assert.deepEqual(shortcuts, ['register Control+Alt+K']);
+    assert.deepEqual(JSON.parse(readFileSync(join(h.dir, 'desktop-offsets.json'), 'utf8')), {});
+    assert.equal(readFileSync(join(decoy, 'desktop-offsets.json'), 'utf8'), saved);
+    h.done();
+  } finally {
+    process.argv = argv;
+    rmSync(decoy, { recursive: true, force: true });
+  }
 });
 
 test('pushState sends desktop.onState now; notice and openStack reach desktop.onCommand; openSessions opens the sessions page', async () => {
