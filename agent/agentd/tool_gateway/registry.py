@@ -7,6 +7,11 @@ from tool_gateway.computer_use import DESKTOP_TASK_TOOL, TOOLS as DESKTOP_TOOLS
 MODES = ("actions", "embodied_only", "read_only", "background")
 
 
+def tool_error(code):
+    """The result of a tool call that failed: {"error": {"code", "retryable"}}."""
+    return {"error": {"code": code, "retryable": False}}
+
+
 @dataclass(frozen=True)
 class ToolSpec:
     name: str

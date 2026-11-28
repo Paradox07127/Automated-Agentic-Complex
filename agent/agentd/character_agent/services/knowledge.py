@@ -14,6 +14,7 @@ import time
 from brain.egress import EgressPolicy
 from personal.history import SOURCES as HISTORY_SOURCES, terms
 from personal.memory import TRUSTED
+from tool_gateway.registry import tool_error
 from character_agent.services.personal import activity_assessment
 
 
@@ -59,10 +60,6 @@ def _tokens(text):
         if any(word in lower for word in group):
             tokens.add(f"concept:{n}")
     return tokens
-
-
-def _error(code):
-    return {"error": {"code": code, "retryable": False}}
 
 
 def _related(query, row):
@@ -454,10 +451,10 @@ class KnowledgeService:
                     raise ValueError()
                 cursor_data = json.loads(base64.urlsafe_b64decode(cursor.encode()))
                 if cursor_data["query"] != query_key or cursor_data["snapshot"] != snapshot:
-                    return _error("cursor_stale")
+                    return tool_error("cursor_stale")
                 offset = _bounded_int(cursor_data["offset"], 0, 0, len(rows))
             except (ValueError, KeyError, TypeError, UnicodeError):
-                return _error("invalid_cursor")
+                return tool_error("invalid_cursor")
         items, truncated = [], False
         next_offset = offset
         for row in rows[offset:]:
@@ -471,7 +468,7 @@ class KnowledgeService:
             # Permission is rechecked immediately before material leaves. A
             # concurrent deletion is also detected by valid() at dispatch.
             if self._raw_read(row["source"], row["id"]) != row:
-                return _error("source_changed")
+                return tool_error("source_changed")
             items.append(clean)
             self._remember(row, full_clean)
             budget -= len(_json(clean))
@@ -488,19 +485,19 @@ class KnowledgeService:
         try:
             return self._call(name, args)
         except (ValueError, TypeError, KeyError):
-            return _error("invalid_arguments")
+            return tool_error("invalid_arguments")
 
     def _call(self, name, args):
         schemas = {d["name"]: d["input_schema"] for d in self.tool_definitions()}
         if name not in schemas:
-            return _error("unknown_tool")
+            return tool_error("unknown_tool")
         if not isinstance(args, dict) or set(args) - schemas[name]["properties"].keys():
-            return _error("invalid_arguments")
+            return tool_error("invalid_arguments")
         if name.startswith('observation_'):
-            if self.observations is None or not self._allowed('observations'): return _error('source_not_permitted')
+            if self.observations is None or not self._allowed('observations'): return tool_error('source_not_permitted')
             source_id=args.get('observation_id')
             row=self.observations.get(source_id) if source_id else None
-            if source_id and row is None: return _error('source_unavailable')
+            if source_id and row is None: return tool_error('source_unavailable')
             if row is not None:
                 record=self._observation(row)
                 self._remember(record,self.sanitize(record))
@@ -516,12 +513,12 @@ class KnowledgeService:
         if name == "knowledge_read":
             source, ident = args.get("source"), args.get("id")
             if source not in SOURCES or not isinstance(ident, str) or not 1 <= len(ident) <= 256:
-                return _error("invalid_arguments")
+                return tool_error("invalid_arguments")
             if not self._allowed(source):
-                return _error("source_not_permitted")
+                return tool_error("source_not_permitted")
             row = self._raw_read(source, ident)
             if row is None:
-                return _error("source_unavailable")
+                return tool_error("source_unavailable")
             return self._page([row], args, _digest([name, source, ident]))
         if name in ("behavior_context", "task_context"):
             source = "behavior" if name == "behavior_context" else "task_context"
@@ -541,7 +538,7 @@ class KnowledgeService:
         sources = args.get("sources", list(SOURCES))
         if not isinstance(query, str) or len(query) > 2000 or not isinstance(sources, list) or not sources \
                 or len(sources) > len(SOURCES) or any(s not in SOURCES for s in sources):
-            return _error("invalid_arguments")
+            return tool_error("invalid_arguments")
         sources = list(dict.fromkeys(sources))
         return self._page(self._ranked(query, sources), args, _digest([name, query, sources]))
 

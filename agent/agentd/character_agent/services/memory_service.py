@@ -15,6 +15,7 @@ import weakref
 
 from character_agent.services.interactions import REFUSED, approved
 from personal.memory import KINDS
+from tool_gateway.registry import tool_error
 
 DETAIL_KEEP = 48 * 3600
 RUN_KEEP = 30 * 86400
@@ -26,10 +27,6 @@ CHANGE_CARD = {'zh-Hans': {'correct': '更正记忆：{} → {}', 'forget': '忘
 
 def dump(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False)
-
-
-def error(code):
-    return {"error": {"code": code, "retryable": False}}
 
 
 class MemoryJournal:
@@ -271,24 +268,24 @@ class MemoryTurn:
 
     def call(self, name, args, call_id=None):
         if name != "memory_propose" or not isinstance(args, dict):
-            return error("invalid_memory_proposal")
+            return tool_error("invalid_memory_proposal")
         digest = hashlib.sha256(dump(args).encode()).hexdigest()
         with self.memory.lock:
             if not self._valid():
-                return error("memory_write_not_allowed")
+                return tool_error("memory_write_not_allowed")
             if call_id and call_id in self.receipts:
                 old_hash, receipt = self.receipts[call_id]
-                return receipt if old_hash == digest else error("memory_call_conflict")
+                return receipt if old_hash == digest else tool_error("memory_call_conflict")
             card = self._card(args)
         if card is not None:
             language = self.journal.language()
             outcome = approved(self.journal.interactions, self.run_id, CHANGE_CARD.get(language, CHANGE_CARD['zh-Hans'])[args['operation']]
                                .format(*card), dict(args), valid=self.current, character_id=self.character_id, language=language)
             if outcome != 'allowed':
-                return error(REFUSED[outcome])
+                return tool_error(REFUSED[outcome])
         with self.memory.lock:
             if not self._valid():
-                return error("memory_write_not_allowed")
+                return tool_error("memory_write_not_allowed")
             revision, epoch, changed_count, stored_count = self.memory.revision, self.memory.content_epoch, len(self.changed), len(self.stored)
             db = self.memory.db
             changed = False
@@ -304,7 +301,7 @@ class MemoryTurn:
                             raise ValueError("memory_write_not_allowed")
                     except (ValueError, KeyError) as exc:
                         db.execute("ROLLBACK TO role_memory_change")
-                        result = error(str(exc).strip("'"))
+                        result = tool_error(str(exc).strip("'"))
                         self.memory.revision, self.memory.content_epoch = revision, epoch
                         self.epoch = epoch
                     db.execute("RELEASE role_memory_change")

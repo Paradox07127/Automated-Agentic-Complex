@@ -545,6 +545,7 @@ class WindowsFormTest(InstallerCase):
         self.assertEqual(json.loads(self.settings.read_text(encoding="utf-8")), USER_SETTINGS)
         self.assertFalse(self.hooks_json.exists())
 
+    @unittest.skipUnless(sys.platform == "win32", "the state dir comes from infra.paths.app_state_dir of the real OS")
     def test_the_token_file_defaults_to_the_shells_agentd_state_dir(self):
         local = self.root / "Local"
         argv = ["--claude-settings", str(self.settings), "--codex-home", str(self.codex), "--url", URL,

@@ -3,6 +3,7 @@ import threading
 import time
 
 from tool_gateway.computer_use import ComputerControlClient, ComputerUseError
+from tool_gateway.registry import tool_error
 
 # Ends that revoke without the panel showing 「任务已取消」; every other reason cancels.
 RELEASE_REASONS = frozenset({"run_end", "shutdown", "own_idle", "own_turn_end", "conversation_idle",
@@ -101,7 +102,7 @@ class DesktopLeases:
                 try:
                     remaining = task_deadline - time.monotonic()
                     if remaining <= 0:
-                        return {"error": {"code": "bridge_timeout", "retryable": False}}
+                        return tool_error("bridge_timeout")
                     client.timeout = min(10, remaining)
                     client.wait_for_permission = False
                     result = client.call(name, args)
@@ -110,7 +111,7 @@ class DesktopLeases:
             else:
                 result = client.call(name, args)
         except ComputerUseError as error:
-            return {"error": {"code": error.code, "retryable": False}}
+            return tool_error(error.code)
         egress = self._egress()
         def clean(value):
             if isinstance(value, str):

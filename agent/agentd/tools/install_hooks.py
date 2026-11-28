@@ -19,11 +19,10 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fsutil import atomic_write_json  # noqa: E402
-from infra.paths import AGENTD_PORT, APP_STATE_DIR, CLAUDE_SETTINGS, CODEX_HOME, CODEX_HOOKS, hook_token  # noqa: E402
+from infra.paths import AGENTD_PORT, CLAUDE_SETTINGS, CODEX_HOME, CODEX_HOOKS, app_state_dir, hook_token  # noqa: E402
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "config-examples"
 FORWARDER = str(Path(__file__).resolve().parents[1] / "codex_hook_forward.py")
-TOKEN = str(hook_token(APP_STATE_DIR))
 HTTP_TIMEOUT = "0.8"
 HOOK_TIMEOUT = 2
 TRUST_NOTE = ("codex: open codex once and choose Review hooks, or run /hooks, to trust them; "
@@ -37,11 +36,8 @@ class Refused(Exception):
 
 
 def default_token_file():
-    """agentd's hook.token in the shell's default state dir, on Windows %LOCALAPPDATA%\\Agentic Complex\\agentd."""
-    if not WINDOWS:
-        return TOKEN
-    local = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
-    return str(hook_token(os.path.join(local, "Agentic Complex", "agentd")))
+    """agentd's hook.token in the shell's default state dir."""
+    return str(hook_token(app_state_dir()))
 
 
 def example_events(name):
