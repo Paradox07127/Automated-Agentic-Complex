@@ -1,9 +1,9 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
+import { formatMs } from '../../domain';
 import { RawFold } from '../../features/trace';
 import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
 import { ExpandRow, InTable, StatusLamp } from '../../ui/game';
-import { fmtMs } from '../chat/turnTrace';
 import { LAMP, SHAPE_LABEL, type Shape } from './data';
 import { StepMark } from './Glyphs';
 import { longestOf, type Part, type Step, type Turn } from './steps';
@@ -91,7 +91,7 @@ export function StepRows({ turn, related, onCopy }: StepRowsProps) {
         <span className={s.ax}>
           {[0, 0.25, 0.5, 0.75, 1].map((f) => (
             <span key={f} style={{ left: `${f * 100}%` }} data-mid={(f > 0 && f < 1) || undefined}>
-              {f === 0 ? '0' : fmtMs(total * f)}
+              {f === 0 ? '0' : formatMs(total * f)}
             </span>
           ))}
         </span>
@@ -109,7 +109,7 @@ export function StepRows({ turn, related, onCopy }: StepRowsProps) {
               tone={x.st === 'fail' ? 'fail' : undefined}
               body={body ? <Body x={x} extra={x === firstFail ? related : null} onCopy={onCopy} /> : undefined}
             >
-              <span className={s.t}>+{fmtMs(x.t0)}</span>
+              <span className={s.t}>+{formatMs(x.t0)}</span>
               <span className={s.ib} data-sub={x.sub || undefined} data-s={x.st}>
                 <StepMark i={x.icon} />
               </span>
@@ -118,13 +118,13 @@ export function StepRows({ turn, related, onCopy }: StepRowsProps) {
               </span>
               <span className={s.sm}>{parts(x.sum)}</span>
               <span>
-                {sign && <StatusLamp state={LAMP[sign]} label={sign === 'wait' ? `待批准 ${fmtMs(x.dur)}` : SHAPE_LABEL[sign]} />}
+                {sign && <StatusLamp state={LAMP[sign]} label={sign === 'wait' ? `待批准 ${formatMs(x.dur)}` : SHAPE_LABEL[sign]} />}
               </span>
-              <span className={s.trk} title={`${fmtMs(x.t0)} – ${fmtMs(x.t0 + x.dur)}`}>
+              <span className={s.trk} title={`${formatMs(x.t0)} – ${formatMs(x.t0 + x.dur)}`}>
                 {(x.dur > 0 || x.id === 'in') && <i data-c={c} style={{ left: pct(x.t0, total), width: `max(2px, ${pct(x.dur, total)})` }} />}
-                {x.ttft != null && <b style={{ left: pct(x.ttft, total) }} title={`首字 ${fmtMs(x.ttft)}`} />}
+                {x.ttft != null && <b style={{ left: pct(x.ttft, total) }} title={`首字 ${formatMs(x.ttft)}`} />}
               </span>
-              <span className={s.d}>{x.dur > 0 ? fmtMs(x.dur) : '—'}</span>
+              <span className={s.d}>{x.dur > 0 ? formatMs(x.dur) : '—'}</span>
             </ExpandRow>
           );
         })}

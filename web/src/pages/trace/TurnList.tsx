@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { keyText } from '../../bridge/platformText';
 import type { ChartStatus } from '../../charts';
-import { isoToMs } from '../../domain';
+import { formatMs, isoToMs } from '../../domain';
 import type { WireTraceTurn } from '../../domain/wire';
 import { Btn, Empty, Menu, type MenuItem, SearchField, Skel } from '../../ui';
 import { GameSeg, StatusLamp } from '../../ui/game';
-import { fmtMs } from '../chat/turnTrace';
 import { clockOf, groupOf, hourOf, inFilter, LAMP, no4, type ResFilter, SHAPE_LABEL, shapeOf, SRC_GROUPS, srcLabel, type SrcGroup } from './data';
 import s from './List.module.css';
 
@@ -84,7 +83,7 @@ export function TurnList({ rows, noOf, sel, st, stoppedAt, q, group, res, search
       out.push(
         <button key={r.turn_id} type="button" role="option" className={s.tr} data-s={shape} data-turn={r.turn_id} aria-selected={r.turn_id === sel} onClick={() => onPick(r.turn_id)}>
           <span className={s.h}>{title ?? <span className={s.src}>{src}</span>}</span>
-          <span className={s.m}>{[clockOf(at), title ? src : null, fmtMs(r.duration_ms)].filter(Boolean).join(' │ ')}</span>
+          <span className={s.m}>{[clockOf(at), title ? src : null, formatMs(r.duration_ms)].filter(Boolean).join(' │ ')}</span>
           <span data-sign="" data-s={shape}>
             <StatusLamp state={LAMP[shape]} label={SHAPE_LABEL[shape]} />
           </span>

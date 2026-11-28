@@ -4,6 +4,7 @@ import { get, seg } from '../../bridge/agentd';
 import { formatMs } from '../../domain';
 import { RawFold } from '../../features/trace';
 import { ErrBar, KV, Pill, Sheet, Skel } from '../../ui';
+import { BACKEND } from '../pipeline/labels';
 import { errorText } from './data';
 import s from './Panels.module.css';
 
@@ -28,13 +29,6 @@ const OUTCOME: Readonly<Record<string, string>> = {
   failed: '生成失败',
   rejected: '校验未通过',
   cancelled: '已取消',
-};
-const BACKEND: Readonly<Record<string, string>> = {
-  claude_agent_sdk: 'Claude Agent SDK',
-  codex: 'Codex',
-  pi: 'Pi',
-  acp: 'ACP',
-  claude: 'Claude Code',
 };
 const TAG: Readonly<Record<string, string>> = {
   你: '用户',

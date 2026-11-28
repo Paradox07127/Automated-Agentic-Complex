@@ -69,5 +69,3 @@ export function useChainEdit(character: string, sha: string | undefined, toast: 
     },
   };
 }
-
-export type ChainEditState = ReturnType<typeof useChainEdit>;

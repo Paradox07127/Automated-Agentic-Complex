@@ -8,13 +8,12 @@ import type {
   StageStatus,
   Turn,
   TurnDot,
-  TurnNow,
   TurnResult,
 } from '../../domain';
-import { fromCooldowns, fromDiagBudget, fromTurnNow } from '../../domain/adapt';
+import { fromCooldowns, fromDiagBudget } from '../../domain/adapt';
 import { isoToMsOrNull } from '../../domain/units';
 import { at, DAY, NOW, seeded, SECOND } from './clock';
-import { WIRE_DIAG_BUDGET, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS, WIRE_DIAG_TURN } from './wire/system';
+import { WIRE_DIAG_BUDGET, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS } from './wire/system';
 
 /** Link health; options switch the three branches for demos. Defaults match PROCESSES uptime. */
 export function healthOf(opts: { agentdDown?: boolean; kernelBad?: boolean; backoff?: number } = {}): Health {
@@ -43,13 +42,6 @@ export const RENDER_STATS: RenderSample[] = Array.from({ length: 60 }, (_, i) =>
 });
 
 export const PIPELINE: Pipeline = { fps_target: 60, suspended: false, gpu_allocated_mb: 412 };
-
-/** Current turn (`/diag/state` turn block). */
-export const TURN_NOW: TurnNow = (() => {
-  const t = fromTurnNow(WIRE_DIAG_TURN);
-  if (!t) throw new Error('WIRE_DIAG_TURN has no turn');
-  return t;
-})();
 
 type StageRow = [string, number, number, StageStatus?];
 const turn = (
@@ -187,19 +179,10 @@ export const SHOTS_BY_HOUR: number[] = Array.from({ length: 24 }, (_, h) => ({ 9
 /** Screenshots per day, last point is today. */
 export const SHOTS_7D: number[] = [41, 28, 52, 33, 47, 12, SHOTS_USED];
 
-/** Background semantic calls. */
-export const BG_CALLS = { hour: 5, hour_limit: 12, day: 31, day_limit: 48 };
-
 /** Gate cooldowns and 7-day trend; the last day is today's count. */
 export const GATE: { cooldowns: Cooldown[]; d7: number[] } = {
   cooldowns: fromCooldowns(WIRE_DIAG_GATE),
   d7: [9, 12, 7, 11, 12, 4, BUDGET.gate.today],
-};
-
-/** Observation requests. */
-export const OBSERVATION = {
-  pending: { kind: 'window_text', since: at(14, 31, 58) },
-  recent: ['ok', 'ok', 'fail', 'ok', 'skip'] as Array<'ok' | 'fail' | 'skip'>,
 };
 
 /** Coding-tool hooks (`/diag/state hooks.*`), last_at in ms. */

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { ChartBox, useChart, type ChartCommonProps } from './ChartBox';
 import { NowFlag, TrackRuler } from './Track';
 import { at, NOW } from './v3demo';
-import { clampN, cx, dur, EMPH, hm, INK, seriesColors } from './v3';
+import { formatClock, formatDuration } from '../domain';
+import { clampN, cx, EMPH, INK, seriesColors } from './v3';
 import s from './ChartBox.module.css';
 import t from './Track.module.css';
 import g from './Gantt.module.css';
@@ -81,7 +82,7 @@ export function Gantt({ rows, t0, t1, now, states, onPick, sel, labelW = 148, ro
       ))}
     </div>
   );
-  const table = { cols: ['行', '状态', '开始', '结束', '时长'], rows: rows.flatMap((r) => r.segs.map((x) => [r.label, stLabel(x.state), hm(x.t0), x.t1 == null ? '现在' : hm(x.t1), dur(end(x) - x.t0)])) };
+  const table = { cols: ['行', '状态', '开始', '结束', '时长'], rows: rows.flatMap((r) => r.segs.map((x) => [r.label, stLabel(x.state), formatClock(x.t0), x.t1 == null ? '现在' : formatClock(x.t1), formatDuration(end(x) - x.t0)])) };
   return (
     <ChartBox name="Gantt" c={c} st={st} empty={empty} stoppedAt={stoppedAt} onRetry={onRetry} label={label} foot={foot} h={shown.length * rh + 24} table={table} frame={frame}>
       <div className={cx(t.trk, g.gantt)} role={onPick || (maxRows && rows.length > maxRows) ? 'group' : 'img'} aria-label={aria} style={{ ['--lw' as string]: `${lw}px`, ['--rh' as string]: `${rh}px` }}>
@@ -112,13 +113,13 @@ export function Gantt({ rows, t0, t1, now, states, onPick, sel, labelW = 148, ro
                     key={i}
                     className={cx(g.seg, x.t1 == null && g.live)}
                     style={{ left: `${P(x.t0)}%`, width: `max(2px, ${P(end(x)) - P(x.t0)}%)`, background: rem || (sel === r.id && x.t1 == null) ? EMPH : colOf(x.state) }}
-                    onMouseMove={(e) => c.show(e, `${x.label ? `${x.label}\n` : ''}${stLabel(x.state)}\n${hm(x.t0)}–${x.t1 == null ? '现在' : hm(x.t1)} │ ${dur(end(x) - x.t0)}`)}
+                    onMouseMove={(e) => c.show(e, `${x.label ? `${x.label}\n` : ''}${stLabel(x.state)}\n${formatClock(x.t0)}–${x.t1 == null ? '现在' : formatClock(x.t1)} │ ${formatDuration(end(x) - x.t0)}`)}
                   />
                 ))}
                 {(r.marks ?? []).map((m, i) => {
                   const k = MK[m.kind] ?? MK.diamond;
                   return (
-                    <b key={`m${i}`} className={cx(g.mk, g[k[1]])} style={{ left: `${P(m.t)}%` }} aria-hidden="true" onMouseMove={(e) => c.show(e, `${k[2]}${m.label ? `\n${m.label}` : ''}\n${hm(m.t)}`)}>
+                    <b key={`m${i}`} className={cx(g.mk, g[k[1]])} style={{ left: `${P(m.t)}%` }} aria-hidden="true" onMouseMove={(e) => c.show(e, `${k[2]}${m.label ? `\n${m.label}` : ''}\n${formatClock(m.t)}`)}>
                       {k[0]}
                     </b>
                   );

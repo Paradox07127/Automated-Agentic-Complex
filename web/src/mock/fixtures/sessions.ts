@@ -11,9 +11,3 @@ export const PRESENCE_ROLE = { state: 'running_tool' as const, phase: 'tool_star
 
 /** Pause / quiet windows in ms, from `GET /state` observation (WIRE_OBSERVATION); null when not active. Demos set them. */
 export const PAUSE = { paused_until: null as number | null, quiet_until: null as number | null };
-
-/** Reminders (`/commitments`); distinct from presence reminders which stay 0. */
-export const REMINDERS: Array<{ id: string; title: string; due_at: number }> = [
-  { id: 'rm1', title: '交报销单', due_at: at(15, 0) },
-  { id: 'rm2', title: '周会', due_at: at(16, 30) },
-];

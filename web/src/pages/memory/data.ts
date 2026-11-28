@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
-import { fromEpisode, type Fact, type WireEpisode } from '../../domain';
-import { hm, stamp } from './model';
+import { formatClock, fromEpisode, type Fact, type WireEpisode } from '../../domain';
+import { stamp } from './model';
 
 /** GET /memory/runs row (memory_service.py `list`). */
 interface WireRun {
@@ -78,7 +78,7 @@ export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pendin
     const e = w ? fromEpisode(w) : null;
     const [, m, d] = ep[2]?.split('-').map(Number) ?? [];
     const day = e ? stamp(e.start, now).split(' ')[0] : `${m}月${d}日`;
-    const span = e ? `${hm(e.start)}${e.end != null ? `–${hm(e.end)}` : ''}` : '';
+    const span = e ? `${formatClock(e.start)}${e.end != null ? `–${formatClock(e.end)}` : ''}` : '';
     return {
       ev: { k: 'obs', when: `${day}${span ? ` ${span}` : ''}`, title: e?.title ?? null, quote: e?.apps.length ? e.apps.join(' │ ') : null },
       pending: epQ.isPending,

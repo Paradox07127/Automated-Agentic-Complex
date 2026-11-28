@@ -16,7 +16,6 @@ import styles from './DockRoot.module.css';
 /** A press of 说话 released sooner than this starts a recording that the next click sends. */
 export const TAP_MS = 200;
 
-export type DockId = 'chat' | 'talk' | 'look' | 'hide';
 /** 说话's recording: `hold` ends at the release, `tap` at the next click. */
 export type Talk = 'hold' | 'tap' | null;
 

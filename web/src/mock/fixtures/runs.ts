@@ -2,7 +2,7 @@ import type { ActiveRun, Run, StepEvent, TaskKey, ToolItem } from '../../domain'
 import { fromRun, fromStep, fromToolItem, indexActiveRuns } from '../../domain/adapt';
 import type { WireRun } from '../../domain/wire';
 import { at, MINUTE, NOW, SECOND, seeded } from './clock';
-import { C2, C3, S_3C77, S_41B0, S_5E10, S_9A41, S_C07A, S_D0C2, T1, T3 } from './ids';
+import { C2, C3, T1, T3 } from './ids';
 import { TASKS } from './tasks';
 import { conversationRun, WIRE_ITEMS, WIRE_STEPS, WIRE_TASK_RUNS } from './wire/runs';
 
@@ -61,28 +61,6 @@ const runIdsOf = (taskId: string) => [...new Set((WIRE_STEPS[taskId] ?? []).flat
 export const TOOL_ITEMS: Record<string, ToolItem[]> = Object.fromEntries(
   Object.keys(WIRE_STEPS).map((k) => [k, runIdsOf(k).flatMap((r) => (WIRE_ITEMS[r] ?? []).flatMap((x) => fromToolItem(x) ?? []))]),
 );
-
-/** Coding lane (`/day/segments`); session ids match SESSIONS where still open. */
-export const DAY_SEGMENTS = [
-  {
-    project: 'Endfield',
-    agent: 'Codex',
-    sessions: [
-      { id: S_41B0, started_at: at(10, 5), ended_at: at(11, 40), agents_failed: 1, last_gate: 'fail' as const },
-      { id: S_9A41, started_at: at(13, 32), ended_at: null, agents_failed: 0, last_gate: null },
-      { id: S_C07A, started_at: at(14, 20), ended_at: null, agents_failed: 0, last_gate: null },
-    ],
-  },
-  {
-    project: 'Endfield',
-    agent: 'Claude Code',
-    sessions: [
-      { id: S_3C77, started_at: at(12, 10), ended_at: at(12, 55), agents_failed: 0, last_gate: 'pass' as const },
-      { id: S_5E10, started_at: at(13, 51), ended_at: null, agents_failed: 0, last_gate: null },
-      { id: S_D0C2, started_at: at(14, 23), ended_at: null, agents_failed: 0, last_gate: null },
-    ],
-  },
-];
 
 /** Approval lane (`/trace/decisions?kind=approval`); every wait is within the 55 s window. */
 export const APPROVAL_DECISIONS: Array<{ opened_at: number; duration_ms: number; decision: 'allow' | 'deny' | 'timeout' }> = [

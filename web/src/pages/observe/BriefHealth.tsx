@@ -1,6 +1,4 @@
-import { useEffect, useState } from 'react';
-import { getBridge } from '../../bridge';
-import { get, post } from '../../bridge/agentd';
+import { useState } from 'react';
 import type { ObservationBriefsResponse } from '../../bridge/agentd-routes.generated';
 import { Btn, ErrBar } from '../../ui';
 import { toast } from '../../shell/toast';
@@ -12,23 +10,6 @@ const ERROR: Record<string, string> = { invalid_brief_shape: '输出结构不符
   unsupported_brief_recurrence: '反复出现的依据不足', usage_cap: '已达用量上限', timeout: '生成超时',
   brief_sources_changed: '生成期间来源或授权发生变化', invalid_semantic_json: '模型未返回有效 JSON',
   semantic_repair_budget: '结构修复已达到本次限额', semantic_output_limit: '输出超过长度上限' };
-
-/** Settings groups can also render outside the query-backed page host. */
-export function useBriefHealth(enabled: boolean) {
-  const [data, setData] = useState<ObservationBriefsResponse | null>(null);
-  useEffect(() => {
-    let live = true;
-    const read = () => { if (enabled) void get<ObservationBriefsResponse>('/observation/briefs').then((v) => live && setData(v), () => {}); };
-    read();
-    const off = getBridge().feed.subscribe((e) => { if (e.event === 'observation_brief') read(); }, read);
-    return () => { live = false; off(); };
-  }, [enabled]);
-  const generate = async (period: string, date: string) => {
-    await post('/observation/briefs', { period, date, retry: true });
-    setData(await get<ObservationBriefsResponse>('/observation/briefs'));
-  };
-  return { data: enabled ? data : null, generate };
-}
 
 /** Switches express intent; this readout shows only a failed or interrupted production and its bounded retry state. */
 export function BriefHealth({ attempts, onRetry }: { attempts: ObservationBriefsResponse['attempts'] | undefined;

@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import common from '../../charts/chart.module.css';
 import { ChartState, type ChartStatus } from '../../charts';
+import { formatMs } from '../../domain';
 import { navigate } from '../../shell/nav';
 import { Fold, Icon, Pill, Plate, type PillProps } from '../../ui';
-import { critOf, fmtMs, OUTCOME_LABEL, TERMINAL_LABEL, TI_SPAN, TI_SRC, type TurnRes, type TurnTrace } from './turnTrace';
+import { critOf, OUTCOME_LABEL, TERMINAL_LABEL, TI_SPAN, TI_SRC, type TurnRes, type TurnTrace } from './turnTrace';
 import { TurnWaterfall } from './TurnWaterfall';
 import styles from './TurnInspector.module.css';
 import xs from './TurnInspectorMore.module.css';
@@ -65,12 +66,12 @@ export function TurnInspector({ tr, wide, st = 'ok', stopAt, onRetry, emptyText 
         </span>}
         <span className={styles.hm}>
           <span className={styles.hl}>
-            <span className={styles.ms}>{fmtMs(tr.ms)}</span>
+            <span className={styles.ms}>{formatMs(tr.ms)}</span>
             <Pill tone={RES_TONE[tr.res]}>{tr.res}</Pill>
             <Pill tone={tr.src === 'user' ? 'paper' : 'neutral'}>{TI_SRC[tr.src]}</Pill>
           </span>
           <span className={`${styles.cap} ${styles.num}`}>
-            {tr.t} │ {tr.events.length} 条事件{tr.ttft != null ? ` │ 首字 ${fmtMs(tr.ttft)}` : ''}
+            {tr.t} │ {tr.events.length} 条事件{tr.ttft != null ? ` │ 首字 ${formatMs(tr.ttft)}` : ''}
           </span>
           {tr.turnState && <span className={styles.cap}>运行终态 │ {TERMINAL_LABEL[tr.turnState] ?? tr.turnState}</span>}
           {tr.turnOutcome && <span className={styles.cap}>任务结果 │ {OUTCOME_LABEL[tr.turnOutcome] ?? tr.turnOutcome}</span>}
@@ -96,7 +97,7 @@ export function TurnInspector({ tr, wide, st = 'ok', stopAt, onRetry, emptyText 
                 <span className={styles.lgTt} aria-hidden="true">
                   ◆
                 </span>
-                首字 <span className={styles.num}>{fmtMs(tr.ttft)}</span>
+                首字 <span className={styles.num}>{formatMs(tr.ttft)}</span>
               </span>
             )}
           </>
@@ -217,7 +218,7 @@ export function TurnInspector({ tr, wide, st = 'ok', stopAt, onRetry, emptyText 
           </span>
           <span className={xs.moT}>
             <b title={moved.name}>{moved.name}</b>
-            {moved.ms != null && <span className={`${styles.num} ${styles.cap}`}>{fmtMs(moved.ms)}</span>}
+            {moved.ms != null && <span className={`${styles.num} ${styles.cap}`}>{formatMs(moved.ms)}</span>}
           </span>
           <span className={styles.cap}>角色 ↗</span>
         </button>

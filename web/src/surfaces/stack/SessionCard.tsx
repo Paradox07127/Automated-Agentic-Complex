@@ -10,12 +10,7 @@ export const STATUS_LABEL: Record<SessionStatus, string> = { needs_you: '待处�
 
 const STATUS_TONE: Record<SessionStatus, PillProps['tone']> = { needs_you: 'attention', error: 'danger', done: 'success', running: 'info', stale: 'neutral' };
 
-const BACKEND_LABEL: Record<string, string> = { claude: 'Claude', codex: 'Codex', agentd: 'Agentic', character: 'Agentic' };
-
-/** `刚刚`, `6 分前`, `1 小时前`, `22 天前`. */
-export function ago(now: number, at: number): string {
-  return formatAgo(now - at);
-}
+export const BACKEND_LABEL: Record<string, string> = { claude: 'Claude', codex: 'Codex', agentd: 'Agentic', character: 'Agentic' };
 
 /** 会话卡：状态签、标题、后端、最后一步、更新时间；点头部在主窗口打开这个会话。挂在它上面的审批和提问画在头部下面，用紧凑版（InSession）。 */
 export interface SessionCardProps {
@@ -27,7 +22,7 @@ export interface SessionCardProps {
 }
 
 /** 「运行 swift test」 for the current or last tool, else the session's activity. */
-function actionText(row: SessionRow): string {
+export function actionText(row: SessionRow): string {
   if (!row.tool) return row.activity;
   const a = toolAction(row.tool, row.target);
   return [a.verb, a.target].filter(Boolean).join(' ');
@@ -42,7 +37,7 @@ export function SessionCard({ group, now, act, children }: SessionCardProps) {
         <Pill tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</Pill>
         <span className={styles.title}>{row.title}</span>
         <span className={styles.backend}>{BACKEND_LABEL[row.backend] ?? row.backend}</span>
-        <span className={`${styles.age} num`}>{ago(now, row.updatedAt)}</span>
+        <span className={`${styles.age} num`}>{formatAgo(now - row.updatedAt)}</span>
         {/* Always there, so the card keeps its height while tools come and go. */}
         <span className={styles.line} data-action="" data-live={row.live && row.tool ? 'true' : 'false'} title={line || undefined}>
           {line || ' '}

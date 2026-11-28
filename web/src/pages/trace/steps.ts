@@ -1,9 +1,8 @@
 // 经过: one turn's trace events and its run's tool items as steps, 收到 → 上下文 → 判断 → 想 (its tool calls and approvals
 // under it) → 回复 → 语音 → 动作. Times are ms after the turn's start.
-import { isoToMs, secToMs } from '../../domain';
+import { formatMs, isoToMs, secToMs } from '../../domain';
 import type { WireRunItem, WireTraceTurn } from '../../domain/wire';
 import type { TiMem } from '../chat/turnTrace';
-import { fmtMs } from '../chat/turnTrace';
 import type { TextEvent } from './data';
 
 export type StepSt = 'ok' | 'fail' | 'cut' | 'wait' | 'skip' | 'run';
@@ -210,7 +209,7 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     subs.push({
       id: `ask-${id}`, icon: 'shield', name, sub: true, t0, dur: wait, st,
       sum: [...(tool ? [m(tool)] : [{ t: '一次操作' }]), d(done ? ` │ ${decision === 'allow' ? '选择「允许」' : decision === 'allow_session' ? '选择「本对话都允许」' : decision === 'deny' ? '选择「拒绝」' : decision ?? '已收回'}` : ' │ 待确认')],
-      kv: [['判定', [{ t: decision ?? '待确定' }]], ...(by ? [['操作来源', [{ t: by === 'card' ? '用户通过桌面确认卡片操作' : '用户通过系统弹窗操作' }]] as [string, Part[]]] : []), ['等待时长', [{ t: fmtMs(wait) }]]],
+      kv: [['判定', [{ t: decision ?? '待确定' }]], ...(by ? [['操作来源', [{ t: by === 'card' ? '用户通过桌面确认卡片操作' : '用户通过系统弹窗操作' }]] as [string, Part[]]] : []), ['等待时长', [{ t: formatMs(wait) }]]],
     });
   }
   subs.sort((a, b) => a.t0 - b.t0);
@@ -235,7 +234,7 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     if (name) kv.push(['模型', [{ t: name }]]);
     if (tin != null) kv.push(['token', [{ t: `入 ${tin.toLocaleString('en-US')} │ 出 ${(tout ?? 0).toLocaleString('en-US')}` }, ...(cache != null ? [d(` │ 缓存 ${cache.toLocaleString('en-US')}`)] : [])]]);
     if (stop) kv.push(['结束原因', [m(stop)]]);
-    if (firstTok) kv.push(['首字', [{ t: fmtMs(firstTok.at) }]]);
+    if (firstTok) kv.push(['首字', [{ t: formatMs(firstTok.at) }]]);
     kv.push(['花费', [{ t: cost == null ? '—' : `$${cost.toFixed(3)}` }]]);
     steps.push({
       id: 'model', icon: 'kernel', name: '推理', sub: false, t0, dur: Math.max(0, end - t0), st: failed ? 'fail' : open && !fin ? 'run' : 'ok', sum, kv,
@@ -267,7 +266,7 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     steps.push({
       id: 'tts', icon: 'voice', name: '语音', sub: false, t0: s.t0, dur: s.end - s.t0, st: failed ? 'fail' : cut ? 'cut' : 'ok',
       sum: [
-        ...(audio && req ? [{ t: '首段音频 ' }, { t: fmtMs(audio.at - req.at), k: 'b' as const }] : [{ t: '已请求语音' }]),
+        ...(audio && req ? [{ t: '首段音频 ' }, { t: formatMs(audio.at - req.at), k: 'b' as const }] : [{ t: '已请求语音' }]),
         d(cut ? ` │ 播放中断：${str(cut.e.attrs.reason) ?? ''}` : ended ? ' │ 播放完成' : open ? ' │ 播放中' : ' │ 未收到播放完成回执'),
         ...(degraded ? [d(` │ ${str(degraded.e.attrs.reason) ?? '已降级'}`)] : []),
       ],

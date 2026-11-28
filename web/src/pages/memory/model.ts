@@ -1,4 +1,4 @@
-import type { Fact, FactKind, MemorySource, WireFactVersion } from '../../domain';
+import { formatClock, type Fact, type FactKind, type MemorySource, type WireFactVersion } from '../../domain';
 
 /** Source words: short tag and full name; the key is `?src=`'s short form. */
 export const SRC: Record<MemorySource, { short: string; full: string; key: string }> = {
@@ -56,10 +56,6 @@ const midnight = (t: number) => {
 /** Whole calendar days from `then` to `now` (0 = same day). */
 export const daysAgo = (then: number, now: number) => Math.round((midnight(now) - midnight(then)) / DAY_MS);
 
-export const hm = (t: number) => {
-  const d = new Date(t);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-};
 export const md = (t: number) => `${new Date(t).getMonth() + 1}/${new Date(t).getDate()}`;
 /** 「2026.11.04」. */
 export const ymd = (t: number) => {
@@ -71,7 +67,7 @@ export const ymd = (t: number) => {
 export function stamp(t: number, now: number): string {
   const d = daysAgo(t, now);
   const x = new Date(t);
-  return `${d === 0 ? '今天' : d === 1 ? '昨天' : `${x.getMonth() + 1}月${x.getDate()}日`} ${hm(t)}`;
+  return `${d === 0 ? '今天' : d === 1 ? '昨天' : `${x.getMonth() + 1}月${x.getDate()}日`} ${formatClock(t)}`;
 }
 
 /** Uses per day over the last 14 days (index 13 = today) from `recent_uses`. */

@@ -4,7 +4,7 @@ import { getBridge } from '../../bridge';
 import { AgentdCallError, del, get, put } from '../../bridge/agentd';
 import type { MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
 import type { BridgeError } from '../../bridge/protocol';
-import type { Fact, FactKind } from '../../domain';
+import { formatClock, type Fact, type FactKind } from '../../domain';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { PageHeaderSlot } from '../../shell/headerSlot';
@@ -16,7 +16,7 @@ import { pageNow, useGo, usePageParams } from './api';
 import { Archive } from './Archive';
 import { EVIDENCE_KEYS, RUNS_KEY, useLastConsolidation } from './data';
 import { errorText } from './errors';
-import { factText, hm, isCandidate, SRC, SRC_ORDER } from './model';
+import { factText, isCandidate, SRC, SRC_ORDER } from './model';
 import { ClearCard, CorrectCard } from './Papers';
 import { Off, Unlinked } from './Power';
 import { Projects } from './Projects';
@@ -227,7 +227,7 @@ export function MemoryPage() {
         <small data-fold="1">
           {lastRun != null ? (
             <>
-              上次整理 <span className="num">{hm(lastRun)}</span>
+              上次整理 <span className="num">{formatClock(lastRun)}</span>
             </>
           ) : (
             '尚未整理'

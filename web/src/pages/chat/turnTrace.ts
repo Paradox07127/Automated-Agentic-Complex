@@ -1,5 +1,5 @@
 // One turn as the inspector draws it (prototype `tiTrace` shape), built from `/trace/turns` and `/trace/turns/{id}`.
-import { formatClock, formatMs, isoToMs } from '../../domain';
+import { formatClock, isoToMs } from '../../domain';
 import type { WireTraceTurn } from '../../domain/wire';
 
 /** `/trace/turns/{id}` event (trace_store.py `_emit`); only the fields the inspector reads. */
@@ -204,5 +204,3 @@ export function buildTurnTrace({ no, row, events, skew = {}, mems = [], learned 
 
 /** The longest top-level span that did not fail: the one the waterfall draws in the accent colour. */
 export const critOf = (tr: TurnTrace): TiSpan | null => tr.spans.filter((s) => !s.parent && s.st !== 'fail').reduce<TiSpan | null>((a, s) => (!a || s.dur > a.dur ? s : a), null);
-
-export const fmtMs = formatMs;

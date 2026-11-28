@@ -53,12 +53,3 @@ export const MESSAGES: Record<string, Message[]> = {
     },
   ],
 };
-
-/** Last 15 minutes: foreground run-8d03 and one side run (side history unverified). */
-export const DUAL_TRACK = {
-  front: [{ run_id: 'run-8d03', start: at(14, 22, 5), end: null as number | null }],
-  side: [{ id: 'side-1', start: at(14, 29, 10), end: at(14, 29, 44) as number | null }],
-};
-
-/** Whole-turn seconds for the last 20 turns of c1. */
-export const TURN_SECONDS: number[] = [6.2, 3.1, 12, 4.4, 2.8, 9.6, 5.1, 3.3, 14, 4.8, 6.6, 2.9, 3.8, 21, 5.5, 4.1, 12, 64, 9, 3.2];

@@ -59,12 +59,6 @@ export const SETTINGS: Record<string, string | number | boolean> = {
   think: '中',
 };
 
-/** Settings that need a backend restart to apply (⟳). */
-export const RESTART_REQUIRED = ['wintext', 'web', 'typing', 'agent_sessions'];
-
-/** Rows that delete collected data when switched off, with how much. */
-export const DESTRUCTIVE_COUNTS: Record<string, number> = { wintext: 214, web: 37, typing: 0, agent_sessions: 0 };
-
 
 /** Redaction counts since this launch. */
 export const REDACTIONS: Array<{ label: string; count: number }> = [

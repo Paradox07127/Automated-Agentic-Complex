@@ -1,8 +1,8 @@
 // Status bar lines: one per live presence session and one per standalone card that waits on you.
-import { formatSpan } from '../../../domain/time';
-import { actionLine, approvalView, toolAction } from '../../../features/approval';
+import { formatAgo, formatSpan } from '../../../domain/time';
+import { actionLine, approvalView } from '../../../features/approval';
 import { cardTitle, isStackApproval, isWaiting, type StackCard } from '../../stack/model';
-import { ago } from '../../stack/SessionCard';
+import { actionText, BACKEND_LABEL } from '../../stack/SessionCard';
 import { groupStack, presenceSessions, type SessionGroup, type SessionRow } from '../../stack/sessions';
 
 export type HudStatus = 'waiting' | 'error' | 'running' | 'done' | 'stale';
@@ -16,8 +16,6 @@ const RANK: Record<HudStatus, number> = { waiting: 0, error: 1, running: 2, done
 const WAIT_APPROVAL = 0;
 const WAIT_ANSWER = 1;
 const WAIT_OTHER = 2;
-
-const BACKEND_LABEL: Record<string, string> = { claude: 'Claude', codex: 'Codex', agentd: 'Agentic', character: 'Agentic' };
 
 export interface HudRow {
   id: string;
@@ -69,15 +67,8 @@ function sessionWait(g: SessionGroup, state: string | null): number {
   return g.row.approvals.length > 0 ? WAIT_APPROVAL : WAIT_OTHER;
 }
 
-/** SessionCard's line: 「运行 swift test」 for the current or last tool, else the session's activity. */
-function actionText(row: SessionRow): string {
-  if (!row.tool) return row.activity;
-  const a = toolAction(row.tool, row.target);
-  return [a.verb, a.target].filter(Boolean).join(' ');
-}
-
 function cardRow(c: StackCard, now: number): HudRow {
-  const base = { id: c.id, title: cardTitle(c), meta: ago(now, c.at), session: null, cards: [c], task: null, waitRank: WAIT_OTHER };
+  const base = { id: c.id, title: cardTitle(c), meta: formatAgo(now - c.at), session: null, cards: [c], task: null, waitRank: WAIT_OTHER };
   if (isStackApproval(c)) {
     const view = approvalView(c);
     const line = actionLine(view);
@@ -113,7 +104,7 @@ export function hudRows(cards: readonly StackCard[], presence: unknown, now: num
   const lines = sessions.map((g): HudRow => {
     const x = extras.get(g.row.id);
     const backend = BACKEND_LABEL[g.row.backend] ?? g.row.backend;
-    const age = x?.startedAt != null ? `已 ${formatSpan(now - x.startedAt)}` : ago(now, g.row.updatedAt);
+    const age = x?.startedAt != null ? `已 ${formatSpan(now - x.startedAt)}` : formatAgo(now - g.row.updatedAt);
     const meta = [backend, age].filter(Boolean).join(' ');
     // Its own app holds the permission dialog; Agentic Complex cannot answer it, so the line only opens the session.
     if (x?.ownApp) return { id: g.row.id, status: 'waiting', title: g.row.title, action: `在 ${backend} 里等确认`, meta, session: g.row, cards: [], task: null, waitRank: WAIT_OTHER };

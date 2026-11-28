@@ -55,5 +55,3 @@ export function useSettingsData(demo: string | null) {
   const view = useMemo(() => diagView(fake ? demoDiag(demo, diag.data ?? null) : (diag.data ?? null)), [diag.data, fake, demo]);
   return { native, schema, connection, runtime, models, diag, view, blacklist, scopes };
 }
-
-export type SettingsData = ReturnType<typeof useSettingsData>;

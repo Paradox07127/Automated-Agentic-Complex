@@ -1,5 +1,5 @@
 // Shared helpers of the charts and time tracks: colours, number and time formats, ticks.
-import { formatClock, formatDuration } from '../domain';
+import { formatClock } from '../domain';
 import { niceTicks } from './scale';
 
 export const INK = ['var(--v3-ink-1)', 'var(--v3-ink-2)', 'var(--v3-ink-3)'] as const;
@@ -35,9 +35,6 @@ export const cx = (...a: Array<string | false | null | undefined>) => a.filter(B
 export const sum = (a: ReadonlyArray<number | null | undefined>) => a.reduce<number>((x, y) => x + (y ?? 0), 0);
 export const pad2 = (n: number) => String(n).padStart(2, '0');
 export const fmtN = (v: number | null | undefined) => (v == null ? '—' : Math.abs(v) >= 100 || Number.isInteger(v) ? String(Math.round(v)) : v.toFixed(2));
-export const hm = (t: number) => formatClock(t);
-export const hms = (t: number) => formatClock(t, { seconds: true });
-export const dur = (ms: number) => formatDuration(ms);
 export const clampN = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 /** Props that make a drawn mark a keyboard button: focusable, named, pressed by click, Enter or Space. */
 export const pressable = (label: string, press: () => void) => ({
@@ -90,5 +87,5 @@ export function rulerTicks(t0: number, t1: number, px: number): Ruler {
   const z = tzo(t0);
   const shorts = sh * ppm >= 5 ? align(t0, t1, sh * 60e3).filter((t) => Math.round(t - z) % (lg * 60e3) !== 0) : [];
   const every = [1, 2, 3, 4, 6, 12, 24].find((k) => k * lg * ppm >= 52) ?? 24;
-  return { longs, shorts, lab: (t) => Math.round((t - z) / (lg * 60e3)) % every === 0, fmt: sh < 1 ? hms : hm };
+  return { longs, shorts, lab: (t) => Math.round((t - z) / (lg * 60e3)) % every === 0, fmt: sh < 1 ? (t) => formatClock(t, { seconds: true }) : formatClock };
 }

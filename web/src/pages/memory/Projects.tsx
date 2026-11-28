@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, patch, seg } from '../../bridge/agentd';
 import type { MemoryTaskResponse, MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
+import { formatClock } from '../../domain/time';
 import { secToMs } from '../../domain/units';
 import { BottomBarSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
@@ -13,7 +14,7 @@ import detail from './Detail.module.css';
 import { errorText, isConflict } from './errors';
 import { LeftCol } from './Index';
 import { Keys } from './Keys';
-import { hm, ymd } from './model';
+import { ymd } from './model';
 import { Block, DetailCol, DetailHead, Kv, List, Lnk, Panel, Row, Sep, Glyph, useNarrow, type GlyphName } from './parts';
 import styles from './Cols.module.css';
 
@@ -149,7 +150,7 @@ function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession
   const typed = useRef(goal);
   typed.current = goal;
   const [busy, setBusy] = useState(false);
-  const session = (s: WorkSession) => `${AGENT[s.agent ?? ''] ?? '角色'} │ ${hm(secToMs(s.start))}`;
+  const session = (s: WorkSession) => `${AGENT[s.agent ?? ''] ?? '角色'} │ ${formatClock(secToMs(s.start))}`;
   const edit = () => {
     setGoal(t.goal);
     setRev(t.revision);

@@ -1,8 +1,8 @@
 import { useRef, useState, type ReactNode } from 'react';
-import type { Fact } from '../../domain';
+import { formatClock, type Fact } from '../../domain';
 import { Btn, Menu, Pill, TextArea } from '../../ui';
 import { useEvidence } from './data';
-import { BY, catOf, CATS, factText, hm, howText, isDormant, recentText, SRC, stamp, sum, useSpark, ymd } from './model';
+import { BY, catOf, CATS, factText, howText, isDormant, recentText, SRC, stamp, sum, useSpark, ymd } from './model';
 import { Block, DetailHead, Kv, Lnk, PANEL, Quote, SrcMark } from './parts';
 import { useVersions } from './useFacts';
 import styles from './Detail.module.css';
@@ -226,7 +226,7 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
           </Kv>
           <Kv k="记录时间">
             <span className="num">
-              {ymd(f.recorded_at)} {hm(f.recorded_at)}
+              {ymd(f.recorded_at)} {formatClock(f.recorded_at)}
             </span>
           </Kv>
         </div>

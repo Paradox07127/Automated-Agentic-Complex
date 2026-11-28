@@ -1,9 +1,10 @@
 import { Fragment, type ReactNode } from 'react';
-import { cx, hm, rulerTicks } from './v3';
+import { formatClock } from '../domain';
+import { cx, rulerTicks } from './v3';
 import t from './Track.module.css';
 
 /** Approximate pixel width of the 「现在」 flag (`hh:mm` plus padding). */
-export const flagWidth = (now: number) => hm(now).length * 6.8 + 8;
+export const flagWidth = (now: number) => formatClock(now).length * 6.8 + 8;
 
 /**
  * Tick labels the ruler draws: labelled long ticks inside the view, minus those that would touch the now flag
@@ -55,7 +56,7 @@ export function TrackRuler({ v0, v1, px, now, marks }: { v0: number; v1: number;
 export function NowFlag({ f, at }: { f: number; at: number }) {
   return (
     <span className={t.nowl} style={{ left: `calc(var(--lw) + (100% - var(--lw)) * ${f})` }} aria-hidden="true" data-now-flag="">
-      <b className={cx(t.flag, f > 0.9 && t.right)}>{hm(at)}</b>
+      <b className={cx(t.flag, f > 0.9 && t.right)}>{formatClock(at)}</b>
     </span>
   );
 }

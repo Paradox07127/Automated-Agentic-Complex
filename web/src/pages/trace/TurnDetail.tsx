@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react';
 import type { ChartStatus } from '../../charts';
-import { isoToMs } from '../../domain';
+import { formatMs, isoToMs } from '../../domain';
 import type { WireTraceTurn } from '../../domain/wire';
 import { Btn, Empty, Fold, SecHead } from '../../ui';
 import { GameFrame, StatusLamp } from '../../ui/game';
-import { fmtMs } from '../chat/turnTrace';
 import { clockOf, dayOf, fmtK, LAMP, SHAPE_LABEL, shapeOf, srcLabel } from './data';
 import { StepRows } from './StepRows';
 import { longestOf, type Turn } from './steps';
@@ -172,11 +171,11 @@ export function TurnDetail({ row, no, turn, st, emptyText, convTitle, related, o
           </div>
           <div className={d.rband}>
             <div className={d.ro} data-k={shape === 'fail' ? 'bad' : undefined}>
-              <b>{shape === 'run' ? `${fmtMs(row.duration_ms)}…` : unit(fmtMs(row.duration_ms))}</b>
+              <b>{shape === 'run' ? `${formatMs(row.duration_ms)}…` : unit(formatMs(row.duration_ms))}</b>
               <span>用时</span>
             </div>
             <div className={d.ro}>
-              <b>{turn.ttft != null ? unit(fmtMs(turn.ttft)) : '—'}</b>
+              <b>{turn.ttft != null ? unit(formatMs(turn.ttft)) : '—'}</b>
               <span>首字</span>
             </div>
             <div className={d.ro}>
@@ -201,7 +200,7 @@ export function TurnDetail({ row, no, turn, st, emptyText, convTitle, related, o
                   {top && top.dur > 0 && (
                     <span className={cd.lg}>
                       <i aria-hidden="true" />
-                      最长：{top.name} {fmtMs(top.dur)}
+                      最长：{top.name} {formatMs(top.dur)}
                     </span>
                   )}
                   {turn.ttft != null && (

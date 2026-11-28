@@ -2,7 +2,8 @@ import { useState, type MouseEvent } from 'react';
 import { ChartBox, Hatch, SvgRuler, useChart, useSvgId, zh, type ChartCommonProps } from './ChartBox';
 import { at, DAY0, ENERGY, MOOD, NOW } from './v3demo';
 import { linePath } from './scale';
-import { clampN, cx, fmtN, hm, hms, seriesColors, ticks } from './v3';
+import { formatClock } from '../domain';
+import { clampN, cx, fmtN, seriesColors, ticks } from './v3';
 import { Btn } from '../ui/Btn';
 import s from './ChartBox.module.css';
 
@@ -81,7 +82,7 @@ export function LineChart({ series, t0, t1, yMin, yMax, h = 120, w, marks = [], 
   const k0 = key >= 0 ? key : 0;
   const pathOf = (pts: Pt[]) => linePath(pts.map((p) => p[1]), (i) => X(pts[i]![0]), Y);
   const lastP = (x: LineSeries) => [...x.pts].reverse().find((p): p is [number, number] => p[1] != null);
-  const fT = fmtT ?? (b - a <= 15 * 60e3 ? hms : hm);
+  const fT = fmtT ?? (b - a <= 15 * 60e3 ? (t: number) => formatClock(t, { seconds: true }) : formatClock);
   const byT = series.map((x) => new Map(x.pts.map((p) => [p[0], p[1]])));
   const valAt = (i: number, t: number) => byT[i]?.get(t) ?? null;
   // Hover snaps to the nearest time where any series has a value; every series is read at that one time.

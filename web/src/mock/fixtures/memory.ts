@@ -35,6 +35,3 @@ export const APP_TIME: AppTime[] = attention.apps;
 
 /** Browser hosts with foreground time (same rule as APP_TIME, a subset of Safari's time). */
 export const HOST_TIME: AppTime[] = attention.hosts;
-
-/** Last 10 memory generation batches (`/memory/runs?limit=10`). */
-export const MEMORY_RUNS: Array<'ok' | 'fail' | 'skip'> = ['ok', 'ok', 'ok', 'fail', 'ok', 'ok', 'skip', 'ok', 'ok', 'ok'];
