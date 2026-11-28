@@ -214,13 +214,13 @@ Each SIGTERM and SIGINT calls `app.quit()`, the same path as the tray's 退出 (
 macOS (`app/helpers/mac`):
 
 1. Write the op and add it to `Ops.handlers`.
-2. Add it to `IMPLEMENTED` in `Tests/replay.py` with a check of its result in `check_answer`, and to `NEEDS_AX` when it needs the Accessibility grant.
-3. When `ops.json` changes, copy the change into `OpTable.specs` and `Ops.events`.
+2. Check its result in `check_answer` in `Tests/replay.py`, and add it to `NEEDS_AX` when it needs the Accessibility grant. The replay takes the op list from the `platforms` of each op in `ops.json`.
+3. When `ops.json` changes, run `python3 -I protocol/tools/gen_all.py --write`; it regenerates `OpTable.generated.swift` and the Windows `src/ops_table.generated.h`.
 
 Windows (`app/helpers/windows`):
 
 1. Write `Outcome my_op(const json::Value& params)` in `src/ops_win32.cpp` (or a new `src/*.cpp`; `build.bat` compiles them all). `params` has already passed the `ops.json` check. Return `success(result)` or `failure(code, message)`; the code is a common C12 code or one in the op's `errors`, and the message never holds what the op read.
 2. Add it to the table in `find_handler`. From then on `hello` lists it; before that it answers `unsupported`.
-3. Add it to `IMPLEMENTED` in `tests/replay.py`, with a check of its result in `check_answer` when the fixtures allow one.
-4. When `ops.json` changes, copy the change into `op_specs()` in `src/ops.cpp`; the replay fails when the two disagree about required params.
+3. Check its result in `check_answer` in `tests/replay.py` when the fixtures allow one; the replay takes the op list from the `platforms` of each op in `ops.json`.
+4. When `ops.json` changes, regenerate `src/ops_table.generated.h` with `python3 -I protocol/tools/gen_all.py --write`.
 5. Ops that touch UI Automation run on one MTA thread and set their own timeouts; ops that open listeners or devices stop before the `shutdown` answer.

@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.markers import MarkerStream  # noqa: E402
 from brain.persona import render_persona  # noqa: E402
 from brain.voice_check import out_of_voice  # noqa: E402
-from infra.paths import agentd_db  # noqa: E402
+from infra.paths import agentd_db, ui_runtime  # noqa: E402
 
 PORT = 48810
 ROOT = Path(__file__).resolve().parents[3]
@@ -225,7 +225,7 @@ def port_listeners(port):
 def run_eval(args, state_dir, out, persona, status):
     """The eval thread: waits for agentd, plays the scenarios, writes turns.jsonl and summary.json, then stops agentd."""
     try:
-        runtime = Path(state_dir) / "ui-runtime.json"
+        runtime = ui_runtime(state_dir)
         deadline = time.monotonic() + 120
         while not runtime.exists():
             if time.monotonic() > deadline or status.get("main_done"):

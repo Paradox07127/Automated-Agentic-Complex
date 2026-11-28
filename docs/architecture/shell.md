@@ -214,13 +214,13 @@ SIGTERM 和 SIGINT 每次收到都调 `app.quit()`，和托盘的「退出」走
 macOS（`app/helpers/mac`）：
 
 1. 写好 op，加进 `Ops.handlers`。
-2. 加进 `Tests/replay.py` 的 `IMPLEMENTED`，在 `check_answer` 里检查结果；要辅助功能权限的再加进 `NEEDS_AX`。
-3. `ops.json` 改了时把改动抄进 `OpTable.specs` 和 `Ops.events`。
+2. 在 `Tests/replay.py` 的 `check_answer` 里检查结果；要辅助功能权限的再加进 `NEEDS_AX`。回放按 `ops.json` 里每个 op 的 `platforms` 取 op 列表。
+3. `ops.json` 改了时跑 `python3 -I protocol/tools/gen_all.py --write`，它重新生成 `OpTable.generated.swift` 和 Windows 的 `src/ops_table.generated.h`。
 
 Windows（`app/helpers/windows`）：
 
 1. 在 `src/ops_win32.cpp`（或新的 `src/*.cpp`，`build.bat` 全部编译）里写 `Outcome my_op(const json::Value& params)`。`params` 已通过 `ops.json` 的检查。返回 `success(result)` 或 `failure(code, message)`；错误码用 C12 的通用码或该 op 的 `errors`，消息里不放 op 读到的内容。
 2. 加进 `find_handler` 的表。从此 `hello` 列出它；在此之前它回 `unsupported`。
-3. 加进 `tests/replay.py` 的 `IMPLEMENTED`，样例允许时在 `check_answer` 里检查结果。
-4. `ops.json` 改了时把改动抄进 `src/ops.cpp` 的 `op_specs()`；两边的必填参数不一致时回放失败。
+3. 样例允许时在 `tests/replay.py` 的 `check_answer` 里检查结果；回放按 `ops.json` 里每个 op 的 `platforms` 取 op 列表。
+4. `ops.json` 改了时用 `python3 -I protocol/tools/gen_all.py --write` 重新生成 `src/ops_table.generated.h`。
 5. 碰 UI Automation 的 op 在一个 MTA 线程上跑并自己设超时；打开监听或设备的 op 在回 `shutdown` 之前停掉。

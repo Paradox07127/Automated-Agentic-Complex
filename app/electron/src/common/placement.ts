@@ -1,6 +1,7 @@
 // On the Companion side: where the avatar window or anchor goes, what is remembered per character and display, and
 // the shapes of window-positions.json, placements.json and the placement keys of state.json. Every point and rect is in
 // one global space with y up and `screens[0]` the main display (src/main/platform/screens.ts maps each platform onto it).
+import { MAX_COORDINATE } from './c3.ts';
 import { isObject } from './json.ts';
 
 export interface Point { x: number; y: number }
@@ -12,8 +13,6 @@ export interface ScreenInfo { id: number; frame: Rect; visibleFrame: Rect }
 /** From the main screen's visible right and bottom edges to the default window. */
 export const MARGIN = 24;
 export const SCALE = { min: 0.5, max: 2 } as const;
-/** HostLink.maxCoordinate: a message with a larger coordinate is dropped whole. */
-export const MAX_COORDINATE = 100000;
 const REASONS = ['start', 'drag', 'behavior', 'set_placement'];
 
 /** A C3 `placement`: the anchor, the scale and the display it is on. */

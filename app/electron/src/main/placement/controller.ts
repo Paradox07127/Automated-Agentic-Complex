@@ -2,12 +2,12 @@
 // over C3, remembers them in the support dir's files, sends `move_window` and `set_placement`, and gives the launch its
 // `--agentic-complex-placement`. Platform-free: the displays and C3's coordinates come through `space`.
 import { type ResizeStart, resizeStart } from '../../common/avatar-resize.ts';
-import type { C3Message } from '../../common/c3.ts';
+import { type C3Message, MAX_COORDINATE } from '../../common/c3.ts';
 import { currentScreen } from '../../common/current-screen.ts';
 import { type Capsule, capsuleHit } from '../../common/desktop-hover.ts';
 import { capsuleBounds, KeepClearState, type KeepClearRect } from '../../common/keepclear.ts';
 import {
-  type AvatarPlacement, defaultAnchor, defaultOrigin, launchDisplay, MAX_COORDINATE, placementArgument, readPlacement, type Rect,
+  type AvatarPlacement, defaultAnchor, defaultOrigin, launchDisplay, placementArgument, readPlacement, type Rect,
   type ScreenInfo, windowTarget,
 } from '../../common/placement.ts';
 import type { PlacementSpace } from '../platform/screens.ts';

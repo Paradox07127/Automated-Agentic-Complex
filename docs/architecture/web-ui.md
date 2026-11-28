@@ -77,7 +77,7 @@ scripts/    check-copy.mjs  check-boundary.mjs  route-contract.ts
 
 ## mock
 
-假桥的 `agentd.request(method, path)` 按 method 和 path 模式（支持 `:name` 段）分发到处理函数。来源依次是 `src/bridge/fake/endpoints.ts` 的示例端点（如 `/health`、`/presence`）和 `src/mock/*.ts`；同一模式后注册的覆盖先注册的。
+假桥的 `agentd.request(method, path)` 按 method 和 path 模式（支持 `:name` 段）分发到处理函数。来源依次是 `src/bridge/fake/endpoints.ts` 的示例端点（如 `/health`、`/user/now`）和 `src/mock/*.ts`；同一模式后注册的覆盖先注册的。
 
 加 mock：新建 `src/mock/<页面 id>.ts`，导出 `routes: MockRoute[]`。`src/mock/index.ts` 自动收集，不用改。
 
