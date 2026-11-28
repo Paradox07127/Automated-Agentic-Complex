@@ -5,6 +5,7 @@ import datetime
 import io
 import json
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -424,6 +425,25 @@ class ChangedSourceTest(MemoryServerCase):
             self.assertForgotten(said["line_id"], count)
         self.assertIn(("input.received", '{"text": "你好"}'),
                       [(kind, text) for kind, _, text in self.traced(other["line_id"])])
+
+    def test_a_failed_retract_fails_the_delete_after_taking_back_every_turn(self):
+        fact_id = self.memory.add("我养了一只猫", "asserted_by_user")
+        self.use_mouth(["[intent:greet]你养了一只猫", "啊。"])
+        older, _ = self.line(CAT)
+        latest, _ = self.line("我养了一只猫，再说一句")
+        retract = self.server.history.retract
+
+        def locked(line_id, **kwargs):
+            if line_id == older["line_id"]:
+                raise sqlite3.OperationalError("database is locked")
+            return retract(line_id, **kwargs)
+
+        with patch.object(self.server.history, "retract", side_effect=locked), \
+                contextlib.redirect_stderr(io.StringIO()):
+            status, body = self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade=")
+        self.assertEqual((status, body.get("error")), (500, "internal_error"))
+        self.assertEqual(self.row(latest["line_id"])["reply"], "")
+        self.assertEqual((self.in_window(CAT), self.in_window("我养了一只猫，再说一句")), (False, False))
 
     def test_a_turn_loaded_at_startup_leaves_the_window_with_the_fact_it_said(self):
         fact_id = self.memory.add("我养了一只猫", "asserted_by_user")

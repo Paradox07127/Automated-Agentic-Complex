@@ -1,4 +1,5 @@
 """Small desktop read model. No transcripts, tool arguments or model reasoning."""
+import logging
 import time
 from contextlib import nullcontext
 from pathlib import PurePath
@@ -7,6 +8,9 @@ from sessions.agent_state import agent_state
 from sessions.events import tool_category
 from sessions.registry import DESKTOP_DONE_SECONDS, own_app_wait
 from brain.language import localized
+from infra.loop_failures import LoopFailures
+
+LOG = logging.getLogger(__name__)
 
 
 ACTIVE = frozenset(('thinking', 'running_tool', 'awaiting_approval', 'awaiting_input', 'compacting', 'subagent',
@@ -382,14 +386,14 @@ class PresenceFeed:
 
     def run(self, stopped):
         feed = self.server.feed
+        failures = LoopFailures(LOG)
         while not stopped.is_set():
             with feed.cv:
                 self._poked = False
                 seen = feed.seq
-            try:
+            item = None  # the host only polls while /feed is down, so this loop must outlive a bad read
+            with failures("desktop_presence.check"):
                 item = self.check()
-            except Exception:  # the host only polls while /feed is down, so this loop must outlive a bad read
-                item = None
             if item is not None and item['seq'] == seen + 1:
                 seen = item['seq']
             if stopped.wait(self.min_gap):

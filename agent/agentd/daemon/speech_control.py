@@ -1,4 +1,5 @@
 """Playback receipts, the mouth window, cuts of a turn or its speech, and relay events."""
+import logging
 import sqlite3
 import time
 
@@ -7,6 +8,8 @@ from personal.memory import mentions
 from voice.speech import PLAYING
 from traces.trace_store import new_span_id
 from infra.localtime import ms_since, wall
+
+LOG = logging.getLogger(__name__)
 
 # Each cut of a turn or its speech, as _cut runs it. by: cancel.requested by, None for no trace; line: the current
 # line ends, and its model stream; look: its pending look is cancelled (a superseded look still takes its image, as
@@ -74,7 +77,7 @@ class SpeechControlMixin:
                     try:
                         self.history.interrupt(line_id, heard, cut=True)
                     except sqlite3.Error:
-                        pass
+                        LOG.exception("history_write_failed")
                 if self.memory is not None:
                     self.memory.record_uses([(fact_id, version) for fact_id, version, text in facts
                                              if mentions(heard, text)], line_id, "mentioned")
@@ -90,7 +93,7 @@ class SpeechControlMixin:
                 else:
                     self.history.retract(line_id)
             except sqlite3.Error:
-                pass
+                LOG.exception("history_write_failed")
         if not heard:  # the API refuses an empty assistant turn before the last message
             with self._write_lock:
                 entry = self._line_entries.pop(line_id, None)

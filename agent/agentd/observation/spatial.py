@@ -12,6 +12,7 @@ import time
 import c1
 from character.character_state import ENGAGED
 from fsutil import atomic_write_json, read_json
+from infra.loop_failures import LoopFailures
 from traces.motion_lane import MotionLane
 from traces.trace_store import new_trace_id
 from character.interactions import preset
@@ -359,6 +360,7 @@ class Spatial:
         switch)."""
         threading.Thread(target=self._motion_loop, args=(stop, skip), daemon=True).start()
         self.begin()
+        failures = LoopFailures(LOG)
         while True:
             self._wake.wait(POLL)
             self._wake.clear()
@@ -367,10 +369,8 @@ class Spatial:
                 return
             if skip():
                 continue
-            try:
+            with failures("spatial.poll"):  # a failed poll leaves the running behavior
                 self.poll()
-            except Exception:  # a failed poll leaves the running behavior
-                pass
 
     def wake(self):
         """run() polls now instead of at the end of its POLL wait; safe to call under any lock."""

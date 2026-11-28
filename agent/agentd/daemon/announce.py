@@ -1,8 +1,10 @@
 """Announcement slots, the tick and ledger loops, and task and commitment recovery."""
 import datetime
+import logging
 import time
 
 from infra import plugins
+from infra.loop_failures import LoopFailures
 from brain.language import SUPPORTED
 from character import dispatch_report
 from daemon.turns import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
@@ -12,6 +14,9 @@ from sessions.ledger import TERMINAL
 from traces.trace_store import new_trace_id
 from brain.language import localized
 
+LOG = logging.getLogger(__name__)
+# The ticks' steps and the schedule submissions must not stop the loop or the announcement that ran them.
+FAILURES = LoopFailures(LOG)
 DIAG_EVERY = 1.0  # seconds between checks for a changed /diag/state while a stream is open
 ANNOUNCE_TTL = 15.0  # seconds an announcement waits in its slot for speech to end
 COUNTED = ("daily_limit", "same_cooldown", "cross_cooldown")  # gate reasons a slot's own admission sets off
@@ -76,8 +81,8 @@ class AnnounceMixin:
                     controller.refresh_presentation()
                     briefs = getattr(controller, 'observation_briefs', None)
                     if briefs is not None:
-                        try: briefs.tick()
-                        except Exception: pass  # reporting must never stop registry/interaction ticks
+                        with FAILURES("observation_briefs.tick"):
+                            briefs.tick()
                 else:
                     self.registry.set_role_focus(None, generation=self.turn_generation)
             self._signals_due()
@@ -91,36 +96,24 @@ class AnnounceMixin:
                 self._diag_check()
             if now_mono - ritual_checked >= RITUAL_EVERY:
                 ritual_checked = now_mono
-                try:
+                with FAILURES("ritual_check"):
                     self.ritual_check()
-                except Exception:  # a failed check must not stop the registry ticks
-                    pass
-            try:
+            with FAILURES("commitments_due"):
                 if self._commitments_waiting():
                     self._commitments_due()
-            except Exception:  # a failed reminder must not stop the registry ticks
-                pass
-            try:
+            with FAILURES("schedules_due"):
                 marker = self._schedules_waiting() if plugins.on("personal_agent") else None
                 if marker is not None:
                     self._schedules_due(marker)
-            except Exception:
-                pass  # a failed schedule must not stop registry ticks
             if self.timeline is not None and now_mono - expired >= EXPIRE_EVERY:
                 expired = now_mono
-                try:
+                with FAILURES("timeline.expire"):
                     self.timeline.expire(self.clock())
-                except Exception:
-                    pass  # a failed expiry must not stop registry ticks
-            try:
+            with FAILURES("summaries.tick"):
                 if summaries: summaries.tick()
-            except Exception:
-                pass  # a failed summary must not stop registry ticks
-            try:
+            with FAILURES("desk.tick"):
                 if self.desk is not None:
                     self.desk.tick()
-            except Exception:
-                pass  # a failed write must not stop registry ticks
             if self.switch is not None:
                 self._switch_due()
             if self._gift_pending is not None:
@@ -204,10 +197,8 @@ class AnnounceMixin:
             return
         runs = store.due() if marker is None or store.next_due() <= store.clock() else ()
         for run in runs:
-            try:
+            with FAILURES("submit_schedule"):  # each failed submission is recorded; other schedules still run
                 self._submit_schedule(store, run)
-            except Exception:
-                pass  # each failed submission is recorded; other schedules still run
         # Kept before the reports: a claimed line that ends unvoiced meanwhile clears it (_unvoiced).
         self._reports_marker = marker
         if any([self._schedule_reports(store), self._job_reports(store)]):
@@ -227,10 +218,8 @@ class AnnounceMixin:
             return
         event_key = [session_id, self._origin(announcement), announcement.get('ts'), announcement['kind']]
         for run in store.fire(target, announcement.get('project'), event_key):
-            try:
+            with FAILURES("submit_schedule_on_session"):
                 self._submit_schedule(store, run)
-            except Exception:
-                pass
 
     def _schedule_reports(self, store):
         """Once across restarts (the delivery's told event), like _job_reports; an unbound schedule's result goes to
@@ -401,10 +390,8 @@ class AnnounceMixin:
                                     "dispatch_closed"):
             self._dispatch_finished(announcement)
         if announcement['kind'] in ('dispatch_done', 'dispatch_review', 'session_failed'):
-            try:
+            with FAILURES("schedules_session_done"):
                 self._schedules_session_done(announcement)
-            except Exception:
-                pass  # scheduling must not interrupt the original announcement
         if not speak or self.speech is None or self._text_only("announce") or self.closing:
             # The host does not return to a session pose after a text line, so she greets only while idle.
             if speak and announcement["kind"] == "reminder_due" and not self.closing and self.avatar["visible"] \

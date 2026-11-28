@@ -681,7 +681,7 @@ class TurnsMixin:
                                     reply=reply, state=state, started_at=started_at, raw_reply=raw_reply,
                                     conversation_id=trace.get("conversation_id"), resume_run_id=trace.get("resume_run_id"))
             except sqlite3.Error:
-                pass  # a lost row must not end the line
+                LOG.exception("history_write_failed")  # a lost row must not end the line
 
     def _stale(self, cancel, generation):
         if self.closing:

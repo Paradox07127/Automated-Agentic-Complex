@@ -2,6 +2,7 @@
 
 Rules decide by default and always for sleep, wait, guard, fly and think; otherwise a model backend may choose, at most
 once per MODEL_EVERY, and any value outside the sets, or against the rules below, falls back to the rules."""
+import logging
 import random
 import secrets
 import threading
@@ -9,6 +10,9 @@ import time
 
 from character.character_state import LABEL_WORDS, TIRED
 from character.interactions import preset
+from infra.loop_failures import LoopFailures
+
+LOG = logging.getLogger(__name__)
 
 ACTIVITIES = ("idle", "relax", "fidget", "think", "wait", "react", "yawn", "sleep", "fly", "guard")
 # Played once by the renderer, which then returns to the sustained activity; never sent while speaking.
@@ -19,7 +23,6 @@ TICK = 90.0  # seconds between ticks when nothing changes
 POLL = 5.0  # seconds between local checks for a changed situation
 RECORD_AGAIN = 1800.0  # seconds after which an unchanged behavior.ticked is recorded again
 MODEL_EVERY = preset().model_every  # minimum gap when the semantic situation changes
-MODEL_REFRESH = preset().model_refresh  # unchanged background situation: at most once per 15 minutes
 SLEEP_AFTER = 600.0  # AFK seconds before sleep
 SLEEP_AFTER_TIRED = 300.0  # the same while her energy is under TIRED
 FIDGET_AFTER = 180.0  # seconds of relax before a fidget
@@ -161,13 +164,12 @@ class Behavior:
 
     def run(self, stop, skip=lambda: False):
         """skip() -> True leaves this poll out (agentd's reset or an open character switch)."""
+        failures = LoopFailures(LOG)
         while not stop.wait(POLL):
             if skip():
                 continue
-            try:
+            with failures("behavior.poll"):  # a failed tick leaves the current activity
                 self.poll()
-            except Exception:  # a failed tick leaves the current activity
-                pass
 
     def poll(self):
         situation = self.observe()
