@@ -67,6 +67,8 @@ export interface DesktopOptions {
   avatarHidden(): boolean;
   /** The front app is fullscreen in the attention sampler's last sample. */
   frontFullscreen(): boolean;
+  /** The bust framing her last pipeline report has in effect; null or left out, her full figure. */
+  bust?(): Bust | null;
   /** Her character and appearance. */
   figure(): string | null;
   /** The pointer on her now: `present`, she is linked, shows, has a body and does not click through; `hovered`,
@@ -106,10 +108,6 @@ const TEST_COMMAND = /^--open-desktop-command=(ring|input|console)(?:@(\d+))?$/;
 const OFFSETS_FILE = 'desktop-offsets.json';
 /** Her box shorter than this (placement units) keeps only the buttons' keys. */
 const COMPACT_HEIGHT = 200;
-/** config.json's `bust_cut` without one, and its range. */
-const BUST_CUT = { fallback: 0.7, min: 0, max: 2 } as const;
-/** config.json's `framing` and `bust_cut` are read again at most this often (ms). */
-const FRAMING_EVERY = 1000;
 
 /** `desktop.onState`'s `dock`: her hover buttons are open, the side of her they are on, keys only. */
 export interface DockView { open: boolean; side: 'left' | 'right' | 'above'; compact: boolean }
@@ -162,8 +160,6 @@ export class DesktopAssembly {
   /** The menu bar button the console last opened under (placement space). */
   private statusItem: Rect | null = null;
   private unlisten: Cancel[] = [];
-  /** When `framing` was last read (performance.now ms). */
-  private framingAt = -Infinity;
 
   constructor(options: DesktopOptions) {
     this.o = options;
@@ -498,11 +494,7 @@ export class DesktopAssembly {
   /** The panels' pointer polls first, so the follower sees this tick's freeze. */
   private tick(): void {
     for (const p of Object.values(this.panels)) p.tick();
-    const at = performance.now();
-    if (at - this.framingAt >= FRAMING_EVERY) {
-      this.framingAt = at;
-      this.follow.bust = bustFraming(this.o.configPath);
-    }
+    this.follow.bust = this.o.bust?.() ?? null;
     const s = this.o.sample();
     this.follow.tick({
       body: s.body, bodyAt: s.bodyAt, hidden: this.o.avatarHidden(), frontFullscreen: this.o.frontFullscreen(), dragging: s.dragging, now: s.now,
@@ -670,14 +662,3 @@ function quickInputHotkey(configPath: string): string {
   }
 }
 
-/** config.json's `framing` and `bust_cut`: her bust and its cut, kept in range; null for her full figure. */
-function bustFraming(configPath: string): Bust | null {
-  try {
-    const c = JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>;
-    if (c.framing !== 'bust') return null;
-    const cut = typeof c.bust_cut === 'number' && Number.isFinite(c.bust_cut) ? c.bust_cut : BUST_CUT.fallback;
-    return { cut: Math.min(Math.max(cut, BUST_CUT.min), BUST_CUT.max) };
-  } catch {
-    return null;
-  }
-}

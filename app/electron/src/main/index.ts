@@ -1183,6 +1183,10 @@ function startDesktop(): void {
     sample: () => placer?.anchorSample() ?? { now: performance.now() / 1000, body: null, bodyAt: null, visual: null, placement: null, dragging: false },
     avatarHidden: () => hostLink?.hidden ?? false,
     frontFullscreen: () => watchers?.frontFullscreen ?? false,
+    bust: () => {
+      const c = (hostLink?.lastPipeline?.render as { camera?: { framing?: unknown; bust_cut?: unknown } } | undefined)?.camera;
+      return c?.framing === 'bust' && typeof c.bust_cut === 'number' ? { cut: c.bust_cut } : null;
+    },
     figure: () => (hostLink ? `${hostLink.currentCharacter ?? ''}/${hostLink.currentAppearance ?? ''}` : null),
     hover: () => {
       const p = screen.getCursorScreenPoint();
