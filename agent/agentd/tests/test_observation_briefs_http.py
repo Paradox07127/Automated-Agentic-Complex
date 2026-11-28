@@ -11,7 +11,8 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
-from character_agent.services.observation_briefs import dump, window
+from infra.canonical_json import dump
+from character_agent.services.observation_briefs import window
 from personal.episodes import Episodes
 from personal.history import History
 from personal.memory import Memory

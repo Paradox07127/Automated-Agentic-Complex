@@ -14,7 +14,8 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from character_agent.services.observation_briefs import INSTRUCTIONS, QUOTA_RETRY_WINDOW, ObservationBriefs, dump, window
+from infra.canonical_json import dump
+from character_agent.services.observation_briefs import INSTRUCTIONS, QUOTA_RETRY_WINDOW, ObservationBriefs, window
 from infra.data_lifecycle import DataLifecycle
 import test_character_agent_semantic as semantic_fixture
 from support import add_episode

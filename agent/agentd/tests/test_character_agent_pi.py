@@ -656,7 +656,7 @@ class PiSDKTests(unittest.TestCase):
         self.assertNotIn('echo: hi', json.dumps(model.requests[1]['messages']))
 
     def test_a_large_write_still_gets_a_card_the_approval_store_accepts(self):
-        from character_agent.services.interactions import encoded
+        from infra.canonical_json import dump
         content = '长文本\n' * 12500
         model = self.model([{'name': 'write', 'args': {'path': 'big.txt', 'content': content}}, 'Written.'])
         asked = []
@@ -665,7 +665,7 @@ class PiSDKTests(unittest.TestCase):
         self.assertTrue(events[-1]['success'], events)
         [request] = asked
         preview = {key: request[key] for key in ('title', 'kind', 'locations', 'raw_input')}
-        self.assertLess(len(encoded(preview)), 32000)
+        self.assertLess(len(dump(preview)), 32000)
         self.assertEqual((request['raw_input']['path'], request['raw_input']['truncated']), ('big.txt', True))
         self.assertTrue(content.startswith(request['raw_input']['content']))
         self.assertEqual((workspace / 'big.txt').read_text(encoding='utf-8'), content)

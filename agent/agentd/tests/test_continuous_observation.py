@@ -18,7 +18,8 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist, entry_hides
 from support import deny_blacklist  # noqa: E402
 from sessions.events import normalize_codex
-from character_agent.services.observation import CHANGED_PENDING, FIRST_PENDING, FRAME_KEEP_S, FRESH, IMAGE_KEEP_S, ObservationService, TEXT_KEEP_S, dump
+from infra.canonical_json import dump
+from character_agent.services.observation import CHANGED_PENDING, FIRST_PENDING, FRAME_KEEP_S, FRESH, IMAGE_KEEP_S, ObservationService, TEXT_KEEP_S
 from character_agent.services.worklog_digest import _line
 from character_agent.services.observation_briefs import window
 from test_character_agent_runtime import FakeSession
