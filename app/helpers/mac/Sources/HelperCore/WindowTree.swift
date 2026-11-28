@@ -252,8 +252,8 @@ enum WindowTree {
         }
         var visited: Set<CFHashCode> = []
         let walked = walk(window, read: { element in visited.insert(CFHash(element)).inserted ? node(element, reader) : nil },
-                          maxLines: JSON.int(params["max_lines"]) ?? C12Ops.Limits.axWindowTreeMaxLines,
-                          maxScalars: JSON.int(params["max_scalars"]) ?? C12Ops.Limits.axWindowTreeMaxScalars,
+                          maxLines: C12Ops.Limits.axWindowTreeMaxLines,
+                          maxScalars: C12Ops.Limits.axWindowTreeMaxScalars,
                           stop: { reader.expired || cancelled() })
         if reader.timedOut && walked.lines.isEmpty { return AX.timeout(AX.text) }
         return .success(answer(lines: walked.lines, truncated: walked.truncated, secure: walked.secure,

@@ -1004,7 +1004,6 @@ struct TreeParams {
     DWORD pid = 0;
     std::optional<RECT> bounds;
     std::optional<std::string> previous;
-    size_t max_lines = kTreeLines, max_scalars = kTreeScalars;
 };
 
 // One window's controls as text lines, read with one subtree cache request (and one more for the text
@@ -1032,7 +1031,7 @@ Outcome tree_read(IUIAutomation* automation, const TreeParams& p) {
     std::map<std::string, std::string> values;
     bool unread = has_text_controls(root.Get()) &&
                   (GetTickCount64() - started > kTreeValuesBy || !read_values(automation, root.Get(), reads, values));
-    Walked walked = walk_tree(root.Get(), values, p.max_lines, p.max_scalars);
+    Walked walked = walk_tree(root.Get(), values, kTreeLines, kTreeScalars);
     walked.truncated = walked.truncated || unread;
     std::string window = std::to_string(p.pid) + ":" + std::to_string(reinterpret_cast<uintptr_t>(hwnd));
     return tree_answer(std::move(walked), window, p.previous);
@@ -1226,8 +1225,6 @@ Outcome ax_window_tree(const json::Value& params) {
     if (uia::skipped(p.pid)) return uia::timeout();
     if (const json::Value* bounds = params.get("window_bounds")) p.bounds = rect_param(*bounds);
     if (const json::Value* previous = params.get("previous")) p.previous = previous->s;
-    if (const json::Value* lines = params.get("max_lines")) p.max_lines = static_cast<size_t>(lines->i);
-    if (const json::Value* chars = params.get("max_scalars")) p.max_scalars = static_cast<size_t>(chars->i);
     return uia::on_uia(uia::kTreeMs, p.pid, [p](IUIAutomation* automation) { return tree_read(automation, p); });
 }
 

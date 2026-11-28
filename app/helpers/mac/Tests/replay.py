@@ -169,8 +169,6 @@ def wanted_error(op, params, trusted, helper=None):
         return 'conn_gone'  # nothing connects to the fixture's endpoint
     if op == 'browser.front_tab':
         return 'process_gone'
-    if op == 'ocr.recognize' and not set(params.get('languages', OCR_DEFAULTS)) & set(OCR_DEFAULTS):
-        return 'ocr_unavailable'  # the Windows fixture's zh-Hans-CN is no Vision language; checked before any capture
     if op in ('capture.window', 'ocr.recognize') and 'window_id' in params:
         return 'window_gone' if granted('screenRecording') else 'permission_denied'
     if op == 'capture.ambient' and params['source'] == 'screen' and not granted('screenRecording'):
@@ -334,7 +332,7 @@ def check_answer(checks, name, request, got, hello, helper, trusted):
                       and len(base64.b64decode(result.get('rgba', ''))) == side * side * 4,
                       f'{name} answers side×side RGBA', f'result {shape(result)}')
     elif op == 'ocr.recognize':
-        checks.expect(result == {'text': '', 'lines': [], 'languages': params.get('languages', OCR_DEFAULTS)},
+        checks.expect(result == {'text': '', 'lines': [], 'languages': OCR_DEFAULTS},
                       f'{name} reads nothing in one pixel, in the default languages', f'result {shape(result)}')
     elif op == 'mic.start':
         checks.expect(result.get('session') == params['session'] and result.get('sample_rate') == 16000
@@ -511,8 +509,6 @@ def media_checks(exe, checks):
     got = ask('capture.ambient', {'source': 'screen', 'side': 2, 'rect': {'x': -100000, 'y': -100000, 'width': 10, 'height': 10}})
     checks.expect(code(got) == ('capture_failed' if screen else 'permission_denied'), 'capture.ambient off every screen',
                   f'answer {shape(got)!r:.200}')
-    got = ask('ocr.recognize', {'image': ONE_PIXEL, 'languages': ['xx-YY']})
-    checks.expect(code(got) == 'ocr_unavailable', 'ocr.recognize in no language Vision has', f'answer {shape(got)!r:.200}')
 
     got = ask('mic.start', {'session': 'm-1', 'locale': 'zh-CN', 'transcribe': False, 'level_events': True})
     checks.expect(got.get('result') == {'session': 'm-1', 'locale': 'zh-CN', 'sample_rate': 16000}, 'mic.start of the synthetic tone',

@@ -33,7 +33,7 @@ enum OCR {
 
     static func recognize(_ params: [String: Any], _ cancelled: @escaping () -> Bool = { false }) -> Outcome {
         let available = supported()
-        let languages = ((params["languages"] as? [String]) ?? defaultLanguages).filter(available.contains)
+        let languages = defaultLanguages.filter(available.contains)
         guard !languages.isEmpty else { return unavailable }
         let image: CGImage
         if let id = JSON.int(params["window_id"]) {

@@ -102,7 +102,7 @@
     "windows.list": {
       "group": "windows", "platforms": ["macos", "windows"], "timeout_ms": 2000,
       "params": {},
-      "params_optional": {"pid": "int+", "layer0_only": "bool", "include_titles": "bool", "limit": "int+"},
+      "params_optional": {"pid": "int+", "layer0_only": "bool", "include_titles": "bool"},
       "result": {"windows": "arr<window>"},
       "errors": []
     },
@@ -204,7 +204,7 @@
     "ax.window_tree": {
       "group": "ax", "platforms": ["macos", "windows"], "timeout_ms": 2000,
       "params": {"pid": "int+"},
-      "params_optional": {"window_bounds": "rect", "previous": "str+", "max_lines": "int+", "max_scalars": "int+"},
+      "params_optional": {"window_bounds": "rect", "previous": "str+"},
       "limits": {"max_lines": 800, "max_scalars": 32000, "value_scalars": 500},
       "result": {"matched": "bool", "tree_id": "str+", "mode": "enum(full|diff|no_change)", "text": "str", "lines": "uint",
                  "truncated": "bool", "secure": "bool"},
@@ -248,7 +248,7 @@
     "ocr.recognize": {
       "group": "ocr", "platforms": ["macos", "windows"], "timeout_ms": 10000,
       "params": {},
-      "params_optional": {"window_id": "int+", "image": "image", "languages": "arr<str>"},
+      "params_optional": {"window_id": "int+", "image": "image"},
       "params_one_of": ["window_id", "image"],
       "result": {"text": "str", "lines": "arr<ocr_line>", "languages": "arr<str>"},
       "errors": ["permission_denied", "window_gone", "capture_failed", "ocr_unavailable"]
@@ -344,7 +344,7 @@
     "clipboard.read": {
       "group": "clipboard", "platforms": ["macos", "windows"], "timeout_ms": 2000,
       "params": {},
-      "params_optional": {"first_only": "bool", "max_items": "int+", "max_text_bytes": "int+"},
+      "params_optional": {"first_only": "bool"},
       "result": {"items": "arr<clip_item>", "concealed": "bool", "truncated": "bool"},
       "errors": []
     },

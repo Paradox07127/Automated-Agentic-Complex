@@ -49,13 +49,8 @@ final class ClipboardTests: XCTestCase {
         XCTAssertEqual(read["concealed"] as? Bool, true)
     }
 
-    func testLimitsCutItemsAndTextAtAScalarBoundary() throws {
+    func testFirstOnlyReadsOneItem() throws {
         put([["public.utf8-plain-text": "中文字"], ["public.utf8-plain-text": "b"], ["public.utf8-plain-text": "c"]])
-        let cut = Clipboard.read(pasteboard, ["max_items": 2, "max_text_bytes": 4])
-        let items = try XCTUnwrap(cut["items"] as? [[String: Any]])
-        XCTAssertEqual(items.count, 2)
-        XCTAssertEqual(items[0]["text"] as? String, "中")
-        XCTAssertEqual(cut["truncated"] as? Bool, true)
         let first = Clipboard.read(pasteboard, ["first_only": true])
         XCTAssertEqual((first["items"] as? [Any])?.count, 1)
         XCTAssertEqual(first["truncated"] as? Bool, false)

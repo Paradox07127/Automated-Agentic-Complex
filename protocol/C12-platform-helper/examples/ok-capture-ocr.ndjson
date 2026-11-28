@@ -8,7 +8,7 @@
 {"v":1,"id":4,"ok":true,"result":{"width":2,"height":2,"rgba":"AAAAAAAAAAAAAAAAAAAAAA=="}}
 {"v":1,"id":5,"op":"capture.ambient","params":{"source":"wallpaper","side":2,"display_id":1}}
 {"v":1,"id":5,"ok":true,"result":{"width":2,"height":2,"rgba":"AAAAAAAAAAAAAAAAAAAAAA=="}}
-{"v":1,"id":7,"op":"ocr.recognize","params":{"window_id":640,"languages":["zh-Hans","en-US"]}}
+{"v":1,"id":7,"op":"ocr.recognize","params":{"window_id":640}}
 {"v":1,"id":7,"ok":true,"result":{"text":"购物清单\nmilk","languages":["zh-Hans","en-US"],"lines":[{"text":"购物清单","bounds":{"x":0.05,"y":0.04,"width":0.2,"height":0.03},"confidence":0.98},{"text":"milk","bounds":{"x":0.05,"y":0.09,"width":0.08,"height":0.03},"confidence":null}]}}
 {"v":1,"id":8,"op":"ocr.recognize","params":{"image":{"format":"png","width":1,"height":1,"data":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}}}
 {"v":1,"id":8,"ok":true,"result":{"text":"","lines":[],"languages":["zh-Hans","en-US"]}}

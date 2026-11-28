@@ -21,10 +21,7 @@ enum Clipboard {
         if all.contains(where: { !skippedTypes.isDisjoint(with: $0.types.map(\.rawValue)) }) {
             return ["items": [Any](), "concealed": true, "truncated": false]
         }
-        var limit = JSON.int(params["max_items"]) ?? Int.max
-        if flag(params, "first_only") { limit = min(limit, 1) }
-        let maxText = JSON.int(params["max_text_bytes"])
-        var truncated = all.count > (JSON.int(params["max_items"]) ?? Int.max)
+        let limit = flag(params, "first_only") ? 1 : Int.max
         let items: [[String: Any]] = all.prefix(limit).map { item in
             var entry: [String: Any] = ["types": item.types.map(\.rawValue)]
             if let s = item.string(forType: NSPasteboard.PasteboardType("public.file-url")), let url = URL(string: s) {
@@ -34,22 +31,10 @@ enum Clipboard {
             } else if let s = item.string(forType: NSPasteboard.PasteboardType("public.url")), !s.isEmpty {
                 entry["url"] = s
             } else if let s = item.string(forType: NSPasteboard.PasteboardType("public.utf8-plain-text")), !s.isEmpty {
-                if let maxText, s.utf8.count > maxText {
-                    entry["text"] = clipped(s, bytes: maxText)
-                    truncated = true
-                } else {
-                    entry["text"] = s
-                }
+                entry["text"] = s
             }
             return entry
         }
-        return ["items": items, "concealed": false, "truncated": truncated]
-    }
-
-    /// The longest prefix within `bytes` UTF-8 bytes that ends on a Unicode scalar boundary.
-    static func clipped(_ text: String, bytes: Int) -> String {
-        var end = text.utf8.index(text.utf8.startIndex, offsetBy: bytes)
-        while String.Index(end, within: text) == nil { end = text.utf8.index(before: end) }
-        return String(text[..<end])
+        return ["items": items, "concealed": false, "truncated": false]
     }
 }

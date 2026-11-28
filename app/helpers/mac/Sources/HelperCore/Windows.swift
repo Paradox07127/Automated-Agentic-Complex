@@ -72,12 +72,11 @@ enum Windows {
     }
 
     static func list(_ params: [String: Any]) -> Outcome {
-        let pid = JSON.int(params["pid"]), limit = JSON.int(params["limit"])
+        let pid = JSON.int(params["pid"])
         let layer0 = flag(params, "layer0_only"), titles = flag(params, "include_titles")
         let ids = BundleIds()
         var windows: [[String: Any]] = []
         for w in onScreen(titles: titles) {
-            if let limit, windows.count >= limit { break }
             if let pid, Int(w.pid) != pid { continue }
             if layer0 && w.layer != 0 { continue }
             windows.append(json(w, titles: titles, ids: ids))

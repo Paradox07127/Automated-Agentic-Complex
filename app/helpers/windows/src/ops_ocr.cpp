@@ -97,16 +97,12 @@ const Language* matching(const std::vector<Language>& languages, const std::stri
     return nullptr;
 }
 
-// languages asked for, else the Chinese (Simplified first) and English ones available, else the first available.
-std::vector<const Language*> chosen(const std::vector<Language>& languages, const json::Value* asked) {
+// The Chinese (Simplified first) and English languages available, else the first available.
+std::vector<const Language*> chosen(const std::vector<Language>& languages) {
     std::vector<const Language*> out;
     auto add = [&out](const Language* language) {
         if (language && std::find(out.begin(), out.end(), language) == out.end()) out.push_back(language);
     };
-    if (asked && !asked->values.empty()) {
-        for (const json::Value& tag : asked->values) add(matching(languages, tag.s));
-        return out;
-    }
     const Language* chinese = matching(languages, "zh-Hans");
     add(chinese ? chinese : matching(languages, "zh"));
     add(matching(languages, "en"));
@@ -293,8 +289,7 @@ Outcome ocr_recognize(const json::Value& params) {
     ComPtr<ocr::IOcrEngineStatics> statics = engines();
     std::vector<Language> languages = available(statics.Get());
     if (languages.empty()) return failure("ocr_unavailable", "Windows.Media.Ocr has no recognizer language");
-    std::vector<const Language*> use = chosen(languages, params.get("languages"));
-    if (use.empty()) return failure("ocr_unavailable", "no recognizer language matches the languages asked for");
+    std::vector<const Language*> use = chosen(languages);
     UINT32 max_side = 0;
     ComPtr<IWICImagingFactory> factory;
     CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory));

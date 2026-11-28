@@ -62,17 +62,16 @@ final class MediaTests: XCTestCase {
         context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: 480, height: 96))
         let font = CTFontCreateWithName("Helvetica" as CFString, 48, nil)
-        let text = NSAttributedString(string: "Endfield 42", attributes: [
+        let text = NSAttributedString(string: "你好终末地 42", attributes: [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
             NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(red: 0, green: 0, blue: 0, alpha: 1)])
         context.textPosition = CGPoint(x: 24, y: 30)
         CTLineDraw(CTLineCreateWithAttributedString(text), context)
         let png = try XCTUnwrap(Capture.encode(try XCTUnwrap(context.makeImage()), jpeg: false, maxLongSide: nil))
-        let outcome = OCR.recognize(["image": ["format": "png", "width": 480, "height": 96, "data": png.data.base64EncodedString()],
-                                     "languages": ["en-US", "xx-YY"]])
+        let outcome = OCR.recognize(["image": ["format": "png", "width": 480, "height": 96, "data": png.data.base64EncodedString()]])
         guard case let .success(result) = outcome else { return XCTFail("\(outcome)") }
-        XCTAssertEqual(result["text"] as? String, "Endfield 42")
-        XCTAssertEqual(result["languages"] as? [String], ["en-US"])
+        XCTAssertEqual(result["text"] as? String, "你好终末地 42")
+        XCTAssertEqual(result["languages"] as? [String], OCR.defaultLanguages)
         let bounds = try XCTUnwrap((result["lines"] as? [[String: Any]])?.first?["bounds"] as? [String: Double])
         XCTAssertTrue(bounds["x"]! > 0 && bounds["y"]! > 0.2 && bounds["y"]! + bounds["height"]! < 0.9, "\(bounds)")
     }

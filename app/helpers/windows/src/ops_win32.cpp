@@ -140,12 +140,10 @@ Outcome screens_list(const json::Value&) {
 
 Outcome windows_list(const json::Value& params) {
     const json::Value* pid = params.get("pid");
-    const json::Value* limit = params.get("limit");
     bool layer0 = flag(params, "layer0_only"), titles = flag(params, "include_titles");
     Apps apps;
     json::Value windows = json::array();
     for (const Window& w : screen_windows()) {
-        if (limit && static_cast<int64_t>(windows.values.size()) >= limit->i) break;
         if ((pid && w.pid != pid->i) || (layer0 && w.layer != 0)) continue;
         windows.push(window_json(w, titles, apps));
     }
@@ -204,21 +202,13 @@ bool clipboard_concealed() {
     return refused;
 }
 
-// At most max bytes of text, cut at a character boundary.
-std::string cut_utf8(const std::string& text, size_t max) {
-    if (text.size() <= max) return text;
-    while (max > 0 && (static_cast<unsigned char>(text[max]) & 0xC0) == 0x80) --max;
-    return text.substr(0, max);
-}
-
 // The Windows clipboard holds one item; it carries text when CF_UNICODETEXT is on it.
-Outcome clipboard_read(const json::Value& params) {
-    const json::Value* max_text = params.get("max_text_bytes");
+Outcome clipboard_read(const json::Value&) {
     bool open = false;
     for (int attempt = 0; attempt < 10 && !(open = OpenClipboard(nullptr) != 0); ++attempt) Sleep(20);
     if (!open) return failure("internal", "another program holds the clipboard open", true);
     json::Value items = json::array();
-    bool concealed = clipboard_concealed(), truncated = false;
+    bool concealed = clipboard_concealed();
     if (!concealed) {
         json::Value types = json::array();
         for (UINT format = EnumClipboardFormats(0); format; format = EnumClipboardFormats(format)) {
@@ -232,10 +222,6 @@ Outcome clipboard_read(const json::Value& params) {
             if (chars) {
                 std::string text = utf8(chars, wcsnlen(chars, GlobalSize(data) / sizeof(wchar_t)));
                 GlobalUnlock(data);
-                if (max_text && text.size() > static_cast<uint64_t>(max_text->i)) {
-                    text = cut_utf8(text, static_cast<size_t>(max_text->i));
-                    truncated = true;
-                }
                 item.set("text", json::str(std::move(text)));
             }
             items.push(std::move(item));
@@ -245,7 +231,7 @@ Outcome clipboard_read(const json::Value& params) {
     json::Value result = json::object();
     result.set("items", std::move(items));
     result.set("concealed", json::boolean(concealed));
-    result.set("truncated", json::boolean(truncated));
+    result.set("truncated", json::boolean(false));
     return success(std::move(result));
 }
 
