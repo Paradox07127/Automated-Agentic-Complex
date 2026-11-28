@@ -1,7 +1,7 @@
 // config.json decoded: the keys the main process uses, with their defaults and error texts. Reading files is the caller's: `src/main/config.ts`.
 import { isObject } from './json.ts';
 import { DEFAULT_PLUGINS, isPluginId, type Plugins } from './plugins.ts';
-import { canonicalProxyUrl, unsafeSshHost, validProxyUrl } from './settings.ts';
+import { canonicalProxyUrl, current, unsafeSshHost, validProxyUrl } from './settings.ts';
 
 /** Paths under the home directory. */
 export const IDS = {
@@ -243,7 +243,8 @@ function avatarCharacter(v: unknown, path: string): AvatarCharacter {
   };
 }
 
-const oneOf = (value: string, allowed: string[], fallback: string) => (allowed.includes(value) ? value : fallback);
+/** settings.ts defaults by config key. */
+const DEFAULTS = current({}, null).values;
 
 /** Decodes config.json text; throws `ConfigError`. */
 export function parseConfig(text: string, ctx: ConfigContext): Config {
@@ -322,7 +323,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   const sharePageText = live.share_page_text;
   const shareWindowText = live.share_window_text;
   const shareTypedText = live.share_typed_text;
-  const shareActions = optional(o, 'share_actions', bool) ?? false;
+  const shareActions = optional(o, 'share_actions', bool) ?? DEFAULTS.share_actions as boolean;
   const shareAgentSessions = live.share_agent_sessions;
   const shareScreenshots = live.share_screenshots;
   const redactSensitive = live.redact_sensitive;
@@ -344,16 +345,19 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
 /** The agentd settings it launches with (agentd.ts agentdArguments) and takes live (`PUT /settings/live`), from config.json's
  *  top level; throws ConfigError on a wrong type. */
 export function agentdLive(o: JsonObject) {
+  const flag = (key: string) => optional(o, key, bool) ?? DEFAULTS[key] as boolean;
+  const preset = optional(o, 'interaction_preset', str);
   return {
-    mute: optional(o, 'mute', bool) ?? false,
-    proactive_speech: optional(o, 'proactive_speech', bool) ?? true,
-    interaction_preset: oneOf(optional(o, 'interaction_preset', str) ?? 'balanced', ['quiet', 'balanced', 'active'], 'balanced'),
-    redact_sensitive: optional(o, 'redact_sensitive', bool) ?? true,
-    share_page_text: optional(o, 'share_page_text', bool) ?? false,
-    share_window_text: optional(o, 'share_window_text', bool) ?? false,
-    share_typed_text: optional(o, 'share_typed_text', bool) ?? false,
-    share_agent_sessions: optional(o, 'share_agent_sessions', bool) ?? true,
-    share_screenshots: optional(o, 'share_screenshots', bool) ?? false,
+    mute: flag('mute'),
+    proactive_speech: flag('proactive_speech'),
+    // An unknown preset is the table's default, as current() reads it.
+    interaction_preset: String(current(preset === undefined ? {} : { interaction_preset: preset }, null).values.interaction_preset),
+    redact_sensitive: flag('redact_sensitive'),
+    share_page_text: flag('share_page_text'),
+    share_window_text: flag('share_window_text'),
+    share_typed_text: flag('share_typed_text'),
+    share_agent_sessions: flag('share_agent_sessions'),
+    share_screenshots: flag('share_screenshots'),
   };
 }
 
