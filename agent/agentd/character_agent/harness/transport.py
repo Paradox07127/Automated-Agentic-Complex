@@ -4,7 +4,6 @@ Only one caller owns a stream. A separate reader handles tool requests and a
 separate write lock lets interrupt bypass a tool waiting for native consent.
 """
 import contextvars
-from datetime import datetime
 import json
 import logging
 import os
@@ -16,6 +15,7 @@ import subprocess
 import threading
 import time
 
+from infra.localtime import wall
 from infra.platform import (child_environment, make_private_dir, new_group_options, open_private_file, release_group,
                             signal_group, track_group)
 
@@ -119,7 +119,7 @@ def record_frame(direction, session, proc, message):
     # A model's error text may quote request content.
     frame = {key: value for key, value in message.items() if key != "error_message"}
     try:
-        line = json.dumps({"at": datetime.now().astimezone().isoformat(timespec="milliseconds"), "dir": direction,
+        line = json.dumps({"at": wall(), "dir": direction,
                            "backend": backend, "pid": proc.pid, "frame": redacted(frame)}, ensure_ascii=False) + "\n"
         with _frame_log_lock:
             if os.path.exists(FRAME_LOG) and os.path.getsize(FRAME_LOG) > FRAME_LOG_BYTES:

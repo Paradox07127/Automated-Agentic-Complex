@@ -10,8 +10,8 @@ from infra.localtime import midnight, ms_between, wall
 
 ROOT = Path(__file__).resolve().parents[1]
 WALL = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2}$")
-# error_record stamps UTC with Z; harness/transport.py still inlines wall().
-OWN_FORMAT = {"infra/localtime.py", "daemon/error_record.py", "character_agent/harness/transport.py"}
+# error_record stamps UTC with Z.
+OWN_FORMAT = {"infra/localtime.py", "daemon/error_record.py"}
 
 
 class LocalTimeTest(unittest.TestCase):
