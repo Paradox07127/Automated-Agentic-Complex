@@ -157,22 +157,43 @@ export interface LaunchContext {
   privacyConfigPath?: string;
   /** Absent is macOS. */
   platform?: ShellPlatform;
+  /** The shell's user id, for controlEndpoint. */
+  uid: number;
 }
 
 /** The basename of the TTS credential reference shared with agentd (C10). */
 export const ttsTokenFile = (supportDir: string) => `${supportDir}/tts-token`;
 
+/** sockaddr_un's 104 bytes less the NUL; the helper's ControlListen.maxPathBytes. */
+export const MAX_SOCKET_PATH = 103;
+
+/** FNV-1a 64 of the UTF-8 bytes, as 16 hex digits. */
+function supportHash(s: string): string {
+  let hash = 0xcbf29ce484222325n;
+  for (const byte of new TextEncoder().encode(s)) hash = ((hash ^ BigInt(byte)) * 0x100000001b3n) & 0xffffffffffffffffn;
+  return hash.toString(16).padStart(16, '0');
+}
+
 /**
- * `control.listen`'s endpoint and token file, the same for the helper and agentd: a Unix socket in
- * `<supportDir>/run/` on macOS; on Windows a named pipe, unique per support dir by an FNV-1a hash of it, and the token
- * in `<supportDir>\run\`.
+ * The shell's local endpoint `name` for this support dir. macOS: `<supportDir>/run/<name>.sock`, or
+ * `/tmp/agentic-complex-<uid>-<hash>/<name>.sock` when that is longer than MAX_SOCKET_PATH. Windows (`uid` unused):
+ * the named pipe `\\.\pipe\agentic-complex-<hash>-<name>`, the support dir hashed in lower case.
  */
-export function controlEndpoint(supportDir: string, platform: ShellPlatform): { path: string; tokenFile: string } {
-  if (platform !== 'windows') return { path: `${supportDir}/run/computer-control.sock`, tokenFile: `${supportDir}/run/computer-control.token` };
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < supportDir.length; i += 1) hash = Math.imul(hash ^ supportDir.charCodeAt(i), 0x01000193) >>> 0;
-  return { path: `\\\\.\\pipe\\agentic-complex-${hash.toString(16).padStart(8, '0')}-control`,
-    tokenFile: `${supportDir}\\run\\computer-control.token` };
+export function runEndpoint(supportDir: string, name: string, platform: ShellPlatform, uid: number): string {
+  if (platform === 'windows') return `\\\\.\\pipe\\agentic-complex-${supportHash(supportDir.toLowerCase())}-${name}`;
+  const original = `${supportDir}/run/${name}.sock`;
+  if (new TextEncoder().encode(original).length <= MAX_SOCKET_PATH) return original;
+  return `/tmp/agentic-complex-${uid}-${supportHash(supportDir.replace(/\/+$/, ''))}/${name}.sock`;
+}
+
+/**
+ * `control.listen`'s endpoint and token file, the same for the helper and agentd: runEndpoint's `computer-control`, on
+ * macOS the token beside the socket (ControlListen requires its directory), on Windows in `<supportDir>\run\`.
+ */
+export function controlEndpoint(supportDir: string, platform: ShellPlatform, uid: number): { path: string; tokenFile: string } {
+  const path = runEndpoint(supportDir, 'computer-control', platform, uid);
+  if (platform === 'windows') return { path, tokenFile: `${supportDir}\\run\\computer-control.token` };
+  return { path, tokenFile: path.replace(/\.sock$/, '.token') };
 }
 
 /** `[<python flags>] <launcher> --agentd-dir … --parent-pid … -- <agentd arguments>` (C9 「启动」). */
@@ -185,7 +206,7 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   if (ctx.privacyConfigPath !== undefined) args.push('--privacy-config', ctx.privacyConfigPath);
   for (const id of PLUGIN_IDS) args.push(config.plugins[id] ? '--plugin-on' : '--plugin-off', id);
   if (config.plugins.computer_use) {
-    const endpoint = controlEndpoint(config.supportDir, ctx.platform ?? 'mac');
+    const endpoint = controlEndpoint(config.supportDir, ctx.platform ?? 'mac', ctx.uid);
     args.push('--computer-control-socket', endpoint.path, '--computer-control-token-file', endpoint.tokenFile);
   }
   if (config.sharePageText) args.push('--share-page-text');

@@ -19,6 +19,13 @@ export function shellPlatform(): ShellPlatform {
   return process.platform === 'win32' ? 'windows' : 'mac';
 }
 
+/** Windows's known folders from `env`, each at its default place when its variable is unset. */
+export function windowsFolders(env: Readonly<Record<string, string | undefined>>, home = homedir()):
+  { appData: string; localAppData: string; systemRoot: string; programFiles: string } {
+  return { appData: env.APPDATA ?? win32.join(home, 'AppData', 'Roaming'), localAppData: env.LOCALAPPDATA ?? win32.join(home, 'AppData', 'Local'),
+    systemRoot: env.SystemRoot ?? 'C:\\Windows', programFiles: env.ProgramFiles ?? 'C:\\Program Files' };
+}
+
 /**
  * The installed app's support dir, agentd's state dir and the page logs' dir: under ~/Library on macOS; on Windows the
  * roaming `%APPDATA%\Agentic Complex` and, outside it, the machine-local `%LOCALAPPDATA%\Agentic Complex\agentd` and
@@ -30,8 +37,8 @@ export function defaultDirs(platform: NodeJS.Platform = process.platform, env: N
     return { supportDir: posix.join(home, IDS.companionSupportDir), agentdStateDir: posix.join(home, IDS.agentdStateDir),
       webLogsDir: posix.join(home, IDS.webLogsDir) };
   }
-  const local = win32.join(env.LOCALAPPDATA ?? win32.join(home, 'AppData', 'Local'), 'Agentic Complex');
-  return { supportDir: win32.join(env.APPDATA ?? win32.join(home, 'AppData', 'Roaming'), 'Agentic Complex'),
+  const folders = windowsFolders(env, home), local = win32.join(folders.localAppData, 'Agentic Complex');
+  return { supportDir: win32.join(folders.appData, 'Agentic Complex'),
     agentdStateDir: win32.join(local, 'agentd'), webLogsDir: win32.join(local, 'Logs') };
 }
 
@@ -51,7 +58,7 @@ export function netstatListeners(stdout: string, port: number): number[] {
 export function portOwnersCommand(port: number, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env):
   { file: string; args: string[]; pids(stdout: string): number[] } {
   if (platform !== 'win32') return { file: '/usr/sbin/lsof', args: ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fp'], pids: lsofPids };
-  return { file: win32.join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'netstat.exe'), args: ['-a', '-n', '-o'],
+  return { file: win32.join(windowsFolders(env).systemRoot, 'System32', 'netstat.exe'), args: ['-a', '-n', '-o'],
     pids: (stdout) => netstatListeners(stdout, port) };
 }
 

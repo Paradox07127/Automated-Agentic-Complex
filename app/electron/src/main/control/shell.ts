@@ -60,7 +60,7 @@ export function shellControl(o: ShellControlOptions): ControlHost | null {
   if (o.argv.includes('--no-attention')) return null;
   const blacklist = o.blacklist ?? new BlacklistFile(join(o.agentdStateDir, 'blacklist.json'));
   const host = new ControlHost({
-    helper: o.helper, endpoint: controlEndpoint(o.supportDir, shellPlatform()), enabled: savedComputerUse(o.configPath, o.saved),
+    helper: o.helper, endpoint: controlEndpoint(o.supportDir, shellPlatform(), process.getuid?.() ?? 0), enabled: savedComputerUse(o.configPath, o.saved),
     blacklist: () => blacklist.rules(), ownPids: o.ownPids, now: Date.now,
     after: (ms, fn) => {
       const timer = setTimeout(fn, ms);

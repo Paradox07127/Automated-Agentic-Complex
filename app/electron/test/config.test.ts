@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -9,7 +9,7 @@ import { type Catalog, CatalogError, type ConfigContext, configLogLine, launchCh
 import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
 } from '../src/main/config.ts';
-import { defaultDirs } from '../src/main/platform/index.ts';
+import { defaultDirs, windowsFolders } from '../src/main/platform/index.ts';
 import { hostSocketPath } from '../src/main/renderer/link.ts';
 import { rendererArguments } from '../src/main/renderer/supervisor.ts';
 
@@ -42,7 +42,7 @@ test('an empty character library is a valid config: no characters, no character,
     assert.equal(config.character, '');
     assert.equal(config.avatarApp, '');
     assert.equal(config.characterCatalog, EMPTY_LIBRARY);
-    const args = agentdArguments(config, { launcherScript: 'l.py', parentPid: 1, character: launchCharacter(config, 'aster') });
+    const args = agentdArguments(config, { launcherScript: 'l.py', parentPid: 1, uid: 501, character: launchCharacter(config, 'aster') });
     assert.ok(!args.includes('--character'));
     assert.deepEqual(args.slice(args.indexOf('--character-catalog'), args.indexOf('--character-catalog') + 2), ['--character-catalog', EMPTY_LIBRARY]);
   });
@@ -248,6 +248,23 @@ test("the installed app's directories: ~/Library on macOS; on Windows %APPDATA%,
     agentdStateDir: 'C:\\Users\\a\\AppData\\Local\\Agentic Complex\\agentd', webLogsDir: 'C:\\Users\\a\\AppData\\Local\\Agentic Complex\\Logs' });
   assert.equal(defaultDirs('win32', {}, 'C:\\Users\\a').webLogsDir, 'C:\\Users\\a\\AppData\\Local\\Agentic Complex\\Logs');
   assert.ok(!windows.agentdStateDir.toLowerCase().startsWith(`${windows.supportDir.toLowerCase()}\\`));
+});
+
+test("Windows's known folders: from the environment, each at its default place when unset", () => {
+  assert.deepEqual(windowsFolders({}, 'C:\\Users\\a'), { appData: 'C:\\Users\\a\\AppData\\Roaming', localAppData: 'C:\\Users\\a\\AppData\\Local',
+    systemRoot: 'C:\\Windows', programFiles: 'C:\\Program Files' });
+  assert.deepEqual(windowsFolders({ APPDATA: 'D:\\R', LOCALAPPDATA: 'D:\\L', SystemRoot: 'D:\\W', ProgramFiles: 'D:\\P' }, 'C:\\Users\\a'),
+    { appData: 'D:\\R', localAppData: 'D:\\L', systemRoot: 'D:\\W', programFiles: 'D:\\P' });
+});
+
+test('only platform/index.ts windowsFolders reads the Windows known-folder variables', () => {
+  const SRC = new URL('../src/', import.meta.url);
+  const READ = /\benv(?:\.|\[\s*['"])(?:APPDATA|LOCALAPPDATA|SystemRoot|ProgramFiles)\b/;
+  const found = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+    .filter((f) => f.endsWith('.ts') && f.split('\\').join('/') !== 'main/platform/index.ts')
+    .filter((f) => READ.test(readFileSync(new URL(f, SRC), 'utf8')))
+    .map((f) => `src/${f}`);
+  assert.deepEqual(found, []);
 });
 
 test('a model service over http to another host is refused, as agentd would refuse its --llm-url', () => {

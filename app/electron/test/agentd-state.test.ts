@@ -93,7 +93,7 @@ test('missing components and a missing library fail before launch', () => {
 });
 
 test('the agentd command line follows C9 in a fixed order', () => {
-  const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: 'aster', privacyConfigPath: '/s/config.json' };
+  const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: 'aster', privacyConfigPath: '/s/config.json', uid: 501 };
   assert.deepEqual(agentdArguments(config(), ctx), [
     '/r/agentd_launcher.py', '--agentd-dir', '/a/agentd', '--parent-pid', '42', '--',
     '--port', '48810', '--state-dir', '/st', '--interaction-preset', 'balanced', '--character', 'aster',
@@ -139,22 +139,34 @@ test('a proxy goes to agentd as HTTP_PROXY and HTTPS_PROXY in place of any case 
 });
 
 test("the helper's control.listen and agentd get one endpoint: a socket in <support>/run on macOS, a pipe per support dir on Windows", () => {
-  assert.deepEqual(controlEndpoint('/s', 'mac'), { path: '/s/run/computer-control.sock', tokenFile: '/s/run/computer-control.token' });
+  assert.deepEqual(controlEndpoint('/s', 'mac', 501), { path: '/s/run/computer-control.sock', tokenFile: '/s/run/computer-control.token' });
   const support = 'C:\\Users\\me\\AppData\\Roaming\\Agentic Complex';
-  const win = controlEndpoint(support, 'windows');
-  assert.match(win.path, /^\\\\\.\\pipe\\agentic-complex-[0-9a-f]{8}-control$/);
+  const win = controlEndpoint(support, 'windows', 0);
+  assert.match(win.path, /^\\\\\.\\pipe\\agentic-complex-[0-9a-f]{16}-computer-control$/);
   assert.equal(win.tokenFile, `${support}\\run\\computer-control.token`);
-  assert.deepEqual(controlEndpoint(support, 'windows'), win);
-  assert.notEqual(controlEndpoint('C:\\Users\\you\\AppData\\Roaming\\Agentic Complex', 'windows').path, win.path);
-  const ctx = { launcherScript: 'C:\\r\\agentd_launcher.py', parentPid: 42, character: '', platform: 'windows' as const };
+  assert.deepEqual(controlEndpoint(support, 'windows', 0), win);
+  assert.notEqual(controlEndpoint('C:\\Users\\you\\AppData\\Roaming\\Agentic Complex', 'windows', 0).path, win.path);
+  const ctx = { launcherScript: 'C:\\r\\agentd_launcher.py', parentPid: 42, character: '', platform: 'windows' as const, uid: 0 };
   const args = agentdArguments(config({ support_dir: support, plugins: { computer_use: true } }), ctx);
   const at = args.indexOf('--computer-control-socket');
   assert.deepEqual(args.slice(at, at + 4), ['--computer-control-socket', win.path, '--computer-control-token-file', win.tokenFile]);
 });
 
+test("the control socket of the default support dir of a 12-byte login name fits the helper's 103 bytes, its token beside it", () => {
+  const support = '/Users/abcdefghijkl/Library/Application Support/local.agenticcomplex.companion';
+  const { path, tokenFile } = controlEndpoint(support, 'mac', 501);
+  assert.ok(Buffer.byteLength(path) <= 103, path);
+  assert.match(path, /^\/tmp\/agentic-complex-501-[0-9a-f]{16}\/computer-control\.sock$/);
+  assert.equal(tokenFile, path.replace(/\.sock$/, '.token'));
+  const args = agentdArguments(config({ support_dir: support, plugins: { computer_use: true } }),
+    { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: '', uid: 501 });
+  const at = args.indexOf('--computer-control-socket');
+  assert.deepEqual(args.slice(at, at + 4), ['--computer-control-socket', path, '--computer-control-token-file', tokenFile]);
+});
+
 test('a packaged Windows app runs its plain python.exe with -I -B before the launcher; the macOS wrapper adds them itself', () => {
   assert.deepEqual([pythonFlags(true, 'windows'), pythonFlags(false, 'windows'), pythonFlags(true, 'mac')], [['-I', '-B'], [], []]);
-  const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: '' };
+  const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: '', uid: 501 };
   assert.deepEqual(agentdArguments(config(), { ...ctx, pythonFlags: ['-I', '-B'] }).slice(0, 4), ['-I', '-B', '/r/agentd_launcher.py', '--agentd-dir']);
   assert.equal(agentdArguments(config(), ctx)[0], '/r/agentd_launcher.py');
 });

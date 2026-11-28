@@ -13,7 +13,7 @@ import type { ServiceView, SlotState } from '../../common/runtime.ts';
 import { portAvailable } from '../agentd/supervisor.ts';
 import { running, stopChild } from '../child.ts';
 import { appendLog, prepareLogs } from '../log.ts';
-import { portOwnersCommand, shellPlatform } from '../platform/index.ts';
+import { portOwnersCommand, shellPlatform, windowsFolders } from '../platform/index.ts';
 
 /** Seconds. */
 export const SERVICE_TIMING = {
@@ -29,14 +29,10 @@ export const SERVICE_TIMING = {
   remote: 30,
 } as const;
 
-/** The services' shared log under `<support>/logs`; each line names its service. */
-export const SERVICES_LOG = 'services.log';
-
-const systemRoot = (env: NodeJS.ProcessEnv) => env.SystemRoot ?? 'C:\\Windows';
 
 /** The ssh client: on Windows the system's OpenSSH. */
 export function sshExecutable(platform: ShellPlatform = shellPlatform(), env: NodeJS.ProcessEnv = process.env): string {
-  return platform === 'windows' ? win32.join(systemRoot(env), 'System32', 'OpenSSH', 'ssh.exe') : '/usr/bin/ssh';
+  return platform === 'windows' ? win32.join(windowsFolders(env).systemRoot, 'System32', 'OpenSSH', 'ssh.exe') : '/usr/bin/ssh';
 }
 
 /** ssh arguments forwarding each of `ports` (duplicates dropped) from `host` to the same port on this machine. */
@@ -95,7 +91,7 @@ export async function portListeners(port: number, platform: ShellPlatform = shel
   const owners = portOwnersCommand(port, 'win32', env);
   const stdout = await output(owners.file, owners.args);
   if (stdout === null) return [];
-  const tasklist = win32.join(systemRoot(env), 'System32', 'tasklist.exe');
+  const tasklist = win32.join(windowsFolders(env).systemRoot, 'System32', 'tasklist.exe');
   // A pid tasklist cannot name stays in with no command, so the port is not taken as ours.
   return Promise.all(owners.pids(stdout).map(async (pid) => {
     const row = await output(tasklist, ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']);
@@ -377,9 +373,9 @@ export class ServiceSupervisor {
       stream.on('data', (chunk: string) => {
         const lines = (rest + chunk).split(/\r?\n/);
         rest = lines.pop()!;
-        if (lines.length > 0) appendLog(this.current.supportDir, this.id, lines.join('\n'), SERVICES_LOG);
+        if (lines.length > 0) appendLog(this.current.supportDir, this.id, lines.join('\n'), 'services');
       });
-      stream.on('end', () => { if (rest !== '') appendLog(this.current.supportDir, this.id, rest, SERVICES_LOG); });
+      stream.on('end', () => { if (rest !== '') appendLog(this.current.supportDir, this.id, rest, 'services'); });
     }
     const spawned = await new Promise<NodeJS.ErrnoException | null>((resolve) => {
       child.once('spawn', () => resolve(null));

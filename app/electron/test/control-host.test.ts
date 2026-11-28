@@ -49,7 +49,7 @@ const settle = async () => { for (let i = 0; i < 40; i += 1) await new Promise((
 
 async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; blacklist?: BlacklistRules; platform?: ShellPlatform } = {}) {
   const support = mkdtempSync(join(tmpdir(), 'cc-'));
-  const endpoint = controlEndpoint(support, 'mac');
+  const endpoint = controlEndpoint(support, 'mac', process.getuid?.() ?? 0);
   let clock = 1_763_539_200_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const state = { enabled: o.enabled ?? true, blacklist: o.blacklist ?? NO_RULES };

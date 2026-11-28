@@ -10,9 +10,10 @@ import {
   stateText, TIMING,
 } from '../../common/agentd.ts';
 import { type Config, launchAgentdDir } from '../../common/config.ts';
+import type { LogSourceId } from '../../common/log-line.ts';
 import { type Plugins, shellPlan } from '../../common/plugins.ts';
 import { running, spawnWithLog, stopChild } from '../child.ts';
-import { appendLog, prepareLogs } from '../log.ts';
+import { appendLog, logPath, prepareLogs } from '../log.ts';
 import { cliScript, hookScript } from '../../common/onboarding.ts';
 import { writeAtomic } from '../files.ts';
 import { agentdStopRequest, portOwnersCommand, shellPlatform } from '../platform/index.ts';
@@ -176,9 +177,10 @@ export class AgentdSupervisor {
     if (gen !== this.generation) return;
     const character = typeof this.options.character === 'string' ? this.options.character : this.options.character(this.config);
     const args = agentdArguments(this.config, { pythonFlags: this.options.pythonFlags, launcherScript: this.options.launcherScript,
-      parentPid: process.pid, character, privacyConfigPath: this.options.privacyConfigPath, platform: shellPlatform() });
+      parentPid: process.pid, character, privacyConfigPath: this.options.privacyConfigPath, platform: shellPlatform(),
+      uid: process.getuid?.() ?? 0 });
     this.writeBinScripts();
-    if (!(await this.launch(this.config.python, args, 'agentd.log'))) return;
+    if (!(await this.launch(this.config.python, args, 'agentd'))) return;
     const launchGen = this.generation, watch = new HealthWatch(seconds());
     let stage: string | null = null, degraded: string[] = [];
     const probe = async () => {
@@ -232,13 +234,13 @@ export class AgentdSupervisor {
     }
   }
 
-  /** Spawns with stdout and stderr appended to `<support>/logs/<log>`; false (and failed) when it cannot. */
-  private async launch(executable: string, args: string[], log: string): Promise<boolean> {
+  /** Spawns with stdout and stderr appended to the log of `log`; false (and failed) when it cannot. */
+  private async launch(executable: string, args: string[], log: LogSourceId): Promise<boolean> {
     this.setState({ kind: 'starting' });
     this.generation += 1;
     const gen = this.generation;
     const began = performance.now();
-    const child = spawnWithLog(join(this.config.supportDir, 'logs', log), (fd) => spawn(executable, args,
+    const child = spawnWithLog(logPath(this.config.supportDir, log), (fd) => spawn(executable, args,
       { env: agentdEnv(this.config, process.env), windowsHide: true, stdio: [agentdStopRequest() === 'stdin' ? 'pipe' : 'ignore', fd, fd] }));
     if (typeof child === 'string') {
       this.setState({ kind: 'failed', reason: child });

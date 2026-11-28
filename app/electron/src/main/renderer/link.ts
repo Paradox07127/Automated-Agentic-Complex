@@ -2,10 +2,10 @@
 // on Windows it connects to the named pipe the renderer creates, again every 0.5 s until it is there and after a drop.
 // One connection at a time, the hello handshake, the heartbeat watchdog, inbound messages to listeners, and the requests the
 // bridge ops make.
-import { createHash } from 'node:crypto';
 import { chmodSync, lstatSync, mkdirSync, unlinkSync } from 'node:fs';
 import { createServer, connect, type Server, type Socket } from 'node:net';
 import { dirname } from 'node:path';
+import { MAX_SOCKET_PATH, runEndpoint } from '../../common/agentd.ts';
 import {
   actionProgressProblem, type ActionPlayed, type Actions, attachProblem, type AvatarHello, avatarHello, behaviorReceiptProblem, type Box, boxContains, type C3Message,
   cameraGestureProblem, capturedProblem, type Capsule, capsuleHit, capsulesBox, clickProblem, COMPANION_CAPABILITIES, companionHello, CURSOR,
@@ -21,28 +21,23 @@ import {
 } from '../../common/looks.ts';
 import { type ErrorInput, LineLimiter } from '../../common/error-record.ts';
 import { readPlacement } from '../../common/placement.ts';
+import { sleep } from '../../common/sleep.ts';
 import type { CharacterEvent } from '../../common/switch.ts';
 
-/** sockaddr_un's 104 bytes less the NUL (HostLink.maxPathBytes). */
-export const MAX_SOCKET_PATH = 103;
-const sha16 = (s: string) => createHash('sha256').update(s).digest().subarray(0, 16).toString('hex');
-
-/** `<support>/run/avatar.sock`, or a per-user directory in /tmp when that is too long. */
+/** runEndpoint's `<support>/run/avatar.sock`, or its per-user directory in /tmp when that is too long. */
 export function hostSocketPath(supportDir: string, uid: number): string {
-  const original = `${supportDir}/run/avatar.sock`;
-  if (Buffer.byteLength(original) <= MAX_SOCKET_PATH) return original;
-  return `/tmp/agentic-complex-${uid}-${sha16(supportDir.replace(/\/+$/, ''))}/avatar.sock`;
+  return runEndpoint(supportDir, 'avatar', 'mac', uid);
 }
 
 /** The pipe the Windows renderer creates for this support dir; passed to it as `--agentic-complex-host-socket`. */
 export function hostPipePath(supportDir: string): string {
-  return `\\\\.\\pipe\\agentic-complex-${sha16(supportDir.toLowerCase())}-avatar`;
+  return runEndpoint(supportDir, 'avatar', 'windows', 0);
 }
 
 /** The pipe of the character page's preview on Windows, which the shell's process `pid` creates; passed to the renderer as
  *  `--agentic-complex-preview-rendezvous`. */
 export function previewPipePath(supportDir: string, pid: number): string {
-  return `\\\\.\\pipe\\agentic-complex-${sha16(supportDir.toLowerCase())}-preview-${pid}`;
+  return runEndpoint(supportDir, `preview-${pid}`, 'windows', 0);
 }
 
 export type LinkEvent =
@@ -1291,7 +1286,7 @@ export class HostLink {
     const deadline = now() + LINK_TIMING.relink;
     while (!this.connected) {
       if (now() >= deadline) throw disconnected();
-      await new Promise((r) => setTimeout(r, 100));
+      await sleep(100);
     }
   }
 

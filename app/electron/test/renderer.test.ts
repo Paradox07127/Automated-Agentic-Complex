@@ -63,9 +63,9 @@ function setup(body: string, extra: Record<string, unknown> = {}) {
 test('the socket path falls back to a per-user /tmp directory past 103 bytes; the pipe path is per support dir', () => {
   assert.equal(hostSocketPath('/Users/a/s', 501), '/Users/a/s/run/avatar.sock');
   const long = `/Users/a/${'x'.repeat(100)}`;
-  assert.match(hostSocketPath(long, 501), /^\/tmp\/agentic-complex-501-[0-9a-f]{32}\/avatar\.sock$/);
+  assert.match(hostSocketPath(long, 501), /^\/tmp\/agentic-complex-501-[0-9a-f]{16}\/avatar\.sock$/);
   assert.equal(hostSocketPath(long, 501), hostSocketPath(`${long}/`, 501));
-  assert.match(hostPipePath('C:\\Users\\a\\s'), /^\\\\\.\\pipe\\agentic-complex-[0-9a-f]{32}-avatar$/);
+  assert.match(hostPipePath('C:\\Users\\a\\s'), /^\\\\\.\\pipe\\agentic-complex-[0-9a-f]{16}-avatar$/);
 });
 
 test("the renderer's command line: fixed head, remembered state, render settings, avatar_args, socket last", () => {

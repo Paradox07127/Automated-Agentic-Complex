@@ -78,7 +78,7 @@ test("each helper hello asks control.listen for this platform's endpoint of the 
     assert.notEqual(h.control, null);
     h.control!.helper(true);
     await settle();
-    const { path, tokenFile } = controlEndpoint(h.dir, shellPlatform());
+    const { path, tokenFile } = controlEndpoint(h.dir, shellPlatform(), process.getuid?.() ?? 0);
     const endpoint = { endpoint: path, token_file: tokenFile };
     assert.deepEqual(h.sent('control.listen'), [endpoint]);
     assert.deepEqual(h.sent('input.watch'), [{ enabled: true }]);
@@ -148,7 +148,7 @@ test('a launch with computer_use off still gets the endpoint: turning it on and 
     assert.notEqual(h.control, null);
     h.control!.helper(true);
     await settle();
-    const { path, tokenFile } = controlEndpoint(h.dir, shellPlatform());
+    const { path, tokenFile } = controlEndpoint(h.dir, shellPlatform(), process.getuid?.() ?? 0);
     assert.deepEqual(h.sent('control.listen'), [{ endpoint: path, token_file: tokenFile }]);
     // No input is watched while it is off.
     assert.deepEqual(h.sent('input.watch'), []);

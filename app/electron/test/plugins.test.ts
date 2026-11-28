@@ -12,7 +12,7 @@ const config = (o: Record<string, unknown> = {}) => parseConfig(JSON.stringify({
   support_dir: '/s', agentd_state_dir: '/st', ...o,
 }), { supportDir: '/support', agentdStateDir: '/state', catalog: () => null });
 
-const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: 'aster' };
+const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: 'aster', uid: 501 };
 
 /** Each `--plugin-on`/`--plugin-off` of the command line, as `[flag, id]`. */
 const pluginFlags = (args: string[]) => args.flatMap((a, i) => (a === '--plugin-on' || a === '--plugin-off' ? [[a, args[i + 1]!]] : []));

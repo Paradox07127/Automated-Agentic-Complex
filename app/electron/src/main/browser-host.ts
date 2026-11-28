@@ -6,6 +6,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, w
 import { basename, dirname, join, win32 } from 'node:path';
 import type { ShellPlatform } from '../common/config.ts';
 import { nativeHostScript } from '../common/onboarding.ts';
+import { windowsFolders } from './platform/index.ts';
 
 export const HOST_NAME = 'local.agenticcomplex.agentd';
 export const HOST_KEYS = [`HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${HOST_NAME}`,
@@ -29,7 +30,7 @@ export interface RegistryPort {
 
 /** RegistryPort over Windows's reg.exe. */
 export function regExe(env: NodeJS.ProcessEnv = process.env): RegistryPort {
-  const reg = win32.join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'reg.exe');
+  const reg = win32.join(windowsFolders(env).systemRoot, 'System32', 'reg.exe');
   const run = (args: string[]) => new Promise<void>((resolve, reject) =>
     execFile(reg, args, { windowsHide: true }, (e) => (e ? reject(e) : resolve())));
   return { set: (key, value) => run(['add', key, '/ve', '/t', 'REG_SZ', '/d', value, '/f']), remove: (key) => run(['delete', key, '/f']) };

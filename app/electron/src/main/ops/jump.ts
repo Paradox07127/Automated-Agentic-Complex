@@ -7,6 +7,7 @@ import { homedir } from 'node:os';
 import { extname, join, win32 } from 'node:path';
 import type { JumpPlan } from '../../common/session-jump.ts';
 import type { HelperError, HelperReply } from '../helper/client.ts';
+import { windowsFolders } from '../platform/index.ts';
 import type { OpsContext } from './context.ts';
 
 export const JUMPED = '已跳转';
@@ -97,8 +98,7 @@ const JETBRAINS_EXES = ['idea64.exe', 'pycharm64.exe', 'webstorm64.exe', 'goland
 /** The Windows app for the bundle id agentd records (Claude Desktop's for a desktop session), or Windows Terminal's
  *  package family name; null for any other. */
 export function windowsApp(bundleId: string, env: Readonly<Record<string, string | undefined>> = process.env): WindowsApp | null {
-  const local = env.LOCALAPPDATA ?? win32.join(homedir(), 'AppData', 'Local');
-  const programs = env.ProgramFiles ?? 'C:\\Program Files';
+  const { localAppData: local, programFiles: programs } = windowsFolders(env);
   if (bundleId.startsWith('com.jetbrains.')) {
     // Toolbox installs each IDE in its own folder under Programs.
     return { name: 'JetBrains', exes: JETBRAINS_EXES, dirs: [win32.join(programs, 'JetBrains'), win32.join(local, 'Programs')] };
@@ -207,7 +207,7 @@ export async function jump(ctx: OpsContext, plan: JumpPlan): Promise<string> {
   const windows = ctx.platform === 'windows';
   switch (plan.kind) {
     case 'desktop': {
-      const sessions = windows ? join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'Claude', 'claude-code-sessions')
+      const sessions = windows ? join(windowsFolders(process.env).appData, 'Claude', 'claude-code-sessions')
         : join(homedir(), 'Library/Application Support/Claude/claude-code-sessions');
       const localId = desktopLocalId(plan.cliSessionId, sessions);
       if (localId !== null) {
