@@ -19,6 +19,7 @@ import threading
 import time
 from infra import paths
 from infra.store import open_private_db
+from infra.canonical_json import dump
 
 TEXT_SUFFIXES = {
     '.md', '.txt', '.csv', '.tsv', '.json', '.jsonl',
@@ -50,10 +51,6 @@ class WorkspaceError(ValueError):
         self.code = code
         self.message = message or code
         super().__init__(self.message)
-
-
-def _json(value):
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False)
 
 
 def _hash(value):
@@ -325,7 +322,7 @@ class WorkspaceService:
         data = {'scope_id': scope_id, 'revision': 1, 'kind': 'drop' if files else 'directory', 'roots': selected,
                 'files': dropped, 'output': output, 'created_at': now, 'expires_at': now + ttl}
         with self.lock:
-            self.db.execute('INSERT INTO scopes(id,data) VALUES (?,?)', (data['scope_id'], _json(data)))
+            self.db.execute('INSERT INTO scopes(id,data) VALUES (?,?)', (data['scope_id'], dump(data)))
             self.db.commit()
         return {**data, 'unsupported': unsupported}
 
@@ -356,7 +353,7 @@ class WorkspaceService:
 
     def fingerprint(self, scope_id):
         scope = self.validate_scope(scope_id)
-        return _hash(_json(scope).encode())
+        return _hash(dump(scope).encode())
 
     def cancel_run(self, run_id):
         """Shares the atomic-commit lock; after this returns no new write commits."""
@@ -377,8 +374,8 @@ class WorkspaceService:
             _relative(artifact.get('path')); _check_spec_for_path(artifact['path'],artifact.get('checks', {}))
         with self.lock:
             old = self.db.execute('SELECT data FROM expectations WHERE run_id=?', (run_id,)).fetchone()
-            if old and old[0] != _json(expected): raise WorkspaceError('expectations_frozen')
-            self.db.execute('INSERT OR IGNORE INTO expectations VALUES (?,?)', (run_id, _json(expected))); self.db.commit()
+            if old and old[0] != dump(expected): raise WorkspaceError('expectations_frozen')
+            self.db.execute('INSERT OR IGNORE INTO expectations VALUES (?,?)', (run_id, dump(expected))); self.db.commit()
 
     def _expected(self, run_id, path):
         row = self.db.execute('SELECT data FROM expectations WHERE run_id=?', (run_id,)).fetchone()
@@ -407,7 +404,7 @@ class WorkspaceService:
         supplied_effect = effect_id
         with self.lock:
             self._current(run_id, is_current); scope = self.validate_scope(scope_id)
-            operation = _hash(_json([run_id, scope_id, path, digest, expected_version]).encode())
+            operation = _hash(dump([run_id, scope_id, path, digest, expected_version]).encode())
             effect_id = _hash((run_id + ':' + supplied_effect).encode()) if supplied_effect else operation
             previous = self.db.execute('SELECT * FROM effects WHERE id=?', (effect_id,)).fetchone()
             if previous:
@@ -451,7 +448,7 @@ class WorkspaceService:
                 self._current(run_id, is_current)
                 self.validate_scope(scope_id)
                 self.db.execute('INSERT INTO effects VALUES (?,?,?,?,?)',
-                                (effect_id, run_id, operation, 'prepared', _json(receipt))); self.db.commit()
+                                (effect_id, run_id, operation, 'prepared', dump(receipt))); self.db.commit()
                 if old:
                     _replace(temp, target); committed = True
                 else:
@@ -579,7 +576,7 @@ class WorkspaceService:
                       'artifact_id': row['id'], 'version': row['version'], 'sha256': row['sha256'],
                       'semantic_review': 'not_established_by_structural_checks'}
             self.db.execute('UPDATE artifacts SET checks=?,validation=?,self_checked=? WHERE id=?',
-                            (_json(assertions), _json(result), int(model_requested or row['self_checked']), row['id']))
+                            (dump(assertions), dump(result), int(model_requested or row['self_checked']), row['id']))
             self.db.commit()
             return result
 

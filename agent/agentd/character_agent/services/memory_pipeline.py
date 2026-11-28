@@ -3,7 +3,6 @@
 Keep task meaning instead of repeated app-name captions. Source quotes and
 ownership are checked in code; inference never becomes user confirmation.
 """
-import hashlib
 import datetime
 import json
 import re
@@ -13,6 +12,7 @@ import uuid
 
 from personal.episodes import _body
 from personal.memory import TRUSTED, normalized_text
+from infra.canonical_json import digest
 
 # A turn whose user says not to keep it, or asks to forget, delete or correct a memory, is never extracted.
 DENY_WRITE = re.compile(r"^\s*(?:请|这轮|这一轮|本轮|请在这轮)?\s*(?:不要|别|不必)(?:再)?(?:记住|记录|保存)|"
@@ -78,10 +78,6 @@ def unsupported_recurrence(text, quotes):
         elif period!='recurring' or not any(not polarity for _,polarity in supported):
             return True
     return False
-
-
-def digest(value):
-    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
 def text_values(value):

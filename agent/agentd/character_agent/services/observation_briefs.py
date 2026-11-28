@@ -5,7 +5,6 @@ Completed periods are sampled locally before one bounded semantic call. Reports
 are derived data: reads revalidate sources, consent, redaction and character.
 """
 import datetime as dt
-import hashlib
 import json
 import logging
 import os
@@ -16,6 +15,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from infra.store_schemas import OBSERVATION_BRIEF_SCHEMA as SCHEMA
 from observation.timeline import SEGMENT_S
+from infra.canonical_json import digest, dump
 
 LOG = logging.getLogger(__name__)
 
@@ -60,14 +60,6 @@ class BriefValidationError(ValueError):
     def __init__(self, code, path):
         super().__init__(code)
         self.validation_path = path  # Schema path only; never model/source text.
-
-
-def dump(value):
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False)
-
-
-def digest(value):
-    return hashlib.sha256(dump(value).encode()).hexdigest()
 
 
 def local_timezone():

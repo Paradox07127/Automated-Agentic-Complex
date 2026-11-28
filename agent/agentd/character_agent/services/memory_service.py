@@ -17,6 +17,7 @@ from character_agent.services.interactions import REFUSED, approved
 from personal.memory import KINDS
 from tool_gateway.registry import tool_error
 from brain.language import localized
+from infra.canonical_json import dump
 
 DETAIL_KEEP = 48 * 3600
 RUN_KEEP = 30 * 86400
@@ -24,10 +25,6 @@ RUN_KEEP = 30 * 86400
 CHANGE_CARD = {'zh-Hans': {'correct': '更正记忆：{} → {}', 'forget': '忘记记忆：{}'},
                'en': {'correct': 'Correct memory: {} → {}', 'forget': 'Forget memory: {}'},
                'ja': {'correct': '記憶を訂正する：{} → {}', 'forget': '記憶を忘れる：{}'}}
-
-
-def dump(value):
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False)
 
 
 class MemoryJournal:

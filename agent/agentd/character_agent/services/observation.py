@@ -19,6 +19,7 @@ import uuid
 from infra.store import compact, path_of
 from infra.store_schemas import CONTINUOUS_OBSERVATION_SCHEMA as SCHEMA
 from observation.capture import image_size
+from infra.canonical_json import digest, dump
 
 # Retention tiers: a screenshot, then the text and full metadata, then the hash row of the frame.
 IMAGE_KEEP_S = 2*3600
@@ -80,8 +81,6 @@ STORE_CONTENT = "INSERT INTO observation_content VALUES(?,?,?,?) ON CONFLICT(has
 CHANGED_PENDING = "WITH pending AS MATERIALIZED (SELECT f.id FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE f.character_id=? AND p.id IS NULL AND NOT EXISTS (SELECT 1 FROM observation_aliases a WHERE a.id=f.id) AND COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0) SELECT 1 FROM pending CROSS JOIN observation_frames f ON f.id=pending.id WHERE COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt') AND (f.origin NOT IN ('native_ax','local_ocr') OR f.content_hash IS NOT (SELECT old.content_hash FROM observation_frames old JOIN observation_processed done ON done.id=old.id WHERE old.character_id=f.character_id AND old.source_key=f.source_key ORDER BY old.at DESC,old.id DESC LIMIT 1)) LIMIT 1"
 
 
-def dump(value): return json.dumps(value,ensure_ascii=False,sort_keys=True,allow_nan=False)
-def digest(value): return hashlib.sha256(dump(value).encode()).hexdigest()
 # The frame metadata as the window the blacklist judges: an input event's window title is under 'window'.
 def judged(meta): return {**meta,'title':meta.get('title') or meta.get('window')}
 

@@ -7,10 +7,7 @@ import uuid
 
 from tool_gateway.policy import POLICY
 from brain.language import localized
-
-
-def encoded(value):
-    return json.dumps(value,ensure_ascii=False,sort_keys=True,allow_nan=False)
+from infra.canonical_json import dump
 
 
 ASK_TOOL = {'name':'ask_user','description':'Show the user a question card and end this turn; their answers arrive in a later turn '
@@ -85,7 +82,7 @@ class InteractionService:
         if kind=='approval':
             data.update(dangerous=dangerous,danger_rule=danger_rule,
                         approval_answers=approval_answers or ['allow','deny'])
-        raw=encoded(data)
+        raw=dump(data)
         if len(raw)>40000:raise ValueError('interaction_too_large')
         with self.lock:
             if not valid() or self.stopped.is_set(): raise ValueError("interaction_cancelled")
@@ -131,7 +128,7 @@ class InteractionService:
 
     def approve(self,run_id,preview,*,language=None,**context):
         """language: the reply language code for the card's question."""
-        digest=hashlib.sha256(encoded(preview).encode()).hexdigest()
+        digest=hashlib.sha256(dump(preview).encode()).hexdigest()
         single_only=context.pop('single_only',False)
         question=localized(APPROVAL_QUESTION, language)
         if not context['valid']() or self.stopped.is_set():raise ValueError('approval_expired')
@@ -186,7 +183,7 @@ class InteractionService:
                 raise ValueError('invalid_approval')
         with self.lock:
             changed=self.db.execute("UPDATE character_interactions SET state='answered',revision=revision+1,generation=generation+1,answer=? WHERE request_id=? AND revision=? AND state='pending'",
-                (encoded({'answers':answers}),ident,revision)).rowcount
+                (dump({'answers':answers}),ident,revision)).rowcount
             self.db.commit()
             receipt = self._get(ident) if changed else None
         if not changed:raise ValueError('interaction_version_changed')
