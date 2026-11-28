@@ -7,6 +7,7 @@ are derived data: reads revalidate sources, consent, redaction and character.
 import datetime as dt
 import hashlib
 import json
+import logging
 import os
 from pathlib import Path
 import threading
@@ -15,6 +16,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from infra.store_schemas import OBSERVATION_BRIEF_SCHEMA as SCHEMA
 from observation.timeline import SEGMENT_S
+
+LOG = logging.getLogger(__name__)
 
 # timezone None: the system's, resolved on every read so it follows a change of system timezone.
 DEFAULTS = {'enabled': True, 'daily': True, 'weekly': True, 'hour': 9, 'timezone': None}
@@ -366,7 +369,7 @@ class ObservationBriefs:
         def work():
             try:
                 if self.server.character==character and self.epoch==epoch: self._run_once(period,date,manual_retry=retry)
-            except Exception: pass
+            except Exception: LOG.exception('observation_brief_failed')
             finally:
                 try: self._settle(ident,'cancelled',states=('queued',))
                 finally: self.worker_lock.release()
@@ -511,7 +514,7 @@ class ObservationBriefs:
                     if deferred and meter is not None and not meter.admit('observation_brief'):
                         break
                     try: self._run_once(period,date)
-                    except Exception: pass  # persisted bounded retry; never stop the registry ticker
+                    except Exception: LOG.exception('observation_brief_failed')  # persisted bounded retry; never stop the registry ticker
             finally: self.worker_lock.release()
         threading.Thread(target=work,name='role-observation-brief',daemon=True).start()
 

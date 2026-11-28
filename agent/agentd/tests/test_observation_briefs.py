@@ -467,6 +467,17 @@ class BriefTests(unittest.TestCase):
         sources,_=self.service.sources(*window('daily','2026-10-30','America/New_York')[1:],'America/New_York')
         self.assertEqual([s['source_id'] for s in sources],[mine])
 
+    def test_a_request_that_fails_before_its_run_is_logged(self):
+        self.ready()
+        def broken(*_): raise sqlite3.OperationalError('database disk image is malformed')
+        with patch('character_agent.services.observation_briefs.threading.Thread') as thread, \
+                patch.object(self.service,'sources',broken):
+            queued=self.service.request('daily','2026-10-30')
+            with self.assertLogs('character_agent.services.observation_briefs','ERROR') as logged:
+                thread.call_args.kwargs['target']()
+        self.assertIn('observation_brief_failed',logged.output[0])
+        self.assertEqual(self.service.status(queued['id'])['state'],'cancelled')
+
     def test_a_failed_request_insert_releases_the_worker_lock(self):
         self.ready()
         def refuse(*_): raise sqlite3.OperationalError('disk I/O error')
