@@ -82,7 +82,8 @@ class MainStartupTest(unittest.TestCase):
             [sys.executable, "-I", "-c", MAIN, "--port", str(self.port), "--state-dir", str(self.state), "--no-proactive",
              "--mute", "--plugin-on", "screen_awareness", "--plugin-on", "personal_agent", "--plugin-on", "coding_sessions", "--ledger-root", str(home / "no-ledger")],
             env={**os.environ, "HOME": str(home), "TEST_AGENTD": str(AGENTD), **env},
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            # Windows agentd stops at its stdin's EOF: the shell gives it a pipe it closes to stop it.
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.addCleanup(self.stop)
         deadline = time.monotonic() + 10
         while self.process.poll() is None and time.monotonic() < deadline:
@@ -96,7 +97,8 @@ class MainStartupTest(unittest.TestCase):
 
     def stop(self):
         if self.process.poll() is None:
-            self.process.terminate()
+            if sys.platform == "win32": self.process.stdin.close()
+            else: self.process.terminate()
         try:
             self.output = self.process.communicate(timeout=10)[0].decode(errors="replace")
         except subprocess.TimeoutExpired:
@@ -114,7 +116,6 @@ class MainStartupTest(unittest.TestCase):
             time.sleep(.02)
         self.fail(f"agentd did not become ready: {body}")
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_health_answers_starting_until_recovery_finishes_and_other_routes_wait(self):
         release = Path(tempfile.mkdtemp()) / "release"
         self.addCleanup(lambda: (release.unlink(missing_ok=True), release.parent.rmdir()))

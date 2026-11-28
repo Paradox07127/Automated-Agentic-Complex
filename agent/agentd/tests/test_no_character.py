@@ -26,7 +26,8 @@ class NoCharacterTest(unittest.TestCase):
         self.proc = subprocess.Popen([sys.executable, str(AGENTD / "server.py"), "--port", "0", "--state-dir", str(state),
                                       "--ledger-root", str(ledger), "--character-catalog", str(root / "library/current.json"),
                                       "--no-proactive", "--plugin-on", "screen_reading", "--plugin-on", "motion_generation"],
-                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=str(AGENTD))
+                                     # Windows agentd stops at its stdin's EOF: the shell gives it a pipe.
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=str(AGENTD))
         self.addCleanup(self.stop)
         runtime = state / "ui-runtime.json"
         deadline = time.monotonic() + 30
@@ -44,7 +45,7 @@ class NoCharacterTest(unittest.TestCase):
     def stop(self):
         self.proc.terminate()
         self.proc.wait(10)
-        self.proc.stdout.close()
+        self.proc.stdin.close(); self.proc.stdout.close()
 
     def request(self, method, path, body=None):
         data = None if body is None else json.dumps(body).encode()

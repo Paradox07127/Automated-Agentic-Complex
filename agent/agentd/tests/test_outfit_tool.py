@@ -119,7 +119,7 @@ class OutfitToolTests(unittest.TestCase):
         self.assertIn("needs_mips:Textures/D.dds", report["warnings"])
         self.assertEqual(doc["warnings"], report["warnings"])
 
-    @unittest.skipIf(sys.platform == "win32", "a child tool prints non-ASCII to a pipe in the cp1252 default encoding")
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_import_line_carries_the_switch_warnings(self):
         package_fixture(self.root / "atlas", atlas=True)
         library = Library(self.root / "switch-library"); library.install(self.root / "atlas")
@@ -244,7 +244,7 @@ class OutfitToolTests(unittest.TestCase):
         [package] = Library(library.root).packages()
         self.assertEqual(files(package.root), before)
 
-    @unittest.skipIf(sys.platform == "win32", "a child tool prints non-ASCII to a pipe in the cp1252 default encoding")
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_remove_and_export_of_an_import_with_switches_restore_the_package(self):
         package_fixture(self.root / "atlas", atlas=True)
         library = Library(self.root / "switch-library"); library.install(self.root / "atlas")
@@ -269,7 +269,7 @@ class OutfitToolTests(unittest.TestCase):
         self.assertEqual(files(package.root), before)
         self.assertEqual(self.pack(package)["interaction"]["data"], data)
 
-    @unittest.skipIf(sys.platform == "win32", "a child tool prints non-ASCII to a pipe in the cp1252 default encoding")
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_graft_onto_the_original_base_rebuilds_the_import(self):
         import outfit_tool
         for name, mod in (("switch", switch_mod), ("geo", geometry_mod)):

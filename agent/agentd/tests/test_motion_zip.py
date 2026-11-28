@@ -83,7 +83,8 @@ class WalkTests(unittest.TestCase):
 
     def test_files_below_the_folder_without_hidden_entries_and_macosx(self):
         self.put("b.vmd", "Camera/cam/cam.vmd", "a.wav", ".DS_Store", ".git/x.vmd", "__MACOSX/._b.vmd", "set/.hidden.wav")
-        self.assertEqual(zip_import.walk(self.root), [self.root / "Camera/cam/cam.vmd", self.root / "a.wav", self.root / "b.vmd"])
+        # In the platform's path order: Windows compares paths case-insensitively.
+        self.assertEqual(zip_import.walk(self.root), sorted([self.root / "Camera/cam/cam.vmd", self.root / "a.wav", self.root / "b.vmd"]))
 
     def test_more_than_256_files_is_a_bad_source(self):
         self.put(*("%03d.txt" % i for i in range(257)))

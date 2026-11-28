@@ -209,13 +209,15 @@ class ObservationTests(unittest.TestCase):
         self.ready();attention=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
         event={'id':1,'ts':time.time(),'kind':'value','app':'Editor','bundle_id':'fixture','window':'Secret Doc','value':'typed words'}
         frames=lambda:[r[0] for r in self.db.execute('SELECT id FROM observation_frames')]  # noqa: E731
-        self.o.ingest_inputs([event]);[ident]=frames()
-        attention.blacklist.add('title_patterns','Secret')
-        self.assertIsNone(self.o.get(ident))
-        self.o.forget_hidden(lambda window:entry_hides('title_patterns','Secret',window),True)
-        self.assertEqual(frames(),[])
-        self.o.ingest_inputs([{**event,'id':2,'value':'more typed words'}])
-        self.assertEqual(frames(),[])
+        try:
+            self.o.ingest_inputs([event]);[ident]=frames()
+            attention.blacklist.add('title_patterns','Secret')
+            self.assertIsNone(self.o.get(ident))
+            self.o.forget_hidden(lambda window:entry_hides('title_patterns','Secret',window),True)
+            self.assertEqual(frames(),[])
+            self.o.ingest_inputs([{**event,'id':2,'value':'more typed words'}])
+            self.assertEqual(frames(),[])
+        finally: attention.db.close();self.server.attention=None
 
     def test_forgetting_a_frame_drops_the_carried_task_that_cites_it(self):
         # An hour old, so the second batch no longer reads it as a current source.

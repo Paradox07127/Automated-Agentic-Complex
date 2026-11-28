@@ -218,7 +218,6 @@ class MotionToolTests(unittest.TestCase):
             id=imported["action"]["id"], clip=imported["action"]["clip"], title="舞蹈", format="vmd", duration_s=1.0,
             has_bgm=False, created_at=imported["created_at"], warnings=[])]))
 
-    @unittest.skipIf(sys.platform == "win32", "a child tool prints non-ASCII to a pipe in the cp1252 default encoding")
     def test_list_shows_an_import_the_index_does_not_know(self):
         identity = "0123456789abcdef"
         row = dict(id="mmd_" + identity, name="旧舞", section="idle", clips=["imported_vmd_" + identity],
@@ -322,6 +321,7 @@ class MotionToolTests(unittest.TestCase):
         self.success(self.edit("remove", self.host(), imported["id"]))
 
     @needs_numpy
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_an_installed_file_changed_after_install_fails_a_chain_and_publishes_nothing(self):
         """Rewritten by the chain or read and cloned: each changed file fails the chain."""
         package = self.install_chains(); before = self.published()
@@ -1157,6 +1157,7 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(self.files(), before)
 
     @needs_numpy
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_chain_publishes_the_rebuilt_character_and_then_its_proposal_is_stale(self):
         package = self.install_chains()
         edits = [dict(op="insert", chain="wave_start", index=1, clip="nod")]

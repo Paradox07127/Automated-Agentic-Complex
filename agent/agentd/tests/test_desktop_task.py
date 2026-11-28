@@ -229,10 +229,12 @@ class DesktopTaskTests(unittest.TestCase):
                 self.assertFalse(common['native_tools'])
                 self.assertEqual(common.get('max_turns'), 9 if backend == 'pi' else None)
                 if check is not None:
-                    check(**common, cli_path='/usr/local/bin/' + backend, auth_mode='existing_login').validate()
+                    check(**common, cli_path=str(Path(tmp.name, backend)), auth_mode='existing_login').validate()
                 workspace = Path(common['workspace_dir'])
                 self.assertEqual(workspace.parent, Path(tmp.name, 'character-agent', 'runner', backend, 'jobs', 'desktop-task-x'))
-                self.assertEqual((list(workspace.iterdir()), workspace.stat().st_mode & 0o777), ([], 0o700))
+                self.assertEqual(list(workspace.iterdir()), [])
+                if sys.platform != 'win32':
+                    self.assertEqual(workspace.stat().st_mode & 0o777, 0o700)
 
     def test_kernel_ending_without_done_or_success(self):
         session = Session([])

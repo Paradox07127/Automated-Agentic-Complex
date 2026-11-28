@@ -287,7 +287,8 @@ class VoiceStartupTest(unittest.TestCase):
              "--mute", "--plugin-off", "screen_awareness", "--ledger-root", str(home / "no-ledger"), *extra],
             env={**os.environ, "HOME": str(home), "TEST_AGENTD": str(AGENTD),
                  "AAC_TTS_TOKEN_FILE": str(home / "no-tts.token"), **env},
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            # Windows agentd stops at its stdin's EOF: the shell gives it a pipe it closes to stop it.
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.addCleanup(self.stop)
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline and self.process.poll() is None:
@@ -308,7 +309,8 @@ class VoiceStartupTest(unittest.TestCase):
 
     def stop(self):
         if self.process.poll() is None:
-            self.process.terminate()
+            if sys.platform == "win32": self.process.stdin.close()
+            else: self.process.terminate()
         try:
             self.output = self.process.communicate(timeout=10)[0].decode(errors="replace")
         except subprocess.TimeoutExpired:
