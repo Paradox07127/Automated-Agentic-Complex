@@ -2,8 +2,8 @@
 import base64
 import binascii
 import datetime
+import logging
 import math
-import sys
 import time
 from types import MappingProxyType
 from urllib.parse import parse_qs, urlparse
@@ -20,6 +20,7 @@ from daemon.constants import RAW_PAST
 from infra.localtime import midnight
 from api.views import _url_host, _window_id, _focus_window, _raw_event, _timeline_record
 
+LOG = logging.getLogger(__name__)
 MAX_WINDOW_TEXT = 2_000_000
 MAX_IMAGE_EDGE = 16384
 GATE_FLAGS = ("fullscreen", "camera_active", "mic_active", "user_speaking")  # optional heartbeat bools
@@ -54,8 +55,8 @@ class ContextInputMixin:
         now, gate = user_now.snapshot(), self.server.gate
         if now["revision"] != self.server.coarse_logged:  # a line per change of user_now, not per beat
             self.server.coarse_logged = now["revision"]
-            print(f"agentd: /user/coarse idle_s={body['idle_s']:.1f} presence={now['presence']} "
-                  f"stage={now['stage']} doing={now['doing']}", file=sys.stderr)
+            LOG.info("/user/coarse idle_s=%.1f presence=%s stage=%s doing=%s", body["idle_s"], now["presence"],
+                     now["stage"], now["doing"])
         gate.fullscreen, gate.user_speaking = now["flags"]["fullscreen"], now["flags"]["user_speaking"]
         gate.meeting, gate.typing = now["doing"] in ("meeting", "sharing"), typing(now)
         self._json(200, {"presence": now["presence"], "stage": now["stage"], "doing": now["doing"],

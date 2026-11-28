@@ -1,18 +1,20 @@
 """Bounded, read-only discovery of native harness entry points and login state."""
 import copy
 import json
+import logging
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
-import sys
 import threading
 import tempfile
 import time
 
 from fsutil import atomic_write_json, read_json
 from infra.platform import store_app_folders
+
+LOG = logging.getLogger(__name__)
 
 
 def _probe(argv, backend, timeout, env=None):
@@ -240,7 +242,7 @@ class DiscoveryService:
             try:
                 atomic_write_json(self.path, {**value, "identities": identities})
             except OSError as exc:
-                print("runtime discovery not saved: " + type(exc).__name__, file=sys.stderr)
+                LOG.warning("runtime discovery not saved: %s", type(exc).__name__)
 
     def _rescan(self, called):
         try:

@@ -6,7 +6,6 @@ import logging
 import math
 import random
 import secrets
-import sys
 import threading
 import time
 
@@ -875,7 +874,7 @@ class Spatial:
             atomic_write_json(self._kept, {"revision": self._stage_revision, "level": self.stage(),
                                            "base": self._kept_base})
         except OSError as e:
-            print(f"agentd: spatial state not saved: {type(e).__name__}", file=sys.stderr)
+            LOG.warning("spatial state not saved: %s", type(e).__name__)
 
     def set_motion_prefs(self, switches, overrides):
         """PUT /behavior/motion_prefs (body checked by the route): the current chooser takes the user's action switches
@@ -1040,8 +1039,7 @@ class Spatial:
     def _log_return(self):
         """One agentd log line for the return performance's outcome, once it is over or did not start."""
         r = self.last_return
-        print(f"agentd: return performance row={r['row']} played={','.join(r['played']) or 'none'} why={r['why']}",
-              file=sys.stderr)
+        LOG.info("return performance row=%s played=%s why=%s", r["row"], ",".join(r["played"]) or "none", r["why"])
 
     def _lapsed(self):
         """The return's clips that still run once it is over: the chooser's next clip replaces them."""

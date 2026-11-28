@@ -1,5 +1,3 @@
-import contextlib
-import io
 from pathlib import Path
 import subprocess
 import sys
@@ -142,10 +140,10 @@ class ServiceEnsurerTest(unittest.TestCase):
 
     def test_the_log_line_names_the_service(self):
         ensurer = ServiceEnsurer("motion", "ws", SCRIPT, run=FakeRun())
-        with contextlib.redirect_stderr(io.StringIO()) as err:
+        with self.assertLogs("infra.service_ensure", "INFO") as logs:
             ensurer.request()
             self.assertTrue(ensurer.wait_ready(5))
-        self.assertTrue(err.getvalue().startswith("agentd: motion ensure ready (ready 3) in "))
+        self.assertTrue(logs.output[0].startswith("INFO:infra.service_ensure:motion ensure ready (ready 3) in "))
 
 
 if __name__ == "__main__":

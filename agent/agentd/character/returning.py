@@ -2,12 +2,13 @@
 ended meanwhile, which row of RETURN_ROWS Spatial plays. The spoken summary is Proactive.back's."""
 from collections import OrderedDict
 import datetime
-import sys
+import logging
 import threading
 import time
 
 from observation.spatial import RETURN_ROWS
 
+LOG = logging.getLogger(__name__)
 SHORT = 120.0  # seconds away under which a return plays nothing
 LONG = 600.0  # seconds away from which she welcomes fully
 ENDED_KEPT = 1024  # terminal occurrences remembered
@@ -46,7 +47,7 @@ class Return:
             row = "welcome_report" if ended else "welcome"
         why = "short" if row is None else "greet_off" if not self.greet() \
             else "stage" if self.spatial.stage() in BLOCKING else None
-        print(f"agentd: user.return away_s={away:.0f} ended={ended} row={row} why={why}", file=sys.stderr)
+        LOG.info("user.return away_s=%.0f ended=%s row=%s why=%s", away, ended, row, why)
         record = self.spatial.perform_return({"row": row, "away_s": away, "ended": ended, "why": why})
         if why is None and RETURN_ROWS[row][1] is not None:
             day = datetime.date.fromtimestamp(ts)

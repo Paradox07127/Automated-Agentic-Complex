@@ -1,8 +1,8 @@
 """A turn: /say and /look, claiming and running a line, and its history row."""
 import contextvars
+import logging
 import secrets
 import sqlite3
-import sys
 import threading
 import time
 
@@ -23,6 +23,7 @@ from infra.localtime import ms_since, wall
 from api.views import _marked
 from models.model_auth import ModelError
 
+LOG = logging.getLogger(__name__)
 LOOK_WAIT = 20.0  # seconds a 「看一下」 line waits for the image description before answering anyway
 SIDE_SPEECH_WAIT = 5.0  # seconds a side line's reply waits for the speech before it to end
 # How long the host keeps her speaking after a completed text-only line: ms per shown character, at most ms.
@@ -656,7 +657,7 @@ class TurnsMixin:
                 try:  # while still live: a tap after it sees what it changed
                     self.rituals.settled(line_id, state)
                 except Exception as e:  # a failed ritual_log write must not leave this line live, which blocks every later line
-                    print(f"agentd: ritual settle failed: {type(e).__name__}", file=sys.stderr)
+                    LOG.error("ritual settle failed: %s", type(e).__name__)
             trace["done"] = True
             if not trace.get("agent_line"):  # _run_character_line ends a character line's liveness once its turn settles
                 self._unvoiced(trace, line_id, on_voiced)

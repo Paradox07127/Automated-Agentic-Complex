@@ -1,7 +1,7 @@
 """Turn traces, decision traces and their steps."""
+import logging
 import re
 import sqlite3
-import sys
 import time
 
 from character.proactive import WANT_COMMENT
@@ -10,6 +10,7 @@ from traces.trace_format import ENDS, HEAD_MAX
 from traces.trace_store import DECISION_KINDS, DECISION_PREFIXES, new_span_id, new_trace_id
 from infra.localtime import ms_since, wall
 
+LOG = logging.getLogger(__name__)
 DECISION_TRACES = 256  # decision keys whose events can still find their trace (see _decision)
 TRACE_CODE = re.compile(r"[a-zA-Z0-9_-]{1,100}")
 
@@ -37,7 +38,7 @@ class TracingMixin:
             self.trace_errors += 1
             # the store's reasons quote the refused values, which may be the user's text: names only
             reason = re.sub(r"(bad [\w.]+): [^;]*", r"\1", str(e)).replace("\n", " ")[:300]
-            print(f"agentd: trace {kind} refused: {reason}", file=sys.stderr)
+            LOG.warning("trace %s refused: %s", kind, reason)
             return None
         if event_id is None:
             return None

@@ -1,8 +1,6 @@
 """Protocol tests use fake HTTP/SSE and RSA keys; never use a real account or paid inference."""
 import base64
-import contextlib
 import http.client
-import io
 import json
 import os
 from pathlib import Path
@@ -94,14 +92,15 @@ class ModelsTest(unittest.TestCase):
                 ref = self.settings.data["backends"]["compatible"]["key_refs"]["compatible"]
                 if last is not None:
                     clear_moved_credentials(self.tmp.name, {"llm": (last, clear)})
-                with contextlib.redirect_stderr(io.StringIO()) as stderr:
+                with self.assertNoLogs("daemon.main") if kept else self.assertLogs("daemon.main") as logs:
                     clear_moved_credentials(self.tmp.name, {"llm": (now, clear)})
                 loaded = ModelSettings(self.tmp.name, self.settings.secrets)
                 self.assertEqual(loaded.public()["backends"]["compatible"]["has_key"], kept)
                 self.assertEqual(self.settings.secrets.get(ref) is not None, kept)
                 provider, _, key = loaded.connection()
                 self.assertEqual((provider, key), ("openai", "secret-key"))
-                self.assertEqual(stderr.getvalue(), "" if kept else "agentd: llm endpoint changed; credential cleared\n")
+                if not kept:
+                    self.assertEqual(logs.output, ["WARNING:daemon.main:llm endpoint changed; credential cleared"])
                 self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8"))["llm"], now)
 
     def test_deepseek_fixed_endpoint(self):

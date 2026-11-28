@@ -5,8 +5,8 @@ week get one run each (purpose worklog_deep), whose reply is checked item by ite
 import datetime
 import hashlib
 import json
+import logging
 from pathlib import Path
-import sys
 import threading
 import time
 
@@ -16,6 +16,7 @@ from character_agent.services.worklog_digest import digest, segments
 from personal.worklog import TASK_FIELDS, WorkLog
 from sessions.git_state import landed, snapshot
 
+LOG = logging.getLogger(__name__)
 PURPOSE = "worklog_fast"
 TICK = 60
 RECENT = 24 * 3600  # segments that ended before this were stored when they closed
@@ -190,7 +191,7 @@ class WorkLogService:
                 try:
                     self.tick(self.clock())
                 except Exception as exc:  # the next tick tries again
-                    print("worklog: " + type(exc).__name__, file=sys.stderr)
+                    LOG.warning("tick failed: %s", type(exc).__name__)
         self.worker = threading.Thread(target=loop, name="worklog", daemon=True)
         self.worker.start()
 

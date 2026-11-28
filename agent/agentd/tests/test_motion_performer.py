@@ -1,8 +1,6 @@
 """The generated motion backend: settings, the performer with a fake service and retarget, its routes and turns."""
-import contextlib
 import hashlib
 import http.client
-import io
 import json
 from pathlib import Path
 import sys
@@ -482,11 +480,12 @@ class SettingsRouteTest(MotionCase):
                 ref = self.settings.token_ref
                 if last is not None:
                     clear_moved_credentials(self.state, {"motion": (last, self.settings.clear_token)})
-                with contextlib.redirect_stderr(io.StringIO()) as stderr:
+                with self.assertNoLogs("daemon.main") if kept else self.assertLogs("daemon.main") as logs:
                     clear_moved_credentials(self.state, {"motion": (now, self.settings.clear_token)})
                 self.assertEqual(MotionSettings(self.state, self.settings.secrets).token(), "service-secret" if kept else None)
                 self.assertEqual(self.settings.secrets.get(ref) is not None, kept)
-                self.assertEqual(stderr.getvalue(), "" if kept else "agentd: motion endpoint changed; credential cleared\n")
+                if not kept:
+                    self.assertEqual(logs.output, ["WARNING:daemon.main:motion endpoint changed; credential cleared"])
                 recorded = json.loads((self.state / "service-endpoints.json").read_text(encoding="utf-8"))
                 self.assertEqual(recorded["motion"], now)
 

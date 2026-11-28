@@ -2,11 +2,12 @@
 which answers `ready <s>` or `fail <why>`.
 
 The remote side stops the service itself after it has been idle."""
+import logging
 import subprocess
-import sys
 import threading
 import time
 
+LOG = logging.getLogger(__name__)
 TIMEOUT = 200.0  # seconds; covers a cold start
 FRESH = 30.0  # seconds after a success in which request() runs nothing
 NEGATIVE = 90.0  # seconds after a failure in which request() runs nothing, so wait_ready() answers False at once
@@ -71,7 +72,7 @@ class ServiceEnsurer:
             else:
                 self._failed_at = self.clock()
             retry_after = None if ready else self._failed_at + NEGATIVE
-        print(f"agentd: {self.service} ensure {'ready' if ready else 'fail'} ({why}) in {self.clock() - start:.1f}s",
-              file=sys.stderr)
+        LOG.log(logging.INFO if ready else logging.WARNING, "%s ensure %s (%s) in %.1fs", self.service,
+                "ready" if ready else "fail", why, self.clock() - start)
         self.on_change("ensure_ready" if ready else "ensure_failed", why, retry_after)  # before waiters wake
         done.set()

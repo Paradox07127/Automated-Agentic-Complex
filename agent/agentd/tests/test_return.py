@@ -1,8 +1,6 @@
 """The one performance on the user's return from an absence: its row by the time away and the agent work that ended
 meanwhile, played as chooser clips through Spatial's admission."""
-import contextlib
 import datetime
-import io
 import json
 from pathlib import Path
 import shutil
@@ -296,23 +294,27 @@ class NoPerformanceTest(ReturnCase):
 
 
 class LogTest(ReturnCase):
+    @staticmethod
+    def return_lines(logs):
+        return [line for line in logs.output if line.startswith(("INFO:character.returning:", "INFO:observation.spatial:"))]
+
     def test_a_return_logs_its_decision_and_once_it_is_over_what_played(self):
         self.leave()
         self.done("r1")
-        with contextlib.redirect_stderr(io.StringIO()) as err:
+        with self.assertLogs(level="INFO") as logs:
             self.back(1800)
-        self.assertEqual(err.getvalue().splitlines(),
-                         ["agentd: user.return away_s=1800 ended=1 row=welcome_report why=None",
-                          "agentd: return performance row=welcome_report played=welcome,report why=None"])
+        self.assertEqual(self.return_lines(logs),
+                         ["INFO:character.returning:user.return away_s=1800 ended=1 row=welcome_report why=None",
+                          "INFO:observation.spatial:return performance row=welcome_report played=welcome,report why=None"])
 
     def test_a_return_that_plays_nothing_logs_why(self):
         self.greet = False
         self.leave()
-        with contextlib.redirect_stderr(io.StringIO()) as err:
+        with self.assertLogs(level="INFO") as logs:
             self.back(300)
-        self.assertEqual(err.getvalue().splitlines(),
-                         ["agentd: user.return away_s=300 ended=0 row=look_welcome why=greet_off",
-                          "agentd: return performance row=look_welcome played=none why=greet_off"])
+        self.assertEqual(self.return_lines(logs),
+                         ["INFO:character.returning:user.return away_s=300 ended=0 row=look_welcome why=greet_off",
+                          "INFO:observation.spatial:return performance row=look_welcome played=none why=greet_off"])
 
 
 class EndedTest(ReturnCase):
@@ -426,13 +428,13 @@ class CoarseLogTest(ServerCase):
 
     def test_a_coarse_sample_that_changes_user_now_logs_its_idle_s(self):
         beat = {"ts": time.time(), "idle_s": 42.5}
-        with contextlib.redirect_stderr(io.StringIO()) as err:
+        with self.assertLogs("api.context", "INFO") as logs:
             first = self.request("POST", "/user/coarse", beat)
             again = self.request("POST", "/user/coarse", {**beat, "ts": beat["ts"] + 1})
         self.assertEqual((first[0], again[0]), (200, 200))
-        lines = [line for line in err.getvalue().splitlines() if "/user/coarse" in line]
+        lines = [line for line in logs.output if "/user/coarse" in line]
         self.assertEqual(len(lines), 1 if again[1]["revision"] == first[1]["revision"] else 2)
-        self.assertEqual(lines[0], f"agentd: /user/coarse idle_s=42.5 presence={first[1]['presence']} "
+        self.assertEqual(lines[0], f"INFO:api.context:/user/coarse idle_s=42.5 presence={first[1]['presence']} "
                                    f"stage={first[1]['stage']} doing={first[1]['doing']}")
 
 

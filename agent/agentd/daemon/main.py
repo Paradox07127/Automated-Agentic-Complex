@@ -9,7 +9,6 @@ import secrets
 import signal
 import sys
 import threading
-import traceback
 from urllib.parse import urlsplit
 
 from fsutil import atomic_write_json
@@ -56,6 +55,8 @@ from sessions.tasks import TaskLedger
 from infra.tokens import ensure_state_dir, read_token, write_secret
 from traces.trace_store import TraceStore
 from voice.voice_provider import NoVoice, RemoteWsVoice, make_provider
+
+LOG = logging.getLogger(__name__)
 
 # C9 `--describe`: the contract versions this agentd implements.
 DESCRIBE = {"component": "agentd", "c1_contract": "v2.6", "c6_contract": C6_CONTRACT, "c8_protocol": C8_PROTOCOL,
@@ -207,7 +208,7 @@ def clear_moved_credentials(state_dir, services):
     for service, (endpoint, clear) in services.items():
         if service in recorded and recorded[service] != endpoint:
             clear()
-            print(f"agentd: {service} endpoint changed; credential cleared", file=sys.stderr)
+            LOG.warning("%s endpoint changed; credential cleared", service)
         recorded[service] = endpoint
     atomic_write_json(path, recorded)
 
@@ -252,8 +253,7 @@ def start_optional(server, name, start):
     try:
         start()
     except Exception:
-        print(f"agentd: {name} failed to start; running without it", file=sys.stderr)
-        traceback.print_exc()
+        LOG.exception("%s failed to start; running without it", name)
         server.degraded.append(name)
         return False
     return True
