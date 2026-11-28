@@ -4,7 +4,7 @@ import os
 from urllib.parse import parse_qs, urlparse
 
 from daemon.constants import FEEDBACK, MAX_SAY, say_text
-from voice.speech import REASONS, endpoint
+from voice.speech import REASONS, endpoint, port
 from api.views import _is_dir
 from voice.voice_provider import RemoteWsVoice
 from voice.voice_test import check
@@ -220,7 +220,7 @@ class SpeechMixin:
         url = body.get("url", f"{relay.scheme}://{host}:{relay.port}{relay.base}")
         try:
             parts = endpoint(url)
-            own = (parts.scheme, parts.hostname, parts.port or (443 if parts.scheme == "https" else 80)) == \
+            own = (parts.scheme, parts.hostname, port(parts)) == \
                 (relay.scheme, relay.host, relay.port)
         except ValueError:
             own = False

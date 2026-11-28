@@ -1021,5 +1021,17 @@ class StuckEnsurer:
         return False
 
 
+class C2BeginTest(unittest.TestCase):
+    def test_begin_constants_are_the_protocol_s(self):
+        self.assertEqual(speech_module.C2_SCHEMAS, c2.SCHEMAS)
+        for path in sorted((ROOT / "protocol/C2-speech-stream/examples").glob("ok-*.ndjson")):
+            with self.subTest(example=path.name):
+                lines = path.read_text(encoding="utf-8").splitlines()
+                self.assertIsNone(c2.check(lines))
+                begin = json.loads(lines[0])
+                self.assertEqual((begin["clock"]["sample_rate"], begin["format"], begin["channels"]),
+                                 (speech_module.SAMPLE_RATE, speech_module.C2_FORMAT, speech_module.C2_CHANNELS))
+
+
 if __name__ == "__main__":
     unittest.main()

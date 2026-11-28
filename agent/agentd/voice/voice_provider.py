@@ -6,7 +6,7 @@ import http.client
 import threading
 import time
 
-from voice.speech import SpeechRelay
+from voice.speech import SpeechRelay, connect, health
 from infra.service_ensure import ServiceEnsurer
 
 STATES = ("unknown", "probing", "ready", "cold", "unreachable", "off")
@@ -153,15 +153,11 @@ class RemoteWsVoice(VoiceProvider):
 
     def _probe(self):
         speech, why = self.speech, None
-        connection = http.client.HTTPSConnection if speech.scheme == "https" else http.client.HTTPConnection
-        conn = connection(speech.host, speech.port, timeout=PROBE_TIMEOUT)
-        headers = {"Authorization": f"Bearer {speech.token}"} if speech.token else {}
+        conn = connect(speech.scheme, speech.host, speech.port, PROBE_TIMEOUT)
         try:
-            conn.request("GET", f"{speech.base}/health", headers=headers)
-            response = conn.getresponse()
-            response.read()
-            if response.status != 200:
-                why = f"http_{response.status}"
+            status = health(conn, speech.base, speech.token)
+            if status != 200:
+                why = f"http_{status}"
         except (OSError, http.client.HTTPException) as e:
             why = type(e).__name__
         finally:

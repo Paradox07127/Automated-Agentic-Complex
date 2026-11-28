@@ -4,16 +4,17 @@ import http.client
 import json
 import secrets
 import time
-import uuid
 
-from voice.speech import endpoint
+from traces.trace_store import new_trace_id
+from voice.speech import (C2_CHANNELS, C2_FORMAT, C2_SCHEMAS, SAMPLE_RATE, connect, endpoint, health, port,
+                          request_stream)
 
 
 def check(url, token, character, language, timeout=30):
     result = {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": None}
     try:
         parts = endpoint(url)
-        port = parts.port or (443 if parts.scheme == "https" else 80)
+        tts_port = port(parts)
     except ValueError:
         result["reason"] = "invalid_url"
         return result
@@ -25,20 +26,15 @@ def check(url, token, character, language, timeout=30):
                        "speech_id": secrets.token_hex(6), "expires_at_ms": int(time.time() * 1000) + 120_000,
                        "utterance_id": utterance_id, "clause_id": f"{utterance_id}.c0", "clause_index": 0,
                        "spoken_text_revision": 1, "voice_profile_id": f"{character}.{language}.default",
-                       "interrupt_policy": "immediate", "turn_generation": 0, "trace_id": str(uuid.uuid4())}).encode()
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
-    connection = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
-    conn = connection(parts.hostname, port, timeout=timeout)
+                       "interrupt_policy": "immediate", "turn_generation": 0, "trace_id": new_trace_id()}).encode()
+    conn = connect(parts.scheme, parts.hostname, tts_port, timeout)
     try:
-        conn.request("GET", f"{base}/health", headers=headers)
-        response = conn.getresponse()
-        if response.status != 200:
-            result["reason"] = f"http_{response.status}"
+        status = health(conn, base, token)
+        if status != 200:
+            result["reason"] = f"http_{status}"
             return result
-        response.read()
         started = time.monotonic()
-        conn.request("POST", f"{base}/speech_stream", body, {**headers, "Content-Type": "application/json"})
-        response = conn.getresponse()
+        response = request_stream(conn, base, token, body)
         if response.status != 200:
             result["reason"] = f"http_{response.status}"
             return result
@@ -50,10 +46,9 @@ def check(url, token, character, language, timeout=30):
             event = line.get("event")
             if first:
                 clock = line.get("clock")
-                if event != "speech.begin" or line.get("schema") not in ("endfield-speech-timeline-v1",
-                                                                         "endfield-speech-timeline-v2") \
-                        or not isinstance(clock, dict) or clock.get("sample_rate") != 48000 \
-                        or line.get("format") != "pcm_s16le" or line.get("channels") != 1:
+                if event != "speech.begin" or line.get("schema") not in C2_SCHEMAS \
+                        or not isinstance(clock, dict) or clock.get("sample_rate") != SAMPLE_RATE \
+                        or line.get("format") != C2_FORMAT or line.get("channels") != C2_CHANNELS:
                     raise ValueError
                 first = False
             elif event == "audio":

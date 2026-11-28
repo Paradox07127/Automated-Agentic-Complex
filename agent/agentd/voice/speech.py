@@ -12,7 +12,8 @@ import socket
 import threading
 import time
 from urllib.parse import urlsplit
-import uuid
+
+from traces.trace_store import new_trace_id
 
 # How long the renderer may keep applying a speech's lines; covers synthesis plus playback of one line.
 EXPIRES_MS = 120_000
@@ -25,7 +26,11 @@ EVENTS = ("speech.begin", "segment", "audio", "cues") + ENDS
 REASONS = ("client_cancel", "superseded", "error")
 # Recent speeches kept for cancel-by-id.
 HISTORY = 256
+# The C2 speech.begin line's schemas, clock rate and PCM layout.
+C2_SCHEMAS = ("endfield-speech-timeline-v1", "endfield-speech-timeline-v2")
 SAMPLE_RATE = 48000  # C2 clock
+C2_FORMAT = "pcm_s16le"
+C2_CHANNELS = 1
 PLAYING = ("started", "buffering", "resumed", "degraded")  # renderer receipts that leave the speech playing
 OVER = ("ended", "interrupted", "failed", "unknown")
 # The renderer sends receipts only on a change, so a silent one may still play its rest: wait that plus this slack
@@ -90,6 +95,36 @@ def endpoint(tts_url):
     return parts
 
 
+def port(parts):
+    """The port of endpoint()'s parts, the scheme's default when it names none; ValueError for an invalid one."""
+    return parts.port or (443 if parts.scheme == "https" else 80)
+
+
+def connect(scheme, host, port, timeout):
+    # HTTPSConnection's default context verifies the peer certificate and hostname.
+    connection = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
+    return connection(host, port, timeout=timeout)
+
+
+def auth_headers(token):
+    """The TTS service's bearer header; none without a token."""
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
+def health(conn, base, token):
+    """GET <base>/health on conn: its status, the body read so conn can carry the next request."""
+    conn.request("GET", f"{base}/health", headers=auth_headers(token))
+    response = conn.getresponse()
+    response.read()
+    return response.status
+
+
+def request_stream(conn, base, token, body):
+    """POST <base>/speech_stream with the JSON body on conn: the response, its C2 lines unread."""
+    conn.request("POST", f"{base}/speech_stream", body, {"Content-Type": "application/json", **auth_headers(token)})
+    return conn.getresponse()
+
+
 class SpeechRelay:
     def __init__(self, tts_url, epoch, character, language, buffer=512, clock=time.monotonic, token=None,
                  ensurer=None):
@@ -98,7 +133,7 @@ class SpeechRelay:
         ensurer: a ServiceEnsurer that starts the TTS when it is unreachable; None reports unreachable at once."""
         parts = endpoint(tts_url)
         self.scheme = parts.scheme
-        self.host, self.port, self.base = parts.hostname, parts.port or (443 if parts.scheme == "https" else 80), parts.path.rstrip("/")
+        self.host, self.port, self.base = parts.hostname, port(parts), parts.path.rstrip("/")
         self.epoch = str(epoch)
         self.character, self.language = character, language
         self.token = token
@@ -132,7 +167,7 @@ class SpeechRelay:
 
     def begin_utterance(self, turn_id, generation=None, trace_id=None, interrupt_policy="immediate"):
         """Open a line spoken clause by clause; the previous one ends by its own interrupt_policy."""
-        utterance = _Utterance(secrets.token_hex(6), turn_id, generation, trace_id or str(uuid.uuid4()),
+        utterance = _Utterance(secrets.token_hex(6), turn_id, generation, trace_id or new_trace_id(),
                                interrupt_policy, f"{self.character}.{self.language}.default")
         stopped = []
         with self._lock:
@@ -463,9 +498,7 @@ class SpeechRelay:
             self.cv.notify_all()
 
     def _connection(self, scheme, host, port):
-        # HTTPSConnection's default context verifies the peer certificate and hostname.
-        connection = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
-        return connection(host, port, timeout=CONNECT_S)
+        return connect(scheme, host, port, CONNECT_S)
 
     def _run(self, speech, text):
         ids = {"session_epoch": self.epoch, "turn_id": speech.turn_id, "speech_id": speech.speech_id}
@@ -475,9 +508,7 @@ class SpeechRelay:
                            "expires_at_ms": expires_at_ms}).encode()
         last_seq, sent, ended, first_audio, failure = None, 0, False, None, "empty_stream"
         conn = None
-        headers = {"Content-Type": "application/json"}
-        if self.token:
-            headers["Authorization"] = f"Bearer {self.token}"
+        token = self.token
         try:
             conn = self._connection(self.scheme, self.host, self.port)
             for retried in (False, True):
@@ -487,8 +518,7 @@ class SpeechRelay:
                     speech.sock = conn.sock
                     if speech.reason:
                         return
-                    conn.request("POST", f"{self.base}/speech_stream", body, headers)
-                    response = conn.getresponse()
+                    response = request_stream(conn, self.base, token, body)
                     break
                 except OSError:
                     # Over ssh -L a stopped ws TTS shows up here, after connect() succeeded, as a dropped connection.
