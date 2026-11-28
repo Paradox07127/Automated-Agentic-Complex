@@ -35,8 +35,6 @@ Run from the `characters/` directory:
 ```sh
 python3 packaging/native_bundle.py build --recipe RECIPE.json --output NEW_DIRECTORY
 python3 packaging/native_bundle.py verify NEW_DIRECTORY --deny-external-reads
-python3 packaging/host_inputs.py NEW_DIRECTORY <id>
-python3 packaging/host_inputs.py NEW_DIRECTORY <id> --shell-arguments
 python3 -m unittest discover -s packaging -p 'test_*.py'
 ```
 
@@ -44,7 +42,7 @@ python3 -m unittest discover -s packaging -p 'test_*.py'
 - `verify` fails on a packaged file no runtime document reaches. It also checks that the default clip is fully prepared in the default appearance and, when the caller passes them as `required`, in other appearances: the outfit tools pass both appearances of a weapon toggle. The package carries no coverage receipt. Tools that edit a bundle call `prune` before they list its files again; it deletes the files no runtime document reaches and the directories it leaves empty.
 - `build` refuses a frame graph that is not in `neutral_package.emit_metal`'s form, the form the Windows packager splits into its neutral package. Tools that change a frame graph write it in that form with `write_neutral`. The package carries no neutral package.
 - An entry may also have `vulkan_frame`: the Windows renderer's frame table `vulkan/frame.bin` (magic `EFWVKP01`, its programs the game's original SPIR-V) in the same character directory, with its format defined in `characters/packaging/package_format.py`. `bundle.json` lists it and `vulkan/blobs/`. `build` never writes it. Where an entry has it, `verify` requires a frame table whose magic and version are `package_format.MAGIC` and `VERSION` and, for every blob record, a name that `blob_name_ok` accepts, naming a listed file of the character directory with the recorded SHA-256 and size. Writers leave the header's `scene_sha256` and `manifest_sha256` zero, and no reader checks them. `write_neutral` drops `vulkan_frame`, because the table was built from the old graph.
-- `host_inputs.py` verifies the bundle, then prints the host's existing launch arguments; it launches nothing. The JSON `argv` can go straight into `subprocess.run([host, *argv, ...])`, without a shell. Character ids come from the bundle directory, not a built-in list; an unknown id fails.
+- `host_inputs.py` in the private renderer (not in this repository) verifies the bundle, then prints the host's existing launch arguments; it launches nothing. The JSON `argv` can go straight into `subprocess.run([host, *argv, ...])`, without a shell. Character ids come from the bundle directory, not a built-in list; an unknown id fails.
 
 ## Motion generation service
 
