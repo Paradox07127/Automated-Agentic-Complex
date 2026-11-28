@@ -3,13 +3,14 @@ import threading
 import time
 
 from tool_gateway.computer_use import ComputerControlClient, ComputerUseError
+from tool_gateway.policy import MIRRORS
 from tool_gateway.registry import tool_error
 
 # Ends that revoke without the panel showing 「任务已取消」; every other reason cancels.
 RELEASE_REASONS = frozenset({"run_end", "shutdown", "own_idle", "own_turn_end", "conversation_idle",
                              "conversation_switch"})
 ACQUIRE_WAIT = 3.0  # seconds a new lease waits for releases still in flight
-IDLE_RELEASE = 120.0  # seconds; the same as the control-grant window, reused per conversation
+IDLE_RELEASE = MIRRORS["native_control_window"]  # seconds; the control-grant window, reused per conversation
 
 
 def _revoke(config, session_id, reason, timeout):

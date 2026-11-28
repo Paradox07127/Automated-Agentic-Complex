@@ -57,7 +57,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | `native_wait` | 180 | s | `MIRRORS`（Companion 执行） | 原生小窗等用户的时间 |
 | `native_control_actions` | 5 | 次 | `MIRRORS`（Companion 执行） | 一次控制许可可用的动作数 |
 | `native_control_window` | 120 | s | `MIRRORS`（Companion 执行） | 一次控制许可的寿命 |
-| `IDLE_RELEASE` | 120 | s | `desktop.py` | 对话最后一个 run 结束后，角色租约保留的时间 |
+| `IDLE_RELEASE` | 120 | s | `policy.py` MIRRORS `native_control_window` | 对话最后一个 run 结束后，角色租约保留的时间 |
 | `ACQUIRE_WAIT` | 3 | s | `desktop.py` | 新租约等仍在进行的释放的上限 |
 
 `WINDOWS` 由 `POLICY.window(name)` 读取；`MIRRORS` 的值由 Companion（[computer-control.ts](../../app/electron/src/common/computer-control.ts) 的 `ControlConsent`）执行，agentd 只镜像。

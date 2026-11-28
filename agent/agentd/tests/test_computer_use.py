@@ -79,7 +79,7 @@ class Native:
                     self.observations += 1
                     result = {"snapshot_id": f"snap-{self.observations}", "target": TARGET, "elements": [{"element_id": "e1", "role": "AXTextField"}]}
                     if request["params"].get("include_image"):
-                        result["image"] = PNG
+                        result["image"] = {"mime_type": "image/png", "data": PNG}
                     reply = {"id": request["id"], "result": result}
                 elif request["method"] == "desktop_act":
                     reply = {"id": request["id"], "result": {"action_id": "a1", "effect": "unverifiable"}}
@@ -299,7 +299,7 @@ class ComputerUseTest(unittest.TestCase):
         self.assertNotIn(PNG, result["content"][0]["text"])
         self.assertNotIn("image", result["structuredContent"])
         with self.assertRaises(ComputerUseError):
-            mcp_result({"image": base64.b64encode(b"not png").decode()})
+            mcp_result({"image": {"mime_type": "image/png", "data": base64.b64encode(b"not png").decode()}})
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_real_mcp_stdio_process_routes_tools_and_emits_images(self):

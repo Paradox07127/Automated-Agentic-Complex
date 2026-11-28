@@ -57,7 +57,7 @@ Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/se
 | `native_wait` | 180 | s | `MIRRORS` (enforced by Companion) | Time for the user to answer the native prompt |
 | `native_control_actions` | 5 | actions | `MIRRORS` (enforced by Companion) | Maximum actions in one control grant |
 | `native_control_window` | 120 | s | `MIRRORS` (enforced by Companion) | Lifetime of one control grant |
-| `IDLE_RELEASE` | 120 | s | `desktop.py` | Time to retain the character lease after the last conversation run ends |
+| `IDLE_RELEASE` | 120 | s | `policy.py` MIRRORS `native_control_window` | Time to retain the character lease after the last conversation run ends |
 | `ACQUIRE_WAIT` | 3 | s | `desktop.py` | Maximum time for a new lease to wait for release in progress |
 
 `POLICY.window(name)` reads `WINDOWS`. `ControlConsent` in [computer-control.ts](../../app/electron/src/common/computer-control.ts) enforces the values that agentd mirrors in `MIRRORS`.

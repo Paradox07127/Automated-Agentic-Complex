@@ -6,11 +6,12 @@ import struct
 import threading
 import time
 
-from tool_gateway.computer_use import ComputerUseError, MAX_IMAGE, schema, validate
+from tool_gateway.computer_use import (ComputerUseError, ID, MAX_GOAL, MAX_IMAGE, MAX_SCROLL, MAX_STEPS, PNG_SIGNATURE, TEXT,
+                                       schema, validate)
 from infra.platform import USER_MACHINE
 
-MAX_STEPS = 30
 MAX_SECONDS = 180
+MAX_RESULT = 2000  # characters of the one-sentence result
 # Kernels whose adapters pass image tool results to the model; acp depends on the agent.
 IMAGE_KERNELS = frozenset({'pi', 'codex', 'claude'})
 GRANT_CODES = frozenset({'grant_required', 'approval_required', 'permission_required', 'grant_expired',
@@ -25,13 +26,12 @@ TOOLS = [
      'input_schema': schema(POINT, ('x', 'y'))},
     {'name': 'type', 'description': 'Replace the whole value of one text control from the latest screenshot with text. '
         'It does not press keys or append.',
-     'input_schema': schema({'element_id': {'type': 'string', 'minLength': 1, 'maxLength': 256},
-                             'text': {'type': 'string', 'maxLength': 4000}}, ('element_id', 'text'))},
+     'input_schema': schema({'element_id': ID, 'text': TEXT}, ('element_id', 'text'))},
     {'name': 'scroll', 'description': 'Scroll vertically at a point of the latest screenshot.',
      'input_schema': schema({**POINT, 'direction': {'type': 'string', 'enum': ['up', 'down']},
                              'amount': {'type': 'integer', 'minimum': 1, 'maximum': 15}}, ('x', 'y', 'direction', 'amount'))},
     {'name': 'done', 'description': 'End the task with one sentence: what is now visible, or why you stopped.',
-     'input_schema': schema({'result': {'type': 'string', 'minLength': 1, 'maxLength': 2000}}, ('result',))},
+     'input_schema': schema({'result': {'type': 'string', 'minLength': 1, 'maxLength': MAX_RESULT}}, ('result',))},
 ]
 SYSTEM = '''You carry out one short task in a single app window on ''' + USER_MACHINE + '''. The user granted access to this window only; the goal is in the first message.
 
@@ -70,7 +70,7 @@ def available(config, bridge, acp_capabilities=None):
 
 
 def _png_size(data):
-    if len(data) < 33 or not data.startswith(b'\x89PNG\r\n\x1a\n') or data[12:16] != b'IHDR':
+    if len(data) < 33 or not data.startswith(PNG_SIGNATURE) or data[12:16] != b'IHDR':
         raise ValueError('invalid_image')
     width, height = struct.unpack('>II', data[16:24])
     if not 0 < width <= 8192 or not 0 < height <= 8192 or width * height > 16_000_000:
@@ -166,7 +166,7 @@ class _Window:
             params = {'action': 'click', **self._point(args)}
         elif name == 'scroll' and set(args) == {'x', 'y', 'direction', 'amount'} \
                 and args['direction'] in ('up', 'down') and type(args['amount']) is int and args['amount'] > 0:
-            delta = min(600, args['amount'] * 40) * (1 if args['direction'] == 'up' else -1)
+            delta = min(MAX_SCROLL, args['amount'] * 40) * (1 if args['direction'] == 'up' else -1)
             params = {'action': 'scroll', **self._point(args), 'delta_y': delta}
         elif name == 'type' and set(args) == {'element_id', 'text'} and isinstance(args['element_id'], str) \
                 and args['element_id'] in self.elements:
@@ -195,7 +195,7 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
         if not isinstance(args, dict) or set(args) - {'target', 'goal', 'max_actions'}:
             raise ValueError()
         validate('desktop_observe', {'target': args['target']})
-        if not isinstance(args['goal'], str) or not 1 <= len(args['goal']) <= 2000:
+        if not isinstance(args['goal'], str) or not 1 <= len(args['goal']) <= MAX_GOAL:
             raise ValueError()
         maximum = args.get('max_actions', MAX_STEPS)
         if type(maximum) is not int or not 1 <= maximum <= MAX_STEPS:
@@ -219,7 +219,7 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
                 window.check()
                 if name == 'done':
                     result = params.get('result') if isinstance(params, dict) else None
-                    if set(params or ()) != {'result'} or not isinstance(result, str) or not 1 <= len(result) <= 2000:
+                    if set(params or ()) != {'result'} or not isinstance(result, str) or not 1 <= len(result) <= MAX_RESULT:
                         raise _Stop('invalid_action')
                     answer, stop = result, 'completed'
                     return {'ok': True}
@@ -259,7 +259,7 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
             elif time.monotonic() >= deadline:
                 code = 'timeout'
             elif outcome.get('type') == 'result' and outcome.get('success'):
-                answer = (outcome.get('final_text') or outcome.get('text') or ''.join(text))[:2000]
+                answer = (outcome.get('final_text') or outcome.get('text') or ''.join(text))[:MAX_RESULT]
             else:
                 code = 'kernel_incomplete'
     except _Stop as error:
