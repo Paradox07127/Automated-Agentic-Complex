@@ -1,12 +1,44 @@
 // Load-time import cycles among a TypeScript tree's own files, which the Electron and web unit tests keep at none.
 // `import type` / `export type` are erased before anything runs, and a dynamic `import()` loads on demand, so neither
-// is an edge.
+// is an edge; Vite's `import.meta.glob(…, { eager: true })` is a static import of every file it matches.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
 const SOURCE = /\.(ts|tsx|mts)$/;
 // `import … from '…'`, `export … from '…'` and a bare `import '…'`; a type-only form is dropped below.
 const SPECIFIER = /\b(import|export)\s+(type\s+)?[^'";()]*?\bfrom\s*['"](\.[^'"]+)['"]|\bimport\s+['"](\.[^'"]+)['"]/g;
+
+// `import.meta.glob(<pattern or [patterns]>, { … eager: true … })`.
+const EAGER_GLOB = /\bimport\.meta\.glob\s*(?:<[^>]*>)?\(\s*(\[[^\]]*\]|'[^']*'|"[^"]*")\s*,\s*\{[^}]*\beager\s*:\s*true\b[^}]*\}\s*\)/g;
+
+/** The text without comments; a `//` or `/*` inside a string or template literal is kept. */
+function uncommented(text) {
+  let out = '', quote = null;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+    if (quote) {
+      out += c;
+      if (c === '\\') { out += text[i + 1] ?? ''; i += 1; } else if (c === quote) quote = null;
+    } else if (c === '/' && text[i + 1] === '/') {
+      while (i < text.length && text[i] !== '\n') i += 1;
+      out += '\n';
+    } else if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end < 0 ? text.length : end + 1;
+    } else {
+      if (c === "'" || c === '"' || c === '`') quote = c;
+      out += c;
+    }
+  }
+  return out;
+}
+
+/** A glob pattern relative to `from`'s directory as a path RegExp: `**` spans folders, `*` stays in one. */
+function globPattern(from, pattern) {
+  const abs = resolve(dirname(from), pattern).split('\\').join('/');
+  const body = abs.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\//g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '(?:.*/)?');
+  return new RegExp(`^${body}$`);
+}
 
 function files(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
@@ -21,14 +53,24 @@ function target(from, spec) {
 }
 
 export function importGraph(root) {
-  const graph = new Map();
-  for (const file of files(resolve(root))) {
-    const text = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const graph = new Map(), all = files(resolve(root));
+  const posix = (p) => p.split('\\').join('/');
+  for (const file of all) {
+    const text = uncommented(readFileSync(file, 'utf8'));
     const edges = new Set();
     for (const m of text.matchAll(SPECIFIER)) {
       if (m[2]) continue;
       const to = target(file, m[3] ?? m[4]);
       if (to) edges.add(to);
+    }
+    for (const m of text.matchAll(EAGER_GLOB)) {
+      const patterns = [...m[1].matchAll(/'([^']*)'|"([^"]*)"/g)].map((p) => p[1] ?? p[2]);
+      const take = patterns.filter((p) => !p.startsWith('!')).map((p) => globPattern(file, p));
+      const drop = patterns.filter((p) => p.startsWith('!')).map((p) => globPattern(file, p.slice(1)));
+      for (const other of all) {
+        const path = posix(other);
+        if (other !== file && take.some((r) => r.test(path)) && !drop.some((r) => r.test(path))) edges.add(other);
+      }
     }
     graph.set(file, edges);
   }
