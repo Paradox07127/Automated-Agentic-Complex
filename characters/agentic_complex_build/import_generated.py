@@ -13,9 +13,10 @@ import shutil
 
 import numpy as np
 from character_library import Package, Library, read_json, write_json, need
-from resource_store import clone_or_copy, digest
+from resource_store import digest
 from .common import canonical_json, sha256_bytes
 from .import_vmd import install_clips, package_rig
+from .package_copy import new_output, publish_generation
 from . import secondary_fit, style_retarget
 from .mmd import rotation
 from .mmd.native_rig import NativeRig, package_humanoid
@@ -183,9 +184,7 @@ class SomaToRig:
 def import_generated(package_path, output, skeleton, clips, model=DEFAULT_MODEL, foot_lock=True, secondary=None):
     """clips: dicts of npz, slot, name (action name) and title."""
     # install_clips checks the inventory's SHA-256 of each file it rewrites; the library checks the others when it publishes.
-    package = Package(package_path, deep=False); output = Path(output).resolve()
-    need(not output.exists(), 'output_already_exists')
-    need(not output.is_relative_to(package.root), 'output_inside_input_package')
+    package = Package(package_path, deep=False); output = new_output(package, output)
     sk = read_skeleton(skeleton); rig_doc, rig_sha = package_rig(package); rig = NativeRig(rig_doc, package_humanoid(package))
     convert = SomaToRig(rig, sk, style_retarget.load_stand(), style_retarget.rig_reference(package.root)); prepared = []; rows = []
     fitted = read_json(secondary) if secondary else None
@@ -235,19 +234,12 @@ def main():
         report = import_generated(a.package, a.output, a.skeleton, a.clip, a.model, not a.no_foot_lock, a.secondary)
         print(json.dumps(report, ensure_ascii=False)); return
     need(not a.output.resolve().is_relative_to(a.library.resolve()), 'output_inside_input_library')
-    packages = Library(a.library).packages(); by = {x.id: x for x in packages}; need(a.character in by, 'unknown_character')
+    library = Library(a.library); by = {x.id: x for x in library.packages()}; need(a.character in by, 'unknown_character')
     a.output.mkdir(parents=True)
     try:
         target = a.output/'packages-built'/a.character
         report = import_generated(by[a.character].root, target, a.skeleton, a.clip, a.model, not a.no_foot_lock, a.secondary)
-        library = Library(a.output/'library'); library.root.mkdir(); built = []
-        for original in packages:
-            package = Package(target if original.id == a.character else original.root)
-            destination = library.root/'packages'/package.id/package.sha256; destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(package.root, destination, symlinks=True, copy_function=clone_or_copy)
-            built.append(Package(destination, deep=False))
-        default = Library(a.library).snapshot()['default_character']
-        library.publish(sorted(built, key=lambda x: (x.id != default, x.id)))
+        publish_generation(library, a.output/'library', {a.character: target})
         result = dict(passed=True, catalog=str(a.output/'library/current.json'), report=report)
         write_json(a.output/'import-result.json', result); print(json.dumps(result, ensure_ascii=False))
     except BaseException:

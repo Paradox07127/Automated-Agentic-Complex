@@ -5,6 +5,7 @@ The output creates a NEW offline generation, never mutates the
 input library or an installed package. The ordinary character installer consumes
 the output; replacing an existing ID is performed offline, not during a live character switch.
 """
+from functools import partial
 from pathlib import Path
 import argparse
 import copy
@@ -20,8 +21,9 @@ import wave
 from character import pack_rows
 from character_library import Package, Library, read_json, write_json, need, export_package
 import native_bundle
-from resource_store import clone_or_copy, digest
+from resource_store import digest
 from .common import canonical_json, reference as ref, sha256_bytes
+from .package_copy import bump_patch, bundle_files, cloned_ref, finish, new_output, publish_generation, staged
 from .stance import stances
 from .motion_import.edit import write_document
 from .motion_import.take import MAX_SECONDS, VMD_SCHEMA
@@ -260,9 +262,7 @@ def import_motion(package_path, vmd_path, output, source_model=None, duration=No
     progress = progress or (lambda stage, fraction: None)
     progress('sample', 0)
     # install_clips checks the inventory's SHA-256 of each file it rewrites; the library checks the others when it publishes.
-    package = Package(package_path, deep=False); output = Path(output).resolve()
-    need(not output.exists(), 'output_already_exists')
-    need(not output.is_relative_to(package.root),'output_inside_input_package')
+    package = Package(package_path, deep=False); output = new_output(package, output)
     need(math.isfinite(start) and start >= 0, 'invalid_motion_start')
     need(isinstance(sample_rate, (int, float)) and not isinstance(sample_rate, bool) and 15 <= sample_rate <= 120, 'invalid_sample_rate')
     sample_rate = int(round(sample_rate))
@@ -434,14 +434,10 @@ def install_clips(package,output,clips,report_name,report):
     from .mmd.native_rig import package_humanoid
     # prepare_music decodes with macOS afconvert; Windows ships no audio decoder program.
     need(sys.platform!='win32' or not any(clip['bgm'] for clip in clips),'bgm_unsupported_on_windows')
-    output=Path(output).resolve()
-    need(not output.exists(), 'output_already_exists')
-    need(not output.is_relative_to(package.root),'output_inside_input_package')
+    output=new_output(package,output)
     humanoid=package_humanoid(package)
-    output.parent.mkdir(parents=True,exist_ok=True)
-    stage=Path(tempfile.mkdtemp(prefix='.vmd-',dir=output.parent)); shutil.rmtree(stage)
-    try:
-        shutil.copytree(package.root,stage,symlinks=True,copy_function=clone_or_copy)
+    with staged(package,output,'.vmd-') as stage:
+        reference=partial(cloned_ref,package,stage)
         definition=read_json(stage/'character.json'); runtime=stage/Path(package.native_ref['file']).parent
         native_path=stage/package.native_ref['file']; native=read_json(native_path); entry=native['characters'][0]
         archive_path=runtime/entry['actor_archive']['file']; archive=read_json(archive_path)
@@ -450,17 +446,6 @@ def install_clips(package,output,clips,report_name,report):
         palette_path=pack_rows.resolve(animation,pack_rows.single(pack,'animation','palette_contract')); palette=read_json(palette_path)
         def change(folder,file,fn):
             p=folder/file; d=read_json(p);fn(d);write_document(p,d)
-        def reference(p,root):
-            """ref(p,root); a file still as cloned (an APFS clone keeps size and mtime) keeps the hash of the package's inventory, which the
-            library checks in the copy it publishes; a file the import rewrote was read from a package file that must match it."""
-            # String slices: p lies under root and root under stage, and relative_to is slow over every file of a package.
-            key=str(p)[len(str(stage))+1:];known=package.inventory.get(key)
-            if known is None:return ref(p,root)
-            a,b=p.stat(),(package.root/key).stat()
-            if (a.st_size,a.st_mtime_ns)!=(b.st_size,b.st_mtime_ns):
-                need(digest(package.root/key)==known['sha256'],'file_sha_mismatch')
-                return ref(p,root)
-            return dict(file=str(p)[len(str(root))+1:],sha256=known['sha256'],byte_count=known['byte_count'])
         installed=[]
         for clip in clips:
             name,action,q,t,bgm=clip['name'],clip['action'],clip['q'],clip['t'],clip['bgm']
@@ -509,17 +494,14 @@ def install_clips(package,output,clips,report_name,report):
         write_json(pack_path,pack);entry['c7']=ref(pack_path,runtime);entry['actor_archive']=ref(archive_path,runtime)
         native_bundle.prune(runtime,native)
         roles={x['file']:x.get('roles',['runtime_imported_motion']) for x in native['files']}
-        native['files']=[dict(**reference(p,runtime),roles=roles.get(p.relative_to(runtime).as_posix(),['runtime_imported_motion']))for p in sorted(runtime.rglob('*'))if p.is_file() and p!=native_path]
+        native['files']=[dict(**r,roles=roles.get(r['file'],['runtime_imported_motion']))for r in bundle_files(runtime,native_path,reference)]
         write_json(native_path,native);native_bundle.verify(runtime)
         definition['components']['render']['native_bundle']=ref(native_path,stage)
-        major,minor,patch=map(int,definition['version'].split('.'));definition['version']=f'{major}.{minor}.{patch+1}'
+        definition['version']=bump_patch(definition['version'])
         report=report(installed,digest(archive_path.parent/archive['rig']['file'])==archive['rig']['sha256'])
         write_json(stage/'provenance'/(report_name+'.json'),report)
-        definition['inventory']=[reference(p,stage)for p in sorted(stage.rglob('*'))if p.is_file() and p!=stage/'character.json']
-        write_json(stage/'character.json',definition);Package(stage,deep=False);stage.rename(output)
+        finish(stage,definition,output,reference)
         return report
-    finally:
-        if stage.exists():shutil.rmtree(stage)
 
 
 def main():
@@ -537,7 +519,7 @@ def main():
     a=p.parse_args();need(not a.output.exists(),'output_already_exists')
     need(not a.output.resolve().is_relative_to(a.library.resolve()),'output_inside_input_library')
     need(len(set(a.character))==len(a.character),'duplicate_character')
-    packages=Library(a.library).packages();by={x.id:x for x in packages};need(set(a.character).issubset(by),'unknown_character')
+    source=Library(a.library);by={x.id:x for x in source.packages()};need(set(a.character).issubset(by),'unknown_character')
     a.output.mkdir(parents=True);reports=[];selected={}
     try:
         for cid in a.character:
@@ -547,18 +529,7 @@ def main():
                                  sample_rate=a.sample_rate,preroll=a.preroll)
             reports.append(report);selected[cid]=target
             if a.export:export_package(target,a.output/(cid+'.endfield-character'))
-        library=Library(a.output/'library');library.root.mkdir()
-        built=[]
-        # A new offline generation owns real APFS clones, never write-through
-        # symlinks/hardlinks or a replacement underneath a live character-switch transaction.
-        for original in packages:
-            source=Package(selected.get(original.id,original.root))
-            destination=library.root/'packages'/source.id/source.sha256
-            destination.parent.mkdir(parents=True,exist_ok=True)
-            shutil.copytree(source.root,destination,symlinks=True,copy_function=clone_or_copy)
-            built.append(Package(destination,deep=False))
-        default=Library(a.library).snapshot()['default_character']
-        library.publish(sorted(built,key=lambda package:(package.id!=default,package.id)))
+        publish_generation(source,a.output/'library',selected)
         write_json(a.output/'import-result.json',dict(passed=True,catalog=str(a.output/'library/current.json'),reports=reports))
         print(json.dumps(dict(passed=True,catalog=str(a.output/'library/current.json'),reports=reports),ensure_ascii=False))
     except BaseException:

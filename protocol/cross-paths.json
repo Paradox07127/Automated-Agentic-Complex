@@ -17,7 +17,7 @@
    "characters/agentic_complex_build/motion_families.py",
    "characters/agentic_complex_build/mesh_codec.py", "characters/agentic_complex_build/efmi_geometry.py",
    "characters/agentic_complex_build/mod_settings.py", "characters/agentic_complex_build/texture_mips.py",
-   "characters/agentic_complex_build/texture_dhash.py"],
+   "characters/agentic_complex_build/texture_dhash.py", "characters/agentic_complex_build/package_copy.py"],
   "harness.pi": ["agent/agentd/character_agent/pi-runtime/"],
   "browser": ["agent/browser/"],
   "tts": ["voice/tts-service/"]
@@ -78,7 +78,7 @@
   {"row": "character-library", "token": "character.json", "files": ["agent/agentd/brain/characters.py", "agent/agentd/character_library.py", "agent/agentd/distribution_seed.py", "agent/agentd/outfit_tool.py",
    "characters/agentic_complex_build/import_outfit.py", "characters/agentic_complex_build/import_vmd.py",
    "characters/agentic_complex_build/motion_import/edit.py", "characters/agentic_complex_build/motion_import/chain_edit.py",
-   "agent/agentd/motion_tool.py"]},
+   "agent/agentd/motion_tool.py", "characters/agentic_complex_build/package_copy.py"]},
   {"row": "character-library", "token": "actions.json", "files": ["agent/agentd/motion/catalog.py", "agent/agentd/motion_tool.py", "agent/agentd/personal/brief_day.py",
    "characters/agentic_complex_build/import_vmd.py", "characters/agentic_complex_build/motion_import/edit.py",
    "characters/agentic_complex_build/motion_import/chain_edit.py"]},

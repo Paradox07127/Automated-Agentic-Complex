@@ -9,20 +9,19 @@ a chains key. Any problem refuses the whole proposal. An action row whose clip's
 and duration, as build_original_agent_motion writes them.
 """
 import copy
+from functools import partial
 import math
 from pathlib import Path
-import shutil
-import tempfile
 
 from character import pack_rows
 from character_library import Package, PackageError, need, read_json, write_json
 import native_bundle
-from resource_store import clone_or_copy
 from ..common import canonical_json, reference as ref, sha256_bytes
 from ..motion_families import chain_timing, check_families, pooled
 from ..motion_graph import FILE as GRAPH, pack_graph, policy_chain, text
+from ..package_copy import bump_patch, bundle_files, cloned_ref, finish, new_output, staged
 from ..pose_family import SCHEMA as POSE_FAMILIES
-from .edit import EDIT_SCHEMA, cloned_ref, write_document
+from .edit import EDIT_SCHEMA, write_document
 
 SCHEMA = 'endfield-motion-chain-proposal/v1'
 MAX_BLEND_S = 2.0
@@ -172,15 +171,11 @@ def chain_package(package_root, output, proposal):
 
     Raises Refused with the proposal's problems, writing nothing."""
     # cloned_ref checks the inventory's SHA-256 of each file this rewrites; the library checks the others when it publishes.
-    package = Package(package_root, deep=False); output = Path(output).resolve()
-    need(not output.exists(), 'output_already_exists')
-    need(not output.is_relative_to(package.root), 'output_inside_input_package')
+    package = Package(package_root, deep=False); output = new_output(package, output)
     result = plan(package, proposal)
     if result['problems']: raise Refused(result['problems'])
-    output.parent.mkdir(parents=True, exist_ok=True)
-    stage = Path(tempfile.mkdtemp(prefix='.edit-', dir=output.parent)); shutil.rmtree(stage)
-    try:
-        shutil.copytree(package.root, stage, symlinks=True, copy_function=clone_or_copy)
+    with staged(package, output, '.edit-') as stage:
+        reference = partial(cloned_ref, package, stage)
         definition = read_json(stage/'character.json'); runtime = stage/Path(package.native_ref['file']).parent
         native_path = stage/package.native_ref['file']; native = read_json(native_path); entry = native['characters'][0]
         pack_path = runtime/entry['c7']['file']; pack = read_json(pack_path)
@@ -191,14 +186,11 @@ def chain_package(package_root, output, proposal):
         write_json(pack_path, pack); entry['c7'] = ref(pack_path, runtime)
         native_bundle.prune(runtime, native)
         previous = {x['file']: x for x in native['files']}
-        native['files'] = [dict(previous[p.relative_to(runtime).as_posix()], **cloned_ref(package, stage, p, runtime)) for p in sorted(runtime.rglob('*')) if p.is_file() and p != native_path]
+        native['files'] = [dict(previous[r['file']], **r) for r in bundle_files(runtime, native_path, reference)]
         write_json(native_path, native); native_bundle.verify(runtime)
         definition['components']['render']['native_bundle'] = ref(native_path, stage)
-        major, minor, patch = map(int, definition['version'].split('.')); definition['version'] = f'{major}.{minor}.{patch+1}'
+        definition['version'] = bump_patch(definition['version'])
         report = dict(schema=EDIT_SCHEMA, character=package.id, op='chain', edits=proposal['edits'], previous_version=package.version)
         write_json(stage/'provenance'/('edit-'+sha256_bytes(canonical_json(report))[:16]+'.json'), report)
-        definition['inventory'] = [cloned_ref(package, stage, p, stage) for p in sorted(stage.rglob('*')) if p.is_file() and p != stage/'character.json']
-        write_json(stage/'character.json', definition); Package(stage, deep=False); stage.rename(output)
+        finish(stage, definition, output, reference)
         return report
-    finally:
-        if stage.exists(): shutil.rmtree(stage)

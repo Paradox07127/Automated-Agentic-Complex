@@ -16,16 +16,15 @@ import argparse
 import json
 import re
 import shutil
-import tempfile
 from collections import defaultdict
 from pathlib import Path
 
 from character import pack_rows
 from character_library import Library, Package, need, read_json, write_json
 import native_bundle
-from resource_store import clone_or_copy
 from .common import reference
 from .mmd.rig_math import pack_humanoid
+from .package_copy import bump_patch, bundle_files, finish, new_output, publish_generation, staged
 from .pose_family import Poses, gap_cm, nearest
 
 
@@ -993,11 +992,8 @@ def pack_graph(character, pack, archive_path, animation=None, interaction=None, 
 def graft(package_path, output):
     """The character package at `package_path` copied to the NEW directory `output` with animation/motion-graph.json
     (re)written and registered in its pack, every reference rehashed and the version's patch bumped; returns the counts."""
-    package = Package(package_path); output = Path(output).resolve()
-    need(not output.exists() and not output.is_relative_to(package.root), 'invalid_motion_graph_output')
-    output.parent.mkdir(parents=True, exist_ok=True); stage = Path(tempfile.mkdtemp(prefix='.motion-graph-', dir=output.parent)); shutil.rmtree(stage)
-    try:
-        shutil.copytree(package.root, stage, symlinks=True, copy_function=clone_or_copy)
+    package = Package(package_path); output = new_output(package, output)
+    with staged(package, output, '.motion-graph-') as stage:
         native_path = stage/package.native_ref['file']; root = native_path.parent; native = read_json(native_path); entry = native['characters'][0]
         pack_path = root/entry['c7']['file']; animation = pack_path.parent/'animation'
         document = pack_graph(package.id, pack_path, root/entry['actor_archive']['file'])
@@ -1007,17 +1003,12 @@ def graft(package_path, output):
         write_json(pack_path, pack); entry['c7'] = reference(pack_path, root)
         native_bundle.prune(root, native)
         roles = {r['file']: r['roles'] for r in native['files']}
-        native['files'] = [dict(**reference(p, root), roles=roles.get(p.relative_to(root).as_posix(), ['motion_graph']))
-                           for p in sorted(root.rglob('*')) if p.is_file() and p != native_path]
+        native['files'] = [dict(**r, roles=roles.get(r['file'], ['motion_graph'])) for r in bundle_files(root, native_path, reference)]
         write_json(native_path, native); native_bundle.verify(root)
         definition = read_json(stage/'character.json'); definition['components']['render']['native_bundle'] = reference(native_path, stage)
-        major, minor, patch = map(int, definition['version'].split('.')); definition['version'] = f'{major}.{minor}.{patch + 1}'
-        definition['inventory'] = [reference(p, stage) for p in sorted(stage.rglob('*')) if p.is_file() and p != stage/'character.json']
-        write_json(stage/'character.json', definition); Package(stage); stage.rename(output)
+        definition['version'] = bump_patch(definition['version'])
+        finish(stage, definition, output, reference, deep=True)
         return document['counts']
-    finally:
-        if stage.exists():
-            shutil.rmtree(stage)
 
 
 def graft_library(catalog, output):
@@ -1029,16 +1020,12 @@ def graft_library(catalog, output):
     packages = source.packages()
     output.mkdir(parents=True)
     try:
-        counts, built = {}, []
-        library = Library(output/'library'); library.root.mkdir()
+        counts, grafted = {}, {}
         for original in packages:
-            path = original.root
             if original.render_enabled:
-                path = output/'packages-built'/original.id
-                counts[original.id] = graft(original.root, path)
-            package = Package(path); dest = library.root/'packages'/package.id/package.sha256; dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(package.root, dest, symlinks=True, copy_function=clone_or_copy); built.append(Package(dest, deep=False))
-        library.publish(built, default=source.snapshot()['default_character'])
+                grafted[original.id] = output/'packages-built'/original.id
+                counts[original.id] = graft(original.root, grafted[original.id])
+        publish_generation(source, output/'library', grafted)
         write_json(output/'result.json', dict(passed=True, characters=counts))
         return counts
     except BaseException:

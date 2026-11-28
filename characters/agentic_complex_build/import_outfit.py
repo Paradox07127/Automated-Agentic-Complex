@@ -15,11 +15,10 @@ from pathlib import Path
 import argparse
 import dataclasses
 from datetime import datetime, timezone
+from functools import partial
 import json
 import re
-import shutil
 import struct
-import tempfile
 import zlib
 
 import numpy as np
@@ -28,10 +27,10 @@ from character import pack_rows
 from character_library import Package, read_json, write_json, need
 import native_bundle
 import pool_codec
-from resource_store import clone_or_copy
 import vulkan_outfit
 from .common import canonical_json, reference as ref, sha256_bytes, sha256_file
 from . import eff_mod, efmi_geometry, efmi_mod, mod_settings, outfit_compose, texture_dhash
+from .package_copy import bump_patch, bundle_files, cloned_ref, finish, new_output, staged
 
 # skins-R1 LAYOUT.json (endfield-efmi-layout/v1) without its per-sample measurements and evidence pointers.
 LAYOUT = {'schema': 'endfield-efmi-layout/v1',
@@ -1106,33 +1105,19 @@ def write_package(package, copy, output, appearance, cloned, hidden, fields, pro
         for digest, raw in written.items():(character_dir/vulkan_outfit.OWN/digest).write_bytes(raw)
         frame_path.write_bytes(table); entry[native_bundle.VULKAN[0]] = ref(frame_path, runtime)
     native_bundle.prune(runtime, native)
-    kept = {}
-    def reference(p, root):
-        """ref(p, root); a file still as cloned (cp -c keeps size and mtime) keeps the hash of the installed package's inventory,
-        which no later step hashes again; a file the import rewrote was read from a package file that must match it."""
-        # String slices: p lies under root and root under tmp, and relative_to is slow over every file of a package.
-        key = str(p)[len(str(tmp))+1:]; known = package.inventory.get(key)
-        if known is None:return ref(p, root)
-        a, b = p.stat(), (package.root/key).stat()
-        if (a.st_size, a.st_mtime_ns) != (b.st_size, b.st_mtime_ns):
-            need(sha256_file(package.root/key) == known['sha256'], 'file_sha_mismatch')
-            return ref(p, root)
-        rel = str(p)[len(str(root))+1:]; kept[rel] = known['sha256']
-        return dict(file=rel, sha256=known['sha256'], byte_count=known['byte_count'])
+    kept = {}; reference = partial(cloned_ref, package, tmp, kept=kept)
     roles = {x['file']: x.get('roles', ['runtime_imported_outfit']) for x in native['files']}
-    native['files'] = [dict(**reference(p, runtime), roles=roles.get(p.relative_to(runtime).as_posix(), ['runtime_imported_outfit']))
-                       for p in sorted(runtime.rglob('*')) if p.is_file() and p != native_path]
+    native['files'] = [dict(**r, roles=roles.get(r['file'], ['runtime_imported_outfit'])) for r in bundle_files(runtime, native_path, reference)]
     # verify hashes only what reference did not take from the installed package's inventory.
     weapon = definition['components']['render'].get('weapon_visibility')
     required = {entry['id']: [weapon['shown_appearance'], weapon['hidden_appearance']]} if weapon else None
     write_json(native_path, native); native_bundle.verify(runtime, kept, required)
     definition['components']['render']['native_bundle'] = ref(native_path, tmp)
-    major, minor, patch = map(int, definition['version'].split('.')); definition['version'] = f'{major}.{minor}.{patch+1}'
+    definition['version'] = bump_patch(definition['version'])
     report = dict(schema='endfield-outfit-import/v1', character=package.id, version=definition['version'],
                   appearance=dict(id=appearance['id'], name=appearance['name']), source=appearance['source'], **fields)
     write_json(tmp/'provenance'/('outfit-'+appearance['id']+'.json'), report)
-    definition['inventory'] = [reference(p, tmp) for p in sorted(tmp.rglob('*')) if p.is_file() and p != tmp/'character.json']
-    write_json(tmp/'character.json', definition); Package(tmp, deep=False); tmp.rename(output)
+    finish(tmp, definition, output, reference)
     progress('write', 1)
     return report
 
@@ -1142,19 +1127,14 @@ def import_outfit(package_root, mod_dir, stage, name=None, mapping=None, progres
     progress = progress or (lambda stage, fraction: None)
     progress('read', 0)
     # reference checks the inventory's SHA-256 of each file this rewrites; the library checks the others when it publishes.
-    package = Package(package_root, deep=False); output = Path(stage).resolve()
-    need(not output.exists(), 'output_already_exists')
-    need(not output.is_relative_to(package.root), 'output_inside_input_package')
+    package = Package(package_root, deep=False); output = new_output(package, stage)
     if eff := is_eff(mod_dir):
         mod = eff_mod.load_eff(mod_dir)
     else:mod = efmi_mod.load_mod(mod_dir)
     mapping = read_json(mapping) if mapping else dict(schema=MAP_SCHEMA)
     need(mapping.get('schema') == MAP_SCHEMA, 'invalid_mapping')
     progress('read', 1); progress('compose', 0)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    tmp = Path(tempfile.mkdtemp(prefix='.outfit-', dir=output.parent)); shutil.rmtree(tmp)
-    try:
-        shutil.copytree(package.root, tmp, symlinks=True, copy_function=clone_or_copy)
+    with staged(package, output, '.outfit-') as tmp:
         copy = Copy(tmp, package.native_ref['file'])
         if eff:return write_package(package, copy, output, *compose_eff(mod, copy, name), progress)
         values = dict(mod.constants, **{'$lod_level': '0'})
@@ -1352,8 +1332,6 @@ def import_outfit(package_root, mod_dir, stage, name=None, mapping=None, progres
                                                 unused=[s.id for s in plan.settings if s.id not in named and s.id not in plan.fixed],
                                                 segments=len(settings['segments']), variants=len(variants) if named else 0,
                                                 variant_bytes=variant_bytes if named else 0, warnings=plan.warnings)), progress)
-    finally:
-        if tmp.exists():shutil.rmtree(tmp)
 
 
 def main(argv=None):

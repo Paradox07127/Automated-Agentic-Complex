@@ -1,16 +1,16 @@
 """Rename or remove an imported motion by rebuilding its package, undoing what import_vmd.install_clips wrote."""
 import json
+from functools import partial
 from pathlib import Path
-import shutil
 import sys
-import tempfile
 
 from character import pack_rows
 from character_library import Package, PackageError, need, read_json, relative, write_json
 import native_bundle
-from resource_store import clone_or_copy, digest
+from resource_store import digest
 from ..common import canonical_json, reference as ref, sha256_bytes
 from ..motion_graph import FILE as GRAPH, pack_graph, text
+from ..package_copy import bump_patch, bundle_files, cloned_ref, finish, new_output, staged
 from .take import RESULT_SCHEMA, VMD_SCHEMA
 
 EDIT_SCHEMA = 'endfield-motion-edit/v1'
@@ -21,20 +21,6 @@ def write_document(path, value):
     """write_json, except the intent-motion-map keeps its key order: ActorMotionPolicy prefers an intent's clips in that order."""
     if Path(path).name != MAP: return write_json(path, value)
     Path(path).write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False) + '\n', encoding='utf-8')
-
-
-def cloned_ref(package, stage, p, root):
-    """ref(p, root) for p in stage, a clone_or_copy copy of package; a file still as cloned (an APFS clone keeps size and mtime) keeps the hash of
-    the package's inventory, which the library checks in the copy it publishes; a file the edit rewrote was read from a package
-    file that must match it."""
-    # String slices: p lies under root and root under stage, and relative_to is slow over every file of a package.
-    key = str(p)[len(str(stage))+1:]; known = package.inventory.get(key)
-    if known is None: return ref(p, root)
-    a, b = p.stat(), (package.root/key).stat()
-    if (a.st_size, a.st_mtime_ns) != (b.st_size, b.st_mtime_ns):
-        need(digest(package.root/key) == known['sha256'], 'file_sha_mismatch')
-        return ref(p, root)
-    return dict(file=str(p)[len(str(root))+1:], sha256=known['sha256'], byte_count=known['byte_count'])
 
 
 def imported_report(package_root, action):
@@ -54,9 +40,7 @@ def edit_package(package_root, output, *, action, title=None, remove=False, musi
     import_vmd did not add too), bad_title, linked_motion (another clip's next or exit or another action row names the clip to
     remove) or outside_package (package JSON names a file outside its inventory)."""
     # cloned_ref checks the inventory's SHA-256 of each file this rewrites; the library checks the others when it publishes.
-    package = Package(package_root, deep=False); output = Path(output).resolve()
-    need(not output.exists(), 'output_already_exists')
-    need(not output.is_relative_to(package.root), 'output_inside_input_package')
+    package = Package(package_root, deep=False); output = new_output(package, output)
     pack_ref = Path(package.native_ref['file']).parent/package.native_entry['c7']['file']
     rows = read_json(package.root/pack_ref.parent/'animation/actions.json')['actions']
     need(any(x['id'] == action for x in rows), 'unknown_action')
@@ -69,10 +53,8 @@ def edit_package(package_root, output, *, action, title=None, remove=False, musi
         need(sys.platform != 'win32' or music['source'] is None, 'bgm_unsupported_on_windows')
     if op == 'rename':
         title = (title or '').strip(); need(1 <= len(title) <= 64, 'bad_title')
-    output.parent.mkdir(parents=True, exist_ok=True)
-    stage = Path(tempfile.mkdtemp(prefix='.edit-', dir=output.parent)); shutil.rmtree(stage)
-    try:
-        shutil.copytree(package.root, stage, symlinks=True, copy_function=clone_or_copy)
+    with staged(package, output, '.edit-') as stage:
+        reference = partial(cloned_ref, package, stage)
         # Package JSON names the files this rewrites and deletes; an absolute or .. path would reach the user's own files.
         def listed(folder, file):
             """The inventory key of folder/file for folder in stage; PackageError outside_package for an absolute, .. or non-POSIX file."""
@@ -176,15 +158,12 @@ def edit_package(package_root, output, *, action, title=None, remove=False, musi
         write_json(pack_path, pack); entry['c7'] = ref(pack_path, runtime); entry['actor_archive'] = ref(archive_path, runtime)
         native_bundle.prune(runtime, native)
         roles = {x['file']: x.get('roles', ['runtime_imported_motion']) for x in native['files']}
-        native['files'] = [dict(**cloned_ref(package, stage, p, runtime), roles=roles.get(p.relative_to(runtime).as_posix(), ['runtime_imported_motion'])) for p in sorted(runtime.rglob('*')) if p.is_file() and p != native_path]
+        native['files'] = [dict(**r, roles=roles.get(r['file'], ['runtime_imported_motion'])) for r in bundle_files(runtime, native_path, reference)]
         write_json(native_path, native); native_bundle.verify(runtime)
         definition['components']['render']['native_bundle'] = ref(native_path, stage)
-        major, minor, patch = map(int, definition['version'].split('.')); definition['version'] = f'{major}.{minor}.{patch+1}'
+        definition['version'] = bump_patch(definition['version'])
         report = dict(schema=EDIT_SCHEMA, character=package.id, op=op, action=action,
                       title=title if op == 'rename' else None, previous_version=package.version)
         write_json(stage/'provenance'/('edit-'+sha256_bytes(canonical_json(report))[:16]+'.json'), report)
-        definition['inventory'] = [cloned_ref(package, stage, p, stage) for p in sorted(stage.rglob('*')) if p.is_file() and p != stage/'character.json']
-        write_json(stage/'character.json', definition); Package(stage, deep=False); stage.rename(output)
+        finish(stage, definition, output, reference)
         return report
-    finally:
-        if stage.exists(): shutil.rmtree(stage)

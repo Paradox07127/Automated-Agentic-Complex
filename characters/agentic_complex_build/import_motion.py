@@ -13,8 +13,8 @@ import shutil
 import sys
 
 from character_library import Package, Library, read_json, write_json, need, export_package
-from resource_store import clone_or_copy
 from agentic_complex_build.motion_import import pipeline, take
+from agentic_complex_build.package_copy import publish_generation
 
 
 def main():
@@ -31,7 +31,7 @@ def main():
     need(not a.output.resolve().is_relative_to(a.library.resolve()),'output_inside_input_library')
     need(len(set(a.character))==len(a.character),'duplicate_character')
     bone_map=read_json(a.bone_map) if a.bone_map else None
-    packages=Library(a.library).packages();by={x.id:x for x in packages};need(set(a.character).issubset(by),'unknown_character')
+    source=Library(a.library);by={x.id:x for x in source.packages()};need(set(a.character).issubset(by),'unknown_character')
     a.output.mkdir(parents=True);results=[];selected={}
     try:
         for cid in a.character:
@@ -42,17 +42,7 @@ def main():
             results.append(take.build_result(character=cid,version=Package(target).version,created_at=created_at,**parts))
             selected[cid]=target
             if a.export:export_package(target,a.output/(cid+'.endfield-character'))
-        library=Library(a.output/'library');library.root.mkdir()
-        built=[]
-        # Real APFS clones, as import_vmd.main publishes: never links into the input library.
-        for original in packages:
-            source=Package(selected.get(original.id,original.root))
-            destination=library.root/'packages'/source.id/source.sha256
-            destination.parent.mkdir(parents=True,exist_ok=True)
-            shutil.copytree(source.root,destination,symlinks=True,copy_function=clone_or_copy)
-            built.append(Package(destination,deep=False))
-        default=Library(a.library).snapshot()['default_character']
-        library.publish(sorted(built,key=lambda package:(package.id!=default,package.id)))
+        publish_generation(source,a.output/'library',selected)
         write_json(a.output/'import-result.json',results)
         print(json.dumps(results,ensure_ascii=False))
     except BaseException:
