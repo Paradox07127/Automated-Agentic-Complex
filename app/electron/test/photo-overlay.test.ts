@@ -14,17 +14,9 @@ import { PhotoOverlayWindow, type PhotoTarget } from '../src/main/camera/photo-o
 import { CAPTURE_OFFERS, linkAvatarHost } from '../src/main/renderer/avatar-host.ts';
 import { ActionFailure, HostLink, type LinkEvent } from '../src/main/renderer/link.ts';
 import { FakeAvatar } from './fake-avatar.ts';
+import { until } from './wait.ts';
 
 const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
-const sleep = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000));
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline) {
-    if (ok()) return true;
-    await sleep(0.01);
-  }
-  return ok();
-}
 
 type Handler = (...args: never[]) => void;
 

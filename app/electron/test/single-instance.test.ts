@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { singleInstance, type SingleInstanceOptions } from '../src/main/single-instance.ts';
+import { settle } from './wait.ts';
 
 /** Locks keyed by support dir, as Electron's lock is keyed by userData, which index.ts puts under the support dir. */
 function fakeLocks() {
@@ -28,7 +29,6 @@ function fakeApp() {
   return app;
 }
 
-const settle = () => new Promise((r) => setImmediate(r));
 
 test('a second shell on the same support dir logs LOCKED and is told to exit; one on another support dir runs', () => {
   const lock = fakeLocks(), lines: string[] = [];

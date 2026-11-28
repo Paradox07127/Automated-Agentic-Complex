@@ -6,6 +6,7 @@ import type { ActivityPolicy } from '../src/common/activity.ts';
 import { type AttentionSample, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { type ActivityPorts, startActivity } from '../src/main/activity/recorder.ts';
+import { settle } from './wait.ts';
 
 // Deny mode with no rules: every window but our own is read.
 const NO_RULES = parseBlacklist({ mode: 'deny' });
@@ -45,7 +46,6 @@ function later<T>() {
   return { promise, resolve };
 }
 
-const settle = async () => { for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r)); };
 
 function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; policy?: ActivityPolicy; blacklist?: BlacklistRules } = {}) {
   let clock = 1_763_539_200_000;
@@ -83,9 +83,9 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     get interval() { return interval; },
     get running() { return fire !== null; },
     set policy(p: ActivityPolicy) { policy = p; },
-    async start() { recorder.update(sample()); recorder.start(); await settle(); },
+    async start() { recorder.update(sample()); recorder.start(); await settle(20); },
     /** Half-second ticks for `seconds`. */
-    async run(seconds: number) { for (let i = 0; i < seconds * 2; i += 1) { clock += 500; fire?.(); await settle(); } },
+    async run(seconds: number) { for (let i = 0; i < seconds * 2; i += 1) { clock += 500; fire?.(); await settle(20); } },
     notify(notification: string, el: unknown = element(), pid = 702, more: Record<string, unknown> = {}) {
       recorder.event('ax.notification', { pid, notification, element: el, ...more });
     },
@@ -170,7 +170,7 @@ test('each event passes the filter against the latest sample', async () => {
 test('nothing is recorded while the sample is locked or asleep, nothing posted before a sample', async () => {
   const t = setup();
   t.recorder.start();
-  await settle();
+  await settle(20);
   t.notify('focus');
   await t.run(6);
   assert.equal(t.posts.length, 0);
@@ -190,7 +190,7 @@ test('a paused attach records no app event', async () => {
   const t = setup();
   t.recorder.update(sample({ locked: true }));
   t.recorder.start();
-  await settle();
+  await settle(20);
   t.recorder.update(sample());
   await t.run(5);
   assert.equal(t.posts.length, 0);
@@ -201,10 +201,10 @@ test('a front app change watches the new app; other apps notifications are ignor
   await t.start();
   t.helper['attention.sample'] = frontOf(NOTES);
   t.recorder.event('workspace.changed', { reason: 'space', front_pid: 800 });
-  await settle();
+  await settle(20);
   assert.equal(t.watches().length, 1);
   t.recorder.event('workspace.changed', { reason: 'front_app', front_pid: 800 });
-  await settle();
+  await settle(20);
   assert.equal(t.watches().at(-1)!.pid, 800);
   t.notify('focus', element(), 702);
   t.notify('focus', element({ label: 'Note' }), 800);
@@ -224,7 +224,7 @@ test('our own process, a blacklisted app or no front app is not watched', async 
   const t = setup();
   await t.start();
   t.recorder.event('workspace.changed', { reason: 'front_app', front_pid: null });
-  await settle();
+  await settle(20);
   assert.deepEqual(t.watches().at(-1), UNWATCH);
   t.notify('focus');
   await t.run(5);
@@ -263,15 +263,15 @@ test('one post at a time; a failed batch goes back to the front and is sent agai
   await t.run(10);
   assert.equal(t.posts.length, 1);
   replies[0]!.resolve(503);
-  await settle();
+  await settle(20);
   await t.run(5);
   assert.deepEqual(t.posts[1]!.map((e) => e.kind), ['app', 'focus']);
   replies[1]!.resolve(0);
-  await settle();
+  await settle(20);
   await t.run(5);
   assert.deepEqual(t.posts[2]!.map((e) => e.kind), ['app', 'focus']);
   replies[2]!.resolve(200);
-  await settle();
+  await settle(20);
   await t.run(10);
   assert.equal(t.posts.length, 3);
 });
@@ -281,15 +281,15 @@ test('stop ends the watch and the ticks; the queue waits for the next start', as
   await t.start();
   t.notify('focus');
   t.recorder.stop();
-  await settle();
+  await settle(20);
   assert.equal(t.running, false);
   assert.deepEqual(t.watches().at(-1), UNWATCH);
   t.notify('value');
   t.recorder.event('workspace.changed', { reason: 'front_app', front_pid: 800 });
-  await settle();
+  await settle(20);
   assert.equal(t.watches().length, 2);
   t.recorder.start();
-  await settle();
+  await settle(20);
   await t.run(5);
   assert.deepEqual(t.kinds(), ['app', 'focus']);
 });
@@ -299,7 +299,7 @@ test('a restarted helper gets the watches from the supervisor; the recorder asks
   await t.start();
   t.recorder.helper(false);
   t.recorder.helper(true);
-  await settle();
+  await settle(20);
   assert.deepEqual(t.requests.map(([op]) => op), ['workspace.watch', 'attention.sample', 'ax.watch']);
   t.notify('focus', element({ label: 'After' }));
   await t.run(5);
@@ -310,7 +310,7 @@ test('a restarted helper gets the watches from the supervisor; the recorder asks
   exited = false;
   failed.recorder.helper(false);
   failed.recorder.helper(true);
-  await settle();
+  await settle(20);
   assert.deepEqual(failed.requests.map(([op]) => op), ['workspace.watch', 'attention.sample', 'ax.watch', 'attention.sample', 'ax.watch']);
 });
 

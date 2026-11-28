@@ -11,6 +11,7 @@ import { initialRuntime, reduced, runtimeJson, runtimePhase, type ServiceView, t
 import { loadConfig } from '../src/main/config.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { supervisorOps } from '../src/main/ops/supervisor.ts';
+import { until } from './wait.ts';
 import { lsofListeners, ownSshListeners, remoteArguments, type ServiceOptions, ServiceSupervisor, tasklistImage, tunnelArguments,
   watcherArguments } from '../src/main/services/supervisor.ts';
 
@@ -35,11 +36,6 @@ const supervisor = (o: Omit<ServiceOptions, 'id'> & { id?: ServiceOptions['id'] 
 
 const text = (s: SlotState) => (s.kind === 'backoff' ? `backoff(${s.seconds})` : s.kind === 'failed' ? `failed(${s.reason})` : s.kind);
 
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline && !ok()) await new Promise((r) => setTimeout(r, 10));
-  return ok();
-}
 
 function hold(): Promise<{ server: Server; port: number }> {
   return new Promise((resolve) => {

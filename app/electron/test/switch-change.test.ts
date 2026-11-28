@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CharacterView } from '../src/common/runtime.ts';
 import { CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
+import { settle } from './wait.ts';
 
-const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
 
 function setup(over: Partial<SwitchPorts> = {}) {
   const ports: SwitchPorts = {
@@ -39,7 +39,7 @@ test('onChange: a hello sets shown and current, agentd\'s report sets agentd, a 
   assert.ok(t.views.some((v) => v.shown === 'b' && !v.switching), 'the late reply tells shown before the restore starts');
   assert.deepEqual(t.last(), view({ current: 'a', shown: 'b', agentd: 'a', switching: true }), 'restoring a');
   t.sw.avatar({ kind: 'changed', id: 'a' });
-  await settle();
+  await settle(20);
   assert.deepEqual(t.last(), view({ current: 'a', shown: 'a', agentd: 'a' }));
 });
 
@@ -50,15 +50,15 @@ test('onChange: a choice is pending until it starts, a choice made while busy st
   t.sw.select('b');
   assert.ok(t.views.some((v) => v.pending === 'b' && !v.switching), 'b is pending before it starts');
   assert.deepEqual(t.last(), view({ current: 'a', shown: 'a', agentd: 'a', switching: true }));
-  await settle();
+  await settle(20);
   t.sw.select('c');
   assert.deepEqual(t.last(), view({ current: 'a', shown: 'a', agentd: 'a', pending: 'c', switching: true }));
   assert.equal(t.sw.pending, 'c');
   t.sw.avatar({ kind: 'changed', id: 'b' });
-  await settle();
+  await settle(20);
   assert.ok(t.views.some((v) => v.current === 'b' && v.agentd === 'b' && v.shown === 'b'), 'b committed');
   t.sw.avatar({ kind: 'changed', id: 'c' });
-  await settle();
+  await settle(20);
   assert.deepEqual(t.last(), view({ current: 'c', shown: 'c', agentd: 'c' }));
   assert.equal(t.sw.pending, null);
 });
@@ -73,7 +73,7 @@ test('onChange: prepare, avatar and commit failures show as failure; a refused c
   const avatar = setup();
   avatar.sw.avatar({ kind: 'current', id: 'a' });
   const refused = avatar.sw.switchOutcome('b');
-  await settle();
+  await settle(20);
   avatar.sw.avatar({ kind: 'failed', id: 'b', reason: 'no_such_character' });
   await refused;
   assert.deepEqual(avatar.last(), view({ current: 'a', shown: 'a', failure: { target: 'b', stage: 'avatar', reason: 'no_such_character' } }));
@@ -81,9 +81,9 @@ test('onChange: prepare, avatar and commit failures show as failure; a refused c
   const commit = setup({ commit: async () => ({ kind: 'rejected', status: 409, reason: 'stale' }) });
   commit.sw.avatar({ kind: 'current', id: 'a' });
   const stale = commit.sw.switchOutcome('b');
-  await settle();
+  await settle(20);
   commit.sw.avatar({ kind: 'changed', id: 'b' });
-  await settle();
+  await settle(20);
   assert.equal(commit.last()?.shown, 'b');
   commit.sw.avatar({ kind: 'changed', id: 'a' });
   await stale;
@@ -95,7 +95,7 @@ test('onChange: agentd set back onto current, refused, leaves agentd unknown; a 
   t.sw.avatar({ kind: 'current', id: 'a' });
   t.sw.agentdReported('z');
   assert.ok(t.views.some((v) => v.agentd === 'z'));
-  await settle();
+  await settle(20);
   assert.deepEqual(t.last(), view({ current: 'a', shown: 'a' }));
 
   const text = setup({ renderable: (id) => id !== 'aide' });

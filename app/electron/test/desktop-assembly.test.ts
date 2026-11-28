@@ -17,6 +17,7 @@ import { PageSession } from '../src/common/page.ts';
 import type { EventSource, StreamEvent } from '../src/common/page.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 import { TurnMarks } from '../src/common/turn-marks.ts';
+import { settle } from './wait.ts';
 
 /** The tokens of the presents sent. */
 const presented: string[] = [];
@@ -548,7 +549,6 @@ test('the presence poll timer runs only while there is no feed or /desktop/prese
     polls.delete(t);
     realClear(t);
   }) as typeof clearInterval;
-  const settle = () => new Promise((r) => setImmediate(r));
   try {
     let status = 200, n = 0;
     const request: AgentdApi['text'] = async () => ({ status, body: JSON.stringify({ n: ++n }) });

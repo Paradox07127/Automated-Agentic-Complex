@@ -16,9 +16,9 @@ import { StackSource } from '../src/common/stack-source.ts';
 import { lookReceipt, shellContext } from '../src/main/context/shell.ts';
 import { shellControl } from '../src/main/control/shell.ts';
 import { shellHotkeys, unregisteredHotkeys } from '../src/main/hotkeys/shell.ts';
+import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
-const settle = async () => { for (let i = 0; i < 30; i += 1) await new Promise((r) => setImmediate(r)); };
 
 /** globalShortcut: refuses the accelerators in `refuse`, keeps each registered press. */
 class Shortcut {
@@ -209,7 +209,7 @@ test('hotkey_look asks agentd to look through the capturer; a requested look put
   const s = setup();
   try {
     s.shortcut.press('Control+Alt+L');
-    await settle();
+    await settle(30);
     assert.deepEqual(s.requests, ['POST /look']);
     assert.ok(s.logs.includes('LOOK result=requested(look-1)'));
     const cards = s.stack.snapshot().cards;
@@ -250,14 +250,14 @@ test('hotkey_selection opens 快速输入 with the read, the refusal or nothing;
   const s = setup();
   try {
     s.shortcut.press('Control+Alt+S');
-    await settle();
+    await settle(30);
     assert.deepEqual(s.opened, [{ kind: 'selection', source: 'selection', text: 'selected words', app: 'TextEdit', truncated: false }]);
     assert.ok(s.logs.includes('SELECTION read source=selection chars=14 truncated=false'));
   } finally { s.done(); }
   const secure = setup({ secure: true });
   try {
     secure.shortcut.press('Control+Alt+S');
-    await settle();
+    await settle(30);
     assert.equal(secure.opened.length, 1);
     assert.equal(secure.opened[0]!.kind, 'selectionRefused');
     assert.ok(!secure.requests.includes('ax.selected_text'));
@@ -265,13 +265,13 @@ test('hotkey_selection opens 快速输入 with the read, the refusal or nothing;
   const empty = setup({ selected: null });
   try {
     empty.shortcut.press('Control+Alt+S');
-    await settle();
+    await settle(30);
     assert.deepEqual(empty.opened, [undefined]);
   } finally { empty.done(); }
   const bare = setup({ desktop: false });
   try {
     bare.shortcut.press('Control+Alt+S');
-    await settle();
+    await settle(30);
     assert.deepEqual(bare.opened, []);
     assert.deepEqual(bare.requests, []);
     assert.ok(bare.logs.includes('SELECTION no_web_desktop'));
@@ -352,13 +352,13 @@ test('computer control: each published state reaches the stack card and computer
     const observe = (conn: number) => control!.event('control.request', { conn,
       request: { id: `r${conn}`, method: 'desktop_observe', session_id: 's1', params: { pid: 800, window_id: 77 } } });
     control!.helper(true);
-    await settle();
+    await settle(30);
     observe(1);
-    await settle();
+    await settle(30);
     assert.deepEqual(phases.at(-1), ['waitingPermission', false]);
     assert.deepEqual(stack.snapshot().cards, []);
     await control!.grant('observation', control!.state.challenge);
-    await settle();
+    await settle(30);
     // The fake helper has no control.observe: observing, then failed.
     const seen: { phase: string; cards: unknown[] }[] = [];
     const before = phases.length;
@@ -368,7 +368,7 @@ test('computer control: each published state reaches the stack card and computer
       seen.push({ phase: s?.phase ?? 'none', cards: stack.snapshot().cards.map((c) => c.id) });
     };
     observe(2);
-    await settle();
+    await settle(30);
     assert.deepEqual(phases.slice(before), [['observing', true], ['failed', false]]);
     assert.deepEqual(seen, [{ phase: 'observing', cards: ['computer-use'] }, { phase: 'failed', cards: [] }]);
     assert.equal(stack.snapshot().history[0]!.title, '电脑操作');

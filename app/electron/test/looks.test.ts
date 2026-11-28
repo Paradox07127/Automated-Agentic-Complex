@@ -24,16 +24,8 @@ import { AvatarLooks, linkSwitchPorts, type LooksOptions, rememberedLooks } from
 import { rendererArguments } from '../src/main/renderer/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { PushSource } from '../src/common/push.ts';
+import { sleep, until } from './wait.ts';
 
-const sleep = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000));
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline) {
-    if (ok()) return true;
-    await sleep(0.02);
-  }
-  return ok();
-}
 
 const APPEARANCES = [{ id: 'default', name: '默认' }, { id: 'summer', name: '夏装', kind: 'imported' }];
 const LAYERS = [{ id: 'coat', name: '外套' }, { id: 'hat', name: '帽子' }];
@@ -571,7 +563,7 @@ test('avatar.setActionSwitches: two overlapping saves keep both changes; an id t
   const saved: Record<string, boolean>[] = [];
   const avatar = { currentCharacter: 'aster', actions: async () => {
     const now = { ...table };
-    await sleep(0.02);
+    await sleep(20);
     return { switches: now };
   } };
   const looks = { saveSwitches: async (character: string, switches: Record<string, boolean>) => {

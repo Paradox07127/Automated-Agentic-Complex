@@ -14,8 +14,8 @@ import { type AvatarHost, resendOverrides } from '../src/main/ops/avatar.ts';
 import type { ToolResult } from '../src/main/ops/context.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { ActionFailure, type CommandResult, type LinkEvent, type MotionOverrides } from '../src/main/renderer/link.ts';
+import { sleep } from './wait.ts';
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const ALL = ['actions', 'ack', 'action_loop', 'motion_overrides', 'play_chain'];
 
 /** A handshaken renderer that lists `capabilities`; the test drives its receipts. */

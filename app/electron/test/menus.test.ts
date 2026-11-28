@@ -10,6 +10,7 @@ import { makeOverlay } from '../src/main/platform/index.ts';
 import { iconBitmap, squareIcon } from '../src/main/menus/icon.ts';
 import { type MenuItem, type MenuPorts, SettingsChanges } from '../src/main/menus/items.ts';
 import { trayContextMenu, trayMenu } from '../src/main/menus/tray.ts';
+import { settle } from './wait.ts';
 
 /** MenuBarMenuState.sample. */
 const SAMPLE: MenuState = {
@@ -53,7 +54,6 @@ function find(menu: MenuItem[], label: string): MenuItem {
 const sub = (menu: MenuItem[], label: string) => find(menu, label).submenu as MenuItem[];
 const click = (i: MenuItem) => (i.click as () => void)();
 /** Lets a port's promise settle. */
-const settle = () => new Promise((r) => setImmediate(r));
 
 test('menus: the tray menu has every title, submenus included', () => {
   const menu = trayMenu(SAMPLE, ports().ports);

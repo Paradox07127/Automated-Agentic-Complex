@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CharacterSwitch, type SetResult, type SwitchPorts } from '../src/common/switch.ts';
+import { settle } from './wait.ts';
 
-const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
 
 function setup(over: Partial<SwitchPorts> = {}) {
   const ports: SwitchPorts = {
@@ -29,15 +29,15 @@ test('a refused POST /character is posted again after the backoff with no other 
   const sw = setup({ setAgentdCharacter: async (id) => { posts.push(id); return refusals-- > 0 ? refused : { kind: 'changed', changed: true }; } });
   sw.avatar({ kind: 'current', id: 'a' });
   sw.agentdReported('z');
-  await settle();
+  await settle(20);
   assert.deepEqual(posts, ['a']);
   assert.equal(sw.agentd, null);
   t.mock.timers.tick(sw.agentdRetry * 1000);
-  await settle();
+  await settle(20);
   assert.deepEqual(posts, ['a', 'a']);
   assert.equal(sw.agentd, 'a');
   t.mock.timers.tick(sw.agentdRetryMax * 1000);
-  await settle();
+  await settle(20);
   assert.deepEqual(posts, ['a', 'a'], 'nothing more once agentd took it');
 });
 
@@ -50,8 +50,8 @@ test('the retry backs off up to its cap, stops while agentd is down and ends whe
   sw.agentdRetryMax = 4;
   sw.avatar({ kind: 'current', id: 'a' });
   sw.agentdReported('z');
-  await settle();
-  const after = async (ms: number) => { t.mock.timers.tick(ms); await settle(); return posts; };
+  await settle(20);
+  const after = async (ms: number) => { t.mock.timers.tick(ms); await settle(20); return posts; };
   assert.equal(posts, 1);
   assert.equal(await after(999), 1);
   assert.equal(await after(1), 2);
@@ -72,14 +72,14 @@ test('a switch committed while a retry waits ends the retry', async (t) => {
   const sw = setup({ setAgentdCharacter: async (id) => { posts.push(id); return refused; } });
   sw.avatar({ kind: 'current', id: 'a' });
   sw.agentdReported('z');
-  await settle();
+  await settle(20);
   const outcome = sw.switchOutcome('b');
-  await settle();
+  await settle(20);
   sw.avatar({ kind: 'changed', id: 'b' });
   assert.deepEqual(await outcome, { kind: 'switched' });
   assert.equal(sw.agentd, 'b');
   t.mock.timers.tick(sw.agentdRetryMax * 1000);
-  await settle();
+  await settle(20);
   assert.deepEqual(posts, ['a']);
 });
 
@@ -91,7 +91,7 @@ test('prepare\'s same_character: agentd already speaks the target, the avatar sw
   });
   sw.avatar({ kind: 'current', id: 'a' });
   const outcome = sw.switchOutcome('b');
-  await settle();
+  await settle(20);
   sw.avatar({ kind: 'changed', id: 'b' });
   assert.deepEqual(await outcome, { kind: 'switched' });
   assert.equal(sw.current, 'b');
@@ -108,10 +108,10 @@ test('prepare\'s same_character, then the avatar refuses: agentd is set back ont
   });
   sw.avatar({ kind: 'current', id: 'a' });
   const outcome = sw.switchOutcome('b');
-  await settle();
+  await settle(20);
   sw.avatar({ kind: 'failed', id: 'b', reason: 'no_such_character' });
   assert.deepEqual(await outcome, { kind: 'failed', stage: 'avatar', reason: 'no_such_character' });
-  await settle();
+  await settle(20);
   assert.deepEqual(posts, ['a']);
   assert.equal(sw.agentd, 'a');
 });
@@ -122,9 +122,9 @@ test('a renderer that does not know the target (unknown_character) restarts as t
   const sw = setup({ restartAvatar: (id) => { restarts.push(id); }, commit: async (id) => { commits.push(id); return { kind: 'committed' }; } });
   sw.avatar({ kind: 'current', id: 'a' });
   const outcome = sw.switchOutcome('b');
-  await settle();
+  await settle(20);
   sw.avatar({ kind: 'failed', id: 'b', reason: 'unknown_character' });
-  await settle();
+  await settle(20);
   assert.deepEqual(restarts, ['b']);
   sw.avatar({ kind: 'current', id: 'b' });
   assert.deepEqual(await outcome, { kind: 'switched' });

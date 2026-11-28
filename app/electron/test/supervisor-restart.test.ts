@@ -11,6 +11,7 @@ import { cliScript, hookScript } from '../src/common/onboarding.ts';
 import { AgentdSupervisor } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { RendererSupervisor } from '../src/main/renderer/supervisor.ts';
+import { until } from './wait.ts';
 
 /** Appends its arguments to `launches`, answers /health ok on `--port`, and exits when its stdin ends (Windows' stop). */
 const fakeAgentd = (launches: string) => String.raw`
@@ -32,11 +33,6 @@ function freePort(): Promise<number> {
   });
 }
 
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline && !ok()) await new Promise((r) => setTimeout(r, 20));
-  return ok();
-}
 
 const lines = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean) : []);
 

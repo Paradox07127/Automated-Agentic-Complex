@@ -17,8 +17,8 @@ import type { HelperReply } from '../src/main/helper/client.ts';
 import { HotkeyRecorder } from '../src/main/hotkeys/record.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { settingsOps } from '../src/main/ops/settings.ts';
+import { settle } from './wait.ts';
 
-const settle = async () => { for (let i = 0; i < 10; i += 1) await new Promise((r) => setImmediate(r)); };
 
 /** A key event as Electron's `before-input-event` gives it; `mods` holds c, a, s and m for control, alt, shift and meta. */
 const key = (code: string, mods = '', type = 'keyDown'): KeyInput => ({ type, code, control: mods.includes('c'), alt: mods.includes('a'),
@@ -138,7 +138,7 @@ test('HotkeyName.rightOption: right Option pressed and released alone, with no m
   between.press(key('AltRight', 'a'));
   between.press(key('ShiftLeft', 'as'));
   between.press(key('AltRight', 's', 'keyUp'));
-  await settle();
+  await settle(10);
   assert.deepEqual(between.asked, []);
   between.press(key('KeyR', 'as'));
   assert.equal(await combo, 'option+shift+r');
@@ -148,7 +148,7 @@ test('HotkeyName.rightOption: right Option pressed and released alone, with no m
   const withControl = held.recorder.record(true);
   held.press(key('AltRight', 'ca'));
   held.press(key('AltRight', 'c', 'keyUp'));
-  await settle();
+  await settle(10);
   assert.deepEqual(held.asked, []);
   held.recorder.cancel();
   assert.equal(await withControl, null);
@@ -160,7 +160,7 @@ test('HotkeyName.rightOption: right Option pressed and released alone, with no m
     const still = h.recorder.record(true);
     h.press(key('AltRight', 'a'));
     h.press(key('AltRight', '', 'keyUp'));
-    await settle();
+    await settle(10);
     assert.deepEqual(h.asked, ['input.modifiers']);
     h.press(key('KeyL', 'ca'));
     assert.equal(await still, 'control+option+l');
@@ -171,7 +171,7 @@ test('HotkeyName.rightOption: right Option pressed and released alone, with no m
   const notAllowed = other.recorder.record(false);
   other.press(key('AltRight', 'a'));
   other.press(key('AltRight', '', 'keyUp'));
-  await settle();
+  await settle(10);
   assert.deepEqual(other.asked, []);
   other.press(key('KeyS', 'ca'));
   assert.equal(await notAllowed, 'control+option+s');

@@ -15,16 +15,8 @@ import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { type AvatarLink, linkAvatarHost } from '../src/main/renderer/avatar-host.ts';
 import { type CommandResult, HostLink, type LinkEvent, type MotionOverrides } from '../src/main/renderer/link.ts';
 import { FakeAvatar } from './fake-avatar.ts';
+import { until } from './wait.ts';
 
-const sleep = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000));
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline) {
-    if (ok()) return true;
-    await sleep(0.01);
-  }
-  return ok();
-}
 const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
 
 type Shot = { file: string; width: number; height: number };

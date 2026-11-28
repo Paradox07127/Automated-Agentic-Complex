@@ -11,12 +11,12 @@ import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
 import { shellAttention } from '../src/main/attention/shell.ts';
 import { agentdLook, anyOwnCapture, shellContext } from '../src/main/context/shell.ts';
+import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
 const err = (code: string): HelperAnswer => ({ ok: false, error: { code } });
 type Answer = HelperAnswer | ((params: Record<string, unknown>) => HelperAnswer | Promise<HelperAnswer>);
 
-const settle = async () => { for (let i = 0; i < 30; i += 1) await new Promise((r) => setImmediate(r)); };
 
 /** TextEdit's window 640 in front. */
 function sample(): AttentionSample {
@@ -94,19 +94,19 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
     context, dir, state, requests, posts, logs,
     ops: () => requests.map(([op]) => op),
     ticking: () => tickFn !== null,
-    tick: async () => { tickFn?.(); await settle(); },
-    beat: async () => { context?.sampled(sample()); await settle(); },
+    tick: async () => { tickFn?.(); await settle(30); },
+    beat: async () => { context?.sampled(sample()); await settle(30); },
     advance: async (ms: number) => {
       clock += ms;
       for (const t of timers.filter((x) => x.live && x.at <= clock)) {
         t.live = false;
         t.fn();
       }
-      await settle();
+      await settle(30);
     },
     request: async (mode: string, id = 'r1') => {
       context?.feed({ event: 'request', data: JSON.stringify({ seq: 1, request_id: id, window_id: 640, mode, reason: 'judge' }) });
-      await settle();
+      await settle(30);
     },
     done: () => rmSync(dir, { recursive: true, force: true }),
   };
@@ -160,7 +160,7 @@ test('agentd running starts it, stopped stops it: feed requests are answered onl
     // A feed event that is not a request is not one.
     s.context!.agentd(true);
     s.context!.feed({ event: 'line', data: JSON.stringify({ seq: 1, request_id: 'x', window_id: 640, mode: 'image', reason: 'judge' }) });
-    await settle();
+    await settle(30);
     assert.equal(imagePosts(s.posts).length, 1);
   } finally {
     s.context!.stop();
@@ -195,7 +195,7 @@ test('each attention sample, the helper\'s hello and its ax.notification events 
     await s.tick();
     assert.equal(reads(), 3, 'the notification asks for a read before the 10 s backoff');
     s.context!.stop();
-    await settle();
+    await settle(30);
     assert.deepEqual(watches().at(-1), null);
   } finally {
     s.context!.stop();

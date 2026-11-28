@@ -9,16 +9,16 @@ import { mock, test } from 'node:test';
 import { agentdForwarding } from '../src/main/agentd/forward.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar } from './fake-avatar.ts';
+import { sleep } from './wait.ts';
 
 const FIXTURES = resolve(import.meta.dirname, '../../../protocol/C1-agent-events/fixtures');
 const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
-const sleep = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000));
 // performance.now: Date is mocked while the link drops.
 async function until(seconds: number, ok: () => boolean): Promise<boolean> {
   const deadline = performance.now() + seconds * 1000;
   while (performance.now() < deadline) {
     if (ok()) return true;
-    await sleep(0.01);
+    await sleep(10);
   }
   return ok();
 }
@@ -58,7 +58,7 @@ test('every receipt in the C1 fixtures reaches agentd unchanged; the link drop m
           mock.timers.reset();
         }
       }
-      await sleep(0.1);
+      await sleep(100);
       assert.deepEqual(posted, receipts, name);
       a.socket.destroy();
     } finally {

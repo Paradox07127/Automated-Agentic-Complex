@@ -6,6 +6,7 @@ import {
   type HelperAnswer, HINT, normalizeTranscript, PushToTalk, rejectedHint, speechLocale, type VoiceHint,
 } from '../src/common/push-to-talk.ts';
 import { TurnMarks } from '../src/common/turn-marks.ts';
+import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
 const err = (code: string): HelperAnswer => ({ ok: false, error: { code } });
@@ -88,7 +89,6 @@ function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string
     log: (line) => logs.push(line),
     ...(o.marks && { marks: o.marks }),
   });
-  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
   const s = {
     ptt, requests, posts, headers, stops, hints, logs, settle,
     ops: () => requests.map(([op]) => op),
@@ -98,16 +98,16 @@ function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string
     async advance(ms: number) {
       clock += ms;
       for (const t of timers) if (t.live && t.at <= clock) { t.live = false; t.fn(); }
-      await settle();
+      await settle(20);
     },
     async up() {
       ptt.helper(true);
       ptt.agentd(true);
-      await settle();
+      await settle(20);
     },
     async event(name: string, data: Record<string, unknown> = {}) {
       ptt.event(name, data);
-      await settle();
+      await settle(20);
     },
     /** Down, `ms` held, up. */
     async hold(ms: number) {
@@ -145,18 +145,18 @@ test('a refused /say shows the short recovery for a role runtime, the code\'s se
 test('the hot key registers once agentd and the helper run, again after each helper restart, and goes when agentd stops', async () => {
   const s = setup();
   s.ptt.helper(true);
-  await s.settle();
+  await s.settle(20);
   assert.deepEqual(s.ops(), [], 'not before agentd runs');
   s.ptt.agentd(true);
-  await s.settle();
+  await s.settle(20);
   assert.deepEqual(s.requests[0], ['ptt.register', { combo: 'control+option+space' }]);
   assert.equal(s.ptt.voice, 'on');
   s.ptt.helper(false);
   s.ptt.helper(true);
-  await s.settle();
+  await s.settle(20);
   assert.deepEqual(s.ops().filter((op) => op.startsWith('ptt.')), ['ptt.register', 'ptt.register']);
   s.ptt.agentd(false);
-  await s.settle();
+  await s.settle(20);
   assert.deepEqual(s.ops().filter((op) => op.startsWith('ptt.')), ['ptt.register', 'ptt.register', 'ptt.unregister']);
 });
 
@@ -174,7 +174,7 @@ test('a helper whose hello.ops lacks the hot key or recording ops gets no regist
 test('voice is off while no helper runs', async () => {
   const s = setup();
   s.ptt.agentd(true);
-  await s.settle();
+  await s.settle(20);
   assert.equal(s.ptt.voice, 'off');
   await s.up();
   assert.equal(s.ptt.voice, 'on');
@@ -202,19 +202,19 @@ test('a saved name replaces the key; an empty one turns push-to-talk off; one th
   const keys = () => s.requests.filter(([op]) => op.startsWith('ptt.'));
   await s.up();
   s.ptt.hotkeySaved('right_option');
-  await s.settle();
+  await s.settle(20);
   assert.deepEqual(keys().slice(1), [['ptt.unregister', {}], ['ptt.register', { combo: 'right_option' }]]);
   s.ptt.hotkeySaved('hyper+k');
-  await s.settle();
+  await s.settle(20);
   assert.equal(keys().length, 3);
   assert.ok(s.logs.includes('VOICE bad_hotkey hyper+k'));
   s.ptt.hotkeySaved('');
-  await s.settle();
+  await s.settle(20);
   assert.deepEqual(keys().at(-1), ['ptt.unregister', {}]);
   assert.equal(s.ptt.voice, 'off');
   assert.ok(s.logs.includes('VOICE hotkey cleared'));
   s.ptt.hotkeySaved('control+option+v');
-  await s.settle();
+  await s.settle(20);
   assert.deepEqual(keys().at(-1), ['ptt.register', { combo: 'control+option+v' }]);
 });
 
@@ -277,17 +277,17 @@ test('right Option alone waits out the 0.15 s window; a release inside it barges
 test('说话 on the hover buttons: start records at once, without right Option\'s window, and stop sends it like a release', async () => {
   const s = setup({ name: 'right_option' });
   s.ptt.talk('start');
-  await s.settle();
+  await s.settle(20);
   assert.ok(!s.ops().includes('mic.start'));
   assert.deepEqual(s.logs.filter((l) => l.startsWith('VOICE talk')), ['VOICE talk unavailable']);
   await s.up();
   s.ptt.talk('start');
-  await s.settle();
+  await s.settle(20);
   assert.ok(s.ops().includes('mic.start'));
   assert.equal(s.ptt.held, true);
   await s.advance(900);
   s.ptt.talk('stop');
-  await s.settle();
+  await s.settle(20);
   assert.equal(s.ptt.held, false);
   assert.deepEqual(s.posts.find(([p]) => p === 'POST /say')?.[1], { text: '明天下午三点开会', source: 'voice',
     voice_timing: { pressed_ms: 1_800_000_000_000, released_ms: 1_800_000_000_900, final_ms: 1_800_000_000_900 } });
@@ -318,7 +318,7 @@ test('a release while the microphone starts stops it once it runs; a press again
   await s.hold(500);
   assert.ok(!s.ops().includes('mic.stop'));
   started.resolve(ok({ session: 's', locale: 'zh-CN', sample_rate: 48000 }));
-  await s.settle();
+  await s.settle(20);
   assert.ok(s.ops().includes('mic.stop'), 'stopped as soon as it started');
   assert.equal(s.posts.at(-1)![0], 'POST /say');
 
@@ -328,7 +328,7 @@ test('a release while the microphone starts stops it once it runs; a press again
   await again.hold(300);
   await again.event('ptt.down');
   started.resolve(ok({ session: 's', locale: 'zh-CN', sample_rate: 48000 }));
-  await again.settle();
+  await again.settle(20);
   assert.ok(!again.ops().includes('mic.stop'), 'held again');
   assert.equal(again.last()?.phase, 'listening');
 });
@@ -415,7 +415,7 @@ test('a helper that exits while recording ends the hold as a recognition error: 
   await s.event('ptt.down');
   await s.advance(800);
   s.ptt.helper(false);
-  await s.settle();
+  await s.settle(20);
   assert.ok(s.ops().includes('mic.stop'));
   assert.ok(!s.posts.some(([p]) => p === 'POST /say'));
   assert.deepEqual(s.last(), { phase: 'error', error: '语音识别出错，消息未发送' });
@@ -458,7 +458,7 @@ test('a new press while /say is on its way owns the hint', async () => {
   await s.hold(800);
   await s.event('ptt.down');
   said.resolve({ status: 202, body: { line_id: 'l1' } });
-  await s.settle();
+  await s.settle(20);
   assert.deepEqual(s.last(), { phase: 'listening', partial: '' });
 });
 
@@ -527,7 +527,7 @@ test('speech.download while mic.start runs shows the download in MB, logged once
   assert.deepEqual(s.hints.at(-1), { kind: 'downloading', fraction: 0.5, receivedMB: 104, totalMB: 208 });
   assert.equal(s.logs.filter((l) => l === 'VOICE asset_download').length, 1);
   started.resolve(ok({ session, locale: 'zh-CN', sample_rate: 48000 }));
-  await s.settle();
+  await s.settle(20);
   assert.deepEqual(s.last(), { phase: 'listening', partial: '' });
 });
 
@@ -541,7 +541,7 @@ test('a release during the download drops the hint once it is done and sends not
   await s.advance(800);
   await s.event('ptt.up');
   started.resolve(ok({ session, locale: 'zh-CN', sample_rate: 48000 }));
-  await s.settle();
+  await s.settle(20);
   assert.deepEqual(s.requests.find(([op]) => op === 'mic.stop')![1], { session, discard: true });
   assert.ok(!s.posts.some(([p]) => p === 'POST /say'));
   assert.deepEqual(s.last(), { phase: 'idle' });

@@ -14,8 +14,8 @@ import { DropHandover, opsMotionImport } from '../src/main/handover/drop.ts';
 import type { DesktopAssembly } from '../src/main/desktop/assembly.ts';
 import { dragRelease, shellWindowHandover, type WindowPorts } from '../src/main/handover/window.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
+import { settle } from './wait.ts';
 
-const settle = async () => { for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r)); };
 const file = (path: string): DropItem => ({ kind: 'file', path });
 
 /** A fake helper answering each op from `answers`; every request is kept. */
@@ -73,7 +73,7 @@ test('drop: the rest of a drop is a 交给她 card on the desktop layer, or wait
   desktop = fakeDesktop();
   drops.desktopReady();
   drops.drop({ items: [{ kind: 'text', text: 'later' }], x: 0, y: 0, truncated: false });
-  await settle();
+  await settle(20);
   const [handle] = [...drops.dropped.keys()];
   assert.deepEqual([...drops.dropped], [[handle, '/tmp/a.txt']], 'a file waiting for the layer gets its handle with its card');
   assert.deepEqual(desktop.calls, [
@@ -95,13 +95,13 @@ test('drop: a dropped motion is imported directly and the rest still becomes a c
     log: () => {} });
   drops.drop({ items: [{ kind: 'file', path: '/m/dance.zip' }, { kind: 'file', path: '/m/a.vmd' }, { kind: 'file', path: '/m/bgm.m4a' },
     { kind: 'text', text: 'note' }], x: 0, y: 0, truncated: false });
-  await settle();
+  await settle(20);
   assert.deepEqual(imports, [{ source: '/m/dance.zip', extras: ['/m/a.vmd'], bgm: '/m/bgm.m4a' }]);
   assert.deepEqual(desktop.calls, ['drop [{"kind":"text","text":"note"}] truncated=false', 'notice 已导入动作：dance']);
   drops.drop({ items: [{ kind: 'file', path: '/m/b.vmd' }], x: 0, y: 0, truncated: false });
-  await settle();
+  await settle(20);
   drops.drop({ items: [{ kind: 'file', path: '/m/c.vmd' }], x: 0, y: 0, truncated: false });
-  await settle();
+  await settle(20);
   assert.deepEqual(desktop.calls.slice(2), ['notice 导入失败：角色正在切换，或另一个导入还没完成']);
 });
 
@@ -225,7 +225,7 @@ test('shellWindowHandover: the link\'s onDragRelease runs dragRelease on the des
   assert.equal(assembly(), null);
   const onDragRelease = shellWindowHandover({ ...ports, argv: [] })!;
   onDragRelease({ x: 300, y: 200 }, [99, 4242]);
-  await settle();
+  await settle(20);
   assert.deepEqual(helper.asked.map((a) => a.op), ['input.modifiers', 'windows.at_point']);
   assert.deepEqual(helper.asked[1]!.params!.exclude_pids, [99, 4242]);
   assert.deepEqual(desktop.calls, ['quickInput {"kind":"window","windowId":7,"pid":42,"title":"Doc","app":"Pages"}']);

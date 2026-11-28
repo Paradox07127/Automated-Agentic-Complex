@@ -6,6 +6,7 @@ import { type AttentionSample, helperY, type ReflexState } from '../src/common/a
 import type { KeepClearRect } from '../src/common/keepclear.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { type GiveWayPorts, startGiveWay } from '../src/main/give-way/loop.ts';
+import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
 const err = (code: string): HelperAnswer => ({ ok: false, error: { code } });
@@ -21,7 +22,6 @@ function later<T>() {
   return { promise, resolve };
 }
 
-const settle = async () => { for (let i = 0; i < 20; i += 1) await new Promise((res) => setImmediate(res)); };
 
 function setup(o: { helper?: Record<string, Answer> } = {}) {
   const timers = new Map<number, () => void>();
@@ -55,12 +55,12 @@ function setup(o: { helper?: Record<string, Answer> } = {}) {
     log: (line) => logs.push(line),
   };
   const giveWay = startGiveWay(ports);
-  const fire = async (ms: number) => { timers.get(ms)?.(); await settle(); };
+  const fire = async (ms: number) => { timers.get(ms)?.(); await settle(20); };
   return {
     giveWay, ports, helper, requests, keepClear, hides, logs, state, timers,
     ops: () => requests.map(([op]) => op),
     feed: () => fire(500),
-    async start() { giveWay.helper(true); await settle(); },
+    async start() { giveWay.helper(true); await settle(20); },
   };
 }
 
@@ -85,7 +85,7 @@ test('Windows: helper rects keep their y in C3 (physical pixels, y down)', async
   const t = setup({ helper: { 'ax.dialog_buttons': ok({ buttons: [r(500, 400, 80, 24)] }) } });
   const w = startGiveWay({ ...t.ports, helperY: helperY });
   w.helper(true);
-  await settle();
+  await settle(20);
   await t.feed();
   assert.deepEqual(t.keepClear.at(-1)!.map((k) => k.frame), [{ x: 100, y: 100, w: 300, h: 24 }, { x: 500, y: 400, w: 80, h: 24 }]);
   w.stop();
@@ -180,7 +180,7 @@ test('a read still in flight is not started again', async () => {
   await t.feed();
   assert.equal(t.ops().filter((op) => op === 'ax.focused').length, 1);
   slow.resolve(ok({ focus: null }));
-  await settle();
+  await settle(20);
   await t.feed();
   assert.equal(t.ops().filter((op) => op === 'ax.focused').length, 2);
 });
@@ -192,7 +192,7 @@ test('the main display height comes from screens.list, read again when the displ
   await t.feed();
   height = 1000;
   t.giveWay.event('workspace.changed', { reason: 'screens', front_pid: 702 });
-  await settle();
+  await settle(20);
   await t.feed();
   assert.deepEqual(t.keepClear.map((x) => x[0]!.frame.y), [776, 876]);
 });

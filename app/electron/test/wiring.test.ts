@@ -9,6 +9,7 @@ import { agentdForwarding, TRACE_FORWARD, TraceForwarder } from '../src/main/age
 import type { HelperReply } from '../src/main/helper/client.ts';
 import { nextTraceEpoch } from '../src/main/placement/store.ts';
 import { avatarPointRect, c3Cursor, currentCharacterOf, handleNudge, helloBuild, notifySettings, pagesRoot, refreshRoster } from '../src/main/wiring.ts';
+import { sleep } from './wait.ts';
 
 const flush = () => new Promise((r) => setImmediate(r));
 
@@ -90,7 +91,6 @@ test('trace events go to POST /trace/events in batches after 0.5 s or 200 events
 });
 
 test('a batch whose timer fires before its clock says it is due is sent once the clock gets there', async () => {
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   let now = 0;
   const sent: number[] = [];
   const f = new TraceForwarder(77, async (events) => (sent.push(events.length), 200), () => now);

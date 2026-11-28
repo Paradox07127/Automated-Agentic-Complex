@@ -13,8 +13,8 @@ import { PageSession } from '../src/common/page.ts';
 import { interactionShell } from '../src/main/interaction/shell.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { settingsOps } from '../src/main/ops/settings.ts';
+import { settle } from './wait.ts';
 
-const settle = async () => { for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r)); };
 const row = (id: string, o: Partial<ActionRow> = {}): ActionRow => ({ id, name: id, section: 'interact', duration: null, trigger: '',
   required_reason: null, missing: null, ...o });
 
@@ -68,7 +68,7 @@ function harness(o: { status?: number; body?: unknown; offline?: boolean; settin
   const advance = async (t: number) => {
     now = 1000 + t;
     for (const timer of timers.splice(0).filter((x) => { if (x.at <= now) return true; timers.push(x); return false; })) timer.fn();
-    await settle();
+    await settle(20);
   };
   return { shell, calls, lines, requests, link, configPath, advance, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
@@ -119,7 +119,7 @@ test('a run that ends while the last tap is unanswered asks nothing', async () =
   const advance = async (t: number) => {
     clock = t;
     for (const timer of timers.splice(0).filter((x) => { if (x.at <= clock) return true; timers.push(x); return false; })) timer.fn();
-    await settle();
+    await settle(20);
   };
   const left = { kind: 'left', at: { x: 0, y: 0 }, region: null } as const;
   shell.click(left);
@@ -131,7 +131,7 @@ test('a run that ends while the last tap is unanswered asks nothing', async () =
   await advance(4);
   assert.equal(h.requests.length, 1);
   answer();
-  await settle();
+  await settle(20);
   shell.click(left);
   shell.click(left);
   await advance(6);
@@ -193,7 +193,7 @@ test('a double click opens the sessions page and takes back its first half; the 
   h.shell.click({ kind: 'right', at: { x: 300, y: 400 } });
   assert.deepEqual(h.calls, ['sessions', 'menu 300,400']);
   // Each right click is one wheel record for the daily brief.
-  await settle();
+  await settle(20);
   assert.deepEqual(h.requests, [{ method: 'POST', path: '/interaction/record', json: { kind: 'wheel' } }]);
   assert.deepEqual(h.lines, []);
   h.done();
@@ -205,7 +205,7 @@ test('A right press on her opens the wheel held there and is one wheel record; i
   h.shell.rightDrag({ phase: 'move', at: { x: 320, y: 430 } });
   h.shell.rightDrag({ phase: 'up', at: { x: 330, y: 450 } });
   assert.deepEqual(h.calls, ['menu 300,400 held', 'ring move 320,430', 'ring up 330,450']);
-  await settle();
+  await settle(20);
   assert.deepEqual(h.requests, [{ method: 'POST', path: '/interaction/record', json: { kind: 'wheel' } }]);
   h.done();
 });
@@ -213,7 +213,7 @@ test('A right press on her opens the wheel held there and is one wheel record; i
 test('a wheel record agentd does not take is logged', async () => {
   const h = harness({ offline: true });
   h.shell.click({ kind: 'right', at: { x: 1, y: 2 } });
-  await settle();
+  await settle(20);
   assert.deepEqual(h.lines, ['RECORD kind=wheel status=0']);
   h.done();
 });
@@ -231,7 +231,7 @@ test('claimRitual (the ritual tag) taps with no count or region and fails withou
 test('the gift plays her gift action at speed 1, then tells agentd; a missing one, no link or a switch fails it', async () => {
   const h = harness({ actions: [row('wave'), row('interact_receive_gift')], status: 500 });
   await h.shell.actions.gift();
-  await settle();
+  await settle(20);
   assert.deepEqual(h.calls, ['play aster interact_receive_gift 1 false']);
   assert.deepEqual(h.requests.map((r) => [r.method, r.path, r.json]), [['POST', '/interaction/gift', { action_id: 'interact_receive_gift' }]]);
   assert.deepEqual(h.lines, ['GIFT action_id=interact_receive_gift status=500']);

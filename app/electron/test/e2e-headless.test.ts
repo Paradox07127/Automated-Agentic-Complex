@@ -37,6 +37,7 @@ import { helperExecutable } from '../src/main/platform/index.ts';
 import { HostLink, hostPipePath, hostSocketPath } from '../src/main/renderer/link.ts';
 import { RendererSupervisor } from '../src/main/renderer/supervisor.ts';
 import { e2ePort } from './port.ts';
+import { sleep, until } from './wait.ts';
 
 const REPO = resolve(import.meta.dirname, '../../..');
 const FIXTURES = join(REPO, 'app/Tests/Fixtures/HeadlessE2E');
@@ -69,17 +70,8 @@ const REAL_HELPER = existsSync(HELPER) ? false : `no ac-helper.exe at ${HELPER};
 /** agentd launches, imports and starts its stores before it answers ready. */
 const START_TIMEOUT = 30;
 
-const sleep = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000));
 
 /** Polls `ok` every 0.1 s until it holds or `seconds` pass; returns its last answer. */
-async function until(seconds: number, ok: () => boolean | Promise<boolean>): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline) {
-    if (await ok()) return true;
-    await sleep(0.1);
-  }
-  return ok();
-}
 
 /** The one display of the placement scenario, its id the one mock_host.py reports. */
 const SCREEN: ScreenInfo = { id: 7, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 70, w: 1440, h: 805 } };
@@ -345,7 +337,7 @@ e2e('backoff 1, 2, 4, 8, then failed after the fifth crash, and no sixth launch'
   assert.deepEqual(stack.states.filter((s) => s.startsWith('backoff')), ['backoff(1)', 'backoff(2)', 'backoff(4)', 'backoff(8)']);
   assert.equal(stack.states.at(-1), 'failed(300 秒内崩溃 5 次)');
   assert.equal(stack.agentdLaunches, 5);
-  await sleep(10);
+  await sleep(10000);
   assert.equal(stack.agentdLaunches, 5, 'a launch after the trip');
 });
 
@@ -374,7 +366,7 @@ e2e('a port held by another process is checked again and agentd starts once it i
   try {
     stack.start();
     assert.ok(await until(5, () => stack.supervisor.state.kind === 'portInUse'), `agentd state ${stack.states}`);
-    await sleep(3);
+    await sleep(3000);
     assert.equal(stack.supervisor.state.kind, 'portInUse');
     assert.equal(stack.agentdLaunches, 0);
     assert.deepEqual(stack.stateTexts(), ['stopped', 'portInUse']);
@@ -389,7 +381,7 @@ e2e('a port held by another process is checked again and agentd starts once it i
 e2e('without the agentd component agentd fails at once and is never launched, not even after a restart', 60, async (stack) => {
   stack.start();
   assert.ok(await until(2, () => stack.supervisor.state.kind === 'failed'), `agentd: ${stack.states}`);
-  await sleep(5);
+  await sleep(5000);
   assert.equal(stack.agentdLaunches, 0);
   assert.deepEqual(stack.states, ['failed(缺 agentd 组件)']);
   assert.deepEqual(stack.stateTexts(), ['stopped', 'failed(缺 agentd 组件)']);
@@ -513,7 +505,7 @@ e2e('a renderer that exits 78 at startup fails without a restart; agentd runs', 
   await stack.superviseRenderer();
   assert.ok(await until(15, () => stack.renderer.kind === 'failed'), `${stack.avatarStates}`);
   assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
-  await sleep(3);
+  await sleep(3000);
   assert.deepEqual(stack.avatarStates, ['starting', 'running', 'failed(角色包与程序版本不符)']);
   assert.deepEqual(stack.stateTexts(), ['failed(角色包与程序版本不符)', 'running']);
   assert.equal(stack.hostLaunches, 1);
@@ -767,7 +759,7 @@ const renderer = new RendererSupervisor({ config, settings: () => ({}), state: (
   captureDir: config.supportDir });
 renderer.start();
 agentd.start();
-const sleeper = 'import os, sys, time; open(sys.argv[1], "w").write(str(os.getpid())); time.sleep(600)';
+const sleeper = 'import os, sys, time; open(sys.argv[1], "w").write(str(os.getpid())); time.sleep(600000)';
 const watcher = spawn(config.python, [watcherScript, '--parent-pid', String(process.pid), '--', config.python, '-I', '-c', sleeper, sleeperPid],
   { stdio: 'ignore' });
 setInterval(() => writeFileSync(pidsPath, JSON.stringify({ agentd: agentd.pid, renderer: renderer.pid, watcher: watcher.pid })), 100);

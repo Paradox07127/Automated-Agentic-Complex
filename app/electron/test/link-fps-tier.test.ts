@@ -8,16 +8,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { HostLink, LINK_TIMING, type LinkOptions } from '../src/main/renderer/link.ts';
 import { FakeAvatar } from './fake-avatar.ts';
+import { sleep, until } from './wait.ts';
 
-const sleep = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000));
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline) {
-    if (ok()) return true;
-    await sleep(0.01);
-  }
-  return ok();
-}
 const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
 /** LINK_TIMING.lineInteractive (8 s) becomes 0.4 s. */
 const SCALE = 0.05;
@@ -54,7 +46,7 @@ test('her line, a conversation or her bubble keep interactive 60; each change go
     link.setInteractionVisible(true, true);
     assert.ok(await until(1, () => tiers().length === 4));
     link.setInteractionVisible(false, true);
-    await sleep(0.3);
+    await sleep(300);
     assert.equal(tiers().length, 4, 'her bubble still shows');
     link.setInteractionVisible(false, false);
     assert.ok(await until(1, () => tiers().length === 5));
@@ -77,7 +69,7 @@ test('a drag, the pointer on her body and an open speech raise the tier at the n
     a.send({ type: 'playback', speech_id: 's1', clause_id: 'c0', state: 'started', sample: 0, rate: 48000 });
     assert.ok(await until(1, () => tiers().length === 6));
     a.send({ type: 'playback', speech_id: 's1', clause_id: 'c0', state: 'buffering', sample: 24000, rate: 48000 });
-    await sleep(0.3);
+    await sleep(300);
     assert.equal(tiers().length, 6);
     a.send({ type: 'playback', speech_id: 's1', clause_id: 'c0', state: 'ended', sample: 48000, rate: 48000 });
     assert.ok(await until(1, () => tiers().length === 7));
@@ -90,7 +82,7 @@ test('hidden or paused, a change waits; showing or resuming sends the current ti
     link.setVisible(false);
     assert.ok(await until(1, () => tiers().length === 2));
     link.setInteractionVisible(true, false);
-    await sleep(0.3);
+    await sleep(300);
     assert.deepEqual(tiers(), ['working 30', 'paused 0']);
     link.setVisible(true);
     assert.ok(await until(1, () => tiers().length === 3));
@@ -110,7 +102,7 @@ test('with idle_low_fps off she stays interactive and activity sends nothing', {
     a.send({ type: 'drag', phase: 'begin' });
     a.send({ type: 'drag', phase: 'end' });
     link.setInteractionVisible(false, false);
-    await sleep(0.3);
+    await sleep(300);
     assert.deepEqual(tiers(), ['interactive 60']);
   });
 });

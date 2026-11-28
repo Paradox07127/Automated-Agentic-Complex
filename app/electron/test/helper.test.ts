@@ -10,16 +10,8 @@ import { type ChildState, stateText } from '../src/common/agentd.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
 import { processState } from '../src/main/ops/supervisor.ts';
 import { helperExecutable } from '../src/main/platform/index.ts';
+import { sleep, until } from './wait.ts';
 
-const sleep = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000));
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline) {
-    if (ok()) return true;
-    await sleep(0.02);
-  }
-  return ok();
-}
 
 /**
  * A helper that speaks C12 enough for the supervisor: screens.list answers, windows.list never does, apps.running
@@ -301,7 +293,7 @@ test('a protocol mismatch (exit 3) is a failure without a restart', async () => 
   try {
     s.helper.start();
     assert.ok(await until(10, () => s.helper.state.kind === 'failed'), s.states.join(' '));
-    await sleep(0.5);
+    await sleep(500);
     assert.equal(s.launches(), 1);
     assert.equal(processState(s.helper.state, undefined).state, 'failed(版本不符：本程序用协议 1)');
   } finally {

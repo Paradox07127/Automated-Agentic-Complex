@@ -15,10 +15,10 @@ import { helperYFor, type RecorderOptions, shellRecorders, shellWatchers, surfac
   from '../src/main/attention/watchers.ts';
 import { placementSpace } from '../src/main/platform/screens.ts';
 import type { LinkEvent } from '../src/main/renderer/link.ts';
+import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
 const r = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
-const settle = async () => { for (let i = 0; i < 20; i += 1) await new Promise((res) => setImmediate(res)); };
 
 /** TextEdit in front with a 300×24 field focused, one 1440×900 display. */
 const HELPER: Record<string, HelperAnswer> = {
@@ -116,10 +116,10 @@ function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; pla
       clock = due.at + due.ms;
       due.at = clock;
       due.fn();
-      await settle();
+      await settle(20);
     }
     clock = end;
-    await settle();
+    await settle(20);
   };
   const hello = (caps = ['surfaces', 'opacity', 'layering', 'pass_through', 'keep_clear']) => {
     capabilities = caps;

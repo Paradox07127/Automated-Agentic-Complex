@@ -13,16 +13,8 @@ import { AgentdClient } from '../src/main/agentd/client.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { type ReportPorts, rendererReports } from '../src/main/renderer/reports.ts';
 import { FakeAvatar } from './fake-avatar.ts';
+import { sleep, until } from './wait.ts';
 
-const sleep = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000));
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline) {
-    if (ok()) return true;
-    await sleep(0.01);
-  }
-  return ok();
-}
 const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
 
 type Call = [string, string, unknown];
@@ -66,7 +58,7 @@ test('each playback goes to POST /speech/playback as given; only a status other 
   const started = { speech_id: 's1', clause_id: 'c0', state: 'started', sample: 0, rate: 48000, utterance_id: 'u1' };
   reports.options.onPlayback(started);
   assert.ok(await until(1, () => calls.length === 1));
-  await sleep(0.05);
+  await sleep(50);
   assert.deepEqual(log, []);
   reports.options.onPlayback({ ...started, state: 'ended' });
   assert.ok(await until(1, () => log.length === 1));
@@ -112,7 +104,7 @@ test('a list\'s behavior capabilities go to PUT /behavior/capabilities once per 
   reports.linkEvent({ kind: 'message', message: { ...ACTIONS } });
   reports.linkEvent(actions({ short_walk: true }));
   reports.linkEvent({ kind: 'message', message: { v: 1, type: 'stats', fps: 60, frame_ms_p95: null, gpu_ms: null } });
-  await sleep(0.05);
+  await sleep(50);
   assert.equal(capabilities().length, 1);
   // AgentdReadyPlan `.relayCapabilities`: a new run needs them again.
   reports.agentdReady();
@@ -128,7 +120,7 @@ test('a 409 is tried again every 250 ms, 12 times in all; an unreachable agentd 
   const puts = () => calls.filter((c) => c[1] === '/behavior/capabilities').length;
   reports.linkEvent(actions({ short_walk: null }));
   assert.ok(await until(1, () => puts() === 12));
-  await sleep(0.05);
+  await sleep(50);
   assert.equal(puts(), 12);
   assert.deepEqual(waits, Array(12).fill(250));
   answer = -1;
@@ -141,7 +133,7 @@ test('a 409 is tried again every 250 ms, 12 times in all; an unreachable agentd 
   assert.ok(await until(1, () => puts() === 15));
   // Delivered in this run: the same table again sends nothing.
   reports.linkEvent(actions({ short_walk: null }));
-  await sleep(0.05);
+  await sleep(50);
   assert.equal(puts(), 15);
   assert.equal(waits.length, 12);
 });
@@ -149,7 +141,7 @@ test('a 409 is tried again every 250 ms, 12 times in all; an unreachable agentd 
 test('hiding and showing go to PUT /avatar/visibility in order while agentd runs, and again when it starts', async () => {
   const { reports, calls, companion, state } = setup({ status: (method) => (method === 'PUT' ? 500 : 200), running: false });
   reports.visibility(true, 'user');
-  await sleep(0.05);
+  await sleep(50);
   assert.deepEqual(calls, []);
   state.running = true;
   reports.agentdReady();
@@ -240,7 +232,7 @@ test('her hover buttons opening or closing put config.json\'s switches again, wi
   state.running = false;
   state.dock = true;
   reports.dockChanged();
-  await sleep(0.05);
+  await sleep(50);
   assert.equal(calls.length, 2);
   state.running = true;
   reports.agentdReady();
@@ -313,7 +305,7 @@ test('her motion settings go to PUT /behavior/motion_prefs once per agentd run a
   // No character yet, or a list with an error: nothing.
   reports.agentdReady();
   reports.linkEvent({ kind: 'message', message: { ...ACTIONS, error: 'not_ready' } });
-  await sleep(0.05);
+  await sleep(50);
   assert.deepEqual(puts(), []);
   reports.linkEvent({ kind: 'message', message: { ...ACTIONS } });
   assert.ok(await until(1, () => puts().length === 1));
@@ -322,7 +314,7 @@ test('her motion settings go to PUT /behavior/motion_prefs once per agentd run a
   assert.deepEqual(log, ['motion_prefs aster adjusted switches=[{"id":"wave","reason":"required"}] overrides=[]']);
   // The link sent the same settings to her: agentd has them.
   reports.options.onMotionSettings('aster');
-  await sleep(0.05);
+  await sleep(50);
   assert.equal(puts().length, 1);
   // Saved ones go with the link's message.
   state.settings = { ...PREFS, action_switches: { aster: { wave: true } }, stay_mode: 'roam' };
@@ -360,13 +352,13 @@ test('a 409 character_changed is tried again every 250 ms, 12 times in all; no_m
   const puts = () => calls.filter((c) => c[1] === '/behavior/motion_prefs').length;
   reports.options.onMotionSettings('aster');
   assert.ok(await until(1, () => puts() === 12));
-  await sleep(0.05);
+  await sleep(50);
   assert.equal(puts(), 12);
   assert.deepEqual(waits, Array(12).fill(250));
   error = 'no_motion';
   reports.agentdReady();
   assert.ok(await until(1, () => puts() === 13));
-  await sleep(0.05);
+  await sleep(50);
   assert.equal(puts(), 13);
   assert.equal(waits.length, 12);
   assert.deepEqual(log.filter((l) => l.startsWith('motion_prefs')), ['motion_prefs aster status=409', 'motion_prefs aster status=409']);
@@ -399,7 +391,7 @@ test('through the link: each set_action_switches and set_motion_overrides also r
     assert.deepEqual(puts()[2], prefs({ wave: true }, NO_OVERRIDES));
     // Framing reaches agentd through /behavior/switches, so a set_render is not one of them.
     assert.ok(link.sendSetRender({ camera: { framing: 'full' } }));
-    await sleep(0.05);
+    await sleep(50);
     assert.equal(puts().length, 3);
   } finally {
     a.socket.destroy();

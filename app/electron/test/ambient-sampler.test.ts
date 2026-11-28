@@ -9,10 +9,10 @@ import { ambientWire, reduceAmbient } from '../src/common/ambient.ts';
 import type { AttentionSample, Rect } from '../src/common/attention.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { ambientOffers, shellAmbient, type ShellAmbientOptions } from '../src/main/ambient/shell.ts';
+import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
 const r = (x: number, y: number, width: number, height: number): Rect => ({ x, y, width, height });
-const settle = async () => { for (let i = 0; i < 20; i += 1) await new Promise((res) => setImmediate(res)); };
 
 /** A 16×16 RGBA8 image of one grey. */
 function pixels(v: number): Uint8Array {
@@ -100,10 +100,10 @@ function setup(o: Setup = {}) {
       clock = due.at + due.ms;
       due.at = clock;
       due.fn();
-      await settle();
+      await settle(20);
     }
     clock = end;
-    await settle();
+    await settle(20);
   };
   const captures = () => requests.filter(([op]) => op === 'capture.ambient').map(([, p]) => p);
   return { ambient, env, sent, requests, captures, step, timers, now: () => clock };
@@ -219,10 +219,10 @@ test('a desktop space change samples the wallpaper again at once', async () => {
   t.ambient!.start();
   await t.step(1000);
   t.ambient!.event('workspace.changed', { reason: 'front_app', front_pid: 1 });
-  await settle();
+  await settle(20);
   assert.equal(t.captures().length, 1);
   t.ambient!.event('workspace.changed', { reason: 'space', front_pid: 1 });
-  await settle();
+  await settle(20);
   assert.equal(t.captures().length, 2);
 });
 
@@ -235,7 +235,7 @@ test('one sample at a time: a second waits until the helper answers', async () =
   assert.equal(t.captures().length, 1);
   t.env.hold = null;
   answer(ok({ width: 16, height: 16, rgba: Buffer.from(pixels(128)).toString('base64') }));
-  await settle();
+  await settle(20);
   await t.step(1000);
   assert.equal(t.captures().length, 2);
 });

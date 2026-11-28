@@ -10,17 +10,9 @@ import { test } from 'node:test';
 import { CAMERA_OFFERS, type ShellCamera, shellCamera } from '../src/main/camera/shell.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar } from './fake-avatar.ts';
+import { until } from './wait.ts';
 
 const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
-const sleep = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000));
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline) {
-    if (ok()) return true;
-    await sleep(0.01);
-  }
-  return ok();
-}
 
 class FakeWindow extends EventEmitter {
   url = 'agentic://ui/main.html#/home';

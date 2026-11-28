@@ -11,6 +11,7 @@ import { DEFAULT_PLUGINS, shellPlan } from '../src/common/plugins.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { shellAttention } from '../src/main/attention/shell.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
+import { until } from './wait.ts';
 
 /** TextEdit in front of one 1440×900 display. */
 const FAKE = String.raw`
@@ -49,11 +50,6 @@ process.stdin.on('data', (chunk) => {
 process.stdin.on('end', () => process.exit(0));
 `;
 
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline && !ok()) await new Promise((r) => setTimeout(r, 20));
-  return ok();
-}
 
 const unused = { json: async () => { throw new Error('not reached'); } };
 /** agentd's `/user/coarse` answer the fake agentd gives. */

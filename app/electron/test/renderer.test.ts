@@ -19,16 +19,8 @@ import type { OpsContext } from '../src/main/ops/index.ts';
 import { HostLink, hostPipePath, hostSocketPath, type LinkEvent } from '../src/main/renderer/link.ts';
 import { rendererArguments, RendererSupervisor } from '../src/main/renderer/supervisor.ts';
 import { FakeAvatar } from './fake-avatar.ts';
+import { sleep, until } from './wait.ts';
 
-const sleep = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000));
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline) {
-    if (ok()) return true;
-    await sleep(0.02);
-  }
-  return ok();
-}
 
 /** The link listens on a Unix socket here, the macOS transport; on Windows it connects to the renderer's named pipe. */
 const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
@@ -194,7 +186,7 @@ test('without the renderer component it fails at once and never launches', async
     assert.equal(stateText(r.state), 'failed(缺 renderer 组件)');
     r.start();
     r.startIfStopped();
-    await sleep(0.3);
+    await sleep(300);
     assert.equal(s.count(), 0);
     assert.equal(stateText(r.state), 'failed(缺 renderer 组件)');
   } finally {
@@ -211,7 +203,7 @@ for (const [status, reason] of [[78, '角色包与程序版本不符'], [69, '�
       assert.ok(await until(5, () => r.state.kind === 'failed'), `${s.states}`);
       assert.deepEqual(s.states, ['starting', 'running', `failed(${reason})`]);
       assert.deepEqual(r.loading, { kind: 'failed', message: reason });
-      await sleep(0.5);
+      await sleep(500);
       assert.equal(s.count(), 1);
       assert.deepEqual(readFileSync(join(s.config.supportDir, 'logs/companion.log'), 'utf8').match(/exit child=avatar status=\d+/g),
         [`exit child=avatar status=${status}`]);
@@ -268,7 +260,7 @@ test('crashes back off 1, 2, 4, 8 and fail after the fifth; a restart starts ove
     assert.ok(await until(10, () => r.state.kind === 'failed'), `${s.states}`);
     assert.deepEqual(s.states.filter((x) => x.startsWith('backoff')), ['backoff(1)', 'backoff(2)', 'backoff(4)', 'backoff(8)']);
     assert.equal(s.states.at(-1), 'failed(300 秒内崩溃 5 次)');
-    await sleep(0.5);
+    await sleep(500);
     assert.equal(s.count(), 5);
     s.rewrite(STAY);
     await r.restart();
@@ -297,7 +289,7 @@ test('two restarts at once start one renderer; stop() leaves none running', asyn
     r.start();
     assert.ok(await until(5, () => s.count() === 1));
     await Promise.all([r.restart(), r.restart()]);
-    await sleep(0.5);
+    await sleep(500);
     await r.stop();
     assert.deepEqual(pids().filter(alive), [], `alive after stop() ${pids().filter(alive).length}`);
     assert.equal(s.count(), 2);
@@ -314,7 +306,7 @@ test('a renderer that writes no ready status within the startup deadline is kill
     r.start();
     assert.ok(await until(10, () => r.state.kind === 'failed'), `${s.states}`);
     assert.equal(s.states.at(-1), 'failed(角色准备超时，请重新启动)');
-    await sleep(0.5);
+    await sleep(500);
     assert.equal(s.count(), 1);
   } finally {
     s.done();
@@ -348,7 +340,7 @@ test('a text-only character or none leaves the renderer stopped', async () => {
   try {
     const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), character: () => '', link: null, captureDir: s.dir });
     r.start();
-    await sleep(0.2);
+    await sleep(200);
     assert.equal(r.state.kind, 'stopped');
     assert.equal(s.count(), 0);
   } finally {
@@ -532,7 +524,7 @@ test('host link: cursor, pointer and point_at, the paused tier, and trace, recei
       'trace', 'behavior_receipt', 'pointer', 'motion_requests']);
     assert.equal(avatar.got[0]!.trace_epoch, 77);
     // No cursor before a window_frame; then window points, `hit` on her global capsule.
-    await sleep(0.2);
+    await sleep(200);
     assert.ok(!avatar.types().includes('cursor'));
     avatar.send({ type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 }, viewport: 'window' });
     avatar.send({ type: 'hit_capsules', space: 'global', capsules: [{ a: [1150, 1100], b: [1150, 1300], r: 40 }] });
@@ -543,7 +535,7 @@ test('host link: cursor, pointer and point_at, the paused tier, and trace, recei
     // Switching pins `hit` false; still, `cursor` goes out at least every 100 ms.
     link.sendSetCharacter('cedar', null);
     const before = cursors().length;
-    await sleep(0.35);
+    await sleep(350);
     assert.ok(cursors().length - before >= 2, `${cursors().length - before} cursors in 0.35 s`);
     assert.equal(cursors().at(-1)!.hit, false);
     at = { x: 0, y: 0 };
@@ -681,7 +673,7 @@ test('pipe link: dials until the renderer\'s pipe is there, handshakes, keeps th
     await link.start();
     assert.ok(link.listening);
     // Nothing to dial yet: the link keeps trying every 0.5 s.
-    await sleep(0.7);
+    await sleep(700);
     assert.ok(!link.connected);
     await renderer.listen();
     assert.ok(await until(2, () => link.connected), lines.join('\n'));
@@ -692,7 +684,7 @@ test('pipe link: dials until the renderer\'s pipe is there, handshakes, keeps th
       capabilities: ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings'], build: { version: 't' } });
     assert.equal(renderer.got[0]![1]!.type, 'fps_tier');
     // Heartbeats keep the watchdog quiet.
-    await sleep(1.2);
+    await sleep(1200);
     assert.ok(!events.some((e) => e.kind === 'watchdog'), lines.join('\n'));
     assert.ok(link.sendQuit('test'));
     assert.ok(await until(1, () => renderer.got[0]!.some((m) => m.type === 'quit')));
@@ -725,10 +717,10 @@ test('pipe link: after stop it dials no more', async () => {
   const renderer = new PipeRenderer(path, () => 1);
   try {
     await link.start();
-    await sleep(0.2);
+    await sleep(200);
     link.stop();
     await renderer.listen();
-    await sleep(1.2);
+    await sleep(1200);
     assert.equal(renderer.got.length, 0);
     assert.ok(!link.connected);
   } finally {

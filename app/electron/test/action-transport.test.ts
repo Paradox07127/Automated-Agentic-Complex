@@ -16,18 +16,10 @@ import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { MOTION_OFFERS } from '../src/main/renderer/avatar-host.ts';
 import { type ActionProgress, HostLink, type LinkEvent } from '../src/main/renderer/link.ts';
 import { FakeAvatar } from './fake-avatar.ts';
+import { until } from './wait.ts';
 
 const PENDING = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples/pending');
 const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
-const sleep = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000));
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline) {
-    if (ok()) return true;
-    await sleep(0.01);
-  }
-  return ok();
-}
 const lines = (file: string) => readFileSync(file, 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => decodeLine(l)!);
 
 test('action_progress: the pending session passes; each bad line names its field', () => {

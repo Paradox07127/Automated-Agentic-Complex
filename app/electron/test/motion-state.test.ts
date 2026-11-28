@@ -10,18 +10,10 @@ import { agentdForwarding } from '../src/main/agentd/forward.ts';
 import type { ErrorInput } from '../src/common/error-record.ts';
 import { HostLink, LINK_LIMITS, type LinkOptions } from '../src/main/renderer/link.ts';
 import { FakeAvatar } from './fake-avatar.ts';
+import { sleep, until } from './wait.ts';
 
 const PENDING = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples/pending');
 const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
-const sleep = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000));
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline) {
-    if (ok()) return true;
-    await sleep(0.01);
-  }
-  return ok();
-}
 const lines = (file: string) => readFileSync(join(PENDING, file), 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => decodeLine(l)!);
 const strip = ({ v: _v, type: _type, ...body }: Record<string, unknown>) => body;
 
@@ -60,7 +52,7 @@ test('valid motion_state lines reach POST /behavior/motion_state unchanged and i
     for (const m of [...bad, ...valid, { ...valid[0]!, clip: '' }]) a.send(m);
     const expected: [string, unknown][] = [['/behavior/receipts', strip(receipt)], ...valid.map((m): [string, unknown] => ['/behavior/motion_state', strip(m)])];
     assert.ok(await until(2, () => posted.length >= expected.length), log.join(' | '));
-    await sleep(0.1);
+    await sleep(100);
     assert.deepEqual(posted, expected);
     assert.deepEqual(log.filter((l) => l.startsWith('rejected type=motion_state')),
       ['rejected type=motion_state why=behavior_id', 'rejected type=motion_state why=phase', 'rejected type=motion_state why=clip']);
@@ -100,7 +92,7 @@ test('over the per-second limit shared with receipts the extra motion_state is d
     a.send({ ...state!, phase: 'ended' });
     a.send({ ...receipt, phase: 'completed' });
     assert.ok(await until(2, () => posted.length >= LINK_LIMITS.receiptRate + 1), log.join(' | '));
-    await sleep(0.1);
+    await sleep(100);
     assert.equal(posted.length, LINK_LIMITS.receiptRate + 1);
     assert.equal(posted.filter(([p]) => p === '/behavior/motion_state').length, LINK_LIMITS.receiptRate - 1);
     assert.deepEqual(posted.at(-1), ['/behavior/receipts', strip({ ...receipt, phase: 'completed' })]);
@@ -119,7 +111,7 @@ test('forwarding keeps a receipt and a motion_state in one queue and logs a fail
   try {
     fw.onBehaviorReceipt({ behavior_id: 'b1', phase: 'running' });
     fw.onMotionState({ behavior_id: 'b1', origin: 'agent', phase: 'started' });
-    await sleep(0.02);
+    await sleep(20);
     assert.deepEqual(posts, ['/behavior/receipts b1']);
     release!();
     assert.ok(await until(1, () => log.length === 1));

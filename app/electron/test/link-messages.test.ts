@@ -8,17 +8,9 @@ import { test } from 'node:test';
 import { type C3Message, decodeLine } from '../src/common/c3.ts';
 import { HostLink, type LinkOptions } from '../src/main/renderer/link.ts';
 import { FakeAvatar } from './fake-avatar.ts';
+import { sleep, until } from './wait.ts';
 
 const EXAMPLES = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples');
-const sleep = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000));
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline) {
-    if (ok()) return true;
-    await sleep(0.01);
-  }
-  return ok();
-}
 const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
 
 /** The example lines of these types in the files of one direction, each with its file. */
@@ -95,7 +87,7 @@ test('onAvatarShown: after a shown renderer\'s hello and each set_visible true i
     assert.ok(await until(1, () => a.got.some((m) => m.type === 'set_visible')));
     a.socket.destroy();
     const b = await attach(link, { pid: 100 });
-    await sleep(0.1);
+    await sleep(100);
     assert.equal(shown, 1);
     b.replies = true;
     link.setVisible(true);
@@ -265,7 +257,7 @@ test('outbound: every valid example of the thirteen messages goes out as written
       let generation: number | null = null;
       for (const { file, m } of valid) {
         const before = a.got.length;
-        await sleep(0.05);
+        await sleep(50);
         const sent = sendExample(link, m, touch);
         if (typeof sent === 'boolean') assert.ok(sent, `${file} ${JSON.stringify(m)} ${log.at(-1)}`);
         else sent.catch(() => {});
@@ -522,7 +514,7 @@ test('cursor: clickThroughAll sends hit false except during a drag, off at first
     b.send(FRAME);
     b.send(CAPSULES);
     assert.ok(await until(1, () => b.last('cursor') !== undefined));
-    await sleep(0.2);
+    await sleep(200);
     assert.equal(b.last('cursor')!.hit, false, 'kept across a reconnect');
     assert.equal(link.clickThroughAll, true);
     link.clickThroughAll = false;
@@ -540,7 +532,7 @@ test('drag: an `end` with x and y is onDragRelease at that point, her renderer\'
     a.send({ type: 'drag', phase: 'end', x: true, y: 5 });
     a.send({ type: 'drag', phase: 'end', x: 640.5, y: 610 });
     assert.ok(await until(1, () => released.length > 0));
-    await sleep(0.1);
+    await sleep(100);
     assert.deepEqual(released, [{ at: { x: 640.5, y: 610 }, excludedPids: [99, 4242] }]);
     a.socket.destroy();
   });
@@ -559,15 +551,15 @@ test('cursor: cursorMoved and an attach send the next sample though the pointer 
       assert.ok(await until(1, () => cursors().length === 1));
       assert.equal(cursors()[0]!.inside, false);
       a.send({ ...FRAME, frame: { x: 4900, y: 4900, w: 300, h: 400 } });
-      await sleep(0.15);
+      await sleep(150);
       assert.equal(cursors().length, 1, 'the frame alone sends nothing');
       link.cursorMoved();
       assert.ok(await until(1, () => cursors().length === 2));
       assert.deepEqual(cursors()[1], { v: 1, type: 'cursor', x: 100, y: 100, inside: true, hit: false });
-      await sleep(0.1);
+      await sleep(100);
       assert.equal(cursors().length, 2, 'once');
       a.send(FRAME);
-      await sleep(0.1);
+      await sleep(100);
       assert.equal(cursors().length, 2);
       a.send({ type: 'attach', track_id: null });
       assert.ok(await until(1, () => cursors().length === 3));
@@ -585,7 +577,7 @@ test('camera: sendCameraLive merges samples within 1/30 s and a set_render camer
     const renders = () => a.got.filter((m) => m.type === 'set_render');
     for (const zoom of [2.2, 2.3, 2.4, 2.5, 2.6]) assert.ok(link.sendCameraLive(-135, 8, zoom));
     assert.ok(await until(1, () => renders().length === 2));
-    await sleep(0.1);
+    await sleep(100);
     assert.equal(renders().length, 2);
     // A live camera sample carries no `req`.
     assert.ok(a.raw.includes('{"v":1,"type":"set_render","camera":{"yaw":-135,"pitch":8,"zoom":2.2,"live":true}}'), a.raw.join('\n'));
@@ -593,7 +585,7 @@ test('camera: sendCameraLive merges samples within 1/30 s and a set_render camer
     assert.ok(link.sendCameraLive(10, 0, 1));
     assert.ok(link.sendCameraLive(20, 0, 1));
     assert.ok(link.sendSetRender({ camera: { yaw: 0, pitch: 0 } }));
-    await sleep(0.15);
+    await sleep(150);
     assert.deepEqual(renders().slice(2).map((m) => m.camera), [{ yaw: 10, pitch: 0, zoom: 1, live: true }, { yaw: 0, pitch: 0 }]);
 
     assert.ok(link.sendCloseup(true));

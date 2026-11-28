@@ -8,6 +8,7 @@ import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import type { SurfaceWindow } from '../src/common/surfaces.ts';
 import type { LinkEvent, SurfaceUpdate } from '../src/main/renderer/link.ts';
 import { type SurfaceLink, startSurfaces } from '../src/main/surfaces/source.ts';
+import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
 /** A `screen`: 1440×900 with a 25 pt menu bar. */
@@ -15,7 +16,6 @@ const SCREENS = ok({ screens: [{ display_id: 1, frame: { x: 0, y: 0, width: 1440
 type W = { id: number; pid?: number; x: number; y: number; w: number; h: number; alpha?: number };
 const windows = (list: W[]) => ok({ windows: list.map((w) => ({ window_id: w.id, pid: w.pid ?? 702, bounds: { x: w.x, y: w.y, width: w.w, height: w.h }, layer: 0, alpha: w.alpha ?? 1 })) });
 
-const settle = async () => { for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r)); };
 
 type Sent = { type: 'surfaces'; seq: number; windows: SurfaceWindow[] } | { type: 'surface'; s: SurfaceUpdate }
   | { type: 'covered'; w: { window_id: number; generation: number; frame: Box } | null } | { type: 'pass_through'; rects: Box[] };
@@ -74,14 +74,14 @@ function setup(o: { capabilities?: string[]; keyIdle?: number; fail?: string; he
     emit({ kind: 'hello', hello: { v: 1, type: 'hello', role: 'avatar', pid: 4100, capabilities: caps } as never });
   };
   const message = (m: Record<string, unknown>) => emit({ kind: 'message', message: { v: 1, ...m } as never });
-  const step = async (ms: number) => { clock += ms; fire?.(); await settle(); };
+  const step = async (ms: number) => { clock += ms; fire?.(); await settle(20); };
   const ops = () => requests.map(([op]) => op);
   return { source, sent, logs, requests, ops, hello, message, step, emit, exclusions, get cursorMoves() { return cursorMoves; },
     setWindows: (l: W[]) => { windowList = l; }, setChain: (c: Record<string, unknown>[]) => { chain = c; },
     setCursor: (p: { x: number; y: number }) => { cursor = p; }, clear: () => { sent.length = 0; requests.length = 0; },
     setStay: (on: boolean) => { stay = on; },
     covered: () => sent.flatMap((m) => (m.type === 'covered' ? [m.w && m.w.window_id] : [])),
-    hold: () => { held = []; }, release: async (l: W[]) => { held!.shift()!(windows(l)); await settle(); } };
+    hold: () => { held = []; }, release: async (l: W[]) => { held!.shift()!(windows(l)); await settle(20); } };
 }
 
 test('nothing is read before the helper runs and a renderer has said hello; after hello one snapshot goes out', async () => {

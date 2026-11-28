@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { activeDevice, ADAPTER_MISMATCH, type Adapter, type GpuDevice, MAX_LINE, type PipeAddon, PipeTransport } from '../src/main/preview/pipe.ts';
 import { PreviewFailure, PreviewSession, type PreviewSelection, type PreviewSurface } from '../src/main/preview/session.ts';
 import { hostPipePath, previewPipePath } from '../src/main/renderer/link.ts';
+import { settle } from './wait.ts';
 
 type Message = Record<string, unknown>;
 
@@ -73,7 +74,6 @@ function transport(gpu: GpuDevice | null = GPU) {
   return { t, pipe, logs, got, listen };
 }
 
-const settle = () => new Promise((r) => setImmediate(r));
 const hello = (luid = LUID) => ({ event: 'hello', luid });
 const ring = (n: number, slots = [4, 8, 12]) => ({ event: 'ring', ring: n, width: 480, height: 576, slots });
 const frame = (sequence: number, r: number, slot: number) => ({ event: 'frame', sequence, ring: r, slot, load_id: 1 });

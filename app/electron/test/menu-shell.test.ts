@@ -11,6 +11,7 @@ import { iconBitmap } from '../src/main/menus/icon.ts';
 import type { MenuItem } from '../src/main/menus/items.ts';
 import { shellMenus, type ShellMenusOptions } from '../src/main/menus/shell.ts';
 import { trayMenu } from '../src/main/menus/tray.ts';
+import { settle } from './wait.ts';
 
 function find(menu: MenuItem[], label: string): MenuItem {
   const found = menu.find((i) => i.label === label);
@@ -20,7 +21,6 @@ function find(menu: MenuItem[], label: string): MenuItem {
 const sub = (menu: MenuItem[], label: string) => find(menu, label).submenu as MenuItem[];
 const click = (i: MenuItem) => (i.click as () => void)();
 /** Lets a port's promise settle. */
-const settle = () => new Promise((r) => setImmediate(r));
 
 /** Shell menus on fake ports; `calls` records what the ports were asked, `icons` each icon set. */
 function setup(over: Partial<ShellMenusOptions> = {}) {

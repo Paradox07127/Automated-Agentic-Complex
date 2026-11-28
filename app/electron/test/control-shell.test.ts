@@ -13,9 +13,9 @@ import { shellControl } from '../src/main/control/shell.ts';
 import { computerUseOps } from '../src/main/ops/computer-use.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { shellPlatform } from '../src/main/platform/index.ts';
+import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
-const settle = async () => { for (let i = 0; i < 30; i += 1) await new Promise((r) => setImmediate(r)); };
 
 function setup(o: { argv?: string[]; config?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'control-'));
@@ -54,7 +54,7 @@ function setup(o: { argv?: string[]; config?: string } = {}) {
   /** agentd's `desktop_status` through the helper's `control.request`; the `enabled` it was answered. */
   const status = async (conn: number) => {
     control!.event('control.request', { conn, request: { id: `r${conn}`, method: 'desktop_status', session_id: 's1', params: {} } });
-    await settle();
+    await settle(30);
     const sent = requests.filter(([op, p]) => op === 'control.respond' && p.conn === conn)[0]?.[1];
     return ((sent?.response as Record<string, unknown> | undefined)?.result as Record<string, unknown> | undefined)?.enabled;
   };
@@ -67,7 +67,7 @@ test('--no-attention starts no computer control: the helper gets no control.list
   const h = setup({ argv: ['electron', '.', '--no-attention'] });
   try {
     assert.equal(h.control, null);
-    await settle();
+    await settle(30);
     assert.deepEqual(h.requests, []);
   } finally { h.done(); }
 });
@@ -77,7 +77,7 @@ test("each helper hello asks control.listen for this platform's endpoint of the 
   try {
     assert.notEqual(h.control, null);
     h.control!.helper(true);
-    await settle();
+    await settle(30);
     const { path, tokenFile } = controlEndpoint(h.dir, shellPlatform(), process.getuid?.() ?? 0);
     const endpoint = { endpoint: path, token_file: tokenFile };
     assert.deepEqual(h.sent('control.listen'), [endpoint]);
@@ -85,7 +85,7 @@ test("each helper hello asks control.listen for this platform's endpoint of the 
     // A restarted helper has no endpoint (the supervisor does not replay control.listen).
     h.control!.helper(false);
     h.control!.helper(true);
-    await settle();
+    await settle(30);
     assert.deepEqual(h.sent('control.listen'), [endpoint, endpoint]);
   } finally { h.done(); }
 });
@@ -94,7 +94,7 @@ test('the computer_use plug-in is read again only when config.json changes; a co
   const h = setup();
   try {
     h.control!.helper(true);
-    await settle();
+    await settle(30);
     assert.equal(await h.status(1), true);
     assert.equal(await h.status(2), true);
     assert.equal(h.loads(), 1);
@@ -129,10 +129,10 @@ test('the blacklist file of agentd_state_dir and the shell\'s own processes reac
   try {
     writeFileSync(join(h.dir, 'blacklist.json'), JSON.stringify({ bundle_ids: ['com.example.notes'] }));
     h.control!.helper(true);
-    await settle();
+    await settle(30);
     const refused = async (conn: number, params: Record<string, unknown>) => {
       h.control!.event('control.request', { conn, request: { id: `r${conn}`, method: 'desktop_observe', session_id: 's1', params } });
-      await settle();
+      await settle(30);
       const sent = h.requests.filter(([op, p]) => op === 'control.respond' && p.conn === conn)[0]?.[1];
       return ((sent?.response as Record<string, unknown> | undefined)?.error as Record<string, unknown> | undefined)?.code;
     };
@@ -147,7 +147,7 @@ test('a launch with computer_use off still gets the endpoint: turning it on and 
   try {
     assert.notEqual(h.control, null);
     h.control!.helper(true);
-    await settle();
+    await settle(30);
     const { path, tokenFile } = controlEndpoint(h.dir, shellPlatform(), process.getuid?.() ?? 0);
     assert.deepEqual(h.sent('control.listen'), [{ endpoint: path, token_file: tokenFile }]);
     // No input is watched while it is off.

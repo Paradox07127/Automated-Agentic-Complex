@@ -6,15 +6,8 @@ import { feedLooks } from '../src/common/commands.ts';
 import type { ModValues } from '../src/common/looks.ts';
 import { looksCommands } from '../src/main/commands/looks.ts';
 import { ActionFailure } from '../src/main/renderer/link.ts';
+import { until } from './wait.ts';
 
-async function until(seconds: number, done: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline) {
-    if (done()) return true;
-    await new Promise((r) => setTimeout(r, 10));
-  }
-  return done();
-}
 
 function setup(f: { character?: string | null; fail?: string } = {}) {
   const calls: string[] = [], posted: [string, unknown][] = [], log: string[] = [];

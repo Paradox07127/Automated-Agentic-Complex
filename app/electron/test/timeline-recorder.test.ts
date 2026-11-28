@@ -8,6 +8,7 @@ import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import type { TimelinePolicy, TimelineRecord } from '../src/common/timeline.ts';
 import { startActivity } from '../src/main/activity/recorder.ts';
 import { TimelineRecorder, type TimelinePorts } from '../src/main/timeline/recorder.ts';
+import { settle } from './wait.ts';
 
 const NO_RULES = parseBlacklist({ mode: 'deny' });
 const ON: TimelinePolicy = { allowActions: true, allowWindowText: true, allowTypedText: true, redact: false };
@@ -45,7 +46,6 @@ function later<T>() {
   return { promise, resolve };
 }
 
-const settle = async () => { for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r)); };
 
 function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; policy?: TimelinePolicy; blacklist?: BlacklistRules } = {}) {
   let clock = 1_763_539_200_000;
@@ -88,7 +88,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     recorder, helper, requests, posts, logs,
     get intervals() { return timers.filter((t) => t.live).map((t) => t.ms); },
     set policy(p: TimelinePolicy) { policy = p; },
-    async start(s: AttentionSample | null = sample()) { recorder.start(); await settle(); if (s) show(s); await settle(); },
+    async start(s: AttentionSample | null = sample()) { recorder.start(); await settle(20); if (s) show(s); await settle(20); },
     /** A sample of `s` now, and each second after. */
     show,
     /** 100 ms steps for `ms`. */
@@ -101,7 +101,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
           t.fn();
         }
         if (current && (clock - started) % 1000 === 0) recorder.update({ ...current, ts: clock / 1000 });
-        await settle();
+        await settle(20);
       }
     },
     act(kind: string, more: Record<string, unknown> = {}) {
@@ -135,7 +135,7 @@ test('start asks for the actions and ticks each 0.5 s; stop and a policy change 
   await t.run(500);
   assert.deepEqual(t.ops('input.actions'), [{ enabled: true }, { enabled: false }, { enabled: true }]);
   t.recorder.stop();
-  await settle();
+  await settle(20);
   assert.deepEqual(t.ops('input.actions').at(-1), { enabled: false });
   assert.deepEqual(t.intervals, []);
 });
@@ -150,7 +150,7 @@ test('a new front window is one window record with the full tree, every key sent
     window_id: 640, window_title: 'notes.txt', url_host: null, target: null, keys: null, text: null, tree: { mode: 'full', text: FULL } }]);
   assert.deepEqual(t.ops('ax.window_tree'), [{ pid: 702 }], 'the same window is not read again');
   t.show(sample({ front: NOTES }));
-  await settle();
+  await settle(20);
   assert.deepEqual(t.ops('ax.window_tree').at(-1), { pid: 800 });
 });
 
@@ -253,7 +253,7 @@ test('one read at a time: an action during a read is read after it', async () =>
   await t.run(1000);
   assert.equal(t.ops('ax.window_tree').length, 2);
   pending.resolve(tree('diff', 't2'));
-  await settle();
+  await settle(20);
   await t.run(1000);
   assert.deepEqual(t.ops('ax.window_tree').map((p) => p.previous), [undefined, 't1', undefined], 't2 is not posted yet');
   await t.run(5000);
@@ -269,10 +269,10 @@ test('a tree answer that comes after the window changed is dropped; its click go
   t.act('click');
   await t.run(300);
   t.show(sample({ front: NOTES }));
-  await settle();
+  await settle(20);
   assert.equal(t.ops('ax.window_tree').length, 2, 'the new window waits for the read in flight');
   pending.resolve(tree('diff', 't2'));
-  await settle();
+  await settle(20);
   assert.deepEqual(t.ops('ax.window_tree').at(-1), { pid: 800 });
   await t.run(5000);
   assert.deepEqual(t.records().map((r) => [r.kind, r.app, r.tree?.text ?? null]), [['window', 'TextEdit', FULL], ['click', 'TextEdit', null],
@@ -355,7 +355,7 @@ test('a tree is kept only once a sample taken after the read came', async () => 
   t.act('click');
   await t.run(300);
   pending.resolve(tree('diff', 't2', 'MARKER'));
-  await settle();
+  await settle(20);
   t.recorder.update(sample({ ts: 0 }));
   await t.run(100);
   t.show(sample({ front: NOTES }));
@@ -440,15 +440,15 @@ test('a failed post goes back to the front and is sent again; a refused one is d
   assert.equal(t.posts.length, 1);
   t.act('shortcut', { keys: 'command+c' });
   replies[0]!.resolve(503);
-  await settle();
+  await settle(20);
   await t.run(5000);
   assert.deepEqual(t.posts[1]!.map((r) => r.kind), ['window', 'shortcut']);
   replies[1]!.resolve(0);
-  await settle();
+  await settle(20);
   await t.run(5000);
   assert.deepEqual(t.posts[2]!.map((r) => r.kind), ['window', 'shortcut']);
   replies[2]!.resolve(200);
-  await settle();
+  await settle(20);
   await t.run(10000);
   assert.equal(t.posts.length, 3);
   const refused = setup({ post: async () => 422 });
@@ -576,10 +576,10 @@ test('ActivityRecorder hands each event it queues to its timeline port', async (
   });
   activity.update(sample());
   activity.start();
-  await settle();
+  await settle(20);
   activity.event('ax.notification', { pid: 702, notification: 'focus', element: { ...button, role: 'AXTextArea', label: 'Body' } });
   clock += 500;
   fire!();
-  await settle();
+  await settle(20);
   assert.deepEqual(mirrored.map((e) => [e.kind, e.label]), [['app', null], ['focus', 'Body']]);
 });

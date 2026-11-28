@@ -8,6 +8,7 @@ import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { type AgentdReply, type ContextPolicy, DEFAULT_CONTEXT_POLICY } from '../src/common/screen-context.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
 import { type ContextPorts, startContext } from '../src/main/context/capturer.ts';
+import { settle } from './wait.ts';
 
 // Deny mode with no rules: every window but our own is read.
 const NO_RULES = parseBlacklist({ mode: 'deny' });
@@ -45,7 +46,6 @@ const axText = (text: string, over: Record<string, unknown> = {}) => ok({
   ...over,
 });
 
-const settle = async () => { for (let i = 0; i < 30; i += 1) await new Promise((r) => setImmediate(r)); };
 
 const TEXT_ON: ContextPolicy = { ...DEFAULT_CONTEXT_POLICY, allowText: true };
 const ALL_ON: ContextPolicy = { allowText: true, allowImages: true, level: 'window', redact: true };
@@ -112,21 +112,21 @@ function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; bla
   return {
     c, requests, posts, logs, helper, state,
     ops: () => requests.map(([op]) => op),
-    tick: async () => { tickFn?.(); await settle(); },
+    tick: async () => { tickFn?.(); await settle(30); },
     ticking: () => tickFn !== null,
     /** One attention beat, then whatever it unblocked. */
-    beat: async (s: AttentionSample = sample()) => { c.update(s); await settle(); },
+    beat: async (s: AttentionSample = sample()) => { c.update(s); await settle(30); },
     advance: async (ms: number) => {
       clock += ms;
       for (const t of timers.filter((x) => x.live && x.at <= clock)) {
         t.live = false;
         t.fn();
       }
-      await settle();
+      await settle(30);
     },
     request: async (mode: string, windowId = 640, reason = 'judge', id = 'r1') => {
       c.feed({ event: 'request', data: JSON.stringify({ seq: 1, request_id: id, window_id: windowId, mode, reason }) });
-      await settle();
+      await settle(30);
     },
   };
 }
@@ -272,7 +272,7 @@ test('text request: consent revoked during the read drops the text; the settings
   };
   await s.request('text');
   s.c.update(sample());
-  await settle();
+  await settle(30);
   await s.beat();
   await s.beat();
   assert.equal(textPosts(s.posts).length, 0);
@@ -298,7 +298,7 @@ test('requests: one read at a time', async () => {
   await s.request('text', 640, 'judge', 'r2');
   assert.ok(s.logs.includes('CAPTURE request_dropped id=r2 reason=read_busy'));
   release(axText('x'));
-  await settle();
+  await settle(30);
 });
 
 test('requests: an unknown mode is dropped', async () => {
@@ -569,7 +569,7 @@ test('automatic: stop ends the watch and the ticks', async () => {
   const s = await running();
   await s.tick();
   s.c.stop();
-  await settle();
+  await settle(30);
   assert.deepEqual(s.requests.at(-1), ['ax.watch', { watch_id: 'context', pid: null, notifications: [] }]);
   assert.equal(s.ticking(), false);
 });
@@ -621,14 +621,14 @@ test('selection: the window in front when the hotkey is pressed decides, not the
     'ax.selected_text': ok({ text: 'secret' }), 'clipboard.read': ok({ items: [{ types: ['public.utf8-plain-text'], text: 'copied' }] }) } });
   await s.beat(sample({ front: chromeWindow(90), frontIncognito: false }));
   const pending = s.c.readSelection();
-  await settle();
+  await settle(30);
   await s.beat(sample({ front: chromeWindow(91), frontIncognito: true }));
   assert.deepEqual((await pending).decision, { kind: 'refused', message: '当前为无痕浏览器窗口，未读取内容' });
   assert.ok(!s.ops().includes('ax.selected_text') && !s.ops().includes('clipboard.read'));
   const t = setup({ helper: { 'attention.sample': ok({ secure_input: false, front: CHROME_FRONT(91) }) } });
   await t.beat(sample({ front: chromeWindow(90), frontIncognito: false }));
   const unconfirmed = t.c.readSelection();
-  await settle();
+  await settle(30);
   await t.advance(2500);
   assert.equal((await unconfirmed).decision.kind, 'refused');
   assert.ok(!t.ops().includes('ax.selected_text') && !t.ops().includes('clipboard.read'));

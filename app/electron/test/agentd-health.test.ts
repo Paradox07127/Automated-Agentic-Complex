@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { stateText } from '../src/common/agentd.ts';
 import { AgentdSupervisor, portAvailable } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
+import { until } from './wait.ts';
 
 /** Answers /health with each of REPLIES in turn, the last one from then on. */
 const FAKE = String.raw`
@@ -37,11 +38,6 @@ function freePort(): Promise<number> {
   });
 }
 
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline && !ok()) await new Promise((r) => setTimeout(r, 20));
-  return ok();
-}
 
 test('onHealth: each new stage or degraded list while starting, then the degraded list with no stage just after running', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'health-')), support = join(dir, 's');

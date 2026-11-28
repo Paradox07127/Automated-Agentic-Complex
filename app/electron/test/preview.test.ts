@@ -19,6 +19,7 @@ import { loadMotionLibrary, type MotionLibrary } from '../src/main/preview/libra
 import { type CameraView, PreviewFailure, previewOutput, PreviewSession, type PreviewSelection, type StageControl,
   type StagePosition } from '../src/main/preview/session.ts';
 import { lookArguments, renderArguments } from '../src/main/renderer/supervisor.ts';
+import { settle } from './wait.ts';
 
 type Message = Record<string, unknown>;
 
@@ -73,7 +74,6 @@ function session(firstFrameTimeout = 5000, releaseAfter = 5000) {
 }
 
 /** Lets the promise callbacks run. */
-const settle = () => new Promise((r) => setImmediate(r));
 
 test('a load connects, sends the selection and resolves once its first frame is drawn; the frame is acked after the GPU', async () => {
   const { s, transport, presenter } = session();

@@ -9,12 +9,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { AgentStore } from '../src/main/agentd/store.ts';
+import { until } from './wait.ts';
 
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline && !ok()) await new Promise((r) => setTimeout(r, 20));
-  return ok();
-}
 
 test('reconnect waits that run out leave no listener behind on the store\'s abort signal', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'store-'));

@@ -9,18 +9,10 @@ import { decodeLine } from '../src/common/c3.ts';
 import { agentdForwarding } from '../src/main/agentd/forward.ts';
 import { HostLink, type LinkOptions } from '../src/main/renderer/link.ts';
 import { FakeAvatar } from './fake-avatar.ts';
+import { sleep, until } from './wait.ts';
 
 const PENDING = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples/pending');
 const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
-const sleep = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000));
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline) {
-    if (ok()) return true;
-    await sleep(0.01);
-  }
-  return ok();
-}
 const lines = (file: string) => readFileSync(join(PENDING, file), 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => decodeLine(l)!);
 
 /** A link whose `wired` callbacks forward to a fake agentd that records each POST; her hello lists no capability. */
@@ -58,7 +50,7 @@ test('with onReaction the hello lists reactions; each valid reaction is one reco
     assert.ok((a.got[0]!.capabilities as string[]).includes('reactions'));
     for (const m of [...bad, ...valid]) a.send(m);
     assert.ok(await until(2, () => posted.length >= valid.length), log.join(' | '));
-    await sleep(0.1);
+    await sleep(100);
     assert.deepEqual(posted, valid.map((m) => ['/interaction/record', { kind: m.trigger }]));
     assert.deepEqual(posted.map(([, body]) => (body as { kind: string }).kind), ['pat', 'pat', 'pinch', 'greet']);
     // The second why=trigger is within the minute of the first on this connection.
@@ -77,7 +69,7 @@ test('a reaction is dropped and logged when this link does not list reactions; a
     a.send({ type: 'drag', phase: 'begin' });
     a.send({ type: 'drag', phase: 'end', x: 10, y: 20 });
     assert.ok(await until(2, () => posted.length >= 1), log.join(' | '));
-    await sleep(0.1);
+    await sleep(100);
     assert.deepEqual(posted, [['/interaction/record', { kind: 'drag' }]]);
   });
 });

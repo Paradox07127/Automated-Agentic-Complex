@@ -22,6 +22,7 @@ import { bundleBuild } from '../src/main/ops/app.ts';
 import { shellPlatform } from '../src/main/platform/index.ts';
 import type { WebGuardPorts } from '../src/main/web-guard.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
+import { settle } from './wait.ts';
 
 const POSIX_MODES = process.platform === 'win32' ? 'a read-only config.json needs POSIX file modes' : false;
 const sender = { mainFrame: true, origin: ORIGIN };
@@ -509,19 +510,18 @@ async function trialRun(levels: number[], ms: number, text: string) {
     stopSpeech: () => {}, onHint: () => {}, onTrial: (t) => trials.push(t), locale: () => 'zh-CN', now: () => clock,
     after: () => () => {}, log: () => {},
   });
-  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
   ptt.helper(true);
   ptt.agentd(true);
-  await settle();
+  await settle(20);
   ptt.event('ptt.down', {});
-  await settle();
+  await settle(20);
   for (const rms of levels) {
     clock += ms / levels.length;
     ptt.event('mic.level', { session: 'ptt-1', rms });
   }
   ptt.event('speech.partial', { session: 'ptt-1', text: '你好' });
   ptt.event('ptt.up', {});
-  await settle();
+  await settle(20);
   return trials;
 }
 

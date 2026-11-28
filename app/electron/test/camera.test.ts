@@ -13,8 +13,8 @@ import { CameraCloseupDriver, watchSessionsShown } from '../src/main/camera/clos
 import { AvatarCamera, type CameraPorts } from '../src/main/camera/gesture.ts';
 import { AvatarPoses, desktopPoses, linkPoses, poseMenu, poseMenuActions, type PosePorts, wheelPose } from '../src/main/camera/pose.ts';
 import type { CommandResult, LinkEvent } from '../src/main/renderer/link.ts';
+import { settle } from './wait.ts';
 
-const settle = async () => { for (let i = 0; i < 10; i += 1) await new Promise((r) => setImmediate(r)); };
 
 /** A clock in seconds whose timers fire on `advance`, at least 1 ms after they were set as Node's do. */
 class Clock {
@@ -382,16 +382,16 @@ test('pose menu: the slots with their titles only when one has a row; 自动 rel
   assert.deepEqual([menu.current, menu.locked], ['pose_stand', true]);
   const actions = poseMenuActions(s.poses, (line) => logs.push(line));
   actions.setPose('pose_sit');
-  await settle();
+  await settle(10);
   actions.setPose(null);
-  await settle();
+  await settle(10);
   actions.togglePoseLock();
-  await settle();
+  await settle(10);
   assert.deepEqual(s.calls.filter((c) => c.startsWith('set_pose')), ['set_pose pose_sit true', 'set_pose null false', 'set_pose pose_stand false']);
   const f = poseSetup({ ok: false, reason: 'busy' });
   f.poses.listed('aster', []);
   poseMenuActions(f.poses, (line) => logs.push(line)).setPose('pose_sit');
-  await settle();
+  await settle(10);
   assert.deepEqual(logs, ['set_pose id=pose_sit lock=false failed: 角色正在执行其他动作']);
 });
 

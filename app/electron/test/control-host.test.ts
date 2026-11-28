@@ -18,6 +18,7 @@ import { ControlHost } from '../src/main/control/host.ts';
 import { ControlPanel } from '../src/main/control/panel.ts';
 import { computerUseOps } from '../src/main/ops/computer-use.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
+import { settle } from './wait.ts';
 
 // Deny mode with no rules: every window but our own is read.
 const NO_RULES = parseBlacklist({ mode: 'deny' });
@@ -45,7 +46,6 @@ const WINDOWS = [
 ];
 const TARGET = { pid: 702, window_id: 640 };
 
-const settle = async () => { for (let i = 0; i < 40; i += 1) await new Promise((r) => setImmediate(r)); };
 
 async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; blacklist?: BlacklistRules; platform?: ShellPlatform } = {}) {
   const support = mkdtempSync(join(tmpdir(), 'cc-'));
@@ -144,7 +144,7 @@ async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; bl
   void host.start();
   const states: unknown[] = [];
   host.events.subscribe(null, (e: StreamEvent) => states.push(JSON.parse(e.data)));
-  await settle();
+  await settle(40);
 
   /** agentd's client (tool_gateway/computer_use.py): one JSON line with the token, one line back. */
   const ask = (method: string, params: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): Promise<Reply> =>
@@ -163,14 +163,14 @@ async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; bl
       if (!due) break;
       due.live = false;
       due.fn();
-      await settle();
+      await settle(40);
     }
-    await settle();
+    await settle(40);
   };
   /** The user clicks the panel's grant buttons after a request showed the challenge. */
   const grant = async (...permissions: ('observation' | 'text' | 'image' | 'control')[]) => {
     for (const p of permissions) await host!.grant(p, host!.state.challenge);
-    await settle();
+    await settle(40);
   };
   /** A permission_required observe, the user's grants, then a fresh observe's snapshot id. */
   const granted = async (permissions: ('observation' | 'text' | 'image' | 'control')[], params: Record<string, unknown> = TARGET) => {
@@ -561,7 +561,7 @@ for (const [name, interrupt] of [
       const acting = h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e1' });
       for (let i = 0; i < 50 && h.sent('control.act').length === 0; i += 1) await new Promise((r) => setTimeout(r, 5));
       interrupt(h);
-      await settle();
+      await settle(40);
       release();
       assert.equal((await acting).error?.code, 'stopped');
       assert.equal(signal?.aborted, true);

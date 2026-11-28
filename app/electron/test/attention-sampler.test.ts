@@ -9,6 +9,7 @@ import { type AttentionSample, type BlacklistRules, EMPTY_BLACKLIST, parseBlackl
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { type AttentionPorts, NO_ANSWER, startAttention } from '../src/main/attention/sampler.ts';
+import { settle } from './wait.ts';
 
 // Deny mode with no rules: every window but our own is read.
 const NO_RULES = parseBlacklist({ mode: 'deny' });
@@ -41,7 +42,6 @@ function later<T>() {
   return { promise, resolve };
 }
 
-const settle = async () => { for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r)); };
 
 /** C6 `fixtures/user-coarse-reply.json`. */
 const LOCKED = { presence: 'locked', stage: 'offstage', doing: 'idle', absence: { id: '1795280400000-1', since: 1795280400 }, revision: 2, typing: false };
@@ -92,10 +92,10 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     sampler, helper, requests, posts, coarse, logs, samples, pauses,
     get interval() { return interval; },
     get running() { return fire !== null; },
-    async second() { clock += 1000; fire?.(); await settle(); },
+    async second() { clock += 1000; fire?.(); await settle(20); },
     advance(ms: number) { clock += ms; },
     ops: () => requests.map(([op]) => op),
-    async edge(edge: string) { sampler.event('presence.edge', { edge }); await settle(); },
+    async edge(edge: string) { sampler.event('presence.edge', { edge }); await settle(20); },
   };
 }
 
@@ -164,7 +164,7 @@ test('a beat still in flight skips the next second', async () => {
   await t.second();
   assert.equal(t.ops().filter((op) => op === 'attention.sample').length, 1);
   post.resolve(200);
-  await settle();
+  await settle(20);
   await t.second();
   assert.equal(t.ops().filter((op) => op === 'attention.sample').length, 2);
 });
@@ -193,17 +193,17 @@ test('without the helper nothing is posted, the failure is logged once, and the 
 test('presence.watch is turned on once; a restarted helper gets it from the supervisor, a failed one is asked again', async () => {
   const t = setup();
   t.sampler.helper(true);
-  await settle();
+  await settle(20);
   t.sampler.helper(false);
   t.sampler.helper(true);
-  await settle();
+  await settle(20);
   assert.deepEqual(t.requests.filter(([op]) => op === 'presence.watch'), [['presence.watch', { enabled: true }]]);
   const failed = setup({ helper: { 'presence.watch': err('helper_exited') } });
   failed.sampler.helper(true);
-  await settle();
+  await settle(20);
   failed.sampler.helper(false);
   failed.sampler.helper(true);
-  await settle();
+  await settle(20);
   assert.equal(failed.requests.filter(([op]) => op === 'presence.watch').length, 2);
 });
 
@@ -270,7 +270,7 @@ test('a helper that comes back means the machine is awake: a sleep whose wake wa
   t.sampler.helper(false);
   t.advance(3000);
   t.sampler.helper(true);
-  await settle();
+  await settle(20);
   assert.equal(t.sampler.systemPaused, false);
   assert.deepEqual(t.pauses, [true, false]);
   assert.equal(t.posts.at(-1)!.edge, 'wake');
@@ -284,7 +284,7 @@ test('a helper that comes back keeps a lock: only the poll ends it', async () =>
   await t.edge('lock');
   t.sampler.helper(false);
   t.sampler.helper(true);
-  await settle();
+  await settle(20);
   assert.equal(t.sampler.systemPaused, true);
   assert.deepEqual(t.pauses, [true]);
 });
@@ -307,7 +307,7 @@ test('an edge during a beat in flight goes out right after it', async () => {
   await t.edge('display_sleep');
   assert.equal(t.posts.length, 1);
   first.resolve(200);
-  await settle();
+  await settle(20);
   assert.equal(t.posts.length, 2);
   assert.equal(t.posts[1]!.edge, 'sleep');
 });
@@ -321,7 +321,7 @@ test('stopping drops the edges not yet sent', async () => {
   await t.edge('display_sleep');
   t.sampler.agentd(false);
   first.resolve(200);
-  await settle();
+  await settle(20);
   assert.equal(t.posts.length, 1);
   assert.equal(t.coarse.length, 1);
 });

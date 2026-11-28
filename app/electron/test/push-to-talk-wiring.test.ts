@@ -10,16 +10,8 @@ import { test } from 'node:test';
 import { PushToTalk, type VoiceHint } from '../src/common/push-to-talk.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
+import { sleep, until } from './wait.ts';
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline) {
-    if (ok()) return true;
-    await sleep(20);
-  }
-  return ok();
-}
 
 /** A helper with every grant whose user holds the key 0.4 s once it is registered and says 明天 下午三点 meanwhile;
  *  its hello.ops are the JSON array of its second argument when there is one. */
