@@ -11,6 +11,7 @@ import { Backoff, type ChildState, launchFailure, sameState, stateText } from '.
 import { rendererExit, rendererPreflight } from '../../common/components.ts';
 import type { Config, ShellPlatform } from '../../common/config.ts';
 import { modArgument, storedModSettings } from '../../common/looks.ts';
+import { current, settingValues } from '../../common/settings.ts';
 import { running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, recordError } from '../log.ts';
 
@@ -46,55 +47,51 @@ export function readStartupStatus(path: string, pid: number): { character: strin
   }
 }
 
-const settingReaders = (s: Record<string, unknown>) => ({
-  flag: (key: string, fallback: boolean) => (typeof s[key] === 'boolean' ? s[key] as boolean : fallback),
-  option: (key: string, allowed: string[], fallback: string) => (allowed.includes(s[key] as string) ? s[key] as string : fallback),
-});
+/** config.json's settings as settings.ts `current` reads them: each value its row does not take is the row's default. */
+const settingReaders = (s: Record<string, unknown>) => {
+  const values = current(settingValues(s), null).values;
+  return { flag: (key: string) => values[key] as boolean, option: (key: string) => String(values[key]) };
+};
 
-/** The settings that decide how she is drawn, which the character page's preview takes as its `load.render_args` too;
- *  each value out of its range falls back to its default. */
+/** The settings that decide how she is drawn, which the character page's preview takes as its `load.render_args` too. */
 export function lookArguments(s: Record<string, unknown>): string[] {
   const { flag, option } = settingReaders(s);
   return [
-    '--agentic-complex-ssaa', flag('render_ssaa', true) ? '2' : '1',
-    '--agentic-complex-shadow-resolution', option('render_shadow', ['1024', '512', '256'], '1024'),
-    '--agentic-complex-outline', option('render_outline', ['original', 'subtle', 'contrast'], 'original'),
-    '--agentic-complex-light-yaw', option('render_light_yaw', ['-15', '0', '15'], '0'),
-    '--agentic-complex-light-pitch', option('render_light_pitch', ['-10', '0', '10'], '0'),
-    '--agentic-complex-light-strength', option('render_light_strength', ['0.5', '0.75', '1', '1.25', '1.5'], '1'),
-    '--agentic-complex-secondary-motion', flag('render_secondary_motion', true) ? '1' : '0',
-    '--agentic-complex-ground-shadow', option('render_ground_shadow', ['off', 'contact', 'cast'], 'cast'),
-    '--agentic-complex-dof', option('render_dof', ['off', 'closeup'], 'off'),
+    '--agentic-complex-ssaa', flag('render_ssaa') ? '2' : '1',
+    '--agentic-complex-shadow-resolution', option('render_shadow'),
+    '--agentic-complex-outline', option('render_outline'),
+    '--agentic-complex-light-yaw', option('render_light_yaw'),
+    '--agentic-complex-light-pitch', option('render_light_pitch'),
+    '--agentic-complex-light-strength', option('render_light_strength'),
+    '--agentic-complex-secondary-motion', flag('render_secondary_motion') ? '1' : '0',
+    '--agentic-complex-ground-shadow', option('render_ground_shadow'),
+    '--agentic-complex-dof', option('render_dof'),
   ];
 }
 
 /** From config.json's settings: lookArguments, then what only the desktop window takes (its resolution and frame rate, where
- *  her camera looks and she faces, the ambient sampled behind her, speech, captures); each value out of its range falls back to its default. */
+ *  her camera looks and she faces, the ambient sampled behind her, speech, captures). */
 export function renderArguments(s: Record<string, unknown>, captureDir: string): string[] {
-  const { flag, option } = settingReaders(s);
-  // A number in `range` to the nearest 0.5, written without a trailing ".0".
-  const degrees = (key: string, low: number, high: number) => {
-    const value = typeof s[key] === 'number' ? s[key] as number : NaN;
-    const half = Math.round(value * 2) / 2;
-    return Number.isFinite(half) && half >= low && half <= high ? String(half) : '0';
-  };
-  const zoom = typeof s.render_camera_zoom === 'number' && s.render_camera_zoom >= 1 && s.render_camera_zoom <= 4 ? s.render_camera_zoom : 1;
+  // The camera angles to the nearest 0.5 before their rows' range check.
+  const half = (v: unknown) => (typeof v === 'number' ? Math.round(v * 2) / 2 : v);
+  const { flag, option } = settingReaders({ ...s, render_camera_yaw: half(s.render_camera_yaw),
+    render_camera_pitch: half(s.render_camera_pitch) });
   return [
     ...lookArguments(s),
-    '--agentic-complex-display-resolution', String(option('render_resolution', ['authored', 'display'], 'authored') === 'display'),
-    '--agentic-complex-render-fps', option('render_fps', ['60', '45', '30'], '60'),
-    '--agentic-complex-camera-mode', option('render_camera_mode', ['show', 'overview', 'document'], 'show'),
-    '--agentic-complex-camera-yaw', degrees('render_camera_yaw', -180, 180),
-    '--agentic-complex-camera-pitch', degrees('render_camera_pitch', -20, 20),
-    '--agentic-complex-facing-mode', option('render_facing_mode', ['auto', 'front', 'side', 'back'], 'auto'),
-    '--agentic-complex-ambient', option('render_ambient', ['off', 'wallpaper', 'screen'], 'off'),
-    '--agentic-complex-light-wrap', flag('render_light_wrap', false) ? '1' : '0',
-    '--agentic-complex-speech-expressions', flag('speech_expressions', true) ? 'on' : 'off',
-    '--agentic-complex-camera-zoom', String(zoom),
-    '--agentic-complex-camera-sway', flag('render_camera_sway', false) ? '1' : '0',
-    '--agentic-complex-camera-track', option('render_camera_track', ['off', 'stage'], 'stage'),
+    '--agentic-complex-display-resolution', String(option('render_resolution') === 'display'),
+    '--agentic-complex-render-fps', option('render_fps'),
+    '--agentic-complex-camera-mode', option('render_camera_mode'),
+    '--agentic-complex-camera-yaw', option('render_camera_yaw'),
+    '--agentic-complex-camera-pitch', option('render_camera_pitch'),
+    '--agentic-complex-facing-mode', option('render_facing_mode'),
+    '--agentic-complex-ambient', option('render_ambient'),
+    '--agentic-complex-light-wrap', flag('render_light_wrap') ? '1' : '0',
+    '--agentic-complex-speech-expressions', flag('speech_expressions') ? 'on' : 'off',
+    '--agentic-complex-camera-zoom', option('render_camera_zoom'),
+    '--agentic-complex-camera-sway', flag('render_camera_sway') ? '1' : '0',
+    '--agentic-complex-camera-track', option('render_camera_track'),
     '--agentic-complex-capture-dir', captureDir,
-    ...(s.stay_mode === 'bust' ? ['--agentic-complex-camera-framing', 'bust'] : []),
+    ...(option('stay_mode') === 'bust' ? ['--agentic-complex-camera-framing', 'bust'] : []),
   ];
 }
 

@@ -1,6 +1,7 @@
 // C3 as the Companion speaks it: the NDJSON framing, the messages this shell reads
 // and sends, the Companion's hello and the heartbeat watchdog. Sockets and processes are src/main's.
 import { isObject } from './json.ts';
+import { current } from './settings.ts';
 
 /** The longest line in bytes, its `\n` included; a longer one closes the connection. */
 export const MAX_LINE = 65536;
@@ -141,12 +142,11 @@ export function fpsTier(o: { paused: boolean; tier: FpsTier; userFps: number; ba
   return { v: 1, type: 'fps_tier', ...tier, user_fps: o.userFps, battery_low: o.batteryLow };
 }
 
-/** Touch switches in config.json; a missing key keeps its default (pinch off, the rest on), and any
- *  value but a boolean is false. */
+/** Touch switches in config.json; a missing key keeps its settings.ts default, and any value but a boolean is false. */
 export function touchSettings(saved: Record<string, unknown>): { regions: boolean; pat: boolean; pinch: boolean; greet: boolean } {
-  const bool = (v: unknown, missing: boolean) => (v === undefined ? missing : v === true);
-  return { regions: bool(saved.touch_regions, true), pat: bool(saved.head_pat, true), pinch: bool(saved.cheek_pinch, false),
-    greet: bool(saved.greet_on_resume, true) };
+  const defaults = current({}, null).values;
+  const bool = (key: string) => (saved[key] === undefined ? defaults[key] as boolean : saved[key] === true);
+  return { regions: bool('touch_regions'), pat: bool('head_pat'), pinch: bool('cheek_pinch'), greet: bool('greet_on_resume') };
 }
 
 /** Heartbeat watchdog thresholds in seconds. */

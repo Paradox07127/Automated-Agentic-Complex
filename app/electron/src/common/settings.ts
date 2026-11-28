@@ -586,11 +586,11 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
 
 /** `PUT /behavior/switches`'s body from config.json; dockOpen, her hover buttons are open: she starts no free walk. */
 export function behaviorSwitches(raw: Record<string, unknown>, dockOpen: boolean): Record<string, boolean> {
-  const mode = raw.stay_mode;
+  const mode = raw.stay_mode, values = current(settingValues(raw), null).values;
   const body: Record<string, boolean> = {
     stay_in_place: mode === 'stay' || mode === 'bust',
-    sit_window_top: typeof raw.sit_on_windows === 'boolean' ? raw.sit_on_windows : true,
-    hold_window_edge: typeof raw.lean_on_edges === 'boolean' ? raw.lean_on_edges : true,
+    sit_window_top: values.sit_on_windows as boolean,
+    hold_window_edge: values.lean_on_edges as boolean,
     fullscreen_give_way: true,
   };
   if (mode === 'bust') body.bust_framing = true;
