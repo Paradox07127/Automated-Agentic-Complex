@@ -3,7 +3,7 @@ import hashlib,json,os,pathlib,sys,time
 import numpy as np
 import soundfile as sf
 import yaml
-ROOT=pathlib.Path(os.environ.get('AAC_VOICE_ROOT','/srv/tts'));REPO=pathlib.Path(os.environ.get('AAC_GPT_SOVITS') or ROOT/'GPT-SoVITS')
+from gsv_shared import REPO,ROOT,SAMPLE_RATE
 os.chdir(REPO);os.environ['NLTK_DATA']=str(ROOT/'models/nltk_data');os.environ['version']='v5dev'
 sys.path[:0]=[str(REPO/'GPT_SoVITS'),str(REPO)];sys.path.append(str(ROOT/'tools'))
 import torch
@@ -11,8 +11,6 @@ torch.set_num_threads(8)
 from TTS_infer_pack.TTS import TTS,TTS_Config
 from segment_meta import ModuleHook,SegmentRecorder,bind_accel_hook,wrap_infer_batch
 FRAGMENT_INTERVAL=0.2
-# v5dev's vocoder output rate, the rate C2 and the MFA worker take.
-SAMPLE_RATE=48000
 class Cancelled(Exception):pass
 class LexiconInstalled(Exception):pass
 

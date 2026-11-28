@@ -131,7 +131,7 @@ class PackageDefaultsTest(BindingCase):
                 self.assertEqual((body["character"], body["language"]), expected)
                 self.assertEqual(body["voice_profile_id"], ".".join((*expected, "default")))
                 self.assertEqual(lines, speech_helpers.upstream_lines(body, cues=True))
-                with mock.patch.object(relay, "wait", side_effect=BrokenPipeError):
+                with mock.patch.object(relay.lines, "wait", side_effect=BrokenPipeError):
                     status, raw = self.request_bytes("GET", "/speech?after=0")
                 self.assertEqual(status, 200)
                 hello, _, speech = raw.partition(b"\n")

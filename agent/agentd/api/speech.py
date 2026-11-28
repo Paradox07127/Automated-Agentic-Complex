@@ -167,8 +167,9 @@ class SpeechMixin:
             self._error_recorded = True  # voice is off: the avatar host asks once per /events connection
             return self._json(503, {"error": "no_tts"})
         after = parse_qs(urlparse(self.path).query).get("after", [None])[0]
+        lines = relay.lines
         try:  # before the headers, as in _sse
-            seq, state, problem = self._stream_cursor(relay, after)
+            seq, state, problem = self._stream_cursor(lines, after)
         except ValueError:
             return self._json(400, {"error": "invalid_cursor"})
         self.close_connection = True
@@ -185,13 +186,13 @@ class SpeechMixin:
             for line in controls:
                 self.wfile.write((json.dumps(line) + "\n").encode())
             while True:
-                for item in relay.since(seq):
+                for item in lines.since(seq):
                     self.wfile.write((json.dumps({**item["data"], "stream_seq": item["seq"]}, ensure_ascii=False)
                                       + "\n").encode())
                     seq = item["seq"]
                 self.wfile.flush()
-                relay.wait(seq, 10)
-                if not relay.since(seq):
+                lines.wait(seq, 10)
+                if not lines.since(seq):
                     self.wfile.write(b"\n")
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass

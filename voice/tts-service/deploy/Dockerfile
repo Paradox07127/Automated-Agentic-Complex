@@ -19,7 +19,8 @@ RUN rm -rf /opt/GPT-SoVITS/GPT_SoVITS/pretrained_models \
     && ln -s /srv/tts/pretrained_models /opt/GPT-SoVITS/GPT_SoVITS/pretrained_models
 WORKDIR /opt/tts-service
 COPY voice/tts-service/serve_tts.py voice/tts-service/tts_runtime.py voice/tts-service/auth.py \
-    voice/tts-service/model_residency.py voice/tts-service/segment_meta.py voice/tts-service/cues.py ./
+    voice/tts-service/model_residency.py voice/tts-service/segment_meta.py voice/tts-service/cues.py \
+    voice/tts-service/gsv_shared.py ./
 COPY protocol/C2-speech-stream/phone-vowel-map.json ./
 ENV AAC_TTS_TOKEN_FILE=/srv/tts/state/tts-token
 EXPOSE 9888

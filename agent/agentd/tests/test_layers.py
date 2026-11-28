@@ -46,6 +46,13 @@ class LayerTest(unittest.TestCase):
                if p.name != "transport.py" for text in texts if text in p.read_text(encoding="utf-8")]
         self.assertEqual(bad, [])
 
+    def test_cursor_rings_are_feeds(self):
+        bad = [f"{p.relative_to(ROOT)}: {node.name}" for p in sorted(ROOT.rglob("*.py"))
+               if p != ROOT / "character" / "feed.py" and "tests" not in p.relative_to(ROOT).parts
+               for node in ast.walk(ast.parse(p.read_text(encoding="utf-8"))) if isinstance(node, ast.ClassDef)
+               and {"since", "stream_state"} <= {f.name for f in node.body if isinstance(f, ast.FunctionDef)}]
+        self.assertEqual(bad, [], "hold a character.feed.Feed instead of another seq ring")
+
 
 if __name__ == "__main__":
     unittest.main()

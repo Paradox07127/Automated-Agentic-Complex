@@ -2,7 +2,6 @@
 from collections import OrderedDict, deque
 from http.server import ThreadingHTTPServer
 import json
-import secrets
 import threading
 import time
 
@@ -220,7 +219,6 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._decision_lock = threading.Lock()
         self.gate.on_decision = self.broker.on_decision = self.dispatcher.on_decision = self._decision
         self.diag = Feed(DIAG_ITEMS)  # /diag/stream items: state, trace, decision
-        self.diag_boot = secrets.token_hex(4)  # names this process in /diag/stream ids
         self._diag_lock = threading.Lock()
         self._diag_seen = {}  # block -> (its data without DIAG_VOLATILE, updated_at)
         self.hook_files = {}  # "claude" / "codex" -> the hook settings file /diag/state checks; main sets both

@@ -12,7 +12,8 @@ import anyio
 from fastapi import FastAPI,HTTPException
 from fastapi.responses import FileResponse,StreamingResponse
 from pydantic import BaseModel,Field,field_validator
-from tts_runtime import REPO,ROOT,LexiconInstalled,Runtime
+from gsv_shared import REPO,ROOT
+from tts_runtime import LexiconInstalled,Runtime
 from model_residency import GpuAdmission,GpuBudgetUnavailable,ModelResidency,MAX_MODELS
 from segment_meta import C2Stream,clause_fields
 from cues import CueStream,MfaClient,load_vowel_map

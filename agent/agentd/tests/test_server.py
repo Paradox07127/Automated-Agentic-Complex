@@ -2161,7 +2161,7 @@ class AnnounceSlotTest(unittest.TestCase):
         self.assertEqual(self.spoken()[-1][0], f"announce-{late['seq']}")
 
     def test_reset_clears_the_slots(self):
-        self.server.speech.reset = lambda: None
+        self.server.speech.lines = Feed()
         self.announce("gate_fail", "A", "A 门禁失败")
         self.assertEqual(self.server.reset()[0], 200)
         self.server.speech.playing = False
@@ -3301,7 +3301,7 @@ class SpeechStreamTest(FeedServerCase):
         conn.request("GET", "/speech", headers={"Authorization": "Bearer events"})
         response = conn.getresponse()
         self.assertEqual((response.status, response.getheader("Content-Type")), (200, "application/x-ndjson"))
-        self.server.speech._publish({"event": "speech.begin", "seq": 0})
+        self.server.speech.lines.publish(None, {"event": "speech.begin", "seq": 0})
         response.fp.readline()  # stream.hello
         line = response.fp.readline()
         conn.close()
@@ -3310,7 +3310,7 @@ class SpeechStreamTest(FeedServerCase):
     def test_speech_line_published_right_after_connect_is_delivered(self):
         from voice.speech import SpeechRelay
 
-        class SlowCursorRelay(SpeechRelay):
+        class SlowCursorFeed(Feed):
             @property
             def seq(self):
                 if threading.current_thread() is not threading.main_thread():
@@ -3321,12 +3321,13 @@ class SpeechStreamTest(FeedServerCase):
             def seq(self, value):
                 self._seq = value
 
-        self.server.speech = SlowCursorRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
+        self.server.speech = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
+        self.server.speech.lines = SlowCursorFeed()
         self.server.events_token = "events"
         conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=2)
         conn.request("GET", "/speech", headers={"Authorization": "Bearer events"})
         response = conn.getresponse()
-        self.server.speech._publish({"event": "speech.begin", "seq": 0})
+        self.server.speech.lines.publish(None, {"event": "speech.begin", "seq": 0})
         response.fp.readline()  # stream.hello
         line = response.fp.readline()
         conn.close()
@@ -3340,14 +3341,14 @@ class SpeechStreamTest(FeedServerCase):
     def test_speech_stream_says_hello_then_numbers_each_line(self):
         from voice.speech import SpeechRelay
         relay = self.server.speech = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
-        relay._publish({"event": "speech.begin", "seq": 0})
+        relay.lines.publish(None, {"event": "speech.begin", "seq": 0})
         conn, response = self.open_speech()
-        relay._publish({"event": "speech.end", "seq": 1})
+        relay.lines.publish(None, {"event": "speech.end", "seq": 1})
         hello = json.loads(response.fp.readline())
         self.assertEqual(hello["event"], "stream.hello")
         line = json.loads(response.fp.readline())
         conn.close()
-        self.assertEqual(hello, {"event": "stream.hello", "stream_epoch": relay.stream_epoch,
+        self.assertEqual(hello, {"event": "stream.hello", "stream_epoch": relay.lines.stream_epoch,
                                  "oldest_seq": 1, "latest_seq": 1})
         self.assertEqual(line, {"event": "speech.end", "seq": 1, "stream_seq": 2})
 
@@ -3357,17 +3358,17 @@ class SpeechStreamTest(FeedServerCase):
                                                  language="zh", buffer=256)
         conn, response = self.open_speech()
         for i in range(3):
-            relay._publish({"event": "speech.cue", "seq": i})
+            relay.lines.publish(None, {"event": "speech.cue", "seq": i})
         first = json.loads(response.fp.readline())
         while first["event"].startswith("stream."):
             first = json.loads(response.fp.readline())
         conn.close()
         self.assertIn("stream_seq", first)
         for i in range(300):
-            relay._publish({"event": "speech.cue", "seq": 3 + i})
-        latest = relay.seq
-        state = {"stream_epoch": relay.stream_epoch, "oldest_seq": latest - 255, "latest_seq": latest}
-        conn, response = self.open_speech(f"?after={relay.stream_epoch}-{first['stream_seq']}")
+            relay.lines.publish(None, {"event": "speech.cue", "seq": 3 + i})
+        latest = relay.lines.seq
+        state = {"stream_epoch": relay.lines.stream_epoch, "oldest_seq": latest - 255, "latest_seq": latest}
+        conn, response = self.open_speech(f"?after={relay.lines.stream_epoch}-{first['stream_seq']}")
         lines = [json.loads(response.fp.readline()) for _ in range(258)]
         conn.close()
         self.assertEqual(lines[:2], [{"event": "stream.hello", **state},
@@ -3376,7 +3377,7 @@ class SpeechStreamTest(FeedServerCase):
         self.assertEqual([line["stream_seq"] for line in lines[2:]], list(range(latest - 255, latest + 1)))
         # Another process's cursor: no replay, live lines only.
         conn, response = self.open_speech("?after=0badc0de-5")
-        relay._publish({"event": "speech.end", "seq": 303})
+        relay.lines.publish(None, {"event": "speech.end", "seq": 303})
         lines = [json.loads(response.fp.readline()) for _ in range(3)]
         conn.close()
         self.assertEqual(lines, [{"event": "stream.hello", **state},

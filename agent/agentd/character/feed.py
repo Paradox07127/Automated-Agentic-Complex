@@ -12,9 +12,11 @@ class Feed:
         self.stream_epoch = secrets.token_hex(4)  # names this buffer in `<stream_epoch>-<seq>` cursors
 
     def publish(self, event, data):
+        """event None: the item is {seq, data} with data kept as given (C2 speech lines carry their own seq)."""
         with self.cv:
             self.seq += 1
-            item = {"seq": self.seq, "event": event, "data": {"seq": self.seq, **data}}
+            item = ({"seq": self.seq, "data": data} if event is None
+                    else {"seq": self.seq, "event": event, "data": {"seq": self.seq, **data}})
             self.items.append(item)
             self.cv.notify_all()
             return item

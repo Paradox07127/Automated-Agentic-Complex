@@ -203,13 +203,13 @@ class VoiceSettingsTest(unittest.TestCase):
 
     def test_voice_test_uses_relay_defaults_without_publishing_audio(self):
         relay = self.server.speech
-        before = relay.stream_state()
+        before = relay.lines.stream_state()
         reply = {"ok": True, "first_audio_ms": 12, "total_ms": 25, "reason": None}
         with patch("api.speech.check", create=True, return_value=reply) as check:
             self.assertEqual(self.request("/voice/test", {}), (200, reply))
         check.assert_called_once_with("http://127.0.0.1:80/tts", "old-token", "voice_a", "zh")
-        self.assertEqual(relay.stream_state(), before)
-        self.assertEqual(relay.since(0), [])
+        self.assertEqual(relay.lines.stream_state(), before)
+        self.assertEqual(relay.lines.since(0), [])
 
     def test_a_character_without_a_voice_is_not_tested_and_says_so(self):
         self.server.character_voice_enabled = False

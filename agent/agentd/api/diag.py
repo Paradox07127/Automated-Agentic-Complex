@@ -73,16 +73,13 @@ class DiagMixin:
         Last-Event-ID resumes after that item; one pushed out of the buffer or from another process gets
         `reset` and a full `state`."""
         server, diag = self.server, self.server.diag
-        raw, seq, reset = self.headers.get("Last-Event-ID"), diag.seq, None
-        if raw is not None:
-            boot, _, after = raw.rpartition("-")
-            oldest = diag.items[0]["seq"] if diag.items else diag.seq + 1
-            if boot != server.diag_boot or not after.isdigit():
-                reset = "other_process"
-            elif not oldest - 1 <= int(after) <= diag.seq:
-                reset = "cursor_expired"
-            else:
-                seq = int(after)
+        raw, reset = self.headers.get("Last-Event-ID"), None
+        try:
+            seq, _, problem = self._stream_cursor(diag, raw)
+            if problem:
+                reset = "other_process" if problem[0] == "reset" else "cursor_expired"
+        except ValueError:
+            seq, reset = diag.seq, "other_process"
         self.close_connection = True
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -95,11 +92,11 @@ class DiagMixin:
                 self.wfile.write(f"event: reset\ndata: {json.dumps({'reason': reset})}\n\n".encode())
             if raw is None or reset:
                 seq = diag.seq
-                self.wfile.write((f"id: {server.diag_boot}-{seq}\nevent: state\ndata: "
+                self.wfile.write((f"id: {diag.stream_epoch}-{seq}\nevent: state\ndata: "
                                   + json.dumps(server.diag_state(), ensure_ascii=False) + "\n\n").encode())
             while True:
                 for item in diag.since(seq):
-                    self.wfile.write((f"id: {server.diag_boot}-{item['seq']}\nevent: {item['event']}\ndata: "
+                    self.wfile.write((f"id: {diag.stream_epoch}-{item['seq']}\nevent: {item['event']}\ndata: "
                                       + json.dumps(item["data"], ensure_ascii=False) + "\n\n").encode())
                     seq = item["seq"]
                 self.wfile.write(b": heartbeat\n\n")

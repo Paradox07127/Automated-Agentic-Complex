@@ -1,18 +1,11 @@
 """C2 `cues` events: revision 1 from MRTE attention (in process), revision 2 from an MFA worker subprocess. Standard library + numpy."""
 import base64,json,queue,subprocess,sys,threading,time
 import numpy as np
+from gsv_shared import is_phone
 FRAME_SAMPLES=960
 # Best variants on the alignment bench (audio/alignment-bench/REPORT.md §5-§6): zh head 0, ja mean of heads; pauses only at punctuation.
 HEAD={'zh':'h0','ja':'mean'}
 PUNCT={',','.','?','!','…','-'}
-JA_VOWELS={'a','i','u','e','o','A','I','U','E','O'}
-JA_CONSONANTS={'k','g','s','sh','z','j','t','ch','ts','d','n','h','f','m','y','r','w','b','p','v','ky','gy','ny','hy','my','ry','by','py','dy','ty'}
-JA_PHONES=JA_VOWELS|JA_CONSONANTS|{'N','cl'}
-ZH_NON_PHONES={'SP','SP2','SP3','UNK'}
-
-def is_phone(lang,symbol):
-    if lang=='ja':return symbol in JA_PHONES
-    return symbol not in ZH_NON_PHONES and any(c.isalpha() for c in symbol)
 
 def viterbi(phone_logp,sil_logp,sil_allowed):
     """States alternate silence/phone: S0 P0 S1 P1 ... P(M-1) SM. Silence states are optional; every phone gets >=1 frame."""

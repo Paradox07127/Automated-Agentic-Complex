@@ -5,23 +5,12 @@ stdout: {"ready":true} once both languages are loaded, then one reply per reques
 {id, ok:true, beam:10, phones:[{index, phone, start, end}]} (samples from the start of the speech part) or {id, ok:false, error}.
 Dictionary generation, alignment and the mapping back to GSV phones are copied from audio/alignment-bench/mfa_align.py and units.py (gsvlex mode)."""
 import base64,json,os,pathlib,sys,tempfile,wave
-ROOT=pathlib.Path(os.environ.get('AAC_VOICE_ROOT','/srv/tts'));REPO=pathlib.Path(os.environ.get('AAC_GPT_SOVITS') or ROOT/'GPT-SoVITS')
+from gsv_shared import JA_CONSONANTS,JA_VOWELS,REPO,ROOT,SAMPLE_RATE,is_phone
 os.environ.setdefault('MFA_ROOT_DIR',str(ROOT/'models/mfa_root'))
 PRETRAINED=pathlib.Path(os.environ['MFA_ROOT_DIR'])/'pretrained_models'
 ACOUSTIC={'zh':PRETRAINED/'acoustic/mandarin_mfa.zip','ja':PRETRAINED/'acoustic/japanese_mfa.zip'}
 OPENCPOP=REPO/'GPT_SoVITS/text/opencpop-strict.txt'
 CACHE=pathlib.Path(__file__).resolve().parent/'mfa-lexicon'
-SR=48000
-
-# ---- GSV phone units (units.py) ----
-JA_VOWELS={'a','i','u','e','o','A','I','U','E','O'}
-JA_CONSONANTS={'k','g','s','sh','z','j','t','ch','ts','d','n','h','f','m','y','r','w','b','p','v','ky','gy','ny','hy','my','ry','by','py','dy','ty'}
-JA_PHONES=JA_VOWELS|JA_CONSONANTS|{'N','cl'}
-ZH_NON_PHONES={'SP','SP2','SP3','UNK'}
-
-def is_phone(lang,symbol):
-    if lang=='ja':return symbol in JA_PHONES
-    return symbol not in ZH_NON_PHONES and any(c.isalpha() for c in symbol)
 
 def zh_units(segment):
     """One unit per character that carries phones: {'phones':[index into segment phones]}."""
@@ -228,12 +217,12 @@ class Aligner:
         from kalpy.utterance import Segment,Utterance
         # kalpy reads audio (and pitch for the Mandarin model) from a file path.
         with wave.open(str(self.wav_path),'wb') as w:
-            w.setnchannels(1);w.setsampwidth(2);w.setframerate(SR);w.writeframes(pcm)
-        utt=Utterance(Segment(str(self.wav_path),0.,len(pcm)//2/SR,0),transcript)
+            w.setnchannels(1);w.setsampwidth(2);w.setframerate(SAMPLE_RATE);w.writeframes(pcm)
+        utt=Utterance(Segment(str(self.wav_path),0.,len(pcm)//2/SAMPLE_RATE,0),transcript)
         utt.generate_mfccs(self.model.mfcc_computer)
         utt.apply_cmvn(CmvnComputer().compute_cmvn_from_features([utt.mfccs]))
         result=self.kalpy.align_utterance(utt)
-        to_sample=lambda t:int(round(t*SR))
+        to_sample=lambda t:int(round(t*SAMPLE_RATE))
         return [{'word':w.label,'start':to_sample(w.begin),'end':to_sample(w.end),'phones':[{'phone':p.label,'start':to_sample(p.begin),'end':to_sample(p.end)} for p in w.phones]}
                 for w in result.word_intervals]
 

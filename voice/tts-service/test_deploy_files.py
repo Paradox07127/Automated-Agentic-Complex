@@ -121,9 +121,27 @@ class DeployFilesTest(unittest.TestCase):
         compose=(HERE/'deploy/compose.yaml').read_text()
         self.assertIn('"${AAC_TTS_BIND:?Run deploy.sh}:${AAC_TTS_PORT',compose)
         self.assertIn('\nbind=127.0.0.1\n',(HERE/'deploy/deploy.sh').read_text())
-        runtime=(HERE/'tts_runtime.py').read_text()
+        shared=(HERE/'gsv_shared.py').read_text()
         for name in ('AAC_VOICE_ROOT','AAC_GPT_SOVITS'):
-            self.assertIn(name,runtime)
+            self.assertIn(name,shared)
             self.assertIn(name+':',compose)
+
+    def test_image_copies_every_local_module_the_server_imports(self):
+        dockerfile=(HERE/'deploy/Dockerfile').read_text()
+        seen,todo=set(),['serve_tts']
+        while todo:
+            name=todo.pop()
+            if name in seen or not (HERE/(name+'.py')).is_file():continue
+            seen.add(name)
+            for node in ast.walk(ast.parse((HERE/(name+'.py')).read_text())):
+                if isinstance(node,ast.ImportFrom) and node.module:todo.append(node.module.split('.')[0])
+                elif isinstance(node,ast.Import):todo+=[alias.name.split('.')[0] for alias in node.names]
+        self.assertEqual([name for name in sorted(seen) if f'voice/tts-service/{name}.py' not in dockerfile],[])
+
+    def test_gsv_shared_imports_only_the_standard_library(self):
+        tree=ast.parse((HERE/'gsv_shared.py').read_text())
+        names={alias.name.split('.')[0] for node in ast.walk(tree) if isinstance(node,ast.Import) for alias in node.names}
+        names|={node.module.split('.')[0] for node in ast.walk(tree) if isinstance(node,ast.ImportFrom)}
+        self.assertLessEqual(names,sys.stdlib_module_names)  # mfa_worker.py imports it under the MFA env python
 
 if __name__=='__main__':unittest.main()

@@ -17,6 +17,7 @@
 | `segment_meta.py` | Segment metadata recording (`SegmentRecorder`, including MRTE attention capture) and C2 event generation (`C2Stream`) |
 | `cues.py` | `cues` events: MRTE Viterbi (revision 1), phone→vowel mapping, the MFA subprocess client (`MfaClient`) and per-stream cue handling (`CueStream`). Standard library and numpy only |
 | `mfa_worker.py` | MFA subprocess (kalpy in-process alignment, CPU, beam 10); one JSON object per line on stdin/stdout |
+| `gsv_shared.py` | The GSV phone tables, `is_phone`, the sample rate and repo paths shared by `cues.py`, `mfa_worker.py`, `tts_runtime.py` and `serve_tts.py`. Standard library only |
 | `requirements-mfa.lock` | Explicit Linux Conda artifact URLs and MD5 hashes for the MFA subprocess environment |
 | `test_*.py` | Unit tests with a fake engine and a fake MFA subprocess |
 | `deploy/` | Docker deployment: `Dockerfile`, `compose.yaml`, `deploy.sh` |

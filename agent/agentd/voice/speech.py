@@ -13,6 +13,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+from character.feed import Feed
 from traces.trace_store import new_trace_id
 
 # How long the renderer may keep applying a speech's lines; covers synthesis plus playback of one line.
@@ -138,10 +139,7 @@ class SpeechRelay:
         self.character, self.language = character, language
         self.token = token
         self.ensurer = ensurer
-        self.cv = threading.Condition()
-        self.items = deque(maxlen=buffer)
-        self.seq = 0
-        self.stream_epoch = secrets.token_hex(4)  # names this buffer in `<stream_epoch>-<stream_seq>` cursors
+        self.lines = Feed(buffer)  # C2 lines for /speech; its seq is their stream_seq
         self._current = None
         self._speeches = OrderedDict()
         self._lock = threading.Lock()
@@ -453,27 +451,6 @@ class SpeechRelay:
         finally:
             self._settle(stopped)
 
-    def reset(self):
-        """Every buffered line dropped under a new stream_epoch; stream_seq keeps counting for the streams still open."""
-        with self.cv:
-            self.items.clear()
-            self.stream_epoch = secrets.token_hex(4)
-
-    def stream_state(self):
-        """{stream_epoch, oldest_seq, latest_seq}; oldest_seq is latest_seq + 1 when nothing is held."""
-        with self.cv:
-            return {"stream_epoch": self.stream_epoch,
-                    "oldest_seq": self.items[0]["seq"] if self.items else self.seq + 1, "latest_seq": self.seq}
-
-    def since(self, seq):
-        with self.cv:
-            return [item for item in self.items if item["seq"] > seq]
-
-    def wait(self, seq, timeout):
-        with self.cv:
-            if self.seq <= seq:
-                self.cv.wait(timeout)
-
     def _stop(self, speech, reason, stopped):
         """Marks the speech cut; one that streams goes into stopped, for _settle once the lock is released."""
         if speech is None or speech.done.is_set():
@@ -490,12 +467,6 @@ class SpeechRelay:
     def _settle(self, stopped):
         for speech in stopped:
             speech.done.wait(5)  # its end line must precede the next speech.begin
-
-    def _publish(self, line):
-        with self.cv:
-            self.seq += 1
-            self.items.append({"seq": self.seq, "data": line})
-            self.cv.notify_all()
 
     def _connection(self, scheme, host, port):
         return connect(scheme, host, port, CONNECT_S)
@@ -559,7 +530,7 @@ class SpeechRelay:
                     sent += line["samples"]
                     speech.sent_samples = sent
                     first_audio = first_audio or self.clock()
-                self._publish(line)
+                self.lines.publish(None, line)
                 if first:
                     self._event("speech.first_audio", speech, {})
                 if line["event"] == "complete":
@@ -586,8 +557,8 @@ class SpeechRelay:
                 # nothing reached /speech, so the renderer never saw a begin; the end goes out as an event.
                 self._event("speech.failed", speech, {"reason": failure})
             if last_seq is not None and not ended:
-                self._publish({"event": "cancelled", **ids, "seq": last_seq + 1,
-                               "reason": speech.reason or "error", "last_sample_sent": sent})
+                self.lines.publish(None, {"event": "cancelled", **ids, "seq": last_seq + 1,
+                                          "reason": speech.reason or "error", "last_sample_sent": sent})
                 self._event("speech.finished", speech, {"total_samples": sent, "cancelled": True})
             speech.state = "ready" if speech.total_samples is not None else "cancelled" if speech.reason else "failed"
             speech.done.set()

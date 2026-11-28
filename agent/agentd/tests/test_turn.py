@@ -138,7 +138,7 @@ class TurnTest(test_server.FeedServerCase):
         return self.request("POST", "/turn/cancel", {"reason": "barge_in", **body})
 
     def relay_events(self, relay):
-        return [item["data"]["event"] for item in relay.since(0)]
+        return [item["data"]["event"] for item in relay.lines.since(0)]
 
     def test_cancel_while_generating_ends_the_line_and_sends_no_speech(self):
         self.server.mouth = test_server.FakeMouth(["[intent:explain]一"] + ["二"] * 50, delay=0.05)
@@ -170,7 +170,7 @@ class TurnTest(test_server.FeedServerCase):
         self.assertEqual(lines[-1]["event"], "cancelled")
         self.assertNotIn("audio", [l["event"] for l in lines])
         time.sleep(0.8)  # FakeTTS would have sent its audio by now
-        self.assertEqual(len(relay.since(0)), len(lines))
+        self.assertEqual(len(relay.lines.since(0)), len(lines))
 
     def test_cancel_while_playing_cuts_the_speech(self):
         tts, relay = relay_for(self, segments=4)
@@ -667,7 +667,7 @@ class LateSpeechTest(unittest.TestCase):
         relay.generation = 2
         tts.gate.set()
         self.assertTrue(relay._current.done.wait(5))
-        self.assertEqual(relay.since(0), [])
+        self.assertEqual(relay.lines.since(0), [])
         self.assertFalse(relay.busy())
         # Control: an announcement has no generation and is never compared.
         relay.speak("announce-1", "你好")
@@ -677,7 +677,7 @@ class LateSpeechTest(unittest.TestCase):
         tts, relay = relay_for(self, delay=0.2)
         relay.generation = 1
         relay.speak("t1", "你好", generation=1)
-        self.assertTrue(wait_for(lambda: relay.since(0)))
+        self.assertTrue(wait_for(lambda: relay.lines.since(0)))
         relay.generation = 2
         lines = self.collect(relay, 1)
         self.assertEqual([l["event"] for l in lines], ["speech.begin", "cancelled"])

@@ -225,7 +225,7 @@ class DecisionTraceTest(DiagCase):
         [finished] = self.of(self.events(turn["trace_id"]), "speech.finished")
         self.assertEqual((finished["producer"], finished["status"], finished["attrs"]["total_samples"]),
                          ("tts", "cancelled", 89600))
-        self.assertEqual([item["data"]["event"] for item in relay.since(0)].count("cancelled"), 1)
+        self.assertEqual([item["data"]["event"] for item in relay.lines.since(0)].count("cancelled"), 1)
 
     def test_character_switch_cancels_the_running_line(self):
         self.use_mouth(["[intent:explain]一"] + ["二"] * 50, delay=0.05)
@@ -569,11 +569,12 @@ class DiagStreamTest(DiagCase):
         boot = self.next_event(response)["id"].rpartition("-")[0]
         for _ in range(600):
             self.server.diag.publish("trace", {})
-        for last in (f"{boot}-1", "0123abcd-3"):
+        for last, reason in ((f"{boot}-1", "cursor_expired"), ("0123abcd-3", "other_process"),
+                             (f"{boot}-x", "other_process")):
             with self.subTest(last=last):
                 _, response = self.open_stream(last)
                 reset = self.next_event(response)
-                self.assertEqual(reset["event"], "reset")
+                self.assertEqual((reset["event"], json.loads(reset["data"])), ("reset", {"reason": reason}))
                 state = self.next_event(response)
                 self.assertEqual((state["event"], state["id"].rpartition("-")[0]), ("state", boot))
                 self.assertGreaterEqual(int(state["id"].rpartition("-")[2]), 600)

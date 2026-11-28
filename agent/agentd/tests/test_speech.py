@@ -180,7 +180,7 @@ class SpeechRelayTest(unittest.TestCase):
                 self.assertTrue(wait_until(lambda: seen))
                 self.assertEqual(seen, [("speech.failed", speech_id, {"reason": f"http_{status}"})])
                 self.assertFalse(relay.busy())
-                self.assertEqual(relay.since(0), [])
+                self.assertEqual(relay.lines.since(0), [])
 
     def test_unreachable_service_reports_speech_failed(self):
         relay = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
@@ -202,12 +202,12 @@ class SpeechRelayTest(unittest.TestCase):
         """Lines from the relay's buffer until `speeches` streams have ended."""
         lines, seq, deadline = [], 0, time.monotonic() + timeout
         while time.monotonic() < deadline:
-            for item in relay.since(seq):
+            for item in relay.lines.since(seq):
                 seq = item["seq"]
                 lines.append(item["data"])
             if sum(l["event"] in ("complete", "cancelled") for l in lines) >= speeches:
                 return lines
-            relay.wait(seq, 0.1)
+            relay.lines.wait(seq, 0.1)
         self.fail(f"only {len(lines)} lines arrived")
 
     def test_forwarded_stream_is_valid_c2_with_our_ids(self):
@@ -318,12 +318,12 @@ class SpeechRelayTest(unittest.TestCase):
         relay.clock = lambda: now[0]
         relay.speak("line-1", "一句")
         self.collect(relay, 1)
-        before = len(relay.since(0))
+        before = len(relay.lines.since(0))
         now[0] += 0.9
         self.assertTrue(relay.cancel())
         self.assertEqual(relay.interrupted(), "line-1")
         self.assertFalse(relay.cancel())
-        self.assertEqual(len(relay.since(0)), before)  # the stream already ended: no second end line
+        self.assertEqual(len(relay.lines.since(0)), before)  # the stream already ended: no second end line
         # Control: past the estimated playback there is nothing to cancel.
         relay.speak("line-2", "又一句")
         self.collect(relay, 2)
@@ -399,15 +399,15 @@ class SpeechRelayTest(unittest.TestCase):
             gate.set()
             self.assertTrue(relay._speeches[stuck].done.wait(2))
         self.assertEqual(relay._speeches[stuck].state, "cancelled")
-        self.assertEqual({item["data"]["turn_id"] for item in relay.since(0)}, {"line-2"})
+        self.assertEqual({item["data"]["turn_id"] for item in relay.lines.since(0)}, {"line-2"})
         self.assertEqual(lines[-1]["event"], "complete")
 
     def test_cancel_returns_once_the_end_line_is_out_so_it_precedes_the_next_begin(self):
         _, relay = self.relay(segments=20, delay=0.05)
         relay.speak("line-1", "很长的一句")
-        self.assertTrue(wait_until(lambda: relay.since(0)))
+        self.assertTrue(wait_until(lambda: relay.lines.since(0)))
         relay.cancel()
-        self.assertEqual(relay.since(0)[-1]["data"]["event"], "cancelled")
+        self.assertEqual(relay.lines.since(0)[-1]["data"]["event"], "cancelled")
         relay.speak("line-2", "又一句")
         lines = self.collect(relay, 2, timeout=10.0)
         first = [l for l in lines if l["turn_id"] == "line-1"]
@@ -419,7 +419,7 @@ class SpeechRelayTest(unittest.TestCase):
         relay = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
         relay.speak("line-1", "x")
         time.sleep(0.3)
-        self.assertEqual(relay.since(0), [])
+        self.assertEqual(relay.lines.since(0), [])
 
 
 class ReceiptTest(unittest.TestCase):
@@ -619,7 +619,7 @@ class UtteranceTest(unittest.TestCase):
             with self.subTest(how=how):
                 tts, relay = self.relay(segments=10, delay=0.03)
                 utterance_id, _ = self.spoken(relay, ["第一个分句，", "第二个分句，", "第三个分句。"])
-                self.assertTrue(wait_until(lambda: relay.since(0)))
+                self.assertTrue(wait_until(lambda: relay.lines.since(0)))
                 self.assertTrue(relay.busy())
                 if how == "by_id":
                     self.assertTrue(relay.cancel_utterance(utterance_id, "client_cancel"))
@@ -639,7 +639,7 @@ class UtteranceTest(unittest.TestCase):
                 tts, relay = self.relay(segments=10, delay=0.02)
                 utterance_id, _ = self.spoken(relay, ["第一个分句，", "第二个分句，", "第三个分句。"],
                                               interrupt_policy="clause_end")
-                self.assertTrue(wait_until(lambda: relay.since(0)))
+                self.assertTrue(wait_until(lambda: relay.lines.since(0)))
                 if how == "by_id":
                     self.assertTrue(relay.cancel_utterance(utterance_id, "client_cancel"))
                 else:
@@ -660,7 +660,7 @@ class UtteranceTest(unittest.TestCase):
                 old = relay.begin_utterance("line-1", interrupt_policy=policy)
                 relay.add_clause(old, "旧台词第一句，")
                 relay.add_clause(old, "旧台词第二句。")
-                self.assertTrue(wait_until(lambda: relay.since(0)))
+                self.assertTrue(wait_until(lambda: relay.lines.since(0)))
                 new = relay.begin_utterance("line-2")
                 relay.add_clause(new, "新台词的一句。")
                 relay.end_utterance(new)
@@ -696,7 +696,7 @@ class UtteranceTest(unittest.TestCase):
         old = relay.begin_utterance("line-1", generation=1, interrupt_policy="clause_end")
         relay.add_clause(old, "旧台词第一句，")
         relay.add_clause(old, "旧台词第二句。")
-        self.assertTrue(wait_until(lambda: relay.since(0)))
+        self.assertTrue(wait_until(lambda: relay.lines.since(0)))
         new = relay.begin_utterance("line-2", generation=2)
         relay.generation = 2
         relay.add_clause(new, "新台词的一句。")
@@ -732,7 +732,7 @@ class UtteranceTest(unittest.TestCase):
         relay.generation = 1
         old = relay.begin_utterance("line-1", generation=1, interrupt_policy="clause_end")
         ids = [relay.add_clause(old, text) for text in ("甲乙丙丁，", "一二三四，", "五六七八。")]
-        streamed = lambda: {item["data"]["speech_id"] for item in relay.since(0)}
+        streamed = lambda: {item["data"]["speech_id"] for item in relay.lines.since(0)}
         self.assertTrue(wait_until(lambda: ids[2] in streamed()))
         relay.receipt(ids[0], "started", 0, 48000)  # the renderer plays clause 1; clause 2 waits there, clause 3 streams
         new = relay.begin_utterance("line-2", generation=2)
@@ -749,7 +749,7 @@ class UtteranceTest(unittest.TestCase):
         tts, relay = self.relay(segments=10, delay=0.03)
         utterance_id, _ = self.spoken(relay, ["第一个分句，", "第二个分句，", "第三个分句。"],
                                       interrupt_policy="clause_end")
-        self.assertTrue(wait_until(lambda: relay.since(0)))
+        self.assertTrue(wait_until(lambda: relay.lines.since(0)))
         self.assertTrue(relay.cancel(immediate=True))
         lines = self.collect(relay, 1)
         self.assertEqual((lines[-1]["event"], lines[-1]["reason"]), ("cancelled", "client_cancel"))
@@ -760,7 +760,7 @@ class UtteranceTest(unittest.TestCase):
         tts, relay = self.relay(segments=10, delay=0.03)
         utterance_id, ids = self.spoken(relay, ["第一个分句，", "第二个分句，", "第三个分句。"],
                                         interrupt_policy="clause_end")
-        self.assertTrue(wait_until(lambda: relay.since(0)))
+        self.assertTrue(wait_until(lambda: relay.lines.since(0)))
         self.assertEqual(relay.cancel_speech(ids[0]), "cancelled")
         lines = self.collect(relay, 1)
         self.assertEqual((lines[-1]["event"], lines[-1]["reason"]), ("cancelled", "client_cancel"))
@@ -982,7 +982,7 @@ class RemoteFailureTest(unittest.TestCase):
         self.assertEqual(len(tts.bodies), 1)
         self.assertEqual(seen, [("speech.failed", speech_id, {"reason": "http_503"})])
         self.assertEqual((voice.state().state, voice.state().reason), ("unreachable", "http_503"))
-        self.assertEqual(relay.since(0), [])
+        self.assertEqual(relay.lines.since(0), [])
 
     def test_a_tts_host_that_does_not_answer_is_given_up_after_the_connect_timeout(self):
         relay = SpeechRelay("http://192.0.2.1:9880", epoch=1, character="voice_a", language="zh")  # TEST-NET-1
