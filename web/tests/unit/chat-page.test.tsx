@@ -4,18 +4,13 @@ import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { PLUGINS } from '../../src/bridge/plugins.generated';
-import type { WireTraceTurn } from '../../src/domain/wire';
-import { isoWithOffset } from '../../src/domain';
 import type { MockRoute } from '../../src/mock';
 import { NOW, WIRE_RUNS } from '../../src/mock/fixtures';
-import { at } from '../../src/mock/fixtures/clock';
 import { C1, T1 } from '../../src/mock/fixtures/ids';
 import { WIRE_CONVERSATIONS } from '../../src/mock/fixtures/wire/chat';
 import { WIRE_TASK_ROWS } from '../../src/mock/fixtures/wire/work';
 import { ChatPage } from '../../src/pages/chat/Page';
-import { TurnInspector } from '../../src/pages/chat/TurnInspector';
 import { useBottomPin } from '../../src/pages/chat/useBottomPin';
-import { buildTurnTrace, type TraceEvent } from '../../src/pages/chat/turnTrace';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsOn, pluginsReset } from './plugins';
 
@@ -41,128 +36,6 @@ async function mount(search = '') {
   );
   return screen.findByRole('region', { name: '消息' });
 }
-
-const t0 = at(14, 26, 2);
-const ev = (kind: string, ms: number, attrs: Record<string, unknown> = {}, status = 'ok', duration_ms?: number): TraceEvent => ({
-  kind,
-  status,
-  t_wall: isoWithOffset(t0 + ms),
-  attrs,
-  ...(duration_ms != null ? { duration_ms } : {}),
-});
-const row: WireTraceTurn = { trace_id: 'tr-x', turn_id: 'turn-x', source: 'proactive', head: null, len: null, producers: ['agentd'], started_at: isoWithOffset(t0), result: 'interrupted', duration_ms: 3000 };
-/** Events as agentd emits them (trace_format.py KINDS); no cache tokens, cost or motion length yet. */
-const EVENTS: TraceEvent[] = [
-  ev('judge.decided', 0, { backend: 'haiku', answers: [{ id: 'want_comment', value: 'yes', prob: 0.8 }] }),
-  ev('input.received', 10, { source: 'proactive', text: null }),
-  ev('context.assembled', 300, { items: [] }),
-  ev('model.started', 320, { model: 'claude-sonnet-4-5', call: 'mouth' }),
-  ev('model.first_token', 900),
-  ev('model.finished', 1500, { model: 'claude-sonnet-4-5', input_tokens: 4200, output_tokens: 180, stop_reason: 'end_turn' }, 'ok', 1180),
-  ev('line.parsed', 1520, { line_id: 'turn-x', intents: [], target: null, first_sentence_only: false }),
-  ev('speech.requested', 1550, { speech_id: 's' }),
-  ev('speech.first_audio', 1900, { speech_id: 's' }),
-  ev('playback.started', 1950, { speech_id: 's' }),
-  ev('playback.interrupted', 3000, { speech_id: 's', reason: 'barge_in', planned_ms: 1800 }, 'cancelled', 1050),
-  ev('motion.started', 2000, { behavior_id: null, clip: '点头附和' }),
-];
-
-describe('chat: turn trace from /trace/turns/{id}', () => {
-  const tr = buildTurnTrace({ no: 12, row, events: EVENTS, mems: [{ id: 'f2', text: '在 Endfield 仓库工作' }] });
-
-  it('builds spans with parents, the first token and the result', () => {
-    expect(tr.spans.map((s) => [s.id, s.parent])).toEqual([
-      ['input', null],
-      ['ctx', null],
-      ['judge', null],
-      ['model', null],
-      ['line', 'model'],
-      ['tts', null],
-      ['play', 'tts'],
-      ['motion', null],
-    ]);
-    expect(tr.ttft).toBe(900);
-    expect(tr.spans.find((s) => s.id === 'model')).toMatchObject({ t0: 320, dur: 1180 });
-    expect(tr.spans.find((s) => s.id === 'line')?.t0).toBe(900);
-    expect(tr.spans.find((s) => s.id === 'play')?.st).toBe('cut');
-    expect(tr.res).toBe('打断');
-    expect(tr.src).toBe('proactive');
-  });
-
-  it('keeps fields agentd does not send as null: cache, cost, motion length', () => {
-    expect(tr.model).toEqual({ name: 'claude-sonnet-4-5', in: 4200, cache: null, out: 180, cost: null });
-    expect(tr.motion).toEqual({ name: '点头附和', ms: null });
-    expect(tr.judge).toEqual([{ k: 'want_comment', l: '倾向发言', p: 0.8 }]);
-    expect(tr.pick).toBe('want_comment');
-  });
-
-  it('aligns producer clocks and separates terminal state from incomplete receipts', () => {
-    const events = [
-      ev('input.received', 0, { source: 'background' }),
-      ev('tool.started', 20, { tool: 'workspace_read' }),
-      ev('tool.settled', 45, { tool: 'workspace_read', outcome: 'completed' }),
-      { ...ev('playback.started', 30), producer: 'avatar', producer_epoch: 42 },
-      ev('behavior.dispatched', 65, { behavior_id: 'one', behavior_type: 'point' }),
-      ev('behavior.receipt', 80, { behavior_id: 'one', behavior_type: 'point', phase: 'rejected', reason: 'actor_hidden' }),
-      ev('turn.settled', 100, { state: 'completed', outcome: 'needs_review' }),
-    ];
-    const aligned = buildTurnTrace({ no: 1, row: { ...row, result: 'unknown' }, events, skew: { 'avatar/42': 30 } });
-    expect(aligned.src).toBe('background');
-    expect(aligned.turnState).toBe('completed');
-    expect(aligned.turnOutcome).toBe('needs_review');
-    expect(aligned.behavior).toEqual({ name: 'point', phase: 'rejected', reason: 'actor_hidden' });
-    expect(aligned.res).toBe('状态未知');
-    expect(aligned.events.find((e) => e.name === 'playback.started')?.t).toBe(60);
-    expect(aligned.spans.find((s) => s.id === 'tool')).toMatchObject({ t0: 20, dur: 25 });
-  });
-
-  it('the narrow inspector shows 瀑布, 引用记忆, 判断, 模型 and folds the rest into 更多', () => {
-    render(<TurnInspector tr={tr} />);
-    expect(screen.getByText('第 12 轮')).toBeTruthy();
-    for (const h of ['瀑布', '引用记忆', '判断', '模型']) expect(screen.getByRole('heading', { name: h })).toBeTruthy();
-    expect(screen.getByText('未计价')).toBeTruthy();
-    expect(screen.queryByText('缓存')).toBeNull();
-    expect(screen.getByRole('list', { name: /^判断：倾向发言 0.80，选中倾向发言/ })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: '观察' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /更多/ }));
-    for (const h of ['观察', '动作', '事件']) expect(screen.getByRole('heading', { name: h })).toBeTruthy();
-    const observe = screen.getByRole('heading', { name: '观察' }).closest('section')!;
-    expect(within(observe).getByText('—')).toBeTruthy();
-    expect(screen.getAllByRole('row')).toHaveLength(EVENTS.length + 1);
-  });
-
-  it('角色 ↗ on 动作 opens the motion table on the clip the turn played', () => {
-    window.location.hash = '';
-    render(<TurnInspector tr={tr} wide />);
-    fireEvent.click(screen.getByText('角色 ↗').closest('button')!);
-    const q = new URLSearchParams(window.location.hash.split('?')[1]);
-    expect([window.location.hash.split('?')[0], q.get('pane'), q.get('row')]).toEqual(['#/character', 'motion', '点头附和']);
-    window.location.hash = '';
-  });
-
-  it('the wide inspector (diag) opens every section and folds only the events', () => {
-    render(<TurnInspector tr={tr} wide />);
-    for (const h of ['瀑布', '引用记忆', '判断', '模型', '观察', '动作']) expect(screen.getByRole('heading', { name: h })).toBeTruthy();
-    expect(screen.queryByRole('table')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^事件/ }));
-    expect(screen.getByRole('table')).toBeTruthy();
-  });
-
-  it('lands the motion on the character page\'s 动作表, a pane the page opens', () => {
-    window.location.hash = '';
-    render(<TurnInspector tr={tr} wide />);
-    fireEvent.click(screen.getByRole('button', { name: /点头附和/ }));
-    const q = new URLSearchParams(window.location.hash.split('?')[1]);
-    expect(window.location.hash).toMatch(/^#\/character\?/);
-    expect(q.get('pane')).toBe('motion');
-    expect(q.get('tab')).toBeNull();
-  });
-
-  it('says why when there is no turn', () => {
-    render(<TurnInspector tr={null} />);
-    expect(screen.getByText(/选择一轮以查看详情/)).toBeTruthy();
-  });
-});
 
 describe('chat page', () => {
   it('keeps one transcript, the topic rows with their last line, and the memory tags (full demo)', async () => {

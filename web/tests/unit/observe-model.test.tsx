@@ -1,37 +1,18 @@
-// 观察模型：应用排名与占比、按小时拆分、时间线范围、任务推断（今天页的时间线和活动汇总沿用）。
+// 观察模型：任务推断。
 import { describe, expect, it } from 'vitest';
-import { at, NOW } from '../../src/mock/fixtures';
-import { OBS_SEGMENTS } from '../../src/mock/observe';
 import { taskGuessOf } from '../../src/pages/observe/data';
-import { hoursOf, rangeOf, rankFromSegments, rankFromSummary, shareOf } from '../../src/pages/observe/model';
+import { rankFromSummary } from '../../src/pages/observe/model';
 
 describe('observe model', () => {
-  it('ranks apps, lumps the rest into 其他 and keeps the share total', () => {
+  it('ranks apps by minutes and keeps the server rest bucket apart', () => {
     const rank = rankFromSummary([
-      { app: 'Terminal', seconds: 85 * 60 },
       { app: 'Xcode', seconds: 80 * 60 },
-      { app: 'Safari', seconds: 45 * 60 },
-      { app: '飞书', seconds: 30 * 60 },
+      { app: 'Terminal', seconds: 85 * 60 },
       { app: '其他', seconds: 22 * 60 },
     ]);
-    const share = shareOf(rank);
-    expect(share.map((x) => [x.label, x.minutes])).toEqual([
-      ['Terminal', 85],
-      ['Xcode', 80],
-      ['Safari', 45],
-      ['其他', 52],
-    ]);
-    expect(share[3]?.sub).toBe('飞书');
-  });
-
-  it('splits foreground minutes by hour and ranges the timeline from 08:30 to 15:00', () => {
-    const rank = rankFromSegments(OBS_SEGMENTS);
-    const hours = hoursOf(OBS_SEGMENTS, rank, at(8, 0), at(15, 0));
-    expect(hours.map((h) => h.label)).toEqual(['08', '09', '10', '11', '12', '13', '14']);
-    const total = hours.reduce((n, h) => n + Object.values(h.parts).reduce((a, b) => a + b, 0), 0);
-    expect(Math.abs(total - Object.values(rank.minutes).reduce((a, b) => a + b, 0))).toBeLessThanOrEqual(3);
-    const ep = { id: '1', start: at(9, 2), end: at(9, 48), title: '', apps: [] };
-    expect(rangeOf([ep], at(0, 0), NOW, true)).toEqual([at(8, 30), at(15, 0)]);
+    expect(rank.order).toEqual(['Terminal', 'Xcode']);
+    expect(rank.minutes).toEqual({ Terminal: 85, Xcode: 80 });
+    expect(rank.rest).toBe(22);
   });
 
   it('shows corrected and continuously observed hypotheses with their state and expiry', () => {

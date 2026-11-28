@@ -60,5 +60,3 @@ export function NowFlag({ f, at }: { f: number; at: number }) {
     </span>
   );
 }
-
-export { t as trackStyles };

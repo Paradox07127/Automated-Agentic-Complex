@@ -344,21 +344,6 @@
   "src/pages/chat/TaskCard.tsx": {
     "btn": 1
   },
-  "src/pages/chat/TurnInspector.module.css": {
-    "fontPx": 10,
-    "space": 25
-  },
-  "src/pages/chat/TurnInspector.tsx": {
-    "btn": 3
-  },
-  "src/pages/chat/TurnInspectorMore.module.css": {
-    "fontPx": 4,
-    "space": 14
-  },
-  "src/pages/chat/TurnWaterfall.module.css": {
-    "fontPx": 2,
-    "space": 3
-  },
   "src/pages/diag/Behavior.module.css": {
     "space": 19
   },
