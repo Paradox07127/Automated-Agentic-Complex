@@ -87,7 +87,7 @@ class ContextMixin:
                 and self.consent.snapshot()[1] == consent and controller._permitted('behavior')
             context = {k:situation[k] for k in ('activity','state','typing','user_speaking','speaking','voicing','session','window_id')}
             context.update(presence=user["presence"],doing=user["doing"],
-                           giving_way=situation['fullscreen'] and self.spatial.switches['fullscreen_give_way'],
+                           giving_way=situation['fullscreen'],
                            attending=any(b['type'] in ('listen','attend_session') for b in self.spatial.running()),
                            character_id=cid,turn_generation=generation,focus_seconds=run[1] if run else 0,
                            role={k:v for k,v in self.character_state().items() if k in ('energy','engagement','labels')},

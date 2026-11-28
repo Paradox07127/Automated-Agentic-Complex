@@ -39,8 +39,7 @@ FOCUS_WALK_P = 0.5  # chance of that walk, drawn once per focus run
 FOCUS_WALK_GAP = 60.0  # seconds from the last short walk sent to a focus walk
 STILL = ("typing", "meeting", "gaming", "switching")  # ActivityContext activities with no focus walk
 KEPT = 64  # behaviors whose state a receipt can still find
-DEFAULT_SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True,
-                    "fullscreen_give_way": True}
+DEFAULT_SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True}
 ATTEND = ("awaiting_approval", "awaiting_input", "error", "done")
 ACCOMPANY = ("thinking", "running_tool", "compacting", "subagent", "background")
 TICK_TYPES = ("idle", "observe", "short_walk", "sit", "hold_window_edge", "climb_window_top")
@@ -420,7 +419,7 @@ class Spatial:
                             self._chain_over(record, "expired")
                 elif record.get("exiting") and now - record["exiting_at"] >= EXIT_WAIT:
                     self._end(record, "expired")
-            give_way = s["fullscreen"] and self.switches["fullscreen_give_way"]
+            give_way = s["fullscreen"]
             if give_way != self._giving_way:
                 self._giving_way = give_way
                 if give_way:
@@ -511,7 +510,7 @@ class Spatial:
         """A face toward yaw (0 faces the user) through admit: request_facing's answer."""
         if not self.facing_available() or self._forbidden('face', None, False):
             return {'accepted':False,'reason':'facing_unavailable'}
-        if s['fullscreen'] and self.switches['fullscreen_give_way']:
+        if s['fullscreen']:
             return {'accepted':False,'reason':'fullscreen'}
         if any(r['behavior']['type'] not in ('face','idle','think','listen','accompany') and set(r['behavior']['channels']) & {'full_body','contact'}
                and 'clip' not in r['behavior'] for r in self.active.values()): return {'accepted':False,'reason':'body_busy'}
@@ -681,7 +680,7 @@ class Spatial:
             if phase == "blocked":
                 behavior = record["behavior"]
                 self._blocked[_target_key(behavior["type"], behavior["target"])] = now + BLOCKED_FOR
-                if record.get("ended") is None and not (s["fullscreen"] and self.switches["fullscreen_give_way"]):
+                if record.get("ended") is None and not s["fullscreen"]:
                     spec = self._pick(s, now, "receipt", f"blocked:{body['reason']}", behavior["type"])
                     if spec is not None:
                         self._send(spec, s, now)
@@ -762,8 +761,7 @@ class Spatial:
                 return False, "user_play"
             if self._local_busy and spec.get("chosen"):
                 return False, "local"
-            if spec.get("chosen") and spec["layer"] == "base" and not spec.get("rest") \
-                    and s["fullscreen"] and self.switches["fullscreen_give_way"]:
+            if spec.get("chosen") and spec["layer"] == "base" and not spec.get("rest") and s["fullscreen"]:
                 return False, "fullscreen"
             stage = self.stage()
             edge = target is not None and target["kind"] == "edge"
@@ -1396,7 +1394,7 @@ class Spatial:
         spec = self._chosen_spec(clip, "base", self._source("hold"), "hold", blend)
         if self._waits_busy(spec, now):  # it goes out at the first step after its wait is over
             return
-        if not spec.get("rest") and s["fullscreen"] and self.switches["fullscreen_give_way"]:
+        if not spec.get("rest") and s["fullscreen"]:
             return  # admit refuses it until the give-way is over, at whose first step it goes out
         self._hold_at = now + HOLD_RETRY
         if not self._held:
@@ -1615,7 +1613,7 @@ class Spatial:
     def _posture(self, s, now):
         """The long-work sit or the rest that holds now, or None. Both take priority 1 and the full body,
         so no random tick walks or climbs while she sits."""
-        if s["fullscreen"] and self.switches["fullscreen_give_way"] or self._forbidden("sit", None, s["typing"]):
+        if s["fullscreen"] or self._forbidden("sit", None, s["typing"]):
             return None
         if self.routine is None and self._work is not None and now - self._work["since"] >= LONG_WORK:
             if "variant" not in self._work:  # drawn once per run of work
@@ -1691,7 +1689,7 @@ class Spatial:
 
     def _event(self, s):
         """The highest event row that holds now, or None."""
-        if s["fullscreen"] and self.switches["fullscreen_give_way"]:
+        if s["fullscreen"]:
             return _spec("idle", None, "session", "fullscreen", 3, ("full_body",), ("focus_change",), 0.2, 600.0)
         if s["user_speaking"]:
             return _spec("listen", {"kind": "user"}, "user", "speech_start", 2, EYES, ("speech_end",), 0.4, 120.0)

@@ -29,7 +29,7 @@ from test_motion_chooser import families_pack, prefs_pack  # noqa: E402
 
 T0 = 1760900000.0
 COMPLETED_BY = ("speech_end", "session_state", "focus_change")  # these exits complete; the rest cancel
-SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True, "fullscreen_give_way": True}
+SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True}
 
 
 def situation(**over):
@@ -452,12 +452,6 @@ class ScenarioTest(SpatialCase):
         idle = self.sent[1]
         self.assertEqual((idle["priority"], idle["channels"], idle["exit"]), (3, ["full_body"], ["focus_change"]))
         self.assertValid()
-
-    def test_fullscreen_without_give_way_keeps_ticking(self):
-        self.spatial.set_switches({**SWITCHES, "fullscreen_give_way": False})
-        self.use(Prefer("idle"))
-        self.step(fullscreen=True)
-        self.assertEqual(self.shape(), [("idle", None, ("tick", None), None)])
 
 
 class TypingTest(SpatialCase):
@@ -3490,9 +3484,8 @@ class HandoverTest(SpatialCase):
                 if hold == "user_play":
                     self.spatial.user_play(True)  # a perform does not hold her body against it
                 else:
-                    self.spatial.set_switches({**SWITCHES, "fullscreen_give_way": False})
-                    self.step(0, fullscreen=True)
-                    self.spatial.set_switches(SWITCHES)  # the give-way starts at the next poll
+                    # the poll observed it outside the lock, and gives way once it holds the lock
+                    self.spatial._seen = {**self.spatial._seen, "fullscreen": True}
                 self.flush()
                 self.choose("think1_start", "session.thinking")
                 self.run_clock(spatial.MOTION_WAKE)

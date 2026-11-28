@@ -371,5 +371,5 @@ test('behaviorSwitches: sitting on and leaning against windows are on unless sto
   assert.deepEqual(switches({ sit_on_windows: 1, lean_on_edges: 'false' }), [true, true]);
   assert.deepEqual(switches({ sit_on_windows: null, lean_on_edges: 0 }), [true, true]);
   assert.deepEqual(behaviorSwitches({ stay_mode: 'bust', sit_on_windows: false }, true),
-    { stay_in_place: true, sit_window_top: false, hold_window_edge: true, fullscreen_give_way: true, bust_framing: true, hold_free_walks: true });
+    { stay_in_place: true, sit_window_top: false, hold_window_edge: true, bust_framing: true, hold_free_walks: true });
 });

@@ -189,7 +189,7 @@ test('each agentd run gets PUT /behavior/switches and /character/state/switch fr
     assert.deepEqual(got, [
       ['PUT', '/avatar/visibility', 'Bearer token-1', { visible: true, reason: null }],
       ['PUT', '/behavior/switches', 'Bearer token-1',
-        { stay_in_place: true, sit_window_top: false, hold_window_edge: true, fullscreen_give_way: true, bust_framing: true }],
+        { stay_in_place: true, sit_window_top: false, hold_window_edge: true, bust_framing: true }],
       ['PUT', '/character/state/switch', 'Bearer token-1', { affects_behavior: false }],
     ]);
     assert.deepEqual(log, []);
@@ -200,7 +200,7 @@ test('each agentd run gets PUT /behavior/switches and /character/state/switch fr
     reports.agentdReady();
     assert.ok(await until(2, () => got.length === 6), JSON.stringify(got));
     assert.deepEqual(got.slice(4), [
-      ['PUT', '/behavior/switches', 'Bearer token-2', { stay_in_place: false, sit_window_top: true, hold_window_edge: true, fullscreen_give_way: true }],
+      ['PUT', '/behavior/switches', 'Bearer token-2', { stay_in_place: false, sit_window_top: true, hold_window_edge: true }],
       ['PUT', '/character/state/switch', 'Bearer token-2', { affects_behavior: true }],
     ]);
     assert.ok(await until(1, () => log.length === 2));
@@ -220,7 +220,7 @@ test('each agentd run gets PUT /behavior/switches and /character/state/switch fr
 
 test('her hover buttons opening or closing put config.json\'s switches again, with hold_free_walks while they are open', async () => {
   const { reports, calls, state } = setup({ settings: { stay_mode: 'bust', sit_on_windows: false } });
-  const switches = { stay_in_place: true, sit_window_top: false, hold_window_edge: true, fullscreen_give_way: true, bust_framing: true };
+  const switches = { stay_in_place: true, sit_window_top: false, hold_window_edge: true, bust_framing: true };
   state.dock = true;
   reports.dockChanged();
   assert.ok(await until(1, () => calls.length === 1));

@@ -262,7 +262,7 @@ test('free roam flips stay_mode between stay and roam through the settings save:
   assert.deepEqual(JSON.parse(readFileSync(h.configPath, 'utf8')), { character: 'aster', sit_on_windows: false, stay_mode: 'roam' });
   assert.deepEqual(h.calls, ['renderLive stay_mode', 'pushState']);
   assert.deepEqual(h.requests.map((r) => [r.method, r.path, r.json]), [['PUT', '/behavior/switches',
-    { stay_in_place: false, sit_window_top: false, hold_window_edge: true, fullscreen_give_way: true }]]);
+    { stay_in_place: false, sit_window_top: false, hold_window_edge: true }]]);
   assert.deepEqual(h.lines, ['behavior switches put status=503']);
   await h.shell.actions.freeRoam();
   assert.equal(JSON.parse(readFileSync(h.configPath, 'utf8')).stay_mode, 'stay');

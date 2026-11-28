@@ -453,8 +453,7 @@ class ResetTest(unittest.TestCase):
             self.assertEqual(self.request("POST", "/context/attention", beat), refused)
             self.assertEqual(self.request("DELETE", "/memory?scope=all"), refused)
             self.assertEqual(self.request("PUT", "/memory/paused", {"paused": True}), refused)
-            switches = {"stay_in_place": True, "sit_window_top": True, "hold_window_edge": True,
-                        "fullscreen_give_way": True}
+            switches = {"stay_in_place": True, "sit_window_top": True, "hold_window_edge": True}
             self.assertEqual(self.request("PUT", "/behavior/switches", switches), refused)
             receipt = {"behavior_id": "b-1-1", "phase": "running", "reason": None, "at_ms": 1, "turn_generation": 0}
             self.assertEqual(self.request("POST", "/behavior/receipts", receipt), refused)

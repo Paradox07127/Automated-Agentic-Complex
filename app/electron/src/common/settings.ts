@@ -591,7 +591,6 @@ export function behaviorSwitches(raw: Record<string, unknown>, dockOpen: boolean
     stay_in_place: mode === 'stay' || mode === 'bust',
     sit_window_top: values.sit_on_windows as boolean,
     hold_window_edge: values.lean_on_edges as boolean,
-    fullscreen_give_way: true,
   };
   if (mode === 'bust') body.bust_framing = true;
   if (dockOpen) body.hold_free_walks = true;

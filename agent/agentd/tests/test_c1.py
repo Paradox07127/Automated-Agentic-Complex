@@ -197,8 +197,7 @@ class MessageTest(unittest.TestCase):
                 self.assertTrue(self.broken(lambda m: m.update(phase=phase), played))
 
     def test_switches_are_the_full_object_of_booleans(self):
-        good = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True,
-                "fullscreen_give_way": True}
+        good = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True}
         self.assertEqual(c1.check_switches(good), [])
         self.assertEqual(c1.check_switches({**good, "bust_framing": True}), [])
         self.assertEqual(c1.check_switches({**good, "hold_free_walks": True}), [])

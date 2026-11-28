@@ -34,7 +34,7 @@ class RuleFacingTests(unittest.TestCase):
                 character_agent=SimpleNamespace(_permitted=lambda _:True),character='test',turn_generation=0,
                 consent=SimpleNamespace(snapshot=lambda:({},0)),closing=False,resetting=False,quiet_until=None,
                 privacy_config=path,character_state=lambda:{},user_now=UserNow(),
-                spatial=SimpleNamespace(switches={'fullscreen_give_way':True},running=lambda:[],
+                spatial=SimpleNamespace(running=lambda:[],
                     facing_status=lambda:{},facing_available=lambda:True))
             for mode in ('front','side','back'):
                 save(json.dumps({'render_facing_mode':mode}))
@@ -195,7 +195,7 @@ class FacingExecutionRequestTests(unittest.TestCase):
         self.assertFalse(self.spatial.facing_status()['available'])
     def test_bust_framing_refuses_a_facing_decision(self):
         self.spatial.set_switches({'stay_in_place':True,'sit_window_top':True,'hold_window_edge':True,
-                                   'fullscreen_give_way':True,'bust_framing':True})
+                                   'bust_framing':True})
         self.assertEqual(self.spatial.request_facing(30,'侧身')['reason'],'facing_unavailable')
         self.assertEqual(self.events,[])
     def test_missing_capability_or_occupied_body_refuses_instead_of_cancelling(self):

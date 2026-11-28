@@ -340,8 +340,7 @@
     "switches": {
       "stay_in_place": false,
       "sit_window_top": true,
-      "hold_window_edge": true,
-      "fullscreen_give_way": true
+      "hold_window_edge": true
     },
     "last_receipt": {
       "behavior_id": "b-1793698356-1",

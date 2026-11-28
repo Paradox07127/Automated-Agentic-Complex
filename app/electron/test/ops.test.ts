@@ -219,7 +219,7 @@ test('a save of the behavior switches puts them with her hover buttons as they a
     assert.deepEqual(await call('settings.save', { 'beh.stay': 'stay' }), { ok: true, value: { restart: 'none', notApplied: [] } });
     dock = false;
     assert.deepEqual(await call('settings.save', { 'beh.stay': 'roam' }), { ok: true, value: { restart: 'none', notApplied: [] } });
-    const switches = { sit_window_top: true, hold_window_edge: true, fullscreen_give_way: true };
+    const switches = { sit_window_top: true, hold_window_edge: true };
     assert.deepEqual(got, [['PUT', '/behavior/switches', { stay_in_place: true, ...switches, hold_free_walks: true }],
       ['PUT', '/behavior/switches', { stay_in_place: false, ...switches }]]);
   } finally {
