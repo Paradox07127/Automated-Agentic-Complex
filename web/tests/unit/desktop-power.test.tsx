@@ -1,10 +1,11 @@
 // The desktop panels show 已关闭 / 未接入 the way the main window does: nothing hides, each says why and offers the fix.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act as flush, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, ComputerUsePanel, DesktopAnchor, DesktopCommand, DesktopState } from '../../src/bridge/protocol';
+import { createQueryClient } from '../../src/data/queryClient';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { ChipRoot } from '../../src/surfaces/desktop/ChipRoot';
 import { ComputerUseRoot } from '../../src/surfaces/desktop/ComputerUseRoot';
@@ -84,7 +85,7 @@ describe('控制台 offline', () => {
     const restart = vi.spyOn(bridge.supervisor, 'restart').mockResolvedValue();
     window.location.hash = '#/console?still=1&demo=console-offline';
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={createQueryClient()}>
         <ConsoleRoot />
       </QueryClientProvider>,
     );
@@ -199,7 +200,7 @@ describe('the status bar offline', () => {
     const restart = vi.spyOn(getBridge().supervisor, 'restart').mockResolvedValue();
     window.location.hash = '#/hud?hud=three&offline=1&still=1';
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={createQueryClient()}>
         <HudRoot />
       </QueryClientProvider>,
     );

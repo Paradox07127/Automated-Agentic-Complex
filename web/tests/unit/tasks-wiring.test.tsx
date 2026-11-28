@@ -1,10 +1,11 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentdCallError } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse, StreamEvent } from '../../src/bridge/protocol';
+import { createQueryClient } from '../../src/data/queryClient';
 import { formatClock, fromDelivery, type Delivery, type Task } from '../../src/domain';
 import { TaskDrawer } from '../../src/features/task';
 import { APPROVALS, atS, DELIVERIES, GOALS, NOW, pick, QUESTIONS, TASKS, WIRE_DELIVERIES, WIRE_RUNTIME, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
@@ -65,7 +66,7 @@ function mountPage(bridge: ReturnType<typeof createFakeBridge>, search: string) 
     ),
   });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/tasks?still=1${search}`] }) });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
@@ -137,7 +138,7 @@ const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET');
 function mountDetail(id: string, v: TasksView = view(), over: Partial<TaskDesk> = {}) {
   const d = deps(v);
   const desk = { view: v, actions: createTasksActions(d), local: emptyLocal(), receipt: vi.fn(), kernel: { data: '默认内核' }, now: NOW, push: d.push, retry: 0, busy: false, decideFail: null, nativeOff: {}, ...over } as unknown as TaskDesk;
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   render(
     <QueryClientProvider client={client}>
       <TaskDetail task={pick(v.tasks, id)} desk={desk} who="陈千语" convTitle={() => null} onGoChat={() => {}} note={false} onNote={() => {}} />
@@ -344,7 +345,7 @@ describe('tasks: reads', () => {
     const task = WIRE_TASK_ROWS.find((row) => row.canonical_task_id === T1)!;
     let rows = [{ ...task, state: 'running' as const, delivery: null } as typeof task];
     install((method, path) => method === 'GET' && path.startsWith('/agent/tasks?') ? { status: 200, body: { tasks: rows, next_cursor: null } } : null);
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createQueryClient();
     const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
     const first = renderHook(() => useTaskDesk(null, null, null), { wrapper });
     await waitFor(() => expect(first.result.current.view?.tasks.find((t) => t.id === T1)?.status).toBe('running'));
@@ -844,7 +845,7 @@ describe('tasks: a receipt reply against a newer delivery', () => {
     const { calls } = install((m, p) =>
       m === 'POST' && p.endsWith('/viewed') ? (new Promise((r) => (answer = r)) as never) : m === 'GET' && p.startsWith('/agent/tasks?') ? { status: 200, body: { tasks: rows, next_cursor: null } } : null,
     );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createQueryClient();
     const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
     const desk = renderHook(() => useTaskDesk(null, null, null), { wrapper });
     await waitFor(() => expect(desk.result.current.view?.deliveries.find((d) => d.id === DLV_T1_V2)?.viewed_at).toBeNull());

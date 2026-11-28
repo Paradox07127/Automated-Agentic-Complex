@@ -1,9 +1,10 @@
 // 任务页「定时」页签：domain/schedules 适配与触发器格式、今天页「进行中」节头入口、定时任务列表/启用/编辑/新建/立即运行/删除。
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import { formatTrigger, fromSchedule, scheduleItemView, WEEKDAYS } from '../../src/domain/schedules';
 import { NOW } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
@@ -49,7 +50,7 @@ function mountTasks(search = '', bottom: HTMLElement | null = null) {
     routeTree: root,
     history: createMemoryHistory({ initialEntries: [`/tasks?still=1&tab=sched${search}`] }),
   });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />

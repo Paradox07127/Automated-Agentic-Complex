@@ -1,8 +1,9 @@
 // The 动作线 tab of 运行记录 on the demo stretch: a pick shows its causes and effects across lanes; lanes hide.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { createQueryClient } from '../../src/data/queryClient';
 import { DiagPage } from '../../src/pages/diag/Page';
 
 afterEach(() => {
@@ -14,7 +15,7 @@ function mount(search: string) {
   const root = createRootRoute({ component: DiagPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${/tab=/.test(search) ? '' : '&tab=turns'}${search}`] }) });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );

@@ -1,7 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
+import { createQueryClient } from '../../src/data/queryClient';
 import { QuestionBox } from '../../src/features/approval';
 import { DeliveryChain } from '../../src/features/delivery';
 import { TaskDrawer } from '../../src/features/task';
@@ -30,7 +31,7 @@ describe(' ⌘K actions', () => {
 
   it('runs them through the same agentd calls as the overview menu', async () => {
     const spy = vi.spyOn(getBridge().agentd, 'request');
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createQueryClient();
     for (const name of ['快速输入', '免打扰 30 分钟']) {
       const ui = render(
         <QueryClientProvider client={client}>
@@ -51,7 +52,7 @@ describe(' ⌘K actions', () => {
   });
 
   it('calls the state 免打扰 in its toast, never 安静', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createQueryClient();
     render(
       <QueryClientProvider client={client}>
         <CmdPalette routes={pageRoutes} onClose={() => {}} />

@@ -1,10 +1,11 @@
 // Review 11-22 on the character page's panes: 外观's import banner and progress, 设定's deep link, the name block's voice, 模组设置's chips, 动作表's 只看导入.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, ImportedMotionEntry, ImportState } from '../../src/bridge/protocol';
+import { createQueryClient } from '../../src/data/queryClient';
 import { MOTIONS } from '../../src/mock/character';
 import { CharacterSettings } from '../../src/pages/character/CharacterSettings';
 import { LookPane } from '../../src/pages/character/LookPane';
@@ -30,7 +31,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const client = () => createQueryClient();
 const FIELD = { ok: true as const, appearance: { id: 'imported_field', name: '野外装' }, warnings: [] };
 
 describe('外观 · 刚导入 (c434#7)', () => {

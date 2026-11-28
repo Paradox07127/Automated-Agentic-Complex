@@ -1,12 +1,13 @@
 // MMD page: the MMD library every character shares (mmd.list/detail/import/syncState/onSync) beside its own live preview stage,
 // the timeline of the selected dance under the stage, her setlist under that, the inspector under the library.
-import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActionProgress, PreviewPlacement } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AvatarAction, AgenticComplexBridge, MmdEntry, MmdSyncState } from '../../src/bridge/protocol';
+import { createQueryClient } from '../../src/data/queryClient';
 import { Library } from '../../src/pages/mmd/Library';
 import { MmdPage } from '../../src/pages/mmd/Page';
 import { setNavRouter } from '../../src/shell/nav';
@@ -38,7 +39,7 @@ async function mount(search = '', ready = true) {
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   setNavRouter(router);
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
@@ -103,7 +104,7 @@ describe('MMD page', () => {
     window.location.hash = '#/mmd?still=1';
     const router = createAppRouter();
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={createQueryClient()}>
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
@@ -116,7 +117,7 @@ describe('MMD page', () => {
     window.location.hash = '#/character?still=1&theme=light';
     const router = createAppRouter();
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={createQueryClient()}>
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
@@ -611,7 +612,7 @@ describe('MMD page · minor review findings', () => {
 
   it('drops the selected dance’s inspector when a later library read fails', async () => {
     const list = vi.spyOn(bridge.mmd, 'list').mockResolvedValue(THREE);
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const qc = createQueryClient();
     const root = createRootRoute({ component: MmdPage });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
     render(

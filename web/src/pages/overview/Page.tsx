@@ -87,7 +87,7 @@ export function OverviewPage() {
   const navigate = useNavigate();
   const put = (next: { tab?: BriefTab; date?: string }) =>
     void navigate({ to: path, search: (prev: Record<string, unknown>) => ({ ...prev, ...next }), replace: true });
-  const dayQ = useQuery({ queryKey: ['brief', 'day', date], queryFn: () => readBriefDay(date), enabled: state !== 'loading', retry: false });
+  const dayQ = useQuery({ queryKey: ['brief', 'day', date], queryFn: () => readBriefDay(date), enabled: state !== 'loading' });
   const [pins, setPins] = usePins();
   const timeOn = dayQ.data?.focus.enabled ?? true;
   const tabs = TABS.filter((t) => t.id !== 'tm' || timeOn);
@@ -99,7 +99,6 @@ export function OverviewPage() {
     queryKey: ['today', demo, 'brief', date],
     queryFn: () => loadBrief(new Date(`${date}T12:00:00`).getTime()),
     enabled: state !== 'loading' && !isToday,
-    retry: false,
   });
   const pending = useMemo(() => sortPending(snap.pending.filter((p) => !p.resolved && !a.decided[p.id])), [snap, a.decided]);
   const { setDecided, setLast } = a;
@@ -120,7 +119,6 @@ export function OverviewPage() {
     queryKey: ['overview', demo, 'schedules'],
     queryFn: () => get<{ schedules: WireSchedule[] }>('/schedules'),
     enabled: state !== 'loading' && plugins.personal_agent,
-    retry: false,
     staleTime: 30_000,
   });
   const schedulesCount = state === 'empty' ? 0 : (schedQ.data?.schedules ?? []).filter((s) => s.enabled).length;

@@ -1,10 +1,11 @@
 // 每日简报的「角色」「时间」页签：开关决定换哪一块，网站没有记录时不占位，时间页签里有这一天的时间线。
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import { DEFAULT_PINS, type BriefDay } from '../../src/pages/overview/briefDay';
 import type { BriefTabProps } from '../../src/pages/overview/briefTabs';
 import { HerTab } from '../../src/pages/overview/HerTab';
@@ -23,12 +24,12 @@ const read = async (sw?: string) => {
   return r.body;
 };
 
-const draw = (tab: ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{tab}</QueryClientProvider>);
+const draw = (tab: ReactNode) => render(<QueryClientProvider client={createQueryClient()}>{tab}</QueryClientProvider>);
 // The time tab reads the demo flags from the URL for its timeline.
 const routed = (tab: ReactNode) => {
   const router = createRouter({ routeTree: createRootRoute({ component: () => tab }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );

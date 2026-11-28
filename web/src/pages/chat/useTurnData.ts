@@ -32,7 +32,6 @@ export function useTraceRows(enabled: boolean, src: ChatDemoSource | null) {
       return new Map(rows.map((r) => [r.turn_id, r]));
     },
     enabled,
-    retry: false,
     staleTime: 30_000,
   });
 }
@@ -43,7 +42,6 @@ export function useTraceRow(id: string | null, by: 'turn_id' | 'trace_id', enabl
     queryKey: ['trace-exact', by, id],
     queryFn: async () => (await get<{ turns: WireTraceTurn[] }>(`/trace/turns?${by}=${encodeURIComponent(id ?? '')}&limit=1`)).turns[0] ?? null,
     enabled: enabled && id != null,
-    retry: false,
     staleTime: 5_000,
   });
 }
@@ -63,7 +61,7 @@ const liveByTurn = (v: MemoryView) => byTurn(v.facts);
 
 /** Facts injected into each turn (memory.py `uses`: recent_uses line_id is the turn_id). */
 export function useTurnFacts(enabled: boolean, src: ChatDemoSource | null): { data: Map<string, TiMem[]> | undefined } {
-  const live = useMemory({ enabled: enabled && src == null, retry: false, staleTime: 30_000, refetchOnMount: 'always', select: liveByTurn });
+  const live = useMemory({ enabled: enabled && src == null, staleTime: 30_000, refetchOnMount: 'always', select: liveByTurn });
   const demo = useMemo(
     () => (src ? byTurn(src.facts.map((f) => ({ id: f.fact_id, text: f.text, uses: f.recent_uses.map((u) => ({ line_id: u.line_id, how: u.mode })) }))) : undefined),
     [src],

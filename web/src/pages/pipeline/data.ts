@@ -18,7 +18,7 @@ export function useInterp(enabled: boolean, day: string) {
       (await get<{ runs: WireSummaryRun[] }>(`/summary/runs?date=${day}&kinds=observation_interpret`)).runs.map(fromSummaryRun).sort((a, b) => b.at - a.at),
     enabled,
   });
-  const eps = useEpisodes(day, { enabled: enabled && (runs.data ?? []).some((r) => r.episodeId != null), retry: false, select: (r) => r.episodes });
+  const eps = useEpisodes(day, { enabled: enabled && (runs.data ?? []).some((r) => r.episodeId != null), select: (r) => r.episodes });
   const piece = (id: number | null) => {
     const e = id == null ? undefined : eps.data?.find((x) => x.id === id);
     return e ? [e.apps?.[0], e.title].filter(Boolean).join(' │ ') : null;
@@ -122,7 +122,6 @@ export function useRuns(enabled: boolean) {
       queryFn: async () => digestOf(await get<WireRunDetail>(`/memory/runs/${seg(r.id)}`)),
       staleTime: r.state === 'running' ? 0 : 60_000,
       gcTime: 0,
-      retry: false,
     })),
   });
   const digest = new Map<string, Digest>();

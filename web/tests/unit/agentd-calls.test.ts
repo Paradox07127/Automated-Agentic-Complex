@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { AgentdCallError, BRIDGE_REFUSED, call, CONFLICT_CODES, del, get, patch, post, put, seg } from '../../src/bridge/agentd';
+import { AgentdCallError, BRIDGE_REFUSED, call, del, get, isConflict, patch, post, put, seg } from '../../src/bridge/agentd';
 import type { MockRoute } from '../../src/mock/types';
 import { classify, failText } from '../../src/data/tasksBase';
 
@@ -84,7 +84,7 @@ describe('agentd call errors', () => {
     ]);
     const c = await thrown(post('/c', { expected_version: 2 }));
     expect([c.status, c.code, c.detail, c.body]).toEqual([409, 'version_conflict', undefined, { error: 'version_conflict', current_version: 3 }]);
-    expect(CONFLICT_CODES.has(c.code)).toBe(true);
+    expect(isConflict(c)).toBe(true);
     const d = await thrown(get('/d'));
     expect([d.status, d.code, d.detail, d.message]).toEqual([503, 'no_memory', '记忆功能未开启', '记忆功能未开启']);
     expect(d.body).toEqual({ error: 'no_memory', detail: '记忆功能未开启', runtime: 'codex' });

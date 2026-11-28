@@ -1,8 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import type { DesktopCommand, Region, StackPayload } from '../../src/bridge/protocol';
+import { createQueryClient } from '../../src/data/queryClient';
 import { stackScenario } from '../../src/mock/stack';
 import { NOW } from '../../src/mock/fixtures';
 import { A2, Q1 } from '../../src/mock/fixtures/ids';
@@ -67,7 +68,7 @@ async function mount(hash = '#/hud') {
   });
   vi.spyOn(bridge.window, 'setInteractiveRegions').mockImplementation((r) => void regions.push(r));
   window.location.hash = hash;
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   const view = render(
     <QueryClientProvider client={client}>
       <HudRoot />

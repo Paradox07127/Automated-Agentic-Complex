@@ -1,10 +1,11 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { fakeAnchor } from '../../src/bridge/fake/desktop';
 import type { DesktopAnchor, AgenticComplexBridge } from '../../src/bridge/protocol';
+import { createQueryClient } from '../../src/data/queryClient';
 import { HudRoot } from '../../src/surfaces/desktop/HudRoot';
 import { useContentSize } from '../../src/surfaces/desktop/hooks/useContentSize';
 import { stubMatchMedia } from './mediaStub';
@@ -102,7 +103,7 @@ describe('HUD height', () => {
     });
     window.location.hash = '#/hud?demo=default&still=1';
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={createQueryClient()}>
         <HudRoot />
       </QueryClientProvider>,
     );

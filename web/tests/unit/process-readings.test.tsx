@@ -1,11 +1,12 @@
 // Process CPU/memory, avatar.details, settings.onChange and the fake bridge's render readings.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AvatarDetails, AvatarStats, AgenticComplexBridge, SettingsChange } from '../../src/bridge/protocol';
+import { createQueryClient } from '../../src/data/queryClient';
 import { HEALTH, RENDER_STATS } from '../../src/mock/fixtures';
 import { detailRaw, detailSummary } from '../../src/pages/diag/avatarDetails';
 import { DiagPage } from '../../src/pages/diag/Page';
@@ -47,7 +48,7 @@ afterEach(() => {
 });
 
 function client() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return createQueryClient();
 }
 
 async function mountPage(component: () => ReactNode, search: string) {

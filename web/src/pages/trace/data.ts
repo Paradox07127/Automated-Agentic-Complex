@@ -17,7 +17,6 @@ export function useTurnEvents(row: WireTraceTurn | null, src: ChatDemoSource | n
     queryFn: async (): Promise<{ events: TextEvent[]; skew_ms?: Record<string, number> }> =>
       src ? { events: src.events[row?.trace_id ?? ''] ?? [] } : get(`/trace/turns/${seg(row?.trace_id ?? '')}?with_text=1`),
     enabled: row != null,
-    retry: false,
     staleTime: 3_000,
     refetchInterval: row?.result === 'open' ? 3_000 : false,
   });
@@ -29,7 +28,6 @@ export function useTurnItems(row: WireTraceTurn | null, enabled: boolean) {
     queryKey: ['chat-run-items', row?.turn_id ?? null],
     queryFn: async () => (await get<{ items: WireRunItem[] }>(`/agent/runs/${seg(row?.turn_id ?? '')}/items`)).items,
     enabled: enabled && row != null,
-    retry: false,
     staleTime: 5_000,
     refetchInterval: row?.result === 'open' ? 3_000 : false,
   });
@@ -40,7 +38,6 @@ export function useConvTitles(enabled: boolean) {
     queryKey: ['trace-conv-titles'],
     queryFn: async () => new Map((await readConversations()).conversations.map((c) => [c.id, c.title])),
     enabled,
-    retry: false,
     staleTime: 60_000,
   });
 }

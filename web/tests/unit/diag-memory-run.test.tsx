@@ -1,10 +1,11 @@
 // The memory run sheet (opened from 记忆管线), capability codes in Chinese, the last unspoken line, old diag links.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, HttpMethod } from '../../src/bridge/protocol';
+import { createQueryClient } from '../../src/data/queryClient';
 import { isoWithOffset } from '../../src/domain/units';
 import { NOW } from '../../src/mock/fixtures';
 import { DIAG_STATE } from '../../src/mock/diag';
@@ -27,7 +28,7 @@ function install() {
 async function mount(search: string) {
   const root = createRootRoute({ component: DiagPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />

@@ -1,9 +1,10 @@
 // 记忆页的管线页签（开发者）：观察 → 理解 → 整理 → 记忆库四个工位卡排成产线，选中一个看它的详情；它不再是单独的页面。
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, type RouteComponent } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
+import { createQueryClient } from '../../src/data/queryClient';
 import { PipelineView } from '../../src/pages/pipeline/Page';
 import { CommandBar } from '../../src/shell/CommandBar';
 import { setDevMode } from '../../src/shell/devMode';
@@ -20,7 +21,7 @@ afterEach(() => {
   window.location.hash = '';
 });
 
-function mountAt(component: RouteComponent, search = '', client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+function mountAt(component: RouteComponent, search = '', client = createQueryClient()) {
   const root = createRootRoute({ component });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   render(
@@ -142,7 +143,7 @@ describe('管线页签', () => {
   });
 
   it('a batch whose detail was redacted meanwhile no longer shows what it wrote', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createQueryClient();
     mountAt(PipelineView, '', client);
     const table = await screen.findByRole('group', { name: '整理记录' }, T);
     await waitFor(() => expect(table.textContent).toMatch(/\+\d+新增/), T);

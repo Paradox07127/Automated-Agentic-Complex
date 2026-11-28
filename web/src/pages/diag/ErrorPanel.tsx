@@ -38,7 +38,7 @@ function when(at: number, now: number): string {
 }
 
 export function ErrorPanel({ now, go }: { now: number; go: (to: NavTarget) => void }) {
-  const q = useQuery({ queryKey: ['diag', 'errors'], queryFn: () => getBridge().logs.errors(), retry: false });
+  const q = useQuery({ queryKey: ['diag', 'errors'], queryFn: () => getBridge().logs.errors() });
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const groups = q.data && groupsOf(q.data.records);
   const toggle = (key: string) =>

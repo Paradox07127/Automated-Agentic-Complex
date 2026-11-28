@@ -1,12 +1,13 @@
 // Settings search over 角色 › 设定 rows: a result lands on its own tab and row; developer-only rows stay out of a normal search.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createQueryClient } from '../../src/data/queryClient';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { setDevMode } from '../../src/shell/devMode';
 
-const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const client = () => createQueryClient();
 
 function mount() {
   const root = createRootRoute({ component: SettingsPage });

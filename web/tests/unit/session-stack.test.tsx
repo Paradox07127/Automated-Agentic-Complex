@@ -1,7 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
+import { createQueryClient } from '../../src/data/queryClient';
 import { actionLine, toolAction } from '../../src/features/approval';
 import type { StackPayload } from '../../src/bridge/protocol';
 import { stackScenario } from '../../src/mock/stack';
@@ -168,7 +169,7 @@ async function mount(hash = '#/hud?still=1') {
     return () => {};
   });
   window.location.hash = hash;
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   const view = render(
     <QueryClientProvider client={client}>
       <HudRoot />

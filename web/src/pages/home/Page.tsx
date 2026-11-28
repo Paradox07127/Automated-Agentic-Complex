@@ -96,18 +96,17 @@ export function HomePage() {
   // 待处理, 在做 and the today card are 日报与简报's; without it the clock reads /health.
   const todayOn = plugins.daily_brief;
   const { q, reads, data: snap, brief } = useOverview(demo, state, todayOn);
-  const health = useQuery({ queryKey: ['home', 'health'], queryFn: readHealth, enabled: !todayOn && state !== 'loading', retry: false, refetchInterval: 60_000 });
+  const health = useQuery({ queryKey: ['home', 'health'], queryFn: readHealth, enabled: !todayOn && state !== 'loading', refetchInterval: 60_000 });
   const now = useNow(snap.now, still);
   const toast = useToast();
   const act = useOverviewActions(snap, now, go, toast, () => void q.refetch());
   const [draft, setDraft] = useState<CreateDraft | null>(null);
   // 档案's 待确认 count: the memory page's own read, so either page fills the other's cache.
-  const facts = useMemory({ enabled: plugins.light_ai && state !== 'loading', retry: false });
+  const facts = useMemory({ enabled: plugins.light_ai && state !== 'loading' });
   const goals = useQuery({
     queryKey: ['home', 'goals'],
     queryFn: async () => (await get<{ goals: WireGoal[] }>('/agent/goals')).goals.map((g) => fromGoal(g, [])),
     enabled: draft != null,
-    retry: false,
   });
   const pending = useMemo(
     () => sortPending(snap.pending.filter((p) => !p.resolved && !act.decided[p.id])).filter((p) => !isExpired(p, now, snap.now)),
@@ -183,7 +182,7 @@ export function HomePage() {
   const leftKeys = leftTiles(left.length);
   const character = routeOf('character');
   const worn = useLook().id;
-  const roster = useQuery({ queryKey: ['character', 'list'], queryFn: () => getBridge().character.list(), enabled: getBridge().capabilities.avatar, retry: false });
+  const roster = useQuery({ queryKey: ['character', 'list'], queryFn: () => getBridge().character.list(), enabled: getBridge().capabilities.avatar });
   const outfit = roster.data?.find((c) => c.active)?.appearances.find((a) => a.id === worn)?.name ?? null;
   const settings = routeOf('settings');
   const waiting = (counts.pending ?? 0) > 0;

@@ -1,10 +1,11 @@
 // A page opened while the shell's feed was still reconnecting learns of the connection without being opened again.
-import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { QueryObserver } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentdConnection } from '../../src/bridge/protocol';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { AGENTD_CONNECTION_KEY, agentdConnectionQuery } from '../../src/data/agentdConnection';
 import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
+import { createQueryClient } from '../../src/data/queryClient';
 
 const snap = (state: RuntimeSnapshot['processes']['agentd']['state']) =>
   ({ processes: { agentd: { state } } }) as unknown as RuntimeSnapshot;
@@ -14,7 +15,7 @@ afterEach(() => vi.useRealTimers());
 describe('agentd connection', () => {
   it('is asked again while offline until the feed connects, then no more', async () => {
     vi.useFakeTimers();
-    const client = new QueryClient();
+    const client = createQueryClient();
     let now: AgentdConnection = 'offline';
     let reads = 0;
     const observer = new QueryObserver(client, agentdConnectionQuery(async () => (reads += 1, now)));
@@ -31,7 +32,7 @@ describe('agentd connection', () => {
   });
 
   it('stays offline when agentd stops while a read is still on its way', async () => {
-    const client = new QueryClient();
+    const client = createQueryClient();
     let push: (s: RuntimeSnapshot) => void = () => {};
     refetchFailedWhenAgentdUp(client, (cb) => ((push = cb), () => {}));
     let answer: (c: AgentdConnection) => void = () => {};
@@ -45,7 +46,7 @@ describe('agentd connection', () => {
   });
 
   it('turns offline when agentd stops running', () => {
-    const client = new QueryClient();
+    const client = createQueryClient();
     let push: (s: RuntimeSnapshot) => void = () => {};
     refetchFailedWhenAgentdUp(client, (cb) => ((push = cb), () => {}));
     client.setQueryData(AGENTD_CONNECTION_KEY, 'connected');

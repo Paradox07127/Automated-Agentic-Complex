@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { getBridge } from '../../bridge';
-import { AgentdCallError, del, get, post, put, seg } from '../../bridge/agentd';
+import { del, get, isConflict, post, put, seg } from '../../bridge/agentd';
 import { revealText } from '../../bridge/platformText';
 import {
   conversationCancel,
@@ -26,7 +26,7 @@ import type { TasksLocal, TasksView } from '../tasks/model';
 import { navigate } from '../tasks/params';
 import type { SendOptions } from './Composer';
 import { bringOut, createDeliver } from './deliver';
-import { conflict, reasonOf } from './reasons';
+import { reasonOf } from './reasons';
 import { clock, type ChatRuntime } from './useChatData';
 import type { LiveReply } from './useChatFeed';
 
@@ -102,7 +102,7 @@ const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 export function createChatActions(d: ChatDeps) {
   const failed = (e: unknown, what: string) => {
     d.push(`${what}：${reasonOf(e)}`, { severity: 'warning' });
-    if (e instanceof AgentdCallError && conflict(e)) {
+    if (isConflict(e)) {
       d.reload.list();
       d.reload.tasks();
     }

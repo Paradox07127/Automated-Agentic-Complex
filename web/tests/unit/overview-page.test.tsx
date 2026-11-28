@@ -1,10 +1,11 @@
 // 总览：01 待处理、02 进行中，读数和跳转。
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createDispatcher } from '../../src/bridge/fake/agentd';
 import { exampleRoutes } from '../../src/bridge/fake/endpoints';
+import { createQueryClient } from '../../src/data/queryClient';
 import { fromInteraction, sortPending, type Approval, type Question } from '../../src/domain';
 import { mockRoutes } from '../../src/mock';
 import { APPROVALS, at, DAY, NOW, pick, WIRE_INTERACTION_APPROVAL_DANGER, WIRE_INTERACTIONS } from '../../src/mock/fixtures';
@@ -165,7 +166,7 @@ describe(' 01 待处理', () => {
       const a = useOverviewActions(undefined, NOW, noop, noop, noop);
       return <PendingSection q={READY} items={items} now={NOW} at={NOW} sessions={[]} receipt={null} go={noop} onApprove={a.onApprove} onAnswer={a.onAnswer} onReply={a.onReply} onJumpSession={noop} />;
     }
-    render(<QueryClientProvider client={new QueryClient()}><Harness /></QueryClientProvider>);
+    render(<QueryClientProvider client={createQueryClient()}><Harness /></QueryClientProvider>);
     fireEvent.click(screen.getByRole('button', { name: /^批准/ }));
     fireEvent.click(screen.getByRole('button', { name: /^批准/ }));
     fireEvent.click(screen.getByRole('button', { name: /^拒绝(?!并)/ }));
@@ -185,7 +186,7 @@ describe(' 01 待处理', () => {
       const a = useOverviewActions(undefined, NOW, noop, noop, noop);
       return <PendingSection q={READY} items={[d]} now={NOW} at={NOW} sessions={[]} receipt={null} go={noop} onApprove={a.onApprove} onAnswer={a.onAnswer} onReply={a.onReply} onJumpSession={noop} />;
     }
-    render(<QueryClientProvider client={new QueryClient()}><Harness /></QueryClientProvider>);
+    render(<QueryClientProvider client={createQueryClient()}><Harness /></QueryClientProvider>);
     fireEvent.click(screen.getByRole('radio', { name: '可改工作区' }));
     fireEvent.click(screen.getByRole('button', { name: /^批准/ }));
     expect(request).toHaveBeenCalledWith('POST', `/approvals/${A2}/decision`, { generation: 7, decision: 'allow', mode: 'workspace_write' });

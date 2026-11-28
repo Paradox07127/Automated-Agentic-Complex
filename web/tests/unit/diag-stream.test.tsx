@@ -1,11 +1,12 @@
 // Diag: a streamed `state` carries the feed's `seq` beside the blocks (feed.py Feed.publish).
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, StreamEvent } from '../../src/bridge/protocol';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
+import { createQueryClient } from '../../src/data/queryClient';
 import { DIAG_STATE } from '../../src/mock/diag';
 import { NOW } from '../../src/mock/fixtures';
 import { DiagPage } from '../../src/pages/diag/Page';
@@ -27,7 +28,7 @@ it('a streamed state with seq keeps the diag page up', async () => {
   const root = createRootRoute({ component: DiagPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?tab=state'] }) });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
@@ -55,7 +56,7 @@ it('agentd leaving running in the shell\'s runtime push turns the header off 实
   const root = createRootRoute({ component: DiagPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/'] }) });
   // As main.tsx wires every page.
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   refetchFailedWhenAgentdUp(client, (cb) => bridge.app.onRuntime(cb));
   render(
     <QueryClientProvider client={client}>

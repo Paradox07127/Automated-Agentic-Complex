@@ -1,9 +1,10 @@
 // A page or stack that throws shows a one-line Chinese error (sidebar kept), logs through console.error, and recovers on 重试.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import { RootErrorBoundary } from '../../src/shell/ErrorPage';
 import { createAppRouter } from '../../src/shell/router';
 import { StackErrorBoundary } from '../../src/surfaces/stack/StackErrorBoundary';
@@ -49,7 +50,7 @@ describe('page error', () => {
     window.location.hash = '#/boom';
     const router = createAppRouter();
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={createQueryClient()}>
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );

@@ -69,7 +69,7 @@ export async function loadBoard(now: number): Promise<BoardData> {
 }
 
 export function useBoard(now: number, enabled: boolean) {
-  return useQuery({ queryKey: ['tasks-board', dayKey(now)], queryFn: () => loadBoard(now), enabled, retry: false, staleTime: 30_000 });
+  return useQuery({ queryKey: ['tasks-board', dayKey(now)], queryFn: () => loadBoard(now), enabled, staleTime: 30_000 });
 }
 
 export type CardTool = 'claude' | 'codex' | 'role';

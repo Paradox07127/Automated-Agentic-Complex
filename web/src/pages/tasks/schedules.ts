@@ -33,7 +33,6 @@ export function useSchedules(state: DemoState | null, enabled: boolean) {
   return useQuery<Schedule[], Error>({
     queryKey: ['schedules', state],
     enabled: enabled && state !== 'loading',
-    retry: false,
     queryFn: async () => {
       if (state === 'empty') return [];
       const res = await get<{ schedules: WireSchedule[] }>(`/schedules${!window.agenticComplex && state === 'error' ? '?fail=1' : ''}`).catch((e: unknown) => {
@@ -66,7 +65,6 @@ export function useContextOptions(enabled: boolean) {
       };
     },
     enabled,
-    retry: false,
     staleTime: 30_000,
   });
 }

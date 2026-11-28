@@ -9,6 +9,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { resetOnAccessChange } from '../../src/data/accessReset';
 import { DIAG_STATE_KEY } from '../../src/data/diag';
 import { FACTS_KEY } from '../../src/data/memory';
+import { createQueryClient } from '../../src/data/queryClient';
 import { DIAG_STATE } from '../../src/mock/diag';
 import { useTurnFacts } from '../../src/pages/chat/useTurnData';
 import { useDiagSnap } from '../../src/pages/diag/useDiag';
@@ -45,7 +46,7 @@ function withClient(client: QueryClient) {
 }
 
 it('a privacy change drops the cached /diag/state', () => {
-  const client = new QueryClient();
+  const client = createQueryClient();
   let push: (c: { ids: string[] }) => void = () => {};
   resetOnAccessChange(client, (cb) => ((push = cb), () => {}));
   client.setQueryData(DIAG_STATE_KEY, DIAG_STATE);
@@ -59,7 +60,7 @@ it('the diag page reads /diag/state on mount and dates a cached one by when it a
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(50_000);
   const sent = hangOn('/diag/state');
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   client.setQueryData(DIAG_STATE_KEY, DIAG_STATE, { updatedAt: 20_000 });
   const { result } = renderHook(() => useDiagSnap(true), { wrapper: withClient(client) });
   expect(sent()).toBe(1);
@@ -68,7 +69,7 @@ it('the diag page reads /diag/state on mount and dates a cached one by when it a
 
 it('the turn inspector reads /memory on mount even when another page filled it', () => {
   const sent = hangOn('/memory');
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   client.setQueryData(FACTS_KEY, { recording: true, facts: [], counts: {} });
   renderHook(() => useTurnFacts(true, null), { wrapper: withClient(client) });
   expect(sent()).toBe(1);

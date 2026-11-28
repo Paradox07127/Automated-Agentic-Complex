@@ -1,10 +1,11 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgenticComplexBridge, StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import type { WireRunItem, WireTurn } from '../../src/domain';
 import type { MockRoute } from '../../src/mock';
 import { NOW, WIRE_CONVERSATIONS, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_TASK_ROWS, WIRE_TURNS } from '../../src/mock/fixtures';
@@ -70,7 +71,7 @@ const idleList: MockRoute = { method: 'GET', path: '/conversations', handler: ()
 async function mount(search = '') {
   const root = createRootRoute({ component: ChatPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   render(
     <QueryClientProvider client={client}>
       <ToastHost />
@@ -602,10 +603,10 @@ describe('chat actions', () => {
     expect(lists).toBe(1);
   });
 
-  it('says 后台已断开 only for offline, 已在别处更新 for a conflict', () => {
+  it('says 后台已断开 only for offline, 已在其他位置更新 for a conflict', () => {
     expect(reasonOf(new AgentdCallError(0, 'offline', undefined, null, 'offline'))).toBe('后台服务已断开');
     expect(reasonOf(new AgentdCallError(409, 'version_conflict', undefined, { error: 'version_conflict' }, 'x'))).toBe('已在其他位置更新');
-    expect(reasonOf(new AgentdCallError(0, 'route_class', undefined, null, 'x'))).toBe('后台服务拒绝了该请求');
+    expect(reasonOf(new AgentdCallError(0, 'route_class', undefined, null, 'x'))).toBe('请求未获应用批准');
     expect(reasonOf(new AgentdCallError(503, 'native_login_required', undefined, { error: 'native_login_required', runtime: 'codex' }, 'x'))).toBe('执行内核未就绪');
   });
 });
@@ -618,7 +619,7 @@ describe('chat delivery receipts', () => {
     const { fromDelivery } = await import('../../src/domain');
     let answer: ((revision: number) => void) | null = null;
     bridge([{ method: 'POST', path: '/agent/deliveries/:id/presented', handler: () => new Promise((r) => (answer = (revision) => r({ status: 200, body: { delivery: { ...wire, revision, presented_at: NOW / 1000 } } }))) }]);
-    const qc = new QueryClient();
+    const qc = createQueryClient();
     const data = { base: { tasks: [], deliveries: [fromDelivery(wire)], sessions: [], approvals: [], questions: [], goals: [], activeRuns: {}, roleMissing: false }, runConversation: {}, frontRunning: false } as ChatTasks;
     qc.setQueryData(['chat-tasks', C1], data);
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;

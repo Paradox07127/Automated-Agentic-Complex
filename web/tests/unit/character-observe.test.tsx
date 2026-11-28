@@ -1,12 +1,13 @@
 // 角色页检查镜头：每个分区都能在她身上拖动转向（左键）、平移（右键、中键、Shift + 左键）、滚轮和触控板捏合在指针处放大，经
 // avatar.preview.view 交给外壳，一帧最多发一次，带上舞台在预览层里的位置（frame）；跨分区保留，换人和离开角色页回正；镜头回正键。
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { lastFakeView } from '../../src/bridge/fake/motion';
 import type { AgenticComplexBridge, PreviewView } from '../../src/bridge/protocol';
+import { createQueryClient } from '../../src/data/queryClient';
 import { MOTIONS } from '../../src/mock/character';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
 import { useInspect } from '../../src/pages/character/useInspect';
@@ -263,7 +264,7 @@ describe('inspection on the character page', () => {
   function inShell(p: OperatorProps) {
     const bottom = document.createElement('div');
     document.body.append(bottom);
-    const qc = new QueryClient();
+    const qc = createQueryClient();
     const node = (q: OperatorProps) => (
       <QueryClientProvider client={qc}>
         <HeaderSlotContext.Provider value={{ setSub: () => {}, right: null, action: null, bottom }}>

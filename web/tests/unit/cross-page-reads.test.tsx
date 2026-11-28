@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse } from '../../src/bridge/protocol';
+import { createQueryClient } from '../../src/data/queryClient';
 import { hotkeyLabels } from '../../src/domain/hotkeys';
 import { NOW, WIRE_DELIVERIES, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
 import { DLV_T1_V1, DLV_T1_V2 } from '../../src/mock/fixtures/ids';
@@ -95,7 +96,7 @@ describe('chat reads every page of the conversation’s tasks', () => {
       if (!path.startsWith('/agent/tasks?')) return null;
       return path.includes('cursor=') ? { status: 200, body: { tasks: [b], next_cursor: null } } : { status: 200, body: { tasks: [a], next_cursor: 'p2' } };
     });
-    const client = new QueryClient();
+    const client = createQueryClient();
     pluginsOn('personal_agent');
     const { result } = renderHook(() => useChatTasks('conv-1', true), { wrapper: wrapperOf(client) });
     await waitFor(() => expect(result.current.query.isSuccess).toBe(true));

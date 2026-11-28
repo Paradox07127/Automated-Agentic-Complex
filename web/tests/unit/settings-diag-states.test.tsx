@@ -1,9 +1,10 @@
 // Settings error state, the gate chart's proactive-only count, no 浮层背景 row, diag offline and process rows, empty flow counts, onboarding error.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, afterEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import { CharacterSettings } from '../../src/pages/character/CharacterSettings';
 import { DgFlow } from '../../src/pages/diag/DgFlow';
 import { demoShotRuns } from '../../src/mock/settings';
@@ -19,7 +20,7 @@ import { pluginsOn, pluginsReset } from './plugins';
 beforeEach(() => pluginsOn());
 afterEach(() => pluginsReset());
 
-const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const client = () => createQueryClient();
 
 function mount(component: () => React.ReactNode, search: string) {
   const root = createRootRoute({ component });

@@ -1,8 +1,9 @@
 // 角色页「设定」: while it is open she walks clear of the main window (avatar.keepClearOfMain).
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
+import { createQueryClient } from '../../src/data/queryClient';
 import { CharacterSettings } from '../../src/pages/character/CharacterSettings';
 
 afterEach(() => {
@@ -13,7 +14,7 @@ afterEach(() => {
 async function view(avatar: boolean) {
   const keep = vi.spyOn(getBridge().avatar, 'keepClearOfMain');
   const r = render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={createQueryClient()}>
       <CharacterSettings tab="render" avatar={avatar} offline={false} onRestart={vi.fn()} onTab={vi.fn()} toast={vi.fn()} />
     </QueryClientProvider>,
   );

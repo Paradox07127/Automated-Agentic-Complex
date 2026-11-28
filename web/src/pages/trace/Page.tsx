@@ -130,7 +130,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   });
 
   const logs = useLogs(true, tab === 'logs' && !still);
-  const app = useQuery({ queryKey: ['diag', 'app'], queryFn: () => getBridge().app.info(), enabled: tab === 'logs', retry: false });
+  const app = useQuery({ queryKey: ['diag', 'app'], queryFn: () => getBridge().app.info(), enabled: tab === 'logs' });
   const [f, setF] = useState<LogFilters>(() => ({ on: isLogId(srcParam) ? [srcParam] : null, levels: DEFAULT_LEVELS, q: '', win: null, follow: true, pausedAt: 0 }));
   const onF = useCallback((patch: Partial<LogFilters>) => setF((x) => ({ ...x, ...patch })), []);
   useEffect(() => {
@@ -139,7 +139,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const [sel, setSel] = useState<ReadonlySet<string>>(new Set());
   const anchor = useRef<string | null>(null);
   const now = appNow();
-  const lanes = useQuery({ queryKey: ['trace-lane-events'], queryFn: () => laneStretch(appNow()), enabled: live && tab === 'lanes', retry: false });
+  const lanes = useQuery({ queryKey: ['trace-lane-events'], queryFn: () => laneStretch(appNow()), enabled: live && tab === 'lanes' });
   const laneEvents = state === 'empty' ? [] : (lanes.data ?? []);
   const laneSt: ChartStatus = state === 'loading' || (live && lanes.isPending) ? 'loading' : state === 'error' || lanes.isError ? 'error' : 'ok';
 

@@ -1,8 +1,9 @@
 // 今天：sel 跳到任务页、当前任务（回退：按目标或项目分组）、开发者模式关闭时不露内部读数、待处理落点。
-import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
+import { QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createQueryClient } from '../../src/data/queryClient';
 import { A1, T1 } from '../../src/mock/fixtures/ids';
 import type { SettingsChange } from '../../src/bridge/protocol';
 import { OverviewPage } from '../../src/pages/overview/Page';
@@ -44,7 +45,7 @@ function mount(search = '') {
     ),
   });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
@@ -145,7 +146,7 @@ describe('今天', () => {
 
 describe('a consent change', () => {
   it('drops the cached work-memory reads and reads /memory/sessions again; other settings leave them', async () => {
-    const client = new QueryClient();
+    const client = createQueryClient();
     let push: (c: SettingsChange) => void = () => {};
     resetOnAccessChange(client, (cb) => {
       push = cb;
@@ -159,7 +160,6 @@ describe('a consent change', () => {
         reads += 1;
         return rows;
       },
-      retry: false,
     });
     const off = observer.subscribe(() => {});
     await waitFor(() => expect(observer.getCurrentResult().data).toEqual(['写了 HostLink 重连']));
@@ -176,7 +176,7 @@ describe('a consent change', () => {
   });
 
   it('drops the cached brief day and pipeline reads, which agentd filters by consent too', () => {
-    const client = new QueryClient();
+    const client = createQueryClient();
     let push: (c: SettingsChange) => void = () => {};
     resetOnAccessChange(client, (cb) => {
       push = cb;

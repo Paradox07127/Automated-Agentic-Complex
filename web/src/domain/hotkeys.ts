@@ -17,7 +17,7 @@ export function hotkeyLabels(saved: Readonly<Record<string, unknown>>): HotkeyLa
 /** Read again on every mount and when native changes a saved value. */
 export function useHotkeyLabels(): HotkeyLabels {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: KEY, queryFn: async () => hotkeyLabels((await getBridge().settings.read()).saved), retry: false });
+  const q = useQuery({ queryKey: KEY, queryFn: async () => hotkeyLabels((await getBridge().settings.read()).saved) });
   useEffect(() => getBridge().settings.onChange(() => void qc.invalidateQueries({ queryKey: KEY })), [qc]);
   return q.data ?? {};
 }

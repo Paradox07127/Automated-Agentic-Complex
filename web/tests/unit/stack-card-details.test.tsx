@@ -1,6 +1,7 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createQueryClient } from '../../src/data/queryClient';
 import { isAgentdTask, type CodingReview } from '../../src/domain';
 import { stackScenario } from '../../src/mock/stack';
 import { HudRoot } from '../../src/surfaces/desktop/HudRoot';
@@ -38,7 +39,7 @@ describe('question card emphasis', () => {
   it('the role-approval demo on the HUD shows a plain question beside it with one yellow primary button', async () => {
     expect(stackScenario('role-approval').cards.some(isPlainQuestion)).toBe(true);
     window.location.hash = '#/hud?demo=role-approval&still=1';
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createQueryClient();
     const { container } = render(
       <QueryClientProvider client={client}>
         <HudRoot />

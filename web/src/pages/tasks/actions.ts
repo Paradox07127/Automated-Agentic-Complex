@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { getBridge } from '../../bridge';
-import { AgentdCallError, CONFLICT_CODES, post, seg } from '../../bridge/agentd';
+import { AgentdCallError, isConflict, post, seg } from '../../bridge/agentd';
 import { revealText } from '../../bridge/platformText';
 import {
   approvalDecision,
@@ -19,7 +19,7 @@ import {
   type WireInteraction,
 } from '../../domain';
 import { DECIDE_FAIL, notStopped, type DecideFailCode, type TaskAction } from '../../features/task';
-import { codeText, failureText } from '../../domain/errorText';
+import { CONFLICT_TEXT, codeText, failureText } from '../../domain/errorText';
 import { isPluginOff } from '../../shell/plugins';
 import type { PushToast } from '../../shell/toast';
 import { nextAfter, stopMark, type TasksLocal, type TasksView } from './model';
@@ -94,18 +94,15 @@ export function failMessage(e: unknown): string | null {
   if (!(e instanceof AgentdCallError)) return e instanceof Error && e.message ? `操作未完成：${e.message}` : '操作未完成';
   if (isPluginOff(e)) return null;
   if (e.code === 'offline') return '后台服务已断开';
-  if (e.code === 'switching') return codeText(e.code)!;
-  if (CONFLICT_CODES.has(e.code) || (e.status === 409 && !REASON[e.code])) return '已在其他位置更新';
+  if (isConflict(e)) return CONFLICT_TEXT;
   return REASON[e.code] ?? failureText(e).text;
 }
 
 /** The raw code of a failure whose toast is a generic sentence; null when the sentence names the cause. */
 function unmappedCode(e: unknown): string | null {
-  if (!(e instanceof AgentdCallError) || REASON[e.code] || CONFLICT_CODES.has(e.code) || e.status === 409) return null;
+  if (!(e instanceof AgentdCallError) || REASON[e.code] || isConflict(e)) return null;
   return failureText(e).code;
 }
-
-const isConflict = (e: unknown) => e instanceof AgentdCallError && !isPluginOff(e) && (e.status === 409 || CONFLICT_CODES.has(e.code));
 
 /** Stop by source: a job, a character ledger task, an own coding session's turn, else the live run. */
 async function stopOne(t: Task, view: TasksView): Promise<void> {

@@ -61,8 +61,8 @@ export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pendin
   const ref = f.evidence.at(-1) ?? '';
   const run = RUN_REF.exec(ref)?.[1] ?? null;
   const ep = EPISODE_REF.exec(ref);
-  const runQ = useQuery({ queryKey: runKey(run ?? ''), queryFn: () => readRun(run ?? ''), enabled: run != null, retry: false, staleTime: Infinity });
-  const epQ = useEpisodes(ep?.[2] ?? '', { enabled: ep != null, retry: false });
+  const runQ = useQuery({ queryKey: runKey(run ?? ''), queryFn: () => readRun(run ?? ''), enabled: run != null, staleTime: Infinity });
+  const epQ = useEpisodes(ep?.[2] ?? '', { enabled: ep != null });
   if (run != null) {
     const d = runQ.data;
     const said = d?.detail?.proposals.find((p) => p.receipt.fact_id === f.id)?.proposal.evidence_quote || d?.detail?.user_input || null;

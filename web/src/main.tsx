@@ -1,11 +1,12 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import './design/tokens.css';
 import './design/base.css';
 import { getBridge, loadFakeBridge } from './bridge';
 import { refetchFailedWhenAgentdUp } from './data/agentdUp';
+import { createQueryClient } from './data/queryClient';
 import { trackKeyboardFocus } from './design/keyboardFocus';
 import { resetOnAccessChange } from './data/accessReset';
 import { pageRoutes } from './shell/registry';
@@ -24,7 +25,7 @@ window.__EF_ROUTES__ = Object.freeze(pageRoutes.map(({ id, path, demos }) => ({ 
 
 await loadFakeBridge();
 const router = createAppRouter();
-const queryClient = new QueryClient();
+const queryClient = createQueryClient();
 refetchFailedWhenAgentdUp(queryClient, (cb) => getBridge().app.onRuntime(cb));
 resetOnAccessChange(queryClient, (cb) => getBridge().settings.onChange(cb));
 applyInitialTheme();

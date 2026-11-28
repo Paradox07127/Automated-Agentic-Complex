@@ -1,10 +1,11 @@
 // 记忆页的页签：档案（默认）、项目、回顾，开发者模式里还有管线；来源占比和整理批次去了管线。
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import type { MemoryTaskResponse, MemoryTasksResponse } from '../../src/bridge/agentd-routes.generated';
+import { createQueryClient } from '../../src/data/queryClient';
 import { v31Id } from '../../src/mock/memory-v31';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { setDevMode } from '../../src/shell/devMode';
@@ -33,7 +34,7 @@ function mount(search = '') {
     ),
   });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = createQueryClient();
   render(
     <QueryClientProvider client={qc}>
       <RouterProvider router={router} />
@@ -163,7 +164,7 @@ describe('记忆页', () => {
       if (path !== '/memory/tasks/task-hostlink') return read(method, path, body);
       if (method === 'GET') return { status: 200, body: { ...((await read(method, path)).body as object), task: { ...latest } } };
       const b = body as { expected_revision: number; goal: string };
-      return b.expected_revision === latest.revision ? { status: 200, body: { ...latest, goal: b.goal, revision: latest.revision + 1 } } : { status: 409, body: { error: 'revision_conflict', task: latest } };
+      return b.expected_revision === latest.revision ? { status: 200, body: { ...latest, goal: b.goal, revision: latest.revision + 1 } } : { status: 409, body: { error: 'revision_conflict', task: latest }, error: { code: 'revision_conflict' } };
     }) as typeof bridge.agentd.request);
     const qc = mount('&view=projects');
     const detail = await screen.findByRole('complementary', { name: '这个项目' }, { timeout: 3000 });

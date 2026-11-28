@@ -13,7 +13,7 @@ import { AGENTD_CONNECTION_KEY, useAgentdConnection } from '../../data/agentdCon
 
 export const clock = appNow;
 
-const opts = { retry: false, staleTime: Number.POSITIVE_INFINITY } as const;
+const opts = { staleTime: Number.POSITIVE_INFINITY } as const;
 
 /** `/diag/state`, read again on mount, and `at`: when it arrived on the page clock (agentd sends no clock of its own). */
 export function useDiagSnap(enabled: boolean) {

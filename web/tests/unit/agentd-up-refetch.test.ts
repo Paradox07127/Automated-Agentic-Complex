@@ -1,8 +1,9 @@
 // A read that failed while agentd was starting is read again once agentd runs, without a manual 重试.
-import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { QueryObserver } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
+import { createQueryClient } from '../../src/data/queryClient';
 
 const snap = (state: RuntimeSnapshot['processes']['agentd']['state']) =>
   ({ processes: { agentd: { state } } }) as unknown as RuntimeSnapshot;
@@ -10,7 +11,7 @@ const settle = () => new Promise((r) => setTimeout(r, 0));
 
 describe('refetchFailedWhenAgentdUp', () => {
   it('re-reads a page query that failed while agentd was starting', async () => {
-    const client = new QueryClient();
+    const client = createQueryClient();
     let push: (s: RuntimeSnapshot) => void = () => {};
     refetchFailedWhenAgentdUp(client, (cb) => {
       push = cb;
@@ -24,7 +25,6 @@ describe('refetchFailedWhenAgentdUp', () => {
         reads += 1;
         return up ? Promise.resolve('brief') : Promise.reject(new Error('agentd is unreachable'));
       },
-      retry: false,
     });
     push(snap('starting'));
     const off = observer.subscribe(() => {});

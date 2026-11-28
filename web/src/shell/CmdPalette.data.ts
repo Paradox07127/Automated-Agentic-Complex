@@ -52,7 +52,7 @@ export async function loadPaletteIndex(): Promise<PaletteIndex> {
 }
 
 export function usePaletteIndex() {
-  return useQuery({ queryKey: ['cmd-palette', usePlugins().personal_agent], queryFn: loadPaletteIndex, retry: false, staleTime: 30_000 });
+  return useQuery({ queryKey: ['cmd-palette', usePlugins().personal_agent], queryFn: loadPaletteIndex, staleTime: 30_000 });
 }
 
 export type PaletteGroup = '跳页' | '搜索' | '动作';

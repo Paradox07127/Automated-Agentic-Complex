@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { del, get, patch, post, put, seg } from '../../bridge/agentd';
+import { del, get, isConflict, patch, post, put, seg } from '../../bridge/agentd';
 import { FACTS_KEY, factsKey, type MemoryView } from '../../data/memory';
 import { factWrite, type Fact, type FactCounts, type FactKind, type WireFactVersion } from '../../domain';
-import { errorText, isConflict } from './errors';
+import { errorText } from './errors';
 
 export type WriteResult = { ok: true } | { ok: false; conflict: boolean; message: string };
 

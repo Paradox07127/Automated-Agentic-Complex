@@ -1,8 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act as flush, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopAnchor, DesktopCommand, AgenticComplexBridge } from '../../src/bridge/protocol';
+import { createQueryClient } from '../../src/data/queryClient';
 import { ConsoleRoot } from '../../src/surfaces/desktop/ConsoleRoot';
 import { stubMatchMedia } from './mediaStub';
 
@@ -25,7 +26,7 @@ function stackBridge(): AgenticComplexBridge {
 function mount() {
   window.location.hash = '#/console?still=1';
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={createQueryClient()}>
       <ConsoleRoot />
     </QueryClientProvider>,
   );
@@ -112,7 +113,7 @@ describe('控制台 card parts', () => {
     vi.spyOn(bridge.window, 'onAnchor').mockImplementation((cb) => ((pushAnchor = cb), () => {}));
     window.location.hash = `#/console?still=1${demo ? `&demo=${demo}` : ''}`;
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={createQueryClient()}>
         <ConsoleRoot />
       </QueryClientProvider>,
     );

@@ -1,9 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createQueryClient } from '../../src/data/queryClient';
 import { stackScenario } from '../../src/mock/stack';
 import { ApprovalStackCard } from '../../src/surfaces/stack/cards/ApprovalStackCard';
 import { HudRoot } from '../../src/surfaces/desktop/HudRoot';
@@ -29,7 +30,7 @@ afterEach(() => {
 
 function mount(hash: string) {
   window.location.hash = hash;
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   return render(
     <QueryClientProvider client={client}>
       <HudRoot />

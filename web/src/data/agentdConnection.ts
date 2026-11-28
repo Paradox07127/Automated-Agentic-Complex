@@ -9,7 +9,6 @@ export const AGENTD_CONNECTION_KEY = ['agentd', 'connection'] as const;
 export const agentdConnectionQuery = (read: () => Promise<AgentdConnection>) => ({
   queryKey: AGENTD_CONNECTION_KEY,
   queryFn: read,
-  retry: false,
   refetchInterval: (q: { state: { data?: AgentdConnection } }) => (q.state.data === 'offline' ? 2_000 : false),
 });
 

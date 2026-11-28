@@ -1,5 +1,5 @@
-import { AgentdCallError, BRIDGE_REFUSED, CONFLICT_CODES } from '../../bridge/agentd';
-import { codeText, serverFaultText } from '../../domain/errorText';
+import { AgentdCallError, BRIDGE_REFUSED, isConflict } from '../../bridge/agentd';
+import { CONFLICT_TEXT, codeText, serverFaultText } from '../../domain/errorText';
 
 const REASON: Readonly<Record<string, string>> = {
   no_memory: '记忆功能未开启',
@@ -14,12 +14,8 @@ const REASON: Readonly<Record<string, string>> = {
   source_permission_revoked: '来源授权已撤销',
   evidence_expired: '出处原文仅保留 48 小时，该片段已过期清理',
   task_understanding_unavailable: '任务理解功能未开启',
-  task_hypothesis_changed: '该任务推断状态已变更',
   no_attention: '屏幕感知未开启',
 };
-
-/** A 409 or a code from CONFLICT_CODES: someone else changed the row first. */
-export const isConflict = (e: unknown): boolean => e instanceof AgentdCallError && (e.status === 409 || CONFLICT_CODES.has(e.code));
 
 /** One short line for a failed request; never the raw JSON. */
 export function errorText(e: unknown): string {
@@ -27,8 +23,7 @@ export function errorText(e: unknown): string {
   if (e.code === 'offline') return '后台服务已断开';
   const fault = serverFaultText(e);
   if (fault) return fault;
-  if (e.code === 'switching') return codeText(e.code)!;
-  if (isConflict(e)) return '已在其他位置更新';
+  if (isConflict(e)) return CONFLICT_TEXT;
   if (BRIDGE_REFUSED.has(e.code)) return '当前窗口无权发起该请求';
-  return REASON[e.code] ?? `后台服务拒绝了该请求（${e.status}）`;
+  return REASON[e.code] ?? codeText(e.code) ?? `后台服务拒绝了该请求（${e.status}）`;
 }

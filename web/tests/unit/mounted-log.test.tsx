@@ -1,8 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { CmdRoot } from '../../src/surfaces/desktop/CmdRoot';
 import { DockRoot } from '../../src/surfaces/desktop/DockRoot';
@@ -31,7 +32,7 @@ function mount(Root: ComponentType, hash: string) {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
   const logInfo = vi.spyOn(bridge.window, 'logInfo');
   window.agenticComplex = bridge;
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   render(
     <QueryClientProvider client={client}>
       <Root />

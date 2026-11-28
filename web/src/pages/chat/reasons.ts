@@ -1,5 +1,5 @@
-import { AgentdCallError, CONFLICT_CODES } from '../../bridge/agentd';
-import { serverFaultText } from '../../domain/errorText';
+import { AgentdCallError, isConflict } from '../../bridge/agentd';
+import { CONFLICT_TEXT, codeText, serverFaultText } from '../../domain/errorText';
 
 /** Short reasons for agentd's codes on this page; anything else says the request was refused. */
 const REASONS: Record<string, string> = {
@@ -37,20 +37,12 @@ const REASONS: Record<string, string> = {
   not_stopped: '后台服务未停止该任务：任务状态可能已变更',
 };
 
-/** 409 codes that say what the request lacked, not that something changed elsewhere: no conflict text, no reload. */
-const REFUSALS: ReadonlySet<string> = new Set([
-  'switching', 'no_task', 'ambiguous_task', 'no_cwd', 'no_memory_dispatch', 'no_reminder_time', 'no_pending_approval',
-  'ambiguous_approval', 'scope_changed', 'scope_revoked', 'scope_expired', 'unknown_scope', 'idempotency_conflict',
-]);
-
-export const conflict = (e: AgentdCallError) => !REFUSALS.has(e.code) && (e.status === 409 || CONFLICT_CODES.has(e.code));
-
 export function reasonOf(e: unknown): string {
   if (!(e instanceof AgentdCallError)) return REASONS[(e as { code?: string } | null)?.code ?? ''] ?? '操作未完成';
   if (e.code === 'offline') return '后台服务已断开';
   const fault = serverFaultText(e);
   if (fault) return fault;
   if (e.status === 503 && (e.body as { runtime?: unknown } | null)?.runtime != null) return '执行内核未就绪';
-  if (e.code !== 'busy' && conflict(e)) return '已在其他位置更新';
-  return REASONS[e.code] ?? '后台服务拒绝了该请求';
+  if (e.code !== 'busy' && isConflict(e)) return CONFLICT_TEXT;
+  return REASONS[e.code] ?? codeText(e.code) ?? '后台服务拒绝了该请求';
 }

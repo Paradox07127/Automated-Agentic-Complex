@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
-import { post, put, seg } from '../../bridge/agentd';
+import { isConflict, post, put, seg } from '../../bridge/agentd';
 import { completeReminder, snoozeReminder } from '../../data/reminders';
 import { refreshRuntime } from '../../data/runtime';
 import { approvalDecision, interactionAnswer, isoToMsOrNull, meeting, paused, quiet, type Approval, type PendingItem, type Question, type Session } from '../../domain';
 import type { PushToast } from '../../shell/toast';
-import { errText, isConflict } from './errors';
+import { errText } from './errors';
 import type { OverviewSnapshot, Pause, Reminder } from './load';
 import type { Go } from './nav';
 import type { DecidedReceipt } from './PendingSection';

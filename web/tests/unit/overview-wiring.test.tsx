@@ -1,12 +1,13 @@
 // Overview wiring: the page's reads, writes and feed against agentd's real shapes.
 import type { ReactNode } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge, type StreamEvent } from '../../src/bridge';
 import { AgentdCallError } from '../../src/bridge/agentd';
 import { createDispatcher } from '../../src/bridge/fake/agentd';
 import { exampleRoutes } from '../../src/bridge/fake/endpoints';
+import { createQueryClient } from '../../src/data/queryClient';
 import { fromInteraction, sortPending, type Approval, type Question } from '../../src/domain';
 import { mockRoutes, type MockRoute } from '../../src/mock';
 import { at, DAY, MINUTE, NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_INTERACTION_APPROVAL, WIRE_RUNTIME } from '../../src/mock/fixtures';
@@ -150,7 +151,7 @@ function actions(s: OverviewSnapshot, extra: MockRoute[] = []) {
   const go = vi.fn();
   const toast = vi.fn();
   const refetch = vi.fn();
-  const client = new QueryClient();
+  const client = createQueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   const hook = renderHook(() => useOverviewActions(s, NOW, go, toast, refetch), { wrapper });
   return { spy, go, toast, refetch, client, hook };
@@ -255,7 +256,7 @@ describe('overview feed', () => {
       reload = onReload;
       return () => {};
     });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createQueryClient();
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
     const hook = renderHook(() => useOverview(null, null), { wrapper });
     const snapshots = () => spy.mock.calls.filter(([, p]) => p.startsWith('/agent/snapshot')).length;

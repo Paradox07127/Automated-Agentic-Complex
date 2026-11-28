@@ -4,8 +4,8 @@ import { getBridge } from './index';
 import type { AgentdResponse, HttpMethod } from './protocol';
 import type { WireVoice, WireVoiceTest } from '../domain/wire';
 
-/** 409 codes meaning someone else changed the row first; reload and show「已在别处更新」. */
-export const CONFLICT_CODES: ReadonlySet<string> = new Set([
+/** 409 codes meaning someone else changed the row first; reload and show CONFLICT_TEXT. agentd's other 409 codes are refusals. */
+const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'generation_mismatch',
   'already_decided',
   'expired',
@@ -20,6 +20,16 @@ export const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'run_finished',
   'character_changed',
   'goal_version_changed',
+  'revision_conflict',
+  'cascade_changed',
+  'continuation_changed',
+  'stale_line',
+  'stale_generation',
+  'interaction_cancelled',
+  'interaction_character_changed',
+  'delivery_superseded',
+  'delivery_already_decided',
+  'delivery_owner_changed',
 ]);
 
 /** Status-0 codes of a request the bridge refused to send. `offline` is not one: it alone means agentd is unreachable. */
@@ -59,6 +69,9 @@ export class AgentdCallError extends Error {
     this.body = body;
   }
 }
+
+/** Someone else changed what the call wrote: an agentd error with a CONFLICT_CODES code, whatever its status. */
+export const isConflict = (e: unknown): boolean => e instanceof AgentdCallError && CONFLICT_CODES.has(e.code);
 
 /** Raw bridge request with the body defaults: POST/PUT/PATCH without a body send `{}` except on `noBody` routes; GET and DELETE send none. */
 export function request<T>(method: HttpMethod, path: string, body?: unknown): Promise<AgentdResponse<T>> {

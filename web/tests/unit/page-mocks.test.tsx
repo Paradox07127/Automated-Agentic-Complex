@@ -1,13 +1,14 @@
 // Page leftovers: task mocks in agentd's shapes, the run plan item, activity labels in Chinese, the overview
 // kernel-off demo and the motions save reason.
 import type { ReactNode } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createDispatcher } from '../../src/bridge/fake/agentd';
 import { exampleRoutes } from '../../src/bridge/fake/endpoints';
+import { createQueryClient } from '../../src/data/queryClient';
 import { ACTIVITY_LABEL, activityLabel } from '../../src/domain';
 import { mockRoutes, type MockRoute } from '../../src/mock';
 import { MOTIONS } from '../../src/mock/character';
@@ -99,7 +100,7 @@ describe('activity labels live in domain', () => {
 describe('overview kernel read', () => {
   it('reads /character/runtime?demo=logged-out under the fake bridge for demo kernel-off', async () => {
     const spy = serve();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createQueryClient();
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
     const hook = renderHook(() => useOverview('kernel-off', null), { wrapper });
     await waitFor(() => expect(hook.result.current.data.health?.runtime.ready).toBe(false));

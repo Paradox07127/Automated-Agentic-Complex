@@ -84,12 +84,12 @@ describe('character state reset', () => {
     expect(fresh.labels.mood).toBe('steady');
   });
 
-  it('says 已在别处更新 when the character changed meanwhile', async () => {
+  it('says 已在其他位置更新 when the character changed meanwhile', async () => {
     const other: CharacterState = { ...STATE_WITH_CAUSES, character_id: 'voice_a' };
     const e = await resetState(other).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(AgentdCallError);
     expect((e as AgentdCallError).code).toBe('character_changed');
-    expect(failure(e)).toEqual({ kind: 'conflict', text: '已在别处更新' });
+    expect(failure(e)).toEqual({ kind: 'conflict', text: '已在其他位置更新' });
   });
 
   it('says 后台已断开 only for offline, and no raw JSON for other codes', () => {

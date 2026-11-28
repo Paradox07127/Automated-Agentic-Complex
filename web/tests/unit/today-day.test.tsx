@@ -1,9 +1,10 @@
 // 今天：今日时间线（合并、上限、来源图标、页内片段详情，在每日简报 › 时间）、今日一句，以及工作记忆（L1 / L3）优先、读不到时回退。
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
+import { createQueryClient } from '../../src/data/queryClient';
 import { at } from '../../src/mock/fixtures';
 import { E1, E3 } from '../../src/mock/fixtures/ids';
 import { WIRE_EPISODES } from '../../src/mock/fixtures/wire/memory';
@@ -43,7 +44,7 @@ function mount(search = '', Page = OverviewPage) {
     ),
   });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
@@ -85,7 +86,7 @@ describe('今天: timeline', () => {
   it('113 episodes merge same-app neighbours and show at most 30 rows, each with a time and a source icon', () => {
     const entries = timelineFromDay(EPS, null, [], [], at(14, 32));
     expect(entries.length).toBeLessThan(113);
-    const client = new QueryClient();
+    const client = createQueryClient();
     render(
       <QueryClientProvider client={client}>
         <DayTimeline q={{ status: 'success', data: entries }} summaries={[]} now={at(14, 32)} onOpen={() => {}} />

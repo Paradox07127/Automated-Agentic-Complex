@@ -1,10 +1,11 @@
 // 雷霆大字: the title page (`stack.html#/title`) shows the name from its URL with the English name under it or no line, and
 // 设置 › 显示 has its switch, which saves `switchTitle`. Its timeline is in tests/e2e/switch-title.spec.ts.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { TitleRoot } from '../../src/surfaces/desktop/TitleRoot';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
@@ -47,7 +48,7 @@ describe('切换角色时的雷霆大字', () => {
     await pluginsSaved();
     const router = createRouter({ routeTree: createRootRoute({ component: SettingsPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&group=display'] }) });
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={createQueryClient()}>
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );

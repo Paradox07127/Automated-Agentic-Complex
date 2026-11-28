@@ -1,10 +1,11 @@
 // Settings › AI: one tab for who answers, whose account and which model, under one 「AI 对话」 switch.
 import type { ReactNode } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { PERMISSIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
@@ -361,7 +362,7 @@ describe('settings › AI › AI 对话', () => {
 });
 
 describe('settings › AI tab and old links', () => {
-  const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = () => createQueryClient();
   async function mount(search: string) {
     await pluginsSaved();
     const root = createRootRoute({ component: SettingsPage });

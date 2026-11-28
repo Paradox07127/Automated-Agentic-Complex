@@ -1,11 +1,11 @@
 import { getBridge } from '../../bridge';
-import { AgentdCallError, get, post, seg } from '../../bridge/agentd';
+import { AgentdCallError, get, isConflict, post, seg } from '../../bridge/agentd';
 import { formatScheduleTime } from '../../domain/schedules';
 import { conversationCreate, formatClock, fromConversation, type WireConversation } from '../../domain';
 import type { WireScope } from '../settings/wire';
 import type { ChatDeps, SendTarget } from './actions';
 import type { SendOptions, SendResult } from './Composer';
-import { conflict, reasonOf } from './reasons';
+import { reasonOf } from './reasons';
 import { clock, demoQuery } from './useChatData';
 
 /** Reply of `POST /conversations/{id}/messages` (turns.py say()); run_id and runtime only with the role agent on.
@@ -119,7 +119,7 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
       d.settleReply(local, null);
       d.setFailed({ id: to.failed ?? local, text, reason: reasonOf(e), ...(e instanceof AgentdCallError ? { code: e.code } : {}), options: sent, conv: convId, character: who });
       if (e instanceof AgentdCallError && e.status === 503) void d.reload.runtime();
-      if (e instanceof AgentdCallError && e.status === 409 && conflict(e)) d.reload.list();
+      if (e instanceof AgentdCallError && e.status === 409 && isConflict(e)) d.reload.list();
       return 'sent';
     }
   } finally {

@@ -1,7 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import { DEFAULT_PINS, type BriefDay } from '../../src/pages/overview/briefDay';
 import { OverviewTab } from '../../src/pages/overview/OverviewTab';
 import { initialStack, stackReducer } from '../../src/surfaces/stack/stackReducer';
@@ -27,7 +28,7 @@ describe('native focus and reminder landing', () => {
     window.agenticComplex = bridge;
     const day = (await bridge.agentd.request<BriefDay>('GET', '/brief/day?date=2026-11-20')).body!;
     const { container } = render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={createQueryClient()}>
         <OverviewTab day={day} pins={DEFAULT_PINS} onPins={() => {}} go={() => {}} links={{}} isToday line={undefined} pending={null} running={null} done={undefined} convs={undefined} reminders={[]} onTask={() => {}} goPage={() => {}} />
       </QueryClientProvider>,
     );

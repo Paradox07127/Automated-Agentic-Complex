@@ -1,9 +1,10 @@
 // 每日简报 › 总览 folds: 做完了, 聊了什么 and the reminders already rung start shut with a one-line summary, open on an error,
 // stay flat at 3 rows or fewer; the 7-day comparison of each readout sits in its ⓘ.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import type { Task } from '../../src/domain/work';
 import { DEFAULT_PINS, type BriefDay } from '../../src/pages/overview/briefDay';
 import type { Reminder } from '../../src/pages/overview/load';
@@ -27,7 +28,7 @@ async function draw(over: Partial<OverviewTabProps>) {
   const day = (await bridge.agentd.request<BriefDay>('GET', '/brief/day?date=2026-11-20')).body!;
   const props: OverviewTabProps = { day, pins: DEFAULT_PINS, onPins: () => {}, go: () => {}, links: {}, isToday: true, line: { text: '今天 3 个编码会话。', origin: 'local', at: null }, pending: null, running: null, done: [], convs: [], reminders: [], onTask: () => {}, goPage: () => {}, ...over };
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={createQueryClient()}>
       <OverviewTab {...props} />
     </QueryClientProvider>,
   );

@@ -153,7 +153,7 @@ export async function loadPending(): Promise<PendingBase> {
 export const PENDING_KEY = ['tasks-pending'] as const;
 
 export function usePending(enabled = true) {
-  return useQuery({ queryKey: PENDING_KEY, queryFn: loadPending, enabled, retry: false, staleTime: Number.POSITIVE_INFINITY });
+  return useQuery({ queryKey: PENDING_KEY, queryFn: loadPending, enabled, staleTime: Number.POSITIVE_INFINITY });
 }
 
 export type TasksList = Omit<TasksBase, 'approvals' | 'questions'>;

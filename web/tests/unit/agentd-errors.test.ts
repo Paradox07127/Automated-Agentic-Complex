@@ -65,6 +65,35 @@ describe('a character switch in progress', () => {
   });
 });
 
+describe('409 reads as a conflict only for the conflict codes', () => {
+  const refused = (code: string) => new AgentdCallError(409, code, undefined, { error: code }, code);
+  const everyPage = (e: AgentdCallError) =>
+    [characterFailure(e).text, chatReason(e), memoryText(e), observeText(e), overviewText(e), settingsFailure(e).text, tasksText(e)];
+
+  it('no_character (an empty library, e.g. 设置 › 语音 › 测试) says to import a character on every page', () => {
+    for (const text of everyPage(refused('no_character'))) expect(text).toBe(codeText('no_character'));
+    expect(characterFailure(refused('no_character')).kind).toBe('other');
+    expect(settingsFailure(refused('no_character')).conflict).toBe(false);
+  });
+
+  it('task_hypothesis_changed has its own sentence', () => {
+    expect(codeText('task_hypothesis_changed')).not.toBeNull();
+    expect(memoryText(refused('task_hypothesis_changed'))).toBe(codeText('task_hypothesis_changed'));
+    expect(observeText(refused('task_hypothesis_changed'))).toBe(codeText('task_hypothesis_changed'));
+  });
+
+  it('a 409 code nobody mapped is not someone else\'s change', () => {
+    expect(failureText({ status: 409, code: 'focus_running' }).text).not.toContain('已在其他位置更新');
+    for (const text of everyPage(refused('focus_running'))) expect(text).not.toMatch(/已在(其他位置|别处)更新/);
+  });
+
+  it('every conflict code says 已在其他位置更新 on every page', () => {
+    for (const code of ['version_conflict', 'revision_conflict', 'cascade_changed', 'continuation_changed', 'stale_line', 'stale_generation']) {
+      for (const text of everyPage(refused(code))) expect([code, text]).toEqual([code, '已在其他位置更新']);
+    }
+  });
+});
+
 describe('codes a new user meets first', () => {
   it('pi_connection_missing and no_character say what to do, not the fallback', () => {
     expect(codeText('pi_connection_missing')).not.toBeNull();

@@ -1,12 +1,13 @@
 // 观察简报：设置 › 观察 › 每日简报带里的每日 / 每周开关，「简报」区块（今天页一句话日报的回退详情）的列表、打开和不再显示。
 import type { ReactNode } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import type { ObservationBriefsResponse } from '../../src/bridge/agentd-routes.generated';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { StreamEvent } from '../../src/bridge/protocol';
+import { createQueryClient } from '../../src/data/queryClient';
 import { routes as observeRoutes } from '../../src/mock/observe';
 import { NOW, PERMISSIONS } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
@@ -82,7 +83,7 @@ function mountObserve() {
     ),
   });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />

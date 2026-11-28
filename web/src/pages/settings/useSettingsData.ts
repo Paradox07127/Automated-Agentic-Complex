@@ -12,7 +12,7 @@ import { loadNative, type SchemaRow } from './native';
 import type { WireModelSettings } from './wire';
 import { useAgentdConnection } from '../../data/agentdConnection';
 
-const once = { retry: false, refetchOnWindowFocus: false } as const;
+const once = { refetchOnWindowFocus: false } as const;
 
 /**
  * Every read the settings page makes: the native config through the bridge, the rest from agentd. `/diag/state` is

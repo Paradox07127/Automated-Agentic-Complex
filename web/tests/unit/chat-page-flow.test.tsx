@@ -1,9 +1,10 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PickedHandle } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import type { MockResponse, MockRoute } from '../../src/mock';
 import { NOW, WIRE_CONVERSATIONS } from '../../src/mock/fixtures';
 import { HANDOVER } from '../../src/mock/fixtures/chatDemo';
@@ -53,7 +54,7 @@ function bridge(routes: MockRoute[] = []) {
 async function mount(search = '', ready: string | RegExp = '按项目分组，不要按日期。') {
   const root = createRootRoute({ component: ChatPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   render(
     <QueryClientProvider client={client}>
       <ToastHost />
@@ -219,7 +220,7 @@ describe('text and files put into the input from the page', () => {
     ]);
     const root = createRootRoute({ component: ChatPage });
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={createQueryClient()}>
         <RouterProvider router={createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) })} />
       </QueryClientProvider>,
     );

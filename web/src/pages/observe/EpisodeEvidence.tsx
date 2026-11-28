@@ -70,7 +70,6 @@ export function EpisodeEvidence({ id, onClose }: { id: string | null; onClose: (
     queryKey: ['observe', 'evidence', id],
     queryFn: () => get<WireEvidence>(`/episodes/${seg(id ?? '')}/evidence`),
     enabled: id != null,
-    retry: false,
     // The lines quote what was on screen; nothing is kept after the sheet closes.
     gcTime: 0,
   });

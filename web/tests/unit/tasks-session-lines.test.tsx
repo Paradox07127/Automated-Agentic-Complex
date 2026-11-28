@@ -1,9 +1,10 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import { S_C07A } from '../../src/mock/fixtures/ids';
 import { useSessionLines, watchTasksFeed } from '../../src/pages/tasks/useTasksData';
 
@@ -26,7 +27,7 @@ describe('an own coding session’s lines are read on its session line feed even
       return (await real(method, path, body)) as never;
     });
     window.agenticComplex = { ...bridge, feed: { subscribe: (e: (x: StreamEvent) => void) => ((onEvent = e), () => {}) } } as never;
-    const client = new QueryClient();
+    const client = createQueryClient();
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
     const { result } = renderHook(() => useSessionLines(S_C07A, 0), { wrapper });
     await act(() => vi.advanceTimersByTimeAsync(100));

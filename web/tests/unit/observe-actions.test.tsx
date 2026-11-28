@@ -1,8 +1,9 @@
 // 观察页的写操作：排除名单只在这次真的加入或移除时给「撤销」；删除片段的确认只写它真删的东西，记忆未读完时也提到记忆。
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { del, post, put } from '../../src/bridge/agentd';
+import { createQueryClient } from '../../src/data/queryClient';
 import { toast } from '../../src/shell/toast';
 import { FACTS_KEY, type MemoryView } from '../../src/data/memory';
 import { useActions, type ObserveActions } from '../../src/pages/observe/useActions';
@@ -12,7 +13,7 @@ vi.mock('../../src/bridge/agentd', async (original) => ({ ...(await original<typ
 
 const EPISODE = { id: 'ep-1', start: 0, end: 60_000, title: '修 HostLink', apps: [] };
 
-function mount(qc = new QueryClient()) {
+function mount(qc = createQueryClient()) {
   const out: { act: ObserveActions | null } = { act: null };
   function Probe() {
     out.act = useActions(() => {});
@@ -72,7 +73,7 @@ describe('observe actions', () => {
   });
 
   it('names the summary and the memories, never screenshots, and mentions memories while they load', () => {
-    const qc = new QueryClient();
+    const qc = createQueryClient();
     const actions = mount(qc);
     act(() => actions().deleteEpisode(EPISODE, 0, () => {}));
     expect(screen.getByText('该片段的摘要将被删除，相关记忆亦将删除。')).toBeTruthy();

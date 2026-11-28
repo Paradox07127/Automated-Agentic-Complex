@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { get, patch, seg } from '../../bridge/agentd';
+import { get, isConflict, patch, seg } from '../../bridge/agentd';
 import type { MemoryTaskResponse, MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
 import { formatClock } from '../../domain/time';
 import { secToMs } from '../../domain/units';
@@ -11,7 +11,7 @@ import { Btn, Empty, ErrBar, SearchField, SecHead, Skel, TextArea } from '../../
 import { IndexCell } from '../../ui/game';
 import { Frame, Line, Lines, Note, Spacer, Text } from './Detail';
 import detail from './Detail.module.css';
-import { errorText, isConflict } from './errors';
+import { errorText } from './errors';
 import { LeftCol } from './Index';
 import { Keys } from './Keys';
 import { ymd } from './model';
@@ -142,7 +142,7 @@ export function Projects({ tasks, error, onRetry, initialQ, onSession }: Project
 /** GET /memory/tasks/{id}: the goal, progress and next step, and the sessions that worked on it; 改目标 is PATCH with the revision. */
 function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession: (id: string) => void; onClose?: () => void }) {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['memory', 'task', task.id], queryFn: () => get<MemoryTaskResponse>(`/memory/tasks/${seg(task.id)}`), retry: false });
+  const q = useQuery({ queryKey: ['memory', 'task', task.id], queryFn: () => get<MemoryTaskResponse>(`/memory/tasks/${seg(task.id)}`) });
   const t = q.data?.task ?? task;
   const [goal, setGoal] = useState<string | null>(null);
   // The revision the goal edit started from, sent as expected_revision.

@@ -1,5 +1,5 @@
 // Live preview of the character page: the stage's rect goes to avatar.preview.show; overlays, blocks and unmounting hide it.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { PreviewPlacement } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import { ModSettings } from '../../src/pages/character/ModSettings';
 import type { ModSettingRow } from '../../src/pages/character/modSettingsTable';
 import { previewLookChanged, useLivePreview } from '../../src/features/character/usePreview';
@@ -195,7 +196,7 @@ describe('useLivePreview', () => {
   });
 
   it('shows again when a render setting is saved, and a failed reload offers the retry with the same settings', async () => {
-    const qc = new QueryClient();
+    const qc = createQueryClient();
     // `saved` is keyed by row id (app/electron/src/common/settings.ts snapshot()).
     qc.setQueryData(['character', 'settings'], { rows: {}, saved: { 'rnd.outline': 'original', 'beh.stay': false }, statuses: {} });
     const { getByRole, getByTestId } = render(<QueryClientProvider client={qc}><Probe /></QueryClientProvider>);
@@ -215,7 +216,7 @@ describe('useLivePreview', () => {
   });
 
   it('shows again for her physics switch, which is a 行为 row the preview draws with', async () => {
-    const qc = new QueryClient();
+    const qc = createQueryClient();
     qc.setQueryData(['character', 'settings'], { rows: {}, saved: { 'beh.physics': true }, statuses: {} });
     render(<QueryClientProvider client={qc}><Probe /></QueryClientProvider>);
     await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
@@ -224,7 +225,7 @@ describe('useLivePreview', () => {
   });
 
   it('a failed preview tries again once her look or a render setting changes', async () => {
-    const qc = new QueryClient();
+    const qc = createQueryClient();
     qc.setQueryData(['character', 'settings'], { rows: {}, saved: { 'rnd.outline': 'original' }, statuses: {} });
     show.mockRejectedValueOnce(Object.assign(new Error('failed'), { code: 'failed' }));
     const { getByTestId } = render(<QueryClientProvider client={qc}><Probe /></QueryClientProvider>);

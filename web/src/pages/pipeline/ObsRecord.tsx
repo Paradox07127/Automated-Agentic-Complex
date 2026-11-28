@@ -44,7 +44,6 @@ export function ObsRecord({ id }: { id: string }) {
   const q = useQuery({
     queryKey: ['pipeline', 'observation', id],
     queryFn: async () => fromObservationDetail(await get<WireObservationDetail>(`/diag/observations/${seg(id)}`)),
-    retry: false,
     // A policy change drops the description agentd holds; never reopen on a cached copy.
     gcTime: 0,
   });

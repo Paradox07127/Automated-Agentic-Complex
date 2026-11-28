@@ -1,5 +1,5 @@
 // 角色名字完整显示（不省略、不裁切，长名字换行降档）；舞台右上角的视角方块：点面转到那一面，拖它和拖舞台一样转镜头。
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, PreviewView } from '../../src/bridge/protocol';
+import { createQueryClient } from '../../src/data/queryClient';
 import { MOTIONS } from '../../src/mock/character';
 import { NameBlock } from '../../src/pages/character/NameBlock';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
@@ -122,7 +123,7 @@ describe('the view cube', () => {
     const bottom = document.createElement('div');
     document.body.append(bottom);
     const ui = render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={createQueryClient()}>
         <HeaderSlotContext.Provider value={{ setSub: () => {}, right: null, action: null, bottom }}>
           <Operator {...p} />
         </HeaderSlotContext.Provider>

@@ -1,10 +1,11 @@
 // Shell: ⌘K actions without an agentd route, stop by task id prefix, short Chinese failures, facts in agentd's shape.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createDispatcher } from '../../src/bridge/fake/agentd';
 import { exampleRoutes } from '../../src/bridge/fake/endpoints';
+import { createQueryClient } from '../../src/data/queryClient';
 import type { Task } from '../../src/domain';
 import { mockRoutes } from '../../src/mock';
 import { pick, TASKS, WIRE_FACTS } from '../../src/mock/fixtures';
@@ -37,7 +38,7 @@ const serve = () => {
 
 const mount = (onClose = () => {}) =>
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={createQueryClient()}>
       <CmdPalette routes={pageRoutes} onClose={onClose} />
     </QueryClientProvider>,
   );
@@ -149,7 +150,7 @@ describe('⌘K stop', () => {
     await stopTask(job);
     spy.mockResolvedValueOnce({ status: 404, body: { error: 'unknown_character_task' }, error: { code: 'unknown_character_task', detail: 'unknown_character_task' } });
     await stopTask(character);
-    expect(toast.mock.calls.map((c) => c[0])).toEqual(['停止失败：后台服务已断开', '停止失败：后台服务未找到该资源']);
+    expect(toast.mock.calls.map((c) => c[0])).toEqual(['停止失败：后台服务已断开', '停止失败：该记录已不存在，请刷新后查看']);
   });
 });
 
@@ -194,7 +195,7 @@ describe('⌘K keys and reads', () => {
 
   it('reads the index again after 个人代理 flips', async () => {
     const spy = serve();
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const qc = createQueryClient();
     const open = () =>
       render(
         <QueryClientProvider client={qc}>

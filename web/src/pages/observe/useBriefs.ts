@@ -25,7 +25,7 @@ export const briefError = (e: unknown): string => (e instanceof AgentdCallError 
 
 export function useBriefs() {
   const qc = useQueryClient();
-  const list = useQuery({ queryKey: LIST, queryFn: () => get<ObservationBriefsResponse>('/observation/briefs'), retry: false, refetchOnWindowFocus: false });
+  const list = useQuery({ queryKey: LIST, queryFn: () => get<ObservationBriefsResponse>('/observation/briefs'), refetchOnWindowFocus: false });
   // observation_briefs.py publishes when a report is written, dismissed or deleted; 现在生成 answers before the model is done.
   useEffect(
     () =>
@@ -60,7 +60,6 @@ export function useBrief(id: string | null) {
     queryKey: ['observe', 'brief', id],
     queryFn: () => get<BriefStatus>(`/observation/briefs/${seg(id ?? '')}`),
     enabled: id != null,
-    retry: false,
     // The text quotes what was observed; nothing is kept after the sheet closes.
     gcTime: 0,
   });

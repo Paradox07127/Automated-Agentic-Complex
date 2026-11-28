@@ -1,8 +1,9 @@
 // 任务页右侧详情：审批纸在她停住的那一步里、放开范围的说法按任务种类、Esc 不拒绝、复核、失败原因、版本链和「回到上一版」。
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import type { Approval, Question } from '../../src/domain';
 import { APPROVALS, DELIVERIES, GOALS, NOW, pick, QUESTIONS, TASKS } from '../../src/mock/fixtures';
 import { A2, DLV_T1_V1, DLV_T1_V2, Q1, S_C07A, T1, T2, T3, T6 } from '../../src/mock/fixtures/ids';
@@ -42,7 +43,7 @@ function deps(v: TasksView): ActionDeps {
 function mount(id: string, v: TasksView = view()) {
   const d = deps(v);
   const desk = { view: v, actions: createTasksActions(d), local: emptyLocal(), receipt: vi.fn(), kernel: { data: '默认内核' }, now: NOW, push: d.push, retry: 0, busy: false, decideFail: null, nativeOff: {} } as unknown as TaskDesk;
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   return render(
     <QueryClientProvider client={client}>
       <TaskDetail task={pick(v.tasks, id)} desk={desk} who="陈千语" convTitle={() => null} onGoChat={noop} note={false} onNote={noop} />
@@ -250,7 +251,7 @@ describe('the viewed receipt watches the delivery itself', () => {
 
 describe('create dialog', () => {
   it('opens as a Dialog with a full title and ⌘↵ submits', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createQueryClient();
     const onCreated = vi.fn();
     const draft = { ...draftFor('code'), brief: '验证报表差异', cwd: { handle: 'h-1', displayName: 'agent' } };
     render(
@@ -268,7 +269,7 @@ describe('create dialog', () => {
   });
 
   it('⌘↵ that commits an IME candidate does not submit', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createQueryClient();
     const onCreated = vi.fn();
     const draft = { ...draftFor('code'), brief: '验证报表差异', cwd: { handle: 'h-1', displayName: 'agent' } };
     render(

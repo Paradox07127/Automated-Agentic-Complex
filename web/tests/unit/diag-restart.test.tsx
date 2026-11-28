@@ -1,9 +1,10 @@
 // 诊断 › 重启: a restart waits for supervisor.state to show a new pid, and reads it again while the diag stream is paused.
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { ProcessState, SupervisorTarget } from '../../src/bridge/protocol';
+import { createQueryClient } from '../../src/data/queryClient';
 import { useDiagActions } from '../../src/pages/diag/useDiagActions';
 
 type Sup = Record<SupervisorTarget, ProcessState>;
@@ -24,12 +25,12 @@ function mount(toast: ReturnType<typeof vi.fn>) {
   const out: { restart: ((t: 'agentd') => void) | null } = { restart: null };
   function Probe() {
     // As useSideReads: read once, then only when something invalidates it.
-    const q = useQuery({ queryKey: ['diag', 'supervisor'], queryFn: () => window.agenticComplex!.supervisor.state(), retry: false, staleTime: Number.POSITIVE_INFINITY });
+    const q = useQuery({ queryKey: ['diag', 'supervisor'], queryFn: () => window.agenticComplex!.supervisor.state(), staleTime: Number.POSITIVE_INFINITY });
     out.restart = useDiagActions(0, toast as never, q.data ?? null).restart;
     return null;
   }
   const r = render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={createQueryClient()}>
       <Probe />
     </QueryClientProvider>,
   );

@@ -33,7 +33,7 @@ export function useTasksList(roleFail: boolean, enabled = true, demo: string | n
   const plugins = usePlugins();
   const on = { sessions: plugins.coding_sessions, agent: plugins.personal_agent };
   const key = useMemo(() => ['tasks-page', roleFail, demo, on.sessions, on.agent], [roleFail, demo, on.sessions, on.agent]);
-  const first = useQuery({ queryKey: key, queryFn: () => loadTasksList(roleFail, on, demo), enabled, retry: false, staleTime: Number.POSITIVE_INFINITY });
+  const first = useQuery({ queryKey: key, queryFn: () => loadTasksList(roleFail, on, demo), enabled, staleTime: Number.POSITIVE_INFINITY });
   const more = first.data != null && (first.data.next.tasks != null || first.data.next.deliveries != null);
   const rest = useQuery({
     queryKey: [...key, 'rest'],
@@ -42,7 +42,6 @@ export function useTasksList(roleFail: boolean, enabled = true, demo: string | n
       return head ? loadRestOfList(head, roleFail, demo) : Promise.reject(new Error('还没有第一页'));
     },
     enabled: enabled && more,
-    retry: false,
     staleTime: Number.POSITIVE_INFINITY,
   });
   const data = more && rest.data && rest.dataUpdatedAt >= first.dataUpdatedAt ? rest.data : first.data;
@@ -227,7 +226,6 @@ export function useSessionLines(sessionId: string | null, retry: number) {
     },
     select: (d) => d.lines,
     enabled: sessionId != null,
-    retry: false,
     staleTime: Number.POSITIVE_INFINITY,
   });
 }

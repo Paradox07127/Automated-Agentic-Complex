@@ -71,7 +71,6 @@ export function useConversations(character: string | null, fail: boolean, enable
       };
     },
     enabled: enabled && character != null,
-    retry: false,
     staleTime: 5_000,
     refetchOnMount: 'always',
   });
@@ -90,7 +89,6 @@ export function useTurns(id: string | null) {
     initialPageParam: null as number | null,
     getNextPageParam: (last: TurnsPage) => last.before,
     enabled: id != null,
-    retry: false,
     staleTime: 5_000,
     refetchOnMount: 'always',
   });
@@ -167,7 +165,6 @@ export function useChatTasks(conv: string | null, enabled: boolean) {
       };
     },
     enabled: enabled && agent && conv != null,
-    retry: false,
     staleTime: 5_000,
     refetchOnMount: 'always',
     refetchInterval: (query) => (typeof document !== 'undefined' && document.hidden ? false
@@ -185,7 +182,6 @@ export function useRunItems<T = WireRunItem[]>(runId: string | null, select?: (i
     queryKey: ['chat-run-items', runId],
     queryFn: async () => (await get<{ items: WireRunItem[] }>(`/agent/runs/${seg(runId ?? '')}/items`)).items,
     enabled: runId != null,
-    retry: false,
     staleTime: 5_000,
     refetchInterval: () => (typeof document !== 'undefined' && document.hidden ? false : running ? 30_000 : false),
     ...(select ? { select } : {}),
@@ -224,7 +220,6 @@ export function useRuntime(loggedOutDemo: boolean, enabled: boolean) {
       return r;
     },
     enabled,
-    retry: false,
     // An unready kernel is reread on focus or remount: the user may have logged in elsewhere.
     staleTime: (q) => (q.state.data?.info.ready === false ? 0 : Number.POSITIVE_INFINITY),
     refetchInterval: (q) => {
@@ -263,7 +258,6 @@ export function useLookOff(enabled: boolean) {
     queryKey: ['chat-look-off'],
     queryFn: async () => lookOffReason(await get<{ items: Record<string, { state: string; reason: string | null }> }>('/capabilities')),
     enabled,
-    retry: false,
   });
 }
 
@@ -284,7 +278,6 @@ export function useCharacters() {
       shown: list.find((c) => c.active)?.id ?? null,
       names: Object.fromEntries(list.map((c) => [c.id, c.name])) as Record<string, string>,
     }),
-    retry: false,
   });
 }
 
@@ -303,7 +296,6 @@ export function usePresent() {
   return useQuery({
     queryKey: ['chat-present'],
     queryFn: async () => (await get<{ character: string }>('/state')).character,
-    retry: false,
     staleTime: 5_000,
   });
 }
@@ -320,7 +312,6 @@ export function useConvOwner(conv: string | null, others: string[], enabled: boo
       return null;
     },
     enabled: enabled && conv != null && others.length > 0,
-    retry: false,
     staleTime: 5_000,
   });
 }

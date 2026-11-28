@@ -1,11 +1,12 @@
 // 角色页「设定」: its own game tab bar when standalone, the panel's bar on the character page; desktop-only sections say so; a failed mid-drag save stays on its row;
 // a refused slider value, a reset during a save, the restart marker and the light pad's out-of-order answers.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, type RouteComponent } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
+import { createQueryClient } from '../../src/data/queryClient';
 import { CharacterSettings } from '../../src/pages/character/CharacterSettings';
 import { CharacterPage } from '../../src/pages/character/Page';
 import type { CharTab } from '../../src/pages/character/sections';
@@ -20,7 +21,7 @@ afterEach(() => {
   window.location.hash = '';
 });
 
-const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const client = () => createQueryClient();
 
 function view(tab: CharTab, onTab = vi.fn(), toast = vi.fn()) {
   render(

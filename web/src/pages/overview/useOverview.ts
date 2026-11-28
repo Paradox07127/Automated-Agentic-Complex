@@ -105,7 +105,7 @@ const runtimeDemo = (demo: string | null) => (demo === 'kernel-off' ? 'logged-ou
 export function useOverview(demo: string | null, state: DemoState | null, today = true) {
   const client = useQueryClient();
   const failRefresh = useRef(false);
-  const core = { enabled: state !== 'loading', retry: false, staleTime: Number.POSITIVE_INFINITY } as const;
+  const core = { enabled: state !== 'loading', staleTime: Number.POSITIVE_INFINITY } as const;
   const once = { ...core, enabled: core.enabled && today };
   // The reads a feed event changes share this key prefix; a feed reset re-reads all overview queries.
   const all = useMemo(() => ['overview', demo], [demo]);

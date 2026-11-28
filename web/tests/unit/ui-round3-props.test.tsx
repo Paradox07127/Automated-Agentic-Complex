@@ -1,11 +1,12 @@
 // Round three of the shared props: LoadBar follows the theme, IndexCell enters in order, DevMark is named, the modified line is shared with the settings rows.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createQueryClient } from '../../src/data/queryClient';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { DevMark } from '../../src/ui/DevMark';
 import { SRow } from '../../src/ui/SRow';
@@ -79,7 +80,7 @@ describe('shared modified line', () => {
       const root = createRootRoute({ component: SettingsPage });
       const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&group=privacy'] }) });
       render(
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <QueryClientProvider client={createQueryClient()}>
           <RouterProvider router={router} />
         </QueryClientProvider>,
       );

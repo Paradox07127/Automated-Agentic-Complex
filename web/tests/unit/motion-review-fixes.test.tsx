@@ -1,10 +1,11 @@
 // 编排 review fixes 11-22: a 1-segment chain's structure, ghosts measured from the chain's own last segment, a character switch,
 // edits while 保存 is in flight, the blend step, the wedge drag, and the 重建 confirmation going offline.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
+import { createQueryClient } from '../../src/data/queryClient';
 import { MOTIONS } from '../../src/mock/character';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
 import { Commit, type CommitProps } from '../../src/pages/character/Commit';
@@ -48,7 +49,7 @@ async function mountSwitchable(graphOf: (g: MotionGraph) => MotionGraph = (g) =>
     const r = await real(method, other ? path.replace('/characters/voice_a/', '/characters/si/') : path, body);
     return other && path.endsWith('/motion-graph') ? ({ ...r, body: graphOf(r.body as MotionGraph) } as typeof r) : r;
   });
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = createQueryClient();
   const page = (character: string) => (
     <QueryClientProvider client={qc}>
       <MotionSettings character={character} switching={false} offline={false} toast={toast} />

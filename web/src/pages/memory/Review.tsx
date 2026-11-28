@@ -92,7 +92,6 @@ export function Review({ reads = true }: { reads?: boolean }) {
     },
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     enabled: reads,
-    retry: false,
   });
 
   useEffect(
@@ -257,14 +256,12 @@ function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: (
       return reply;
     },
     getNextPageParam: (last) => last.next_offset ?? undefined,
-    retry: false,
     gcTime: 0,
     enabled: !source.image,
   });
   const image = useQuery({
     queryKey: [...KEY, 'image', target],
     enabled: source.image === true,
-    retry: false,
     gcTime: 0,
     queryFn: async () => {
       const reply = await get<{ content?: Array<{ mimeType: string; data: string }> }>(`/observation/sources/${seg(target)}/image`);

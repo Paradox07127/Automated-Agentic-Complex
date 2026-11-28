@@ -1,5 +1,8 @@
 // agentd and bridge error codes as one Chinese sentence for the user; pages never show the raw code.
 
+/** What a page says for a conflict code (isConflict in bridge/agentd.ts). */
+export const CONFLICT_TEXT = '已在其他位置更新';
+
 /** Sentences for the codes agentd and the bridge send. */
 const CODE_TEXT: Readonly<Record<string, string>> = {
   // classify_failure() in character_agent/harness/transport.py
@@ -53,6 +56,8 @@ const CODE_TEXT: Readonly<Record<string, string>> = {
   no_tasks: '后台服务未启用任务记录',
   invalid_query: '查询参数无效，未被后台服务接受',
   invalid_cursor: '列表分页位置已失效，请刷新',
+  // task_understanding_http.py: the hypothesis changed after it was read
+  task_hypothesis_changed: '该任务推断已变更，请刷新后重试',
   // agentd service state (character_agent/routes/http.py)
   unauthorized: '后台服务拒绝访问',
   resetting: '后台服务正在重置，请稍后重试',
@@ -101,7 +106,6 @@ function statusText(status: number): string {
   if (status === 0) return '应用未能完成该请求';
   if (status === 401 || status === 403) return '后台服务拒绝访问';
   if (status === 404) return '未找到对应记录';
-  if (status === 409) return '状态已在其他位置更新';
   if (status === 503) return '该功能模块暂不可用';
   if (status >= 400 && status < 500) return '请求参数无效或不被接受';
   return '后台服务处理出错';

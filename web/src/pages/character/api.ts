@@ -1,6 +1,6 @@
 // Character page agentd reads and writes: wire shapes in, domain objects out.
-import { AgentdCallError, CONFLICT_CODES, del, get } from '../../bridge/agentd';
-import { serverFaultText } from '../../domain/errorText';
+import { AgentdCallError, del, get, isConflict } from '../../bridge/agentd';
+import { CONFLICT_TEXT, codeText, serverFaultText } from '../../domain/errorText';
 import { getPlugins } from '../../shell/plugins';
 import {
   characterStateReset,
@@ -104,8 +104,8 @@ export function failure(e: unknown): Failure {
     if (e.code === 'offline') return { kind: 'offline', text: '后台已断开' };
     const fault = serverFaultText(e);
     if (fault) return { kind: 'other', text: fault };
-    if (e.status === 409 || CONFLICT_CODES.has(e.code)) return { kind: 'conflict', text: '已在别处更新' };
-    return { kind: 'other', text: REASONS[e.code] ?? (e.status === 0 ? '请求没有发出' : `后台返回 ${e.status}`) };
+    if (isConflict(e)) return { kind: 'conflict', text: CONFLICT_TEXT };
+    return { kind: 'other', text: REASONS[e.code] ?? (e.status === 0 ? '请求没有发出' : codeText(e.code) ?? `后台返回 ${e.status}`) };
   }
   return { kind: 'other', text: '没有给出原因' };
 }

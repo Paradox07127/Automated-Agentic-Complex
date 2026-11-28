@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AgentdCallError, CONFLICT_CODES, del, get, put, seg } from '../../bridge/agentd';
+import { AgentdCallError, del, get, isConflict, put, seg } from '../../bridge/agentd';
 import type { WireSession } from '../../domain';
-import { isPluginOff } from '../../shell/plugins';
 import { useToast } from '../../shell/toast';
 import { Btn, Dialog, Field, Menu } from '../../ui';
 import { failMessage } from './actions';
@@ -18,7 +17,7 @@ function whyNot(e: unknown): string | null {
   return failMessage(e);
 }
 
-const conflict = (e: unknown) => e instanceof AgentdCallError && e.code !== 'busy' && !isPluginOff(e) && (e.status === 409 || CONFLICT_CODES.has(e.code));
+const conflict = (e: unknown) => e instanceof AgentdCallError && e.code !== 'busy' && isConflict(e);
 
 /** ⋯ of an own coding session: rename, archive or unarchive, delete (asks first). PUT/DELETE /sessions/{own id} carry the revision read from GET /sessions. */
 export function SessionMenu({ sessionId }: { sessionId: string }) {

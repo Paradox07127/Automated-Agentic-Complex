@@ -1,9 +1,9 @@
 // 观察页读的接口，按 agentd 发来的样子；逻辑从记忆页「她看到的」复制过来，不 import memory 目录。
 import { useMemo } from 'react';
 import { useRouterState } from '@tanstack/react-router';
-import { AgentdCallError, BRIDGE_REFUSED, CONFLICT_CODES, get } from '../../bridge/agentd';
+import { AgentdCallError, BRIDGE_REFUSED, get, isConflict } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
-import { serverFaultText } from '../../domain/errorText';
+import { CONFLICT_TEXT, codeText, serverFaultText } from '../../domain/errorText';
 import { activityLabel, isoToMs, isoToMsOrNull, secToMs, type BlacklistField, type Fact, type WireBlacklist, type WireDiagState } from '../../domain';
 
 export const KEY = {
@@ -197,7 +197,6 @@ const REASON: Readonly<Record<string, string>> = {
   unknown_episode: '该活动片段已不存在',
   evidence_expired: '出处仅保留 48 小时，现已清理',
   task_understanding_unavailable: '任务推断功能未开启',
-  task_hypothesis_changed: '该任务推断已变更',
   no_attention: '观察功能未开启',
   invalid_range: '时间范围无效',
   invalid_payload: '请求内容无效',
@@ -209,7 +208,7 @@ export function errorText(e: unknown): string {
   if (e.code === 'offline') return '后台服务已断开';
   const fault = serverFaultText(e);
   if (fault) return fault;
-  if (e.status === 409 || CONFLICT_CODES.has(e.code)) return '数据已在别处更新';
+  if (isConflict(e)) return CONFLICT_TEXT;
   if (BRIDGE_REFUSED.has(e.code)) return '当前窗口无权发送此请求';
-  return REASON[e.code] ?? `后台服务未接受（${e.status}）`;
+  return REASON[e.code] ?? codeText(e.code) ?? `后台服务未接受（${e.status}）`;
 }

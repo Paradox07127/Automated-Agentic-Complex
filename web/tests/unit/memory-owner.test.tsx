@@ -1,9 +1,10 @@
 // A character's own memory: `owner` on the domain fact, `GET /memory?owner=` in the fake bridge, and the page reading it from its address.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
+import { createQueryClient } from '../../src/data/queryClient';
 import { fromFact } from '../../src/domain/adapt';
 import { NOW, WIRE_FACTS } from '../../src/mock/fixtures';
 import { v31Id } from '../../src/mock/memory-v31';
@@ -67,7 +68,7 @@ describe('memory owner › page', () => {
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/${at}`] }) });
     render(
       <HeaderSlotContext.Provider value={{ setSub, right: null, action: null }}>
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <QueryClientProvider client={createQueryClient()}>
           <RouterProvider router={router} />
         </QueryClientProvider>
       </HeaderSlotContext.Provider>,
@@ -101,7 +102,7 @@ describe('memory owner › page', () => {
       window.location.hash = `#/memory${at}`;
       const root = createRootRoute({ component: () => <MemoryPage /> });
       render(
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <QueryClientProvider client={createQueryClient()}>
           <RouterProvider router={createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/${at}`] }) })} />
         </QueryClientProvider>,
       );
@@ -125,7 +126,7 @@ describe('memory owner › page', () => {
     });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&view=about&owner=si'] }) });
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={createQueryClient()}>
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );

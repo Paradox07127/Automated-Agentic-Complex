@@ -16,9 +16,6 @@ import type { useOverview } from './useOverview';
 
 type Overview = ReturnType<typeof useOverview>;
 
-// agentd filters these reads by the current consent, so they are read again on each mount.
-const once = { retry: false } as const;
-
 /** Noon of `day`: the reads that take a clock pick their day from it. */
 function noonOf(day: string): number {
   const [y = 0, m = 1, d = 1] = day.split('-').map(Number);
@@ -54,22 +51,21 @@ export function useToday(ov: Overview, demo: string | null, state: DemoState | n
   const fake = !window.agenticComplex && demo ? `&demo=${encodeURIComponent(demo)}` : '';
   const enabled = reads && !off;
 
+  // agentd filters these reads by the current consent, so they are read again on each mount.
   const l1 = useQuery({
     queryKey: ['today', demo, 'l1', day],
     queryFn: async () => (await get<MemorySessionsResponse>(`/memory/sessions?day=${day}${fake}`)).sessions,
     enabled,
-    ...once,
   });
   const l3 = useQuery({
     queryKey: ['today', demo, 'l3', day],
     queryFn: async () => (await get<MemoryDaysResponse>(`/memory/days?from=${day}&to=${day}${fake}`)).days,
     enabled,
-    ...once,
   });
   const l1Rows = rowsOf(l1, off);
   const otherDay = reads && !isToday;
-  const ob = useQuery({ queryKey: ['today', demo, 'brief', day], queryFn: () => loadBrief(noonOf(day)), enabled: otherDay, ...once });
-  const os = useQuery({ queryKey: ['today', demo, 'segments', day], queryFn: () => readDay(demo, noonOf(day)), enabled: otherDay, ...once });
+  const ob = useQuery({ queryKey: ['today', demo, 'brief', day], queryFn: () => loadBrief(noonOf(day)), enabled: otherDay });
+  const os = useQuery({ queryKey: ['today', demo, 'segments', day], queryFn: () => readDay(demo, noonOf(day)), enabled: otherDay });
 
   const briefRead = isToday ? ov.reads.brief : ob;
   const segRead = isToday ? ov.reads.day : os;

@@ -1,10 +1,11 @@
 // Shell and character page: live avatar state, 停止说话 in ⌘K and the computer-use banner.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AvatarState, ComputerUseState, AgenticComplexBridge } from '../../src/bridge/protocol';
+import { createQueryClient } from '../../src/data/queryClient';
 import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { STATE_WITH_CAUSES } from '../../src/mock/character';
 import { Operator } from '../../src/pages/character/Operator';
@@ -89,7 +90,7 @@ describe('character look follows avatar.onState', () => {
 describe('⌘K 停止说话', () => {
   const mount = () =>
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={createQueryClient()}>
         <CmdPalette routes={pageRoutes} onClose={noop} />
       </QueryClientProvider>,
     );
@@ -113,7 +114,7 @@ describe('main window shell', () => {
     const root = createRootRoute({ component: Layout });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/'] }) });
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={createQueryClient()}>
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );

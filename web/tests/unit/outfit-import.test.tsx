@@ -3,10 +3,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
+import { createQueryClient } from '../../src/data/queryClient';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { useModTable } from '../../src/pages/character/LookPane';
 import { Operator } from '../../src/pages/character/Operator';
@@ -52,7 +53,7 @@ function Harness({ toast, pane, current }: { toast: Toast; pane: 'import' | 'loo
 
 /** Opens 外观's 导入 tab; `show('look')` switches to the 外观 pane, as the page's tab does. */
 const mount = async (toast: Toast = noop) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   const at = (pane: 'import' | 'look' | 'motion', current?: string) => (
     <QueryClientProvider client={client}>
       <Harness toast={toast} pane={pane} current={current} />

@@ -1,10 +1,11 @@
 // 每日简报: a readout opens what it counts — 出错 lists the day's errors in a sheet, a category opens its page or tab.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import type { WireBriefError } from '../../src/domain/wire';
 import { NOW } from '../../src/mock/fixtures';
 import { DEFAULT_PINS, type BriefDay } from '../../src/pages/overview/briefDay';
@@ -29,7 +30,7 @@ function mount() {
   const root = createRootRoute({ component: OverviewPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );

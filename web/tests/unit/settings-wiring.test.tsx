@@ -745,9 +745,9 @@ describe('资料范围 with picked handles', () => {
 });
 
 describe('errors', () => {
-  it('reads offline as disconnected and a 409 as changed elsewhere, never raw codes', () => {
+  it('reads offline as disconnected and a conflict code as changed elsewhere, never raw codes', () => {
     expect(failure(new AgentdCallError(0, 'offline', undefined, null, 'x')).text).toBe('后台已断开');
-    expect(failure(new AgentdCallError(409, 'extensions_version_changed', undefined, {}, 'x'))).toEqual({ text: '已在别处更新', conflict: true });
+    expect(failure(new AgentdCallError(409, 'version_conflict', undefined, {}, 'x'))).toEqual({ text: '已在其他位置更新', conflict: true });
     expect(failure(new AgentdCallError(400, 'some_new_code', undefined, {}, 'x')).text).toBe('后台没有接受这次修改');
   });
 });

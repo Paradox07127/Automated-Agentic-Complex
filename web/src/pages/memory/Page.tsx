@@ -62,7 +62,6 @@ export function MemoryPage() {
     queryKey: ['memory', 'tasks'],
     queryFn: async () => (await get<MemoryTasksResponse>('/memory/tasks?status=active,parked,done,uncertain')).tasks,
     enabled: state !== 'loading' && !empty && plugins.daily_brief,
-    retry: false,
   });
   const dev = useDevMode();
   const facts = useMemo(() => (empty ? [] : mem.data?.facts), [empty, mem.data]);

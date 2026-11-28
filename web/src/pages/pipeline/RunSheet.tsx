@@ -78,7 +78,6 @@ export function RunSheet({ id, onClose }: { id: string | null; onClose: () => vo
     queryKey: ['pipeline', 'run-sheet', id],
     queryFn: () => get<WireRunDetail>(`/memory/runs/${seg(id ?? '')}`),
     enabled: id != null,
-    retry: false,
     // The detail holds what the user said; nothing is kept after the sheet closes.
     gcTime: 0,
   });
