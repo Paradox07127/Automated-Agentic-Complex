@@ -84,6 +84,7 @@ class DeployFilesTest(unittest.TestCase):
             modules['yaml'].safe_dump=json.dumps
             with contextlib.chdir(root),mock.patch.dict(os.environ,AAC_VOICE_ROOT=tmp,AAC_GPT_SOVITS=tmp), \
                     mock.patch.object(sys,'path',sys.path.copy()),mock.patch.dict(sys.modules,{**modules,'frontend_lexicon':None}):
+                sys.modules.pop('gsv_shared',None)  # it reads the two paths when first imported
                 runtime=runpy.run_path(str(HERE/'tts_runtime.py'))['Runtime']('plain',base=True)
             self.assertIsNone(runtime.identity['frontend_lexicon_sha256'])
             self.assertTrue((root/'output/plain/runtime-base-v5dev.yaml').is_file())

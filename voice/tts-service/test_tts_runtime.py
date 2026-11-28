@@ -19,7 +19,8 @@ class TtsRuntimeLoadTest(unittest.TestCase):
         self.enterContext(mock.patch.dict(os.environ,{'AAC_GPT_SOVITS':str(repo),'AAC_VOICE_ROOT':str(repo)}))
         self.enterContext(mock.patch.object(sys,'path',list(sys.path)))
         cwd=os.getcwd();self.addCleanup(os.chdir,cwd)
-        sys.modules.pop('tts_runtime',None);self.addCleanup(sys.modules.pop,'tts_runtime',None)
+        # gsv_shared reads the two paths when first imported; an earlier test module may have imported it already.
+        sys.modules.pop('gsv_shared',None);sys.modules.pop('tts_runtime',None);self.addCleanup(sys.modules.pop,'tts_runtime',None)
         self.runtime=importlib.import_module('tts_runtime')
 
     def test_checkpoint_weights_load_without_unpickling_arbitrary_objects(self):
