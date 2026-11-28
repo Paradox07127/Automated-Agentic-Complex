@@ -8,7 +8,7 @@ import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { CmdRoot } from '../../src/surfaces/desktop/CmdRoot';
 import type { AvatarAction } from '../../src/bridge';
 import type { WireRuntimePublic } from '../../src/domain';
-import { actionItems, giftOff, pendingCount, poseItems, wheelItems, type CmdItem } from '../../src/surfaces/desktop/cmd/actions';
+import { actionItems, giftOff, pendingCount, poseItems, viewItems, wheelItems, type CmdItem } from '../../src/surfaces/desktop/cmd/actions';
 import { ECHO_MS } from '../../src/surfaces/desktop/cmd/input/QuickInput';
 import { CommandRing } from '../../src/surfaces/desktop/cmd/ring/CommandRing';
 import { runCmdAction, type RunItem } from '../../src/surfaces/desktop/cmd/ring/run';
@@ -60,14 +60,14 @@ const STATE: DesktopState = {
   plugins: ['light_ai', 'screen_reading'],
 };
 
-/** A slot that runs, as RingSlot hands it on; 动作 and 姿态 open a level instead. */
+/** A slot that runs, as RingSlot hands it on; 展示, 动作 and 姿态 open a level instead. */
 const runs = (i: CmdItem | null | undefined): RunItem => {
-  if (!i || i.id === 'actions' || i.id === 'poses') throw new Error(`${i?.id ?? 'an empty slot'} does not run`);
+  if (!i || i.id === 'view' || i.id === 'actions' || i.id === 'poses') throw new Error(`${i?.id ?? 'an empty slot'} does not run`);
   return { ...i, id: i.id };
 };
 
 const item = (id: CmdItem['id'], s: DesktopState | null = STATE): RunItem =>
-  runs([...wheelItems(s), ...actionItems(s, [], [])].find((i) => i?.id === id));
+  runs([...wheelItems(s), ...viewItems(s), ...actionItems(s, [], [])].find((i) => i?.id === id));
 
 const dance = (id: string, label: string, durationS = 252): AvatarAction => ({ id, label, enabled: true, section: 'mmd', durationS, playable: true });
 const DANCES: AvatarAction[] = [
@@ -93,8 +93,15 @@ const POSES: NonNullable<DesktopState['poses']> = {
 
 describe('the action table', () => {
   it('has the 8 slots of the design, clockwise from the top', () => {
-    expect(wheelItems(STATE).map((i) => i.label)).toEqual(['打开对话', '调整大小', '免打扰', '拍照', '重置位置', '自由活动', '动作', '角色设置']);
-    expect(wheelItems(STATE).map((i) => i.id)).toEqual(['goChat', 'resize', 'quiet', 'photo', 'home', 'roam', 'actions', 'goCharacter']);
+    expect(wheelItems(STATE).map((i) => i.label)).toEqual(['打开对话', '调整大小', '免打扰', '拍照', '重置位置', '展示', '动作', '角色设置']);
+    expect(wheelItems(STATE).map((i) => i.id)).toEqual(['goChat', 'resize', 'quiet', 'photo', 'home', 'view', 'actions', 'goCharacter']);
+    expect(wheelItems(STATE)[5]).toMatchObject({ deeper: true });
+  });
+
+  it('展示\'s level: 半身, on in bust, and 调整镜头; 自由活动 only in full', () => {
+    expect(viewItems(STATE).map((i) => [i.id, i.label, i.on ?? false])).toEqual([['framing', '半身', false], ['adjustCamera', '调整镜头', false], ['roam', '自由活动', false]]);
+    expect(viewItems({ ...STATE, framing: 'full', freeRoam: true })[2]).toMatchObject({ id: 'roam', on: true });
+    expect(viewItems({ ...STATE, framing: 'bust' }).map((i) => [i.id, i.on ?? false])).toEqual([['framing', true], ['adjustCamera', false]]);
   });
 
   it('07 is 动作, opening a level, while nothing plays, and 停止 naming the play while she plays', () => {
@@ -138,7 +145,6 @@ describe('the action table', () => {
     expect(wheelItems(STATE, now)[1]).toMatchObject({ id: 'resize', label: '调整大小', icon: 'tune', desc: '拖动四角调整角色大小' });
     const on = wheelItems({ ...STATE, freeRoam: true, quietUntil: now + 60_000 }, now);
     expect(on[2]).toMatchObject({ id: 'quietEnd', label: '结束免打扰', on: true });
-    expect(on[5]).toMatchObject({ id: 'roam', on: true });
     expect(wheelItems({ ...STATE, quietUntil: now - 60_000 }, now)[2]?.id).toBe('quiet');
   });
 
@@ -403,6 +409,32 @@ describe('wheel actions', () => {
     const action = vi.spyOn(bridge.desktop, 'action');
     expect(await runCmdAction(item('photo'), ctx(bridge))).toEqual({ kind: 'close' });
     expect(action.mock.calls).toEqual([['photo']]);
+  });
+
+  it('半身 flips the framing with a receipt; 调整镜头 opens camera mode on her and closes the wheel', async () => {
+    const bridge = stackBridge();
+    const action = vi.spyOn(bridge.desktop, 'action');
+    expect(await runCmdAction(item('framing'), ctx(bridge))).toEqual({ kind: 'receipt', tone: 'success', text: '已切换为半身' });
+    const bust = { ...STATE, framing: 'bust' as const };
+    expect(await runCmdAction(item('framing', bust), ctx(bridge, bust))).toEqual({ kind: 'receipt', tone: 'success', text: '已切换为全身' });
+    expect(await runCmdAction(item('adjustCamera'), ctx(bridge))).toEqual({ kind: 'close' });
+    expect(action.mock.calls).toEqual([['framing'], ['framing'], ['adjustCamera']]);
+  });
+
+  it('6 opens 展示 in place: no 自由活动 in bust', async () => {
+    for (const framing of ['full', 'bust'] as const) {
+      vi.spyOn(stackBridge().desktop, 'onState').mockImplementation((cb) => (cb({ ...STATE, framing }), () => {}));
+      mount('#/cmd?still=1');
+      await screen.findByRole('menu', { name: '角色的轮盘' });
+      await flush(async () => {});
+      const wheel = screen.getByRole('menu', { name: '角色的轮盘' });
+      await flush(async () => fireEvent.keyDown(wheel, { key: '6' }));
+      expect(within(wheel).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label'))).toEqual(
+        framing === 'full' ? ['1 半身', '2 调整镜头', '3 自由活动'] : ['1 半身', '2 调整镜头'],
+      );
+      expect(wheel.textContent).toContain('展示');
+      cleanup();
+    }
   });
 
   it('调整大小 opens the resize frame on her through native and closes the wheel', async () => {

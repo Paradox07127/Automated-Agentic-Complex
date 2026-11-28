@@ -72,6 +72,12 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
       case 'roam':
         await bridge.desktop.action('freeRoam');
         return receipt(state?.freeRoam ? '已关闭自由活动' : '已开启自由活动');
+      case 'framing':
+        await bridge.desktop.action('framing');
+        return receipt(state?.framing === 'bust' ? '已切换为全身' : '已切换为半身');
+      case 'adjustCamera':
+        await bridge.desktop.action('adjustCamera');
+        return CLOSE;
       case 'gift':
         await bridge.desktop.action('gift');
         return CLOSE;

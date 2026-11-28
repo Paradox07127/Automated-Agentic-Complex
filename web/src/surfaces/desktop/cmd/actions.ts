@@ -1,15 +1,15 @@
-// Her wheel's action table: 8 slots a level. 动作 opens her setlist's level in place and its 姿态 the poses'; the rest run at once.
+// Her wheel's action table: 8 slots a level. 展示 and 动作 open their level in place, 动作's 姿态 the poses'; the rest run at once.
 import type { AvatarAction, DesktopState } from '../../../bridge';
 import { formatElapsed } from '../../../domain';
 import type { NavTarget } from '../../../shell/nav';
 import type { GameWheelItem } from '../../../ui/game/GameWheel';
 
 export type CmdActionId =
-  | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'photo' | 'home' | 'roam' | 'actions' | 'stop' | 'goCharacter'
-  | 'dance' | 'poses' | 'gift' | 'pose';
+  | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'photo' | 'home' | 'view' | 'roam' | 'actions' | 'stop' | 'goCharacter'
+  | 'dance' | 'poses' | 'gift' | 'pose' | 'framing' | 'adjustCamera';
 
 /** The levels under the first, named as the slot that opens each. */
-export type CmdLevel = Extract<CmdActionId, 'actions' | 'poses'>;
+export type CmdLevel = Extract<CmdActionId, 'view' | 'actions' | 'poses'>;
 
 export interface CmdItem extends GameWheelItem {
   id: CmdActionId;
@@ -37,7 +37,7 @@ export function giftOff(actions: readonly AvatarAction[]): string | null {
 }
 
 /** The wheel's 8 slots clockwise from the top; the toggles follow the desktop state, 拍照 is greyed while her renderer lists
- *  no `capture`, and 动作 is 停止 while she plays, named from her `actions`. */
+ *  no `capture`, 展示 opens viewItems, and 动作 is 停止 while she plays, named from her `actions`. */
 export function wheelItems(s: DesktopState | null, now = Date.now(), actions: readonly AvatarAction[] = []): CmdItem[] {
   const quiet = s?.quietUntil != null && s.quietUntil > now;
   return [
@@ -48,11 +48,21 @@ export function wheelItems(s: DesktopState | null, now = Date.now(), actions: re
       : { id: 'quiet', label: '免打扰', icon: 'moon', desc: '暂停主动交互 30 分钟' },
     { id: 'photo', label: '拍照', icon: 'eye', desc: '调节光圈与对焦，拍摄透明背景图像', ...(s?.capture === false && { off: '当前渲染器未提供截图能力' }) },
     { id: 'home', label: '重置位置', icon: 'loc', desc: '将角色与浮窗恢复至默认位置' },
-    { id: 'roam', label: '自由活动', icon: 'sync', desc: s?.freeRoam ? '已开启：角色将在屏幕内自由移动' : '允许角色在屏幕内自由移动', on: s?.freeRoam === true },
+    { id: 'view', label: '展示', icon: 'look', deeper: true },
     s?.playing != null
       ? { id: 'stop', label: '停止动作', icon: 'stop', desc: actions.find((a) => a.id === s.playing)?.label ?? s.playing, on: true }
       : { id: 'actions', label: '动作', icon: 'play', deeper: true },
     { id: 'goCharacter', label: '角色设置', icon: 'user', desc: '切换角色、外观、姿态与镜头', to: { page: 'character' } },
+  ];
+}
+
+/** 展示's level: 半身 (on in bust), 调整镜头, and 自由活动 in full only. */
+export function viewItems(s: DesktopState | null): CmdItem[] {
+  const bust = s?.framing === 'bust';
+  return [
+    { id: 'framing', label: '半身', icon: 'user', on: bust },
+    { id: 'adjustCamera', label: '调整镜头', icon: 'grid' },
+    ...(bust ? [] : [{ id: 'roam', label: '自由活动', icon: 'sync', desc: s?.freeRoam ? '已开启：角色将在屏幕内自由移动' : '允许角色在屏幕内自由移动', on: s?.freeRoam === true } satisfies CmdItem]),
   ];
 }
 

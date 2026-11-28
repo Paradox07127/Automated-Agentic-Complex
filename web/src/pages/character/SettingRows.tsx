@@ -4,7 +4,7 @@ import type { SettingValue } from '../../bridge';
 import { isDevMode, useDevMode } from '../../shell/devMode';
 import { DevMark, EffectTag, IconBtn, SecHead, SRow } from '../../ui';
 import type { Native } from '../settings/native';
-import { CHAR_SECTIONS, CHAR_TABS, LIGHT_PAD, OTHER_TITLE, placedTab, ROW_DESC, SEG_LABELS, SHOWN_WHEN, tabOf, DEV_ONLY_ROWS, type CharTab } from './sections';
+import { CHAR_SECTIONS, CHAR_TABS, LIGHT_PAD, OFF_WHEN, OTHER_TITLE, placedTab, ROW_DESC, SEG_LABELS, SHOWN_WHEN, tabOf, DEV_ONLY_ROWS, type CharTab } from './sections';
 import { useCompact } from './compact';
 import { gameControl, valueText } from './settings';
 import styles from './SettingRows.module.css';
@@ -135,12 +135,15 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline }: 
   const row = (id: string) => {
     const r = n.rows[id]!;
     const changed = isChanged(n, id);
+    const held = OFF_WHEN[id]?.(n.saved) ?? false;
+    const off = offline || held;
     return (
       <div key={id} title={changed ? ROW_DESC[id] : undefined}>
         <SRow
           id={id}
           title={r.label}
           className={styles.row}
+          disabled={held}
           data-changed={changed || undefined}
           marks={
             (DEV_ONLY_ROWS.has(id) || r.restart === 'avatar') && (
@@ -150,13 +153,13 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline }: 
               </span>
             )
           }
-          desc={failed[id] ?? (changed ? `默认：${valueText(r, r.default)}` : ROW_DESC[id])}
+          desc={failed[id] ?? n.statuses[id] ?? (changed ? `默认：${valueText(r, r.default)}` : ROW_DESC[id])}
           descTone={failed[id] ? 'bad' : undefined}
           modified={changed}
           control={
             <>
-              {changed && <IconBtn icon="refresh" size="sm" label={`恢复「${r.label}」默认值`} disabled={offline} onClick={() => set(id, r.default)} />}
-              {gameControl(r, n.saved[id], offline, (v, quiet) => set(id, v, quiet), SEG_LABELS[id], compact)}
+              {changed && <IconBtn icon="refresh" size="sm" label={`恢复「${r.label}」默认值`} disabled={off} onClick={() => set(id, r.default)} />}
+              {gameControl(r, n.saved[id], off, (v, quiet) => set(id, v, quiet), SEG_LABELS[id], compact)}
             </>
           }
         />

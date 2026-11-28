@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { getBridge, type AvatarAction } from '../../../../bridge';
 import type { WheelPress } from '../../../../ui/game/GameWheel';
 import type { CommandSlotProps } from '../../types';
-import { actionItems, giftOff, poseItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
+import { actionItems, giftOff, poseItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
 import { CommandRing, WHEEL_BOX } from './CommandRing';
 import { runCmdAction } from './run';
 import styles from './RingSlot.module.css';
 
-/** Her wheel, centred where she was right-clicked. 动作 and 姿态 open their level in place; any other chosen item closes the
+/** Her wheel, centred where she was right-clicked. 展示, 动作 and 姿态 open their level in place; any other chosen item closes the
  *  panel, and its receipt goes to her bubble. */
 export function RingSlot({ state, command, close }: CommandSlotProps) {
   const bridge = getBridge();
@@ -63,7 +63,7 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
   }, [bridge, round, who]);
 
   const run = (item: CmdItem) => {
-    if (item.id === 'actions' || item.id === 'poses') setLevel(item.id);
+    if (item.id === 'view' || item.id === 'actions' || item.id === 'poses') setLevel(item.id);
     else
       void runCmdAction({ ...item, id: item.id }, { bridge, state, now: Date.now }).then((o) => {
         if (o.kind === 'receipt') bridge.desktop.notice(o.text);
@@ -73,16 +73,20 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
 
   const names = actions ?? [];
   const items =
-    level === 'poses'
-      ? poseItems(state)
-      : level === 'actions'
-        ? actionItems(state, setlist, names, actions ? giftOff(actions) : null)
-        : wheelItems(state, Date.now(), names);
-  // A level's centre names the slot that opened it: 07 on the level above.
+    level === 'view'
+      ? viewItems(state)
+      : level === 'poses'
+        ? poseItems(state)
+        : level === 'actions'
+          ? actionItems(state, setlist, names, actions ? giftOff(actions) : null)
+          : wheelItems(state, Date.now(), names);
+  // A level's centre names the slot that opened it on the level above: 展示 is 06, 动作 and 姿态 07.
   const center =
     level === null
       ? { en: 'AGENTIC COMPLEX', name: state?.character?.name ?? '角色', desc: '待命' }
-      : { en: '07', name: level === 'actions' ? '动作' : '姿态', desc: '' };
+      : level === 'view'
+        ? { en: '06', name: '展示', desc: '' }
+        : { en: '07', name: level === 'actions' ? '动作' : '姿态', desc: '' };
   return (
     <div data-slot="ring" className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>
       <CommandRing

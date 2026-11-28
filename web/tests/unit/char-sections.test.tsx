@@ -173,6 +173,40 @@ describe('SettingRows', () => {
     }
   });
 
+  it('heads 镜头 with 展示方式 and draws only the shown framing\'s camera rows', async () => {
+    const n = await demoNative(null);
+    const ids = () => [...screen.getByRole('region', { name: '镜头' }).querySelectorAll('[data-stub="SRow"]')].map((r) => r.id.slice(4));
+    draw(n, 'render');
+    expect(within(screen.getByRole('radiogroup', { name: '展示方式' })).getAllByRole('radio').map((r) => r.textContent)).toEqual(['全身', '半身']);
+    expect(ids()).toEqual(['beh.framing', 'rnd.cam', 'rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.track']);
+    cleanup();
+    draw({ ...n, saved: { ...n.saved, 'beh.framing': 'bust' } }, 'render');
+    expect(ids()).toEqual(['beh.framing', 'rnd.cam', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustZoom', 'rnd.bustCut', 'rnd.track']);
+    expect(screen.getAllByRole('slider', { name: '水平旋转' })).toHaveLength(1);
+    expect(shown('呼吸微动')).toBe(false);
+    expect(shown('自动近景切换')).toBe(false);
+  });
+
+  it('greys 活动模式 in 半身, which always stays in place', async () => {
+    const n = await demoNative(null);
+    const set = vi.fn(async () => true);
+    draw({ ...n, saved: { ...n.saved, 'beh.framing': 'bust' } }, 'behavior', { set });
+    const stay = document.getElementById('set-beh.stay')!;
+    expect(stay.getAttribute('aria-disabled')).toBe('true');
+    expect(within(stay).getAllByRole('radio').map((r) => r.textContent)).toEqual(['原地停驻', '自由活动']);
+    fireEvent.click(within(stay).getByRole('radio', { name: '原地停驻' }));
+    expect(set).not.toHaveBeenCalled();
+    cleanup();
+    draw(n, 'behavior');
+    expect(document.getElementById('set-beh.stay')!.hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  it('writes the shell\'s status on 展示方式 for a character without 半身', async () => {
+    const n = await demoNative(null);
+    draw({ ...n, statuses: { 'beh.framing': '当前版本角色暂不支持半身固定模式' } }, 'render');
+    expect(within(document.getElementById('set-beh.framing')!).getByText('当前版本角色暂不支持半身固定模式')).toBeTruthy();
+  });
+
   it('lists the pages that have a row', async () => {
     expect(presentTabs(await demoNative(null))).toEqual(['behavior', 'render', 'scene']);
   });
