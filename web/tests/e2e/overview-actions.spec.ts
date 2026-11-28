@@ -1,13 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
+import { expect, test } from '@playwright/test';
+import { collectErrors } from './shots.ts';
 
 test('overview action band: 快速输入 and 屏幕识读 run the desktop ops and say so', async ({ page }) => {
   const errors = collectErrors(page);

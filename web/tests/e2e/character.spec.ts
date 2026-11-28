@@ -1,15 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { collectErrors } from './shots.ts';
 
 // Character page and 诊断 › 行为决策 it hands the state curves to: blocks, interactions, error and offline demos, and no sideways scroll at the four window sizes.
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
 
 // The section jump row scrolls sideways on purpose (`data-hscroll`).
 const overflowX = (page: Page, id: string) =>

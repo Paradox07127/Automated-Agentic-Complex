@@ -1,13 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
+import { collectErrors } from './shots.ts';
 
 async function palette(page: Page, query: string) {
   await page.goto('main.html#/overview?plugins=all&still=1');

@@ -1,15 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { collectErrors } from './shots.ts';
 
 // 对话 v2: character tabs in the header, her topics │ stream │ task column.
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
 
 test('ok: character tabs, her topics with their last line, management by right click, and the composer', async ({ page }) => {
   const errors = collectErrors(page);

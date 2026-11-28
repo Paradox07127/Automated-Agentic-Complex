@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import { saveShot } from './shots.ts';
+import { collectErrors, saveShot } from './shots.ts';
 import { DESKTOP_DEMOS } from '../../src/surfaces/desktop/demos.ts';
 
 // stack.html serves the desktop panels by hash path; each tells native its regions and content size.
@@ -9,15 +9,6 @@ const shotsDir = fileURLToPath(new URL('../../.shots/', import.meta.url));
 
 type Op = { op: string; arg: unknown };
 type Box = { x: number; y: number; width: number; height: number; drag?: boolean };
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
 
 /** Records what the page tells the fake bridge's native side. */
 async function watchOps(page: Page) {

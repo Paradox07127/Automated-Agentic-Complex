@@ -1,19 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import { saveShot } from './shots.ts';
+import { collectErrors, saveShot } from './shots.ts';
 
 // An approval or question on a HUD session line is a compact block of about 88–110 px; the line saying what 本对话都允许 covers adds one row.
 
 const shotsDir = fileURLToPath(new URL('../../.shots/', import.meta.url));
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
 
 async function open(page: Page, demo: string, theme: 'dark' | 'light') {
   await page.goto('about:blank');

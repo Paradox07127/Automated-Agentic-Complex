@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import { saveShot } from './shots.ts';
+import { collectErrors, saveShot } from './shots.ts';
 
 // 控制台 on its own console panel. Demo states run on the fake bridge; the wiring tests swap in a bridge that records
 // every call, so each control is checked against the op it sends.
@@ -14,15 +14,6 @@ const DEMOS = [
 ] as const;
 
 type Call = { op: string; args: unknown[] };
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
 
 async function open(page: Page, params: Record<string, string>, path = '/console') {
   await page.goto('about:blank');

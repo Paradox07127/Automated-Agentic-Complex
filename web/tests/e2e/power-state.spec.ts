@@ -1,19 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { saveShot } from './shots.ts';
+import { collectErrors, saveShot } from './shots.ts';
 
 // 已关闭 / 未接入: the board or strip reads as a status, its button takes focus and jumps to the settings row,
 // page content is inert, and the breathing rings stop under still.
 
 const shot = (page: Page, name: string) => saveShot(page, { path: `.shots/${test.info().project.name}/power-state-${name}.png` });
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
 
 const running = (page: Page) => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length);
 

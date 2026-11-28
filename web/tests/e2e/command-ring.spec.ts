@@ -1,15 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { collectErrors } from './shots.ts';
 
 // Her wheel on `stack.html#/cmd` (one level of 8 slots), and 快速输入, which opens in the bubble (`#/bubble`).
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
 
 async function open(page: Page, params: Record<string, string>, path = '/cmd') {
   await page.goto('about:blank');

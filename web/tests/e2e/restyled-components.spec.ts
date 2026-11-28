@@ -1,17 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { saveShot } from './shots.ts';
+import { collectErrors, saveShot } from './shots.ts';
 
 // Restyled base components checked by computed style and keyboard in a real browser.
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
 
 const css = (el: Locator, prop: string, pseudo?: string) => el.evaluate((n, [p, s]) => getComputedStyle(n, s).getPropertyValue(p as string), [prop, pseudo ?? null] as const);
 

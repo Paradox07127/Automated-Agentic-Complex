@@ -1,19 +1,10 @@
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Page } from '@playwright/test';
-import { saveShot } from './shots.ts';
+import { expect, test } from '@playwright/test';
+import { collectErrors, saveShot } from './shots.ts';
 
 // Shell shortcuts, Q/E caps on hover, readable effect tags, one title in the chat task sheet, one yellow button per view.
 
 const shotsDir = fileURLToPath(new URL('../../.shots/', import.meta.url));
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
 
 for (const from of ['chat', 'memory', 'settings', 'diag']) {
   test(`⌘N on ${from} opens the 派发任务 editor on the tasks page`, async ({ page }) => {

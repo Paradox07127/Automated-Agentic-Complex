@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Page } from '@playwright/test';
-import { saveShot } from './shots.ts';
+import { expect, test } from '@playwright/test';
+import { collectErrors, saveShot } from './shots.ts';
 
 // Route ids come from the directories with a route.ts (the registry enforces id === directory);
 // each route's demo list is read from the running app's manifest.
@@ -10,15 +10,6 @@ const routeIds = readdirSync(`${srcDir}pages`, { withFileTypes: true })
   .filter((e) => e.isDirectory() && existsSync(`${srcDir}pages/${e.name}/route.ts`))
   .map((e) => e.name);
 const shotsDir = fileURLToPath(new URL('../../.shots/', import.meta.url));
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
 
 for (const id of routeIds) {
   test(`route ${id}: every demo renders without errors`, async ({ page }, info) => {

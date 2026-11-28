@@ -1,16 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { A1, T1 } from '../../src/mock/fixtures/ids';
+import { collectErrors } from './shots.ts';
 
 // 今天: what the removed 任务 and 观察 pages checked, on the page that took them over (old links, details, activity, sizes).
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
 
 // The task detail has a 待处理 section of its own.
 const need = (page: Page) => page.locator('section[aria-label="待处理"][data-stub="Fold"]');

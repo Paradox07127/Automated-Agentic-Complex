@@ -1,15 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { collectErrors } from './shots.ts';
 
 // 设置: the outbound plate, launch keys via the config file, bottom apply bar, search still lands on the row.
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
 
 test('kernel drafts show one bottom bar with the only primary button', async ({ page }) => {
   const errors = collectErrors(page);

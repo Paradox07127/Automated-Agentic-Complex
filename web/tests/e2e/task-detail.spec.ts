@@ -1,14 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {  T2 } from '../../src/mock/fixtures/ids';
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
+import { collectErrors } from './shots.ts';
 
 test('approval: Esc on the approval paper only leaves; nothing is denied', async ({ page }) => {
   const errors = collectErrors(page);

@@ -1,16 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { saveShot } from './shots.ts';
+import { collectErrors, saveShot } from './shots.ts';
 import { A1, T1 } from '../../src/mock/fixtures/ids';
 import { CODE_FAILED, CODE_REVIEW } from '../../src/mock/tasks';
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
 
 const THEMES = ['dark', 'light'] as const;
 const open = (page: Page, hash: string, theme: (typeof THEMES)[number]) => page.goto(`main.html#${hash}${hash.includes('?') ? '&' : '?'}still=1${theme === 'light' ? '&theme=light' : ''}`);

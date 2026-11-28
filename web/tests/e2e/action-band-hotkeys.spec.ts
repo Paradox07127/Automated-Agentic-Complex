@@ -1,14 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { saveShot } from './shots.ts';
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
+import { collectErrors, saveShot } from './shots.ts';
 
 const THEMES = ['dark', 'light'] as const;
 const suffix = (theme: (typeof THEMES)[number]) => `still=1${theme === 'light' ? '&theme=light' : ''}`;

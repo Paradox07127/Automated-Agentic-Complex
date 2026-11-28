@@ -1,16 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { collectErrors } from './shots.ts';
 
 // The bubble beside her head (`stack.html#/bubble`) in every preset: nothing runs out sideways, no text under 13 px,
 // and the bubble stays within 300 px.
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
 
 async function open(page: Page, params: Record<string, string>) {
   await page.goto('about:blank');

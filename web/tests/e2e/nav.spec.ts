@@ -1,16 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { collectErrors } from './shots.ts';
 
 // Cross-page jumps through shell/nav.ts: each chain checks the landing hash and that the landing element
 // carries the highlight (`data-nav-hl`). `still=1` keeps the highlight and is carried across the jump.
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
 
 async function expectLanding(page: Page, hash: RegExp, target: string | RegExp) {
   await expect(page).toHaveURL(hash);

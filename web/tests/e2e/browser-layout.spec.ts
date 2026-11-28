@@ -1,15 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { collectErrors } from './shots.ts';
 
 // Layout checks that need a real browser.
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
 
 // 诊断 › 总览 has three plain section heads (链路, 运行, 错误); no icon block, no status dot on the heads.
 test('diag section heads are plain titles', async ({ page }) => {

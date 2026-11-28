@@ -4,3 +4,12 @@ import type { Locator, Page } from '@playwright/test';
 export async function saveShot(target: Page | Locator, options: { path: string; omitBackground?: boolean }): Promise<void> {
   if (process.env.EF_SHOTS === '1') await target.screenshot(options);
 }
+
+export function collectErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
+  });
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  return errors;
+}

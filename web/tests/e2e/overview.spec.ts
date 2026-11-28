@@ -1,16 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { collectErrors } from './shots.ts';
 
 // 每日简报 on 总览: the four tabs, the date pager, the readout band and the blocks each switch set shows, the sparse /
 // error / loading demos and four window sizes.
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  return errors;
-}
 
 const need = (page: Page) => page.locator('section[aria-label="待处理"]');
 const run = (page: Page) => page.locator('section[aria-label="进行中"]');
