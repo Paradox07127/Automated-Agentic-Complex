@@ -34,7 +34,6 @@ import traceback
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/release'))
 import gate_receipt  # noqa: E402
-from harness_runtime import PYTHON_LOCKS  # noqa: E402
 from release import PROFILE_ENV, default_profile  # noqa: E402
 import source_fingerprint  # noqa: E402
 
@@ -53,8 +52,9 @@ RECEIPTS = '.local/gate-receipts'
 # Set for the gate.py runs of a holder of the checkout lock, so that gate.py does not wait on it. Not AAC_*: those
 # enter the suites' cache keys, and the runner's results must stay reusable by session gates.
 LOCK_HELD = 'GATE_CHECKOUT_LOCK_HELD'
-# The hashed Python locks agentd's suites import from.
-VENV_LOCKS = list(PYTHON_LOCKS)
+# The hashed Python locks agentd's suites import from (tools/release/harness_runtime.py PYTHON_LOCKS, which a test
+# holds it equal to). A literal: private/remote/winhost.py reads it with ast.literal_eval.
+VENV_LOCKS = ['agent/agentd/requirements-character-agent.lock', 'app/packaging/requirements-content.lock']
 # In a checkout's agent/.venv: the sha256 of the VENV_LOCKS contents it was last synced to.
 VENV_STAMP = '.gate-locks'
 

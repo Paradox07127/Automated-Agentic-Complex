@@ -48,6 +48,12 @@ sys.exit(1 if red else 0)
 '''
 
 
+class VenvLocksTest(unittest.TestCase):
+    def test_venv_locks_are_harness_runtimes_python_locks(self):
+        import harness_runtime
+        self.assertEqual(gate_daemon.VENV_LOCKS, list(harness_runtime.PYTHON_LOCKS))
+
+
 class GateDaemonTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix='gate-daemon-test.')).resolve()
@@ -73,7 +79,7 @@ class GateDaemonTest(unittest.TestCase):
         self.write('.gitignore', '.claude/\n.local/\nagent/.venv\n/private/\n')
         self.write('tools/qa/gate.py', STUB)
         self.write('tools/qa/gate_daemon.py', DAEMON.read_text())
-        for name in ('release.py', 'gate_receipt.py', 'source_fingerprint.py', 'harness_runtime.py'):
+        for name in ('release.py', 'gate_receipt.py', 'source_fingerprint.py'):
             self.write('tools/release/' + name, (RELEASE / name).read_text())
         self.write('app/packaging/release.json', json.dumps(dict(
             character_catalog='characters/sample-library/current.json', ui_art=None)))
