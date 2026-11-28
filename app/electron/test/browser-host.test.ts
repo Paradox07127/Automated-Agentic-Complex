@@ -84,7 +84,7 @@ test('browser host on macOS: each installed Chromium browser\'s NativeMessagingH
     assert.equal(m.path, wrapper);
     assert.deepEqual(m.allowed_origins, ['chrome-extension://abcdefghijklmnopabcdefghijklmnop/']);
   }
-  assert.equal(statSync(wrapper).mode & 0o777, 0o700);
+  if (process.platform !== 'win32') assert.equal(statSync(wrapper).mode & 0o777, 0o700);
   const sh = readFileSync(wrapper, 'utf8');
   assert.ok(sh.startsWith('#!/bin/sh\nexec '), sh);
   for (const part of [options.python, options.script, options.agentdStateDir]) assert.ok(sh.includes(part), sh);
