@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { formatTokens } from '../../../domain';
 import { Btn, Select } from '../../../ui';
 import { StatusLamp, Stepper } from '../../../ui/game';
 import { failure, readCatalog, readServices, testModels } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
-import { COMPATIBLE_THINKING, isLoopback, keyOptions, listsOwnModels, modelCaps, modelTestText, SVC, thinkOptions, tokens, type Opt } from '../fields';
+import { COMPATIBLE_THINKING, isLoopback, keyOptions, listsOwnModels, modelCaps, modelTestText, SVC, thinkOptions, type Opt } from '../fields';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
@@ -171,7 +172,7 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
                 title={labelOf(id)}
                 indent
                 control={
-                  <Stepper label={labelOf(id)} value={Number(model.value(id) ?? min)} min={min} max={max} step={step} format={tokens} solid disabled={ro || agentdOff || svcDraft} disabledReason="请先应用模型提供方的更改" onChange={(n) => model.set(id, n)} />
+                  <Stepper label={labelOf(id)} value={Number(model.value(id) ?? min)} min={min} max={max} step={step} format={formatTokens} solid disabled={ro || agentdOff || svcDraft} disabledReason="请先应用模型提供方的更改" onChange={(n) => model.set(id, n)} />
                 }
               />
             ))}

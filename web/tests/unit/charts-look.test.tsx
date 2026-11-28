@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Gantt, GanttDemos, LineChart, LineChartDemos, StackedBars, StackedBarsDemos } from '../../src/charts';
+import { LineChart, LineChartDemos } from '../../src/charts';
 import { ShapeGlyph } from '../../src/charts/StateMark';
 
 afterEach(cleanup);
@@ -30,23 +30,6 @@ describe(' failures are yellow blocks with ink, never red', () => {
 
   it('uses no danger colour in any chart', () => {
     for (const f of [...sheets, ...sources]) expect(readFileSync(resolve(chartsDir, f), 'utf8'), f).not.toMatch(/--ef-danger\b|--ef-success\)/);
-  });
-});
-
-describe(' the emphasis stays apart from the ink series', () => {
-  it('steps the other bars down to secondary ink while one bar is emphasised', () => {
-    const { container } = render(<StackedBars {...StackedBarsDemos.find((d) => d.name === 'emph-bucket')!.props} />);
-    const fill = (key: string) => container.querySelector(`[data-bucket="${key}"] rect:not([fill="transparent"])`)?.getAttribute('fill');
-    expect(fill('h14')).toBe('var(--v3-emph)');
-    expect(fill('h9')).toBe('var(--v3-ink-2)');
-  });
-
-  it('steps the other Gantt states down while a row is emphasised', () => {
-    const props = GanttDemos.find((d) => d.name === 'emph')!.props;
-    const { container } = render(<Gantt {...props} />);
-    const seg = (row: string) => (container.querySelector(`[data-row="${row}"] i`) as HTMLElement).style.background;
-    expect(seg('g2')).toBe('var(--v3-emph)');
-    expect(seg('g1')).toBe('var(--v3-ink-2)');
   });
 });
 

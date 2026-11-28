@@ -1,27 +1,13 @@
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  Gantt,
-  GanttDemos,
-  LineChart,
-  LineChartDemos,
-  StackedBars,
-  StackedBarsDemos,
-} from '../../src/charts';
-import { GANTT_ROWS, GANTT_STATES } from '../../src/charts/Gantt';
-import { rulerLabels } from '../../src/charts/Track';
+import { LineChart, LineChartDemos } from '../../src/charts';
 
 afterEach(cleanup);
-
-const at = (h: number, m: number) => new Date(2026, 9, 29, h, m).getTime();
-const clock = (t: number) => new Date(t).toTimeString().slice(0, 5);
 
 type Entry = [string, ComponentType<Record<string, unknown>>, Array<{ name: string; props: object }>];
 const NEW: Entry[] = [
   ['LineChart', LineChart as never, LineChartDemos],
-  ['StackedBars', StackedBars as never, StackedBarsDemos],
-  ['Gantt', Gantt as never, GanttDemos],
 ];
 
 describe('charts: drawing, empty state, table view', () => {
@@ -77,14 +63,6 @@ describe('monochrome plus one emphasis', () => {
     expect(container.querySelector('path[data-series="m"]')?.getAttribute('stroke')).toBe('var(--v3-ink-2)');
   });
 
-  it('fills the series without colours with ink, secondary ink, chip and the hatch pattern', () => {
-    const cats = ['a', 'b', 'c', 'd'].map((id) => ({ id, label: id }));
-    const { container } = render(<StackedBars label="四档" w={300} buckets={[{ key: 'x', label: 'x', parts: { a: 4, b: 3, c: 2, d: 1 } }]} cats={cats} />);
-    const rects = [...container.querySelectorAll('[data-bucket="x"] rect:not([fill="transparent"])')];
-    expect(rects.map((r) => r.getAttribute('fill'))).toEqual(['var(--v3-ink-1)', 'var(--v3-ink-2)', 'var(--v3-chip)', expect.stringMatching(/^url\(#.+\)$/)]);
-    expect(rects.map((r) => r.getAttribute('stroke'))).toEqual([null, null, 'var(--ef-line-strong)', 'var(--ef-line-strong)']);
-  });
-
   it('bare writes no y ticks, end values or peak in the plot; the legend keeps the latest values', () => {
     const props = LineChartDemos.find((d) => d.name === 'emph')!.props;
     const { container } = render(<LineChart {...props} w={400} bare />);
@@ -96,52 +74,5 @@ describe('monochrome plus one emphasis', () => {
   it('dashes only the limit line and labels it directly', () => {
     const { container } = render(<LineChart {...LineChartDemos.find((d) => d.name === 'limit')!.props} />);
     expect(container.querySelector('[data-limit] text')?.textContent).toBe('预算 16.7 ms');
-  });
-
-  it('maps the documented colour tokens onto the palette', () => {
-    const { container } = render(<StackedBars {...StackedBarsDemos.find((d) => d.name === 'categories')!.props} />);
-    const fills = [...container.querySelectorAll('[data-bucket="h9"] rect:not([fill="transparent"])')].map((r) => r.getAttribute('fill'));
-    // 「其他」 is the hatch level: an SVG pattern.
-    expect(fills).toEqual(['var(--v3-cat-1)', 'var(--v3-cat-2)', expect.stringMatching(/^url\(#.+\)$/)]);
-  });
-});
-
-describe('now flag keeps clear of tick labels', () => {
-  it('drops the label the flag would cover and keeps the others', () => {
-    const t0 = at(8, 0);
-    const t1 = at(14, 0);
-    const all = rulerLabels(t0, t1, 416).map(clock);
-    expect(all).toEqual(['08:00', '09:00', '10:00', '11:00', '12:00', '13:00']);
-    expect(rulerLabels(t0, t1, 416, at(12, 1)).map(clock)).toEqual(['08:00', '09:00', '10:00', '11:00', '13:00']);
-    expect(rulerLabels(t0, t1, 416, at(11, 50)).map(clock)).toEqual(['08:00', '09:00', '10:00', '11:00', '13:00']);
-  });
-
-  it('applies to the Gantt ruler', () => {
-    const { container } = render(<Gantt label="甘特" rows={GANTT_ROWS} t0={at(9, 0)} t1={at(15, 0)} now={at(13, 1)} states={GANTT_STATES} />);
-    const labels = [...container.querySelectorAll('[data-ruler] b')].map((b) => b.textContent);
-    expect(container.querySelector('[data-now-flag]')?.textContent).toBe('13:01');
-    expect(labels).not.toContain('13:00');
-    expect(labels).toContain('12:00');
-  });
-});
-
-describe('Gantt maxRows', () => {
-  const rows = [...GANTT_ROWS, ...GANTT_ROWS.map((r) => ({ ...r, id: `${r.id}b` }))];
-
-  it('folds rows past maxRows into 「另有 N 个」 and unfolds them', () => {
-    const { container, getByText } = render(<Gantt label="甘特" rows={rows} t0={at(9, 0)} t1={at(15, 0)} now={at(14, 32)} states={GANTT_STATES} maxRows={6} />);
-    expect(container.querySelectorAll('[data-row]')).toHaveLength(6);
-    const more = container.querySelector('[data-more]') as HTMLElement;
-    expect(more.textContent).toBe('另有 2 个');
-    fireEvent.click(more);
-    expect(container.querySelectorAll('[data-row]')).toHaveLength(8);
-    fireEvent.click(getByText('收起'));
-    expect(container.querySelectorAll('[data-row]')).toHaveLength(6);
-  });
-
-  it('shows every row when within maxRows', () => {
-    const { container } = render(<Gantt label="甘特" rows={GANTT_ROWS} t0={at(9, 0)} t1={at(15, 0)} states={GANTT_STATES} maxRows={6} />);
-    expect(container.querySelectorAll('[data-row]')).toHaveLength(4);
-    expect(container.querySelector('[data-more]')).toBeNull();
   });
 });

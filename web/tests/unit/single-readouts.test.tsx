@@ -3,8 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { BracketMeter } from '../../src/charts';
 import { usageText } from '../../src/charts/scale';
 import { DeliveryBox, VersionChain } from '../../src/features/delivery';
-import { JobCells, PlanProgress, RunStepTrack } from '../../src/features/plan';
-import { JobCellsDemos } from '../../src/features/plan/JobCells.demos';
+import { PlanProgress, RunStepTrack } from '../../src/features/plan';
 import { PlanProgressDemos } from '../../src/features/plan/PlanProgress.demos';
 import { RunStepTrackDemos } from '../../src/features/plan/RunStepTrack.demos';
 import { RunWaterfall, TaskDetail } from '../../src/features/task';
@@ -39,12 +38,6 @@ describe('each readout appears once', () => {
     const snap = demo(PlanProgressDemos, 'snapshot').plan!;
     const b = render(<PlanProgress {...demo(PlanProgressDemos, 'snapshot')} />);
     expect(count(b.container.textContent ?? '', `—/${snap.steps.length}`)).toBe(1);
-  });
-
-  it('JobCells writes its done fraction once', () => {
-    const jobs = demo(JobCellsDemos, 'active').jobs;
-    const { container } = render(<JobCells jobs={jobs} />);
-    expect(count(container.textContent ?? '', `${jobs.filter((j) => j.effective === 'done').length}/${jobs.length}`)).toBe(1);
   });
 
   it('RunWaterfall has one table switch', () => {

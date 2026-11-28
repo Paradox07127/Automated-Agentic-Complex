@@ -8,6 +8,7 @@ import {
   conversationDelete,
   conversationPatch,
   deliveryDecision,
+  ellipsize,
   fromConversation,
   interactionAnswer,
   interactionDismiss,
@@ -96,7 +97,6 @@ export interface ChatDeps {
   failSend: boolean;
 }
 
-const clip = (text: string, n: number) => (text.length > n ? `${text.slice(0, n)}…` : text);
 const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
 export function createChatActions(d: ChatDeps) {
@@ -171,7 +171,7 @@ export function createChatActions(d: ChatDeps) {
       attempt('未能派发任务', async () => {
         // /agent/jobs names no conversation: it works for the character on the desktop.
         if (d.character != null && d.present != null && d.character !== d.present) throw { code: 'character_not_present' };
-        const title = clip(text, 16);
+        const title = ellipsize(text, 16);
         await post('/agent/jobs', { title, text });
         d.push(`已派发任务：${title}`, { action: { label: '查看任务', onClick: () => navigate({ page: 'overview' }) } });
         d.reload.tasks();

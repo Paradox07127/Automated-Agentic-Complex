@@ -1,6 +1,7 @@
 // Page ids backed by agentd: which wire key each one is, the option sets of the old settings page, and the request bodies.
 import type { PickedHandle, SettingValue } from '../../bridge';
 import { runtimeSettings } from '../../domain/bodies';
+import { formatTokens } from '../../domain';
 import type { WireRoute, WireRoutePurpose, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
 import type { ModelProvider, ThinkingLevel, WireBackendConfig, WireCatalogModel, WireModelSettings, WireModelTest } from './wire';
 
@@ -150,15 +151,12 @@ export function isLoopback(url: string): boolean {
   }
 }
 
-/** Token counts as 128k or 1M. */
-export const tokens = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(2)}M` : `${Math.round(n / 1000)}k`);
-
 /** The 模型 row's line for a catalog model: context │ output │ images │ thinking │ priced. */
 export function modelCaps(m: WireCatalogModel): string {
   if (m.context_window == null) return '';
   return [
-    `上下文 ${tokens(m.context_window)}`,
-    m.max_tokens != null && `最大输出 ${tokens(m.max_tokens)}`,
+    `上下文 ${formatTokens(m.context_window)}`,
+    m.max_tokens != null && `最大输出 ${formatTokens(m.max_tokens)}`,
     m.input?.includes('image') && '图像输入',
     m.reasoning && '思考',
     m.priced ? '有目录价格' : '不计价',

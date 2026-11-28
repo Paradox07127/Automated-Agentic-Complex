@@ -3,9 +3,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BarList, CountdownRing, StackedBars, StackedBarsDemos, Waterfall, WaterfallDemos } from '../../src/charts';
+import { BarList, CountdownRing, Waterfall, WaterfallDemos } from '../../src/charts';
 import { DataTable } from '../../src/charts/ChartTable';
-import { Gantt, GANTT_ROWS, GANTT_STATES } from '../../src/charts/Gantt';
 import { NodeChain, NodeChainDemos } from '../../src/charts/NodeChain';
 import { chartCatalog } from '../fixtures/catalog/catalog';
 
@@ -31,8 +30,6 @@ const titleOf = (el: Element) => ref(el, 'aria-labelledby') || (el.getAttribute(
 const NOT_DRAWINGS = new Set(['ChartState', 'CountdownRing', 'CountdownLine']);
 /** Charts that carry a separate description besides the title. */
 const DESCRIBED = new Set(['BarList', 'NodeChain', 'Waterfall']);
-/** Charts whose marks can be picked: role=group with the summary as its label instead of role=img. */
-const PICKING = new Set(['Gantt', 'StackedBars']);
 
 describe('every chart is a role=img with a title', () => {
   for (const e of chartCatalog.filter((c) => !NOT_DRAWINGS.has(c.name))) {
@@ -54,13 +51,6 @@ describe('every chart is a role=img with a title', () => {
           expect(ol.getAttribute('role')).toBeNull();
           expect(titleOf(ol)).toBe(d.props.label);
           expect(ref(ol, 'aria-describedby')).not.toBe('');
-          return;
-        }
-        const group = root?.querySelector('[role="group"][aria-label]');
-        if (PICKING.has(e.name) && group) {
-          // Charts with picking marks stay a labelled group around them.
-          expect(group.getAttribute('aria-label'), 'group label').toMatch(/^.+：/);
-          expect(container.querySelector('[role="img"] button, [role="img"] [tabindex]'), 'focusable inside role=img').toBeNull();
           return;
         }
         const imgs = [...container.querySelectorAll('[role="img"]')];
@@ -89,22 +79,6 @@ describe('every chart is a role=img with a title', () => {
 describe('pick targets are keyboard buttons', () => {
   const press = (el: Element, key: string) => fireEvent.keyDown(el, { key });
 
-  for (const horizontal of [false, true]) {
-    it(`StackedBars ${horizontal ? 'horizontal' : 'vertical'} bars`, () => {
-      const onPick = vi.fn();
-      const { container } = render(<StackedBars {...demo(StackedBarsDemos, 'categories')} horizontal={horizontal} onPick={onPick} />);
-      const bars = [...container.querySelectorAll('[data-bucket]')];
-      expect(bars.length).toBeGreaterThan(0);
-      for (const b of bars) {
-        expect(b.getAttribute('role')).toBe('button');
-        expect(b.getAttribute('tabindex')).toBe('0');
-        expect(b.getAttribute('aria-label')).toMatch(/合计/);
-      }
-      press(bars[0]!, 'Enter');
-      expect(onPick).toHaveBeenCalledWith(bars[0]!.getAttribute('data-bucket'));
-    });
-  }
-
   it('DataTable rows with onRow', () => {
     const onRow = vi.fn();
     const { container } = render(<DataTable caption="表" columns={[{ label: '名' }]} rows={[{ key: 'a', cells: ['A'] }, { key: 'b', cells: ['B'] }]} onRow={onRow} />);
@@ -119,14 +93,6 @@ describe('pick targets are keyboard buttons', () => {
 });
 
 describe('chart text reaches assistive tech whole', () => {
-  it('Gantt with fold buttons is a group, not a role=img around them', () => {
-    const rows = [...GANTT_ROWS, ...GANTT_ROWS.map((r) => ({ ...r, id: `${r.id}b` }))];
-    const { container } = render(<Gantt label="甘特" rows={rows} t0={GANTT_ROWS[0]!.segs[0]!.t0} t1={GANTT_ROWS[0]!.segs[0]!.t0 + 6 * 3_600_000} states={GANTT_STATES} maxRows={6} />);
-    expect(container.querySelector('[data-more]')).not.toBeNull();
-    expect(container.querySelector('[role="img"] button')).toBeNull();
-    expect(container.querySelector('[data-more]')?.closest('[role="group"][aria-label]')).not.toBeNull();
-  });
-
   it('BarList row buttons carry the full label and readout', () => {
     const label = 'api.example-service.internal';
     const { container } = render(<BarList label="今日调用" rows={[{ key: 'a', label, value: 12, readout: '12 次' }]} onPick={() => undefined} />);

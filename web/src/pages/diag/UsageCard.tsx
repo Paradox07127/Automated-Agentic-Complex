@@ -1,4 +1,4 @@
-import type { WireDiagBudget, WireUsage } from '../../domain';
+import { formatTokens, type WireDiagBudget, type WireUsage } from '../../domain';
 import { SecHead } from '../../ui';
 import { GameFrame, MicroLabel } from '../../ui/game';
 import styles from './Flow.module.css';
@@ -19,7 +19,6 @@ const CHANNEL: Readonly<Record<string, string>> = {
 };
 const CALL_LABEL: Readonly<Record<string, string>> = { mouth: '对话回复', character_agent: '角色运行', observe_summary: '观察摘要', decision: '动作决策', judge: '主动判断' };
 
-export const fmtK = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)} M` : `${Math.round(v / 1000)} k`);
 const parts = (u: WireUsage) => ({ in: u.input_tokens, cache: u.cache_read_input_tokens + u.cache_creation_input_tokens, out: u.output_tokens });
 
 export type BarRow = { k: string; label: string; v: number };
@@ -81,20 +80,20 @@ export function UsageCard({ budget, loading }: UsageCardProps) {
               {chans.map((c) => {
                 const sum = c.p.in + c.p.cache + c.p.out;
                 return (
-                  <div key={c.k} role="listitem" className={styles.bar} aria-label={`${c.label} ${TOKC.map((t) => `${t.label} ${fmtK(c.p[t.id])}`).join(' │ ')}`}>
+                  <div key={c.k} role="listitem" className={styles.bar} aria-label={`${c.label} ${TOKC.map((t) => `${t.label} ${formatTokens(c.p[t.id])}`).join(' │ ')}`}>
                     <span className={styles.bl}>{c.label}</span>
                     <span className={styles.stk} style={{ width: `${(sum / cmax) * 100}%` }}>
                       {TOKC.map((t) => (
                         <i key={t.id} data-k={t.id} style={{ width: `${sum ? (c.p[t.id] / sum) * 100 : 0}%` }} />
                       ))}
                     </span>
-                    <span className={styles.bv}>{fmtK(sum)}</span>
+                    <span className={styles.bv}>{formatTokens(sum)}</span>
                   </div>
                 );
               })}
             </div>
           ) : (
-            <p className={styles.note}>{m ? `新输入 ${fmtK(parts(m).in)} │ 缓存 ${fmtK(parts(m).cache)} │ 输出 ${fmtK(parts(m).out)}` : '—'}</p>
+            <p className={styles.note}>{m ? `新输入 ${formatTokens(parts(m).in)} │ 缓存 ${formatTokens(parts(m).cache)} │ 输出 ${formatTokens(parts(m).out)}` : '—'}</p>
           )}
         </div>
       </GameFrame>

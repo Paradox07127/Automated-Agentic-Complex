@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { SayRequest } from '../../../../bridge';
+import { ellipsize } from '../../../../domain';
 import { Btn, FilterChips, IconBtn } from '../../../../ui';
 import { ACTIONS, dropOverflows, REMIND_AT, selectionSay, type Attachment, type SelectionAction } from './selection';
 import styles from './Attached.module.css';
@@ -54,8 +55,7 @@ export function Attached({ attachment: a, typed, sending, onDrop, onSend }: Atta
     );
   }
   if (a.kind === 'window') {
-    const chars = [...(a.title ?? '')];
-    const title = chars.length > 40 ? `${chars.slice(0, 40).join('')}…` : chars.join('');
+    const title = ellipsize(a.title ?? '', 40);
     const shown = [a.app, title].filter(Boolean).join(' — ');
     return (
       <div className={styles.att}>

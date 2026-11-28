@@ -1,6 +1,6 @@
 // 今天 view types, the work-memory (L1 / L2 / L3) views, and the fallbacks built from today's existing reads.
 import type { MemoryDaysResponse, MemorySessionsResponse } from '../../bridge/agentd-routes.generated';
-import { secToMs, unhidden, type Session } from '../../domain';
+import { ellipsize, secToMs, unhidden, type Session } from '../../domain';
 import { uuidOf } from '../tasks/board';
 import { codeCounts, nextReminder, reminderTime } from './briefModel';
 import type { OverviewSnapshot } from './load';
@@ -64,7 +64,7 @@ export type WireDaySummary = MemoryDaysResponse['days'][number];
 export const TIMELINE_CAP = 30;
 
 const TITLE_MAX = 24;
-const short = (t: string) => (t.length > TITLE_MAX ? `${t.slice(0, TITLE_MAX - 1)}…` : t);
+const short = (t: string) => ellipsize(t, TITLE_MAX);
 
 const byNewest = (a: TimelineEntry, b: TimelineEntry) => b.t0 - a.t0;
 

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { getBridge, type DropItem, type SayResult } from '../../../bridge';
 import { AgentdCallError, call, seg } from '../../../bridge/agentd';
-import { formatClock } from '../../../domain';
+import { ellipsize, formatClock } from '../../../domain';
 import { failureText } from '../../../domain/errorText';
 import { Btn } from '../../../ui';
 import type { Act } from '../actions';
@@ -36,7 +36,7 @@ type Status = { tone: 'ok' | 'err'; text: string };
 
 const label = (i: DropItem) => (i.kind === 'file' ? i.name : i.kind === 'url' ? i.url : i.text);
 /** A name to put in a sentence to her; a dropped text can be long. */
-const short = (s: string) => (s.length > 40 ? `${s.slice(0, 40)}…` : s);
+const short = (s: string) => ellipsize(s, 40);
 const counted = (name: string, n: number, unit: string) => short(name) + (n > 1 ? ` 等 ${n} ${unit}` : '');
 
 function sayFailure(r: Extract<SayResult, { ok: false }>): string {

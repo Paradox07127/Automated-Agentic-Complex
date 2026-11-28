@@ -6,7 +6,6 @@ export const INK = ['var(--v3-ink-1)', 'var(--v3-ink-2)', 'var(--v3-ink-3)'] as 
 /** Fill levels of areas and bars: ink, secondary ink, chip, hatch. */
 export const FILL = ['var(--v3-ink-1)', 'var(--v3-ink-2)', 'var(--v3-chip)', 'var(--v3-hatch)'] as const;
 export const EMPH = 'var(--v3-emph)';
-export const CAT: Record<string, string> = { 1: 'var(--v3-cat-1)', 2: 'var(--v3-cat-2)', 3: 'var(--v3-cat-3)', other: 'var(--v3-cat-other)' };
 
 /** Maps the documented colour tokens (`var(--ef-cat-1)`, `var(--ef-ink-s2)`, `var(--ef-emph)`) onto the palette; a failure never paints red. */
 export function paint(c: string): string;
@@ -23,12 +22,6 @@ export function seriesColors(list: ReadonlyArray<{ id?: string | number; color?:
   const ramp: readonly string[] = fill ? FILL : INK;
   let k = lighter ? 1 : 0;
   return list.map((s) => (s.id != null && s.id === emph ? EMPH : paint(s.color) ?? ramp[Math.min(k++, ramp.length - 1)]!));
-}
-
-/** SVG paint of a fill level: the hatch level becomes the pattern `hatchId`; chip and hatch get a hairline edge so they read on the plot. */
-export function svgFill(c: string | undefined, hatchId: string): { fill?: string; stroke?: string } {
-  const hatch = c === FILL[3] || c === CAT.other;
-  return { fill: hatch ? `url(#${hatchId})` : c, stroke: hatch || c === FILL[2] || c === CAT[3] ? 'var(--ef-line-strong)' : undefined };
 }
 
 export const cx = (...a: Array<string | false | null | undefined>) => a.filter(Boolean).join(' ');
@@ -53,13 +46,6 @@ export const isZh = (s: unknown) => /[^\x00-\x7F]/.test(String(s));
 
 /** Ticks with at most `max` intervals (1/2/5 × 10^k). */
 export const ticks = (lo: number, hi: number, max = 4) => niceTicks(lo, hi, max + 1);
-
-/** Smallest tick at or above `v`. */
-export function niceMax(v: number): number {
-  const t = ticks(0, v || 1, 4);
-  const last = t[t.length - 1] ?? 1;
-  return last >= v ? last : last + ((t[1] ?? 1) - (t[0] ?? 0));
-}
 
 const tzo = (t: number) => new Date(t).getTimezoneOffset() * 60e3;
 

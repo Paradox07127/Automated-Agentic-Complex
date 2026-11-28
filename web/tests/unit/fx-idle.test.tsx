@@ -45,7 +45,7 @@ class FakeAnimation {
 
 const live = new Set<FakeAnimation>();
 let visible = true;
-const FX = ['GameClip', 'Stage3D', 'GlowLayer', 'Frosted', 'RadialFill', 'MaskSweep', 'GlitchIn', 'Breath'];
+const FX = ['GameClip', 'Stage3D', 'GlowLayer', 'RadialFill', 'MaskSweep', 'Breath'];
 
 beforeEach(() => {
   live.clear();

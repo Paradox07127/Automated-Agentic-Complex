@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CodeBlock, RawFold, TraceGroup, TraceLine } from '../../src/features/trace';
+import { CodeBlock, RawFold, TraceLine } from '../../src/features/trace';
 
 afterEach(cleanup);
 
@@ -75,13 +75,5 @@ describe('TraceLine', () => {
     const { container } = render(<TraceLine title="读取目录" state="completed" durationMs={1250} />);
     expect(screen.queryByRole('button')).toBeNull();
     expect(container.textContent).toContain('1.3 s');
-  });
-
-  it('groups lines under one expandable head', () => {
-    render(<TraceGroup title="运行步骤" state="completed" items={[{ title: 'a', state: 'completed' }, { title: 'b', state: 'failed' }]} />);
-    const head = screen.getByRole('button', { name: /运行步骤/ });
-    expect(screen.queryByText('b')).toBeNull();
-    fireEvent.keyDown(head, { key: 'Enter' });
-    expect(screen.getByText('b')).toBeTruthy();
   });
 });

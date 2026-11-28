@@ -1,5 +1,6 @@
 // 新建 requests: a role task is a background job, a coding task an own session.
 import { post } from '../../bridge/agentd';
+import { ellipsize } from '../../domain';
 import type { CreateDraft, CreateKind } from './CreateForm';
 
 /** workspace.py ARTIFACT_SUFFIXES: a relative path, no `..`. */
@@ -31,7 +32,7 @@ export async function submitDraft(d: CreateDraft): Promise<{ select: string; lab
     const prompt = d.brief.trim();
     const { session_id } = await post<{ session_id: string }>('/sessions', { target: d.agent, cwd: d.cwd, prompt, mode: d.mode });
     const line = prompt.split('\n')[0] ?? '';
-    return { select: session_id, label: line.length > 24 ? `${line.slice(0, 24)}…` : line };
+    return { select: session_id, label: ellipsize(line, 24) };
   }
   const title = d.title.trim();
   const artifact = d.artifact.trim();

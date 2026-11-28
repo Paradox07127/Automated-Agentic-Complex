@@ -14,12 +14,6 @@
   "src/charts/ChartTable.tsx": {
     "btn": 2
   },
-  "src/charts/Gantt.module.css": {
-    "space": 6
-  },
-  "src/charts/Gantt.tsx": {
-    "btn": 3
-  },
   "src/charts/HourArea.module.css": {
     "space": 1
   },
@@ -28,12 +22,6 @@
   },
   "src/charts/SegMeter.module.css": {
     "space": 3
-  },
-  "src/charts/StackedBars.module.css": {
-    "space": 2
-  },
-  "src/charts/Track.module.css": {
-    "space": 2
   },
   "src/charts/Waterfall.module.css": {
     "space": 2
@@ -1037,9 +1025,6 @@
   "src/ui/Toast.module.css": {
     "color": 4,
     "space": 10
-  },
-  "src/ui/fx/Frosted.module.css": {
-    "space": 2
   },
   "src/ui/fx/MaskSweep.module.css": {
     "color": 5

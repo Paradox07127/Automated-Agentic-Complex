@@ -2,12 +2,8 @@ import type { ComponentType } from 'react';
 import { cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  Gantt,
-  GanttDemos,
   LineChart,
   LineChartDemos,
-  StackedBars,
-  StackedBarsDemos,
   type ChartCommonProps,
 } from '../../src/charts';
 
@@ -24,9 +20,6 @@ const pick = <P extends ChartCommonProps>(name: string, C: ComponentType<P>, dem
 
 const cases: Case[] = [
   pick('LineChart', LineChart, LineChartDemos),
-  pick('Gantt', Gantt, GanttDemos),
-  pick('StackedBars', StackedBars, StackedBarsDemos),
-  pick('StackedBars', StackedBars, StackedBarsDemos, 'horizontal'),
 ];
 
 describe('every ChartBox chart forwards its stale time and retry', () => {

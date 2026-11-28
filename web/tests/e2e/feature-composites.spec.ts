@@ -70,7 +70,6 @@ test('ArtifactList is a table with one ⋯ per row', async ({ page }) => {
 });
 
 const SHOTS: Array<[string, string]> = [
-  ['TraceGroup', 'open'],
   ['RawFold', 'default'],
   ['DecisionBar', 'danger-hint'],
   ['ApprovalCard', 'normal'],
