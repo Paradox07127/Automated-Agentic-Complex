@@ -5,8 +5,8 @@ from pathlib import Path
 import support  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[1]
-DOMAIN = ("sessions", "observation", "personal", "character", "voice", "models", "traces", "tool_gateway", "brain",
-          "character_agent")
+DOMAIN = ("sessions", "observation", "personal", "character", "voice", "models", "motion", "traces", "tool_gateway",
+          "brain", "character_agent")
 # Packages above the domain layer, and the domain packages themselves: infra/ imports none of them.
 UPPER = {"daemon", "api", *DOMAIN}
 
@@ -30,6 +30,13 @@ class LayerTest(unittest.TestCase):
     def test_infra_imports_no_upper_layer(self):
         bad = [f"{p.relative_to(ROOT)}: {name}" for p, name in imported_packages("infra") if name in UPPER]
         self.assertEqual(bad, [])
+
+    def test_imports_are_absolute_outside_the_harness(self):
+        bad = [f"{p.relative_to(ROOT)}:{node.lineno}" for p in sorted(ROOT.rglob("*.py"))
+               if "harness" not in p.parts
+               for node in ast.walk(ast.parse(p.read_text(encoding="utf-8")))
+               if isinstance(node, ast.ImportFrom) and node.level > 0]
+        self.assertEqual(bad, [], "import absolutely (from observation.blacklist import X)")
 
 
 if __name__ == "__main__":
