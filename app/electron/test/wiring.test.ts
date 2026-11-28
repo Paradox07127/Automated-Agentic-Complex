@@ -8,7 +8,7 @@ import { type Config, launchCharacter } from '../src/common/config.ts';
 import { agentdForwarding, TRACE_FORWARD, TraceForwarder } from '../src/main/agentd/forward.ts';
 import type { HelperReply } from '../src/main/helper/client.ts';
 import { nextTraceEpoch } from '../src/main/placement/store.ts';
-import { avatarPointRect, c3Cursor, currentCharacterOf, handleNudge, helloBuild, notifySettings, pagesRoot, refreshRoster, SystemPause } from '../src/main/wiring.ts';
+import { avatarPointRect, c3Cursor, currentCharacterOf, handleNudge, helloBuild, notifySettings, pagesRoot, refreshRoster } from '../src/main/wiring.ts';
 
 const flush = () => new Promise((r) => setImmediate(r));
 
@@ -122,18 +122,6 @@ test('trace, behavior receipts in their order and motion requests reach agentd o
   } finally {
     fw.stop();
   }
-});
-
-test('lock and sleep pause her, unlock and wake end it once neither holds; each change is told once', () => {
-  const told: boolean[] = [];
-  const p = new SystemPause((paused) => told.push(paused));
-  p.lock(true);
-  p.sleep(true);
-  p.lock(false);
-  assert.deepEqual(told, [true]);
-  p.sleep(false);
-  p.sleep(false);
-  assert.deepEqual(told, [true, false]);
 });
 
 test('an alert nudge makes her point (no window rect without the helper); a comment only logs', () => {

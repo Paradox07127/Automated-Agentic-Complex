@@ -10,7 +10,7 @@ import type { Actions, AvatarHello, C3Message, MotionOverridesReceipt } from '..
 import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
-import { type AvatarHost, avatarPlaylist, resendOverrides } from '../src/main/ops/avatar.ts';
+import { type AvatarHost, resendOverrides } from '../src/main/ops/avatar.ts';
 import type { ToolResult } from '../src/main/ops/context.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { ActionFailure, type CommandResult, type LinkEvent, type MotionOverrides } from '../src/main/renderer/link.ts';
@@ -435,44 +435,5 @@ test('avatar.playPlaylist: no item there is empty, no renderer to play on is not
     } finally {
       g.done();
     }
-  }
-});
-
-test('avatarPlaylist: the menus drive the same PlaylistHost as the avatar.*Playlist ops of its context', async () => {
-  const f = fixture({ config: { motion_playlists: { si: LIST, cedar: { items: ['mmd_z'], loop: 'all', speed: 1 } }, mute: false } });
-  try {
-    const menu = avatarPlaylist(f.ctx);
-    assert.deepEqual(menu.state, { kind: 'idle' });
-    menu.start(1);
-    assert.deepEqual(await f.call('avatar.playlistState'), { playing: true, index: 1, id: 'mmd_b' });
-    f.link!.played(f.link!.lastPlay, 'completed');
-    assert.deepEqual(menu.state, { kind: 'idle' });
-    assert.deepEqual(await f.call('avatar.playPlaylist'), { ok: true });
-    assert.equal(menu.state.kind, 'playing');
-    const playId = f.link!.lastPlay;
-    menu.stop();
-    assert.deepEqual(await f.call('avatar.playlistState'), { playing: false, index: null, id: null });
-    assert.deepEqual(f.link!.sent.at(-1), { v: 1, type: 'stop_action', play_id: playId });
-    // A slot plays as one action with the list's loop and speed.
-    menu.playSlot('mmd_x');
-    const { play_id: _, ...sent } = f.link!.sent.at(-1)!;
-    assert.deepEqual(sent, { v: 1, type: 'play_action', character: 'si', id: 'mmd_x', speed: 2 });
-    assert.deepEqual(await f.call('avatar.playlistState'), { playing: true, index: null, id: 'mmd_x' });
-    assert.deepEqual(menu.saved('si'), LIST);
-    assert.deepEqual(menu.saved('nobody'), { items: [], loop: 'off', speed: 1 });
-    menu.save('si', { ...LIST, loop: 'one' });
-    assert.deepEqual(f.config(), { motion_playlists: { si: { ...LIST, loop: 'one' }, cedar: { items: ['mmd_z'], loop: 'all', speed: 1 } }, mute: false });
-  } finally {
-    f.done();
-  }
-  const g = fixture({ link: null });
-  try {
-    const menu = avatarPlaylist(g.ctx);
-    menu.start(0);
-    menu.playSlot('mmd_a');
-    menu.stop();
-    assert.deepEqual(menu.state, { kind: 'idle' });
-  } finally {
-    g.done();
   }
 });

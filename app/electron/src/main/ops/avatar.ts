@@ -20,7 +20,7 @@ import {
   loadOverrides, overridesArg, overridesEmpty, overridesJson, sentOverrides, storeOverrides, type StoredOverrides,
 } from '../../common/motion-overrides.ts';
 import type { Cancel, EventSource, StreamEvent } from '../../common/page.ts';
-import { PlaylistPlayer, type PlaylistState } from '../../common/playlist.ts';
+import { PlaylistPlayer } from '../../common/playlist.ts';
 import { sleep } from '../../common/sleep.ts';
 import type { HelperReply } from '../helper/client.ts';
 import {
@@ -306,45 +306,6 @@ function savedPlaylist(ctx: OpsContext, character: string): Playlist {
     table = decodePlaylists(readObject(ctx.config.path).motion_playlists);
   } catch { /* an empty list */ }
   return table[character] ?? { items: [], loop: 'off', speed: 1 };
-}
-
-/** The list as the menus drive it, on the PlaylistHost of `ctx`'s `avatar.*Playlist` ops. Without a link it
- *  stays idle and plays nothing. */
-export interface AvatarPlaylist {
-  readonly state: PlaylistState;
-  saved(character: string): Playlist;
-  /** Writes one character's entry; other characters and other keys stay. Throws when config.json cannot be read or written. */
-  save(character: string, list: Playlist): void;
-  /** The current character's list from `index`. */
-  start(index: number): void;
-  stop(): void;
-  /** One action with the current list's loop and speed. */
-  playSlot(id: string): void;
-}
-
-export function avatarPlaylist(ctx: OpsContext): AvatarPlaylist {
-  return {
-    get state() { return playlistOf(ctx)?.player.state ?? { kind: 'idle' }; },
-    saved: (character) => savedPlaylist(ctx, character),
-    save: (character, list) => {
-      const config = readObject(ctx.config.path);
-      const table = decodePlaylists(config.motion_playlists);
-      table[character] = list;
-      config.motion_playlists = table;
-      writeObject(ctx.config.path, config);
-    },
-    start: (index) => {
-      const h = playlistOf(ctx);
-      if (h?.character != null) h.player.start(savedPlaylist(ctx, h.character), index);
-    },
-    stop: () => playlistOf(ctx)?.player.stop(),
-    playSlot: (id) => {
-      const h = playlistOf(ctx);
-      if (h?.character == null) return;
-      const list = savedPlaylist(ctx, h.character);
-      h.player.start({ items: [id], loop: list.loop, speed: list.speed }, 0);
-    },
-  };
 }
 
 export function avatarOps(ctx: OpsContext): Ops {

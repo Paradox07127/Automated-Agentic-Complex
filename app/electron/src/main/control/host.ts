@@ -683,10 +683,3 @@ export class ControlHost {
     await this.systemPermissions();
   }
 }
-
-/** Over the helper: the endpoint, the input monitor and the system permissions are asked for. */
-export function startControl(ports: ControlPorts, platform: ShellPlatform = shellPlatform()): ControlHost {
-  const host = new ControlHost(ports, platform);
-  void host.start();
-  return host;
-}

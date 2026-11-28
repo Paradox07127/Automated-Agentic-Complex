@@ -22,36 +22,6 @@ export function c3Cursor(space: { fromDip(r: { x: number; y: number; width: numb
   return space.pointToC3({ x: r.x, y: r.y });
 }
 
-/** AttentionSampler.pauseRendering: she renders for no one while the screen is locked or the system asleep; `changed` is
- *  told each change. */
-export class SystemPause {
-  paused = false;
-  private locked = false;
-  private asleep = false;
-  private readonly changed: (paused: boolean) => void;
-
-  constructor(changed: (paused: boolean) => void) {
-    this.changed = changed;
-  }
-
-  lock(locked: boolean): void {
-    this.locked = locked;
-    this.update();
-  }
-
-  sleep(asleep: boolean): void {
-    this.asleep = asleep;
-    this.update();
-  }
-
-  private update(): void {
-    const paused = this.locked || this.asleep;
-    if (paused === this.paused) return;
-    this.paused = paused;
-    this.changed(paused);
-  }
-}
-
 /** A window's helper `bounds` in her window's points, `frame` being her window in C3 global points. */
 export function avatarPointRect(bounds: Box, mainHeight: number, frame: Box, y: HelperY): Box {
   return { x: bounds.x - frame.x, y: y(bounds.y, bounds.h, mainHeight) - frame.y, w: bounds.w, h: bounds.h };

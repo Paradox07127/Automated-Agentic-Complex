@@ -1,6 +1,6 @@
 // Where the avatar stands (src/common/placement.ts, src/common/keepclear.ts, src/main/placement/, src/main/platform/screens.ts).
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -130,6 +130,17 @@ test('the launch display is the last one while connected', () => {
     assert.equal(launchDisplay(readState(t.dir), 'aster', [1, 2], 1), 2);
     assert.equal(launchDisplay(readState(t.dir), 'aster', [1], 1), 1, 'unplugged');
     assert.equal(launchDisplay(readState(t.dir), 'birch', [1, 2], 1), 1, 'per character');
+  } finally {
+    t.done();
+  }
+});
+
+test('a failed write is logged with its file and error', () => {
+  const t = tempDir();
+  try {
+    mkdirSync(join(t.dir, 'state.json'));
+    saveLastDisplay(t.dir, 'aster', 2);
+    assert.match(readFileSync(join(t.dir, 'logs', 'companion.log'), 'utf8'), /placement: PLACEMENT write_failed state\.json \S/);
   } finally {
     t.done();
   }

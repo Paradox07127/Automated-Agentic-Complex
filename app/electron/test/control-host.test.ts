@@ -14,7 +14,7 @@ import type { StreamEvent } from '../src/common/page.ts';
 import type { BrowserWindow } from 'electron';
 import { controlEndpoint } from '../src/common/agentd.ts';
 import type { ShellPlatform } from '../src/common/config.ts';
-import { type ControlHost, startControl } from '../src/main/control/host.ts';
+import { ControlHost } from '../src/main/control/host.ts';
 import { ControlPanel } from '../src/main/control/panel.ts';
 import { computerUseOps } from '../src/main/ops/computer-use.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
@@ -119,7 +119,7 @@ async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; bl
     },
     ...o.helper,
   };
-  host = startControl({
+  host = new ControlHost({
     helper: {
       request: async (op, params = {}, signal) => {
         requests.push([op, params]);
@@ -141,6 +141,7 @@ async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; bl
     newId: () => `id-${++ids}`,
     log: (line) => logs.push(line),
   }, o.platform ?? 'mac');
+  void host.start();
   const states: unknown[] = [];
   host.events.subscribe(null, (e: StreamEvent) => states.push(JSON.parse(e.data)));
   await settle();

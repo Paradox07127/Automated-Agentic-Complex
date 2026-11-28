@@ -7,6 +7,7 @@ import {
 } from '../../common/placement.ts';
 import { asObject, isObject } from '../../common/json.ts';
 import { writeAtomic } from '../files.ts';
+import { appendLog } from '../log.ts';
 
 function readJson(path: string): unknown {
   try {
@@ -16,12 +17,15 @@ function readJson(path: string): unknown {
   }
 }
 
-/** `.atomic`: a temp file renamed over the old one. */
-function writeJson(path: string, value: unknown): void {
+/** `.atomic`: a temp file renamed over the old one; a failed write is logged and the value lasts this launch only. */
+function writeJson(supportDir: string, file: string, value: unknown): void {
+  const path = join(supportDir, file);
   try {
     mkdirSync(dirname(path), { recursive: true });
     writeAtomic(path, JSON.stringify(value));
-  } catch { /* a failed write is dropped */ }
+  } catch (e) {
+    appendLog(supportDir, 'placement', `PLACEMENT write_failed ${file} ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
 
 /** `<support>/state.json` as an object; `{}` when it is missing or not one. */
@@ -35,7 +39,7 @@ function savePerCharacter(supportDir: string, key: string, character: string, va
   const state = readState(supportDir);
   const per = state[key];
   state[key] = { ...(isObject(per) ? per : {}), [character]: value };
-  writeJson(join(supportDir, 'state.json'), state);
+  writeJson(supportDir, 'state.json', state);
 }
 
 export const saveWindowScale = (supportDir: string, character: string, scale: number) =>
@@ -51,12 +55,12 @@ export const saveHiddenLayers = (supportDir: string, character: string, hidden: 
 export function nextTraceEpoch(supportDir: string, nowMs = Date.now()): number {
   const state = readState(supportDir);
   const epoch = Math.max((Number.isInteger(state.trace_epoch) ? state.trace_epoch as number : 0) + 1, Math.floor(nowMs));
-  writeJson(join(supportDir, 'state.json'), { ...state, trace_epoch: epoch });
+  writeJson(supportDir, 'state.json', { ...state, trace_epoch: epoch });
   return epoch;
 }
 
 export function saveLastCharacter(supportDir: string, character: string): void {
-  writeJson(join(supportDir, 'state.json'), { ...readState(supportDir), last_character: character });
+  writeJson(supportDir, 'state.json', { ...readState(supportDir), last_character: character });
 }
 
 /** `<support>/placements.json` as it is now; `{}` when it is missing or does not decode. */
@@ -84,12 +88,12 @@ export class PlacementFiles {
     const next = withPosition(this.positionsDoc, character, frame, screens);
     if (next === null) return;
     this.positionsDoc = next;
-    writeJson(join(this.supportDir, 'window-positions.json'), next);
+    writeJson(this.supportDir, 'window-positions.json', next);
   }
 
   recordPlacement(character: string, display: number, entry: { x: number; y: number; scale: number }): void {
     this.placementsDoc = { ...this.placementsDoc, [character]: { ...this.placementsDoc[character], [String(display)]: entry } };
-    writeJson(join(this.supportDir, 'placements.json'), this.placementsDoc);
+    writeJson(this.supportDir, 'placements.json', this.placementsDoc);
   }
 
   /** By the reporting avatar's applied viewport; nothing before one is known. */
