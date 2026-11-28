@@ -16,10 +16,13 @@ export function capabilityKeys(protocol: string): string[] {
   return [...body.matchAll(/^\s+(\w+)\??:/gm)].map((m) => m[1]!);
 }
 
-/** Keys no page names: the bridge's own declaration, generated surfaces and fake do not count. */
+const uncommented = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+
+/** Keys no page reads as `capabilities.<key>` / `caps.<key>` or names as a quoted key (the helper bits go through a
+ *  table); comments and src/bridge (declaration, generated surfaces, fake) do not count. */
 export function unreadKeys(keys: string[], sources: Array<[string, string]>): string[] {
-  const pages = sources.filter(([path]) => !path.startsWith('bridge/')).map(([, text]) => text);
-  return keys.filter((key) => !pages.some((text) => new RegExp(`\\b${key}\\b`).test(text)));
+  const pages = sources.filter(([path]) => !path.startsWith('bridge/')).map(([, text]) => uncommented(text));
+  return keys.filter((key) => !pages.some((text) => new RegExp(`\\b(?:capabilities|caps)\\??\\.${key}\\b|'${key}'`).test(text)));
 }
 
 describe('bridge capabilities', () => {
@@ -34,5 +37,8 @@ describe('bridge capabilities', () => {
     const protocol = 'export interface Capabilities {\n  hotkeys: boolean;\n  /** x */\n  glass?: boolean;\n}\n';
     expect(capabilityKeys(protocol)).toEqual(['hotkeys', 'glass']);
     expect(unreadKeys(['hotkeys', 'glass'], [['pages/a.tsx', 'caps.hotkeys'], ['bridge/fake/index.ts', 'glass: true']])).toEqual(['glass']);
+    // A same-named property or a comment is not a read.
+    expect(unreadKeys(['hotkeys'], [['pages/b.tsx', 'o.hotkeys.hk_quick // caps.hotkeys\n/** capabilities.hotkeys */']])).toEqual(['hotkeys']);
+    expect(unreadKeys(['helperWindowText'], [['pages/c.ts', "{ wintext: 'helperWindowText' }"]])).toEqual([]);
   });
 });
