@@ -117,26 +117,13 @@ class EpisodesTest(unittest.TestCase):
         self.assertNotIn(marker, path.read_bytes())
         self.assertEqual(self.fts(), 1)
 
-    def test_corrections_come_newest_first_up_to_limit_and_go_with_clear(self):
+    def test_an_edit_marks_the_episode_edited(self):
         first = add(self.episodes, T0, T0 + 600, apps=["Code"])
         second = add(self.episodes, T0 + 600, T0 + 1200, "看文档", apps=["Safari"])
-        times = iter([T0 + 1, T0 + 2, T0 + 3])
-        self.episodes.clock = lambda: next(times)
         self.assertEqual(self.episodes.edit(first, "修端口", "你在修端口。")["title"], "修端口")
-        self.episodes.edit(second, "读文档", "你在读文档。")
-        self.episodes.edit(first, "修好端口", "你修好了端口。")
         self.assertIsNone(self.episodes.edit(999, "x", "y"))
-        self.assertEqual(self.episodes.corrections(limit=2), [
-            {"episode_id": first, "at": T0 + 3, "old_title": "修端口", "old_description": "你在修端口。",
-             "new_title": "修好端口", "new_description": "你修好了端口。"},
-            {"episode_id": second, "at": T0 + 2, "old_title": "看文档", "old_description": "你在修复测试失败。",
-             "new_title": "读文档", "new_description": "你在读文档。"}])
-        self.assertEqual(len(self.episodes.corrections()), 3)
-        self.assertEqual(self.episodes.get(first)["edited"], True)
-        self.assertEqual(self.episodes.get(second)["edited"], True)
+        self.assertEqual((self.episodes.get(first)["edited"], self.episodes.get(second)["edited"]), (True, False))
         self.assertIsNone(self.episodes.get(999))
-        self.episodes.clear()
-        self.assertEqual(self.episodes.corrections(), [])
 
     def test_a_deleted_id_is_never_given_again(self):
         add(self.episodes, T0, T0 + 600, apps=["Code"])

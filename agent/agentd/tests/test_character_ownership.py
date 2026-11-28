@@ -208,7 +208,7 @@ class OwnershipTest(unittest.TestCase):
 
 
 class MigrationTest(unittest.TestCase):
-    def test_old_conversations_and_facts_acquire_owners_on_open(self):
+    def test_old_conversations_acquire_owners_on_open(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'old.sqlite'
             db = sqlite3.connect(path)
@@ -220,14 +220,10 @@ class MigrationTest(unittest.TestCase):
                 CREATE TABLE history_turns(id INTEGER PRIMARY KEY,event_id TEXT UNIQUE,turn_id TEXT,source TEXT,
                     character_id TEXT,persona_revision TEXT,user_text TEXT,reply TEXT,state TEXT,started_at REAL,
                     ended_at REAL,raw_reply TEXT,resume_run_id TEXT);
-                CREATE TABLE facts(id INTEGER PRIMARY KEY,fact_id TEXT,version INTEGER,kind TEXT,text TEXT,source TEXT,
-                    evidence TEXT,occurred_at REAL,recorded_at REAL,state TEXT,last_used_at REAL,reinforcement REAL,
-                    reinforced_at REAL,UNIQUE(fact_id,version));
                 INSERT INTO conversations(id,title,created_at) VALUES ('mixed','mixed',1),('empty','empty',1);
                 INSERT INTO conversation_settings VALUES ('active','mixed');
                 INSERT INTO history_turns(event_id,character_id) VALUES ('1','aster'),('2','aster'),('3','birch');
                 INSERT INTO conversation_turns VALUES ('1','mixed'),('2','mixed'),('3','mixed');
-                INSERT INTO facts(fact_id,text) VALUES ('original','shared words');
             """)
             db.close()
             db = open_store(path)
@@ -238,6 +234,5 @@ class MigrationTest(unittest.TestCase):
                 self.assertEqual(dict(db.execute("SELECT id,character_id FROM conversations WHERE id IN ('mixed','empty')")),
                                  {'mixed': 'aster', 'empty': characters.default()})
                 self.assertIsNone(db.execute("SELECT value FROM conversation_settings WHERE key='active'").fetchone())
-                self.assertEqual(db.execute('SELECT text,owner FROM facts').fetchall(), [('shared words', None)])
             finally:
                 db.close()

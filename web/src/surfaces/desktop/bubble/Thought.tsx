@@ -8,7 +8,7 @@ import styles from './Bubble.module.css';
 
 type Offer = 'idle' | 'busy' | 'sent' | { failed: string };
 
-const RITUAL: Readonly<Record<string, string>> = { break: '久坐提醒', water: '喝水提醒', birthday: '生日', morning: '早安', report: '今日汇报' };
+const RITUAL: Readonly<Record<string, string>> = { birthday: '生日', morning: '早安', report: '今日汇报' };
 
 function sayFailure(r: Extract<SayResult, { ok: false }>): string {
   if (r.reason === 'agentd') return '后台服务未运行';

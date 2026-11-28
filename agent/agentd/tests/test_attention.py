@@ -855,44 +855,6 @@ class InputNearTest(unittest.TestCase):
         self.assertEqual(self.near(), [None])
 
 
-class StateLogTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
-        self.addCleanup(self.tmp.cleanup)
-        self.now = T0
-        self.store = AttentionStore(Path(self.tmp.name) / "attention.sqlite",
-                                    Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")), clock=lambda: self.now)
-        self.addCleanup(self.store.close)
-
-    def times(self):
-        return [row["ts"] for row in self.store.state_log_since(0)]
-
-    def test_rows_are_written_and_read_back(self):
-        self.store.log_state(T0, "coding", "stuck", ["repeat_error", "fail_loop"])
-        self.store.log_state(T0 + 30, "reading", "unknown", [])
-        self.assertEqual(self.store.state_log_since(T0),
-                         [{"ts": T0, "mode": "coding", "state": "stuck", "evidence": ["repeat_error", "fail_loop"]},
-                          {"ts": T0 + 30, "mode": "reading", "state": "unknown", "evidence": []}])
-        self.assertEqual([row["mode"] for row in self.store.state_log_since(T0 + 1)], ["reading"])
-        stored = self.store.db.execute("SELECT evidence FROM state_log ORDER BY ts").fetchall()
-        self.assertEqual(stored, [("repeat_error,fail_loop",), ("",)])
-
-    def test_rows_go_after_seven_days(self):
-        self.store.log_state(T0, "coding", "flowing", [])
-        self.store.log_state(T0 + 7200, "coding", "idle", [])
-        self.now = T0 + RETENTION + 3600
-        self.store.log_state(self.now, "away", "unknown", [])
-        self.assertEqual(self.times(), [T0 + 7200, self.now])
-
-    def test_delete_since_and_clear_tables(self):
-        for at in (0, 5, 10):
-            self.store.log_state(T0 + at, "coding", "unknown", [])
-        self.store.delete_since(T0 + 5)
-        self.assertEqual(self.times(), [T0])
-        self.store.clear_tables()
-        self.assertEqual(self.times(), [])
-
-
 class SecureDeleteTest(unittest.TestCase):
     MARKER = "mc7-marker-" + "7c41d2" * 8
 

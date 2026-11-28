@@ -24,7 +24,7 @@ GPU_BUSY, GPU_MIN, GPU_BEATS = 0.5, 3, 5  # gaming: fullscreen and front_gpu >= 
 TYPING_KEYS, TYPING_IDLE, TYPING_REST = 8, 2.0, 5.0
 SUSTAINED = 60.0  # without key counts, input_active after this long present stands in for typing
 FOCUS_SWITCHES = 1  # focused: fewer app switches than this in switches_60s
-ENGAGED = 60.0  # seconds a return, a talk or a tap keeps her engaged
+ENGAGED = 60.0  # seconds a return keeps her engaged
 LATE_NIGHT = (23, 6)  # local hours [from, to): the night band of character.character_state.energy_target
 EVENTS_KEPT = 20
 TICK = 1.0
@@ -72,7 +72,7 @@ class UserNow:
         self._typing = False
         self._sustained = False
         self._focus_doing = None
-        self._returned_at = self._engaged_at = None
+        self._returned_at = None
         self._paused_until = self._dnd_until = None
         self._meeting_manual = self._focus_timer = False
         self._state = {"revision": 0, "presence": "unknown", "doing": "idle", "input_active": False, "typing": None,
@@ -142,13 +142,6 @@ class UserNow:
         """tick() once a second until stopped is set."""
         while not stopped.wait(TICK):
             self.tick(self.clock())
-
-    def engage(self, kind, ts):
-        """The user talked to her ("talk") or tapped her ("tap"); either engages her for ENGAGED seconds."""
-        with self._lock:
-            self._engaged_at = ts
-            events = self._judge(deepcopy(self._state), ts)
-        self._notify(events)
 
     def set_overrides(self, *, meeting_manual=KEEP, dnd_until=KEEP, focus_timer=KEEP):
         """The manual meeting switch, the quiet end (clock time or None) and the focus timer."""
@@ -285,7 +278,7 @@ class UserNow:
         typing = self._sustained if state["typing"] is None else state["typing"]
         if flags["focused"] or typing or doing == "watching":
             return "quiet"
-        if any(at is not None and ts - at <= ENGAGED for at in (self._returned_at, self._engaged_at)):
+        if self._returned_at is not None and ts - self._returned_at <= ENGAGED:
             return "engaged"
         return "normal"  # unknown presence, and everything else
 

@@ -516,7 +516,7 @@ def main(secret_store=None):
                                      judge=Judge(SemanticJudge(server.character_agent.semantic, "proactive_decide"),
                                                  paths.proactive_judge_log(state_dir)), activity=server.activity, claim=server.claim_line,
                                      sessions=server.registry.snapshot,
-                                     break_minutes=60, water_minutes=90, deliver="speak",
+                                     break_minutes=60, water_minutes=90,
                                      log=server.proactive_log, user=server.user_title,
                                      language=server.character_agent.semantic.reply,
                                      absence=lambda: server.user_now.snapshot()["absence"])

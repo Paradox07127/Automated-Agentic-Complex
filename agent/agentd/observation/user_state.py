@@ -287,10 +287,9 @@ def _source(event, focus, kind):
 
 class UserState:
     """derive() results with hysteresis: a new mode or state takes effect once it has lasted HOLD seconds, entering
-    or leaving away and meeting at once. log(ts, mode, state, evidence) gets each change that takes effect."""
+    or leaving away and meeting at once."""
 
-    def __init__(self, log):
-        self.log = log
+    def __init__(self):
         self._lock = threading.Lock()
         self._current = None  # the derivation in effect
         self._pending = None  # ((mode, state), since) of a different derivation not yet in effect
@@ -317,7 +316,6 @@ class UserState:
                     self._pending = (key, now)
                 if immediate or now - self._pending[1] >= HOLD:
                     self._pending, self._current = None, dict(derived)
-                    self.log(now, derived["mode"], derived["state"], derived["evidence"])
             if absence is not None and absence["id"] != self._absence:
                 self._before, self._absence = self._present, absence["id"]
             elif absence is None and self._current["mode"] != "away":

@@ -40,7 +40,8 @@ def probe():
     directory = state / "character-agent" / "files"
     if os.environ.get("TEST_PLUGIN_RESET"):
         with closing(AttentionStore(paths.attention_db(state), Blacklist(paths.blacklist(state)))) as attention:
-            attention.log_state(attention.clock(), "test", "test", [])
+            attention.db.execute("INSERT INTO events_raw (ts, kind) VALUES (?, 'test')", (attention.clock(),))
+            attention.db.commit()
         with closing(WorkspaceService(directory)) as workspace:
             workspace.create_scope(files=[str(paths.__file__)])
 
@@ -72,7 +73,7 @@ def probe():
             with closing(WorkspaceService(directory)) as workspace, closing(AttentionStore(
                     paths.attention_db(state), Blacklist(paths.blacklist(state)))) as attention:
                 snapshot["remaining"] = [len(workspace.list_scopes()),
-                                         attention.db.execute("SELECT COUNT(*) FROM state_log").fetchone()[0]]
+                                         attention.db.execute("SELECT COUNT(*) FROM events_raw").fetchone()[0]]
         if os.environ.get("TEST_PLUGIN_BRIEF"):
             briefs = agent.observation_briefs
             # The daemon's own ticker starts the due daily brief under this lock at any moment after startup.

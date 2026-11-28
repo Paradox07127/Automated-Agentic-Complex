@@ -315,24 +315,20 @@ def derived(mode, state="unknown", **extra):
 
 class UserStateTest(unittest.TestCase):
     def setUp(self):
-        self.logged = []
-        self.state = UserState(lambda *row: self.logged.append(row))
+        self.state = UserState()
 
     def update(self, at, mode, state="unknown", absence=None, **extra):
         return self.state.update(derived(mode, state, **extra), T0 + at, absence=absence)
 
     def test_the_first_result_takes_effect_at_once(self):
         self.assertEqual(self.update(0, "coding")["mode"], "coding")
-        self.assertEqual(self.logged, [(T0, "coding", "unknown", [])])
 
     def test_a_change_takes_effect_after_thirty_seconds(self):
         self.update(0, "coding", "flowing", evidence=["steady_typing"])
         self.assertEqual(self.update(5, "reading")["mode"], "coding")
         self.assertEqual(self.update(34, "reading")["mode"], "coding")
         self.assertEqual(self.update(35, "reading")["mode"], "reading")
-        self.assertEqual(self.logged, [(T0, "coding", "flowing", ["steady_typing"]), (T0 + 35, "reading", "unknown", [])])
-        self.update(40, "reading")
-        self.assertEqual(len(self.logged), 2)
+        self.assertEqual(self.update(40, "reading")["mode"], "reading")
 
     def test_a_change_that_does_not_hold_starts_over(self):
         self.update(0, "coding")
@@ -348,7 +344,6 @@ class UserStateTest(unittest.TestCase):
         self.assertEqual(self.update(2, "coding")["mode"], "coding")
         self.assertEqual(self.update(3, "meeting")["mode"], "meeting")
         self.assertEqual(self.update(4, "reading")["mode"], "reading")
-        self.assertEqual([row[1] for row in self.logged], ["coding", "away", "coding", "meeting", "reading"])
 
     def test_before_away_is_the_last_result_in_effect_before_user_nows_absence(self):
         absence = {"id": "1-1", "since": T0 + 15}

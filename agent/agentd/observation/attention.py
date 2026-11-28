@@ -9,7 +9,7 @@ from infra.store import open_derived
 from observation.blacklist import HIDDEN, TITLE_MAX, bare_host, normal_host
 from observation.browser_stats import valid_metrics
 
-SCHEMA_VERSION = 1  # of the tables and the JSON they hold
+SCHEMA_VERSION = 2  # of the tables and the JSON they hold
 PULSE = 5.0  # C6: POSTs more than 5 s apart leave an unknown gap, never filled from the last state
 AFK_AFTER = 180.0  # HID idle seconds
 GAZE_MIN = 5.0  # seconds on one window before it counts as a gaze
@@ -59,8 +59,6 @@ class AttentionStore:
                         " bundle_id TEXT, window TEXT, url_host TEXT, doc TEXT, role TEXT, subrole TEXT, label TEXT,"
                         " value TEXT, value_len INTEGER, shrink INTEGER, edits INTEGER, input_near INTEGER)")
         self.db.execute("CREATE INDEX IF NOT EXISTS events_raw_ts ON events_raw (ts)")
-        self.db.execute("CREATE TABLE IF NOT EXISTS state_log (id INTEGER PRIMARY KEY, ts REAL, mode TEXT, state TEXT,"
-                        " evidence TEXT)")
         self._pruned = None
         self._secure = False  # the last heartbeat's secure_input: extension text is not kept while set
         self._locked_asleep = False
@@ -270,22 +268,6 @@ class AttentionStore:
         kept = [event for event in events if not self._raw_hidden(event)][:limit]
         return kept[::-1]
 
-    def log_state(self, ts, mode, state, evidence):
-        """One user_state change that took effect; evidence is a list of rule codes, never text."""
-        with self.lock:
-            self._prune()
-            self.db.execute("INSERT INTO state_log (ts, mode, state, evidence) VALUES (?, ?, ?, ?)",
-                            (ts, mode, state, ",".join(evidence)))
-            self.db.commit()
-
-    def state_log_since(self, since):
-        """[{"ts", "mode", "state", "evidence"}] from since, oldest first."""
-        with self.lock:
-            rows = self.db.execute("SELECT ts, mode, state, evidence FROM state_log WHERE ts >= ? ORDER BY ts, id",
-                                   (since,)).fetchall()
-        return [{"ts": ts, "mode": mode, "state": state, "evidence": evidence.split(",") if evidence else []}
-                for ts, mode, state, evidence in rows]
-
     def _raw_hidden(self, event):
         return event.get("app") == HIDDEN["app"] or self.blacklist.hides(_raw_window(event))
 
@@ -472,7 +454,6 @@ class AttentionStore:
             self.db.execute("DELETE FROM events WHERE start + duration < ?", (cutoff,))
             self.db.execute("DELETE FROM context WHERE ts < ?", (cutoff,))
             self.db.execute("DELETE FROM events_raw WHERE ts < ?", (now - RAW_RETENTION,))
-            self.db.execute("DELETE FROM state_log WHERE ts < ?", (cutoff,))
             for bucket in [b for b, entry in self._open.items() if entry[1] + entry[2] < cutoff]:
                 del self._open[bucket]
             self._pruned = now
@@ -599,8 +580,8 @@ class AttentionStore:
         return last[1], last[2], last[3]
 
     def delete_since(self, cutoff):
-        """Events that start at or after cutoff and context, events_raw and state_log rows from it go; an event running
-        across it ends there. Returns (events deleted, context rows deleted)."""
+        """Events that start at or after cutoff and context and events_raw rows from it go; an event running across
+        it ends there. Returns (events deleted, context rows deleted)."""
         with self.lock:
             self._flush_open()
             self.raw_floor = self.clock()
@@ -609,7 +590,6 @@ class AttentionStore:
             self.db.execute("UPDATE events SET duration = ? - start WHERE start + duration > ?", (cutoff, cutoff))
             context = self.db.execute("DELETE FROM context WHERE ts >= ?", (cutoff,)).rowcount
             self.db.execute("DELETE FROM events_raw WHERE ts >= ?", (cutoff,))
-            self.db.execute("DELETE FROM state_log WHERE ts >= ?", (cutoff,))
             self.db.commit()
             self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
             self._open.clear()
@@ -648,8 +628,7 @@ class AttentionStore:
         return sum(self.clear_tables().values())
 
     def clear_tables(self):
-        """Every table emptied in one transaction: {"events": deleted, "context": deleted, "events_raw": deleted};
-        state_log is emptied too but not counted."""
+        """Every table emptied in one transaction: {"events": deleted, "context": deleted, "events_raw": deleted}."""
         with self.lock:
             self._flush_open()
             self.raw_floor = self.clock()
@@ -657,7 +636,6 @@ class AttentionStore:
             deleted = {"events": self.db.execute("DELETE FROM events").rowcount,
                        "context": self.db.execute("DELETE FROM context").rowcount,
                        "events_raw": self.db.execute("DELETE FROM events_raw").rowcount}
-            self.db.execute("DELETE FROM state_log")
             self.db.commit()
             self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
             self._open.clear()

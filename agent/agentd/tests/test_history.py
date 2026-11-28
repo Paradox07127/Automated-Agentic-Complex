@@ -123,6 +123,18 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(self.history.export(), [])
         self.assertEqual(self.history.window("aster", 8, NAMES), [])
 
+    def test_clear_deletes_the_conversations_jobs_as_deleting_one_conversation_does(self):
+        from character_agent.services.jobs import JobStore
+        from personal.memory import Memory
+        jobs = JobStore(Memory(self.db))
+        chat = jobs.submit("对话里的后台工作", {}, conversation_id=self.history.conversations.active)["job_id"]
+        loose = jobs.submit("不属于对话的工作", {})["job_id"]
+        self.assertEqual(jobs.claim()["job_id"], chat)  # its lease
+        self.history.clear()
+        left = {table: {r[0] for r in self.db.execute(f"SELECT job_id FROM {table}")}
+                for table in ("personal_jobs", "personal_job_events", "personal_job_leases")}
+        self.assertEqual(left, {"personal_jobs": {loose}, "personal_job_events": {loose}, "personal_job_leases": set()})
+
     def test_retract_leaves_the_window_and_blank_empties_the_words(self):
         self.add("我养了一只猫", "你养了一只猫啊")
         self.add("你好", "你好呀")

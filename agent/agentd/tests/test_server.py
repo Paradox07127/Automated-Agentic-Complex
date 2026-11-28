@@ -1007,8 +1007,7 @@ class ArgsTest(unittest.TestCase):
                     self.assertRaises(Built) as built:
                 agentd_main.main()
             owner, kwargs = built.exception.args
-            self.assertEqual((kwargs["deliver"], kwargs["break_minutes"], kwargs["water_minutes"]), ("speak", 60, 90))
-            self.assertNotIn("on_pending", kwargs)
+            self.assertEqual((kwargs["break_minutes"], kwargs["water_minutes"]), (60, 90))
             self.assertEqual(owner.rituals.report_time, (17, 30))
             owner.rituals.db.close()
 
@@ -2437,16 +2436,13 @@ class RitualTapTest(FeedServerCase):
     def test_pending_changes_reach_the_feed(self):
         self.server.speech = None  # FakeRelay has no played() for /diag/state
         self.server.ritual_check()
-        self.server.rituals.set_pending("break", {"minutes": 50})
-        self.assertEqual(self.request("GET", "/diag/state")[1]["rituals"]["pending"], ["break", "morning"])
+        self.assertEqual(self.request("GET", "/diag/state")[1]["rituals"]["pending"], ["morning"])
         status, body = self.tap()
-        self.assertEqual((status, body["kind"]), (202, "break"))
+        self.assertEqual((status, body["kind"]), (202, "morning"))
         self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
         pending = [i["data"] for i in self.server.feed.since(0) if i["event"] == "pending"]
-        self.assertEqual([p["kinds"] for p in pending], [["morning"], ["break", "morning"], ["morning"]])
+        self.assertEqual([p["kinds"] for p in pending], [["morning"], []])
         datetime.datetime.fromisoformat(pending[0]["since"])
-        [(text, _)] = self.server.mouth.calls
-        self.assertIn("50 minutes", text)
 
     def test_the_reports_arc_goes_to_its_context_only(self):
         from personal.rituals import Rituals
@@ -2479,12 +2475,12 @@ class RitualTapTest(FeedServerCase):
         for owner, name in ((self.server, "muted"), (self.server.gate, "meeting")):
             with self.subTest(name=name):
                 setattr(owner, name, True)
-                self.server.rituals.set_pending("break", {"minutes": 50})
-                self.assertEqual(self.tap()[0], 202)
+                self.assertEqual(self.tap()[1]["kind"], "morning")
                 self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
                 self.assertEqual([c for c in self.server.speech.calls if c[0] == "speak"], [])
                 self.server.muted = self.server.gate.meeting = False
                 del self.rows[:]
+                self.now += 86400  # the next morning
         self.assertEqual(self.server.rituals.pending(), ["morning"])
 
     def test_a_line_waiting_on_her_work_is_working_not_speaking(self):
@@ -2582,13 +2578,6 @@ class RitualTapTest(FeedServerCase):
         self.assertEqual(self.tap()[1]["kind"], "tap")
         self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
         self.assertEqual([c for c in self.server.speech.calls if c[0] == "speak"], [])
-
-    def test_a_pending_ritual_wins_over_the_tap_line(self):
-        self.server.rituals.set_pending("water", {"minutes": 90})
-        self.assertEqual(self.tap()[1]["kind"], "water")
-        self.assertTrue(support.wait_for(lambda: not self.server._live_lines and self.rows, timeout=2.0))
-        [(text, _)] = self.server.mouth.calls
-        self.assertIn("drink some water", text)
 
     def test_the_tts_warms_while_the_model_writes(self):
         """A character-agent line ensures the TTS before its model turn, not after it returns."""

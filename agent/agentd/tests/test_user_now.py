@@ -180,10 +180,9 @@ class UserNowTest(unittest.TestCase):
             self.beat(idle_s=200)
             return self.beats(3, idle_s=200)
 
-        def tapped_while_sharing():
-            self.beat(screen_captured=True)
-            self.now.engage("tap", self.ts)
-            return self.now.snapshot()
+        def returned_while_sharing():
+            self.beat(edge="lock")
+            return self.beat(1, edge="unlock", screen_captured=True)
 
         def returned_while_typing():
             self.beat(edge="lock")
@@ -201,10 +200,6 @@ class UserNowTest(unittest.TestCase):
             self.now.set_overrides(dnd_until=self.ts + 600)
             return self.now.snapshot()
 
-        def engaged(kind):
-            self.now.engage(kind, self.ts)
-            return self.now.snapshot()
-
         def sustained(seconds):
             return self.beats(seconds, idle_s=1)
 
@@ -216,7 +211,7 @@ class UserNowTest(unittest.TestCase):
 
         rows = [
             ("sharing", lambda: self.beat(screen_captured=True), "offstage"),
-            ("tapped while sharing", tapped_while_sharing, "offstage"),
+            ("returned while sharing", returned_while_sharing, "offstage"),
             ("away", away, "offstage"),
             ("locked", lambda: self.beat(1, edge="lock"), "offstage"),
             ("asleep", lambda: self.beat(1, edge="sleep"), "offstage"),
@@ -230,8 +225,6 @@ class UserNowTest(unittest.TestCase):
             ("windowed video", lambda: self.beats(4, front_video=True), "quiet"),
             ("returned while typing", returned_while_typing, "quiet"),
             ("returned", returned, "engaged"),
-            ("talked", lambda: engaged("talk"), "engaged"),
-            ("tapped", lambda: engaged("tap"), "engaged"),
             ("unknown", lambda: self.tick(7), "normal"),
             ("reading", lambda: content("reading"), "normal"),
             ("browsing", lambda: content("browsing"), "normal"),
@@ -243,11 +236,8 @@ class UserNowTest(unittest.TestCase):
                 fresh()
                 self.assertEqual(steps()["stage"], stage)
 
-    def test_engagement_and_return_expire_after_a_minute(self):
+    def test_a_return_expires_after_a_minute(self):
         self.beat()
-        self.now.engage("talk", self.ts)
-        self.assertEqual(self.tick(60)["stage"], "engaged")
-        self.assertEqual(self.tick(1)["stage"], "normal")
         self.beat(edge="lock")
         self.assertEqual(self.beat(1, edge="unlock")["stage"], "engaged")
         self.assertEqual(self.beats(60, idle_s=3)["stage"], "engaged")
@@ -293,13 +283,10 @@ class UserNowTest(unittest.TestCase):
 
     def test_reading_never_judges(self):
         state = self.beat(idle_s=170)
-        self.now.engage("tap", self.ts)
-        engaged = self.now.snapshot()
         events = self.now.events()
         self.ts += 120
-        self.assertEqual(self.now.snapshot(), engaged)
+        self.assertEqual(self.now.snapshot(), state)
         self.assertEqual(self.now.events(), events)
-        self.assertEqual(engaged["revision"], state["revision"] + 1)
         self.assertEqual(self.tick(0)["presence"], "unknown")
 
     def test_revision_events_and_subscribers(self):

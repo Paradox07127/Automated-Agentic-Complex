@@ -44,9 +44,9 @@ HOOK, UI = "hook-token", "ui-token"
 CONFIRM = {"confirm": "delete all local data"}
 CLEARED = {"agentd.sqlite": ("history_turns", "own_sessions", "trace_events", "facts", "fact_uses", "fact_sightings", "fact_marks", "ritual_log", "character_state", "character_state_log",
                             "desk_log",
-                            "tasks", "task_events", "commitments", "schedules", "schedule_runs", "ritual_pending", "own_session_lines",
+                            "tasks", "task_events", "commitments", "schedules", "schedule_runs", "own_session_lines",
                             "idempotency_receipts", "episodes",
-                            "summary_corrections", "session_summaries", "task_cards", "day_summaries", "proactive_log",
+                            "session_summaries", "task_cards", "day_summaries", "proactive_log",
                             "agent_memory_processed", "memory_tombstones", "memory_agent_runs", "memory_agent_events", "personal_goals", "personal_jobs",
                             "personal_job_events", "personal_job_leases", "conversations", "conversation_turns",
                             "conversation_settings", "session_management", "personal_job_runs", "personal_deliveries",
@@ -171,7 +171,6 @@ class ResetTest(unittest.TestCase):
         server.memory.set_mark(fact, "locked", True)
         with server.memory.lock:
             server.memory._sight(fact, [{"source_id": "seed", "at": 1}], 0.9); server.memory.db.commit()
-        server.rituals.set_pending("water",{"minutes":90})
         server.rituals.begin("morning","seed-ritual")
         server.rituals.settled("seed-ritual","completed")
         server.memory.set_paused(False)
@@ -266,7 +265,6 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(self.server.sessions.sessions, {})
         self.assertFalse(self.server.sessions.closed)
         self.assertEqual(self.server.rituals.today(),[])
-        self.assertEqual(self.server.rituals._pending,{})
         self.assertEqual(self.server._receipts, {})
         items = self.server.feed.since(0)
         self.assertEqual([i["event"] for i in items], ["reset"])

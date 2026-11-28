@@ -27,7 +27,7 @@
     "reminders_more": 0,
     "observed_waiting": 0
   },
-  "ritual": {"kind": "water", "since": 1793503000.0},
+  "ritual": {"kind": "report", "since": 1793503000.0},
   "agent": {"state": "waiting_you", "since": 1793503600.2, "count": 2},
   "focus": {"until": 1793505100.2, "minutes": 25},
   "proactive_speech": true,

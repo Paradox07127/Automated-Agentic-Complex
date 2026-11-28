@@ -1,7 +1,6 @@
 """Tap rituals:what a click on the character says, one at a time by priority. A daily kind counts once its
-line completed, a break or water reminder once per time it fell due; ritual_log keeps both across restarts."""
+line completed; ritual_log keeps that across restarts."""
 import datetime
-import json
 import random
 import re
 import threading
@@ -9,22 +8,14 @@ import time
 
 from character.proactive import WAITING
 
-KINDS = ("break", "water", "birthday", "morning", "report")  # highest priority first
+KINDS = ("birthday", "morning", "report")  # highest priority first
 MORNING_FROM = 5  # local hour the morning greeting opens; the report time closes it
 RETRY_AFTER = 60.0  # seconds a cancelled or failed ritual line waits before it is said again
-WATER_STALE = 2 * 3600  # seconds a water reminder stays pending
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 BIRTHDAY = (re.compile(r"(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]"), re.compile(r"(?:\d{4}[-/.])?(\d{1,2})[-/.](\d{1,2})"))
 # Each is the (facts, aim) of an events.cue. Both texts before .format go through egress.authored; the fields filled
 # in are observed, but {user_title} is the card's user_title.
 TEMPLATES = {
-    "break": ("{user_title} touched you. They have been at the computer for {minutes} minutes straight.",
-              "Use this touch to tell them how long it has been in one caring line, the way someone nearby mentions it "
-              "in passing, not like a clock; do not push, do not lecture."),
-    "water": ("{user_title} touched you. They have sat at the computer for {minutes} minutes in all, and you remember "
-              "they should drink some water.",
-              "Gently remind them to drink water in one line, like a passing bit of care; the time need not be "
-              "mentioned."),
     "birthday": ("{user_title} touched you, and today is their birthday.",
                  "Wish them a happy birthday in one line: sincere, not too grand."),
     "morning": ("This is the first time {user_title} has touched you today; it is {weekday} {time}.",
@@ -85,18 +76,7 @@ class Rituals:
         self.report_time = (int(hour), int(minute))
         self.db, self.clock, self.memory, self.summary, self.on_change = db, clock, memory, summary, on_change
         self.arc, self.greeted = arc, greeted or (lambda day: False)
-        self._pending = {}  # "break" / "water" -> (its template's fields, clock time it fell due)
         self._lock = threading.RLock() if lock is None else lock
-        now = self.clock()
-        with self._lock:
-            for kind, data, due_at in db.execute("SELECT kind, data, at FROM ritual_pending").fetchall():
-                # Water goes stale as _due drops it; a break has no such rule, so it lasts its local day.
-                fresh = (now - due_at < WATER_STALE) if kind == "water" else (_day(due_at) == _day(now))
-                if fresh:
-                    self._pending[kind] = (json.loads(data), due_at)
-                else:
-                    db.execute("DELETE FROM ritual_pending WHERE kind = ?", (kind,))
-            db.commit()
 
     def pending(self, now=None):
         """The kinds a tap may say now, highest priority first; one waiting out RETRY_AFTER is still pending."""
@@ -122,35 +102,13 @@ class Rituals:
             if row is None:
                 return
             self.db.execute("UPDATE ritual_log SET state = ?, at = ? WHERE line_id = ?", (state, self.clock(), line_id))
-            if state == "completed":
-                self._pending.pop(row[0], None)
-                self.db.execute("DELETE FROM ritual_pending WHERE kind = ?", (row[0],))
             self.db.commit()
         self._changed()
-
-    def set_pending(self, kind, data):
-        """A break or water reminder fell due; data: its template's fields."""
-        with self._lock:
-            self._pending[kind] = (dict(data), self.clock())
-            self.db.execute("INSERT OR REPLACE INTO ritual_pending (kind, data, at) VALUES (?, ?, ?)",
-                            (kind, json.dumps(self._pending[kind][0]), self._pending[kind][1]))
-            self.db.commit()
-        self._changed()
-
-    def clear_pending(self, kind):
-        with self._lock:
-            cleared = self._pending.pop(kind, None) is not None
-            self.db.execute("DELETE FROM ritual_pending WHERE kind = ?", (kind,))
-            self.db.commit()
-        if cleared:
-            self._changed()
 
     def clear(self):
-        """Forget both persisted completions and pending reminders during a full reset."""
+        """Forget the persisted completions during a full reset."""
         with self._lock:
-            self._pending.clear()
             self.db.execute("DELETE FROM ritual_log")
-            self.db.execute("DELETE FROM ritual_pending")
             self.db.commit()
 
     def today(self, now=None):
@@ -169,14 +127,6 @@ class Rituals:
         """(kind, fields) of each pending kind in priority order; lazy, so pick() reads the ledger only if it must."""
         local = datetime.datetime.fromtimestamp(now)
         day = local.date().isoformat()
-        with self._lock:
-            water = self._pending.get("water")
-            if water is not None and now - water[1] >= WATER_STALE:
-                del self._pending["water"]
-            due = dict(self._pending)
-        for kind in ("break", "water"):
-            if kind in due:
-                yield kind, dict(due[kind][0])
         if self._birthday(local) and not self._done("birthday", day):
             yield "birthday", {}
         evening = (local.hour, local.minute) >= self.report_time

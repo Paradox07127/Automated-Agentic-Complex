@@ -204,23 +204,23 @@ class DesktopPresenceTests(unittest.TestCase):
                           ('codex:b', 'awaiting_approval', 'needs_you', True, [])])
 
     def test_ritual_is_the_pending_kind_a_tap_would_say_since_the_pending_set_changed(self):
-        night = datetime.datetime(2027, 1, 4, 3, 0).timestamp()  # before the morning greeting, after no report
-        self.server.clock = lambda: night
+        night = datetime.datetime(2027, 1, 4, 4, 59).timestamp()  # before the morning greeting, after no report
+        now = [night]
+        self.server.clock = lambda: now[0]
         self.assertIsNone(snapshot(self.server)['ritual'])
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         db = open_store(Path(tmp.name) / 'rituals.sqlite')
         self.addCleanup(db.close)
-        self.server.rituals = Rituals(db, clock=lambda: night)
+        self.server.rituals = Rituals(db, clock=lambda: now[0])
         self.assertIsNone(snapshot(self.server)['ritual'])
-        self.server.rituals.set_pending('water', {'minutes': 50})  # no on_change: the feed has not heard yet
-        self.assertEqual(snapshot(self.server)['ritual'], {'kind': 'water', 'since': night})
-        self.assertEqual([i['data']['kinds'] for i in self.server.feed.since(0) if i['event'] == 'pending'], [['water']])
-        self.server.clock = lambda: night + 60
-        self.assertEqual(self.request('GET', '/desktop/presence')[1]['ritual'], {'kind': 'water', 'since': night})
-        self.server.rituals.set_pending('break', {'minutes': 90})
-        self.assertEqual(snapshot(self.server)['ritual'], {'kind': 'break', 'since': night + 60})
-        for kind in ('break', 'water'): self.server.rituals.clear_pending(kind)
+        now[0] = morning = night + 60  # the morning greeting opens; no on_change: the feed has not heard yet
+        self.assertEqual(snapshot(self.server)['ritual'], {'kind': 'morning', 'since': morning})
+        self.assertEqual([i['data']['kinds'] for i in self.server.feed.since(0) if i['event'] == 'pending'], [['morning']])
+        now[0] = morning + 60
+        self.assertEqual(self.request('GET', '/desktop/presence')[1]['ritual'], {'kind': 'morning', 'since': morning})
+        self.server.rituals.begin('morning', 'line-morning')
+        self.server.rituals.settled('line-morning', 'completed')
         self.assertIsNone(snapshot(self.server)['ritual'])
 
 

@@ -267,7 +267,7 @@ describe('parseLine', () => {
 
   it('asks no feedback on a reply to a tap', () => {
     expect(asksFeedback({ code: 'tap' })).toBe(false);
-    expect(asksFeedback({ code: 'ritual', kind: 'water' })).toBe(false);
+    expect(asksFeedback({ code: 'ritual', kind: 'report' })).toBe(false);
     expect(asksFeedback({ code: 'long_dwell', dwell_min: 12 })).toBe(true);
     expect(asksFeedback(null)).toBe(false);
   });

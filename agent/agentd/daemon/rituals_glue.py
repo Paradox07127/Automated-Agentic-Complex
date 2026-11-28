@@ -152,8 +152,7 @@ class RitualsGlueMixin:
                         self._gift_pending = None
 
     def ritual_check(self):
-        """A /feed pending item when the kinds a tap may say changed: a reminder came or went, a line settled, or
-        the clock passed a window."""
+        """A /feed pending item when the kinds a tap may say changed: a line settled, or the clock passed a window."""
         if self.rituals is None:
             return
         with self._ritual_lock:

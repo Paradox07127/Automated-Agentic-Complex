@@ -165,9 +165,6 @@ class EpisodeV2EndpointsTest(test_server.FeedServerCase):
         self.now = at(DAY2, hour, 11)
         return episode_id
 
-    def corrections(self):
-        return [row[0] for row in self.db.execute("SELECT episode_id FROM summary_corrections ORDER BY id")]
-
     def test_get_brings_each_episodes_outcome_and_edited(self):
         ran = self.episode()
         old = self.episode("旧的", hour=10)
@@ -189,17 +186,6 @@ class EpisodeV2EndpointsTest(test_server.FeedServerCase):
         self.assertEqual(self.request("DELETE", f"/episodes/{episode_id}/evidence")[0], 404)
         self.server.share_page_text = False
         self.assertEqual(self.request("GET", f"/episodes/{episode_id}/evidence"), (403, {"error": "page_text_off"}))
-
-    def test_deleting_an_episode_or_the_attention_takes_its_corrections(self):
-        gone = self.episode("上午", hour=9)
-        kept = self.episode("中午", hour=12)
-        for episode_id in (gone, kept):
-            self.episodes.edit(episode_id, "改过", "你改过了。")
-        self.assertEqual(self.request("DELETE", f"/episodes/{gone}")[0], 200)
-        self.assertEqual(self.corrections(), [kept])
-        self.server.trace = None
-        self.assertEqual(self.request("DELETE", "/attention")[0], 200)
-        self.assertEqual(self.corrections(), [])
 
     def test_runs_lists_native_generation_for_one_day_without_content(self):
         from character_agent.services.memory_service import MemoryJournal

@@ -205,7 +205,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._pauses = []  # [start, end] of each pause in the last RAW_PAST seconds, for events sent after it
         self._meetings = []  # the same for the meeting switch; apart, so resuming a pause does not end a meeting
         self.correction = None  # PUT /context/activity: {"activity", "until", "focus_id"}, or None
-        self.user_state = UserState(lambda *row: self.attention.log_state(*row))
+        self.user_state = UserState()
         self.agent_meta = None  # AgentMeta: hook sessions' titles; None knows none
         self._state_lock = threading.Lock()  # activity() read to update vs forget_user_state()
         self.episodes = None  # Episodes; None keeps no episodes

@@ -170,7 +170,7 @@ class Memory:
                             [(ident,) for ident in affected])
         self.db.executemany("UPDATE facts SET text=NULL,state='deleted' WHERE fact_id=?",
                             [(ident,) for ident in affected - {fact_id}])
-        for table,key in (('episodes_fts','rowid'),('summary_corrections','episode_id'),('episodes','id')):
+        for table,key in (('episodes_fts','rowid'),('episodes','id')):
             self.db.executemany(f'DELETE FROM {table} WHERE {key}=?',[(v,) for v in removed_episodes])
         return affected
 

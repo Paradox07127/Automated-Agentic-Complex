@@ -92,8 +92,6 @@ SCHEMA = (
     "CREATE INDEX IF NOT EXISTS desk_log_at ON desk_log (at)",
     "CREATE TABLE IF NOT EXISTS ritual_log (day TEXT NOT NULL, kind TEXT NOT NULL, line_id TEXT NOT NULL,"
     " state TEXT NOT NULL, at REAL NOT NULL)",
-    # data: the reminder's template fields as JSON; at: the clock time it fell due
-    "CREATE TABLE IF NOT EXISTS ritual_pending (kind TEXT PRIMARY KEY, data TEXT NOT NULL, at REAL NOT NULL)",
     "CREATE TABLE IF NOT EXISTS own_session_lines (session_id TEXT NOT NULL, seq INTEGER NOT NULL,"
     " role TEXT NOT NULL, text TEXT NOT NULL, ts REAL NOT NULL, PRIMARY KEY (session_id, seq))",
     "CREATE TABLE IF NOT EXISTS tasks (task_id TEXT PRIMARY KEY, target TEXT NOT NULL, cwd TEXT NOT NULL,"
@@ -127,16 +125,18 @@ SCHEMA = (
     " title TEXT NOT NULL, description TEXT NOT NULL, threads TEXT NOT NULL, open_questions TEXT NOT NULL,"
     " apps TEXT NOT NULL, hosts TEXT NOT NULL, created_at REAL NOT NULL, titles TEXT NOT NULL, typed INTEGER NOT NULL,"
     " presence TEXT, user_actions TEXT NOT NULL, agent_actions TEXT NOT NULL,"
-    " version INTEGER NOT NULL, run_id TEXT, edited INTEGER NOT NULL DEFAULT 0)",
+    " version INTEGER NOT NULL, run_id TEXT, edited INTEGER NOT NULL DEFAULT 0, owner TEXT)",
     # rowid = episodes.id; body is history.terms() of the title, description and threads joined by spaces
     "CREATE VIRTUAL TABLE IF NOT EXISTS episodes_fts USING fts5(body, tokenize='unicode61')",
-    # one row per user edit of an episode's title and description (PATCH /episodes/<id>); at: epoch seconds
-    "CREATE TABLE IF NOT EXISTS summary_corrections (id INTEGER PRIMARY KEY AUTOINCREMENT,"
-    " episode_id INTEGER NOT NULL, at REAL NOT NULL, old_title TEXT NOT NULL, old_description TEXT NOT NULL,"
-    " new_title TEXT NOT NULL, new_description TEXT NOT NULL)",
-    "CREATE INDEX IF NOT EXISTS summary_corrections_episode ON summary_corrections (episode_id)",
 ) + (MEMORY_AGENT_SCHEMA + DELIVERY_SCHEMA + OBSERVATION_BRIEF_SCHEMA + CONTINUOUS_OBSERVATION_SCHEMA
-     + WORKLOG_SCHEMA + SCHEDULE_SCHEMA + CONVERSATION_SCHEMA + SESSION_MANAGEMENT_SCHEMA + SEMANTIC_ATTEMPTS_SCHEMA)
+     + WORKLOG_SCHEMA + SCHEDULE_SCHEMA + CONVERSATION_SCHEMA + SESSION_MANAGEMENT_SCHEMA + SEMANTIC_ATTEMPTS_SCHEMA) + (
+    """CREATE TRIGGER IF NOT EXISTS observation_frame_cleanup AFTER DELETE ON observation_frames BEGIN
+        DELETE FROM observation_processed WHERE id=OLD.id;
+        DELETE FROM observation_input_identity WHERE observation_id=OLD.id;
+        DELETE FROM observation_aliases WHERE id=OLD.id OR canonical_id=OLD.id;
+        DELETE FROM observation_content WHERE hash=OLD.content_hash
+            AND NOT EXISTS (SELECT 1 FROM observation_frames WHERE content_hash=OLD.content_hash);
+    END""",)
 
 
 class _Checkpoints:
@@ -272,26 +272,6 @@ def open_store(path):
     db.execute("PRAGMA mmap_size=268435456")
     for statement in SCHEMA:
         db.execute(statement)
-    fact_columns = {row[1] for row in db.execute('PRAGMA table_info(facts)')}
-    if 'owner' not in fact_columns:
-        db.execute('ALTER TABLE facts ADD COLUMN owner TEXT')
-    if 'changed_by' not in fact_columns:
-        db.execute('ALTER TABLE facts ADD COLUMN changed_by TEXT')
-    if 'owner' not in {r[1] for r in db.execute('PRAGMA table_info(episodes)')}:
-        db.execute('ALTER TABLE episodes ADD COLUMN owner TEXT')
-    if 'series_at' not in {r[1] for r in db.execute('PRAGMA table_info(commitments)')}:
-        db.execute('ALTER TABLE commitments ADD COLUMN series_at REAL')
-    if 'accepted_at' not in {r[1] for r in db.execute('PRAGMA table_info(schedules)')}:
-        db.execute('ALTER TABLE schedules ADD COLUMN accepted_at REAL')
-    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='observation_frame_cleanup'").fetchone():
-        db.execute('''CREATE TRIGGER observation_frame_cleanup AFTER DELETE ON observation_frames BEGIN
-            DELETE FROM observation_processed WHERE id=OLD.id;
-            DELETE FROM observation_input_identity WHERE observation_id=OLD.id;
-            DELETE FROM observation_aliases WHERE id=OLD.id OR canonical_id=OLD.id;
-            DELETE FROM observation_content WHERE hash=OLD.content_hash
-                AND NOT EXISTS (SELECT 1 FROM observation_frames WHERE content_hash=OLD.content_hash);
-        END''')
-        db.commit()
     return db
 
 

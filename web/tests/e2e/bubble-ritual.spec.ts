@@ -91,10 +91,10 @@ const ritual = (page: Page, name: string) => page.locator('[data-bubble]').getBy
 test('a refused ritual shows its reason and remains available to retry', async ({ page }) => {
   await openNative(page, {
     state: STATE,
-    presence: presence({ ritual: { kind: 'water', since: Date.now() / 1000 - 1800 } }),
+    presence: presence({ ritual: { kind: 'report', since: Date.now() / 1000 - 1800 } }),
     claimError: '角色在忙，等这一轮做完',
   });
-  const button = ritual(page, '喝水提醒');
+  const button = ritual(page, '今日汇报');
   await button.click();
   await expect(page.getByRole('alert')).toHaveText('角色在忙，等这一轮做完');
   await expect(button).toBeEnabled();
@@ -103,12 +103,12 @@ test('a refused ritual shows its reason and remains available to retry', async (
 });
 
 test('a ritual presence names shows before the feed says anything; the feed rules after', async ({ page }) => {
-  await openNative(page, { state: STATE, presence: presence({ ritual: { kind: 'water', since: Date.now() / 1000 - 1800 } }) });
-  await expect(ritual(page, '喝水提醒')).toBeVisible();
-  await feed(page, 'pending', { kinds: ['break'], since: new Date().toISOString() });
-  await expect(ritual(page, '久坐提醒')).toBeVisible();
-  await push(page, 'desktop.onPresence', presence({ ritual: { kind: 'water', since: Date.now() / 1000 } }));
-  await expect(ritual(page, '久坐提醒')).toBeVisible();
+  await openNative(page, { state: STATE, presence: presence({ ritual: { kind: 'report', since: Date.now() / 1000 - 1800 } }) });
+  await expect(ritual(page, '今日汇报')).toBeVisible();
+  await feed(page, 'pending', { kinds: ['birthday'], since: new Date().toISOString() });
+  await expect(ritual(page, '生日')).toBeVisible();
+  await push(page, 'desktop.onPresence', presence({ ritual: { kind: 'report', since: Date.now() / 1000 } }));
+  await expect(ritual(page, '生日')).toBeVisible();
   await feed(page, 'pending', { kinds: [], since: new Date().toISOString() });
-  await expect(page.locator('[data-bubble]').getByRole('button', { name: /提醒$/ })).toHaveCount(0);
+  await expect(page.locator('[data-bubble]').getByRole('button', { name: /^(今日汇报|生日)$/ })).toHaveCount(0);
 });

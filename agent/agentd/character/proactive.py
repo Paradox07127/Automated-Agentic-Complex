@@ -89,9 +89,8 @@ def _version(scene):
 
 class Proactive:
     def __init__(self, store, gate, publish, start_line, busy, judge=None, clock=time.time, spawn=_thread,
-                 activity=None, claim=None, sessions=None, break_minutes=0, water_minutes=0, deliver="speak",
-                 on_pending=None, on_clear=None, log=None, user=lambda: PROMPT_USER, language=lambda: None,
-                 absence=lambda: None):
+                 activity=None, claim=None, sessions=None, break_minutes=0, water_minutes=0, log=None,
+                 user=lambda: PROMPT_USER, language=lambda: None, absence=lambda: None):
         """publish(event, data) -> /feed; start_line(line_id, text, reason=, material=) runs a mouth line, material
         (observed text or None) going to its live context only; busy() -> a line or speech is in progress; judge
         None turns comments off. activity() -> activity.assemble's result or None; claim(line_id, text, recheck,
@@ -99,9 +98,7 @@ class Proactive:
         start_line when given; recheck() -> may the line still be voiced. Whoever runs the line calls
         gate.commit("comment") and voiced() once it is voiced. sessions() -> Registry.snapshot(); None turns
         back reports off. break_minutes: active minutes before a break line; 0 turns it off.
-        deliver "tap": a due break, and every water_minutes of active time a water reminder, go to
-        on_pending(kind, data) to wait for a tap on the character instead of being said; on_clear("break") once
-        the break clock restarts. In "speak" mode water waits for a quiet moment. water_minutes 0 turns it off.
+        water_minutes: active minutes before a water line, which waits for a quiet moment; 0 turns it off.
         log: the ProactiveLog
         unanswered lines are marked ignored in and the 少说点 factor is kept in; None keeps neither.
         user() -> the shown character's user_title, which the lines and judge questions name the user by.
@@ -114,7 +111,6 @@ class Proactive:
         self.activity, self.claim, self.sessions = activity, claim, sessions
         self._back = None  # line_id of the last started back report; voiced() starts the back cooldown
         self.break_minutes, self.water_minutes = break_minutes, water_minutes
-        self.deliver, self.on_pending, self.on_clear = deliver, on_pending, on_clear
         self._water_s = 0.0  # active seconds since the last water reminder
         self._water_beat = None  # clock time of the last active heartbeat; None after an inactive one
         self._water_retry_at = 0.0
@@ -352,10 +348,6 @@ class Proactive:
                 or counts.get("keys_60s", 0) + 6 * counts.get("clicks_10s", 0) < BREAK_INPUT:
             return
         minutes = round((now - self._active_since) / 60)
-        if self.deliver == "tap":
-            self._break_due = now + self.break_minutes * 60
-            self.on_pending("break", {"minutes": minutes})
-            return
         if body["idle_s"] < 3 or now < self._break_retry_at:
             return
         self._break_retry_at = now + 30
@@ -399,11 +391,9 @@ class Proactive:
         return speak
 
     def _break_reset(self):
-        """The user was away: the break clock starts over, and a pending break reminder has been taken."""
+        """The user was away: the break clock starts over."""
         self._active_since = self._break_due = None
         self._break_retry_at = 0.0
-        if self.deliver == "tap":
-            self.on_clear("break")
 
     def _water(self, body):
         """Active time between heartbeats adds up, across absences, to a water reminder every water_minutes."""
@@ -417,10 +407,6 @@ class Proactive:
             self._water_s += now - self._water_beat
         self._water_beat = now
         if self._water_s < self.water_minutes * 60:
-            return
-        if self.deliver == "tap":
-            self._water_s = 0.0
-            self.on_pending("water", {"minutes": self.water_minutes})
             return
         # Wait for a short pause in input and try at most once per cooldown interval.
         if body["idle_s"] < 3 or now < self._water_retry_at:

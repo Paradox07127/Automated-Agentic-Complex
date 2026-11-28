@@ -160,9 +160,7 @@ class Conversations:
                     task_id = result.get('task_id') if isinstance(result, dict) else None
                     if isinstance(task_id, str):
                         (task_ids if owner == ident else other_tasks).add(task_id)
-                for table in ('personal_job_events', 'personal_job_leases'):
-                    self.db.execute('DELETE FROM ' + table + ' WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE conversation_id=?)', (ident,))
-                self.db.execute('DELETE FROM personal_jobs WHERE conversation_id=?', (ident,))
+                self._delete_jobs('conversation_id=?', (ident,))
                 for task_id in task_ids - other_tasks:
                     self.db.execute("DELETE FROM task_events WHERE task_id IN (SELECT task_id FROM tasks WHERE task_id=? AND target='character')", (task_id,))
                     self.db.execute("DELETE FROM tasks WHERE task_id=? AND target='character'", (task_id,))
@@ -182,8 +180,15 @@ class Conversations:
             self.run_store.forget_runs((), conversation_id=ident)
         return turn_ids if delete else self.get(ident)
 
+    def _delete_jobs(self, where, args=()):
+        """Under the lock: the personal_jobs rows matching where, with their events and leases."""
+        for table in ('personal_job_events', 'personal_job_leases'):
+            self.db.execute('DELETE FROM ' + table + ' WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE ' + where + ')', args)
+        self.db.execute('DELETE FROM personal_jobs WHERE ' + where, args)
+
     def clear(self):
         # Caller holds history.lock.
+        self._delete_jobs('conversation_id IS NOT NULL')
         self.db.execute('DELETE FROM conversation_turns')
         self.db.execute('DELETE FROM conversations')
         self.db.execute('DELETE FROM conversation_settings')

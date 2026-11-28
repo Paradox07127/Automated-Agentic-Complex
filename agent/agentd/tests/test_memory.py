@@ -581,29 +581,6 @@ class FactMarksTest(unittest.TestCase):
         fixture = json.loads((FIXTURES / "memory-versions.json").read_text(encoding="utf-8"))
         self.assertEqual(mismatches(fixture, body, ["versions[].by"], []), [])
 
-    def test_store_without_the_new_columns_reads_with_defaults(self):
-        self.db.close()
-        old = Path(self.tmp.name) / "old.db"
-        import sqlite3
-        db = sqlite3.connect(old)
-        db.executescript("""
-            CREATE TABLE facts (id INTEGER PRIMARY KEY, fact_id TEXT NOT NULL, version INTEGER NOT NULL,
-                kind TEXT NOT NULL, text TEXT, source TEXT NOT NULL, evidence TEXT NOT NULL, occurred_at REAL,
-                recorded_at REAL NOT NULL, state TEXT NOT NULL, last_used_at REAL, reinforcement REAL NOT NULL DEFAULT 0,
-                reinforced_at REAL, owner TEXT, UNIQUE(fact_id, version));
-            INSERT INTO facts (fact_id, version, kind, text, source, evidence, recorded_at, state)
-                VALUES ('old', 1, 'fact', '旧的一条', 'asserted_by_user', '[]', 5.0, 'active');
-        """)
-        db.close()
-        self.db = open_store(old)
-        self.memory = Memory(self.db, clock=self.tick)
-        [fact] = self.memory.active()
-        self.assertEqual((fact["text"], fact["locked"], fact["quiet"]), ("旧的一条", False, False))
-        self.assertEqual(self.memory.versions("old"), [{"version": 1, "text": "旧的一条", "source": "asserted_by_user",
-                                                         "by": None, "at": 5.0}])
-        self.memory.set_mark("old", "quiet", True)
-        self.assertTrue(self.memory.active()[0]["quiet"])
-
     def test_marks_are_set_and_cleared_through_the_routes(self):
         ident = self.memory.add("提交前先跑测试", "asserted_by_user", kind="agreement")
         self.assertEqual(self.answer(MemoryMixin._fact_mark_put, ident, "locked", body={"locked": "yes"}),

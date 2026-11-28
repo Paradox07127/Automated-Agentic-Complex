@@ -22,9 +22,6 @@ SELECT = f"SELECT {FIELDS} FROM episodes e"
 SELECT_DAY = f"SELECT {FIELDS}, e.titles, e.typed FROM episodes e"  # day()'s and get()'s rows
 
 
-CORRECTION_COLUMNS = ("episode_id", "at", "old_title", "old_description", "new_title", "new_description")
-
-
 RECALL_MAX = 6  # episodes a time word recalls, spread over its range
 
 
@@ -117,31 +114,21 @@ class Episodes:
         return None if row is None else _day_row(row)
 
     def edit(self, episode_id, title, description):
-        """The user's title and description for an episode, its index body rebuilt and the change recorded in
-        summary_corrections; the episode as get() gives it, or None when it does not exist."""
+        """The user's title and description for an episode, its index body rebuilt; the episode as get() gives it,
+        or None when it does not exist."""
         with self.lock:
-            row = self.db.execute("SELECT title, description, threads, user_actions, agent_actions FROM episodes"
-                                  " WHERE id = ?", (episode_id,)).fetchone()
+            row = self.db.execute("SELECT threads, user_actions, agent_actions FROM episodes WHERE id = ?",
+                                  (episode_id,)).fetchone()
             if row is None:
                 return None
-            old_title, old_description, threads, user_actions, agent_actions = row
+            threads, user_actions, agent_actions = row
             self.db.execute("UPDATE episodes SET title = ?, description = ?, edited = 1 WHERE id = ?",
                             (title, description, episode_id))
             self.db.execute("DELETE FROM episodes_fts WHERE rowid = ?", (episode_id,))
             self.db.execute("INSERT INTO episodes_fts (rowid, body) VALUES (?, ?)", (episode_id, _body(
                 title, description, json.loads(threads), json.loads(user_actions) + json.loads(agent_actions))))
-            self.db.execute(f"INSERT INTO summary_corrections ({', '.join(CORRECTION_COLUMNS)})"
-                            f" VALUES ({', '.join('?' * len(CORRECTION_COLUMNS))})",
-                            (episode_id, self.clock(), old_title, old_description, title, description))
             self.db.commit()
         return self.get(episode_id)
-
-    def corrections(self, limit=8):
-        """The user's latest edits, newest first."""
-        with self.lock:
-            rows = self.db.execute(f"SELECT {', '.join(CORRECTION_COLUMNS)} FROM summary_corrections"
-                                   " ORDER BY at DESC, id DESC LIMIT ?", (limit,)).fetchall()
-        return [dict(zip(CORRECTION_COLUMNS, row)) for row in rows]
 
     def search(self, query, k=3, *, character_id=None):
         """The k episodes that best match query (bm25)."""
@@ -214,14 +201,12 @@ class Episodes:
         with self.lock:
             deleted = self.db.execute("DELETE FROM episodes").rowcount
             self.db.execute("DELETE FROM episodes_fts")
-            self.db.execute("DELETE FROM summary_corrections")
             self.db.commit()
         return deleted
 
     def _delete(self, ids):
-        """Under the lock: the rows of ids, their index rows and corrections go; returns ids."""
+        """Under the lock: the rows of ids and their index rows go; returns ids."""
         self.db.executemany("DELETE FROM episodes_fts WHERE rowid = ?", [(row_id,) for row_id in ids])
-        self.db.executemany("DELETE FROM summary_corrections WHERE episode_id = ?", [(row_id,) for row_id in ids])
         self.db.executemany("DELETE FROM episodes WHERE id = ?", [(row_id,) for row_id in ids])
         self.db.commit()
         return ids
