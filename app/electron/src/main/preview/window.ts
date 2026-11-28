@@ -3,6 +3,7 @@
 // closing it ends the connection.
 import { type BrowserWindow, screen, sharedTexture } from 'electron';
 import { BridgeFailure } from '../../common/bridge.ts';
+import { PREVIEW_CLEAR, PREVIEW_HIDE, PREVIEW_PLACE } from '../../common/channels.ts';
 import type { ShellPlatform } from '../../common/config.ts';
 import { PushSource } from '../../common/push.ts';
 import type { PreviewRect } from '../ops/preview.ts';
@@ -57,7 +58,7 @@ export class WindowPreview implements PreviewView {
     const win = this.options.window();
     if (!win || win.isDestroyed()) return;
     if (win !== this.win) this.attach(win);
-    win.webContents.send('preview:place', rect);
+    win.webContents.send(PREVIEW_PLACE, rect);
     this.shown = true;
     this.rect = rect;
     this.session?.syncPlayback();
@@ -89,7 +90,7 @@ export class WindowPreview implements PreviewView {
 
   hide(): void {
     this.shown = false;
-    if (this.win && !this.win.isDestroyed()) this.win.webContents.send('preview:hide');
+    if (this.win && !this.win.isDestroyed()) this.win.webContents.send(PREVIEW_HIDE);
     this.session?.syncPlayback();
   }
 
@@ -102,7 +103,7 @@ export class WindowPreview implements PreviewView {
       transport: this.options.addon, service: this.service, log: this.options.log,
       presenter: {
         get active() { return active(); },
-        clear: () => { if (!win.isDestroyed()) win.webContents.send('preview:clear'); },
+        clear: () => { if (!win.isDestroyed()) win.webContents.send(PREVIEW_CLEAR); },
         present: (surface, done) => this.present(win, surface, done),
       },
       progress: (fraction) => this.progress.send(fraction === null ? null : { fraction }),

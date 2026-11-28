@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { BridgeFailure, handle } from '../src/common/bridge.ts';
+import { PREVIEW_HIDE, PREVIEW_PLACE } from '../src/common/channels.ts';
 import { PageSession } from '../src/common/page.ts';
 import { PushSource } from '../src/common/push.ts';
 import { ORIGIN } from '../src/common/ui.ts';
@@ -940,9 +941,9 @@ test('the preload drops the drawn frame on preview:hide, so the next place does 
     ipcRenderer: { sendSync: () => ({ surface: 'main' }), on: (channel: string, fn: (...args: unknown[]) => void) => handlers.set(channel, fn) },
     contextBridge: { executeInMainWorld() {} }, sharedTexture: { setSharedTextureReceiver() {} }, webUtils: {},
   }, '../src/preload/index.ts');
-  handlers.get('preview:place')!({}, { x: 0, y: 0, w: 300, h: 400 });
+  handlers.get(PREVIEW_PLACE)!({}, { x: 0, y: 0, w: 300, h: 400 });
   assert.equal(canvas.hidden, false);
-  handlers.get('preview:hide')!({});
+  handlers.get(PREVIEW_HIDE)!({});
   assert.equal(canvas.hidden, true);
   assert.deepEqual(clears, [[0, 0, 600, 800]]);
 });

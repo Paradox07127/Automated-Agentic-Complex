@@ -6,9 +6,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import {
-  APPEARANCE_CHANNEL, appearanceOf, applyAppearance, applyPage, glassSupported, mainWindowGround, type PageAppearance,
+  appearanceOf, applyAppearance, applyPage, glassSupported, mainWindowGround, type PageAppearance,
 } from '../src/common/appearance.ts';
 import { handle } from '../src/common/bridge.ts';
+import { APPEARANCE_CHANNEL } from '../src/common/channels.ts';
 import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { current, planSave, rowById, schema, snapshot } from '../src/common/settings.ts';

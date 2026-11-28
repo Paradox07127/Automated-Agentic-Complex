@@ -2,15 +2,19 @@
 // window it also draws the character page's live preview (src/main/preview/window.ts).
 import { contextBridge, ipcRenderer, sharedTexture, webUtils } from 'electron';
 import { MAX_SCOPE_FILES, pastedImages } from '../common/adoption.ts';
-import { APPEARANCE_CHANNEL, applyPage, type PageAppearance } from '../common/appearance.ts';
+import { applyPage, type PageAppearance } from '../common/appearance.ts';
 import type { Boot, Reply } from '../common/bridge.ts';
+import {
+  APPEARANCE_CHANNEL, BRIDGE_BOOT, BRIDGE_INVOKE, BRIDGE_PUSH, FILES_ADOPT, FILES_PASTE, FILES_RELEASE, PREVIEW_CLEAR, PREVIEW_HIDE,
+  PREVIEW_PLACE,
+} from '../common/channels.ts';
 import { installBridge, type Push } from '../common/shim.ts';
 
 /** Frames from the main process, fitted inside the rect the page reported; clicks pass through to the page. The canvas fills the
  *  page's `[data-preview-layer]` when it has one (the page's UI stands over it), else it stands over the rect above everything. */
 function installPreview(): void {
   let canvas: HTMLCanvasElement | null = null;
-  ipcRenderer.on('preview:place', (_e, r: { x: number; y: number; w: number; h: number }) => {
+  ipcRenderer.on(PREVIEW_PLACE, (_e, r: { x: number; y: number; w: number; h: number }) => {
     if (!canvas) {
       canvas = document.createElement('canvas');
       canvas.id = 'agentic-complex-preview';
@@ -25,13 +29,13 @@ function installPreview(): void {
     canvas.hidden = false;
   });
   // The next place may be another character's (a switch): her last frame must not show until a new one draws.
-  ipcRenderer.on('preview:hide', () => {
+  ipcRenderer.on(PREVIEW_HIDE, () => {
     if (!canvas) return;
     canvas.hidden = true;
     canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
   });
   // A load that builds anew: the old frame must not stand over the page's loading bar; the next frame draws again.
-  ipcRenderer.on('preview:clear', () => {
+  ipcRenderer.on(PREVIEW_CLEAR, () => {
     if (canvas) canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
   });
   sharedTexture.setSharedTextureReceiver(async ({ importedSharedTexture: texture }) => {
@@ -53,22 +57,22 @@ function installPreview(): void {
   });
 }
 
-const boot = ipcRenderer.sendSync('bridge:boot') as Boot | null;
+const boot = ipcRenderer.sendSync(BRIDGE_BOOT) as Boot | null;
 if (boot) {
   contextBridge.executeInMainWorld({
     func: installBridge,
     args: [
       boot,
-      (op: string, args: unknown[]) => ipcRenderer.invoke('bridge:invoke', { op, args }) as Promise<Reply>,
-      (push: Push) => { ipcRenderer.on('bridge:push', (_e, id, stream, kind, payload) => push(id, stream, kind, payload)); },
+      (op: string, args: unknown[]) => ipcRenderer.invoke(BRIDGE_INVOKE, { op, args }) as Promise<Reply>,
+      (push: Push) => { ipcRenderer.on(BRIDGE_PUSH, (_e, id, stream, kind, payload) => push(id, stream, kind, payload)); },
       boot.surface === 'main' ? {
         // getPathForFile gives '' for a File the page built itself, so only real drops reach main.
         adopt: (files: File[]) => {
           const batch = Array.prototype.slice.call(files, 0, MAX_SCOPE_FILES) as File[];
-          return ipcRenderer.invoke('files:adopt', batch.map(f => webUtils.getPathForFile(f)));
+          return ipcRenderer.invoke(FILES_ADOPT, batch.map(f => webUtils.getPathForFile(f)));
         },
-        release: (handle: string) => ipcRenderer.invoke('files:release', handle),
-        paste: (items: unknown[]) => ipcRenderer.invoke('files:paste', pastedImages(items)),
+        release: (handle: string) => ipcRenderer.invoke(FILES_RELEASE, handle),
+        paste: (items: unknown[]) => ipcRenderer.invoke(FILES_PASTE, pastedImages(items)),
       } : undefined,
     ],
   });

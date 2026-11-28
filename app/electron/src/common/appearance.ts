@@ -1,4 +1,5 @@
 // 设置 › 显示 › 外观 on the main window: the native theme, the window's glass ground, what its page shows of them, and zoom.
+import { APPEARANCE_CHANNEL } from './channels.ts';
 import type { ShellPlatform } from './config.ts';
 import type { SettingValue } from './settings.ts';
 
@@ -17,8 +18,6 @@ export interface Appearance {
 
 /** What the main window's page takes over `APPEARANCE_CHANNEL`. */
 export type PageAppearance = Pick<Appearance, 'glass' | 'glassAlpha' | 'reduceMotion'>;
-
-export const APPEARANCE_CHANNEL = 'appearance';
 
 /** Windows 11 22H2 (build 22621) is the first Windows that takes a background material. */
 export function glassSupported(platform: ShellPlatform, release: string): boolean {

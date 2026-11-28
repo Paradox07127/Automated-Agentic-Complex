@@ -5,7 +5,7 @@
 import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 import { BridgeFailure, type Handler } from '../common/bridge.ts';
 import type { Box } from '../common/c3.ts';
-import { PageSession } from '../common/page.ts';
+import { PageSession, pageSessionFor } from '../common/page.ts';
 import type { Point, Rect, ScreenInfo } from '../common/placement.ts';
 
 export interface OverlayOptions {
@@ -100,9 +100,7 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
     if (this.win) return this.win;
     const win = this.win = this.o.makeWindow();
     const contents = win.webContents, id = contents.id;
-    const page = new PageSession((sub, stream, kind, payload) => {
-      if (!contents.isDestroyed()) contents.send('bridge:push', sub, stream, kind, payload);
-    });
+    const page = pageSessionFor(contents);
     this.o.register(contents, page, new Map([...this.o.baseOps, ...Object.entries(this.ops()),
       ['window.setInteractiveRegions', ([list]) => {
         this.regions = parseRegions(list);

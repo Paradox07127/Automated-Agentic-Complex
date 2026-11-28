@@ -6,7 +6,7 @@ import type { BrowserWindow, BrowserWindowConstructorOptions, WebContents } from
 import type { Handler } from '../../common/bridge.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import type { ShellPlatform } from '../../common/config.ts';
-import { PageSession } from '../../common/page.ts';
+import { PageSession, pageSessionFor } from '../../common/page.ts';
 import { ORIGIN } from '../../common/ui.ts';
 import { readObject } from '../ops/settings.ts';
 import { type CommandResult, LINK_TIMING, type LinkEvent } from '../renderer/link.ts';
@@ -148,9 +148,7 @@ export function onboardingWindow(o: OnboardingWindowOptions): OnboardingWindow {
       const w = o.makeWindow(windowOptions(o.workArea(), platform));
       const contents = w.webContents, id = contents.id;
       insertPageChrome(contents, platform);
-      const page = new PageSession((sub, stream, kind, payload) => {
-        if (!contents.isDestroyed()) contents.send('bridge:push', sub, stream, kind, payload);
-      });
+      const page = pageSessionFor(contents);
       o.register(contents, page, ops);
       if (o.guard) guardWebContents(contents, 'main', o.guard);
       // Subscriptions end with the document that made them.

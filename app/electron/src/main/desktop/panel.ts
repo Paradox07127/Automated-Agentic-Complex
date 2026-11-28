@@ -5,7 +5,7 @@
 import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 import type { FollowPanel } from '../../common/desktop-follow.ts';
 import { type AnchorPayload, type CardInsets, insetsOf, type PanelKind } from '../../common/desktop-layout.ts';
-import { PageSession } from '../../common/page.ts';
+import { PageSession, pageSessionFor } from '../../common/page.ts';
 import type { Rect } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { MAX_REGIONS } from '../interactive-overlay.ts';
@@ -127,9 +127,7 @@ export class DesktopPanel implements FollowPanel {
     if (this.win) return;
     const win = this.win = this.o.makeWindow();
     const contents = win.webContents, id = contents.id;
-    const page = new PageSession((sub, stream, kind, payload) => {
-      if (!contents.isDestroyed()) contents.send('bridge:push', sub, stream, kind, payload);
-    });
+    const page = pageSessionFor(contents);
     this.o.register(contents, page);
     if (this.o.guard) guardWebContents(contents, 'stack', this.o.guard);
     contents.on('did-start-navigation', (e) => {

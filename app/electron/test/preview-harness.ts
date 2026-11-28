@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain, protocol } from 'electron';
 import { boot, handle } from '../src/common/bridge.ts';
+import { BRIDGE_BOOT, BRIDGE_INVOKE } from '../src/common/channels.ts';
 import { ORIGIN, SCHEME } from '../src/common/ui.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { previewOps } from '../src/main/ops/preview.ts';
@@ -92,8 +93,8 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>E2C preview</title>
 
 // Closing the window must not quit before the closed connection is seen through.
 app.on('window-all-closed', () => {});
-ipcMain.on('bridge:boot', (e) => { e.returnValue = boot('main'); });
-ipcMain.handle('bridge:invoke', (e, message: unknown) =>
+ipcMain.on(BRIDGE_BOOT, (e) => { e.returnValue = boot('main'); });
+ipcMain.handle(BRIDGE_INVOKE, (e, message: unknown) =>
   handle('main', { mainFrame: e.senderFrame === e.sender.mainFrame, origin: e.senderFrame?.origin ?? '' }, message, ops));
 
 const js = <T>(code: string) => win!.webContents.executeJavaScript(code) as Promise<T>;

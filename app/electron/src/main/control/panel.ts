@@ -6,7 +6,7 @@
 import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 import type { Handler } from '../../common/bridge.ts';
 import { CARD_PHASES, type ComputerUsePanelState, headAnchor, PANEL_WIDTH, panelFrame } from '../../common/computer-control.ts';
-import { PageSession } from '../../common/page.ts';
+import { PageSession, pageSessionFor } from '../../common/page.ts';
 import type { Point, Rect, ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { computerUsePanelOps, type PanelHost } from '../ops/computer-use.ts';
@@ -59,9 +59,7 @@ export class ControlPanel {
     if (this.win && !this.win.isDestroyed()) return this.win;
     const win = this.win = this.o.makeWindow();
     const contents = win.webContents, id = contents.id;
-    const page = new PageSession((sub, stream, kind, payload) => {
-      if (!contents.isDestroyed()) contents.send('bridge:push', sub, stream, kind, payload);
-    });
+    const page = pageSessionFor(contents);
     this.o.register(contents, page, new Map([...this.o.baseOps, ...Object.entries(computerUsePanelOps(this.o.host, this))]));
     contents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) page.end(); });
     contents.on('render-process-gone', () => page.end());

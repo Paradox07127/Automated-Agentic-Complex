@@ -15,6 +15,7 @@ import { appearanceOf, applyAppearance, glassSupported, mainWindowGround } from 
 import { type ChildState } from '../common/agentd.ts';
 import type { Rect as HelperRect } from '../common/attention.ts';
 import { boot, BridgeFailure, handle, type Handler, type Reply, type Surface } from '../common/bridge.ts';
+import { BRIDGE_BOOT, BRIDGE_INVOKE, FILES_ADOPT, FILES_PASTE, FILES_RELEASE } from '../common/channels.ts';
 import { computerUseState } from '../common/computer-control.ts';
 import type { ActionPlayed } from '../common/c3.ts';
 import { DesktopPlay } from '../common/desktop-action.ts';
@@ -27,7 +28,7 @@ import { type Config, configLogLine, launchCharacter, SERVICE_IDS, type ServiceI
 import { FeedSource, SharedSource } from '../common/feed.ts';
 import { processStatus } from '../common/menus.ts';
 import { hookCommand } from '../common/onboarding.ts';
-import { PageSession } from '../common/page.ts';
+import { PageSession, pageSessionFor } from '../common/page.ts';
 import { DEFAULT_PLUGINS, enabledPlugins, shellPlan, type Subsystem } from '../common/plugins.ts';
 import { PushSource } from '../common/push.ts';
 import { desktopScreens } from '../common/desktop-screens.ts';
@@ -821,9 +822,7 @@ function openMain(activate = true): void {
     e.preventDefault();
     openMainAt(route);
   });
-  const page = new PageSession((sub, stream, kind, payload) => {
-    if (!contents.isDestroyed()) contents.send('bridge:push', sub, stream, kind, payload);
-  });
+  const page = pageSessionFor(contents);
   if (serve) {
     pages.set(id, { surface: 'main', page });
     guardWebContents(contents, 'main', webGuard);
@@ -1243,7 +1242,7 @@ function startDesktop(): void {
   if (renderer) showAvatarLoading(renderer.loading);
 }
 
-ipcMain.on('bridge:boot', (e) => {
+ipcMain.on(BRIDGE_BOOT, (e) => {
   const entry = pages.get(e.sender.id);
   const helperOps = helper?.hello?.ops;
   e.returnValue = entry ? boot(entry.surface, shellPlatform(), Array.isArray(helperOps) ? helperOps as string[] : null,
@@ -1251,19 +1250,19 @@ ipcMain.on('bridge:boot', (e) => {
 });
 
 // Dropped and pasted files, from the preload only (src/main/ops/adopt.ts); the main frame's page gets handles back.
-ipcMain.handle('files:adopt', (e, paths: unknown) => {
+ipcMain.handle(FILES_ADOPT, (e, paths: unknown) => {
   const page = filePage(e, pages.get(e.sender.id));
   return page ? adoptPaths(paths, page.picked) : [];
 });
-ipcMain.handle('files:release', (e, handle: unknown) => {
+ipcMain.handle(FILES_RELEASE, (e, handle: unknown) => {
   if (typeof handle === 'string') filePage(e, pages.get(e.sender.id))?.release(handle);
 });
-ipcMain.handle('files:paste', (e, items: unknown) => {
+ipcMain.handle(FILES_PASTE, (e, items: unknown) => {
   const page = filePage(e, pages.get(e.sender.id));
   return page && config ? adoptPasted(items, page, join(config.supportDir, 'pasted')) : [];
 });
 
-ipcMain.handle('bridge:invoke', (e, message: unknown): Reply | Promise<Reply> => {
+ipcMain.handle(BRIDGE_INVOKE, (e, message: unknown): Reply | Promise<Reply> => {
   const entry = pages.get(e.sender.id), frame = e.senderFrame;
   if (!entry || !frame) return { ok: false, error: { code: 'forbidden_frame', detail: 'no bridge surface' } };
   return handle(entry.surface, { mainFrame: frame === e.sender.mainFrame, origin: frame.origin }, message, entry.ops ?? ops, entry.page,

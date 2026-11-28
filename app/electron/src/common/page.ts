@@ -1,5 +1,6 @@
 // One page document's bridge state: its subscriptions, route callbacks and
 // picked file handles. Everything ends with the document; a push made for an ended one is dropped.
+import { BRIDGE_PUSH } from './channels.ts';
 
 /** A stream event as the shim delivers it (protocol.ts `StreamEvent`). */
 export interface StreamEvent { event: string; id: string | null; data: string }
@@ -87,4 +88,11 @@ export class PageSession {
     this.subscriptions.clear();
     for (const cancel of ended) cancel();
   }
+}
+
+/** The session of a window's page (an Electron `WebContents`): its pushes go over `BRIDGE_PUSH` while the page lives. */
+export function pageSessionFor(contents: { isDestroyed(): boolean; send(channel: string, ...args: unknown[]): void }): PageSession {
+  return new PageSession((id, stream, kind, payload) => {
+    if (!contents.isDestroyed()) contents.send(BRIDGE_PUSH, id, stream, kind, payload);
+  });
 }
