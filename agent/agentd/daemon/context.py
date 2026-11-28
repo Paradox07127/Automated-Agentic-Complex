@@ -208,11 +208,8 @@ class ContextMixin:
         return activity.interpreted(service.understanding(), service.get, now)
 
     def forget_user_state(self):
-        """Observations were deleted or consent revoked: the held state and judgment may quote them."""
+        """Observations were deleted or consent revoked: the held state may quote them."""
         with self._state_lock:
-            with self._judge_lock:
-                self._state_generation += 1
-                self._judgment = None
             self.user_state.clear()
 
     def _consented_state(self, current):

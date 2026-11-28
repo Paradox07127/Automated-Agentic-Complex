@@ -4078,7 +4078,6 @@ class HarnessJudgmentTest(FeedServerCase):
             scene = self.server.activity()
             self.assertEqual((scene["mode"], scene["state"]), ("other", "unknown"))
             self.assertEqual(fake.calls, [])
-            self.assertIsNone(self.server._judgment)
 
     def test_deleting_observations_clears_the_rule_derived_state(self):
         self.server.share_typed_text = True
@@ -4097,23 +4096,10 @@ class HarnessJudgmentTest(FeedServerCase):
         self.assertIsNone(scene["on_mind"])
         self.assertIsNone(scene["before_away"])
         self.assertEqual(fake.calls, [])
-        self.assertIsNone(self.server._judgment)
-
-    def test_a_cached_judgment_does_not_override_rules_in_later_activity(self):
-        fake = self.select(FakeSemanticJudge({"mode": "reading", "state": "flowing", "on_mind": "x",
-                                                    "confidence": 0.9}))
-        self.server._judgment = {**fake.result, "ts": self.now}
-        for seconds in (0, 1, user_state.HOLD):
-            self.now += seconds
-            scene = self.server.activity()
-            self.assertEqual((scene["mode"], scene["state"]), ("other", "unknown"))
-            self.assertNotIn("character_agent", scene["evidence"])
-            self.assertEqual(fake.calls, [])
 
     def test_without_a_model_nothing_is_asked(self):
         self.server.character_agent = None
         self.assertEqual(self.server.activity()["state"], "unknown")
-        self.assertIsNone(self.server._judgment)
 
 
 class UserStateForgetTest(FeedServerCase):

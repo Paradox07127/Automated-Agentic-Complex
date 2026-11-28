@@ -207,10 +207,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.correction = None  # PUT /context/activity: {"activity", "until", "focus_id"}, or None
         self.user_state = UserState(lambda *row: self.attention.log_state(*row))
         self.agent_meta = None  # AgentMeta: hook sessions' titles; None knows none
-        self._judgment = None  # the latest on-device state judgment with "ts" it was asked at
-        self._judge_lock = threading.Lock()
-        self._state_generation = 0  # forget_user_state() bumps it; a judgment asked before that is dropped
-        self._state_lock = threading.Lock()  # activity() read to update vs forget_user_state(); taken before _judge_lock
+        self._state_lock = threading.Lock()  # activity() read to update vs forget_user_state()
         self.episodes = None  # Episodes; None keeps no episodes
         self.worklog = None  # WorkLog; None keeps no work memory
         self.avatar ={"visible": True, "reason": None, "since": wall(self.clock())}  # PUT /avatar/visibility
