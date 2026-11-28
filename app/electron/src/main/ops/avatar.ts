@@ -11,7 +11,7 @@ import {
 } from '../../common/c3.ts';
 import { decodePlaylists, type Playlist } from '../../common/character.ts';
 import type { ShellPlatform } from '../../common/config.ts';
-import { asObject } from '../../common/json.ts';
+import { asObject, isObject } from '../../common/json.ts';
 import {
   type AppearanceOption, type LayerOption, modAppearance, type ModReceipt, modValues, type ModValues, type SwitchReply,
 } from '../../common/looks.ts';
@@ -475,10 +475,10 @@ export function avatarOps(ctx: OpsContext): Ops {
       });
     }),
     'avatar.playAction': ([id, speed, options]) => {
-      const o = (options ?? null) as Record<string, unknown> | null;
-      const loop = o === null ? false : o.loop ?? false;
+      const o = options ?? null;
+      const loop = isObject(o) ? o.loop ?? false : false;
       if (typeof id !== 'string' || id === '' || typeof speed !== 'number' || !SPEEDS.includes(speed)
-        || (o !== null && (typeof o !== 'object' || Array.isArray(o))) || typeof loop !== 'boolean') {
+        || (o !== null && !isObject(o)) || typeof loop !== 'boolean') {
         throw new BridgeFailure('invalid_args', 'action id, speed 0.5, 1 or 2, and {loop?}');
       }
       return bridged(async () => {
@@ -523,7 +523,7 @@ export function avatarOps(ctx: OpsContext): Ops {
     },
     'avatar.setActionSwitches': ([of, raw]) => {
       const expected = characterArg(of);
-      if (typeof raw !== 'object' || raw === null || Array.isArray(raw) || !Object.values(raw).every((v) => typeof v === 'boolean')) {
+      if (!isObject(raw) || !Object.values(raw).every((v) => typeof v === 'boolean')) {
         throw new BridgeFailure('invalid_args', 'switches');
       }
       const changes = raw as Record<string, boolean>;
