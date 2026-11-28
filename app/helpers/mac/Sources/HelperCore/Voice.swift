@@ -226,7 +226,11 @@ enum Mic {
                         Events.emit("speech.partial", ["session": recording.id, "text": sofar],
                                     live: { live(recording) })
                     }
-                } catch {}
+                } catch is CancellationError {
+                } catch {
+                    // The transcript so far still answers; the cut is only visible here.
+                    FileHandle.standardError.write(Data("ac-helper: speech recognition ended early: \(error)\n".utf8))
+                }
                 return transcript.final
             }
             recording.lock.withLock {
