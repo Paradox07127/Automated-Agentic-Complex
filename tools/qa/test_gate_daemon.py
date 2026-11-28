@@ -73,7 +73,7 @@ class GateDaemonTest(unittest.TestCase):
         self.write('.gitignore', '.claude/\n.local/\nagent/.venv\n/private/\n')
         self.write('tools/qa/gate.py', STUB)
         self.write('tools/qa/gate_daemon.py', DAEMON.read_text())
-        for name in ('release.py', 'gate_receipt.py', 'source_fingerprint.py'):
+        for name in ('release.py', 'gate_receipt.py', 'source_fingerprint.py', 'harness_runtime.py'):
             self.write('tools/release/' + name, (RELEASE / name).read_text())
         self.write('app/packaging/release.json', json.dumps(dict(
             character_catalog='characters/sample-library/current.json', ui_art=None)))
