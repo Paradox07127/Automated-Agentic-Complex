@@ -101,10 +101,10 @@ def stage(args):
     library = Library(args.library.resolve())
     catalog = library.snapshot()
     out.mkdir(parents=True)
-    identity = args.id or 'local.agenticcomplex.companion'
-    port = args.port or 48800
+    identity = args.id or build_components.DEFAULT_ID
+    port = args.port or build_components.DEFAULT_PORT
     product_name = getattr(args, 'product_name', None) or 'Agentic Complex'
-    app_version = getattr(args, 'app_version', None) or '0.2.0'
+    app_version = getattr(args, 'app_version', None) or build_components.DEFAULT_APP_VERSION
     app = out / 'Agentic Complex.app'
     contents = app / 'Contents'; resources = contents / 'Resources'; macos = contents / 'MacOS'
     resources.mkdir(parents=True)
@@ -149,7 +149,7 @@ def stage(args):
         sources, fingerprint = source_fingerprint.compute(ROOT)
         write_json(out / 'source-manifest.json', dict(schema='endfield-release-source/v1', baseline=baseline, files=sources, fingerprint=fingerprint))
         common = dict(CFBundlePackageType='APPL', LSMinimumSystemVersion='15.0', LSUIElement=True,
-                      CFBundleVersion=args.build_version, CFBundleShortVersionString='0.2.0',
+                      CFBundleVersion=args.build_version,
                       AgenticComplexBuildGit=baseline, AgenticComplexGitCommit=baseline, AgenticComplexBuildFingerprint=fingerprint)
         (host / 'Info.plist').write_bytes(plistlib.dumps(electron_info(plistlib.loads((host / 'Info.plist').read_bytes()),
             identity, product_name, app_version, common, app_icon)))
@@ -159,8 +159,7 @@ def stage(args):
         fuses = json.loads(subprocess.check_output(['node', str(ROOT / 'tools/release/flip_fuses.mjs'), str(fuse_app)], text=True))
         for component in components: sign_payload(component_stage / component['id'] / 'payload')
         # Layout metadata stays outside the host payload so its bytes match in both layouts.
-        write_json(resources / 'distribution.json', dict(schema='endfield-distribution/v3', id=identity,
-            layout=layout, port=port, buildVersion=args.build_version, defaultCharacter=catalog.get('default_character')))
+        write_json(resources / 'distribution.json', build_components.distribution(identity, layout, port, args.build_version, catalog))
         components.extend([
             dict(id='host', version=args.build_version, entrypoints={'executable': 'MacOS/AgenticComplex'},
                  provides={}, requires={'C6': '1', 'C9': '1'}, placed={path: path for path in host_paths})])
@@ -211,7 +210,7 @@ if __name__ == '__main__':
     parser.add_argument('--electron-dir', type=Path, required=True, help='app/electron after npm run build')
     parser.add_argument('--helper', type=Path, required=True, help='The built ac-helper')
     parser.add_argument('--product-name', help='The app name; default Agentic Complex')
-    parser.add_argument('--app-version', help='CFBundleShortVersionString; default 0.2.0')
+    parser.add_argument('--app-version', help='CFBundleShortVersionString; default ' + build_components.DEFAULT_APP_VERSION)
     parser.add_argument('--layout', choices=['portable', 'split'], default='portable')
     parser.add_argument('--id')
     parser.add_argument('--port', type=int)

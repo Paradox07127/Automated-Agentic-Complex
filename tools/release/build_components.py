@@ -19,6 +19,10 @@ from harness_runtime import LAYOUT, copy_python_site, python_pins, validate_runt
 from release import CONTENT_PACKAGES, CONTENT_SOURCES, check_no_imported_appearance
 
 UFBX_LICENSE = ROOT / 'characters/agentic_complex_build/motion_import/native/UFBX-LICENSE'
+# The release's distribution id, agentd port and app version when the packager is given none.
+DEFAULT_ID = 'local.agenticcomplex.companion'
+DEFAULT_PORT = 48800
+DEFAULT_APP_VERSION = '0.2.0'
 # native_bundle.py's own repo-root import path; the staged copy imports resource_store from agentd.
 NATIVE_BUNDLE_ROOT = "sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[2]/'agent/agentd'))\n"
 # Parts of the standalone CPython prefix agentd never loads: bin/python3.12 links no libpython, and nothing imports Tk.
@@ -328,3 +332,9 @@ def write_manifests(stage, components, platform='macos-arm64'):
         manifest = component_manifest.write_component(payload, **component, platform=platform)
         references.append({key: manifest[key] for key in ('id', 'version', 'tree_sha256')})
     return references
+
+
+def distribution(identity, layout, port, build_version, catalog):
+    """The app's Resources/distribution.json, as app/electron/src/main/packaged.ts reads it."""
+    return dict(schema='endfield-distribution/v3', id=identity, layout=layout, port=port, buildVersion=build_version,
+                defaultCharacter=catalog.get('default_character'))

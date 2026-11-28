@@ -195,13 +195,14 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
     contents(), the release version and files."""
     output = Path(output).resolve()
     if output.exists(): raise ValueError('output already exists')
-    version = release_version(app_version or '0.2.0', build_version)
+    product_name, app_version = product_name or 'Agentic Complex', app_version or build_components.DEFAULT_APP_VERSION
+    version = release_version(app_version, build_version)
     settings = json.loads(Path(profile).read_text(encoding='utf-8'))
     if settings['schema'] != 'endfield-release-config/v1': raise ValueError('Unsupported release profile')
     # Host and renderer overrides name macOS payload paths; efw.exe's window envelopes are window_envelopes.
     overrides = {relative: ROOT / source for relative, source in settings.get('content_overrides', {}).items()
                  if relative.partition('/')[0] not in ('host', 'renderer')}
-    identity = id or 'local.agenticcomplex.companion'
+    identity = id or build_components.DEFAULT_ID
     library = Path(library).resolve()
     catalog = Library(library).snapshot()
     output.mkdir(parents=True)
@@ -215,7 +216,6 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
         build_components.stage_release_content({component['id']: component_stage / component['id'] / 'payload' for component in components},
                                                overrides, library)
         host = component_stage / 'host/payload'
-        product_name, app_version = product_name or 'Agentic Complex', app_version or '0.2.0'
         host_paths = stage_host(host, electron_runtime, electron_dir, helper, product_name, app_version)
         renderer_paths = stage_renderer(component_stage / 'renderer/payload', renderer, window_envelopes)
         # Before the fuses: the resource update rewrites the exe.
@@ -242,8 +242,8 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
                 destination = package / placed
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(source / 'payload' / relative, destination)
-        write_json(resources / 'distribution.json', dict(schema='endfield-distribution/v3', id=identity, edition='replacement',
-            layout='portable', port=port or 48800, buildVersion=build_version, defaultCharacter=catalog.get('default_character')))
+        write_json(resources / 'distribution.json', build_components.distribution(identity, 'portable',
+            port or build_components.DEFAULT_PORT, build_version, catalog))
         host_ref = next(ref for ref in references if ref['id'] == 'host')
         build_components.component_manifest.write_lock(resources / 'composition.lock.json', 'portable', host_ref,
             [dict(ref, placement='bundle') for ref in references if ref['id'] != 'host'], platform=PLATFORM)

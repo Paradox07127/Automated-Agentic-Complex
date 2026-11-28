@@ -218,7 +218,7 @@ class PackageWindowsTests(unittest.TestCase):
         self.stage(port=48820)
         distribution = json.loads((self.output / 'Agentic Complex/resources/distribution.json').read_text())
         catalog = json.loads((LIBRARY / 'current.json').read_text())
-        self.assertEqual(distribution, dict(schema='endfield-distribution/v3', id='local.agenticcomplex.companion', edition='replacement',
+        self.assertEqual(distribution, dict(schema='endfield-distribution/v3', id='local.agenticcomplex.companion',
                                             layout='portable', port=48820, buildVersion='20261121.1',
                                             defaultCharacter=catalog.get('default_character')))
 
