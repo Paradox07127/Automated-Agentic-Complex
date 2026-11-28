@@ -17,6 +17,8 @@ AGENTD_DB = "agentd.sqlite"
 ATTENTION_DB = "attention.sqlite"
 TIMELINE_DB = "timeline.sqlite"
 BLACKLIST = "blacklist.json"
+CAPTURE_LOG = "capture.jsonl"
+CAPTURE_JUDGE_LOG = "capture-judge.jsonl"
 PROACTIVE_JUDGE_LOG = "proactive-judge.jsonl"
 UI_RUNTIME = "ui-runtime.json"
 EVENTS_RUNTIME = "events-runtime.json"
@@ -41,6 +43,8 @@ def agentd_db(state_dir): return Path(state_dir) / AGENTD_DB
 def attention_db(state_dir): return Path(state_dir) / ATTENTION_DB
 def timeline_db(state_dir): return Path(state_dir) / TIMELINE_DB
 def blacklist(state_dir): return Path(state_dir) / BLACKLIST
+def capture_log(state_dir): return Path(state_dir) / CAPTURE_LOG
+def capture_judge_log(state_dir): return Path(state_dir) / CAPTURE_JUDGE_LOG
 def proactive_judge_log(state_dir): return Path(state_dir) / PROACTIVE_JUDGE_LOG
 def ui_runtime(state_dir): return Path(state_dir) / UI_RUNTIME
 def events_runtime(state_dir): return Path(state_dir) / EVENTS_RUNTIME

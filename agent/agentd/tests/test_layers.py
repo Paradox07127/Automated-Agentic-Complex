@@ -53,6 +53,12 @@ class LayerTest(unittest.TestCase):
                and {"since", "stream_state"} <= {f.name for f in node.body if isinstance(f, ast.FunctionDef)}]
         self.assertEqual(bad, [], "hold a character.feed.Feed instead of another seq ring")
 
+    def test_jsonl_logs_are_pruned_logs(self):
+        bad = [str(p.relative_to(ROOT)) for p in sorted(ROOT.rglob("*.py"))
+               if p != ROOT / "infra" / "store.py" and "tests" not in p.relative_to(ROOT).parts
+               and "rewrite_jsonl" in p.read_text(encoding="utf-8")]
+        self.assertEqual(bad, [], "keep a pruned JSONL log in an infra.store.PrunedLog")
+
 
 if __name__ == "__main__":
     unittest.main()

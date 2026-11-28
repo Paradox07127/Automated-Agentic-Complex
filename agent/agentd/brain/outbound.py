@@ -7,7 +7,7 @@ from pathlib import Path
 import threading
 import time
 import unicodedata
-from infra.store import rewrite_jsonl
+from infra.store import PrunedLog
 
 
 class OutboundBlocked(RuntimeError):
@@ -41,9 +41,9 @@ class OutboundGuard:
         self.n, self.hashes = data["n"], set(data["hashes"])
         self.log_path, self.clock = log_path, clock
         self._lock = threading.Lock()
-        self._pruned_at = self._summary_at = self.clock()
+        self._summary_at = self.clock()
         self._checks = self._hits = 0
-        rewrite_jsonl(self.log_path, lambda row: row.get("ts", 0) >= self._pruned_at - 7 * 86400)
+        self.log = PrunedLog(log_path, clock)
 
     def hits(self, text):
         text = normalize(text)
@@ -55,25 +55,20 @@ class OutboundGuard:
         if self.log_path is not None:
             with self._lock:
                 now = self.clock()
-                if now - self._pruned_at >= 3600:
-                    rewrite_jsonl(self.log_path, lambda row: row.get("ts", 0) >= now - 7 * 86400)
-                    self._pruned_at = now
                 if now - self._summary_at >= 3600:
-                    with open(self.log_path, "a", encoding="utf-8") as log:
-                        log.write(json.dumps({"ts": now, "checks": self._checks, "hits": self._hits}) + "\n")
+                    self.log.append({"ts": now, "checks": self._checks, "hits": self._hits})
                     self._summary_at, self._checks, self._hits = now, 0, 0
                 self._checks += 1
                 self._hits += hits
                 if hits:
-                    with open(self.log_path, "a", encoding="utf-8") as log:
-                        log.write(json.dumps({"ts": now, "part": part, "chars": len(text), "hits": hits}) + "\n")
+                    self.log.append({"ts": now, "part": part, "chars": len(text), "hits": hits})
         if hits:
             raise OutboundBlocked(part, hits)
 
     def truncate_log(self):
         """The log file emptied; False without one."""
-        if self.log_path is None:
-            return False
-        with self._lock, open(self.log_path, "w", encoding="utf-8"):
+        with self._lock:
+            if not self.log.truncate():
+                return False
             self._summary_at, self._checks, self._hits = self.clock(), 0, 0
             return True

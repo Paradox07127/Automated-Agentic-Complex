@@ -70,9 +70,9 @@ def build_capture(feed, attention, semantic, state_dir, share_window_text, share
         window = attention.focus() if attention is not None else None
         return None if window is None else {**window, "category": attention.app_category(window)}
     blacklist = attention.blacklist if attention is not None else Blacklist(paths.blacklist(state_dir))
-    return CaptureManager(feed, blacklist, focus, Path(state_dir) / "capture.jsonl",
+    return CaptureManager(feed, blacklist, focus, paths.capture_log(state_dir),
                           vision=SemanticVision(semantic) if share_screenshots else None,
-                          judge_log=Path(state_dir) / "capture-judge.jsonl", budget_db=budget_db, budget_lock=budget_lock,
+                          judge_log=paths.capture_judge_log(state_dir), budget_db=budget_db, budget_lock=budget_lock,
                           spawn=lambda fn: threading.Thread(target=fn, daemon=True).start(), share_text=share_window_text,
                           app_category=attention.app_category if attention is not None else None)
 

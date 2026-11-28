@@ -608,13 +608,8 @@ class AcpRunner(Runner):
         self.steer_result(message, "unsupported")
 
     async def interrupt(self, run_id):
-        if not self.active or self.active["id"] != run_id:
+        if not self.cancel_active(run_id):
             return
-        self.active["cancelled"] = True
-        for pending_run, future in list(self.pending.values()):
-            if pending_run == run_id and not future.done():
-                future.cancel()
-        self.release_permissions(run_id)
         # By the time the notification fails, run_task may be the next run's.
         task = self.run_task
         try:

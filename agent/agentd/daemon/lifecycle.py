@@ -173,7 +173,7 @@ class LifecycleMixin:
             owners = (self.capture, self.capture and self.capture.judge, self.proactive and self.proactive.judge)
             logs = [Path(owner.log_path).name for owner in owners if owner is not None and owner.truncate_log()]
             if self.state_dir is not None:
-                for name in ("capture.jsonl", "capture-judge.jsonl", "proactive-judge.jsonl"):
+                for name in (paths.CAPTURE_LOG, paths.CAPTURE_JUDGE_LOG, paths.PROACTIVE_JUDGE_LOG):
                     path = self.state_dir / name
                     if name not in logs and path.is_file():
                         path.write_text("", encoding="utf-8")

@@ -12,6 +12,8 @@ from infra.store_schemas import (CONTINUOUS_OBSERVATION_SCHEMA, CONVERSATION_SCH
                                  OBSERVATION_BRIEF_SCHEMA, SCHEDULE_SCHEMA, SEMANTIC_ATTEMPTS_SCHEMA,
                                  SESSION_MANAGEMENT_SCHEMA, WORKLOG_SCHEMA)
 
+LOG_RETENTION = 7 * 86400  # seconds a PrunedLog row is kept
+
 MEMORY_AGENT_SCHEMA = (
     "CREATE TABLE IF NOT EXISTS agent_memory_processed (source_id TEXT PRIMARY KEY, version TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS memory_tombstones (digest TEXT PRIMARY KEY, at REAL NOT NULL)",
@@ -369,3 +371,36 @@ def rewrite_jsonl(path, keep):
             if keep(record):
                 kept.append(line if line.endswith("\n") else line + "\n")
     atomic_write_text(path, "".join(kept))
+
+
+class PrunedLog:
+    """A diagnostic JSONL file of rows with ts: rows over LOG_RETENTION old go at open and, at most hourly, on append.
+    path None: nothing is written. The owner serializes calls under its own lock."""
+    def __init__(self, path, clock):
+        self.path, self.clock = path, clock
+        self._pruned_at = clock()
+        rewrite_jsonl(path, lambda row: row.get("ts", 0) >= self._pruned_at - LOG_RETENTION)
+
+    def append(self, record, **dumps):
+        """dumps: this log's json.dumps options."""
+        if self.path is None:
+            return
+        now = self.clock()
+        if now - self._pruned_at >= 3600:
+            rewrite_jsonl(self.path, lambda row: row.get("ts", 0) >= now - LOG_RETENTION)
+            self._pruned_at = now
+        with open(self.path, "a", encoding="utf-8") as stream:
+            stream.write(json.dumps(record, **dumps) + "\n")
+
+    def truncate(self):
+        """The file emptied; False without one."""
+        if self.path is None:
+            return False
+        with open(self.path, "w", encoding="utf-8"):
+            return True
+
+    def forget_where(self, keep):
+        rewrite_jsonl(self.path, keep)
+
+    def forget_since(self, cutoff):
+        self.forget_where(lambda row: row.get("ts", 0) < cutoff)

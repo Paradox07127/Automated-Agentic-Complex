@@ -1,11 +1,10 @@
 """Fast judge:state text + questions -> answers with probabilities; every call logged."""
-import json
 import secrets
 import threading
 import time
 
 from traces.trace_format import TRACE_FAILURE_REASONS
-from infra.store import rewrite_jsonl
+from infra.store import PrunedLog
 
 TYPES = ("yes_no", "choice", "score")
 
@@ -84,8 +83,7 @@ class Judge:
         self.clock = clock
         self._lock = threading.Lock()
         self._log_epoch = 0
-        self._pruned_at = self.clock()
-        rewrite_jsonl(self.log_path, lambda row: row.get("ts", 0) >= self._pruned_at - 7 * 86400)
+        self.log = PrunedLog(log_path, clock)
         self.on_decision = None  # callable(kind, attrs, key, status="ok"); whatever it raises is dropped
 
     def ask(self, state, questions, private=None, key=None, valid=lambda: True):
@@ -133,16 +131,16 @@ class Judge:
 
     def truncate_log(self):
         """The log file emptied; False without one."""
-        if self.log_path is None:
-            return False
-        with self._lock, open(self.log_path, "w", encoding="utf-8"):
+        with self._lock:
+            if not self.log.truncate():
+                return False
             self._log_epoch += 1
             return True
 
     def forget_since(self, cutoff):
         with self._lock:
             self._log_epoch += 1
-            rewrite_jsonl(self.log_path, lambda row: row.get("ts", 0) < cutoff)
+            self.log.forget_since(cutoff)
 
     def forget_hidden(self, hides, field=None):
         def windows(value):
@@ -168,7 +166,7 @@ class Judge:
             return keep
         with self._lock:
             self._log_epoch += 1
-            rewrite_jsonl(self.log_path, keep)
+            self.log.forget_where(keep)
 
     def _write(self, record, log_epoch=None):
         if self.log_path is None:
@@ -176,9 +174,4 @@ class Judge:
         with self._lock:
             if log_epoch is not None and log_epoch != self._log_epoch:
                 return
-            now = self.clock()
-            if now - self._pruned_at >= 3600:
-                rewrite_jsonl(self.log_path, lambda row: row.get("ts", 0) >= now - 7 * 86400)
-                self._pruned_at = now
-            with open(self.log_path, "a", encoding="utf-8") as stream:
-                stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+            self.log.append(record, ensure_ascii=False)

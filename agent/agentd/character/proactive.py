@@ -12,6 +12,7 @@ from brain.events import cue
 from brain.language import localized
 from brain.persona import PROMPT_USER
 from character.behavior import CATEGORY_NAMES, category
+from character.thoughts import _thread
 from observation.activity import INTERPRETED_FRESH
 from observation.blacklist import HIDDEN
 from sessions.registry import own_app_wait
@@ -75,10 +76,6 @@ REASONS = {"zh-Hans": {"back": "检测到离开 {minutes} 分钟后返回", "bre
            "ja": {"back": "{minutes} 分離れていて、戻ってきたところ", "break": "もう {minutes} 分続けてパソコンを使っている",
                   "water": "そろそろ水を一口", "stuck": "{minutes} 分ほど問題で手が止まっているみたい",
                   "result": "待っていたことに結果が出た", "long_dwell": "このウィンドウに {minutes} 分いる"}}
-
-
-def _thread(fn):
-    threading.Thread(target=fn, daemon=True).start()
 
 
 def _care(scene):

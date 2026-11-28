@@ -220,6 +220,17 @@ class Runner:
             if pending_run == run_id and not future.done():
                 future.set_result(None)
 
+    def cancel_active(self, run_id):
+        """Marks run_id cancelled and ends its tool calls and permission cards; False when it is not the active run."""
+        if not self.active or self.active["id"] != run_id:
+            return False
+        self.active["cancelled"] = True
+        for pending_run, future in list(self.pending.values()):
+            if pending_run == run_id and not future.done():
+                future.cancel()
+        self.release_permissions(run_id)
+        return True
+
     def steer_result(self, message, code=None):
         """The one answer to a steer frame: accepted without a code, refused with one."""
         self.emit({"type": "steer_result", "run_id": message.get("run_id"), "steer_id": message.get("steer_id"),
@@ -836,13 +847,8 @@ class CodexRunner(Runner):
         self.steer_result(message)
 
     async def interrupt(self, run_id):
-        if not self.active or self.active["id"] != run_id:
+        if not self.cancel_active(run_id):
             return
-        self.active["cancelled"] = True
-        for pending_run, future in list(self.pending.values()):
-            if pending_run == run_id and not future.done():
-                future.cancel()
-        self.release_permissions(run_id)
         if self.turn_id:
             # By the time the request fails, run_task may be the next run's.
             task = self.run_task

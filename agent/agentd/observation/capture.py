@@ -5,7 +5,6 @@ which stores them with the text in tiers: screenshots 2 h, text 24 h, then only 
 Capture judgment is local; authorized image descriptions use the vision object."""
 from collections import deque
 import hashlib
-import json
 import secrets
 import threading
 import time
@@ -14,7 +13,7 @@ from observation.activity import VIDEO_BUNDLES
 from character.behavior import category
 from observation.blacklist import HIDDEN
 from character.judge import Judge, RulesBackend
-from infra.store import rewrite_jsonl
+from infra.store import PrunedLog
 
 MIN_INTERVAL = 30.0
 PER_HOUR = 20
@@ -178,8 +177,7 @@ class CaptureManager:
         self._revision = blacklist.revision
         self.latest = {}  # window_id -> request_id of its newest image request
         self._lock = threading.RLock()
-        self._log_pruned_at = self.clock()
-        rewrite_jsonl(self.log_path, lambda row: row.get("ts", 0) >= self._log_pruned_at - 7 * 86400)
+        self.log = PrunedLog(log_path, clock)
         self._pending_text_decision = None
         self._focus_decision = None
         self._text_deciding = False
@@ -599,7 +597,7 @@ class CaptureManager:
         """DELETE /observation: requests made, and the view and window texts received, at or after cutoff are
         dropped. Returns the number of requests dropped."""
         with self._lock:
-            rewrite_jsonl(self.log_path, lambda row: row.get("ts", 0) < cutoff)
+            self.log.forget_since(cutoff)
             self.judge.forget_since(cutoff)
             if self._view is not None and self._view["ts"] >= cutoff:
                 self._view = None
@@ -618,7 +616,7 @@ class CaptureManager:
             self.judge.forget_hidden(hides, field)
             if not delete_existing:
                 return 0
-            rewrite_jsonl(self.log_path, lambda row: row.get("window_id") not in hidden)
+            self.log.forget_where(lambda row: row.get("window_id") not in hidden)
             return self._drop([r for r, record in self.observations.items() if record["window_id"] in hidden])
 
     def _drop(self, request_ids):
@@ -763,10 +761,8 @@ class CaptureManager:
 
     def truncate_log(self):
         """The log file emptied; False without one."""
-        if self.log_path is None:
-            return False
-        with self._lock, open(self.log_path, "w", encoding="utf-8"):
-            return True
+        with self._lock:
+            return self.log.truncate()
 
     def _log(self, event, window_id, reason, request_id=None):
         # Reasons and ids only: never window text or image bytes.
@@ -775,9 +771,4 @@ class CaptureManager:
         record = {"ts": self.clock(), "event": event, "window_id": window_id, "reason": reason,
                   "request_id": request_id}
         with self._lock:
-            now = self.clock()
-            if now - self._log_pruned_at >= 3600:
-                rewrite_jsonl(self.log_path, lambda row: row.get("ts", 0) >= now - 7 * 86400)
-                self._log_pruned_at = now
-            with open(self.log_path, "a", encoding="utf-8") as stream:
-                stream.write(json.dumps(record) + "\n")
+            self.log.append(record)

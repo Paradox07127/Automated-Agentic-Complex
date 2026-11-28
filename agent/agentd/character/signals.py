@@ -13,6 +13,7 @@ from character.repeat_finder import find as find_repeat
 from character.thoughts import OWN_BUDGET, UNHEARD, _factor, _heard, _thread, _typing
 from character_agent.services.semantic import room
 from sessions.check_result import parse
+from sessions.events import _clip
 from sessions.registry import APPS, HISTORY, own_app_wait
 from brain.language import localized
 
@@ -86,10 +87,6 @@ LINES = {'zh-Hans': {'check_exit': '{agent} 的 {label} 未通过（退出码 {e
 # The repeat line by reply language code; "harness" (None) takes the Chinese one.
 REPEAT = {'zh-Hans': '这周你有 {days} 天都在{what}', 'en': 'This week, on {days} days, you were {what}',
           'ja': '今週は {days} 日、「{what}」をしていたね'}
-
-
-def _short(text, limit):
-    return text if len(text) <= limit else text[:limit - 1] + '…'
 
 
 class Signals:
@@ -201,7 +198,7 @@ class Signals:
                     and event.ts - turn['start'] >= 600 and turn['message']:
                 sentence = re.split(r'(?<=[。！？.!?])\s*|\n', turn['message'].strip(), maxsplit=1)[0]
                 handled = self._emit('turn_done', row,
-                                     lines['done'].format(agent=agent, project=project, sentence=_short(sentence, 40)),
+                                     lines['done'].format(agent=agent, project=project, sentence=_clip(sentence, 40)),
                                      cooldown=1800)
             if event.kind in ('stop', 'stop_failure', 'interrupt', 'session_end'):
                 turn['ended'] = True
@@ -419,7 +416,7 @@ class Signals:
                 self._held_at = None if away else now
             return True
         most = 60 if self.semantic is None else room(60, self.semantic.reply())
-        self.thoughts.post({'text': _short(text, most), 'offer': offer, 'reply': reply,
+        self.thoughts.post({'text': _clip(text, most), 'offer': offer, 'reply': reply,
                             'reason': f'signal.{reason}',
                             'session_id': row['display_session'] if category == 'session' else None})
         self._count += 1
