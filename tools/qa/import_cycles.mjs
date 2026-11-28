@@ -9,7 +9,8 @@ const SOURCE = /\.(ts|tsx|mts)$/;
 const SPECIFIER = /\b(import|export)\s+(type\s+)?[^'";()]*?\bfrom\s*['"](\.[^'"]+)['"]|\bimport\s+['"](\.[^'"]+)['"]/g;
 
 // `import.meta.glob(<pattern or [patterns]>, { … eager: true … })`.
-const EAGER_GLOB = /\bimport\.meta\.glob\s*(?:<[^>]*>)?\(\s*(\[[^\]]*\]|'[^']*'|"[^"]*")\s*,\s*\{[^}]*\beager\s*:\s*true\b[^}]*\}\s*\)/g;
+// The type argument may nest one level (`<Record<string, unknown>>`); the options may end with a trailing comma.
+const EAGER_GLOB = /\bimport\.meta\.glob\s*(?:<(?:[^<>]|<[^<>]*>)*>)?\(\s*(\[[^\]]*\]|'[^']*'|"[^"]*")\s*,\s*\{[^}]*\beager\s*:\s*true\b[^}]*\}\s*,?\s*\)/g;
 
 /** The text without comments; a `//` or `/*` inside a string or template literal is kept. */
 function uncommented(text) {
@@ -33,8 +34,10 @@ function uncommented(text) {
   return out;
 }
 
-/** A glob pattern relative to `from`'s directory as a path RegExp: `**` spans folders, `*` stays in one. */
+/** A glob pattern relative to `from`'s directory as a path RegExp: `**` spans folders, `*` stays in one. A root-relative
+ *  pattern or a `{a,b}` alternative throws: the graph would miss its edges. */
 function globPattern(from, pattern) {
+  if (pattern.startsWith('/') || /[{}]/.test(pattern)) throw new Error(`${from}: unsupported import.meta.glob pattern ${pattern}`);
   const abs = resolve(dirname(from), pattern).split('\\').join('/');
   const body = abs.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\//g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '(?:.*/)?');
   return new RegExp(`^${body}$`);
