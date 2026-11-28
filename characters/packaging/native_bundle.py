@@ -7,7 +7,7 @@ from __future__ import annotations
 import argparse, hashlib, json, os, pathlib, shutil, tempfile, uuid, sys
 from dataclasses import dataclass
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[2]/'agent/agentd'))
-from resource_store import clone_or_copy
+from resource_store import clone_or_copy, digest
 import pool_codec
 from character import pack_rows
 import neutral_package, package_format
@@ -18,11 +18,6 @@ VULKAN=('vulkan_frame','vulkan/frame.bin')
 
 def require(ok, message):
     if not ok: raise BundleError(message)
-def digest(path):
-    h=hashlib.sha256()
-    with open(path,'rb') as f:
-        while b:=f.read(4*1024*1024): h.update(b)
-    return h.hexdigest()
 def load(path):
     def unique(pairs):
         d={}
