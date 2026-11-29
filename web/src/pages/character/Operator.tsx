@@ -390,7 +390,6 @@ export function Operator(p: OperatorProps) {
           deck={s.deck}
           name={s.mode === 'overview' && view.parts ? (ch?.name ?? '') : ''}
           en={ch?.en}
-          version={ch?.version}
           active={ch?.active}
           voice={voice}
           activity={s.mode === 'overview' ? doing(p.charState?.activity ?? null) : null}

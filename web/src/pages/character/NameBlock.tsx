@@ -42,8 +42,6 @@ export function DeskGlyph() {
 export interface NameBlockProps {
   name: string;
   en?: string | undefined;
-  /** Her package's version. */
-  version?: string | undefined;
   /** She is the one on the desktop. */
   active?: boolean | undefined;
   voice?: VoiceBinding | null | undefined;
@@ -57,7 +55,7 @@ const ems = (text: string) => [...text].reduce((w, c) => w + 0.02 + (/[⺀-鿿�
 /** A Latin name longer than this many characters goes on its own line under 在桌面. */
 const EN_INLINE = 12;
 
-/** 名字块（游戏 CharInfo 名字栏）：白色大名字、「在桌面」蓝标、版本号和拉丁名；下面是语音绑定和「在做」标签板。名字按长度缩到一行放下，最小一档时换行，从不截断。 */
+/** 名字块（游戏 CharInfo 名字栏）：白色大名字、「在桌面」蓝标和拉丁名；下面是语音绑定和「在做」标签板。名字按长度缩到一行放下，最小一档时换行，从不截断。 */
 export function NameBlock(p: NameBlockProps) {
   return (
     <div className={styles.block} data-nameplate="" data-g="root" style={{ '--nb-len': ems(p.name).toFixed(2) } as CSSProperties}>
@@ -65,7 +63,7 @@ export function NameBlock(p: NameBlockProps) {
       <div className={styles.plate} data-g="nameplate">
         <span className={styles.names}>
           <b className={styles.name}>{p.name}</b>
-          {(p.active || p.en || p.version) && (
+          {(p.active || p.en) && (
             <span className={styles.row} data-wrap={(p.en && p.en.length > EN_INLINE) || undefined}>
               {p.active && (
                 <span className={styles.desk} title="当前在桌面展示的角色">
@@ -73,13 +71,7 @@ export function NameBlock(p: NameBlockProps) {
                   当前在桌面
                 </span>
               )}
-              {p.active && (p.version || p.en) && <i className={styles.rule} aria-hidden="true" />}
-              {p.version && (
-                <span className={styles.en} data-version="">
-                  v{p.version}
-                </span>
-              )}
-              {p.version && p.en && <i className={styles.rule} aria-hidden="true" />}
+              {p.active && p.en && <i className={styles.rule} aria-hidden="true" />}
               {p.en && <span className={styles.en}>{p.en}</span>}
             </span>
           )}

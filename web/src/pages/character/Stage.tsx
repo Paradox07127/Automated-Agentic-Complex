@@ -22,8 +22,6 @@ export interface StageProps {
   name: string;
   /** Latin name under the name. */
   en?: string | undefined;
-  /** Her package's version, in the Latin name's row. */
-  version?: string | undefined;
   /** She is the one on the desktop: the 在桌面 mark on the name block. */
   active?: boolean | undefined;
   /** Her voice binding under the name; absent or null draws no voice line. */
@@ -151,7 +149,7 @@ export function Stage(p: StageProps) {
       ) : (
         <div className={styles.details} data-g="info">
           {/* The state row takes the place of 在做 while she is not running or a switch is on. */}
-          {p.name && <NameBlock name={p.name} en={p.en} version={p.version} active={p.active} voice={p.voice} activity={overview && p.sw.phase !== 'idle' ? null : p.activity} offline={p.offline} />}
+          {p.name && <NameBlock name={p.name} en={p.en} active={p.active} voice={p.voice} activity={overview && p.sw.phase !== 'idle' ? null : p.activity} offline={p.offline} />}
           {overview && p.offline && <OfflineRow backoff={p.backoff} onRestart={p.onRestart} />}
           {overview && p.sw.phase !== 'idle' && <SwitchRow sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
           {!overview && previewNote}
