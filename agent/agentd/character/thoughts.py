@@ -19,7 +19,8 @@ MAX_GAP = 900.0  # the gap doubles up to this while triggers bring no new facts
 DAILY_CAP = 120  # thoughts per local day
 KEPT = 20  # thoughts latest() looks back over
 FRESH = 600.0  # seconds a thought stays the latest
-LOOKBACK, UNHEARD = 5, 3  # UNHEARD of a reason's LOOKBACK newest thoughts ignored or dismissed double its gap
+SIGNAL_FRESH = 90.0  # seconds a signal.* thought suppresses normal musings
+LOOKBACK, UNHEARD = 5, 3  # UNHEARD of a reason's LOOKBACK newest thoughts explicitly dismissed/less double its gap
 REST = 7200.0  # seconds a reason rests once its LOOKBACK newest thoughts all went unheard; then one probe
 ENGAGED = ("accepted", "replied", "useful")  # outcomes that end a reason's rest
 TIMEOUT = 60  # seconds from asking to the answer, waiting for the semantic slot included; a later one is dropped
@@ -80,11 +81,11 @@ def _typing(gate):
 
 
 def _heard(log, reason, now):
-    """(outcomes, ignored or dismissed count) of reason's LOOKBACK newest thoughts, newest first; unanswered
-    thoughts older than FRESH count as ignored."""
+    """(outcomes, dismissed or less count) of reason's LOOKBACK newest thoughts, newest first; unanswered
+    thoughts older than FRESH are marked ignored."""
     log.ignore_before("thought", now - FRESH, now)
     outcomes = log.outcomes(reason, LOOKBACK)
-    return outcomes, sum(outcome in ("ignored", "dismissed") for outcome in outcomes)
+    return outcomes, sum(outcome in ("dismissed", "less") for outcome in outcomes)
 
 
 def _factor(log, unheard):
@@ -107,8 +108,10 @@ def parse(value, most=MAX_CHARS):
         reply = reply.strip() or None
     if offer is not None and reply is None:
         return None
-    if not thought or any(len(text) > most for text in (thought, offer, reply) if text is not None):
+    if not thought or len(thought) > 2 * most or any(len(text) > most for text in (offer, reply) if text is not None):
         return None
+    if len(thought) > most:
+        thought = thought[:most - 1].rstrip() + "…"
     return {"thought": thought, "offer": offer, "reply": reply if offer else None}
 
 
@@ -226,7 +229,7 @@ class Thoughts:
             self.notice(*found)
 
     def _signal_fresh(self):
-        return bool(self._kept and self.clock() - self._kept[-1][0] <= FRESH
+        return bool(self._kept and self.clock() - self._kept[-1][0] <= SIGNAL_FRESH
                     and self._kept[-1][1]["reason"].startswith("signal."))
 
     def post(self, data):

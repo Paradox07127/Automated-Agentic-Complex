@@ -871,7 +871,7 @@ class DerivedFactsTest(MemoryServerCase):
             time.sleep(0.01)
         self.assertDerivedGone(facts, other, line_id, count)
 
-    def test_cascade_lists_the_facts_a_correction_deletes_and_changes_nothing(self):
+    def test_cascade_lists_the_facts_a_delete_removes_while_correction_keeps_siblings(self):
         shared = self.episode(self.now - 1200)
         first = self.memory.add("我养了一只猫", "inferred_hypothesis", evidence=[shared])
         sibling = self.memory.add("可能常在晚上写代码", "inferred_hypothesis", evidence=[shared], state="candidate")
@@ -881,8 +881,9 @@ class DerivedFactsTest(MemoryServerCase):
         self.assertEqual(self.request("GET", "/memory/facts/missing/cascade"), (404, {"error": "unknown_fact"}))
         self.assertEqual({f["fact_id"] for f in self.facts()}, {first, sibling, alone})
         self.assertEqual(len(self.episodes.between(0, self.now)), 1)
-        self.request("PATCH", f"/memory/facts/{first}", {"expected_version": 1, "text": "我养了一只狗", "cascade": [sibling]})
-        self.assertEqual({f["fact_id"] for f in self.facts()}, {first, alone})
+        self.assertEqual(self.request("PATCH", f"/memory/facts/{first}", {"expected_version": 1, "text": "我养了一只狗", "cascade": []}), (200, {"version": 2}))
+        self.assertEqual({f["fact_id"] for f in self.facts()}, {first, sibling, alone})
+        self.assertEqual(len(self.episodes.between(0, self.now)), 1)
 
     def grown_cascade(self):
         """A and B share an episode; after the preview of A shows B, consolidation links B to a new episode C cites.
@@ -914,24 +915,18 @@ class DerivedFactsTest(MemoryServerCase):
         self.assertEqual(self.request("DELETE", f"/memory/facts/{alone}?expected_version=1&cascade="),
                          (200, {"deleted": True}))
 
-    def test_a_correction_refuses_a_cascade_that_grew_after_its_preview(self):
+    def test_a_correction_supersedes_only_the_edited_fact(self):
         first, sibling, third = self.grown_cascade()
-        with self.assertRaises(CascadeChanged) as raised:
-            self.memory.correct(first, "我养了一只狗", expected_version=1, cascade=[sibling])
-        self.assertEqual(raised.exception.fact_ids, sorted([sibling, third]))
+        self.assertEqual(self.memory.correct(first, "我养了一只狗", expected_version=1, cascade=[sibling]), 2)
         self.assertEqual({f["fact_id"] for f in self.facts()}, {first, sibling, third})
-        self.assertEqual(self.memory.correct(first, "我养了一只狗", expected_version=1, cascade=[third, sibling]), 2)
-        self.assertEqual([f["fact_id"] for f in self.facts()], [first])
+        self.assertEqual(len(self.episodes.between(0, self.now)), 2)
 
-    def test_a_patch_refuses_a_cascade_that_grew_after_its_preview(self):
+    def test_a_patch_supersedes_only_the_edited_fact(self):
         first, sibling, third = self.grown_cascade()
-        body = {"expected_version": 1, "text": "我养了一只狗"}
-        self.assertEqual(self.request("PATCH", f"/memory/facts/{first}", {**body, "cascade": [sibling]}),
-                         (409, {"error": "cascade_changed", "fact_ids": sorted([sibling, third])}))
+        body = {"expected_version": 1, "text": "我养了一只狗", "cascade": [sibling]}
+        self.assertEqual(self.request("PATCH", f"/memory/facts/{first}", body), (200, {"version": 2}))
         self.assertEqual({f["fact_id"] for f in self.facts()}, {first, sibling, third})
-        self.assertEqual(self.request("PATCH", f"/memory/facts/{first}", {**body, "cascade": [third, sibling]}),
-                         (200, {"version": 2}))
-        self.assertEqual([f["fact_id"] for f in self.facts()], [first])
+        self.assertEqual(len(self.episodes.between(0, self.now)), 2)
 
     def test_a_patch_names_the_cascade_it_previewed(self):
         alone = self.memory.add("在写 agentd", "asserted_by_user")

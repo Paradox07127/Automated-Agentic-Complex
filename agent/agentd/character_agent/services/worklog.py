@@ -134,11 +134,11 @@ DAY_SCHEMA = _object(headline=TEXT,
 
 
 def _clean(value):
-    """value as stored text: "" for a non-string, "未知" / "unknown" and hedged text."""
+    """value as stored text: "" for a non-string or "未知" / "unknown"."""
     if not isinstance(value, str):
         return ""
     value = value.strip()
-    return "" if value in ("未知", "unknown") or HEDGE.search(value) else value
+    return "" if value in ("未知", "unknown") else value
 
 
 def _cut(value, most=CARD_TEXT):
@@ -362,7 +362,7 @@ class WorkLogService:
         steps = [item for item in steps if item["text"]][:MOST["next_steps"]]
         facts = [{"kind": item.get("kind"), "text": _clean(item.get("text")), "quote": item.get("quote"),
                   "source_id": item.get("source_id")} for item in _items(value.get("user_facts"))]
-        facts = [item for item in facts if item["kind"] in FACT_KINDS and item["text"]
+        facts = [item for item in facts if item["kind"] in FACT_KINDS and item["text"] and not HEDGE.search(item["text"])
                  and isinstance(item["quote"], str) and len(item["quote"].strip()) >= 2 and item["source_id"] in lines
                  and lines[item["source_id"]]["tag"] == "user" and item["quote"] in lines[item["source_id"]]["text"]]
         goal = _clean(value.get("goal"))
@@ -464,10 +464,10 @@ class WorkLogService:
             if progress := _clean(item.get("progress")):
                 fields["progress"] = progress
             step = item.get("next_step")
-            if isinstance(step, str) and not HEDGE.search(step):
+            if isinstance(step, str):
                 fields["next_step"] = _clean(step) or None
             blockers = item.get("blockers")
-            if isinstance(blockers, list) and all(isinstance(b, str) and not HEDGE.search(b) for b in blockers):
+            if isinstance(blockers, list) and all(isinstance(b, str) for b in blockers):
                 fields["blockers"] = [text for b in blockers if (text := _clean(b))]
         merge = []
         for item in _items(value.get("merge")):

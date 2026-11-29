@@ -729,13 +729,15 @@ class IntegrationTests(IntegrationFixture):
         self.assertNotIn('sk-abcdefghijklmnopqrstuvwx', prompt)
         self.assertEqual([i['text'] for i in self.server.commitments.list()], ['给 13812345678 打电话'], self.sessions[-1].responses)
 
-    def test_foreground_system_prompt_hands_heavy_work_to_the_background(self):
+    def test_foreground_system_prompt_reconciles_direct_and_background_work(self):
         self.line()
         system = self.sessions[0].calls[0]['system_prompt']
-        for rule in ('Writing files, several tool steps or over 20 seconds: say you are starting, then background_start first, without '
-                     'reading or planning here', 'Answerable from context, memory or one read: answer here.',
+        for rule in ('Quick or direct work within your tools and scope: plan, do and check it yourself',
+                     'Answerable from context, memory or quick reads: answer here.',
                      'never state or guess a background result before it ends'):
             self.assertIn(rule, system)
+        for stale in ('without reading or planning here', 'without reading the code', 'be quiet', 'not_authorized or instruction_required'):
+            self.assertNotIn(stale, system)
 
     def test_generation_api_only_exposes_current_harness_journal_and_redacts(self):
         journal = self.controller.memory_journal
@@ -1655,6 +1657,79 @@ class TurnContextTests(unittest.TestCase):
         self.assertIn('Your open questions to the user: "报告用途？"; "截止哪天？". This message does not answer them',
                       self.sessions[-1].calls[-1]['prompt'])
 
+    def test_runtime_directives_stay_outside_observed_context_and_telemetry_is_stripped(self):
+        from character.proactive_log import ProactiveLog
+        self.server.proactive_log = ProactiveLog(self.db)
+        self.server.proactive_log.shown('l1', 'line', 'comment', None, '要我把周报发给你吗', None, None, 1.0)
+        self.fixture.script = self.ask_then_chat
+        self.prepare('整理费用，先询问用途')
+        self.server.speech = SimpleNamespace(interrupted=lambda: 'prev-line')
+        self.server.attention = SimpleNamespace(
+            idle_s=lambda: 0, summary=lambda *a: {'active_s': 0, 'items': []},
+            latest_selection=lambda: None, current_page=lambda: None, recent_page=lambda: None)
+        observed = {
+            'available': True, 'character_id': 'aster', 'processing_character_id': 'aster',
+            'tasks': [], 'current_sources': [],
+            'queue': {'by_origin': {}, 'oldest_pending_age_seconds': 0, 'all_characters': {'aster': 0},
+                      'exact_replay_aliases': 3, 'expired_fresh': 2, 'batch_source_limit': 12, 'batch_char_budget': 40000},
+        }
+        with patch.object(self.c.observations, 'context', lambda: observed), \
+                patch.object(self.server, 'activity', lambda: {
+                    'activity': 'idle', 'confidence': 0.8, 'subject': None, 'facts': [],
+                    'mode': 'relaxing', 'state': 'idle', 'thread': None, 'on_mind': None,
+                    'blocker': None, 'now': None, 'corrected': False,
+                }):
+            self.index += 1
+            answer = self.c.prepare('turn-' + str(self.index), '语音消息', threading.Event(),
+                                    self.server.turn_generation, 'voice',
+                                    {'remember': True, 'reset': -1, 'reply_to': {'kind': 'line', 'id': 'l1'}})
+            self.assertIsNone(answer.error)
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        material, after = prompt.split('</observed_context>')
+        for directive in ('The user cut off your last line', 'The user is relaxing',
+                          'Your open questions to the user', 'Sent by voice', 'Replying to your line'):
+            self.assertNotIn(directive, material)
+            self.assertIn(directive, after)
+        for telemetry in ('next_cursor', 'material_is_instruction', 'memory_storage_paused', 'profile_kind',
+                          'exact_replay_aliases', 'expired_fresh', 'batch_source_limit', 'batch_char_budget',
+                          'all_characters', 'processing_character_id'):
+            self.assertNotIn(telemetry, prompt)
+        self.assertNotIn('Last body receipt', prompt)
+
+    def test_last_body_receipt_only_injected_when_facing_available(self):
+        self.server.spatial = SimpleNamespace(facing_status=lambda: {'available': False, 'reason': 'no_facing_receipt'})
+        self.prepare('你好')
+        self.assertNotIn('Last body receipt', self.sessions[-1].calls[-1]['prompt'])
+        self.server.spatial = SimpleNamespace(facing_status=lambda: {'available': True, 'requested_yaw': 30, 'phase': 'requested'})
+        self.prepare('你好')
+        self.assertIn('Last body receipt', self.sessions[-1].calls[-1]['prompt'])
+
+    def test_front_window_deduplication_matches_sanitized_text(self):
+        from observation.attention import AttentionStore
+        from observation.blacklist import Blacklist
+        from observation.capture import CaptureManager
+        from support import deny_blacklist
+        s, root = self.server, self.fixture.root
+        raw_text = 'Contact alice@example.com for details ' * 5
+        sanitized_text = s.egress.observed(raw_text)
+        front = {'window_id': 42, 'pid': 1234, 'app': 'Mail', 'title': 'Inbox'}
+        (root / 'config.json').write_text(json.dumps({'share_window_text': True}), encoding='utf-8')
+        black = Blacklist(deny_blacklist(root / 'blacklist.json'))
+        s.attention = AttentionStore(root / 'attention.sqlite', black)
+        self.addCleanup(s.attention.close)
+        s.attention.ingest({'ts': time.time(), 'idle_s': 0, 'front': front})
+        s.privacy_config = str(root / 'config.json')
+        s.capture = CaptureManager(s.feed, black, lambda: front, root / 'capture.log', share_text=True)
+        s.sync_privacy()
+        s.capture.text({**front, 'text': raw_text, 'source': 'ax', 'secure_input': False})
+        sources = [{'id': 'frame-9', 'preview': sanitized_text, 'total_chars': len(sanitized_text),
+                    'metadata': {'app': 'Mail', 'title': 'Inbox'}}]
+        with patch.object(self.c.observations, 'context', lambda: {'available': True, 'current_sources': sources}):
+            self.prepare('你好')
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        self.assertNotIn("Text in the user's front window", prompt)
+        self.assertEqual(prompt.count('[已遮蔽:邮箱]'), 5)
+
     def test_no_pending_question_leaves_context_unchanged(self):
         self.prepare('今天天气怎么样')
         self.assertNotIn('Your open questions', self.sessions[-1].calls[-1]['prompt'])
@@ -1772,7 +1847,7 @@ class TurnContextTests(unittest.TestCase):
 
     def test_d_reading_files_to_answer_is_not_a_task(self):
         self.prepare('这份文件说了什么')
-        self.assertIn('Writing files, several tool steps or over 20 seconds', self.sessions[-1].calls[-1]['system_prompt'])
+        self.assertIn('Answerable from context, memory or quick reads: answer here.', self.sessions[-1].calls[-1]['system_prompt'])
         self.assertIn('Chat, questions and answers from material need no task',self.sessions[-1].calls[-1]['system_prompt'])
 
     def test_continuing_an_earlier_task_uses_task_continue(self):

@@ -153,6 +153,23 @@ class RecallTest(unittest.TestCase):
         start, end, label = episodes.time_range("今天下午", self.NOW)
         self.assertEqual((start, end, label), (at(24, 12), self.NOW, "今天下午"))
         self.assertIsNone(episodes.time_range("我在干嘛", self.NOW))
+        # English & Japanese time phrases
+        self.assertEqual(episodes.time_range("What did I do just now?", self.NOW), (self.NOW - 1800, self.NOW, "刚才半小时"))
+        self.assertEqual(episodes.time_range("さっき何してた？", self.NOW), (self.NOW - 1800, self.NOW, "刚才半小时"))
+        self.assertEqual(episodes.time_range("What happened yesterday?", self.NOW), (at(23, 0), at(24, 0), "昨天"))
+        self.assertEqual(episodes.time_range("last night", self.NOW), (at(23, 18), at(24, 0), "昨天晚上"))
+        self.assertEqual(episodes.time_range("this morning", self.NOW), (at(24, 6), at(24, 12), "今天上午"))
+        self.assertEqual(episodes.time_range("today", self.NOW), (at(24, 0), self.NOW, "今天"))
+        self.assertEqual(episodes.time_range("昨日何をしていた？", self.NOW), (at(23, 0), at(24, 0), "昨天"))
+        self.assertEqual(episodes.time_range("今日", self.NOW), (at(24, 0), self.NOW, "今天"))
+        self.assertIsNone(episodes.time_range("tonight", self.NOW))
+
+    def test_single_non_stop_word_recalls_matching_episode(self):
+        add(self.episodes, self.NOW - 9000, self.NOW - 8400, "Fix HostLink", "Investigating HostLink timeout.",
+            projects=[{"subject": "HostLink", "outcome": "added retry"}])
+        label, rows, overview = self.episodes.recall("What happened with HostLink?", self.NOW)
+        self.assertEqual((label, [r["title"] for r in rows], overview), (None, ["Fix HostLink"], None))
+        self.assertEqual(self.episodes.recall("What was I doing?", self.NOW), (None, [], None))
 
     def test_a_time_word_recalls_at_most_six_episodes_of_its_range_first_and_last_kept(self):
         start = datetime.datetime(2026, 10, 23, 12, 0).timestamp()

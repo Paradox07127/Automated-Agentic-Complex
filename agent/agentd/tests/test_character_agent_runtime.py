@@ -837,12 +837,19 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(len(self.sessions), 1)
         self.assertEqual([e['session_reused'] for e in self.events if e['phase'] == 'running'], [False, True])
 
-    def test_ai_self_reference_rebuilds_session_next_turn(self):
+    def test_ai_self_reference_keeps_session(self):
         self.script = lambda session, prompt, options: iter([
             {'type': 'result', 'success': True, 'final_text': '作为一个AI，我不能这么做。'}])
         self.run_agent(); self.run_agent('run-2')
-        self.assertEqual(len(self.sessions), 2)
-        self.assertEqual([e['session_reused'] for e in self.events if e['phase'] == 'running'], [False, False])
+        self.assertEqual(len(self.sessions), 1)
+        self.assertEqual([e['session_reused'] for e in self.events if e['phase'] == 'running'], [False, True])
+
+    def test_directives_are_placed_outside_observed_context(self):
+        self.run_agent(context='Local time: 12:00', directives='Sent by voice: go by likely meaning.')
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        material, after = prompt.split('</observed_context>')
+        self.assertNotIn('Sent by voice', material)
+        self.assertIn('<turn_directives>\nSent by voice: go by likely meaning.\n</turn_directives>', after)
 
     def test_in_voice_final_reply_keeps_session(self):
         self.run_agent(); self.run_agent('run-2')

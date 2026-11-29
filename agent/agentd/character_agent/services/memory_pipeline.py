@@ -45,7 +45,7 @@ Otherwise title, summary and projects all need content, and each project gives a
 
 
 # 不是<称呼>的偏好: the card's user_title is any short word.
-HEDGE = re.compile(r'不是[^，。；、\s]{1,8}?的?(偏好|授权|决定|证据)|不(能|足以)?(代表|证明)|仅为推断|未经(验证|证实)|证据(不足|有限)|not (evidence|a preference)|\b(?i:maybe|probably|might|I think|seems|not sure)\b')
+HEDGE = re.compile(r'不是[^，。；、\s]{1,8}?的?(偏好|授权|决定|证据)|不(能|足以)?(代表|证明)|仅为推断|未经(验证|证实)|证据(不足|有限)|not (?:evidence|a preference|a decision|verified|confirmed)', re.I)
 
 
 RECURRENCE = {
@@ -92,7 +92,11 @@ def text_values(value):
 
 def asserted_user_quote(source, text, quote):
     message = source.get('user', '')
-    return source.get('kind') == 'conversation' and text == quote and quote in message and message.strip() == quote.strip()
+    if source.get('kind') != 'conversation' or not quote or quote not in message:
+        return False
+    norm_text = normalized_text(text).strip(' 。.!?！？，,、；;：:"\'')
+    norm_quote = normalized_text(quote).strip(' 。.!?！？，,、；;：:"\'')
+    return bool(norm_quote) and (norm_text == norm_quote or norm_quote in norm_text)
 
 
 class MemoryPipeline:

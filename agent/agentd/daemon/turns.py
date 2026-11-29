@@ -74,6 +74,11 @@ class TurnsMixin:
         if self.state is not None:
             self.state.on_event("user_spoke")  # that she was spoken to, never what was said
         command = None if resume_run_id or reply_to and reply_to["kind"] == "turn" else parse_command(text, names=self.characters.names())
+        if command is not None:
+            if command["action"] == "deny" and len(self.broker.pending()) != 1:
+                command = None
+            elif command["action"] == "stop" and not (self.busy() or self._live_lines):
+                command = None
         if not plugins.on("screen_reading") and (look or look_window or quote):
             return 409, {"error": "plugin_off", "plugin": "screen_reading"}
         if not plugins.on("personal_agent") and (scope_id or expected_outputs or resume_run_id):

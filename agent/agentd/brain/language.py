@@ -12,7 +12,15 @@ _INLINE = re.compile(r"`[^`\n]*`")
 _URL = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://\S+|\bwww\.\S+")
 _KANA = re.compile(r"[぀-ヿ]")
 _HAN = re.compile(r"[㐀-䶿一-鿿豈-﫿]")
-_WORD = re.compile(r"[A-Za-zÀ-ɏ]+")
+_WORD = re.compile(r"\b[A-Za-z]+\b")
+
+
+def _clean(text):
+    return _URL.sub(" ", _INLINE.sub(" ", _FENCE.sub(" ", text or "")))
+
+
+def _short_kanji(text):
+    return len(_HAN.findall(_clean(text))) <= 4
 
 
 def localized(table, code):
@@ -22,13 +30,13 @@ def localized(table, code):
 
 def detect(text):
     """'ja', 'zh-Hans' or 'en' when the text clearly is that language, else None; code and URLs do not count."""
-    text = _URL.sub(" ", _INLINE.sub(" ", _FENCE.sub(" ", text or "")))
+    text = _clean(text)
     kana, han = len(_KANA.findall(text)), len(_HAN.findall(text))
-    if kana and kana + han >= 2:
+    if kana >= 2 and (han == 0 or kana * 3 >= han):
         return "ja"
-    if han >= 2 and not kana:
+    if han >= 2:
         return "zh-Hans"
-    if len(_WORD.findall(text)) >= 3:
+    if not kana and not han and len(_WORD.findall(text)) >= 1:
         return "en"
     return None
 
@@ -36,7 +44,11 @@ def detect(text):
 def mismatch(code, text):
     """True when the text clearly is a supported language other than code."""
     found = detect(text)
-    return found is not None and found != code
+    if found is None or found == code:
+        return False
+    if code == "ja" and found == "zh-Hans" and _short_kanji(text):
+        return False
+    return True
 
 
 class ReplyLanguage:
@@ -48,7 +60,7 @@ class ReplyLanguage:
     def observe(self, setting, user_text):
         if setting == "auto":
             found = detect(user_text)
-            if found:
+            if found and not (self.pinned == "ja" and found == "zh-Hans" and _short_kanji(user_text)):
                 self.pinned = found
 
     def current(self, setting):

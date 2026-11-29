@@ -91,10 +91,16 @@ class GateTest(unittest.TestCase):
         g.user_speaking = True
         self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "user_speaking"))
 
-    def test_fullscreen_blocks(self):
-        g = self.gate()
+    def test_fullscreen_blocks_p2_but_allows_p1_unless_offstage(self):
+        g = self.gate(same_cooldown=0, cross_cooldown=0)
         g.fullscreen = True
-        self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "fullscreen"))
+        self.assertEqual(g.admit("comment", "P2", NOON), (False, "fullscreen"))
+        self.assertEqual(g.check("comment", NOON), "fullscreen")
+        self.assertIsNone(g.check("reminder_missed", NOON, level="P1"))
+        self.assertEqual(g.admit("gate_fail", "P1", NOON), (True, None))
+        self.assertEqual(g.admit("approval", "P0", NOON), (True, None))
+        g.stage = "offstage"
+        self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "offstage"))
 
     def test_meeting_switch_blocks(self):
         g = self.gate()
@@ -142,9 +148,9 @@ class GateTest(unittest.TestCase):
     def test_rejected_attempts_do_not_start_cooldowns(self):
         g = self.gate()
         g.fullscreen = True
-        g.admit("gate_fail", "P1", NOON)
+        g.admit("comment", "P2", NOON)
         g.fullscreen = False
-        self.assertEqual(g.admit("gate_fail", "P1", at(seconds=1)), (True, None))
+        self.assertEqual(g.admit("comment", "P2", at(seconds=1)), (True, None))
 
     def test_every_admit_is_reported_as_a_decision(self):
         g, seen = self.gate(), []
@@ -206,6 +212,11 @@ class GateTest(unittest.TestCase):
         self.assertTrue(g2.admit("comment", "P2", NOON)[0])
         self.assertEqual(g2.check("other", at(seconds=29)), "cross_cooldown")
         self.assertIsNone(g2.check("other", at(seconds=30)))
+        g3 = self.gate(state_scale=lambda: 2.0, cross_cooldown=0)
+        g3.scale["comment"] = 2.5
+        self.assertTrue(g3.admit("comment", "P2", NOON)[0])
+        self.assertEqual(g3.check("comment", at(seconds=1799)), "same_cooldown")
+        self.assertIsNone(g3.check("comment", at(seconds=1800)))
 
 
 class GateDayStoreTest(unittest.TestCase):

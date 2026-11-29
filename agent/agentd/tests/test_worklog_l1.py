@@ -117,10 +117,10 @@ class WorkLogL1Test(unittest.TestCase):
     def rows(self, day="2026-11-04"):
         return self.service.log.sessions_on(day)
 
-    def test_a_hedged_item_is_dropped_and_the_rest_is_written(self):
+    def test_engineering_items_with_uncertainty_or_disclaimer_words_are_kept(self):
         prompt, test, stop = self.session()
         reply = summary(did=[{"text": "给 HostLink 加了指数退避重连", "authority": "tool_verified", "evidence": [test]},
-                             {"text": "这不是用户的偏好，仅为推断", "authority": "inferred", "evidence": [stop]}],
+                             {"text": "未在真机复测，证据不足以确认根因", "authority": "inferred", "evidence": [stop]}],
                         next_steps=[{"text": "在真 app 上复测", "owner": "user"}])
         self.service.client = Client([reply])
         self.now = T0 + 30 * MIN
@@ -128,7 +128,7 @@ class WorkLogL1Test(unittest.TestCase):
         rows = self.rows()
         self.assertEqual([(r["state"], r["status"], r["title"]) for r in rows], [("completed", "done", reply["title"])])
         body = rows[0]["body"]
-        self.assertEqual([d["text"] for d in body["did"]], ["给 HostLink 加了指数退避重连"])
+        self.assertEqual([d["text"] for d in body["did"]], ["给 HostLink 加了指数退避重连", "未在真机复测，证据不足以确认根因"])
         self.assertEqual(body["next_steps"], reply["next_steps"])
         self.assertEqual(body["goal"], "断线后自动恢复会话")
         self.assertEqual(rows[0]["sources"][:2] + rows[0]["sources"][3:], [prompt, test, stop])
@@ -176,7 +176,7 @@ class WorkLogL1Test(unittest.TestCase):
         self.obs.add(T0 + 5 * MIN, "stop", {"last_assistant_message": "switched the file to tabs"}, "s1")
         reply = summary(user_facts=[{"kind": "preference", "text": "prefers tabs", "quote": "I think tabs read better",
                                      "source_id": prompt},
-                                    {"kind": "preference", "text": "maybe prefers tabs", "quote": "maybe use them here",
+                                    {"kind": "preference", "text": "not a preference: maybe use them here", "quote": "maybe use them here",
                                      "source_id": prompt}])
         self.service.client = Client([reply])
         self.now = T0 + 30 * MIN

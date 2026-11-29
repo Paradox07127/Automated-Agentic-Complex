@@ -23,7 +23,6 @@ ACTS = {"tea": Act("sit", "tea", None, (180.0, 480.0), NO_REPEAT, True),
         "quiet_sit": Act("sit", "still", None, (90.0, 240.0), NO_REPEAT, True),
         "window_top": Act("climb_window_top", None, None, (90.0, 240.0), NO_REPEAT, True),
         "stretch": Act("idle", None, "relax", (90.0, 240.0), NO_REPEAT, False),
-        "music": Act("idle", None, "relax", (180.0, 420.0), NO_REPEAT, False),
         "walk": Act("short_walk", None, None, (30.0, 120.0), NO_REPEAT, False),
         "observe": Act("observe", None, None, (90.0, 240.0), NO_REPEAT, False),
         "window_edge": Act("hold_window_edge", None, None, (90.0, 240.0), NO_REPEAT, False),
@@ -40,10 +39,10 @@ BOREDOM_RATE, COMFORT_SEATED, COMFORT_STANDING, SOCIAL_RATE = 0.02, 0.05, -0.03,
 # activity -> {need: weight}; unrest is 1 - comfort, tired is 1 - energy
 DRIVES = {"tea": {"unrest": 0.6, "tired": 0.4, "boredom": 0.2}, "read": {"boredom": 0.6, "unrest": 0.3},
           "quiet_sit": {"unrest": 0.6, "tired": 0.6}, "window_top": {"boredom": 0.7, "energy": 0.3},
-          "stretch": {"comfort": 0.8, "energy": 0.2}, "music": {"boredom": 0.4, "energy": 0.3},
+          "stretch": {"comfort": 0.8, "energy": 0.2},
           "walk": {"comfort": 0.6, "boredom": 0.4, "energy": 0.3}, "observe": {"social": 1.0},
           "window_edge": {"social": 0.5, "boredom": 0.4}, "guard": {"energy": 0.2}}
-NOVELTY = {"tea": 0.15, "read": 0.3, "quiet_sit": 0.1, "window_top": 0.35, "stretch": 0.15, "music": 0.25,
+NOVELTY = {"tea": 0.15, "read": 0.3, "quiet_sit": 0.1, "window_top": 0.35, "stretch": 0.15,
            "walk": 0.3, "observe": 0.15, "window_edge": 0.2, "guard": 0.3}  # boredom taken away as it starts
 SOCIAL = {"observe": 0.5, "window_edge": 0.3, "walk": 0.2, "guard": 0.1}  # social need it meets as it starts
 NIGHT = {"quiet_sit": 2.0, "tea": 1.3, "read": 1.3, "walk": 0.3, "window_top": 0.3, "window_edge": 0.5,
@@ -51,10 +50,10 @@ NIGHT = {"quiet_sit": 2.0, "tea": 1.3, "read": 1.3, "walk": 0.3, "window_top": 0
 MORNING = {"tea": 0.5, "walk": 1.3, "stretch": 1.4, "observe": 1.2}  # 7-12
 NOON = {"quiet_sit": 1.3, "tea": 1.2}  # 12-14
 AFTERNOON = {"tea": 3.0, "read": 1.2}  # 14-17
-EVENING = {"read": 1.5, "music": 1.3, "tea": 1.2, "guard": 0.6}  # 19-23
+EVENING = {"read": 1.5, "stretch": 1.3, "tea": 1.2, "guard": 0.6}  # 19-23
 # the user's ActivityContext activity -> how well each activity fits it
 MATCH = {"reading": {"read": 2.0, "quiet_sit": 1.3, "observe": 1.2},
-         "watching_video": {"tea": 2.0, "music": 1.5, "walk": 0.7},
+         "watching_video": {"tea": 2.0, "stretch": 1.5, "walk": 0.7},
          "editing_code": {"quiet_sit": 1.5, "observe": 1.3, "read": 1.2},
          "comparing_sources": {"read": 1.5, "observe": 1.3}, "build_failed": {"observe": 1.8, "guard": 1.5},
          "waiting_approval": {"observe": 1.5}, "gaming": {"guard": 3.0, "observe": 1.3},
@@ -181,8 +180,6 @@ class Routine:
         ended = self._ended.get(name)
         if ended is not None and now - ended < max(NO_REPEAT, act.cooldown):
             return False
-        if name == "music":
-            return self._facts["category"] == "media" or context.get("activity") == "watching_video"
         if name == "guard":  # the user is there and she stands
             return self._facts["presence"] == "active" and context.get("activity") != "away" and not self._seated
         return True

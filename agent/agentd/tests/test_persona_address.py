@@ -86,6 +86,14 @@ class RenderTest(unittest.TestCase):
             with self.subTest(i18n=i18n), self.assertRaises((KeyError, ValueError)):  # as character_library refuses them
                 render_persona(card(i18n=i18n))
 
+    def test_render_persona_does_not_recurse_and_relaxes_error_code_rule(self):
+        from unittest.mock import patch
+        from brain import persona
+        with patch.object(persona, "render_persona", wraps=persona.render_persona) as spy:
+            text = persona.render_persona(card(i18n={"en": {"name": "VoiceA"}, "ja": {"name": "声A"}}))
+        self.assertEqual(spy.call_count, 1)
+        self.assertIn("explain errors in plain words (include an error code only if it helps the user fix or report it)", text)
+
     def test_an_empty_or_non_string_field_is_rejected(self):
         for field, value in (("user_title", ""), ("pronoun", 3), ("user_title", None)):
             with self.subTest(field=field, value=value), self.assertRaises(ValueError):

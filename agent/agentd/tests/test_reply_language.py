@@ -20,11 +20,23 @@ class DetectTests(unittest.TestCase):
         self.assertEqual(detect("このファイルを開いてください"), "ja")
         self.assertEqual(detect("今日はいい天気ですね"), "ja")
 
-    def test_english_sentence_is_english(self):
-        self.assertEqual(detect("Can you check why the build failed?"), "en")
+    def test_chinese_with_stray_kana_stays_chinese(self):
+        self.assertEqual(detect("我的の电脑"), "zh-Hans")
+        self.assertEqual(detect("今天の会议记录我整理好了"), "zh-Hans")
+        self.assertEqual(detect("看了一部很好看的アニメ电影"), "zh-Hans")
+
+    def test_english_sentence_and_short_english_are_english(self):
+        for text in ("Can you check why the build failed?", "Hello", "Thanks", "Help me", "ok", "ok thanks"):
+            with self.subTest(text=text):
+                self.assertEqual(detect(text), "en")
+
+    def test_accented_non_english_words_are_not_detected_as_english(self):
+        for text in ("café", "résumé", "über", "mañana", "garçon", "Schöne Grüße", "¿Cómo estás?"):
+            with self.subTest(text=text):
+                self.assertIsNone(detect(text))
 
     def test_short_or_empty_text_is_undecided(self):
-        for text in ("ok", "", "   ", "好", "42", "ok thanks"):
+        for text in ("", "   ", "好", "42", "あ"):
             with self.subTest(text=text):
                 self.assertIsNone(detect(text))
 
@@ -46,7 +58,9 @@ class MismatchTests(unittest.TestCase):
     def test_the_same_language_or_undecided_text_is_not(self):
         self.assertFalse(mismatch("en", "Can you check why the build failed?"))
         self.assertFalse(mismatch("ja", "今日はいい天気ですね"))
-        for text in ("ok", "", "```python\ndef f(): pass\n```"):
+        self.assertFalse(mismatch("ja", "了解"))
+        self.assertFalse(mismatch("ja", "確認"))
+        for text in ("42", "", "```python\ndef f(): pass\n```"):
             with self.subTest(text=text):
                 self.assertFalse(mismatch("zh-Hans", text))
 
@@ -70,12 +84,17 @@ class ReplyLanguageTests(unittest.TestCase):
         lang.observe("auto", "Can you check why the build failed?")
         self.assertEqual(lang.current("auto"), "en")
         self.assertEqual(lang.tag("auto"), "<reply_language>English</reply_language>")
-        lang.observe("auto", "ok")
+        lang.observe("auto", "42")
         self.assertEqual(lang.current("auto"), "en")
         lang.observe("auto", "このファイルを開いてください")
         self.assertEqual(lang.tag("auto"), "<reply_language>Japanese</reply_language>")
+        for short_kanji in ("了解", "確認", "大丈夫"):
+            lang.observe("auto", short_kanji)
+            self.assertEqual(lang.current("auto"), "ja", short_kanji)
         lang.observe("auto", "帮我看下这个 build error")
         self.assertEqual(lang.tag("auto"), "<reply_language>Simplified Chinese</reply_language>")
+        lang.observe("auto", "我的の电脑有点卡")
+        self.assertEqual(lang.current("auto"), "zh-Hans")
 
     def test_a_fixed_setting_ignores_messages(self):
         lang = ReplyLanguage()

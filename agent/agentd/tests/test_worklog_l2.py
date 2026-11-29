@@ -207,15 +207,15 @@ class WorkLogL2Test(unittest.TestCase):
         self.assertIn("刚完成的", text)
         self.assertNotIn("昨天完成的", text)
 
-    def test_hedged_progress_next_step_and_blockers_are_dropped(self):
+    def test_engineering_progress_next_step_and_blockers_are_not_dropped_by_hedge(self):
         ident = self.log.upsert_task(card("修 HostLink 断线"))
         session = self.l1("s1", T0, "修 HostLink 断线")
         self.round(reply(assign=[(session, ident)],
-                         updates=[{"task_id": ident, "status": "uncertain", "progress": "仅为推断，可能在修重连",
-                                   "next_step": "未经验证的下一步", "blockers": ["证据不足", "缺真机"]}]))
+                         updates=[{"task_id": ident, "status": "uncertain", "progress": "可能已修重连，待验证",
+                                   "next_step": "在真机上复测", "blockers": ["证据不足，无法复现", "缺真机"]}]))
         task = self.log.task(ident)
         self.assertEqual((task["status"], task["progress"], task["next_step"], task["blockers"], task["sessions"]),
-                         ("uncertain", "旧进展", "旧下一步", ["旧阻碍"], 1))
+                         ("uncertain", "可能已修重连，待验证", "在真机上复测", ["证据不足，无法复现", "缺真机"], 1))
 
     def test_rounds_start_on_a_trigger_and_a_rejected_round_waits(self):
         first = self.l1("s1", T0, "修 HostLink 断线")

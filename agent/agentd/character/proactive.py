@@ -33,11 +33,6 @@ WANT_COMMENT = {"id": "want_comment", "type": "yes_no",
                         "writing, coding, watching video or a meeting, or a late-night push; speaking has value when a long "
                         "stop looks like being stuck, hesitating or flipping back and forth, or when a long stretch of the "
                         "same thing calls for a breather. Answer yes when the value is greater, else no."}
-USEFUL = {"id": "useful", "type": "yes_no",
-          "text": "From the given activity and app category, can the desktop character say one line right now that is "
-                  "clearly useful for what {user_title} is doing? Useful means pointing out where they may be stuck, "
-                  "reminding them of a related next step, or suggesting another approach. Small talk, reporting how long "
-                  "they stayed or generic encouragement does not count as useful."}
 RESPONSE_WINDOW = 60.0  # seconds after a proactive line ends in which a /say answers it
 SUBJECT_MEMORY = 20  # comments whose subjects are not commented again
 ENDED = {"done": "finished", "error": "hit an error"}  # registry outcome kinds a back report names
@@ -63,6 +58,7 @@ WANT_RESULT = {"id": "want_comment", "type": "yes_no",
                        "them or mentions the next step in passing has value. Answer yes when the value is greater, else no."}
 MUTABLE = ("comment", "back", "break", "water", "stuck", "thought", "session", "task", "repeat")  # gate categories the user may mute; thought: character.thoughts
 LESS_STEP, LESS_MAX = 1.5, 4  # each 少说点 multiplies the shared line and thought factor by LESS_STEP, up to LESS_MAX
+SCALE_MAX = 3.0  # cap stacked comment cooldown multiplier (factor * less * state_scale)
 # A line's "why now" text, shown with it, by reply language code; "harness" (None) takes the Chinese one.
 REASONS = {"zh-Hans": {"back": "检测到离开 {minutes} 分钟后返回", "break": "已连续使用电脑 {minutes} 分钟",
                        "water": "建议补充水分", "stuck": "当前任务疑似已停滞 {minutes} 分钟",
@@ -176,10 +172,10 @@ class Proactive:
             return False
 
     def said(self, reply_to=None):
-        """A /say arrived: it answers the open line only when reply_to names it."""
+        """A /say arrived while the open line is still within RESPONSE_WINDOW: it answers it."""
         with self._lock:
             self._close()
-            if self._open is not None and reply_to == {"kind": "line", "id": self._open[0]}:
+            if self._open is not None:
                 self._answered(self._open[0])
 
     def feedback(self, line_id, value, channel="line"):
@@ -243,7 +239,7 @@ class Proactive:
         self._scale()
 
     def _scale(self):
-        self.gate.scale["comment"] = self.factor * (self.log.less() if self.log is not None else 1)
+        self.gate.scale["comment"] = min(SCALE_MAX, self.factor * (self.log.less() if self.log is not None else 1))
 
     def beat(self, body):
         """Called after each heartbeat is stored."""
@@ -549,7 +545,7 @@ class Proactive:
             return
         state = {"trigger": "result_observed", "hour": datetime.datetime.fromtimestamp(now).hour,
                  "activity": scene and scene["activity"]}
-        judged = self.judge.ask(state, self._questions(WANT_RESULT, USEFUL), key=key,
+        judged = self.judge.ask(state, self._questions(WANT_RESULT), key=key,
                                 valid=lambda: not (self.gate.user_speaking or self.gate.meeting or self.gate.fullscreen))
         if judged is None:
             return
@@ -571,9 +567,7 @@ class Proactive:
         material = f"Result continuous observation saw: {event['title']} — {event['summary']}"
         line_reason = {"code": "result", "kind": "comment", "text": self._reason("result")}
         speak = False
-        if answers[USEFUL["id"]] is not True:
-            reason = "not_useful"
-        elif self.gate.user_speaking:
+        if self.gate.user_speaking:
             reason = "user_speaking"
         elif self.claim is None and self.busy():
             reason = "busy"
@@ -696,7 +690,7 @@ class Proactive:
         def still_current():
             run = self.store.dwell()
             return run is not None and run[0] == start and not (self.gate.user_speaking or self.gate.meeting or self.gate.fullscreen)
-        judged = self.judge.ask(state, self._questions(WANT_COMMENT, USEFUL), key=key, valid=still_current)
+        judged = self.judge.ask(state, self._questions(WANT_COMMENT), key=key, valid=still_current)
         if judged is None:
             return
         if self.gate.check("comment", datetime.datetime.fromtimestamp(self.clock())) == "companion_off":
@@ -728,9 +722,7 @@ class Proactive:
                        "text": self._reason("long_dwell", minutes=state["dwell_min"]),
                        "activity": state["activity"], "dwell_min": state["dwell_min"]}
         speak, reason = False, None
-        if answers[USEFUL["id"]] is not True:
-            reason = "not_useful"
-        elif not same_run():
+        if not same_run():
             reason = "focus_changed"
         elif self.gate.user_speaking:
             reason = "user_speaking"

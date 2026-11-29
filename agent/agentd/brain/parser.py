@@ -16,15 +16,15 @@ _EXACT = {"停下": "stop", "停": "stop", "停一下": "stop", "别说了": "st
           **dict.fromkeys(("unmute", "ミュート解除", "ミュートを解除して"), "unmute")}
 
 
-@functools.cache
 def prefix_names():
     return tuple(characters.names())  # any character's name may open a command, whoever is on screen
 
 
-@functools.cache
+@functools.lru_cache(maxsize=32)
 def _prefix(names):
     names = sorted(names, key=len, reverse=True)  # a longer name wins over a name it starts with
-    return re.compile(rf"^(?:(?:{'|'.join(map(re.escape, names))})[，,\s]*)?(?:请|\bplease\b)?[，,\s]*", re.IGNORECASE)
+    name_part = rf"(?:{'|'.join(map(re.escape, names))})[，,\s]*" if names else ""
+    return re.compile(rf"^{name_part}(?:请|\bplease\b)?[，,\s]*", re.IGNORECASE)
 
 
 _TAIL = re.compile(r"[\s。！!？?，,~～.]*(?:吧|\bplease|ください)?[\s。！!？?，,~～.]*$", re.IGNORECASE)

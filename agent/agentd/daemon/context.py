@@ -95,10 +95,11 @@ class ContextMixin:
             self.facing_decisions.apply(context,allowed=self.quiet_until is None and self.spatial.facing_available() and facing_mode == 'auto',valid=valid)
         return situation
 
-    def context(self, said=None, look=None, refused=None, used=None, now=None, window=True):
+    def context(self, said=None, look=None, refused=None, used=None, now=None, window=True, directives=None):
         """said: the user's line; look: the request_id of this line's look; refused: why its look was refused.
         used: a list that gets (type, observation_id) of each source the text draws on. now: the turn's aware local time.
-        window: whether the front window's text goes in; False when the turn's observation context holds that text."""
+        window: whether the front window's text goes in; False when the turn's observation context holds that text.
+        directives: optional list receiving runtime directives so callers can keep them outside material_only blocks."""
         if used is not None:
             used.append(("sessions", None))
         now = now or datetime.datetime.now().astimezone()
@@ -108,11 +109,15 @@ class ContextMixin:
                             f"{s['effective_state']}" for s in snapshot["sessions"][:8]) or "none" \
             if shared else str(len(snapshot["sessions"]))
         focus = f"{snapshot['focus']['display_session'] or 'none'} " if shared else ""
+        interrupted = self._interrupted()
+        if directives is not None and interrupted:
+            directives.append(interrupted)
+            interrupted = ""
         lines = (f"Local time: {local_time(now)}",
                  f"Sessions: {sessions}", f"Focus: {focus}{snapshot['focus']['state']}",
                  self._approvals_context(snapshot) if shared else f"Pending approvals: {len(self.broker.pending())}",
-                 self._tasks_context(), self._interrupted(),
-                 self._attention_context(said, look, refused, used, window))
+                 self._tasks_context(), interrupted,
+                 self._attention_context(said, look, refused, used, window, directives=directives))
         return "\n".join(line for line in lines if line)
 
     def _approvals_context(self, snapshot):
@@ -213,11 +218,11 @@ class ContextMixin:
                 "thread": current["thread"] if page else None, "on_mind": current["on_mind"] if typed else None,
                 "blocker": current["blocker"] if typed else None}
 
-    def _attention_context(self, said=None, look=None, refused=None, used=None, window=True):
+    def _attention_context(self, said=None, look=None, refused=None, used=None, window=True, directives=None):
         """window: whether the front window's text goes in (see context)."""
         self.sync_privacy()
         note = used.append if used is not None else lambda _: None
-        text = self._screen_context(said, note) if self.attention is not None else ""
+        text = self._screen_context(said, note, directives=directives) if self.attention is not None else ""
         if refused is not None:
             text += f"\nCould not see the user's window this time (reason: {refused})"
         elif look is not None:
@@ -242,7 +247,7 @@ class ContextMixin:
             note(("window_text", None))
         return text
 
-    def _screen_context(self, said, note):
+    def _screen_context(self, said, note, directives=None):
         scene = self.activity()
         text = f"Scene: {scene['activity']} (confidence {scene['confidence']})"
         if self.page_text_allowed():  # subject and facts carry window titles
@@ -256,8 +261,12 @@ class ContextMixin:
             text += (f"; recently typed: \"{mind['text']}\" ({SOURCES[mind['source']]}, "
                      f"{round(self.attention.clock() - mind['ts'])} s ago)")
         text += f"; stuck on: \"{scene['blocker']}\"" if scene["blocker"] else ""
-        text += "\nThe user is relaxing: keep to light topics and don't bring up work, code or to-dos; answer as usual if they ask about work." \
-            if scene["mode"] == "relaxing" else ""
+        if scene["mode"] == "relaxing":
+            relax_note = "The user is relaxing: keep to light topics and don't bring up work, code or to-dos; answer as usual if they ask about work."
+            if directives is not None:
+                directives.append(relax_note)
+            else:
+                text += "\n" + relax_note
         current = scene["now"]
         if current is not None and current["basis"]:
             def clock(ts):

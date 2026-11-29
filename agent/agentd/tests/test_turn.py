@@ -289,8 +289,38 @@ class TurnTest(test_server.FeedServerCase):
         self.assertEqual({e["generation"] for e in events}, {said["generation"]})
         status, state = self.request("GET", "/state")
         self.assertEqual(state["turn_generation"], said["generation"])
-        self.assertEqual(self.say("停下")[0], 200)
+        self.assertEqual(self.say("再说一句")[0], 202)
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual(self.request("GET", "/state")[1]["turn_generation"], said["generation"] + 1)
+
+    def test_stop_and_deny_only_intercept_when_active_or_pending(self):
+        # Idle: "stop", "quiet", "deny", "拒绝" flow to the LLM instead of being intercepted.
+        for text in ("停下", "stop", "quiet", "拒绝", "deny"):
+            with self.subTest(idle_text=text):
+                status, body = self.say(text)
+                self.assertEqual(status, 202)
+                self.assertNotIn("command", body)
+                self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        # When speech is playing, "quiet" / "停下" intercepts as stop.
+        tts, relay = relay_for(self, segments=4)
+        self.server.speech = relay
+        self.say("你好")
+        self.assertTrue(wait_for(lambda: "complete" in self.relay_events(relay)))
+        self.assertTrue(relay.busy())
+        self.assertEqual(self.say("quiet"), (200, {"command": "stop"}))
+        self.assertFalse(relay.busy())
+        # When an unambiguous approval is pending, "拒绝" intercepts as deny.
+        self.server.broker.window = 5.0
+        result = {}
+        payload = {"hook_event_name": "PermissionRequest", "session_id": "A", "cwd": "/w",
+                   "tool_name": "Bash", "tool_input": {"command": "ls"}}
+        hook = threading.Thread(target=lambda: result.update(
+            body=self.request("POST", "/hook/claude", payload, token=test_server.HOOK)[1]))
+        hook.start()
+        self.assertTrue(wait_for(lambda: self.request("GET", "/approvals")[1]["approvals"]))
+        status, body = self.say("拒绝")
+        hook.join(5)
+        self.assertEqual((status, body["command"]), (200, "deny"))
 
     def test_turn_cancel_payload_and_auth(self):
         self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "boom"}),

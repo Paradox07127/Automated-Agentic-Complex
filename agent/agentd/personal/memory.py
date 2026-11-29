@@ -24,15 +24,23 @@ STALE_AFTER = 30 * 86400  # seconds since last use (or recording) after which a 
 REINFORCE_HALF_LIFE = 30 * 86400
 RESIDENT_KINDS = ("name", "agreement")  # trusted facts of these kinds go into every turn, query or not
 RESIDENTS = 3
-SELECT_CHARS = 200  # characters of fact text one turn may carry, residents included
+SELECT_CHARS = 1200  # characters of fact text one turn may carry, residents included
 CUT_MARK, CUT_LEAST = "…（完整见记忆页）", 20  # ends a fact cut to the room left; least characters kept before it
 RELEVANT = 0.15  # least score a fact needs: one bigram shared with a fact of up to six bigrams
 LOW_TRUST_RELEVANT = 0.5  # least bigram overlap for an unconfirmed fact, whatever its score
-INJECTED_WITHIN, INJECTED_WEIGHT = 6 * 3600, 0.5  # seconds; a fact the last few turns carried steps back
-MENTIONED_WITHIN, MENTIONED_WEIGHT = 3 * 86400, 0.3  # seconds; one she said lately steps back further
-MENTION_RUN, MENTION_OVERLAP = 4, 0.3  # characters in a row, or bigram overlap, for a reply to mention a fact
+INJECTED_WITHIN, INJECTED_WEIGHT = 6 * 3600, 0.8  # seconds; mild recency step-back in rank order
+MENTION_RUN, MENTION_OVERLAP = 4, 0.3  # contiguous CJK characters, or token/bigram overlap, for a reply to mention a fact
 RECENT_USES = 5
 CLEARS = {"facts": " WHERE kind NOT IN ('name', 'birthday')", "all": ""}  # scope -> the facts clear(scope) deletes
+_CJK_RUN = re.compile(r"[\u3040-\u309f\u30a0-\u30ff\u30fc\u3400-\u9fff\uf900-\ufaff]+")
+_CJK_OR_WORD = re.compile(r"[\u3040-\u309f\u30a0-\u30ff\u30fc\u3400-\u9fff\uf900-\ufaff]+|[^\W\u3040-\u309f\u30a0-\u30ff\u30fc\u3400-\u9fff\uf900-\ufaff]+")
+_LATIN_STOP = frozenset({
+    "a", "am", "an", "and", "are", "as", "at", "be", "been", "being", "by", "can", "could",
+    "did", "do", "does", "for", "from", "had", "has", "have", "he", "her", "his",
+    "i", "in", "is", "it", "its", "may", "me", "might", "my", "not", "of", "on", "or", "our",
+    "she", "should", "that", "the", "their", "they", "this", "to", "us", "was", "we", "were",
+    "will", "with", "would", "you", "your",
+})
 
 
 class VersionConflict(ValueError):
@@ -49,8 +57,14 @@ class CascadeChanged(ValueError):
 
 
 def bigrams(text):
-    """Character bigrams of each run of word characters; a one-character run stands for itself."""
-    return {run[i:i + 2] for run in re.findall(r"\w+", text.lower()) for i in range(max(len(run) - 1, 1))}
+    """Character bigrams of CJK runs and whole lowercased word tokens for Latin/other scripts."""
+    tokens = set()
+    for run in _CJK_OR_WORD.findall(text.lower()):
+        if _CJK_RUN.match(run):
+            tokens.update(run[i:i + 2] for i in range(max(len(run) - 1, 1)))
+        else:
+            tokens.add(run)
+    return tokens
 
 
 def normalized_text(text):
@@ -76,9 +90,14 @@ def _overlap(x, y):
 
 
 def mentions(reply, text):
-    """Whether a reply says a fact again: MENTION_RUN characters of it in a row, or MENTION_OVERLAP of its bigrams."""
-    return any(text[i:i + MENTION_RUN] in reply for i in range(len(text) - MENTION_RUN + 1)) \
-        or overlap(reply, text) >= MENTION_OVERLAP
+    """Whether a reply says a fact again: MENTION_RUN contiguous CJK chars, or MENTION_OVERLAP of its tokens/bigrams."""
+    if any(run[i:i + MENTION_RUN] in reply for run in _CJK_RUN.findall(text) for i in range(len(run) - MENTION_RUN + 1)):
+        return True
+    reply_tokens, text_tokens = bigrams(reply), bigrams(text)
+    content_text = text_tokens - _LATIN_STOP
+    if content_text:
+        return _overlap(reply_tokens - _LATIN_STOP, content_text) >= MENTION_OVERLAP
+    return _overlap(reply_tokens, text_tokens) >= MENTION_OVERLAP
 
 
 def _episode(item):
@@ -133,6 +152,12 @@ class Memory:
             refs += cited
             self.db.executemany('INSERT OR REPLACE INTO agent_memory_processed VALUES(?,?)',[(v,'forgotten') for v in sources])
         return refs
+
+    def _retire_fact(self, fact_id):
+        """Under lock: suppress the replaced words of fact_id and drop its sightings/FTS without touching episodes or siblings."""
+        self._forget_words(fact_id)
+        self.db.execute('DELETE FROM fact_sightings WHERE fact_id=?', (fact_id,))
+        self.db.execute("DELETE FROM facts_fts WHERE rowid IN (SELECT id FROM facts WHERE fact_id=?)", (fact_id,))
 
     def _tombstone(self, fact_id, within=None):
         """Suppress existing sources as well as the deleted words (normalized_text), and drop every affected fact's
@@ -479,9 +504,9 @@ class Memory:
                                   (fact_id,)).fetchone()
         return None if row is None else row[0]
 
-    def select(self, query, k=2, now=None, derived=False, character_id=None):
+    def select(self, query, k=6, now=None, derived=False, character_id=None):
         """The facts one turn carries, split into trusted (TRUSTED sources) and low_trust: up to RESIDENTS trusted name and agreement
-        facts, then up to k more by bigram overlap with query times 1 + evidence score, none under RELEVANT;
+        facts, then up to k more by bigram/token overlap with query times 1 + evidence score, none under RELEVANT;
         SELECT_CHARS of text in all. Without derived, no OBSERVED fact: the consolidator writes them from episodes.
         A fact marked quiet is never carried."""
         now = self.clock() if now is None else now
@@ -490,20 +515,20 @@ class Memory:
             facts = [f for f in facts if f["source"] not in OBSERVED]
         with self.lock:
             recent_uses = set(self.db.execute(
-                "SELECT DISTINCT fact_id, mode FROM fact_uses WHERE (mode='injected' AND used_at>?)"
-                " OR (mode='mentioned' AND used_at>?)", (now - INJECTED_WITHIN, now - MENTIONED_WITHIN)))
+                "SELECT DISTINCT fact_id, mode FROM fact_uses WHERE mode='injected' AND used_at>?",
+                (now - INJECTED_WITHIN,)))
 
         query_grams = bigrams(query)
 
         def score(fact):
             related = _overlap(query_grams, bigrams(fact["text"]))
-            if fact["source"] not in TRUSTED and related < LOW_TRUST_RELEVANT:
+            threshold = RELEVANT if fact["source"] in TRUSTED else LOW_TRUST_RELEVANT
+            if related < threshold:
                 return 0.0
             weight = 1 + fact["score"]  # a fact never said again has evidence score 0
-            for mode, factor in (("injected", INJECTED_WEIGHT), ("mentioned", MENTIONED_WEIGHT)):
-                if (fact["fact_id"], mode) in recent_uses:
-                    weight *= factor
-            return related * weight
+            if (fact["fact_id"], "injected") in recent_uses:
+                weight *= INJECTED_WEIGHT
+            return max(RELEVANT, related * weight)
 
         residents = sorted((f for f in facts if f["kind"] in RESIDENT_KINDS and f["source"] in TRUSTED),
                            key=lambda f: (f["kind"] != "name", -f["recorded_at"]))
@@ -689,11 +714,9 @@ class Memory:
             if source in ("inferred_hypothesis", "observed_context") or text is None:
                 source = "confirmed_by_user"
             if text is not None:
-                self._check_cascade(fact_id, cascade)
-                self._tombstone(fact_id)
-                # The user's replacement claim cannot cite a summary just erased.
-                evidence = json.dumps([ref for ref in json.loads(evidence) if not _episode(ref) or
-                    self.db.execute('SELECT 1 FROM episodes WHERE id=?', (ref.split(':', 1)[1].split('@', 1)[0],)).fetchone()])
+                self._retire_fact(fact_id)
+                # The user's replacement claim cannot cite an episode summary.
+                evidence = json.dumps([ref for ref in json.loads(evidence) if not _episode(ref)])
             self.db.execute("UPDATE facts SET state = 'corrected' WHERE id = ?", (row_id,))
             self.db.execute("DELETE FROM facts_fts WHERE rowid = ?", (row_id,))
             if text is not None: self._redact_agent_journal()

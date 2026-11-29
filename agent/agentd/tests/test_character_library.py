@@ -276,8 +276,10 @@ class CharacterLibraryTests(unittest.TestCase):
             src = self.root / cid; fixture(src, cid); library.install(src)
         repository = Repository(library.root / "current.json")
         self.assertEqual(repository.names(), ["one", "two"])
-        with patch("hashlib.sha256", wraps=hashlib.sha256) as sha, patch("json.loads", wraps=json.loads) as loads:
+        with patch("hashlib.sha256", wraps=hashlib.sha256) as sha, patch("json.loads", wraps=json.loads) as loads, \
+                patch("copy.deepcopy", wraps=copy.deepcopy) as deepcopy:
             self.assertEqual(repository.names(), ["one", "two"])
+            self.assertEqual(deepcopy.call_count, 0)
             self.assertEqual(repository.load_card("one")["name"], "one")
         self.assertEqual((sha.call_count, loads.call_count), (0, 0))
         card = repository.load_card("one"); card["name"] = "changed by a caller"
@@ -286,6 +288,28 @@ class CharacterLibraryTests(unittest.TestCase):
         definition.write_bytes(definition.read_bytes() + b" ")
         with self.assertRaisesRegex(PackageError, "definition_sha_mismatch"):
             repository.names()
+
+    def test_names_include_i18n_and_parser_prefix_names_tracks_catalog_reload(self):
+        from brain import characters, parser
+        library = Library(self.root / "library")
+        src = self.root / "one"; doc = fixture(src, "one")
+        card_path = src / "persona/card.json"
+        card_doc = json.loads(card_path.read_text(encoding="utf-8"))
+        card_doc["i18n"] = {"en": {"name": "OneEN"}, "ja": {"name": "OneJA"}}
+        card_bytes = (json.dumps(card_doc, ensure_ascii=False, sort_keys=True) + "\n").encode()
+        card_path.write_bytes(card_bytes)
+        ref = dict(file="persona/card.json", sha256=hashlib.sha256(card_bytes).hexdigest(), byte_count=len(card_bytes))
+        doc["components"]["persona"]["card"] = ref
+        doc["inventory"] = [r for r in doc["inventory"] if r["file"] != ref["file"]] + [ref]
+        write_json(src / "character.json", doc)
+        library.install(src)
+        repository = characters.Repository(library.root / "current.json")
+        self.assertEqual(repository.names(), ["one", "OneEN", "OneJA"])
+        with mock.patch.object(characters, "_DEV", repository):
+            self.assertEqual(parser.parse_command("OneEN, stop"), {"action": "stop"})
+            src2 = self.root / "two"; fixture(src2, "two"); library.install(src2)
+            self.assertEqual(repository.names(), ["one", "OneEN", "OneJA", "two"])
+            self.assertEqual(parser.parse_command("two，停下"), {"action": "stop"})
 
     def test_live_import_cannot_change_an_existing_character_generation(self):
         library = Library(self.root / "library")

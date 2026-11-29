@@ -74,17 +74,17 @@ class WorkLogL3Test(unittest.TestCase):
         self.now = datetime.datetime(2026, 11, 4, 3, 50).timestamp()
         self.assertEqual(self.tick().calls, [])
         self.now = datetime.datetime(2026, 11, 4, 4, 10).timestamp()
-        projects = [{"project": "Endfield", "summary": "HostLink 加了重连",
+        projects = [{"project": "Endfield", "summary": "HostLink 加了重连，尚未验证",
                      "tasks": [{"task_id": task, "status": "active", "progress": "加了重连"},
                                {"task_id": "task-missing", "status": "done", "progress": "x"}]},
-                    {"project": "杂项", "summary": "这不是用户的偏好", "tasks": []}]
-        deep = self.tick(reply(projects=projects, open_loops=["真机复测", "仅为推断的收尾"]))
+                    {"project": "杂项", "summary": "", "tasks": []}]
+        deep = self.tick(reply(projects=projects, open_loops=["真机复测", "unknown"]))
         self.assertEqual(len(deep.calls), 1)
         self.assertIn("JSON Schema", deep.calls[0]["system"])
         self.assertIn(task, deep.calls[0]["messages"][0]["content"])
         day = self.log.day("2026-11-03")
         self.assertEqual((day["headline"], day["partial"], day["state"]), (reply()["headline"], False, "completed"))
-        self.assertEqual(day["body"]["projects"], [{"project": "Endfield", "summary": "HostLink 加了重连", "tasks": [
+        self.assertEqual(day["body"]["projects"], [{"project": "Endfield", "summary": "HostLink 加了重连，尚未验证", "tasks": [
             {"task_id": task, "title": "修 HostLink 断线", "status": "active", "progress": "加了重连"}]}])
         self.assertEqual((day["body"]["open_loops"], day["body"]["tomorrow"]), (["真机复测"], ["复测重连"]))
         self.assertEqual(day["requires"], ["agent_sessions", "typed_text"])
@@ -96,7 +96,7 @@ class WorkLogL3Test(unittest.TestCase):
     def test_a_reply_without_a_headline_stores_nothing(self):
         self.l1("s1", T0 - 24 * HOUR, "修 HostLink 断线")
         self.now = T0
-        self.tick(reply(headline="证据不足"))
+        self.tick(reply(headline="unknown"))
         self.assertIsNone(self.log.day("2026-11-03"))
 
     def test_an_english_headline_gets_two_and_a_half_times_the_characters(self):

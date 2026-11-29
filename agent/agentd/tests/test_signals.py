@@ -378,7 +378,7 @@ class SignalsTest(unittest.TestCase):
         self.assertFalse(any(p['reason'] == 'signal.turn_done' for p in self.posts))
 
     def test_mostly_dismissed_signal_doubles_its_cooldown(self):
-        self.logged('session_error', 'dismissed', 'ignored', 'dismissed')
+        self.logged('session_error', 'dismissed', 'dismissed', 'dismissed')
         self.assertEqual(self.errors(0), 1)
         self.assertEqual(self.errors(601), 0)
         self.assertEqual(self.errors(600), 1)
@@ -395,7 +395,7 @@ class SignalsTest(unittest.TestCase):
 
     def test_mostly_dismissed_cooldown_free_signal_rests_for_the_day(self):
         self.now = datetime.datetime(2026, 11, 2, 23, 35).timestamp()
-        self.logged('run_quiet', 'dismissed', 'dismissed', 'ignored')
+        self.logged('run_quiet', 'dismissed', 'dismissed', 'dismissed')
         for sid in ('A', 'B'):
             self.hook('UserPromptSubmit', sid)
             self.hook('PreToolUse', sid, tool_name='Bash', tool_input={'command': 'swift test'})

@@ -1,6 +1,6 @@
 """Role-owned memory tools and an inspectable generation journal, outside SDK state.
 
-An added fact is the user's own only when its text is a verbatim excerpt of the current
+An added fact is the user's own when evidence_quote is a verbatim excerpt of the current
 user message; any other is a candidate, never silently a confirmed user fact. Correcting
 or forgetting a fact waits for the user's single-use approval card.
 Mutations and their receipts commit in the same transaction as the fact.
@@ -156,10 +156,10 @@ class MemoryTurn:
     def tool_definitions():
         return [{"name": "memory_propose", "description":
             "Remember, correct or forget a durable fact about the user when it should be saved or updated. "
-            "An add is stored as the user's own only when text and evidence_quote are the same verbatim excerpt of the current user message; "
+            "An add is stored as the user's own when evidence_quote is a verbatim excerpt of the current user message; "
             "otherwise it is kept as a candidate for the user to review. "
             "For correct and forget, first find the fact (personal_profile or knowledge_read), then pass its fact_id and current version "
-            "as expected_version; an explicit user-quoted correction (text and evidence_quote matching the current user message) applies directly, "
+            "as expected_version; an explicit user-quoted correction (evidence_quote matching the current user message) applies directly, "
             "while an inferred correction or forget shows a confirmation card and changes nothing until allowed (otherwise error user_declined, approval_expired when the card went unanswered, or user_dismissed). "
             "Read the receipt's outcome (stored, candidate, unchanged, corrected, forgotten) before telling the user what happened.",
             "input_schema": {"type": "object", "properties": {
@@ -324,9 +324,8 @@ class MemoryTurn:
             return result
 
     def _is_explicit_change(self, args, kind):
-        quote, text = args.get("evidence_quote"), args.get("text", "")
-        return (isinstance(quote, str) and isinstance(text, str) and text == quote
-                and quote in self.text and kind not in ("name", "birthday"))
+        quote = args.get("evidence_quote")
+        return isinstance(quote, str) and len(quote.strip()) >= 2 and quote in self.text
 
     def _card(self, args):
         """Under lock: what the approval card for a correct or forget shows (the fact's text, then the new text), or None
@@ -379,8 +378,7 @@ class MemoryTurn:
         if op == "add":
             if ident is not None or version is not None:
                 raise ValueError("invalid_memory_proposal")
-            # A name or birthday becomes the user's own only when they confirm it themselves (Memory.add).
-            explicit = quote is not None and text == quote and quote in self.text and kind not in ("name", "birthday")
+            explicit = isinstance(quote, str) and len(quote.strip()) >= 2 and quote in self.text
             source, state = ("asserted_by_user", "active") if explicit else ("inferred_hypothesis", "candidate")
             # Her own guess must not bring back words the user had erased; the user asking again may.
             if not explicit and self.memory._suppressed(text):
@@ -396,7 +394,7 @@ class MemoryTurn:
             outcome, authority = ("stored", "current_user_message") if explicit else ("candidate", "model_proposed")
             self.stored.append(ident)
         elif op == "correct":
-            self.memory._tombstone(ident)
+            self.memory._retire_fact(ident)
             db.execute("UPDATE facts SET state='corrected' WHERE fact_id=? AND state='active'", (ident,))
             version += 1
             self.memory._insert(ident, version, kind, text, "asserted_by_user", dump(["role_run:" + self.run_id]), None, owner=row[3],

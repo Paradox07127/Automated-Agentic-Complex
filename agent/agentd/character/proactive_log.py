@@ -80,7 +80,7 @@ class ProactiveLog:
         with self._lock:
             rows = self.db.execute("SELECT trigger, COUNT(*), SUM(CASE WHEN outcome = 'replied' THEN 1 ELSE 0 END),"
                                    " SUM(CASE WHEN outcome = 'accepted' THEN 1 ELSE 0 END),"
-                                   " SUM(CASE WHEN outcome IS NOT NULL AND outcome NOT IN ('replied', 'accepted')"
+                                   " SUM(CASE WHEN outcome IS NOT NULL AND outcome NOT IN ('replied', 'accepted', 'ignored')"
                                    " THEN 1 ELSE 0 END) FROM proactive_log WHERE shown_at >= ? AND shown_at <= ?"
                                    " GROUP BY trigger", (now - days * 86400, now)).fetchall()
         return {trigger: dict(zip(("shown", "replied", "accepted", "feedback"), counts))

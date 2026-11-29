@@ -51,11 +51,18 @@ class RoleMemoryTests(unittest.TestCase):
         self.assertEqual(run['detail']['usage']['input_tokens'], 3)
         self.assertEqual(run['events'][0]['outcome'], 'stored')
 
-    def test_a_quoted_name_or_birthday_waits_for_the_users_confirmation(self):
+    def test_explicit_name_or_birthday_is_stored_and_paraphrase_is_candidate(self):
         for kind, text in (('name', '我叫林澄'), ('birthday', '我生日是三月五日')):
             result = self.add(self.turn('记住：' + text, run=kind), text, kind=kind)
-            self.assertEqual(result['outcome'], 'candidate', kind)
-        self.assertEqual(self.memory.active(), [])
+            self.assertEqual(result['outcome'], 'stored', kind)
+        clean = self.turn('Remember: my birthday is March 5', run='clean-bday').call('memory_propose', {
+            'operation': 'add', 'kind': 'birthday', 'text': "User's birthday is March 5",
+            'evidence_quote': 'my birthday is March 5'})
+        self.assertEqual(clean['outcome'], 'stored')
+        inferred = self.turn('今天天气不错', run='guess-name').call('memory_propose', {
+            'operation': 'add', 'kind': 'name', 'text': '用户叫林澄'})
+        self.assertEqual(inferred['outcome'], 'candidate')
+        self.assertEqual(len(self.memory.active()), 3)
 
     def test_proposal_reserves_writer_before_reading_snapshot(self):
         claim = '虚构纸模展「雪松桥」使用验收代号琥珀鸢尾-472，撤展条件是灯光复测签字。'

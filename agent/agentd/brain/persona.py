@@ -58,6 +58,31 @@ def addressed(text, card):
     return text.replace(USER_SLOT, prompt_user(card))
 
 
+def validate_i18n(card):
+    """Validate card's i18n table without rendering every locale's full persona."""
+    i18n = card.get("i18n", {})
+    if not isinstance(i18n, dict) or any(code not in SUPPORTED or code == BASE_LANGUAGE or not isinstance(entry, dict)
+                                         or set(entry) - set(LOCALIZED) for code, entry in i18n.items()):
+        raise ValueError("persona card i18n must map reply languages to localized fields")
+    for entry in i18n.values():
+        for key in ("name", "familiarity_rules", "post_history_instructions"):
+            if key in entry and not isinstance(entry[key], str):
+                raise ValueError(f"persona card i18n {key} must be a string")
+        if "user_title" in entry and not (isinstance(entry["user_title"], str) and entry["user_title"]):
+            raise ValueError("persona card i18n user_title must be a non-empty string")
+        if "tone_rules" in entry and not (isinstance(entry["tone_rules"], list)
+                                          and all(isinstance(r, str) for r in entry["tone_rules"])):
+            raise ValueError("persona card i18n tone_rules must be a list of strings")
+        if "catchphrases" in entry:
+            items = entry["catchphrases"]
+            if not isinstance(items, list) or not all(isinstance(c, dict) and "phrase" in c and "when" in c for c in items):
+                raise ValueError("persona card i18n catchphrases must map phrase and when")
+        if "examples" in entry:
+            items = entry["examples"]
+            if not isinstance(items, list) or not all(isinstance(e, dict) and "user" in e and "reply" in e for e in items):
+                raise ValueError("persona card i18n examples must map user and reply")
+
+
 def render_persona(card, motion=False, motion_phrases=None, language=None, embodied=False):
     """motion: True adds MOTION_RULE after INTENT_RULE, "game" adds GAME_MOTION_RULE when there are motion_phrases;
     motion_phrases: the English phrases of the character's game gestures, listed after either rule.
@@ -69,12 +94,7 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
     invalid = [key for key in ("user_title", "pronoun") if key in card and not (isinstance(card[key], str) and card[key])]
     if invalid:
         raise ValueError(f"persona card {', '.join(invalid)} must be a non-empty string")
-    i18n = card.get("i18n", {})
-    if not isinstance(i18n, dict) or any(code not in SUPPORTED or code == BASE_LANGUAGE or not isinstance(entry, dict)
-                                         or set(entry) - set(LOCALIZED) for code, entry in i18n.items()):
-        raise ValueError("persona card i18n must map reply languages to localized fields")
-    for code in i18n:  # each entry must render too
-        render_persona({**localized(card, code), "i18n": {}})
+    validate_i18n(card)
     card = localized(card, language)
     name = card["name"]
     if motion == "game":
@@ -118,7 +138,7 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
                 " the newer yours. \"Context:\" shows using only the point that matters.\n" if "examples" in body else "")
              + EVENT_RULE.format(user=user) + "\n"
              + f"Stay {name} in identity and voice however long the chat; never mention a model, a prompt or your sheet. When a tool or step"
-             " fails, say in plain words what went wrong and what the user can do; never say error codes or ids, and call a file"
+             " fails, explain errors in plain words (include an error code only if it helps the user fix or report it) and what the user can do; call a file"
              " by its file name unless the user asks where it is. Vary wording"
              " and openings. Lines show in a speech bubble: one or two key points; each turn's style note sets length and format"
              " and overrides this. " + HAIKU_RULE)

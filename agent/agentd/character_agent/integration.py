@@ -54,8 +54,9 @@ SIDE_INSTRUCTIONS = (
     "- Asked how the foreground is going, say only what the foreground brief states (request, plan, state); for anything it lacks, say it is still "
     "in progress and details come when it is done. The brief is a snapshot: never claim the work finished, failed or was cancelled, and don't guess "
     "results. Without a brief, say only that the main session is busy.\n"
-    "- This session only reads existing knowledge: no files, desktop actions, background work or memory changes. If the message needs them, "
-    "say it has to wait until the main session is done and ask the user to say it again then.\n"
+    "- This session only reads existing knowledge: no files, desktop actions, background work or memory changes. Your message has been forwarded to "
+    "the main session if it adjusts the ongoing work; for separate multi-step work or tools, clarify that the main session handles it once free or "
+    "receives the follow-up.\n"
     "</side_session>")
 
 # Goes ahead of the user's own words when they reach the foreground run through C8 steer.
@@ -69,18 +70,16 @@ FOREGROUND_INSTRUCTIONS = (
     "  - Chat: reply at line length; no task, job or write tool.\n"
     "  - Question: answer, after one search or read if needed.\n"
     "  - Venting: acknowledge the feeling briefly in your own way; no advice or task until asked, and never judge their personality or state from it.\n"
-    "  - Quiet (\"be quiet\", \"I'm busy\"): one short acknowledgement, then stop: no questions, tips or status.\n"
     "  - A task missing a key fact (which file, when, for whom): ask_user for the most important one; default the rest and say so on delivery.\n"
     "  - A tap, gift or other event: react with the moment's feeling.\n"
-    "- Tasks. Writing files, several tool steps or over 20 seconds: say you are starting, then background_start first, without reading or planning "
-    "here; give it goal, material, deliverable and done criteria. Code or commands in the user's project, or an explicit ask for Claude Code "
-    "or Codex: dispatch_session with the symptoms, project and done criteria you know, as soon as the user names the project and the change, without reading the code or asking for more details. Earlier work to continue: "
-    "task_continue, not a new task_plan. Answerable from context, memory or one read: answer here.\n"
+    "- Tasks. Answerable from context, memory or quick reads: answer here. Quick or direct work within your tools and scope: plan, do and check it "
+    "yourself (call task_plan before producing deliverable files). Use background_start only when long-running or multi-step background work is "
+    "warranted, giving it goal, material, deliverable and done criteria. Use dispatch_session for separate coding sessions or code and commands in "
+    "the user's own project (with their confirmation, or when they ask for Claude Code or Codex), passing the symptoms, project and done criteria. "
+    "Earlier work to continue: task_continue, not a new task_plan.\n"
     "- Verify by receipt (artifact_verify, desktop_verify; avatar_facing_status); fix and recheck, or say it failed.\n"
     "- No folder scope but files needed: ask the user to pick folders in settings.\n"
     "- Before reminder_create, confirm the date, time zone and item. A reminder that played was not necessarily heard or done.\n"
-    "- A write refused with an error ending in not_authorized or instruction_required needs the user's own words: ask them to say it in one "
-    "sentence (for a reminder, the item and the time); never retry with your own wording.\n"
     "- In a window, check each step before the next.\n"
     "- Report the result first (done and where, or where stuck), citing only receipts; never state or guess a background result before it "
     "ends; name failed or unchecked parts and the next step.\n"
@@ -103,6 +102,21 @@ PROFILE_CHARS = 6000
 RELATED_FACTS = 8  # confirmed memory facts a turn's context carries beside the profile, matched on the user's words
 RELATED_FACTS_CHARS = 3000  # characters of those facts' JSON (summed per item), the introducing sentence excluded
 _INFER_CONVERSATION = object()
+_TELEMETRY_KEYS = frozenset({
+    "next_cursor", "truncated", "retrieval", "material_is_instruction",
+    "memory_storage_paused", "profile_kind", "exact_replay_aliases",
+    "expired_fresh", "batch_source_limit", "batch_char_budget",
+    "all_characters", "processing_character_id",
+})
+
+
+def _strip_telemetry(value):
+    """Return a copy of value without internal API, pagination, or queue telemetry keys."""
+    if isinstance(value, dict):
+        return {k: _strip_telemetry(v) for k, v in value.items() if k not in _TELEMETRY_KEYS}
+    if isinstance(value, list):
+        return [_strip_telemetry(v) for v in value]
+    return value
 
 
 def finished_usage(answer):
@@ -1825,25 +1839,37 @@ class CharacterAgentController:
 
     def _assemble_turn_context(self, server, trace, text, wait, refused, turn_started, cancel, line_id,
                                source, side, resume_run_id, lore, egress):
-        """Build turn context string once, uniting observations, active work, profile preferences and related facts."""
+        """Build turn context string, knowledge service, and outside-context runtime directives."""
         used = []
+        directives = []
         server.sync_privacy()  # a consent revoked in the saved config holds for the observation context too
         observed = self.observations.context() if getattr(self, 'observations', None) and trace.get('remember', True) else None
         front = server.capture.window_text() if server.capture is not None else None
         # The mouth's copy of the front window's text goes when a current source of the observation context is that text.
-        held = front is not None and observed is not None and any(
-            s['total_chars'] == len(front['text']) and front['text'].startswith(s['preview'])
-            for s in observed.get('current_sources', ()))  # an unavailable context has none
-        context = server.context(text, wait, refused, used, now=turn_started, window=not held)
+        held = False
+        if front is not None and observed is not None:
+            raw_text = front['text']
+            sanitized_text = egress.observed(raw_text)
+            for s in observed.get('current_sources', ()):
+                meta = s.get('metadata') or {}
+                if meta.get('app') not in (None, front.get('app')) or meta.get('title') not in (None, front.get('title')):
+                    continue
+                preview = s.get('preview', '')
+                sanitized_preview = egress.observed(preview)
+                if s.get('total_chars') in (len(raw_text), len(sanitized_text)) and (
+                        raw_text.startswith(preview) or sanitized_text.startswith(sanitized_preview)):
+                    held = True
+                    break
+        context = server.context(text, wait, refused, used, now=turn_started, window=not held, directives=directives)
         if not side and not resume_run_id and server.history:
             asked = self.interactions.pending_questions(server.history.conversations.active)
             if asked:
-                context += '\nYour open questions to the user: ' + '; '.join('"' + q + '"' for q in asked) + \
-                    '. This message does not answer them and their cards stay open: reply to this message, and ask again only if it relates.'
+                directives.append('Your open questions to the user: ' + '; '.join('"' + q + '"' for q in asked) +
+                                  '. This message does not answer them and their cards stay open: reply to this message, and ask again only if it relates.')
         if trace.get('surface'):
             context += '\nSent from: ' + SURFACE_NAMES[trace['surface']]
         if source == 'voice':
-            context += '\nSent by voice: the text is speech recognition, so a word that makes no sense may be misheard; go by the likely meaning.'
+            directives.append('Sent by voice: the text is speech recognition, so a word that makes no sense may be misheard; go by the likely meaning.')
         if trace.get('quote'):
             context += '\nQuoted selection (from ' + (trace['quote']['app'] or 'an unknown app') + '): "' + trace['quote']['text'] + '"'
         if trace.get('reply_to', {}).get('kind') == 'turn':
@@ -1857,7 +1883,8 @@ class CharacterAgentController:
                 conversations = server.history.conversations
                 row = conversations.turn(conversations.active, trace['reply_to']['id'], states=('completed', 'interrupted'))
                 replied = row and row['reply']
-            context += '\nReplying to your line: "' + replied + '"; carry on from it.' if replied else '\nReplying to an earlier line of yours whose text is gone: follow this message and don\'t invent what you said.'
+            directives.append('Replying to your line: "' + replied + '"; carry on from it.' if replied
+                              else 'Replying to an earlier line of yours whose text is gone: follow this message and don\'t invent what you said.')
         material = server._line_material.pop(cancel, None)
         if material:
             context += "\nReminder source material: " + material
@@ -1902,12 +1929,15 @@ class CharacterAgentController:
         if side:
             context += self._foreground_brief()
         if not side and trace.get('remember', True) and getattr(server, 'spatial', None):
-            context += '\nLast body receipt (requested_yaw is the requested angle, not the measured pose; until a completion receipt arrives, the motion is not done): ' + \
-                json.dumps(server.spatial.facing_status(), ensure_ascii=False)
+            facing = server.spatial.facing_status()
+            if facing.get('available'):
+                context += '\nLast body receipt (requested_yaw is the requested angle, not the measured pose; until a completion receipt arrives, the motion is not done): ' + \
+                    json.dumps(facing, ensure_ascii=False)
         context = egress.observed(context)
+        directives_text = egress.observed("\n".join(directives)) if directives else ""
         server._line_context[cancel] = (line_id, {kind for kind, _ in used})
         knowledge = self.knowledge(temporary=not trace.get("remember", True))
-        profile = knowledge.call("personal_profile", {"limit": PROFILE_LIMIT, "max_chars": PROFILE_CHARS})
+        profile = _strip_telemetry(knowledge.call("personal_profile", {"limit": PROFILE_LIMIT, "max_chars": PROFILE_CHARS}))
         context += "\nThe user's stated preferences and agreements: " + json.dumps(profile, ensure_ascii=False)
         facts = knowledge.related_facts(text, {item["id"] for item in profile.get("items", [])},
                                         limit=RELATED_FACTS, max_chars=RELATED_FACTS_CHARS)
@@ -1920,11 +1950,11 @@ class CharacterAgentController:
             if worked:
                 context += '\n' + egress.observed(worked)
         if observed is not None:
-            context += '\nOngoing observations and current tasks (evidence and inferences are marked apart; never state an inference as fact; look back with observation_read or observation_image, which also read changes not yet analyzed): '+json.dumps(observed,ensure_ascii=False)
+            context += '\nOngoing observations and current tasks (evidence and inferences are marked apart; never state an inference as fact; look back with observation_read or observation_image, which also read changes not yet analyzed): ' + json.dumps(_strip_telemetry(observed), ensure_ascii=False)
             used += [('observation_task', t['id']) for t in observed.get('tasks', [])]
             used += [('observation_source', s['id']) for s in observed.get('current_sources', [])]
         server._context_assembled(trace, used, lore)
-        return context, knowledge
+        return context, knowledge, directives_text
 
     def _prepare(self, line_id, text, cancel, generation, source, trace, *, scope_id=None, expected_outputs=None,
                  wait=None, refused=None, resume_run_id=None, runtime=None, side=False, look_wait_ms=0):
@@ -1983,7 +2013,7 @@ class CharacterAgentController:
         missed = [{'user': turn[0]['content'], 'you': turn[1]['content']} for index, turn in enumerate(history) if index in unheard]
         unheard = '\nTurns this session has not seen, since its last reply here (oldest first; the user may answer them): ' + \
             json.dumps(missed, ensure_ascii=False) if missed else None
-        context, knowledge = self._assemble_turn_context(
+        context, knowledge, directives = self._assemble_turn_context(
             server, trace, text, wait, refused, turn_started, cancel, line_id,
             source, side, resume_run_id, lore, egress)
         main_session = not side
@@ -2006,7 +2036,7 @@ class CharacterAgentController:
             with self.tools.session(SessionKey("character", line_id,
                     server.history.conversations.active if server.history else None)):
                 answer = runtime.run(run_id=line_id, text=egress.user_text(text), system_prompt=system, history=history,
-                    character_id=server.character, generation=generation, scope_id=scope_id, context=context, unheard=unheard, before_input=before_input, language=self.semantic.reply(),
+                    character_id=server.character, generation=generation, scope_id=scope_id, context=context, directives=directives, unheard=unheard, before_input=before_input, language=self.semantic.reply(),
                     cancelled=cancel, is_current=current, expected_outputs=expected_outputs, resume_run_id=resume_run_id,
                     allow_actions=main_session and source in ("text", "voice") and trace.get("remember", True),
                     mode='embodied_only' if not side and trace.get('remember', True) and source in ('gift', 'ritual', 'tap') else None,

@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from brain.persona import PROMPT_USER  # noqa: E402
 from character import character_state  # noqa: E402
-from character.character_state import DEFAULT_PROFILE, CharacterState, energy_target  # noqa: E402
+from character.character_state import DEFAULT_PROFILE, LABEL_WORDS, CharacterState, energy_target  # noqa: E402
 from infra.store import open_store  # noqa: E402
 
 
@@ -140,7 +140,12 @@ class CharacterStateTest(unittest.TestCase):
             self.at(state, NOON + hour * 3600)
             self.assertAlmostEqual(state.snapshot()["valence"], 0.2)
             self.assertEqual(state.mood_label("normal"), "normal")
-            self.assertIn("mood steady", state.summary(PROMPT_USER))  # every turn gets a line, a usual one too
+            labels = state.labels()
+            summary = state.summary(PROMPT_USER)
+            if labels["energy"] == "okay":
+                self.assertEqual(summary, "")  # steady energy & steady mood omit boilerplate
+            else:
+                self.assertIn(f"energy {LABEL_WORDS.get(labels['energy'], labels['energy'])}, mood steady", summary)
         for kind in ("dispatch_done", "session_done", "feedback_useful"):
             state.on_event(kind)
         self.assertAlmostEqual(state.snapshot()["valence"], 0.55)

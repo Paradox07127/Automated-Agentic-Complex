@@ -39,10 +39,22 @@ class LorebookTest(unittest.TestCase):
                          [[hit("ship", "船。", "key:示例舰号")], [hit("ship", "船。", "sticky")],
                           [hit("ship", "船。", "sticky")], []])
 
-    def test_cooldown_blocks_a_retrigger(self):
+    def test_cooldown_does_not_block_explicit_keyword_triggers(self):
         lore = book([entry("ship", ["示例舰号"], "船。", cooldown=2)])
         self.assertEqual([lore.select("示例舰号") for _ in range(4)],
-                         [[hit("ship", "船。", "key:示例舰号")], [], [], [hit("ship", "船。", "key:示例舰号")]])
+                         [[hit("ship", "船。", "key:示例舰号")]] * 4)
+
+    def test_cooldown_only_applies_to_sticky_persistence(self):
+        lore = book([entry("ship", ["示例舰号"], "船。", sticky=1, cooldown=2)])
+        self.assertEqual(
+            [lore.select(t) for t in ("示例舰号", "然后", "示例舰号", "然后", "示例舰号", "然后")],
+            [[hit("ship", "船。", "key:示例舰号")],
+             [hit("ship", "船。", "sticky")],
+             [hit("ship", "船。", "key:示例舰号")],
+             [],
+             [hit("ship", "船。", "key:示例舰号")],
+             [hit("ship", "船。", "sticky")]],
+        )
 
     def test_budget_keeps_higher_priority_entries(self):
         lore = book([entry("low", ["谷地"], "低" * 30, priority=1), entry("high", ["谷地"], "高" * 30, priority=5),
@@ -66,7 +78,7 @@ class LorebookTest(unittest.TestCase):
     def test_aliases_and_sticky_turns_record_hit_reasons(self):
         lore = book([entry("ship", ["巨舰"], aliases=["示例舰号", "Ship"], sticky=1)])
         self.assertEqual(lore.last_hits, [])
-        for text, reason in (("示例舰号呢", "alias:示例舰号"), ("示例舰号", "sticky"),
+        for text, reason in (("示例舰号呢", "alias:示例舰号"), ("示例舰号", "alias:示例舰号"),
                              ("SHIP", "alias:Ship"), ("然后呢", "sticky")):
             self.assertEqual(lore.select(text), [hit("ship", "设定。", reason)])
             self.assertEqual(lore.last_hits, [{"id": "ship", "reason": reason}])

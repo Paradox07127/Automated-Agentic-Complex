@@ -212,11 +212,16 @@ class RitualsTest(unittest.TestCase):
         self.say("birthday")
         self.now = at(8, day=DAY + datetime.timedelta(days=1))
         self.assertEqual(self.r.pending(), ["morning"])
-        for text in ("生日：1990-10-23", "10/23 是我生日"):
+        for text in ("生日：1990-10-23", "10/23 是我生日", "Birthday: October 23", "Oct. 23rd, 1995", "23rd of Oct"):
             with self.subTest(text=text):
                 memory.clear("all")
                 memory.add(text, "confirmed_by_user", kind="birthday")
                 self.assertEqual(self.r.pending(), ["birthday", "morning"])
+        for invalid in ("13/45", "0/10", "2026-10-00", "Feb 35", "2/32"):
+            with self.subTest(invalid=invalid):
+                memory.clear("all")
+                memory.add(invalid, "confirmed_by_user", kind="birthday")
+                self.assertEqual(self.r.pending(), ["morning"])
 
 
     def test_quiet_birthday_is_not_a_ritual(self):

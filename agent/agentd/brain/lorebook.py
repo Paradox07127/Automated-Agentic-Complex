@@ -37,17 +37,16 @@ class Lorebook:
         text, chosen, used = text.lower(), [], 0
         for e in self.entries:
             reason = None
-            if self.turn >= self._blocked_until.get(e["id"], 0):
-                for field, prefix in (("keys", "key"), ("aliases", "alias")):
-                    for key in e.get(field, []):
-                        pattern = re.escape(key.lower())
-                        if re.search(r"[A-Za-z0-9]", key):
-                            pattern = rf"(?<![a-z0-9]){pattern}(?![a-z0-9])"
-                        if re.search(pattern, text):
-                            reason = f"{prefix}:{key}"
-                            break
-                    if reason is not None:
+            for field, prefix in (("keys", "key"), ("aliases", "alias")):
+                for key in e.get(field, []):
+                    pattern = re.escape(key.lower())
+                    if re.search(r"[A-Za-z0-9]", key):
+                        pattern = rf"(?<![a-z0-9]){pattern}(?![a-z0-9])"
+                    if re.search(pattern, text):
+                        reason = f"{prefix}:{key}"
                         break
+                if reason is not None:
+                    break
             triggered = reason is not None
             if not triggered and self.turn > self._active_until.get(e["id"], -1):
                 continue
@@ -57,7 +56,11 @@ class Lorebook:
             used += cost
             chosen.append({"id": e["id"], "tier": e["tier"], "text": e["text"], "reason": reason or "sticky"})
             if triggered:
-                self._active_until[e["id"]] = self.turn + e.get("sticky", 0)
-                self._blocked_until[e["id"]] = self._active_until[e["id"]] + 1 + e.get("cooldown", 0)
+                sticky = e.get("sticky", 0)
+                if sticky > 0 and self.turn >= self._blocked_until.get(e["id"], 0):
+                    self._active_until[e["id"]] = self.turn + sticky
+                    cooldown = e.get("cooldown", 0)
+                    if cooldown > 0:
+                        self._blocked_until[e["id"]] = self._active_until[e["id"]] + 1 + cooldown
         self.last_hits = [{"id": e["id"], "reason": e["reason"]} for e in chosen]
         return chosen

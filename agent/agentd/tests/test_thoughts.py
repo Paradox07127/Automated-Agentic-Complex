@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.persona import PROMPT_USER  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from character.proactive import MUTABLE  # noqa: E402
-from character.thoughts import DAILY_CAP, FRESH, GAP, KEPT, LOOKBACK, MAX_GAP, REASONS, Thoughts, parse  # noqa: E402
+from character.thoughts import DAILY_CAP, FRESH, GAP, KEPT, LOOKBACK, MAX_GAP, REASONS, SIGNAL_FRESH, Thoughts, parse  # noqa: E402
 from character import thoughts as thoughts_module  # noqa: E402
 from observation.activity import INTERPRETED_FRESH  # noqa: E402
 from observation.user_now import ABSENT  # noqa: E402
@@ -88,12 +88,13 @@ class ThoughtsTest(unittest.TestCase):
         self.t.notice(reason, {"session_id": "claude:A", "state": self.rows[0]["state"]})
         return len(self.thoughts()) > before
 
-    def test_post_signal_is_latest_and_holds_musing_for_fresh_period(self):
+    def test_post_signal_is_latest_and_holds_musing_for_signal_fresh_period(self):
         self.t.post({"text": "Claude Code 的 swift test 没过（退出码 1）", "reason": "signal.check_failed",
                      "session_id": "claude:A", "offer": None, "reply": None})
         signal = self.t.latest()
         self.assertEqual(signal["reason"], "signal.check_failed")
-        self.now += FRESH
+        self.assertEqual(SIGNAL_FRESH, 90.0)
+        self.now += SIGNAL_FRESH
         self.t.notice("finished")
         self.assertEqual(self.t.latest(), signal)
         self.assertEqual(self.client.calls, [])
@@ -123,14 +124,19 @@ class ThoughtsTest(unittest.TestCase):
                 self.assertIsNone(parse(value))
         self.assertIsNone(parse({"thought": "好。", "offer": "要我看看吗？"}))
 
-    def test_an_english_thought_gets_two_and_a_half_times_the_characters(self):
-        for language, length, shown in (("zh-Hans", 60, True), ("zh-Hans", 61, False), (None, 61, False),
-                                        ("ja", 61, False), ("en", 150, True), ("en", 151, False)):
+    def test_slightly_long_thoughts_are_clipped_and_very_long_ones_rejected(self):
+        for language, length, shown, clipped in (
+                ("zh-Hans", 60, True, False), ("zh-Hans", 61, True, True), ("zh-Hans", 121, False, False),
+                (None, 61, True, True), ("ja", 61, True, True),
+                ("en", 150, True, False), ("en", 151, True, True), ("en", 301, False, False)):
             with self.subTest(language=language, length=length):
                 self.setUp()
                 self.client.language = language
                 self.client.replies = [json.dumps({"thought": "x" * length, "offer": None, "reply": None})]
                 self.assertEqual(self.notice(0), shown)
+                if clipped:
+                    self.assertTrue(self.t.latest()["text"].endswith("…"))
+                    self.assertLessEqual(len(self.t.latest()["text"]), 150 if language == "en" else 60)
 
     def test_coming_back_is_no_thought(self):
         present = dict(self.scene)
@@ -237,8 +243,10 @@ class ThoughtsTest(unittest.TestCase):
                           clock=lambda: self.now, spawn=lambda f: f(), log=log)
         return log
 
-    def test_a_reason_mostly_ignored_or_dismissed_doubles_its_gap(self):
-        for outcomes, doubled in ((["dismissed", None, None], True), (["replied", "accepted", None], False)):
+    def test_only_explicit_dismissed_or_less_doubles_gap_not_passive_ignore(self):
+        for outcomes, doubled in ((["dismissed", "less", "dismissed"], True),
+                                  (["dismissed", None, None], False),
+                                  (["replied", "accepted", None], False)):
             with self.subTest(outcomes=outcomes), tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
                 self.setUp()
                 log = self.logged(tmp)
@@ -247,7 +255,8 @@ class ThoughtsTest(unittest.TestCase):
                     if outcome is not None:
                         log.feedback(f"old{i}", outcome, T0 - 1990 + i)
                 self.assertTrue(self.notice(0))
-                self.assertEqual(log.entry("old2"), ("thought", "ignored"))
+                if outcomes[-1] is None:
+                    self.assertEqual(log.entry("old2"), ("thought", "ignored"))
                 self.assertEqual(self.notice(GAP, "done", "finished"), not doubled)
                 if doubled:
                     self.assertTrue(self.notice(2 * GAP, None, "finished"))
@@ -260,10 +269,16 @@ class ThoughtsTest(unittest.TestCase):
             self.assertTrue(self.notice(0))
             self.assertTrue(self.notice(GAP, "error", "error"))
 
-    def test_a_reason_whose_newest_outcomes_are_all_unheard_rests_two_hours_then_gets_one_probe(self):
+    def test_a_reason_whose_newest_outcomes_are_all_explicitly_dismissed_or_less_rests_two_hours(self):
         rest = 2 * 3600
-        for outcomes in (["ignored"] * LOOKBACK, ["dismissed"] * LOOKBACK,
-                         ["ignored", "dismissed"] * (LOOKBACK // 2) + ["ignored"]):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
+            log = self.logged(tmp)
+            for i in range(LOOKBACK):
+                log.shown(f"ign{i}", "thought", "finished", None, "想法", None, None, T0 - 2000 + i)
+                log.feedback(f"ign{i}", "ignored", T0 - 1990 + i)
+            self.assertTrue(self.notice(0, reason="finished"), "passive expiry never hibernates")
+        for outcomes in (["dismissed"] * LOOKBACK, ["less"] * LOOKBACK,
+                         ["dismissed", "less"] * (LOOKBACK // 2) + ["dismissed"]):
             with self.subTest(outcomes=outcomes), tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
                 self.setUp()
                 log = self.logged(tmp)
@@ -556,7 +571,7 @@ class ThoughtsTest(unittest.TestCase):
                 self.assertEqual(self.client.calls[0], before)
 
     def test_invalid_model_output_is_rejected(self):
-        for reply in ("", "不是 JSON", "[]", json.dumps({"thought": ""}), json.dumps({"thought": "长" * 61}),
+        for reply in ("", "不是 JSON", "[]", json.dumps({"thought": ""}), json.dumps({"thought": "长" * 121}),
                       json.dumps({"thought": "好", "offer": 3}), "```json\n" + REPLY + "\n```"):
             with self.subTest(reply=reply):
                 self.setUp()

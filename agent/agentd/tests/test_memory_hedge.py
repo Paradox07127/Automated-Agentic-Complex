@@ -14,9 +14,13 @@ class HedgeTest(unittest.TestCase):
     def test_a_plain_preference_is_no_hedge(self):
         self.assertIsNone(HEDGE.search("博士喜欢早上开会，不是下午"))
 
-    def test_common_english_hedges_are_hedges(self):
+    def test_normal_english_vocabulary_is_no_hedge(self):
         for text in ("Maybe prefers tea in the morning", "probably fixed the build", "the user might like dark mode",
                      "I think the tests pass", "It seems the port moved", "not sure the deploy finished"):
+            self.assertIsNone(HEDGE.search(text), text)
+
+    def test_english_meta_disclaimers_are_hedges(self):
+        for text in ("This is not a preference", "not evidence of a habit", "not verified yet", "not confirmed"):
             self.assertTrue(HEDGE.search(text), text)
 
     def test_plain_english_and_words_holding_a_hedge_are_no_hedge(self):

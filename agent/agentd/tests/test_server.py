@@ -1500,7 +1500,14 @@ class SayTest(FeedServerCase):
         self.assertEqual((said(), [c[0] for c in self.server.speech.calls].count("speak")), (2, 1))
 
     def test_stop_and_mute_cancel_speech(self):
-        self.say("停下")
+        self.server.mouth = FakeMouth(["[intent:explain]一"] + ["二"] * 50, delay=0.05)
+        conn, response = self.open_feed()
+        self.say("说个长的")
+        self.next_event(response)
+        self.server.speech.calls.clear()
+        self.assertEqual(self.say("停下"), (200, {"command": "stop"}))
+        self.lines_until_final(response)
+        conn.close()
         self.say("静音")
         self.assertEqual(self.server.speech.calls,
                          [("cancel", "client_cancel", True), ("cancel", "client_cancel", True)])
@@ -1680,6 +1687,7 @@ class SayTest(FeedServerCase):
         conn, response = self.open_feed()
         self.say("说个长的")
         self.next_event(response)
+        self.server.speech.calls.clear()
         self.assertEqual(self.say("停下"), (200, {"command": "stop"}))
         events = self.lines_until_final(response)
         conn.close()
@@ -1718,7 +1726,9 @@ class SayTest(FeedServerCase):
 
     def test_voice_deny_rejects_the_single_pending_card(self):
         self.server.broker.window = 5.0
-        self.assertEqual(self.say("拒绝"), (409, {"error": "no_pending_approval"}))
+        status, body = self.say("拒绝")
+        self.assertEqual(status, 202)
+        self.assertNotIn("command", body)
         result = {}
         payload = {"hook_event_name": "PermissionRequest", "session_id": "A", "cwd": "/w",
                    "tool_name": "Bash", "tool_input": {"command": "rm -rf build"}}

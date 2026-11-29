@@ -79,10 +79,12 @@ class ProactiveLogTest(unittest.TestCase):
         self.log.said("好", {"kind": "thought", "id": "thought"}, now=NOW + 2)
         self.shown("vote", trigger="comment")
         self.log.feedback("vote", "dont_disturb", NOW + 3)
+        self.shown("passive", trigger="comment")
+        self.log.ignore("passive", NOW + 3)
         self.shown("outside", at=NOW - 8 * 86400)
         self.shown("future", at=NOW + 10)
         self.assertEqual(self.log.stats(7, NOW + 3), {
-            "comment": {"shown": 2, "replied": 1, "accepted": 0, "feedback": 1},
+            "comment": {"shown": 3, "replied": 1, "accepted": 0, "feedback": 1},
             "finished": {"shown": 1, "replied": 0, "accepted": 1, "feedback": 0}})
         self.assertEqual(self.outcome("vote"), ("dont_disturb", NOW + 3))
         self.log.feedback("unknown", "useful", NOW + 4)

@@ -1513,7 +1513,7 @@ class CaptureServerTest(unittest.TestCase):
     def test_say_with_look_keeps_deterministic_commands(self):
         self.start(share=True)
         self.focus_code()
-        self.assertEqual(self.post("/say", {"text": "停下", "look": True}), (200, {"command": "stop"}))
+        self.assertEqual(self.post("/say", {"text": "静音", "look": True}), (200, {"command": "mute"}))
         self.assertEqual(self.requests(), [])
 
     def test_say_rejects_a_non_boolean_look(self):

@@ -351,30 +351,31 @@ class SemanticTests(unittest.TestCase):
         self.assertIsNone(self.c.memory_journal.get(result['run_id'])['detail'])
         self.assertFalse(self.pipeline.sources())
 
-    def test_correcting_shared_episode_keeps_new_user_claim_and_erases_sibling_versions(self):
+    def test_correcting_shared_episode_keeps_new_user_claim_and_preserves_sibling_versions(self):
         result, sibling, independent, separate = self.shared_memory_batch()
         original = result['memories'][0]['fact_id']
         self.assertEqual(self.server.memory.tombstoned(original), [sibling])
         self.assertIsNotNone(self.server.episodes.get(result['episode_id']))
         self.server.memory.correct(original, '报告改为先给结论')
         self.assertEqual(self.server.memory.text(original), '报告改为先给结论')
-        self.assertEqual(self.db.execute('SELECT text,state FROM facts WHERE fact_id=?', (sibling,)).fetchall(),
-                         [(None, 'deleted'), (None, 'deleted')])
-        self.assertEqual(self.server.memory.revoked_with({original}), {sibling})
+        self.assertEqual(self.server.memory.text(sibling), '会议使用中文')
+        self.assertIsNotNone(self.server.episodes.get(result['episode_id']))
+        self.assertEqual(self.server.memory.revoked_with({original}), set())
         current = next(f for f in self.server.memory.active() if f['fact_id'] == original)
         self.assertNotIn('episode:' + str(result['episode_id']) + '@', '\n'.join(current['evidence']))
         self.assertEqual({f['fact_id'] for f in self.server.memory.active()},
-                         {original, independent, separate['memories'][0]['fact_id']})
+                         {original, sibling, independent, separate['memories'][0]['fact_id']})
 
     def assert_shared_memory_delivery_retracted(self, *, correct):
         from traces.trace_store import TraceStore
         result, sibling, _, _ = self.shared_memory_batch()
         original = result['memories'][0]['fact_id']
+        watched = original if correct else sibling
         line_id, run_id = 'sibling-delivery', 'sibling-reader'
-        private = '会议使用中文'
+        private = self.server.memory.text(watched)
         self.server.history.record(turn_id=line_id, source='text', character_id='aster', persona_revision='v1',
             user_text='复述约定', reply=private, raw_reply=private, state='completed', started_at=time.time())
-        self.server.memory.record_uses([(sibling, 2)], line_id, 'mentioned')
+        self.server.memory.record_uses([(watched, 2)], line_id, 'mentioned')
         self.server.trace = TraceStore(self.db, producer_epoch=self.server.registry.epoch, lock=self.server.memory.lock)
         self.server._open_trace(line_id, self.server.turn_generation, 'text', private)
         before = self.db.execute('SELECT event,text FROM trace_events WHERE turn_id=?', (line_id,)).fetchall()
@@ -383,7 +384,7 @@ class SemanticTests(unittest.TestCase):
         read, release, replies = threading.Event(), threading.Event(), []
         def factory(definitions):
             def work(session, prompt, options):
-                value = yield from session.use(options, 'knowledge_read', {'source': 'memory', 'id': sibling})
+                value = yield from session.use(options, 'knowledge_read', {'source': 'memory', 'id': watched})
                 self.assertEqual(value['items'][0]['text'], private)
                 yield {'type': 'item', 'item_id': 'partial', 'kind': 'assistant_text', 'status': 'started'}
                 yield {'type': 'text_delta', 'item_id': 'partial', 'kind': 'assistant_text', 'status': 'delta', 'text': private}
@@ -412,12 +413,15 @@ class SemanticTests(unittest.TestCase):
         self.assertEqual(self.c.store.get(run_id)['state'], 'interrupted')
         self.assertEqual([(item['text'], item['summary']) for item in self.c.store.items(run_id)], [('', None)])
         row = next(row for row in self.server.history.export() if row['turn_id'] == line_id)
-        self.assertEqual((row['state'], row['user_text'], row['reply'], row['raw_reply']), ('cancelled', '', '', None))
-        traced = self.db.execute('SELECT event,text FROM trace_events WHERE turn_id=?', (line_id,)).fetchall()
-        self.assertEqual(len(traced), len(before))
-        self.assertTrue(all(private not in event and text is None for event, text in traced))
         if correct:
+            self.assertEqual(row['state'], 'cancelled')
             self.assertEqual(self.server.memory.text(original), '报告改为先给结论')
+            self.assertEqual(self.server.memory.text(sibling), '会议使用中文')
+        else:
+            self.assertEqual((row['state'], row['user_text'], row['reply'], row['raw_reply']), ('cancelled', '', '', None))
+            traced = self.db.execute('SELECT event,text FROM trace_events WHERE turn_id=?', (line_id,)).fetchall()
+            self.assertEqual(len(traced), len(before))
+            self.assertTrue(all(private not in event and text is None for event, text in traced))
 
     def test_server_delete_shared_memory_interrupts_sibling_reader_and_erases_delivered_text(self):
         self.assert_shared_memory_delivery_retracted(correct=False)
@@ -500,10 +504,11 @@ class SemanticTests(unittest.TestCase):
         self.assertEqual(findings['rejected'],[])
         self.assertEqual((findings['accepted'][0]['source'],findings['accepted'][0]['state']),('inferred_hypothesis','candidate'))
 
-    def test_quoted_source_inside_user_request_cannot_become_an_asserted_preference(self):
-        self.source('请总结资料：书中写着“报告偏好：先给证据，再给结论。”')
+    def test_multi_sentence_user_request_can_assert_a_quoted_preference(self):
+        self.source('顺便说下，我的报告偏好：先给证据，再给结论。这次先看下这个文件。')
         self.reply=self.findings();result=self.pipeline.run_once()
-        self.assertEqual(result['memories'][0]['state'],'candidate')
+        self.assertEqual(result['memories'][0]['state'],'active')
+        self.assertEqual(result['memories'][0]['source'],'asserted_by_user')
 
     def test_malformed_source_reference_is_rejected_without_crashing_generation(self):
         self.source();self.reply=self.findings()

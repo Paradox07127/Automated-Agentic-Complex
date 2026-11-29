@@ -12,7 +12,19 @@ KINDS = ("birthday", "morning", "report")  # highest priority first
 MORNING_FROM = 5  # local hour the morning greeting opens; the report time closes it
 RETRY_AFTER = 60.0  # seconds a cancelled or failed ritual line waits before it is said again
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-BIRTHDAY = (re.compile(r"(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]"), re.compile(r"(?:\d{4}[-/.])?(\d{1,2})[-/.](\d{1,2})"))
+_MONTHS = {
+    "january": 1, "jan": 1, "february": 2, "feb": 2, "march": 3, "mar": 3,
+    "april": 4, "apr": 4, "may": 5, "june": 6, "jun": 6, "july": 7, "jul": 7,
+    "august": 8, "aug": 8, "september": 9, "sept": 9, "sep": 9,
+    "october": 10, "oct": 10, "november": 11, "nov": 11, "december": 12, "dec": 12,
+}
+_MONTH_NAMES = "|".join(sorted(_MONTHS, key=len, reverse=True))
+_EN_MONTH_DAY = re.compile(rf"\b({_MONTH_NAMES})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?\b", re.I)
+_EN_DAY_MONTH = re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?(?:\s+of)?\s+({_MONTH_NAMES})\.?\b", re.I)
+BIRTHDAY = (
+    re.compile(r"(?<!\d)(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]"),
+    re.compile(r"(?<!\d)(?:\d{4}[-/.])?(\d{1,2})[-/.](\d{1,2})(?!\d)"),
+)
 # Each is the (facts, aim) of an events.cue. Both texts before .format go through egress.authored; the fields filled
 # in are observed, but {user_title} is the card's user_title.
 TEMPLATES = {
@@ -57,10 +69,20 @@ def pick_line(card, event, language, previous):
 
 
 def _month_day(text):
+    text = text or ""
     for pattern in BIRTHDAY:
-        found = pattern.search(text or "")
-        if found:
-            return int(found.group(1)), int(found.group(2))
+        for found in pattern.finditer(text):
+            month, day = int(found.group(1)), int(found.group(2))
+            if 1 <= month <= 12 and 1 <= day <= 31:
+                return month, day
+    if found := _EN_MONTH_DAY.search(text):
+        month, day = _MONTHS[found.group(1).lower()], int(found.group(2))
+        if 1 <= month <= 12 and 1 <= day <= 31:
+            return month, day
+    if found := _EN_DAY_MONTH.search(text):
+        month, day = _MONTHS[found.group(2).lower()], int(found.group(1))
+        if 1 <= month <= 12 and 1 <= day <= 31:
+            return month, day
     return None
 
 

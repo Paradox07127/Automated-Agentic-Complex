@@ -165,11 +165,13 @@ class CharacterState:
                     for at, energy, valence, cause in reversed(rows)]
 
     def summary(self, user):
-        """Her state for the end of every chat prompt, a usual one too, without causes. user: the card's user_title."""
+        """Her state for the end of a chat prompt when energy, mood or engagement is notable; "" when steady."""
         with self._lock:
             labels = self._labels()
-            energy, mood = (LABEL_WORDS.get(labels[key], labels[key]) for key in ("energy", "mood"))
             doing = f", absorbed in {DOING[self.activity]}" if self.engagement >= ENGAGED and self.activity in DOING else ""
+            if labels["energy"] == "okay" and labels["mood"] == "steady" and not doing:
+                return ""
+            energy, mood = (LABEL_WORDS.get(labels[key], labels[key]) for key in ("energy", "mood"))
             # A reused harness session keeps every earlier prompt; this line has to say that it overrides theirs.
             return (f"<your_state>You yourself now: energy {energy}, mood {mood}{doing}. This line is your current state "
                     f"and replaces any earlier one. {DISCLAIMER.format(user_title=user)}</your_state>")

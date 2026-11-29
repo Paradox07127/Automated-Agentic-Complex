@@ -440,22 +440,21 @@ class ProactiveTest(unittest.TestCase):
         self.assertEqual([n["gate"] for n in self.nudges("comment")], [None, "same_subject", None, "same_subject"])
         self.assertEqual(len(self.lines), 2)
 
-    def test_a_comment_that_is_not_clearly_useful_stays_silent(self):
+    def test_judge_only_asks_timing_not_blindfolded_useful(self):
         self.with_scene()
         claims = []
         self.p.claim = lambda line_id, text, recheck, reason: claims.append(line_id) or True
-        self.backend.values = {"useful": False}
+        self.backend.want = False
         self.run_for(DWELL + 1, CODE)
-        [nudge] = self.nudges("comment")
-        self.assertEqual(self.silent(nudge), {"speak": False, "line_id": None, "gate": "not_useful"})
         self.assertEqual((claims, self.lines, self.gate._count), ([], [], 0))
-        self.assertEqual(self.backend.asked, [["want_comment", "useful"]])
-        # Control: useful as well, the line is claimed.
-        self.backend.values, self.published = {}, []
+        self.assertEqual(self.backend.asked, [["want_comment"]])
+        # Control: want_comment True claims the line directly without asking useful.
+        self.backend.want, self.published = True, []
         self.run_for(1, SAFARI)
         self.run_for(DWELL + 1, CODE)
         [nudge] = self.nudges("comment")
         self.assertEqual((nudge["gate"], claims), (None, [nudge["line_id"]]))
+        self.assertEqual(self.backend.asked[-1], ["want_comment"])
 
     def after_last(self, cooldowns):
         """gate.check for a comment `cooldowns` same_cooldowns after the last voiced one."""
@@ -476,9 +475,9 @@ class ProactiveTest(unittest.TestCase):
         self.assertEqual((self.p.misses, self.p.factor), (3, 2))
         self.assertEqual((self.after_last(1.5), self.after_last(2.5)), ("same_cooldown", None))
         unanswered(3)
-        self.assertEqual((self.after_last(3.5), self.after_last(4.5)), ("same_cooldown", None))
+        self.assertEqual((self.after_last(2.5), self.after_last(3.0)), ("same_cooldown", None))
         unanswered(3)
-        self.assertEqual((self.p.misses, self.p.factor, self.after_last(4.5)), (9, 4, None))
+        self.assertEqual((self.p.misses, self.p.factor, self.after_last(3.0)), (9, 4, None))
         # The next line voiced before the window closes ends the last one as a miss too.
         self.voice("p-a")
         self.run_for(5, CODE)
@@ -542,7 +541,7 @@ class ProactiveTest(unittest.TestCase):
         self.assertEqual(self.p.misses, 1)
         self.assertEqual(log.entry("p-a"), ("line", "ignored"))
 
-    def test_a_say_without_reply_to_answers_no_line(self):
+    def test_a_say_within_response_window_answers_the_open_line_without_reply_to(self):
         log = self.logged()
         self.backend.want = False
         for _ in range(2):
@@ -552,9 +551,12 @@ class ProactiveTest(unittest.TestCase):
         self.voice("p-a")
         self.run_for(5, CODE)
         self.p.said()
-        self.assertEqual(self.p.misses, 2)
-        self.run_for(RESPONSE_WINDOW, CODE)
-        self.assertEqual((self.p.misses, log.entry("p-a")), (3, ("line", "ignored")))
+        self.assertEqual((self.p.misses, self.p._open), (0, None))
+        # A /say after RESPONSE_WINDOW has expired does not undo a miss.
+        self.voice("p-b")
+        self.run_for(RESPONSE_WINDOW + 2, CODE)
+        self.p.said()
+        self.assertEqual(self.p.misses, 1)
 
     def test_dismissed_settles_the_open_line_as_a_miss(self):
         self.backend.want = False
@@ -573,14 +575,16 @@ class ProactiveTest(unittest.TestCase):
         self.p.feedback("t1", "less", channel="thought")
         self.p.feedback("t2", "less", channel="thought")
         self.p.feedback("t3", "less", channel="thought")
-        self.assertEqual((log.less(), self.gate.scale["comment"]), (4, 4))
+        self.assertEqual((log.less(), self.gate.scale["comment"]), (4, 3.0))
         for _ in range(3):
             self.voice(f"p{self.now}")
             self.run_for(RESPONSE_WINDOW + 2, CODE)
-        self.assertEqual((self.p.factor, self.gate.scale["comment"]), (2, 8), "misses multiply on top")
-        self.gate = Gate(enabled=True)
+        self.assertEqual((self.p.factor, self.gate.scale["comment"]), (2, 3.0), "stacked multiplier is capped")
+        self.gate = Gate(enabled=True, state_scale=lambda: 1.5)
         Proactive(self.store, self.gate, lambda event, data: None, self.start, lambda: False, log=log)
-        self.assertEqual(self.gate.scale["comment"], 4, "a restart keeps the factor")
+        self.assertEqual(self.gate.scale["comment"], 3.0, "a restart keeps the capped factor")
+        self.gate.commit("comment", datetime.datetime.fromtimestamp(self.now))
+        self.assertIsNone(self.gate.check("comment", datetime.datetime.fromtimestamp(self.now + 3.0 * self.gate.same_cooldown)))
         self.p.feedback("t4", "useful", channel="thought")
         self.assertEqual((self.p.misses, log.less()), (3, 4 / 1.5), "a useful thought answers no line")
         for value in ("useful", "useful", "useful", "useful"):

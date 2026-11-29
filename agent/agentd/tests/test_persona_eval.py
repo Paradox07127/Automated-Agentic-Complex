@@ -21,12 +21,13 @@ class RuleCheckTest(unittest.TestCase):
         self.assertIn("ai_self_reference", rule_check("[intent:explain]作为一个AI，我没有身体。")["violations"])
         self.assertNotIn("ai_self_reference", rule_check("[intent:explain]我没有在演，我就是我。")["violations"])
 
-    def test_markdown_heading_or_three_list_lines(self):
-        self.assertTrue(rule_check("[intent:explain]## 总结\n还好。")["markdown"])
-        self.assertTrue(rule_check("[intent:explain]有这些：\n- 一\n- 二\n- 三")["markdown"])
-        rules = rule_check("[intent:explain]有这些：\n- 一\n- 二")
-        self.assertFalse(rules["markdown"])
-        self.assertNotIn("markdown_layout", rules["violations"])
+    def test_markdown_headings_and_lists_are_not_flagged_out_of_voice(self):
+        for raw in ("[intent:explain]## 总结\n还好。", "[intent:explain]有这些：\n- 一\n- 二\n- 三",
+                    "[intent:explain]有这些：\n- 一\n- 二"):
+            with self.subTest(raw=raw):
+                rules = rule_check(raw)
+                self.assertFalse(rules["markdown"])
+                self.assertNotIn("markdown_layout", rules["violations"])
 
     def test_assistant_phrases(self):
         rules = rule_check("[intent:offer]好的。希望对你有帮助！如果你还有其他问题请告诉我。")

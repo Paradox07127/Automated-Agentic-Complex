@@ -11,6 +11,7 @@ class Gate:
     """Times are local naive datetimes; context flags are set by whoever observes them."""
 
     COMPANION = ("comment", "stuck")
+    MAX_COMMENT_SCALE = 3.0
 
     def __init__(self, enabled=False, same_cooldown=None, cross_cooldown=30.0,
                  daily_limit=20, state_scale=None, interaction_preset="balanced", db=None, db_lock=None):
@@ -186,7 +187,7 @@ class Gate:
             return "focus"
         if self.user_speaking:
             return "user_speaking"
-        if self.fullscreen:
+        if self.fullscreen and level != "P1":
             return "fullscreen"
         if any((start <= now.hour or now.hour < end) if start > end else start <= now.hour < end
                for start, end in self.quiet):
@@ -197,8 +198,10 @@ class Gate:
             return "daily_limit"
         last = self._last.get(category)
         scale = self.scale.get(category, 1)
-        if category == "comment" and self.state_scale is not None:
-            scale *= max(1, self.state_scale())
+        if category == "comment":
+            if self.state_scale is not None:
+                scale *= max(1, self.state_scale())
+            scale = min(self.MAX_COMMENT_SCALE, scale)
         if last and (now - last).total_seconds() < self.cooldown.get(category, self.same_cooldown) * scale:
             return "same_cooldown"
         if self._last_any and (now - self._last_any).total_seconds() < self.cross_cooldown:
