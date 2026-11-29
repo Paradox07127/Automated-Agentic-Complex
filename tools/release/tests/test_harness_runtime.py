@@ -7,8 +7,10 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from harness_runtime import (HOST, LAYOUT, ROOT, inventory_tree, lock_hashes, locked, copy_python_site, prune_pi_modules,
+from harness_runtime import (HOST, LAYOUT, ROOT, inventory_tree, lock_hashes, locked, copy_python_site,
                              python_pins, validate_runtime, verify_node)
+sys.path.insert(0, str(ROOT / 'agent/agentd'))
+from character_agent.harness.pi_install_runtime import bundle_runtime
 
 
 def distribution(site, name, version, payload=None):
@@ -39,6 +41,7 @@ def prepared_fixture(directory, platform=HOST):
     pi = directory / 'pi-runtime/node_modules/@earendil-works/pi-coding-agent'; pi.mkdir(parents=True)
     (pi / 'package.json').write_text(json.dumps({'name': '@earendil-works/pi-coding-agent', 'version': '1.4.0'}))
     (directory / 'pi-runtime/runtime-manifest.json').write_text('{}')
+    (directory / 'pi-runtime/THIRD-PARTY-LICENSES.txt').write_text('synthetic notices')
     write_manifest(directory)
     return directory
 
@@ -65,19 +68,34 @@ class HarnessPackagingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'unrelated-package'):
                 validate_runtime(directory)
 
-    def test_pi_modules_keep_runtime_code_licences_pi_s_own_docs_and_the_host_s_prebuilds(self):
-        keep = ['openai/index.js', 'openai/LICENSE.md', '@earendil-works/pi-coding-agent/README.md',
-                '@earendil-works/pi-coding-agent/docs/extensions.md', '@earendil-works/pi-coding-agent/examples/hello.ts',
-                '@earendil-works/pi-tui/native/win32/prebuilds/win32-x64/win32-platform.node']
-        drop = ['openai/src/index.ts', 'openai/index.d.ts', 'openai/index.js.map', 'openai/README.md', 'openai/CHANGELOG.md',
-                'lib/a.cts', 'lib/b.d.mts', '@earendil-works/pi-tui/native/darwin/prebuilds/darwin-arm64/darwin-platform.node',
-                '@earendil-works/pi-tui/native/win32/prebuilds/win32-arm64/win32-platform.node']
-        with tempfile.TemporaryDirectory() as temporary:
-            modules = Path(temporary)
-            for relative in keep + drop:
-                (modules / relative).parent.mkdir(parents=True, exist_ok=True); (modules / relative).write_text(relative)
-            prune_pi_modules(modules, 'win32-x64')
-            self.assertEqual({path.relative_to(modules).as_posix() for path in modules.rglob('*') if path.is_file()}, set(keep))
+    def test_pi_bundle_keeps_pi_s_own_files_the_packages_node_resolves_and_the_host_s_prebuilds(self):
+        pi = 'node_modules/@earendil-works/pi-coding-agent/'
+        own = [pi + name for name in ('package.json', 'README.md', 'CHANGELOG.md', 'docs/extensions.md', 'examples/hello.ts')]
+        kept = ['node_modules/quickjs-wasi/package.json', 'node_modules/quickjs-wasi/quickjs.wasm',
+                'node_modules/@silvia-odwyer/photon-node/package.json', 'node_modules/@silvia-odwyer/photon-node/photon_rs.js',
+                'node_modules/@silvia-odwyer/photon-node/photon_rs_bg.wasm']
+        tui = 'node_modules/@earendil-works/pi-tui/native/'
+        dropped = [pi + 'dist/index.js', 'node_modules/openai/index.js', 'node_modules/quickjs-wasi/dist/index.js',
+                   'node_modules/@silvia-odwyer/photon-node/photon_rs_bg.js', tui + 'darwin/prebuilds/darwin-arm64/darwin-platform.node',
+                   tui + 'win32/prebuilds/win32-arm64/win32-platform.node']
+        host = tui + 'win32/prebuilds/win32-x64/win32-platform.node'
+
+        def esbuild(command, cwd, **_):
+            out = Path(next(arg for arg in command if arg.startswith('--outdir='))[len('--outdir='):]); out.mkdir(exist_ok=True)
+            for name in ('index.js', 'chunk-A.js') if '--splitting' in command else ('codemode-worker.js',):
+                (out / name).write_text(name)
+
+        with tempfile.TemporaryDirectory() as temporary, patch('subprocess.run', side_effect=esbuild) as run:
+            root = Path(temporary)
+            for relative in own + kept + dropped + [host]:
+                (root / relative).parent.mkdir(parents=True, exist_ok=True); (root / relative).write_text(relative)
+            bundle_runtime(root, 'win32-x64')
+            files = {path.relative_to(root).as_posix() for path in root.rglob('*') if path.is_file()}
+        bundle = [pi + 'dist/' + name for name in ('index.js', 'chunk-A.js', 'codemode-worker.js',
+                                                   'native/win32/prebuilds/win32-x64/win32-platform.node')]
+        self.assertEqual(files, set(own + kept + bundle))
+        self.assertEqual({call.args[0][0] for call in run.call_args_list},
+                         {str(root / 'node_modules/@esbuild/win32-x64/esbuild.exe')})
 
     def test_agentd_http_client_and_transport_are_in_the_release_lock(self):
         self.assertLessEqual({'httpx', 'httpcore', 'certifi'}, python_pins().keys())

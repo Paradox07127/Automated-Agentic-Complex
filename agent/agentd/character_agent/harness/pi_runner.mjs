@@ -162,7 +162,7 @@ async function builtinTools(sdk, packageDir) {
   }
   // With PI_OFFLINE Pi does not download rg and fd; grep and find fail without them.
   let toolPath = () => null;
-  try { ({ getToolPath: toolPath } = await import(pathToFileURL(path.join(packageDir, "dist/utils/tools-manager.js")).href)); } catch {}
+  try { ({ getToolPath: toolPath } = await import(pathToFileURL(path.join(packageDir, "dist/tools-manager.js")).href)); } catch {}
   const found = name => { try { return !!toolPath(name); } catch { return false; } };
   if (!found("rg")) unavailable.grep = "rg_not_found";
   if (!found("fd")) unavailable.find = "fd_not_found";
@@ -182,7 +182,7 @@ async function loadSdk(runtimeDir) {
   if (required.some(value => typeof value !== "function")) throw new Error("sdk_policy_capability_missing");
   // The pinned SDK does not export AuthStorage from its root entry.
   let AuthStorage;
-  try { ({ AuthStorage } = await import(pathToFileURL(path.join(packageDir, "dist/core/auth-storage.js")).href)); }
+  try { ({ AuthStorage } = await import(pathToFileURL(path.join(packageDir, "dist/auth-storage.js")).href)); }
   catch { throw new Error("sdk_policy_capability_missing"); }
   if (typeof AuthStorage?.inMemory !== "function") throw new Error("sdk_policy_capability_missing");
   // Only the key Endfield sends; never Pi's own login file.
@@ -198,8 +198,8 @@ preload?.sdk.catch(() => {});
 // Their SDKs are pruned from the bundle (pi_install_runtime.PRUNED_SCOPES).
 const PRUNED_APIS = new Set(["bedrock-converse-stream", "google-generative-ai", "google-vertex"]);
 async function listModels(message) {
-  const { runtime } = await loadSdk(message.runtime_dir);
-  const ai = await import(pathToFileURL(path.join(message.runtime_dir, "node_modules/@earendil-works/pi-ai/dist/index.js")).href);
+  const { runtime, packageDir } = await loadSdk(message.runtime_dir);
+  const ai = await import(pathToFileURL(path.join(packageDir, "dist/pi-ai.js")).href);
   if (typeof ai.getSupportedThinkingLevels !== "function") throw new Error("sdk_policy_capability_missing");
   const runnable = id => runtime.getModels(id).filter(model => !PRUNED_APIS.has(model.api));
   // An API key is the only credential Endfield keeps for a catalog provider.
@@ -260,7 +260,7 @@ async function init(message) {
   if (config.native_tools) {
     const internal = name => import(pathToFileURL(path.join(packageDir, name)).href);
     const [{ loadExtensionFromFactory }, { loadMcpConfig }] = await Promise.all([
-      internal("dist/core/extensions/loader.js"), internal("dist/extensions/mcp/config.js")]);
+      internal("dist/extension-loader.js"), internal("dist/mcp-config.js")]);
     const eventBus = sdk.createEventBus();
     const factories = { codemode: sdk.createCodemodeExtension({ models: false }), tool_search: sdk.createToolSearchExtension(),
       mcp: sdk.createMcpExtension({ loadConfig: () => loadMcpConfig({ agentDir: config.user_agent_dir, cwd, projectTrusted: false }) }) };

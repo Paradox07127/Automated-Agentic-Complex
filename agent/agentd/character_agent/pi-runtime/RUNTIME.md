@@ -10,11 +10,15 @@ digests. `dependencies.json` records declared licenses and exact versions. The
 install helper (`agent/agentd/character_agent/harness/pi_install_runtime.py`, which
 takes an absolute `--npm` path) runs `npm ci --ignore-scripts --no-audit --no-fund`,
 validates the installed package versions, and writes a manifest with the lock hash
-and the original license file hashes. Dependency license and notice files stay in
-the shipped npm tree.
+and the original license file hashes. It then bundles the tree with the locked
+build-only esbuild into `node_modules/@earendil-works/pi-coding-agent/dist/`, keeps
+Pi's package.json, README.md, CHANGELOG.md, docs/ and examples/ beside it, and
+removes the rest of `node_modules` except the files Node resolves by package name
+(quickjs-wasi's wasm, photon-node). Every dependency's license and notice files are
+joined, under its name and version, into `THIRD-PARTY-LICENSES.txt`.
 
 The app layout is the `harness.pi` component's `node/bin/node` and
-`pi-runtime/node_modules/`, with a standalone Node distribution whose original
+`pi-runtime/`, with a standalone Node distribution whose original
 LICENSE is kept. `pi_runner.mjs` ships with the Python adapter.
 
 The adapter uses the official `createAgentSession`, `ModelRuntime`,

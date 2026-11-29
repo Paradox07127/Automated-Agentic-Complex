@@ -224,8 +224,7 @@ class PiRunnerExampleTests(unittest.TestCase):
             (package / "dist").mkdir(parents=True)
             (package / "package.json").write_text(json.dumps({"type": "module", "version": "0.9.0"}), encoding="utf-8")
             (package / "dist/index.js").write_text(PI_SDK, encoding="utf-8")
-            (package / "dist/core").mkdir()
-            (package / "dist/core/auth-storage.js").write_text(PI_AUTH_STORAGE, encoding="utf-8")
+            (package / "dist/auth-storage.js").write_text(PI_AUTH_STORAGE, encoding="utf-8")
             frames[0][1]["config"].update(state_dir=directory, runtime_dir=directory,
                 provider="endfield-fixture", auth_source="none", base_url="http://127.0.0.1",
                 max_turns=24, max_budget_usd=1, tool_timeout=2)
