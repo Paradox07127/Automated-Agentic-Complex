@@ -375,6 +375,21 @@ test('a load that builds anew reports its progress, loaded as 0.95 and null once
   assert.equal(progress.length, 9);
 });
 
+test('a saved light strength is one load with the new render_args; the service keeps her loaded, so no progress and no clear', async () => {
+  const { s, transport, presenter, progress } = session();
+  const look = (strength: string) => lookArguments({ render_light_strength: strength });
+  assert.notDeepEqual(look('1.25'), look('1'));
+  await draw(transport, presenter, s.load(selection({ renderArgs: look('1') })));
+  const brighter = s.load(selection({ renderArgs: look('1.25') }));
+  assert.equal(transport.ops().filter((o) => o === 'load').length, 2);
+  assert.deepEqual(transport.sent.at(-1)?.render_args, look('1.25'));
+  transport.emit({ event: 'loaded', load_id: 2, character: 'si', clip: null });
+  await draw(transport, presenter, brighter);
+  assert.deepEqual(progress, []);
+  assert.equal(presenter.clears, 0, 'her last frame stays until the new light\'s');
+  s.disconnect();
+});
+
 test('view sends the op and keeps it: a new connection gets it again with every field before its first load, the same connection does not', () => {
   const { s, transport } = session();
   s.view({ turn: 30, tilt: 10, zoom: 0.5, pan: [0.1, -0.2], frame: [0.25, 0, 0.5, 1] });
