@@ -4,7 +4,7 @@ import type { FileAdopt } from './adopt';
 import type { AppInfo } from './appInfo';
 import type { AvatarOps } from './avatar';
 import type { CameraOps } from './camera';
-import type { CharacterOps } from './character';
+import type { CharacterOps, MotionOps } from './character';
 import type { ComputerUseOps } from './computerUse';
 import type { DesktopOps, DesktopWindowOps, GlassRect, Region } from './desktop';
 import type { LogsOps } from './logs';
@@ -202,6 +202,8 @@ export interface AgenticComplexBridge {
   onboarding: OnboardingOps;
   avatar: AvatarOps;
   character: CharacterOps;
+  /** 生成试播: the motion model agentd connects to. */
+  motion: MotionOps;
   mmd: MmdOps;
   files: FileAdopt & {
     pickFile(o: { purpose: 'runtime_executable' | 'scope_file' }): Promise<PickedHandle | null>;

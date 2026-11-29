@@ -1,4 +1,4 @@
-// 角色页「动作」outside 开发者模式: 动作表 and 导入 only, each present motion's name, ▶ and switch, a switch saved as it flips;
+// 角色页「动作」outside 开发者模式: 动作表, 表情, 生成 and 导入, each present motion's name, ▶ and switch, a switch saved as it flips;
 // 开发者模式 keeps 编排 with its weights and the commit bar.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
@@ -48,7 +48,7 @@ describe('动作 outside 开发者模式', () => {
   it('has no 编排 tab, no weights and no commit bar, and lists only the motions she has', async () => {
     await mount();
     await within(panel()).findByRole('grid', { name: '全部动作' });
-    expect(tabs()).toEqual(['motion', 'import']);
+    expect(tabs()).toEqual(['motion', 'expression', 'generate', 'import']);
     expect(screen.queryByRole('spinbutton')).toBeNull();
     expect(screen.queryByRole('group', { name: '桌面预览' })).toBeNull();
     expect(screen.queryByRole('button', { name: '保存' })).toBeNull();
@@ -85,7 +85,7 @@ describe('动作 in 开发者模式', () => {
   it('keeps 编排 with its weights and the commit bar', async () => {
     await mount();
     await within(panel()).findByRole('grid', { name: '全部动作' });
-    expect(tabs()).toEqual(['motion', 'chain', 'import']);
+    expect(tabs()).toEqual(['motion', 'chain', 'expression', 'generate', 'import']);
     expect(screen.getByRole('group', { name: '桌面预览' })).toBeTruthy();
     expect(motionRow('think')).toBeTruthy();
     await click(within(screen.getByRole('tablist', { name: '角色页签' })).getByRole('tab', { name: /编排/ }));

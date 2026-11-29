@@ -21,6 +21,7 @@ import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { characterOps, type ImportPicker, mmdOps } from '../src/main/ops/character.ts';
 import type { LinkEvent } from '../src/main/renderer/link.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
+import { generatedClipDir } from '../src/main/ops/preview.ts';
 
 const RETURNS = new URL('../../../protocol/ui-bridge/returns/', import.meta.url);
 
@@ -51,6 +52,7 @@ const IMPLEMENTED = [
   'settings.recordHotkey',
   'logs.sources', 'logs.read', 'logs.errors',
   'services.read', 'services.save', 'services.start', 'services.stop', 'services.restart',
+  'character.expressions', 'avatar.preview.facial', 'motion.tryGenerate', 'avatar.preview.playGenerated',
 ];
 
 /** A platform helper that has every grant and activates what it is asked to. */
@@ -109,6 +111,10 @@ const answers = new Map<string, { status: number; body: unknown }>([
   ['GET /memory', { status: 200, body: { facts: [] } }],
   ['GET /memory/export', { status: 200, body: { facts: [] } }],
   ['GET /diag/state', { status: 200, body: { hooks: { claude: { installed: true, last_at: '2026-11-19T10:00:00.000Z' } } } }],
+  ['POST /motions/try', { status: 200, body: { id: 'gm-0123456789abcdef', meta_sha256: 'a'.repeat(64), keys_sha256: 'b'.repeat(64),
+    rig_sha256: 'c'.repeat(64), length_s: 4 } }],
+  ['GET /motions/gm-0123456789abcdef/meta', { status: 200, body: { length: 4 } }],
+  ['GET /motions/gm-0123456789abcdef/keys', { status: 200, body: [] }],
   ['GET /sessions', { status: 200, body: { sessions: [{ session_id: 'session', own: false, target: 'claude', cwd: null, state: 'idle',
     updated_at: 1, title: null, origin: { kind: 'unknown', pid: 2 } }] } }],
 ]);
@@ -201,7 +207,7 @@ function context(surface: Surface): OpsContext {
     placement: { setScale: () => {}, keepClearOfMain: () => {} },
     // Like the web mock: no main window draws a preview, so show answers false.
     preview: { show: async () => false, hide: () => {}, sequence: async () => {}, progress: new PushSource('progress'), view: () => {},
-      control: () => {}, position: new PushSource('position') },
+      control: () => {}, position: new PushSource('position'), facial: async () => false, playGenerated: async () => false },
     // The renderer answers each request; one setting it does not take falls back to its default.
     looks: {
       setAppearance: async () => {}, setLayers: async () => {},
@@ -282,6 +288,7 @@ after(() => {
   server.closeAllConnections();
   server.close();
   rmSync(dir, { recursive: true, force: true });
+  rmSync(generatedClipDir(dir), { recursive: true, force: true });
 });
 
 /** Runs the case's `before` steps first; one this shell does not implement stands for nothing, except a switch. */

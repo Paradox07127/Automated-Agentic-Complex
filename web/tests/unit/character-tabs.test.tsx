@@ -40,7 +40,7 @@ afterEach(() => {
 describe('角色页 · 页签', () => {
   it('?pane=motion opens 动作表: the motion table and no 编排, appearance or import controls', async () => {
     await mount();
-    expect(tabs()).toEqual(['motion', 'chain', 'import']);
+    expect(tabs()).toEqual(['motion', 'chain', 'expression', 'generate', 'import']);
     expect(tab('动作表').getAttribute('aria-selected')).toBe('true');
     expect(panel().getAttribute('aria-label')).toBe('动作表');
     expect(await within(panel()).findByRole('grid', { name: '全部动作' })).toBeTruthy();

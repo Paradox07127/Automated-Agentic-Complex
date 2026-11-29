@@ -1,0 +1,24 @@
+/* 动作 → 生成: the description, then the key or the progress, then the clip it made with 播放 and 再生成. */
+.pane,
+.done {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-12);
+  min-width: 0;
+}
+
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-8);
+  align-items: center;
+}
+
+/* No model connected: only the way to connect one, alone in the panel. */
+.connect {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}

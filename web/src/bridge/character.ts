@@ -79,7 +79,28 @@ export type CharacterOps = ImportStateOps & {
   /** `character_changed` when another character is current. */
   getPlaylist(character: string): Promise<MotionPlaylist>;
   setPlaylist(character: string, p: MotionPlaylist): Promise<{ ok: true }>;
+  /** The current character's facial animations in her package's order; none for a package without them. */
+  expressions(): Promise<CharacterExpression[]>;
 };
+
+/** A facial animation of her package: `id` for `avatar.preview.facial`, `name` its own. */
+export interface CharacterExpression {
+  id: string;
+  name: string;
+}
+
+/** The prompt limit of `motion.tryGenerate`, in characters. */
+export const MOTION_PROMPT_MAX = 300;
+
+/** `seconds`: the clip's length. `no_service`: no motion model is connected; `invalid`: agentd refused the prompt; `offline`: agentd
+ *  did not answer; else agentd's reason (`generate_failed`, `retarget_failed`, …). */
+export type MotionTryResult = { ok: true; id: string; seconds: number } | { ok: false; reason: string };
+
+/** Main surface only. */
+export interface MotionOps {
+  /** Generates a clip of the current character from `prompt` (at most MOTION_PROMPT_MAX characters) with the motion model. */
+  tryGenerate(prompt: string): Promise<MotionTryResult>;
+}
 
 /** `character.importPackage`'s argument for a batch. */
 export type PackageImportRequest =

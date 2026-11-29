@@ -10,6 +10,8 @@ import type { Toast } from '../../features/character/feedback';
 import { HeadStrip } from './HeadStrip';
 import { ImportPane } from './ImportPane';
 import { doing } from '../../features/character/labels';
+import { ExpressionList } from './ExpressionList';
+import { GenerateTry } from './GenerateTry';
 import { LookPane, useModTable, type LookTab } from './LookPane';
 import { MotionTable } from './MotionTable';
 import { useVoiceBinding } from './NameBlock';
@@ -74,6 +76,9 @@ export interface OperatorProps {
 
 export type Pane = 'overview' | 'motion' | 'chain' | 'look' | 'import';
 
+/** The 动作 pane's own tabs. */
+type MotionTab = 'motion' | 'expression' | 'generate';
+
 const PANES: readonly Pane[] = ['overview', 'motion', 'chain', 'look', 'import'];
 
 export const isPane = (v: string | null): v is Pane => PANES.some((x) => x === v);
@@ -122,6 +127,10 @@ export function Operator(p: OperatorProps) {
   const chains = dev ? p.chains : undefined;
   const pane = p.pane === 'chain' && !chains ? 'motion' : (p.pane ?? 'motion');
   const [lookTab, setLookTab] = useState<LookTab>('look');
+  const [motionTab, setMotionTab] = useState<MotionTab>('motion');
+  // The expression on the preview belongs to the character it was picked on.
+  const [facial, setFacial] = useState<{ character: string; id: string | null }>({ character: p.current, id: null });
+  const playingFacial = facial.character === p.current ? facial.id : null;
   // 导入 sits under both 外观 (outfit mods) and 动作 (motions); the rail lights the one it was opened from, 动作 for a URL that opens it.
   const [importOf, setImportOf] = useState<'look' | 'motion'>('motion');
   const side = p.side;
@@ -199,8 +208,14 @@ export function Operator(p: OperatorProps) {
           ...(mods ? [{ id: 'mod', label: '模组设置', icon: 'tune' as const, micro: 'MOD CFG', count: mods.length }] : []),
           imp,
         ]
-      : [{ id: 'motion', label: '动作表', icon: 'play', micro: 'MOTIONS' }, ...(chains ? [{ id: 'chain', label: '编排', icon: 'hub' as const, micro: 'CHAIN' }] : []), imp];
-  const tab = at === 'look' && pane === 'look' ? lt : pane;
+      : [
+          { id: 'motion', label: '动作表', icon: 'play', micro: 'MOTIONS' },
+          ...(chains ? [{ id: 'chain', label: '编排', icon: 'hub' as const, micro: 'CHAIN' }] : []),
+          { id: 'expression', label: '表情', icon: 'user', micro: 'FACIAL' },
+          { id: 'generate', label: '生成', icon: 'bolt', micro: 'GENERATE' },
+          imp,
+        ];
+  const tab = at === 'look' && pane === 'look' ? lt : pane === 'motion' ? motionTab : pane;
   const onTab = (id: string) => {
     if (id === 'import') {
       setImportOf(at === 'motion' ? 'motion' : 'look');
@@ -208,7 +223,11 @@ export function Operator(p: OperatorProps) {
     } else if (at === 'look') {
       setLookTab(id as LookTab);
       if (pane !== 'look') go({ pane: 'look' });
-    } else go({ pane: id as 'motion' | 'chain' });
+    } else if (id === 'chain') go({ pane: 'chain' });
+    else {
+      setMotionTab(id as MotionTab);
+      if (pane !== 'motion') go({ pane: 'motion' });
+    }
   };
 
   // Without an avatar host 动作表, 编排 and 导入 stay under 未接入; 导入 also while she is not running.
@@ -276,7 +295,18 @@ export function Operator(p: OperatorProps) {
         <SidePanel side={side} />
       ) : (
         <Panel tabs={tabs} value={tab} onTab={onTab} icons={at === 'look'} tail={at === 'look' ? 'Agentic Complex / Appearance' : 'Agentic Complex / Motion'} pane={pane}>
-          {pane === 'motion' ? (
+          {pane === 'motion' && motionTab === 'expression' ? (
+            <section className={styles.motions} aria-label="表情">
+              {unlinked(
+                noAvatar,
+                <ExpressionList character={p.current} playing={playingFacial} onPlaying={(id) => setFacial({ character: p.current, id })} toast={p.toast} />,
+              )}
+            </section>
+          ) : pane === 'motion' && motionTab === 'generate' ? (
+            <section className={styles.motions} aria-label="生成试播">
+              {unlinked(noAvatar, <GenerateTry character={p.current} toast={p.toast} />)}
+            </section>
+          ) : pane === 'motion' ? (
             <section className={styles.motions} aria-label="动作开关">
               {unlinked(noAvatar, table)}
             </section>

@@ -6,7 +6,7 @@ import {
   type NativeImage, type Rectangle,
 } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, release } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
@@ -86,6 +86,7 @@ import { adoptPasted, adoptPaths, clearPasted, filePage, SCOPE_FILE_TYPES } from
 import { bundleBuild } from './ops/app.ts';
 import { cpuSecondsReader, processUsageReader } from './ops/avatar.ts';
 import { characterArt, dropMmdScans, mmdScanRoot, shellMmdSync } from './ops/character.ts';
+import { generatedClipDir } from './ops/preview.ts';
 import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
 import { type OpsContext, registry } from './ops/index.ts';
@@ -1329,6 +1330,7 @@ app.on('will-quit', (e) => {
   devReloader?.stop();
   // Windows refuses to delete a file a scan still running has open.
   if (config) void stop('mmd scans', async () => dropMmdScans(mmdScanRoot(config!.supportDir)));
+  if (config) rmSync(generatedClipDir(config.supportDir), { recursive: true, force: true });
   if (!supervisor && !renderer && !helper && !services) return;
   e.preventDefault();
   stopping = true;

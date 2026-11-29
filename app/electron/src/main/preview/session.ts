@@ -36,6 +36,8 @@ export interface PreviewSelection {
   sha256: string;
   character: string;
   clip: string | null;
+  /** A generated clip's meta and keys files, played in place of `clip`; `take` tells one play of them from the next. */
+  generated?: { meta: string; keys: string; take: number };
   facial: string | null;
   rate: number;
   appearance: string | null;
@@ -110,7 +112,7 @@ type Phase = { kind: 'idle' | 'loading' | 'live' } | { kind: 'failed'; reason: s
 const sameSelection = (a: PreviewSelection, b: PreviewSelection | null) => b !== null && JSON.stringify(a) === JSON.stringify(b);
 /** The same playback asked for again: only her look, render arguments or output differ. */
 const samePlayback = (a: PreviewSelection, b: PreviewSelection) =>
-  a.character === b.character && a.clip === b.clip && a.loop === b.loop && a.request === b.request;
+  a.character === b.character && a.clip === b.clip && a.generated?.take === b.generated?.take && a.loop === b.loop && a.request === b.request;
 
 export class PreviewSession<S> {
   private readonly options: SessionOptions<S>;
@@ -165,6 +167,7 @@ export class PreviewSession<S> {
       const message: Record<string, unknown> = { op: 'load', bundle: value.bundle, sha256: value.sha256, character: value.character,
         rate: value.rate, load_id: expected };
       if (value.clip !== null && !idle) message.clip = value.clip;
+      if (value.generated !== undefined && !idle) message.generated = { meta: value.generated.meta, keys: value.generated.keys };
       if (value.facial !== null) message.facial = value.facial;
       if (value.appearance !== null) message.appearance = value.appearance;
       if (value.modSettings !== null) message.mod_settings = value.modSettings;

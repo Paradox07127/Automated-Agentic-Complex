@@ -1,5 +1,5 @@
 // `avatar.preview.*` over the main window's preview: the current character, playing the
-// first archive clip of the action or her idle.
+// first archive clip of the action, a generated clip or her idle, with the expression picked for her.
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { EventSource } from '../../common/page.ts';
 import { sleep } from '../../common/sleep.ts';
@@ -7,12 +7,19 @@ import type { PreviewHost, PreviewRect } from '../ops/preview.ts';
 import type { MotionLibrary } from './library.ts';
 import type { CameraView, PreviewSelection, StageControl } from './session.ts';
 
+/** A generated clip's files, as `avatar.preview.playGenerated` wrote them. */
+export interface GeneratedFiles { meta: string; keys: string }
+
+/** A selection with a generated clip in place of its clip; `take` tells one play of the files from the next, as they are
+ *  rewritten in place. */
+export type PreviewLoad = PreviewSelection & { generated?: GeneratedFiles & { take: number } };
+
 /** The preview in the main window. */
 export interface PreviewView {
   /** Shows the preview over `rect`, CSS px of the page's viewport; nothing without a window. */
   place(rect: PreviewRect): void;
   /** Plays `selection` in the placed preview; true once it is drawn, false without a preview. */
-  load(selection: PreviewSelection): Promise<boolean>;
+  load(selection: PreviewLoad): Promise<boolean>;
   /** Preview `sequence` in the drawn preview; `unavailable` without one. */
   sequence(clips: string[], blendSeconds: number[]): Promise<void>;
   /** Preview `view`; nothing without a preview. */
@@ -50,6 +57,13 @@ export class PreviewController implements PreviewHost {
   private request = 0;
   /** The rect placed last, null after a hide. */
   private placed: PreviewRect | null = null;
+  /** The page's last show, which a new expression or generated clip shows again. */
+  private shown: { rect: PreviewRect; action: string | null; loop: boolean; revision: number; stage: boolean } | null = null;
+  /** The expression she plays, for the character it was picked on. */
+  private expression: { character: string; id: string } | null = null;
+  /** The generated clip playing in place of the action, until the page shows another action or revision. */
+  private generated: (GeneratedFiles & { character: string; take: number }) | null = null;
+  private takes = 0;
 
   constructor(options: PreviewControllerOptions) {
     this.options = options;
@@ -66,6 +80,9 @@ export class PreviewController implements PreviewHost {
   async show(rect: PreviewRect, action: string | null, loop: boolean, revision: number, stage = false): Promise<boolean> {
     this.request += 1;
     const expected = this.request;
+    const last = this.shown;
+    if (last !== null && (last.action !== action || last.revision !== revision || last.stage !== stage)) this.generated = null;
+    this.shown = { rect, action, loop, revision, stage };
     const resized = this.placed !== null && (this.placed.w !== rect.w || this.placed.h !== rect.h);
     this.placed = rect;
     this.options.view.place(rect);
@@ -93,26 +110,51 @@ export class PreviewController implements PreviewHost {
     const avatar = this.options.avatar();
     if (this.request !== expected || avatar.character !== id) return false;
     if (library === null) throw hostError('这个角色没有可预览的动作');
+    const generated = this.generated?.character === id ? this.generated : null;
     let clip: string | null = null;
     if (action !== null) {
       const found = library.clips.find((c) => c.actionID === action);
       if (!found) throw hostError('这个动作不能单独预览');
-      clip = found.clip;
+      if (generated === null) clip = found.clip;
     }
     // The desktop's mod settings and render arguments as of now, so the preview draws her the same; the page shows again when
     // it changes them.
     const mods = this.options.modSettings?.(id) ?? {};
     const renderArgs = this.options.renderArgs?.();
-    return this.options.view.load({ bundle: library.bundle, sha256: library.sha256, character: library.character, clip, facial: null,
+    const facial = this.expression?.character === id ? this.expression.id : null;
+    return this.options.view.load({ bundle: library.bundle, sha256: library.sha256, character: library.character, clip, facial,
       rate: 1, appearance: avatar.appearance, request: revision, modSettings: Object.keys(mods).length > 0 ? mods : null,
       loop: loop && clip !== null, ...(renderArgs && { renderArgs }),
       ...(avatar.hiddenLayers?.length ? { hiddenLayers: avatar.hiddenLayers } : {}),
-      ...(stage && action !== null ? { stage: true, action } : {}) });
+      ...(stage && action !== null && generated === null ? { stage: true, action } : {}),
+      ...(generated ? { generated: { meta: generated.meta, keys: generated.keys, take: generated.take } } : {}) });
+  }
+
+  /** Plays expression `id` (null: none) over her last show; false before the page has shown her. */
+  facial(id: string | null): Promise<boolean> {
+    const character = this.options.avatar().character;
+    this.expression = id !== null && character !== null ? { character, id } : null;
+    return this.again();
+  }
+
+  /** Plays the generated clip in `files` in place of the action of her last show; false before the page has shown her. */
+  playGenerated(files: GeneratedFiles): Promise<boolean> {
+    const character = this.options.avatar().character;
+    if (character === null) return Promise.reject(hostError('角色还没连上'));
+    this.takes += 1;
+    this.generated = { ...files, character, take: this.takes };
+    return this.again();
+  }
+
+  private again(): Promise<boolean> {
+    const s = this.shown;
+    return s === null ? Promise.resolve(false) : this.show(s.rect, s.action, s.loop, s.revision, s.stage);
   }
 
   hide(): void {
     this.request += 1;
     this.placed = null;
+    this.shown = null;
     this.options.view.hide();
   }
 

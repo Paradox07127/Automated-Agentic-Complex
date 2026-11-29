@@ -1070,5 +1070,43 @@
       "stage": null,
       "fraction": 0
     }
+  },
+  {
+    "op": "character.expressions",
+    "surface": "main",
+    "value": [
+      {
+        "id": "A_facial_si_smile",
+        "name": "smile"
+      }
+    ]
+  },
+  {
+    "op": "avatar.preview.facial",
+    "surface": "main",
+    "args": [
+      "A_facial_si_smile"
+    ],
+    "value": false
+  },
+  {
+    "op": "motion.tryGenerate",
+    "surface": "main",
+    "args": [
+      "挥挥手"
+    ],
+    "value": {
+      "ok": true,
+      "id": "gm-0123456789abcdef",
+      "seconds": 4
+    }
+  },
+  {
+    "op": "avatar.preview.playGenerated",
+    "surface": "main",
+    "args": [
+      "gm-0123456789abcdef"
+    ],
+    "value": false
   }
 ]

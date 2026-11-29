@@ -1,8 +1,13 @@
 // `avatar.preview.*`: the character page's live preview. Without a preview host (Windows for now) they are
 // `not_implemented`, after the argument checks.
+import { createHash } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { isObject } from '../../common/json.ts';
 import type { EventSource } from '../../common/page.ts';
+import type { GeneratedFiles } from '../preview/controller.ts';
 import type { CameraView, StageControl } from '../preview/session.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
@@ -25,6 +30,18 @@ export interface PreviewHost {
   control(c: StageControl): void;
   /** `avatar.preview.onPosition`: `{t, duration, playing}` of the stage load on screen, null once there is none. */
   readonly position: EventSource;
+  /** Plays facial animation `id` (null: none) over the last show; false before one. */
+  facial(id: string | null): Promise<boolean>;
+  /** Plays the generated clip in `files` in place of the last show's action; false before one. */
+  playGenerated(files: GeneratedFiles): Promise<boolean>;
+}
+
+/** agentd's id of a generated clip (`GET /motions/<id>/meta|keys`). */
+const GENERATED_ID = /^gm-[0-9a-f]{16}$/;
+
+/** Where the app instance of `supportDir` keeps the generated clip it plays, the same files rewritten for each. */
+export function generatedClipDir(supportDir: string): string {
+  return join(tmpdir(), 'agentic-complex-generated', createHash('sha256').update(supportDir).digest('hex').slice(0, 16));
 }
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -76,6 +93,28 @@ export function previewOps(ctx: OpsContext): Ops {
       }
       preview.control(c.op === 'seek' ? { op: 'seek', at: c.at as number } : { op: c.op });
       return null;
+    },
+    'avatar.preview.facial': ([id]) => {
+      const preview = host('avatar.preview.facial');
+      if (!(id === null || (typeof id === 'string' && id !== ''))) throw new BridgeFailure('invalid_args', 'a facial animation id, or null');
+      return preview.facial(id);
+    },
+    'avatar.preview.playGenerated': async ([id]) => {
+      const preview = host('avatar.preview.playGenerated');
+      if (typeof id !== 'string' || !GENERATED_ID.test(id)) throw new BridgeFailure('invalid_args', 'a generated clip id gm-<16 hex>');
+      if (!ctx.agentd) throw new BridgeFailure('offline', 'agentd is unreachable');
+      const dir = generatedClipDir(ctx.config.supportDir ?? '');
+      const files: GeneratedFiles = { meta: join(dir, 'meta.json'), keys: join(dir, 'keys.bin') };
+      const parts = [];
+      for (const part of ['meta', 'keys'] as const) {
+        const reply = await ctx.agentd.request('GET', `/motions/${id}/${part}`);
+        if (reply.status !== 200) throw new BridgeFailure('failed', `生成的动作读不到了（HTTP ${reply.status}）`);
+        parts.push(reply.body);
+      }
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(files.meta, parts[0]!);
+      writeFileSync(files.keys, parts[1]!);
+      return preview.playGenerated(files);
     },
     'avatar.preview.view': ([v]) => {
       const pan = isObject(v) ? (v.pan ?? [0, 0]) : null;

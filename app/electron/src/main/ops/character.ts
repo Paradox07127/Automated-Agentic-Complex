@@ -1,10 +1,10 @@
 // `character.*` and `mmd.*`: the roster with its art, switching, the imported motions, the playlist in
 // config.json, package import, motion, MMD and outfit import, the shared MMD library's list and its bake into the current
-// character. The previews are not here.
+// character, her expressions; `motion.tryGenerate`. The previews are not here.
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, posix, resolve, sep } from 'node:path';
 import { BridgeFailure } from '../../common/bridge.ts';
 import {
   type ArtKind, artReference, characterEntry, decodePlaylists, importedMotions, isPackagePath, mmdEntries, type MotionFailure,
@@ -22,6 +22,7 @@ import {
 } from '../../common/imports.ts';
 import { PushSource } from '../../common/push.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
+import { NotSentError } from '../agentd/client.ts';
 import { saveLastAppearance } from '../placement/store.ts';
 import { filesOrFolderProperties } from '../platform/index.ts';
 import { lastAppearance } from '../renderer/looks.ts';
@@ -218,6 +219,39 @@ export function characterArt(catalog: string, id: string, kind: ArtKind): string
     return null;
   }
 }
+
+/** The clips of the package's `c7/animation/facial-animations.json` as `{id, name}`, in its order; none for a package without
+ *  a native bundle or a facial library, or an id the catalog does not list. Each document stays in the package. */
+export function packageExpressions(catalog: string, id: string): { id: string; name: string }[] {
+  const entry = parseCatalogDocument(readFileSync(catalog, 'utf8')).entries.find((e) => e.id === id);
+  if (entry === undefined) return [];
+  const definition = contained(realpathSync(dirname(catalog)), entry.definition);
+  const root = dirname(definition);
+  const read = (file: string) => {
+    const d: unknown = JSON.parse(readFileSync(contained(root, file), 'utf8'));
+    if (!isObject(d)) throw new Error(`bad_document: ${file}`);
+    return d;
+  };
+  const fileOf = (ref: unknown) => (isObject(ref) && typeof ref.file === 'string' ? ref.file : null);
+  const def = JSON.parse(readFileSync(definition, 'utf8')) as Record<string, unknown>;
+  const render = isObject(def.components) ? def.components.render : undefined;
+  const bundleFile = isObject(render) ? fileOf(render.native_bundle) : null;
+  if (bundleFile === null) return [];
+  const roles = read(bundleFile).characters;
+  const packRef = fileOf((Array.isArray(roles) ? roles : []).find((c: unknown) => isObject(c) && c.id === id)?.c7);
+  if (packRef === null) return [];
+  const packFile = posix.join(posix.dirname(bundleFile), packRef);
+  const animation = read(packFile).animation;
+  const data = isObject(animation) && Array.isArray(animation.data) ? animation.data : [];
+  const ref = fileOf(data.find((d: unknown) => fileOf(d) === 'facial-animations.json'));
+  if (ref === null) return [];
+  const clips = read(posix.join(posix.dirname(packFile), 'animation', ref)).clips;
+  return (Array.isArray(clips) ? clips : []).flatMap((c: unknown) =>
+    isObject(c) && typeof c.id === 'string' && typeof c.name === 'string' ? [{ id: c.id, name: c.name }] : []);
+}
+
+/** `motion.tryGenerate`'s prompt limit in characters: agentd's performer.PROMPT_MAX. */
+const PROMPT_MAX = 300;
 
 /** character_tool `check`'s relation of a package to the installed one of its id. */
 export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content';
@@ -588,6 +622,35 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       config.motion_playlists = table;
       writeObject(ctx.config.path, config);
       return { ok: true };
+    },
+    'character.expressions': async () => {
+      const catalog = ctx.library?.catalog;
+      if (!catalog) throw new BridgeFailure('failed', NO_LIBRARY);
+      const character = await currentCharacter(ctx);
+      if (character === null) throw new BridgeFailure('failed', NOT_LINKED);
+      try {
+        return packageExpressions(catalog, character);
+      } catch (e) {
+        throw new BridgeFailure('failed', `读取表情失败：${e instanceof Error ? e.message : String(e)}`);
+      }
+    },
+    'motion.tryGenerate': async ([prompt]) => {
+      if (typeof prompt !== 'string') throw new BridgeFailure('invalid_args', 'prompt: a string');
+      if ([...prompt].length > PROMPT_MAX) return { ok: false, reason: 'invalid' };
+      if (!ctx.agentd) return { ok: false, reason: 'offline' };
+      let reply: { status: number; body: Record<string, unknown> | null };
+      try {
+        reply = await ctx.agentd.json('POST', '/motions/try', { prompt });
+      } catch (e) {
+        return { ok: false, reason: e instanceof NotSentError ? 'offline' : e instanceof Error ? e.message : String(e) };
+      }
+      const { status, body } = reply;
+      if (status === 200 && typeof body?.id === 'string' && typeof body.length_s === 'number') {
+        return { ok: true, id: body.id, seconds: body.length_s };
+      }
+      if (status === 409) return { ok: false, reason: 'no_service' };
+      if (status === 400) return { ok: false, reason: 'invalid' };
+      return { ok: false, reason: typeof body?.error === 'string' ? body.error : `HTTP ${status}` };
     },
   };
 }

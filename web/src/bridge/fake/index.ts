@@ -18,8 +18,9 @@ import type {
   Surface,
   Unsubscribe,
 } from '../protocol';
-import type {
-  CharacterOps, PackageCandidate, PackageCheckResult, PackageImportRequest, PackageInstallResult, PackageOutcome,
+import {
+  type CharacterExpression, type CharacterOps, MOTION_PROMPT_MAX, type PackageCandidate, type PackageCheckResult, type PackageImportRequest,
+  type PackageInstallResult, type PackageOutcome,
 } from '../character';
 import type { MockRoute } from '../../mock/types';
 import { chatRoutes } from '../../mock/chat';
@@ -163,6 +164,12 @@ function runtimeSnapshot(
   };
 }
 
+/** A package's dialogue facial animations, named as the game names them: 15 moods, two takes each. */
+const FAKE_MOODS = ['smile', 'laugh', 'nod_soft', 'frown', 'surprised', 'shy', 'pout', 'sigh', 'think', 'blink_slow', 'angry',
+  'worried', 'smirk', 'sad', 'sleepy'];
+const fakeExpressions = (character: string): CharacterExpression[] =>
+  FAKE_MOODS.flatMap((mood) => ['01', '02'].map((take) => ({ id: `A_facial_${character}_dialog_${mood}_${take}`, name: `dialog_${mood}_${take}` })));
+
 /** The installed packages' versions, as the check below sees them. */
 const FAKE_VERSIONS: Readonly<Record<string, string>> = { si: '1.2.105', voice_a: '1.1.0', cedar: '1.0.0' };
 
@@ -236,6 +243,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   let playing: number | null = null;
   // The hidden outfit layers last set by `avatar.setLayers`.
   let hiddenLayers: string[] = [];
+  // `motion.tryGenerate`'s clips so far.
+  let tries = 0;
   const saved: Record<SettingId, SettingValue> = {};
   const services = fakeServices();
   // The plug-ins of the URL the app opened on stay on while it navigates.
@@ -337,7 +346,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       playlistState: async () => ({ playing: playing !== null, index: playing, id: playing === null ? null : playlist.items[playing] ?? null }),
       // A browser has no live preview: the stage keeps its art.
       preview: { show: async () => false, hide: done, sequence: fakePreviewSequence, onProgress: () => none, view: fakePreviewView(),
-        control: done, onPosition: () => none },
+        control: done, onPosition: () => none, facial: async () => false, playGenerated: async () => false },
       onState: () => none,
       onStats: (cb) => {
         if (hashQuery().get('demo') === 'suspended') return none;
@@ -366,6 +375,16 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       importOutfit: () => imports.progressed('outfit', 'SummerMod', 400, outfit.ops.importOutfit),
       getPlaylist: async (c) => (mine(c), { ...playlist, items: [...playlist.items] }),
       setPlaylist: async (c, p) => (mine(c), (playlist = { ...p, items: [...p.items] }), { ok: true }),
+      expressions: async () => fakeExpressions(character),
+    },
+    // As if the motion model took a second for each clip.
+    motion: {
+      tryGenerate: async (prompt) => {
+        if ([...prompt].length > MOTION_PROMPT_MAX) return { ok: false, reason: 'invalid' };
+        if (!still) await new Promise((r) => setTimeout(r, 1000));
+        tries += 1;
+        return { ok: true, id: `gm-${tries.toString(16).padStart(16, '0')}`, seconds: 4 };
+      },
     },
     mmd: imports.mmd,
     files: {
