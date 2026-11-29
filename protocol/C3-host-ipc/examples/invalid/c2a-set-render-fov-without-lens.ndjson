@@ -1,2 +1,2 @@
 {"v":1,"type":"hello","role":"companion","pid":777,"protocol":1,"capabilities":["render_live","camera_free","camera_bust"]}
-{"v":1,"type":"set_render","req":7,"camera":{"framing":"bust","bust_cut":2.5}}
+{"v":1,"type":"set_render","req":7,"camera":{"framing":"bust","fov":40}}

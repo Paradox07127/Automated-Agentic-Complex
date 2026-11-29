@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import {
   behaviorCapabilities, type C3Message, companionHello, decodeLine, dropProblem, encodeLine, fpsTier, fpsTierFor, type Heartbeat, LineFramer,
-  LineTooLong, MAX_LINE, touchSettings, Watchdog,
+  LineTooLong, MAX_LINE, outboundProblem, touchSettings, Watchdog,
 } from '../src/common/c3.ts';
 
 const EXAMPLES = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples');
@@ -97,6 +97,23 @@ test("an error-free list's behavior_capabilities, from the renderer fixtures", (
   assert.deepEqual(behaviorCapabilities({ ...base, behavior_capabilities: sixteen }), sixteen);
   assert.equal(behaviorCapabilities({ ...base, behavior_capabilities: { ...sixteen, b16: null } }), null);
   assert.deepEqual(behaviorCapabilities({ ...base, behavior_capabilities: {} }), {});
+});
+
+test('set_render camera: no mode or bust_cut; distance and fov only when both list camera_lens, within their ranges', () => {
+  const lines = (file: string) => readFileSync(join(EXAMPLES, file), 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => decodeLine(l)!);
+  const bust = lines('companion-to-avatar-v27-bust.ndjson'), caps = bust[0]!.capabilities as string[];
+  const both = (c: string) => caps.includes(c), set = (camera: Record<string, unknown>): C3Message => ({ v: 1, type: 'set_render', camera });
+  for (const m of bust.slice(1)) assert.equal(outboundProblem(m, both), null, JSON.stringify(m));
+  for (const file of ['camera-mode', 'bust-cut', 'fov-range', 'distance-range']) {
+    assert.equal(outboundProblem(lines(`invalid/c2a-set-render-${file}.ndjson`).at(-1)!, both), 'camera', file);
+  }
+  const noLens = (c: string) => c !== 'camera_lens' && both(c);
+  assert.equal(outboundProblem(set({ framing: 'bust', fov: 40 }), noLens), 'camera');
+  assert.equal(outboundProblem(set({ distance: 1.5 }), noLens), 'camera');
+  assert.equal(outboundProblem(set({ framing: 'bust' }), noLens), null);
+  assert.equal(outboundProblem(set({ distance: 0.5, fov: 20 }), both), null);
+  assert.equal(outboundProblem(set({ distance: 3, fov: 60 }), both), null);
+  assert.equal(outboundProblem(set({ face: [0.5, 0.8] }), both), 'camera', 'face is reported, not set');
 });
 
 const beat = (clickThrough: boolean, extra: Partial<Heartbeat> = {}): Heartbeat => ({ v: 1, type: 'heartbeat', seq: 0, click_through: clickThrough, ...extra });

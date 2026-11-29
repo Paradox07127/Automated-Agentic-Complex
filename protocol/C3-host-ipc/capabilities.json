@@ -31,6 +31,7 @@
     "camera_track": {"mac": "yes", "windows": "no"},
     "camera_gesture": {"mac": "yes", "windows": "yes"},
     "camera_bust": {"mac": "yes", "windows": "yes"},
+    "camera_lens": {"mac": "no", "windows": "no"},
     "capture": {"mac": "yes", "windows": "yes"},
     "photo": {"mac": "yes", "windows": "yes"},
     "motion_overrides": {"mac": "yes", "windows": "yes"},
@@ -53,7 +54,6 @@
     "--agentic-complex-dof": {"mac": "applied", "windows": "fixed"},
     "--agentic-complex-display-resolution": {"mac": "applied", "windows": "fixed"},
     "--agentic-complex-render-fps": {"mac": "applied", "windows": "applied"},
-    "--agentic-complex-camera-mode": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-camera-yaw": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-camera-pitch": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-facing-mode": {"mac": "applied", "windows": "applied"},
@@ -65,7 +65,8 @@
     "--agentic-complex-camera-track": {"mac": "applied", "windows": "fixed"},
     "--agentic-complex-capture-dir": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-camera-framing": {"mac": "applied", "windows": "applied"},
-    "--agentic-complex-camera-bust-cut": {"mac": "applied", "windows": "applied"}
+    "--agentic-complex-camera-distance": {"mac": "applied", "windows": "applied"},
+    "--agentic-complex-camera-fov": {"mac": "applied", "windows": "applied"}
   },
   "services": {
     "preview": {"mac": "yes", "windows": "yes"}

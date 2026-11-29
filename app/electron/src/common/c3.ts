@@ -592,11 +592,12 @@ function setRenderProblem(m: Fields, both: (c: string) => boolean): string | nul
   const oneOf = (...xs: string[]) => (x: unknown) => xs.includes(x as string);
   const bool = (x: unknown) => typeof x === 'boolean';
   const free = both('camera_free');
-  const camera: Record<string, (x: unknown) => boolean> = { mode: oneOf('show', 'overview', 'document'),
+  const camera: Record<string, (x: unknown) => boolean> = {
     yaw: (x) => inRange(x, free ? -180 : -90, 180), pitch: (x) => inRange(x, -30, 30) };
   if (free) Object.assign(camera, { zoom: (x: unknown) => inRange(x, 1, 4), sway: bool, closeup: bool, live: bool });
   if (both('camera_track')) camera.track = oneOf('off', 'stage');
-  if (both('camera_bust')) Object.assign(camera, { framing: oneOf('full', 'bust'), bust_cut: (x: unknown) => inRange(x, 0, 2) });
+  if (both('camera_bust')) camera.framing = oneOf('full', 'bust');
+  if (both('camera_lens')) Object.assign(camera, { distance: (x: unknown) => inRange(x, 0.5, 3), fov: (x: unknown) => inRange(x, 20, 60) });
   if (m.camera !== undefined && !group(m.camera, camera)) return 'camera';
   if (m.light !== undefined && !group(m.light, { yaw: (x) => inRange(x, -15, 15), pitch: (x) => inRange(x, -10, 10),
     strength: (x) => inRange(x, 0.5, 1.5) })) return 'light';

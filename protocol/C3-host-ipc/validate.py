@@ -60,7 +60,6 @@ MAX_MOTION_REQUEST_LINE = 4096
 MOTION_REQUEST_ID = re.compile(r"mr-[0-9a-f]{16}")
 MOTION_GEOMETRY = {"turn": ("yaw",), "walk": ("to", "end_yaw"), "window_loop": ("hips",), "sit_enter": ("seat",),
                    "sit_loop": ("seat",), "sit_exit": ("seat",), "lean": ("hand", "grip")}
-CAMERA_MODES = ("show", "overview", "document")
 FACING_MODES = ("auto", "front", "side", "back")
 GROUNDING_MODES = ("off", "contact", "cast")
 AMBIENT_MODES = ("off", "wallpaper", "screen")
@@ -82,6 +81,7 @@ CAMERA_TRACKS = ("off", "stage")
 CLOSEUP_STATES = ("off", "active", "deferred")
 CAMERA_FREE_FIELDS = ("zoom", "sway", "closeup", "live")
 CAMERA_FRAMINGS = ("full", "bust")  # camera_bust
+CAMERA_LENS_FIELDS = ("distance", "fov", "face")  # camera_lens; face is reported only
 CAMERA_GESTURE_PHASES = ("began", "changed", "ended")
 RIGHT_DRAG_PHASES = ("down", "move", "up")
 CAPTURE_BACKGROUNDS = ("transparent",)
@@ -910,12 +910,12 @@ def is_bool(x):
 
 
 # A group is a scalar check or an object of optional field checks; ranges follow the launch table.
-# Yaw below -90 and the camera_free / camera_track fields are gated in check_capability; so are dof and photo
-# (photo).
+# Yaw below -90 and the camera_free / camera_track / camera_bust / camera_lens fields are gated in check_capability;
+# so are dof and photo (photo).
 SET_RENDER_GROUPS = {
-    "camera": {"mode": one_of(CAMERA_MODES), "yaw": within(-180, 180), "pitch": within(-30, 30),
+    "camera": {"yaw": within(-180, 180), "pitch": within(-30, 30),
                "zoom": within(1, 4), "sway": is_bool, "closeup": is_bool, "live": is_bool, "track": one_of(CAMERA_TRACKS),
-               "framing": one_of(CAMERA_FRAMINGS), "bust_cut": within(0, 2)},
+               "framing": one_of(CAMERA_FRAMINGS), "distance": within(0.5, 3), "fov": within(20, 60)},
     "light": {"yaw": within(-15, 15), "pitch": within(-10, 10), "strength": within(0.5, 1.5)},
     "outline": one_of(PIPELINE_OUTLINES),
     "facing": one_of(FACING_MODES),
@@ -926,9 +926,10 @@ SET_RENDER_GROUPS = {
 }
 # pipeline.render reports the values in effect, so only their types are checked.
 PIPELINE_RENDER_GROUPS = {
-    "camera": {"mode": one_of(CAMERA_MODES), "yaw": is_num, "pitch": is_num, "zoom": is_num, "sway": is_bool,
+    "camera": {"yaw": is_num, "pitch": is_num, "zoom": is_num, "sway": is_bool,
                "closeup": one_of(CLOSEUP_STATES), "closeup_zoom": within(1, 4), "track": one_of(CAMERA_TRACKS),
-               "stage": is_bool, "framing": one_of(CAMERA_FRAMINGS), "bust_cut": is_num},
+               "stage": is_bool, "framing": one_of(CAMERA_FRAMINGS), "distance": is_num, "fov": is_num,
+               "face": lambda x: isinstance(x, list) and len(x) == 2 and all(is_num(v) for v in x)},
     "light": {"yaw": is_num, "pitch": is_num, "strength": is_num},
     "facing": one_of(FACING_MODES),
     "grounding": {"mode": one_of(GROUNDING_MODES)},
@@ -1185,8 +1186,13 @@ def check_capability(m, direction, caps):
             needs.append("camera_free")
         if "track" in cam:
             needs.append("camera_track")
-        if "framing" in cam or "bust_cut" in cam:
+        if "framing" in cam:
             needs.append("camera_bust")
+        if any(k in cam for k in CAMERA_LENS_FIELDS):
+            needs.append("camera_lens")
+    r = m.get("render")
+    if t == "pipeline" and isinstance(r, dict) and isinstance(r.get("camera"), dict) and any(k in r["camera"] for k in CAMERA_LENS_FIELDS):
+        needs.append("camera_lens")
     if t == "set_render" and ("dof" in m or "photo" in m):
         needs.append("photo")
     return [f"{t} needs {n!r} in this side's hello.capabilities" for n in needs if n not in caps]
