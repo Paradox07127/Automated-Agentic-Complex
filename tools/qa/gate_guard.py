@@ -62,8 +62,8 @@ def landed(hook):
     base, tip, count = mine[-1]['base'], mine[-1]['tip'], len(mine[-1]['commits'])
     context = (f'main 已前进到 {tip[:12]}（{count} 个提交）。现在用 Bash 的 run_in_background: true 跑 '
                f'`python3 -I tools/qa/gate_daemon.py wait {base[:12]}..{tip[:12]}`：执行器的 commit 档对这些提交有结论时'
-               f'它退出并唤醒你。退出码 0 是通过；1 是你的提交弄红了 main（REVERTED 表示已被回退），按输出从 main 开新工作树修好再合入；'
-               f'2 是别处的红挡着；3 是执行器停了。不要轮询。')
+               f'它退出并唤醒你。退出码 0 是通过；1 是合入后有套件变红，输出里有日志路径和自 green 起的提交，读日志直接修；'
+               f'2 是这些套件合入前就红；3 是执行器停了。不要轮询。')
     print(json.dumps(dict(hookSpecificOutput=dict(hookEventName='PostToolUse', additionalContext=context))))
     return 0
 
