@@ -51,7 +51,7 @@ export interface OperatorProps {
   /** Imported motions: the format tag in the motion table, 改名 and 删除 on the 导入 pane. */
   library?: MotionLibrary;
   /** `character.importPackage` on the 导入 pane and in the roster. */
-  onImportPackage?: () => void;
+  onImportPackage?: (folder?: boolean) => void;
   /** 编排; its tab is there in 开发者模式 only. */
   chains?: ReactNode;
   /** 总览 or a detail pane; absent opens 动作. */
@@ -360,6 +360,7 @@ export function Operator(p: OperatorProps) {
           deck={s.deck}
           name={s.mode === 'overview' && view.parts ? (ch?.name ?? '') : ''}
           en={ch?.en}
+          version={ch?.version}
           active={ch?.active}
           voice={voice}
           activity={s.mode === 'overview' ? doing(p.charState?.activity ?? null) : null}

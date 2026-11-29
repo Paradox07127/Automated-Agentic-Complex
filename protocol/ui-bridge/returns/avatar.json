@@ -120,6 +120,7 @@
         "id": "si",
         "name": "Si",
         "en": "SI",
+        "version": "1.2.116",
         "active": true,
         "voice": true,
         "appearances": [
