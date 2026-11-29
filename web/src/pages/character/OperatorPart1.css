@@ -1,8 +1,7 @@
 .op {
   /* The scene's widths: head strip (总览 only), rail, the name column; --panel-w comes from the view's tier below. */
   --strip: 84px;
-  --head-w: 62px;
-  --head-h: 68px;
+  --head: 64px;
   --rail: 64px;
   --rail-item: clamp(64px, calc((100cqh - 190px) / 6), 96px);
   --gap: 12px;
@@ -46,8 +45,7 @@
 /* Compact (925 × 515 and alike): a narrower head strip, name column and rail, shorter rail cells. */
 @container op (max-width: 1100px) {
   .op > * {
-    --head-w: 44px;
-    --head-h: 48px;
+    --head: 46px;
     --rail: 52px;
     --rail-item: 66px;
     --info-w: min(196px, calc(30cqw - var(--strip) - 20px));
@@ -60,8 +58,7 @@
 
 @container op (max-height: 560px) {
   .op > * {
-    --head-w: 44px;
-    --head-h: 48px;
+    --head: 46px;
     --rail: 52px;
     --rail-item: 66px;
     --info-w: min(196px, calc(30cqw - var(--strip) - 20px));
