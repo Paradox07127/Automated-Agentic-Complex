@@ -82,7 +82,7 @@ function withDir(body: (dir: string, fake: Fake) => Promise<void>): () => Promis
     mkdirSync(join(dir, 'library', 'cedar'), { recursive: true });
     writeFileSync(join(dir, 'library', 'current.json'), JSON.stringify({ schema: 'endfield-character-library/v1',
       characters: [{ id: 'si', definition: { file: 'si/character.json' } }, { id: 'cedar', definition: { file: 'cedar/character.json' } }] }));
-    writeFileSync(join(dir, 'library', 'si', 'character.json'), JSON.stringify({ id: 'si', display: { name: { 'zh-Hans': '斯', en: 'Si' } },
+    writeFileSync(join(dir, 'library', 'si', 'character.json'), JSON.stringify({ id: 'si', version: '1.2.2', display: { name: { 'zh-Hans': '斯', en: 'Si' } },
       components: { voice: { character: 'si', language: 'zh' } } }));
     writeFileSync(join(dir, 'library', 'cedar', 'character.json'), JSON.stringify({ id: 'cedar', display: { name: { 'zh-Hans': '陈' } } }));
     writeFileSync(join(dir, 'config.json'), JSON.stringify({ python: '/usr/bin/python3', motion_playlists: { cedar: { items: ['a'], loop: 'one', speed: 2 } } }));
@@ -96,11 +96,11 @@ function withDir(body: (dir: string, fake: Fake) => Promise<void>): () => Promis
   };
 }
 
-test('character.list reads the library, marks agentd\'s character and says which has a voice; an empty library lists none', withDir(async (dir, fake) => {
+test('character.list reads the library, marks agentd\'s character, says which has a voice and gives each its character.json version; an empty library lists none', withDir(async (dir, fake) => {
   const call = setUp(dir, fake);
   assert.deepEqual(await call('character.list'), { ok: true, value: [
-    { id: 'si', name: '斯', en: 'Si', active: true, appearances: [], voice: true },
-    { id: 'cedar', name: '陈', en: '', active: false, appearances: [], voice: false },
+    { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, appearances: [], voice: true },
+    { id: 'cedar', name: '陈', en: '', version: '', active: false, appearances: [], voice: false },
   ] });
   fake.character = undefined;
   assert.equal(((await call('character.list')) as { value: { active: boolean }[] }).value[0]!.active, false, 'no switch: none is current');
@@ -132,15 +132,15 @@ test('character.list gives the current character the appearances and the worn ap
     hiddenLayers: ['bag'] };
   const call = setUp(dir, fake);
   assert.deepEqual(await call('character.list'), { ok: true, value: [
-    { id: 'si', name: '斯', en: 'Si', active: true, voice: true,
+    { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, voice: true,
       appearances: [{ id: 'default', name: '默认', desc: '常服', kind: 'outfit' }, { id: 'summer', name: '夏装', desc: '' }],
       layers: [{ id: 'coat', name: '外套', visible: true }, { id: 'bag', name: '包', visible: false }] },
-    { id: 'cedar', name: '陈', en: '', active: false, appearances: [], voice: false },
+    { id: 'cedar', name: '陈', en: '', version: '', active: false, appearances: [], voice: false },
   ] });
   // While the renderer still shows another character its lists are not this one's.
   fake.avatar.currentCharacter = 'cedar';
   assert.deepEqual(((await call('character.list')) as { value: Record<string, unknown>[] }).value[0],
-    { id: 'si', name: '斯', en: 'Si', active: true, appearances: [], voice: true });
+    { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, appearances: [], voice: true });
 }));
 
 test('character.list gives an imported appearance the warnings of its import report in the package; an unreadable report fails the list', withDir(async (dir, fake) => {

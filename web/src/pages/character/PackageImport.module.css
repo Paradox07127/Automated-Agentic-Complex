@@ -1,0 +1,79 @@
+/* 导入角色包 confirm on the dialog's white band: one row per package, its name, its versions and 覆盖 in three columns. */
+
+/* The rows share the list's columns, so versions and 覆盖 line up. */
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--ef-sp-4);
+  width: min(620px, 100%);
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  column-gap: var(--ef-sp-24);
+  min-height: 40px;
+  padding: var(--ef-sp-4) var(--ef-sp-12);
+  border-left: 3px solid transparent;
+  background: color-mix(in srgb, var(--ef-text-1) 5%, transparent);
+}
+
+/* Installed as it is, or replacing the installed one. */
+.row:is([data-relation='new'], :has([role='switch'][aria-checked='true'])) {
+  border-left-color: var(--ef-accent);
+  background: color-mix(in srgb, var(--ef-accent) 14%, transparent);
+}
+
+/* Left out: the installed package is this one. */
+.row[data-relation='same'] {
+  color: var(--ef-text-disabled);
+}
+
+.row[data-relation='same'] :is(.name b, .ver) {
+  color: var(--ef-text-disabled);
+}
+
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--ef-sp-12);
+  min-width: 0;
+}
+
+.name b {
+  overflow-wrap: anywhere;
+  color: var(--ef-text-1);
+  font: var(--ef-t-row);
+}
+
+.note {
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.row[data-relation='error'] .note {
+  color: var(--ef-danger-strong);
+}
+
+.ver {
+  color: var(--ef-text-1);
+  font: var(--ef-t-num);
+  white-space: nowrap;
+}
+
+.act {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ef-sp-8);
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+}

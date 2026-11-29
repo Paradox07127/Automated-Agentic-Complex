@@ -19,7 +19,11 @@ it('shows only the import button and reads the roster again after an import', as
   const bridge: AgenticComplexBridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
   const list = vi.spyOn(bridge.character, 'list').mockResolvedValue([]);
-  const importPackage = vi.spyOn(bridge.character, 'importPackage').mockResolvedValue({ ok: true });
+  // The check finds one new package, which installs without a confirm.
+  const importPackage = vi.spyOn(bridge.character, 'importPackage').mockImplementation((async (request: { step: string }) =>
+    request.step === 'check'
+      ? { ok: true, token: 't', candidates: [{ index: 0, source: '/p/a', file: 'a', id: 'a', name: '甲', incomingVersion: '1.0.0', installedVersion: null, relation: 'new' }] }
+      : { ok: true, results: [{ index: 0, source: '/p/a', name: '甲', id: 'a', outcome: 'installed' }] }) as never);
   const root = createRootRoute({ component: CharacterPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
   setNavRouter(router);
@@ -34,6 +38,6 @@ it('shows only the import button and reads the roster again after an import', as
   expect(screen.queryByText(/读取角色目录失败/)).toBeNull();
   const reads = list.mock.calls.length;
   await act(async () => void fireEvent.click(button));
-  expect(importPackage).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(importPackage).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
 });

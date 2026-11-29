@@ -163,8 +163,11 @@ function runtimeSnapshot(
   };
 }
 
+/** The installed packages' versions, as the check below sees them. */
+const FAKE_VERSIONS: Readonly<Record<string, string>> = { si: '1.2.105', voice_a: '1.1.0', cedar: '1.0.0' };
+
 /** `character.importPackage`. Bare: as if the user picked a package folder with a long name, which the fake library cannot take.
- *  A check: as if the folder held a new character, a newer 示例乙, the installed 示例丙 and an archive without character.json;
+ *  A check: as if the folder held a new character, a newer 示例乙, the installed 示例丙, an older 示例甲 and an archive without character.json;
  *  an install reports as Electron does and leaves the fake roster as it is. */
 function fakePackageImport(progressed: ReturnType<typeof fakeImports>['progressed'], still: boolean): CharacterOps['importPackage'] {
   const folder = '/Users/demo/Downloads/角色';
@@ -174,7 +177,9 @@ function fakePackageImport(progressed: ReturnType<typeof fakeImports>['progresse
     { index: 1, source: `${folder}/si`, file: 'si', id: 'si', name: '示例乙', incomingVersion: '1.2.116', installedVersion: '1.2.105', relation: 'newer' },
     { index: 2, source: `${folder}/cedar.endfield-character`, file: 'cedar.endfield-character', id: 'cedar', name: '示例丙',
       incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'same' },
-    { index: 3, source: `${folder}/notes.endfield-character`, file: 'notes.endfield-character', error: 'missing_character_definition' },
+    { index: 3, source: `${folder}/voice_a.endfield-character`, file: 'voice_a.endfield-character', id: 'voice_a', name: '示例甲',
+      incomingVersion: '1.0.3', installedVersion: '1.1.0', relation: 'older' },
+    { index: 4, source: `${folder}/notes.endfield-character`, file: 'notes.endfield-character', error: 'missing_character_definition' },
   ];
   let token: string | null = null;
   const run = async (request?: PackageImportRequest): Promise<{ ok: boolean; reason?: string } | PackageCheckResult | PackageInstallResult> => {
@@ -343,7 +348,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     },
     character: {
       list: async () => CHARACTERS.map((c) => ({
-        ...c, active: c.id === character, voice: !NO_VOICE.has(c.id), appearances: [...(CHARACTER_LOOKS[c.id] ?? []), ...outfit.looks(c.id)],
+        ...c, version: FAKE_VERSIONS[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id), appearances: [...(CHARACTER_LOOKS[c.id] ?? []), ...outfit.looks(c.id)],
         ...(c.id === character ? { layers: CHARACTER_LAYERS.map((l) => ({ ...l, visible: !hiddenLayers.includes(l.id) })) } : {}),
       })),
       switchTo: async (id) => {

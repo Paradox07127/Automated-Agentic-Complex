@@ -11,8 +11,8 @@ import { failure, readRunningTasks, readState } from './api';
 import { CharacterSettings } from './CharacterSettings';
 import { demo as slot } from './demoSlot';
 import { pageNow, useFeedback, usePageParams } from '../../features/character/feedback';
-import { hostReason } from '../../features/character/labels';
 import { MotionSettings } from './motions/MotionSettings';
+import { usePackageImport } from './PackageImport';
 import { isPane, Operator, OperatorSkel } from './Operator';
 import type { SceneReport } from './operatorScene';
 import { CHAR_TABS, isCharTab } from './sections';
@@ -113,19 +113,8 @@ export function CharacterPage() {
         () => fb.toast('正在重启角色进程…'),
         () => fb.toast('未能重启角色进程：角色渲染进程无响应', { severity: 'danger' }),
       );
-  const importPackage = () =>
-    void getBridge()
-      .character.importPackage()
-      .then(
-        (r) => {
-          if (r.ok) {
-            void list.refetch();
-            fb.toast('已导入角色');
-          } else if (r.reason === 'cancelled') fb.toast('已取消导入');
-          else fb.toast(`导入未完成：${hostReason(r.reason)}`, { severity: 'danger', persistent: true });
-        },
-        (e: unknown) => fb.toast(`导入未完成：${codeOf(e) === 'not_implemented' ? '当前版本暂不支持该功能' : '角色渲染进程无响应'}`, { severity: 'danger' }),
-      );
+  const packages = usePackageImport(fb.toast, () => void list.refetch());
+  const importPackage = () => packages.start(false);
   // 设定's tab bar has the tabs CharacterSettings draws rows for, and lights the one it falls back to.
   const setN = useCharSettings(isCharTab(tab)).q.data;
   const setTabs = setN ? presentTabs(setN) : CHAR_TABS.map((t) => t.id);
@@ -161,7 +150,8 @@ export function CharacterPage() {
           onRetryMotions={() => void motions.refetch()}
           motionImport={motionImport}
           library={library}
-          onImportPackage={importPackage}
+          // ImportPane's 导入文件夹 passes `folder` through Operator.
+          onImportPackage={packages.start}
           chains={<MotionSettings character={cur} switching={switching} offline={offline} toast={fb.toast} />}
           pane={isPane(pane) ? pane : 'overview'}
           {...(row && pane === 'motion' ? { motionRow: row } : {})}
@@ -185,6 +175,7 @@ export function CharacterPage() {
       {/* The shell draws the live preview in here: over the room, under every part of the page (usePreview.ts). */}
       <div className={styles.layer} data-preview-layer="" aria-hidden="true" />
       {fb.node}
+      {packages.node}
       <PageHeaderSlot
         sub={name || undefined}
         right={

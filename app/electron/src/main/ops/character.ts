@@ -433,7 +433,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           // A missing head, portrait or background is left out.
           const art = Object.fromEntries((['head', 'portrait', 'background'] as const).filter((kind) => characterArt(catalog, entry.id, kind) !== null)
             .map((kind) => [kind, `${SCHEME}://${HOST}/characters/${entry.id}/${kind}.png`]));
-          const listed = { ...characterEntry(readFileSync(file, 'utf8'), entry.id, active), ...art };
+          const definition = readFileSync(file, 'utf8');
+          // character_library.py `view()`'s version: the package's character.json `version`.
+          const { version } = JSON.parse(definition) as { version?: unknown };
+          const listed = { ...characterEntry(definition, entry.id, active), version: typeof version === 'string' ? version : '', ...art };
           return active ? { ...listed, ...looksOf(ctx, entry.id, dirname(file)) } : listed;
         });
       } catch (e) {

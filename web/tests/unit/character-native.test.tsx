@@ -170,10 +170,14 @@ describe('import receipts', () => {
 
   it('says each import outcome in Chinese; cancelling is not an error', async () => {
     const imp = vi.spyOn(bridge.character, 'importPackage');
-    imp.mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce({ ok: false, reason: 'cancelled' }).mockResolvedValueOnce({ ok: false, reason: '未配置 Metal 宿主可执行文件' }).mockResolvedValueOnce({ ok: false, reason: 'bundle hash mismatch' });
+    // The first check finds one new package, whose install follows without a confirm.
+    const found = { ok: true, token: 't', candidates: [{ index: 0, source: '/p/a', file: 'a', id: 'a', name: '甲', incomingVersion: '1.0.0', installedVersion: null, relation: 'new' }] };
+    const installed = { ok: true, results: [{ index: 0, source: '/p/a', name: '甲', id: 'a', outcome: 'installed' }] };
+    imp.mockResolvedValueOnce(found as never).mockResolvedValueOnce(installed as never).mockResolvedValueOnce({ ok: false, reason: 'cancelled' })
+      .mockResolvedValueOnce({ ok: false, reason: '未配置 Metal 宿主可执行文件' }).mockResolvedValueOnce({ ok: false, reason: 'bundle hash mismatch' });
     await mount('&pane=import');
     for (let i = 0; i < 4; i++) await click(await screen.findByRole('button', { name: '导入角色' }));
-    expect(toasts()).toEqual(['已导入角色', '已取消导入', '导入未完成：未配置 Metal 宿主可执行文件', '导入未完成：角色渲染进程未返回原因']);
+    expect(toasts()).toEqual(['成功 1、跳过 0、失败 0', '已取消导入', '导入未完成：未配置 Metal 宿主可执行文件', '导入未完成：角色渲染进程未返回原因']);
     expect(vi.mocked(pushToast).mock.calls[1]?.[1]?.severity).toBeUndefined();
   });
 });

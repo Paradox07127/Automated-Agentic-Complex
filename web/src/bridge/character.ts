@@ -17,6 +17,8 @@ export interface CharacterEntry {
   name: string;
   /** Latin name for the nameplate. */
   en: string;
+  /** The package's version (character.json `version`). */
+  version?: string;
   appearances: CharacterAppearance[];
   active: boolean;
   /** The package has a voice profile; without one she only shows text and never speaks (agentd `voice_enabled`). */

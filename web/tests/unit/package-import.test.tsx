@@ -1,0 +1,189 @@
+// 角色包导入：确认对话框按 relation 给默认勾选，只有一个新角色时不问直接装，导入中「+」禁用、舞台盖进度遮罩，名字块写版本号。
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ImportState, PackageCandidate, PackageImportRequest } from '../../src/bridge';
+import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
+import { HeadStrip, type HeadStripProps } from '../../src/pages/character/HeadStrip';
+import { NameBlock } from '../../src/pages/character/NameBlock';
+import { PackageDialog, usePackageImport } from '../../src/pages/character/PackageImport';
+import { CharacterPage } from '../../src/pages/character/Page';
+import { Stage } from '../../src/pages/character/Stage';
+
+const noop = () => {};
+const src = (file: string) => ({ source: `/picked/${file}`, file });
+const CANDIDATES: PackageCandidate[] = [
+  { index: 0, ...src('aurora'), id: 'aurora', name: '新角色', incomingVersion: '1.0.0', installedVersion: null, relation: 'new' },
+  { index: 1, ...src('si'), id: 'si', name: '较新', incomingVersion: '1.2.2', installedVersion: '1.2.1', relation: 'newer' },
+  { index: 2, ...src('voice_a'), id: 'voice_a', name: '较旧', incomingVersion: '1.0.0', installedVersion: '1.1.0', relation: 'older' },
+  { index: 3, ...src('cedar'), id: 'cedar', name: '同版本', incomingVersion: '2.0.0', installedVersion: '2.0.0', relation: 'same_version_different_content' },
+  { index: 4, ...src('dahlia'), id: 'dahlia', name: '已装', incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'same' },
+  { index: 5, ...src('notes.endfield-character'), error: 'missing_character_definition' },
+];
+
+let bridge: ReturnType<typeof createFakeBridge>;
+beforeEach(() => {
+  bridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+});
+afterEach(() => {
+  cleanup();
+  delete window.agenticComplex;
+  window.location.hash = '';
+  vi.restoreAllMocks();
+});
+
+const row = (i: number) => document.querySelector(`[data-package="${i}"]`) as HTMLElement;
+const replace = (i: number) => within(row(i)).queryByRole('switch');
+
+describe('PackageDialog', () => {
+  it('installs a new package as is, replaces a newer one, leaves older and same-version ones off with the reason, and skips the rest', () => {
+    const install = vi.fn();
+    render(<PackageDialog candidates={CANDIDATES} onInstall={install} onCancel={noop} />);
+    const dialog = screen.getByRole('dialog', { name: '导入角色包' });
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(6);
+    expect(replace(0)).toBeNull();
+    expect(row(0).textContent).toContain('v1.0.0');
+    expect(replace(1)?.getAttribute('aria-checked')).toBe('true');
+    expect(row(1).textContent).toContain('v1.2.1 → v1.2.2');
+    expect(replace(2)?.getAttribute('aria-checked')).toBe('false');
+    expect(row(2).textContent).toContain('比已装版本旧');
+    expect(replace(3)?.getAttribute('aria-checked')).toBe('false');
+    expect(row(3).textContent).toContain('版本相同、内容不同');
+    expect(replace(4)).toBeNull();
+    expect(row(4).textContent).toContain('已安装');
+    expect(replace(5)).toBeNull();
+    expect(row(5).textContent).toContain('notes.endfield-character');
+    expect(row(5).textContent).toContain('缺少 character.json');
+    fireEvent.click(within(dialog).getByRole('button', { name: '导入' }));
+    expect(install).toHaveBeenLastCalledWith([{ index: 0, replace: false }, { index: 1, replace: true }]);
+    fireEvent.click(screen.getByRole('switch', { name: '覆盖 较旧' }));
+    fireEvent.click(screen.getByRole('switch', { name: '覆盖 较新' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '导入' }));
+    expect(install).toHaveBeenLastCalledWith([{ index: 0, replace: false }, { index: 2, replace: true }]);
+  });
+
+  it('has nothing to import when every package is installed or unreadable', () => {
+    render(<PackageDialog candidates={CANDIDATES.slice(4)} onInstall={noop} onCancel={noop} />);
+    expect(screen.getByRole('button', { name: '导入' }).getAttribute('aria-disabled')).toBe('true');
+  });
+});
+
+function Harness({ toast, onInstalled, folder = false }: { toast: (m: string, o?: unknown) => void; onInstalled: () => void; folder?: boolean }) {
+  const flow = usePackageImport(toast, onInstalled);
+  return (
+    <>
+      <button type="button" onClick={() => flow.start(folder)}>
+        开始
+      </button>
+      {flow.node}
+    </>
+  );
+}
+
+/** `character.importPackage` answering the check with `candidates` and the install with `results`. */
+function answer(candidates: PackageCandidate[], results: unknown[]) {
+  return vi.spyOn(bridge.character, 'importPackage').mockImplementation((async (request: PackageImportRequest) =>
+    request.step === 'check' ? { ok: true, token: 't1', candidates } : { ok: true, results }) as never);
+}
+
+/** The request of each `character.importPackage` call; the op's declared form takes none. */
+const requests = (spy: ReturnType<typeof answer>) => (spy.mock.calls as unknown[][]).map((c) => c[0]);
+
+describe('usePackageImport', () => {
+  it('installs a single new package without asking and sums it up', async () => {
+    const calls = answer([CANDIDATES[0]!], [{ index: 0, source: '/picked/aurora', name: '新角色', id: 'aurora', outcome: 'installed' }]);
+    const toast = vi.fn();
+    const installed = vi.fn();
+    render(<Harness toast={toast} onInstalled={installed} />);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 1、跳过 0、失败 0'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(requests(calls)).toEqual([{ step: 'check', folder: false }, { step: 'install', token: 't1', items: [{ index: 0, replace: false }] }]);
+    expect(installed).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks about a batch, then lists each failure with its reason', async () => {
+    const calls = answer(CANDIDATES, [
+      { index: 0, source: '/picked/aurora', name: '新角色', id: 'aurora', outcome: 'installed' },
+      { index: 1, source: '/picked/si', name: '较新', id: 'si', outcome: 'failed', reason: '角色包校验未通过' },
+      { index: 4, source: '/picked/dahlia', name: '已装', id: 'dahlia', outcome: 'skipped', reason: 'same' },
+    ]);
+    const toast = vi.fn();
+    render(<Harness toast={toast} onInstalled={noop} folder />);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
+    const dialog = await screen.findByRole('dialog', { name: '导入角色包' });
+    expect(requests(calls)).toEqual([{ step: 'check', folder: true }]);
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '导入' })));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 1、跳过 1、失败 1；较新：角色包校验未通过', { severity: 'danger', persistent: true }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('the head strip', () => {
+  const props: HeadStripProps = {
+    roster: [{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: [] }],
+    current: 'si', pending: null, offline: false, importing: false, onPick: noop, onImport: noop, bare: false, onBare: noop,
+  };
+  const add = () => within(screen.getByRole('group', { name: '角色头像' })).getByRole('button', { name: '导入角色包' }) as HTMLButtonElement;
+
+  it('ends with 「+」, which imports, and is off while an import or a switch runs', () => {
+    const onImport = vi.fn();
+    const { rerender } = render(<HeadStrip {...props} onImport={onImport} />);
+    expect(add().disabled).toBe(false);
+    fireEvent.click(add());
+    expect(onImport).toHaveBeenCalledTimes(1);
+    rerender(<HeadStrip {...props} onImport={onImport} importing />);
+    expect(add().disabled).toBe(true);
+    expect(add().title).toBe('导入中');
+    rerender(<HeadStrip {...props} onImport={onImport} pending="voice_a" />);
+    expect(add().disabled).toBe(true);
+  });
+});
+
+describe('the stage while a package installs', () => {
+  it('lays the running package and its progress over the stage, gone once the import ends', async () => {
+    let push: (s: ImportState) => void = noop;
+    vi.spyOn(bridge.character, 'onImport').mockImplementation((cb) => ((push = cb), noop));
+    render(<Stage name="示例乙" activity={null} offline={false} backoff={null} onRestart={noop} sw={{ phase: 'idle' }} currentName="示例乙" onRetry={noop} onDismiss={noop} />);
+    expect(document.querySelector('[data-package-import]')).toBeNull();
+    await act(async () => push({ running: true, kind: 'package', title: '第 2/3 个：示例乙', stage: 'validate', fraction: 0.5 }));
+    const veil = screen.getByRole('status', { name: '正在导入角色包' });
+    expect(veil.textContent).toContain('第 2/3 个：示例乙');
+    expect(veil.textContent).toContain('校验');
+    expect(within(veil).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('50');
+    await act(async () => push({ running: true, kind: 'motion', title: '动作', stage: 'read', fraction: 0 }));
+    expect(document.querySelector('[data-package-import]')).toBeNull();
+    await act(async () => push({ running: false, kind: null, title: null, stage: null, fraction: 0 }));
+    expect(document.querySelector('[data-package-import]')).toBeNull();
+  });
+});
+
+describe('the name block', () => {
+  it('writes the package version in the Latin name row', () => {
+    render(<NameBlock name="示例乙" en="SI" version="1.2.2" active activity={null} offline={false} />);
+    const version = document.querySelector('[data-version]');
+    expect(version?.textContent).toBe('v1.2.2');
+    expect(version?.parentElement?.textContent).toContain('SI');
+  });
+});
+
+describe('the character page', () => {
+  it('imports a folder from 导入 → 角色, through the page to the check', async () => {
+    const check = vi.spyOn(bridge.character, 'importPackage');
+    window.location.hash = '#/character?still=1&pane=import';
+    const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&pane=import'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const folder = await screen.findByRole('button', { name: '导入文件夹' });
+    await act(async () => void fireEvent.click(folder));
+    expect(check).toHaveBeenCalledWith({ step: 'check', folder: true });
+    const dialog = await screen.findByRole('dialog', { name: '导入角色包' });
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(5);
+  });
+});

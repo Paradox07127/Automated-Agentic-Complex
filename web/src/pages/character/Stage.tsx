@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { NodeChain, type ChainNode } from '../../charts';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from '../../features/character/tables';
+import { importStageLabel, useImportState } from '../../features/character/useImportState';
 import { Btn, IconBtn } from '../../ui';
 import { Diamond, LoadBar, PowerState, WhiteCapsule } from '../../ui/game';
 import { NameBlock, OfflineRow, SwitchRow, type VoiceBinding } from './NameBlock';
@@ -21,6 +22,8 @@ export interface StageProps {
   name: string;
   /** Latin name under the name. */
   en?: string | undefined;
+  /** Her package's version, in the Latin name's row. */
+  version?: string | undefined;
   /** She is the one on the desktop: the 在桌面 mark on the name block. */
   active?: boolean | undefined;
   /** Her voice binding under the name; absent or null draws no voice line. */
@@ -79,6 +82,7 @@ export function Stage(p: StageProps) {
     blocked,
   });
   const inspect = useInspect(p.characterId ? grip : null, el, p.characterId ?? '');
+  const importing = useImportState();
   const mode = p.mode ?? 'detail';
   const overview = mode === 'overview';
   const previewNote = preview.phase === 'failed' && (
@@ -126,6 +130,12 @@ export function Stage(p: StageProps) {
           </div>
         )}
         {!overview && p.sw.phase !== 'idle' && <SwitchOverlay sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
+        {importing.running && importing.kind === 'package' && (
+          <div className={styles.importing} data-theme="dark" role="status" aria-label="正在导入角色包" data-package-import="">
+            <LoadBar fraction={importing.fraction} name={importing.title ?? undefined} tone="dark" />
+            <span className={styles.cap}>{importStageLabel(importing.stage)}</span>
+          </div>
+        )}
         {p.cube && p.characterId && !blocked && <ViewCube inspect={inspect} />}
         {p.characterId && inspect.moved && <ResetKey onClick={inspect.reset} />}
       </div>
@@ -141,7 +151,7 @@ export function Stage(p: StageProps) {
       ) : (
         <div className={styles.details} data-g="info">
           {/* The state row takes the place of 在做 while she is not running or a switch is on. */}
-          {p.name && <NameBlock name={p.name} en={p.en} active={p.active} voice={p.voice} activity={overview && p.sw.phase !== 'idle' ? null : p.activity} offline={p.offline} />}
+          {p.name && <NameBlock name={p.name} en={p.en} version={p.version} active={p.active} voice={p.voice} activity={overview && p.sw.phase !== 'idle' ? null : p.activity} offline={p.offline} />}
           {overview && p.offline && <OfflineRow backoff={p.backoff} onRestart={p.onRestart} />}
           {overview && p.sw.phase !== 'idle' && <SwitchRow sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
           {!overview && previewNote}

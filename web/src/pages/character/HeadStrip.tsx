@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { CharacterEntry } from '../../bridge';
 import type { CharacterProfile } from '../../domain';
 import { CharacterArt, Icon, IconBtn } from '../../ui';
@@ -24,7 +24,7 @@ export interface HeadStripProps {
   listRef?: Ref<HTMLDivElement>;
 }
 
-/** 左边的头像条（只在总览）：点头像直接换人，桌面上那位左上蓝标；左下是名册三角键（全部角色和导入）和「只看模型」。 */
+/** 左边的头像条（只在总览）：点头像直接换人，桌面上那位左上蓝标，末尾「+」导入角色包；左下是名册三角键（全部角色和导入）和「只看模型」。 */
 export function HeadStrip(p: HeadStripProps) {
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -46,14 +46,11 @@ export function HeadStrip(p: HeadStripProps) {
         {p.roster.map((c) => {
           const on = c.id === p.current;
           return (
-            <button
+            <Cell
               key={c.id}
-              type="button"
-              className={styles.head}
-              data-g="root"
-              aria-label={c.name}
-              aria-current={on ? 'true' : undefined}
-              data-target={p.pending === c.id || undefined}
+              label={c.name}
+              current={on}
+              target={p.pending === c.id}
               disabled={p.pending != null || ((p.offline || p.importing) && !on)}
               title={p.pending != null ? '正在切换' : on ? `${c.name} │ 当前` : p.offline ? '角色未运行' : p.importing ? '导入中' : `切换到 ${c.name}`}
               onClick={() => !on && p.onPick(c)}
@@ -67,9 +64,21 @@ export function HeadStrip(p: HeadStripProps) {
                   <DeskGlyph />
                 </span>
               )}
-            </button>
+            </Cell>
           );
         })}
+        {p.onImport && (
+          <Cell
+            label="导入角色包"
+            disabled={p.pending != null || p.offline || p.importing}
+            title={p.pending != null ? '正在切换' : p.offline ? '角色未运行' : p.importing ? '导入中' : '导入角色包'}
+            onClick={() => p.onImport?.()}
+          >
+            <span className={styles.face}>
+              <Icon name="plus" size={24} />
+            </span>
+          </Cell>
+        )}
       </div>
       <div ref={boxRef} className={styles.keys} data-g="bottomMenu">
         <span className={styles.list}>
@@ -102,5 +111,34 @@ export function HeadStrip(p: HeadStripProps) {
         )}
       </div>
     </div>
+  );
+}
+
+interface CellProps {
+  label: string;
+  current?: boolean;
+  target?: boolean;
+  disabled: boolean;
+  title: string;
+  onClick: () => void;
+  children: ReactNode;
+}
+
+/** A cell of the strip: a head, or 「+」 after them. */
+function Cell(c: CellProps) {
+  return (
+    <button
+      type="button"
+      className={styles.head}
+      data-g="root"
+      aria-label={c.label}
+      aria-current={c.current ? 'true' : undefined}
+      data-target={c.target || undefined}
+      disabled={c.disabled}
+      title={c.title}
+      onClick={c.onClick}
+    >
+      {c.children}
+    </button>
   );
 }

@@ -13,8 +13,8 @@ import type { MotionLibrary } from '../../features/character/useMotionLibrary';
 import styles from './ImportPane.module.css';
 
 export interface ImportPaneProps {
-  /** `character.importPackage`; absent without an avatar. */
-  onImportPackage?: () => void;
+  /** The package import (PackageImport.tsx); `folder` picks a folder of packages where the picker cannot take both. Absent without an avatar. */
+  onImportPackage?: (folder?: boolean) => void;
   /** Absent without an avatar. */
   motionImport?: MotionImport;
   library?: MotionLibrary;
@@ -70,7 +70,16 @@ function MotionImportPane(p: ImportPaneProps & { importing: ImportState }) {
     <div className={styles.imp} data-import-pane="" data-of="motion">
       {p.onImportPackage && (
         <section className={styles.mgrp} aria-label="角色">
-          <TitleBar title="角色" micro="Character package" actions={<WhiteCapsule label="导入角色" icon="upload" disabled={importing.running} onClick={p.onImportPackage} />} />
+          <TitleBar
+            title="角色"
+            micro="Character package"
+            actions={
+              <>
+                <WhiteCapsule label="导入角色" icon="upload" disabled={importing.running} onClick={() => p.onImportPackage?.(false)} />
+                <WhiteCapsule label="导入文件夹" icon="folder" disabled={importing.running} onClick={() => p.onImportPackage?.(true)} />
+              </>
+            }
+          />
           {importing.running && importing.kind === 'package' && <ImportRun state={importing} />}
         </section>
       )}
