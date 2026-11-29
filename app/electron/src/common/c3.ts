@@ -599,8 +599,8 @@ function setRenderProblem(m: Fields, both: (c: string) => boolean): string | nul
   if (both('camera_bust')) camera.framing = oneOf('full', 'bust');
   if (both('camera_lens')) Object.assign(camera, { distance: (x: unknown) => inRange(x, 0.5, 3), fov: (x: unknown) => inRange(x, 20, 60) });
   if (m.camera !== undefined && !group(m.camera, camera)) return 'camera';
-  if (m.light !== undefined && !group(m.light, { yaw: (x) => inRange(x, -15, 15), pitch: (x) => inRange(x, -10, 10),
-    strength: (x) => inRange(x, 0.5, 1.5) })) return 'light';
+  if (m.light !== undefined && !group(m.light, { yaw: (x) => inRange(x, -180, 180), pitch: (x) => inRange(x, -60, 60),
+    strength: (x) => inRange(x, 0.25, 2) })) return 'light';
   if (m.outline !== undefined && !oneOf('original', 'subtle', 'contrast')(m.outline)) return 'outline';
   if (m.facing !== undefined && !oneOf('auto', 'front', 'side', 'back')(m.facing)) return 'facing';
   if (m.grounding !== undefined && !group(m.grounding, { mode: oneOf('off', 'contact', 'cast') })) return 'grounding';

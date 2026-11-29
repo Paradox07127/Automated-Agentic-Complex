@@ -94,14 +94,14 @@ describe('CharacterSettings', () => {
       view('render');
       const bar = await screen.findByRole('tablist', { name: '设定' });
       fireEvent.keyDown(screen.getByRole('slider', { name: '主光方向' }), { key: 'ArrowUp' });
-      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightYaw': '0', 'rnd.lightPitch': '10' }));
+      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 1 }));
       fireEvent.click(within(screen.getByRole('radiogroup', { name: '景深效果' })).getByRole('radio', { name: '仅近景启用' }));
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.dof': 'closeup' }));
       await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改2/ 19 项'));
       expect(within(bar).getByRole('tab', { name: '画面（有改动）' }).querySelector('[class*="draft"]')).not.toBeNull();
       expect(within(bar).getByRole('tab', { name: '行为' }).querySelector('[class*="draft"]')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: '恢复本页默认' }));
-      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightPitch': '0', 'rnd.dof': 'off' }));
+      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightPitch': 0, 'rnd.dof': 'off' }));
       await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改0/ 19 项'));
     } finally {
       save.mockRestore();
@@ -247,7 +247,7 @@ describe('CharacterSettings', () => {
     setDevMode(false);
     view('render');
     const ball = await screen.findByRole('slider', { name: '主光方向' });
-    const saved = '水平 原作（0°），俯仰 原作（0°）';
+    const saved = '水平 0°，俯仰 0°';
     expect(ball.getAttribute('aria-valuetext')).toBe(saved);
     let done!: (r: { restart: 'none'; notApplied: string[] }) => void;
     const save = vi.spyOn(getBridge().settings, 'save').mockReturnValueOnce(new Promise((r) => (done = r)));

@@ -46,9 +46,7 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
 export const LIGHT_PAD = { yaw: 'rnd.lightYaw', pitch: 'rnd.lightPitch' } as const;
 
 /** Option rows with numeric values drawn as a slider that snaps to the options; `percent` reads the value ×100. */
-export const OPTION_SLIDERS: Readonly<Record<string, { format?: 'percent' }>> = {
-  'rnd.lightStrength': { format: 'percent' },
-};
+export const OPTION_SLIDERS: Readonly<Record<string, { format?: 'percent' }>> = {};
 
 const bust = (saved: Readonly<Record<string, unknown>>) => saved['beh.framing'] === 'bust';
 const full = (saved: Readonly<Record<string, unknown>>) => !bust(saved);

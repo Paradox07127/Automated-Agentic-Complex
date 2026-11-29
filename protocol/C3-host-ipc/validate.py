@@ -916,7 +916,7 @@ SET_RENDER_GROUPS = {
     "camera": {"yaw": within(-180, 180), "pitch": within(-30, 30),
                "zoom": within(1, 4), "sway": is_bool, "closeup": is_bool, "live": is_bool, "track": one_of(CAMERA_TRACKS),
                "framing": one_of(CAMERA_FRAMINGS), "distance": within(0.5, 3), "fov": within(20, 60)},
-    "light": {"yaw": within(-15, 15), "pitch": within(-10, 10), "strength": within(0.5, 1.5)},
+    "light": {"yaw": within(-180, 180), "pitch": within(-60, 60), "strength": within(0.25, 2)},
     "outline": one_of(PIPELINE_OUTLINES),
     "facing": one_of(FACING_MODES),
     "grounding": {"mode": one_of(GROUNDING_MODES)},

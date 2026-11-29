@@ -109,3 +109,18 @@ test('展示方式 is 全身 or 半身 on the character page, 活动模式 only 
   // One camera a framing: no presets, no 裁切, no 半身 zoom.
   for (const id of ['rnd.cam', 'rnd.bustZoom', 'rnd.bustCut']) assert.equal(rowById(id), undefined, id);
 });
+
+test('主光 yaw, pitch and strength are slider rows: yaw ±180° and pitch ±60° by 1°, strength 25–200 % by 5 %', () => {
+  const slider = (id: string) => {
+    const c = rowById(id)!.item.control;
+    return c.kind === 'slider' ? [rowById(id)!.item.key, c.min, c.max, c.step, c.format, c.value] : null;
+  };
+  assert.deepEqual(['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength'].map(slider), [
+    ['render_light_yaw', -180, 180, 1, 'degrees', 0], ['render_light_pitch', -60, 60, 1, 'degrees', 0],
+    ['render_light_strength', 0.25, 2, 0.05, 'percent', 1]]);
+  const values = current({ render_light_yaw: -180, render_light_pitch: 61, render_light_strength: 2 }, null).values;
+  assert.deepEqual([values.render_light_yaw, values.render_light_pitch, values.render_light_strength], [-180, 0, 2]);
+  // The old dropdown strings are not kept: they read as the default.
+  const old = current({ render_light_yaw: '15', render_light_strength: '1.25' }, null).values;
+  assert.deepEqual([old.render_light_yaw, old.render_light_strength], [0, 1]);
+});

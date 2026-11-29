@@ -1,7 +1,7 @@
 // 「设定」 placement table (sections.ts) and the shared row list (SettingRows).
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEMO_SCHEMA, demoNative } from '../../src/mock/settings';
 import { CHAR_SECTIONS, isCharTab, placedTab, tabOf } from '../../src/pages/character/sections';
@@ -75,39 +75,72 @@ describe('SettingRows', () => {
     expect(screen.queryByRole('region', { name: '其他' })).toBeNull();
   });
 
-  it('draws 主光水平 and 主光俯仰 as one direction ball that snaps to their options and saves both values in one go', async () => {
+  it('draws 主光水平 and 主光俯仰 as one direction ball over ±180° and ±60° by 1°, and saves both values in one go', async () => {
     const n = await demoNative(null);
     const setMany = vi.fn(() => new Promise<boolean>(() => {}));
     draw(n, 'render', { setMany });
     expect(shown('主光源水平角度')).toBe(false);
     const ball = screen.getByRole('slider', { name: '主光方向' });
-    expect(ball.getAttribute('aria-valuetext')).toBe('水平 原作（0°），俯仰 原作（0°）');
+    expect([ball.getAttribute('aria-valuemin'), ball.getAttribute('aria-valuemax')]).toEqual(['-180', '180']);
+    expect(ball.getAttribute('aria-valuetext')).toBe('水平 0°，俯仰 0°');
     fireEvent.keyDown(ball, { key: 'ArrowUp' });
-    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': '0', 'rnd.lightPitch': '10' });
+    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 1 });
     fireEvent.keyDown(ball, { key: 'ArrowRight' });
-    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': '15', 'rnd.lightPitch': '10' });
-    expect(ball.getAttribute('aria-valuetext')).toBe('水平 右偏 15°，俯仰 抬高 10°');
+    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 1, 'rnd.lightPitch': 1 });
+    expect(ball.getAttribute('aria-valuetext')).toBe('水平 1°，俯仰 1°');
     fireEvent.doubleClick(ball);
-    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': '0', 'rnd.lightPitch': '0' });
+    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 0 });
     expect(setMany).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the direction ball at the ends of its range', async () => {
+    const n = await demoNative(null);
+    const setMany = vi.fn(async () => true);
+    draw({ ...n, saved: { ...n.saved, 'rnd.lightYaw': 180, 'rnd.lightPitch': -60 } }, 'render', { setMany });
+    const ball = screen.getByRole('slider', { name: '主光方向' });
+    expect(ball.getAttribute('aria-valuetext')).toBe('水平 180°，俯仰 -60°');
+    fireEvent.keyDown(ball, { key: 'ArrowRight' });
+    fireEvent.keyDown(ball, { key: 'ArrowDown' });
+    expect(setMany).not.toHaveBeenCalled();
+    fireEvent.keyDown(ball, { key: 'ArrowLeft' });
+    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 179, 'rnd.lightPitch': -60 });
   });
 
   it('marks a changed row: ↺ puts that row back, the second line names the default; an unchanged row keeps its description', async () => {
     const n = await demoNative(null);
     const set = vi.fn(async () => true);
-    draw({ ...n, saved: { ...n.saved, 'rnd.lightStrength': '1.25', 'rnd.lightPitch': '10' } }, 'render', { set });
+    draw({ ...n, saved: { ...n.saved, 'rnd.lightStrength': 1.25, 'rnd.lightPitch': 10 } }, 'render', { set });
     const strength = document.getElementById('set-rnd.lightStrength')!;
     expect(strength.hasAttribute('data-changed')).toBe(true);
-    expect(within(strength).getByText('默认：原作（100 %）')).toBeTruthy();
+    expect(within(strength).getByText('默认：100%')).toBeTruthy();
     expect((within(strength).getByRole('slider', { name: '主光源强度' }) as HTMLInputElement).value).toBe('125');
     expect(within(strength).queryByRole('radiogroup')).toBeNull();
     fireEvent.click(within(strength).getByRole('button', { name: '恢复「主光源强度」默认值' }));
-    expect(set).toHaveBeenCalledWith('rnd.lightStrength', '1');
-    expect(within(document.getElementById('set-rnd.lightYaw')!).getByText('默认：原作（0°）（正中）')).toBeTruthy();
+    expect(set).toHaveBeenCalledWith('rnd.lightStrength', 1);
+    expect(within(document.getElementById('set-rnd.lightYaw')!).getByText('默认：0°（正中）')).toBeTruthy();
     const dof = document.getElementById('set-rnd.dof')!;
     expect(dof.hasAttribute('data-changed')).toBe(false);
     expect(within(dof).queryByRole('button', { name: /恢复/ })).toBeNull();
     expect(within(dof).getByText('镜头处于近景时虚化角色焦点外区域；全身景别下效果不明显')).toBeTruthy();
+  });
+
+  it('draws 主光源强度 as a 25–200 % slider by 5 % whose reading takes a typed value, snapped and kept in range', async () => {
+    const n = await demoNative(null);
+    const set = vi.fn(async () => true);
+    draw(n, 'render', { set });
+    const strength = document.getElementById('set-rnd.lightStrength')!;
+    const range = within(strength).getByRole('slider', { name: '主光源强度' }) as HTMLInputElement;
+    expect([range.min, range.max, range.step, range.value]).toEqual(['25', '200', '5', '100']);
+    const type = (text: string) => {
+      fireEvent.click(within(strength).getByRole('button', { name: /^主光源强度：.*点击输入$/ }));
+      const box = within(strength).getByRole('spinbutton');
+      fireEvent.change(box, { target: { value: text } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+    };
+    type('137');
+    expect(set).toHaveBeenLastCalledWith('rnd.lightStrength', 1.35, false);
+    type('250');
+    await waitFor(() => expect(set).toHaveBeenLastCalledWith('rnd.lightStrength', 2, false));
   });
 
   it('tags a row that brings her back with ⟳ 角色, and writes a failed save on its row', async () => {

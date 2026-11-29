@@ -122,8 +122,8 @@ test('camera model: savedCamera and liveRenderPayload read config.json as Avatar
     ambient: { mode: 'off', light_wrap: false }, dof: { mode: 'off' } });
   assert.deepEqual(liveRenderPayload({ render_camera_mode: 'document', render_camera_yaw: 45, render_camera_pitch: -7.5, render_camera_zoom: 1.5,
     render_camera_sway: true, render_camera_track: 'off', framing: 'bust', bust_camera_yaw: -30.2, bust_camera_pitch: 25, bust_camera_distance: 2,
-    bust_camera_fov: 50, render_light_yaw: '15', render_light_pitch: '-10',
-    render_light_strength: '1.25', render_outline: 'subtle', render_facing_mode: 'side', render_ground_shadow: 'off', render_ambient: 'screen',
+    bust_camera_fov: 50, render_light_yaw: 15, render_light_pitch: -10,
+    render_light_strength: 1.25, render_outline: 'subtle', render_facing_mode: 'side', render_ground_shadow: 'off', render_ambient: 'screen',
     render_light_wrap: true, render_dof: 'closeup' }), {
     camera: { yaw: -30, pitch: 25, distance: 2, fov: 50, sway: true, track: 'off', framing: 'bust' },
     light: { yaw: 15, pitch: -10, strength: 1.25 }, outline: 'subtle', facing: 'side', grounding: { mode: 'off' },

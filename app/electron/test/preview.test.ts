@@ -377,12 +377,12 @@ test('a load that builds anew reports its progress, loaded as 0.95 and null once
 
 test('a saved light strength is one load with the new render_args; the service keeps her loaded, so no progress and no clear', async () => {
   const { s, transport, presenter, progress } = session();
-  const look = (strength: string) => lookArguments({ render_light_strength: strength });
-  assert.notDeepEqual(look('1.25'), look('1'));
-  await draw(transport, presenter, s.load(selection({ renderArgs: look('1') })));
-  const brighter = s.load(selection({ renderArgs: look('1.25') }));
+  const look = (strength: number) => lookArguments({ render_light_strength: strength });
+  assert.notDeepEqual(look(1.25), look(1));
+  await draw(transport, presenter, s.load(selection({ renderArgs: look(1) })));
+  const brighter = s.load(selection({ renderArgs: look(1.25) }));
   assert.equal(transport.ops().filter((o) => o === 'load').length, 2);
-  assert.deepEqual(transport.sent.at(-1)?.render_args, look('1.25'));
+  assert.deepEqual(transport.sent.at(-1)?.render_args, look(1.25));
   transport.emit({ event: 'loaded', load_id: 2, character: 'si', clip: null });
   await draw(transport, presenter, brighter);
   assert.deepEqual(progress, []);
