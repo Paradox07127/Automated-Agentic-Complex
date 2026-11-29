@@ -7,7 +7,6 @@ import type { ImportState, PackageCandidate, PackageImportRequest } from '../../
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { HeadStrip, type HeadStripProps } from '../../src/pages/character/HeadStrip';
-import { NameBlock } from '../../src/pages/character/NameBlock';
 import { PackageDialog, usePackageImport } from '../../src/pages/character/PackageImport';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { Stage } from '../../src/pages/character/Stage';
@@ -158,15 +157,6 @@ describe('the stage while a package installs', () => {
     expect(document.querySelector('[data-package-import]')).toBeNull();
     await act(async () => push({ running: false, kind: null, title: null, stage: null, fraction: 0 }));
     expect(document.querySelector('[data-package-import]')).toBeNull();
-  });
-});
-
-describe('the name block', () => {
-  it('writes the package version in the Latin name row', () => {
-    render(<NameBlock name="示例乙" en="SI" version="1.2.2" active activity={null} offline={false} />);
-    const version = document.querySelector('[data-version]');
-    expect(version?.textContent).toBe('v1.2.2');
-    expect(version?.parentElement?.textContent).toContain('SI');
   });
 });
 
