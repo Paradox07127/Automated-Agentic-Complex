@@ -266,6 +266,7 @@ export class PreviewSession<S> {
 
   /** Off screen for `releaseAfter`: ends the connection but keeps the selection, so the next load of it does not replay a drawn one-shot. */
   private release(): void {
+    this.options.log(`character preview load_id=${this.loadID} released: off screen for ${(this.options.releaseAfter ?? 20_000) / 1000} s`);
     this.endConnection();
     if (this.timeout !== null) clearTimeout(this.timeout);
     this.timeout = null;
@@ -323,7 +324,10 @@ export class PreviewSession<S> {
       this.timeout = null;
       if (this.loadID !== expected || this.phase.kind !== 'loading') return;
       // Paused off screen, the service draws nothing to wait for; the wait starts again on `resume`.
-      if (!this.options.presenter.active) return;
+      if (!this.options.presenter.active) {
+        this.options.log(`character preview load_id=${expected} no first frame yet: off screen, waits again on resume`);
+        return;
+      }
       this.fail('预览等待首帧超时');
     }, this.options.firstFrameTimeout ?? 15_000);
   }

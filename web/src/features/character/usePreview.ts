@@ -65,7 +65,8 @@ export function usePreviewOverlay(stage: HTMLElement | null): boolean {
 
 /** Whether a scrolling box or the window cuts off part of `r`, the rect of `el`; the native view would spill past it. */
 function clipped(el: Element, r: DOMRect): boolean {
-  if (r.left < 0 || r.top < 0 || r.right > window.innerWidth || r.bottom > window.innerHeight) return true;
+  // innerWidth and innerHeight are whole CSS px; at a fractional scale (175 %) the viewport they stand for is up to 1 px wider or narrower.
+  if (r.left < -1 || r.top < -1 || r.right > window.innerWidth + 1 || r.bottom > window.innerHeight + 1) return true;
   for (let p = el.parentElement; p; p = p.parentElement) {
     const s = getComputedStyle(p);
     // A display: contents box has no rect of its own (0×0) and clips nothing, whatever its overflow says.

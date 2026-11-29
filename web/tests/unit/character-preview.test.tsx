@@ -62,6 +62,36 @@ describe('useLivePreview', () => {
     layer.remove();
   });
 
+  it('shows over a layer that fills the window at 175 %, whose fractional edge passes the whole innerWidth and innerHeight', async () => {
+    // 1385 DIP × 1.75 is 2423.75 device px: the layout keeps 1385.14 CSS px, innerWidth says 1385.
+    const layer = document.createElement('div');
+    layer.dataset.previewLayer = '';
+    const right = window.innerWidth + 0.5, bottom = window.innerHeight + 0.5;
+    layer.getBoundingClientRect = () => ({ x: 0, y: 0, width: right, height: bottom, top: 0, left: 0, right, bottom, toJSON: () => ({}) }) as DOMRect;
+    document.body.append(layer);
+    try {
+      render(<Probe />);
+      await waitFor(() => expect(show).toHaveBeenCalledWith({ x: 0, y: 0, w: Math.round(right), h: Math.round(bottom) }));
+    } finally {
+      layer.remove();
+    }
+  });
+
+  it('hides a layer the window cuts off by more than a pixel', async () => {
+    const layer = document.createElement('div');
+    layer.dataset.previewLayer = '';
+    const right = window.innerWidth + 1.5;
+    layer.getBoundingClientRect = () => ({ x: 0, y: 64, width: right, height: 600, top: 64, left: 0, right, bottom: 664, toJSON: () => ({}) }) as DOMRect;
+    document.body.append(layer);
+    try {
+      render(<Probe />);
+      await new Promise((r) => setTimeout(r, 50));
+      expect(show).not.toHaveBeenCalled();
+    } finally {
+      layer.remove();
+    }
+  });
+
   it('keeps her shown under menus, dialogs, the modal root and toasts when the page has a preview layer', async () => {
     const layer = document.createElement('div');
     layer.dataset.previewLayer = '';

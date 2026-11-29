@@ -149,6 +149,15 @@ test('off screen past releaseAfter it ends the connection; the next load connect
   s.disconnect();
 });
 
+test('the release after releaseAfter off screen and a first-frame wait that ends off screen are logged', async () => {
+  const { s, presenter, logs } = session(10, 30);
+  presenter.active = false;
+  s.load(selection()).catch(() => {});
+  await new Promise((r) => setTimeout(r, 80));
+  assert.deepEqual(logs, ['character preview load_id=1 no first frame yet: off screen, waits again on resume',
+    'character preview load_id=1 released: off screen for 0.03 s']);
+});
+
 test('back on screen before releaseAfter it resumes on the same connection', async () => {
   const { s, transport, presenter } = session(5000, 40);
   const loaded = s.load(selection());
@@ -937,7 +946,7 @@ test('a view the page sends before the window has a preview reaches the service 
   const { WindowPreview } = await withElectron<typeof import('../src/main/preview/window.ts')>(
     { screen: { getDisplayMatching: () => ({ scaleFactor: 2 }) }, sharedTexture: {} }, '../src/main/preview/window.ts');
   const win = { isDestroyed: () => false, isVisible: () => true, isMinimized: () => false, on() {}, getBounds: () => ({ x: 0, y: 0, width: 800, height: 600 }),
-    webContents: { send() {}, on() {}, getZoomFactor: () => 1 } };
+    getContentSize: () => [800, 600], webContents: { send() {}, on() {}, getZoomFactor: () => 1 } };
   const addon = Object.assign(transport, { rendezvous: () => 'test.preview.1', setPreventsActivation: () => true });
   const wp = new WindowPreview({ addon: addon as never, service: addon.rendezvous(), platform: 'mac', window: () => win as never, log: () => {} });
   const v: CameraView = { turn: 20, tilt: 0, zoom: 0.8, pan: [0, 0], frame: [0.3, 0, 0.4, 1] };
@@ -947,6 +956,36 @@ test('a view the page sends before the window has a preview reaches the service 
   await settle();
   assert.deepEqual(transport.sent[0], { op: 'view', ...v });
   assert.equal(transport.sent[1]?.op, 'load');
+});
+
+test('the window logs each page show and hide and each change of on screen with its cause, and pauses to match', async () => {
+  const transport = new FakeTransport();
+  const { WindowPreview } = await withElectron<typeof import('../src/main/preview/window.ts')>(
+    { screen: { getDisplayMatching: () => ({ scaleFactor: 1.75 }) }, sharedTexture: {} }, '../src/main/preview/window.ts');
+  const events = new Map<string, () => void>();
+  let minimized = false;
+  const win = { isDestroyed: () => false, isVisible: () => true, isMinimized: () => minimized, on: (e: string, fn: () => void) => events.set(e, fn),
+    getBounds: () => ({ x: 0, y: 0, width: 1385, height: 770 }), getContentSize: () => [1385, 731],
+    webContents: { send() {}, on() {}, getZoomFactor: () => 1 } };
+  const addon = Object.assign(transport, { rendezvous: () => 'test.preview.1' });
+  const logs: string[] = [];
+  const wp = new WindowPreview({ addon: addon as never, service: addon.rendezvous(), platform: 'windows', window: () => win as never, log: (l) => logs.push(l) });
+  wp.place({ x: 0, y: 0, w: 1385, h: 686 });
+  void wp.load(selection()).catch(() => {});
+  await settle();
+  wp.place({ x: 0, y: 0, w: 1385, h: 687 });
+  minimized = true;
+  events.get('minimize')!();
+  assert.equal(transport.sent.at(-1)?.op, 'pause');
+  minimized = false;
+  events.get('restore')!();
+  assert.equal(transport.sent.at(-1)?.op, 'resume');
+  wp.hide();
+  assert.equal(transport.sent.at(-1)?.op, 'pause');
+  assert.deepEqual(logs, ['character preview page show at 0,0 1385x686 in content 1385x731', 'character preview on screen',
+    'character preview off screen: window minimized', 'character preview on screen', 'character preview page hide',
+    'character preview off screen: not placed']);
+  events.get('closed')!();
 });
 
 test('the preload drops the drawn frame on preview:hide, so the next place does not show the character before', async () => {

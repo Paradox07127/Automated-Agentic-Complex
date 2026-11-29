@@ -42,6 +42,8 @@ export class WindowPreview implements PreviewView {
   private win: BrowserWindow | null = null;
   private session: PreviewSession<PreviewSurface> | null = null;
   private shown = false;
+  /** The preview was on screen as of the last sync, for its log line. */
+  private onScreen = false;
   private rect: PreviewRect | null = null;
   /** The page's last view: one sent before the first show reaches the session that show attaches. */
   private lastView: CameraView | null = null;
@@ -59,9 +61,13 @@ export class WindowPreview implements PreviewView {
     if (!win || win.isDestroyed()) return;
     if (win !== this.win) this.attach(win);
     win.webContents.send(PREVIEW_PLACE, rect);
+    if (!this.shown) {
+      const [w, h] = win.getContentSize();
+      this.options.log(`character preview page show at ${rect.x},${rect.y} ${rect.w}x${rect.h} in content ${w}x${h}`);
+    }
     this.shown = true;
     this.rect = rect;
-    this.session?.syncPlayback();
+    this.sync();
   }
 
   /** Plays `selection` at the output the placed rect takes in device pixels, as the preload sizes its canvas. */
@@ -89,16 +95,38 @@ export class WindowPreview implements PreviewView {
   }
 
   hide(): void {
+    if (this.shown) this.options.log('character preview page hide');
     this.shown = false;
     if (this.win && !this.win.isDestroyed()) this.win.webContents.send(PREVIEW_HIDE);
-    this.session?.syncPlayback();
+    this.sync();
+  }
+
+  /** Why the preview is not on screen in `win`; null while it is. */
+  private offScreen(win: BrowserWindow): string | null {
+    if (!this.shown) return 'not placed';
+    if (win.isDestroyed()) return 'window closed';
+    if (!win.isVisible()) return 'window not visible';
+    return win.isMinimized() ? 'window minimized' : null;
+  }
+
+  /** Logs a change of on screen, then has the session pause or resume to match. */
+  private sync(): void {
+    const win = this.win;
+    if (!win || !this.session) return;
+    const off = this.offScreen(win);
+    if ((off === null) !== this.onScreen) {
+      this.onScreen = off === null;
+      this.options.log(`character preview ${off === null ? 'on screen' : `off screen: ${off}`}`);
+    }
+    this.session.syncPlayback();
   }
 
   private attach(win: BrowserWindow): void {
     this.session?.disconnect();
     this.win = win;
     this.shown = false;
-    const active = () => this.shown && !win.isDestroyed() && win.isVisible() && !win.isMinimized();
+    this.onScreen = false;
+    const active = () => this.offScreen(win) === null;
     const session = this.session = new PreviewSession<PreviewSurface>({
       transport: this.options.addon, service: this.service, log: this.options.log,
       presenter: {
@@ -110,7 +138,9 @@ export class WindowPreview implements PreviewView {
       position: (p) => this.position.send(p),
     });
     if (this.lastView) session.view(this.lastView);
-    const sync = () => session.syncPlayback();
+    const sync = () => {
+      if (this.session === session) this.sync();
+    };
     for (const event of ['show', 'hide', 'minimize', 'restore'] as const) win.on(event as 'show', sync);
     // A new document has no canvas until its page places the preview again.
     win.webContents.on('did-start-navigation', (e) => {
