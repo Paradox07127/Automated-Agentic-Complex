@@ -96,6 +96,13 @@ export function previewAddon(path: string): { mac: MacAddon } | { pipe: PipeAddo
   return mac ? { mac: addon as MacAddon } : { pipe: addon as PipeAddon };
 }
 
+/** Chromium switches set before the app is ready. On Windows the GPU process takes the first adapter of DXGI's
+ *  high-performance order, as the efw does (device.cpp), so the preview's shared textures open on the GPU that drew them;
+ *  by default Chromium may take another GPU of a two-GPU machine. */
+export function chromiumSwitches(platform: ShellPlatform = shellPlatform()): string[] {
+  return platform === 'windows' ? ['force_high_performance_gpu'] : [];
+}
+
 /** How the shell asks agentd to stop: SIGTERM on macOS; Windows has none, so closing agentd's stdin (agentd_launcher.py). */
 export function agentdStopRequest(): 'sigterm' | 'stdin' {
   return process.platform === 'win32' ? 'stdin' : 'sigterm';

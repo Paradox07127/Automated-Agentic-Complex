@@ -223,6 +223,7 @@ export class PipeTransport implements PreviewAddon {
         return;
       }
       peer.adapter = 'same';
+      this.options.log(`character preview adapter luid=${luid} gpu=${[gpu!.vendorId, gpu!.deviceId, gpu!.subSysId, gpu!.revision].join('/')} (the GPU process's and the efw's)`);
       if (!this.started) return;
       this.options.addon.write(connection, CONNECTED);
       for (const json of this.pending) this.options.addon.write(connection, json);

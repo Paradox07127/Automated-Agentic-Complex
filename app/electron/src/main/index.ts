@@ -103,7 +103,7 @@ import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
 import { lastCharacter, nextTraceEpoch } from './placement/store.ts';
 import {
   c3Dip, c3Space, c3Transport, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
-  insertPageChrome, packagePickerProperties, pageWindowOptions, setNotificationId, shellPlatform, trayImage,
+  chromiumSwitches, insertPageChrome, packagePickerProperties, pageWindowOptions, setNotificationId, shellPlatform, trayImage,
 } from './platform/index.ts';
 import type { PlacementSpace } from './platform/screens.ts';
 import { PreviewController } from './preview/controller.ts';
@@ -174,6 +174,7 @@ const supportDir = supportDirOf(configPath, explicitConfig ? DEFAULT_SUPPORT_DIR
 const CAPTURE_DIR = join(homedir(), 'Pictures/Agentic Complex');
 // Chromium's profile stays with the support dir, so a `--config` run touches nothing of the installed app.
 app.setPath('userData', join(supportDir, 'electron'));
+for (const name of chromiumSwitches()) app.commandLine.appendSwitch(name);
 /** Resolved at the end of the start-up in app.whenReady below. */
 let started = () => {};
 const shellStarted = new Promise<void>((resolve) => { started = resolve; });

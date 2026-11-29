@@ -3,6 +3,7 @@
 // `disconnected`, the ring's handles and the frames of an older ring.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { chromiumSwitches } from '../src/main/platform/index.ts';
 import { activeDevice, ADAPTER_MISMATCH, type Adapter, type GpuDevice, MAX_LINE, type PipeAddon, PipeTransport } from '../src/main/preview/pipe.ts';
 import { PreviewFailure, PreviewSession, type PreviewSelection, type PreviewSurface } from '../src/main/preview/session.ts';
 import { hostPipePath, previewPipePath } from '../src/main/renderer/link.ts';
@@ -114,6 +115,20 @@ test('sends before a hello are kept, at most 16, and go after `connected` once t
   assert.equal(pipe.ops().at(-1), 'resume');
   pipe.lines(c, { event: 'loaded', load_id: 1 });
   assert.deepEqual(got.map((g) => g.message.event), ['loaded']);
+});
+
+test('a usable hello logs the adapter both ends use, once per hello', async () => {
+  const { t, pipe, logs, listen } = transport();
+  t.start('s', listen);
+  const c = pipe.connect();
+  pipe.lines(c, hello());
+  await settle();
+  assert.deepEqual(logs, [`character preview adapter luid=${LUID} gpu=4318/9860/385028318/161 (the GPU process's and the efw's)`]);
+});
+
+test('on Windows the GPU process takes the high-performance adapter, as the efw does; macOS keeps Chromium\'s default', () => {
+  assert.deepEqual(chromiumSwitches('windows'), ['force_high_performance_gpu']);
+  assert.deepEqual(chromiumSwitches('mac'), []);
 });
 
 test('a start after a usable hello sends `connected` at once; stop sends `disconnected` and nothing more reaches the page', async () => {
