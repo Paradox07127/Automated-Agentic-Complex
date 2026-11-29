@@ -621,7 +621,7 @@ def verdict(daemon, tip, mine):
                        f'({undo["result"]}). Fix main now.')
         if undo['result'] == 'still-red':
             return 2, (f'RUNNER BLOCKED: main is red on {red}; reverting {sha[:12]} fixed none of them, so the cause is '
-                       f'outside the commits (private/, the character library, this Mac). See gate_daemon.py status.')
+                       f'outside the commits (the git-ignored inputs, the character library, this Mac). See gate_daemon.py status.')
         return 0, f'RUNNER FLAKY {sha[:12]}: {red} failed twice, then passed on main\'s tip; nothing reverted.'
     green = rev(daemon.root, GREEN)
     if green and subprocess.run(['git', '-C', str(daemon.root), 'merge-base', '--is-ancestor', tip, green]).returncode == 0:
