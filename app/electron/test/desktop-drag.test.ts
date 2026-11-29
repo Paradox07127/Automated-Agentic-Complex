@@ -139,13 +139,35 @@ function fakeWindow() {
   const contents = Object.assign(new EventEmitter(), { id: 7, send() {}, isDestroyed: () => false });
   let bounds = { x: 0, y: 0, width: 100, height: 100 };
   const setBounds: { x: number; y: number; width: number; height: number }[] = [];
+  const animated: boolean[] = [];
   const win = Object.assign(new EventEmitter(), {
     webContents: contents, setFocusable() {}, loadURL: async () => {}, getBounds: () => bounds, isDestroyed: () => false,
     isFocused: () => false, showInactive() {}, hide() {}, setIgnoreMouseEvents(_ignore: boolean) {}, setOpacity() {}, focus() {}, destroy() {},
-    setBounds(b: typeof bounds) { bounds = b; setBounds.push(b); },
+    setBounds(b: typeof bounds, animate?: boolean) { bounds = b; setBounds.push(b); animated.push(animate === true); },
   });
-  return { win, contents, setBounds };
+  return { win, contents, setBounds, animated };
 }
+
+test('the panel window: an animated move glides there from the timer, never through the blocking native animation', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  const { win, setBounds, animated } = fakeWindow();
+  const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
+    makeWindow: () => win as unknown as BrowserWindow, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
+    cursor: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }), passAll: () => false, register() {}, unregister() {}, log() {} });
+  p.start();
+  p.move(r(100, 100, 300, 200), false);
+  p.move(r(500, 300, 300, 200), true);
+  t.mock.timers.tick(150);
+  const mid = setBounds.at(-1)!;
+  assert.ok(mid.x > 100 && mid.x < 500 && mid.y > 100 && mid.y < 300, `half way at ${JSON.stringify(mid)}`);
+  t.mock.timers.tick(300);
+  assert.deepEqual(setBounds.at(-1), { x: 500, y: 300, width: 300, height: 200 });
+  assert.ok(!animated.includes(true));
+  const calls = setBounds.length;
+  t.mock.timers.tick(200);
+  assert.equal(setBounds.length, calls, 'the glide stops at its target');
+  p.stop();
+});
 
 test('the panel window: a mouse down in a drag region moves it with the pointer, not the page; a double click resets it', () => {
   const { win, contents, setBounds } = fakeWindow();

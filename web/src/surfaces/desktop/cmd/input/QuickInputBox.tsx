@@ -102,7 +102,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
         rows={rows}
         value={p.text}
         readOnly={p.sending}
-        placeholder="帮我查这个报错"
+        placeholder="陪我聊会儿天"
         label={`对 ${p.role} 说的话`}
         onChange={p.onText}
         onCompositionStart={() => {

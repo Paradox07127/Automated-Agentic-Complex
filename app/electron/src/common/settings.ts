@@ -78,7 +78,7 @@ const ITEMS: Item[] = [
   toggle('cheek_pinch', '脸颊捏持互动（按住脸颊拖动）', false),
   toggle('greet_on_resume', '唤醒或解锁时问候', true),
   toggle('state_affects_behavior', '角色状态影响行为表现', true),
-  choice('viewport', '活动范围', [['default', '默认（全屏）'], ['window', '小窗口'], ['fullscreen', '全屏']], 'default', 'avatar'),
+  choice('viewport', '活动范围', [['window', '小窗口'], ['fullscreen', '全屏']], 'fullscreen', 'avatar'),
   choice('scene_mode', '场景模式', [['off', '关闭'], ['box', '舞台盒'], ['stage', '展示台']], 'off', 'avatar'),
   toggle('scene_parallax', '背景视差', true, 'avatar'),
   toggle('hide_on_screen_capture', '屏幕录制或共享时隐藏', true),

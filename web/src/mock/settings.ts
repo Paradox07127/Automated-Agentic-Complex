@@ -65,7 +65,7 @@ const ROWS: Row[] = [
   ['uiZoom', 'display', '界面缩放', '100', 'none', [['90', '90 %'], ['100', '100 %'], ['110', '110 %'], ['125', '125 %']]],
   ['beh.stay', '@character', '活动模式', 'roam', 'none', [['stay', '原地停驻'], ['roam', '自由活动']]],
   ['beh.framing', '@character', '展示方式', 'full', 'none', [['full', '全身'], ['bust', '半身']]],
-  ['beh.range', '@character', '活动范围', 'default', 'avatar', [['default', '默认（全屏）'], ['window', '小窗口'], ['fullscreen', '全屏']]],
+  ['beh.range', '@character', '活动范围', 'fullscreen', 'avatar', [['window', '小窗口'], ['fullscreen', '全屏']]],
   ['rnd.fps', '@character', '帧率上限', '60', 'none', [['60', '60 fps'], ['45', '45 fps'], ['30', '30 fps']]],
   ['beh.sit', '@character', '允许坐在窗口顶部', true, 'none'], ['beh.lean', '@character', '允许扶靠窗口边缘', true, 'none'], ['beh.mouse', '@character', '注视鼠标指针', true, 'none'],
   ['beh.touch', '@character', '分区域触碰响应', true, 'none'], ['beh.pat', '@character', '头部抚摸互动', true, 'none'],

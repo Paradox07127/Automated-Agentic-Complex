@@ -44,6 +44,10 @@ const SIZE_STEP = 2;
 const COMMAND_ROUTES = new Set(['/cmd', '/console']);
 /** A hidden command panel's window size, the size it was made at. */
 const CLOSED_SIZE = 100;
+/** An animated move's ms per DIP of its largest change, as macOS's own animated setBounds measured (which blocks the main
+ *  process for its whole length), and its step. */
+const GLIDE_MS_PER_DIP = 0.9;
+const GLIDE_STEP_MS = 1000 / 60;
 
 const within = (r: { x: number; y: number; width: number; height: number }, x: number, y: number, slop = 0) =>
   x >= r.x - slop && x < r.x + r.width + slop && y >= r.y - slop && y < r.y + r.height + slop;
@@ -87,6 +91,7 @@ export class DesktopPanel implements FollowPanel {
   /** The pointer and the frame as the running drag by a drag region began; null while none runs. */
   private drag: { pointer: { x: number; y: number }; from: Rect } | null = null;
   private lastPollKey: string | null = null;
+  private glideTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(options: PanelOptions) {
     this.o = options;
@@ -184,6 +189,7 @@ export class DesktopPanel implements FollowPanel {
   }
 
   stop(): void {
+    this.endGlide();
     this.win?.destroy();
     this.win = null;
   }
@@ -280,6 +286,7 @@ export class DesktopPanel implements FollowPanel {
     if (!win || win.isDestroyed()) return;
     const bounds = this.o.toDip(frame);
     this.frame = frame;
+    this.endGlide();
     if (this.awaitingFrame) {
       this.awaitingFrame = false;
       win.setBounds(bounds, false);
@@ -291,8 +298,28 @@ export class DesktopPanel implements FollowPanel {
       }
       return;
     }
-    win.setBounds(bounds, animated);
+    if (animated) this.glide(win, bounds);
+    else win.setBounds(bounds, false);
     if (this.isShown) this.poll();
+  }
+
+  /** Eases the window to `to`, one setBounds per step. */
+  private glide(win: BrowserWindow, to: Rectangle): void {
+    const from = win.getBounds(), start = Date.now();
+    const ms = GLIDE_MS_PER_DIP * Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y), Math.abs(to.width - from.width),
+      Math.abs(to.height - from.height));
+    this.glideTimer = setInterval(() => {
+      if (win.isDestroyed()) return this.endGlide();
+      const t = ms > 0 ? Math.min(1, (Date.now() - start) / ms) : 1, k = t * t * (3 - 2 * t);
+      const at = (a: number, b: number) => Math.round(a + (b - a) * k);
+      win.setBounds({ x: at(from.x, to.x), y: at(from.y, to.y), width: at(from.width, to.width), height: at(from.height, to.height) }, false);
+      if (t === 1) this.endGlide();
+    }, GLIDE_STEP_MS);
+  }
+
+  private endGlide(): void {
+    if (this.glideTimer) clearInterval(this.glideTimer);
+    this.glideTimer = null;
   }
 
   pushAnchor(anchor: AnchorPayload): void {
@@ -338,6 +365,7 @@ export class DesktopPanel implements FollowPanel {
   }
 
   private dragBegan(): void {
+    this.endGlide();
     this.drag = this.frame && { pointer: this.o.mouse(), from: this.frame };
   }
 
@@ -383,6 +411,7 @@ export class DesktopPanel implements FollowPanel {
     this.hideTimer = null;
     if (!this.isShown) return;
     this.desk(`hidden (${reason})`);
+    this.endGlide();
     this.win?.hide();
     // Its next layer is placed before it shows.
     if (this.isCommand && this.win) this.win.setBounds({ ...this.win.getBounds(), width: CLOSED_SIZE, height: CLOSED_SIZE }, false);
