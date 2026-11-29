@@ -42,6 +42,8 @@ export interface MotionTableProps {
   externalCommit?: boolean;
   /** Imported motions by action id: their rows carry the format tag. */
   imported?: Record<string, ImportedMotionEntry>;
+  /** 开发者模式: the whole table; else each present motion's name, ▶ and switch only. */
+  dev: boolean;
 }
 
 const NO_IMPORTS: Record<string, ImportedMotionEntry> = {};
@@ -57,7 +59,7 @@ function Lock() {
   );
 }
 
-/** 动作表：搜索和两个筛选、分区跳转条、列头，然后按分区的深色行（吸顶组头带已开 / 总数和分区说明）；点行在舞台上预览，开关整组提交。 */
+/** 动作表：搜索和两个筛选、分区跳转条、列头，然后按分区的深色行（吸顶组头带已开 / 总数和分区说明）；点行在舞台上预览，开关整组提交。不在开发者模式时只有分区组头和各行的名字、▶、开关（缺资源的行不列）。 */
 export function MotionTable(p: MotionTableProps) {
   const [q, setQ] = useState('');
   const [onlyMiss, setOnlyMiss] = useState(false);
@@ -174,6 +176,48 @@ export function MotionTable(p: MotionTableProps) {
       </div>
     );
   };
+
+  if (!p.dev)
+    return (
+      <div className={styles.mt} data-motions="">
+        <div className={styles.list} ref={listRef} role="grid" aria-label="全部动作">
+          {p.groups.map((g) => {
+            const present = g.rows.filter((x) => !x.a.missing);
+            return (
+              present.length > 0 && (
+                <div key={g.key} className={styles.grp} data-group={g.key} role="rowgroup">
+                  <div className={styles.gh}>
+                    <TitleBar title={g.name} micro={`Sec / ${(g.key || 'etc').toUpperCase()}`} count={present.filter((x) => p.value(x.a)).length} total={present.length} />
+                  </div>
+                  {present.map(({ a }) => {
+                    const v = p.value(a);
+                    const lockReason = p.offline ? '角色进程未运行' : p.lock ? '切换中 │ 输入暂停' : a.requiredReason;
+                    return (
+                      <div key={a.id} className={styles.r} data-theme="dark" role="row" aria-selected={p.sel === a.id} data-motion={a.id} data-off={!v || undefined}>
+                        <div role="gridcell">
+                          <DarkRow
+                            mark={a.playable === false ? 'auto' : 'play'}
+                            compact={compact}
+                            selected={p.sel === a.id}
+                            onPress={() => pick(a.id)}
+                            title={
+                              <span className={styles.lb} title={a.label}>
+                                {a.label}
+                              </span>
+                            }
+                            end={<Switch variant="setting" label={a.label} checked={v} disabled={lockReason != null} disabledReason={lockReason ?? undefined} onChange={(on) => p.onToggle(a, on)} />}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            );
+          })}
+        </div>
+      </div>
+    );
 
   return (
     <div className={styles.mt} data-count={p.hours ? '' : undefined} data-motions="">

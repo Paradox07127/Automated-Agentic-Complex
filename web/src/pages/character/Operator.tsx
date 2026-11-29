@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { getBridge, type ActionSpeed, type AvatarAction, type CharacterEntry } from '../../bridge';
 import type { CharacterProfile, CharacterState } from '../../domain';
+import { useDevMode } from '../../shell/devMode';
 import { ErrBar, Skel } from '../../ui';
 import { PowerState, type GameTab } from '../../ui/game';
 import { useCharEntrance, useSwitchFade } from './charMotion';
@@ -51,7 +52,7 @@ export interface OperatorProps {
   library?: MotionLibrary;
   /** `character.importPackage` on the 导入 pane and in the roster. */
   onImportPackage?: () => void;
-  /** 编排. */
+  /** 编排; its tab is there in 开发者模式 only. */
   chains?: ReactNode;
   /** 总览 or a detail pane; absent opens 动作. */
   pane?: Pane;
@@ -117,7 +118,9 @@ export function Operator(p: OperatorProps) {
   const look = useLook();
   useRosterFollowsLook(look.id);
   const importState = useImportState();
-  const pane = p.pane === 'chain' && !p.chains ? 'motion' : (p.pane ?? 'motion');
+  const dev = useDevMode();
+  const chains = dev ? p.chains : undefined;
+  const pane = p.pane === 'chain' && !chains ? 'motion' : (p.pane ?? 'motion');
   const [lookTab, setLookTab] = useState<LookTab>('look');
   // 导入 sits under both 外观 (outfit mods) and 动作 (motions); the rail lights the one it was opened from, 动作 for a URL that opens it.
   const [importOf, setImportOf] = useState<'look' | 'motion'>('motion');
@@ -182,7 +185,8 @@ export function Operator(p: OperatorProps) {
   const lt = (lookTab === 'mod' && !mods) || (lookTab === 'show' && layers.length === 0) ? 'look' : lookTab;
   const changes = rows.filter((r) => Object.hasOwn(m.changed, r.a.id)).map((r) => ({ label: r.a.label, on: m.changed[r.a.id] === true }));
   // 动作 always has its action bar; another detail page only while switches wait to be saved (总览 has no room; 编排 has its own commit bar).
-  const deck = !side && mode === 'detail' && pane !== 'chain' && (pane === 'motion' || changes.length > 0);
+  // Outside 开发者模式 a switch saves as it flips, so there is no bar.
+  const deck = dev && !side && mode === 'detail' && pane !== 'chain' && (pane === 'motion' || changes.length > 0);
   const play = m.play;
   const asked = previewAction?.character === p.current ? previewAction : undefined;
 
@@ -195,7 +199,7 @@ export function Operator(p: OperatorProps) {
           ...(mods ? [{ id: 'mod', label: '模组设置', icon: 'tune' as const, micro: 'MOD CFG', count: mods.length }] : []),
           imp,
         ]
-      : [{ id: 'motion', label: '动作表', icon: 'play', micro: 'MOTIONS' }, ...(p.chains ? [{ id: 'chain', label: '编排', icon: 'hub' as const, micro: 'CHAIN' }] : []), imp];
+      : [{ id: 'motion', label: '动作表', icon: 'play', micro: 'MOTIONS' }, ...(chains ? [{ id: 'chain', label: '编排', icon: 'hub' as const, micro: 'CHAIN' }] : []), imp];
   const tab = at === 'look' && pane === 'look' ? lt : pane;
   const onTab = (id: string) => {
     if (id === 'import') {
@@ -208,7 +212,7 @@ export function Operator(p: OperatorProps) {
   };
 
   // Without an avatar host 动作表, 编排 and 导入 stay under 未接入; 导入 also while she is not running.
-  const noAvatar = canAvatar ? null : '当前运行环境未接入角色渲染进程，动作、编排与导入功能暂不可用';
+  const noAvatar = canAvatar ? null : `当前运行环境未接入角色渲染进程，${dev ? '动作、编排与导入' : '动作与导入'}功能暂不可用`;
   const unlinked = (reason: string | null, node: ReactNode) =>
     reason == null ? node : (
       <PowerState state="unlinked" mode="block" title="桌面角色" reason={reason} action={{ label: '重启角色进程', onClick: p.onRestart }}>
@@ -231,7 +235,7 @@ export function Operator(p: OperatorProps) {
         const a = actions.find((x) => x.id === id);
         setPreviewAction(a && a.playable !== false && !a.missing ? { character: p.current, id, request: ++previewRequest.current } : undefined);
       }}
-      onToggle={m.toggle}
+      onToggle={dev ? m.toggle : m.apply}
       hours={null}
       offline={p.offline}
       lock={switching}
@@ -241,6 +245,7 @@ export function Operator(p: OperatorProps) {
       onSave={m.save}
       {...(p.library ? { imported: p.library.byId } : {})}
       externalCommit
+      dev={dev}
     />
   );
 
@@ -276,7 +281,7 @@ export function Operator(p: OperatorProps) {
               {unlinked(noAvatar, table)}
             </section>
           ) : pane === 'chain' ? (
-            <section className={styles.chain} aria-label="编排">{unlinked(noAvatar, p.chains)}</section>
+            <section className={styles.chain} aria-label="编排">{unlinked(noAvatar, chains)}</section>
           ) : pane === 'look' || (pane === 'import' && importOf === 'look') ? (
             <LookPane
               tab={pane === 'import' ? 'import' : lt}

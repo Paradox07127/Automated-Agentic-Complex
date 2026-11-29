@@ -57,7 +57,7 @@ export interface Play {
   reported?: boolean;
 }
 
-/** `character`'s switch drafts saved as one group, and the desktop preview with its progress, the shell's `reported` one when it
+/** `character`'s switch drafts saved as one group (`save`) or one switch saved as it flips (`apply`), and the desktop preview with its progress, the shell's `reported` one when it
  *  sends one, else local; another character starts with none. */
 export function useMotions(o: { character: string; actions: AvatarAction[]; toast: Toast; seed?: Record<string, boolean>; playing?: string | null;
   reported?: ActionProgress | null }) {
@@ -108,26 +108,41 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
       return next;
     });
 
-  const save = () => {
-    const sent = changed;
+  /** `once`: a single switch saved as it flips; it goes back when the save fails and says nothing when it lands as sent. */
+  const send = (sent: Record<string, boolean>, once: boolean) => {
     const n = Object.keys(sent).length;
+    // A switch changed again while the save was out stays a change.
+    const settle = () => setChanged((c) => Object.fromEntries(Object.entries(c).filter(([id, v]) => sent[id] !== v)));
     setSaving(true);
     getBridge()
       .avatar.setActionSwitches(o.character, sent)
       .then(
         (r) => {
-          if (r.error) return o.toast(`保存失败：${SAVE_REFUSED[r.error] ?? NO_REASON}`, { severity: 'danger' });
+          if (r.error) {
+            if (once) settle();
+            return o.toast(`保存失败：${SAVE_REFUSED[r.error] ?? NO_REASON}`, { severity: 'danger' });
+          }
           // The host's table is the truth: it may keep required, missing or last-in-section actions on.
           setSaved((x) => ({ ...x, ...r.switches }));
           setSavedOver(o.actions);
-          // A switch changed again while the save was out stays a change.
-          setChanged((c) => Object.fromEntries(Object.entries(c).filter(([id, v]) => sent[id] !== v)));
+          settle();
           const back = r.adjusted.map((a) => `${o.actions.find((m) => m.id === a.id)?.label ?? a.id}（${ADJUSTED[a.reason] ?? NO_REASON}）`);
-          o.toast(back.length ? `动作开关已保存 │ 以下项目已自动恢复：${back.join('、')}` : `动作开关已保存 │ ${n} 项`);
+          if (back.length) o.toast(`动作开关已保存 │ 以下项目已自动恢复：${back.join('、')}`);
+          else if (!once) o.toast(`动作开关已保存 │ ${n} 项`);
         },
-        (e: unknown) => o.toast(`保存失败：${SAVE_REFUSED[codeOf(e)] ?? '角色渲染进程无响应'}`, { severity: 'danger' }),
+        (e: unknown) => {
+          if (once) settle();
+          o.toast(`保存失败：${SAVE_REFUSED[codeOf(e)] ?? '角色渲染进程无响应'}`, { severity: 'danger' });
+        },
       )
       .finally(() => setSaving(false));
+  };
+
+  const save = () => send(changed, false);
+
+  const apply = (a: AvatarAction, on: boolean) => {
+    toggle(a, on);
+    send({ [a.id]: on }, true);
   };
 
   const preview = async (a: AvatarAction, speed: ActionSpeed, loop = false) => {
@@ -162,6 +177,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
     value,
     changed,
     toggle,
+    apply,
     undo: () => setChanged({}),
     save,
     saving,

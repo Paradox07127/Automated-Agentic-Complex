@@ -127,6 +127,7 @@ function Motions({ toast }: { toast: (m: string) => void }) {
       saving={m.saving}
       onUndo={m.undo}
       onSave={m.save}
+      dev
     />
   );
 }

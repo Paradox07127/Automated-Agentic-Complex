@@ -252,6 +252,7 @@ describe('动作表 · 只看导入 (949c#25)', () => {
       onUndo: noop,
       onSave: noop,
       imported,
+      dev: true,
     };
     return <MotionTable {...p} />;
   };
