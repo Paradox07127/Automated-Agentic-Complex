@@ -76,8 +76,8 @@ export interface PackagedLaunch {
   configPath: string;
   /** Launcher (`launcher`), renderer executable (`renderer`) and the missing components (`missing`) among the rest. */
   composition: Composition;
-  /** The web-ui payload's `ui/` (its `art/` inside); null when web-ui is missing. */
-  webRoot: string | null;
+  /** The web-ui payload's `ui/` (its `art/` inside). */
+  webRoot: string;
 }
 
 /**
@@ -145,6 +145,10 @@ export function preparePackaged(options: { resources: string; supportBase: strin
   // The .app bundle; on Windows the portable directory.
   const avatar = platform === 'windows' ? dirname(resources) : dirname(dirname(resources));
   const resolved = prepareComponents({ resources, support, layout: manifest.layout, platform });
+  const webUI = resolved.webUI;
+  if (webUI === null) {
+    throw new ConfigError(`界面组件无法使用：web-ui ${resolved.missing['web-ui']}。请重新下载完整的安装包；便携版请完整解压后再打开。`);
+  }
   const flags = pythonFlags(true, platform);
   // The components a seed library needs but lacks.
   const seedLacking = Object.keys(resolved.missing)
@@ -293,5 +297,5 @@ export function preparePackaged(options: { resources: string; supportBase: strin
   if (typeof config.character_catalog === 'string' && dirname(dirname(config.character_catalog)) === join(support, 'character-libraries')) {
     pruneLibrary(dirname(config.character_catalog));
   }
-  return { configPath, composition: resolved, webRoot: resolved.webUI === null ? null : join(resolved.webUI, 'ui') };
+  return { configPath, composition: resolved, webRoot: join(webUI, 'ui') };
 }

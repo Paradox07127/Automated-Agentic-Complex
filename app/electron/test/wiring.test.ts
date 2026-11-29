@@ -8,7 +8,7 @@ import { type Config, launchCharacter } from '../src/common/config.ts';
 import { agentdForwarding, TRACE_FORWARD, TraceForwarder } from '../src/main/agentd/forward.ts';
 import type { HelperReply } from '../src/main/helper/client.ts';
 import { nextTraceEpoch } from '../src/main/placement/store.ts';
-import { avatarPointRect, c3Cursor, currentCharacterOf, handleNudge, helloBuild, notifySettings, pagesRoot, refreshRoster } from '../src/main/wiring.ts';
+import { avatarPointRect, c3Cursor, currentCharacterOf, handleNudge, helloBuild, notifySettings, pagesRoot, refreshRoster, webMissing } from '../src/main/wiring.ts';
 import { sleep } from './wait.ts';
 
 const flush = () => new Promise((r) => setImmediate(r));
@@ -275,4 +275,15 @@ test('the pages come from the dev deployment\'s ui/ when dev_resources has one, 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a packaged app never takes the repo\'s web/dist, and its error page never asks for an npm build', () => {
+  const base = { devWeb: null, webSrc: '/repo/web', packaged: null, webDist: null, uiArt: null, devResources: null };
+  assert.deepEqual(pagesRoot(base), { root: null, art: null });
+  const failed = webMissing({ bootstrapError: new Error('界面组件无法使用：web-ui entrypointMissing'), packaged: true, webDist: '/r/web/dist' });
+  assert.deepEqual(failed, { title: '启动准备失败', text: '界面组件无法使用：web-ui entrypointMissing' });
+  const bare = webMissing({ bootstrapError: null, packaged: true, webDist: '/r/web/dist' });
+  assert.equal(bare.title, '界面组件缺失');
+  for (const page of [failed, bare]) assert.doesNotMatch(page.text, /npm|web\/dist/);
+  assert.match(webMissing({ bootstrapError: null, packaged: false, webDist: '/r/web/dist' }).text, /\/r\/web\/dist.*npm --prefix web run build/);
 });

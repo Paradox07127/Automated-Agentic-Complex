@@ -97,7 +97,7 @@ To upgrade, quit the app, replace `Agentic Complex.app` and `components/` togeth
 
 ## 5. Missing components
 
-On launch, the host reads the composition lock and checks every component's manifest, entrypoints, and dependencies. It records failed components in the `missing_components` map (ID to reason) in `<support-dir>/config.json`. Their subprocesses stay stopped.
+On launch, the host reads the composition lock and checks every component's manifest, entrypoints, and dependencies. It records failed components in the `missing_components` map (ID to reason) in `<support-dir>/config.json`. Their subprocesses stay stopped. `web-ui` is the exception: when it fails, the launch preparation fails, the main window shows 「界面组件无法使用」 with the reason, and config.json is not written. A packaged app serves pages only from `web-ui` and never reads the repo's `web/dist`.
 
 Reasons include `componentMissing`, `manifestInvalid`, `manifestMismatch`, `entrypointMissing`, and `requirementUnmet`. An unmet dependency also marks a component as missing. For example, missing `runtime.python` marks `agentd` with `requirementUnmet`. In the split layout, a failed import logs the import reason, such as `treeMismatch`. For a rejected external component, `missing_components` records it as `componentMissing`.
 

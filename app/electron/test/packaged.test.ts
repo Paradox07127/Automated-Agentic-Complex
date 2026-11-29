@@ -206,15 +206,12 @@ test('missing components: the config lists them with empty paths, a placeholder 
   const root = temp(t), app = packagedApp(root), tools = fakeTools();
   const agentd = join(app.bundle, 'agentd/payload'), away = join(root, 'agentd-payload');
   renameSync(agentd, away);
-  rmSync(join(app.bundle, 'web-ui'), { recursive: true });
   const launch = preparePackaged(app.options, tools.ports)!;
   const saved = readJSON(launch.configPath);
-  assert.deepEqual(saved.missing_components, { agentd: 'componentMissing', 'web-ui': 'componentMissing' });
+  assert.deepEqual(saved.missing_components, { agentd: 'componentMissing' });
   assert.deepEqual([saved.agentd_dir, saved.agentd_launcher], ['', '']);
   assert.equal(saved.python, join(app.bundle, 'runtime.python/payload/bin/python3'));
   assert.equal(saved.avatar_executable, join(app.contents, 'MacOS/AgenticComplexMetalAvatar'));
-  assert.equal(launch.webRoot, null);
-  assert.equal(webRoot(app.resources, launch), null);
   assert.equal('character_catalog' in saved, false);
   assert.deepEqual(saved.character_library_missing, ['agentd']);
   assert.deepEqual(saved.characters, [{ id: 'fixture', name: 'fixture', avatar_app: app.app, avatar_args: [] }]);
@@ -226,9 +223,19 @@ test('missing components: the config lists them with empty paths, a placeholder 
   renameSync(away, agentd);
   const rebuilt = readJSON(preparePackaged(app.options, tools.ports)!.configPath);
   assert.equal('character_library_missing' in rebuilt, false);
-  assert.deepEqual(rebuilt.missing_components, { 'web-ui': 'componentMissing' });
+  assert.equal('missing_components' in rebuilt, false);
   const config = loadConfig(launch.configPath, 'mac');
   assert.deepEqual(config.characters.map((c) => [c.id, c.name]), [['fixture', '测试角色']]);
+});
+
+test('a packaged launch without its web-ui fails with the reason before config.json is written', (t) => {
+  for (const [os, broken, reason] of [['mac', 'web-ui', 'componentMissing'], ['windows', 'web-ui/payload/ui/main.html', 'entrypointMissing']] as const) {
+    const app = packagedApp(join(temp(t), os), 'portable', os);
+    rmSync(join(app.bundle, broken), { recursive: true });
+    assert.throws(() => preparePackaged(app.options, fakeTools().ports),
+      (e) => e instanceof ConfigError && e.message === `界面组件无法使用：web-ui ${reason}。请重新下载完整的安装包；便携版请完整解压后再打开。`, os);
+    assert.equal(existsSync(join(app.support, 'config.json')), false, os);
+  }
 });
 
 test('an existing config keeps the user settings, and a gone catalog is reseeded', (t) => {

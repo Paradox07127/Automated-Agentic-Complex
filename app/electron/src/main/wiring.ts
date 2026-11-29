@@ -86,12 +86,23 @@ export function refreshRoster(config: Pick<Config, 'characters' | 'character'>, 
 
 /** The directory agentic-complex-ui://app/ serves and the UI art beside it (null: inside it): the vite dev server's
  *  checkout, else `<dev_resources>/ui` once a deployment has it, else the packaged web-ui
- *  component's pages, else web/dist with the release profile's art. */
-export function pagesRoot(o: { devWeb: string | null; webSrc: string; packaged: string | null; webDist: string; uiArt: string | null;
-  devResources: string | null; }): { root: string; art: string | null } {
+ *  component's pages, else web/dist with the release profile's art. A packaged app passes a null webDist: root is then null
+ *  without its web-ui. */
+export function pagesRoot(o: { devWeb: string | null; webSrc: string; packaged: string | null; webDist: string | null; uiArt: string | null;
+  devResources: string | null; }): { root: string | null; art: string | null } {
   if (o.devWeb !== null) return { root: o.webSrc, art: o.packaged === null ? o.uiArt : null };
   const dev = o.devResources === null ? null : join(o.devResources, 'ui');
   // dev_deploy.py stages the art into ui/.
   if (dev !== null && existsSync(dev)) return { root: dev, art: null };
   return { root: o.packaged ?? o.webDist, art: o.packaged === null ? o.uiArt : null };
+}
+
+/** The main window's page without pages to serve: why the packaged launch failed, that a packaged app lacks its web-ui, else
+ *  (the repo) that web/dist is not built. */
+export function webMissing(o: { bootstrapError: unknown; packaged: boolean; webDist: string }): { title: string; text: string } {
+  if (o.bootstrapError !== null) {
+    return { title: '启动准备失败', text: o.bootstrapError instanceof Error ? o.bootstrapError.message : String(o.bootstrapError) };
+  }
+  if (o.packaged) return { title: '界面组件缺失', text: '这个应用缺少界面文件。请重新下载完整的安装包；便携版请完整解压后再打开。' };
+  return { title: '界面资源缺失', text: `未找到 ${o.webDist}。请先运行 npm --prefix web run build，再重新打开主窗口。` };
 }

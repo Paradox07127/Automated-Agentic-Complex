@@ -99,7 +99,7 @@ python3 -I tools/release/compare_layouts.py --portable "$portable_dir" --split "
 
 ## 5. 缺组件时
 
-宿主每次启动都读组合锁，逐个核对组件清单、入口和依赖。没通过的组件写进 `<支持目录>/config.json` 的 `missing_components`（ID → 原因），它的子进程不启动，也不进重启循环。
+宿主每次启动都读组合锁，逐个核对组件清单、入口和依赖。没通过的组件写进 `<支持目录>/config.json` 的 `missing_components`（ID → 原因），它的子进程不启动，也不进重启循环。`web-ui` 例外：它没通过时启动准备直接失败，主窗口显示「界面组件无法使用」和原因，不写 config.json。打包版的页面只来自 `web-ui`，不读仓库的 `web/dist`。
 
 原因的取值：`componentMissing`、`manifestInvalid`、`manifestMismatch`、`entrypointMissing`、`requirementUnmet`。依赖没满足的组件也记为缺：缺 `runtime.python` 时，`agentd` 记为 `requirementUnmet`。拆分版导入时没通过的组件，导入原因（例如 `treeMismatch`）只记在日志里；它没装进支持目录，所以在 `missing_components` 里记为 `componentMissing`。
 

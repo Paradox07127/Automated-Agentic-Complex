@@ -122,7 +122,7 @@ import { ServiceSupervisor } from './services/supervisor.ts';
 import { uiServer, type UiResponse } from './ui-scheme.ts';
 import { velopackStartup } from './velopack.ts';
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
-import { c3Cursor, currentCharacterOf, handleNudge, helloBuild, notifySettings, pagesRoot, refreshRoster } from './wiring.ts';
+import { c3Cursor, currentCharacterOf, handleNudge, helloBuild, notifySettings, pagesRoot, refreshRoster, webMissing } from './wiring.ts';
 
 // Before any other startup code: a Velopack hook run must exit without taking the lock, a window or a child.
 if (shellPlatform() === 'windows') await velopackStartup();
@@ -768,12 +768,9 @@ const log = (line: string) => appendLog(supportDir, 'web-main', line);
 /** A sandboxed page without the bridge: why the packaged launch failed, else that the web UI has not been built. */
 function webMissingPage(): string {
   const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
-  const body = bootstrapError !== null
-    ? `<h2>启动准备失败</h2>
-<p>${escape(bootstrapError instanceof Error ? bootstrapError.message : String(bootstrapError))}</p>`
-    : `<h2>界面资源缺失</h2>
-<p>未找到 <code>${escape(WEB_DIST)}</code>。请先运行 <code>npm --prefix web run build</code>，再重新打开主窗口。</p>
-<p>托盘菜单与后台服务仍在运行。</p>`;
+  const { title, text } = webMissing({ bootstrapError, packaged: CONTENTS !== null, webDist: WEB_DIST });
+  const body = `<h2>${title}</h2>
+<p>${escape(text)}</p>${bootstrapError === null ? '\n<p>托盘菜单与后台服务仍在运行。</p>' : ''}`;
   const html = `<!doctype html><meta charset="utf-8"><title>Agentic Complex</title>
 <body style="font: 15px system-ui; margin: 48px; color: #222">
 ${body}</body>`;
@@ -992,13 +989,17 @@ function makeServe(): ((url: string) => UiResponse) | null {
   try {
     // A packaged app serves its web-ui component's pages, whose art is inside them.
     const packagedPages = bootstrapError === null ? webRoot(RESOURCES, packaged) : null;
-    const { root, art } = pagesRoot({ devWeb: DEV_WEB, webSrc: WEB_SRC, packaged: packagedPages, webDist: WEB_DIST, uiArt: UI_ART,
-      devResources: config?.devResources ?? null });
+    const { root, art } = pagesRoot({ devWeb: DEV_WEB, webSrc: WEB_SRC, packaged: packagedPages, webDist: CONTENTS === null ? WEB_DIST : null,
+      uiArt: UI_ART, devResources: config?.devResources ?? null });
+    if (root === null) {
+      log(`no web UI: ${bootstrapError !== null ? 'the packaged launch failed' : 'the app has no web-ui component'}; showing the error page`);
+      return null;
+    }
     const catalog = config?.characterCatalog ?? null;
     return uiServer(root, art, catalog === null ? null
       : { file: (id, kind) => characterArt(catalog, id, kind), image: (file) => nativeImage.createFromPath(file) });
   } catch (e) {
-    log(`no built web UI at ${WEB_DIST} (${e instanceof Error ? e.message : String(e)}); showing the error page`);
+    log(`no web UI (${e instanceof Error ? e.message : String(e)}); showing the error page`);
     return null;
   }
 }
