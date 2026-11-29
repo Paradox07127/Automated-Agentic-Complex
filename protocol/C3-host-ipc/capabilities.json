@@ -31,7 +31,7 @@
     "camera_track": {"mac": "yes", "windows": "no"},
     "camera_gesture": {"mac": "yes", "windows": "yes"},
     "camera_bust": {"mac": "yes", "windows": "yes"},
-    "camera_lens": {"mac": "no", "windows": "no"},
+    "camera_lens": {"mac": "yes", "windows": "no"},
     "capture": {"mac": "yes", "windows": "yes"},
     "photo": {"mac": "yes", "windows": "yes"},
     "motion_overrides": {"mac": "yes", "windows": "yes"},
