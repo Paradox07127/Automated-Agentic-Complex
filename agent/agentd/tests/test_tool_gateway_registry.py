@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from brain.events import cue  # noqa: E402
+from brain.persona import cue  # noqa: E402
 from character_agent.services.interactions import QuestionTurn  # noqa: E402
 from tool_gateway.computer_use import TOOLS  # noqa: E402
 import test_character_agent_integration as integration  # noqa: E402

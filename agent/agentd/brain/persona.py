@@ -15,7 +15,7 @@ _SPARING = ("Motions give a line weight, so use them rarely: only when the line 
 # The <markers> section; INTENTS is the whitelist the marker parser passes, sorted so the prompt stays byte-stable.
 INTENT_RULE = ("Start every reply with one intent marker [intent:name], the name one of: " + ", ".join(sorted(INTENTS))
                + ". The text follows it directly; write no other bracket marker unless a rule below gives one.")
-# How the character reads an event cue (brain.events.cue); {user} is prompt_user(card).
+# How the character reads an event cue (cue); {user} is prompt_user(card).
 EVENT_RULE = ("A message that starts with <event> is something that happened around you, not words from {user}: the tag holds "
               "the facts, the line after it says what this line is for. React to the event itself in your own voice; never "
               "describe what {user} just did back to them, vary your reaction from one time to the next, and do not ask every "
@@ -130,3 +130,17 @@ def render_brief_persona(card):
     """A background job's persona: her name, how she addresses the user and her voice, without examples, canon or markers."""
     return (f"You are {card['name']}, working for {prompt_user(card)} on {USER_MACHINE}. Your voice, for the lines that are yours:\n"
             f"<reply_style>\n{card['post_history_instructions']}\n</reply_style>")
+
+
+# Event cues: something that happened, sent in the user's turn but not the user's words (EVENT_RULE).
+def cue(kind, facts, aim, **attrs):
+    """kind and attrs: short internal labels (no quotes) on the tag; facts: what happened, in plain sentences; aim: what
+    this line is for. History keeps only the <event> element (recorded)."""
+    labels = "".join(f' {key}="{value}"' for key, value in attrs.items() if value is not None)
+    return f'<event kind="{kind}"{labels}>\n{facts}\n</event>\n{aim}'
+
+
+def recorded(text):
+    """What history keeps of a turn's text: a cue's <event> element without its aim, else text unchanged."""
+    end = text.find("\n</event>") if text.startswith("<event ") else -1
+    return text[:end + len("\n</event>")] if end >= 0 else text

@@ -9,7 +9,7 @@ import time
 from voice.clauses import MIN_CLAUSE, ClauseSplitter
 from daemon.error_record import failure
 from infra import plugins
-from brain.events import recorded
+from brain.persona import recorded
 from brain.language import mismatch
 from brain.markers import MarkerStream
 from character.binding import effective

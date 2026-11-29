@@ -1,7 +1,7 @@
 """Instructions and source material for the role's dispatched-session reports."""
 from pathlib import Path
 
-from brain.events import cue
+from brain.persona import cue
 
 REPORTED = ("dispatch_done", "dispatch_review", "dispatch_failed")
 

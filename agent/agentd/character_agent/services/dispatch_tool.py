@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from character_agent.services.workspace import _validate_arguments
-from tool_gateway.protected_paths import secret_path
+from sessions.danger import secret_path
 
 
 class DispatchTurn:

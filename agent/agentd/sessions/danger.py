@@ -6,8 +6,6 @@ import posixpath
 import re
 import shlex
 
-from tool_gateway.protected_paths import secret_path
-
 COMMAND_TOOLS = {"Bash", "command", "commandExecution", "shell"}
 FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit", "fileChange"}
 PUNCTUATION = "();<>|&\n"
@@ -29,6 +27,15 @@ FETCHERS = {"curl", "wget"}
 GIT_VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix"}
 SYSTEM_DIRS = ("/etc/", "/system/", "/usr/", "/bin/", "/sbin/", "/library/", "/private/etc/")  # casefolded
 RC_FILES = {".zshrc", ".zprofile", ".zshenv", ".bashrc", ".bash_profile", ".profile"}
+# Protected path components shared by approval classification and extension roots.
+SECRET_PARTS = {".ssh", ".gnupg", "LaunchAgents", "LaunchDaemons", ".aws", ".kube", ".azure", ".docker",
+                ".config/gcloud", "Keychains"}
+
+
+def secret_path(path):
+    """Whether a normalised path with forward slashes names or lies under a SECRET_PARTS entry, in any case."""
+    path = f"/{path}/".casefold()
+    return any(f"/{part.casefold()}/" in path for part in SECRET_PARTS)
 
 
 def classify(tool_name, summary):

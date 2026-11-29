@@ -8,9 +8,8 @@ import secrets
 import threading
 import time
 
-from brain.events import cue
 from brain.language import localized
-from brain.persona import PROMPT_USER
+from brain.persona import PROMPT_USER, cue
 from character.behavior import CATEGORY_NAMES, category
 from character.thoughts import _thread
 from observation.activity import INTERPRETED_FRESH

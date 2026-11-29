@@ -2,9 +2,8 @@
 import datetime
 import secrets
 
-from brain.events import cue
 from brain.language import localized
-from brain.persona import BASE_LANGUAGE
+from brain.persona import BASE_LANGUAGE, cue
 from daemon.constants import FEEDBACK
 from personal.rituals import GREETING, TAP, TAPS, TEMPLATES, pick_line
 from sessions import day_summary, threads

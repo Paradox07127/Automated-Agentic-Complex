@@ -9,7 +9,7 @@ import time
 from urllib.parse import parse_qs, urlparse
 
 from api.views import MAX_FACT
-from brain.events import cue
+from brain.persona import cue
 from daemon.announce import COUNTED
 from observation.timeline import SEGMENT_S
 from personal.memory import RELEVANT, overlap

@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from brain.events import cue, recorded  # noqa: E402
+from brain.persona import cue, recorded  # noqa: E402
 from character_agent.presentation import PreparedReply  # noqa: E402
 import test_playback_server  # noqa: E402
 import test_server  # noqa: E402
