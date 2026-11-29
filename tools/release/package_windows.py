@@ -28,6 +28,8 @@ import windows_exe
 PLATFORM = 'windows-x64'
 EXECUTABLE = 'Agentic Complex.exe'
 HELPER = 'ac-helper.exe'
+# Where the helper and the renderer go in the portable directory, so that its top holds only the exe a user starts.
+BIN = 'bin'
 # The speech runtime ac-helper.exe loads from its own directory, where build.bat puts it (app/helpers/windows/third_party.ps1).
 HELPER_DLLS = ('sherpa-onnx-c-api.dll', 'onnxruntime.dll')
 # Their licence texts (sherpa-onnx v2.0.2; ONNX Runtime 1.28.2, the build that release carries), copied into licenses\.
@@ -77,15 +79,16 @@ def stage_host(host, electron_runtime, electron_dir, helper, product_name, app_v
         shutil.copy2(Path(electron_dir) / relative, app / relative)
     write_json(app / 'package.json', dict(name=source['name'], productName=product_name, version=app_version,
                                           private=True, type=source['type'], main=source['main']))
-    shutil.copy2(helper, host / HELPER)
+    (host / BIN).mkdir()
+    shutil.copy2(helper, host / BIN / HELPER)
     for name in HELPER_DLLS:
         if not (Path(helper).parent / name).is_file(): raise ValueError('helper_dll_missing: ' + name)
-        shutil.copy2(Path(helper).parent / name, host / name)
+        shutil.copy2(Path(helper).parent / name, host / BIN / name)
     shutil.copytree(HELPER_LICENSES, host / 'licenses')
     shutil.copy2(ROOT / 'app/Resources/parent_watch.py', host / 'resources/parent_watch.py')
-    first = [EXECUTABLE, HELPER]
-    rest = [path.name for path in host.iterdir() if path.name not in ('resources', 'licenses')]
-    rest += [f'{folder}/{path.name}' for folder in ('resources', 'licenses') for path in (host / folder).iterdir()]
+    first = [EXECUTABLE, f'{BIN}/{HELPER}']
+    rest = [path.name for path in host.iterdir() if path.name not in ('resources', 'licenses', BIN)]
+    rest += [f'{folder}/{path.name}' for folder in ('resources', 'licenses', BIN) for path in (host / folder).iterdir()]
     return first + sorted(path for path in rest if path not in first)
 
 
@@ -220,13 +223,13 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
         renderer_paths = stage_renderer(component_stage / 'renderer/payload', renderer, window_envelopes)
         # Before the fuses: the resource update rewrites the exe.
         branding = {path.name: brand(path, ui_art, product_name, app_version, build_version)
-                    for path in (host / EXECUTABLE, host / HELPER, component_stage / 'renderer/payload' / RENDERER)}
+                    for path in (host / EXECUTABLE, host / BIN / HELPER, component_stage / 'renderer/payload' / RENDERER)}
         fuses = flip_fuses(host / EXECUTABLE)
         components.extend([
             dict(id='host', version=build_version, entrypoints={'executable': EXECUTABLE},
                  provides={}, requires={'C6': '1', 'C9': '1'}, placed={path: path for path in host_paths}),
             dict(id='renderer', version=build_version, entrypoints={'executable': RENDERER},
-                 provides={}, requires={}, placed={path: path for path in renderer_paths})])
+                 provides={}, requires={}, placed={path: f'{BIN}/{path}' for path in renderer_paths})])
         references = build_components.write_manifests(component_stage, components, platform=PLATFORM)
         # Same volume: the staged trees move into place instead of being copied again.
         for component in components:

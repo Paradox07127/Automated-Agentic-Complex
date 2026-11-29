@@ -103,12 +103,12 @@ export function agentdStopRequest(): 'sigterm' | 'stdin' {
 
 /**
  * The C12 platform helper: in a packaged app (`contents`, from packaged.ts `packagedContents`) `MacOS/ac-helper` in the
- * macOS app's `Contents`, `ac-helper.exe` in the Windows portable directory; otherwise the build output under `appDir`
+ * macOS app's `Contents`, `bin\ac-helper.exe` in the Windows portable directory; otherwise the build output under `appDir`
  * (the repo's app/): `swift build -c release` in app/helpers/mac on macOS, app\helpers\windows\build.bat on Windows.
  */
 export function helperExecutable(appDir: string, platform: NodeJS.Platform = process.platform, contents: string | null = null): string {
   if (platform === 'win32') {
-    return contents === null ? win32.join(appDir, '..', '.local', 'build', 'helper-windows', 'ac-helper.exe') : win32.join(contents, 'ac-helper.exe');
+    return contents === null ? win32.join(appDir, '..', '.local', 'build', 'helper-windows', 'ac-helper.exe') : win32.join(contents, 'bin', 'ac-helper.exe');
   }
   return contents === null ? posix.join(appDir, 'helpers/mac/.build/release/ac-helper') : posix.join(contents, 'MacOS/ac-helper');
 }

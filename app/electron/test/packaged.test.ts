@@ -58,16 +58,17 @@ function fakeTools(seed = { version: '1' }) {
  * An app at `<root>/Agentic Complex.app` as package_app.py lays it out: host and renderer placed in `Contents`; `portable`
  * puts every other component in `Resources/components` beside the lock, `split` keeps web-ui there and the rest in
  * `<root>/components` with `index.json`. On Windows the portable directory `<root>/Agentic Complex` takes the place of
- * `Contents`, with the exes in it and `resources` below it.
+ * `Contents`, with the shell's exe in it, the renderer's in `bin` and `resources` below it.
  */
 function packagedApp(root: string, layout: 'portable' | 'split' = 'portable', os: ShellPlatform = 'mac') {
   const windows = os === 'windows';
   const app = join(root, windows ? 'Agentic Complex' : 'Agentic Complex.app'), contents = windows ? app : join(app, 'Contents');
   const resources = join(contents, windows ? 'resources' : 'Resources'), platform = windows ? 'windows-x64' : 'macos-arm64';
   const host = windows ? 'Agentic Complex.exe' : 'MacOS/AgenticComplex', renderer = windows ? 'efw.exe' : 'MacOS/AgenticComplexMetalAvatar';
+  const rendererPlaced = windows ? 'bin/efw.exe' : renderer;
   const parts: { id: string; entrypoints: Record<string, string>; placed?: Record<string, string>; files: Record<string, string> }[] = [
     { id: 'host', entrypoints: { executable: host }, placed: { [host]: host }, files: {} },
-    { id: 'renderer', entrypoints: { executable: renderer }, placed: { [renderer]: renderer }, files: {} },
+    { id: 'renderer', entrypoints: { executable: renderer }, placed: { [renderer]: rendererPlaced }, files: {} },
     { id: 'web-ui', entrypoints: { index: 'ui/main.html' }, files: { 'ui/main.html': '<p>', 'ui/art/brand/mark.png': 'png', 'ui-bridge/routes.json': '{}' } },
     windows ? { id: 'runtime.python', entrypoints: { python: 'python.exe' }, files: { 'python.exe': '' } }
       : { id: 'runtime.python', entrypoints: { python: 'bin/python3' }, files: { 'bin/python3': '#!/bin/sh\n' } },
@@ -419,10 +420,10 @@ test('without distribution.json (the repo) nothing is prepared; another schema i
 test('the helper of a packaged app is its Contents/MacOS/ac-helper; the repo keeps the build output', () => {
   assert.equal(helperExecutable('/r/app', 'darwin', '/A.app/Contents'), '/A.app/Contents/MacOS/ac-helper');
   assert.equal(helperExecutable('/r/app', 'darwin', null), '/r/app/helpers/mac/.build/release/ac-helper');
-  assert.equal(helperExecutable('C:\\r\\app', 'win32', 'C:\\AC'), 'C:\\AC\\ac-helper.exe');
+  assert.equal(helperExecutable('C:\\r\\app', 'win32', 'C:\\AC'), 'C:\\AC\\bin\\ac-helper.exe');
 });
 
-test('a Windows portable directory: its exes beside resources, the component Python run with -I -B, captures show her, no split layout', (t) => {
+test('a Windows portable directory: its shell exe beside resources and bin, the component Python run with -I -B, captures show her, no split layout', (t) => {
   const app = packagedApp(temp(t), 'portable', 'windows'), tools = fakeTools();
   assert.equal(packagedContents(app.resources), app.contents);
   const launch = preparePackaged(app.options, tools.ports)!;
@@ -430,7 +431,7 @@ test('a Windows portable directory: its exes beside resources, the component Pyt
   assert.equal('missing_components' in saved, false);
   assert.equal(saved.hide_on_screen_capture, false);
   assert.equal(saved.avatar_app, app.contents);
-  assert.equal(saved.avatar_executable, join(app.contents, 'efw.exe'));
+  assert.equal(saved.avatar_executable, join(app.contents, 'bin', 'efw.exe'));
   assert.equal(saved.python, join(app.bundle, 'runtime.python/payload/python.exe'));
   assert.equal(launch.webRoot, join(app.bundle, 'web-ui/payload/ui'));
   assert.deepEqual(tools.calls[0]!.args.slice(0, 3), ['-I', '-B', join(app.bundle, 'agentd/payload/agentd/character_tool.py')]);

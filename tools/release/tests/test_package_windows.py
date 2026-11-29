@@ -124,10 +124,13 @@ class PackageWindowsTests(unittest.TestCase):
         self.assertEqual(receipt['bytes'], sum((package / f).stat().st_size for f in files))
         self.assertEqual(receipt['fuses'], FUSES)
         top = {f for f in files if '/' not in f}
-        self.assertEqual(top, {'Agentic Complex.exe', 'ac-helper.exe', 'sherpa-onnx-c-api.dll', 'onnxruntime.dll', 'efw.exe',
-                               'depth_copy.spv', 'premultiply_alpha.spv', 'window-envelopes.json', 'ffmpeg.dll', 'icudtl.dat', 'LICENSE'})
-        self.assertEqual((package / 'window-envelopes.json').read_bytes(), self.envelopes.read_bytes())
-        for name in ('sherpa-onnx-c-api.dll', 'onnxruntime.dll'): self.assertEqual((package / name).read_text(), 'dll ' + name)
+        # The one exe a user may start sits at the top; the helper and the renderer, which only the shell starts, are in bin\.
+        self.assertEqual(top, {'Agentic Complex.exe', 'ffmpeg.dll', 'icudtl.dat', 'LICENSE'})
+        self.assertEqual({f for f in files if f.startswith('bin/')},
+                         {'bin/' + name for name in ('ac-helper.exe', 'sherpa-onnx-c-api.dll', 'onnxruntime.dll', 'efw.exe',
+                                                     'depth_copy.spv', 'premultiply_alpha.spv', 'window-envelopes.json')})
+        self.assertEqual((package / 'bin/window-envelopes.json').read_bytes(), self.envelopes.read_bytes())
+        for name in ('sherpa-onnx-c-api.dll', 'onnxruntime.dll'): self.assertEqual((package / 'bin' / name).read_text(), 'dll ' + name)
         self.assertEqual(sorted(p.name for p in (package / 'licenses').iterdir()),
                          ['onnxruntime-LICENSE.txt', 'onnxruntime-ThirdPartyNotices.txt', 'sherpa-onnx-LICENSE.txt'])
         self.assertEqual((package / 'Agentic Complex.exe').read_text(), 'electron electron.exe')
@@ -204,9 +207,9 @@ class PackageWindowsTests(unittest.TestCase):
         self.assertEqual(entries['host'], {'executable': 'Agentic Complex.exe'})
         self.assertEqual(entries['renderer'], {'executable': 'efw.exe'})
         self.assertEqual(manifests['agentd']['requires'], {'runtime.python': '3.12.10'})
-        self.assertEqual(manifests['renderer']['placed'], {name: name for name in ('efw.exe', 'depth_copy.spv', 'premultiply_alpha.spv', 'window-envelopes.json')})
+        self.assertEqual(manifests['renderer']['placed'], {name: 'bin/' + name for name in ('efw.exe', 'depth_copy.spv', 'premultiply_alpha.spv', 'window-envelopes.json')})
         placed = manifests['host']['placed']
-        self.assertEqual(list(placed)[:2], ['Agentic Complex.exe', 'ac-helper.exe'])
+        self.assertEqual(list(placed)[:2], ['Agentic Complex.exe', 'bin/ac-helper.exe'])
         self.assertTrue({'resources/app', 'resources/parent_watch.py', 'locales', 'ffmpeg.dll'} <= set(placed))
         self.assertFalse({'resources', 'resources/default_app.asar', 'electron.exe'} & set(placed))
         package = self.output / 'Agentic Complex'
@@ -271,7 +274,7 @@ class PackageWindowsTests(unittest.TestCase):
         self.stage()
         package = self.output / 'Agentic Complex'
         self.assertEqual((package / 'resources/components/agentd/payload/agentd/brain/canon-windows.json').read_bytes(), guard.read_bytes())
-        self.assertEqual((package / 'window-envelopes.json').read_bytes(), self.envelopes.read_bytes())
+        self.assertEqual((package / 'bin/window-envelopes.json').read_bytes(), self.envelopes.read_bytes())
         self.assertFalse([f for f in self.files(package) if f.lower().endswith('resources/window-envelopes.json')])
         shutil.rmtree(self.output)
         self.profile.write_text(json.dumps(dict(schema='endfield-release-config/v0')))
@@ -369,8 +372,9 @@ class PackageWindowsTests(unittest.TestCase):
         components = {row['id']: row for row in found['components']}
         self.assertEqual(set(components), {'runtime.python', 'harness.pi', 'agentd', 'web-ui', 'characters.fixture', 'renderer', 'host'})
         # host's are its placed paths (the exe, the runtime's files and resources\app) and its component.json.
-        host = [f for f in files if '/' not in f and f not in ('efw.exe', 'depth_copy.spv', 'premultiply_alpha.spv', 'window-envelopes.json', 'big copy.bin')]
-        host += [f for f in files if f.startswith(('locales/', 'licenses/', 'resources/app/', 'resources/components/host/'))]
+        host = [f for f in files if '/' not in f and f != 'big copy.bin']
+        host += [f for f in files if f.startswith(('bin/ac-helper.exe', 'bin/sherpa-onnx-c-api.dll', 'bin/onnxruntime.dll', 'locales/',
+                                                   'licenses/', 'resources/app/', 'resources/components/host/'))]
         self.assertEqual(components['host']['files'], len(host + ['resources/parent_watch.py']))
         self.assertEqual(components['renderer']['files'], 5)
         self.assertEqual(sorted(row['path'] for row in found['large']),
