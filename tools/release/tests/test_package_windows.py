@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_components
@@ -37,7 +38,7 @@ class PackageWindowsTests(unittest.TestCase):
                          'Lib/os.py', 'Lib/encodings/__init__.py', 'Lib/__pycache__/os.cpython-312.pyc', 'Lib/test/test_os.py',
                          'Lib/site-packages/host_only.py', 'Scripts/pip.exe', 'include/Python.h', 'libs/python312.lib',
                          'Doc/python.chm', 'Tools/i18n/msgfmt.py', 'LICENSE.txt'):
-            (python / relative).parent.mkdir(parents=True, exist_ok=True); (python / relative).write_text('python ' + relative)
+            (python / relative).parent.mkdir(parents=True, exist_ok=True); (python / relative).write_text('# python ' + relative)
         self.python = python
         self.prepared = prepared_fixture(self.root / 'harness', platform='win32-x64')
         # pywin32's IDE and help file, which every Windows site has.
@@ -88,7 +89,10 @@ class PackageWindowsTests(unittest.TestCase):
             order.append('vpk')
             self.icon = icon and icon.read_bytes()
             return [dict(file=PACK_ID + '-win-Setup.exe', bytes=1, sha256='0' * 64)]
+        # The fixture's python.exe cannot run here; this interpreter compiles the zipped stdlib instead.
+        zip_stdlib = build_components.zip_stdlib
         with patch.object(build_components, 'python_version', return_value='3.12.10') as version, \
+                patch.object(build_components, 'zip_stdlib', side_effect=lambda python, *a: zip_stdlib(Path(sys.executable), *a)), \
                 patch.object(package_windows, 'brand', side_effect=lambda *a: order.append('brand') or BRANDING) as brand, \
                 patch.object(package_windows, 'flip_fuses', side_effect=lambda *a: order.append('fuses') or FUSES) as fuses, \
                 patch.object(package_windows, 'check_runtime_python') as check, \
@@ -152,9 +156,11 @@ class PackageWindowsTests(unittest.TestCase):
         runtime = self.output / 'Agentic Complex/resources/components/runtime.python/payload'
         files = self.files(runtime)
         for relative in ('python.exe', 'pythonw.exe', 'python312.dll', 'vcruntime140.dll', 'DLLs/_ssl.pyd', 'DLLs/libssl-3.dll',
-                         'Lib/os.py', 'Lib/encodings/__init__.py', 'LICENSE.txt',
+                         'Lib/os.py', 'python312.zip', 'LICENSE.txt',
                          'licenses/numpy/LICENSE.txt'):
             self.assertIn(relative, files)
+        self.assertNotIn('Lib/encodings/__init__.py', files)
+        with zipfile.ZipFile(runtime / 'python312.zip') as packed: self.assertIn('encodings/__init__.py', packed.namelist())
         for relative in ('Lib/__pycache__/os.cpython-312.pyc', 'Lib/test/test_os.py', 'Lib/site-packages/host_only.py',
                          'Scripts/pip.exe', 'include/Python.h', 'libs/python312.lib', 'Doc/python.chm', 'Tools/i18n/msgfmt.py'):
             self.assertNotIn(relative, files)
@@ -164,7 +170,7 @@ class PackageWindowsTests(unittest.TestCase):
 
     def test_runtime_python_leaves_out_tests_stubs_pythonwin_and_the_stdlib_agentd_never_imports(self):
         for relative in ('Lib/ensurepip/__init__.py', 'Lib/venv/__init__.py', 'Lib/pydoc_data/topics.py', 'Lib/lib2to3/__init__.py'):
-            (self.python / relative).parent.mkdir(parents=True); (self.python / relative).write_text('python ' + relative)
+            (self.python / relative).parent.mkdir(parents=True); (self.python / relative).write_text('# python ' + relative)
         site = self.prepared / 'python-site'
         for relative in ('numpy/core.py', 'numpy/core.pyi', 'numpy/tests/test_core.py'):
             (site / relative).parent.mkdir(parents=True, exist_ok=True); (site / relative).write_text('site ' + relative)

@@ -19,6 +19,8 @@ from pathlib import Path
 runtime = Path(sys.argv[1]).resolve()
 assert sys.flags.isolated and Path(sys.prefix).resolve() == runtime
 assert all(p and Path(p).resolve().is_relative_to(runtime) for p in sys.path), sys.path
+# The standard library loads its compiled code from the zip.
+assert Path(json.__file__).resolve() == runtime / 'lib/python312.zip/json/__init__.pyc', json.__file__
 names = json.loads(sys.argv[2])
 for name in names:
     try:

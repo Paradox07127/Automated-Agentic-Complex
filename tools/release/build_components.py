@@ -7,6 +7,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
@@ -128,8 +130,50 @@ def python_version(executable):
                                    text=True).strip()
 
 
+# Standard library left out of python312.zip: getpath finds the prefix by os.py, and venv copies the scripts beside its __file__.
+STDLIB_UNZIPPED = ('os.py', 'venv')
+# Each .pyc names its source by its path in the zip, not the build host's. A timestamp .pyc would not match the .py's zip
+# date, and zipimport would compile the .py again on every start.
+COMPILE_STDLIB = ('import pathlib, py_compile, sys\n'
+                  'root = pathlib.Path(sys.argv[1])\n'
+                  'for source in root.rglob("*.py"):\n'
+                  '    py_compile.compile(str(source), str(source.with_suffix(".pyc")), source.relative_to(root).as_posix(),\n'
+                  '                       doraise=True, invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)\n')
+# Dist-info files neither an import nor importlib.metadata reads.
+DIST_INFO_UNUSED = ('RECORD', 'INSTALLER', 'REQUESTED', 'WHEEL')
+
+
+def zip_stdlib(python, stdlib, archive):
+    """Move the .py files under stdlib, less _sysconfigdata_*.py and STDLIB_UNZIPPED, into archive, each with the .pyc the
+    interpreter python compiles from it. Runs before site-packages is copied in; extension modules are no .py files."""
+    sources = sorted(path.relative_to(stdlib) for path in stdlib.rglob('*.py'))
+    sources = [relative for relative in sources
+               if relative.parts[0] not in STDLIB_UNZIPPED and not relative.parts[0].startswith('_sysconfigdata_')]
+    with tempfile.TemporaryDirectory(prefix='.stdlib-', dir=archive.parent) as temporary:
+        temporary = Path(temporary)
+        for relative in sources:
+            (temporary / relative).parent.mkdir(parents=True, exist_ok=True)
+            (stdlib / relative).rename(temporary / relative)
+        subprocess.check_call([str(python), '-I', '-B', '-c', COMPILE_STDLIB, str(temporary)])
+        with zipfile.ZipFile(archive, 'x') as packed:
+            for relative in sources:
+                for name in (relative, relative.with_suffix('.pyc')):
+                    packed.writestr(zipfile.ZipInfo(name.as_posix()), (temporary / name).read_bytes(), zipfile.ZIP_DEFLATED)
+    for directory in sorted((path for path in stdlib.rglob('*') if path.is_dir()), reverse=True):
+        if not any(directory.iterdir()): directory.rmdir()
+
+
+def strip_python_site(site):
+    """Remove test suites, type stubs and DIST_INFO_UNUSED from site; nothing in the runtime loads them."""
+    for tests in sorted(site.rglob('tests')):
+        if tests.is_dir(): shutil.rmtree(tests)
+    for stub in [*site.rglob('*.pyi'), *site.rglob('py.typed')]: stub.unlink()
+    for info in site.glob('*.dist-info'):
+        for name in DIST_INFO_UNUSED: (info / name).unlink(missing_ok=True)
+
+
 def stage_runtime_python(stage, *, python, prepared_site, pins):
-    """Stage the stripped CPython prefix and locked site-packages."""
+    """Stage the stripped CPython prefix with its standard library in lib/python312.zip, and locked site-packages."""
     stage, python, prepared_site = map(Path, (stage, python, prepared_site))
     prepared_site = prepared_site.resolve()
     version = python_version(python.resolve() / 'bin/python3')
@@ -143,10 +187,10 @@ def stage_runtime_python(stage, *, python, prepared_site, pins):
     # The installer rewrote the build prefixes to its install path; /install is the prefix python-build-standalone builds with.
     for sysconfig in (runtime / 'lib/python3.12').glob('_sysconfigdata_*.py'):
         sysconfig.write_text(sysconfig.read_text().replace(str(python), '/install'))
+    zip_stdlib(python / 'bin/python3', runtime / 'lib/python3.12', runtime / 'lib/python312.zip')
     runtime_site = runtime / 'lib/python3.12/site-packages'
     copy_python_site(prepared_site, runtime_site)
-    for tests in sorted(runtime_site.rglob('tests')):
-        if tests.is_dir(): shutil.rmtree(tests)
+    strip_python_site(runtime_site)
     wrapper = runtime / 'bin/agentic-complex-python'
     wrapper.write_text('#!/bin/sh\nexec "$(dirname "$0")/python3" -I -B "$@"\n'); wrapper.chmod(0o755)
     shutil.copytree(prepared_site / ('numpy-' + pins['numpy'] + '.dist-info/licenses'), runtime / 'licenses/numpy')
@@ -172,12 +216,11 @@ def stage_runtime_python_windows(stage, *, python, prepared_site, pins):
     runtime = stage / 'runtime.python/payload'
     shutil.copytree(python, runtime, ignore=lambda directory, names: [
         name for name in names if name == '__pycache__' or name.endswith('.pyc') or Path(directory, name) in skipped])
+    zip_stdlib(python / 'python.exe', runtime / 'Lib', runtime / 'python312.zip')
     runtime_site = runtime / 'Lib/site-packages'
     copy_python_site(prepared_site, runtime_site)
-    # Test suites, type stubs and pywin32's Pythonwin IDE and help file: nothing in the runtime loads them.
-    for tests in sorted(runtime_site.rglob('tests')):
-        if tests.is_dir(): shutil.rmtree(tests)
-    for stub in runtime_site.rglob('*.pyi'): stub.unlink()
+    strip_python_site(runtime_site)
+    # pywin32's Pythonwin IDE and help file: nothing in the runtime loads them.
     shutil.rmtree(runtime_site / 'pythonwin')
     (runtime_site / 'PyWin32.chm').unlink()
     shutil.copytree(prepared_site / ('numpy-' + pins['numpy'] + '.dist-info/licenses'), runtime / 'licenses/numpy')

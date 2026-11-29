@@ -1,7 +1,9 @@
 import csv
 import hashlib
 from importlib import metadata
+import importlib.util
 import json
+import marshal
 import os
 import re
 import shutil
@@ -11,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_components
@@ -24,6 +27,7 @@ from test_character_library import fixture as character_fixture
 from character_library import Package
 import pool_codec
 LIBRARY = ROOT / 'protocol/character-library/fixtures/library'
+FAKE_PYTHON = '#!/bin/sh\ncase "$*" in *python_version*) printf "3.12.99\\n";; *) exec "' + sys.executable + '" "$@";; esac\n'
 
 
 class BuildComponentsTests(unittest.TestCase):
@@ -33,7 +37,8 @@ class BuildComponentsTests(unittest.TestCase):
         self.root = Path(temporary.name)
         self.stage = self.root / 'stage'; self.stage.mkdir()
         self.python = self.root / 'python'; (self.python / 'bin').mkdir(parents=True)
-        (self.python / 'bin/python3.12').write_text('#!/bin/sh\nprintf "3.12.99\\n"\n')
+        # The test's own interpreter compiles the standard library zip.
+        (self.python / 'bin/python3.12').write_text(FAKE_PYTHON)
         (self.python / 'bin/python3.12').chmod(0o755)
         (self.python / 'bin/python3').symlink_to('python3.12')
         inherited = self.python / 'lib/python3.12/site-packages'; inherited.mkdir(parents=True)
@@ -178,7 +183,7 @@ class BuildComponentsTests(unittest.TestCase):
                    'bin/2to3', 'bin/python3.12-config', 'lib/python3.12/tkinter/__init__.py', 'lib/python3.12/idlelib/idle.py',
                    'lib/python3.12/ensurepip/__init__.py', 'lib/python3.12/lib2to3/main.py', 'lib/python3.12/test/x.py',
                    'lib/python3.12/config-3.12-darwin/Makefile', 'lib/python3.12/lib-dynload/_tkinter.cpython-312-darwin.so']
-        kept = ['lib/python3.12/os.py', 'lib/python3.12/lib-dynload/_ssl.cpython-312-darwin.so', 'lib/python3.12/threading.py']
+        kept = ['lib/python3.12/os.py', 'lib/python3.12/lib-dynload/_ssl.cpython-312-darwin.so']
         for relative in dropped + kept:
             (self.python / relative).parent.mkdir(parents=True, exist_ok=True); (self.python / relative).write_text(relative)
         self.add_files(self.prepared / 'python-site', 'pydantic', {'tested/__init__.py': 'keep', 'tested/tests/test_x.py': 'drop',
@@ -205,6 +210,74 @@ class BuildComponentsTests(unittest.TestCase):
         self.assertEqual(list(runtime.rglob('*.pyc')), [])
         self.assertEqual((runtime / 'lib/python3.12/_sysconfigdata__darwin_darwin.py').read_text(),
                          "build_time_vars = {'BINDIR': '/install/bin', 'CC': 'clang'}\n")
+
+    def write_stdlib(self, stdlib):
+        """A standard library with a package, the modules kept out of the zip, an extension module and a data file."""
+        for relative in ('json/__init__.py', 'json/decoder.py', 'os.py', 'venv/__init__.py', '_sysconfigdata__darwin_darwin.py',
+                         'email/architecture.rst', 'lib-dynload/_ssl.cpython-312-darwin.so'):
+            (stdlib / relative).parent.mkdir(parents=True, exist_ok=True)
+            (stdlib / relative).write_text(f'NAME = {relative!r}\n')
+
+    def assert_stdlib_zipped(self, stdlib, archive, outside):
+        with zipfile.ZipFile(archive) as packed:
+            entries = {name: packed.read(name) for name in packed.namelist()}
+        self.assertEqual(set(entries), {'json/__init__.py', 'json/__init__.pyc', 'json/decoder.py', 'json/decoder.pyc'})
+        self.assertEqual(entries['json/decoder.py'], b"NAME = 'json/decoder.py'\n")
+        pyc = entries['json/decoder.pyc']
+        # An unchecked-hash .pyc whose code names its source by its path in the zip.
+        self.assertEqual(pyc[:4], importlib.util.MAGIC_NUMBER)
+        self.assertEqual(int.from_bytes(pyc[4:8], 'little'), 1)
+        self.assertEqual(marshal.loads(pyc[16:]).co_filename, 'json/decoder.py')
+        self.assertFalse([name for name, data in entries.items() if str(self.root).encode() in data])
+        for relative in outside:
+            self.assertTrue((stdlib / relative).is_file(), relative)
+        self.assertFalse((stdlib / 'json').exists())
+        self.assertEqual(list(stdlib.parent.glob('.stdlib-*')), [])
+
+    def write_typed_site(self):
+        site = self.prepared / 'python-site'
+        self.add_files(site, 'pydantic', {'typed/__init__.py': 'keep', 'typed/__init__.pyi': 'drop', 'typed/py.typed': 'drop'})
+        info = site / ('pydantic-' + self.pins['pydantic'] + '.dist-info')
+        for name in ('INSTALLER', 'REQUESTED', 'WHEEL', 'entry_points.txt', 'licenses/LICENSE'):
+            (info / name).parent.mkdir(exist_ok=True); (info / name).write_text(name)
+        return info.name
+
+    def assert_site_stripped(self, site, info):
+        self.assertTrue((site / 'typed/__init__.py').is_file())
+        self.assertEqual([*site.rglob('*.pyi'), *site.rglob('py.typed')], [])
+        self.assertEqual({path.relative_to(site / info).as_posix() for path in (site / info).rglob('*') if path.is_file()},
+                         {'METADATA', 'entry_points.txt', 'licenses/LICENSE'})
+        self.assertEqual(list(site.glob('*.dist-info/RECORD')), [])
+
+    def test_runtime_python_zips_its_standard_library_and_strips_the_site(self):
+        self.write_stdlib(self.python / 'lib/python3.12')
+        info = self.write_typed_site()
+        build_components.stage_runtime_python(self.stage, python=self.python,
+                                              prepared_site=self.prepared / 'python-site', pins=self.pins)
+        runtime = self.stage / 'runtime.python/payload'
+        self.assert_stdlib_zipped(runtime / 'lib/python3.12', runtime / 'lib/python312.zip', (
+            'os.py', 'venv/__init__.py', '_sysconfigdata__darwin_darwin.py', 'email/architecture.rst',
+            'lib-dynload/_ssl.cpython-312-darwin.so'))
+        self.assert_site_stripped(runtime / 'lib/python3.12/site-packages', info)
+
+    def test_windows_runtime_python_zips_its_standard_library_beside_python_exe_and_strips_the_site(self):
+        python = self.root / 'Python312'
+        self.write_stdlib(python / 'Lib')
+        (python / 'python.exe').write_text(FAKE_PYTHON); (python / 'python.exe').chmod(0o755)
+        (python / 'DLLs').mkdir(); (python / 'DLLs/_ssl.pyd').write_text('extension')
+        info = self.write_typed_site()
+        for relative in ('pythonwin/win32ui.pyd', 'PyWin32.chm'):
+            (self.prepared / 'python-site' / relative).parent.mkdir(exist_ok=True)
+            (self.prepared / 'python-site' / relative).write_text(relative)
+        build_components.stage_runtime_python_windows(self.stage, python=python,
+                                                      prepared_site=self.prepared / 'python-site', pins=self.pins)
+        runtime = self.stage / 'runtime.python/payload'
+        self.assertTrue((runtime / 'python312.zip').is_file())
+        self.assertTrue((runtime / 'DLLs/_ssl.pyd').is_file())
+        # Lib/venv is one of the packages the Windows runtime leaves out.
+        self.assert_stdlib_zipped(runtime / 'Lib', runtime / 'python312.zip', ('os.py', 'email/architecture.rst'))
+        self.assertFalse((runtime / 'Lib/venv').exists())
+        self.assert_site_stripped(runtime / 'Lib/site-packages', info)
 
     def test_ui_art_naming_a_file_outside_the_art_directory_is_refused(self):
         outside = self.root / 'outside.png'; outside.write_bytes(b'outside')
