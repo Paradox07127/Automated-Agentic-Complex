@@ -73,7 +73,8 @@ function setup(mode = '', timeScale = 0.1) {
   return {
     dir, support, helper, states, launches: () => lines(launches).length,
     received: () => lines(received).map((l) => JSON.parse(l) as { id: number; op: string; params: Record<string, unknown> }),
-    log: () => lines(join(support, 'logs', 'companion.log')),
+    // appendLog queues its writes: flush them before the file is read.
+    log: async () => { await flushLogs(); return lines(join(support, 'logs', 'companion.log')); },
     done: async () => {
       await helper.stop();
       rmSync(dir, { recursive: true, force: true });
@@ -103,7 +104,8 @@ test('hello first, then requests; stop sends shutdown and the helper exits 0', a
     assert.deepEqual(s.received()[0]!.params, { protocol: 1, client: 'electron', client_version: 'test' });
     assert.deepEqual(s.received().map((r) => r.id), [1, 2, 3]);
     assert.deepEqual(s.states, ['starting', 'running', 'stopped']);
-    assert.ok(s.log().some((l) => l.includes('exit child=helper status=0')), s.log().join('\n'));
+    const log = await s.log();
+    assert.ok(log.some((l) => l.includes('exit child=helper status=0')), log.join('\n'));
     assert.deepEqual(await s.helper.request('screens.list'), { ok: false, error: { code: 'helper_exited', message: 'the helper is not running' } });
   } finally {
     await s.done();
@@ -142,7 +144,8 @@ test('a request without an answer in time is helper_timeout and cancelled; three
     await s.helper.request('windows.list');
     assert.ok(await until(10, () => s.launches() === 2 && s.helper.state.kind === 'running'), s.states.join(' '));
     assert.ok(s.states.includes('backoff(1)'), s.states.join(' '));
-    assert.ok(s.log().some((l) => l.includes('KILL helper reason=windows.list timed out 3 times in a row')), s.log().join('\n'));
+    const log = await s.log();
+    assert.ok(log.some((l) => l.includes('KILL helper reason=windows.list timed out 3 times in a row')), log.join('\n'));
   } finally {
     await s.done();
   }
@@ -323,7 +326,8 @@ test('an illegal line from the helper ends it and counts as a crash', async () =
   try {
     s.helper.start();
     assert.ok(await until(10, () => s.launches() >= 2), s.states.join(' '));
-    assert.ok(s.log().some((l) => l.includes('KILL helper reason=a line is not JSON')), s.log().join('\n'));
+    const log = await s.log();
+    assert.ok(log.some((l) => l.includes('KILL helper reason=a line is not JSON')), log.join('\n'));
     assert.ok(s.states.includes('backoff(1)'), s.states.join(' '));
   } finally {
     await s.done();
@@ -341,7 +345,8 @@ test('a helper that ignores shutdown and SIGTERM is killed after the two graces'
     // Windows has no SIGTERM to ignore: the first kill (TerminateProcess) ends it after the shutdown grace alone.
     const [least, signal] = process.platform === 'win32' ? [0.1, 15] : [0.25, 9];
     assert.ok(took >= least && took < 5, `${took}`);
-    assert.ok(s.log().some((l) => l.includes(`exit child=helper signal=${signal}`)), s.log().join('\n'));
+    const log = await s.log();
+    assert.ok(log.some((l) => l.includes(`exit child=helper signal=${signal}`)), log.join('\n'));
     assert.equal(s.helper.state.kind, 'stopped');
   } finally {
     await s.done();
