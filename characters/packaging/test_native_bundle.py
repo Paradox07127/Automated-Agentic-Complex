@@ -42,24 +42,24 @@ class BundleTests(unittest.TestCase):
    extra=dict(schema='metal-actor-clip-v2',base=dict(keys=bk,bones=bb))
   clip=self.doc('actor/clips/clip.json',dict(dict(schema='metal-actor-clip-v1',keys=keys,oracle=oracle or keys),**extra));clip['file']='clips/clip.json';clip.update(name='idle',length=1,loop=True,curve_count=0)
   rig=self.doc('actor/rig.json',dict(schema='metal-actor-rig-v1',nodes=[]));archive=self.doc('actor/manifest.json',dict(schema='metal-actor-source-export-v1',rig=rig,clips=[clip]))
-  contract=self.doc('c7/animation/palette.json',dict(meshes=[dict(mesh='body')]))
-  config=self.doc('c7/render/config.json',dict(camera='fixture'));bundle=self.blob('c7/animation/clips.bundle',b'opaque source container, not runtime Unity')
+  contract=self.doc('presentation/animation/palette.json',dict(meshes=[dict(mesh='body')]))
+  config=self.doc('presentation/render/config.json',dict(camera='fixture'));bundle=self.blob('presentation/animation/clips.bundle',b'opaque source container, not runtime Unity')
   # The pack names its documents by file alone.
-  c7=self.doc('c7/pack.json',dict(schema='endfield-character-pack/v1',id='fixture',appearances=[dict(id='default')],render=dict(manifest=dict(file=source['file']),config=dict(file=config['file'])),animation=dict(palette_contract=dict(file=contract['file']),clips=bundle,data=[]),interaction=dict(data=[])))
+  presentation=self.doc('presentation/pack.json',dict(schema='endfield-character-pack/v1',id='fixture',appearances=[dict(id='default')],render=dict(manifest=dict(file=source['file']),config=dict(file=config['file'])),animation=dict(palette_contract=dict(file=contract['file']),clips=bundle,data=[]),interaction=dict(data=[])))
   evidence=self.doc('proof.json',dict(proof=True));evidence['file']=str(self.inputs/'proof.json')
   sourceproof=self.doc('lighting/env/provenance.json',dict(source='proof only'));cube=self.blob('lighting/env/cube.bytes');hdri=self.doc('lighting/env/hdri.json',dict(schema='metal-product-hdri-environment-input-v1',source_manifest=sourceproof,probe_evidence=evidence,reflection_cube=cube));hdri['file']='env/hdri.json'
   sphere=self.doc('lighting/sphere.json',dict(spheres=[]));lighting=self.doc('lighting/lighting.json',dict(schema='metal-product-lighting/v1',sphere_source=sphere,environment=hdri))
   def absolute(r,p):return dict(r,file=str(self.inputs/p))
-  e=dict(id='fixture',default_clip='idle',c7=absolute(c7,'c7/pack.json'),actor_archive=absolute(archive,'actor/manifest.json'),source=absolute(source,'source/manifest.json'),library=absolute(lib,'programs/manifest.json'),graph=absolute(graph,'graph/frame-graph.json'),lighting=absolute(lighting,'lighting/lighting.json'))
+  e=dict(id='fixture',default_clip='idle',presentation=absolute(presentation,'presentation/pack.json'),actor_archive=absolute(archive,'actor/manifest.json'),source=absolute(source,'source/manifest.json'),library=absolute(lib,'programs/manifest.json'),graph=absolute(graph,'graph/frame-graph.json'),lighting=absolute(lighting,'lighting/lighting.json'))
   path=self.root/'recipe.json';path.write_bytes(n.json_bytes(dict(schema='metal-native-bundle-recipe/v1',characters=[e])));return path
  def testRelocateAfterOriginalInputsRemovedAndCascadeSHA(self):
   recipe=self.recipe();original=n.load(recipe)['characters'][0];out=n.build(recipe,self.root/'bundle');manifest=n.load(out/'bundle.json');e=manifest['characters'][0]
-  self.assertEqual(e['source']['sha256'],original['source']['sha256']);self.assertEqual(e['c7']['sha256'],original['c7']['sha256']);self.assertNotEqual(e['lighting']['sha256'],original['lighting']['sha256'])
+  self.assertEqual(e['presentation']['file'],'characters/fixture/presentation.json');self.assertEqual(e['source']['sha256'],original['source']['sha256']);self.assertEqual(e['presentation']['sha256'],original['presentation']['sha256']);self.assertNotEqual(e['lighting']['sha256'],original['lighting']['sha256'])
   relocated=self.root/'new location'/'renamed';relocated.parent.mkdir();out.rename(relocated);shutil.rmtree(self.inputs);result=n.verify_isolated(relocated)
   self.assertTrue(result['all_runtime_dependencies_relative']);self.assertTrue((relocated/'characters/fixture/actor/clips/curve.keys').is_file())
   self.assertFalse(any('not-shipped' in f['file'] for f in manifest['files']))
  def testPackWhoseRenderFolderHoldsOnlyTheConfigVerifies(self):
-  out=n.build(self.recipe(),self.root/'bundle');render=out/'characters/fixture/c7/render'
+  out=n.build(self.recipe(),self.root/'bundle');render=out/'characters/fixture/render'
   for p in [p for p in render.rglob('*') if p.is_file() and p.name!='config.json']:p.unlink()
   manifest=n.load(out/'bundle.json');manifest['files']=[f for f in manifest['files'] if (out/f['file']).is_file()];(out/'bundle.json').write_bytes(n.json_bytes(manifest))
   self.assertEqual([p.name for p in render.rglob('*') if p.is_file()],['config.json'])
@@ -125,7 +125,7 @@ class BundleTests(unittest.TestCase):
   out=n.build(self.recipe(),self.root/'bundle');(out/'characters/fixture/source/data.bin').write_bytes(b'bad');self.assertRaises(n.BundleError,n.verify,out)
  def testDerivedVisibilityHasTheOriginalRolesDrawCoverageAndRejectsUnknownTargets(self):
   out=n.build(self.recipe(),self.root/'bundle');entry=n.load(out/'bundle.json')['characters'][0]
-  pack_path=out/entry['c7']['file'];pack=n.load(pack_path)
+  pack_path=out/entry['presentation']['file'];pack=n.load(pack_path)
   contract_path=pack_path.parent/'animation'/pack['animation']['palette_contract']['file']
   contract=n.load(contract_path);contract['clips']=[dict(name='idle')]
   contract['meshes'][0]['visible_with_clips']=['idle'];contract_path.write_bytes(n.json_bytes(contract))
@@ -144,7 +144,7 @@ class BundleTests(unittest.TestCase):
   self.assertRaises(n.BundleError,n.character_coverage,out,entry)
  def testActionOnlyPropMustHaveDrawsAndBlocksOnlyItsAction(self):
   out=n.build(self.recipe(),self.root/'bundle');entry=n.load(out/'bundle.json')['characters'][0]
-  pack_path=out/entry['c7']['file'];pack=n.load(pack_path)
+  pack_path=out/entry['presentation']['file'];pack=n.load(pack_path)
   contract_path=pack_path.parent/'animation'/pack['animation']['palette_contract']['file'];contract=n.load(contract_path)
   contract['meshes'].append(dict(mesh='book',visible_with_clips=['read']))
   contract_path.write_bytes(n.json_bytes(contract))
@@ -156,10 +156,10 @@ class BundleTests(unittest.TestCase):
  def testAnAppearanceTheCallerRequiresMustShowTheDefaultClipFullyPrepared(self):
   # As the outfit tools require of a weapon toggle's two appearances.
   out=n.build(self.recipe(),self.root/'bundle');manifest=n.load(out/'bundle.json');entry=manifest['characters'][0]
-  pack_path=out/entry['c7']['file'];pack=n.load(pack_path);pack['appearances'].append(dict(id='armed'));pack_path.write_bytes(n.json_bytes(pack))
+  pack_path=out/entry['presentation']['file'];pack=n.load(pack_path);pack['appearances'].append(dict(id='armed'));pack_path.write_bytes(n.json_bytes(pack))
   contract_path=pack_path.parent/'animation'/pack['animation']['palette_contract']['file'];contract=n.load(contract_path)
   contract['meshes'].append(dict(mesh='sword',appearances=['armed']));contract_path.write_bytes(n.json_bytes(contract))
-  entry['c7'].update(sha256=n.digest(pack_path),byte_count=pack_path.stat().st_size);self.relist(out,manifest)
+  entry['presentation'].update(sha256=n.digest(pack_path),byte_count=pack_path.stat().st_size);self.relist(out,manifest)
   n.verify(out);n.verify(out,required={'fixture':['default']})
   for appearance in ['armed','absent']:
    with self.subTest(appearance=appearance),self.assertRaisesRegex(n.BundleError,'default clip is not fully prepared in appearance '+appearance+'$'):
@@ -167,12 +167,12 @@ class BundleTests(unittest.TestCase):
  def testPackRowsAreReadByFileAndNoCrossDocumentShaIsChecked(self):
   # As packages built before carry them: pack rows pinned by a sha256, a graph and a pack bound to a source manifest by its sha256.
   out=n.build(self.recipe(),self.root/'bundle');manifest=n.load(out/'bundle.json');e=manifest['characters'][0]
-  pack_path=out/e['c7']['file'];pack=n.load(pack_path)
+  pack_path=out/e['presentation']['file'];pack=n.load(pack_path)
   for row in [pack['render']['manifest'],pack['render']['config'],pack['animation']['palette_contract']]:row.update(sha256='0'*64,byte_count=1)
-  def write(pack):pack_path.write_bytes(n.json_bytes(pack));e['c7'].update(sha256=n.digest(pack_path),byte_count=pack_path.stat().st_size)
+  def write(pack):pack_path.write_bytes(n.json_bytes(pack));e['presentation'].update(sha256=n.digest(pack_path),byte_count=pack_path.stat().st_size)
   write(pack);g=n.load(out/e['graph']['file']);g['manifest_sha256']='f'*64;self.rewrite(out,e,g);self.relist(out,manifest);n.verify(out)
   pack['interaction']['data'].append(dict(file='absent.json'));write(pack);self.relist(out,manifest)
-  with self.assertRaisesRegex(n.BundleError,'reference/inventory mismatch: characters/fixture/c7/interaction/absent.json$'):n.verify(out)
+  with self.assertRaisesRegex(n.BundleError,'reference/inventory mismatch: characters/fixture/interaction/absent.json$'):n.verify(out)
  def testADrawWhoseMaterialDisablesItsPassIsNotRequired(self):
   recipe=self.recipe();r=n.load(recipe);e=r['characters'][0];source=self.inputs/'source/manifest.json';s=n.load(source)
   s['draws'].append(dict(s['draws'][0],pass_name='CharacterOutline',serialized_disabled_lightmode_match=True));source.write_bytes(n.json_bytes(s))
@@ -182,9 +182,9 @@ class BundleTests(unittest.TestCase):
  def recipeWithPreGBufferQueue(self,queue):
   recipe=self.recipe();r=n.load(recipe);e=r['characters'][0];source=self.inputs/'source/manifest.json';s=n.load(source)
   s['draws'].append(dict(s['draws'][0],queue=queue,pass_name='PreGBuffer'));source.write_bytes(n.json_bytes(s))
-  c7=self.inputs/'c7/pack.json';pack=n.load(c7)
-  pack['render']['manifest'].update(sha256=n.digest(source),byte_count=source.stat().st_size);c7.write_bytes(n.json_bytes(pack))
-  e['c7'].update(sha256=n.digest(c7),byte_count=c7.stat().st_size);e['source'].update(sha256=n.digest(source),byte_count=source.stat().st_size)
+  presentation=self.inputs/'presentation/pack.json';pack=n.load(presentation)
+  pack['render']['manifest'].update(sha256=n.digest(source),byte_count=source.stat().st_size);presentation.write_bytes(n.json_bytes(pack))
+  e['presentation'].update(sha256=n.digest(presentation),byte_count=presentation.stat().st_size);e['source'].update(sha256=n.digest(source),byte_count=source.stat().st_size)
   graph=self.inputs/'graph/frame-graph.json';g=n.load(graph);g['manifest_sha256']=n.digest(source);g['passes'].insert(0,dict(g['passes'][0],id='pre-gbuffer',phase='pre-gbuffer',draws=[1]));g['frame_inputs']['visible_draws']=[1,0];graph.write_bytes(n.json_bytes(g))
   e['graph'].update(sha256=n.digest(graph),byte_count=graph.stat().st_size);recipe.write_bytes(n.json_bytes(r));return recipe
  def testATransparentDrawInThePreGBufferPassFails(self):
@@ -192,17 +192,17 @@ class BundleTests(unittest.TestCase):
  def testAnOpaqueDrawInThePreGBufferPassBuilds(self):
   n.verify(n.build(self.recipeWithPreGBufferQueue(2450),self.root/'bundle'))
  def testIndependentCompositeAndFacialPayloadsRemainClosedAfterRelocation(self):
-  recipe=self.recipe();r=n.load(recipe);c7=self.inputs/'c7/pack.json';pack=n.load(c7)
-  root=self.inputs/'c7/interaction/entities/ink';root.mkdir(parents=True)
+  recipe=self.recipe();r=n.load(recipe);presentation=self.inputs/'presentation/pack.json';pack=n.load(presentation)
+  root=self.inputs/'presentation/interaction/entities/ink';root.mkdir(parents=True)
   shutil.copytree(self.inputs/'actor',root/'actor')
-  palette=self.doc('c7/interaction/entities/ink/palette.json',dict(meshes=[dict(mesh='entity:ink/body')]))
+  palette=self.doc('presentation/interaction/entities/ink/palette.json',dict(meshes=[dict(mesh='entity:ink/body')]))
   palette['file']='entities/ink/palette.json'
   aux=n.load(root/'actor/manifest.json');ar=dict(file='entities/ink/actor/manifest.json',sha256=n.digest(root/'actor/manifest.json'))
-  composite=self.doc('c7/interaction/composites.json',dict(schema='endfield-runtime-composites/v1',character='fixture',entities=[dict(id='ink',archive=ar,palette=palette)],bindings=[dict(ownerClip='idle',entity='ink',animation=aux['clips'][0]['name'])]))
+  composite=self.doc('presentation/interaction/composites.json',dict(schema='endfield-runtime-composites/v1',character='fixture',entities=[dict(id='ink',archive=ar,palette=palette)],bindings=[dict(ownerClip='idle',entity='ink',animation=aux['clips'][0]['name'])]))
   pack['interaction']['data'].append(composite)
-  curve=self.doc('c7/animation/facial-clips/source.json',dict(curves=[]));curve['file']='facial-clips/source.json'
-  facial=self.doc('c7/animation/facial-animations.json',dict(schema='endfield-runtime-facial-library/v1',clips=[dict(animation=curve)]));pack['animation']['data'].append(facial)
-  c7.write_bytes(n.json_bytes(pack));r['characters'][0]['c7'].update(sha256=n.digest(c7),byte_count=c7.stat().st_size)
+  curve=self.doc('presentation/animation/facial-clips/source.json',dict(curves=[]));curve['file']='facial-clips/source.json'
+  facial=self.doc('presentation/animation/facial-animations.json',dict(schema='endfield-runtime-facial-library/v1',clips=[dict(animation=curve)]));pack['animation']['data'].append(facial)
+  presentation.write_bytes(n.json_bytes(pack));r['characters'][0]['presentation'].update(sha256=n.digest(presentation),byte_count=presentation.stat().st_size)
   source=self.inputs/'source/manifest.json';s=n.load(source);s['draws'].append(dict(s['draws'][0],mesh='entity:ink/body'));source.write_bytes(n.json_bytes(s))
   r['characters'][0]['source'].update(sha256=n.digest(source),byte_count=source.stat().st_size)
   graph=self.inputs/'graph/frame-graph.json';g=n.load(graph);g['passes'][0]['draws']=[0,1];graph.write_bytes(n.json_bytes(g));r['characters'][0]['graph'].update(sha256=n.digest(graph),byte_count=graph.stat().st_size);recipe.write_bytes(n.json_bytes(r))
@@ -213,8 +213,8 @@ class BundleTests(unittest.TestCase):
   g['passes'][0]['draws']=[0,1];gp.write_bytes(n.json_bytes(g))
   relocated=self.root/'relocated';out.rename(relocated);shutil.rmtree(self.inputs)
   n.verify_isolated(relocated)
-  self.assertTrue((relocated/'characters/fixture/c7/interaction/entities/ink/actor/clips/curve.keys').is_file())
-  self.assertTrue((relocated/'characters/fixture/c7/animation/facial-clips/source.json').is_file())
+  self.assertTrue((relocated/'characters/fixture/interaction/entities/ink/actor/clips/curve.keys').is_file())
+  self.assertTrue((relocated/'characters/fixture/animation/facial-clips/source.json').is_file())
  def testMissingOrMismatchedInputFailsAtomically(self):
   recipe=self.recipe();(self.inputs/'source/data.bin').write_bytes(b'bad');self.assertRaises(n.BundleError,n.build,recipe,self.root/'bundle');self.assertFalse((self.root/'bundle').exists());self.assertEqual(list(self.root.glob('bundle.partial-*')),[])
  def testPathTraversalAndAbsoluteBlobRejected(self):
@@ -226,7 +226,7 @@ class BundleTests(unittest.TestCase):
   d['characters'][0]['default_clip']='idle';d['characters'].append(d['characters'][0]);recipe.write_bytes(n.json_bytes(d));self.assertRaises(n.BundleError,n.build,recipe,self.root/'bundle')
  def testRelativeRecipeResolvesAtRecipe(self):
   recipe=self.recipe();d=n.load(recipe)
-  for field in ['c7','actor_archive','source','library','graph','lighting']:
+  for field in ['presentation','actor_archive','source','library','graph','lighting']:
    d['characters'][0][field]['file']=str(pathlib.Path(d['characters'][0][field]['file']).relative_to(recipe.parent))
   recipe.write_bytes(n.json_bytes(d));out=n.build(recipe,self.root/'bundle');n.verify_isolated(out)
  def sceneRecipe(self,schema='endfield-scene-objects-v1'):
@@ -254,7 +254,7 @@ class BundleTests(unittest.TestCase):
  def testRecipeWithoutSsaa1BuildsWithoutIt(self):
   import host_inputs
   out=n.build(self.recipe(),self.root/'bundle');e=n.load(out/'bundle.json')['characters'][0]
-  self.assertEqual(list(e),['id','default_clip','default_appearance','c7','actor_archive','source','library','graph','lighting'])
+  self.assertEqual(list(e),['id','default_clip','default_appearance','presentation','actor_archive','source','library','graph','lighting'])
   self.assertFalse((out/'characters/fixture/programs/manifest-ssaa1.json').exists());self.assertNotIn('--library-ssaa1',host_inputs.host_inputs(out,'fixture')['argv'])
  @HOST_INPUTS
  def testSsaa1LibraryBuildsVerifiesAndDedupesArtifacts(self):
@@ -271,26 +271,26 @@ class BundleTests(unittest.TestCase):
   recipe=self.ssaa1Recipe();d=n.load(recipe);d['characters'][0]['library_ssaa1']['sha256']='0'*64;recipe.write_bytes(n.json_bytes(d))
   self.assertRaises(n.BundleError,n.build,recipe,self.root/'bundle');self.assertFalse((self.root/'bundle').exists())
  def mediaRecipe(self,media,clips=None):
-  recipe=self.recipe();r=n.load(recipe);c7=self.inputs/'c7/pack.json';pack=n.load(c7)
-  if clips is not None:pack['animation']['data'].append(self.doc('c7/animation/facial-animations.json',dict(schema='endfield-runtime-facial-library/v1',clips=clips)))
-  pack['animation']['data'].append(self.doc('c7/animation/motion-media.json',media))
-  c7.write_bytes(n.json_bytes(pack));r['characters'][0]['c7'].update(sha256=n.digest(c7),byte_count=c7.stat().st_size);recipe.write_bytes(n.json_bytes(r));return recipe
+  recipe=self.recipe();r=n.load(recipe);presentation=self.inputs/'presentation/pack.json';pack=n.load(presentation)
+  if clips is not None:pack['animation']['data'].append(self.doc('presentation/animation/facial-animations.json',dict(schema='endfield-runtime-facial-library/v1',clips=clips)))
+  pack['animation']['data'].append(self.doc('presentation/animation/motion-media.json',media))
+  presentation.write_bytes(n.json_bytes(pack));r['characters'][0]['presentation'].update(sha256=n.digest(presentation),byte_count=presentation.stat().st_size);recipe.write_bytes(n.json_bytes(r));return recipe
  def faceClips(self):
-  curve=self.doc('c7/animation/face/dance.json',dict(curves=[]));curve['file']='face/dance.json'
+  curve=self.doc('presentation/animation/face/dance.json',dict(curves=[]));curve['file']='face/dance.json'
   return [dict(id='mmd_dance',name='dance',duration=1,animation=curve,motion_only=True)]
  def testMotionMediaV1TrackWithAudioStillVerifies(self):
-  audio=self.blob('c7/animation/bgm.wav',b'RIFF')
+  audio=self.blob('presentation/animation/bgm.wav',b'RIFF')
   out=n.build(self.mediaRecipe(dict(schema='endfield-motion-media/v1',tracks=[dict(action='dance',clip='dance_clip',audio=audio,length=1,sample_rate=48000,channels=2)])),self.root/'bundle')
-  shutil.rmtree(self.inputs);n.verify_isolated(out);self.assertTrue((out/'characters/fixture/c7/animation/bgm.wav').is_file())
+  shutil.rmtree(self.inputs);n.verify_isolated(out);self.assertTrue((out/'characters/fixture/animation/bgm.wav').is_file())
  def testMotionMediaV2TrackWithoutAudioVerifies(self):
-  audio=self.blob('c7/animation/bgm.wav',b'RIFF');face=dict(facial_animation='mmd_dance')
+  audio=self.blob('presentation/animation/bgm.wav',b'RIFF');face=dict(facial_animation='mmd_dance')
   tracks=[dict(action='dance',clip='dance_clip',length=1,face=face),dict(action='song',clip='song_clip',audio=audio,length=1,sample_rate=48000,channels=2,face=face)]
   out=n.build(self.mediaRecipe(dict(schema='endfield-motion-media/v2',tracks=tracks),self.faceClips()),self.root/'bundle')
-  shutil.rmtree(self.inputs);n.verify_isolated(out);self.assertTrue((out/'characters/fixture/c7/animation/bgm.wav').is_file())
+  shutil.rmtree(self.inputs);n.verify_isolated(out);self.assertTrue((out/'characters/fixture/animation/bgm.wav').is_file())
  def testMotionMediaV2CameraIsVerifiedByReference(self):
-  camera=self.doc('c7/animation/camera/dance.json',dict(schema='endfield-motion-camera/v1'));camera['file']='camera/dance.json'
+  camera=self.doc('presentation/animation/camera/dance.json',dict(schema='endfield-motion-camera/v1'));camera['file']='camera/dance.json'
   out=n.build(self.mediaRecipe(dict(schema='endfield-motion-media/v2',tracks=[dict(action='dance',clip='dance_clip',length=1,camera=camera)])),self.root/'bundle')
-  path=out/'characters/fixture/c7/animation/camera/dance.json';self.assertTrue(path.is_file())
+  path=out/'characters/fixture/animation/camera/dance.json';self.assertTrue(path.is_file())
   data=bytearray(path.read_bytes());data[0]^=1;path.write_bytes(bytes(data));self.assertRaises(n.BundleError,n.verify,out)
  def testMotionMediaV2FaceMustNameALibraryEntry(self):
   for face,library in [(dict(facial_animation='mmd_absent'),True),(dict(facial_animation=7),True),(dict(facial_animation='mmd_dance'),False)]:
@@ -334,14 +334,14 @@ class BundleTests(unittest.TestCase):
   self.relist(out,manifest);n.verify_isolated(out)
  def testFilesThatOpaqueDocumentsNameAreReached(self):
   # An effect emitter: interaction/effects.json names it relative to interaction/, and it names its vertices the same way.
-  recipe=self.recipe();r=n.load(recipe);c7=self.inputs/'c7/pack.json';pack=n.load(c7)
-  self.blob('c7/interaction/effects/emitters/spark.bin',b'vertices')
-  emitter=self.doc('c7/interaction/effects/emitters/spark.json',dict(mesh_vertices=dict(file='effects/emitters/spark.bin')))
-  pack['interaction']['data'].append(self.doc('c7/interaction/effects.json',dict(effects=[dict(emitter=dict(emitter,file='effects/emitters/spark.json'))])))
-  c7.write_bytes(n.json_bytes(pack));r['characters'][0]['c7'].update(sha256=n.digest(c7),byte_count=c7.stat().st_size);recipe.write_bytes(n.json_bytes(r))
+  recipe=self.recipe();r=n.load(recipe);presentation=self.inputs/'presentation/pack.json';pack=n.load(presentation)
+  self.blob('presentation/interaction/effects/emitters/spark.bin',b'vertices')
+  emitter=self.doc('presentation/interaction/effects/emitters/spark.json',dict(mesh_vertices=dict(file='effects/emitters/spark.bin')))
+  pack['interaction']['data'].append(self.doc('presentation/interaction/effects.json',dict(effects=[dict(emitter=dict(emitter,file='effects/emitters/spark.json'))])))
+  presentation.write_bytes(n.json_bytes(pack));r['characters'][0]['presentation'].update(sha256=n.digest(presentation),byte_count=presentation.stat().st_size);recipe.write_bytes(n.json_bytes(r))
   out=n.build(recipe,self.root/'bundle');manifest=n.load(out/'bundle.json')
   for name in ['effects/emitters/spark.json','effects/emitters/spark.bin']:
-   p=out/'characters/fixture/c7/interaction'/name;p.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(self.inputs/'c7/interaction'/name,p)
+   p=out/'characters/fixture/interaction'/name;p.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(self.inputs/'presentation/interaction'/name,p)
   self.relist(out,manifest);n.verify(out);self.assertEqual(n.prune(out,manifest),[])
  def testABundleWithoutTheMetalArtifactsVerifies(self):
   # As a Windows package ships: the program library manifest without the artifacts it names.

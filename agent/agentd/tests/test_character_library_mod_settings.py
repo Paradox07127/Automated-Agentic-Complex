@@ -80,10 +80,10 @@ def modded(root, table=TABLE, variants=VARIANTS, draws=DRAWS, store=None):
     if table is not None:
         ref = files["interaction/mod-settings.json"] = runtime(rewrite("runtime/interaction/mod-settings.json", table))
         pack["interaction"] = {"data": [dict(ref, file="mod-settings.json")]}
-    c7 = files["pack.json"] = runtime(rewrite("runtime/pack.json", pack))
+    presentation = files["pack.json"] = runtime(rewrite("runtime/pack.json", pack))
     bundle["files"] = [r for r in bundle["files"] if r["file"] not in files] + list(files.values())
     entry = bundle["characters"][0]
-    entry.update(c7=c7, source=source, graph=graph)
+    entry.update(presentation=presentation, source=source, graph=graph)
     doc["components"]["render"]["native_bundle"] = rewrite("runtime/bundle.json", bundle)
     write_json(root / "character.json", doc)
 

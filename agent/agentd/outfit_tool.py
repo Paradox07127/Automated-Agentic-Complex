@@ -65,7 +65,7 @@ def find(library, character):
 def imported(package):
     """The ids of package's kind=imported appearances, in pack order."""
     if not package.render_enabled: return []
-    pack = read_json(package.root / Path(package.native_ref["file"]).parent / package.native_entry["c7"]["file"])
+    pack = read_json(package.root / Path(package.native_ref["file"]).parent / package.native_entry["presentation"]["file"])
     return [a["id"] for a in pack["appearances"] if a.get("kind") == "imported"]
 
 
@@ -88,7 +88,7 @@ def documents(root, package):
     """The documents package's appearances live in, read from root: package's directory or a clone of it."""
     d = SimpleNamespace(native_path=root / package.native_ref["file"]); d.runtime = d.native_path.parent
     d.native = read_json(d.native_path); d.entry = d.native["characters"][0]
-    d.source_path, d.graph_path, d.pack_path = (d.runtime / d.entry[k]["file"] for k in ("source", "graph", "c7"))
+    d.source_path, d.graph_path, d.pack_path = (d.runtime / d.entry[k]["file"] for k in ("source", "graph", "presentation"))
     d.source, d.graph, d.pack = read_json(d.source_path), read_json(d.graph_path), read_json(d.pack_path)
     d.animation = d.pack_path.parent / "animation"
     d.palette_path = pack_rows.resolve(d.animation, pack_rows.single(d.pack, "animation", "palette_contract")); d.palette = read_json(d.palette_path)
@@ -154,7 +154,7 @@ def finish(output, d, definition, reference):
     # The pack names its documents by file alone.
     for section in ["animation", "interaction"]: pack[section]["data"] = [dict(file=x) for x in pack_rows.names(pack, section)]
     pack["render"]["manifest"] = dict(file=pack_rows.single(pack, "render", "manifest")); write_json(d.pack_path, pack)
-    for key, path in (("source", d.source_path), ("graph", d.graph_path), ("c7", d.pack_path)): entry[key] = ref(path, runtime)
+    for key, path in (("source", d.source_path), ("graph", d.graph_path), ("presentation", d.pack_path)): entry[key] = ref(path, runtime)
     if frame is not None: entry[native_bundle.VULKAN[0]] = extend_frame(d, runtime / frame["file"])
     native_bundle.prune(runtime, native)
     roles = {x["file"]: x.get("roles", ["runtime_imported_outfit"]) for x in native["files"]}

@@ -34,7 +34,7 @@ def bound_prompt(server):
 UI, EVENTS = support.UI, "events-token"
 SERVICE_URL = "http://127.0.0.1:48830"  # --motion-url
 SERVICE = {"backend": "generated", "token": "service-secret"}
-PACKAGES = Path(__file__).resolve().parent / "fixtures" / "motion-catalog"  # <id>/runtime/characters/<id>/c7/animation
+PACKAGES = Path(__file__).resolve().parent / "fixtures" / "motion-catalog"  # <id>/runtime/characters/<id>/animation
 
 
 

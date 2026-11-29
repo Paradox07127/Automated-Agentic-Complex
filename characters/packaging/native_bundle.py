@@ -76,8 +76,8 @@ def references(doc,kind):
         # The oracle file is test and build-time evidence; a release bundle may leave it out.
         yield ('keys',),doc['keys'],'blob','';yield ('oracle',),doc['oracle'],'optional_blob',''
         if 'base' in doc:yield ('base','keys'),doc['base']['keys'],'blob','';yield ('base','bones'),doc['base']['bones'],'blob',''
-    elif kind=='c7':
-        require(doc.get('schema')=='endfield-character-pack/v1','unknown C7 schema')
+    elif kind=='presentation':
+        require(doc.get('schema')=='endfield-character-pack/v1','unknown presentation document schema')
         for section in ['render','animation','interaction']:
             for p,r in pointers(doc.get(section),(section,),pinned=False):
                 # render.manifest names the native source manifest; it is not a file under render/.
@@ -182,11 +182,11 @@ class Builder:
 
 def character_coverage(root,entry,required=()):
     """required: appearances besides the default that must show the default clip fully prepared."""
-    source=load(root/entry['source']['file']);graph=load(root/entry['graph']['file']);pack=load(root/entry['c7']['file']);archive=load(root/entry['actor_archive']['file'])
-    c7=(root/entry['c7']['file']).parent
-    contract=load(pack_rows.resolve(c7/'animation',pack_rows.single(pack,'animation','palette_contract')))
+    source=load(root/entry['source']['file']);graph=load(root/entry['graph']['file']);pack=load(root/entry['presentation']['file']);archive=load(root/entry['actor_archive']['file'])
+    presentation=(root/entry['presentation']['file']).parent
+    contract=load(pack_rows.resolve(presentation/'animation',pack_rows.single(pack,'animation','palette_contract')))
     aliases={}
-    shared=pack_rows.find(c7,pack,'interaction','shared-interactions.json')
+    shared=pack_rows.find(presentation,pack,'interaction','shared-interactions.json')
     if shared:
         doc=load(shared);require(doc['schema']=='endfield-shared-interactions/v1','unsupported shared interactions')
         aliases=doc['visibility_aliases']
@@ -200,13 +200,13 @@ def character_coverage(root,entry,required=()):
         # NativeEndfieldRenderer source schedule: opaque PreGBuffer only.
         if (d['pass_name']!='PreGBuffer' or d['queue']<=2500) and d.get('serialized_disabled_lightmode_match') is not True:by_mesh.setdefault(d['mesh'],[]).append(i)
     blocked={};appearances=[a['id'] for a in pack['appearances']]
-    require(pack['id']==entry['id'],'bundle/C7 character identity mismatch')
-    require(entry['default_appearance'] in appearances,'default appearance absent from C7')
+    require(pack['id']==entry['id'],'bundle/presentation document character identity mismatch')
+    require(entry['default_appearance'] in appearances,'default appearance absent from the presentation document')
     require(entry['default_clip'] in {c['name'] for c in archive['clips']},'default clip absent from ActorArchive')
     composites={}
-    composite_path=pack_rows.find(c7,pack,'interaction','composites.json')
+    composite_path=pack_rows.find(presentation,pack,'interaction','composites.json')
     if composite_path:
-        base=c7/'interaction'
+        base=presentation/'interaction'
         def checked(ref):
             path=base/str(relative(ref['file']))
             require(path.resolve().is_relative_to(root.resolve()) and digest(path)==ref['sha256'],'composite dependency identity mismatch')
@@ -252,7 +252,7 @@ def character_coverage(root,entry,required=()):
     return dict(clip_count=len(archive['clips']),appearances=appearances,prepared_draws=len(prepared),source_draws=len(source['draws']),blocked_clip_appearance_count=len(blocked),blocked=blocked,scope='geometry draw closure only; no GPU, fidelity, missing-UV or material acceptance inferred')
 
 def motion_media_faces(root,entry):
-    pack=load(root/entry['c7']['file']);base=(root/entry['c7']['file']).parent/'animation'
+    pack=load(root/entry['presentation']['file']);base=(root/entry['presentation']['file']).parent/'animation'
     def checked(file):
         path=pack_rows.find(base.parent,pack,'animation',file)
         if path is None:return None
@@ -308,11 +308,13 @@ def build(recipe_path,output):
         for c in recipe['characters']:
             name=c['id'];relative(name);require('/' not in name and name not in [e['id'] for e in entries],'duplicate/invalid character id')
             e=dict(id=name,default_clip=c['default_clip'],default_appearance=c.get('default_appearance','default'))
-            for field,kind,directory in [('c7','c7','c7'),('actor_archive','archive','actor'),('source','source','source'),('library','library','programs'),('graph','graph','graph'),('lighting','lighting','lighting')]:
-                item=c[field];path=pathlib.Path(item['file']);path=path if path.is_absolute() else recipe_path.parent/path;dest=f'characters/{name}/{directory}/{path.name}'
+            # The presentation document sits in the character folder; its render/, animation/ and interaction/ resolve beside it.
+            for field,kind,directory in [('presentation','presentation',None),('actor_archive','archive','actor'),('source','source','source'),('library','library','programs'),('graph','graph','graph'),('lighting','lighting','lighting')]:
+                item=c[field];path=pathlib.Path(item['file']);path=path if path.is_absolute() else recipe_path.parent/path
+                dest=f'characters/{name}/presentation.json' if directory is None else f'characters/{name}/{directory}/{path.name}'
                 if field=='source':pool=(path.resolve().parent/'Files',pathlib.PurePosixPath(dest).parent/'Files')
                 e[field]=b.component(path,dest,kind,item['sha256'],item.get('byte_count'),pool=pool if kind=='graph' else None).ref()
-            require(load(staging/e['c7']['file'])['id']==name,'C7/native character identity mismatch')
+            require(load(staging/e['presentation']['file'])['id']==name,'presentation document/native character identity mismatch')
             require_emitted((staging/e['graph']['file']).read_bytes())
             if 'library_ssaa1' in c:
                 # Fixed name beside manifest.json, whose artifacts it shares.
@@ -353,7 +355,7 @@ def reached(root,manifest,indexed,holds_ref):
             relative(child['file']);base=actor_root if kind=='actor_clip' else pathlib.PurePosixPath(path).parent;require(base is not None,'actor clip root missing');target=str(base/section/child['file']);visit(dict(child,file=target),sub,pathlib.PurePosixPath(path).parent if kind=='archive' else None,pools.get(path) if kind=='graph' else None)
     for e in manifest['characters']:
         pools[str(relative(e['graph']['file']))]=pathlib.PurePosixPath(e['source']['file']).parent/'Files'
-        for field,kind in [('c7','c7'),('actor_archive','archive'),('source','source'),('library','library'),('graph','graph'),('lighting','lighting')]:visit(e[field],kind)
+        for field,kind in [('presentation','presentation'),('actor_archive','archive'),('source','source'),('library','library'),('graph','graph'),('lighting','lighting')]:visit(e[field],kind)
         if 'library_ssaa1' in e:visit(e['library_ssaa1'],'library')
         if VULKAN[0] in e:
             require(e[VULKAN[0]]['file']==neutral_path(e,VULKAN[1]),'vulkan_frame must be '+neutral_path(e,VULKAN[1]))

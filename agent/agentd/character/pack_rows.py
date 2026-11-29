@@ -1,5 +1,5 @@
-"""Rows of a character's c7/pack.json. A row names a document by `file` alone: pack[section]['data'] lists the documents of
-c7/<section>/, and the single rows animation.palette_contract, render.config and render.manifest name one each. Every reader
+"""Rows of a character's presentation.json. A row names a document by `file` alone: pack[section]['data'] lists the
+documents of <section>/ beside it, and the single rows animation.palette_contract, render.config and render.manifest name one each. Every reader
 of a row goes through this module."""
 from pathlib import Path
 
@@ -33,13 +33,13 @@ def resolve(base, name):
     return path
 
 
-def find(c7, pack, section, name):
-    """resolve(c7/section, name) when the pack lists name under section, else None."""
-    return resolve(Path(c7)/section, name) if listed(pack, section, name) else None
+def find(presentation_dir, pack, section, name):
+    """resolve(presentation_dir/section, name) when the pack lists name under section, else None."""
+    return resolve(Path(presentation_dir)/section, name) if listed(pack, section, name) else None
 
 
-def need(c7, pack, section, name):
+def need(presentation_dir, pack, section, name):
     """find(), ValueError when the pack does not list name."""
-    path = find(c7, pack, section, name)
+    path = find(presentation_dir, pack, section, name)
     if path is None:raise ValueError('pack_row_missing:%s/%s' % (section, name))
     return path

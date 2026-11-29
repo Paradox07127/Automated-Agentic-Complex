@@ -87,7 +87,7 @@ class CharacterSwitchMixin:
             return None
         root = self.characters.package(cid).root / "runtime" / "characters" / cid
         seeds = {stream: secrets.randbits(32) for stream in SEEDS}
-        return MotionChooser(root, seeds) if (root / "c7" / "pack.json").is_file() else None
+        return MotionChooser(root, seeds) if (root / "presentation.json").is_file() else None
 
     def _swap_held(self, cid, card, mouth):
         """Swap the mouth, character, active topic, voice, behavior prompt and motion chooser. The caller holds _mouth_lock."""

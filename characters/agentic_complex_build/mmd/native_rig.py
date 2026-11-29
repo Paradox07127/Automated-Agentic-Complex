@@ -6,7 +6,7 @@ from .rig_math import Rig, humanoid_ids, pack_humanoid
 
 def package_humanoid(package):
     """The package's humanoid.json document, None without one."""
-    return pack_humanoid(package.root/Path(package.native_ref['file']).parent/package.native_entry['c7']['file'])
+    return pack_humanoid(package.root/Path(package.native_ref['file']).parent/package.native_entry['presentation']['file'])
 
 
 class NativeRig(Rig):

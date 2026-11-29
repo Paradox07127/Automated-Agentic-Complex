@@ -71,7 +71,7 @@ def motion_fixture(root, cid="fixture", rows=1, rig=None, imported=(), motion=No
                                                                                    for name, (length, loop) in lengths.items()], "meshes": []}, "animation/"),
                       "data": [put("animation/" + name, value, "animation/") for name, value in animation.items()]},
         "interaction": {"data": [put("interaction/" + name, value, "interaction/") for name, value in interaction.items()]}})
-    entry = dict(id=cid, default_clip="idle", default_appearance="default", c7=pack, actor_archive=archive, source=source,
+    entry = dict(id=cid, default_clip="idle", default_appearance="default", presentation=pack, actor_archive=archive, source=source,
         library=put("programs.json", {"schema": "metal-program-library-v1", "programs": []}),
         graph=put("graph.json", {"schema": "metal-frame-graph-v1", "manifest_sha256": source["sha256"], "passes": []}),
         lighting=put("lighting.json", {"schema": "metal-product-lighting/v1", "sphere_source": put("sphere.json", {})}))
@@ -165,7 +165,7 @@ class MotionToolTests(unittest.TestCase):
                          dict(id="mmd_24f7284c100f14e9", title="舞蹈", duration_s=1.0, has_bgm=False))
         new = Library(self.library.root).packages()[0]
         self.assertEqual(new.version, "1.0.1")
-        pack = new.root / "runtime" / new.native_entry["c7"]["file"]
+        pack = new.root / "runtime" / new.native_entry["presentation"]["file"]
         rows = json.loads((pack.parent / "animation/actions.json").read_text(encoding="utf-8"))["actions"]
         self.assertEqual([x["id"] for x in rows][-1], doc["action"]["id"])
         Package(old.root)

@@ -67,7 +67,7 @@ class LatencyTest(unittest.TestCase):
     def test_authored_gesture_is_not_a_generated_sample(self):
         with tempfile.TemporaryDirectory() as cache:
             package = Path(cache) / "package"
-            animation = package / "runtime/characters/c/c7/animation"
+            animation = package / "runtime/characters/c/animation"
             animation.mkdir(parents=True)
             (animation / "actions.json").write_text(json.dumps({"actions": [
                 {"id": "wave_a", "section": "talk", "clips": ["wave_a"], "gestures": ["wave"]}]}))

@@ -20,8 +20,8 @@ def route(h, method, path):
         h.json(404, {"error": "unknown_character"})
         return True
     ref = None
-    if package.native_entry is not None:  # a text-only package has no C7 pack
-        pack = PurePosixPath(package.native_ref["file"]).parent / package.native_entry["c7"]["file"]
+    if package.native_entry is not None:  # a text-only package has no presentation document
+        pack = PurePosixPath(package.native_ref["file"]).parent / package.native_entry["presentation"]["file"]
         ref = package.inventory.get(str(pack.parent / "animation" / "motion-graph.json"))
     if ref is None:
         h.json(404, {"error": "motion_graph_missing"})
@@ -35,7 +35,7 @@ def _groups(h, cid):
         h.json(409, {"error": "not_current"})
         return True
     chooser = h.server.spatial.chooser
-    graph = None if chooser is None else chooser.pack.c7 / "animation" / "motion-graph.json"
+    graph = None if chooser is None else chooser.pack.root / "animation" / "motion-graph.json"
     if graph is None or not graph.is_file():
         h.json(404, {"error": "motion_graph_missing"})
     else:

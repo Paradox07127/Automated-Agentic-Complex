@@ -36,7 +36,7 @@ class AvatarMotionToolTest(integration.IntegrationFixture):
     def setUp(self):
         super().setUp()
         package = self.root / "pkg"
-        animation = package / "runtime" / "characters" / "t" / "c7" / "animation"
+        animation = package / "runtime" / "characters" / "t" / "animation"
         animation.mkdir(parents=True)
         (animation / "actions.json").write_text(json.dumps({"schema": "x", "actions": ROWS}), encoding="utf-8")
         (animation / "clip-catalog.json").write_text(json.dumps({"schema": "x", "clips": CLIPS}), encoding="utf-8")

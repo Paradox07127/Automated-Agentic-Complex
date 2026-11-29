@@ -699,14 +699,14 @@ test('the motion library takes the bundle and its sha256 from character.json and
       return { file: path.split('/').at(-1)!, sha256: sha(text), byte_count: Buffer.byteLength(text) };
     };
     const pkg = 'packages/si/1';
-    const actions = write(`${pkg}/runtime/c7/animation/actions.json`, { actions: [
+    const actions = write(`${pkg}/runtime/characters/si/animation/actions.json`, { actions: [
       { id: 'walk', section: 'move', clips: ['A_walk'] }, { id: 'gone', section: 'talk', clips: ['A_wave'], unavailable_reason: 'no' },
       { id: 'wave', section: 'talk', clips: ['A_wave', 'A_wave2'] }, { id: 'wave_again', section: 'talk', clips: ['A_wave'] }] });
-    const pack = write(`${pkg}/runtime/c7/pack.json`, { animation: { data: [actions] } });
+    const pack = write(`${pkg}/runtime/characters/si/presentation.json`, { animation: { data: [actions] } });
     const archive = write(`${pkg}/runtime/actor/manifest.json`, { clips: [{ name: 'A_idle', length: 2 }, { name: 'A_walk', length: 1 },
       { name: 'A_wave', length: 1.5 }, { name: 'bad' }] });
     const bundle = write(`${pkg}/runtime/bundle.json`, { characters: [{ id: 'si', actor_archive: { ...archive, file: 'actor/manifest.json' },
-      c7: { ...pack, file: 'c7/pack.json' } }] });
+      presentation: { ...pack, file: 'characters/si/presentation.json' } }] });
     write(`${pkg}/character.json`, { id: 'si', components: { render: { native_bundle: { ...bundle, file: 'runtime/bundle.json' } } } });
     write('current.json', { schema: 'endfield-character-library/v1', characters: [{ id: 'si', definition: { file: `${pkg}/character.json` } }] });
     const got = loadMotionLibrary(join(dir, 'current.json'), 'si')!;
@@ -715,8 +715,8 @@ test('the motion library takes the bundle and its sha256 from character.json and
     assert.deepEqual(got.clips, [{ clip: 'A_idle', actionID: null }, { clip: 'A_walk', actionID: null }, { clip: 'A_wave', actionID: 'wave' }]);
     assert.equal(loadMotionLibrary(join(dir, 'current.json'), 'nobody'), null);
     // A pack row names its document by file only, and the document is read as it is.
-    writeFileSync(join(dir, pkg, 'runtime/c7/pack.json'), JSON.stringify({ animation: { data: [{ file: 'actions.json' }] } }));
-    writeFileSync(join(dir, pkg, 'runtime/c7/animation/actions.json'), '{"actions":[]}');
+    writeFileSync(join(dir, pkg, 'runtime/characters/si/presentation.json'), JSON.stringify({ animation: { data: [{ file: 'actions.json' }] } }));
+    writeFileSync(join(dir, pkg, 'runtime/characters/si/animation/actions.json'), '{"actions":[]}');
     assert.deepEqual(loadMotionLibrary(join(dir, 'current.json'), 'si')!.clips.map((c) => c.actionID), [null, null, null]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -733,10 +733,10 @@ test('on Windows the motion library takes the character directory and the sha256
       return { file: path.split('/').at(-1)!, sha256: sha(text), byte_count: Buffer.byteLength(text) };
     };
     const pkg = 'packages/si/1';
-    const pack = write(`${pkg}/runtime/c7/pack.json`, {});
+    const pack = write(`${pkg}/runtime/characters/si/presentation.json`, {});
     const archive = write(`${pkg}/runtime/actor/manifest.json`, { clips: [{ name: 'A_idle', length: 2 }] });
     const frame = write(`${pkg}/runtime/characters/si/vulkan/frame.bin`, 'EFWVKP01');
-    const entry = { id: 'si', actor_archive: { ...archive, file: 'actor/manifest.json' }, c7: { ...pack, file: 'c7/pack.json' } };
+    const entry = { id: 'si', actor_archive: { ...archive, file: 'actor/manifest.json' }, presentation: { ...pack, file: 'characters/si/presentation.json' } };
     const define = (vulkan: boolean) => {
       const bundle = write(`${pkg}/runtime/bundle.json`, { characters: [vulkan ? { ...entry, vulkan_frame: { ...frame, file: 'characters/si/vulkan/frame.bin' } } : entry] });
       write(`${pkg}/character.json`, { id: 'si', components: { render: { native_bundle: { ...bundle, file: 'runtime/bundle.json' } } } });

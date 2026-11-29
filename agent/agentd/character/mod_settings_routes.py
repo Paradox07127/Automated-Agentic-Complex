@@ -10,15 +10,16 @@ FIELDS = ("id", "name", "category", "values", "default")
 
 
 def read(package):
-    """(the installed pack.json, {schema, appearances} of its mod settings); pack.json is None for a text-only package.
+    """(the installed presentation document, {schema, appearances} of its mod settings); the document is None for a
+    text-only package.
     Raises PackageError when an installed file changed since install."""
     table = dict(schema=SCHEMA, appearances={})
-    if package.native_entry is None:  # a text-only package has no C7 pack
+    if package.native_entry is None:  # a text-only package has no presentation document
         return None, table
-    c7 = PurePosixPath(package.native_ref["file"]).parent / package.native_entry["c7"]["file"]
-    pack = read_json(package.resolve(dict(package.native_entry["c7"], file=str(c7))))
+    presentation = PurePosixPath(package.native_ref["file"]).parent / package.native_entry["presentation"]["file"]
+    pack = read_json(package.resolve(dict(package.native_entry["presentation"], file=str(presentation))))
     if pack_row(pack_rows.listed, pack, "interaction", "mod-settings.json"):
-        data = read_json(package.named(c7.parent / "interaction", "mod-settings.json"))
+        data = read_json(package.named(presentation.parent / "interaction", "mod-settings.json"))
         table.update(schema=data["schema"], appearances={
             appearance: {"settings": [{k: s[k] for k in FIELDS if k in s} for s in entry["settings"]]}
             for appearance, entry in data["appearances"].items()})

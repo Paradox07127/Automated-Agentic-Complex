@@ -30,7 +30,7 @@ LEAN_REACH_M = 0.02  # the most a lean's grip may lie beyond the rig arm's reach
 def seat_offset(package):
     """Unity rig root offset from the pelvis to the seat centre, averaged over the authored seat loop; None without seat anchors
     or an affordance seat use."""
-    pack_path = package.root/Path(package.native_ref['file']).parent/package.native_entry['c7']['file']
+    pack_path = package.root/Path(package.native_ref['file']).parent/package.native_entry['presentation']['file']
     files = set(pack_rows.names(read_json(pack_path), 'interaction'))
     if 'seat-anchors.json' not in files or 'affordance-uses.json' not in files: return None
     interaction = pack_path.parent/'interaction'; anchors = read_json(interaction/'seat-anchors.json')

@@ -60,12 +60,12 @@ def groups_pack(root):
         m["idle_tiers"].append({"after_s": [5, 10], "stance": "sit", "pool": [{"clip": "sit_loop"}]})
     edit("actor/manifest.json", lambda d: d["clips"].extend(
         {"name": n, "length": r[0], "loop": r[1]} for n, r in ADDED.items()))
-    edit("c7/animation/palette-contract.json", lambda d: d["clips"].extend(
+    edit("animation/palette-contract.json", lambda d: d["clips"].extend(
         {"name": n, "loop": r[1]} for n, r in ADDED.items()))
-    edit("c7/animation/intent-motion-map.json", motion_map)
-    edit("c7/interaction/motion-metadata.json", lambda d: d["clips"].update(
+    edit("animation/intent-motion-map.json", motion_map)
+    edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
         {n: {"stance_start": r[2], "stance_end": r[3]} for n, r in ADDED.items()}))
-    edit("c7/pack.json", lambda d: d["animation"]["data"].append({"file": "motion-graph.json"}))
+    edit("presentation.json", lambda d: d["animation"]["data"].append({"file": "motion-graph.json"}))
     manifest = json.loads((pack / "actor" / "manifest.json").read_text(encoding="utf-8"))["clips"]
     groups = dict(DEMO_GROUPS, **{n: r[5] for n, r in ADDED.items()})
     members = {"relax_loop", "pose_hold", "pose_end"}
@@ -73,7 +73,7 @@ def groups_pack(root):
              "clips": [{"name": c["name"], "group": groups.get(c["name"], "idle"), "loop": c["loop"],
                         "length_s": c["length"]} for c in manifest],
              "chains": {c["name"]: [{"clip": c["name"]}] for c in manifest if c["name"] not in members}}
-    (pack / "c7" / "animation" / "motion-graph.json").write_text(json.dumps(graph), encoding="utf-8")
+    (pack / "animation" / "motion-graph.json").write_text(json.dumps(graph), encoding="utf-8")
     return pack, graph
 
 
@@ -209,7 +209,7 @@ class MotionGroupsRouteTest(unittest.TestCase):
         self.server.spatial.use_motion(None)
         self.assertEqual(self.request("/characters/hero/motion-groups"), (404, {"error": "motion_graph_missing"}))
         self.server.spatial.use_motion(MotionChooser(self.pack))
-        (self.pack / "c7" / "animation" / "motion-graph.json").unlink()
+        (self.pack / "animation" / "motion-graph.json").unlink()
         self.assertEqual(self.request("/characters/hero/motion-groups"), (404, {"error": "motion_graph_missing"}))
 
     def test_only_the_ui_token_reads_it(self):

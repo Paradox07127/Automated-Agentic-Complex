@@ -238,7 +238,7 @@ class SingleAppStageTests(unittest.TestCase):
             catalog = library.root / 'current.json'
             release.check_no_imported_appearance(catalog)
             [package] = library.packages()
-            pack = package.root / 'runtime' / package.native_entry['c7']['file']
+            pack = package.root / 'runtime' / package.native_entry['presentation']['file']
             doc = json.loads(pack.read_text())
             doc['appearances'].append(dict(id='mod_1a2b3c4d', name='示例外观', kind='imported',
                                            source=dict(format='efmi', fingerprint='0' * 64, imported_at='2026-11-16T00:00:00+00:00')))

@@ -22,7 +22,7 @@ def playable(package_root):
     """[(actions.json row, length_s)] of the rows a gesture or avatar_motion may play, in row order; [] when the package
     has no animation files."""
     found = []
-    for animation in sorted(Path(package_root).glob("runtime/characters/*/c7/animation")):
+    for animation in sorted(Path(package_root).glob("runtime/characters/*/animation")):
         try:
             actions = json.loads((animation / "actions.json").read_text(encoding="utf-8"))["actions"]
             clips = json.loads((animation / "clip-catalog.json").read_text(encoding="utf-8"))["clips"]

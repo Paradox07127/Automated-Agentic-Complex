@@ -28,7 +28,7 @@ def humanoid_ids(document,paths):
         out[key]=at[path]
     return out
 def pack_humanoid(pack_path):
-    """The humanoid.json document the C7 pack at pack_path lists in animation.data, None without one."""
+    """The humanoid.json document the presentation document at pack_path lists in animation.data, None without one."""
     pack_path=Path(pack_path)
     path=pack_rows.find(pack_path.parent,json.loads(pack_path.read_text(encoding='utf-8')),'animation',HUMANOID_FILE)
     if path is None:return None

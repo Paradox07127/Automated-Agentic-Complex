@@ -32,12 +32,12 @@ def packaged(root, cid, version, scene, rig=None, **options):
     else: motion_fixture(root, cid=cid, rig=rig)
     definition = read_json(root / 'character.json'); runtime = root / 'runtime'
     native = read_json(runtime / 'bundle.json'); entry = native['characters'][0]
-    pack_path = runtime / entry['c7']['file']; animation = pack_path.parent / 'animation'
+    pack_path = runtime / entry['presentation']['file']; animation = pack_path.parent / 'animation'
     if not (animation / 'actions.json').exists():
         pack = read_json(pack_path)
         write_json(animation / 'actions.json', {'schema': 'endfield-character-actions-v1', 'actions': []})
         pack['animation']['data'].append(ref(animation / 'actions.json', animation)); write_json(pack_path, pack)
-        entry['c7'] = ref(pack_path, runtime)
+        entry['presentation'] = ref(pack_path, runtime)
     objects = runtime / 'scene/objects.json'
     write_json(objects, {'schema': 'endfield-scene-objects-v1', 'objects': [scene]})
     native['scene'] = {'objects': ref(objects, runtime)}
@@ -91,7 +91,7 @@ class DistributionSeedTests(unittest.TestCase):
             package, second = packages['fixture'], packages['second']
             self.assertEqual((package.version, 'base_package_version' in package.document), ('1.0.6', False))
             self.assertEqual(package.native['scene'], seed.package('fixture').native['scene'])
-            pack = read_json(package.root / 'runtime' / package.native_entry['c7']['file'])
+            pack = read_json(package.root / 'runtime' / package.native_entry['presentation']['file'])
             self.assertEqual([a['id'] for a in pack['appearances']], ['default', 'top', aid])
             source = read_json(package.root / 'runtime' / package.native_entry['source']['file'])
             self.assertEqual([d['mesh'] for d in source['draws']].count('outfit:%s/%s' % (aid, CLOTH)), 1)
@@ -134,7 +134,7 @@ class DistributionSeedTests(unittest.TestCase):
             package = Library(out).package('fixture')
             self.assertEqual((package.version, 'base_package_version' in package.document), ('1.0.6', False))
             self.assertEqual(package.native['scene'], seed.package('fixture').native['scene'])
-            pack = package.root / 'runtime' / package.native_entry['c7']['file']
+            pack = package.root / 'runtime' / package.native_entry['presentation']['file']
             self.assertIn(action, [a['id'] for a in read_json(pack.parent / 'animation/actions.json')['actions']])
             [entry] = read_json(out / 'motion-imports/fixture/imports.json')['imports']
             self.assertEqual((entry['action'], entry['removed_at']), (action, None))

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The motion graph of a built C7 pack (animation/motion-graph.json): every clip of its actor archive, where the
+"""The motion graph of a built presentation document (animation/motion-graph.json): every clip of its actor archive, where the
 runtime plays it, every switch the runtime makes between clips, and the chain the runtime walks from each start.
 
 A chain is ActorMotionPolicy.chain: from a clip to its source auto-return, else its next, until a clip repeats; a held
@@ -965,7 +965,7 @@ def archive_frames(archive_path, names, humanoid):
 
 
 def pack_graph(character, pack, archive_path, animation=None, interaction=None, added=None, previous=None):
-    """The graph of the C7 pack at `pack` (its pack.json) and its actor archive; `animation` and `interaction`
+    """The graph of the presentation document at `pack` and its actor archive; `animation` and `interaction`
     ({file: document}) replace the pack's files, `added` ({clip: row with length and loop}) are clips the archive
     does not hold yet. With `previous`, the pack's graph before an edit that left every clip's frames as they were,
     clip poses come from it and the archive is not sampled; a clip it lacks is unmeasured."""
@@ -995,12 +995,12 @@ def graft(package_path, output):
     package = Package(package_path); output = new_output(package, output)
     with staged(package, output, '.motion-graph-') as stage:
         native_path = stage/package.native_ref['file']; root = native_path.parent; native = read_json(native_path); entry = native['characters'][0]
-        pack_path = root/entry['c7']['file']; animation = pack_path.parent/'animation'
+        pack_path = root/entry['presentation']['file']; animation = pack_path.parent/'animation'
         document = pack_graph(package.id, pack_path, root/entry['actor_archive']['file'])
         path = animation/FILE; path.write_text(text(document), encoding='utf-8')
         pack = read_json(pack_path)
         pack['animation']['data'] = [dict(file=x) for x in pack_rows.names(pack, 'animation') if x != FILE] + [dict(file=FILE)]
-        write_json(pack_path, pack); entry['c7'] = reference(pack_path, root)
+        write_json(pack_path, pack); entry['presentation'] = reference(pack_path, root)
         native_bundle.prune(root, native)
         roles = {r['file']: r['roles'] for r in native['files']}
         native['files'] = [dict(**r, roles=roles.get(r['file'], ['motion_graph'])) for r in bundle_files(root, native_path, reference)]
@@ -1045,7 +1045,7 @@ if __name__ == '__main__':
     else:
         native = catalog.parent/read(catalog)['native_bundle']['file']
         entry = next(e for e in read(native)['characters'] if e['id'] == a.character)
-        document = pack_graph(a.character, native.parent/entry['c7']['file'], native.parent/entry['actor_archive']['file'])
+        document = pack_graph(a.character, native.parent/entry['presentation']['file'], native.parent/entry['actor_archive']['file'])
         a.output.parent.mkdir(parents=True, exist_ok=True)
         a.output.write_text(text(document))
         print(json.dumps(document['counts'], ensure_ascii=False))

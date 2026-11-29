@@ -102,7 +102,7 @@ def find(library, character):
 
 def pack_folder(package):
     runtime = package.root / Path(package.native_ref["file"]).parent
-    return runtime, (runtime / package.native_entry["c7"]["file"]).parent
+    return runtime, (runtime / package.native_entry["presentation"]["file"]).parent
 
 
 def vmd_reports(package): return [read_json(p) for p in sorted((package.root / "provenance").glob("vmd-*.json"))]

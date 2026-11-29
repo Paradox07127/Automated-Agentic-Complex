@@ -1,4 +1,4 @@
-"""Optional outfit layers and appearance fields in c7/pack.json are checked at install."""
+"""Optional outfit layers and appearance fields in presentation.json are checked at install."""
 import hashlib
 import json
 from pathlib import Path
@@ -31,9 +31,9 @@ def layered(root, layers=None, appearances=None):
     pack["animation"]["palette_contract"] = dict(palette, file="palette.json")
     if appearances is not None: pack["appearances"] = appearances
     if layers is not None: pack["layers"] = layers
-    c7 = runtime(rewrite("runtime/pack.json", pack))
-    bundle["files"] = [{"animation/palette.json": palette, "pack.json": c7}.get(r["file"], r) for r in bundle["files"]]
-    bundle["characters"][0]["c7"] = c7
+    presentation = runtime(rewrite("runtime/pack.json", pack))
+    bundle["files"] = [{"animation/palette.json": palette, "pack.json": presentation}.get(r["file"], r) for r in bundle["files"]]
+    bundle["characters"][0]["presentation"] = presentation
     doc["components"]["render"]["native_bundle"] = rewrite("runtime/bundle.json", bundle)
     write_json(root / "character.json", doc)
 

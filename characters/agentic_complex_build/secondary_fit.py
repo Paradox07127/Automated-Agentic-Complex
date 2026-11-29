@@ -57,7 +57,7 @@ def rig_humanoid(rig_doc, humanoid=None):
 
 
 def pack_pelvis(pack_path):
-    """The path the rig-profile.json that the C7 pack at pack_path lists in interaction.data gives its PELVIS slot, None
+    """The path the rig-profile.json that the presentation document at pack_path lists in interaction.data gives its PELVIS slot, None
     without either."""
     pack_path = Path(pack_path)
     path = pack_rows.find(pack_path.parent, json.loads(pack_path.read_text()), 'interaction', 'rig-profile.json')
@@ -207,8 +207,8 @@ def dataset(package_dir, rate=RATE):
     """Dense samples of the character's own clips at the body, corrective, twist and finger nodes."""
     actor = actor_dir(package_dir)
     rig_doc = json.loads((actor/'rig.json').read_text())
-    humanoid = pack_humanoid(actor.parent/'c7'/'pack.json')
-    body, kinds, fingers = roles(rig_doc, humanoid, pack_pelvis(actor.parent/'c7'/'pack.json'))
+    humanoid = pack_humanoid(actor.parent/'presentation.json')
+    body, kinds, fingers = roles(rig_doc, humanoid, pack_pelvis(actor.parent/'presentation.json'))
     names = node_names(rig_doc)
     rest = np.array([n['position']+n['rotation']+n['scale'] for n in rig_doc['nodes']], float)
     nodes = [i for i, n in enumerate(names) if n in body or n in kinds]

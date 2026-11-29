@@ -7,7 +7,7 @@
   "text_only_base_capabilities": ["persona.dialogue"],
   "executable_suffixes": ["command", "dll", "dylib", "exe", "py", "pyc", "sh", "so"],
   "native_fields": {
-    "required": ["c7", "actor_archive", "source", "library", "graph", "lighting"],
+    "required": ["presentation", "actor_archive", "source", "library", "graph", "lighting"],
     "optional": ["library_ssaa1"]
   },
   "vulkan_fields": {

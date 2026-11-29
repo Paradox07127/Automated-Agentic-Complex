@@ -487,24 +487,25 @@ def hint_name(programs):
     return '|'.join(programs)
 
 
-def config_table(name, schema, reason, c7=None, pack=None):
-    """The config table in c7/interaction that `pack` (the pack.json in c7) lists; without one no hints."""
-    path = None if pack is None else pack_rows.find(c7, pack, 'interaction', name)
+def config_table(name, schema, reason, presentation_dir=None, pack=None):
+    """The config table in presentation_dir/interaction that `pack` (the presentation document there) lists; without one
+    no hints."""
+    path = None if pack is None else pack_rows.find(presentation_dir, pack, 'interaction', name)
     if path is None:return dict(characters={})
     table = json.loads(path.read_bytes())
     if table.get('schema') != schema:raise ValueError(reason)
     return table
 
 
-def slot_hints(character, c7=None, pack=None):
+def slot_hints(character, presentation_dir=None, pack=None):
     """Program (or shader family) name -> slot -> resource that sample mods showed for `character` (efmi_slot_hints.py)."""
-    return config_table(HINTS_FILE, HINTS_SCHEMA, 'invalid_slot_hints', c7, pack)['characters'].get(character, {})
+    return config_table(HINTS_FILE, HINTS_SCHEMA, 'invalid_slot_hints', presentation_dir, pack)['characters'].get(character, {})
 
 
-def lod1_bones(character, c7=None, pack=None):
+def lod1_bones(character, presentation_dir=None, pack=None):
     """LOD1 submesh region hash -> {lod1_mesh, lod0_mesh, index_count, bones} of `character`, bone i of the lod1 mesh being
     bone bones[i] of the lod0 mesh's palette."""
-    return config_table(LOD1_FILE, LOD1_SCHEMA, 'invalid_lod1_bones', c7, pack)['characters'].get(character, {})
+    return config_table(LOD1_FILE, LOD1_SCHEMA, 'invalid_lod1_bones', presentation_dir, pack)['characters'].get(character, {})
 
 
 def bone_sources(components, by_component, lod1):
@@ -905,7 +906,7 @@ class Copy:
         self.definition = read_json(tmp/'character.json')
         self.native_path = tmp/native_file; self.runtime = self.native_path.parent
         self.native = read_json(self.native_path); self.entry = self.native['characters'][0]
-        self.source_path, self.graph_path, self.pack_path = (self.runtime/self.entry[k]['file'] for k in ('source', 'graph', 'c7'))
+        self.source_path, self.graph_path, self.pack_path = (self.runtime/self.entry[k]['file'] for k in ('source', 'graph', 'presentation'))
         self.source, self.graph, self.pack = read_json(self.source_path), read_json(self.graph_path), read_json(self.pack_path)
         self.animation = self.pack_path.parent/'animation'
         self.palette_path = pack_rows.resolve(self.animation, pack_rows.single(self.pack, 'animation', 'palette_contract')); self.palette = read_json(self.palette_path)
@@ -1091,7 +1092,7 @@ def write_package(package, copy, output, appearance, cloned, hidden, fields, pro
     # The pack names its documents by file alone.
     for section in ['animation', 'interaction']:pack[section]['data'] = [dict(file=x) for x in pack_rows.names(pack, section)]
     pack['render']['manifest'] = dict(file=pack_rows.single(pack, 'render', 'manifest')); write_json(pack_path, pack)
-    for key, path in (('source', source_path), ('graph', graph_path), ('c7', pack_path)):entry[key] = ref(path, runtime)
+    for key, path in (('source', source_path), ('graph', graph_path), ('presentation', pack_path)):entry[key] = ref(path, runtime)
     if frame_ref:
         # The Windows frame table gets the clones from its own records; without one the character has no Windows section.
         frame_path = runtime/frame_ref['file']; character_dir = frame_path.parent.parent

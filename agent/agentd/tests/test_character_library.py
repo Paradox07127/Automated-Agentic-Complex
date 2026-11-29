@@ -54,7 +54,7 @@ def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, back
     frame = {"vulkan_frame": component("vulkan/frame.bin", {"schema": "vulkan_frame"})} if vulkan else {}
     for data in pool: component("Files/" + hashlib.sha256(data).hexdigest() + ".bytes", data)
     native = blob("runtime/bundle.json", {"schema": "metal-native-character-bundle/v1", "characters": [dict(
-        id=cid, default_clip="idle", default_appearance="default", c7=pack, actor_archive=archive,
+        id=cid, default_clip="idle", default_appearance="default", presentation=pack, actor_archive=archive,
         source=source, library=library, graph=graph, lighting=lighting, **frame)], "files": runtime_files})
     doc = dict(schema="endfield-character-definition", schema_version=1, game="arknights_endfield",
         id=cid, version="1.0.0", source_identity=dict(character_id="chr_9999_" + cid, snapshot="fixture-v1"),

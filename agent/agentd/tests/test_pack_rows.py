@@ -10,9 +10,9 @@ from character import pack_rows
 
 class PackRowsTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(); self.c7 = Path(self.tmp.name)/'c7'
-        (self.c7/'interaction').mkdir(parents=True); (self.c7/'interaction/a.json').write_text('{}', encoding='utf-8')
-        (self.c7/'animation').mkdir(); (self.c7/'animation/palette-contract.json').write_text('{}', encoding='utf-8')
+        self.tmp = tempfile.TemporaryDirectory(); self.character = Path(self.tmp.name)/'character'
+        (self.character/'interaction').mkdir(parents=True); (self.character/'interaction/a.json').write_text('{}', encoding='utf-8')
+        (self.character/'animation').mkdir(); (self.character/'animation/palette-contract.json').write_text('{}', encoding='utf-8')
         (Path(self.tmp.name)/'outside.json').write_text('{}', encoding='utf-8')
         self.pack = dict(animation=dict(palette_contract=dict(file='palette-contract.json'), data=[]),
                          interaction=dict(data=[dict(file='a.json'), dict(file='gone.json'), dict(file='../outside.json')]))
@@ -28,16 +28,16 @@ class PackRowsTest(unittest.TestCase):
             pack_rows.names(dict(interaction=dict(data=[dict(sha256='0'*64)])), 'interaction')
 
     def test_find_and_need_resolve_listed_files_beside_the_pack(self):
-        self.assertEqual(pack_rows.find(self.c7, self.pack, 'interaction', 'a.json'), (self.c7/'interaction/a.json').resolve())
-        self.assertIsNone(pack_rows.find(self.c7, self.pack, 'interaction', 'b.json'))
-        with self.assertRaisesRegex(ValueError, 'pack_row_missing:interaction/b.json'):pack_rows.need(self.c7, self.pack, 'interaction', 'b.json')
-        with self.assertRaisesRegex(ValueError, 'pack_file_missing:gone.json'):pack_rows.find(self.c7, self.pack, 'interaction', 'gone.json')
-        with self.assertRaisesRegex(ValueError, 'pack_file_escapes:../outside.json'):pack_rows.find(self.c7, self.pack, 'interaction', '../outside.json')
+        self.assertEqual(pack_rows.find(self.character, self.pack, 'interaction', 'a.json'), (self.character/'interaction/a.json').resolve())
+        self.assertIsNone(pack_rows.find(self.character, self.pack, 'interaction', 'b.json'))
+        with self.assertRaisesRegex(ValueError, 'pack_row_missing:interaction/b.json'):pack_rows.need(self.character, self.pack, 'interaction', 'b.json')
+        with self.assertRaisesRegex(ValueError, 'pack_file_missing:gone.json'):pack_rows.find(self.character, self.pack, 'interaction', 'gone.json')
+        with self.assertRaisesRegex(ValueError, 'pack_file_escapes:../outside.json'):pack_rows.find(self.character, self.pack, 'interaction', '../outside.json')
 
     def test_single_reads_a_named_row(self):
         self.assertEqual(pack_rows.single(self.pack, 'animation', 'palette_contract'), 'palette-contract.json')
         with self.assertRaisesRegex(ValueError, r'pack_row_missing:render.config'):pack_rows.single(self.pack, 'render', 'config')
-        self.assertEqual(json.loads(pack_rows.resolve(self.c7/'animation', 'palette-contract.json').read_text(encoding='utf-8')), {})
+        self.assertEqual(json.loads(pack_rows.resolve(self.character/'animation', 'palette-contract.json').read_text(encoding='utf-8')), {})
 
 
 if __name__ == '__main__':

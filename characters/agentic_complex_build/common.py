@@ -2,6 +2,10 @@
 import hashlib
 import json
 from pathlib import Path
+import re
+
+# Action and facial clip names are the stems of their files in the package.
+CLIP_NAME = re.compile(r'[A-Za-z0-9_.-]{1,120}')
 
 
 def need(value, reason):
@@ -29,3 +33,16 @@ def canonical_json(value):
 def reference(path, root):
     path, root = Path(path), Path(root)
     return dict(file=path.relative_to(root).as_posix(), sha256=sha256_file(path), byte_count=path.stat().st_size)
+
+
+def clip_name(name):
+    """name, which must be able to name a clip file."""
+    need(isinstance(name, str) and CLIP_NAME.fullmatch(name), 'unsafe_clip_name:%r' % (name,))
+    return name
+
+
+def new_clip_name(directory, name):
+    """name, the stem of a new clip's files in directory: no file there has that stem ignoring case."""
+    directory = Path(directory); folded = clip_name(name).casefold()
+    need(not directory.is_dir() or all(p.stem.casefold() != folded for p in directory.iterdir()), 'clip_name_collision:' + name)
+    return name

@@ -26,7 +26,7 @@ def greeting_pack(root):
     """The demo pack with wave mapped to the greet intent and nod to acknowledge, under root."""
     pack = Path(root) / "greeting"
     shutil.copytree(test_spatial.PACK, pack)
-    path = pack / "c7" / "animation" / "intent-motion-map.json"
+    path = pack / "animation" / "intent-motion-map.json"
     table = json.loads(path.read_text(encoding="utf-8"))
     table["clips"]["wave"]["intents"] = ["greet"]
     table["clips"]["nod"]["intents"] = ["acknowledge"]
@@ -56,10 +56,10 @@ def introduction_pack(root):
                           intro_end={"next": None})
     clips = [{"name": name, "length": length, "loop": name == "intro_loop"} for name, length in INTRO.items()]
     edit("actor/manifest.json", lambda d: d["clips"].extend(clips))
-    edit("c7/animation/palette-contract.json",
+    edit("animation/palette-contract.json",
          lambda d: d["clips"].extend({"name": c["name"], "loop": c["loop"]} for c in clips))
-    edit("c7/animation/intent-motion-map.json", motion_map)
-    edit("c7/interaction/motion-metadata.json",
+    edit("animation/intent-motion-map.json", motion_map)
+    edit("interaction/motion-metadata.json",
          lambda d: d["clips"].update({name: {"stance_start": "stand", "stance_end": "stand"} for name in INTRO}))
     return pack
 
@@ -196,7 +196,7 @@ class OneWelcomeTest(ReturnCase):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp)
         self.pack = greeting_pack(self.tmp)
-        path = self.pack / "c7" / "animation" / "intent-motion-map.json"
+        path = self.pack / "animation" / "intent-motion-map.json"
         table = json.loads(path.read_text(encoding="utf-8"))
         table["clips"]["nod"]["intents"] = []
         path.write_text(json.dumps(table), encoding="utf-8")
@@ -248,7 +248,7 @@ class EntranceTest(ReturnCase):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp)
         self.pack = greeting_pack(self.tmp)
-        path = self.pack / "c7" / "animation" / "intent-motion-map.json"
+        path = self.pack / "animation" / "intent-motion-map.json"
         table = json.loads(path.read_text(encoding="utf-8"))
         table["events"]["character.enter"] = {"pool": [{"clip": "shrug"}], "interrupt": "mid"}
         path.write_text(json.dumps(table), encoding="utf-8")

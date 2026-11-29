@@ -9,12 +9,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from motion import catalog  # noqa: E402
 
-PACKAGES = Path(__file__).resolve().parent / "fixtures" / "motion-catalog"  # <id>/runtime/characters/<id>/c7/animation
+PACKAGES = Path(__file__).resolve().parent / "fixtures" / "motion-catalog"  # <id>/runtime/characters/<id>/animation
 CHARACTERS = ("birch", "aster")
 
 
 def package(root, actions, clips):
-    animation = Path(root) / "runtime" / "characters" / "x" / "c7" / "animation"
+    animation = Path(root) / "runtime" / "characters" / "x" / "animation"
     animation.mkdir(parents=True)
     (animation / "actions.json").write_text(json.dumps({"schema": "endfield-character-actions-v1", "actions": actions}), encoding="utf-8")
     (animation / "clip-catalog.json").write_text(json.dumps({"schema": "endfield-clip-catalog-v1", "clips": clips}), encoding="utf-8")
@@ -54,7 +54,7 @@ class LoadTest(unittest.TestCase):
         for cid in CHARACTERS:
             with self.subTest(cid=cid):
                 found = catalog.load(PACKAGES / cid)
-                actions = json.loads(next((PACKAGES / cid).glob("runtime/characters/*/c7/animation/actions.json"))
+                actions = json.loads(next((PACKAGES / cid).glob("runtime/characters/*/animation/actions.json"))
                                      .read_text(encoding="utf-8"))["actions"]
                 kept = [a for a in actions if a["id"] in found]
                 self.assertTrue(kept)

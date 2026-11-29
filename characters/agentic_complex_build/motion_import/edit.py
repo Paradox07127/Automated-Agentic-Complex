@@ -41,7 +41,7 @@ def edit_package(package_root, output, *, action, title=None, remove=False, musi
     remove) or outside_package (package JSON names a file outside its inventory)."""
     # cloned_ref checks the inventory's SHA-256 of each file this rewrites; the library checks the others when it publishes.
     package = Package(package_root, deep=False); output = new_output(package, output)
-    pack_ref = Path(package.native_ref['file']).parent/package.native_entry['c7']['file']
+    pack_ref = Path(package.native_ref['file']).parent/package.native_entry['presentation']['file']
     rows = read_json(package.root/pack_ref.parent/'animation/actions.json')['actions']
     need(any(x['id'] == action for x in rows), 'unknown_action')
     report_path, clip = imported_report(package.root, action)
@@ -67,7 +67,7 @@ def edit_package(package_root, output, *, action, title=None, remove=False, musi
         definition = read_json(stage/'character.json'); runtime = stage/Path(package.native_ref['file']).parent
         native_path = stage/package.native_ref['file']; native = read_json(native_path); entry = native['characters'][0]
         archive_path = inside(runtime, entry['actor_archive']['file'])
-        pack_path = inside(runtime, entry['c7']['file']); pack = read_json(pack_path); animation = pack_path.parent/'animation'; interaction = pack_path.parent/'interaction'
+        pack_path = inside(runtime, entry['presentation']['file']); pack = read_json(pack_path); animation = pack_path.parent/'animation'; interaction = pack_path.parent/'interaction'
         palette_path = inside(animation, pack_rows.single(pack, 'animation', 'palette_contract')); palette = read_json(palette_path)
         def change(folder, file, fn):
             p = inside(folder, file); d = read_json(p); fn(d); write_document(p, d)
@@ -155,7 +155,7 @@ def edit_package(package_root, output, *, action, title=None, remove=False, musi
             graph = inside(animation, GRAPH); graph.write_text(text(pack_graph(package.id, pack_path, archive_path, previous=read_json(graph))), encoding='utf-8')
         # The pack names its documents by file alone.
         for section in ['animation', 'interaction']: pack[section]['data'] = [dict(file=x) for x in pack_rows.names(pack, section)]
-        write_json(pack_path, pack); entry['c7'] = ref(pack_path, runtime); entry['actor_archive'] = ref(archive_path, runtime)
+        write_json(pack_path, pack); entry['presentation'] = ref(pack_path, runtime); entry['actor_archive'] = ref(archive_path, runtime)
         native_bundle.prune(runtime, native)
         roles = {x['file']: x.get('roles', ['runtime_imported_motion']) for x in native['files']}
         native['files'] = [dict(**r, roles=roles.get(r['file'], ['runtime_imported_motion'])) for r in bundle_files(runtime, native_path, reference)]

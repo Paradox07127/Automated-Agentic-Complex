@@ -53,7 +53,7 @@ export function loadMotionLibrary(catalog: string, characterID: string, platform
   const role = (Array.isArray(native.characters) ? native.characters : []).find((c: unknown) => isObject(c) && c.id === characterID);
   if (!isObject(role)) throw new MotionError('motion_role');
   const archive = reference(bundle, role.actor_archive).document;
-  const { path: packPath, document: pack } = reference(bundle, role.c7);
+  const { path: packPath, document: pack } = reference(bundle, role.presentation);
   const section = (name: string, file: string): Json | null => {
     const s = pack[name];
     const ref = isObject(s) && Array.isArray(s.data) ? s.data.find((d: unknown) => isObject(d) && d.file === file) : undefined;

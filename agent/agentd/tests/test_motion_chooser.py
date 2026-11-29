@@ -62,7 +62,7 @@ class ChooserTest(unittest.TestCase):
     def test_a_clip_the_manifest_lacks_is_never_drawn_and_is_counted_once(self):
         with self.assertLogs("motion.chooser", "INFO") as logs:
             chooser = MotionChooser(PACK)
-        self.assertEqual(logs.output, ["INFO:motion.chooser:motion: demo: 1 clips the c7 tables name are not in "
+        self.assertEqual(logs.output, ["INFO:motion.chooser:motion: demo: 1 clips the presentation tables name are not in "
                                        "actor/manifest.json"])
         self.assertNotIn("ghost", {c["clip"] for c in replay(chooser, 240)})
 
@@ -148,15 +148,15 @@ def prefs_pack(root, rows=ROWS):
         m["events"]["user.hover"] = {"pool": [{"clip": "glance"}], "interrupt": "user"}
     added = [{"name": "crouch", "length": 1.0, "loop": False}, {"name": "glance", "length": 1.0, "loop": False}]
     edit("actor/manifest.json", lambda d: d["clips"].extend(added))
-    edit("c7/animation/palette-contract.json",
+    edit("animation/palette-contract.json",
          lambda d: d["clips"].extend({"name": c["name"], "loop": False} for c in added))
-    edit("c7/animation/intent-motion-map.json", motion_map)
-    edit("c7/interaction/motion-metadata.json", lambda d: d["clips"].update(
+    edit("animation/intent-motion-map.json", motion_map)
+    edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
         crouch={"stance_start": "floor", "stance_end": "stand"}, glance={"stance_start": "stand", "stance_end": "stand"}))
     for section, section_rows in rows.items():
-        edit(f"c7/{section}/actions.json", lambda d, r=section_rows: d.update(actions=r))
-    edit("c7/pack.json", lambda d: d["animation"]["data"].append({"file": "motion-graph.json"}))
-    (pack / "c7" / "animation" / "motion-graph.json").write_text(json.dumps(
+        edit(f"{section}/actions.json", lambda d, r=section_rows: d.update(actions=r))
+    edit("presentation.json", lambda d: d["animation"]["data"].append({"file": "motion-graph.json"}))
+    (pack / "animation" / "motion-graph.json").write_text(json.dumps(
         {"schema": "endfield-motion-graph/v1", "chains": {c: {} for c in CHAINS}}), encoding="utf-8")
     return pack
 
@@ -190,16 +190,16 @@ def families_pack(root):
                                 "pool": [{"clip": "sit_read"}]})
     edit("actor/manifest.json", lambda d: d["clips"].extend(
         {"name": n, "length": r[0], "loop": r[1]} for n, r in FAMILY_CLIPS.items()))
-    edit("c7/animation/palette-contract.json", lambda d: d["clips"].extend(
+    edit("animation/palette-contract.json", lambda d: d["clips"].extend(
         {"name": n, "loop": r[1]} for n, r in FAMILY_CLIPS.items()))
-    edit("c7/animation/intent-motion-map.json", motion_map)
-    edit("c7/interaction/motion-metadata.json", lambda d: d["clips"].update(
+    edit("animation/intent-motion-map.json", motion_map)
+    edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
         {n: {"stance_start": r[2], "stance_end": r[3]} for n, r in FAMILY_CLIPS.items()}))
-    edit("c7/pack.json", lambda d: d["animation"]["data"].append({"file": "pose-families.json"}))
+    edit("presentation.json", lambda d: d["animation"]["data"].append({"file": "pose-families.json"}))
     rows = {n: r[5] for n, r in FAMILY_CLIPS.items()}
     rows.update({c: ("dialog", "dialog", 0, 0) for c in ("nod", "tap", "wave")},
                 sit_enter=("dialog", "sit", 0, 0), sit_loop=("sit", "sit", 0, 0))
-    (pack / "c7" / "animation" / "pose-families.json").write_text(json.dumps({
+    (pack / "animation" / "pose-families.json").write_text(json.dumps({
         "bases": {"dialog": "base_loop", "relax": "relax_loop"}, "hub": "dialog", "bridges": {},
         "family_gaps_cm": {"dialog": {"relax": 10.0}, "relax": {"dialog": 10.0}},
         "clips": {c: {"start": r[0], "end": r[1], "start_cm": r[2], "end_cm": r[3]} for c, r in rows.items()}}),
@@ -235,7 +235,7 @@ class PoseFamilyTest(unittest.TestCase):
                 self.assertAlmostEqual(blends[detour + 1][2], back, places=5, msg="blend back from %s" % clip)
 
     def test_a_tier_pick_refused_on_its_way_to_another_base_is_not_asked_again(self):
-        path = self.pack / "c7" / "animation" / "pose-families.json"
+        path = self.pack / "animation" / "pose-families.json"
         doc = json.loads(path.read_text(encoding="utf-8"))
         doc["clips"]["stretch"] = {"start": "relax", "end": "relax", "start_cm": 0, "end_cm": 0}
         path.write_text(json.dumps(doc), encoding="utf-8")
@@ -344,12 +344,12 @@ class MotionSettingsTest(unittest.TestCase):
             path.write_text(json.dumps(doc), encoding="utf-8")
         added = [{"name": c, "length": 1.0, "loop": False} for c in ("sit_fidget", "sit_exit", "sit_doze")]
         edit("actor/manifest.json", lambda d: d["clips"].extend(added))
-        edit("c7/animation/palette-contract.json", lambda d: d["clips"].extend(
+        edit("animation/palette-contract.json", lambda d: d["clips"].extend(
             [{"name": "sit_fidget", "loop": False, "auto_return_clip": "sit_loop"}, {"name": "sit_exit", "loop": False},
              {"name": "sit_doze", "loop": False}]))
-        edit("c7/animation/intent-motion-map.json", lambda d: d["clips"].update(
+        edit("animation/intent-motion-map.json", lambda d: d["clips"].update(
             sit_loop={"exit": "sit_exit", "interruptible": True}, sit_doze={"next": "sit_exit", "interruptible": True}))
-        edit("c7/interaction/motion-metadata.json", lambda d: d["clips"].update(
+        edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
             sit_fidget={"stance_start": "sit", "stance_end": "sit"},
             sit_doze={"stance_start": "sit", "stance_end": "sit"},
             sit_exit={"stance_start": "sit", "stance_end": "stand"}))
@@ -441,7 +441,7 @@ class EventKeysTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, root)
         pack = root / "demo"
         shutil.copytree(PACK, pack)
-        path = pack / "c7" / "animation" / "intent-motion-map.json"
+        path = pack / "animation" / "intent-motion-map.json"
         m = json.loads(path.read_text(encoding="utf-8"))
         m["events"]["user.nope"] = {"pool": [{"clip": "tap"}], "interrupt": "user"}
         path.write_text(json.dumps(m), encoding="utf-8")

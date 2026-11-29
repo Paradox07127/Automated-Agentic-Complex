@@ -2682,7 +2682,7 @@ class ChooserServerTest(ServerCase):
         other = Path(tempfile.mkdtemp()) / "other"
         self.addCleanup(shutil.rmtree, other.parent)
         shutil.copytree(PACK, other)
-        table = other / "c7" / "animation" / "intent-motion-map.json"
+        table = other / "animation" / "intent-motion-map.json"
         table.write_text(table.read_text(encoding="utf-8").replace('[{"clip": "tap"}, {"clip": "nod"}]',
                                                                    '[{"clip": "wave"}]'), encoding="utf-8")
         self.server.motion_chooser = lambda cid: MotionChooser(other)
@@ -2881,13 +2881,13 @@ def local_pack(root, roles=None):
         m["activities"] = {"fly": {"*": ["fly_start"]}}
     edit("actor/manifest.json", lambda d: d["clips"].extend(
         {"name": n, "length": r[0], "loop": r[1]} for n, r in LOCAL_CLIPS.items()))
-    edit("c7/animation/palette-contract.json", lambda d: d["clips"].extend(
+    edit("animation/palette-contract.json", lambda d: d["clips"].extend(
         {"name": n, "loop": r[1]} for n, r in LOCAL_CLIPS.items()))
-    edit("c7/animation/intent-motion-map.json", motion_map)
-    edit("c7/interaction/motion-metadata.json", lambda d: d["clips"].update(
+    edit("animation/intent-motion-map.json", motion_map)
+    edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
         {n: {"stance_start": r[2], "stance_end": r[3]} for n, r in LOCAL_CLIPS.items()}))
     if roles is not None:
-        edit("c7/animation/motion-bindings.json", lambda d: d.update(roles=roles))
+        edit("animation/motion-bindings.json", lambda d: d.update(roles=roles))
     return pack
 
 
@@ -3156,11 +3156,11 @@ class LocalMotionsTest(SpatialCase):
             change(doc)
             path.write_text(json.dumps(doc), encoding="utf-8")
         edit("actor/manifest.json", lambda d: d["clips"].append({"name": "think_end", "length": 1.0, "loop": False}))
-        edit("c7/animation/palette-contract.json", lambda d: d["clips"].append({"name": "think_end", "loop": False}))
-        edit("c7/animation/intent-motion-map.json", lambda d: d["clips"].update(
+        edit("animation/palette-contract.json", lambda d: d["clips"].append({"name": "think_end", "loop": False}))
+        edit("animation/intent-motion-map.json", lambda d: d["clips"].update(
             think_loop={"hold_policy": "while_requested", "interruptible": False, "exit": "think_end"},
             think_end={"interruptible": True}))
-        edit("c7/interaction/motion-metadata.json", lambda d: d["clips"].update(
+        edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
             think_end={"stance_start": "stand", "stance_end": "stand"}))
         self.start(enter=False)
         self.spatial.motion_intent({"intent": "think", "state": "thinking", "activity": None, "mood": None,
@@ -3194,7 +3194,7 @@ class LocalMotionsTest(SpatialCase):
 
     def hover_pack(self):
         """The local pack with a `user.hover` pool of nod, a standing clip."""
-        path = self.pack / "c7" / "animation" / "intent-motion-map.json"
+        path = self.pack / "animation" / "intent-motion-map.json"
         doc = json.loads(path.read_text(encoding="utf-8"))
         doc["events"]["user.hover"] = {"pool": [{"clip": "nod"}], "interrupt": "user"}
         path.write_text(json.dumps(doc), encoding="utf-8")
@@ -3269,11 +3269,11 @@ class LocalMotionsTest(SpatialCase):
                  "lounge_end": (1.0, False, "sit", "stand", {})}
         edit("actor/manifest.json", lambda d: d["clips"].extend(
             {"name": n, "length": r[0], "loop": r[1]} for n, r in clips.items()))
-        edit("c7/animation/palette-contract.json", lambda d: d["clips"].extend(
+        edit("animation/palette-contract.json", lambda d: d["clips"].extend(
             {"name": n, "loop": r[1]} for n, r in clips.items()))
-        edit("c7/animation/intent-motion-map.json", lambda d: (d["clips"].update({n: r[4] for n, r in clips.items()}),
+        edit("animation/intent-motion-map.json", lambda d: (d["clips"].update({n: r[4] for n, r in clips.items()}),
                                                               d["activities"].update(lounge={"*": ["lounge_start"]})))
-        edit("c7/interaction/motion-metadata.json", lambda d: d["clips"].update(
+        edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
             {n: {"stance_start": r[2], "stance_end": r[3]} for n, r in clips.items()}))
         self.start(enter=False)
         self.spatial.motion({"kind": "intent", "intent": "idle", "state": None, "activity": "lounge", "mood": None,
@@ -3297,12 +3297,12 @@ class LocalMotionsTest(SpatialCase):
                  "nap_end": (1.0, False, {})}
         edit("actor/manifest.json", lambda d: d["clips"].extend(
             {"name": n, "length": r[0], "loop": r[1]} for n, r in clips.items()))
-        edit("c7/animation/palette-contract.json", lambda d: d["clips"].extend(
+        edit("animation/palette-contract.json", lambda d: d["clips"].extend(
             {"name": n, "loop": r[1]} for n, r in clips.items()))
-        edit("c7/animation/intent-motion-map.json", lambda d: (d["clips"].update({n: r[2] for n, r in clips.items()}),
+        edit("animation/intent-motion-map.json", lambda d: (d["clips"].update({n: r[2] for n, r in clips.items()}),
                                                               d.update(idle_tiers=[{"after_s": [2, 3], "interval_s": [2, 3],
                                                                                     "pool": [{"clip": "nap_start"}]}])))
-        edit("c7/interaction/motion-metadata.json", lambda d: d["clips"].update(
+        edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
             {n: {"stance_start": "stand", "stance_end": "stand"} for n in clips}))
         self.start(enter=False)
         self.stage = "offstage"
@@ -3369,10 +3369,10 @@ def think_pack(root, clips=THINK):
         m["events"]["session.thinking"]["pool"] = [{"clip": "think1_start"}]
     edit("actor/manifest.json", lambda d: d["clips"].extend(
         {"name": n, "length": r[0], "loop": r[1]} for n, r in clips.items()))
-    edit("c7/animation/palette-contract.json", lambda d: d["clips"].extend(
+    edit("animation/palette-contract.json", lambda d: d["clips"].extend(
         {"name": n, "loop": r[1]} for n, r in clips.items()))
-    edit("c7/animation/intent-motion-map.json", motion_map)
-    edit("c7/interaction/motion-metadata.json", lambda d: d["clips"].update(
+    edit("animation/intent-motion-map.json", motion_map)
+    edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
         {n: {"stance_start": "stand", "stance_end": "stand"} for n in clips}))
     return pack
 
@@ -3600,7 +3600,7 @@ class HandoverTest(SpatialCase):
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
         pack = think_pack(root, TIMED_THINK)
-        path = pack / "c7" / "animation" / "intent-motion-map.json"
+        path = pack / "animation" / "intent-motion-map.json"
         doc = json.loads(path.read_text(encoding="utf-8"))
         doc["events"]["user.greet"]["pool"] = [{"clip": "think1_end"}]
         path.write_text(json.dumps(doc), encoding="utf-8")

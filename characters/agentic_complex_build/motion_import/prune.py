@@ -190,10 +190,10 @@ def prune_package(package_root, output):
         definition = read_json(stage/'character.json'); runtime = stage/Path(package.native_ref['file']).parent
         native_path = stage/package.native_ref['file']; native = read_json(native_path); entry = native['characters'][0]
         archive_path = runtime/relative(entry['actor_archive']['file']); base = archive_path.parent
-        pack_path = runtime/relative(entry['c7']['file']); pack = read_json(pack_path); c7 = pack_path.parent
+        pack_path = runtime/relative(entry['presentation']['file']); pack = read_json(pack_path); presentation_dir = pack_path.parent
         palette = pack_rows.single(pack, 'animation', 'palette_contract')
-        paths = {f'{s}/{n}': pack_rows.resolve(c7/s, n) for s in ('animation', 'interaction') for n in pack_rows.names(pack, s)}
-        paths['animation/' + palette] = pack_rows.resolve(c7/'animation', palette); paths[ARCHIVE] = archive_path
+        paths = {f'{s}/{n}': pack_rows.resolve(presentation_dir/s, n) for s in ('animation', 'interaction') for n in pack_rows.names(pack, s)}
+        paths['animation/' + palette] = pack_rows.resolve(presentation_dir/'animation', palette); paths[ARCHIVE] = archive_path
         docs = {k: read_json(p) for k, p in paths.items()}
         archive = docs[ARCHIVE]; files = {c['name']: c['file'] for c in archive['clips']}
         clip_docs = {c['name']: read_json(base/relative(c['file'])) for c in archive['clips']}
@@ -218,7 +218,7 @@ def prune_package(package_root, output):
             graph.write_text(text(pack_graph(package.id, pack_path, archive_path, previous=read_json(graph))), encoding='utf-8')
         for section in ['animation', 'interaction']: pack[section]['data'] = [dict(file=x) for x in pack_rows.names(pack, section)]
         pack['animation']['palette_contract'] = dict(file=palette)
-        write_json(pack_path, pack); entry['c7'] = ref(pack_path, runtime); entry['actor_archive'] = ref(archive_path, runtime)
+        write_json(pack_path, pack); entry['presentation'] = ref(pack_path, runtime); entry['actor_archive'] = ref(archive_path, runtime)
         native_bundle.prune(runtime, native)
         rows_by_file = {x['file']: x for x in native['files']}
         native['files'] = [dict(rows_by_file[r['file']], **r) for r in bundle_files(runtime, native_path, reference)]

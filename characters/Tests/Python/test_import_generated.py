@@ -1,6 +1,5 @@
 """Authored fixtures only: a SOMA-30 skeleton laid on the authored rig, synthetic Kimodo outputs, no model or game assets."""
 from dataclasses import replace
-import hashlib
 import json
 import math
 from pathlib import Path
@@ -233,7 +232,7 @@ class GeneratedImportTests(unittest.TestCase):
                dict(npz=self.npz('turn',xyz,rot,contacts),slot=0,name='turn',title='转身')]
         output=self.root/'built';report=import_generated(source,output,skeleton,clips)
         package=Package(output);runtime=output/'runtime';native_bundle.verify(runtime)
-        pack=read_json(runtime/package.native_entry['c7']['file'])
+        pack=read_json(runtime/package.native_entry['presentation']['file'])
         actions=read_json(runtime/'animation'/next(x['file']for x in pack['animation']['data']if x['file']=='actions.json'))['actions']
         self.assertEqual([a['id']for a in actions],['fixture_0','kimodo_nod','kimodo_turn'])
         self.assertEqual([a['name']for a in actions[1:]],['点头','转身'])
@@ -244,7 +243,7 @@ class GeneratedImportTests(unittest.TestCase):
     def testThePackagedHumanoidMapDrivesTheImportAndIsChecked(self):
         skeleton=self.root/'skeleton.json';skeleton.write_text(json.dumps(self.sk))
         xyz,rot,contacts=self.rolled_hand();clips=[dict(npz=self.npz('roll',xyz,rot,contacts),slot=0,name='roll',title='转手')]
-        stem=hashlib.sha256(b'kimodo_roll').hexdigest()
+        stem='kimodo_roll'
         source=self.root/'source-mapped';motion_fixture(source,rig=self.doc,motion=dict(animation={'humanoid.json':humanoid_map(self.doc)}))
         import_generated(source,self.root/'mapped',skeleton,clips)
         self.assertTrue(all((self.root/'mapped/runtime/clips'/(stem+suffix)).is_file()for suffix in ['.keys','.oracle']))
@@ -285,7 +284,7 @@ class GeneratedImportTests(unittest.TestCase):
         report=import_generated(source,self.root/'built',skeleton,[dict(npz=self.npz('still',xyz,rot,contacts),slot=0,name='still',title='静止')],
                                 secondary=path)
         j=[n['path']for n in self.doc['nodes']].index(bone)
-        runtime=self.root/'built/runtime';clip=read_json(runtime/'clips'/(hashlib.sha256(b'kimodo_still').hexdigest()+'.json'))
+        runtime=self.root/'built/runtime';clip=read_json(runtime/'clips/kimodo_still.json')
         poses=[pose for _,pose in _oracle(runtime,clip)]
         self.assertTrue(poses);np.testing.assert_allclose(poses[0][j,:3],[.01,.02,.03],atol=1e-6)
         np.testing.assert_allclose(poses[0][j,3:7],[0,0,math.sin(.1),math.cos(.1)],atol=1e-6)

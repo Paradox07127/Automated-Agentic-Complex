@@ -2,7 +2,7 @@
 
 The gap between two poses is the largest key-bone distance in centimetres after moving the hips to the
 origin and turning the facing (the horizontal right-to-left thigh axis) onto +x about Unity up (y). Stances are
-stance.py's, from the same frames. Writes the endfield-pose-families/v1 document a C7 pack carries.
+stance.py's, from the same frames. Writes the endfield-pose-families/v1 document a presentation document lists.
 """
 import numpy as np
 

@@ -176,7 +176,7 @@ class VmdImportTests(unittest.TestCase):
         for build in [NativeRig,stance.Rig,Poses,secondary_fit.roles,secondary_fit.twist_rules]:
             with self.subTest(build.__qualname__),self.assertRaisesRegex(ValueError,'humanoid_map_missing'):build(doc)
     def testPackListsTheHumanoidMap(self):
-        pack=self.root/'c7/pack.json';animation=pack.parent/'animation';animation.mkdir(parents=True)
+        pack=self.root/'presentation.json';animation=pack.parent/'animation';animation.mkdir(parents=True)
         pack.write_text(json.dumps(dict(animation=dict(data=[]))));self.assertIsNone(pack_humanoid(pack))
         path=animation/'humanoid.json';path.write_text(json.dumps(humanoid_map(authored_rig())))
         pack.write_text(json.dumps(dict(animation=dict(data=[dict(file='humanoid.json')]))))
@@ -193,6 +193,23 @@ class VmdImportTests(unittest.TestCase):
         np.testing.assert_allclose(struct.unpack_from('<10f',oracle,8)[7:],[.7,.7,.7])
         self.assertTrue(np.all(np.sum(q[:-1]*q[1:],axis=2)>=0))
         with self.assertRaisesRegex(ValueError,'already_imported'):append_clip(self.root,path,doc,'authored',q,t,30,dict(vmd_sha256='b'*64))
+        self.assertEqual({p.name for p in (self.root/'clips').iterdir()},{'authored.json','authored.keys','authored.oracle'})
+        self.assertEqual([c['file'] for c in json.loads(path.read_text())['clips']],['clips/authored.json'])
+        for name,reason in [('Authored','clip_name_collision'),('a/b','unsafe_clip_name'),('','unsafe_clip_name'),('x'*121,'unsafe_clip_name')]:
+            with self.subTest(name=name),self.assertRaisesRegex(ValueError,reason):append_clip(self.root,path,doc,name,q,t,30,dict(vmd_sha256='b'*64))
+        self.assertEqual(len(list((self.root/'clips').iterdir())),3)
+    def testInteractionClipFilesTakeTheClipName(self):
+        from types import SimpleNamespace
+        from agentic_complex_build.interaction_motion import write_clip
+        rig=SimpleNamespace(nodes=[0],rotations=np.array([[0.,0,0,1]]),positions=np.zeros((1,3)),scales=np.ones((1,3)))
+        times=np.arange(4)/60;q=np.broadcast_to([0.,0,.1,1],(4,1,4)).copy();t=np.zeros((4,1,3))
+        entry=write_clip(self.root,'A_wave.v2',rig,times,q,t,False,dict(kind='fixture'))
+        self.assertEqual(entry['file'],'clips/A_wave.v2.json')
+        self.assertEqual({p.name for p in (self.root/'clips').iterdir()},{'A_wave.v2.json','A_wave.v2.keys','A_wave.v2.oracle'})
+        for name,reason in [('a_WAVE.V2','clip_name_collision'),('wave 2','unsafe_clip_name')]:
+            with self.subTest(name=name),self.assertRaisesRegex(ValueError,reason):write_clip(self.root,name,rig,times,q,t,False,dict(kind='fixture'))
+    def testAnIdentityThatCannotNameAClipIsRefusedFirst(self):
+        with self.assertRaisesRegex(ValueError,'unsafe_clip_name'):import_motion(self.root/'absent',self.root/'absent.vmd',self.root/'out',identity='../x')
     def testMusicTrimPaddingAndNativeDependencyClosure(self):
         source=self.root/'stereo.wav'
         with wave.open(str(source),'wb')as w:

@@ -27,7 +27,7 @@ BASE = {"render.default", "motion.idle", "motion.preview", "persona.dialogue"}
 # A package whose components have no render key is text-only and needs only these.
 TEXT_ONLY_BASE = {"persona.dialogue"}
 EXECUTABLES = {".py", ".pyc", ".sh", ".command", ".dylib", ".so", ".exe", ".dll"}
-NATIVE_FIELDS = ("c7", "actor_archive", "source", "library", "graph", "lighting", "library_ssaa1")
+NATIVE_FIELDS = ("presentation", "actor_archive", "source", "library", "graph", "lighting", "library_ssaa1")
 # The Windows frame table.
 VULKAN_FIELDS = ("vulkan_frame",)
 MAX_FILES = 50000
@@ -349,8 +349,8 @@ class Package:
             self.resolve(dict(ref, file=str(native_prefix / ref["file"])))
         archive = read_json(self.resolve(dict(self.native_entry["actor_archive"], file=str(native_prefix / self.native_entry["actor_archive"]["file"]))))
         need(self.native_entry.get("default_clip") in [x.get("name") for x in archive.get("clips", [])], "missing_default_clip")
-        pack = read_json(self.resolve(dict(self.native_entry["c7"], file=str(native_prefix / self.native_entry["c7"]["file"]))))
-        need(pack.get("id") == self.id, "c7_identity_mismatch")
+        pack = read_json(self.resolve(dict(self.native_entry["presentation"], file=str(native_prefix / self.native_entry["presentation"]["file"]))))
+        need(pack.get("id") == self.id, "presentation_identity_mismatch")
         appearance=self.native_entry.get('default_appearance')
         need(appearance in [a.get('id') for a in pack.get('appearances',[])], "missing_default_appearance")
         weapon=c['render'].get('weapon_visibility')
@@ -361,7 +361,7 @@ class Package:
             shown,hidden=weapon.get('shown_appearance'),weapon.get('hidden_appearance')
             ids={a['id'] for a in pack['appearances']}
             need(shown in ids and hidden in ids and shown!=hidden,'weapon_appearance_missing')
-            meshes=read_json(self.named(native_prefix/PurePosixPath(self.native_entry['c7']['file']).parent/'animation',pack_row(pack_rows.single,pack,'animation','palette_contract')))['meshes']
+            meshes=read_json(self.named(native_prefix/PurePosixPath(self.native_entry['presentation']['file']).parent/'animation',pack_row(pack_rows.single,pack,'animation','palette_contract')))['meshes']
             need(set(weapon['meshes']).issubset({m['mesh'] for m in meshes}), 'weapon_mesh_missing')
             for mesh in meshes:
                 show=mesh.get('appearances') is None or shown in mesh['appearances']
@@ -371,7 +371,7 @@ class Package:
         appearance_ids=[a.get('id') for a in pack.get('appearances',[])]
         layers=pack.get('layers')
         if layers is not None:
-            palette={m['mesh']:m for m in read_json(self.named(native_prefix/PurePosixPath(self.native_entry['c7']['file']).parent/'animation',pack_row(pack_rows.single,pack,'animation','palette_contract')))['meshes']}
+            palette={m['mesh']:m for m in read_json(self.named(native_prefix/PurePosixPath(self.native_entry['presentation']['file']).parent/'animation',pack_row(pack_rows.single,pack,'animation','palette_contract')))['meshes']}
             need(isinstance(layers,list) and len(layers)<=16,'invalid_layers')
             layer_ids,used=set(),set()
             for layer in layers:
@@ -393,12 +393,12 @@ class Package:
                  ('source' not in a or isinstance(source,dict) and source.get('format') in ('efmi','eff','clone') and
                   isinstance(source.get('fingerprint'),str) and SHA.fullmatch(source['fingerprint']) and
                   isinstance(source.get('imported_at'),str)),'invalid_appearances')
-        c7_dir=native_prefix/PurePosixPath(self.native_entry['c7']['file']).parent
+        presentation_dir=native_prefix/PurePosixPath(self.native_entry['presentation']['file']).parent
         if 'palette_contract' in pack.get('animation',{}):
-            for mesh in read_json(self.named(c7_dir/'animation',pack_row(pack_rows.single,pack,'animation','palette_contract')))['meshes']:
+            for mesh in read_json(self.named(presentation_dir/'animation',pack_row(pack_rows.single,pack,'animation','palette_contract')))['meshes']:
                 need('scene' not in mesh or isinstance(mesh['scene'],str) and mesh['scene'],'invalid_palette_scene')
         if pack_row(pack_rows.listed,pack,'interaction','stage.json'):
-            stage=read_json(self.named(c7_dir/'interaction','stage.json'))
+            stage=read_json(self.named(presentation_dir/'interaction','stage.json'))
             number=lambda x:type(x) in (int,float)
             need(isinstance(stage,dict) and stage.get('schema')=='endfield-character-stage/v1' and isinstance(stage.get('id'),str) and stage['id'] and
                  isinstance(stage.get('display'),dict) and isinstance(stage['display'].get('name'),str) and stage['display']['name'] and
@@ -411,7 +411,7 @@ class Package:
                      isinstance(x.get('reason'),str) for x in stage['excluded']) and
                  isinstance(stage.get('source_identity'),dict),'invalid_stage')
         if pack_row(pack_rows.listed,pack,'interaction','mod-settings.json'):
-            table=read_json(self.named(c7_dir/'interaction','mod-settings.json'))
+            table=read_json(self.named(presentation_dir/'interaction','mod-settings.json'))
             source_ref=self.native_entry['source']
             source=read_json(self.resolve(dict(source_ref,file=str(native_prefix/source_ref['file']))))
             # Variant files are relative to the manifest, like its draws' resources.

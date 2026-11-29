@@ -113,7 +113,7 @@ def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, sk
                       index_count=cloth['index_count'], index_component_bytes=2, indices=moved(cloth['indices']),
                       attributes=[moved(a) for a in cloth['attributes']], resources=[moved(r) for r in cloth['resources'][:1]])
         graph['passes'].append(dict(id='character-atlas', phase='character-atlas', kind='render', colors=[], reads=[], draws=[], geometry=[caster]))
-    entry = dict(id='fixture', default_clip='idle', default_appearance='default', c7=pack, actor_archive=archive, source=source,
+    entry = dict(id='fixture', default_clip='idle', default_appearance='default', presentation=pack, actor_archive=archive, source=source,
         library=put('programs.json', {'schema': 'metal-program-library-v1', 'programs': []}), graph=put('graph.json', graph),
         lighting=put('lighting.json', {'schema': 'metal-product-lighting/v1', 'sphere_source': put('sphere.json', {})}))
     native_bundle.write_neutral(runtime, entry, graph); entry['graph'] = put('graph.json', (runtime/'graph.json').read_bytes())
@@ -514,7 +514,7 @@ class ImportOutfitTests(unittest.TestCase):
     def staged(self, output):
         package = Package(output); runtime = output/'runtime'; native_bundle.verify(runtime)
         entry = package.native_entry
-        pack = read_json(runtime/entry['c7']['file'])
+        pack = read_json(runtime/entry['presentation']['file'])
         source = read_json(runtime/entry['source']['file'])
         palette = read_json(runtime/'animation'/pack['animation']['palette_contract']['file'])
         graph = read_json(runtime/entry['graph']['file'])

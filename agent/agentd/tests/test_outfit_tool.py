@@ -81,7 +81,7 @@ class OutfitToolTests(unittest.TestCase):
         return SimpleNamespace(returncode=code, stdout=out.getvalue(), stderr=err.getvalue())
 
     def pack(self, package):
-        return read_json(package.root / "runtime" / package.native_entry["c7"]["file"])
+        return read_json(package.root / "runtime" / package.native_entry["presentation"]["file"])
 
     def stage_names(self):
         return [p.name for p in (self.library.root / ".outfit-stage").iterdir()]

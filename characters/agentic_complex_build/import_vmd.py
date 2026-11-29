@@ -22,7 +22,7 @@ from character import pack_rows
 from character_library import Package, Library, read_json, write_json, need, export_package
 import native_bundle
 from resource_store import digest
-from .common import canonical_json, reference as ref, sha256_bytes
+from .common import canonical_json, clip_name, new_clip_name, reference as ref, sha256_bytes
 from .package_copy import bump_patch, bundle_files, cloned_ref, finish, new_output, publish_generation, staged
 from .stance import stances
 from .motion_import.edit import write_document
@@ -206,19 +206,19 @@ def append_clip(root, manifest_path, rig_doc, name, q, t, sample_rate, provenanc
     import numpy as np
     archive = read_json(manifest_path)
     need(name not in {c['name'] for c in archive['clips']}, 'motion_already_imported')
+    base = manifest_path.parent; clips = base/'clips'; new_clip_name(clips, name)
     metadata, keys = encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode=tangent_mode)
     frames, nodes = q.shape[:2]; times = np.arange(frames)/sample_rate
-    stem = sha256_bytes(name.encode()); base = manifest_path.parent
-    kp = base/'clips'/(stem+'.keys'); kp.parent.mkdir(exist_ok=True); kp.write_bytes(keys)
+    kp = clips/(name+'.keys'); kp.parent.mkdir(exist_ok=True); kp.write_bytes(keys)
     oracle = bytearray(b'EFPOSE01'); samples=[]
     for frame in sorted({0, frames//2, frames-1}):
         offset = len(oracle)
         for i, node in enumerate(rig_doc['nodes']):
             oracle.extend(struct.pack('<10f', *t[frame,i], *q[frame,i], *node['scale']))
         samples.append(dict(time=float(times[frame]), offset=offset, node_count=nodes, stride=40))
-    op = base/'clips'/(stem+'.oracle'); op.write_bytes(oracle)
+    op = clips/(name+'.oracle'); op.write_bytes(oracle)
     metadata = dict(metadata, keys=ref(kp,base), oracle=ref(op,base), samples=samples, independent_game_oracle=False)
-    mp = base/'clips'/(stem+'.json'); write_json(mp, metadata)
+    mp = clips/(name+'.json'); write_json(mp, metadata)
     archive['clips'].append(dict(ref(mp,base), name=name, length=metadata['length'], loop=False, curve_count=len(metadata['curves'])))
     source = provenance.get('vmd_sha256') or provenance.get('npz_sha256') or provenance['source_sha256']
     archive['source_bundle_sha256'] = sha256_bytes((archive['source_bundle_sha256']+source).encode())
@@ -259,6 +259,7 @@ def import_motion(package_path, vmd_path, output, source_model=None, duration=No
     from .mmd.native_rig import NativeRig, package_humanoid
     from .mmd.rig_math import Retarget
     from .mmd.retarget import VmdToNative, coverage
+    if identity is not None:clip_name('imported_vmd_'+identity)
     progress = progress or (lambda stage, fraction: None)
     progress('sample', 0)
     # install_clips checks the inventory's SHA-256 of each file it rewrites; the library checks the others when it publishes.
@@ -413,10 +414,10 @@ def package_rig(package):
 
 
 def package_face(package):
-    """(face controls, emotion map, morph map or None, blink or None) from the package's c7 animation folder; None without
+    """(face controls, emotion map, morph map or None, blink or None) from the package's animation folder; None without
     the first two. blink is {control: its peak in the palette contract's blink curves}, the value with the eyes closed."""
     native=read_json(package.root/package.native_ref['file'])
-    animation=package.root/Path(package.native_ref['file']).parent/Path(native['characters'][0]['c7']['file']).parent/'animation'
+    animation=package.root/Path(package.native_ref['file']).parent/Path(native['characters'][0]['presentation']['file']).parent/'animation'
     controls,emotion,override,palette=(animation/x for x in ['original-face-controls.json','emotion-lipsync.json','mmd-morph-map.json','palette-contract.json'])
     if not (controls.is_file() and emotion.is_file()):return None
     face_controls=read_json(controls)
@@ -442,7 +443,7 @@ def install_clips(package,output,clips,report_name,report):
         native_path=stage/package.native_ref['file']; native=read_json(native_path); entry=native['characters'][0]
         archive_path=runtime/entry['actor_archive']['file']; archive=read_json(archive_path)
         rig_doc=read_json(archive_path.parent/archive['rig']['file'])
-        pack_path=runtime/entry['c7']['file']; pack=read_json(pack_path); animation=pack_path.parent/'animation'; interaction=pack_path.parent/'interaction'
+        pack_path=runtime/entry['presentation']['file']; pack=read_json(pack_path); animation=pack_path.parent/'animation'; interaction=pack_path.parent/'interaction'
         palette_path=pack_rows.resolve(animation,pack_rows.single(pack,'animation','palette_contract')); palette=read_json(palette_path)
         def change(folder,file,fn):
             p=folder/file; d=read_json(p);fn(d);write_document(p,d)
@@ -491,7 +492,7 @@ def install_clips(package,output,clips,report_name,report):
             (animation/GRAPH).write_text(text(pack_graph(package.id,pack_path,archive_path,previous=read_json(animation/GRAPH))),encoding='utf-8',newline='\n')
         # The pack names its documents by file alone.
         for section in ['animation','interaction']:pack[section]['data']=[dict(file=x)for x in pack_rows.names(pack,section)]
-        write_json(pack_path,pack);entry['c7']=ref(pack_path,runtime);entry['actor_archive']=ref(archive_path,runtime)
+        write_json(pack_path,pack);entry['presentation']=ref(pack_path,runtime);entry['actor_archive']=ref(archive_path,runtime)
         native_bundle.prune(runtime,native)
         roles={x['file']:x.get('roles',['runtime_imported_motion']) for x in native['files']}
         native['files']=[dict(**r,roles=roles.get(r['file'],['runtime_imported_motion']))for r in bundle_files(runtime,native_path,reference)]

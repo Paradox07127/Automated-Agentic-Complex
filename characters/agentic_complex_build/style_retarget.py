@@ -104,7 +104,7 @@ def rig_reference(package_root):
     entry = read_json(package.root/package.native_ref['file'])['characters'][0]
     archive = package.root/Path(package.native_ref['file']).parent/entry['actor_archive']['file']; actor = archive.parent
     rest = np.array([n['position']+n['rotation']+n['scale'] for n in rig_doc['nodes']], float)
-    pack = package.root/Path(package.native_ref['file']).parent/package.native_entry['c7']['file']
+    pack = package.root/Path(package.native_ref['file']).parent/package.native_entry['presentation']['file']
     # The package's declared idle bases; a package without motion-bindings.json (the importer's fixtures) has none.
     bindings = read_json(pack.parent/'animation/motion-bindings.json') if (pack.parent/'animation/motion-bindings.json').exists() else {}
     wanted = bindings.get('idle_bases') or [bindings[k] for k in ('overview',) if k in bindings]

@@ -286,7 +286,7 @@ class ModSettingsTests(unittest.TestCase):
         report = import_outfit.import_outfit(self.package.root, mod, self.root/name)
         package = Package(self.root/name); runtime = self.root/name/'runtime'
         entry = package.native_entry
-        pack = read_json(runtime/entry['c7']['file'])
+        pack = read_json(runtime/entry['presentation']['file'])
         docs = dict(source=read_json(runtime/entry['source']['file']), graph=read_json(runtime/entry['graph']['file']), pack=pack,
                     palette=read_json(runtime/'animation'/pack['animation']['palette_contract']['file']))
         refs = [r for r in pack['interaction']['data'] if r['file'] == 'mod-settings.json']
@@ -346,7 +346,7 @@ class ModSettingsTests(unittest.TestCase):
 
     def test_removing_the_appearance_leaves_nothing_of_it(self):
         runtime = self.package.root/'runtime'; entry = self.package.native_entry
-        pack = read_json(runtime/entry['c7']['file'])
+        pack = read_json(runtime/entry['presentation']['file'])
         original = dict(source=read_json(runtime/entry['source']['file']), graph=read_json(runtime/entry['graph']['file']), pack=pack,
                         palette=read_json(runtime/'animation'/pack['animation']['palette_contract']['file']))
         report, docs, table, _ = self.imported(switch_mod(self.root/'mod'))
@@ -359,7 +359,7 @@ class ModSettingsTests(unittest.TestCase):
 
     def test_removing_an_appearance_that_hid_a_mesh_drops_the_list_it_gave_the_mesh(self):
         runtime = self.package.root/'runtime'; entry = self.package.native_entry
-        pack = read_json(runtime/entry['c7']['file'])
+        pack = read_json(runtime/entry['presentation']['file'])
         original = read_json(runtime/'animation'/pack['animation']['palette_contract']['file'])
         report, docs, table, _ = self.imported(tools_mod(self.root/'tools'))
         self.assertEqual(next(m for m in docs['palette']['meshes'] if m['mesh'] == CLOTH).get('appearances'), ['default', 'top'])

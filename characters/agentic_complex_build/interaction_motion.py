@@ -9,7 +9,7 @@ import struct
 
 import numpy as np
 
-from .common import need as require, reference, sha256_bytes, sha256_file as sha
+from .common import need as require, new_clip_name, reference, sha256_file as sha
 from .keys_v2 import decode as decode_efkey002
 from .mmd import rotation
 from .mmd.rig_math import bone, humanoid_ids
@@ -76,7 +76,7 @@ class BipedRig:
 
 def baked_times(meta):
     """Seconds of a clip's baked frames."""
-    # Preserve both endpoints. Runtime loop/clamp policy remains explicit in C7.
+    # Preserve both endpoints. Runtime loop/clamp policy remains explicit in the presentation document.
     times = np.arange(int(round(meta['length'] * meta['frame_rate'])) + 1) / meta['frame_rate']
     times = times[times < meta['length'] - 1e-6]
     return np.append(times, meta['length'])
@@ -205,19 +205,18 @@ def write_clip(root, name, rig, times, rotations, positions, loop, provenance):
                     data.extend(struct.pack('<6fI', time, value, incoming, outgoing, 1/3, 1/3, 0))
                 curves.append(dict(node=node, attribute=attribute, component=component, offset=offset,
                                    count=len(ts), stride=28, pre_wrap=1, post_wrap=1))
-    stem = sha256_bytes(name.encode())
-    directory = root/'clips'; directory.mkdir(exist_ok=True)
-    key_path = directory/(stem+'.keys'); key_path.write_bytes(data)
+    directory = root/'clips'; new_clip_name(directory, name); directory.mkdir(exist_ok=True)
+    key_path = directory/(name+'.keys'); key_path.write_bytes(data)
     oracle = bytearray(b'EFPOSE01'); checkpoints = []
     for frame in sorted({0, len(times)//4, len(times)//2, len(times)-1}):
         offset = len(oracle)
         for i in range(len(rig.nodes)):
             oracle.extend(struct.pack('<10f', *positions[frame, i], *rotations[frame, i], *rig.scales[i]))
         checkpoints.append(dict(time=float(times[frame]), offset=offset, node_count=len(rig.nodes), stride=40))
-    oracle_path = directory/(stem+'.oracle'); oracle_path.write_bytes(oracle)
+    oracle_path = directory/(name+'.oracle'); oracle_path.write_bytes(oracle)
     meta = dict(schema='metal-actor-clip-v1', name=name, length=float(times[-1]), frame_rate=60,
                 loop=loop, keys=reference(key_path, root), curves=curves, oracle=reference(oracle_path, root), samples=checkpoints,
                 curve_provenance=provenance, independent_game_oracle=False,
                 oracle_time_policy='derived retarget checkpoints; not an independent game observation')
-    path = directory/(stem+'.json'); write_json(path, meta)
+    path = directory/(name+'.json'); write_json(path, meta)
     return dict(reference(path, root), name=name, length=meta['length'], loop=loop, curve_count=len(curves))

@@ -34,7 +34,7 @@ def with_layers(root, layers):
     read = lambda path: json.loads((root / path).read_text(encoding="utf-8"))  # noqa: E731
     doc, bundle, pack = read("character.json"), read("runtime/bundle.json"), read("runtime/pack.json")
     digest = write("runtime/pack.json", {**pack, "layers": layers})
-    for ref in [bundle["characters"][0]["c7"], *[r for r in bundle["files"] if r["file"] == "pack.json"],
+    for ref in [bundle["characters"][0]["presentation"], *[r for r in bundle["files"] if r["file"] == "pack.json"],
                 *[r for r in doc["inventory"] if r["file"] == "runtime/pack.json"]]:
         ref.update(digest)
     digest = write("runtime/bundle.json", bundle)

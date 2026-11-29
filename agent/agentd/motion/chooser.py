@@ -1,6 +1,6 @@
-"""Second-level motion selection: which clip the character starts, when, and why, from a character directory's c7 tables
-(`runtime/characters/<id>/`). It makes the same choices as the mac renderer's `ActorMotionController` and models the
-playhead from the manifest's clip lengths instead of sampling animation.
+"""Second-level motion selection: which clip the character starts, when, and why, from the presentation tables of a
+character directory (`runtime/characters/<id>/`). It makes the same choices as the mac renderer's `ActorMotionController`
+and models the playhead from the manifest's clip lengths instead of sampling animation.
 
     chooser = MotionChooser(character_dir)
     chooser.send({"kind": "intent", "intent": "think", "state": "thinking"})   # the scenario input kinds
@@ -210,14 +210,13 @@ class Pack:
     def __init__(self, root):
         root = Path(root)
         self.id = root.name
-        c7 = root / "c7"
-        pack = _read(c7 / "pack.json")
+        pack = _read(root / "presentation.json")
         animation = set(pack_rows.names(pack, "animation"))
         manifest = {c["name"]: c for c in _read(root / "actor" / "manifest.json")["clips"]}
         self.lengths = {name: f32(c["length"]) for name, c in manifest.items()}
-        rows = _read(pack_rows.resolve(c7 / "animation", pack_rows.single(pack, "animation", "palette_contract")))["clips"]
+        rows = _read(pack_rows.resolve(root / "animation", pack_rows.single(pack, "animation", "palette_contract")))["clips"]
         if "supplemental-clips.json" in animation:
-            rows = rows + _read(c7 / "animation" / "supplemental-clips.json")["clips"]
+            rows = rows + _read(root / "animation" / "supplemental-clips.json")["clips"]
         self.rules = {r["name"]: Rule(loop=r["loop"], return_clip=r.get("auto_return_clip"),
                                       return_at=None if r.get("auto_return_exit_normalized") is None
                                       else f32(r["auto_return_exit_normalized"]),
@@ -226,23 +225,23 @@ class Pack:
                                       return_fixed=r.get("auto_return_fixed_seconds") is True)
                       for r in rows if r["name"] in manifest}
         self.returns = {name: r.return_clip for name, r in self.rules.items() if r.return_clip}
-        m = _read(c7 / "animation" / "intent-motion-map.json")
+        m = _read(root / "animation" / "intent-motion-map.json")
         self.map = m
         named = self._named_clips(m)
         absent = sorted(named - set(manifest))
-        LOG.info("motion: %s: %d clips the c7 tables name are not in actor/manifest.json", self.id, len(absent))
+        LOG.info("motion: %s: %d clips the presentation tables name are not in actor/manifest.json", self.id, len(absent))
         self.absent = set(absent)
         keep = lambda c: c in manifest  # noqa: E731
         self.crossfade = f32(m["crossfade_seconds"])
         self.ordered = [c for c in m["clips"] if keep(c)]
         self.entries = {c: Entry.load(m["clips"][c]) for c in self.ordered}
-        metadata = _read(c7 / "interaction" / "motion-metadata.json")["clips"]
+        metadata = _read(root / "interaction" / "motion-metadata.json")["clips"]
         self.stances = {c: (r["stance_start"], r["stance_end"]) for c, r in metadata.items()}
-        blends = _read(c7 / "interaction" / "blend-times.json")["clips"]
+        blends = _read(root / "interaction" / "blend-times.json")["clips"]
         self.pack_blend_in = {c: f32(r["blend_in_s"]) for c, r in blends.items()}
         self.blend_in = dict(self.pack_blend_in)
         self.blend_out = {c: f32(r["blend_out_s"]) for c, r in blends.items() if r.get("blend_out_s") is not None}
-        bindings = _read(c7 / "animation" / "motion-bindings.json")
+        bindings = _read(root / "animation" / "motion-bindings.json")
         self.overview, self.relax, self.from_overview = bindings["overview"], bindings["relax"], bindings["from_overview"]
         roles = bindings.get("roles") or {}
         # The pick-up's start and end clips; None: the drag.lift and drag.land pools.
@@ -251,7 +250,7 @@ class Pack:
         self.land = roles.get("land_start")
         self.families = None
         if "pose-families.json" in animation:
-            self.families = PoseFamilies(_read(c7 / "animation" / "pose-families.json"))
+            self.families = PoseFamilies(_read(root / "animation" / "pose-families.json"))
             self.normal = self.families.bases[self.families.hub]
             self.idle_bases = {self.normal, self.relax}
             # The hub rests like the relax base: a terminal idle loop, not a timed chain clip.
@@ -299,12 +298,12 @@ class Pack:
         if budget is not None or self.families is not None:
             b = dict(DEFAULT_BUDGET, **{k: v for k, v in (budget or {}).items() if v is not None})
             self.budget = (b["idle_per_min"], f32(b["idle_gap_s"]), b["busy_per_min"], b["seated_per_min"])
-        self.actions, self.missing = self._actions(c7)
+        self.actions, self.missing = self._actions(root)
         # Only the chain keys of motion-graph.json; without it any clip of the archive starts a chain.
-        self.chain_starts = set(_read(c7 / "animation" / "motion-graph.json")["chains"]) \
+        self.chain_starts = set(_read(root / "animation" / "motion-graph.json")["chains"]) \
             if "motion-graph.json" in animation else None
         self.tier_postures = [t.stance or self._held_posture(t) for t in self.tiers or []]
-        self.c7 = c7
+        self.root = root
 
     def fill_events(self, keys):
         """The event pools the chooser draws from: the pack's, and those of the empty keys among `keys`."""
@@ -370,11 +369,11 @@ class Pack:
                 excluded[c] = family
         return excluded
 
-    def _actions(self, c7):
+    def _actions(self, root):
         """The action rows, and the ids of those that are unavailable or name a clip the archive lacks."""
         rows = []
         for section in ("animation", "interaction"):
-            rows += _read(c7 / section / "actions.json")["actions"]
+            rows += _read(root / section / "actions.json")["actions"]
         missing = {r["id"] for r in rows if r.get("unavailable_reason") is not None
                    or any(c not in self.rules for c in (r.get("clips") or []) + (r.get("required_clips") or []))}
         return rows, missing
@@ -666,7 +665,7 @@ class MotionChooser:
         if kind == "restart":
             self._restart()
         elif kind == "sit":
-            use = next(u for u in _read(self.pack.c7 / "interaction" / "affordance-uses.json")["uses"]
+            use = next(u for u in _read(self.pack.root / "interaction" / "affordance-uses.json")["uses"]
                        if u["surface"] == "seat" and u.get("enter"))
             self._seat = Seat(use["id"], use["enter"], use["loop"], rest=item.get("variant") == "rest")
             self._call(("seat", "seat", "enter " + use["id"]), lambda: self.acquire_exact(use["enter"], SEAT_BLEND))

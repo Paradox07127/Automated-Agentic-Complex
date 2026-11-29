@@ -40,9 +40,9 @@ def staged(root, meshes=MESHES, stage=STAGE, rows=1):
     if stage is not None:
         ref = files["interaction/stage.json"] = runtime(rewrite("runtime/interaction/stage.json", stage))
         pack["interaction"] = {"data": [dict(ref, file="stage.json")] * rows}
-    c7 = files["pack.json"] = runtime(rewrite("runtime/pack.json", pack))
+    presentation = files["pack.json"] = runtime(rewrite("runtime/pack.json", pack))
     bundle["files"] = [r for r in bundle["files"] if r["file"] not in files] + list(files.values())
-    bundle["characters"][0]["c7"] = c7
+    bundle["characters"][0]["presentation"] = presentation
     doc["components"]["render"]["native_bundle"] = rewrite("runtime/bundle.json", bundle)
     write_json(root / "character.json", doc)
 

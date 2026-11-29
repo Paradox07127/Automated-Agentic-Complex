@@ -59,7 +59,7 @@ def check_no_imported_appearance(catalog):
         if render is None:continue
         bundle=definition.parent/render['native_bundle']['file']
         for character in json.loads(bundle.read_text(encoding='utf-8'))['characters']:
-            pack=json.loads((bundle.parent/character['c7']['file']).read_text(encoding='utf-8'))
+            pack=json.loads((bundle.parent/character['presentation']['file']).read_text(encoding='utf-8'))
             found+=[row['id']+'/'+a['id'] for a in pack.get('appearances',[]) if a.get('kind')=='imported']
     if found:raise ValueError('release_contains_imported_appearance: '+', '.join(found))
 
