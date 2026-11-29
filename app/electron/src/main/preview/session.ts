@@ -38,7 +38,8 @@ export interface PreviewSelection {
   clip: string | null;
   /** A generated clip's meta and keys files, played in place of `clip`; `take` tells one play of them from the next. */
   generated?: { meta: string; keys: string; take: number };
-  facial: string | null;
+  /** An emotion pose (`character.expressions`) held on her face; null for none. */
+  expression: string | null;
   rate: number;
   appearance: string | null;
   /** The page's selection revision: the same action again with a new one plays again. */
@@ -168,7 +169,7 @@ export class PreviewSession<S> {
         rate: value.rate, load_id: expected };
       if (value.clip !== null && !idle) message.clip = value.clip;
       if (value.generated !== undefined && !idle) message.generated = { meta: value.generated.meta, keys: value.generated.keys };
-      if (value.facial !== null) message.facial = value.facial;
+      if (value.expression !== null) message.expression = value.expression;
       if (value.appearance !== null) message.appearance = value.appearance;
       if (value.modSettings !== null) message.mod_settings = value.modSettings;
       if (value.loop && !idle) message.loop = true;

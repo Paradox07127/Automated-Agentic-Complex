@@ -36,7 +36,7 @@
   "characters": ["current.json", "character.json", "actions.json", "affordance-uses.json", "blend-times.json",
    "bone-physics.json", "bundle.json", "composites.json", "facial-animations.json", "intent-motion-map.json", "motion-media.json",
    "motion-graph.json", "motion-metadata.json", "rig-profile.json", "seat-anchors.json", "shared-interactions.json", "supplemental-clips.json",
-   "emotion-lipsync.json", "original-face-controls.json", "stage.json", "pose-scenes.json", "pose-families.json",
+   "emotion-lipsync.json", "original-face-controls.json", "expression-availability.json", "stage.json", "pose-scenes.json", "pose-families.json",
    "locomotion.json", "directional-locomotion.json", "motion-bindings.json", "mod-settings.json", "humanoid.json"],
   "browser": ["agent/browser", "native_host.py"],
   "tts": ["voice/tts-service", "serve_tts.py"]
@@ -91,7 +91,8 @@
   {"row": "character-library", "token": "bundle.json", "files": ["characters/packaging/native_bundle.py"]},
   {"row": "character-library", "token": "composites.json", "files": ["characters/packaging/native_bundle.py"]},
   {"row": "character-library", "token": "facial-animations.json", "files": ["characters/packaging/native_bundle.py", "characters/agentic_complex_build/import_vmd.py",
-   "characters/agentic_complex_build/motion_import/edit.py", "app/electron/src/main/ops/character.ts"]},
+   "characters/agentic_complex_build/motion_import/edit.py"]},
+  {"row": "character-library", "token": "expression-availability.json", "files": ["app/electron/src/main/ops/character.ts"]},
   {"row": "character-library", "token": "emotion-lipsync.json", "files": ["characters/agentic_complex_build/import_vmd.py"]},
   {"row": "character-library", "token": "original-face-controls.json", "files": ["characters/agentic_complex_build/import_vmd.py"]},
   {"row": "character-library", "token": "intent-motion-map.json", "files": ["characters/agentic_complex_build/import_vmd.py", "characters/agentic_complex_build/motion_import/edit.py",

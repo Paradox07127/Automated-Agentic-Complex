@@ -164,11 +164,10 @@ function runtimeSnapshot(
   };
 }
 
-/** A package's dialogue facial animations, named as the game names them: 15 moods, two takes each. */
-const FAKE_MOODS = ['smile', 'laugh', 'nod_soft', 'frown', 'surprised', 'shy', 'pout', 'sigh', 'think', 'blink_slow', 'angry',
-  'worried', 'smirk', 'sad', 'sleepy'];
-const fakeExpressions = (character: string): CharacterExpression[] =>
-  FAKE_MOODS.flatMap((mood) => ['01', '02'].map((take) => ({ id: `A_facial_${character}_dialog_${mood}_${take}`, name: `dialog_${mood}_${take}` })));
+/** A package's emotion poses her face can show, named as the game names them. */
+const FAKE_MOODS = ['happym', 'happyl', 'happysquinta', 'seriousa', 'thinkcloseeyesa', 'sads', 'sadm', 'sadl', 'angrym', 'angryl',
+  'surprisedsb', 'surprisedlb', 'worrieda', 'puzzlea', 'confidencea', 'shya', 'afraids', 'afraidl', 'tsunderea', 'sleepy'];
+const fakeExpressions = (): CharacterExpression[] => FAKE_MOODS.map((key) => ({ id: `data_facialmorph_emotion_${key}`, name: key }));
 
 /** The installed packages' versions, as the check below sees them. */
 const FAKE_VERSIONS: Readonly<Record<string, string>> = { si: '1.2.105', voice_a: '1.1.0', cedar: '1.0.0' };
@@ -375,7 +374,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       importOutfit: () => imports.progressed('outfit', 'SummerMod', 400, outfit.ops.importOutfit),
       getPlaylist: async (c) => (mine(c), { ...playlist, items: [...playlist.items] }),
       setPlaylist: async (c, p) => (mine(c), (playlist = { ...p, items: [...p.items] }), { ok: true }),
-      expressions: async () => fakeExpressions(character),
+      expressions: async () => fakeExpressions(),
     },
     // As if the motion model took a second for each clip.
     motion: {

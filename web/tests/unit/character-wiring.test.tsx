@@ -144,11 +144,10 @@ describe('operator view', () => {
     expect(document.querySelector('[data-stage]')?.textContent).toContain('坐姿待机');
   });
 
-  it('starts the look and size at what the avatar reports and leaves out the weapon switch without a host op', async () => {
+  it('starts the look at what the avatar reports and leaves out the weapon switch without a host op', async () => {
     vi.spyOn(bridge.avatar, 'state').mockResolvedValue({ running: true, visible: true, scale: 1.25, clickThroughAll: false, speaking: false, characterId: 'si', appearanceId: 'uniform' });
     render(<Op pane="look" />);
-    await waitFor(() => expect((screen.getByRole('slider', { name: '大小' }) as HTMLInputElement).value).toBe('125'));
-    expect(within(screen.getByRole('group', { name: '外观' })).getByRole('button', { pressed: true }).textContent).toContain('制服');
+    await waitFor(() => expect(within(screen.getByRole('group', { name: '外观' })).getByRole('button', { pressed: true }).textContent).toContain('制服'));
     expect(screen.queryByRole('option', { name: '武器' })).toBeNull();
   });
 

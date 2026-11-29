@@ -121,8 +121,8 @@ export class PreviewController implements PreviewHost {
     // it changes them.
     const mods = this.options.modSettings?.(id) ?? {};
     const renderArgs = this.options.renderArgs?.();
-    const facial = this.expression?.character === id ? this.expression.id : null;
-    return this.options.view.load({ bundle: library.bundle, sha256: library.sha256, character: library.character, clip, facial,
+    const expression = this.expression?.character === id ? this.expression.id : null;
+    return this.options.view.load({ bundle: library.bundle, sha256: library.sha256, character: library.character, clip, expression,
       rate: 1, appearance: avatar.appearance, request: revision, modSettings: Object.keys(mods).length > 0 ? mods : null,
       loop: loop && clip !== null, ...(renderArgs && { renderArgs }),
       ...(avatar.hiddenLayers?.length ? { hiddenLayers: avatar.hiddenLayers } : {}),
@@ -130,7 +130,7 @@ export class PreviewController implements PreviewHost {
       ...(generated ? { generated: { meta: generated.meta, keys: generated.keys, take: generated.take } } : {}) });
   }
 
-  /** Plays expression `id` (null: none) over her last show; false before the page has shown her. */
+  /** Holds emotion pose `id` (null: none) on her face over her last show; false before the page has shown her. */
   facial(id: string | null): Promise<boolean> {
     const character = this.options.avatar().character;
     this.expression = id !== null && character !== null ? { character, id } : null;

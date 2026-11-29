@@ -33,7 +33,7 @@ const library: MotionLibrary = { bundle: '/b.json', sha256: 'f'.repeat(64), char
   clips: [{ clip: 'A_idle', actionID: null }, { clip: 'A_wave', actionID: 'wave' }] };
 const rect = { x: 0, y: 0, w: 300, h: 400 };
 
-test('an expression goes to each load of her as facial until it is set to null; another character loads without it', async () => {
+test('an expression goes to each load of her until it is set to null; another character loads without it', async () => {
   const view = new FakeView();
   let character = 'si';
   const c = new PreviewController({ view, avatar: () => ({ character, appearance: null }), library: async () => library });
@@ -47,7 +47,7 @@ test('an expression goes to each load of her as facial until it is set to null; 
   await c.facial('A_facial_wink');
   character = 'si';
   await c.show(rect, null, false, 3);
-  assert.deepEqual(view.loads.map((s) => [s.facial, s.clip, s.request]), [['A_facial_smile', 'A_wave', 1], [null, 'A_wave', 1],
+  assert.deepEqual(view.loads.map((s) => [s.expression, s.clip, s.request]), [['A_facial_smile', 'A_wave', 1], [null, 'A_wave', 1],
     ['A_facial_frown', 'A_wave', 1], ['A_facial_frown', 'A_wave', 2], ['A_facial_wink', 'A_wave', 2], [null, null, 3]]);
 });
 
@@ -165,7 +165,7 @@ test('motion.tryGenerate sends the prompt to POST /motions/try and maps 409 to n
 
 const sha = (data: string) => createHash('sha256').update(data).digest('hex');
 
-test('character.expressions lists the current package\'s facial animations; a package without them has none', async () => {
+test('character.expressions lists the current package\'s adaptable emotion poses; a package without them has none', async () => {
   const write = (path: string, value: unknown) => {
     mkdirSync(dirname(join(dir, 'library', path)), { recursive: true });
     const text = JSON.stringify(value);
@@ -173,16 +173,17 @@ test('character.expressions lists the current package\'s facial animations; a pa
     return { file: path.split('/').at(-1)!, sha256: sha(text), byte_count: Buffer.byteLength(text) };
   };
   const pkg = 'packages/si/1';
-  const facial = write(`${pkg}/runtime/animation/facial-animations.json`, { schema: 'endfield-runtime-facial-library/v1',
-    clips: [{ id: 'A_facial_si_smile', name: 'smile' }, { id: 'A_facial_si_frown', name: 'frown' }, { id: 'bad' }] });
-  const pack = write(`${pkg}/runtime/presentation.json`, { animation: { data: [facial] } });
+  const poses = write(`${pkg}/runtime/animation/expression-availability.json`, { schema: 'endfield-original-expression-availability/v1',
+    poses: [{ name: 'data_facialmorph_emotion_happym', adaptable: true }, { name: 'data_facialmorph_emotion_normala', adaptable: false },
+      { name: 'data_facialmorph_pose_phonemes_a', adaptable: true }, { name: 'data_facialmorph_emotion_sads', adaptable: true }, { adaptable: true }] });
+  const pack = write(`${pkg}/runtime/presentation.json`, { animation: { data: [poses] } });
   const bundle = write(`${pkg}/runtime/bundle.json`, { characters: [{ id: 'si', presentation: { ...pack, file: 'presentation.json' } }] });
   write(`${pkg}/character.json`, { id: 'si', components: { render: { native_bundle: { ...bundle, file: 'runtime/bundle.json' } } } });
   write('text/character.json', { id: 'text' });
   write('current.json', { schema: 'endfield-character-library/v1', characters: [{ id: 'si', definition: { file: `${pkg}/character.json` } },
     { id: 'text', definition: { file: 'text/character.json' } }] });
   assert.deepEqual(await call(context(), 'character.expressions', []),
-    { ok: true, value: [{ id: 'A_facial_si_smile', name: 'smile' }, { id: 'A_facial_si_frown', name: 'frown' }] });
+    { ok: true, value: [{ id: 'data_facialmorph_emotion_happym', name: 'happym' }, { id: 'data_facialmorph_emotion_sads', name: 'sads' }] });
   const catalog = join(dir, 'library', 'current.json');
   assert.deepEqual(packageExpressions(catalog, 'text'), []);
   assert.deepEqual(packageExpressions(catalog, 'nobody'), []);

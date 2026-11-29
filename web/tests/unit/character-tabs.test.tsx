@@ -72,9 +72,9 @@ describe('角色页 · 页签', () => {
     const router = await mount('&pane=look');
     expect(tabs()).toEqual(['look', 'show', 'import']);
     expect(tab('外观').getAttribute('aria-selected')).toBe('true');
-    expect(within(panel()).getByRole('region', { name: '角色外观与大小' })).toBeTruthy();
+    expect(within(panel()).getByRole('region', { name: '角色外观' })).toBeTruthy();
     expect(within(panel()).getByRole('group', { name: '外观' })).toBeTruthy();
-    expect(within(panel()).getByRole('slider', { name: '大小' })).toBeTruthy();
+    expect(within(panel()).queryByRole('slider', { name: '大小' })).toBeNull();
     expect(screen.queryByRole('grid', { name: '全部动作' })).toBeNull();
 
     await click(tab('显示'));

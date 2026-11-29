@@ -63,7 +63,7 @@ class FakePresenter {
 }
 
 const selection = (o: Partial<PreviewSelection> = {}): PreviewSelection => ({ bundle: '/lib/si/runtime/bundle.json', sha256: 'a'.repeat(64),
-  character: 'si', clip: null, facial: null, rate: 1, appearance: null, request: 0, modSettings: null, loop: false, ...o });
+  character: 'si', clip: null, expression: null, rate: 1, appearance: null, request: 0, modSettings: null, loop: false, ...o });
 
 function session(firstFrameTimeout = 5000, releaseAfter = 5000) {
   const transport = new FakeTransport(), presenter = new FakePresenter(), logs: string[] = [], progress: (number | null)[] = [];
@@ -692,7 +692,7 @@ test('a controller without render arguments or mod settings sends a selection wi
   const view = new FakeView();
   const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library });
   await c.show({ x: 0, y: 0, w: 10, h: 10 }, null, false, 0);
-  assert.deepEqual(view.loads, [{ bundle: '/b.json', sha256: 'f'.repeat(64), character: 'si', clip: null, facial: null, rate: 1,
+  assert.deepEqual(view.loads, [{ bundle: '/b.json', sha256: 'f'.repeat(64), character: 'si', clip: null, expression: null, rate: 1,
     appearance: null, request: 0, modSettings: null, loop: false }]);
 });
 

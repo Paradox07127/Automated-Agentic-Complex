@@ -1,11 +1,11 @@
-// 角色页 动作 →「表情」and「生成」: the expression list's search, play and stop and its 200-row cut; 生成试播's clip, its failure and
+// 角色页 动作 →「表情」and「生成」: the expression list's Chinese names, search, hold and release; 生成试播's clip, its failure and
 // the one 去连接 key without a motion model.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, ServiceRecord } from '../../src/bridge/protocol';
-import { ExpressionList, SHOWN } from '../../src/pages/character/ExpressionList';
+import { ExpressionList, expressionLabel } from '../../src/pages/character/ExpressionList';
 import { GenerateTry } from '../../src/pages/character/GenerateTry';
 
 let bridge: AgenticComplexBridge;
@@ -33,43 +33,37 @@ const rows = () => within(screen.getByRole('list', { name: '表情' })).getAllBy
 const row = (name: string) => within(screen.getByRole('list', { name: '表情' })).getByRole('button', { name });
 
 describe('表情', () => {
-  it('lists her expressions by name and keeps those whose name has the search word', async () => {
+  it('names each emotion pose in Chinese with its size and take, and keeps an unknown key as it is', () => {
+    expect(['happym', 'surprisedlb', 'seriousa', 'sleepy', 'happysquinta', 'afraids', 'thinkpelicathink01'].map(expressionLabel)).toEqual(
+      ['开心·中', '惊讶·强 B', '严肃', '困倦', '眯眼笑', '害怕·轻', 'thinkpelicathink01']);
+  });
+
+  it('lists her expressions by Chinese name and keeps those whose name or key has the search word', async () => {
     render(<Expressions />);
     await screen.findByRole('list', { name: '表情' });
-    expect(rows()).toHaveLength(30);
-    fireEvent.change(screen.getByRole('textbox', { name: '搜索表情' }), { target: { value: 'SMILE' } });
-    expect(rows().map((r) => r.textContent)).toEqual(['dialog_smile_01', 'dialog_smile_02']);
+    expect(rows()).toHaveLength(20);
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索表情' }), { target: { value: '难过' } });
+    expect(rows().map((r) => r.textContent)).toEqual(['难过·轻', '难过·中', '难过·强']);
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索表情' }), { target: { value: 'ANGRY' } });
+    expect(rows().map((r) => r.textContent)).toEqual(['生气·中', '生气·强']);
     fireEvent.change(screen.getByRole('textbox', { name: '搜索表情' }), { target: { value: 'zzz' } });
     expect(screen.queryByRole('list', { name: '表情' })).toBeNull();
     expect(screen.getByRole('status').textContent).toContain('没有名字含「zzz」的表情');
   });
 
-  it('plays a row on the preview and lights it; a second click stops it', async () => {
+  it('holds a row\'s pose on the preview and lights it; a second click lets it go', async () => {
     const facial = vi.spyOn(bridge.avatar.preview, 'facial');
     render(<Expressions />);
     await screen.findByRole('list', { name: '表情' });
-    await click(row('dialog_shy_01'));
-    expect(facial).toHaveBeenLastCalledWith('A_facial_si_dialog_shy_01');
-    expect(row('dialog_shy_01').getAttribute('aria-pressed')).toBe('true');
-    await click(row('dialog_pout_02'));
-    expect(facial).toHaveBeenLastCalledWith('A_facial_si_dialog_pout_02');
-    expect(row('dialog_shy_01').getAttribute('aria-pressed')).toBe('false');
-    await click(row('dialog_pout_02'));
+    await click(row('害羞'));
+    expect(facial).toHaveBeenLastCalledWith('data_facialmorph_emotion_shya');
+    expect(row('害羞').getAttribute('aria-pressed')).toBe('true');
+    await click(row('担心'));
+    expect(facial).toHaveBeenLastCalledWith('data_facialmorph_emotion_worrieda');
+    expect(row('害羞').getAttribute('aria-pressed')).toBe('false');
+    await click(row('担心'));
     expect(facial).toHaveBeenLastCalledWith(null);
-    expect(row('dialog_pout_02').getAttribute('aria-pressed')).toBe('false');
-  });
-
-  it(`draws the first ${SHOWN} rows that match and says how many more there are`, async () => {
-    vi.spyOn(bridge.character, 'expressions').mockResolvedValue(
-      Array.from({ length: 1328 }, (_, i) => ({ id: `A_facial_${i}`, name: `talk_${String(i).padStart(4, '0')}` })),
-    );
-    render(<Expressions />);
-    await screen.findByRole('list', { name: '表情' });
-    expect(rows()).toHaveLength(SHOWN + 1);
-    expect(rows().at(-1)!.textContent).toBe('还有 1128 条，输入关键词缩小范围');
-    fireEvent.change(screen.getByRole('textbox', { name: '搜索表情' }), { target: { value: 'talk_00' } });
-    expect(rows()).toHaveLength(100);
-    expect(screen.queryByText(/还有 \d+ 条/)).toBeNull();
+    expect(row('担心').getAttribute('aria-pressed')).toBe('false');
   });
 });
 

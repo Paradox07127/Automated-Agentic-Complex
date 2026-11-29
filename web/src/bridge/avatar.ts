@@ -52,7 +52,7 @@ export interface PreviewOps {
   control(c: PreviewControl): Promise<void>;
   /** The stage preview's playhead while it is on screen; null once there is none (another show, hidden, failed). */
   onPosition(cb: (p: PreviewPosition | null) => void): Unsubscribe;
-  /** Plays expression `id` (`character.expressions`) over the shown action until null; true once drawn, false before a show. */
+  /** Holds emotion pose `id` (`character.expressions`) on her face over the shown action until null; true once drawn, false before a show. */
   facial(id: string | null): Promise<boolean>;
   /** Plays generated clip `id` (`motion.tryGenerate`) in place of the shown action until the page shows another; true once drawn,
    *  false before a show. */

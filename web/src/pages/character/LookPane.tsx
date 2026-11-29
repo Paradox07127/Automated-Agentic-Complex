@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type CharacterAppearance, type CharacterLayer, type ImportState } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
-import { Btn, Dialog, Fold, Icon, SecHead, Slider, SRow, Switch } from '../../ui';
+import { Btn, Dialog, Fold, Icon, SecHead, SRow, Switch } from '../../ui';
 import { DarkRow, MicroLabel, TitleBar } from '../../ui/game';
 import { useAppTheme } from './CharacterSettings';
 import { useCompact } from './compact';
@@ -10,7 +10,6 @@ import { outfitImportWarning } from '../../features/character/labels';
 import { readModSettings, type ModSettingRow } from './modSettingsTable';
 import { ModSettings } from './ModSettings';
 import { importStageLabel } from '../../features/character/useImportState';
-import type { useLook } from './useLook';
 import type { OutfitImport } from './useOutfitImport';
 import imp from './LookImport.module.css';
 import styles from './LookPane.module.css';
@@ -23,7 +22,6 @@ export interface LookPaneProps {
   character: string;
   appearances: CharacterAppearance[];
   lookId: string;
-  look: ReturnType<typeof useLook>;
   /** Puts an appearance on her. */
   onWear: (l: CharacterAppearance) => void;
   layers: CharacterLayer[];
@@ -42,11 +40,6 @@ export interface LookPaneProps {
 }
 
 type ModLooks = Readonly<Record<string, ModSettingRow[]>>;
-
-const failed = (what: string, toast: Toast) => (e: unknown) => {
-  const code = (e as { code?: string } | null)?.code;
-  toast(`${what}未能完成：${code === 'not_implemented' ? '当前版本暂不支持此功能' : '角色渲染进程无响应'}`, { severity: 'danger' });
-};
 
 const NONE: ModLooks = {};
 
@@ -143,7 +136,7 @@ function Warns({ name, warnings }: { name: string; warnings: string[] }) {
   );
 }
 
-/** 外观的四个页签：外观（换外观、删除导入的、大小）、显示（服装分层）、模组设置、导入（外观模组）；一按就换，亮起的是她现在的样子。 */
+/** 外观的四个页签：外观（换外观、删除导入的）、显示（服装分层）、模组设置、导入（外观模组）；一按就换，亮起的是她现在的样子。 */
 export function LookPane(p: LookPaneProps) {
   const { outfit, importing } = p;
   const compact = useCompact();
@@ -157,30 +150,16 @@ export function LookPane(p: LookPaneProps) {
     setRemoveLook(null);
   }
   const [removingId, setRemovingId] = useState<string | null>(null);
-  // Only the newest size request rolls back when it fails; an older one failing leaves the newer value.
-  const sizeAsked = useRef(0);
-  const setSize = (v: number) => {
-    const was = p.look.scale;
-    const k = ++sizeAsked.current;
-    p.look.setScale(v);
-    void getBridge()
-      .avatar.setScale(v / 100)
-      .catch((e: unknown) => {
-        if (k === sizeAsked.current) p.look.setScale(was);
-        failed('调整缩放', p.toast)(e);
-      });
-  };
   const outfitBusy = outfit.state === 'busy' || outfit.removing;
   // The landed banner goes on 模组设置 when she wears the new appearance and it has switches, else on 外观.
   const landedOnMod = p.mods != null && outfit.landed?.id === p.lookId;
   const hidden = p.layers.filter((l) => !l.visible).length;
-  const scale = p.look.scale;
   const keyOff = p.ro ?? (outfit.state === 'busy' ? null : outfitBusy ? '删除外观尚未完成' : importing.running ? '另一项导入尚未完成' : null);
   const stage = STAGES.indexOf(importing.stage ?? '');
   const pct = Math.round(importing.fraction * 100);
 
   return (
-    <section className={styles.look} aria-label="角色外观与大小" data-g="bottomMenu" inert={p.ro != null || undefined} data-ro={p.ro != null || undefined}>
+    <section className={styles.look} aria-label="角色外观" data-g="bottomMenu" inert={p.ro != null || undefined} data-ro={p.ro != null || undefined}>
       {p.tab === 'look' && (
         <>
           {!landedOnMod && <Landed outfit={outfit} switches={undefined} />}
@@ -240,16 +219,6 @@ export function LookPane(p: LookPaneProps) {
               </div>
             </>
           )}
-          <SecHead title="大小" />
-          <div className={styles.plate} data-theme={theme ?? 'dark'}>
-            <SRow
-              id="look-scale"
-              title="缩放"
-              className={rowStyles.row}
-              data-size-row=""
-              control={<Slider label="大小" min={50} max={200} step={5} value={scale} defaultValue={100} unit="%" onChange={setSize} />}
-            />
-          </div>
         </>
       )}
       {p.tab === 'show' && (

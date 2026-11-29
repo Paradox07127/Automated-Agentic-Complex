@@ -1,13 +1,12 @@
 // Review 11-22 on the character page's panes: 外观's import banner and progress, 设定's deep link, the name block's voice, 模组设置's chips, 动作表's 只看导入.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
-import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, ImportedMotionEntry, ImportState } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { MOTIONS } from '../../src/mock/character';
-import { CharacterSettings } from '../../src/pages/character/CharacterSettings';
+import { CharacterSettings, SizeSection } from '../../src/pages/character/CharacterSettings';
 import { LookPane } from '../../src/pages/character/LookPane';
 import { ModSettings } from '../../src/pages/character/ModSettings';
 import { outfitImportWarning } from '../../src/features/character/labels';
@@ -76,7 +75,6 @@ describe('外观 · 导入进度 (5220#7)', () => {
         character="si"
         appearances={[]}
         lookId="default"
-        look={{ scale: 100, setScale: noop } as never}
         onWear={noop}
         layers={[]}
         onLayer={noop}
@@ -95,36 +93,13 @@ describe('外观 · 导入进度 (5220#7)', () => {
   });
 });
 
-describe('外观 · 大小 (R20-10)', () => {
+describe('设定 · 画面 · 大小 (R20-10)', () => {
   it('keeps the newer size when an older size request fails, and rolls back only the newest one', async () => {
-    const idle: ImportState = { running: false, kind: null, title: null, stage: null, fraction: 0 };
-    const outfit: OutfitImport = { state: 'idle', run: noop, remove: noop, removing: false, landed: null, warned: null, dismiss: noop };
-    function Pane() {
-      const [scale, setScale] = useState(100);
-      return (
-        <LookPane
-          tab="look"
-          character="si"
-          appearances={[]}
-          lookId="default"
-          look={{ scale, setScale } as never}
-          onWear={noop}
-          layers={[]}
-          onLayer={noop}
-          onShowAll={noop}
-          mods={undefined}
-          modsUnreadable={false}
-          ro={null}
-          outfit={outfit}
-          importing={idle}
-          toast={noop}
-        />
-      );
-    }
     const asks: Array<{ resolve: () => void; reject: (e: unknown) => void }> = [];
     vi.spyOn(bridge.avatar, 'setScale').mockImplementation(() => new Promise<void>((resolve, reject) => asks.push({ resolve, reject })));
-    render(<Pane />);
+    render(<SizeSection toast={noop} />);
     const range = screen.getByRole('slider', { name: '大小' }) as HTMLInputElement;
+    await waitFor(() => expect(range.value).toBe('100'));
     fireEvent.change(range, { target: { value: '120' } });
     fireEvent.change(range, { target: { value: '140' } });
     await act(async () => asks[0]!.reject({ code: 'failed' }));
@@ -147,7 +122,6 @@ describe('外观 · 导入提示', () => {
           { id: 'mod_1', name: '野外装', desc: '', kind: 'imported', warnings: ['setting_fixed:glow', 'texture_unbound:Tex/14.dds'] },
         ]}
         lookId="default"
-        look={{ scale: 100, setScale: noop } as never}
         onWear={noop}
         layers={[]}
         onLayer={noop}
@@ -173,6 +147,25 @@ describe('外观 · 导入提示', () => {
     expect(items()).toHaveLength(2);
     const original = within(document.querySelector('[data-look="default"]') as HTMLElement);
     expect(original.queryByRole('button', { name: /导入提示/ })).toBeNull();
+  });
+});
+
+describe('设定 · 画面 · 大小 sits on 画面 only', () => {
+  it('draws 大小 first on 画面 with an avatar host, and not on 行为', async () => {
+    const ui = render(
+      <QueryClientProvider client={client()}>
+        <CharacterSettings tab="render" offline={false} onRestart={noop} avatar onTab={noop} toast={noop} />
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('radiogroup', { name: '景深效果' });
+    const sections = [...document.querySelectorAll('section[aria-label]')].map((s) => s.getAttribute('aria-label'));
+    expect(sections[0]).toBe('大小');
+    ui.rerender(
+      <QueryClientProvider client={client()}>
+        <CharacterSettings tab="behavior" offline={false} onRestart={noop} avatar onTab={noop} toast={noop} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.queryByRole('slider', { name: '大小' })).toBeNull());
   });
 });
 

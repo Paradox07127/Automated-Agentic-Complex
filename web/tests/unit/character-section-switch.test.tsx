@@ -87,7 +87,7 @@ afterEach(() => {
 const at = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 const strip = () => screen.queryByRole('group', { name: '角色头像' });
 const motions = () => screen.queryByRole('region', { name: '动作开关' });
-const look = () => screen.queryByRole('region', { name: '角色外观与大小' });
+const look = () => screen.queryByRole('region', { name: '角色外观' });
 const stage = () => document.querySelector('[data-preview-stage]');
 const railAt = () => screen.getByRole('navigation', { name: '角色分区' }).querySelector('[aria-current="page"]')?.textContent;
 const panel = () => document.querySelector('[data-switch="panel"]');

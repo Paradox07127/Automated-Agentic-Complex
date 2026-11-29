@@ -79,11 +79,11 @@ export type CharacterOps = ImportStateOps & {
   /** `character_changed` when another character is current. */
   getPlaylist(character: string): Promise<MotionPlaylist>;
   setPlaylist(character: string, p: MotionPlaylist): Promise<{ ok: true }>;
-  /** The current character's facial animations in her package's order; none for a package without them. */
+  /** The emotion poses the current character's face can show, in her package's order; none for a package without them. */
   expressions(): Promise<CharacterExpression[]>;
 };
 
-/** A facial animation of her package: `id` for `avatar.preview.facial`, `name` its own. */
+/** An emotion pose of her package: `id` its pose name for `avatar.preview.facial`, `name` the game's emotion key (`happym`). */
 export interface CharacterExpression {
   id: string;
   name: string;

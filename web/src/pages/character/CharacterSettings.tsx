@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { getBridge, type SettingValue } from '../../bridge';
-import { Btn, ErrBar, Skel, Tabs, type IconName } from '../../ui';
+import { Btn, ErrBar, SecHead, Skel, Slider, SRow, Tabs, type IconName } from '../../ui';
 import { PowerState, type GameTab } from '../../ui/game';
 import type { Native } from '../settings/native';
 import type { Toast } from '../../features/character/feedback';
@@ -8,6 +8,8 @@ import { iconTabs, Panel } from './Panel';
 import { CHAR_TABS, LIGHT_PAD, type CharTab } from './sections';
 import { isChanged, presentTabs, SettingRows, tabRows } from './SettingRows';
 import { readFail, saveSettings, useCharSettings } from './settings';
+import { useLook } from './useLook';
+import rowStyles from './SettingRows.module.css';
 import styles from './CharacterSettings.module.css';
 
 export interface CharacterSettingsProps {
@@ -61,6 +63,36 @@ export function SetPanel(p: SetPanelProps) {
     <Panel tabs={tabItems(p.tabs, n)} value={p.tab} icons onTab={(id) => p.onTab(id as CharTab)}>
       {p.children}
     </Panel>
+  );
+}
+
+/** 画面's 大小: her size on the desktop, sent as the slider moves; only the newest request rolls back when it fails. */
+export function SizeSection({ toast }: { toast: Toast }) {
+  const look = useLook();
+  const asked = useRef(0);
+  const setSize = (v: number) => {
+    const was = look.scale;
+    const k = ++asked.current;
+    look.setScale(v);
+    void getBridge()
+      .avatar.setScale(v / 100)
+      .catch((e: unknown) => {
+        if (k === asked.current) look.setScale(was);
+        const code = (e as { code?: string } | null)?.code;
+        toast(`调整缩放未能完成：${code === 'not_implemented' ? '当前版本暂不支持此功能' : '角色渲染进程无响应'}`, { severity: 'danger' });
+      });
+  };
+  return (
+    <section aria-label="大小">
+      <SecHead title="大小" />
+      <SRow
+        id="look-scale"
+        title="缩放"
+        className={rowStyles.row}
+        data-size-row=""
+        control={<Slider label="大小" min={50} max={200} step={5} value={look.scale} defaultValue={100} unit="%" onChange={setSize} />}
+      />
+    </section>
   );
 }
 
@@ -159,6 +191,7 @@ export function CharacterSettings(p: CharacterSettingsProps) {
         </Btn>
       </div>
       <div className={styles.rows} data-theme={theme}>
+        {tab === 'render' && p.avatar && <SizeSection toast={p.toast} />}
         <SettingRows
           n={n}
           tab={tab}

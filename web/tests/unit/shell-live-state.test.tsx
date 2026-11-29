@@ -60,14 +60,13 @@ describe('character look follows avatar.onState', () => {
     );
   const look = () => within(screen.getByRole('group', { name: '外观' })).getByRole('button', { pressed: true }).textContent;
 
-  it('moves the size slider and the look when the menu or the resize overlay changes them, and unsubscribes on unmount', async () => {
+  it('moves the look when the menu changes it, and unsubscribes on unmount', async () => {
     let push: (s: AvatarState) => void = noop;
     const off = vi.fn();
     const onState = vi.spyOn(bridge.avatar, 'onState').mockImplementation((cb) => ((push = cb), off));
     const ui = profile();
     await waitFor(() => expect(onState).toHaveBeenCalledTimes(1));
     act(() => push(avatar({ scale: 1.5, appearanceId: 'uniform' })));
-    expect((screen.getByRole('slider', { name: '大小' }) as HTMLInputElement).value).toBe('150');
     expect(look()).toContain('制服');
     ui.unmount();
     expect(off).toHaveBeenCalledTimes(1);
@@ -82,7 +81,6 @@ describe('character look follows avatar.onState', () => {
     await waitFor(() => expect(onState).toHaveBeenCalledTimes(1));
     act(() => push(avatar({ scale: 1.5, appearanceId: 'uniform' })));
     await act(async () => reply(avatar({ scale: 1, appearanceId: 'daily' })));
-    expect((screen.getByRole('slider', { name: '大小' }) as HTMLInputElement).value).toBe('150');
     expect(look()).toContain('制服');
   });
 });

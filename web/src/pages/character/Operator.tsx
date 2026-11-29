@@ -318,7 +318,6 @@ export function Operator(p: OperatorProps) {
               character={p.current}
               appearances={appearances}
               lookId={lookId}
-              look={look}
               onWear={(l) => void wear(l)}
               layers={layers}
               onLayer={setLayer}

@@ -238,8 +238,8 @@ export function characterArt(catalog: string, id: string, kind: ArtKind): string
   }
 }
 
-/** The clips of the package's `animation/facial-animations.json` (beside its presentation document) as `{id, name}`, in its order; none for a package without
- *  a native bundle or a facial library, or an id the catalog does not list. Each document stays in the package. */
+/** The emotion poses of the package's `animation/expression-availability.json` (beside its presentation document) that her face can show, as
+ *  `{id: pose name, name: its emotion key}` in its order; none for a package without a native bundle or the file, or an id the catalog does not list. */
 export function packageExpressions(catalog: string, id: string): { id: string; name: string }[] {
   const character = loadCatalogCharacter(catalog, id, { realpath: true });
   if (character === null) return [];
@@ -255,12 +255,18 @@ export function packageExpressions(catalog: string, id: string): { id: string; n
   const packFile = posix.join(posix.dirname(bundleFile), packRef);
   const animation = read(packFile).animation;
   const data = isObject(animation) && Array.isArray(animation.data) ? animation.data : [];
-  const ref = fileOf(data.find((d: unknown) => fileOf(d) === 'facial-animations.json'));
+  const ref = fileOf(data.find((d: unknown) => fileOf(d) === 'expression-availability.json'));
   if (ref === null) return [];
-  const clips = read(posix.join(posix.dirname(packFile), 'animation', ref)).clips;
-  return (Array.isArray(clips) ? clips : []).flatMap((c: unknown) =>
-    isObject(c) && typeof c.id === 'string' && typeof c.name === 'string' ? [{ id: c.id, name: c.name }] : []);
+  const poses = read(posix.join(posix.dirname(packFile), 'animation', ref)).poses;
+  return (Array.isArray(poses) ? poses : []).flatMap((p: unknown) => {
+    if (!isObject(p) || p.adaptable !== true || typeof p.name !== 'string') return [];
+    const at = p.name.indexOf(EMOTION);
+    return at < 0 ? [] : [{ id: p.name, name: p.name.slice(at + EMOTION.length) }];
+  });
 }
+
+/** The infix of an emotion pose's name (`data_facialmorph_emotion_happym`); the other poses are mouth shapes and gaze. */
+const EMOTION = '_emotion_';
 
 /** `motion.tryGenerate`'s prompt limit in characters: agentd's performer.PROMPT_MAX. */
 const PROMPT_MAX = 300;

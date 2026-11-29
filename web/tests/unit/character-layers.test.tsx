@@ -8,6 +8,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { CHARACTER_LAYERS, CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
+import { SizeSection } from '../../src/pages/character/CharacterSettings';
 
 const lookChanged = vi.hoisted(() => vi.fn());
 vi.mock('../../src/features/character/usePreview', async (actual) => ({
@@ -178,12 +179,12 @@ describe('角色页 · 服装分层', () => {
   });
 });
 
-describe('角色页 · 大小', () => {
+describe('设定 · 画面 · 大小', () => {
   const slider = () => screen.getByRole('slider', { name: '大小' }) as HTMLInputElement;
 
   it('sets her size from the slider or a typed number, and reads it out once beside the slider', async () => {
     const set = vi.spyOn(bridge.avatar, 'setScale');
-    render(<Op />);
+    render(<SizeSection toast={vi.fn()} />);
     await waitFor(() => expect(slider().value).toBe('100'));
     fireEvent.change(slider(), { target: { value: '125' } });
     expect(set).toHaveBeenLastCalledWith(1.25);
@@ -200,7 +201,7 @@ describe('角色页 · 大小', () => {
   it('goes back to the old size and says why when the shell refuses it', async () => {
     vi.spyOn(bridge.avatar, 'setScale').mockRejectedValueOnce({ code: 'failed' });
     const toast = vi.fn();
-    render(<Op toast={toast} />);
+    render(<SizeSection toast={toast} />);
     await waitFor(() => expect(slider().value).toBe('100'));
     fireEvent.change(slider(), { target: { value: '150' } });
     expect(slider().value).toBe('150');

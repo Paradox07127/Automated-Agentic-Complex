@@ -278,5 +278,5 @@ test('activeDevice reads the active device of getGPUInfo(complete), its ids unsi
   assert.equal(activeDevice(null), null);
 });
 
-const selection = (): PreviewSelection => ({ bundle: 'C:\\lib\\si', sha256: 'a'.repeat(64), character: 'si', clip: null, facial: null, rate: 1,
+const selection = (): PreviewSelection => ({ bundle: 'C:\\lib\\si', sha256: 'a'.repeat(64), character: 'si', clip: null, expression: null, rate: 1,
   appearance: null, request: 0, modSettings: null, loop: false });

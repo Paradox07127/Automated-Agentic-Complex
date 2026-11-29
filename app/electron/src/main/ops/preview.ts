@@ -30,7 +30,7 @@ export interface PreviewHost {
   control(c: StageControl): void;
   /** `avatar.preview.onPosition`: `{t, duration, playing}` of the stage load on screen, null once there is none. */
   readonly position: EventSource;
-  /** Plays facial animation `id` (null: none) over the last show; false before one. */
+  /** Holds emotion pose `id` (`character.expressions`; null: none) on her face over the last show; false before one. */
   facial(id: string | null): Promise<boolean>;
   /** Plays the generated clip in `files` in place of the last show's action; false before one. */
   playGenerated(files: GeneratedFiles): Promise<boolean>;
@@ -96,7 +96,7 @@ export function previewOps(ctx: OpsContext): Ops {
     },
     'avatar.preview.facial': ([id]) => {
       const preview = host('avatar.preview.facial');
-      if (!(id === null || (typeof id === 'string' && id !== ''))) throw new BridgeFailure('invalid_args', 'a facial animation id, or null');
+      if (!(id === null || (typeof id === 'string' && id !== ''))) throw new BridgeFailure('invalid_args', 'an emotion pose name, or null');
       return preview.facial(id);
     },
     'avatar.preview.playGenerated': async ([id]) => {
