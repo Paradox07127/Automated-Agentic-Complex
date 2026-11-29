@@ -5,8 +5,7 @@ import threading
 import time
 
 from infra import paths
-from infra.data_lifecycle import DataLifecycle
-from infra.store import checkpoint, compact, count_rows, path_of
+from infra.store import DataLifecycle, checkpoint, compact, count_rows, path_of
 from infra.localtime import wall
 
 

@@ -18,7 +18,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 |---|---|
 | `api/` | HTTP `Handler`（`api/handler.py`：`parse_request` 的关卡、`_dispatch` 把请求交给 `route_registry.py` 里这条路由的 owner）；按 URL 前缀分开的 mixin：`hooks`、`sessions`、`memory`、`episodes`、`observation`、`context`、`speech`、`diag`、`character`、`settings`；`views.py` 是 `api/` 和 `daemon/` 共用的视图与字段检查；`integration.py` 是外部 agent 接入的 `/integration/*` 路由 |
 | `daemon/` | `main.py`（参数、启动顺序、服务循环）；`agentd_server.py` 的 `AgentdServer` 和 `StateView`；按关注点分开的 mixin：`announce`、`turns`、`speech_control`、`context`、`switches`、`ingest`、`character_switch`、`rituals_glue`、`memory_sync`、`tracing`、`diagnostics`、`lifecycle`；共用常量 `constants.py` |
-| `infra/` | SQLite 存储与表结构（`store`、`store_schemas`、`data_lifecycle`）、0600 令牌文件（`tokens`）、状态路径（`paths`）、按需启动外置服务（`service_ensure`）、提示里的本地时间（`localtime`）、平台差异（`platform/`） |
+| `infra/` | SQLite 存储、表结构与重置策略（`store`）、0600 令牌文件（`tokens`）、状态路径（`paths`）、按需启动外置服务（`service_ensure`）、提示里的本地时间（`localtime`）、平台差异（`platform/`） |
 | `sessions/` | 事件归一化、会话登记、审批与危险判定（`approvals`、`danger`）、自有会话与派活（`own`、`lifecycle`、`dispatch`、`tasks`）、会话摘要、harness 账本与日报 |
 | `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、现场判断与用户状态、桌面时间线（`timeline`）、桌面呈现、空间行为与朝向 |
 | `personal/` | 事实记忆、个人时段、聊天记录与对话、提醒、定时任务、点按仪式、工作记忆 |
@@ -144,7 +144,7 @@ python3 agent/agentd/tools/install_hooks.py --target claude --uninstall   # 只�
 - 每组是 `{"hooks": [{"type": "command", "command": <一行命令>, "async": true, "onFailure": "continue", "timeout": 2}]}`；Codex 的组没有 `onFailure`。macOS 上两边都用 `sh -c` 按 `shlex` 转义；Windows 上 Claude 的组加 `"shell": "powershell"`，Codex 用 `%COMSPEC% /C`。
 - 只认自己的组：组里只有一个命令型 hook，命令行里有转发器（或 `agentic-complex-hook` 脚本）、`--observe` 和这次的 `--url`。用户自己的键、组和 hook 都不动、不换顺序；自己的旧组原地换新。`--uninstall` 只删自己的组。
 - 写法：经同目录临时文件改名替换，保留原权限；新建的文件为 0600。JSON 读不出或形状不对时退出 2，哪个文件都不改。`--dry-run` 只打印自己的组的 diff。
-- Codex 的 hook 一律装到 `~/.codex/hooks.json`，即使设了 `CODEX_HOME`；只有 `--codex-home` 能装到别处。MCP 配置（`tools/mcp_clients.py`）则跟随 `CODEX_HOME`。
+- Codex 的 hook 一律装到 `~/.codex/hooks.json`，即使设了 `CODEX_HOME`；只有 `--codex-home` 能装到别处。MCP 配置（`tools/agentic_complex.py` 的 `install-mcp`）则跟随 `CODEX_HOME`。
 - 只观察：hook 什么都不打印、从不给决定；agentd 没开或卡住时转发器约 1 s 内退出 0。
 - Codex 只运行用户信任过的 hook：装完打开一次 codex，在启动时的 “Hooks need review” 里信任，或在 TUI 里用 `/hooks`。命令变了要重新信任。安装器不改 `config.toml`，不写 hook 信任。
 - 设置页的「解绑」走 `POST /integrations/hooks/disconnect`。外壳经 `app.info` 的 `hookInstallSteps` 把安装命令交给网页设置页，命令用宿主解析出的 Python 和 agentd 组件里的 `tools/install_hooks.py`。
@@ -222,7 +222,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - `observation.privacy.ConsentPolicy` 是采集缓存和出站共用的实时权限版本。`--privacy-config` 指定的配置可以收窄启动能力；文件缺失、损坏或替换中一律拒绝分享。关闭某项分享或收窄范围时，清掉旧缓存、待处理观察和相关生成，拒收迟到的结果；重新开启不恢复旧缓存。外壳经 `POST /context/privacy/sync` 同步权限。
 - 角色对话在真正打开模型流前再查一次代际；取消时先断开底层连接。已经发给模型的请求撤不回，但之后的分句、迟到的输出和取消后的历史追加都会被拦下。
 - `sessions.lifecycle.SessionRun` 覆盖 CLI 握手前的启动阶段。停止、退出和重置都会锁存取消；迟到建好的进程会被关掉。
-- `infra.data_lifecycle.DataLifecycle` 给共享 SQLite 的每张表声明重置策略；新表没归类时重置回 500 `reset_schema_unclassified`。保留 `memory_settings`、`capture_budget` 和 `model_usage`，清空数据不会重置用户的暂停开关或绕过预算。
+- `infra.store.DataLifecycle` 给共享 SQLite 的每张表声明重置策略；新表没归类时重置回 500 `reset_schema_unclassified`。保留 `memory_settings`、`capture_budget` 和 `model_usage`，清空数据不会重置用户的暂停开关或绕过预算。
 
 ## 角色内核
 

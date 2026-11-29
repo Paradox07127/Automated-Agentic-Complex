@@ -1,7 +1,7 @@
 """GET/PUT /motion/settings, POST /motions/generate and GET /motions/<id>/meta|keys|tracks; server.motion is the
 Performer."""
 from character.binding import effective
-from motion import requests
+from motion import performer
 from route_registry import MOTION_FILE_PATH, MOTION_TRACKS_PATH
 
 
@@ -19,7 +19,7 @@ def _generate(h, motion):
         body = h.body()
     except ValueError:
         body = None
-    if requests.check(body):
+    if performer.check(body):
         h.json(400, {"error": "invalid_motion_request"})
     elif effective(h.server)["motion"]["driver"] != "generated":
         motion.refuse(body, "game_backend")

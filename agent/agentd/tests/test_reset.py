@@ -335,7 +335,7 @@ class ResetTest(unittest.TestCase):
 
     def test_reset_classifies_and_clears_owned_jobs_and_interactions(self):
         from character_agent.integration import CharacterAgentController
-        from infra.data_lifecycle import DataLifecycle, USER_DATA, FTS, RETAINED
+        from infra.store import DataLifecycle, USER_DATA, FTS, RETAINED
         controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
         self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
         conversation = self.server.history.conversations.active

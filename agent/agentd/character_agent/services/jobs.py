@@ -9,7 +9,7 @@ import threading
 import time
 import uuid
 
-from infra.store_schemas import ensure_delivery_schema
+from infra.store import ensure_delivery_schema
 
 
 def encode(value):

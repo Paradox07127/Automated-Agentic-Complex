@@ -18,7 +18,7 @@ class ReviewLockOrderTests(unittest.TestCase):
             import contextvars, json, os, sys, threading
             sys.path[:0] = json.loads(sys.argv[1])
             from test_character_agent_integration import IntegrationTests
-            from character_agent.harness.codex_transport import CodexConfig, ManagedCodexSession
+            from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
             f = IntegrationTests(); f.setUp()
             s = f.server; workspace = f.controller.workspace
             # The ticker's sync_privacy would cancel the run as context_changed before snapshot() notices.

@@ -209,8 +209,7 @@ class DesktopTaskTests(unittest.TestCase):
 
     def test_sub_run_session_has_no_harness_tools_and_an_empty_workspace_of_its_own(self):
         import tempfile
-        from character_agent.harness.claude_transport import ClaudeConfig
-        from character_agent.harness.codex_transport import CodexConfig
+        from character_agent.harness.cli_transports import ClaudeConfig, CodexConfig
         from character_agent.integration import CharacterAgentController
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

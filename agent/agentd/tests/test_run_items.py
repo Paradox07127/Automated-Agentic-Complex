@@ -19,7 +19,7 @@ from character_agent.routes.http import route
 from character_agent.services.knowledge import KnowledgeService
 from character_agent.runtime import PersonalAgentRuntime
 from character_agent.services.store import RunStore
-from character_agent.harness.codex_transport import ManagedCodexSession
+from character_agent.harness.cli_transports import ManagedCodexSession
 from character_agent.services.workspace import WorkspaceService
 
 

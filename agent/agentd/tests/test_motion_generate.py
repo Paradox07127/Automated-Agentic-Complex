@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import c1  # noqa: E402
 from infra.secrets import MemorySecrets
-from motion import requests  # noqa: E402
+from motion import performer as motion_performer  # noqa: E402
 import test_motion_performer as base  # noqa: E402
 from support import wait_for  # noqa: E402
 
@@ -83,7 +83,7 @@ LONG_WAY = heading(4.0, (0, 0), (2.0, -92), (2.8, -170), (4.0, -317))  # turns b
 
 class RequestsTest(unittest.TestCase):
     def build(self, kind, geometry, seconds=3.0):
-        return requests.build(kind, seconds, geometry, to_kimodo)
+        return motion_performer.build(kind, seconds, geometry, to_kimodo)
 
     def test_a_short_walk_to_her_screen_right_is_a_sidestep_ending_at_x_over_s(self):
         prompt, constraints = self.build("walk", {"to": [-1.2, 0.0], "end_yaw": 0})
@@ -169,7 +169,7 @@ class RequestsTest(unittest.TestCase):
         for name, (kind, geometry, seconds), turned, passes in cases:
             with self.subTest(name):
                 _, constraints = self.build(kind, geometry, seconds)
-                problems = requests.heading_problems(kind, seconds, constraints, turned)
+                problems = motion_performer.heading_problems(kind, seconds, constraints, turned)
                 self.assertEqual(problems == [], passes, problems)
                 self.assertTrue(all(isinstance(p, str) for p in problems))
 
@@ -235,23 +235,23 @@ class RequestsTest(unittest.TestCase):
                  "window_loop": [{"hips": [x, 0.9, 0.3]} for x in (0.4, -0.4)],
                  "lean": [{"hand": h, "grip": [x, 1.25, 0.15]} for h in ("left", "right") for x in (0.45, -0.45)],
                  **{k: [{"seat": [x, 0.5, -0.2]} for x in (0.3, -0.3)] for k in ("sit_enter", "sit_loop", "sit_exit")}}
-        self.assertEqual(set(cases), set(requests.GEOMETRY))
+        self.assertEqual(set(cases), set(motion_performer.GEOMETRY))
         prompts = {self.build(kind, geometry)[0] for kind, many in cases.items() for geometry in many}
         self.assertEqual(sorted(prompts - set(warm)), [])
         self.assertEqual(len(prompts), 14)
 
     def test_check_rejects_bad_bodies(self):
-        self.assertEqual(requests.check(request()), [])
+        self.assertEqual(motion_performer.check(request()), [])
         for kind, geometry in (("turn", {"yaw": 30}), ("window_loop", {"hips": [0, 1, 0]}),
                                ("sit_exit", {"seat": [0, 0.5, 0]}), ("lean", {"hand": "left", "grip": [0, 1, 0]})):
-            self.assertEqual(requests.check(request(kind, geometry)), [], kind)
+            self.assertEqual(motion_performer.check(request(kind, geometry)), [], kind)
         for bad in ({**request(), "request_id": "mr-0123"}, {**request(), "kind": "fly"},
                     {**request(), "seconds": 11}, {**request(), "seconds": True}, request("walk", {"end_yaw": 0}),
                     request("turn", {"yaw": 181}), request("turn", {"yaw": float("nan")}),
                     request("lean", {"hand": "both", "grip": [0, 1, 0]}), request("sit_enter", {"seat": [0, 1]}),
                     {**request(), "behavior_id": "b" * 65}, {**request(), "behavior_id": ""},
                     {**request(), "v": 1}, [request()]):
-            self.assertNotEqual(requests.check(bad), [], bad)
+            self.assertNotEqual(motion_performer.check(bad), [], bad)
 
 
 class ClientTest(unittest.TestCase):
@@ -270,7 +270,7 @@ class ClientTest(unittest.TestCase):
 
     def test_cross_origin_redirect_has_no_token(self):
         from urllib.response import addinfourl
-        from motion.client import MotionClient
+        from motion.performer import MotionClient
         sent = []
         urls = ['http://first.example/v1/skeleton', 'http://first.example/next', 'http://other.example/']
         def transport(handler, request):
@@ -286,7 +286,7 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(sent, list(zip(urls, ['Bearer sentinel', 'Bearer sentinel', None])))
 
     def test_generate_sends_the_constraints_only_when_given(self):
-        from motion.client import MotionClient
+        from motion.performer import MotionClient
         sent = []
         with mock.patch.object(MotionClient, "_call", lambda *args: sent.append(json.loads(args[-1])) or b"NPZ"):
             MotionClient().generate("http://127.0.0.1:48830", "t", "a person waves", 3.0)
@@ -298,7 +298,7 @@ class ClientTest(unittest.TestCase):
 
 
     def test_no_token_sends_no_authorization_header(self):
-        from motion.client import MotionClient
+        from motion.performer import MotionClient
         sent = []
         with mock.patch("urllib.request.OpenerDirector.open", lambda opener, request, timeout: sent.append(dict(request.header_items())) or io.BytesIO(b"{}")):
             MotionClient().skeleton("http://127.0.0.1:48830", None)

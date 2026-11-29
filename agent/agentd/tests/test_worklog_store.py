@@ -5,8 +5,7 @@ import sys
 import tempfile
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from infra.data_lifecycle import DataLifecycle
-from infra.store import open_store
+from infra.store import DataLifecycle, open_store
 from personal.worklog import WorkLog
 
 T0 = datetime.datetime(2026, 11, 4, 10, 0).timestamp()

@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from infra.canonical_json import dump
 from character_agent.services.observation_briefs import INSTRUCTIONS, QUOTA_RETRY_WINDOW, ObservationBriefs, window
-from infra.data_lifecycle import DataLifecycle
+from infra.store import DataLifecycle
 import test_character_agent_semantic as semantic_fixture
 from support import add_episode
 
@@ -352,7 +352,7 @@ class BriefTests(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_reasoning_policy_reaches_the_codex_wire(self):
-        from character_agent.harness.codex_transport import CodexConfig
+        from character_agent.harness.cli_transports import CodexConfig
         from character_agent.harness.codex_runner import policy_settings
         self.assertEqual(CodexConfig(self.root,'fixture',cli_path='/synthetic/codex',effort='medium', **WORK).wire()['effort'],'medium')
         with self.assertRaisesRegex(ValueError,'invalid_reasoning_effort'):

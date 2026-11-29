@@ -22,8 +22,7 @@ import uuid
 AGENTD = Path(__file__).resolve().parents[1] / "agent/agentd"
 sys.path.insert(0, str(AGENTD))
 from motion import performer  # noqa: E402
-from motion.client import MotionClient  # noqa: E402
-from motion.store import MotionStore  # noqa: E402
+from motion.performer import MotionClient, MotionStore  # noqa: E402
 
 WARMUP = 2
 N = 10

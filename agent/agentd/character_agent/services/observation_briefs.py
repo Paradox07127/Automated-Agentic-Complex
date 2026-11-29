@@ -13,7 +13,7 @@ import threading
 import time
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from infra.store_schemas import OBSERVATION_BRIEF_SCHEMA as SCHEMA
+from infra.store import OBSERVATION_BRIEF_SCHEMA as SCHEMA
 from observation.timeline import SEGMENT_S
 from infra.canonical_json import digest, dump
 

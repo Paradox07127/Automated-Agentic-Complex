@@ -6,8 +6,7 @@ import unittest
 
 import support  # noqa: F401
 from character.desk_log import TICK, DeskLog
-from infra.data_lifecycle import DataLifecycle
-from infra.store import open_store
+from infra.store import DataLifecycle, open_store
 from observation.spatial import EDGE, Spatial
 from sessions.registry import Registry
 

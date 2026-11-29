@@ -17,7 +17,7 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from infra.tokens import write_secret  # noqa: E402
 from personal.commitments import Commitments  # noqa: E402
-from tools import agentic_complex, mcp_clients  # noqa: E402
+from tools import agentic_complex  # noqa: E402
 import support  # noqa: E402
 
 
@@ -143,7 +143,7 @@ class InstallMcpTest(unittest.TestCase):
         self.home = Path(tmp.name)
         for patch in (unittest.mock.patch.object(Path, "home", return_value=self.home),
                       unittest.mock.patch.dict("os.environ", {"CODEX_HOME": "", "CLAUDE_CONFIG_DIR": ""}),
-                      unittest.mock.patch("tools.mcp_clients.subprocess.run",
+                      unittest.mock.patch("tools.agentic_complex.subprocess.run",
                                           side_effect=AssertionError("ran a real client CLI"))):
             patch.start()
             self.addCleanup(patch.stop)
@@ -175,7 +175,7 @@ class InstallMcpTest(unittest.TestCase):
     def test_codex_keeps_an_indented_table_after_ours(self):
         old = ('[mcp_servers.agentic-complex]\ncommand = "/old"\n\n  [profiles.fast]\n  model = "m"\n'
                '\n[mcp_servers.other]\ncommand = "o"\n')
-        new = mcp_clients.codex_text(old, {"command": "/new", "args": ["mcp"]})
+        new = agentic_complex.codex_text(old, {"command": "/new", "args": ["mcp"]})
         self.assertEqual(tomllib.loads(new), {"mcp_servers": {"agentic-complex": {"command": "/new", "args": ["mcp"]},
                                                               "other": {"command": "o"}},
                                               "profiles": {"fast": {"model": "m"}}})
@@ -192,8 +192,8 @@ class InstallMcpTest(unittest.TestCase):
                 raise subprocess.CalledProcessError(code, command)
             return subprocess.CompletedProcess(command, code)
 
-        with unittest.mock.patch("tools.mcp_clients.subprocess.run", side_effect=run), \
-                unittest.mock.patch("tools.mcp_clients.shutil.which", return_value="/bin/claude"):
+        with unittest.mock.patch("tools.agentic_complex.subprocess.run", side_effect=run), \
+                unittest.mock.patch("tools.agentic_complex.shutil.which", return_value="/bin/claude"):
             code, summary, _ = self.install("claude", "--write")
         self.assertEqual((code, summary["error"], summary["written"]), (1, "claude_failed", False))
         self.assertEqual([c[2] for c in ran], ["remove", "add-json", "add-json"])

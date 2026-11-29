@@ -16,8 +16,7 @@ from infra.secrets import MemorySecrets
 from brain import persona  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from motion import catalog as motion_catalog  # noqa: E402
-from motion.client import ServiceError  # noqa: E402
-from motion.performer import Performer  # noqa: E402
+from motion.performer import Performer, ServiceError  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
 import support  # noqa: E402
 from support import wait_for  # noqa: E402

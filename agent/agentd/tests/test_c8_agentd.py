@@ -19,7 +19,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.harness.codex_transport import CodexConfig, ManagedCodexSession
+from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
 
 # Every bridged harness config names the directory its own tools work in.
 WORK = {"workspace_dir": tempfile.gettempdir(), "native_tools": True}

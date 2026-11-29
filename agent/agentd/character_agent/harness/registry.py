@@ -74,14 +74,14 @@ def _cli_common(integration, config, common):
 
 def _codex_session(integration, config, common, definitions):
     _cli_common(integration, config, common)
-    from character_agent.harness.codex_transport import CodexConfig, ManagedCodexSession
+    from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
     return ManagedCodexSession(CodexConfig(**common), definitions,
         permission_handler=lambda request: integration._harness_permission(request, "codex", HARNESSES["codex"].title))
 
 
 def _claude_session(integration, config, common, definitions):
     _cli_common(integration, config, common)
-    from character_agent.harness.claude_transport import ClaudeConfig, ManagedClaudeCodeSession
+    from character_agent.harness.cli_transports import ClaudeConfig, ManagedClaudeCodeSession
     return ManagedClaudeCodeSession(ClaudeConfig(**common), definitions,
         permission_handler=lambda request: integration._harness_permission(request, "claude", HARNESSES["claude"].title))
 
@@ -102,7 +102,7 @@ def deepseek_account_command(agent):
 
 def _acp_session(integration, config, common, definitions):
     from character_agent.harness.acp_agents import launch
-    from character_agent.harness.acp_transport import AcpConfig, ManagedAcpSession
+    from character_agent.harness.cli_transports import AcpConfig, ManagedAcpSession
     agent = acp_agent(config)
     if agent is None:
         raise ValueError("acp_agent_missing")

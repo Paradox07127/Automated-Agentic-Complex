@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.harness.codex_transport import CodexConfig, ManagedCodexSession
+from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
 from character_agent.harness.profile_cleanup import purge_runner_indexes, purge_idle_runner_actors, runner_indexes
 from character_agent.harness.transport import join_reapers
 from character_agent.integration import CharacterAgentController

@@ -14,8 +14,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness import transport
-from character_agent.harness.acp_transport import AcpConfig, ManagedAcpSession
-from character_agent.harness.codex_transport import CodexConfig
+from character_agent.harness.cli_transports import AcpConfig, CodexConfig, ManagedAcpSession
 from character_agent.harness.pi_config import PiConfig
 from character_agent.harness.pi_transport import ManagedPiSession
 from character_agent.harness.transport import (CAPABILITIES, MAX_FRAME, PROTOCOL_VERSION, HarnessError,

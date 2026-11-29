@@ -14,8 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from infra.store import open_store
-from infra.store_schemas import CONTINUOUS_OBSERVATION_SCHEMA, OBSERVATION_BRIEF_SCHEMA
+from infra.store import CONTINUOUS_OBSERVATION_SCHEMA, OBSERVATION_BRIEF_SCHEMA, open_store
 from character_agent.services.observation import (EVENT_KEEP, FRAME_KEEP_S, IMAGE_KEEP_S, KEPT_METADATA, TEXT_KEEP_S,
                                                    ObservationService, digest, dump)
 from character_agent.services.observation_briefs import ObservationBriefs, RETENTION

@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness import codex_runner
 from character_agent.harness.codex_runner import (RunnerFailure, history_prompt, restricted_catalog, policy_settings,
     toml_value)
-from character_agent.harness.codex_transport import CodexConfig, ManagedCodexSession
+from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
 from character_agent.harness.discovery import runtime_version
 from support import serve_in_thread
 

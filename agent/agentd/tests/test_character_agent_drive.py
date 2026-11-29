@@ -11,7 +11,7 @@ ROOT = HERE.parents[2]
 HARNESS = ROOT / 'agent/agentd/character_agent/harness'
 
 sys.path.insert(0, str(HERE.parent))
-from character_agent.harness.codex_transport import CodexConfig
+from character_agent.harness.cli_transports import CodexConfig
 from character_agent.harness.pi_config import PiConfig, pi_runner_environment
 from character_agent.harness.transport import runner_environment
 from test_character_agent_codex import ResponsesFixture, binaries

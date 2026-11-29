@@ -13,8 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import test_character_agent_semantic as fixtures
 from character_agent.services.memory_service import MemoryJournal, DETAIL_KEEP, RUN_KEEP
-from infra.data_lifecycle import DataLifecycle
-from infra.store import open_store
+from infra.store import DataLifecycle, open_store
 from models.usage import UsageMeter, HOUR_CAP
 
 
