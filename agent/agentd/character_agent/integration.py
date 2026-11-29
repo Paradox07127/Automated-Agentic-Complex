@@ -113,6 +113,16 @@ def finished_usage(answer):
     return attrs if answer.cost_usd is None else {**attrs, "cost_usd": answer.cost_usd}
 
 
+def _egressed(history, egress):
+    """history, a copy of the mouth's, changed in place to what the harness gets."""
+    for turn in history:
+        for message in turn:
+            # Her lines may retell the screen; the user's own words keep their contacts.
+            message["content"] = egress.user_text(message["content"]) \
+                if message.get("role") == "user" else egress.observed(message["content"])
+    return history
+
+
 def harness_danger(request):
     """(dangerous, rule) of a harness permission request: the command it runs, or the paths it edits, deletes or moves.
     Claude Code sends no kind; its title names the tool before the colon."""
@@ -198,7 +208,11 @@ class CharacterAgentController:
         from character_agent.services.worklog import WorkLogService
         self.worklog = WorkLogService(self) if plugins.on("daily_brief") and server.memory is not None else None
         self._background_runtimes = {}
-        self._side_runtimes = {}  # line_id of a side line or one she starts herself -> (cancel event, its one-off runtime)
+        self._side_runtimes = {}  # line_id of a side line or one she starts herself -> (cancel event, the runtime it runs on)
+        # The runtime her own lines share (runner actor 'embodied'), and the route config it was built for.
+        self._embodied, self._embodied_config = None, None
+        # As _main_line, _main_heard and _main_seen, for the lines on self._embodied.
+        self._embodied_line, self._embodied_heard, self._embodied_seen = None, [], ([], [])
         self._main_line, self._main_heard = None, []  # the latest line on self.runtime, and the turns its delivery left
         # That line's history at its prepare, and the replies that may add its own turn (StreamedReply, PreparedReply).
         self._main_seen = ([], [])
@@ -860,13 +874,21 @@ class CharacterAgentController:
             'task': {'title': task['title'], 'state': task['state']} if task else None, 'plan': plan}, ensure_ascii=False)
 
     def delivered(self, history, line_id):
+        # A run compares the history as the harness gets it.
+        projected = _egressed(copy.deepcopy(history), self.server.egress or self.server.mouth.egress)
         if self.runtime:
-            self.runtime.delivered(history)
+            self.runtime.delivered(projected)
+        if self._embodied:
+            self._embodied.delivered(projected)
         if line_id == self._main_line:
             # What the line saw and its own turn; a side line's turn added meanwhile stays unheard.
             seen, replies = self._main_seen
             own = [reply.turn for reply in replies if reply.turn is not None]
             self._main_heard = [turn for turn in history if any(turn is t for t in [*seen, *own])]
+        if line_id == self._embodied_line:
+            seen, replies = self._embodied_seen
+            own = [reply.turn for reply in replies if reply.turn is not None]
+            self._embodied_heard = [turn for turn in history if any(turn is t for t in [*seen, *own])]
 
     def configure(self, data):
         if not isinstance(data, dict):
@@ -887,6 +909,8 @@ class CharacterAgentController:
                 self.settings.save(config)
                 if self._runtime_config is not None:
                     self._runtime_config.update({key: config[key] for key in kept})
+                if self._embodied_config is not None:
+                    self._embodied_config.update({key: config[key] for key in kept})
         if keep:
             return self._configured()
         if self.jobs and old["interactive_tools"] and not config["interactive_tools"]:
@@ -898,6 +922,7 @@ class CharacterAgentController:
                 self.runtime = None
             self.settings.save(config)
             self._runtime_config = None
+        self._drop_embodied()
         return self._configured()
 
     def _configured(self):
@@ -1574,6 +1599,9 @@ class CharacterAgentController:
                 runtimes = [foreground] if foreground else []
                 runtimes.extend(runtime for _, runtime in self._background_runtimes.values())
                 sides = [runtime for _, runtime in self._side_runtimes.values()]
+                # Her resident session holds the words of the runs it ended too.
+                if self._embodied is not None and self._embodied not in sides:
+                    sides.append(self._embodied)
                 runtimes.extend(sides)
             for runtime in runtimes:
                 with runtime._lock:
@@ -1617,8 +1645,9 @@ class CharacterAgentController:
         if self.memory_journal and reason in ('context_changed', 'scope_revoked', 'memory_changed'):
             self.memory_journal.redact(reason)
         with self._lock:
-            foreground = [self.runtime] if self.runtime else []
-            sides = [side for _, side in self._side_runtimes.values()]
+            # Her resident session outlives its lines as the foreground's does.
+            foreground = [runtime for runtime in (self.runtime, self._embodied) if runtime]
+            sides = [side for _, side in self._side_runtimes.values() if side is not self._embodied]
         # Before invalidate, so the ending run's own run_end release cannot take the lease first.
         self.tools.close_all(reason)
         for runtime in foreground:
@@ -1680,6 +1709,7 @@ class CharacterAgentController:
             self.runtime.forget()
         else:
             self.store.forget()
+        self._drop_embodied()
         if self.workspace: self.workspace.forget()
         with self._lock:
             config = self.settings.snapshot()
@@ -1725,14 +1755,16 @@ class CharacterAgentController:
         if self.jobs: self.jobs.close()
         if self.runtime:
             self.runtime.close()
+        self._drop_embodied()
         from character_agent.harness.transport import join_reapers
         join_reapers()
 
     def prepare(self, line_id, text, cancel, generation, source, trace, *, side=False, **options):
         """Run the harness outside server's mouth lock; return a presentation-only provider.
         side: answer this input in a new read-only session while the foreground run keeps working.
-        A line she starts herself (any source but text and voice) also runs in a session of its own, so it does not
-        close the typing session; its tools stay the foreground's."""
+        A line she starts herself (any source but text and voice) runs on the runtime her own lines share, so it does not
+        close the typing session; one starting while another runs there gets a runtime of its own. Its tools stay the
+        foreground's."""
         one_off = source not in ('text', 'voice') and not side
         if not side and not one_off:
             self._foreground_request = text[:300] if trace.get('remember', True) else ''
@@ -1749,17 +1781,46 @@ class CharacterAgentController:
         config = RuntimeSettings.route(snapshot, 'chat')
         native = dict(native_tools=self.tools.registry.native_definitions(desktop=bool(self.server.computer_control),
             desktop_task=self._computer_use_ready(snapshot)), native_handler=self._native) if one_off else {}
-        runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
-            self._session_factory_bound(config, ('line-' if one_off else 'side-') + line_id, spoken=True),
-            self.knowledge, self.workspace, tasks=self.server.tasks, backend=config['backend'], model=self._model(config),
-            event_sink=self._event, run_store=self.store, tools=self.tools, effort=config['_turn_effort'], **native)
         with self._lock:
+            runtime = self._embodied_runtime(config, native) if one_off else None
+            if runtime is None:
+                runtime = self._line_runtime(config, ('line-' if one_off else 'side-') + line_id, native)
             self._side_runtimes[line_id] = (cancel, runtime)
         try:
             return self._prepare(line_id, text, cancel, generation, source, trace, runtime=runtime, side=side, **options)
         finally:
             with self._lock:
                 self._side_runtimes.pop(line_id, None)
+                retired = runtime is not self._embodied
+            if retired:
+                runtime.close()
+
+    def _line_runtime(self, config, actor_id, native):
+        return PersonalAgentRuntime(paths.character_agent(self.state_dir),
+            self._session_factory_bound(config, actor_id, spoken=True),
+            self.knowledge, self.workspace, tasks=self.server.tasks, backend=config['backend'], model=self._model(config),
+            event_sink=self._event, run_store=self.store, tools=self.tools, effort=config['_turn_effort'], **native)
+
+    def _embodied_runtime(self, config, native):
+        """Under self._lock: the runtime her own lines share, rebuilt when the route or the native tools changed; None
+        while a line runs on it, and after shutdown, when nothing would close it."""
+        runtime = self._embodied
+        if self._closing or runtime is not None and any(held is runtime for _, held in self._side_runtimes.values()):
+            return None
+        if runtime is None or config != self._embodied_config or native['native_tools'] != runtime.native_tools:
+            if runtime:
+                runtime.close()
+            runtime = self._line_runtime(config, 'embodied', native)
+            self._embodied, self._embodied_config = runtime, config
+            self._embodied_line, self._embodied_heard, self._embodied_seen = None, [], ([], [])
+        return runtime
+
+    def _drop_embodied(self):
+        """Close the runtime her own lines share; a line still running on it closes it as it ends."""
+        with self._lock:
+            runtime, self._embodied, self._embodied_config = self._embodied, None, None
+            held = any(held is runtime for _, held in self._side_runtimes.values())
+        if runtime is not None and not held:
             runtime.close()
 
     def _assemble_turn_context(self, server, trace, text, wait, refused, turn_started, cancel, line_id,
@@ -1873,6 +1934,7 @@ class CharacterAgentController:
         current = lambda: not cancel.is_set() and server.turn_generation == generation and not server.resetting \
             and server.consent.snapshot()[1] == consent_epoch
         main = runtime is None
+        resident = runtime is not None and runtime is self._embodied
         runtime = runtime or self._ensure_runtime("chat", current=current)
         if runtime is None:
             return PreparedReply(server.mouth, "", "", error="cancelled")
@@ -1891,6 +1953,10 @@ class CharacterAgentController:
                 self._main_line = line_id
                 unheard = {i for i, turn in enumerate(mouth.history) if not any(turn is t for t in self._main_heard)}
                 self._main_seen = (list(mouth.history), [reply for reply in (getattr(cancel, 'answer', None),) if reply])
+            elif resident:
+                self._embodied_line = line_id
+                unheard = {i for i, turn in enumerate(mouth.history) if not any(turn is t for t in self._embodied_heard)}
+                self._embodied_seen = (list(mouth.history), [reply for reply in (getattr(cancel, 'answer', None),) if reply])
             card, motion = bound(server.characters.load_card(server.character), effective(server))
             embodied = server.characters.package(server.character).render_enabled
             lore = mouth.pick_lore(text) if hasattr(mouth, "pick_lore") else []
@@ -1911,16 +1977,8 @@ class CharacterAgentController:
         mine = server.state_view.summary(server.user_title())  # "" with affects_behavior off or no character
         before_input = "<reply_style>\n" + card["post_history_instructions"] + "\n</reply_style>" + \
             ("\n" + self.reply_language.tag(setting) if setting != "harness" else "") + ("\n" + mine if mine else "")
-        replayed, missed = [], []
-        for index, turn in enumerate(history):
-            for message in turn:
-                # Her lines may retell the screen; the user's own words keep their contacts.
-                message["content"] = egress.user_text(message["content"]) \
-                    if message.get("role") == "user" else egress.observed(message["content"])
-            replayed.append(turn)
-            if index in unheard:
-                missed.append({'user': turn[0]['content'], 'you': turn[1]['content']})
-        history = replayed
+        history = _egressed(history, egress)
+        missed = [{'user': turn[0]['content'], 'you': turn[1]['content']} for index, turn in enumerate(history) if index in unheard]
         unheard = '\nTurns this session has not seen, since its last reply here (oldest first; the user may answer them): ' + \
             json.dumps(missed, ensure_ascii=False) if missed else None
         context, knowledge = self._assemble_turn_context(
@@ -1995,4 +2053,6 @@ class CharacterAgentController:
                               final_item_id=answer.final_item_id, remember=trace.get("remember", True))
         if main and self._main_line == line_id:
             self._main_seen[1].append(reply)
+        if resident and self._embodied_line == line_id:
+            self._embodied_seen[1].append(reply)
         return reply

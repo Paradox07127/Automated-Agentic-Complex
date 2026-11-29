@@ -97,17 +97,26 @@ def remove_runner_actor(actor, lease):
         pass
 
 
+def _job_actor(path, runner):
+    """The job actor directory under runner that path lies in; None outside jobs."""
+    parts = path.relative_to(runner).parts
+    return runner.joinpath(*parts[:3]) if len(parts) > 3 and parts[1] == 'jobs' else None
+
+
 def runner_indexes(runner):
     runner = Path(runner).absolute()
     if runner.is_symlink() or not runner.is_dir(): return []
-    directories = [runner / 'codex' / 'sqlite', *runner.glob('codex/jobs/*/sqlite')]
+    # isolated-state-v1/sqlite is the runner's Codex sqlite_home (codex_runner.policy_settings); sqlite/ is an older runner's.
+    directories = [runner / 'codex' / 'sqlite', runner / 'codex' / 'isolated-state-v1' / 'sqlite',
+                   *runner.glob('codex/jobs/*/sqlite'), *runner.glob('codex/jobs/*/isolated-state-v1/sqlite')]
     result = []
     for directory in directories:
         if not _inside(directory, runner) or not directory.is_dir(): continue
         lease = None
         try:
-            if directory.parent.parent.name == 'jobs' and (sys.platform == 'win32' or (directory.parent / '.session.lock').exists()):
-                try: lease = lock_runner_actor(directory.parent)
+            actor = _job_actor(directory, runner)
+            if actor is not None and (sys.platform == 'win32' or (actor / '.session.lock').exists()):
+                try: lease = lock_runner_actor(actor)
                 except (BlockingIOError, FileNotFoundError): continue
                 if lease is None: continue
             for path in directory.glob('state_*.sqlite'):
@@ -161,8 +170,9 @@ def purge_runner_indexes(runner, *, apply=False, remove_idle=True):
             path = Path(item['path'])
             lease = None
             try:
-                if path.parent.parent.parent.name == 'jobs':
-                    try: lease = lock_runner_actor(path.parent.parent)
+                actor = _job_actor(path, runner)
+                if actor is not None:
+                    try: lease = lock_runner_actor(actor)
                     except (BlockingIOError, FileNotFoundError): continue
                     if lease is None: continue
                 if not _inside(path, runner) or path.stat().st_nlink != 1: raise ValueError('native_cache_changed')

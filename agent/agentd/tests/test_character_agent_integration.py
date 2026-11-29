@@ -1847,6 +1847,67 @@ class TurnContextTests(unittest.TestCase):
         self.assertEqual([call.kwargs.get('native_tools', True) for call in factory.call_args_list], [True, False])
         self.assertEqual(len(self.sessions), 2)
 
+    def tap(self, line_id):
+        answer = self.c.prepare(line_id, '', threading.Event(), self.server.turn_generation, 'tap',
+                                {'remember': True, 'reset': -1})
+        self.assertIsNone(answer.error)
+        return answer
+
+    def test_her_own_lines_share_one_resident_session_that_hears_only_new_turns(self):
+        # Her retelling is masked in what the harness gets, and only there.
+        self.server.mouth.history = [[{'role': 'user', 'content': '早上好'},
+                                      {'role': 'assistant', 'content': '屏幕上那个号码是 13987654321'}]]
+        with patch.object(self.c, '_session_factory', wraps=self.c._session_factory) as factory:
+            self.tap('tap-1')
+            self.c.delivered(self.server.mouth.history, 'tap-1')
+            self.server.mouth.history.append([{'role': 'user', 'content': '我去开会了'}, {'role': 'assistant', 'content': '去吧'}])
+            self.c.delivered(self.server.mouth.history, 'turn-x')
+            self.tap('tap-2')
+        self.assertEqual([call.args[2] for call in factory.call_args_list], ['embodied'])
+        [session] = self.sessions
+        first, second = session.calls
+        self.assertNotIn('Turns this session has not seen', first['prompt'])
+        self.assertIn('Turns this session has not seen', second['prompt'])
+        self.assertIn('我去开会了', second['prompt'])
+        self.assertNotIn('早上好', second['prompt'])
+
+    def test_a_line_of_hers_while_the_resident_session_is_busy_runs_on_a_passing_one(self):
+        started, gate = threading.Event(), threading.Event()
+        self.addCleanup(gate.set)
+        def script(session, prompt, options):
+            if not started.is_set():
+                started.set()
+                gate.wait(5)
+            yield from chat(session, prompt, options)
+        self.fixture.script = script
+        answers = []
+        with patch.object(self.c, '_session_factory', wraps=self.c._session_factory) as factory:
+            worker = threading.Thread(target=lambda: answers.append(self.tap('tap-1')))
+            worker.start()
+            self.assertTrue(started.wait(5))
+            self.tap('tap-2')
+            gate.set()
+            worker.join(5)
+            self.tap('tap-3')
+        self.assertEqual([answer.error for answer in answers], [None])
+        self.assertEqual([call.args[2] for call in factory.call_args_list], ['embodied', 'line-tap-2'])
+        resident, passing = self.sessions
+        self.assertEqual((len(resident.calls), resident.closed, len(passing.calls), passing.closed), (2, 0, 1, 1))
+
+    def assert_a_new_resident_session_after(self, invalidate):
+        self.tap('tap-1')
+        self.tap('tap-2')
+        self.assertEqual(len(self.sessions), 1)
+        invalidate()
+        self.tap('tap-3')
+        self.assertEqual([len(session.calls) for session in self.sessions], [2, 1])
+
+    def test_a_changed_context_ends_the_resident_session(self):
+        self.assert_a_new_resident_session_after(lambda: self.c.cancel('context_changed'))
+
+    def test_cleared_history_ends_the_resident_session(self):
+        self.assert_a_new_resident_session_after(self.c.forget)
+
     def test_the_cards_reply_style_comes_last_before_the_tag_and_leaves_the_system(self):
         style = self.server.characters.load_card(self.server.character)['post_history_instructions']
         self.prepare('今天天气怎么样')

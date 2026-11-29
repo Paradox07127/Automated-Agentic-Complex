@@ -69,7 +69,7 @@ class RegistryOfferTests(integration.IntegrationFixture):
     def test_per_mode_names_match_head(self):
         self.assertEqual(self.offered(), HEAD)
 
-    def test_a_gift_runs_in_its_own_session_and_typing_keeps_its_session(self):
+    def test_a_gift_runs_in_her_resident_session_and_typing_keeps_its_session(self):
         self.line('整理资料')
         self.prepare('gift-1', 'gift')
         self.line('再整理一次')
@@ -79,7 +79,7 @@ class RegistryOfferTests(integration.IntegrationFixture):
         self.assertEqual(len(typed.calls), 2)
         self.assertFalse(typed.closed)
         self.assertEqual(len(gift.calls), 1)
-        self.assertEqual(gift.closed, 1)
+        self.assertFalse(gift.closed)
 
     def proactive(self, reply):
         """A proactive cue line whose kernel says reply; later runs say chat's reply again."""
@@ -115,7 +115,7 @@ class RegistryOfferTests(integration.IntegrationFixture):
         self.assertNotIn('Turns this session has not seen', reopened['prompt'])
         self.assertIn('欢迎回来，资料我还记着。', json.dumps(reopened['history'], ensure_ascii=False))
 
-    def test_a_tap_runs_in_its_own_session_and_typing_keeps_its_session(self):
+    def test_a_tap_runs_in_her_resident_session_and_typing_keeps_its_session(self):
         self.desktop_on()
         self.line('整理资料')
         self.prepare('tap-1', 'tap')
@@ -125,7 +125,7 @@ class RegistryOfferTests(integration.IntegrationFixture):
         self.assertEqual(len(typed.calls), 2)
         self.assertFalse(typed.closed)
         self.assertEqual(len(tap.calls), 1)
-        self.assertEqual(tap.closed, 1)
+        self.assertFalse(tap.closed)
         self.assertEqual([d['name'] for d in self.definitions[1]], HEAD['embodied_only'])
 
     def test_every_offered_tool_is_registered(self):

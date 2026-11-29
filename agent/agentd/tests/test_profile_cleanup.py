@@ -15,7 +15,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness.codex_transport import CodexConfig, ManagedCodexSession
-from character_agent.harness.profile_cleanup import purge_runner_indexes, purge_idle_runner_actors
+from character_agent.harness.profile_cleanup import purge_runner_indexes, purge_idle_runner_actors, runner_indexes
 from character_agent.harness.transport import join_reapers
 from character_agent.integration import CharacterAgentController
 from support import enable_plugins
@@ -45,11 +45,18 @@ class OwnedCleanupTests(unittest.TestCase):
         index(first,2);index(second,3)
         original=self.root/'native/state_5.sqlite';index(original,4);before=sha(original)
         product=self.root/'product/character-agent/runs.sqlite';index(product,6);product_before=sha(product)
-        other=runner/'codex/isolated-state-v1/sqlite/state_5.sqlite';index(other,0)
         self.assertEqual(purge_runner_indexes(runner)['thread_rows'],5)
         result=purge_runner_indexes(runner,apply=True);self.assertEqual(result['databases'],2)
         self.assertFalse(first.exists());self.assertFalse(second.exists())
-        self.assertEqual(sha(original),before);self.assertEqual(sha(product),product_before);self.assertTrue(other.exists())
+        self.assertEqual(sha(original),before);self.assertEqual(sha(product),product_before)
+        self.assertEqual(purge_runner_indexes(runner,apply=True)['databases'],0)
+    def test_isolated_state_indexes_of_the_runner_and_its_jobs_are_removed(self):
+        runner=self.root/'product/character-agent/runner'
+        own=runner/'codex/isolated-state-v1/sqlite/state_5.sqlite';job=runner/'codex/jobs/embodied/isolated-state-v1/sqlite/state_5.sqlite'
+        index(own,2);index(job,3);(job.parents[2]/'.session.lock').touch()
+        self.assertEqual(sorted(item['path'] for item in runner_indexes(runner)),sorted([str(own),str(job)]))
+        result=purge_runner_indexes(runner,apply=True);self.assertEqual((result['databases'],result['thread_rows']),(2,5))
+        self.assertFalse(own.exists());self.assertFalse(job.exists())
         self.assertEqual(purge_runner_indexes(runner,apply=True)['databases'],0)
     def test_native_root_arbitrary_files_and_links_cannot_be_cleanup_targets(self):
         original=self.root/'native/state_5.sqlite';index(original);before=sha(original)
