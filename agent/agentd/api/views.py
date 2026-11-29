@@ -111,15 +111,17 @@ def _query_date(raw):
 
 
 def _marked(markers, chunk):
-    """markers.feed(chunk), and [(offset in its text, intent)] for each intent it found."""
-    text, intents, points, at = "", [], [], []
+    """markers.feed(chunk), [(offset in its text, intent)] for each intent it found and the same for each emotion."""
+    text, intents, points, emotions, at, felt = "", [], [], [], [], []
     for part in re.split(r"(?<=\])", chunk):  # a part closes at most one marker, at its end
         found = markers.feed(part)
         text += found[0]
         intents += found[1]
         points += found[2]
+        emotions += found[3]
         at += [(len(text), intent) for intent in found[1]]
-    return (text, intents, points), at
+        felt += [(len(text), emotion) for emotion in found[3]]
+    return (text, intents, points, emotions), at, felt
 
 
 def _episode_json(episode):

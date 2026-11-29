@@ -111,9 +111,14 @@ class MessageTest(unittest.TestCase):
         self.assertEqual(c1.check_message(cancel), [])
         self.assertTrue(self.broken(lambda m: m.update(reason="bored"), cancel))
         clause = {"event": "clause_intent", "seq": 10, "line_id": "l1", "utterance_id": "u1", "clause_id": "c1",
-                  "spoken_text_revision": 1, "intent": "explain", "turn_generation": 3, "trace_id": "t-2"}
+                  "spoken_text_revision": 1, "intent": "explain", "emotion": None, "turn_generation": 3,
+                  "trace_id": "t-2"}
         self.assertEqual(c1.check_message(clause), [])
+        self.assertEqual(c1.check_message({**clause, "emotion": "sulky"}), [])
         self.assertTrue(self.broken(lambda m: m.update(intent="wave"), clause))
+        self.assertTrue(self.broken(lambda m: m.pop("emotion"), clause))
+        self.assertTrue(self.broken(lambda m: m.update(emotion="bored"), clause))
+        self.assertTrue(self.broken(lambda m: m.update(emotion=1), clause))
         self.assertTrue(self.broken(lambda m: m.update(utterance_id=None), clause))  # clause_id without utterance
         # The renderer matches (utterance_id, clause_id, spoken_text_revision): a rewrite keeps the clause_ids.
         self.assertTrue(self.broken(lambda m: m.pop("spoken_text_revision"), clause))
@@ -233,7 +238,8 @@ class MessageTest(unittest.TestCase):
 
     def test_one_clause_intent_per_clause_and_revision(self):
         clause = {"event": "clause_intent", "seq": 1, "line_id": "l1", "utterance_id": "u1", "clause_id": "c1",
-                  "spoken_text_revision": 1, "intent": "explain", "turn_generation": 3, "trace_id": "t-2"}
+                  "spoken_text_revision": 1, "intent": "explain", "emotion": None, "turn_generation": 3,
+                  "trace_id": "t-2"}
         twice = [clause, {**clause, "seq": 2, "intent": "greet"}]
         self.assertTrue(c1.check_file({"description": "x", "messages": twice}))
         rewritten = [clause, {**clause, "seq": 2, "spoken_text_revision": 2}]

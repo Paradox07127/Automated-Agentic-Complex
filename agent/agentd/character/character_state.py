@@ -211,9 +211,12 @@ class CharacterState:
             return min(1.5, scale)
 
     def mood_label(self, default):
-        """The behavior tick's mood:happy well above the baseline, else default; a drift never makes her sad."""
+        """The behavior tick's mood: happy well above the baseline, else sleepy under SLEEPY energy, else low well below
+        the baseline, else default; low is not sad, a drift never makes her sad."""
         with self._lock:
-            return "happy" if self.valence >= self._baseline() + MOOD_OFF else default
+            baseline = self._baseline()
+            return "happy" if self.valence >= baseline + MOOD_OFF else "sleepy" if self.energy < SLEEPY \
+                else "low" if self.valence <= baseline - MOOD_OFF else default
 
     def _labels(self):
         energy = "lively" if self.energy > LIVELY else "okay" if self.energy >= TIRED \

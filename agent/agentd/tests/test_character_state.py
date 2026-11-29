@@ -11,7 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from brain.persona import PROMPT_USER  # noqa: E402
 from character import character_state  # noqa: E402
-from character.character_state import DEFAULT_PROFILE, LABEL_WORDS, CharacterState, energy_target  # noqa: E402
+from character.character_state import (DEFAULT_PROFILE, LABEL_WORDS, MOOD_OFF, SLEEPY, CharacterState,  # noqa: E402
+                                       energy_target)
 from infra.store import open_store  # noqa: E402
 
 
@@ -139,7 +140,7 @@ class CharacterStateTest(unittest.TestCase):
         for hour in range(24):  # a day with no event: the baseline all along
             self.at(state, NOON + hour * 3600)
             self.assertAlmostEqual(state.snapshot()["valence"], 0.2)
-            self.assertEqual(state.mood_label("normal"), "normal")
+            self.assertEqual(state.mood_label("normal"), "sleepy" if state.energy < SLEEPY else "normal")
             labels = state.labels()
             summary = state.summary(PROMPT_USER)
             if labels["energy"] == "okay":
@@ -165,7 +166,7 @@ class CharacterStateTest(unittest.TestCase):
         for _ in range(8):  # failures drop it at most 0.6 below the baseline
             state.on_event("dispatch_failed")
         self.assertAlmostEqual(state.snapshot()["valence"], -0.4)
-        self.assertEqual(state.mood_label("normal"), "normal")
+        self.assertEqual(state.mood_label("normal"), "low")
         self.assertEqual(state.labels()["mood"], "low")
         self.assertEqual(state.weights(["sit", "idle", "hold_window_edge"]), [1.3, 1.3, 1.0])
         self.at(state, self.now + 6 * 3600)
@@ -181,6 +182,16 @@ class CharacterStateTest(unittest.TestCase):
         self.at(state, self.now + 25 * MIN)
         self.assertEqual(state.labels()["mood"], "steady")
         self.assertEqual(state.mood_label("normal"), "normal")
+
+    def test_the_mood_label_is_happy_then_sleepy_then_low(self):
+        state = self.make()
+        base = state.profile["mood_baseline"]
+        for energy, valence, label in ((0.1, base + MOOD_OFF, "happy"), (SLEEPY - 0.01, base - MOOD_OFF, "sleepy"),
+                                       (SLEEPY, base - MOOD_OFF, "low"), (SLEEPY, base + MOOD_OFF - 0.01, "normal"),
+                                       (SLEEPY, base - MOOD_OFF + 0.01, "normal")):
+            with self.subTest(energy=energy, valence=valence):
+                state.energy, state.valence = energy, valence
+                self.assertEqual(state.mood_label("normal"), label)
 
     def test_labels_are_codes(self):
         state = self.make()

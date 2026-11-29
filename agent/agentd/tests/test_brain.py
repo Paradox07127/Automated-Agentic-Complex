@@ -4,15 +4,14 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from brain.markers import INTENTS, MarkerStream  # noqa: E402
+from brain.markers import EMOTIONS, INTENTS, MarkerStream  # noqa: E402
 from brain.parser import parse_command  # noqa: E402
 
 
 def run(chunks):
     stream = MarkerStream()
     out = [stream.feed(chunk) for chunk in chunks] + [stream.close()]
-    return "".join(text for text, _, _ in out), [i for _, i, _ in out for i in i], \
-        [p for _, _, p in out for p in p]
+    return "".join(o[0] for o in out), [i for o in out for i in o[1]], [p for o in out for p in o[2]]
 
 
 class MarkerStreamTest(unittest.TestCase):
@@ -44,6 +43,16 @@ class MarkerStreamTest(unittest.TestCase):
     def test_unclosed_bracket_is_flushed_as_text(self):
         self.assertEqual(run(["结尾[intent:of"]), ("结尾[intent:of", [], []))
         self.assertEqual(run(["[" + "很长" * 40]), ("[" + "很长" * 40, [], []))
+
+    def test_whitelisted_emotion_is_lifted_out_and_an_unknown_one_dropped(self):
+        stream = MarkerStream()
+        self.assertEqual(stream.feed("[intent:greet][emotion:happy]你好[emotion:sul"), ("你好", ["greet"], [], ["happy"]))
+        self.assertEqual(stream.feed("ky]哼。[emotion:bored]"), ("哼。", [], [], ["sulky"]))
+        self.assertEqual(stream.close(), ("", [], [], []))
+
+    def test_emotions_are_the_shared_vocabulary(self):
+        self.assertEqual(EMOTIONS, {"happy", "sad", "angry", "surprised", "afraid", "shy", "worried", "puzzled",
+                                    "serious", "confident", "sulky", "disdain", "hurt", "sleepy", "calm"})
 
     def test_whitelist_is_the_c1_enum(self):
         self.assertEqual(INTENTS, {"none", "idle", "listen", "think", "greet", "acknowledge", "explain",

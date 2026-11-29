@@ -435,9 +435,10 @@ class TurnsMixin:
                 past = getattr(mouth, "history", [])
                 before_users = {id(turn[0]) for turn in past}
                 earlier = [turn[0] for turn in past]
-            markers, error, spoken, raw, intents = MarkerStream(), None, [], [], []
+            markers, error, spoken, raw, intents, emotions = MarkerStream(), None, [], [], [], []
             said, utterance = [], None  # clauses cut from the reply; the utterance voicing them, once begun
             marks = []  # (offset in the spoken text, intent) of each marker, in order
+            felt = []  # (offset in the spoken text, emotion) of each emotion marker, in order
             last_clause = None  # (speech_id, whether it got a clause_intent) of the latest clause voiced
             changed = False  # a fact this line was made from changed before one of its clauses was voiced
             shown_intent = False  # this line's one shown-only clause_intent went out
@@ -456,18 +457,27 @@ class TurnsMixin:
                     self.cancel_turn("memory_changed", generation)  # stale, and so a no-op, once a newer turn began
                 cancel.set()
 
+            def cue(start, end):
+                """(intent, emotion) of the clause spanning [start, end) of the spoken text: its first intent marker,
+                else the reply's latest intent when an emotion marker falls in it (None: the clause sends none), and
+                the reply's latest emotion marker before its end, else None."""
+                intent = next((intent for at, intent in marks if start <= at < end), None)
+                if intent is None and any(start <= at < end for at, _ in felt):
+                    intent = next((intent for at, intent in reversed(marks) if at < end), None)
+                return intent, next((emotion for at, emotion in reversed(felt) if at < end), None)
+
             def voice(clauses, last=False):
-                """Each clause goes to TTS at once, as the next of the line's utterance, then the first
-                marker in it as its clause_intent. last: the reply's final clauses."""
+                """Each clause goes to TTS at once, as the next of the line's utterance, then its cue as its
+                clause_intent. last: the reply's final clauses."""
                 nonlocal utterance, last_clause, changed
                 end = said[-1].end if said else 0
                 said.extend(clauses)
                 if last and not clauses and last_clause is not None and not last_clause[1] \
                         and not self._stale(cancel, generation):
                     # A sentence end voices its clause at once, before a marker written after it arrives.
-                    intent = next((intent for at, intent in marks if at >= end), None)
+                    intent, emotion = cue(end, float("inf"))
                     if intent is not None:
-                        self._clause_intent(line_id, intent, generation, trace["trace_id"],
+                        self._clause_intent(line_id, intent, emotion, generation, trace["trace_id"],
                                             self.speech.clause_ref(last_clause[0]))
                 for n, clause in enumerate(clauses):
                     start, end = end, clause.end  # marks are offsets in the shown text, code and all
@@ -495,15 +505,15 @@ class TurnsMixin:
                     speech_id = self.speech.add_clause(utterance, clause)
                     if speech_id is not None:
                         self._speech_requested(trace, speech_id, line_id, clause)
-                        intent = next((intent for at, intent in marks if start <= at < end), None)
+                        intent, emotion = cue(start, end)
                         last_clause = (speech_id, intent is not None)
                         if intent is not None:
-                            self._clause_intent(line_id, intent, generation, trace["trace_id"],
+                            self._clause_intent(line_id, intent, emotion, generation, trace["trace_id"],
                                                 self.speech.clause_ref(speech_id))
 
             def show(text):
                 """A line shown only as text: text_line started at its first visible text, then its first marker
-                as its clause_intent, so the host's body talks with the words."""
+                as its clause_intent with the first emotion, so the host's body talks with the words."""
                 nonlocal shown, shown_intent
                 if utterance is not None or not (self.speech is None or self._text_only(source)) \
                         or self._stale(cancel, generation):
@@ -513,7 +523,8 @@ class TurnsMixin:
                     self._text_line(line_id, generation, trace["trace_id"])
                 if shown is not None and intents and not shown_intent:
                     shown_intent = True
-                    self._clause_intent(line_id, intents[0], generation, trace["trace_id"], None)
+                    self._clause_intent(line_id, intents[0], next(iter(emotions), None), generation, trace["trace_id"],
+                                        None)
 
             _, consent_epoch = self.sync_privacy()
             self._line_consent[cancel] = consent_epoch
@@ -549,7 +560,7 @@ class TurnsMixin:
                     if self._stale(cancel, generation):
                         break
                     raw.append(delta)
-                    piece, at = _marked(markers, delta) if scripted is None else ((delta, [], []), [])
+                    piece, at, at_felt = _marked(markers, delta) if scripted is None else ((delta, [], [], []), [], [])
                     if len(markers.motions) > performed:
                         motion = getattr(self, "motion", None)  # None: no performer, the marker is dropped
                         driver = None if motion is None else effective(self)["motion"]["driver"]
@@ -560,9 +571,11 @@ class TurnsMixin:
                                      trace["trace_id"], trace["remember"])
                         performed = len(markers.motions)
                     marks += [(sum(map(len, spoken)) + offset, intent) for offset, intent in at]
+                    felt += [(sum(map(len, spoken)) + offset, emotion) for offset, emotion in at_felt]
                     spoken.append(piece[0])
                     intents += piece[1]
-                    self._line(trace, *piece, cancel, generation, source, reason=reason)
+                    emotions += piece[3]
+                    self._line(trace, *piece[:3], cancel, generation, source, reason=reason)
                     show(piece[0])
                     voice(splitter.feed(piece[0]))
             except Exception as e:  # the line ends either way; the error name goes to the client
@@ -635,8 +648,9 @@ class TurnsMixin:
                     self.language_mismatched += mismatch(reply_language, words)
             if utterance is None and intents and state == "completed" and not shown_intent \
                     and not self._stale(cancel, generation):
-                self._clause_intent(line_id, intents[0], generation, trace["trace_id"], None)  # shown only
-            self._line(trace, *tail, cancel, generation, source, final=True, error=error, reason=reason)
+                self._clause_intent(line_id, intents[0], next(iter(emotions), None), generation, trace["trace_id"],
+                                    None)  # shown only
+            self._line(trace, *tail[:3], cancel, generation, source, final=True, error=error, reason=reason)
             if shown is not None and state == "completed":
                 shown = min(TEXT_HOLD_MAX_MS, TEXT_HOLD_MS * len(words))
             if source == "gift" and state == "completed":

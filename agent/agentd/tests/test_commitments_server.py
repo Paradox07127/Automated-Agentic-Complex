@@ -140,7 +140,8 @@ class CommitmentServerTest(unittest.TestCase):
                           "trace_id": trace, "state": "started"})
         self.assertEqual({k: v for k, v in intent.items() if k != "seq"},
                          {"event": "clause_intent", "line_id": line_id, "utterance_id": None, "clause_id": None,
-                          "spoken_text_revision": None, "intent": "greet", "turn_generation": generation,
+                          "spoken_text_revision": None, "intent": "greet", "emotion": None,
+                          "turn_generation": generation,
                           "trace_id": trace})
         self.assertEqual({k: v for k, v in ended.items() if k != "seq"},
                          {"event": "text_line", "line_id": line_id, "turn_generation": generation,

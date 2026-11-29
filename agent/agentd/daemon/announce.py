@@ -475,7 +475,7 @@ class AnnounceMixin:
         """An announcement shown only as text: the host's body greets it as a text-only line, in the current turn."""
         line_id, generation, trace_id = f"announce-{seq}", self.turn_generation, new_trace_id()
         self._text_line(line_id, generation, trace_id)
-        self._clause_intent(line_id, "greet", generation, trace_id, None)
+        self._clause_intent(line_id, "greet", None, generation, trace_id, None)
         self._text_line(line_id, generation, trace_id, min(TEXT_HOLD_MAX_MS, TEXT_HOLD_MS * len(headline)))
 
     def _dispatch_finished(self, announcement):

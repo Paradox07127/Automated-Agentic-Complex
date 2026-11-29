@@ -1,15 +1,18 @@
-"""Streaming parser for inline [intent:x] / [point:...] / [motion:text|seconds] markers; only whitelisted values pass (C3).
+"""Streaming parser for inline [intent:x] / [emotion:x] / [point:...] / [motion:text|seconds] markers; only whitelisted values pass (C3).
 A Markdown link [label](target) passes as its label."""
 import re
 
 # C1 intent enum.
 INTENTS = {"none", "idle", "listen", "think", "greet", "acknowledge", "explain",
            "offer", "uncertain", "reassure", "celebrate", "apologize"}
+# The feeling of a line, shared with the renderer's face.
+EMOTIONS = {"happy", "sad", "angry", "surprised", "afraid", "shy", "worried", "puzzled", "serious", "confident",
+            "sulky", "disdain", "hurt", "sleepy", "calm"}
 # Longest bracket run treated as a possible marker; longer ones are plain text.
 MAX_MARKER = 64
 MAX_MOTION_MARKER = 200  # a [motion:...] marker carries an English description
 MAX_LINK_TARGET = 300  # longest "(target)" held back as a Markdown link's; a longer one stays text
-_MARKER = re.compile(r"^(intent|motion|point):(.*)$")
+_MARKER = re.compile(r"^(intent|emotion|motion|point):(.*)$")
 _XY = re.compile(r"^(-?\d+),(-?\d+)$")
 _WINDOW = re.compile(r"^[A-Za-z0-9_-]+$")
 _MOTION = re.compile(r"^([ -~]{3,160})\|(\d+(?:\.\d+)?)$")  # printable ASCII text, then seconds
@@ -17,7 +20,7 @@ MOTION_SECONDS = (1, 6)
 
 
 class MarkerStream:
-    """feed(chunk) / close() -> (text, intents, points); markers are removed from the text.
+    """feed(chunk) / close() -> (text, intents, points, emotions); markers are removed from the text.
     motions: {prompt, seconds} of each valid motion marker fed so far, in order."""
 
     def __init__(self):
@@ -26,7 +29,7 @@ class MarkerStream:
 
     def feed(self, chunk):
         data, self._pending = self._pending + chunk, ""
-        text, intents, points = [], [], []
+        text, intents, points, emotions = [], [], [], []
         while data:
             start = data.find("[")
             if start < 0:
@@ -58,18 +61,20 @@ class MarkerStream:
                     continue
                 text.append(data[:end + 1])
             else:
-                self._marker(match.group(1), match.group(2), intents, points, self.motions)
+                self._marker(match.group(1), match.group(2), intents, points, self.motions, emotions)
             data = data[end + 1:]
-        return "".join(text), intents, points
+        return "".join(text), intents, points, emotions
 
     def close(self):
         text, self._pending = self._pending, ""
-        return text, [], []
+        return text, [], [], []
 
     @staticmethod
-    def _marker(name, value, intents, points, motions):
+    def _marker(name, value, intents, points, motions, emotions):
         if name == "intent" and value in INTENTS:
             intents.append(value)
+        elif name == "emotion" and value in EMOTIONS:
+            emotions.append(value)
         elif name == "motion":
             motion = _MOTION.match(value)
             if motion and MOTION_SECONDS[0] <= float(motion.group(2)) <= MOTION_SECONDS[1]:

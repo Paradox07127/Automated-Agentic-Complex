@@ -11,6 +11,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import c1  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from support import deny_blacklist  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
@@ -695,6 +696,40 @@ class TurnTest(test_server.FeedServerCase):
                    if i["event"] == "line" and i["data"]["line_id"] == body["line_id"] and i["data"]["final"]]
         self.assertFalse(final["cancelled"])
         self.assertEqual(rows[-1]["state"], "completed")
+
+
+class ClauseEmotionTest(test_server.FeedServerCase):
+    """Each clause_intent carries the reply's latest [emotion:x] at or before its clause's end, else null."""
+    say, request = test_server.SayTest.say, test_server.SayTest.request
+    lines_until_final = test_server.SayTest.lines_until_final
+    line, clause_intents = test_server.ClauseIntentTest.line, test_server.ClauseIntentTest.clause_intents
+
+    def setUp(self):
+        super().setUp()
+        self.server.speech = test_server.FakeRelay()
+
+    def cues(self, chunks):
+        _, events = self.line(chunks)
+        for event in events:
+            self.assertEqual(c1.check_message(event), [])
+        return [(e["clause_id"], e["intent"], e["emotion"]) for e in events]
+
+    def test_a_feeling_change_sends_the_clause_with_the_new_emotion(self):
+        self.assertEqual(self.cues(["[intent:greet][emotion:happy]你好，管", "理员。[emotion:wor", "ried]可是构建失败了。"]),
+                         [("u1.c0", "greet", "happy"), ("u1.c1", "greet", "worried")])
+
+    def test_a_clause_before_any_emotion_marker_carries_null(self):
+        self.assertEqual(self.cues(["[intent:greet]你好，管理员。[intent:explain][emotion:serious]今天先看构建。"]),
+                         [("u1.c0", "greet", None), ("u1.c1", "explain", "serious")])
+
+    def test_an_emotion_holds_for_the_clauses_after_it(self):
+        self.assertEqual(self.cues(["[intent:greet][emotion:calm]你好，管理员。[intent:explain]今天先看构建。"]),
+                         [("u1.c0", "greet", "calm"), ("u1.c1", "explain", "calm")])
+
+    def test_a_line_shown_only_as_text_carries_its_first_emotion(self):
+        self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
+        self.assertEqual(self.cues(["[intent:greet][emotion:shy]你好，管理员。[emotion:happy]今天先看构建。"]),
+                         [(None, "greet", "shy")])
 
 
 class LateSpeechTest(unittest.TestCase):

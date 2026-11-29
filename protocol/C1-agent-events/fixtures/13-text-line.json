@@ -17,6 +17,7 @@
    "clause_id": null,
    "spoken_text_revision": null,
    "intent": "greet",
+   "emotion": null,
    "turn_generation": 5,
    "trace_id": "t-20"
   },

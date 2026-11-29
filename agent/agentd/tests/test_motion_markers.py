@@ -25,7 +25,7 @@ def run(chunks):
     """(text, intents, motions) of a whole reply fed chunk by chunk."""
     stream = MarkerStream()
     out = [stream.feed(chunk) for chunk in chunks] + [stream.close()]
-    return "".join(text for text, _, _ in out), [i for _, found, _ in out for i in found], stream.motions
+    return "".join(o[0] for o in out), [i for o in out for i in o[1]], stream.motions
 
 
 class MotionMarkerTest(unittest.TestCase):
@@ -64,8 +64,8 @@ class MotionPromptTest(unittest.TestCase):
         self.card = characters.load_card("aster")
 
     def test_game_mode_has_no_motion_text(self):
-        self.assertNotIn("motion", persona.render_persona(self.card))
-        self.assertNotIn("motion", persona.render_persona(self.card, motion=False))
+        self.assertNotRegex(persona.render_persona(self.card), r"\bmotion")  # [emotion:] is not motion text
+        self.assertNotRegex(persona.render_persona(self.card, motion=False), r"\bmotion")
 
     def test_generated_mode_explains_the_marker_after_the_markers_text(self):
         text = persona.render_persona(self.card, motion=True)
@@ -78,12 +78,13 @@ class MotionPromptTest(unittest.TestCase):
         return text.split("<markers>\n", 1)[1].split("\n</markers>", 1)[0]
 
     def test_without_phrases_the_prompt_is_unchanged(self):
-        self.assertEqual(self.markers(), persona.INTENT_RULE + "\n" + persona.MOTION_RULE)
+        self.assertEqual(self.markers(), persona.INTENT_RULE + "\n" + persona.EMOTION_RULE + "\n" + persona.MOTION_RULE)
         self.assertEqual(self.markers([]), self.markers())
 
     def test_the_characters_game_gestures_are_listed_to_copy(self):
         markers = self.markers(["waves her hand", "bows slightly"])
-        self.assertTrue(markers.startswith(persona.INTENT_RULE + "\n" + persona.MOTION_RULE))
+        self.assertTrue(markers.startswith(persona.INTENT_RULE + "\n" + persona.EMOTION_RULE + "\n"
+                                           + persona.MOTION_RULE))
         self.assertIn("waves her hand; bows slightly", markers)
         self.assertIn("copy that phrase", markers)
 

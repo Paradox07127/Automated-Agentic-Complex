@@ -17,7 +17,7 @@ LOG = logging.getLogger(__name__)
 ACTIVITIES = ("idle", "relax", "fidget", "think", "wait", "react", "yawn", "sleep", "fly", "guard")
 # Played once by the renderer, which then returns to the sustained activity; never sent while speaking.
 ONE_SHOT = {"fidget", "react", "yawn"}
-MOODS = ("normal", "happy", "sad", "surprised")
+MOODS = ("normal", "happy", "sad", "surprised", "sleepy", "low")
 WALKS = ("more", "normal", "less", "stay")  # the model's walk preference for Spatial's random walks
 TICK = 90.0  # seconds between ticks when nothing changes
 POLL = 5.0  # seconds between local checks for a changed situation
@@ -278,7 +278,8 @@ class Behavior:
         return SLEEP_AFTER_TIRED if self._tired() else SLEEP_AFTER
 
     def _rules(self, situation, now, one_shot=True):
-        # a sustained activity is happy while her mood is well above its baseline; only a failure makes her sad
+        # a sustained activity is happy while her mood is well above its baseline, else sleepy while her energy is
+        # under SLEEPY, else low while her mood is well below its baseline; only a failure makes her sad
         mood = "normal" if self.state is None else self.state.mood_label("normal")
         if situation["presence"] == "afk" and situation["presence_s"] >= self._sleep_after():
             return "sleep", mood

@@ -2640,7 +2640,7 @@ class ClauseIntentTest(FeedServerCase):
     def expected(self, line_id, *clauses):
         relay, generation = self.server.speech, self.server.turn_generation
         return [{"seq": seq, "event": "clause_intent", "line_id": line_id, "utterance_id": "u1",
-                 "clause_id": f"u1.c{index}", "spoken_text_revision": 1, "intent": intent,
+                 "clause_id": f"u1.c{index}", "spoken_text_revision": 1, "intent": intent, "emotion": None,
                  "turn_generation": generation, "trace_id": relay.traces["u1"]} for seq, index, intent in clauses]
 
     def test_each_marker_goes_out_on_its_own_clause(self):
