@@ -564,6 +564,8 @@ class ObservationService:
         epoch = self.server.consent.snapshot()[1]
         permission_signature=self._permission_signature()
         character = self.character
+        # Frames belong to a character; with an empty library none is current.
+        if character is None: return None
         meta = dict(metadata or {})
         if meta.get('secure_input') or meta.get('incognito'): return None
         attention = getattr(self.server,'attention',None)

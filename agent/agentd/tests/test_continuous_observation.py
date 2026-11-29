@@ -64,6 +64,13 @@ class ObservationTests(unittest.TestCase):
         self.assertIsNone(self.o.ingest('browser','not authorized'))
         self.assertNotIn('nodes',self.o.context()['current_sources'][0]['metadata'])
 
+    def test_no_current_character_stores_no_frame(self):
+        # A fresh install has an empty character library, so no character is current.
+        self.ready();self.server.character=None
+        self.assertIsNone(self.source())
+        self.assertIsNone(self.o.ingest('input_event','typed',metadata={'app':'Notes'}))
+        self.assertEqual(self.o.db.execute('SELECT COUNT(*) FROM observation_frames').fetchone()[0],0)
+
     def test_native_transport_pages_join_without_loss_or_partial_promotion(self):
         self.ready();body={'app':'Xcode','bundle_id':'fixture.editor','window_id':7,'pid':1,'source':'ax',
             'snapshot_pages':3,'snapshot_id':'full-one','coverage':{'status':'complete','scope':'window'}}
