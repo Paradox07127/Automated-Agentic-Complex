@@ -291,7 +291,7 @@ class CharacterLibraryTests(unittest.TestCase):
         library = Library(self.root / "library")
         src = self.root / "one"; fixture(src, "one"); first = library.install(src)
         src2 = self.root / "update"; d = fixture(src2, "one"); d["version"] = "2.0.0"; write_json(src2 / "character.json", d)
-        with self.assertRaisesRegex(PackageError, "offline_migration"): library.install(src2)
+        with self.assertRaisesRegex(PackageError, "character_installed_requires_replace"): library.install(src2)
         self.assertEqual(library.snapshot(), first)
 
     def upgrade_source(self, name, version, snapshot="fixture-v2"):
@@ -300,20 +300,89 @@ class CharacterLibraryTests(unittest.TestCase):
         write_json(source / "character.json", doc)
         return source
 
+    def test_replace_with_a_newer_version_points_the_catalog_at_its_version_directory_and_removes_the_old_one(self):
+        library = Library(self.root / "library")
+        src = self.root / "one"; fixture(src, "one"); library.install(src)
+        self.assertTrue((library.root / "packages/one/1.0.0/character.json").is_file())
+        snapshot = library.install(self.upgrade_source("update", "1.2.116"), replace=True)
+        self.assertEqual([row["definition"]["file"] for row in snapshot["characters"]], ["packages/one/1.2.116/character.json"])
+        self.assertEqual(sorted(p.name for p in (library.root / "packages/one").iterdir()), ["1.2.116"])
+        self.assertEqual(library.package("one").version, "1.2.116")
+
+    def test_an_older_version_or_other_content_of_the_same_version_replaces_the_installed_one_only_with_replace(self):
+        library = Library(self.root / "library")
+        library.install(self.upgrade_source("installed", "1.1.0"))
+        older, same = self.upgrade_source("older", "1.0.9"), self.upgrade_source("same", "1.1.0", snapshot="fixture-v3")
+        for source, reason, version in ((same, "same_version_different_content", "1.1.0"),
+                                        (older, "character_installed_requires_replace", "1.0.9")):
+            with self.subTest(version=version, replace=False):
+                before = library.snapshot()
+                with self.assertRaisesRegex(PackageError, reason): library.install(source)
+                self.assertEqual(library.snapshot(), before)
+            with self.subTest(version=version, replace=True):
+                snapshot = library.install(source, replace=True)
+                self.assertEqual(snapshot["characters"][0]["definition"]["sha256"], Package(source).sha256)
+                self.assertEqual(sorted(p.name for p in (library.root / "packages/one").iterdir()), [version])
+                Package(library.root / "packages/one" / version)
+        self.assertEqual([p.name for p in library.root.iterdir() if p.name.startswith(".")], [".lock"])
+
+    def test_a_directory_left_under_the_version_with_other_content_gives_way_to_the_install(self):
+        library = Library(self.root / "library")
+        src = self.root / "one"; fixture(src, "one"); library.install(src)
+        library.upgrade(self.upgrade_source("update", "1.0.1"), library.package("one").sha256)
+        source = self.upgrade_source("again", "1.0.0", snapshot="fixture-v3")
+        library.install(source, replace=True)
+        self.assertEqual(library.package("one").sha256, Package(source).sha256)
+        self.assertEqual(sorted(p.name for p in (library.root / "packages/one").iterdir()), ["1.0.0"])
+
+    def test_check_reports_the_relation_to_the_installed_package_and_writes_nothing(self):
+        library = Library(self.root / "library")
+        src = self.root / "one"; fixture(src, "one"); library.install(src)
+        # A picked folder of packages gives its archives and package folders, by name; a picked package folder is itself one.
+        folder = self.root / "batch"; folder.mkdir()
+        archive = folder / "a-newer.endfield-character"; export_package(self.upgrade_source("newer", "1.0.1"), archive)
+        two = folder / "b-two"; fixture(two, "two")
+        (folder / "c-empty").mkdir(); (folder / "readme.txt").write_text("", encoding="utf-8")
+        picked = [self.upgrade_source("older", "0.9.0"), src, self.upgrade_source("other", "1.0.0"), self.root / "notes.txt"]
+        (self.root / "notes.txt").write_text("not a package", encoding="utf-8")
+        files = {p: p.read_bytes() for p in library.root.rglob("*") if p.is_file()}
+        result = tool_command("character_tool.py", "check", str(folder), *map(str, picked), "--library", str(library.root))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = json.loads(result.stdout)
+        self.assertEqual([row["source"] for row in rows], [str(s) for s in [archive, two, *picked]])
+        self.assertEqual([(row.get("id"), row.get("relation"), row.get("incoming_version"), row.get("installed_version")) for row in rows],
+                         [("one", "newer", "1.0.1", "1.0.0"), ("two", "new", "1.0.0", None), ("one", "older", "0.9.0", "1.0.0"),
+                          ("one", "same", "1.0.0", "1.0.0"), ("one", "same_version_different_content", "1.0.0", "1.0.0"),
+                          (None, None, None, None)])
+        self.assertEqual((rows[1]["name"], rows[-1]["error"]), ("two", "unsupported_package_file"))
+        self.assertEqual({p: p.read_bytes() for p in library.root.rglob("*") if p.is_file()}, files)
+
+    def test_install_command_replaces_only_with_replace(self):
+        library = Library(self.root / "library")
+        src = self.root / "one"; fixture(src, "one"); library.install(src)
+        source = self.upgrade_source("update", "1.0.1")
+        refused = self.install_command(source, library, self.host())
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("character_installed_requires_replace", refused.stderr)
+        result = tool_command("character_tool.py", "install", str(source), "--library", str(library.root),
+                              "--validate-with", str(self.host()), "--replace")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(library.package("one").root, library.root / "packages/one/1.0.1")
+
     def test_upgrade_publishes_a_newer_generation_under_the_same_catalog_and_keeps_the_old_package(self):
         library = Library(self.root / "library")
         for cid in ["one", "two"]:
             src = self.root / cid; fixture(src, cid); library.install(src)
         old = {p.id: p for p in library.packages()}
         source = self.upgrade_source("update", "1.0.1")
-        with self.assertRaisesRegex(PackageError, "offline_migration"): library.install(source)
+        with self.assertRaisesRegex(PackageError, "character_installed_requires_replace"): library.install(source)
         result = library.upgrade(source, old["one"].sha256)
         reread = Library(self.root / "library")
         self.assertEqual(reread.snapshot(), result)
         now = {p.id: p for p in reread.packages()}
         self.assertEqual(now["one"].version, "1.0.1")
         self.assertEqual(now["one"].sha256, Package(source).sha256)
-        self.assertEqual(now["one"].root, library.root / "packages/one" / now["one"].sha256)
+        self.assertEqual(now["one"].root, library.root / "packages/one/1.0.1")
         self.assertEqual(now["two"].root, old["two"].root)
         Package(old["one"].root)
 
@@ -328,7 +397,7 @@ class CharacterLibraryTests(unittest.TestCase):
             with self.subTest(name):
                 with self.assertRaisesRegex(PackageError, reason): library.upgrade(source, sha)
                 self.assertEqual(library.snapshot(), first)
-                self.assertEqual(sorted(p.name for p in (library.root / "packages/one").iterdir()), [base])
+                self.assertEqual(sorted(p.name for p in (library.root / "packages/one").iterdir()), ["1.0.0"])
 
     def test_upgrade_waits_for_the_install_lock(self):
         import threading
@@ -356,7 +425,7 @@ class CharacterLibraryTests(unittest.TestCase):
         # A new Library, as each tool process has.
         with self.assertRaisesRegex(PackageError, "file_sha_mismatch"): Library(library.root).upgrade(source, base)
         self.assertEqual(library.snapshot(), first)
-        self.assertEqual(sorted(p.name for p in (library.root / "packages/one").iterdir()), [base])
+        self.assertEqual(sorted(p.name for p in (library.root / "packages/one").iterdir()), ["1.0.0"])
         self.assertEqual([p.name for p in library.root.iterdir() if p.name.startswith(".install-")], [])
 
     def test_upgrade_publishes_only_the_inventory_as_copies_of_the_source_bytes(self):

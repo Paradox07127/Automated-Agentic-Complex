@@ -18,6 +18,9 @@ import type {
   Surface,
   Unsubscribe,
 } from '../protocol';
+import type {
+  CharacterOps, PackageCandidate, PackageCheckResult, PackageImportRequest, PackageInstallResult, PackageOutcome,
+} from '../character';
 import type { MockRoute } from '../../mock/types';
 import { chatRoutes } from '../../mock/chat';
 import { CAMERA_DEMO, COMPUTER_DEMO, PHOTO_DEMO, RESIZE_DEMO } from './overlays';
@@ -158,6 +161,46 @@ function runtimeSnapshot(
     services,
     degraded: [],
   };
+}
+
+/** `character.importPackage`. Bare: as if the user picked a package folder with a long name, which the fake library cannot take.
+ *  A check: as if the folder held a new character, a newer 示例乙, the installed 示例丙 and an archive without character.json;
+ *  an install reports as Electron does and leaves the fake roster as it is. */
+function fakePackageImport(progressed: ReturnType<typeof fakeImports>['progressed'], still: boolean): CharacterOps['importPackage'] {
+  const folder = '/Users/demo/Downloads/角色';
+  const candidates: PackageCandidate[] = [
+    { index: 0, source: `${folder}/aurora.endfield-character`, file: 'aurora.endfield-character', id: 'aurora', name: '示例丁',
+      incomingVersion: '1.0.0', installedVersion: null, relation: 'new' },
+    { index: 1, source: `${folder}/si`, file: 'si', id: 'si', name: '示例乙', incomingVersion: '1.2.116', installedVersion: '1.2.105', relation: 'newer' },
+    { index: 2, source: `${folder}/cedar.endfield-character`, file: 'cedar.endfield-character', id: 'cedar', name: '示例丙',
+      incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'same' },
+    { index: 3, source: `${folder}/notes.endfield-character`, file: 'notes.endfield-character', error: 'missing_character_definition' },
+  ];
+  let token: string | null = null;
+  const run = async (request?: PackageImportRequest): Promise<{ ok: boolean; reason?: string } | PackageCheckResult | PackageInstallResult> => {
+    if (request === undefined) {
+      return progressed('package', 'jsspsi_character_package_exported_from_the_mod_workbench_v2.3.1_with_all_motions_and_outfits', still ? 0 : 1500,
+        () => ({ ok: false, reason: 'fake bridge' }));
+    }
+    if (request.step === 'check') {
+      token = `fake-${Math.random().toString(36).slice(2)}`;
+      return { ok: true, token, candidates };
+    }
+    if (request.token !== token) return { ok: false, reason: '识别结果已失效，请重新导入' };
+    token = null;
+    const asked = new Map(request.items.map((i) => [i.index, i.replace]));
+    const step = (c: PackageCandidate) => ('error' in c ? c.error : !asked.has(c.index) ? 'not_selected' : c.relation === 'same' ? 'same'
+      : c.relation !== 'new' && !asked.get(c.index) ? 'not_replaced' : null);
+    const todo = candidates.filter((c) => step(c) === null);
+    for (const [i, c] of todo.entries()) await progressed('package', `第 ${i + 1}/${todo.length} 个：${'error' in c ? c.file : c.name}`, still ? 0 : 600, () => null);
+    const results: PackageOutcome[] = candidates.map((c) => {
+      const base = { index: c.index, source: c.source, name: 'error' in c ? c.file : c.name, id: 'error' in c ? null : c.id };
+      const reason = step(c);
+      return reason === null ? { ...base, outcome: 'installed' } : { ...base, outcome: 'error' in c ? 'failed' : 'skipped', reason };
+    });
+    return { ok: true, results };
+  };
+  return run;
 }
 
 export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge {
@@ -312,9 +355,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         imports.switched(id);
         return { ok: true };
       },
-      // As if the user picked a package folder with a long name; the fake library cannot take it.
-      importPackage: () => imports.progressed('package', 'jsspsi_character_package_exported_from_the_mod_workbench_v2.3.1_with_all_motions_and_outfits', still ? 0 : 1500,
-        () => ({ ok: false, reason: 'fake bridge' })),
+      importPackage: fakePackageImport(imports.progressed, still),
       ...imports.motions,
       ...outfit.ops,
       importOutfit: () => imports.progressed('outfit', 'SummerMod', 400, outfit.ops.importOutfit),

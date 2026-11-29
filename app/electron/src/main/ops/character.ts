@@ -219,6 +219,43 @@ export function characterArt(catalog: string, id: string, kind: ArtKind): string
   }
 }
 
+/** character_tool `check`'s relation of a package to the installed one of its id. */
+export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content';
+const RELATIONS: readonly string[] = ['new', 'newer', 'older', 'same', 'same_version_different_content'];
+
+/** One package `character.importPackage({step: 'check'})` found; `error` when character_tool could not read it. */
+export type PackageCandidate = { index: number; source: string; file: string } & ({ id: string; name: string; incomingVersion: string;
+  installedVersion: string | null; relation: PackageRelation } | { error: string });
+
+/** A candidate after `character.importPackage({step: 'install'})`: `reason` is `not_selected`, `same` or `not_replaced` for a
+ *  skipped one, the tool's failure for a failed one. */
+export interface PackageOutcome { index: number; source: string; name: string; id: string | null;
+  outcome: 'installed' | 'skipped' | 'failed'; reason?: string }
+
+/** character_tool `check`'s rows, one per package it found among the picked paths; throws on any other line. */
+function checkedPackages(line: string): PackageCandidate[] {
+  const bad = () => new Error(`character_tool printed no check: ${line}`);
+  const rows: unknown = JSON.parse(line);
+  if (!Array.isArray(rows)) throw bad();
+  return rows.map((row: unknown, index) => {
+    if (!isObject(row) || typeof row.source !== 'string') throw bad();
+    const source = row.source, file = basename(source);
+    if (typeof row.error === 'string') return { index, source, file, error: row.error };
+    const { id, name, incoming_version: incoming, installed_version: installed, relation } = row;
+    if (typeof id !== 'string' || typeof name !== 'string' || typeof incoming !== 'string' || !(installed === null || typeof installed === 'string')
+      || typeof relation !== 'string' || !RELATIONS.includes(relation)) throw bad();
+    return { index, source, file, id, name, incomingVersion: incoming, installedVersion: installed, relation: relation as PackageRelation };
+  });
+}
+
+/** The `{index, replace}` items of an install request; null when it is not a list of them. */
+function packagePlan(value: unknown): { index: number; replace: boolean }[] | null {
+  if (!Array.isArray(value)) return null;
+  const items = value.map((v: unknown) => (isObject(v) && Number.isInteger(v.index) && typeof v.replace === 'boolean'
+    ? { index: v.index as number, replace: v.replace } : null));
+  return items.every((i) => i !== null) ? items as { index: number; replace: boolean }[] : null;
+}
+
 export interface ShellMmdSyncOptions {
   /** config.json `character_catalog`. */
   catalog: string;
@@ -253,6 +290,8 @@ export function shellMmdSync(o: ShellMmdSyncOptions): { sync: MmdSync; events: P
 export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPicker): Ops {
   /** One motion_tool run on the current character at a time. */
   let held = false;
+  /** The last package check, until its install or the next check. */
+  let checked: { token: string; candidates: PackageCandidate[] } | null = null;
 
   async function tool(args: string[]): Promise<Record<string, unknown>> {
     const { last, status, stderr } = await ctx.library!.runTool('motion_tool.py', args);
@@ -307,6 +346,78 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     return character;
   }
 
+  async function checkPackages(library: string, folder: boolean): Promise<unknown> {
+    const paths = await picker.filesOrFolder({ title: '导入角色',
+      message: '选择 .endfield-character 角色包、包含 character.json 的目录，或存放多个角色的文件夹；支持多选', extensions: ['endfield-character'],
+      folder });
+    if (paths.length === 0) return { ok: false, reason: 'cancelled' };
+    try {
+      // character_tool finds the packages in a picked folder.
+      const reply = await ctx.library!.runTool('character_tool.py', ['check', ...paths, '--library', library]);
+      if (reply.status !== 0) throw new Error(reply.stderr.trim());
+      const candidates = checkedPackages(reply.last);
+      if (candidates.length === 0) return { ok: false, reason: '所选位置没有角色包' };
+      checked = { token: randomUUID(), candidates };
+      return { ok: true, token: checked.token, candidates };
+    } catch (e) {
+      return { ok: false, reason: `角色包检查失败：${e instanceof Error ? e.message : String(e)}` };
+    }
+  }
+
+  async function installPackages(library: string, token: string, items: { index: number; replace: boolean }[]): Promise<unknown> {
+    if (checked === null || checked.token !== token) return { ok: false, reason: '识别结果已失效，请重新导入' };
+    const sw = ctx.switcher;
+    if (sw && (sw.busy || sw.held)) return { ok: false, reason: '角色正在切换，或另一个导入还没完成' };
+    const { candidates } = checked;
+    checked = null;
+    const asked = new Map(items.map((i) => [i.index, i.replace]));
+    // `install`, else why the candidate is skipped; null for one the check could not read.
+    const plan = (c: PackageCandidate) => ('error' in c ? null : !asked.has(c.index) ? 'not_selected' : c.relation === 'same' ? 'same'
+      : c.relation !== 'new' && !asked.get(c.index) ? 'not_replaced' : 'install');
+    const todo = candidates.filter((c) => plan(c) === 'install');
+    const results: PackageOutcome[] = [], replaced: string[] = [];
+    let installed = 0, finished = false;
+    const finish = async () => {
+      finished = true;
+      ctx.library!.rosterChanged();
+      const current = await currentCharacter(ctx);
+      // A renderer stopped for want of a character starts on the new roster; one showing a replaced package, on its new one.
+      if (current === null && ctx.supervisor) {
+        ctx.log('first character imported: restarting children');
+        ctx.supervisor.restart();
+        ctx.supervisor.restartAvatar?.();
+      } else if (current !== null && replaced.includes(current) && ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
+    };
+    if (sw) sw.held = true;
+    try {
+      for (const c of candidates) {
+        const base = { index: c.index, source: c.source, name: 'error' in c ? c.file : c.name, id: 'error' in c ? null : c.id };
+        const step = plan(c);
+        if ('error' in c) results.push({ ...base, outcome: 'failed', reason: c.error });
+        else if (step !== 'install') results.push({ ...base, outcome: 'skipped', reason: step! });
+        else {
+          const i = todo.indexOf(c), replace = c.relation !== 'new';
+          try {
+            await imports(ctx).tracker.run('package', `第 ${i + 1}/${todo.length} 个：${c.name}`, async (progress) => {
+              const reply = await ctx.library!.runTool('character_tool.py', ['install', c.source, '--library', library,
+                '--validate-with', ctx.library!.validationHost(), ...(replace ? ['--replace'] : [])], progress);
+              if (reply.status !== 0) throw new Error(reply.stderr.trim());
+              installed += 1;
+              if (replace) replaced.push(c.id);
+            }, () => (i === todo.length - 1 ? finish() : Promise.resolve()));
+            results.push({ ...base, outcome: 'installed' });
+          } catch (e) {
+            results.push({ ...base, outcome: 'failed', reason: e instanceof Error ? e.message : String(e) });
+          }
+        }
+      }
+      if (!finished && installed > 0) await finish();
+    } finally {
+      if (sw) sw.held = false;
+    }
+    return { ok: true, results };
+  }
+
   return {
     'character.list': async () => {
       const catalog = ctx.library?.catalog;
@@ -342,12 +453,25 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         case 'noAvatar': throw new BridgeFailure('unavailable', NOT_LINKED);
       }
     },
-    'character.importPackage': async () => {
+    /** No argument: one picked package, refused when its id is installed. `{step: 'check', folder}`: the packages picked (files,
+     *  folders or both; on Windows the one `folder` says), each with its relation to the installed one, and the install's token.
+     *  `{step: 'install', token, items: [{index, replace}]}`: each listed candidate in turn, the installed one replaced where
+     *  `replace`; one roster refresh and at most one restart for the batch. */
+    'character.importPackage': async ([request]) => {
       const catalog = ctx.library?.catalog;
       if (!catalog) return { ok: false, reason: '没有配置角色目录' };
       // The install's failure.
       const missing = missingComponent(ctx);
       if (missing !== null) return { ok: false, reason: `角色包导入失败：${missing}` };
+      if (request !== undefined && request !== null) {
+        if (isObject(request) && request.step === 'check' && typeof request.folder === 'boolean') {
+          return checkPackages(dirname(catalog), request.folder);
+        }
+        const token = isObject(request) && request.step === 'install' ? request.token : undefined;
+        const items = typeof token === 'string' ? packagePlan((request as Record<string, unknown>).items) : null;
+        if (typeof token !== 'string' || items === null) throw new BridgeFailure('bad_args', 'character.importPackage');
+        return installPackages(dirname(catalog), token, items);
+      }
       const source = await ctx.dialog.pickPackage();
       if (source === null) return { ok: false, reason: 'cancelled' };
       try {

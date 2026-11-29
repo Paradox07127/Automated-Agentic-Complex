@@ -51,6 +51,22 @@ def pack_row(read, *args):
     except ValueError as error: raise PackageError(str(error)) from None
 
 
+def version_key(version):
+    return tuple(map(int, version.split(".")))
+
+
+def package_sources(paths):
+    """The packages among paths: a file or package folder itself; in any other folder each .endfield-character and each folder
+    with character.json directly in it, by name."""
+    found = []
+    for path in map(Path, paths):
+        if not path.is_dir() or (path / "character.json").exists(): found.append(path); continue
+        for child in sorted(path.iterdir(), key=lambda p: p.name):
+            if not child.is_symlink() and (child.is_file() and child.suffix == ".endfield-character" or
+                                           child.is_dir() and (child / "character.json").is_file()): found.append(child)
+    return list(dict.fromkeys(found))
+
+
 def json_bytes(value):
     return (json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode()
 
@@ -470,7 +486,32 @@ class Library:
 
     def entries(self): return [package.view() for package in self.packages()]
 
-    def import_path(self, source, validate_with=None, progress=None):
+    def check(self, source):
+        """What installing the package folder or archive at source would do, read from its character.json alone; nothing is
+        extracted or written. relation is new, newer, older, same or same_version_different_content to the installed package."""
+        source = Path(source)
+        if source.is_dir(): data = contained(source.resolve(), "character.json").read_bytes()
+        else:
+            need(source.is_file() and source.suffix == ".endfield-character", "unsupported_package_file")
+            with zipfile.ZipFile(source) as archive:
+                try: data = archive.read("character.json")
+                except KeyError: raise PackageError("missing_character_definition") from None
+        try: d = json.loads(data)
+        except ValueError: raise PackageError("invalid_json: character.json") from None
+        need(isinstance(d, dict) and d.get("schema") == "endfield-character-definition", "unsupported_character_schema")
+        need(isinstance(d.get("id"), str) and ID.fullmatch(d["id"]), "invalid_character_id")
+        need(isinstance(d.get("version"), str) and VERSION.fullmatch(d["version"]), "invalid_character_version")
+        names = d.get("display", {}).get("name", {})
+        need(isinstance(names, dict) and all(isinstance(v, str) and v.strip() for v in names.values()) and names, "missing_display_name")
+        installed, incoming = self.package(d["id"]), d["version"]
+        if installed is None: relation = "new"
+        elif installed.sha256 == hashlib.sha256(data).hexdigest(): relation = "same"
+        elif installed.version == incoming: relation = "same_version_different_content"
+        else: relation = "newer" if version_key(incoming) > version_key(installed.version) else "older"
+        return dict(id=d["id"], name=names.get("zh-Hans") or names[sorted(names)[0]], incoming_version=incoming,
+                    installed_version=None if installed is None else installed.version, relation=relation)
+
+    def import_path(self, source, validate_with=None, progress=None, replace=False):
         # validate_with: the host executable that must load the staged native bundle; None skips that check.
         # progress(stage, fraction): called as each stage begins; fraction is its share of the whole import, by measured time.
         progress = progress or (lambda stage, fraction: None)
@@ -478,7 +519,7 @@ class Library:
         need(host is None or (host.is_file() and os.access(host, os.X_OK)), "load_failed: host executable is missing or not executable: " + str(host))
         source = Path(source)
         directory = source.is_dir()
-        if directory and host is None: return self.install(source, progress)
+        if directory and host is None: return self.install(source, progress, replace=replace)
         need(directory or (source.is_file() and source.suffix == ".endfield-character"), "unsupported_package_file")
         # Extract under a private staging directory; no entry may supply executable code,
         # links, absolute paths, duplicate names or unbounded decompressed output.
@@ -504,30 +545,32 @@ class Library:
             if host is not None:
                 progress("validate", 0.35)
                 validate_pack(host, package)
-            return self.install(stage, progress, verified=package)
+            return self.install(stage, progress, verified=package, replace=replace)
 
-    def install(self, source, progress=None, verified=None):
+    def install(self, source, progress=None, verified=None, replace=False):
         # verified: source's Package, deep-checked in a private stage nothing else writes; its copies are not hashed again.
+        # replace: the installed package of the same ID gives way to this one, whatever its version; without it that ID is refused.
         package = verified or Package(source)
         self.root.mkdir(parents=True, exist_ok=True)
         with (self.root / ".lock").open("a", encoding="utf-8") as lock:
             lock_file(lock)
             old = self.packages()
-            for existing in old:
-                if existing.id == package.id and existing.version == package.version:
-                    need(existing.sha256 == package.sha256, "same_version_different_content")
-                    return self.snapshot()
-                # Live character switching currently goes by ID. Until package-generation pinning
-                # spans all processes, an import can append IDs but never replace one
-                # underneath a prepared persona/native transaction.
-                need(existing.id != package.id, "character_update_requires_offline_migration")
+            current = next((x for x in old if x.id == package.id), None)
+            if current is not None:
+                if current.sha256 == package.sha256: return self.snapshot()
+                need(replace or current.version != package.version, "same_version_different_content")
+                need(replace, "character_installed_requires_replace")
             for existing in old:
                 for ref in existing.inventory.values():
                     self.resources.register(contained(existing.root, ref['file']), ref)
             if progress: progress("write", 0.6)
-            packages = self.materialize(old, package, deep=verified is None)
+            packages, displaced = self.materialize(old, package, deep=verified is None)
             if progress: progress("publish", 0.95)
-            return self.publish(packages)
+            snapshot = self.publish(packages)
+            # What a running process still holds open stays until the shell prunes the library at the next launch.
+            if current is not None and current.root != packages[-1].root: shutil.rmtree(current.root, ignore_errors=True)
+            if displaced is not None: shutil.rmtree(displaced.parent, ignore_errors=True)
+            return snapshot
 
     def upgrade(self, source, base_sha256):
         """Publish a higher version of an installed character built from its current package, under the same catalog path.
@@ -542,20 +585,25 @@ class Library:
             current = next((x for x in old if x.id == package.id), None)
             need(current is not None, "unknown_character")
             need(current.sha256 == base_sha256, "upgrade_base_changed")
-            need(tuple(map(int, package.version.split("."))) > tuple(map(int, current.version.split("."))), "upgrade_requires_higher_version")
+            need(version_key(package.version) > version_key(current.version), "upgrade_requires_higher_version")
             for existing in old:
                 for ref in existing.inventory.values():
                     self.resources.register(contained(existing.root, ref['file']), ref)
-            return self.publish(self.materialize(old, package, deep=False))
+            packages, displaced = self.materialize(old, package, deep=False)
+            snapshot = self.publish(packages)
+            if displaced is not None: shutil.rmtree(displaced.parent, ignore_errors=True)
+            return snapshot
 
     def materialize(self, old, package, deep=True):
-        """Copy package to packages/<id>/<sha> under the held lock; returns the catalog's packages with it in place of its ID."""
+        """Copy package to packages/<id>/<version> under the held lock; returns the catalog's packages with it in place of its ID,
+        and where another package that held that directory was moved (None for none), for the caller to remove once published."""
         aliases = set()
         for entry in [x for x in old if x.id != package.id] + [package]:
             names = {entry.id, *entry.aliases}
             need(not aliases.intersection(names), "alias_collision"); aliases.update(names)
-        destination = self.root / "packages" / package.id / package.sha256
-        if destination.exists(): installed = Package(destination, deep=False)
+        destination = self.root / "packages" / package.id / package.version
+        definition, displaced = destination / "character.json", None
+        if definition.is_file() and digest(definition) == package.sha256: installed = Package(destination, deep=False)
         else:
             stage = Path(tempfile.mkdtemp(prefix=".install-", dir=self.root))
             try:
@@ -565,14 +613,18 @@ class Library:
                 self.resources.materialize(package.root / "character.json", stage / "character.json",
                     dict(sha256=package.sha256,byte_count=(package.root/'character.json').stat().st_size), source_verified=True)
                 installed = Package(stage, deep=deep)
-                destination.parent.mkdir(parents=True, exist_ok=True); stage.rename(destination)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                if destination.exists():
+                    displaced = Path(tempfile.mkdtemp(prefix=".replaced-", dir=self.root)) / "package"
+                    destination.rename(displaced)
+                stage.rename(destination)
                 installed.root = destination
                 self.resources.relocate(stage, destination)
             except ValueError as error:
                 raise PackageError(str(error)) from error
             finally:
                 if stage.exists(): shutil.rmtree(stage)
-        return [x for x in old if x.id != package.id] + [installed]
+        return [x for x in old if x.id != package.id] + [installed], displaced
 
     def publish(self, packages, default=None):
         if default is not None: need(default in {p.id for p in packages}, "unknown_default_character")

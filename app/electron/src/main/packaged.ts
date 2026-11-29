@@ -105,7 +105,7 @@ function pruneLibrary(library: string): void {
   };
   const current = JSON.parse(readFileSync(join(library, 'current.json'), 'utf8')) as
     { native_bundle?: { file?: string }; characters: { definition: { file: string } }[] };
-  // `packages/<id>/<sha>/character.json`.
+  // `packages/<id>/<version>/character.json`.
   const files = current.characters.map((c) => c.definition.file.split('/'));
   const ids = new Set(files.map((parts) => parts[1])), kept = new Set(files.map((parts) => parts.slice(0, 3).join('/')));
   const packages = join(library, 'packages');

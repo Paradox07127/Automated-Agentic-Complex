@@ -5,9 +5,10 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder off the path
-from character_library import Library, Package, PackageError, need
+from character_library import Library, Package, PackageError, need, package_sources
 import resource_store
 
 
@@ -27,7 +28,7 @@ def compose(sources, default, output):
         for source in sources:
             package = Package(source)
             need(not any(path.is_symlink() for path in package.root.rglob("*")), "runtime_symlink")
-            destination = stage / "packages" / package.id / package.sha256
+            destination = stage / "packages" / package.id / package.version
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(package.root, destination, copy_function=copy_payload_file)
             packages.append(Package(destination, deep=False))
@@ -46,8 +47,11 @@ def main():
         if name == "install":
             sub.add_argument("--library", type=Path, required=True)
             sub.add_argument("--validate-with", type=Path)
+            sub.add_argument("--replace", action="store_true", help="replace the installed package of the same id, whatever its version")
         if name == "export": sub.add_argument("--output", type=Path, required=True)
     sub = commands.add_parser("list"); sub.add_argument("--library", type=Path, required=True)
+    sub = commands.add_parser("check", help="what install would do with each package among the sources (package_sources); writes nothing")
+    sub.add_argument("sources", type=Path, nargs="+"); sub.add_argument("--library", type=Path, required=True)
     sub = commands.add_parser("compose")
     sub.add_argument("--package", type=Path, action="append", default=[])
     sub.add_argument("--default")
@@ -57,13 +61,18 @@ def main():
         if args.command == "install":
             need(args.validate_with is not None, "load_failed: host executable is not configured")
             library = Library(args.library)
-            doc = library.import_path(args.source, validate_with=args.validate_with,
+            doc = library.import_path(args.source, validate_with=args.validate_with, replace=args.replace,
                                       progress=lambda stage, fraction: print(json.dumps(dict(event="progress", stage=stage, fraction=fraction)), flush=True))
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
         elif args.command == "compose":
             doc = compose(args.package, args.default, args.output)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
         elif args.command == "list": result = Library(args.library).entries()
+        elif args.command == "check":
+            library, result = Library(args.library), []
+            for source in package_sources(args.sources):
+                try: result.append(dict(source=str(source), **library.check(source)))
+                except (PackageError, OSError, ValueError, zipfile.BadZipFile) as error: result.append(dict(source=str(source), error=str(error)))
         elif args.command == "export":
             from character_library import export_package
             from outfit_tool import imported, strip

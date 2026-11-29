@@ -34,9 +34,37 @@ export interface CharacterEntry {
 /** Switch result; a rejection names the CharacterSwitch stage it stopped at and why. */
 export type CharacterSwitchResult = { ok: true } | { ok: false; stage: 'prepare' | 'avatar' | 'commit'; reason: string };
 
+/** A package's relation to the installed package of its id (character_tool `check`). */
+export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content';
+
+/** One package a check found; `error` (character_tool's reason) when it could not be read. `file` is the picked path's name. */
+export type PackageCandidate = { index: number; source: string; file: string } & (
+  | { id: string; name: string; incomingVersion: string; installedVersion: string | null; relation: PackageRelation }
+  | { error: string }
+);
+
+/** `reason` is `cancelled`, or why nothing was found or checked. */
+export type PackageCheckResult = { ok: true; token: string; candidates: PackageCandidate[] } | { ok: false; reason: string };
+
+/** Each candidate of the check, in its order: a skipped one's `reason` is `not_selected`, `same` or `not_replaced`, a failed
+ *  one's the tool's failure. */
+export interface PackageOutcome {
+  index: number;
+  source: string;
+  /** The display name; the file name of one the check could not read. */
+  name: string;
+  id: string | null;
+  outcome: 'installed' | 'skipped' | 'failed';
+  reason?: string;
+}
+
+/** `reason` when nothing ran: a stale token, a running switch or import, a missing library or component. */
+export type PackageInstallResult = { ok: true; results: PackageOutcome[] } | { ok: false; reason: string };
+
 export type CharacterOps = ImportStateOps & {
   list(): Promise<CharacterEntry[]>;
   switchTo(id: string): Promise<CharacterSwitchResult>;
+  /** One picked package; refused when its id is installed. With a request it is `checkPackages` and `installPackages`. */
   importPackage(): Promise<{ ok: boolean; reason?: string }>;
   importMotion(): Promise<MotionImportResult>;
   importOutfit(): Promise<OutfitImportResult>;
@@ -50,3 +78,22 @@ export type CharacterOps = ImportStateOps & {
   getPlaylist(character: string): Promise<MotionPlaylist>;
   setPlaylist(character: string, p: MotionPlaylist): Promise<{ ok: true }>;
 };
+
+/** `character.importPackage`'s argument for a batch. */
+export type PackageImportRequest =
+  | { step: 'check'; folder: boolean }
+  | { step: 'install'; token: string; items: { index: number; replace: boolean }[] };
+
+const batchImport = <T>(ops: Pick<CharacterOps, 'importPackage'>, request: PackageImportRequest): Promise<T> =>
+  (ops.importPackage as unknown as (request: PackageImportRequest) => Promise<T>)(request);
+
+/** Opens the picker (files, folders or both; with the `filesOrFolderPicker` capability off a folder when `folder`, else files)
+ *  and checks each package found: a picked package, and in any other folder each `.endfield-character` and each folder with
+ *  character.json directly in it. Nothing is written. */
+export const checkPackages = (ops: Pick<CharacterOps, 'importPackage'>, folder: boolean): Promise<PackageCheckResult> =>
+  batchImport(ops, { step: 'check', folder });
+
+/** Installs the listed candidates of the check `token` names, in turn, an installed one replaced only where `replace`; the import
+ *  events title each `第 i/N 个：名字`. The token is spent. */
+export const installPackages = (ops: Pick<CharacterOps, 'importPackage'>, token: string, items: { index: number; replace: boolean }[]):
+  Promise<PackageInstallResult> => batchImport(ops, { step: 'install', token, items });

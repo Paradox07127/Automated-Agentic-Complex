@@ -319,13 +319,12 @@ test('a changed seed with a seed component missing keeps the existing library un
   assert.equal(tools.calls.at(-1)!.tool, 'distribution_seed.py');
 });
 
-/** `dir` as a library after an upgrade of `a` from `sha0`: current.json names only `packages/a/<sha1>`, the rest is superseded. */
+/** `dir` as a library after an upgrade of `a` from 1.0.0: current.json names only `packages/a/1.0.1`, the rest is superseded. */
 function upgradedLibrary(dir: string): void {
-  const sha1 = '1'.repeat(64);
   write(join(dir, 'current.json'), JSON.stringify({ schema: 'endfield-character-library/v1', default_character: 'a', revision: 'r1',
-    native_bundle: { file: 'native-cur.json' }, characters: [{ id: 'a', definition: { file: `packages/a/${sha1}/character.json` } }] }));
-  write(join(dir, `packages/a/${sha1}/character.json`), JSON.stringify({ id: 'a', display: { name: { 'zh-Hans': '甲' } } }));
-  for (const path of [`packages/a/${'0'.repeat(64)}/character.json`, `packages/gone/${'2'.repeat(64)}/character.json`,
+    native_bundle: { file: 'native-cur.json' }, characters: [{ id: 'a', definition: { file: `packages/a/1.0.1/character.json` } }] }));
+  write(join(dir, `packages/a/1.0.1/character.json`), JSON.stringify({ id: 'a', display: { name: { 'zh-Hans': '甲' } } }));
+  for (const path of ['packages/a/1.0.0/character.json', 'packages/gone/1.0.0/character.json',
     'native-old.json', 'native-cur.json', 'outfit-imports/a/imports.json']) write(join(dir, path), '{}');
 }
 
@@ -337,7 +336,7 @@ test('a launch drops the package directories and native bundles its own library 
   preparePackaged(app.options, tools.ports);
   assert.equal(readJSON(configPath).character_catalog, join(seeded, 'current.json'));
   assert.deepEqual(readdirSync(join(seeded, 'packages')), ['a']);
-  assert.deepEqual(readdirSync(join(seeded, 'packages/a')), ['1'.repeat(64)]);
+  assert.deepEqual(readdirSync(join(seeded, 'packages/a')), ['1.0.1']);
   assert.deepEqual(readdirSync(seeded).sort(),
     ['current.json', 'distribution-seed.json', 'native-cur.json', 'outfit-imports', 'packages']);
   assert.ok(existsSync(join(seeded, 'outfit-imports/a/imports.json')));
@@ -346,15 +345,15 @@ test('a launch drops the package directories and native bundles its own library 
 test('a launch removes nothing through a linked package directory or a linked library', (t) => {
   const root = temp(t), app = packagedApp(root), tools = fakeTools();
   const configPath = preparePackaged(app.options, tools.ports)!.configPath;
-  const seeded = dirname(String(readJSON(configPath).character_catalog)), sha1 = '1'.repeat(64);
+  const seeded = dirname(String(readJSON(configPath).character_catalog)), kept = '1.0.1';
   upgradedLibrary(seeded);
   const linkedPackage = join(root, 'linked-package');
   write(join(linkedPackage, 'photos/keep.txt'), 'mine');
-  renameSync(join(seeded, 'packages/a', sha1), join(linkedPackage, sha1));
+  renameSync(join(seeded, 'packages/a', kept), join(linkedPackage, kept));
   rmSync(join(seeded, 'packages/a'), { recursive: true });
   symlinkSync(linkedPackage, join(seeded, 'packages/a'), 'junction');
   preparePackaged(app.options, tools.ports);
-  assert.deepEqual(readdirSync(linkedPackage).sort(), [sha1, 'photos'], 'the directory behind the link keeps its unrelated directory');
+  assert.deepEqual(readdirSync(linkedPackage).sort(), [kept, 'photos'], 'the directory behind the link keeps its unrelated directory');
   assert.deepEqual(readdirSync(join(seeded, 'packages')), ['a'], 'the rest of the library is still pruned');
 
   const linkedLibrary = join(root, 'linked-library');
@@ -362,10 +361,10 @@ test('a launch removes nothing through a linked package directory or a linked li
   renameSync(linkedPackage, join(seeded, 'packages/a'));
   renameSync(seeded, linkedLibrary);
   symlinkSync(linkedLibrary, seeded, 'junction');
-  write(join(linkedLibrary, `packages/gone/${'2'.repeat(64)}/keep.txt`), 'mine');
+  write(join(linkedLibrary, 'packages/gone/1.0.0/keep.txt'), 'mine');
   preparePackaged(app.options, tools.ports);
-  assert.ok(existsSync(join(linkedLibrary, `packages/gone/${'2'.repeat(64)}/keep.txt`)), 'a linked library is not pruned');
-  assert.deepEqual(readdirSync(join(linkedLibrary, 'packages/a')).sort(), [sha1, 'photos']);
+  assert.ok(existsSync(join(linkedLibrary, 'packages/gone/1.0.0/keep.txt')), 'a linked library is not pruned');
+  assert.deepEqual(readdirSync(join(linkedLibrary, 'packages/a')).sort(), [kept, 'photos']);
 });
 
 test('a launch leaves a user catalog outside the support dir alone', (t) => {

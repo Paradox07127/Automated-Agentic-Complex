@@ -420,7 +420,8 @@ class PortableComponentStageTests(unittest.TestCase):
         self.assertTrue((composed / snapshot['native_bundle']['file']).is_file())
         self.assertEqual({row['id'] for row in snapshot['characters']}, {'aaa', 'fixture'})
         for row in snapshot['characters']:
-            self.assertTrue((composed / 'packages' / row['id'] / row['definition']['sha256'] / 'character.json').is_file())
+            version = json.loads((composed / row['definition']['file']).read_text())['version']
+            self.assertEqual(row['definition']['file'], f"packages/{row['id']}/{version}/character.json")
 
     def test_split_host_refuses_substituted_and_damaged_runtimes(self):
         self.args.layout = 'split'

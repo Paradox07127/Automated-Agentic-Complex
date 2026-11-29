@@ -75,7 +75,7 @@ def publish_generation(source, root, replaced):
     # symlinks/hardlinks or a replacement underneath a live character-switch transaction.
     for original in source.packages():
         package = Package(replaced.get(original.id, original.root))
-        destination = library.root/'packages'/package.id/package.sha256; destination.parent.mkdir(parents=True, exist_ok=True)
+        destination = library.root/'packages'/package.id/package.version; destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(package.root, destination, symlinks=True, copy_function=clone_or_copy)
         built.append(Package(destination, deep=False))
     return library.publish(built, default=source.snapshot()['default_character'])
