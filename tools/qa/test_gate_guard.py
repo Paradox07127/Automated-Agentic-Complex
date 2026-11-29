@@ -142,7 +142,9 @@ class LandedTest(unittest.TestCase):
 
     def test_other_commands_sessions_and_old_moves_say_nothing(self):
         self.record('s1')
-        self.assertEqual(self.hook('git status').stdout, '')
+        for command in ('git status', 'git merge-base --is-ancestor x main && git branch -d x'):
+            with self.subTest(command=command):
+                self.assertEqual(self.hook(command).stdout, '')
         self.landed.write_text('')
         self.record('s1', age_s=120)
         self.record('s2')

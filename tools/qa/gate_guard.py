@@ -43,7 +43,7 @@ QUEUED = [
     (re.compile(RUNS.format(script=r'gpu-lock\.sh')), None),
     (re.compile(RUNS.format(script=r'gate_daemon\.py') + r'["\']?\s+(?:-\S+\s+)*["\']?(?:pack|release|wait)\b'), None),
 ]
-MOVES_MAIN = re.compile(r'\bgit\b[^;&|\n]*\s(?:merge|update-ref)\b')
+MOVES_MAIN = re.compile(r'\bgit\b[^;&|\n]*\s(?:merge|update-ref)(?=\s|$)')
 # Seconds within which this session's newest record in landed.jsonl is this command's move of main.
 LANDED_S = 60
 
