@@ -65,7 +65,7 @@ class SingleAppStageTests(unittest.TestCase):
             (binaries / 'metal-avatar-host').write_bytes(b'synthetic executable')
             fbx_tool = synthetic_fbx_tool(binaries)
             runtime = root / 'python'; (runtime / 'bin').mkdir(parents=True)
-            (runtime / 'bin/python3').write_text('#!/bin/sh\nprintf "3.12.99\\n"\n')
+            (runtime / 'bin/python3').write_text('#!/bin/sh\nprintf "3.12.99\\n"\n'); (runtime / 'lib/python3.12').mkdir(parents=True, exist_ok=True)
             (runtime / 'bin/python3').chmod(0o755)
             web = root / 'web-dist'; (web / 'assets').mkdir(parents=True)
             for name in ['main.html', 'stack.html', 'assets/main.js']:
@@ -141,7 +141,7 @@ class SingleAppStageTests(unittest.TestCase):
             (binaries / 'metal-avatar-host').write_bytes(b'synthetic executable')
             fbx_tool = synthetic_fbx_tool(binaries)
             runtime = root / 'python'; (runtime / 'bin').mkdir(parents=True)
-            (runtime / 'bin/python3').write_text('#!/bin/sh\nprintf "3.12.99\\n"\n')
+            (runtime / 'bin/python3').write_text('#!/bin/sh\nprintf "3.12.99\\n"\n'); (runtime / 'lib/python3.12').mkdir(parents=True, exist_ok=True)
             (runtime / 'bin/python3').chmod(0o755)
             web = root / 'web-dist'; web.mkdir()
             for name in ['main.html', 'stack.html']:
@@ -326,6 +326,7 @@ class PortableComponentStageTests(unittest.TestCase):
         (python / 'bin/python3.12').write_text('#!/bin/sh\nprintf "3.12.99\\n"\n')
         (python / 'bin/python3.12').chmod(0o751)
         (python / 'bin/python3').symlink_to('python3.12')
+        (python / 'lib/python3.12').mkdir(parents=True)
         web = self.root / 'web'; web.mkdir(); (web / 'main.html').write_text('synthetic web')
         art = self.root / 'art'; (art / 'brand').mkdir(parents=True)
         (art / 'brand/AppIcon.icns').write_bytes(b'icon')

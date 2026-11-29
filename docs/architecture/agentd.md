@@ -314,7 +314,7 @@ Pi 内核用固定版本的 `@earendil-works/pi-coding-agent`（版本见 `chara
 
 ```sh
 python3 agent/agentd/character_agent/harness/pi_install_runtime.py \
-  --destination .local/pi-runtime --npm /absolute/path/to/npm
+  --destination .local/pi-runtime --npm /absolute/path/to/npm --platform darwin-arm64
 ```
 
 发行版把独立的 Node 发行包和用 esbuild 打好的 Pi 装进 `harness.pi` 组件（`node/bin/node`、`pi-runtime/node_modules/@earendil-works/pi-coding-agent/dist/`，第三方许可合并在 `pi-runtime/THIRD-PARTY-LICENSES.txt`）；发行打包要锁定 Node 的版本和归档 SHA256，保留 Node 原有的 LICENSE，并检查它的动态库。显式给了运行时根目录时，解析器不回退到开发路径。Claude 和 Codex 用用户本机安装的 CLI。

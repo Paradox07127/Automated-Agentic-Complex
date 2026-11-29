@@ -45,7 +45,7 @@ class DevDeployTests(unittest.TestCase):
     def test_deployment_equals_the_staged_app_file_for_file(self):
         binaries = self.root / 'binaries'; binaries.mkdir()
         (binaries / 'metal-avatar-host').write_bytes(b'synthetic executable')
-        python = self.root / 'python'; (python / 'bin').mkdir(parents=True)
+        python = self.root / 'python'; (python / 'bin').mkdir(parents=True); (python / 'lib/python3.12').mkdir(parents=True)
         (python / 'bin/python3').write_text('#!/bin/sh\nprintf "3.12.99\\n"\n'); (python / 'bin/python3').chmod(0o755)
         fbx_tool = self.root / 'fbx-motion'; fbx_tool.write_text('#!/bin/sh\n'); fbx_tool.chmod(0o755)
         args = SimpleNamespace(output=self.root / 'out', library=Path(__file__).resolve().parents[3] / 'protocol/character-library/fixtures/library',

@@ -158,7 +158,7 @@ def prepare(destination, python, root=ROOT):
         verify_python_site(site, python_pins(root))
         sys.path.insert(0, str(root / 'agent/agentd'))
         from character_agent.harness.pi_install_runtime import install_runtime
-        install_runtime(staging / 'pi-runtime', staging / layout['npm'],
+        install_runtime(staging / 'pi-runtime', staging / layout['npm'], platform=HOST,
                         source=root / 'agent/agentd/character_agent/pi-runtime', node=staging / layout['node'])
         manifest = {'schema': 'endfield-personal-agent-runtime/v1', 'locks': lock_hashes(root),
                     'node_version': lock['version'], 'pi_version': '1.4.0', 'python_packages': EXPECTED,

@@ -22,7 +22,7 @@ class InstallEnvironmentTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, windows), \
                 mock.patch.object(pi_install_runtime.subprocess, "run", run):
             with self.assertRaises(RuntimeError):
-                pi_install_runtime.install_runtime(Path(tmp) / "out", Path(__file__).resolve())
+                pi_install_runtime.install_runtime(Path(tmp) / "out", Path(__file__).resolve(), platform="win32-x64")
         # Windows reports os.environ keys in upper case.
         seen = {key.upper(): value for key, value in seen.items()}
         for key in ("SystemRoot", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "USERPROFILE"):

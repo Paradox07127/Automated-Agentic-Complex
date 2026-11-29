@@ -18,7 +18,7 @@
 
   ```sh
   python3 -I agent/agentd/character_agent/harness/pi_install_runtime.py \
-    --destination .local/pi-runtime --npm "$(which npm)"
+    --destination .local/pi-runtime --npm "$(which npm)" --platform darwin-arm64
   ```
 
 - Create `.local/venvs/pipeline` for the character package tools in `characters/`, install `characters/agentic_complex_build/requirements-mmd.txt` (NumPy, enough for VMD import; the universal-interaction tools also need SciPy, see the local `INTERACTIONS.md`, not in the public repository), and run the tools with `.local/venvs/pipeline/bin/python3`:

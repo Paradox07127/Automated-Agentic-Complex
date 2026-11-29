@@ -18,7 +18,7 @@
 
   ```sh
   python3 -I agent/agentd/character_agent/harness/pi_install_runtime.py \
-    --destination .local/pi-runtime --npm "$(which npm)"
+    --destination .local/pi-runtime --npm "$(which npm)" --platform darwin-arm64
   ```
 
 - 为角色包工具（`characters/`）创建 `.local/venvs/pipeline`，安装 `characters/agentic_complex_build/requirements-mmd.txt`（NumPy，够 VMD 导入用；通用交互动作的工具另外需要 SciPy，见本机说明 `INTERACTIONS.md`，不在公开仓库）；运行工具时使用 `.local/venvs/pipeline/bin/python3`：

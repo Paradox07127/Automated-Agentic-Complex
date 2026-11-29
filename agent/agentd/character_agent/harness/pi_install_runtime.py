@@ -14,7 +14,6 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import tempfile
 
 PRUNED_SCOPES = ('@aws-sdk', '@smithy', '@google')
@@ -39,14 +38,14 @@ CODEMODE_WORKER = PI + '/dist/extensions/codemode/worker.js'
 PHOTON = 'node_modules/@silvia-odwyer/photon-node'
 KEPT = ('node_modules/quickjs-wasi/package.json', 'node_modules/quickjs-wasi/quickjs.wasm',
         *(PHOTON + '/' + name for name in ('package.json', 'photon_rs.js', 'photon_rs_bg.wasm')))
-HOST = 'win32-x64' if sys.platform == 'win32' else 'darwin-arm64'
 ESBUILD = {'darwin-arm64': 'node_modules/@esbuild/darwin-arm64/bin/esbuild', 'win32-x64': 'node_modules/@esbuild/win32-x64/esbuild.exe'}
 # CommonJS dependencies call require() inside the ESM bundle.
 BANNER = 'import { createRequire as __endfieldRequire } from "node:module"; const require = __endfieldRequire(import.meta.url);'
 LICENSES = 'THIRD-PARTY-LICENSES.txt'
 
 
-def install_runtime(destination, npm, *, source=None, node=None):
+def install_runtime(destination, npm, *, platform, source=None, node=None):
+    # platform: 'darwin-arm64' or 'win32-x64', the host the caller builds on (a key of ESBUILD).
     source = Path(source or Path(__file__).parent.parent / 'pi-runtime').resolve()
     destination = Path(destination).resolve()
     npm = Path(npm)
@@ -95,7 +94,7 @@ def install_runtime(destination, npm, *, source=None, node=None):
         packages.append({'name': actual.get('name'), 'version': actual['version'], 'path': relative,
                          'license': actual.get('license'), 'license_files': licenses})
     (destination / LICENSES).write_text(''.join(notices), encoding='utf-8')
-    bundle_runtime(destination)
+    bundle_runtime(destination, platform)
     manifest = {'pi_version': '1.4.0', 'entry_kind': 'node_sdk', 'node_minimum': '22.19.0',
                 'lock_sha256': hashlib.sha256((source / 'package-lock.json').read_bytes()).hexdigest(),
                 'licenses': LICENSES, 'packages': packages}
@@ -103,7 +102,7 @@ def install_runtime(destination, npm, *, source=None, node=None):
     return manifest
 
 
-def bundle_runtime(destination, platform=HOST):
+def bundle_runtime(destination, platform):
     """Bundle the installed tree into Pi's package directory's dist/ and remove the rest of node_modules."""
     modules = destination / 'node_modules'
     out = destination / '.bundle'
@@ -136,6 +135,7 @@ if __name__ == '__main__':
     parser.add_argument('--destination', required=True)
     parser.add_argument('--npm', required=True)
     parser.add_argument('--node')
+    parser.add_argument('--platform', required=True, choices=sorted(ESBUILD))
     args = parser.parse_args()
-    result = install_runtime(args.destination, args.npm, node=args.node)
+    result = install_runtime(args.destination, args.npm, platform=args.platform, node=args.node)
     print(json.dumps({'pi_version': result['pi_version'], 'package_count': len(result['packages']), 'lock_sha256': result['lock_sha256']}))
