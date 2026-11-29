@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""First come, first served machine locks shared by the main checkout and its worktrees; a waiter never times out.
+
+Usage: fifo_lock.py run [--yield] <name> <label> <command...>
+       fifo_lock.py status
+A lock is <lock dir>/<name>.queue/ with one ticket file per participant, named by its arrival time and pid; the first
+SLOTS[name] (default 1) live tickets hold the lock. The lock dir is $AAC_LOCK_DIR, else <main checkout>/.local/cache.
+run holds the lock while <command> runs with LOCK_HELD_<name>=1 and exits with its code; with that variable already 1 it
+runs <command> directly. With --yield the command stops (SIGTERM, SIGKILL after 30 s) whenever a ticket without --yield
+queues behind it, and runs again once it holds the lock again.
+"""
+import contextlib
+import datetime
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import time
+
+SLOTS = {'gate': 2}
+POLL_S = 1
+STOP_S = 30
+
+
+def lock_dir(directory=None):
+    if directory is not None:
+        return Path(directory)
+    if os.environ.get('AAC_LOCK_DIR'):
+        return Path(os.environ['AAC_LOCK_DIR'])
+    here = Path(__file__).resolve().parent
+    common = subprocess.run(['git', '-C', str(here), 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+                            capture_output=True, text=True).stdout.strip()
+    # Without git (an exported tree) the repo root is the one holding this file.
+    return (Path(common).parent if common else here.parents[1]) / '.local/cache'
+
+
+def variable(name):
+    return 'LOCK_HELD_' + re.sub(r'[^A-Za-z0-9_]', '_', name)
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def utc():
+    return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def queue(name, directory=None):
+    """The live tickets in arrival order, each with its file name (ticket), position (from 1) and holding."""
+    folder = lock_dir(directory) / f'{name}.queue'
+    found = []
+    for path in sorted(folder.iterdir()) if folder.is_dir() else []:
+        if not alive(int(path.name.rsplit('-', 1)[1])):
+            path.unlink(missing_ok=True)
+            continue
+        try:
+            ticket = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            # Being written, or already gone; enter() puts a ticket that shows up late behind the others.
+            continue
+        found.append(dict(ticket, ticket=path.name))
+    for position, ticket in enumerate(found, 1):
+        ticket.update(position=position, holding=position <= SLOTS.get(name, 1))
+    return found
+
+
+def holders(name, directory=None):
+    return [ticket for ticket in queue(name, directory) if ticket['holding']]
+
+
+def enter(folder, label, yields):
+    """Writes this process's ticket at the end of the queue in folder and returns its path."""
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def write():
+        path = folder / f'{time.time_ns():020d}-{os.getpid()}'
+        with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644), 'w', encoding='utf-8') as stream:
+            json.dump({'pid': os.getpid(), 'label': label, 'since': utc(), 'yield': yields}, stream)
+        return path
+    path = write()
+    # A later-named ticket that is already there did not see this one and may hold the lock: go behind it.
+    if any(other.name > path.name for other in folder.iterdir()):
+        path.unlink()
+        path = write()
+    return path
+
+
+def waiting(name, label, mine, tickets):
+    ahead = ', '.join(f'{t["label"]} since {t["since"]}' for t in tickets if t['holding'])
+    return f'lock {name}: {label} waits at position {mine["position"]} for {ahead}'
+
+
+def wait(name, directory, path, label, on_wait):
+    """Returns the seconds until the ticket at path holds the lock; on_wait(text) when it starts waiting and moves up."""
+    start, told = time.monotonic(), None
+    while True:
+        tickets = queue(name, directory)
+        mine = next(t for t in tickets if t['ticket'] == path.name)
+        if mine['holding']:
+            return time.monotonic() - start
+        if on_wait and mine['position'] != told:
+            told = mine['position']
+            on_wait(waiting(name, label, mine, tickets))
+        time.sleep(POLL_S)
+
+
+@contextlib.contextmanager
+def held(name, label, directory=None, on_wait=None):
+    """Holds the lock and yields the seconds it waited; LOCK_HELD_<name>=1 in os.environ means this process holds it."""
+    key = variable(name)
+    if os.environ.get(key) == '1':
+        yield 0.0
+        return
+    folder = lock_dir(directory) / f'{name}.queue'
+    path = enter(folder, label, False)
+    try:
+        waited = wait(name, folder.parent, path, label, on_wait)
+        before = os.environ.get(key)
+        os.environ[key] = '1'
+        try:
+            yield waited
+        finally:
+            if before is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = before
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def run(name, label, argv, yields):
+    key = variable(name)
+    if os.environ.get(key) == '1':
+        os.execvp(argv[0], argv)
+    folder = lock_dir() / f'{name}.queue'
+    env = dict(os.environ, **{key: '1'})
+    tell = lambda text: print(text, file=sys.stderr, flush=True)
+    state = {'child': None, 'path': None, 'stopping': None}
+
+    def on_signal(signum, _frame):
+        state['stopping'] = signum
+        child = state['child']
+        if child is None or child.returncode is not None:
+            raise SystemExit(128 + signum)
+        os.kill(child.pid, signum)
+    signal.signal(signal.SIGTERM, on_signal)
+    signal.signal(signal.SIGINT, on_signal)
+    try:
+        state['path'] = enter(folder, label, yields)
+        wait(name, folder.parent, state['path'], label, tell)
+        while True:
+            child = state['child'] = subprocess.Popen(argv, env=env, start_new_session=True)
+            other = None
+            while other is None:
+                try:
+                    code = child.wait(POLL_S)
+                    return code if code >= 0 else 128 - code
+                except subprocess.TimeoutExpired:
+                    pass
+                if yields and state['stopping'] is None:
+                    tickets = queue(name, folder.parent)
+                    mine = next(t['position'] for t in tickets if t['ticket'] == state['path'].name)
+                    other = next((t for t in tickets if t['position'] > mine and not t.get('yield')), None)
+            tell(f'lock {name}: {label} yields to {other["label"]}')
+            child.send_signal(signal.SIGTERM)
+            try:
+                child.wait(STOP_S)
+            except subprocess.TimeoutExpired:
+                os.killpg(child.pid, signal.SIGKILL)
+                child.wait()
+            state['child'] = None
+            if state['stopping'] is not None:
+                return 128 + state['stopping']
+            state['path'].unlink(missing_ok=True)
+            state['path'] = enter(folder, label, yields)
+            wait(name, folder.parent, state['path'], label, tell)
+            tell(f'lock {name}: {label} resumes')
+    finally:
+        if state['path'] is not None:
+            state['path'].unlink(missing_ok=True)
+
+
+def status():
+    for folder in sorted(lock_dir().glob('*.queue')):
+        tickets = queue(folder.name[:-len('.queue')], folder.parent)
+        if tickets:
+            print(folder.name[:-len('.queue')])
+            for t in tickets:
+                place = 'holds' if t['holding'] else f'waits at {t["position"]}'
+                print(f'  {place}: {t["label"]} since {t["since"]} (pid {t["pid"]})')
+    return 0
+
+
+def main(argv):
+    if argv[:1] == ['status']:
+        return status()
+    if argv[:1] == ['run']:
+        yields = argv[1:2] == ['--yield']
+        rest = argv[2:] if yields else argv[1:]
+        if len(rest) >= 3:
+            return run(rest[0], rest[1], rest[2:], yields)
+    print('usage: fifo_lock.py run [--yield] <name> <label> <command...> | fifo_lock.py status', file=sys.stderr)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

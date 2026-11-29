@@ -47,7 +47,8 @@ RELEASE_TOOLS = ['tools/release/' + name for name in (
     'component_manifest.py', 'electron_runtime.py', 'harness_runtime.py', 'local_paths.py', 'inventory_app.py',
     'notarize.py', 'flip_fuses.mjs', 'gate_receipt.py', 'source_fingerprint.py')] + [
     'tools/qa/gate.py', 'tools/qa/artifact_smoke.py', 'protocol/C11-components/validate.py',
-    'tools/platform/agentd-python.sh', 'tools/platform/gpu-lock.sh', 'tools/platform/sign_bundle.sh',
+    'tools/platform/agentd-python.sh', 'tools/platform/gpu-lock.sh', 'tools/platform/fifo_lock.py',
+    'tools/platform/sign_bundle.sh',
     'app/electron/build.mjs', 'app/electron/native/mac/build.mjs', 'web/vite.config.ts',
     'app/build_app.sh', 'characters/agentic_complex_build/motion_import/native/build.sh']
 PROFILE_KEY = '@release-profile'

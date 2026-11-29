@@ -1,7 +1,6 @@
 import json
 import os
 from pathlib import Path
-import re
 import signal
 import stat
 import subprocess
@@ -129,10 +128,24 @@ class CommandTest(Paths):
     def test_shell_command_line(self):
         checkout = Path('/w/tree')
         self.assertEqual(dc.shell_command(checkout, ['--no-push-to-talk', '--no-attention']), [
-            dc.ROOT / 'tools/platform/gpu-lock.sh', 'devconsole:tree', checkout / 'app/electron/node_modules/.bin/electron',
+            dc.ROOT / 'tools/platform/gpu-lock.sh', '--yield', 'devconsole:tree', checkout / 'app/electron/node_modules/.bin/electron',
             checkout / 'app/electron', '--config', dc.CONFIG, '--dev-web-server', 'http://127.0.0.1:5190',
             '--no-push-to-talk', '--no-attention'])
         self.assertEqual(dc.SHELL_ARGS, ['--no-push-to-talk', '--no-attention'])
+
+    def test_a_live_shell_without_the_gpu_lock_shows_gpu_hold(self):
+        shell = dc.Component('shell')
+        shell.proc = mock.Mock(pid=42)
+        for phase in ('preparing', 'running'):
+            for alive, holders, shown in ((True, [{'label': 'gate:x'}], 'gpuHold'), (True, [{'label': 'devconsole:tree'}], phase),
+                                          (True, [], phase), (False, [{'label': 'gate:x'}], phase)):
+                shell.phase = phase
+                shell.proc.poll.return_value = None if alive else 0
+                with self.subTest(phase=phase, alive=alive, holders=holders), \
+                        mock.patch.object(dc.fifo_lock, 'holders', return_value=holders) as gpu:
+                    self.assertEqual(shell.snapshot()['phase'], shown)
+                    if alive:
+                        gpu.assert_called_once_with('gpu', dc.LOCK_DIR)
 
     def test_shell_steps_build_each_part_in_its_checkout(self):
         shell, renderer = Path(self.tmp.name, 'shell'), Path(self.tmp.name, 'renderer')
@@ -483,10 +496,10 @@ class CleanupTest(unittest.TestCase):
                 component = dc.Component('shell')
                 component.phase, component.proc = phase, mock.Mock(pid=42)
                 component.proc.poll.return_value = None
-                with mock.patch.dict(os.environ, AAC_LOCK_HELD_gpu=''), mock.patch.object(dc.subprocess, 'run') as pgrep, \
+                with mock.patch.dict(os.environ, LOCK_HELD_gpu=''), mock.patch.object(dc.subprocess, 'run') as pgrep, \
                         mock.patch.object(os, 'kill') as kill, mock.patch.object(os, 'killpg') as killpg:
-                    # The lock waiter has only a sleep child.
-                    pgrep.side_effect = lambda argv, **kw: mock.Mock(stdout='43' if '-f' not in argv or re.search(argv[-1], 'sleep 2') else '')
+                    # fifo_lock.py has no child while it waits for the lock.
+                    pgrep.return_value = mock.Mock(stdout='')
                     component.stop()
                 self.assertIn(mock.call(42, signal.SIGTERM), killpg.call_args_list)
                 kill.assert_not_called()
@@ -495,7 +508,7 @@ class CleanupTest(unittest.TestCase):
         shell, web = dc.Component('shell'), mock.Mock()
         shell.phase, shell.proc = 'running', mock.Mock(pid=42)
         shell.proc.poll.return_value = None
-        with mock.patch.dict(dc.COMPONENTS, shell=shell, web=web), mock.patch.dict(os.environ, AAC_LOCK_HELD_gpu=''), \
+        with mock.patch.dict(dc.COMPONENTS, shell=shell, web=web), mock.patch.dict(os.environ, LOCK_HELD_gpu=''), \
                 mock.patch.object(dc.subprocess, 'run', return_value=mock.Mock(stdout='43')), \
                 mock.patch.object(os, 'kill', side_effect=ProcessLookupError), mock.patch.object(os, 'killpg') as killpg:
             dc.stop_all()
@@ -526,7 +539,7 @@ class CleanupTest(unittest.TestCase):
                 return mock.Mock(stdout=(marks / 'ready').read_text())
             component_pid = component.proc.pid
             with mock.patch.dict(os.environ, {}, clear=False), mock.patch.object(dc.subprocess, 'run', pgrep):
-                os.environ.pop('AAC_LOCK_HELD_gpu', None)
+                os.environ.pop('LOCK_HELD_gpu', None)
                 component.stop()
             self.assertEqual((marks / 'child').read_text(), 'term')
             self.assertFalse((marks / 'wrapper').exists())

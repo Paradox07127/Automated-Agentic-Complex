@@ -145,7 +145,7 @@ class ArtifactSmokeTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent)
         self.addCleanup(tmp.cleanup)
         self.root = Path(os.path.realpath(tmp.name))
-        env = mock.patch.dict(os.environ, {'AAC_LOCK_HELD_gpu': '1', 'TMPDIR': str(self.root)})
+        env = mock.patch.dict(os.environ, {'LOCK_HELD_gpu': '1', 'TMPDIR': str(self.root)})
         env.start()
         self.addCleanup(env.stop)
         self.enterContext(mock.patch.object(tempfile, 'tempdir', str(self.root)))

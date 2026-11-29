@@ -34,6 +34,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/release'))
+sys.path.insert(0, str(ROOT / 'tools/platform'))
+import fifo_lock  # noqa: E402
 from release import default_profile  # noqa: E402
 MAIN = Path(subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', '--path-format=absolute', '--git-common-dir'],
                                     text=True, encoding='utf-8').strip()).parent
@@ -52,7 +54,8 @@ STATE_DIR = RUN / 'agentd-state'
 # The shell's support dir, kept across runs: its config.json, logs, state.json and Chromium profile.
 SUPPORT_DIR = RUN / 'support'
 CONFIG = SUPPORT_DIR / 'config.json'
-GPU_OWNER = MAIN / '.local/cache/gpu.lock/owner'
+# Where tools/platform/gpu-lock.sh keeps the gpu lock.
+LOCK_DIR = MAIN / '.local/cache'
 # Test runs leave push-to-talk and the observation samplers off, so the helper registers no key and samples nothing.
 SHELL_ARGS = ['--no-push-to-talk', '--no-attention']
 # 'debug', or 'release' with --release-renderer: the renderer at the app's frame rate, a whole-module recompile per edit.
@@ -210,7 +213,9 @@ def shell_command(checkout, args, platform=sys.platform):
     if platform == 'win32':
         # Windows has no gpu lock.
         return [electron / 'node_modules/electron/dist/electron.exe', *rest]
-    return [ROOT / 'tools/platform/gpu-lock.sh', f'devconsole:{checkout.name}', electron / 'node_modules/.bin/electron', *rest]
+    # --yield: a gate or probe run that queues for the gpu stops the shell until it is done.
+    return [ROOT / 'tools/platform/gpu-lock.sh', '--yield', f'devconsole:{checkout.name}', electron / 'node_modules/.bin/electron',
+            *rest]
 
 
 def group_kwargs(platform=sys.platform):
@@ -249,7 +254,9 @@ class Component:
     def snapshot(self):
         with self.lock:
             phase = self.phase
-            if self.name == 'shell' and phase == 'preparing' and GPU_OWNER.exists() and 'devconsole:' not in GPU_OWNER.read_text(encoding='utf-8'):
+            if (self.name == 'shell' and phase in ('preparing', 'running') and self.proc and self.proc.poll() is None
+                    and (gpu := fifo_lock.holders('gpu', LOCK_DIR))
+                    and not any(h['label'].startswith('devconsole:') for h in gpu)):
                 phase = 'gpuHold'
             return {'name': self.name, 'phase': phase, 'checkout': self.checkout, 'started': self.started, 'args': self.args,
                     'built': self.built, 'pid': self.proc.pid if self.proc and self.proc.poll() is None else None}
@@ -364,9 +371,11 @@ class Component:
             subprocess.run(['taskkill', '/T', '/F', '/PID', str(proc.pid)], capture_output=True)
             proc.wait()
         elif proc and proc.poll() is None:
+            # Only the Electron launcher handles an ordered quit; fifo_lock.py runs it as its one child, in a group of its
+            # own, and has no child while it waits or has yielded.
+            child = None
             try:
-                # A lock waiter also has children (sleep, mkdir). Only the Electron launcher handles an ordered quit.
-                if shell and os.environ.get('AAC_LOCK_HELD_gpu'):
+                if shell and os.environ.get('LOCK_HELD_gpu'):
                     os.kill(proc.pid, signal.SIGTERM)
                 elif shell and (child := subprocess.run(
                         ['pgrep', '-P', str(proc.pid), '-f', '(^|/)node .*/node_modules/[.]bin/electron '],
@@ -377,11 +386,12 @@ class Component:
                 proc.wait(timeout=30)
             except (ProcessLookupError, subprocess.TimeoutExpired):
                 pass
-            # What is left of the group.
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            # What is left of the group, and of the launcher's.
+            for group in (proc.pid, int(child)) if child else (proc.pid,):
+                try:
+                    os.killpg(group, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
             proc.wait()
 
 
@@ -534,7 +544,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
         elif path == '/api/state':
-            owner = GPU_OWNER.read_text().strip() if GPU_OWNER.exists() else None
+            owner = ', '.join(h['label'] for h in fifo_lock.holders('gpu', LOCK_DIR)) or None
             components = {n: c.snapshot() for n, c in COMPONENTS.items()}
             running, renderer = components['shell']['phase'] == 'running', renderer_sources(Path(PARTS['renderer']))
             self._json(200, {'worktrees': worktrees(), 'components': components, 'parts': PARTS, 'gpu_lock': owner,

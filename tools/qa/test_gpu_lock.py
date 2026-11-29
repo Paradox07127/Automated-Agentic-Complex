@@ -1,50 +1,156 @@
+"""tools/platform/fifo_lock.py and its wrapper gpu-lock.sh in a temporary AAC_LOCK_DIR."""
+import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 
-SCRIPT = Path(__file__).resolve().parents[2] / 'tools/platform/gpu-lock.sh'
+PLATFORM = Path(__file__).resolve().parents[2] / 'tools/platform'
+SCRIPT = PLATFORM / 'gpu-lock.sh'
+FIFO = PLATFORM / 'fifo_lock.py'
+sys.path.insert(0, str(PLATFORM))
+import fifo_lock
 
 
-class GpuLock(unittest.TestCase):
+def until(condition, seconds=30):
+    deadline = time.monotonic() + seconds
+    while not condition():
+        if time.monotonic() > deadline:
+            raise AssertionError(f'not reached in {seconds} s')
+        time.sleep(0.05)
+
+
+def dead_pid():
+    done = subprocess.Popen([sys.executable, '-c', 'pass'])
+    done.wait()
+    return done.pid
+
+
+class FifoLock(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.env = dict(os.environ, AAC_LOCK_DIR=self.tmp.name, AAC_LOCK='gpu')
+        self.dir = Path(self.tmp.name)
+        # A gate run that holds a lock exports LOCK_HELD_<name>; these runs must queue.
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith('LOCK_HELD_')}
+        self.env.update(AAC_LOCK_DIR=self.tmp.name, AAC_LOCK='gpu')
 
-    def hold(self, owner):
-        lock = Path(self.tmp.name, 'gpu.lock')
-        lock.mkdir()
-        holder = subprocess.Popen(['sleep', '60'])
-        self.addCleanup(holder.kill)
-        (lock / 'pid').write_text(str(holder.pid))
-        (lock / 'owner').write_text(owner + '\n')
+    def start(self, *argv, out=None, env=None):
+        stream = open(out, 'w') if out else subprocess.DEVNULL
+        proc = subprocess.Popen([sys.executable, '-I', str(FIFO), 'run', *argv], env=env or self.env,
+                                stdout=stream, stderr=stream if out else subprocess.DEVNULL)
+        if out:
+            stream.close()
+        self.addCleanup(lambda: (proc.kill(), proc.wait()))
+        return proc
 
-    def run_lock(self, wait):
-        start = time.time()
-        done = subprocess.run(['bash', str(SCRIPT), 'probe', 'true'], env=dict(self.env, AAC_LOCK_WAIT=str(wait)),
-                              capture_output=True, text=True, timeout=30)
-        return done, time.time() - start
+    def labels(self, name='gpu'):
+        return [(t['label'], t['holding']) for t in fifo_lock.queue(name, self.dir)]
+
+    def blocker(self, mark):
+        """A command that appends mark to the order file and runs until the release file exists."""
+        return ['bash', '-c', f'echo {mark} >> "$0/order"; until [ -f "$0/release" ]; do sleep 0.05; done', self.tmp.name]
+
+    def order(self):
+        path = self.dir / 'order'
+        return path.read_text().split() if path.exists() else []
 
     def test_free_lock_runs_the_command(self):
-        done, _ = self.run_lock(1)
-        self.assertEqual(done.returncode, 0)
+        done = subprocess.run(['bash', str(SCRIPT), 'probe', 'bash', '-c', 'exit 3'], env=self.env,
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 3, done.stderr)
+        self.assertEqual(self.labels(), [])
 
-    def test_a_live_holder_makes_it_give_up_with_the_owner_named(self):
-        self.hold('gate:other-checkout 2026-11-17T07:00:00Z')
-        done, seconds = self.run_lock(1)
-        self.assertEqual(done.returncode, 75)
-        self.assertIn('gate:other-checkout', done.stderr)
-        self.assertLess(seconds, 10)
+    def test_waiters_get_the_lock_in_arrival_order(self):
+        holder = self.start('gpu', 'holder', *self.blocker('holder'))
+        until(lambda: self.order() == ['holder'])
+        waiters = []
+        for n in range(1, 4):
+            waiters.append(self.start('gpu', f'w{n}', 'bash', '-c', f'echo w{n} >> "$0/order"', self.tmp.name))
+            until(lambda: len(self.labels()) == n + 1)
+        self.assertEqual(self.labels(), [('holder', True), ('w1', False), ('w2', False), ('w3', False)])
+        (self.dir / 'release').touch()
+        for proc in [holder, *waiters]:
+            self.assertEqual(proc.wait(60), 0)
+        self.assertEqual(self.order(), ['holder', 'w1', 'w2', 'w3'])
+        self.assertEqual(self.labels(), [])
 
-    def test_a_dead_holder_is_reclaimed(self):
-        lock = Path(self.tmp.name, 'gpu.lock')
-        lock.mkdir()
-        (lock / 'pid').write_text('999999')
-        done, _ = self.run_lock(1)
-        self.assertEqual(done.returncode, 0)
+    def test_the_gate_lock_has_two_holders_and_a_third_waits(self):
+        runs = [self.start('gate', f'g{n}', *self.blocker(f'g{n}')) for n in range(2)]
+        until(lambda: sorted(self.order()) == ['g0', 'g1'])
+        runs.append(self.start('gate', 'g2', *self.blocker('g2')))
+        until(lambda: len(self.labels('gate')) == 3)
+        self.assertEqual(sorted(h['label'] for h in fifo_lock.holders('gate', self.dir)), ['g0', 'g1'])
+        self.assertEqual(self.labels('gate')[2], ('g2', False))
+        self.assertEqual(sorted(self.order()), ['g0', 'g1'])
+        (self.dir / 'release').touch()
+        for proc in runs:
+            self.assertEqual(proc.wait(60), 0)
+        self.assertEqual(self.order()[2], 'g2')
+
+    def test_a_ticket_of_a_dead_pid_is_removed(self):
+        queue = self.dir / 'gpu.queue'
+        queue.mkdir()
+        ticket = queue / f'{time.time_ns():020d}-{dead_pid()}'
+        ticket.write_text(json.dumps(dict(pid=0, label='gone', since='2026-11-17T07:00:00Z')))
+        done = subprocess.run(['bash', str(SCRIPT), 'probe', 'true'], env=self.env, capture_output=True, text=True,
+                              timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertFalse(ticket.exists())
+
+    def test_a_holder_of_the_lock_runs_without_queueing(self):
+        self.start('gpu', 'holder', *self.blocker('holder'))
+        until(lambda: self.order() == ['holder'])
+        done = subprocess.run(['bash', str(SCRIPT), 'probe', 'true'], env=dict(self.env, LOCK_HELD_gpu='1'),
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.labels(), [('holder', True)])
+
+    def test_a_long_wait_does_not_fail_and_names_the_holder(self):
+        holder = self.start('gpu', 'gate:other-checkout', *self.blocker('holder'))
+        until(lambda: self.order() == ['holder'])
+        err = self.dir / 'waiter.err'
+        with open(err, 'w') as stream:
+            waiter = subprocess.Popen(['bash', str(SCRIPT), 'probe', 'true'], env=self.env, stderr=stream)
+        self.addCleanup(lambda: (waiter.kill(), waiter.wait()))
+        until(lambda: 'lock gpu: probe waits at position 2 for gate:other-checkout since ' in err.read_text())
+        began = time.monotonic()
+        until(lambda: waiter.poll() is not None or time.monotonic() - began > 3)
+        self.assertIsNone(waiter.poll())
+        (self.dir / 'release').touch()
+        self.assertEqual(waiter.wait(60), 0)
+        self.assertEqual(holder.wait(60), 0)
+
+    def test_a_yielding_holder_stops_for_a_waiter_and_runs_again_after_it(self):
+        # The first run of the command waits to be stopped; the second ends.
+        command = ['bash', '-c', 'echo y >> "$0/order"; [ "$(grep -c y "$0/order")" -ge 2 ] && exit 0; '
+                                 'while :; do sleep 0.05; done', self.tmp.name]
+        err = self.dir / 'yield.err'
+        yielder = self.start('--yield', 'gpu', 'devconsole:tree', *command, out=err)
+        until(lambda: self.order() == ['y'])
+        other = self.start('gpu', 'gate:x', 'bash', '-c', 'echo x >> "$0/order"', self.tmp.name)
+        self.assertEqual(other.wait(60), 0)
+        self.assertEqual(yielder.wait(60), 0)
+        self.assertEqual(self.order(), ['y', 'x', 'y'])
+        self.assertIn('lock gpu: devconsole:tree yields to gate:x', err.read_text())
+        self.assertIn('lock gpu: devconsole:tree resumes', err.read_text())
+        self.assertEqual(self.labels(), [])
+
+    def test_status_lists_holders_and_waiters(self):
+        self.start('gpu', 'holder-label', *self.blocker('holder'))
+        until(lambda: self.order() == ['holder'])
+        self.start('gpu', 'waiter-label', 'true')
+        until(lambda: len(self.labels()) == 2)
+        done = subprocess.run([sys.executable, '-I', str(FIFO), 'status'], env=self.env, capture_output=True, text=True,
+                              timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('gpu', done.stdout)
+        self.assertIn('holder-label', done.stdout)
+        self.assertIn('waiter-label', done.stdout)
+        (self.dir / 'release').touch()
 
 
 if __name__ == '__main__':

@@ -18,7 +18,8 @@ import gate_receipt
 import source_fingerprint
 
 RUNNER_FILES = ['tools/qa/gate.py', 'tools/qa/gate_daemon.py', 'tools/qa/suites.json', 'tools/release/gate_receipt.py',
-                'tools/release/source_fingerprint.py', 'tools/release/release.py', 'tools/platform/agentd-python.sh']
+                'tools/release/source_fingerprint.py', 'tools/release/release.py', 'tools/platform/agentd-python.sh',
+                'tools/platform/fifo_lock.py']
 # The awk program of app/Tests/gate.sh's metal().
 GATE_SH_AWK = r'''
         /error: -\[/ && shown < 8 { sub(/^.*error: /, ""); printf "%s case: %s\n", l, substr($0, 1, 240); shown++ }
@@ -99,13 +100,16 @@ class StubTree(unittest.TestCase):
             'harness_runtime.py', 'inventory_app.py', 'local_paths.py', 'notarize.py', 'package_app.py',
             'package_windows.py', 'windows_exe.py')]
         inputs += ['tools/qa/artifact_smoke.py', 'protocol/C11-components/validate.py',
-                   'tools/platform/sign_bundle.sh', 'tools/platform/gpu-lock.sh', 'tools/platform/agentd-python.sh',
+                   'tools/platform/sign_bundle.sh', 'tools/platform/gpu-lock.sh', 'tools/platform/fifo_lock.py',
+                   'tools/platform/agentd-python.sh',
                    'app/build_app.sh', 'characters/agentic_complex_build/motion_import/native/build.sh']
         inputs += ['app/electron/build.mjs', 'app/electron/native/mac/build.mjs', 'web/vite.config.ts']
         overrides = {'agentd/first': 'local/first', 'agentd/second': 'local/second'}
         write(self.root / 'app/packaging/release.json', json.dumps(dict(content_overrides=overrides)))
         for name in inputs + list(overrides.values()):
-            write(self.root / name, 'original')
+            # The gate imports fifo_lock.py, so it keeps its real text.
+            if name not in RUNNER_FILES:
+                write(self.root / name, 'original')
         result = self.gate('--profile', 'agentd')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         receipt = dict(self.receipt(), profile='commit')
@@ -113,12 +117,13 @@ class StubTree(unittest.TestCase):
         fingerprint = receipt['source']['fingerprint']
         self.assertEqual(gate_receipt.require(self.root, fingerprint)[0], path)
         for name in inputs + list(overrides.values()):
+            text = (self.root / name).read_text()
             (self.root / name).write_text('changed')
             with self.subTest(source=name):
                 self.assertNotEqual(source_fingerprint.compute(self.root)[1], fingerprint)
             with self.subTest(runner=name), self.assertRaisesRegex(ValueError, 'runner'):
                 gate_receipt.require(self.root, fingerprint)
-            (self.root / name).write_text('original')
+            (self.root / name).write_text(text)
 
     def test_a_suite_that_edits_a_scoped_file_fails_the_run(self):
         write(self.root / 'agent/agentd/tests/test_edit.py',
@@ -247,12 +252,15 @@ class Wrappers(unittest.TestCase):
 
 
 class CheckoutLock(unittest.TestCase):
-    """gate.py in a worktree waits on the gate runner's checkout lock of the main checkout."""
+    """gate.py in a worktree takes one of the two gate slots of tools/platform/fifo_lock.py in the main checkout."""
     SUITES = {'schema': 'endfield-gate-suites/v1', 'full_on': [], 'no_suite': [],
-              'suites': {'owner': dict(run=['bash', '-c', 'cat "$1/.local/cache/gate-checkout.lock/owner" >> "$1/owners"',
-                                            '_', '{repo}/../../..'],
-                                       parse='exit', line={'pass': 'OWNER ok', 'fail': 'OWNER fail'})},
-              'profiles': {'dev': {'phases': [{'lanes': [['owner']]}]}}}
+              'suites': {'hold': dict(run=['bash', '-c', 'echo run >> "$1/runs"; until [ -f "$1/release" ]; do sleep 0.05; done',
+                                           '_', '{repo}/../../..'],
+                                      parse='exit', line={'pass': 'HOLD ok', 'fail': 'HOLD fail'}),
+                         'build': dict(run=['bash', '-c', 'echo start >> "$1/marks"; sleep 1; echo end >> "$1/marks"',
+                                            '_', '{repo}/../../..'], cwd=gate.PRIVATE_CWD + 'b',
+                                       parse='exit', line={'pass': 'BUILD ok', 'fail': 'BUILD fail'})},
+              'profiles': {'dev': {'phases': [{'lanes': [['hold']]}]}, 'build': {'phases': [{'lanes': [['build']]}]}}}
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -260,89 +268,90 @@ class CheckoutLock(unittest.TestCase):
         self.root = Path(self.tmp.name, 'main').resolve()
         tree(self.root)
         write(self.root / 'tools/qa/suites.json', json.dumps(self.SUITES))
-        write(self.root / '.gitignore', '/.local/\n/.claude/\n/owners\n__pycache__/\n')
+        # The stub tree's own private directory, not the main checkout's.
+        write(self.root / gate.PRIVATE_CWD / 'b/.keep', '')
+        write(self.root / '.gitignore', '/.local/\n/.claude/\n/runs\n/release\n/marks\n__pycache__/\n')
         for args in (['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'suites'],
                      ['worktree', 'add', '-q', '--detach', '.claude/worktrees/x']):
             subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True)
         self.worktree = self.root / '.claude/worktrees/x'
-        self.lock = self.root / '.local/cache/gate-checkout.lock'
-        self.owners = self.root / 'owners'
+        self.queue = self.root / '.local/cache/gate.queue'
+        self.runs = self.root / 'runs'
 
-    def hold(self, pid, owner):
-        self.lock.mkdir(parents=True)
-        (self.lock / 'pid').write_text(f'{pid}\n')
-        (self.lock / 'owner').write_text(f'{owner}\n')
+    def ticket(self, pid, label):
+        self.queue.mkdir(parents=True, exist_ok=True)
+        path = self.queue / f'{time.time_ns():020d}-{pid}'
+        path.write_text(json.dumps(dict(pid=pid, label=label, since='2026-11-17T07:00:00Z')))
+        return path
 
-    def start(self, **extra):
-        env = {k: v for k, v in os.environ.items() if k != 'GATE_CHECKOUT_LOCK_HELD'}
-        env.update(AGENTD_PYTHON=sys.executable, **extra)
+    def start(self, profile='dev', logs=None, **extra):
+        # A gate run this test runs under exports LOCK_HELD_gate; the executor's variable is ignored.
+        env = {k: v for k, v in os.environ.items() if k != 'GATE_CHECKOUT_LOCK_HELD' and not k.startswith('LOCK_HELD_')}
+        env.update(AGENTD_PYTHON=sys.executable, GATE_CHECKOUT_LOCK_HELD='1', **extra)
         run = subprocess.Popen([sys.executable, '-I', str(self.worktree / 'tools/qa/gate.py'), '--checkout',
-                                str(self.worktree), '--profile', 'dev'],
+                                str(self.worktree), '--profile', profile, *(['--logs', str(logs)] if logs else [])],
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
         self.addCleanup(lambda: (run.kill(), run.communicate()))
         return run
 
-    def test_a_held_lock_queues_the_run_with_one_line_until_it_is_released(self):
-        other = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)'])
-        self.addCleanup(lambda: (other.kill(), other.wait()))
-        self.hold(other.pid, 'gate-daemon verify abc')
-        run = self.start()
-        self.assertTrue(select.select([run.stdout], [], [], 60)[0])
-        self.assertEqual(run.stdout.readline(), 'GATE QUEUE: waiting for gate-daemon verify abc\n')
-        time.sleep(7)
-        self.assertIsNone(run.poll())
-        self.assertFalse(self.owners.exists())
-        waiting = Path(f'{self.lock}.wait') / str(run.pid)
-        self.assertTrue(waiting.is_file())
-        shutil.rmtree(self.lock)
-        out = run.communicate(timeout=120)[0]
-        self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
-        self.assertNotIn('GATE QUEUE', out)
-        self.assertFalse(waiting.exists())
-        self.assertRegex(self.owners.read_text(), r'^gate dev \.claude/worktrees/x \S+Z\n$')
-        self.assertFalse(self.lock.exists())
+    def until(self, condition, seconds=60):
+        deadline = time.monotonic() + seconds
+        while not condition():
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
 
-    def test_the_receipt_counts_the_wait_for_the_lock_as_queue_not_setup(self):
-        other = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)'])
-        self.addCleanup(lambda: (other.kill(), other.wait()))
-        self.hold(other.pid, 'gate-daemon verify abc')
-        run = self.start()
-        self.assertTrue(select.select([run.stdout], [], [], 60)[0])
-        self.assertEqual(run.stdout.readline(), 'GATE QUEUE: waiting for gate-daemon verify abc\n')
+    def count(self):
+        return len(self.runs.read_text().splitlines()) if self.runs.exists() else 0
+
+    def test_two_runs_hold_the_gate_at_once_and_a_third_queues_with_one_line(self):
+        first, second = self.start(), self.start()
+        self.until(lambda: self.count() == 2)
+        logs = Path(self.tmp.name, 'third')
+        third = self.start(logs=logs)
+        self.assertTrue(select.select([third.stdout], [], [], 60)[0])
+        self.assertEqual(third.stdout.readline(),
+                         'GATE QUEUE: waiting for gate dev .claude/worktrees/x, gate dev .claude/worktrees/x\n')
         held = time.monotonic()
-        time.sleep(6)
-        shutil.rmtree(self.lock)
+        self.until(lambda: third.poll() is not None or time.monotonic() - held > 2)
+        self.assertIsNone(third.poll())
+        self.assertEqual(self.count(), 2)
+        (self.root / 'release').touch()
         held = time.monotonic() - held
-        out = run.communicate(timeout=120)[0]
-        self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
-        timing = json.loads((gate_receipt.store_dir(self.worktree) / 'dev/gate-receipt.json').read_text())['timing']
+        for run in (first, second, third):
+            out = run.communicate(timeout=120)[0]
+            self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
+            self.assertNotIn('GATE QUEUE', out)
+        self.assertEqual(self.count(), 3)
+        timing = json.loads((logs / 'gate-receipt.json').read_text())['timing']
         self.assertGreaterEqual(timing['queue_s'], round(held, 1))
         self.assertLess(timing['setup_s'], held)
+        self.assertEqual(list(self.queue.iterdir()), [])
 
-    def test_a_run_of_the_lock_holder_does_not_wait(self):
-        self.hold(os.getpid(), 'gate-daemon verify abc')
-        out = self.start(GATE_CHECKOUT_LOCK_HELD='1').communicate(timeout=120)[0]
+    def test_a_run_that_holds_the_gate_lock_does_not_wait(self):
+        tickets = [self.ticket(os.getpid(), 'gate-daemon verify abc') for _ in range(2)]
+        (self.root / 'release').touch()
+        out = self.start(LOCK_HELD_gate='1').communicate(timeout=120)[0]
         self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
         self.assertNotIn('GATE QUEUE', out)
-        self.assertEqual(self.owners.read_text(), 'gate-daemon verify abc\n')
-        self.assertEqual((self.lock / 'pid').read_text(), f'{os.getpid()}\n')
+        self.assertEqual(sorted(self.queue.iterdir()), tickets)
 
-    def test_a_run_whose_parent_holds_the_lock_does_not_wait_without_the_variable(self):
-        self.hold(os.getpid(), 'gate-daemon verify abc')
-        out = self.start().communicate(timeout=120)[0]
-        self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
-        self.assertNotIn('GATE QUEUE', out)
-        self.assertEqual(self.owners.read_text(), 'gate-daemon verify abc\n')
-
-    def test_a_lock_left_by_a_dead_pid_is_reclaimed(self):
+    def test_tickets_left_by_dead_pids_are_removed(self):
         dead = subprocess.Popen([sys.executable, '-c', 'pass'])
         dead.wait()
-        self.hold(dead.pid, 'gate dev .claude/worktrees/gone')
+        for _ in range(2):
+            self.ticket(dead.pid, 'gate dev .claude/worktrees/gone')
+        (self.root / 'release').touch()
         out = self.start().communicate(timeout=120)[0]
         self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
         self.assertNotIn('GATE QUEUE', out)
-        self.assertRegex(self.owners.read_text(), r'^gate dev \.claude/worktrees/x \S+Z\n$')
-        self.assertFalse(self.lock.exists())
+        self.assertEqual(list(self.queue.iterdir()), [])
+
+    def test_suites_under_private_of_two_runs_do_not_overlap(self):
+        runs = [self.start('build'), self.start('build')]
+        for run in runs:
+            out = run.communicate(timeout=120)[0]
+            self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
+        self.assertEqual((self.root / 'marks').read_text().split(), ['start', 'end', 'start', 'end'])
 
 
 class Select(unittest.TestCase):

@@ -18,6 +18,9 @@ outside Windows, gate.py runs it through HOST_RUNNER test (private; absent in a 
 win-* profiles may hold such a suite, and it reuses no stored result.
 A suite that runs longer than its "timeout" seconds (default 1800; each module of a suite with modules) is killed with
 its process group and fails.
+Outside Windows a run holds one of the two `gate` slots of tools/platform/fifo_lock.py in the main checkout, and a suite
+whose cwd is in the directory of private/suites.json (one directory for every worktree) or that needs a window or the gpu runs in its one-slot
+`private-build` lock. Locks are taken in the order gate, gpu, private-build: a suite holding private-build takes no gpu lock.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -26,7 +29,6 @@ import dataclasses
 import datetime
 import fnmatch
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -37,12 +39,15 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HERE = Path(__file__).resolve().parent
 RUNNER_ROOT = HERE.parents[1]
 TOOLS = RUNNER_ROOT / 'tools/release'
 sys.path.insert(0, str(TOOLS))
+sys.path.insert(0, str(RUNNER_ROOT / 'tools/platform'))
+import fifo_lock
 import gate_receipt
 import release
 import source_fingerprint
@@ -55,6 +60,12 @@ NZ = 'FAIL: suite above exited non-zero'
 VERDICT = re.compile(r'FAIL|[1-9][0-9]* (failure|failed)')
 LOCKED_NEEDS = {'window', 'gpu'}
 NEEDS = LOCKED_NEEDS | {'private_assets', 'model'}
+PRIVATE_BUILD = 'private-build'
+# The directory of PRIVATE_SUITES_FILE as a cwd prefix.
+PRIVATE_CWD = PRIVATE_SUITES_FILE.parent.name + '/'
+PRIVATE_HELD = fifo_lock.variable(PRIVATE_BUILD)
+# The lanes of a run are threads of one process, and fifo_lock marks a hold in os.environ, which they all share.
+PRIVATE_THREADS = threading.Lock()
 SYSTEMS = {'macos', 'windows'}
 # Companion's own agentd port; no gate suite may use it.
 FORBIDDEN_PORT = '48800'
@@ -370,11 +381,28 @@ def module_names(suite, ctx):
 
 
 def suite_environ():
-    """os.environ without the release profile: it picks the fingerprint only, and suites test the checkout's own profile."""
-    return {k: v for k, v in os.environ.items() if k != release.PROFILE_ENV}
+    """os.environ without the release profile: it picks the fingerprint only, and suites test the checkout's own profile;
+    nor another lane's hold of private-build."""
+    return {k: v for k, v in os.environ.items() if k not in (release.PROFILE_ENV, PRIVATE_HELD)}
+
+
+@contextlib.contextmanager
+def private_build(suite, ctx):
+    """Holds private-build for a suite whose cwd is under PRIVATE_CWD or that needs a window or the gpu."""
+    if os.name == 'nt' or not (suite.get('cwd', '').startswith(PRIVATE_CWD) or LOCKED_NEEDS & set(suite.get('needs', []))):
+        yield
+        return
+    repo = Path(ctx['repo'])
+    with PRIVATE_THREADS, fifo_lock.held(PRIVATE_BUILD, f'gate {suite["id"]} {repo}', cache_dir(repo).parent):
+        yield
 
 
 def run_suite(suite, ctx):
+    with private_build(suite, ctx):
+        return run_one(suite, ctx)
+
+
+def run_one(suite, ctx):
     start = time.time()
     logs = Path(ctx['logs'])
     env = dict(suite_environ(), AGENTD_PYTHON=ctx['agentd_python'])
@@ -431,7 +459,8 @@ def run_block(block, suites, ctx):
                                     stop_on_nz=block.get('stop_on_nz', False), out=str(out))))
     argv = [str(Path(ctx['repo']) / 'tools/platform/gpu-lock.sh'), label, sys.executable, '-I', str(Path(__file__).resolve()),
             '--exec-block', str(spec)]
-    code, _ = run_command(argv, ctx['repo'], dict(os.environ, AAC_LOCK=block['lock']), logs / f'block-{slug}.log', None)
+    env = {k: v for k, v in os.environ.items() if k != PRIVATE_HELD}
+    code, _ = run_command(argv, ctx['repo'], dict(env, AAC_LOCK=block['lock']), logs / f'block-{slug}.log', None)
     done = [SuiteResult(**r) for r in json.loads(out.read_text())] if code == 0 and out.exists() else []
     ran = {r.id for r in done}
     for suite in suites:
@@ -586,40 +615,23 @@ def cache_dir(repo):
 
 @contextlib.contextmanager
 def checkout_lock(repo, profile):
-    """Holds the gate runner's checkout lock of repo's main checkout (gate_daemon.py) and prints GATE QUEUE once while
-    another run holds it; a run the holder started takes none. Yields the seconds it queued."""
+    """Holds one of the gate slots of fifo_lock in repo's main checkout and prints GATE QUEUE once when it has to wait.
+    Yields the seconds it queued."""
     if os.name == 'nt':
-        # gate_daemon.alive's os.kill(pid, 0) would terminate the holder there.
+        # fifo_lock.alive's os.kill(pid, 0) would terminate the holder there.
         yield 0.0
         return
-    spec = importlib.util.spec_from_file_location('gate_daemon', HERE / 'gate_daemon.py')
-    daemon = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(daemon)
-    if os.environ.get(daemon.LOCK_HELD):
-        yield 0.0
-        return
-    common = git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')
-    root = Path(common).parent if common else repo
-    lock = daemon.Daemon(root).checkout_lock
-    # A runner from before LOCK_HELD calls gate.py while it holds the lock; waiting on the parent would never end.
-    if daemon.lock_pid(lock) == os.getppid():
-        yield 0.0
-        return
+    directory = cache_dir(repo).parent
+    root = directory.parents[1]
     label = f'gate {profile} {repo.relative_to(root) if repo.is_relative_to(root) else repo}'
-    queued = 0.0
-    if not daemon.acquire(lock, label, wait=False):
-        print(f'GATE QUEUE: waiting for {daemon.owner(lock)}', flush=True)
-        queued = time.monotonic()
-        # The runner holds the lock one step at a time and goes after the runs that left a file here.
-        mine = daemon.waiters(lock) / str(os.getpid())
-        mine.parent.mkdir(parents=True, exist_ok=True)
-        mine.touch()
-        try:
-            daemon.acquire(lock, label)
-        finally:
-            mine.unlink(missing_ok=True)
-        queued = time.monotonic() - queued
-    with daemon.held(lock, label):
+    told = []
+
+    def tell(_text):
+        if not told:
+            told.append(True)
+            print(f'GATE QUEUE: waiting for {", ".join(h["label"] for h in fifo_lock.holders("gate", directory))}',
+                  flush=True)
+    with fifo_lock.held('gate', label, directory, tell) as queued:
         yield queued
 
 
