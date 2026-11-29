@@ -54,7 +54,7 @@
 
 /* The size and layer rows sit on the 设定 pane's canvas: their plate is translucent and reads light over the preview. */
 .plate {
-  padding: 8px 8px 2px;
+  padding: var(--ef-sp-8) var(--ef-sp-8) 0;
   background: color-mix(in srgb, var(--ef-canvas) 92%, transparent);
   color: var(--ef-text-1);
 }
