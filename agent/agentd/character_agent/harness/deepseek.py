@@ -4,11 +4,11 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import time
 
 from fsutil import atomic_write_json
+from infra.platform import launch_desktop_app
 
 from .acp_runner import CLIENT_CAPABILITIES, AcpAgent, AcpError, RunnerFailure
 from .transport import without_own_env
@@ -117,12 +117,8 @@ def signed_in(command, timeout=20, *, agent_cls=AcpAgent, env_fn=None):
 
 def open_desktop_client(login_failed_cls, *, run=subprocess.run):
     """Launch the DeepSeek desktop client or raise login_failed_cls('deepseek_desktop_missing')."""
-    if sys.platform == "win32":
-        client = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "DeepSeek Harness" / "DeepSeek Harness.exe"
-        if not client.is_file():
-            raise login_failed_cls("deepseek_desktop_missing")
-        os.startfile(client)
-    elif run(["open", "-b", "com.deepseek.dsh"], capture_output=True, timeout=30).returncode != 0:
+    relpath = Path("Programs") / "DeepSeek Harness" / "DeepSeek Harness.exe"
+    if not launch_desktop_app("com.deepseek.dsh", relpath, run=run):
         raise login_failed_cls("deepseek_desktop_missing")
 
 

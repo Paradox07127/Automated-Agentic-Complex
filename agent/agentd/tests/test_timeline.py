@@ -111,7 +111,7 @@ class TimelineTest(unittest.TestCase):
 
     def test_deny_mode_drops_blacklisted_apps(self):
         stored = self.timeline.ingest([row(T0 + 1, bundle_id="com.1password.1password"),
-                                       row(T0 + 2, app="Discord", bundle_id=None, url_host="discord.com"),
+                                       row(T0 + 2, app="WeChat", bundle_id="com.tencent.xinWeChat", url_host=None),
                                        row(T0 + 3)])
         self.assertEqual(stored, 1)
         self.assertEqual([r["bundle_id"] for r in self.timeline.records(int(T0))], ["x.Code"])

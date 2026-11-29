@@ -9,6 +9,7 @@ import shutil
 import signal
 import socket
 import stat
+import subprocess
 import tempfile
 import threading
 
@@ -144,6 +145,10 @@ def child_environment(tmp):
 
 def store_app_folders(prefix):
     return []
+
+
+def launch_desktop_app(bundle_id, windows_relpath, *, run=subprocess.run):
+    return run(["open", "-b", bundle_id], capture_output=True, timeout=30).returncode == 0
 
 
 def watch_parent(pid, stop, *, hard=True):

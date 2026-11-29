@@ -146,11 +146,16 @@ class ClauseSplitter:
         self._text += self._raw[start:stop]
         self._ends += range(self._fed + start + 1, self._fed + stop + 1)
 
+    def _min_for(self, candidate):
+        if any("\u3040" <= c <= "\u9fff" for c in candidate):
+            return min(self.shortest, MIN_CLAUSE["zh"])
+        return self.shortest
+
     def _cut(self):
         out = []
         while True:
             end = next((m.end() for m in _BOUNDARY.finditer(self._text)
-                        if _sounded(self._text[:m.end()]) >= self.shortest), None)
+                        if _sounded(self._text[:m.end()]) >= self._min_for(self._text[:m.end()])), None)
             if end is None:
                 break
             out += self._take(end)

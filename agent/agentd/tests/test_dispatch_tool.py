@@ -308,7 +308,7 @@ class DispatchToolTests(unittest.TestCase):
         self.line()
         call = self.sessions[-1].calls[-1]
         self.assertNotIn(value['task_id'], call['prompt'])
-        self.assertIn('an explicit ask for Claude Code or Codex: dispatch_session', call['system_prompt'])
+        self.assertIn('Use dispatch_session for separate coding sessions', call['system_prompt'])
         self.db.execute('UPDATE tasks SET created_at=? WHERE task_id=?', (time.time(), value['task_id']))
         self.db.commit()
         self.line()

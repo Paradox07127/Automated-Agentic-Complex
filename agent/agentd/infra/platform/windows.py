@@ -26,6 +26,7 @@ import errno
 import functools
 import msvcrt
 import os
+from pathlib import Path
 import secrets
 import signal
 import stat
@@ -380,6 +381,14 @@ def store_app_folders(prefix):
             return folders
     except OSError:
         return []
+
+
+def launch_desktop_app(bundle_id, windows_relpath, *, run=subprocess.run):
+    client = Path(os.environ.get("LOCALAPPDATA", "")) / windows_relpath
+    if not client.is_file():
+        return False
+    os.startfile(client)
+    return True
 
 
 def watch_parent(pid, stop, *, hard=True):

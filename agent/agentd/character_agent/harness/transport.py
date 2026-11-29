@@ -64,6 +64,11 @@ def check_budget(*values):
             raise ValueError("invalid_budget")
 
 
+def check_budget_cap(value, maximum):
+    if value > maximum:
+        raise ValueError("invalid_budget")
+
+
 def check_local_config(config, *budgets):
     """The checks every local CLI or ACP agent Config shares; budgets are its timeouts. An empty model: the kernel's own."""
     if config.effort not in (None, "low", "medium", "high"):

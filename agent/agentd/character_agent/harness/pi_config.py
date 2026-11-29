@@ -10,7 +10,7 @@ from infra.platform import child_environment
 from infra.urls import api_url_problem, is_loopback
 from tool_gateway.policy import POLICY
 
-from .transport import STARTUP_TIMEOUT, TOOL_TIMEOUT, check_budget
+from .transport import STARTUP_TIMEOUT, TOOL_TIMEOUT, check_budget, check_budget_cap
 
 PI_VERSION = "1.4.0"
 PI_NODE_MINIMUM = "22.19.0"
@@ -100,8 +100,7 @@ class PiConfig:
         if type(self.native_tools) is not bool or type(self.tool_approval) is not bool:
             raise ValueError("invalid_native_tools")
         check_budget(self.max_budget_usd, self.startup_timeout, self.tool_timeout, self.permission_timeout)
-        if self.max_budget_usd > 100.0:
-            raise ValueError("invalid_budget")
+        check_budget_cap(self.max_budget_usd, 100.0)
         for path in (self.node, self.runtime_dir, self.workspace_dir, self.user_agent_dir, *self.skill_dirs):
             if path is not None and not Path(path).is_absolute():
                 raise ValueError("pi_path_must_be_absolute")

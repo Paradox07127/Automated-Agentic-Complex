@@ -80,19 +80,20 @@ else:
     def command_line(cmd): return shlex.split(cmd)
 
 if sys.platform == "win32":
-    from infra.platform.windows import (child_environment, connect_ipc, lock_file, make_private_dir,
-                                        make_private_tree, new_group_options, on_stop_signals, open_private_file,
-                                        owned_by_current_user, private_mode, release_group, serve_ipc,
-                                        set_private_mode, signal_group, stop_own_group, store_app_folders, sync_directory,
-                                        track_group, unlock_file, watch_parent)
+    from infra.platform.windows import (child_environment, connect_ipc, launch_desktop_app, lock_file,
+                                        make_private_dir, make_private_tree, new_group_options, on_stop_signals,
+                                        open_private_file, owned_by_current_user, private_mode, release_group,
+                                        serve_ipc, set_private_mode, signal_group, stop_own_group,
+                                        store_app_folders, sync_directory, track_group, unlock_file, watch_parent)
 else:
-    from infra.platform.posix import (child_environment, connect_ipc, lock_file, make_private_dir, make_private_tree,
-                                      new_group_options, on_stop_signals, open_private_file, owned_by_current_user,
-                                      private_mode, release_group, serve_ipc, set_private_mode, signal_group,
-                                      stop_own_group, store_app_folders, sync_directory, track_group, unlock_file,
-                                      watch_parent)
+    from infra.platform.posix import (child_environment, connect_ipc, launch_desktop_app, lock_file,
+                                      make_private_dir, make_private_tree, new_group_options, on_stop_signals,
+                                      open_private_file, owned_by_current_user, private_mode, release_group,
+                                      serve_ipc, set_private_mode, signal_group, stop_own_group,
+                                      store_app_folders, sync_directory, track_group, unlock_file, watch_parent)
 
-__all__ = ["child_environment", "command_line", "connect_ipc", "lock_file", "long_path", "make_private_dir", "make_private_tree",
-           "new_group_options", "on_stop_signals", "open_private_file", "owned_by_current_user", "plain_path", "private_mode",
-           "release_group", "serve_ipc", "set_private_mode", "signal_group", "stop_own_group", "store_app_folders",
-           "sync_directory", "track_group", "unlock_file", "watch_parent"]
+__all__ = ["child_environment", "command_line", "connect_ipc", "launch_desktop_app", "lock_file", "long_path",
+           "make_private_dir", "make_private_tree", "new_group_options", "on_stop_signals", "open_private_file",
+           "owned_by_current_user", "plain_path", "private_mode", "release_group", "serve_ipc", "set_private_mode",
+           "signal_group", "stop_own_group", "store_app_folders", "sync_directory", "track_group", "unlock_file",
+           "watch_parent"]
