@@ -39,6 +39,7 @@ from infra import paths, plugins
 from infra.localtime import local_time
 from infra.platform import USER_MACHINE
 from infra.store import checkpoint
+from infra.urls import api_url_problem
 from personal.worklog import work_row_allowed
 from sessions.danger import COMMAND_TOOLS, FILE_TOOLS
 from tool_gateway.gateway import SessionKey, ToolGateway
@@ -518,8 +519,9 @@ class CharacterAgentController:
             return self.settings.credential(self.server.models)
         models = self.server.models.snapshot() if self.server.models else {}
         value = models.get("backends", {}).get(provider, {})
-        if provider == "openai" and value.get("base_url", "https://api.openai.com/v1").rstrip("/") != "https://api.openai.com/v1":
-            raise ValueError("unsupported_openai_endpoint")
+        base_url = value.get("base_url")
+        if base_url and api_url_problem(base_url):
+            raise ValueError("invalid_api_url")
         if not value.get("api_key"):
             raise ValueError("missing_provider_api_key")
         return value["api_key"]
@@ -695,12 +697,9 @@ class CharacterAgentController:
         return error, selected
 
     def _acp_error(self, config, wait, locked):
-        from character_agent.harness.acp_agents import lockable
         agent = acp_agent(config)
         if agent is None:
             return "acp_agent_missing"
-        if locked and not lockable(agent):
-            return "acp_agent_unrestricted"
         if agent["id"] == "deepseek-harness":
             if config["auth_source"] == "api_key":
                 return None if self.deepseek_key() else "missing_provider_api_key"
@@ -1195,8 +1194,8 @@ class CharacterAgentController:
             value = self._pi_connection({**config, "provider": "compatible", "auth_source": auth})
         elif provider in ("anthropic", "openai", "deepseek", "xai"):
             base_url = backend["base_url"].rstrip("/")
-            if provider == "openai" and base_url != "https://api.openai.com/v1":
-                raise ValueError("unsupported_openai_endpoint")
+            if base_url and api_url_problem(base_url):
+                raise ValueError("invalid_api_url")
             # Pi's catalog model; the runner reroutes it only when base_url is not the catalog's.
             value = {"provider": provider, "auth_source": "api_key", "base_url": base_url}
         elif provider == "chatgpt":
@@ -1287,7 +1286,7 @@ class CharacterAgentController:
         if not harness(backend).warm_start:
             return
         # The tools a remembered typed turn on the main session runs with (_prepare's native).
-        native = self.jobs is not None
+        native = True
         self._turn.native_tools = native
         try:
             session = runtime.warm_session(harness_tools=native)
@@ -2000,7 +1999,7 @@ class CharacterAgentController:
         span, started = new_span_id(), time.monotonic()
         server._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent"})
         # Only the user's own remembered turn gets the harness's own file and shell tools; no other turn reuses its session.
-        native = self.jobs is not None and main_session and source in ("text", "voice") and trace.get("remember", True)
+        native = main_session and source in ("text", "voice") and trace.get("remember", True)
         self._turn.native_tools = native
         try:
             # The native grant outlives the run by minutes and blocks the next run's session with desktop_busy.
@@ -2014,10 +2013,10 @@ class CharacterAgentController:
                     remember=trace.get("remember", True),
                     knowledge_service=knowledge, memory_session=memory_session, harness_tools=native,
                     orchestration_session=OrchestrationTurn(self, egress.user_text(text), self.settings.snapshot(), server.character,
-                        scope_id, line_id, utterance=text) if main_session and self.jobs and trace.get('remember', True) else None,
+                        scope_id, line_id, utterance=text) if main_session and trace.get('remember', True) else None,
                     question_session=QuestionTurn(self.interactions, self.settings.snapshot()['interactive_tools'], line_id,
                                                   server.character, egress.user_text(text), scope_id)
-                        if main_session and self.jobs and trace.get("remember", True) else None,
+                        if main_session and trace.get("remember", True) else None,
                     conversation_id=trace.get("conversation_id") or (server.history.conversations.active if server.history else None),
                     on_first_token=lambda: server._step(trace, "model.first_token", span),
                     on_tool=lambda *event: server._trace_tool(trace, *event),

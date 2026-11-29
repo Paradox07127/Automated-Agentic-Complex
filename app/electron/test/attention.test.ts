@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import {
   AttentionBeats, AttentionSleepState, type AttentionSample, attentionPayload, type BlacklistRules, browserAsks,
   browserState, CallMic, CALL_MIC_AFTER, CaptureTracker, chooseTitle, coarseBeat, composeSample, coversDisplay, decodeAttention, EMPTY_BLACKLIST, focusLine, frontAudioOut,
-  gateLine, isBrowser, helperEdge, hides, InputActivity, type InputSnapshot, parseBlacklist, PresenceEdges, redactText, Reflex, sensedFields, appKitY,
+  gateLine, isBrowser, helperEdge, hides, InputActivity, type InputSnapshot, mayBePrivate, parseBlacklist, PresenceEdges, redactText, Reflex, sensedFields, appKitY,
   helperY,
 } from '../src/common/attention.ts';
 
@@ -81,9 +81,8 @@ test('composeSample: the focused window\'s AX title comes first, the window titl
 });
 
 test('privacy: the AX title goes through the same rules: incognito, title patterns, redaction, 256 code points', () => {
-  for (const incognito of [null, true]) {
-    assert.equal(sample(withAxTitle('Secret tab', 'x', 'com.apple.Safari'), { browser: { host: null, incognito } }).front?.title, null);
-  }
+  assert.equal(sample(withAxTitle('Secret tab', 'x', 'com.apple.Safari'), { browser: { host: null, incognito: true } }).front?.title, null);
+  assert.equal(sample(withAxTitle('Normal tab', 'x', 'com.apple.Safari'), { browser: { host: null, incognito: null } }).front?.title, 'Normal tab');
   assert.deepEqual(payload(sample(withAxTitle('Payroll 2026', 'notes.txt')), rules({ title_patterns: ['Payroll'] })).front, { app: '<hidden>' });
   const mail = sample(withAxTitle('From a.b@example.com', 'Inbox'));
   assert.equal((payload(mail).front as Record<string, unknown>).title, 'From [邮箱已遮蔽]');
@@ -266,8 +265,8 @@ test('browserState: the url_host is put in agentd\'s normal form, the lower-case
   }
 });
 
-test('composeSample: a browser window whose incognito state is not false gets no title', () => {
-  assert.equal(sample(reply(), { browser: { host: 'apple.com', incognito: null } }).front?.title, null);
+test('composeSample: a browser window whose incognito state is confirmed true gets no title; unknown incognito keeps title', () => {
+  assert.equal(sample(reply(), { browser: { host: 'apple.com', incognito: null } }).front?.title, 'Release notes');
   assert.equal(sample(reply(), { browser: { host: null, incognito: true } }).front?.title, null);
   const normal = sample(reply(), { browser: { host: 'apple.com', incognito: false } });
   assert.equal(normal.front?.title, 'Release notes');
@@ -281,12 +280,15 @@ test('payload: an incognito window is hidden only while blacklist.json says inco
   assert.equal((payload(s).front as Record<string, unknown>).app, 'Google Chrome');
 });
 
-test('payload: a browser of unknown incognito state sends only app and bundle_id', () => {
+test('payload: a browser of unknown incognito state sends full front fields when not blacklisted', () => {
   const s = sample(reply(), { browser: { host: 'apple.com', incognito: null } });
-  assert.deepEqual(payload(s).front, { app: 'Safari', bundle_id: 'com.apple.Safari' });
+  assert.deepEqual(payload(s).front, {
+    app: 'Safari', bundle_id: 'com.apple.Safari', pid: 611, window_id: 812, title: 'Release notes', url_host: 'apple.com',
+    category: 'public.app-category.productivity',
+  });
 });
 
-test('Windows: a browser by its executable name is a browser of unknown incognito state, so it sends no title', () => {
+test('Windows: a browser by its executable name is a browser of unknown incognito state, keeping its title', () => {
   for (const id of ['chrome.exe', 'msedge.exe', 'brave.exe', 'firefox.exe', 'arc.exe']) {
     assert.equal(isBrowser(id), true, id);
     assert.equal(browserAsks(id), id === 'chrome.exe' || id === 'msedge.exe', id);
@@ -305,13 +307,14 @@ test('the other Chromium, Firefox and WebKit browsers in common use are browsers
   }
 });
 
-test('Windows: a packaged app is known only by its AUMID and may be a browser, so its private state is unknown and it sends no title', () => {
-  const aumid = 'Contoso.Browser_8abcdefgh1234!App';
-  assert.deepEqual(browserState(aumid, null), { host: null, incognito: null });
-  const s = sample(reply({ front: { pid: 9, name: 'Contoso Browser', app_id: aumid,
-    window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Private tab' } } }), { browser: browserState(aumid, null) });
-  assert.equal(s.front?.title, null);
-  assert.deepEqual(payload(s).front, { app: 'Contoso Browser', bundle_id: aumid });
+test('Windows: a packaged MSIX app AUMID is not treated as an incognito browser', () => {
+  const aumid = 'Microsoft.WindowsTerminal_8wekyb3d8bbwe!App';
+  assert.equal(mayBePrivate(aumid), false);
+  assert.deepEqual(browserState(aumid, null), { host: null, incognito: false });
+  const s = sample(reply({ front: { pid: 9, name: 'Windows Terminal', app_id: aumid,
+    window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'PowerShell' } } }), { browser: browserState(aumid, null) });
+  assert.equal(s.front?.title, 'PowerShell');
+  assert.deepEqual(payload(s).front, { app: 'Windows Terminal', bundle_id: aumid, pid: 9, window_id: 3, title: 'PowerShell', url_host: null });
 });
 
 // ---- Privacy: secure input, redaction, title length

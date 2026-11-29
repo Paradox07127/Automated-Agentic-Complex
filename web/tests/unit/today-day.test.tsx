@@ -196,4 +196,19 @@ describe('今天: work memory first, today’s reads when it is absent', () => {
     expect(sheet.textContent).toContain('结果');
     expect(sheet.textContent).toContain(L1.outcome);
   });
+
+  it('allows stepping back beyond 6 days according to configured history_retention', async () => {
+    const request = getBridge().agentd.request.bind(getBridge().agentd);
+    vi.spyOn(getBridge().agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) =>
+      method === 'GET' && path === '/runtime/public'
+        ? Promise.resolve({ status: 200, body: { version: '0.1', mode: 'dev', history_retention: '30d', capabilities: {} } })
+        : request(method as never, path, body)) as typeof request);
+    mount();
+    const prev = await screen.findByRole('button', { name: '前一日' });
+    for (let i = 0; i < 10; i += 1) {
+      expect(prev.hasAttribute('disabled')).toBe(false);
+      fireEvent.click(prev);
+    }
+    expect(prev.hasAttribute('disabled')).toBe(false);
+  });
 });

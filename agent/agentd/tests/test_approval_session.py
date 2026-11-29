@@ -63,14 +63,23 @@ class ApprovalSessionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'invalid_approval'):
             self.approve(arguments={'command': 'rm -rf out'})
 
-    def test_card_question_follows_the_reply_language(self):
-        self.answer = 'allow'
-        for run, language, question in (('en-run', 'en', 'Allow this operation this time?'), ('zh-run', 'zh-Hans', '是否允许这一次操作？')):
+    def test_card_question_and_options_follow_the_reply_language(self):
+        for run, language, question, labels in (
+                ('en-run', 'en', 'Allow this operation this time?', ['Allow', 'Allow for this conversation', 'Deny']),
+                ('ja-run', 'ja', '今回のこの操作を許可しますか？', ['許可', 'この会話では常に許可', '拒否']),
+                ('zh-run', 'zh-Hans', '是否允许这一次操作？', ['允许', '本对话都允许', '拒绝'])):
             with self.subTest(language=language):
                 self.store.begin(run, 'conversation-' + run, 'role', 0)
+                self.answer = labels[0]
                 self.service.approve(run, {'tool': 'send', 'arguments': {}}, valid=lambda: True, character_id='role',
                                      single_only=True, language=language)
-                self.assertEqual(self.cards[-1]['data']['questions'][0]['question'], question)
+                q = self.cards[-1]['data']['questions'][0]
+                self.assertEqual(q['question'], question)
+                self.assertEqual([o['label'] for o in q['options']], [labels[0], labels[2]])
+                self.answer = labels[1]
+                self.service.approve(run, {'server': 'remote', 'tool': 'run', 'catalog_sha256': 'c1', 'arguments': {}},
+                                     valid=lambda: True, character_id='role', language=language)
+                self.assertEqual([o['label'] for o in self.cards[-1]['data']['questions'][0]['options']], labels)
 
     def test_danger_still_asks_and_rejects_forged_session_answer(self):
         self.approve()

@@ -18,7 +18,7 @@ export interface SendOptions {
   look: boolean;
   /** Keep this turn out of the history and memory. */
   no_memory: boolean;
-  /** The 资料 scope this turn may read; never with no_memory. */
+  /** The 资料 scope this turn may read. */
   scope_id?: string;
   /** Picker handles not yet made into a scope; the page makes it once the user has agreed to the send. */
   files?: PickedHandle[];
@@ -107,7 +107,7 @@ export const MAX_TEXT = 8000;
 const MAX_FILES = 16;
 const MAX_IMAGE = 5 * 1024 * 1024;
 
-const NO_AGENT = `${offReason('personal_agent')}，不能带文件`;
+const NO_ATTACH = `${offReason('light_ai')}，不能带文件`;
 
 /** The draft after its line went: the text only if it was not edited since, and not the files the line took. */
 const without = (cur: Draft, sent: Draft): Draft => ({ ...EMPTY, text: cur.text === sent.text ? '' : cur.text, files: cur.files.filter((f) => !sent.files.some((s) => s.handle === f.handle)) });
@@ -122,12 +122,16 @@ export function Composer(p: ComposerProps) {
     setD((key != null && drafts.get(key)) || EMPTY);
   }
   const [note, setNote] = useState<string | null>(null);
-  const agent = usePlugins().personal_agent;
+  const plugins = usePlugins();
+  const canAttach = plugins.light_ai || plugins.harness_bridge;
   const noModel = NO_MODEL.has(p.modelError ?? p.kernel?.reason ?? '');
   // The topic and draft on screen now, for work that finishes later.
   const now = useRef({ key, d });
   now.current = { key, d: shown === key ? d : (key != null && drafts.get(key)) || EMPTY };
   const inflight = useRef(false);
+  const [turnSeq, setTurnSeq] = useState(0);
+  const prewarmed = useRef(new Set<string>());
+  const warmKey = `${key ?? ''}:${turnSeq}`;
   /** Changes the draft of topic `k`, on screen or not; with the composer gone it stays in `drafts`. */
   const update = (k: string | null, change: (cur: Draft) => Draft) => {
     const next = change(k === now.current.key ? now.current.d : (k != null && drafts.get(k)) || EMPTY);
@@ -143,11 +147,14 @@ export function Composer(p: ComposerProps) {
     if (key != null) drafts.set(key, d);
   }, [key, d]);
   useEffect(() => {
-    if (p.history || d.text.trim() === '') return;
+    if (p.history || d.text.trim() === '' || prewarmed.current.has(warmKey)) return;
     // A failed warm-up changes nothing: the send that follows reports the same error.
-    const t = setTimeout(() => void post('/chat/prewarm', {}).catch(() => undefined), PREWARM_PAUSE_MS);
+    const t = setTimeout(() => {
+      prewarmed.current.add(warmKey);
+      void post('/chat/prewarm', {}).catch(() => undefined);
+    }, PREWARM_PAUSE_MS);
     return () => clearTimeout(t);
-  }, [d.text]);
+  }, [p.history, d.text, warmKey]);
   useEffect(() => {
     if (!p.draft || p.draft.topic !== key) return;
     // An example never replaces what the user typed.
@@ -193,25 +200,28 @@ export function Composer(p: ComposerProps) {
       const result = await p.onSend(said, {
         look,
         no_memory: from.noMem,
-        ...(from.scope && !from.noMem ? { scope_id: from.scope } : from.files.length > 0 && !from.noMem ? { files: from.files } : {}),
+        ...(from.scope ? { scope_id: from.scope } : from.files.length > 0 ? { files: from.files } : {}),
         ...(p.quote ? { quote_turn: { turn_id: p.quote.turn_id, part: p.quote.part } } : {}),
       });
       if (result === 'kept') return;
       if (typeof result === 'object') return update(k, (cur) => ({ ...cur, scope: result.scope_id, files: cur.files.filter((f) => !from.files.some((s) => s.handle === f.handle)) }));
       update(k, (cur) => (result === 'sent' ? without(cur, from) : { ...cur, files: cur.files.filter((f) => !from.files.some((s) => s.handle === f.handle)) }));
-      if (result === 'sent' && k === now.current.key) {
-        setNote(null);
-        p.onClearQuote?.();
+      if (result === 'sent') {
+        setTurnSeq((n) => n + 1);
+        if (k === now.current.key) {
+          setNote(null);
+          p.onClearQuote?.();
+        }
       }
     } finally {
       inflight.current = false;
     }
   };
-  /** Files picked, dropped or pasted join the draft of `k`, unless 这句不记 turned on or the tray filled meanwhile. */
+  /** Files picked, dropped or pasted join the draft of `k`, unless the tray filled meanwhile. */
   const take = (k: string | null, got: PickedHandle[], text: string | null) =>
     update(k, (cur) => {
-      tell(k, cur.noMem ? '开启「此轮不记录」时不可附带文件' : text);
-      return cur.noMem ? cur : { ...cur, files: [...cur.files, ...got].slice(0, MAX_FILES) };
+      tell(k, text);
+      return { ...cur, files: [...cur.files, ...got].slice(0, MAX_FILES) };
     });
   const addFile = async () => {
     const k = key;
@@ -225,8 +235,7 @@ export function Composer(p: ComposerProps) {
   /** Pasted images go as bytes (they have no path), every other file through the shell's drop handles. */
   const adopt = async (files: File[], pasted: boolean) => {
     const k = key;
-    if (!agent) return setNote(NO_AGENT);
-    if (now.current.d.noMem) return setNote('开启「此轮不记录」时不可附带文件');
+    if (!canAttach) return setNote(NO_ATTACH);
     const f = getBridge().files;
     const asked = files.slice(0, Math.max(MAX_FILES - now.current.d.files.length, 0));
     const images = pasted ? asked.filter((x) => x.type.startsWith('image/')) : [];
@@ -245,9 +254,9 @@ export function Composer(p: ComposerProps) {
     take(k, got, left > 0 ? `${left} 个文件未能附加${reason ? `：${reason}` : ''}` : null);
   };
   const plus: MenuItem[] = [
-    { kind: 'item', label: '添加文件或图片', disabled: !agent || d.noMem || d.files.length >= MAX_FILES, ...(!agent ? { reason: NO_AGENT } : d.noMem ? { reason: '开启「此轮不记录」时不可附带文件' } : d.files.length >= MAX_FILES ? { reason: `最多附带 ${MAX_FILES} 个文件` } : {}), onSelect: () => void addFile() },
+    { kind: 'item', label: '添加文件或图片', disabled: !canAttach || d.files.length >= MAX_FILES, ...(!canAttach ? { reason: NO_ATTACH } : d.files.length >= MAX_FILES ? { reason: `最多附带 ${MAX_FILES} 个文件` } : {}), onSelect: () => void addFile() },
     { kind: 'item', label: '附带当前屏幕识读', checked: look, disabled: p.lookOff != null, ...(p.lookOff ? { reason: p.lookOff } : {}), onSelect: () => edit({ look: !d.look }) },
-    { kind: 'item', label: '此轮不记录', checked: d.noMem, disabled: d.files.length > 0, ...(d.files.length > 0 ? { reason: '附带文件时无法开启「此轮不记录」' } : {}), onSelect: () => edit({ noMem: !d.noMem }) },
+    { kind: 'item', label: '此轮不记录', checked: d.noMem, onSelect: () => edit({ noMem: !d.noMem }) },
   ];
   const tray: TrayItem[] = [
     ...d.files.map((f, i) => ({
@@ -321,7 +330,7 @@ export function Composer(p: ComposerProps) {
           onKeyDown={onKey}
           onPaste={(e) => {
             const files = [...e.clipboardData.files];
-            if (files.length === 0 || d.noMem) return;
+            if (files.length === 0) return;
             // A clipboard with text too keeps its text paste.
             if (e.clipboardData.getData('text/plain') === '') e.preventDefault();
             void adopt(files, true);

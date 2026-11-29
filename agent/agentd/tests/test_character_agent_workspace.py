@@ -56,10 +56,11 @@ class WorkspaceTests(WorkspaceCase):
         self.assertEqual(self.call('artifact_read', {'path': 'x.md'})['text'], 'hello [hidden]')
 
     def test_artifact_paths_allow_text_and_code_formats(self):
-        for name in ('x.md', 'x.py', 'x.log', 'x.yaml'):
+        for name in ('x.md', 'x.py', 'x.log', 'x.yaml', 'Makefile', 'schema.graphql', 'App.vue'):
             self.assertEqual(self.call('artifact_write', {'path': name, 'content': 'x'})['version'], 1)
-        for bad in ('x.env', 'x.exe'):
+        for bad in ('x.env', '.env', 'x.exe', 'x.pdf'):
             self.assertCode('unsupported_format', lambda: self.call('artifact_write', {'path': bad, 'content': 'x'}))
+        self.assertCode('unsupported_encoding', lambda: self.call('artifact_write', {'path': 'bin.txt', 'content': 'a\x00b'}))
 
     def test_an_unsupported_format_error_names_the_text_formats_it_takes(self):
         with self.assertRaises(WorkspaceError) as error:
@@ -81,10 +82,13 @@ class WorkspaceTests(WorkspaceCase):
         self.assertCode('invalid_roots', lambda: self.service.create_scope([], str(self.output)))
         self.assertCode('invalid_root', lambda: self.service.create_scope([str(self.root / 'missing')], str(self.output)))
 
-    def test_folder_scope_without_output_root_writes_to_drop_outputs(self):
+    def test_folder_scope_without_output_root_writes_to_drop_outputs_and_does_not_expire(self):
         scope = self.service.create_scope(roots=[str(self.inputs)])
         self.assertEqual(scope['kind'], 'directory')
+        self.assertIsNone(scope['expires_at'])
         self.assertEqual(scope['output']['path'], str((self.root / 'state' / 'drop-outputs' / scope['scope_id']).resolve()))
+        self.service.clock = lambda: scope['created_at'] + 30 * 86400
+        self.assertEqual(self.service.validate_scope(scope['scope_id'])['scope_id'], scope['scope_id'])
 
     def test_run_files_lists_writes_and_modifies_with_line_counts(self):
         self.call('artifact_write', {'path': 'new.md', 'content': 'a\nb\nc\n'})
@@ -201,14 +205,25 @@ class DropScopeTests(unittest.TestCase):
         self.assertTrue(Path(scope['output']['path']).is_relative_to((self.root / 'state').resolve()))
 
     def test_drop_scope_reports_unsupported_types(self):
-        (self.folder / 'paper.pdf').write_bytes(b'%PDF-synthetic')
+        (self.folder / 'archive.zip').write_bytes(b'PK')
         (self.folder / 'clip.mov').write_bytes(b'moov')
-        scope = self.drop('paper.pdf', 'note.md', 'clip.mov')
+        scope = self.drop('archive.zip', 'note.md', 'clip.mov')
         self.assertEqual(scope['unsupported'], [
-            {'path': str(self.folder / 'paper.pdf'), 'reason': 'unsupported_type'},
+            {'path': str(self.folder / 'archive.zip'), 'reason': 'unsupported_type'},
             {'path': str(self.folder / 'clip.mov'), 'reason': 'unsupported_type'}])
         self.assertEqual([f['path'] for f in scope['files']], [str((self.folder / 'note.md').resolve())])
-        self.assertCode('no_supported_files', lambda: self.drop('paper.pdf'))
+        self.assertCode('no_supported_files', lambda: self.drop('archive.zip'))
+
+    def test_drop_scope_accepts_a_pdf(self):
+        (self.folder / 'paper.pdf').write_bytes(b'%PDF-synthetic')
+        self.assertEqual(self.drop('paper.pdf')['unsupported'], [])
+
+    def test_drop_scope_accepts_extensionless_utf8_text_and_rejects_binary(self):
+        (self.folder / 'Makefile').write_text('all:\n\techo ok\n', encoding='utf-8')
+        (self.folder / 'rawbin').write_bytes(b'\x7fELF\x00\x01')
+        scope = self.drop('Makefile', 'rawbin')
+        self.assertEqual([Path(f['path']).name for f in scope['files']], ['Makefile'])
+        self.assertEqual(scope['unsupported'], [{'path': str(self.folder / 'rawbin'), 'reason': 'unsupported_type'}])
 
     def test_drop_scope_accepts_source_code_and_logs_but_not_env_files(self):
         (self.folder / 'tool.py').write_text('print(1)\n', encoding='utf-8', newline='')

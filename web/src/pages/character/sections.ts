@@ -71,7 +71,7 @@ export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, u
 };
 
 /** Drawn only in 开发者模式, each with the DEV mark. */
-export const DEV_ONLY_ROWS: ReadonlySet<string> = new Set(['rnd.aa', 'rnd.size', 'rnd.shadow']);
+export const DEV_ONLY_ROWS: ReadonlySet<string> = new Set();
 
 export const ROW_DESC: Readonly<Record<string, string>> = {
   'beh.sit': '坐在窗口顶部边缘',

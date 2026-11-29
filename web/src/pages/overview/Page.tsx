@@ -4,11 +4,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { getBridge } from '../../bridge';
 import { get } from '../../bridge/agentd';
+import { useRuntimePublic } from '../../data/runtime';
 import { dayKey, effectiveState, formatClock, sortPending } from '../../domain';
 import type { WireSchedule } from '../../domain/schedules';
 import { IconBtn, Menu, Btn, PageIssues, Region, Tabs, type IconName, type MenuItem } from '../../ui';
 import { PowerState, StatusLamp } from '../../ui/game';
 import { useDemo } from '../../shell/demo';
+import { useDevMode } from '../../shell/devMode';
 import { navRoute } from '../../shell/nav';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
@@ -41,8 +43,8 @@ const TABS: Array<{ id: BriefTab; label: string; icon: IconName }> = [
   { id: 'dt', label: '明细', icon: 'data' },
 ];
 const WEEK = '日一二三四五六';
-/** The pager reaches this many days before today. */
-const BACK = 6;
+/** Default day pager cap when retention is 'keep' or not yet loaded. */
+const DEFAULT_BACK = 90;
 
 /** `YYYY-MM-DD` moved by `n` local days. */
 function shift(date: string, n: number): string {
@@ -52,6 +54,7 @@ function shift(date: string, n: number): string {
 
 export function OverviewPage() {
   const { state, demo, still } = useDemo();
+  const dev = useDevMode();
   const go = useGo();
   const toast = useToast();
   const ov = useOverview(demo, state);
@@ -77,10 +80,12 @@ export function OverviewPage() {
     if (forward || params.create) history.replace(navRoute({ page: 'tasks', sel: forward ?? undefined, create: params.create ?? undefined }));
   }, [forward, params.create, history]);
 
+  const retention = useRuntimePublic({ demo: demo === 'kernel-off' ? 'logged-out' : null, select: (r) => r.history_retention }).data;
+  const back = retention === '7d' ? 6 : retention === '30d' ? 29 : DEFAULT_BACK;
   const url = new URLSearchParams(search);
   const today = dayKey(clock());
   const asked = url.get('date');
-  const date = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked >= shift(today, -BACK) && asked <= today ? asked : today;
+  const date = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked >= shift(today, -back) && asked <= today ? asked : today;
   const isToday = date === today;
   const navigate = useNavigate();
   const put = (next: { tab?: BriefTab; date?: string }) =>
@@ -149,7 +154,7 @@ export function OverviewPage() {
     voice: her,
     ...(timeOn && { fg: { open: () => put({ tab: 'tm' }), to: '前往时间页签' } }),
     mem: { open: () => go({ page: 'memory', view: 'about' }), to: '前往记忆' },
-    cost: { open: () => go({ page: 'diag', tab: 'flow', item: 'usage' }), to: '前往诊断用量页' },
+    ...(dev && { cost: { open: () => go({ page: 'diag', tab: 'flow', item: 'usage' }), to: '前往诊断用量页' } }),
     code: { open: () => go({ page: 'tasks' }), to: '前往任务' },
   };
   const tabProps = (d: BriefTabProps['day']): BriefTabProps => ({
@@ -262,7 +267,7 @@ export function OverviewPage() {
         right={
           <>
             <span className={styles.date}>
-              <IconBtn icon="chevl" label="前一日" size="sm" disabled={date <= shift(today, -BACK)} disabledReason={`最多可回溯 ${BACK} 天`} onClick={() => put({ date: shift(date, -1) })} />
+              <IconBtn icon="chevl" label="前一日" size="sm" disabled={date <= shift(today, -back)} disabledReason={`最多可回溯 ${back} 天`} onClick={() => put({ date: shift(date, -1) })} />
               <span className="num" data-date={date}>
                 {mm}.{dd}
                 <span data-fold="1"> 周{WEEK[new Date(day0).getDay()]}</span>

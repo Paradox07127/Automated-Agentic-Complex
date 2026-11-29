@@ -36,8 +36,8 @@ test('config.json without `plugins` reads the registry defaults; an id it names 
   assert.deepEqual(config({ plugins: { daily_brief: true } }).plugins, { ...DEFAULT_PLUGINS, daily_brief: true });
 });
 
-test('an unknown plug-in id, a value that is not a boolean or a `plugins` that is not an object is a config error', () => {
-  assert.throws(() => config({ plugins: { screen_awarenes: true } }), (e: unknown) => e instanceof ConfigError && e.message === '未知插件 screen_awarenes');
+test('an unknown plug-in id is tolerated; a value that is not a boolean or a `plugins` that is not an object is a config error', () => {
+  assert.deepEqual(config({ plugins: { screen_awarenes: true } }).plugins, DEFAULT_PLUGINS);
   assert.throws(() => config({ plugins: { light_ai: 'yes' } }), (e: unknown) => e instanceof ConfigError && e.message === '字段 plugins.light_ai 类型错误');
   assert.throws(() => config({ plugins: ['light_ai'] }), (e: unknown) => e instanceof ConfigError && e.message === '字段 plugins 类型错误');
 });

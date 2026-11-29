@@ -2,7 +2,7 @@
 import threading
 import time
 
-from tool_gateway.computer_use import ComputerControlClient, ComputerUseError
+from tool_gateway.computer_use import ComputerControlClient, ComputerUseError, mcp_result
 from tool_gateway.policy import MIRRORS
 from tool_gateway.registry import tool_error
 
@@ -68,7 +68,7 @@ class DesktopLeases:
             self._revoke(key.run_id, client, "conversation_switch", done)
 
     def computer_call(self, key, name, args, *, timeout):
-        """Private Messages loop: pixels stay in memory and grants never block for renewal."""
+        """Private Messages loop: pixels stay in memory."""
         with self._lock:
             self._task_runs.add(key.run_id)
         return self.call(key, name, args, computer_task=True, timeout=timeout)
@@ -78,9 +78,6 @@ class DesktopLeases:
         config = self._config()
         if config is None:
             return {"error": {"code": "desktop_unavailable"}}
-        # The first bridge is text/AX only. Never stringify pixels into model text.
-        if args.get("include_image") and not computer_task:
-            return {"error": {"code": "image_bridge_unavailable"}}
         with self._lock:
             key = self._runs.get(key.run_id, key)
             client = self._held.get(_lease(key))
@@ -99,16 +96,13 @@ class DesktopLeases:
             self._report("desktop.lease_opened", {"run_id": key.run_id, "session_id": key.native_session}, key.run_id)
         try:
             if computer_task:
-                old_timeout, old_wait = client.timeout, client.wait_for_permission
-                try:
-                    remaining = task_deadline - time.monotonic()
-                    if remaining <= 0:
-                        return tool_error("bridge_timeout")
-                    client.timeout = min(10, remaining)
-                    client.wait_for_permission = False
-                    result = client.call(name, args)
-                finally:
-                    client.timeout, client.wait_for_permission = old_timeout, old_wait
+                remaining = task_deadline - time.monotonic()
+                if remaining <= 0:
+                    return tool_error("bridge_timeout")
+                base_timeout = client.timeout if isinstance(client.timeout, (int, float)) else 195
+                result = client.call(name, args, timeout=min(base_timeout, remaining), wait_for_permission=True)
+            elif timeout is not None:
+                result = client.call(name, args, timeout=timeout)
             else:
                 result = client.call(name, args)
         except ComputerUseError as error:
@@ -123,8 +117,15 @@ class DesktopLeases:
                 return {k: clean(item) for k, item in value.items() if k != "image"}
             return value
         cleaned = clean(result)
-        if computer_task and "image" in result:
-            cleaned["image"] = result["image"]
+        if computer_task:
+            if "image" in result:
+                cleaned["image"] = result["image"]
+            return cleaned
+        if "image" in result and result["image"] is not None:
+            try:
+                return {"content": mcp_result({**cleaned, "image": result["image"]})["content"]}
+            except ComputerUseError as error:
+                return tool_error(error.code)
         return cleaned
 
     def release(self, run_id, reason):

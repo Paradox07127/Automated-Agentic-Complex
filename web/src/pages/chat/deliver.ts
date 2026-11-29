@@ -1,7 +1,7 @@
 import { getBridge } from '../../bridge';
 import { AgentdCallError, get, isConflict, post, seg } from '../../bridge/agentd';
 import { formatScheduleTime } from '../../domain/schedules';
-import { conversationCreate, formatClock, fromConversation, type WireConversation } from '../../domain';
+import { conversationCreate, conversationDelete, formatClock, fromConversation, type WireConversation } from '../../domain';
 import type { WireScope } from '../settings/wire';
 import type { ChatDeps, SendTarget } from './actions';
 import type { SendOptions, SendResult } from './Composer';
@@ -81,6 +81,7 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
     const local = `local-${++localIds}`;
     d.addReply({ line_id: local, conversation_id: convId, run_id: null, generation: 0, said: text, options: sent, at: clock(), side: d.busy && !away });
     let swapped = false;
+    let activated = false;
     try {
       for (let swap = away; ; swap = true) {
         try {
@@ -97,6 +98,10 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
             convId = made.id;
             d.settleReply(local, { conversation_id: made.id });
             if (d.shown() === null) d.select(made.id);
+            d.reload.list();
+          } else if (!activated && d.conv && d.conv.id === convId && !d.conv.active && !d.conv.archived) {
+            await post(`/conversations/${seg(convId)}/activate`, conversationDelete(d.conv));
+            activated = true;
             d.reload.list();
           }
           // A flag goes out only when on: an explicit look:false would also stop agentd's own 看一下 keyword.

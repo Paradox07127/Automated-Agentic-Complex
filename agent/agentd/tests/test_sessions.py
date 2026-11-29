@@ -980,6 +980,8 @@ class SessionsTest(unittest.TestCase):
         env = {"PATH": "/bin", "ANTHROPIC_API_KEY": "k", "AGENTD_HOOK_TOKEN": "t", "AGENTD_PORT": "1",
                "AAC_CODEX_API_KEY": "c", "AAC_TTS_TOKEN": "s"}
         with unittest.mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(child_env(), {"PATH": "/bin", "ANTHROPIC_API_KEY": "k"})
+        with unittest.mock.patch.dict(os.environ, {**env, "AAC_ANTHROPIC_API_KEY": "k"}, clear=True):
             self.assertEqual(child_env(), {"PATH": "/bin"})
 
 

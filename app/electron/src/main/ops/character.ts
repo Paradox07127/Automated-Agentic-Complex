@@ -93,11 +93,13 @@ function motionFailure(e: unknown): MotionFailure {
   return { reason: 'internal', detail: e instanceof Error ? e.message : String(e) };
 }
 
-/** The panels and motion_tool import on the current character while
- *  the switch is held, then the renderer restarts. `noLibrary` is the detail without a
- *  library. */
-async function importMotion(ctx: OpsContext, picker: ImportPicker, kind: ImportKind, motion: string[], message: string,
-  noLibrary: string): Promise<unknown> {
+/** Direct motion_tool import on the current character while the switch is held, then the renderer restarts. */
+async function importMotionWithFiles(
+  ctx: OpsContext,
+  kind: ImportKind,
+  noLibrary: string,
+  chooseFiles: () => Promise<{ source: string; extras: string[]; bgm: string | null } | null>,
+): Promise<Record<string, unknown>> {
   try {
     const catalog = ctx.library?.catalog, link = ctx.avatar, sw = ctx.switcher;
     if (!catalog) throw new MotionFailureError({ reason: 'internal', detail: noLibrary });
@@ -106,24 +108,44 @@ async function importMotion(ctx: OpsContext, picker: ImportPicker, kind: ImportK
       ctx.mmdSync?.sync.checkIdle();
       const missing = missingComponent(ctx);
       if (missing !== null) throw new MotionFailureError({ reason: 'internal', detail: missing });
-      const paths = await picker.files({ title: '导入动作', message, extensions: pickerExtensions(motion), multiple: true });
-      if (paths.length === 0) return { ok: false, reason: 'cancelled' };
-      const files = motionFiles(paths, motion);
-      // Cancelling the BGM panel imports without BGM.
-      const bgm = files.asksBgm ? (await picker.files({ title: '选择背景音乐', message: '可选：和动作一起播放的音频；取消则不带背景音乐导入',
-        extensions: BGM_EXTENSIONS, multiple: false }))[0] ?? null : null;
-      const action = await imports(ctx).tracker.run(kind, motionImportTitle(files.source), async (progress) => {
+      const chosen = await chooseFiles();
+      if (chosen === null) return { ok: false, reason: 'cancelled' };
+      const action = await imports(ctx).tracker.run(kind, motionImportTitle(chosen.source), async (progress) => {
         const host = validationHost(ctx, (detail) => new MotionFailureError({ reason: 'validate_failed', detail }));
         const { last, status, stderr } = await ctx.library!.runTool('motion_tool.py',
-          motionImportArgs(dirname(catalog), character, files.source, files.extras, bgm, host), progress);
+          motionImportArgs(dirname(catalog), character, chosen.source, chosen.extras, chosen.bgm, host), progress);
         if (status !== 0) throw new MotionFailureError(toolFailure(stderr));
         return importedMotion(last);
       }, () => reloadAvatar(ctx, link));
       return { ok: true, action };
-    });
+    }) as Record<string, unknown>;
   } catch (e) {
     return motionReply(motionFailure(e), false);
   }
+}
+
+/** Direct motion import for files dropped onto the avatar without going through picker dialogs. */
+export function importDroppedMotion(
+  ctx: OpsContext,
+  files: { source: string; extras: string[]; bgm: string | null },
+): Promise<Record<string, unknown>> {
+  return importMotionWithFiles(ctx, 'motion', NO_LIBRARY, async () => files);
+}
+
+/** The panels and motion_tool import on the current character while
+ *  the switch is held, then the renderer restarts. `noLibrary` is the detail without a
+ *  library. */
+function importMotion(ctx: OpsContext, picker: ImportPicker, kind: ImportKind, motion: string[], message: string,
+  noLibrary: string): Promise<Record<string, unknown>> {
+  return importMotionWithFiles(ctx, kind, noLibrary, async () => {
+    const paths = await picker.files({ title: '导入动作', message, extensions: pickerExtensions(motion), multiple: true });
+    if (paths.length === 0) return null;
+    const files = motionFiles(paths, motion);
+    // Cancelling the BGM panel imports without BGM.
+    const bgm = files.asksBgm ? (await picker.files({ title: '选择背景音乐', message: '可选：和动作一起播放的音频；取消则不带背景音乐导入',
+      extensions: BGM_EXTENSIONS, multiple: false }))[0] ?? null : null;
+    return { source: files.source, extras: files.extras, bgm };
+  });
 }
 
 /** The validation host, its failure made by `failed`. */

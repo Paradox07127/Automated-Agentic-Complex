@@ -9,7 +9,6 @@ export const route: PageRoute = {
   en: 'Tasks',
   order: 95,
   group: 'secondary',
-  nav: false,
   plugin: 'personal_agent',
   component: lazyRouteComponent(() => import('./Gate'), 'TasksGate'),
 };

@@ -265,7 +265,7 @@ const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
 };
 
 /** Rows only a developer needs. */
-const DEV_ROWS: ReadonlySet<string> = new Set(['testcard', 'exe', 'provider', 'routes', 'runsrc', 'piTools', 'agentd', 'devparams']);
+const DEV_ROWS: ReadonlySet<string> = new Set(['testcard', 'routes', 'piTools', 'agentd', 'devparams']);
 
 export const REGISTRY: RegEntry[] = RAW.map(([id, group, section, label, keywords = '', action]) => {
   const plugin = ROW_PLUGIN[id];

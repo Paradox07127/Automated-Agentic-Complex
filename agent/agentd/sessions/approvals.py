@@ -45,8 +45,7 @@ class ApprovalRequest:
                                    window=deadline - created)
         self.danger = {"dangerous": self.verdict.dangerous, "rule": self.verdict.rule}
         # {"kind", "detail", "updates"} when the agent itself offers allowing this for the rest of the session.
-        self.session_scope = session_scope if not (summary_truncated or content_preview_truncated
-                                                   or self.verdict.dangerous) else None
+        self.session_scope = session_scope if not (summary_truncated or self.verdict.dangerous) else None
         self.created = created
         self.created_at = time.time()  # epoch seconds; created is on the broker clock
         self.deadline = deadline

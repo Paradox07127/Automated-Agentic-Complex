@@ -190,7 +190,7 @@ export function BubbleRoot() {
     main = <p className={bubble.text}>{f.title}：{f.reason}</p>;
     text = `${f.title}：${f.reason}`;
     card = f.id;
-    one = <Btn variant="text" size="sm" onClick={() => bridge.window.openMain(navRoute({ page: 'overview', sel: f.task_id }))}>看详情</Btn>;
+    one = <Btn variant="text" size="sm" onClick={() => bridge.window.openMain(navRoute({ page: 'tasks', sel: f.task_id }))}>看详情</Btn>;
     away = { key: `card:${f.id}`, text, ms: ERROR_MS };
   } else if (bar?.phase === 'error') {
     const { reason, next } = failOf(bar);
@@ -212,7 +212,7 @@ export function BubbleRoot() {
     text = d.title;
     time = '刚刚';
     card = d.id;
-    one = <Btn variant="text" size="sm" onClick={() => bridge.window.openMain(navRoute(d.task_id ? { page: 'overview', sel: d.task_id } : { page: 'overview' }))}>打开</Btn>;
+    one = <Btn variant="text" size="sm" onClick={() => bridge.window.openMain(navRoute(d.task_id ? { page: 'tasks', sel: d.task_id } : { page: 'tasks' }))}>打开</Btn>;
     away = { key: `card:${d.id}`, text, ms: lingerMs(text) };
   } else if (cards.look) {
     kind = 'notice';

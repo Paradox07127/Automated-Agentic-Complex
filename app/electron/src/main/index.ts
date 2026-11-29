@@ -628,8 +628,9 @@ const watchers = config && hostLink && helper ? shellWatchers({
   // FocusVisibility's own hide is not the user's, so it does not go through setAvatarHidden.
   setFocusHidden: (hidden) => {
     hostLink.setVisible(!hidden);
-    visibility.reason = hidden ? 'focus_overlap' : 'focus_clear';
-    reports?.visibility(hidden, visibility.reason);
+    const reason = hidden ? 'focus_overlap' : 'focus_clear';
+    visibility.set(hidden, reason);
+    reports?.visibility(hidden, reason);
     runtimeChanged();
   },
   log: (line) => appendLog(config!.supportDir, 'companion', line),
@@ -680,6 +681,7 @@ const control = config && helper ? shellControl({
   argv: process.argv, helper, ...(sharedBlacklist && { blacklist: sharedBlacklist }), supportDir: config.supportDir, configPath, agentdStateDir: config.agentdStateDir,
   saved: (path) => loadConfig(path),
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
+  isPanelInput: (kind) => controlPanel?.ownsInput(kind) ?? false,
   log: (line) => appendLog(config!.supportDir, 'companion', line),
   onState: (state, raise) => {
     desktop?.source.setComputerUse(state);

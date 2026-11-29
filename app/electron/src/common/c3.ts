@@ -150,7 +150,7 @@ export function touchSettings(saved: Record<string, unknown>): { regions: boolea
 }
 
 /** Heartbeat watchdog thresholds in seconds. */
-export const WATCHDOG = { firstHeartbeat: 10, receiving: 0.8, clickThrough: 10, stale: 0.3, renderStall: 4 } as const;
+export const WATCHDOG = { firstHeartbeat: 10, receiving: 8.0, clickThrough: 10, stale: 0.3, renderStall: 4 } as const;
 
 export type WatchdogVerdict = { kill: 'first_heartbeat_timeout' | 'heartbeat_timeout' | 'render_stall' } | { log: 'stale' | 'resumed' } | null;
 

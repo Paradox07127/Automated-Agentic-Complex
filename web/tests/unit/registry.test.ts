@@ -3,8 +3,8 @@ import { findRoute, pageRoutes } from '../../src/shell/registry';
 import { parseDemo } from '../../src/shell/demo';
 import { searchSettings } from '../../src/pages/settings/registry';
 
-const pages = ['home', 'overview', 'chat', 'memory', 'character', 'mmd', 'settings', 'diag'];
-const hidden = ['onboarding', 'tasks'];
+const pages = ['home', 'overview', 'chat', 'memory', 'character', 'mmd', 'settings', 'tasks', 'diag'];
+const hidden = ['onboarding'];
 
 describe('route registry', () => {
   it('auto-registers the 8 pages and the hidden onboarding page', () => {

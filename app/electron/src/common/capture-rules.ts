@@ -12,16 +12,19 @@ export function captureBlockReason(w: CaptureWindow, rules: BlacklistRules, ownP
   if (hides(rules, w.window, ownPids)) return 'blacklisted';
   if (rules.titles.length > 0 && w.window.title === null) return 'blacklisted';
   if (w.incognito === true && rules.incognito) return 'incognito';
-  // Unknown means the URL host is unknown too, so the domain blacklist can't be checked either.
-  if (w.incognito === null) return 'browser_unknown';
   if (w.secureInput) return 'secure_input';
   return null;
 }
 
+const PASSWORD_ROLES = new Set(['AXSecureTextField', 'IsPassword']);
+const EDITABLE_ROLES = new Set(['AXTextField', 'AXTextArea', 'AXComboBox', 'Edit']);
+const EDITABLE_SUBROLES = new Set(['AXSearchField']);
 const SECURE_WORDS = ['secure', 'password', 'passcode', '密码', '口令'];
 
-/** A password-like node by its role, subrole, title or description. */
+/** A password field by role/subrole, or an editable input control whose title or description names a secret. */
 export function isSecureNode(role: string, subrole: string | null, title: string | null, description: string | null = null): boolean {
-  const identity = [role, subrole ?? '', title ?? '', description ?? ''].join(' ').toLowerCase();
+  if (PASSWORD_ROLES.has(role) || (subrole !== null && PASSWORD_ROLES.has(subrole))) return true;
+  if (!EDITABLE_ROLES.has(role) && !(subrole !== null && EDITABLE_SUBROLES.has(subrole))) return false;
+  const identity = [title ?? '', description ?? ''].join(' ').toLowerCase();
   return SECURE_WORDS.some((w) => identity.includes(w));
 }

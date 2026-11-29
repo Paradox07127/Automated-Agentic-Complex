@@ -39,7 +39,7 @@ export function dockItems(s: DesktopState | null, presence: unknown, talk: Talk)
             : undefined)),
   };
   if (talk) return [voice];
-  const lookOff = s?.plugins.includes('screen_reading') ? (p.observation.paused ? '屏幕观察已暂停' : undefined) : '已关闭：请在「设置 › 感知」中开启「屏幕识读」';
+  const lookOff = s?.plugins.includes('screen_reading') ? undefined : '已关闭：请在「设置 › 感知」中开启「屏幕识读」';
   return [
     { id: 'chat', label: '对话', icon: 'g-chat', off: away },
     voice,
@@ -112,9 +112,11 @@ export function DockRoot() {
     else if (id === 'look') act('look');
     else if (id === 'hide') act('hide');
   };
-  // 说话 greyed for the microphone alone opens its permission row in 设置.
+  // 说话 greyed for the microphone and 屏幕识读 greyed for its plug-in open their setting rows.
   const pickOff = (id: string) => {
-    if (id === 'talk' && state?.pips.voice === 'denied' && !readPresence(presence).offline) bridge.window.openMain(navRoute({ page: 'settings', group: 'perm', item: 'microphone' }));
+    if (readPresence(presence).offline) return;
+    if (id === 'talk' && state?.pips.voice === 'denied') bridge.window.openMain(navRoute({ page: 'settings', group: 'perm', item: 'microphone' }));
+    else if (id === 'look' && state && !state.plugins.includes('screen_reading')) bridge.window.openMain(navRoute({ page: 'settings', group: 'privacy', item: 'plugins.screen_reading' }));
   };
 
   const dock = state?.dock;

@@ -41,14 +41,29 @@ def _played(p, clip):
     return clips
 
 
+def _word_seq(clip):
+    return [w.rstrip("0123456789") for w in clip.lower().split("_")]
+
+
 def _matches(clip, tokens):
-    name = clip.lower()
-    return any(t in name for t in tokens)
+    words = _word_seq(clip)
+    word_set = set(words)
+    for t in tokens:
+        if "_" not in t:
+            if t in word_set:
+                return True
+            continue
+        parts = t.strip("_").split("_")
+        start = 1 if t.startswith("_") else 0
+        stop = len(words) - len(parts) + (0 if t.endswith("_") else 1)
+        if any(words[i:i + len(parts)] == parts for i in range(start, stop)):
+            return True
+    return False
 
 
 def _words(clip):
     """The clip name's `_`-separated words, lower case, without trailing digits."""
-    return {w.rstrip("0123456789") for w in clip.lower().split("_")}
+    return set(_word_seq(clip))
 
 
 def _start(p, clip):
@@ -96,9 +111,9 @@ def _structure(p, clip, postures):
 
 
 def propose(chooser, graph):
-    p = chooser.pack
+    p = chooser.pack if hasattr(chooser, "pack") else chooser
     keys = list(EVENT_RULES) + ["idle.t%d" % (i + 1) for i in range(len(p.tiers or []))]
-    postures = {k: chooser._pool_posture(k) for k in keys if chooser._pool_posture(k) is not None}
+    postures = {k: p._pool_posture(k) for k in keys if p._pool_posture(k) is not None}
     pools, pooled, own = {}, set(), {}
     for k, posture in postures.items():
         rows = _pack_rows(p, k)
@@ -146,7 +161,7 @@ def propose(chooser, graph):
             if key in placed:
                 continue
             placed.add(key)
-            rejection = chooser._pool_rejection([c], postures[key])
+            rejection = p._pool_rejection([c], postures[key])
             if rejection:
                 pools[key]["rejected"].append({"clip": c, "reason": rejection})
             else:

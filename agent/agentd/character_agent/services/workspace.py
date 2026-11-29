@@ -31,7 +31,16 @@ TEXT_SUFFIXES = {
     '.sh', '.zsh', '.bash', '.ps1', '.sql', '.r', '.tex', '.rst', '.log',
     '.diff', '.patch',
 }
-READ_SUFFIXES = TEXT_SUFFIXES | {'.docx', '.xlsx', '.pptx', '.png', '.jpg', '.jpeg', '.gif', '.webp'}
+NON_TEXT_READ_SUFFIXES = {'.pdf', '.docx', '.xlsx', '.pptx', '.png', '.jpg', '.jpeg', '.gif', '.webp'}
+BINARY_SUFFIXES = NON_TEXT_READ_SUFFIXES | {
+    '.doc', '.xls', '.ppt', '.odt', '.ods', '.odp', '.bmp', '.ico', '.tiff', '.tif',
+    '.exe', '.dll', '.so', '.dylib', '.bin', '.o', '.a', '.lib', '.pyc', '.pyo', '.class', '.wasm',
+    '.zip', '.tar', '.gz', '.bz2', '.xz', '.7z', '.rar', '.dmg', '.iso', '.pkg', '.deb', '.rpm',
+    '.mp3', '.mp4', '.mov', '.avi', '.mkv', '.wav', '.flac', '.ogg', '.m4a', '.webm',
+    '.ttf', '.otf', '.woff', '.woff2', '.eot', '.sqlite', '.sqlite3', '.db',
+}
+READ_SUFFIXES = TEXT_SUFFIXES | NON_TEXT_READ_SUFFIXES
+_UNSET = object()
 WORKSPACE_SCHEMA = '''
     CREATE TABLE IF NOT EXISTS scopes(id TEXT PRIMARY KEY, data TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS expectations(run_id TEXT PRIMARY KEY, data TEXT NOT NULL);
@@ -57,13 +66,36 @@ def _hash(value):
     return hashlib.sha256(value).hexdigest()
 
 
+def _is_env_file(path):
+    name = path.name.lower()
+    return name == '.env' or name.startswith('.env.') or path.suffix.lower() == '.env'
+
+
+def _is_text_file(path):
+    """True when a regular file fits within MAX_BYTES and decodes as UTF-8 without null bytes."""
+    try:
+        if not path.is_file():
+            return False
+        with open(path, 'rb') as stream:
+            data = stream.read(MAX_BYTES + 1)
+    except OSError:
+        return False
+    if len(data) > MAX_BYTES or b'\x00' in data:
+        return False
+    try:
+        data.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
 def _relative(value):
     if not isinstance(value, str) or not value or len(value) > 512 or '\\' in value or '\x00' in value:
         raise WorkspaceError('invalid_path')
     path = PurePosixPath(value)
     if path.is_absolute() or any(p in ('', '.', '..') for p in value.split('/')):
         raise WorkspaceError('invalid_path')
-    if path.suffix.lower() not in TEXT_SUFFIXES:
+    if _is_env_file(path) or path.suffix.lower() in BINARY_SUFFIXES:
         raise WorkspaceError('unsupported_format', 'Supported formats: UTF-8 ' + ', '.join(sorted(s[1:].upper() for s in TEXT_SUFFIXES)))
     return path.as_posix()
 
@@ -270,12 +302,14 @@ class WorkspaceService:
             return text
         return self.egress(text) if callable(self.egress) else self.egress.observed(text)
 
-    def create_scope(self, roots=(), output_root=None, *, files=(), ttl=86400):
+    def create_scope(self, roots=(), output_root=None, *, files=(), ttl=_UNSET):
         if not isinstance(roots, (list, tuple)) or len(roots) > 16 or not roots and not files:
             raise WorkspaceError('invalid_roots')
         if not isinstance(files, (list, tuple)) or len(files) > 16:
             raise WorkspaceError('invalid_files')
-        if isinstance(ttl, bool) or not isinstance(ttl, (int, float)) or not 0 < ttl <= 7 * 86400:
+        if ttl is _UNSET:
+            ttl = 86400 if files else None
+        if ttl is not None and (isinstance(ttl, bool) or not isinstance(ttl, (int, float)) or not 0 < ttl <= 7 * 86400):
             raise WorkspaceError('invalid_expiry')
         scope_id = secrets.token_hex(16)
         dropped, unsupported, folders = [], [], []
@@ -287,7 +321,8 @@ class WorkspaceService:
                 raise WorkspaceError('invalid_file')
             if p.is_dir():
                 folders.append({'path': str(p.resolve())}); continue
-            if p.suffix.lower() not in READ_SUFFIXES:
+            suffix = p.suffix.lower()
+            if _is_env_file(p) or (suffix not in READ_SUFFIXES and not (suffix == '' and _is_text_file(p))):
                 unsupported.append({'path': value, 'reason': 'unsupported_type'}); continue
             if not p.is_file():
                 raise WorkspaceError('invalid_file')
@@ -320,7 +355,8 @@ class WorkspaceService:
         output = {'path': str(p.resolve())}
         now = self.clock()
         data = {'scope_id': scope_id, 'revision': 1, 'kind': 'drop' if files else 'directory', 'roots': selected,
-                'files': dropped, 'output': output, 'created_at': now, 'expires_at': now + ttl}
+                'files': dropped, 'output': output, 'created_at': now,
+                'expires_at': None if ttl is None else now + ttl}
         with self.lock:
             self.db.execute('INSERT INTO scopes(id,data) VALUES (?,?)', (data['scope_id'], dump(data)))
             self.db.commit()
@@ -346,7 +382,7 @@ class WorkspaceService:
     def validate_scope(self, scope_id):
         scope = self.get_scope(scope_id)
         if scope['revoked']: raise WorkspaceError('scope_revoked')
-        if self.clock() >= scope['expires_at']: raise WorkspaceError('scope_expired')
+        if scope.get('expires_at') is not None and self.clock() >= scope['expires_at']: raise WorkspaceError('scope_expired')
         for directory in [*_directories(scope), scope['output']['path']]:
             if not Path(directory).is_dir(): raise WorkspaceError('scope_changed', 'Selected directory is unavailable')
         return scope
@@ -400,6 +436,7 @@ class WorkspaceService:
                        is_current=lambda: True, effect_id=None):
         path = _relative(path)
         if not isinstance(content, str) or len(content.encode()) > MAX_BYTES: raise WorkspaceError('invalid_content')
+        if '\x00' in content: raise WorkspaceError('unsupported_encoding')
         data = content.encode(); digest = _hash(data)
         supplied_effect = effect_id
         with self.lock:

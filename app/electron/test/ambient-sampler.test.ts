@@ -150,12 +150,12 @@ test('Windows: the visual rect goes to the helper as it is', async () => {
 
 test('the screen stays closed without a front window, for a blocked one or without her visual rect: the wallpaper of the display under her, at most every 30 s', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ambient-'));
-  writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny', bundle_ids: ['com.secret.app'] }));
+  writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny', incognito: true, bundle_ids: ['com.secret.app'] }));
   const blocked: [string, (t: ReturnType<typeof setup>) => void][] = [
     ['no attention sample', (t) => { t.env.last = null; }],
     ['no front window', (t) => { t.env.last = sample({ front: null }); }],
     ['blacklisted', (t) => { t.env.last = sample({ front: { app: 'S', bundleId: 'com.secret.app', pid: 9, windowId: 1, title: null, urlHost: null } }); }],
-    ['browser_unknown', (t) => { t.env.last = sample({ frontIncognito: null }); }],
+    ['incognito', (t) => { t.env.last = sample({ frontIncognito: true }); }],
     ['secure_input', (t) => { t.env.last = sample({ secureInput: true }); }],
     ['no visual rect', (t) => { t.env.visual = null; }],
   ];

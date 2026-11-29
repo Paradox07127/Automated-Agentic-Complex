@@ -185,7 +185,7 @@ class SettingsMixin:
         if day is None:
             return self._json(400, {"error": "invalid_date"})
         now = self.server.clock()
-        if not 0 <= (date.fromtimestamp(now) - day).days <= 6:
+        if not 0 <= (date.fromtimestamp(now) - day).days <= 90:
             return self._json(400, {"error": "date_out_of_range"})
         return self._json(200, brief_day(self.server, day, now))
 

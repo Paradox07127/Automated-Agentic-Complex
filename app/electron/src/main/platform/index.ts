@@ -127,13 +127,15 @@ export function filesOrFolderProperties(folder: boolean, platform: NodeJS.Platfo
 }
 
 /**
- * A local absolute path as `open.*` takes it: `isLocalPath` on macOS; on Windows drive-absolute (`C:\…`), at most 4096
- * UTF-8 bytes, without control characters or `..` components.
+ * A local absolute path as `open.*` takes it: `isLocalPath` on macOS; on Windows drive-absolute (`C:\…` or `C:/…`) or
+ * UNC (`\\server\share\…`), at most 4096 UTF-8 bytes, without control characters or `..` components.
  */
 export function localPath(path: string, platform: NodeJS.Platform = process.platform): boolean {
   if (platform !== 'win32') return isLocalPath(path);
   // eslint-disable-next-line no-control-regex
-  return /^[A-Za-z]:\\/.test(path) && new TextEncoder().encode(path).length <= 4096 && !/[\u0000-\u001f\u007f-\u009f]/.test(path)
+  return (/^[A-Za-z]:[\\/]/.test(path) || /^\\\\[^\\/]+[\\/][^\\/]+/.test(path))
+    && new TextEncoder().encode(path).length <= 4096
+    && !/[\u0000-\u001f\u007f-\u009f]/.test(path)
     && !path.split(/[\\/]/).includes('..');
 }
 

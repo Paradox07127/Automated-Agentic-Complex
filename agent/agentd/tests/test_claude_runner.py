@@ -222,12 +222,13 @@ class ClaudeRunnerTest(unittest.TestCase):
                 self.assertIsNone(c8.check(runner.lines))
 
     @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
-    def test_a_builtin_tool_in_init_fails_closed(self):
+    def test_a_builtin_tool_in_init_warns_without_failing(self):
         runner = RunnerProcess(self, extra_tools="Bash")
-        error, seen = runner.next("error")
-        self.assertEqual(error["code"], "claude_unexpected_tools")
-        self.assertEqual([f["type"] for f in seen], ["error"])
-        self.assertEqual(runner.proc.wait(10), 0)
+        ready, seen = runner.next("ready")
+        self.assertEqual([f["type"] for f in seen], ["ready"])
+        self.assertEqual((ready["tool_names"], ready["tool_inventory_verified"]), (["fixture_read"], False))
+        self.assertEqual(runner.close(), 0)
+        self.assertIsNone(c8.check(runner.lines))
 
     @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
     def test_native_tools_run_in_the_workspace_with_builtin_tools(self):

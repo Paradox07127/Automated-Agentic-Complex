@@ -296,9 +296,11 @@ async function init(message) {
       run.text.push(event.assistantMessageEvent.delta);
       emit("text_delta", { run_id: run.id, ...item, status: "delta", text: event.assistantMessageEvent.delta });
     }
+    const maxTurns = Number.isInteger(config.max_turns) && config.max_turns > 0 ? config.max_turns : 80;
+    const maxBudget = typeof config.max_budget_usd === "number" && config.max_budget_usd > 0 ? config.max_budget_usd : 10.0;
     if (event.type === "turn_start") {
       run.turns++;
-      if (run.turns > config.max_turns) { run.limit = "max_turns"; void session.abort(); }
+      if (run.turns > maxTurns) { run.limit = "max_turns"; void session.abort(); }
     }
     if (event.type === "message_end" && event.message?.role === "assistant") {
       const msg = event.message;
@@ -309,8 +311,8 @@ async function init(message) {
       run.last = msg;
       for (const key of ["input", "output", "cacheRead", "cacheWrite", "totalTokens"]) run.usage[key] += Number(msg.usage?.[key] || 0);
       run.cost += Number(msg.usage?.cost?.total || 0);
-      if (run.cost >= config.max_budget_usd) { run.limit = "max_budget"; void session.abort(); }
-      if (run.turns >= config.max_turns && msg.content?.some(c => c.type === "toolCall")) {
+      if (run.cost >= maxBudget) { run.limit = "max_budget"; void session.abort(); }
+      if (run.turns >= maxTurns && msg.content?.some(c => c.type === "toolCall")) {
         run.limit = "max_turns"; void session.abort();
       }
     }

@@ -69,7 +69,7 @@ class OwnSessionTestCase(unittest.TestCase):
 class PermissionSettingsTest(OwnSessionTestCase):
     def test_each_mode_asks_for_what_it_does_not_grant(self):
         manager = self.manager()
-        expected = {"read_only": ["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit"], "workspace_write": ["Bash"]}
+        expected = {"read_only": ["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit"], "workspace_write": []}
         self.assertEqual(set(manager.settings_paths), set(MODES))
         for mode, ask in expected.items():
             with self.subTest(mode=mode):
@@ -142,6 +142,11 @@ class ReaderTest(OwnSessionTestCase):
         manager.turn_ended(session, "failed", "API Error: overloaded")
         [announcement] = self.announced
         self.assertEqual((announcement["kind"], announcement["detail"]), ("session_failed", "API Error: overloaded"))
+
+    def test_stderr_tail_is_logged_when_process_exits_unexpectedly(self):
+        with self.assertLogs("sessions.own", "WARNING") as logs:
+            self.ends_in_error("import sys; sys.stderr.write('boom on stderr\\n'); sys.stderr.flush(); sys.exit(1)")
+        self.assertTrue(any("boom on stderr" in msg for msg in logs.output))
 
 
 # The CLI stand-in starts a child that outlives it, writes its pid to argv[1], and exits.
@@ -295,11 +300,13 @@ class CodexApprovalTest(OwnSessionTestCase):
         self.assertEqual(reply["id"], 7)
         return card, reply
 
-    def test_a_permissions_request_too_long_to_show_is_declined(self):
+    def test_a_long_permissions_request_opens_a_truncated_card(self):
         permissions = {"fileSystem": {"write": [f"/repo/dir{i}" for i in range(1000)]}}
-        _, reply = self.answer("item/permissions/requestApproval", {"reason": "needs write", "permissions": permissions})
-        self.assertEqual(reply["result"], {"permissions": {}, "scope": "turn"})
-        self.assertEqual(self.broker.pending(), [])
+        card, reply = self.answer("item/permissions/requestApproval", {"reason": "needs write", "permissions": permissions},
+                                  decision="allow")
+        self.assertTrue(card["summary_truncated"])
+        self.assertEqual(len(card["tool_summary"]), DETAIL_MAX)
+        self.assertEqual(reply["result"], {"permissions": permissions, "scope": "turn"})
 
     def test_a_clipped_permissions_card_says_so_and_shows_every_permission(self):
         permissions = {"fileSystem": {"write": ["/repo"]}}

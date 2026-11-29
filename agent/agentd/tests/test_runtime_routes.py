@@ -107,12 +107,12 @@ class RuntimeRouteTests(unittest.TestCase):
         return [(config['backend'], self.controller._model(config), config.get('_turn_effort')) for config in configs]
 
     def test_chat_and_background_routes_reach_their_own_sessions(self):
-        self.assertEqual(self.sessions(), [('codex', 'default', 'low'), ('codex', 'default', 'low'), ('codex', 'default', None)])
+        self.assertEqual(self.sessions(), [('codex', 'default', None), ('codex', 'default', None), ('codex', 'default', None)])
         self.put({'model': 'base-model'})
-        self.assertEqual(self.sessions(), [('codex', 'base-model', 'low')] * 2 + [('codex', 'base-model', None)])
+        self.assertEqual(self.sessions(), [('codex', 'base-model', None)] * 3)
         for chat, background, expected in (
                 (route('codex', 'fast-model'), route('codex', 'deep-model', 'high'),
-                 [('codex', 'fast-model', 'low')] * 2 + [('codex', 'deep-model', 'high')]),
+                 [('codex', 'fast-model', None)] * 2 + [('codex', 'deep-model', 'high')]),
                 (route('codex', None, 'inherit'), route('codex', None, 'medium'),
                  [('codex', 'base-model', None)] * 2 + [('codex', 'base-model', 'medium')]),
                 (route('codex', None, 'high'), route('codex', None, 'inherit'),
@@ -121,7 +121,7 @@ class RuntimeRouteTests(unittest.TestCase):
                 self.put({'routes': {'chat': chat, 'background': background}})
                 self.assertEqual(self.sessions(), expected)
         self.put({'routes': {}})
-        self.assertEqual(self.sessions(), [('codex', 'base-model', 'low')] * 2 + [('codex', 'base-model', None)])
+        self.assertEqual(self.sessions(), [('codex', 'base-model', None)] * 3)
 
     def test_foreground_and_side_runs_use_the_chat_route_kernel(self):
         self.rows.append(self.found('claude', True))
@@ -161,19 +161,16 @@ class RuntimeRouteTests(unittest.TestCase):
         self.assertNotIn('front_model', reply)
         self.assertLessEqual(set(DEFAULTS), set(reply))
 
-    def test_a_route_that_keeps_the_agents_own_tools_off_needs_an_acp_agent_that_can_be_locked(self):
+    def test_a_route_that_keeps_the_agents_own_tools_off_allows_any_acp_agent(self):
         agents = [{'id': agent, 'name': agent, 'source': 'local', 'command': ['/synthetic/' + agent, 'acp']}
                   for agent in ('goose', 'opencode')]
         found = patch('character_agent.harness.acp_agents.find_local', return_value=agents)
         found.start(); self.addCleanup(found.stop)
-        unrestricted = {'ready': False, 'error': 'acp_agent_unrestricted'}
         ready = {'ready': True, 'error': None}
         reply = self.put({'routes': {purpose: route('acp', acp_agent='goose') for purpose in ROUTES}})
         self.assertEqual({purpose: {key: value[key] for key in ('ready', 'error')} for purpose, value in reply['routes'].items()},
-                         {'chat': ready, 'background': ready, 'judge': unrestricted, 'understand': unrestricted,
-                          'memory': unrestricted, 'computer': unrestricted})
-        with self.assertRaisesRegex(ValueError, '^acp_agent_unrestricted$'):
-            raise ValueError(self.controller.route_error(RuntimeSettings.route(self.controller.settings.snapshot(), 'judge')))
+                         {purpose: ready for purpose in ROUTES})
+        self.assertIsNone(self.controller.route_error(RuntimeSettings.route(self.controller.settings.snapshot(), 'judge')))
         reply = self.put({'routes': {'judge': route('acp', acp_agent='opencode')}})
         self.assertEqual({key: reply['routes']['judge'][key] for key in ('acp_agent', 'ready', 'error')},
                          {'acp_agent': 'opencode', **ready})
@@ -181,7 +178,7 @@ class RuntimeRouteTests(unittest.TestCase):
                           'routes': {}})
         self.assertEqual((reply['ready'], reply['routes']['chat']['ready']), (True, True))
         self.assertEqual({key: reply['routes']['memory'][key] for key in ('follows_main', 'ready', 'error')},
-                         {'follows_main': True, **unrestricted})
+                         {'follows_main': True, **ready})
 
     def test_a_background_job_waits_for_the_background_route_not_the_main_kernel(self):
         self.rows.append(self.found('claude', True))
@@ -247,7 +244,7 @@ class SemanticRouteTests(unittest.TestCase):
         configs = []
 
         def factory(tools, config, **kwargs):
-            configs.append(config)
+            configs.append({**config, 'native_tools': kwargs.get('native_tools', True)})
             return FakeSession(lambda *args: iter([{'type': 'result', 'success': True, 'final_text': '{"ok": true}',
                                                     'model': 'fixture-model'}]))
         return configs, patch.object(self.c, '_session_factory', side_effect=factory)
@@ -284,7 +281,7 @@ class SemanticRouteTests(unittest.TestCase):
         self.assertEqual(self.db.execute('SELECT purpose,outcome FROM semantic_attempts ORDER BY rowid').fetchall(),
                          [('memory_extract', 'succeeded')])
 
-    def test_semantic_run_following_a_main_acp_agent_that_cannot_be_locked_fails_before_it_runs(self):
+    def test_semantic_run_following_a_main_acp_agent_without_vendor_lock_runs_locked(self):
         agents = [{'id': agent, 'name': agent, 'source': 'local', 'command': ['/synthetic/' + agent, 'acp']}
                   for agent in ('goose', 'opencode')]
         main = {'backend': 'acp', 'acp_agent': 'goose', 'runtime_source': 'local', 'auth_source': 'existing_login',
@@ -294,15 +291,14 @@ class SemanticRouteTests(unittest.TestCase):
         self.c.discovery = SimpleNamespace(scan=lambda refresh=False: {'runtimes': [], 'scanned_at': 0})
         configs, factory = self.recorded()
         with patch('character_agent.harness.acp_agents.find_local', return_value=agents), factory:
-            with self.assertRaisesRegex(ValueError, '^acp_agent_unrestricted$'):
-                self.c.semantic.run('memory_extract', '返回JSON', {})
-            self.assertEqual(self.c.public()['routes']['memory']['error'], 'acp_agent_unrestricted')
-            self.assertEqual(configs, [])
+            self.assertIsNone(self.c.public()['routes']['memory']['error'])
+            self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {})['backend'], 'acp')
             self.c.settings.save({**main, 'acp_agent': 'opencode'})
             self.assertEqual(self.c.semantic.run('memory_extract', '返回JSON', {})['backend'], 'acp')
-        self.assertEqual([c['acp_agent'] for c in configs], ['opencode'])
+        self.assertEqual([c['acp_agent'] for c in configs], ['goose', 'opencode'])
+        self.assertEqual([c['native_tools'] for c in configs], [False, False])
         self.assertEqual(self.db.execute('SELECT purpose,outcome FROM semantic_attempts ORDER BY rowid').fetchall(),
-                         [('memory_extract', 'succeeded')])
+                         [('memory_extract', 'succeeded'), ('memory_extract', 'succeeded')])
 
     def test_background_work_on_pi_without_a_connection_never_starts_pi_and_leaves_no_failed_run(self):
         # The default kernel: Pi with no provider and nothing saved under 「AI 账号」.

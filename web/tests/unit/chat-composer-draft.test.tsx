@@ -5,6 +5,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { MockRoute } from '../../src/mock';
 import { Composer, type ComposerProps, type SendOptions, type SendResult } from '../../src/pages/chat/Composer';
 import { pluginsOn, pluginsReset } from './plugins';
+import { setPlugins } from '../../src/shell/plugins';
 
 beforeEach(() => pluginsOn());
 afterEach(() => {
@@ -176,14 +177,14 @@ describe('a finished pick, drop or paste goes to the draft that asked for it', (
     expect(screen.getByText('销量.csv')).toBeTruthy();
   });
 
-  it('a file that arrives after 这句不记 was turned on is not added', async () => {
+  it('a file that arrives after 此轮不记录 was turned on can still be combined with it', async () => {
     let done: (h: PickedHandle) => void = () => {};
     pickFrom([() => new Promise((r) => (done = r))]);
     render(<Composer {...props({ topicId: 'pick-c' })} />);
     attach();
     flag('此轮不记录');
     await act(async () => done({ handle: 'h-1', displayName: '销量.csv' }));
-    expect(screen.queryByText('销量.csv')).toBeNull();
+    expect(screen.getByText('销量.csv')).toBeTruthy();
   });
 
   it('a picker that fails says why on the note line', async () => {
@@ -240,13 +241,18 @@ describe('a finished pick, drop or paste goes to the draft that asked for it', (
     expect(await screen.findByText(/未能附加/)).toBeTruthy();
   });
 
-  it('with the personal agent off, adding files is disabled with the reason', () => {
-    pluginsReset();
-    render(<Composer {...props({ topicId: 'plugin' })} />);
+  it('with light_ai and harness_bridge off adding files is disabled; with light_ai on and personal_agent off adding files is enabled', () => {
+    setPlugins({ 'plugins.light_ai': false, 'plugins.harness_bridge': false });
+    const { rerender } = render(<Composer {...props({ topicId: 'plugin' })} />);
     fireEvent.click(screen.getByRole('button', { name: '附加' }));
     const item = screen.getByRole('menuitem', { name: /添加文件或图片/ });
     expect(item.getAttribute('aria-disabled')).toBe('true');
-    expect(item.textContent).toMatch(/已关闭：请在设置中开启「派发任务与定时任务」/);
+    expect(item.textContent).toMatch(/已关闭：请在设置中开启「AI 对话」/);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    pluginsReset();
+    rerender(<Composer {...props({ topicId: 'plugin' })} />);
+    fireEvent.click(screen.getByRole('button', { name: '附加' }));
+    expect(screen.getByRole('menuitem', { name: /添加文件或图片/ }).getAttribute('aria-disabled')).toBeNull();
   });
 });
 
@@ -295,5 +301,37 @@ describe('the main kernel does not gate the input', () => {
     type('早上好');
     fireEvent.click(sendBtn());
     expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('fires /chat/prewarm at most once per conversation and turn', async () => {
+    vi.useFakeTimers();
+    const base = createFakeBridge({ surface: 'main', still: true });
+    let prewarms = 0;
+    window.agenticComplex = {
+      ...base,
+      agentd: {
+        ...base.agentd,
+        request: (method, path, body) => {
+          if (method === 'POST' && path === '/chat/prewarm') prewarms += 1;
+          return base.agentd.request(method, path, body);
+        },
+      },
+    };
+    try {
+      const onSend = vi.fn(async () => 'sent' as const);
+      render(<Composer {...props({ onSend, topicId: 'warm-a' })} />);
+      type('你好');
+      await act(async () => void vi.advanceTimersByTime(650));
+      expect(prewarms).toBe(1);
+      type('你好，再补充一句');
+      await act(async () => void vi.advanceTimersByTime(650));
+      expect(prewarms).toBe(1);
+      await act(async () => void fireEvent.click(sendBtn()));
+      type('下一轮');
+      await act(async () => void vi.advanceTimersByTime(650));
+      expect(prewarms).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

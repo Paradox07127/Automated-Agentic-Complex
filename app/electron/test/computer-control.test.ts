@@ -58,7 +58,9 @@ test('the task grant lasts 600 s', () => {
   assert.equal(code(() => c.check('s1', T, 'observation', NOW + 600)), 'grant_expired');
 });
 
-test('control allows 5 acts within 120 s', () => {
+test('control allows 20 acts within 120 s and snapshots last 60 s', () => {
+  assert.equal(CONSENT.controlActions, 20);
+  assert.equal(CONSENT.snapshotSeconds, 60);
   const c = new ControlConsent();
   c.grant('s1', T, 'control', NOW);
   for (let i = 0; i < CONSENT.controlActions; i += 1) {
@@ -73,12 +75,12 @@ test('control allows 5 acts within 120 s', () => {
   assert.ok(!d.granted(NOW + 120).has('control'));
 });
 
-test('a text write uses the whole control grant', () => {
+test('a text write spends 1 action and keeps the control grant', () => {
   const c = new ControlConsent();
   c.grant('s1', T, 'control', NOW);
   c.consumeControl(true);
-  assert.equal(c.controlActionsLeft, 0);
-  assert.equal(code(() => c.check('s1', T, 'control', NOW)), 'approval_required');
+  assert.equal(c.controlActionsLeft, CONSENT.controlActions - 1);
+  assert.equal(code(() => c.check('s1', T, 'control', NOW)), 'none');
 });
 
 test('a stop revokes everything and leaves the consent stopped; release leaves it unstopped', () => {
@@ -114,12 +116,12 @@ test('a grant for another window replaces the first one; asking for another wind
   assert.equal(code(() => c.check('s1', T, 'observation', NOW)), 'target_changed');
 });
 
-test('snapshots live 15 s, only for the epoch they were taken in and the same window', () => {
+test('snapshots live 60 s, only for the epoch they were taken in and the same window', () => {
   const c = new ControlConsent();
   c.grant('s1', T, 'observation', NOW);
   c.snapshot('s1', T, NOW, 'o-1');
-  assert.equal(code(() => c.validate('o-1', 's1', T, 'observation', NOW + 14.9)), 'none');
-  assert.equal(code(() => c.validate('o-1', 's1', T, 'observation', NOW + 15)), 'stale_snapshot');
+  assert.equal(code(() => c.validate('o-1', 's1', T, 'observation', NOW + 59.9)), 'none');
+  assert.equal(code(() => c.validate('o-1', 's1', T, 'observation', NOW + 60)), 'stale_snapshot');
   assert.equal(code(() => c.validate('o-2', 's1', T, 'observation', NOW)), 'stale_snapshot');
   c.invalidateSnapshots();
   assert.equal(code(() => c.validate('o-1', 's1', T, 'observation', NOW)), 'stale_snapshot');

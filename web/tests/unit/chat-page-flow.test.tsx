@@ -235,17 +235,37 @@ describe('text and files put into the input from the page', () => {
     expect(box(thread).value).toBe('');
   });
 
-  it('a file dropped on a read-only topic is not taken', async () => {
+  it('a file dropped on an archived read-only topic is not taken, while non-archived non-active allows typing', async () => {
     const adopted = vi.fn(async () => []);
-    bridge([idleList]);
+    const archivedList: MockRoute = {
+      method: 'GET',
+      path: '/conversations',
+      handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS.map((c) => (c.id === C2 ? { ...c, archived: true } : c)), busy: false } }),
+    };
+    bridge([archivedList]);
     window.agenticComplex = { ...window.agenticComplex!, files: { ...window.agenticComplex!.files, adoptDropped: adopted } };
     const thread = await mount(`&conv=${C2}`, /超时阈值是 1.5 s/);
+    expect(within(thread).queryByRole('textbox', { name: '消息' })).toBeNull();
     fireEvent.drop(thread, { dataTransfer: { files: [new File(['x'], '名单.xlsx')], types: ['Files'] } });
     await act(async () => {});
     fireEvent.click(within(topics()).getByText('周报整理'));
     await within(thread).findByText('按项目分组，不要按日期。');
     await within(thread).findByRole('textbox', { name: '消息' });
     expect(adopted).not.toHaveBeenCalled();
+  });
+
+  it('a non-archived non-active topic lets the user type directly and activates on send', async () => {
+    const c2 = WIRE_CONVERSATIONS.find((c) => c.id === C2)!;
+    const b = bridge([
+      idleList,
+      { method: 'POST', path: `/conversations/${C2}/activate`, handler: () => ({ status: 200, body: { ...c2, active: true, revision: c2.revision + 1 } }) },
+      { method: 'POST', path: `/conversations/${C2}/messages`, handler: () => ({ status: 202, body: { line_id: 'line-c2', generation: 1, run_id: 'run-c2' } }) },
+    ]);
+    const thread = await mount(`&conv=${C2}`, /超时阈值是 1.5 s/);
+    type(thread, '继续查一下');
+    press(thread);
+    await waitFor(() => expect(b.of('POST', `/conversations/${C2}/activate`)).toHaveLength(1));
+    await waitFor(() => expect(b.of('POST', `/conversations/${C2}/messages`)).toHaveLength(1));
   });
 });
 
@@ -277,8 +297,13 @@ describe('quoting', () => {
     await waitFor(() => expect(s.bodies).toEqual([{ text: '好', quote_turn: { turn_id: 'tr7', part: 'user' } }]));
   });
 
-  it('a history topic offers no 引用回复', async () => {
-    bridge([idleList]);
+  it('an archived topic offers no 引用回复, while a non-archived non-active topic does', async () => {
+    const archivedList: MockRoute = {
+      method: 'GET',
+      path: '/conversations',
+      handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS.map((c) => (c.id === C2 ? { ...c, archived: true } : c)), busy: false } }),
+    };
+    bridge([archivedList]);
     const thread = await mount(`&conv=${C2}`, /超时阈值是 1.5 s/);
     fireEvent.contextMenu(within(thread).getByText(/超时阈值是 1.5 s/), { clientX: 10, clientY: 10 });
     expect(within(screen.getByRole('menu')).queryByRole('menuitem', { name: '引用回复' })).toBeNull();

@@ -93,8 +93,8 @@ class PolicyTest(unittest.TestCase):
         self.assertIn(verdict.method, METHODS)
 
     def test_native_mirrors_match_companion(self):
-        self.assertEqual(MIRRORS, {"native_grant_ttl": 600.0, "native_snapshot_ttl": 15.0, "native_wait": 180.0,
-                                   "native_control_actions": 5, "native_control_window": 120.0})
+        self.assertEqual(MIRRORS, {"native_grant_ttl": 600.0, "native_snapshot_ttl": 60.0, "native_wait": 180.0,
+                                   "native_control_actions": 20, "native_control_window": 120.0})
         host = (AGENTD.parents[1] / "app/electron/src/common/computer-control.ts").read_text(encoding="utf-8")
         consent = re.search(r"export const CONSENT = \{([^}]*)\}", host).group(1)
         self.assertRegex(consent, rf"\bcontrolActions: {MIRRORS['native_control_actions']}\b")

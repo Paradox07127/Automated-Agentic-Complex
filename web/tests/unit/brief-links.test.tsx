@@ -11,6 +11,7 @@ import { NOW } from '../../src/mock/fixtures';
 import { DEFAULT_PINS, type BriefDay } from '../../src/pages/overview/briefDay';
 import { DetailTab } from '../../src/pages/overview/DetailTab';
 import { OverviewPage } from '../../src/pages/overview/Page';
+import { setDevMode } from '../../src/shell/devMode';
 import { pluginsOn, pluginsReset } from './plugins';
 
 beforeEach(() => {
@@ -109,6 +110,25 @@ describe('总览 readouts open what they count', () => {
     const router = mount();
     fireEvent.click((await band()).getByRole('button', { name: /^主动发言 \d+ 次，/ }));
     await waitFor(() => expect((router.state.location.search as Record<string, unknown>).tab).toBe('char'));
+  });
+
+  it('hides 诊断 jump links when 开发者模式 is off', async () => {
+    setDevMode(false);
+    try {
+      withErrors(ERRORS);
+      mount();
+      const b = await band();
+      expect(b.queryByRole('button', { name: /^模型用量费用 / })).toBeNull();
+      expect(b.getByText('模型用量费用')).toBeTruthy();
+      fireEvent.click(b.getByRole('button', { name: /^异常 4，/ }));
+      const sheet = await screen.findByRole('dialog', { name: '异常记录' });
+      await waitFor(() => expect(sheet.querySelectorAll('[data-err]')).toHaveLength(4));
+      const rows = [...sheet.querySelectorAll<HTMLElement>('[data-err]')];
+      expect(rows[2]!.getAttribute('aria-disabled')).toBe('true');
+      expect(within(sheet).queryByRole('button', { name: '对话轮次 ›' })).toBeNull();
+    } finally {
+      setDevMode(true);
+    }
   });
 });
 

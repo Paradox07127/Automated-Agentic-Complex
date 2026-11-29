@@ -44,11 +44,11 @@ test('filter: a blacklisted window in deny mode, or one off the allow list, is d
   assert.deepEqual(filterRecord(record(), open(), allowed, [], ALL), record());
 });
 
-test('filter: our own pid, an incognito window and a browser of unknown state are dropped', () => {
+test('filter: our own pid and an incognito window are dropped; incognito=null is allowed', () => {
   assert.equal(filterRecord(record(), open(), NO_RULES, [702], ALL), null);
   const safari = front({ app: 'Safari', bundleId: 'com.apple.Safari', urlHost: 'example.com' });
   assert.equal(filterRecord(record(), open({ window: safari, incognito: true }), parseBlacklist({ mode: 'deny', incognito: true }), [], ALL), null);
-  assert.equal(filterRecord(record(), open({ window: safari, incognito: null }), NO_RULES, [], ALL), null);
+  assert.ok(filterRecord(record(), open({ window: safari, incognito: null }), NO_RULES, [], ALL));
 });
 
 test('filter: the url host is the window\'s', () => {
@@ -63,8 +63,10 @@ test('filter: secure input or a secure target loses the text, the value and the 
     value: 'hunter2' } });
   const out = filterRecord(field, open(), NO_RULES, [], ALL)!;
   assert.deepEqual([out.text, out.target!.value, out.tree], [null, null, null]);
-  const labelled = filterRecord(record({ target: { ...record().target!, title: '密码' } }), open(), NO_RULES, [], ALL)!;
+  const labelled = filterRecord(record({ target: { ...record().target!, role: 'AXTextField', title: '密码' } }), open(), NO_RULES, [], ALL)!;
   assert.deepEqual([labelled.text, labelled.target!.value, labelled.tree], [null, null, null]);
+  const staticLabel = filterRecord(record({ target: { ...record().target!, title: '密码' } }), open(), NO_RULES, [], ALL)!;
+  assert.equal(staticLabel.text, 'hello');
 });
 
 test('filter: without share_typed_text the text and the value go, the tree stays', () => {

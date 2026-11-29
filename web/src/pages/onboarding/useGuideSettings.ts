@@ -46,6 +46,8 @@ export interface GuideSettings {
   talks: boolean;
   /** The account the service on screen uses is there (a ChatGPT sign-in, or a saved key). */
   connected: boolean;
+  /** Connected and, for Pi, has a model chosen. */
+  configured: boolean;
   test: ModelTest;
   runTest: () => void;
   /** The kernels signed in on this machine; empty until agentd answers. */
@@ -266,16 +268,8 @@ export function useGuideSettings(): GuideSettings {
     );
   }, []);
 
-  // A usable account is tested once by itself, so 下一步 opens as soon as she can answer.
-  const tested = useRef<string | null>(null);
-  // agentd answers select_model until the service has a model, so the test waits for one.
   const chosen = models?.backends[svc as keyof WireModelSettings['backends']]?.model;
-  const account = !connected ? null : local ? kernel : chosen ? `${svc}:${gpt?.active ?? ''}:${chosen}` : null;
-  useEffect(() => {
-    if (!talks || !account || agentdOff || restarting || tested.current === account) return;
-    tested.current = account;
-    runTest();
-  }, [talks, account, agentdOff, restarting, runTest]);
+  const configured = connected && (local || Boolean(chosen));
 
   // While the browser sign-in is open, read the account until it comes back.
   useEffect(() => {
@@ -336,5 +330,5 @@ export function useGuideSettings(): GuideSettings {
   );
 
   const service = local ? (kernels.find((k) => kernelId(k) === kernel)?.name ?? kernel) : (SVC.find((o) => o.value === svc)?.label ?? (svc || null));
-  return { ctx, restarting, agentdOff, talks, connected, test, runTest, kernels, kernel, pickKernel, service, retryAgentd };
+  return { ctx, restarting, agentdOff, talks, connected, configured, test, runTest, kernels, kernel, pickKernel, service, retryAgentd };
 }

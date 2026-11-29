@@ -143,6 +143,25 @@ class RegistryOfferTests(integration.IntegrationFixture):
         self.assertNotIn('rogue_tool', [d['name'] for definitions in self.definitions for d in definitions])
         self.assertIn('ask_user', [d['name'] for d in self.definitions[-1]])
 
+    def test_jobs_off_decouples_native_and_non_job_tools(self):
+        self.controller.jobs = None
+        seen = []
+        original_factory = self.controller.session_factory_override
+        def capture(definitions):
+            seen.append(self.controller._turn.native_tools)
+            return original_factory(definitions)
+        self.controller.session_factory_override = capture
+        self.line('整理资料', scope_id=self.scope_id())
+        self.assertEqual(seen, [True])
+        names = {d['name'] for d in self.definitions[-1]}
+        for expected in ('ask_user', 'reminders_list', 'reminder_create', 'reminder_update',
+                         'dispatch_session', 'dispatch_status', 'settings_read', 'settings_update'):
+            self.assertIn(expected, names)
+        for job_only in ('schedule_propose', 'schedules_list', 'schedule_update',
+                         'goals_list', 'goal_create', 'goal_update',
+                         'background_start', 'background_status', 'background_cancel', 'task_continue'):
+            self.assertNotIn(job_only, names)
+
 
 class RegistryModeTests(unittest.TestCase):
     def test_offer_keeps_every_mode_and_refuses_names_outside_it(self):

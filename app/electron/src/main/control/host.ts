@@ -5,7 +5,7 @@ import type { BlacklistRules } from '../../common/attention.ts';
 import type { ShellPlatform } from '../../common/config.ts';
 import {
   ACTION_GAP_SECONDS, ACTIONS, actParams, appRefusal, canRequest, chooseApp, type ComputerUsePanelState, type ComputerUsePhase,
-  computerUseState, ControlConsent, ControlError, ControlInterruption, type ControlPermission, type ControlRequest,
+  computerUseState, CONSENT, ControlConsent, ControlError, ControlInterruption, type ControlPermission, type ControlRequest,
   type ControlResponse, type ControlTarget, DEFAULT_ACTION, decodeApps, decodeRequest, displayState, DRIVER, errorResponse, grantState,
   helperFailure, initialPanelState, MESSAGES, observedElements, okResponse, PERMISSION_TITLES, PERMISSIONS, PID_MAX, requestedInteger,
   sameFrame, sameTarget, targetJSON, titleRefusal, validSession, WAIT_SECONDS, WINDOW_ID_MAX,
@@ -33,6 +33,8 @@ export interface ControlPorts {
   after(ms: number, fn: () => void): () => void;
   /** A fresh unique id (an act's `action_id`). */
   newId(): string;
+  /** Whether an `input.activity` event belongs to the ControlPanel itself and should not trigger userIntervened. */
+  isPanelInput?: (kind: unknown) => boolean;
   log(line: string): void;
 }
 
@@ -116,8 +118,10 @@ export class ControlHost {
   /** A helper event: `control.request` is answered, `input.activity` is the user taking over. */
   event(name: string, data: Record<string, unknown>): void {
     if (this.stopped) return;
-    if (name === 'input.activity') this.userIntervened();
-    else if (name === 'control.request' && Number.isInteger(data.conn)) void this.serve(data.conn as number, data.request);
+    if (name === 'input.activity') {
+      if (data.kind === 'mouse_up' || this.ports.isPanelInput?.(data.kind) === true) return;
+      void this.userIntervened();
+    } else if (name === 'control.request' && Number.isInteger(data.conn)) void this.serve(data.conn as number, data.request);
   }
 
   /** The panel's 停止 and `computerUse.stop`. */
@@ -423,7 +427,7 @@ export class ControlHost {
     return fresh.target;
   }
 
-  private require(permission: ControlPermission, session: string, target: ControlTarget): void {
+  private async require(permission: ControlPermission, session: string, target: ControlTarget): Promise<void> {
     const c = this.consent;
     if (!this.ports.enabled()) {
       c.revoke();
@@ -446,21 +450,24 @@ export class ControlHost {
     if (this.userPaused) throw new ControlError('user_paused', '用户已接管输入，请在授权卡片点击继续');
     if (this.interruption.isStopped) throw new ControlError('stopped', '用户已停止当前任务');
     if (permission === 'control' && !this.inputMonitorAvailable) {
-      throw new ControlError('input_monitor_unavailable', '输入监听尚未就绪，暂不执行操作，请重启应用后重试');
+      await this.watchInput();
+      if (!this.inputMonitorAvailable) {
+        throw new ControlError('input_monitor_unavailable', '输入监听尚未就绪，暂不执行操作，请检查辅助功能或输入监控权限后重试');
+      }
     }
   }
 
   private async observe(session: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
     const { target } = await this.resolve(asObject(params.target) ?? params);
-    this.require('observation', session, target);
+    await this.require('observation', session, target);
     const text = params.include_text === true, image = params.include_image === true;
-    if (text) this.require('text', session, target);
-    if (image) this.require('image', session, target);
+    if (text) await this.require('text', session, target);
+    if (image) await this.require('image', session, target);
     this.publish('observing', '正在读取已授权窗口的有限控件摘要');
     const r = await this.call('control.observe', { pid: target.pid, window_id: target.windowId, include_text: text, include_image: image });
     await this.current(target);
-    this.require('observation', session, target);
-    if (image) this.require('image', session, target);
+    await this.require('observation', session, target);
+    if (image) await this.require('image', session, target);
     const snapshotId = typeof r.snapshot_id === 'string' ? r.snapshot_id : '';
     if (snapshotId === '') throw new ControlError('native_error', '桌面工具未能完成');
     this.consent.snapshot(session, target, this.now(), snapshotId);
@@ -468,9 +475,11 @@ export class ControlHost {
     this.snapshots = new Map([[snapshotId, { target, elements: new Set(elements.map((e) => e.element_id as string)) }]]);
     this.active = true;
     const result: Record<string, unknown> = { snapshot_id: snapshotId, target: targetJSON(target), elements, truncated: r.truncated === true,
-      text_truncated: r.text_truncated === true, expires_in_s: 15 };
+      text_truncated: r.text_truncated === true, expires_in_s: CONSENT.snapshotSeconds };
     const picture = asObject(r.image);
-    if (image && picture && typeof picture.data === 'string') result.image = { mime_type: 'image/png', data: picture.data };
+    if (image && picture && typeof picture.data === 'string') {
+      result.image = { mime_type: picture.format === 'jpeg' ? 'image/jpeg' : 'image/png', data: picture.data };
+    }
     this.publish('ready', `已返回 ${elements.length} 个控件；只对这次观察执行操作`);
     return result;
   }
@@ -480,7 +489,7 @@ export class ControlHost {
     const snap = typeof id === 'string' ? this.snapshots.get(id) : undefined;
     if (typeof id !== 'string' || snap === undefined) throw new ControlError('stale_snapshot', '窗口状态已过期，请先重新执行页面观察');
     const freshTarget = await this.current(snap.target);
-    this.require(permission, session, snap.target);
+    await this.require(permission, session, snap.target);
     this.consent.validate(id, session, snap.target, permission, this.now());
     return { id, ...snap, freshTarget };
   }
@@ -496,15 +505,15 @@ export class ControlHost {
     }
     this.publish('executing', `正在执行 ${action}（输入操作可随时接管中止）`);
     const text = action === 'set_value' || action === 'type';
-    if (text) this.require('text', session, target);
+    if (text) await this.require('text', session, target);
     const elementId = params.element_id;
     const helperParams = actParams(id, params, target.frame, typeof elementId === 'string' && elements.has(elementId));
     if (this.interruption.isStopped) {
       throw action === 'click' || action === 'scroll' ? new ControlError('stopped', '操作已停止') : new ControlError('action_refused', '控件未响应此操作，请重新观察后再决定下一步');
     }
-    this.consumeSnapshot(text);
     const acting = this.acting = new AbortController();
     const r = await this.call('control.act', helperParams, acting.signal).finally(() => { this.acting = null; });
+    this.consumeSnapshot(text);
     this.lastActionAt = this.now();
     const effect = r.effect === 'confirmed' ? 'confirmed' : 'unverifiable';
     // A desktop mutation invalidates every old target reference. Verify starts from a fresh observation.
@@ -520,11 +529,11 @@ export class ControlHost {
     const expectedValue = typeof params.expected_value === 'string' ? params.expected_value : null;
     const expectedTitle = typeof params.expected_title === 'string' ? params.expected_title : null;
     if (expectedValue === null && expectedTitle === null) return { effect: 'unknown', verified: false, reason: '需要明确预期值或标题' };
-    this.require('text', session, target);
+    await this.require('text', session, target);
     const r = await this.call('control.read', { snapshot_id: id, element_id: ref });
     const ok = (expectedValue === null || r.value === expectedValue) && (expectedTitle === null || r.title === expectedTitle);
     await this.current(target);
-    this.require('observation', session, target);
+    await this.require('observation', session, target);
     this.publish(ok ? 'completed' : 'ready', ok ? '已读回确认预期结果' : '当前读数不符合预期；没有自动重放动作');
     return { effect: ok ? 'confirmed' : 'unsatisfied', verified: ok };
   }

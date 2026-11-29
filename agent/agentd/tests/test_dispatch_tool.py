@@ -1,5 +1,6 @@
 """Model dispatch uses the existing confirmation card, never a direct session start."""
 from pathlib import Path
+import os
 import sys
 import threading
 import tempfile
@@ -114,22 +115,28 @@ class DispatchToolTests(unittest.TestCase):
         self.assertEqual(len(self.workers.created), 1)
 
     def test_invalid_cwds_and_secret_symlinks_are_rejected(self):
+        from sessions.danger import secret_path
+        home = Path.home()
+        self.assertEqual(self.dispatch(cwd=str(home)).get('error', {}).get('code'), 'invalid_cwd')
+        proj_ssh = self.root / 'project' / '.ssh'; proj_ssh.mkdir(parents=True)
+        self.assertFalse(secret_path(str(proj_ssh / 'known_hosts')))
         secret = self.root / '.ssh'; secret.mkdir()
         link = self.root / 'safe-link'; link.symlink_to(secret, target_is_directory=True)
         regular = self.root / 'plain.txt'; regular.write_text('x', encoding='utf-8')
-        for cwd in ('relative/path', '/', str(Path.home()), str(secret), str(link), str(regular), str(self.root / 'missing')):
-            with self.subTest(cwd=cwd):
-                self.assertEqual(self.dispatch(cwd=cwd).get('error', {}).get('code'), 'invalid_cwd')
+        with unittest.mock.patch.dict(os.environ, {'HOME': str(self.root), 'USERPROFILE': str(self.root)}):
+            for cwd in ('relative/path', '/', str(self.root), str(secret), str(link), str(regular), str(self.root / 'missing')):
+                with self.subTest(cwd=cwd):
+                    self.assertEqual(self.dispatch(cwd=cwd).get('error', {}).get('code'), 'invalid_cwd')
         self.assertEqual(self.server.broker.pending(), [])
 
     def test_a_multi_part_secret_directory_and_a_link_to_it_are_rejected(self):
         gcloud = self.root / '.config' / 'gcloud'; gcloud.mkdir(parents=True)
         inner = gcloud / 'configurations'; inner.mkdir()
         link = self.root / 'cloud-link'; link.symlink_to(gcloud, target_is_directory=True)
-        for cwd in (str(gcloud), str(inner), str(self.root / '.CONFIG' / 'GCloud'), str(link)):
-            with self.subTest(cwd=cwd):
-                self.assertEqual(self.dispatch(cwd=cwd).get('error', {}).get('code'), 'invalid_cwd')
-        self.assertEqual(self.server.broker.pending(), [])
+        with unittest.mock.patch.dict(os.environ, {'HOME': str(self.root), 'USERPROFILE': str(self.root)}):
+            for cwd in (str(gcloud), str(inner), str(self.root / '.CONFIG' / 'GCloud'), str(link)):
+                with self.subTest(cwd=cwd):
+                    self.assertEqual(self.dispatch(cwd=cwd).get('error', {}).get('code'), 'invalid_cwd')
 
     def test_project_is_case_insensitive_and_deduplicates_known_directories(self):
         self.known([self.project, self.project])

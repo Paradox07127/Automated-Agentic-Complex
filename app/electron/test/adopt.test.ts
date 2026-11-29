@@ -38,12 +38,19 @@ test('pasted images are written under the folder and held; other types and overs
   assert.equal(got[0]!.size, 4);
 });
 
-test('an oversized dropped image is refused before the page receives a handle', async (t) => {
+test('an oversized dropped image (>5 MB) is refused, while PDFs and documents up to 25 MB are accepted', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'bounded-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const path = join(dir, 'image.png');
-  writeFileSync(path, new Uint8Array(5 * 1024 * 1024 + 1));
-  assert.deepEqual(await adoptPaths([path], new Map()), []);
+  const img = join(dir, 'image.png');
+  const pdf = join(dir, 'report.pdf');
+  const hugePdf = join(dir, 'huge.pdf');
+  writeFileSync(img, new Uint8Array(5 * 1024 * 1024 + 1));
+  writeFileSync(pdf, new Uint8Array(6 * 1024 * 1024));
+  writeFileSync(hugePdf, new Uint8Array(25 * 1024 * 1024 + 1));
+  const got = await adoptPaths([img, pdf, hugePdf], new Map());
+  assert.equal(got.length, 1);
+  assert.equal(got[0]!.displayName, 'report.pdf');
+  assert.equal(got[0]!.size, 6 * 1024 * 1024);
 });
 
 test('one paste, one drop and a scope assembled from multiple drops each enforce sixteen files', async (t) => {

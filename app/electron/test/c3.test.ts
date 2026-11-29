@@ -131,7 +131,7 @@ test('set_render light: yaw within ±180, pitch within ±60, strength within 0.2
 
 const beat = (clickThrough: boolean, extra: Partial<Heartbeat> = {}): Heartbeat => ({ v: 1, type: 'heartbeat', seq: 0, click_through: clickThrough, ...extra });
 
-test('No first heartbeat for 10 s, 0.8 s silent while taking the mouse, 10 s while clicked through', () => {
+test('No first heartbeat for 10 s, 8.0 s silent while taking the mouse, 10 s while clicked through', () => {
   const first = new Watchdog(0);
   assert.equal(first.check(9.9, false), null);
   assert.deepEqual(first.check(10.1, false), { kill: 'first_heartbeat_timeout' });
@@ -141,7 +141,8 @@ test('No first heartbeat for 10 s, 0.8 s silent while taking the mouse, 10 s whi
   assert.equal(receiving.check(1.2, false), null);
   assert.deepEqual(receiving.check(1.35, false), { log: 'stale' });
   assert.equal(receiving.check(1.5, false), null, 'logged once');
-  assert.deepEqual(receiving.check(1.9, false), { kill: 'heartbeat_timeout' });
+  assert.equal(receiving.check(8.9, false), null);
+  assert.deepEqual(receiving.check(9.1, false), { kill: 'heartbeat_timeout' });
   assert.deepEqual(receiving.heartbeat(beat(false), 1.6), { log: 'resumed' });
 
   const through = new Watchdog(0);

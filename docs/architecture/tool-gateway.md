@@ -53,9 +53,9 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | `dispatch` | 600 | s | `WINDOWS` | 派活卡片等用户的时间 |
 | `exact_call` | 180 | s | `WINDOWS` | 逐次审批等用户的时间 |
 | `native_grant_ttl` | 600 | s | `MIRRORS`（Companion 执行） | 一次窗口授权的最长寿命 |
-| `native_snapshot_ttl` | 15 | s | `MIRRORS`（Companion 执行） | 一次观察的快照寿命 |
+| `native_snapshot_ttl` | 60 | s | `MIRRORS`（Companion 执行） | 一次观察的快照寿命 |
 | `native_wait` | 180 | s | `MIRRORS`（Companion 执行） | 原生小窗等用户的时间 |
-| `native_control_actions` | 5 | 次 | `MIRRORS`（Companion 执行） | 一次控制许可可用的动作数 |
+| `native_control_actions` | 20 | 次 | `MIRRORS`（Companion 执行） | 一次控制许可可用的动作数 |
 | `native_control_window` | 120 | s | `MIRRORS`（Companion 执行） | 一次控制许可的寿命 |
 | `IDLE_RELEASE` | 120 | s | `policy.py` MIRRORS `native_control_window` | 对话最后一个 run 结束后，角色租约保留的时间 |
 | `ACQUIRE_WAIT` | 3 | s | `desktop.py` | 新租约等仍在进行的释放的上限 |
@@ -64,7 +64,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 
 ### 控制许可
 
-一次「执行操作」许可只对授权时的那个窗口有效，最多 5 个动作、120 秒，先到者为止；`type` 和 `set_value` 写文字时用掉整次许可，所以打字仍是单次。会话请求另一个窗口时控制许可立即作废。用完或过期后 `desktop_act` 返回 `approval_required`，需要用户重新允许；旧快照照样返回 `stale_snapshot`，不会重放动作。
+一次「执行操作」许可只对授权时的那个窗口有效，最多 20 个动作、120 秒，先到者为止。会话请求另一个窗口时控制许可立即作废。用完或过期后 `desktop_act` 返回 `approval_required`，需要用户重新允许；旧快照照样返回 `stale_snapshot`，不会重放动作。
 
 ## 撤销
 

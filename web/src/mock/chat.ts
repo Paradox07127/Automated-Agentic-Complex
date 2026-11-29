@@ -236,7 +236,7 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
         const text = b.text;
         if (typeof text !== 'string' || text.trim() === '' || text.length > 8000 || Object.keys(b).some((k) => !['text', 'look', 'no_memory', 'scope_id', 'quote_turn'].includes(k))) return err(400, 'invalid_text');
         for (const k of ['look', 'no_memory']) if (k in b && typeof b[k] !== 'boolean') return err(400, `invalid_${k}`);
-        if ('scope_id' in b && (typeof b.scope_id !== 'string' || b.scope_id.length < 1 || b.scope_id.length > 128 || b.no_memory === true)) return err(400, 'invalid_scope_id');
+        if ('scope_id' in b && (typeof b.scope_id !== 'string' || b.scope_id.length < 1 || b.scope_id.length > 128)) return err(400, 'invalid_scope_id');
         if ('quote_turn' in b && !quotes(b.quote_turn, turns[row.id] ?? [])) return err(400, 'invalid_quote_turn');
         if (row.archived) return err(409, 'archived');
         if (row.character_id !== present()) return ok(409, { error: 'character_not_present', character_id: row.character_id });

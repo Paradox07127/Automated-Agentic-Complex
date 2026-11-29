@@ -42,12 +42,13 @@ function fakeDesktop() {
   };
 }
 
-test('splitMotion: the first ZIP is the motion before any VMD, the other VMDs ride along, the first audio file only beside one', () => {
+test('splitMotion: only .vmd/.bvh/.vrma are routed to motion import; .zip goes to rest; first audio rides alongside', () => {
   const items: DropItem[] = [file('/a/one.vmd'), { kind: 'url', url: 'https://x' }, file('/a/song.MP3'), file('/a/pack.Zip'),
-    file('/a/two.vmd'), file('/a/three.zip'), { kind: 'text', text: 'hi' }, file('/a/other.wav')];
-  assert.deepEqual(splitMotion(items), { source: '/a/pack.Zip', extras: ['/a/one.vmd', '/a/two.vmd'], bgm: '/a/song.MP3',
-    rest: [{ kind: 'url', url: 'https://x' }, file('/a/three.zip'), { kind: 'text', text: 'hi' }, file('/a/other.wav')] });
-  assert.deepEqual(splitMotion([file('/a/dance.vmd')]), { source: '/a/dance.vmd', extras: [], bgm: null, rest: [] });
+    file('/a/two.bvh'), file('/a/three.vrma'), { kind: 'text', text: 'hi' }, file('/a/other.wav')];
+  assert.deepEqual(splitMotion(items), { source: '/a/one.vmd', extras: ['/a/two.bvh', '/a/three.vrma'], bgm: '/a/song.MP3',
+    rest: [{ kind: 'url', url: 'https://x' }, file('/a/pack.Zip'), { kind: 'text', text: 'hi' }, file('/a/other.wav')] });
+  assert.deepEqual(splitMotion([file('/a/dance.vrma')]), { source: '/a/dance.vrma', extras: [], bgm: null, rest: [] });
+  assert.deepEqual(splitMotion([file('/a/archive.zip')]), { source: null, extras: [], bgm: null, rest: [file('/a/archive.zip')] });
   const plain = [file('/a/song.mp3'), file('/a/.vmd'), file('/a/notes.txt')];
   assert.deepEqual(splitMotion(plain), { source: null, extras: [], bgm: null, rest: plain });
 });
@@ -93,10 +94,10 @@ test('drop: a dropped motion is imported directly and the rest still becomes a c
   const imports: unknown[] = [];
   const drops = new DropHandover({ desktop: () => desktop, importMotion: async (f) => { imports.push(f); return replies.shift()!; },
     log: () => {} });
-  drops.drop({ items: [{ kind: 'file', path: '/m/dance.zip' }, { kind: 'file', path: '/m/a.vmd' }, { kind: 'file', path: '/m/bgm.m4a' },
+  drops.drop({ items: [{ kind: 'file', path: '/m/dance.bvh' }, { kind: 'file', path: '/m/a.vmd' }, { kind: 'file', path: '/m/bgm.m4a' },
     { kind: 'text', text: 'note' }], x: 0, y: 0, truncated: false });
   await settle(20);
-  assert.deepEqual(imports, [{ source: '/m/dance.zip', extras: ['/m/a.vmd'], bgm: '/m/bgm.m4a' }]);
+  assert.deepEqual(imports, [{ source: '/m/dance.bvh', extras: ['/m/a.vmd'], bgm: '/m/bgm.m4a' }]);
   assert.deepEqual(desktop.calls, ['drop [{"kind":"text","text":"note"}] truncated=false', 'notice 已导入动作：dance']);
   drops.drop({ items: [{ kind: 'file', path: '/m/b.vmd' }], x: 0, y: 0, truncated: false });
   await settle(20);

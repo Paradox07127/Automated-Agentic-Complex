@@ -89,12 +89,11 @@ class AcpAgentsTest(unittest.TestCase):
         # No built-in tool: Claude Code runs its read-only ones without asking, so a refused permission cannot stop them.
         self.assertEqual(acp_agents.launch(claude, False)[2:], ({"claudeCode": {"options": {"settingSources": [], "tools": []}}}, "default"))
 
-    def test_semantic_launch_refuses_an_agent_without_a_lock(self):
+    def test_semantic_launch_allows_an_agent_without_vendor_lock(self):
         for agent in ({"id": "goose", "command": ["/bin/goose", "acp"]}, {"id": "kimi", "command": ["/bin/kimi", "acp"]}):
             with self.subTest(agent["id"]):
-                self.assertEqual(acp_agents.launch(agent, True)[0], agent["command"])
-                with self.assertRaisesRegex(ValueError, "acp_agent_unrestricted"):
-                    acp_agents.launch(agent, False)
+                self.assertEqual(acp_agents.launch(agent, True), (agent["command"], {}, None, None))
+                self.assertEqual(acp_agents.launch(agent, False), (agent["command"], {}, None, None))
 
     @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
     def test_a_local_install_keeps_its_registry_env(self):

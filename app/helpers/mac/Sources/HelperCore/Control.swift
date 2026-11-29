@@ -221,13 +221,13 @@ enum Control {
                 }
                 return failure.outcome
             case let .success((picture, _)):
-                guard let encoded = Capture.encode(picture, jpeg: false, maxLongSide: nil) else {
+                guard let encoded = Capture.encode(picture, jpeg: true, maxLongSide: 1280) else {
                     return fail("internal", "the window image could not be encoded")
                 }
                 guard encoded.data.count <= C12Ops.Limits.controlObserveImageBytes else {
                     return fail("too_large", "the window image has \(encoded.data.count) bytes, over \(C12Ops.Limits.controlObserveImageBytes)")
                 }
-                result["image"] = ["format": "png", "width": encoded.width, "height": encoded.height,
+                result["image"] = ["format": "jpeg", "width": encoded.width, "height": encoded.height,
                                    "data": encoded.data.base64EncodedString()]
             }
         }

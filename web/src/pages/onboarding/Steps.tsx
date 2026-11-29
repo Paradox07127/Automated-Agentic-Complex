@@ -231,7 +231,7 @@ export function StepChat({ g }: { g: GuideSettings }) {
   const { ctx, restarting, agentdOff, connected, test, runTest } = g;
   const ro = agentdOff || restarting;
   const testTone: VisualStateKey = test.state === 'ok' ? 'ok' : test.state === 'bad' ? 'broken' : test.state === 'testing' ? 'waiting' : 'idle';
-  const testText = test.state === 'testing' ? '连接测试中…' : test.state === 'idle' ? '未连接' : test.text;
+  const testText = test.state === 'testing' ? '连接测试中…' : test.state === 'idle' ? (connected ? '尚未测试' : '未连接') : test.text;
   return (
     <Frame n={2}>
       {agentdOff && !restarting && (
@@ -280,14 +280,14 @@ function Mouse({ side }: { side: 'left' | 'right' }) {
 export function StepDone({ o, g, missing, goto }: { o: Onboarding; g: GuideSettings; missing: PermRow[]; goto: (n: OnboardingStep) => void }) {
   const { model } = g.ctx;
   const her = o.current;
-  const ready = g.talks && g.test.state === 'ok';
+  const ready = g.talks && (g.configured || g.test.state === 'ok');
   const copy = doneCopy(her?.name ?? null, ready);
   const quick = o.hotkeys.hk_quick ?? String(model.value('hk_quick') ?? '');
   const lines: Array<[string, ReactNode, ReactNode]> = [
     ['角色', her ? <StatusLamp size="sm" state={DESK[o.desk][0]} label={o.desk === 'here' ? `${her.name} 已在桌面运行` : `${her.name} │ ${DESK[o.desk][1]}`} /> : <StatusLamp size="sm" state="idle" label="未选择角色" />, !her && <Btn variant="link" onClick={() => goto(1)}>导入</Btn>],
     [
       '对话',
-      !g.talks ? <StatusLamp size="sm" state="stopped" label="未启用（仅桌面陪伴）" /> : ready ? <StatusLamp size="sm" state="ok" label={`已连接 │ ${g.service ?? ''}`} /> : <StatusLamp size="sm" state="waiting" label="未连接账号" />,
+      !g.talks ? <StatusLamp size="sm" state="stopped" label="未启用（仅桌面陪伴）" /> : g.test.state === 'ok' ? <StatusLamp size="sm" state="ok" label={`已连接 │ ${g.service ?? ''}`} /> : ready ? <StatusLamp size="sm" state="ok" label={`已配置 │ ${g.service ?? ''}`} /> : <StatusLamp size="sm" state="waiting" label="未连接账号" />,
       g.talks && !ready && <Btn variant="link" onClick={() => goto(2)}>前往配置</Btn>,
     ],
     [

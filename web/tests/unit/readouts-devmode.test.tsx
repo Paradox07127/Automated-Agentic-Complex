@@ -159,12 +159,12 @@ describe(' 开发者模式 off', () => {
     expect(screen.queryByRole('tab', { name: '行为与画面' })).toBeNull();
   });
 
-  it('opens /character?tab=render with a 画面 tab and no 2× SSAA row', async () => {
+  it('opens /character?tab=render with a 画面 tab and the 2× SSAA row even in user mode', async () => {
     await character('&tab=render');
     const menu = await screen.findByRole('tablist', { name: '角色页签' });
     expect(within(menu).getByRole('tab', { name: '画面' })).toBeTruthy();
     expect((await screen.findAllByText('角色描边')).length).toBeGreaterThan(0);
-    expect(screen.queryAllByText('2× SSAA')).toHaveLength(0);
+    expect((await screen.findAllByText('2× SSAA')).length).toBeGreaterThan(0);
   });
 
   it('drops the turn tag from a reply', () => {

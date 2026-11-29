@@ -96,28 +96,37 @@ const said = <T>(read: () => Promise<T>) => () =>
 /** `demo=kernel-off` reads the settings mock's signed-out kernel; only the fake bridge honours it. */
 const runtimeDemo = (demo: string | null) => (demo === 'kernel-off' ? 'logged-out' : null);
 
+export interface OverviewScope {
+  snapshot?: boolean;
+  running?: boolean;
+  brief?: boolean;
+}
+
 /**
  * The overview's section reads (load.ts) plus the feed. Each section has its own query and shows as soon as it answers;
  * 待处理 reads `/agent/snapshot` alone. `state=loading` never reads (skeletons); `state=error` lets the first snapshot read
  * land and fails the refresh after it, so 待处理 shows its last data as stale, as a real failed refresh does.
- * `today` false (日报与简报 off) reads only the role band's core routes; 进行中 reads only what 编码会话 and 个人代理 have on.
+ * `scope` lets Home read snapshot/running work from the plug-ins that own them even while 日报与简报 is off.
  */
-export function useOverview(demo: string | null, state: DemoState | null, today = true) {
+export function useOverview(demo: string | null, state: DemoState | null, scope: boolean | OverviewScope = true) {
   const client = useQueryClient();
   const failRefresh = useRef(false);
+  const briefOn = typeof scope === 'boolean' ? scope : (scope.brief ?? false);
+  const snapshotOn = typeof scope === 'boolean' ? scope : (scope.snapshot ?? briefOn);
+  const runningOn = typeof scope === 'boolean' ? scope : (scope.running ?? briefOn);
   const core = { enabled: state !== 'loading', staleTime: Number.POSITIVE_INFINITY } as const;
-  const once = { ...core, enabled: core.enabled && today };
+  const once = { ...core, enabled: core.enabled && briefOn };
   // The reads a feed event changes share this key prefix; a feed reset re-reads all overview queries.
   const all = useMemo(() => ['overview', demo], [demo]);
   const work = useMemo(() => ['overview', demo, 'work'], [demo]);
-  const q = useQuery<SnapshotRead, Error>({ queryKey: [...work, 'snapshot'], queryFn: said(() => readSnapshot(demo, demo === 'fail' || failRefresh.current)), ...once });
+  const q = useQuery<SnapshotRead, Error>({ queryKey: [...work, 'snapshot'], queryFn: said(() => readSnapshot(demo, demo === 'fail' || failRefresh.current)), ...core, enabled: core.enabled && snapshotOn });
   const plugins = usePlugins();
   const runOn = { sessions: plugins.coding_sessions, runs: plugins.personal_agent };
   const running = useQuery<RunningRead, Error>({
     queryKey: [...work, 'running', runOn.sessions, runOn.runs],
     queryFn: said(() => readRunning(runOn)),
-    ...once,
-    enabled: once.enabled && (runOn.sessions || runOn.runs),
+    ...core,
+    enabled: core.enabled && runningOn && (runOn.sessions || runOn.runs),
   });
   const role = useQuery<RoleRead, Error>({ queryKey: ['overview', demo, 'role'], queryFn: said(() => readRole(demo)), ...core });
   const day = useQuery<WireDaySegments, Error>({ queryKey: ['overview', demo, 'day'], queryFn: said(() => readDay(demo, clock())), ...once, refetchInterval: () => (document.hidden ? false : REFRESH_MS) });
@@ -148,7 +157,7 @@ export function useOverview(demo: string | null, state: DemoState | null, today 
           const wait = client.isFetching({ queryKey }) > 0;
           dirty.current = wait;
           if (!wait) full.current = false;
-          await client.refetchQueries({ queryKey }, { cancelRefetch: false });
+          await client.refetchQueries({ queryKey, type: 'active' }, { cancelRefetch: false });
         }
         busy.current = false;
       })();

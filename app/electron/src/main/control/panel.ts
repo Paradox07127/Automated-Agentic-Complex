@@ -57,6 +57,18 @@ export class ControlPanel {
 
   get isShown(): boolean { return this.shown; }
 
+  /** Whether an input event (`mouse_down`, `key`, `scroll`) targets this panel window itself. */
+  ownsInput(kind: unknown): boolean {
+    if (!this.shown) return false;
+    if (this.win && !this.win.isDestroyed() && this.win.isFocused()) return true;
+    if ((kind === 'mouse_down' || kind === 'scroll') && this.frame) {
+      const p = this.o.mouse();
+      return p.x >= this.frame.x && p.x <= this.frame.x + this.frame.w
+        && p.y >= this.frame.y && p.y <= this.frame.y + this.frame.h;
+    }
+    return false;
+  }
+
   private ensureWindow(): BrowserWindow | null {
     if (this.win && !this.win.isDestroyed()) return this.win;
     const win = this.win = this.o.makeWindow();

@@ -356,6 +356,21 @@ test('a dangerous allow always asks the native confirm, however fresh the click'
   assert.equal(posts(), 1);
 });
 
+test('keyboard activation is accepted as a valid gesture for non-dangerous stack cards', async () => {
+  const h = new Harness();
+  h.transport.set('GET', '/approvals', {
+    approvals: [{ ...approval({ id: 'd1' }), kind: 'dispatch', dispatch: { mode: 'read_only', prompt: 'run tests' } }],
+  });
+  await h.source.refresh();
+  h.transport.set('POST', '/approvals/d1/decision', { ok: true });
+  const asked: string[] = [];
+  const decisions = new StackDecisions(h.source, h.transport.request, async (t) => { asked.push(t); return false; },
+    () => null, () => h.now, () => h.now - 300);
+  await decisions.decide('d1', { kind: 'approval', verdict: 'allow', generation: 3, mode: 'workspace_write' });
+  assert.deepEqual(asked, []);
+  assert.equal(h.card('d1')!.receipt, '已批准');
+});
+
 test('collapse sends notices and errors to history and only folds waiting cards', async () => {
   const h = new Harness();
   h.transport.set('GET', '/approvals', { approvals: [approval()] });

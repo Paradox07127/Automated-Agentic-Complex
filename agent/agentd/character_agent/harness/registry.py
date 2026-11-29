@@ -75,6 +75,10 @@ def _cli_common(integration, config, common):
 def _codex_session(integration, config, common, definitions):
     _cli_common(integration, config, common)
     from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
+    if config["auth_source"] == "api_key" and integration.server.models:
+        base_url = (integration.server.models.snapshot().get("backends", {}).get("openai") or {}).get("base_url")
+        if base_url:
+            common = {**common, "base_url": base_url.rstrip("/")}
     return ManagedCodexSession(CodexConfig(**common), definitions,
         permission_handler=lambda request: integration._harness_permission(request, "codex", HARNESSES["codex"].title))
 

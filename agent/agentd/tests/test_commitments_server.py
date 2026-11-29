@@ -247,8 +247,8 @@ class CommitmentServerTest(unittest.TestCase):
 
     def test_snooze_rejects_invalid_minutes(self):
         item = self.server.commitments.add("喝水", self.now + 600)
-        for payload in ({"minutes": 30}, {"minutes": "10"}, {}, None, [], {"minutes": True},
-                        {"minutes": 10.0}, {"minutes": 10, "extra": 1}):
+        for payload in ({"minutes": 0}, {"minutes": 1441}, {"minutes": -5}, {"minutes": "10"}, {}, None, [],
+                        {"minutes": True}, {"minutes": 10.0}, {"minutes": 10, "extra": 1}):
             with self.subTest(payload=payload):
                 self.assertEqual(self.request("POST", f"/commitments/{item['id']}/snooze", payload),
                                  (400, {"error": "invalid_payload", "field": "minutes"}))

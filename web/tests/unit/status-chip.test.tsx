@@ -261,7 +261,7 @@ describe('the status chip page', () => {
     expect(c.action).toHaveBeenLastCalledWith('openStack');
     await c.push(presenceOf({ role: role('running_tool') }));
     press();
-    expect(c.openMain).toHaveBeenLastCalledWith('/overview');
+    expect(c.openMain).toHaveBeenLastCalledWith('/tasks');
     await c.push({ offline: true });
     expect(chip()?.dataset.chip).toBe('offline');
     press();

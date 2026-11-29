@@ -29,7 +29,9 @@ class BlacklistTest(unittest.TestCase):
         data = json.loads(self.path.read_text(encoding="utf-8"))
         self.assertEqual(data, DEFAULTS)
         self.assertIn("com.apple.keychainaccess", data["bundle_ids"])
-        self.assertIn("Endfield.exe", data["app_names"])
+        self.assertNotIn("Endfield.exe", data["app_names"])
+        self.assertNotIn("Slack", data["app_names"])
+        self.assertNotIn("Discord", data["app_names"])
         self.assertTrue(data["incognito"])
         self.assertEqual((data["mode"], data["allow"]), ("deny", {"bundle_ids": [], "app_names": [], "domains": []}))
 
@@ -43,13 +45,16 @@ class BlacklistTest(unittest.TestCase):
         blacklist = self.denying()
         for app_id, name in (("1password.exe", "1Password"), ("bitwarden.exe", "Bitwarden"), ("keepassxc.exe", "KeePassXC"),
                              ("keepass.exe", "KeePass"), ("wechat.exe", "WeChat"), ("weixin.exe", "Weixin"), ("qq.exe", "QQ"),
-                             ("slack.exe", "Slack"), ("telegram.exe", "Telegram Desktop"), ("whatsapp.exe", "WhatsApp"),
-                             ("5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App", "WhatsApp"), ("discord.exe", "Discord"),
-                             ("line.exe", "LINE"), ("endfield.exe", "Arknights: Endfield Game")):
+                             ("telegram.exe", "Telegram Desktop"), ("whatsapp.exe", "WhatsApp"),
+                             ("5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App", "WhatsApp"),
+                             ("line.exe", "LINE")):
             with self.subTest(app_id=app_id):
                 self.assertTrue(blacklist.hides({"app": name, "bundle_id": app_id, "title": "chat"}))
                 self.assertEqual(blacklist.scrub({"app": name, "bundle_id": app_id, "pid": 4}), HIDDEN)
-        self.assertFalse(blacklist.hides({"app": "记事本", "bundle_id": "notepad.exe", "title": "x"}))
+        for app_id, name in (("slack.exe", "Slack"), ("discord.exe", "Discord"),
+                             ("endfield.exe", "Arknights: Endfield Game"), ("notepad.exe", "记事本")):
+            with self.subTest(allowed=app_id):
+                self.assertFalse(blacklist.hides({"app": name, "bundle_id": app_id, "title": "x"}))
 
     @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_defaults_file_is_private_whatever_the_umask(self):
@@ -91,8 +96,10 @@ class BlacklistTest(unittest.TestCase):
     def test_window_matches_bundle_id_and_app_name(self):
         bl = self.denying()
         self.assertTrue(bl.hides({"app": "Keychain Access", "bundle_id": "com.apple.keychainaccess"}))
-        self.assertTrue(bl.hides({"app": "endfield.EXE", "bundle_id": None}))
+        self.assertFalse(bl.hides({"app": "endfield.EXE", "bundle_id": None}))
         self.assertFalse(bl.hides({"app": "Safari", "bundle_id": "com.apple.Safari", "title": "新闻"}))
+        bl.add("app_names", "SecretApp")
+        self.assertTrue(bl.hides({"app": "secretapp", "bundle_id": None}))
 
     def test_missing_or_null_app_matches_no_name(self):
         self.path.write_text(json.dumps({**self.deny, "app_names": ["None", ""]}), encoding="utf-8")

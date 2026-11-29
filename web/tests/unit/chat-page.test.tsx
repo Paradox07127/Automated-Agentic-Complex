@@ -157,7 +157,7 @@ describe('chat: 停止', () => {
     await mount();
     await stop();
     fireEvent.click(within(screen.getByRole('navigation', { name: '话题' })).getByText('HostLink 断线排查'));
-    await screen.findByRole('button', { name: '继续此对话' });
+    await screen.findByText(/超时阈值是 1.5 s/);
     confirm();
     await waitFor(() => expect(posts.filter((p) => p.path.endsWith('/cancel')).map((p) => p.path)).toEqual([`/conversations/${C1}/cancel`]));
   });

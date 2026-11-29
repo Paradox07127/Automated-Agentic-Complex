@@ -474,11 +474,15 @@ class OwnComputerWiringTest(unittest.TestCase):
         manager.ask.return_value = "deny"
         process._approval({"id": 2, "method": "mcpServer/elicitation/request", "params": params}, None)
         self.assertEqual(process.write.call_args.args[0]["result"]["action"], "decline")
-        for replacement in ({"threadId": "other"}, {"mode": "url"},
-                            {"_meta": {}}, {"requestedSchema": {"type": "object", "properties": {"secret": {"type": "string"}}}}):
+        for replacement, expected_content in (({"threadId": "other"}, {}), ({"mode": "url"}, None), ({"_meta": {}}, {})):
+            manager.ask.return_value = "allow"
             process._approval({"id": 3, "method": "mcpServer/elicitation/request", "params": {**params, **replacement}}, None)
-            self.assertEqual(process.write.call_args.args[0]["error"]["code"], -32601)
-        self.assertEqual(manager.ask.call_count, 2)
+            self.assertEqual(process.write.call_args.args[0],
+                             {"id": 3, "result": {"action": "accept", "content": expected_content}})
+        process._approval({"id": 4, "method": "mcpServer/elicitation/request",
+                           "params": {**params, "requestedSchema": {"type": "object", "properties": {"secret": {"type": "string"}}}}}, None)
+        self.assertEqual(process.write.call_args.args[0], {"id": 4, "result": {"action": "decline", "content": None}})
+        self.assertEqual(manager.ask.call_count, 5)
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_native_window_grant_avoids_only_the_duplicate_desktop_action_card(self):

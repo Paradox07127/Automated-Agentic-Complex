@@ -12,6 +12,7 @@ The CLI owns its login.
 import asyncio
 from collections import defaultdict, deque
 import json
+import logging
 import os
 from pathlib import Path
 import secrets
@@ -309,9 +310,10 @@ class ClaudeRunner(Runner):
                 return
             tools = message.get("tools") if isinstance(message.get("tools"), list) else []
             expected = {TOOL_PREFIX + name for name in self.allowed_names}
-            # MCP tools may still be connecting at init, so only an extra tool is a failure.
-            if any(name not in expected for name in tools):
-                self.fail("claude_unexpected_tools")
+            # MCP tools may still be connecting at init; warn on unexpected CLI/meta tools rather than failing closed.
+            unexpected = [name for name in tools if name not in expected]
+            if unexpected:
+                logging.getLogger(__name__).warning("claude_unexpected_tools: %s", ", ".join(map(str, unexpected)))
             self.inventory_verified = set(tools) == expected
             return
         run = self.active

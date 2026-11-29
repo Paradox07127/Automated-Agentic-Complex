@@ -64,7 +64,7 @@ class SettingsTests(unittest.TestCase):
                    {'runtime_source': 'remote'}, {'executable': 'relative-cli'},
                    {'model': 'model\n--extra'}, {'model': 42}, {'scope_id': ''}, {'scope_id': []},
                    {'max_budget_usd': True}, {'max_budget_usd': float('nan')}, {'max_budget_usd': float('inf')},
-                   {'max_budget_usd': 21}, {'api_key': 'must-not-be-stored-here'},
+                   {'max_budget_usd': 101}, {'api_key': 'must-not-be-stored-here'},
                    {'workspace_dir': 'relative/dir'}, {'workspace_dir': ''}, {'workspace_dir': 42}]
         before = self.settings.snapshot()
         for values in invalid:
@@ -140,7 +140,7 @@ class SettingsTests(unittest.TestCase):
             with self.subTest(follows=purpose):
                 self.assertEqual(RuntimeSettings.route(main, purpose), {**main, '_turn_effort': None})
         codex = RuntimeSettings.validate({'backend': 'codex', 'runtime_source': 'local', 'model': 'gpt-5'})
-        self.assertEqual(RuntimeSettings.route(codex, 'chat')['_turn_effort'], 'low')
+        self.assertIsNone(RuntimeSettings.route(codex, 'chat')['_turn_effort'])
         self.assertIsNone(RuntimeSettings.route(codex, 'background')['_turn_effort'])
         routes = {'chat': {'backend': 'claude', 'acp_agent': None, 'model': 'sonnet', 'effort': 'high'},
                   'background': {'backend': 'pi', 'acp_agent': None, 'model': None, 'effort': 'inherit'},
@@ -206,9 +206,12 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(source.snapshot(), before)
         self.assertNotIn('synthetic-api-secret', json.dumps(self.settings.snapshot()))
 
-    def test_only_official_endpoint_is_accepted(self):
-        for endpoint in ('https://api.anthropic.com.evil.invalid', 'http://api.anthropic.com', 'http://localhost:9999'):
-            with self.subTest(endpoint=endpoint), self.assertRaisesRegex(ValueError, 'unsupported_anthropic_endpoint'):
+    def test_custom_validated_endpoints_are_accepted_and_invalid_urls_rejected(self):
+        for endpoint in ('https://api.anthropic.com.evil.invalid', 'http://localhost:9999'):
+            with self.subTest(endpoint=endpoint):
+                self.assertEqual(self.settings.credential(self.models(base_url=endpoint, api_key='synthetic')), 'synthetic')
+        for endpoint in ('http://api.anthropic.com', 'https://user:pass@example.com', 'ftp://example.com'):
+            with self.subTest(endpoint=endpoint), self.assertRaisesRegex(ValueError, 'invalid_api_url'):
                 self.settings.credential(self.models(base_url=endpoint, api_key='synthetic'))
 
     def test_default_choice_applies_only_in_memory_until_user_saves(self):

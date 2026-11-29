@@ -52,6 +52,24 @@ export function loopbackURL(url: string): boolean {
   return host === '127.0.0.1' || host === 'localhost' || host === '[::1]';
 }
 
+/** Whether `url` names this machine, a `.local` mDNS host, an RFC1918 LAN IPv4 address, or a Tailscale CGNAT IPv4 address. */
+export function localNetworkURL(url: string): boolean {
+  if (loopbackURL(url)) return true;
+  const host = URL.parse(url)?.hostname?.replace(/\.$/, '').toLowerCase();
+  if (!host) return false;
+  if (host.endsWith('.local')) return true;
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!m) return false;
+  const octets = m.slice(1).map(Number);
+  if (octets.some((n) => n < 0 || n > 255)) return false;
+  const [a, b] = octets as [number, number, number, number];
+  return a === 10
+    || a === 127
+    || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && b === 168)
+    || (a === 100 && b >= 64 && b <= 127);
+}
+
 /** A `services` record that does not hold: `field` is the record key at fault, `message` the text shown. */
 export class ServiceRecordError extends Error {
   readonly field: string;
@@ -85,8 +103,8 @@ export function serviceRecord(id: ServiceId, v: unknown): ServiceRecord {
     || url.hash !== '' || r.url !== r.url.trim()) {
     throw new ServiceRecordError('url', `服务 ${id} 的地址无效`);
   }
-  // agentd refuses --llm-url over http to another host (the API key would travel in the clear) and would exit at each start.
-  if (id === 'llm' && url.protocol === 'http:' && !loopbackURL(r.url)) throw new ServiceRecordError('url', `服务 ${id} 的地址要用 https://（本机可用 http）`);
+  // agentd refuses --llm-url over http to non-local hosts; loopback, LAN (RFC1918 / Tailscale) and .local are allowed.
+  if (id === 'llm' && url.protocol === 'http:' && !localNetworkURL(r.url)) throw new ServiceRecordError('url', `服务 ${id} 的地址要用 https://（本机或局域网可用 http）`);
   if (r.mode === 'url') return r;
   if (!loopbackURL(r.url) || servicePort(r.url) === null) throw new ServiceRecordError('url', `服务 ${id} 的地址要是本机地址并写端口`);
   if (r.mode === 'ssh' && (r.ssh_host === '' || unsafeSshHost(r.ssh_host))) {
@@ -98,8 +116,6 @@ export function serviceRecord(id: ServiceId, v: unknown): ServiceRecord {
 
 const services: Check<Record<ServiceId, ServiceRecord>> = (v, path) => {
   if (!isObject(v)) throw typeError(path);
-  const unknown = Object.keys(v).find((id) => !isServiceId(id));
-  if (unknown !== undefined) throw new ConfigError(`未知服务 ${unknown}`);
   return Object.fromEntries(SERVICE_IDS.map((id) => {
     if (!Object.hasOwn(v, id)) return [id, SERVICE_DEFAULTS[id]];
     try {
@@ -216,9 +232,10 @@ const stringMap: Check<Record<string, string>> = (v, path) => {
 };
 const plugins: Check<Plugins> = (v, path) => {
   if (!isObject(v)) throw typeError(path);
-  const unknown = Object.keys(v).find((id) => !isPluginId(id));
-  if (unknown !== undefined) throw new ConfigError(`未知插件 ${unknown}`);
-  return { ...DEFAULT_PLUGINS, ...Object.fromEntries(Object.entries(v).map(([id, on]) => [id, bool(on, `${path}.${id}`)])) };
+  return {
+    ...DEFAULT_PLUGINS,
+    ...Object.fromEntries(Object.entries(v).filter(([id]) => isPluginId(id)).map(([id, on]) => [id, bool(on, `${path}.${id}`)])),
+  };
 };
 
 /** Absent is 缺少字段, null or another type is 类型错误. */
@@ -302,9 +319,11 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   } else {
     const first = characters[0];
     if (first === undefined) throw new ConfigError('characters 为空');
-    character = optional(o, 'character', str) ?? catalogDefault ?? first.id;
-    const chosen = characters.find((c) => c.id === character);
-    if (chosen === undefined) throw new ConfigError(`角色 ${character} 不在 characters 里`);
+    const requested = optional(o, 'character', str);
+    const chosen = (requested !== undefined ? characters.find((c) => c.id === requested) : undefined)
+      ?? (catalogDefault !== null ? characters.find((c) => c.id === catalogDefault) : undefined)
+      ?? first;
+    character = chosen.id;
     avatarApp = chosen.avatarApp;
   }
   const avatarExecutable = optional(o, 'avatar_executable', str) ?? null;

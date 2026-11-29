@@ -130,7 +130,7 @@ export function paletteItems(
   const tasks: PaletteItem[] = index.tasks
     .filter((t) => has(t.title))
     .slice(0, MAX_HITS)
-    .map((t) => ({ key: `task-${t.id}`, group: '搜索', label: t.title, hint: '任务', run: { kind: 'nav', target: { page: 'overview', sel: t.id } } }));
+    .map((t) => ({ key: `task-${t.id}`, group: '搜索', label: t.title, hint: '任务', run: { kind: 'nav', target: { page: 'tasks', sel: t.id } } }));
   const facts: PaletteItem[] = index.facts
     .filter((f) => has(f.text))
     .slice(0, MAX_HITS)
@@ -143,7 +143,7 @@ export function paletteItems(
       group: '搜索',
       label: `${taskTitle(d.task_id)} v${d.version}`,
       hint: `交付 │ ${d.artifacts.length} 个产物`,
-      run: { kind: 'nav', target: { page: 'overview', sel: d.task_id } },
+      run: { kind: 'nav', target: { page: 'tasks', sel: d.task_id } },
     }));
   return [...pages, ...tasks, ...facts, ...deliveries, ...actions];
 }

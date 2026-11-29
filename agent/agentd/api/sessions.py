@@ -112,7 +112,7 @@ class SessionsMixin:
     def _commitment_action(self, commitment_id, action, body):
         """POST /commitments/<id>/cancel|snooze|complete: the user settles a reminder."""
         if action == "snooze" and (not isinstance(body, dict) or set(body) != {"minutes"}
-                                   or type(body["minutes"]) is not int or body["minutes"] not in (5, 10, 15, 60)):
+                                   or type(body["minutes"]) is not int or not (1 <= body["minutes"] <= 1440)):
             return self._json(400, {"error": "invalid_payload", "field": "minutes"})
         commitments = self.server.commitments
         if commitments is None:

@@ -7,9 +7,14 @@ import XCTest
 final class AXRulesTests: XCTestCase {
     func testSecureNodesByRoleSubroleTitleOrDescription() {
         XCTAssertTrue(AXRules.isSecure(role: "AXTextField", subrole: "AXSecureTextField", title: nil, description: nil))
+        XCTAssertTrue(AXRules.isSecure(role: "AXSecureTextField", subrole: nil, title: nil, description: nil))
+        XCTAssertTrue(AXRules.isSecure(role: "Edit", subrole: "IsPassword", title: nil, description: nil))
         XCTAssertTrue(AXRules.isSecure(role: "AXTextField", subrole: nil, title: "Password", description: nil))
         XCTAssertTrue(AXRules.isSecure(role: "AXTextField", subrole: nil, title: nil, description: "请输入密码"))
         XCTAssertTrue(AXRules.isSecure(role: "AXTextField", subrole: nil, title: "交易口令", description: nil))
+        XCTAssertFalse(AXRules.isSecure(role: "AXStaticText", subrole: nil, title: "Password", description: "Enter password"))
+        XCTAssertFalse(AXRules.isSecure(role: "AXHeading", subrole: nil, title: "Security & Password", description: nil))
+        XCTAssertFalse(AXRules.isSecure(role: "AXGroup", subrole: nil, title: "密码设置", description: "secure section"))
         XCTAssertFalse(AXRules.isSecure(role: "AXTextArea", subrole: nil, title: "Notes", description: "body"))
     }
 

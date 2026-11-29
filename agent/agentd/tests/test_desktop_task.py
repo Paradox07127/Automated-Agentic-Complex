@@ -116,7 +116,7 @@ class DesktopTaskTests(unittest.TestCase):
                                ('done', {'result': 'The tab is open.'}))
         self.assertEqual(result, {'code': 'completed', 'actions': 3, 'effect': 'unverifiable', 'result': 'The tab is open.'})
         definitions, config = self.factory_calls[0]
-        self.assertEqual([d['name'] for d in definitions], ['screenshot', 'click', 'type', 'scroll', 'done'])
+        self.assertEqual([d['name'] for d in definitions], ['screenshot', 'press', 'click', 'type', 'scroll', 'done'])
         self.assertTrue(all(set(d) == {'name', 'description', 'input_schema'} for d in definitions))
         self.assertEqual((config['backend'], config['timeout_seconds']), ('codex', self.module().MAX_SECONDS))
         self.assertEqual((self.session.prompt, self.session.system, self.session.history),
@@ -187,17 +187,25 @@ class DesktopTaskTests(unittest.TestCase):
         self.assertEqual(len(bridge.calls), 1)
         self.assertNotIn(bridge.image, json.dumps(result))
 
-    def test_invalid_or_unsupported_input_never_acts(self):
+    def test_invalid_or_unsupported_input_returns_recoverable_error_and_continues(self):
         for name, args in (('click', {'x': 800, 'y': 0}), ('click', {'x': True, 'y': 1}),
                            ('scroll', {'x': 1, 'y': 1, 'direction': 'left', 'amount': 2}),
                            ('type', {'element_id': 'e9', 'text': 'x'}), ('key', {'key': 'return'})):
             with self.subTest(name=name, args=args):
-                result = self.run_task(('screenshot', {}), (name, args), ('click', {'x': 1, 'y': 1}))
-                self.assertEqual(result['code'], 'invalid_action')
-                self.assertFalse(any(c[0] == 'desktop_act' for c in self.bridge.calls))
+                result = self.run_task(('screenshot', {}), (name, args), ('click', {'x': 1, 'y': 1}),
+                                       ('done', {'result': 'ok'}))
+                self.assertEqual(result['code'], 'completed')
+                self.assertEqual(self.session.results[1][1]['error']['code'], 'invalid_action')
+                self.assertEqual(sum(1 for c in self.bridge.calls if c[0] == 'desktop_act'), 1)
         for args in ({'target': TARGET, 'goal': ''}, {'target': TARGET, 'goal': 'x', 'max_actions': True},
                      {'target': {}, 'goal': 'x'}, {'target': TARGET, 'goal': 'x', 'extra': 1}):
             self.assertEqual(self.run_task(args=args)['code'], 'invalid_arguments')
+
+    def test_press_maps_to_bridge_action(self):
+        result = self.run_task(('screenshot', {}), ('press', {'element_id': 'e0'}), ('done', {'result': 'Pressed.'}))
+        self.assertEqual((result['code'], result['result']), ('completed', 'Pressed.'))
+        acts = [c[1] for c in self.bridge.calls if c[0] == 'desktop_act']
+        self.assertEqual(acts, [{'snapshot_id': 's1', 'action': 'press', 'element_id': 'e0'}])
 
     def test_effect_is_not_executed_until_an_action_reaches_the_bridge(self):
         for script in ((), (('screenshot', {}), ('done', {'result': 'It asks to sign in.'})),
@@ -267,10 +275,11 @@ class DesktopTaskTests(unittest.TestCase):
         lease = DesktopLeases(lambda: object(), lambda: None, lambda *args: None)
         fake = Bridge()
         with patch('tool_gateway.desktop.ComputerControlClient') as client:
-            def call(name, args):
-                self.assertLessEqual(client.return_value.timeout, 3)
-                self.assertFalse(client.return_value.wait_for_permission)
+            def call(name, args, **kwargs):
+                self.assertLessEqual(kwargs['timeout'], 3)
+                self.assertTrue(kwargs['wait_for_permission'])
                 return fake(name, args)
+            client.return_value.timeout = 195
             client.return_value.call.side_effect = call
             client.return_value.session_id = 'character:run'
             key = SessionKey('character', 'run', None)
@@ -340,7 +349,7 @@ class DesktopTaskTests(unittest.TestCase):
             CharacterAgentController._can_run_desktop_task(controller, {'backend': 'acp', 'acp_agent': 'other'}, 'bridge')
         self.assertEqual([c.args[2] for c in available.call_args_list], [capabilities, None])
 
-    def test_not_offered_on_a_computer_route_whose_acp_agent_cannot_be_locked(self):
+    def test_offered_on_a_computer_route_for_any_image_capable_acp_agent(self):
         from character_agent.integration import CharacterAgentController
         capabilities = {'promptCapabilities': {'image': True}}
         agents = [{'id': agent, 'name': agent, 'source': 'local', 'command': ['/synthetic/' + agent, 'acp']}
@@ -351,7 +360,7 @@ class DesktopTaskTests(unittest.TestCase):
         config = {'backend': 'acp', 'acp_launcher': 'local', 'acp_agent': 'goose'}
         with patch('character_agent.harness.acp_agents.find_local', return_value=agents), \
              patch('tool_gateway.desktop.status', return_value={'enabled': True}):
-            self.assertFalse(CharacterAgentController._can_run_desktop_task(controller, config, 'bridge'))
+            self.assertTrue(CharacterAgentController._can_run_desktop_task(controller, config, 'bridge'))
             self.assertTrue(CharacterAgentController._can_run_desktop_task(controller, {**config, 'acp_agent': 'opencode'},
                                                                            'bridge'))
 

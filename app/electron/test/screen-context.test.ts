@@ -155,7 +155,7 @@ test('captureWindowNow: the listed window with the front sample’s browser stat
   assert.equal(chrome?.window.secureInput, true);
   assert.equal(windowNow(windows, 640, sample({ front: null }), false)?.window.incognito, false, 'not a browser');
   const packaged = decodeWindows({ windows: [{ ...listed.windows[0], app_id: 'Vendor.Browser_abc123!App' }] });
-  assert.equal(windowNow(packaged, 640, sample({ front: null }), false)?.window.incognito, null, 'a Windows packaged app');
+  assert.equal(windowNow(packaged, 640, sample({ front: null }), false)?.window.incognito, false, 'a Windows packaged app');
   assert.equal(windowNow(windows, 5, sample(), false), null);
 });
 
@@ -218,11 +218,12 @@ const windowText = {
   nodes: [
     { id: 0, parent: -1, role: 'AXWindow', native_role: 'AXWindow', label: 'Mail', bounds: { x: 0, y: 25, width: 800, height: 600 } },
     { id: 1, parent: 0, role: 'AXStaticText', native_role: 'AXStaticText', value: 'write to a@b.com', bounds: { x: 10, y: 40, width: 200, height: 20 } },
-    { id: 2, parent: 0, role: 'AXGroup', native_role: 'AXGroup', label: 'Password' },
+    { id: 2, parent: 0, role: 'AXTextField', native_role: 'AXTextField', label: 'Password' },
     { id: 3, parent: 2, role: 'AXStaticText', native_role: 'AXStaticText', value: 'hunter2' },
     { id: 4, parent: 0, role: 'AXSecureTextField', native_role: 'AXSecureTextField', value: 'x' },
+    { id: 5, parent: 0, role: 'AXStaticText', native_role: 'AXStaticText', label: 'Password hint', value: 'Use 8+ chars' },
   ],
-  coverage: { status: 'partial', scope: 'visible_window', reasons: ['ax_time_slice'], captured_nodes: 5, captured_chars: 31, next_cursor: 'snap-1' },
+  coverage: { status: 'partial', scope: 'visible_window', reasons: ['ax_time_slice'], captured_nodes: 6, captured_chars: 31, next_cursor: 'snap-1' },
 };
 
 test('ScreenContextRedaction: the text and node texts are redacted when redact_sensitive is on', () => {
@@ -234,17 +235,17 @@ test('ScreenContextRedaction: the text and node texts are redacted when redact_s
   assert.equal(off.nodes[1]?.value, 'write to a@b.com');
 });
 
-test('ScreenContextNode.secure: password nodes and what hangs under them are left out', () => {
+test('ScreenContextNode.secure: password nodes and what hangs under them are left out, while static labels stay', () => {
   const o = axObservation(windowText, false).observation;
-  assert.deepEqual(o.nodes.map((n) => n.id), [0, 1]);
-  assert.equal(o.coverage.capturedNodes, 2);
+  assert.deepEqual(o.nodes.map((n) => n.id), [0, 1, 5]);
+  assert.equal(o.coverage.capturedNodes, 3);
 });
 
 test('ObservationAX: nodes as ObservationElement, coverage counted after redaction, the cursor kept', () => {
   const r = axObservation(windowText, true);
   assert.equal(r.matched, true);
   assert.deepEqual(r.observation.nodes[0], { id: 0, parent: -1, role: 'AXWindow', label: 'Mail', value: null, selection: null, bounds: [0, 25, 800, 600] });
-  assert.deepEqual(r.observation.coverage, { status: 'partial', scope: 'visible_window', reasons: ['ax_time_slice'], capturedNodes: 2,
+  assert.deepEqual(r.observation.coverage, { status: 'partial', scope: 'visible_window', reasons: ['ax_time_slice'], capturedNodes: 3,
     capturedChars: [...r.observation.text].length, nextCursor: 'snap-1' });
   assert.equal(axObservation({ ...windowText, matched: false }, true).matched, false);
 });
@@ -296,7 +297,8 @@ test('ContextSender.sendText: body fields, redacted title cut to 512, null incog
   });
   assert.deepEqual(body.nodes, [{ id: 0, parent: -1, role: 'AXStaticText' }]);
   const unknown = contextTextBodies({ ...cw(), incognito: null }, 't', 'ocr', null, observation(), false, NO_RULES, []);
-  assert.equal(unknown, null, 'browser_unknown is blocked');
+  assert.ok(unknown, 'incognito null is allowed');
+  assert.equal(unknown.bodies[0]!.incognito, false);
 });
 
 test('ContextSender.sendText: a long text in pages, the request id and nodes only on the first', () => {
@@ -305,14 +307,14 @@ test('ContextSender.sendText: a long text in pages, the request id and nodes onl
     [[0, 2, 'r1', 64_000, 1], [1, 2, null, 1, 0]]);
 });
 
-test('ContextSender: nothing of a blocked window is sent (blacklist, incognito, browser unknown, secure input, our own pid)', () => {
+test('ContextSender: nothing of a blocked window is sent (blacklist, incognito, secure input, our own pid)', () => {
   const send = (w: CaptureWindow, own: number[] = []) => contextTextBodies(w, 't', 'ax', null, observation(), true, rules, own);
   assert.equal(send(cw({ bundleId: 'com.secret' })), null);
   assert.equal(send(cw({ app: 'vault' })), null);
   assert.equal(send(cw({ urlHost: 'www.bank.com' })), null);
   assert.equal(send(cw({ title: 'Private chat' })), null);
   assert.equal(send(cw({}, true)), null);
-  assert.equal(send(cw({}, null)), null);
+  assert.ok(send(cw({}, null)), 'unknown incognito state is allowed');
   assert.equal(send(cw({}, false, true)), null);
   assert.equal(send(cw(), [702]), null);
   assert.equal(send(cw({ bundleId: 'local.agenticcomplex.companion' })), null);
@@ -361,11 +363,12 @@ test('lookNow: the front title, else its app', () => {
 
 const pass = async () => null;
 
-test('SelectionReadPolicy.blockReason: no window, blocked, and incognito whatever the blacklist says', () => {
+test('SelectionReadPolicy.blockReason: respects rules.incognito and allows incognito=null', () => {
   assert.equal(selectionBlockReason(null, NO_RULES, []), 'no_window');
   assert.equal(selectionBlockReason(cw({ bundleId: 'com.secret' }), rules, []), 'blacklisted');
-  assert.equal(selectionBlockReason(cw({}, true), NO_RULES, []), 'incognito');
-  assert.equal(selectionBlockReason(cw({}, null), NO_RULES, []), 'browser_unknown');
+  assert.equal(selectionBlockReason(cw({}, true), NO_RULES, []), null);
+  assert.equal(selectionBlockReason(cw({}, true), rules, []), 'incognito');
+  assert.equal(selectionBlockReason(cw({}, null), NO_RULES, []), null);
   assert.equal(selectionBlockReason(cw(), NO_RULES, []), null);
 });
 

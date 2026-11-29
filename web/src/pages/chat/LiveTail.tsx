@@ -1,4 +1,5 @@
 import { failedOf, NEXT } from '../../domain/replyFailure';
+import { useDevMode } from '../../shell/devMode';
 import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
 import type { MessageMenuProps } from './MessageMenu';
@@ -47,12 +48,14 @@ function Thinking({ roleName, headUrl }: { roleName: string; headUrl: string | u
 
 /** The end of the stream: each line sent here with its live reply, then the run end (end line) and a gap note (system band). */
 export function LiveTail({ replies, roleName, headUrl, roleId: _roleId, frontTitle, incomplete, runEnd, onFront, onQueue, queueOff, onRetry, ...menu }: LiveTailProps) {
+  const dev = useDevMode();
   return (
     <>
       {replies.map((r) => {
         const text = r.text || r.items;
         const failed = !r.cancelled && r.error ? failedOf(r) : null;
-        const next = failed?.code ? NEXT[failed.code] : undefined;
+        const rawNext = failed?.code ? NEXT[failed.code] : undefined;
+        const next = rawNext && (rawNext.to.page !== 'diag' || dev) ? rawNext : undefined;
         const thinking = r.note == null && !r.final && !text && !r.failure;
         return (
           <div key={r.key ?? r.line_id} data-live={r.line_id}>

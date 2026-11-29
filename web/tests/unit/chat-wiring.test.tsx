@@ -428,14 +428,20 @@ describe('chat writes', () => {
     expect(b.of('PUT', `/conversations/${C2}`)[3]!.body).toEqual({ expected_version: c2.revision + 3, archived: false });
   });
 
-  it('deletes with a JSON body and continues a history conversation through activate', async () => {
-    const b = bridge([idleList]);
+  it('deletes with a JSON body and auto-activates a non-archived non-active conversation on send', async () => {
+    const c2 = WIRE_CONVERSATIONS.find((c) => c.id === C2)!;
+    const b = bridge([
+      idleList,
+      { method: 'POST', path: `/conversations/${C2}/activate`, handler: () => ({ status: 200, body: { ...c2, active: true } }) },
+      { method: 'POST', path: `/conversations/${C2}/messages`, handler: () => ({ status: 202, body: { line_id: 'line-c2', generation: 1, run_id: 'run-c2' } }) },
+    ]);
     await mount(`&demo=history&conv=${C2}`);
     await screen.findByText(/超时阈值是 1.5 s/);
-    const c2 = WIRE_CONVERSATIONS.find((c) => c.id === C2)!;
-    fireEvent.click(screen.getByRole('button', { name: '继续此对话' }));
+    fireEvent.change(screen.getByRole('textbox', { name: '消息' }), { target: { value: '继续查' } });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(b.of('POST', `/conversations/${C2}/activate`)).toHaveLength(1));
     expect(b.of('POST', `/conversations/${C2}/activate`)[0]!.body).toEqual({ expected_version: c2.revision });
+    await waitFor(() => expect(b.of('POST', `/conversations/${C2}/messages`)).toHaveLength(1));
     menu('HostLink 断线排查', /删除/);
     fireEvent.click(within(screen.getByRole('dialog', { name: '确认删除「HostLink 断线排查」？' })).getByRole('button', { name: '删除' }));
     await waitFor(() => expect(b.of('DELETE', `/conversations/${C2}`)).toHaveLength(1));

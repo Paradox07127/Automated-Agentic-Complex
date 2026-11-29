@@ -14,8 +14,8 @@ METHODS = ("none", "run_actions", "scope", "card", "native_panel", "exact_call",
 WINDOWS = {"dispatch": 600.0, "exact_call": 180.0}  # seconds; no hook is blocked on either
 # Enforced by the shell (computer-control.ts `CONSENT`); mirrored here so the policy can name them.
 # native_control_actions: acts per control grant; native_control_window: seconds.
-MIRRORS = {"native_grant_ttl": 600.0, "native_snapshot_ttl": 15.0, "native_wait": 180.0,
-           "native_control_actions": 5, "native_control_window": 120.0}
+MIRRORS = {"native_grant_ttl": 600.0, "native_snapshot_ttl": 60.0, "native_wait": 180.0,
+           "native_control_actions": 20, "native_control_window": 120.0}
 REVOKE_ON = {"native_panel": frozenset({"run_end", "turn_cancelled", "user_cancelled_task", "context_changed",
                                         "scope_revoked", "memory_changed", "history_cleared", "runtime_changed",
                                         "shutdown", "own_delete", "own_interrupt", "own_idle",

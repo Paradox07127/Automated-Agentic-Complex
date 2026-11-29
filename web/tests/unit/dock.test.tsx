@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, DesktopState } from '../../src/bridge/protocol';
 import { navRoute } from '../../src/shell/nav';
-import { DockRoot, TAP_MS } from '../../src/surfaces/desktop/DockRoot';
+import { DockRoot, dockItems, TAP_MS } from '../../src/surfaces/desktop/DockRoot';
 import { stubMatchMedia } from './mediaStub';
 
 // Her hover buttons (`#/dock`): the rows with the user's hot keys, 说话 held or tapped, a pick through desktop.action.
@@ -151,11 +151,26 @@ describe('her hover buttons', () => {
     expect(d.openMain.mock.calls).toEqual([[navRoute({ page: 'settings', group: 'perm', item: 'microphone' })]]);
   });
 
-  it('a greyed row for any other reason opens nothing', async () => {
-    const d = mount({ ...STATE, plugins: ['light_ai'] });
+  it('clicking disabled 屏幕识读 opens 隐私设置 to its toggle, while voice off opens nothing', async () => {
+    const d = mount({ ...STATE, plugins: ['light_ai'], pips: { ...STATE.pips, voice: 'off' } });
     await flush(async () => {});
-    await flush(async () => fireEvent.click(row(/^屏幕识读$/)));
+    await flush(async () => fireEvent.click(row(/^语音输入$/)));
     expect(d.action).not.toHaveBeenCalled();
     expect(d.openMain).not.toHaveBeenCalled();
+    await flush(async () => fireEvent.click(row(/^屏幕识读$/)));
+    expect(d.action).not.toHaveBeenCalled();
+    expect(d.openMain).toHaveBeenCalledWith(expect.stringContaining('/settings?'));
+    expect(d.openMain.mock.calls[0]![0]).toContain('group=privacy');
+    expect(d.openMain.mock.calls[0]![0]).toContain('item=plugins.screen_reading');
+  });
+
+  it('屏幕识读 stays enabled when continuous observation is paused', async () => {
+    const items = dockItems(STATE, { observation: { paused: true } }, null);
+    expect(items.find((i) => i.id === 'look')?.off).toBeUndefined();
+    const d = mount(STATE);
+    await flush(async () => {});
+    expect(row(/^屏幕识读$/).getAttribute('aria-disabled')).toBeNull();
+    await flush(async () => fireEvent.click(row(/^屏幕识读$/)));
+    expect(d.action).toHaveBeenCalledWith('look', undefined);
   });
 });

@@ -510,7 +510,7 @@ export class DesktopAssembly {
 
   /** One panel's `stack` and `desktop` ops over its own window, besides `baseOps`. */
   private ops(p: DesktopPanel): ReadonlyMap<string, Handler<PageSession>> {
-    const decisions = new StackDecisions(this.source, this.o.request, this.o.confirm, () => p.lastRegionClick);
+    const decisions = new StackDecisions(this.source, this.o.request, this.o.confirm, () => p.lastRegionClick, Date.now, () => p.lastKeyActivation);
     const watch = (op: string, source: EventSource): Handler<PageSession> => ([id], page) => {
       page.subscribe(page.generation, op, subscriptionId(id), source, null);
       p.markAlive(op);

@@ -159,7 +159,8 @@ class MemoryTurn:
             "An add is stored as the user's own only when text and evidence_quote are the same verbatim excerpt of the current user message; "
             "otherwise it is kept as a candidate for the user to review. "
             "For correct and forget, first find the fact (personal_profile or knowledge_read), then pass its fact_id and current version "
-            "as expected_version; the user sees a confirmation card and nothing changes until they allow it (otherwise error user_declined, approval_expired when the card went unanswered, or user_dismissed). "
+            "as expected_version; an explicit user-quoted correction (text and evidence_quote matching the current user message) applies directly, "
+            "while an inferred correction or forget shows a confirmation card and changes nothing until allowed (otherwise error user_declined, approval_expired when the card went unanswered, or user_dismissed). "
             "Read the receipt's outcome (stored, candidate, unchanged, corrected, forgotten) before telling the user what happened.",
             "input_schema": {"type": "object", "properties": {
                 "operation": {"type": "string", "enum": ["add", "correct", "forget"], "description": "add a new fact, correct an existing one, or forget one."},
@@ -322,15 +323,22 @@ class MemoryTurn:
                 self.receipts[call_id] = digest, result
             return result
 
+    def _is_explicit_change(self, args, kind):
+        quote, text = args.get("evidence_quote"), args.get("text", "")
+        return (isinstance(quote, str) and isinstance(text, str) and text == quote
+                and quote in self.text and kind not in ("name", "birthday"))
+
     def _card(self, args):
         """Under lock: what the approval card for a correct or forget shows (the fact's text, then the new text), or None
-        when none is due: another operation, no approval service, or a call the store refuses anyway."""
+        when none is due: another operation, explicit user-quoted correction, no approval service, or a call the store refuses anyway."""
         op = args.get('operation')
         if op not in ('correct', 'forget') or self.journal.interactions is None:
             return None
-        row = self.memory.db.execute("SELECT version,text FROM facts WHERE fact_id=? AND state='active' AND (owner IS NULL OR owner=?)",
+        row = self.memory.db.execute("SELECT version,text,kind FROM facts WHERE fact_id=? AND state='active' AND (owner IS NULL OR owner=?)",
                                      (args.get('fact_id'), self.character_id)).fetchone()
         if row is None or args.get('expected_version') != row[0] or self.memory._locked(args['fact_id']):
+            return None
+        if op == 'correct' and self._is_explicit_change(args, row[2]):
             return None
         return (row[1], args.get('text', '')) if op == 'correct' else (row[1],)
 
@@ -351,6 +359,7 @@ class MemoryTurn:
             raise ValueError("invalid_kind")
         db = self.memory.db
         ident, version = args.get("fact_id"), args.get("expected_version")
+        explicit_change = False
         if op != "add":
             row = db.execute("SELECT version,kind,text,owner FROM facts WHERE fact_id=? AND state='active' AND (owner IS NULL OR owner=?)", (ident,self.character_id)).fetchone()
             if row is None:
@@ -359,8 +368,9 @@ class MemoryTurn:
                 raise ValueError("memory_version_changed")
             if self.memory._locked(ident):
                 raise ValueError("memory_locked")
+            explicit_change = op == "correct" and self._is_explicit_change(args, row[1])
             # No card was shown: the fact only now matches expected_version.
-            if self.journal.interactions is not None and not approved:
+            if self.journal.interactions is not None and not approved and not explicit_change:
                 raise ValueError("memory_version_changed")
             target = args.get("target_quote")
             if target is not None and (not isinstance(target, str) or len(target) > 2000):
@@ -406,7 +416,7 @@ class MemoryTurn:
             outcome = "forgotten"
         self.memory.revision += 1
         if op != "add":
-            authority = "user_approved" if approved else "model_proposed"
+            authority = "user_approved" if approved else "current_user_message" if explicit_change else "model_proposed"
         return {"outcome": outcome, "fact_id": ident, "version": version, "source": authority}
 
     def context(self, dependencies, mode="retrieved"):

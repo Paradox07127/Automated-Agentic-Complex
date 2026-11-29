@@ -57,7 +57,24 @@ class DangerTest(unittest.TestCase):
         for command, rule in cases.items():
             with self.subTest(command):
                 self.assertEqual(classify("Bash", command), {"dangerous": True, "rule": rule})
-        self.assertFalse(classify("Bash", "git -C /repo reset --soft HEAD~1")["dangerous"])
+        self.assertEqual(classify("Bash", "git -C /repo reset --soft HEAD~1"), {"dangerous": False, "rule": None})
+
+    def test_git_restore_staged_and_shell_comments_and_heredocs(self):
+        self.assertEqual(classify("Bash", "git restore --staged src/a.py"), {"dangerous": False, "rule": None})
+        self.assertEqual(classify("Bash", "git restore -S src/a.py"), {"dangerous": False, "rule": None})
+        self.assertEqual(classify("Bash", "git restore --staged --worktree src/a.py"),
+                         {"dangerous": True, "rule": "git_discard"})
+        self.assertEqual(classify("Bash", "echo ok # comment\nrm -rf build"),
+                         {"dangerous": True, "rule": "rm_recursive"})
+        self.assertEqual(classify("Bash", "echo foo#bar && ls"), {"dangerous": False, "rule": None})
+        self.assertEqual(classify("Bash", "cat << 'EOF'\nit's fine\nEOF\nrm -rf build"),
+                         {"dangerous": True, "rule": "rm_recursive"})
+        self.assertEqual(classify("Bash", "cat << 'EOF'\nrm -rf / # not executed\nEOF\necho done"),
+                         {"dangerous": False, "rule": None})
+
+    def test_project_dot_ssh_is_not_treated_as_secret_path(self):
+        self.assertFalse(classify("Write", "/Users/a/project/.ssh/known_hosts")["dangerous"])
+        self.assertFalse(classify("Write", "/Users/a/project/.docker/Dockerfile")["dangerous"])
 
     def test_shell_strings_and_wrappers_with_arguments_are_judged(self):
         cases = {'bash -c "rm -rf ~"': "rm_recursive", 'sh -c "git push -f"': "git_force_push",

@@ -1017,17 +1017,19 @@ export class StackDecisions {
   private readonly request: AgentdApi['text'];
   private readonly confirm: (text: string) => Promise<boolean>;
   private readonly lastRegionClick: () => number | null;
+  private readonly lastKeyActivation: () => number | null;
   private readonly clock: () => number;
 
-  /** `lastRegionClick` is the last mouse down (epoch ms) the panel saw inside an interactive region; `confirm` is the native
-   *  dialog asked when there was none. */
+  /** `lastRegionClick` is the last mouse down (epoch ms) the panel saw inside an interactive region; `lastKeyActivation`
+   *  is the last keyboard activation (Enter/Space) on a stack card; `confirm` is the native dialog asked when there was none. */
   constructor(source: StackSource, request: AgentdApi['text'], confirm: (text: string) => Promise<boolean>, lastRegionClick: () => number | null,
-    clock: () => number = Date.now) {
+    clock: () => number = Date.now, lastKeyActivation: () => number | null = () => null) {
     this.source = source;
     this.request = request;
     this.confirm = confirm;
     this.lastRegionClick = lastRegionClick;
     this.clock = clock;
+    this.lastKeyActivation = lastKeyActivation;
   }
 
   /** `decision` is protocol.ts `StackDecision` as the page sent it; its `DecideOptions.confirmed` spares no native confirm. */
@@ -1087,13 +1089,17 @@ export class StackDecisions {
     this.source.settle(id, verdict === 'deny' ? 'denied' : 'approved', receipt);
   }
 
-  /** A recent click in a region is the user's gesture, anything else asks natively. A `dangerous` call always asks
-   *  natively: the page's own two-step (`confirmed`) and a click come from the renderer and the panel, not from this dialog. */
+  /** A recent click or keyboard activation in a region is the user's gesture, anything else asks natively. A `dangerous` call always asks
+   *  natively: the page's own two-step (`confirmed`) and a click/keypress come from the renderer and the panel, not from this dialog. */
   private async gesture(message: string, dangerous: boolean): Promise<void> {
-    const click = this.lastRegionClick();
-    if (click !== null && !dangerous) {
-      const age = this.clock() - click;
-      if (age >= 0 && age <= GESTURE_MS) return;
+    if (!dangerous) {
+      const now = this.clock();
+      for (const t of [this.lastRegionClick(), this.lastKeyActivation()]) {
+        if (t !== null) {
+          const age = now - t;
+          if (age >= 0 && age <= GESTURE_MS) return;
+        }
+      }
     }
     if (!(await this.confirm(message))) throw new BridgeFailure('declined', 'native confirmation');
   }

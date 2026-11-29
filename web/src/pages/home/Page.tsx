@@ -78,12 +78,12 @@ export function HomePage() {
   const plugins = usePlugins();
   const routes = useVisibleRoutes();
   const routeOf = (id: string) => routes.find((r) => r.id === id);
-  // As the command bar's page menu: 任务 is listed though it has no nav entry.
+  // As the command bar's page menu.
   const listed = (id: string) => {
     const r = routeOf(id);
-    return r && (r.nav !== false || r.id === 'tasks') ? r : undefined;
+    return r && r.nav !== false ? r : undefined;
   };
-  // 待处理, 提醒, the disc's items and the bottom card all land on the today page.
+  // 待处理, 提醒, the disc's items and the bottom card.
   const today = routeOf('overview');
   const [fit, k] = useFit<HTMLDivElement>(STAGE.w, STAGE.h, FIT_PAD, K_MIN);
   const hud = useRef<HTMLDivElement>(null);
@@ -93,10 +93,15 @@ export function HomePage() {
   const tilt = useRef<HTMLDivElement>(null);
   const off = useDesktopOff();
   const dev = useDevMode();
-  // 待处理, 在做 and the today card are 日报与简报's; without it the clock reads /health.
+  // Each widget reads only from the plug-in(s) that own its data; daily_brief owns only the today card and brief reads.
   const todayOn = plugins.daily_brief;
-  const { q, reads, data: snap, brief } = useOverview(demo, state, todayOn);
-  const health = useQuery({ queryKey: ['home', 'health'], queryFn: readHealth, enabled: !todayOn && state !== 'loading', refetchInterval: 60_000 });
+  const pendingOn = plugins.personal_agent || plugins.coding_sessions || plugins.external_access;
+  const runningOn = plugins.personal_agent || plugins.coding_sessions;
+  const remindersOn = plugins.personal_agent || plugins.external_access || todayOn;
+  const deliveriesOn = plugins.personal_agent;
+  const snapshotOn = pendingOn || runningOn || todayOn;
+  const { q, reads, data: snap, brief } = useOverview(demo, state, { snapshot: snapshotOn, running: runningOn, brief: todayOn });
+  const health = useQuery({ queryKey: ['home', 'health'], queryFn: readHealth, enabled: !snapshotOn && state !== 'loading', refetchInterval: 60_000 });
   const now = useNow(snap.now, still);
   const toast = useToast();
   const act = useOverviewActions(snap, now, go, toast, () => void q.refetch());
@@ -113,9 +118,9 @@ export function HomePage() {
     [snap, now, act.decided],
   );
   const run = useMemo(() => runRows(snap, brief?.convs ?? []), [snap, brief]);
-  const conn = todayOn ? connOf(q.data && snap.connection, q.isError) : connOf(health.data, health.isError);
+  const conn = snapshotOn ? connOf(q.data && snap.connection, q.isError) : connOf(health.data, health.isError);
   // 在做 counts 编码会话's sessions and 个人代理's runs.
-  const counts = { pending: q.data ? pending.length : null, ...((plugins.coding_sessions || plugins.personal_agent) && { running: reads.running.data ? run.rows.length : null }) };
+  const counts = { pending: pendingOn && q.data ? pending.length : null, ...(runningOn && { running: reads.running.data ? run.rows.length : null }) };
 
   useEffect(() => {
     let alive = true;
@@ -154,12 +159,12 @@ export function HomePage() {
     if (k.act) return [{ ...base, off: closed ?? (k.act in off ? off[k.act as keyof typeof off] : undefined), onClick: acts[k.act] }];
     return [{ ...base, mark: closed ? <PowerMark state="off" compact reason={closed} /> : undefined, dot: k.id === 'facts' && asks > 0 ? `${asks} 条待处理` : undefined, onClick: () => to && go(to) }];
   });
-  const next = q.data ? nextReminder(snap.reminders, now) : null;
+  const next = remindersOn && q.data ? nextReminder(snap.reminders, now) : null;
   const t0 = localMidnight(now);
-  const delivered = q.data ? snap.deliveries.filter((d) => !d.redacted && d.produced_at >= t0).sort((a, b) => b.produced_at - a.produced_at)[0] : undefined;
+  const delivered = deliveriesOn && q.data ? snap.deliveries.filter((d) => !d.redacted && d.produced_at >= t0).sort((a, b) => b.produced_at - a.produced_at)[0] : undefined;
   const news: NewsItem[] = [
     ...(next ? [{ kind: '提醒', title: next.title, at: reminderTime(next.due_at, now), go: () => go({ page: 'overview', focus: 'reminders' }) }] : []),
-    ...(delivered ? [{ kind: '交付', title: delivered.title, at: formatClock(delivered.produced_at), go: () => go({ page: 'overview', sel: delivered.task_id }) }] : []),
+    ...(delivered ? [{ kind: '交付', title: delivered.title, at: formatClock(delivered.produced_at), go: () => go({ page: 'tasks', sel: delivered.task_id }) }] : []),
   ];
   // A key taking focus out of the window would scroll the page itself; the list scrolls it in.
   const keepPut = (e: UIEvent<HTMLDivElement>) => e.currentTarget.scrollTo(0, 0);
@@ -192,13 +197,13 @@ export function HomePage() {
   const done = runs.filter((r) => r.ended_at != null && !FAILED.has(r.state)).length;
   const report = todayOn && q.data && runsRead ? { done, total: runs.length, running: counts.running } : null;
   const runItems: RunItem[] | null =
-    (plugins.coding_sessions || plugins.personal_agent) && reads.running.data
+    runningOn && reads.running.data
       ? run.rows.map((r): RunItem =>
           r.k === 'conv'
             ? { id: r.id, kind: '对话', title: r.conv.title, sub: null, go: () => go({ page: 'chat', conv: r.id }) }
             : r.k === 'task'
-              ? { id: r.id, kind: '任务', title: r.task.title, sub: r.task.agent ?? null, go: () => go({ page: 'overview', sel: r.id }) }
-              : { id: r.id, kind: '编码', title: r.session.title, sub: r.session.agent, go: () => go({ page: 'overview', sel: r.session.task_id ?? r.id }) },
+              ? { id: r.id, kind: '任务', title: r.task.title, sub: r.task.agent ?? null, go: () => go({ page: 'tasks', sel: r.id }) }
+              : { id: r.id, kind: '编码', title: r.session.title, sub: r.session.agent, go: () => go({ page: 'tasks', sel: r.session.task_id ?? r.id }) },
         )
       : null;
   const doing = [snap.role?.app ? `当前应用：${snap.role.app}` : null, snap.role?.doing].filter(Boolean).join(' │ ');
@@ -224,11 +229,11 @@ export function HomePage() {
                 <TopIcon
                   box={TOP_ICONS[2]}
                   icon="warn"
-                  label={todayOn ? `待处理 ${counts.pending ?? '—'}` : '待处理 已关闭'}
+                  label={pendingOn ? `待处理 ${counts.pending ?? '—'}` : '待处理 已关闭'}
                   named
                   dot={waiting ? (attended ? 'live' : 'still') : undefined}
                   g="topBtn4"
-                  onClick={() => go({ page: 'overview', focus: 'pending' })}
+                  onClick={() => go(todayOn ? { page: 'overview', focus: 'pending' } : { page: 'tasks' })}
                 />
               </>
             )}
@@ -236,14 +241,14 @@ export function HomePage() {
             <div className={styles.layer} style={z(12)}>
             <Disc
               title="待处理"
-              urgent={today && q.data ? pending : []}
+              urgent={pendingOn && q.data ? pending : []}
               report={report}
               running={runItems}
               act={act}
               go={go}
               off={
-                !todayOn && (
-                  <PowerState state="off" mode="block" title="每日简报" reason="「待处理」、「进行中」与「今日任务」均依赖「每日简报」，该功能当前已在设置中关闭。" action={{ label: '前往开启', onClick: () => go({ page: 'settings', group: 'privacy', item: 'plugins.daily_brief' }) }}>
+                !pendingOn && !runningOn && !todayOn && (
+                  <PowerState state="off" mode="block" title="任务与简报" reason="开启「派发任务与定时任务」、「编码会话」、「外部接入」或「每日简报」后，此处将显示待处理、进行中与今日任务。" action={{ label: '前往开启', onClick: () => go({ page: 'settings', group: 'perm', item: 'plugins.personal_agent' }) }}>
                     {null}
                   </PowerState>
                 )
@@ -257,7 +262,7 @@ export function HomePage() {
               })}
             </div>
             <RightList keys={right} scale={k} style={z(40)} />
-            {today && todayOn && (
+            {((today && todayOn) || news.length > 0) && (
               <div className={styles.layer} style={z(40)}>
                 <NewsBanner box={BANNER} items={news} still={still} />
               </div>

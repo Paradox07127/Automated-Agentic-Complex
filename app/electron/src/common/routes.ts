@@ -12,10 +12,12 @@ export const METHODS: ReadonlySet<string> = new Set(['GET', 'POST', 'PUT', 'PATC
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
-/** A route starts with `/`; no `//`, `..`, `#`, `;` or control character; at most 2048 UTF-8 bytes. */
+/** A route starts with `/`, has no `#` or control character, is at most 2048 UTF-8 bytes, and has no `//`, `..`, or `;` in its pathname. */
 export function isWellFormed(path: string): boolean {
-  return path.startsWith('/') && new TextEncoder().encode(path).length <= 2048 && !path.includes('//') && !path.includes('..')
-    && !path.includes('#') && !path.includes(';') && !CONTROL.test(path);
+  if (!path.startsWith('/') || new TextEncoder().encode(path).length > 2048 || path.includes('#') || CONTROL.test(path)) return false;
+  const q = path.indexOf('?');
+  const pathname = q < 0 ? path : path.slice(0, q);
+  return !pathname.includes('//') && !pathname.includes('..') && !pathname.includes(';');
 }
 
 /** The agentd client's `new URL(baseUrl + path)` keeps `path` as it is: no `%2e` or `.` segment, `\`, or character it

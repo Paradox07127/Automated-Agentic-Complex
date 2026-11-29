@@ -311,6 +311,19 @@ class RoleMemoryTests(unittest.TestCase):
         self.assertEqual(self.approve.call_count, 9)
         self.assertFalse(self.memory.active())
 
+    def test_explicit_correct_applies_directly_while_explicit_forget_still_waits_for_card(self):
+        ident = self.memory.add('报告先给结论，再给依据', 'asserted_by_user', kind='preference')
+        t = self.turn('请改成：报告先给详细证据', 'explicit-correct')
+        result = t.call('memory_propose', {'operation': 'correct', 'text': '报告先给详细证据',
+            'evidence_quote': '报告先给详细证据', 'fact_id': ident, 'expected_version': 1})
+        self.assertEqual((result['outcome'], result['source']), ('corrected', 'current_user_message'))
+        self.approve.assert_not_called()
+        self.approve.side_effect = ValueError('approval_denied')
+        denied = self.turn('忘记报告先给详细证据', 'explicit-forget').call('memory_propose', {
+            'operation': 'forget', 'evidence_quote': '报告先给详细证据', 'fact_id': ident, 'expected_version': 2})
+        self.assertEqual(denied['error']['code'], 'user_declined')
+        self.approve.assert_called_once()
+
     def test_the_user_can_ask_again_to_remember_what_was_forgotten(self):
         text = '报告先给结论，再给依据'
         ident = self.add(self.turn('请记住：' + text))['fact_id']

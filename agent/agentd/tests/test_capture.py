@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.blacklist import Blacklist  # noqa: E402
 from support import deny_blacklist  # noqa: E402
-from observation.capture import (AX_MIN, IMAGE_TTL, MIN_INTERVAL, WINDOW_TEXT_FRESH, WINDOW_TEXT_MAX, Budget,  # noqa: E402
+from observation.capture import (AX_MIN, IMAGE_TTL, MIN_INTERVAL, OCR_TTL, WINDOW_TEXT_FRESH, WINDOW_TEXT_MAX, Budget,  # noqa: E402
                      CaptureManager)
 from character.feed import Feed  # noqa: E402
 from infra.store import open_store  # noqa: E402
@@ -384,7 +384,7 @@ class CaptureTest(unittest.TestCase):
         slow = m.refresh(mode="text")["request_id"]
         m.text(text(self.NOTES, LONG, request_id=slow))
         self.assertEqual(m.result(slow), "pending")
-        self.now += 10  # past OCR_TTL, inside the text request's time
+        self.now += OCR_TTL + 1  # past OCR_TTL, inside the text request's time
         self.assertEqual(m.text(text(CODE, "y" * 300, source="ocr", request_id=slow)), {"accepted": True})
         self.assertEqual(m.result(slow), "ready")
 
@@ -417,7 +417,7 @@ class CaptureTest(unittest.TestCase):
                            self.log, clock=lambda:self.now, share_text=True, vision=FakeVision())
         m.text(text(CODE, 'x'*100))
         ocr = self.requests()[-1]
-        self.now += 3.01
+        self.now += OCR_TTL + 0.01
         result = m.text(text(CODE, 'late OCR text', source='ocr', request_id=ocr['request_id']))
         self.assertFalse(result['accepted'])
         self.assertEqual(m.window_text()['text'], 'x'*100)
@@ -451,7 +451,7 @@ class CaptureTest(unittest.TestCase):
         m = CaptureManager(self.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / 'blacklist.json')), lambda:self.focus,
                            self.log, clock=lambda:self.now, vision=FakeVision())
         m.text(text(CODE, 'a'*100))
-        self.now += 3.01
+        self.now += OCR_TTL + 0.01
         m.tick()
         self.assertEqual(len([r for r in self.requests() if r['mode']=='image']), 1)
         self.now += 31
@@ -463,7 +463,7 @@ class CaptureTest(unittest.TestCase):
                            self.log, clock=lambda:self.now, vision=FakeVision())
         m.text(text(CODE, 'a'*100))
         self.assertEqual(m.forget_since(T0), 1)
-        self.now += 3.01
+        self.now += OCR_TTL + 0.01
         m.tick()
         self.assertFalse(any(r['mode']=='image' for r in self.requests()))
 
@@ -1003,7 +1003,7 @@ class CaptureTest(unittest.TestCase):
         _, body = m.look()
         m.image(body["request_id"], 2, b"png")
         # POST /blacklist without delete_existing: another instance writes the file, the manager is not told
-        Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")).add("bundle_id", CODE["bundle_id"])
+        Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")).add("bundle_ids", CODE["bundle_id"])
         vision.gates[b"png"].set()
         settle(lambda: m.result(body["request_id"]) != "pending")
         self.assertIsNone(m.observation(body["request_id"])["text"])
@@ -1044,6 +1044,24 @@ class CaptureTest(unittest.TestCase):
                 self.focus = {"app": "<hidden>"}
             self.assertNotIn("用户在看代码", self.mouth_context(m))
             self.focus = dict(CODE)
+
+    def test_ocr_refresh_is_allowed_without_screenshots_and_broadening_policy_keeps_cache(self):
+        perms, epoch = {"window_text": True, "screenshots": False}, [1]
+        m = self.manager(vision=None, share_text=True)
+        m.consent = lambda: (dict(perms), epoch[0])
+        ocr = m.refresh(mode="ocr")
+        self.assertEqual(self.requests()[-1]["mode"], "ocr")
+        self.assertEqual(m.text(text(CODE, "x" * 300, source="ocr", request_id=ocr["request_id"])), {"accepted": True})
+        self.assertEqual(m.window_text()["text"], "x" * 300)
+        # Broadening permissions (enabling screenshots / vision) does not wipe cached window text
+        m.vision = FakeVision()
+        perms["screenshots"] = True
+        epoch[0] = 2
+        self.assertEqual(m.window_text()["text"], "x" * 300)
+        # Revoking window_text clears cached text
+        perms["window_text"] = False
+        epoch[0] = 3
+        self.assertIsNone(m.window_text())
 
 
 HOOK, UI = "hook-token", "ui-token"

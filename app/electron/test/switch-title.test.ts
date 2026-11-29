@@ -111,8 +111,8 @@ async function clocked(body: () => Promise<void>): Promise<void> {
   }
 }
 
-test('the title shows once its page has loaded, without taking the front app, and stays at least 4 s', () => clocked(async () => {
-  assert.equal(TITLE_MIN_MS, 4000);
+test('the title shows once its page has loaded, without taking the front app, and stays at least 1.2 s', () => clocked(async () => {
+  assert.equal(TITLE_MIN_MS, 1200);
   const t = setup();
   t.sw.avatar({ kind: 'current', id: 'b' });
   t.commit.held = true;
@@ -126,10 +126,10 @@ test('the title shows once its page has loaded, without taking the front app, an
   t.sw.avatar({ kind: 'changed', id: 'a' });
   await settle(20);
   assert.ok(!w.calls.includes('destroy'), 'she appeared 1 s after it showed: it stays');
-  mock.timers.tick(2999);
+  mock.timers.tick(199);
   assert.ok(!w.calls.includes('destroy'));
   mock.timers.tick(1);
-  assert.equal(w.calls.at(-1), 'destroy', 'gone 4 s after it showed, before agentd has committed');
+  assert.equal(w.calls.at(-1), 'destroy', 'gone 1.2 s after it showed, before agentd has committed');
   assert.equal(t.sw.busy, true);
   t.commit.open();
   await settle(20);

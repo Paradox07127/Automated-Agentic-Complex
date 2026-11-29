@@ -59,6 +59,8 @@ export class DesktopPanel implements FollowPanel {
   isShown = false;
   /** The last mouse down in a region (epoch ms), for StackDecisions' gesture. */
   lastRegionClick: number | null = null;
+  /** The last keyboard activation (Enter/Space) on a stack card (epoch ms), for StackDecisions' gesture. */
+  lastKeyActivation: number | null = null;
   /** Called on each show or hide. */
   onVisibility: () => void = () => {};
   /** The panel lost the keyboard. */
@@ -147,6 +149,7 @@ export class DesktopPanel implements FollowPanel {
       this.clearRegions();
       this.drag = null;
       this.lastRegionClick = null;
+      this.lastKeyActivation = null;
       this.keyOnShow = false;
       this.commandRequested = false;
       this.hide('page gone');
@@ -172,6 +175,11 @@ export class DesktopPanel implements FollowPanel {
           e.preventDefault();
           this.dragEnded();
         }
+      }
+    });
+    contents.on('before-input-event', (_e, input) => {
+      if (input.type === 'keyDown' && !input.isAutoRepeat && (input.key === 'Enter' || input.key === ' ' || input.key === 'Spacebar')) {
+        if (this.regions.length > 0 || this.cards.size > 0) this.lastKeyActivation = Date.now();
       }
     });
     // Unfocusable but while it takes key: a key panel that hides would hand the keyboard to another panel, not back.

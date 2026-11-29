@@ -41,7 +41,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   const out = useGuideMotion(root);
   const roster = o.characters?.length ?? 0;
   const missing = g.ctx.perms.filter((p) => GUIDE_PERMS.includes(p.kind) && (p.state === 'denied' || p.state === 'notDetermined'));
-  const chatReady = !g.talks || g.test.state === 'ok';
+  const chatReady = !g.talks || g.configured || g.test.state === 'ok';
   const marks = s ? stepMarks(s, { chat: !chatReady, voice: g.talks && missing.length > 0 }) : null;
   const canNext = step === 1 ? roster > 0 : step === 2 ? chatReady : step === 3;
   const live = !!s && !s.done;
@@ -69,7 +69,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
       title: '跳过首次设置？',
       list: [
         `保留当前配置：角色「${o.current?.name ?? '未选择'}」、对话${g.talks ? '已启用' : '未启用'}`,
-        `其余项目沿用当前或默认状态：${chatReady ? '账号已测试连接' : '账号未连接'}、${voiceEnabled ? '语音服务已连接' : '仅文字回复'}、${missing.length === 0 && g.talks ? '按住语音输入权限已就绪' : '按住语音输入暂未启用'}`,
+        `其余项目沿用当前或默认状态：${g.test.state === 'ok' ? '账号已测试连接' : g.configured ? '账号已配置' : '账号未连接'}、${voiceEnabled ? '语音服务已连接' : '仅文字回复'}、${missing.length === 0 && g.talks ? '按住语音输入权限已就绪' : '按住语音输入暂未启用'}`,
       ],
       note: '以上配置均可在「设置」中随时调整；也可在「设置 › 关于 › 重新运行首次设置」再次打开本向导。',
       cancelLabel: '继续设置',
@@ -119,11 +119,11 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   if (live && step === 2)
     right = chatReady ? next('') : <>
       <Btn onClick={() => advance(true)}>稍后配置</Btn>
-      {next('请先完成账号连接测试，或点击「稍后配置」')}
+      {next('请先完成账号配置，或点击「稍后配置」')}
     </>;
   if (live && step === 3) right = next('');
   if (live && step === 4) {
-    const talk = g.talks && g.test.state === 'ok';
+    const talk = g.talks && (g.configured || g.test.state === 'ok');
     right = (
       <>
         <Btn go disabled={o.busy !== null} onClick={() => complete('home')}>

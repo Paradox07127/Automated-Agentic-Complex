@@ -2,9 +2,8 @@
 // files is imported straight into the current character, the rest is a drop card on the desktop layer, or waits for it.
 import { randomUUID } from 'node:crypto';
 import { DropBacklog, type DropSplit, dropEventItems, splitMotion } from '../../common/handover.ts';
-import { PageSession } from '../../common/page.ts';
 import type { DropItem, HandedItem } from '../../common/stack-cards.ts';
-import { characterOps, type ImportPicker } from '../ops/character.ts';
+import { importDroppedMotion } from '../ops/character.ts';
 import type { OpsContext } from '../ops/context.ts';
 import type { DropEvent } from '../renderer/link.ts';
 
@@ -75,19 +74,11 @@ export class DropHandover {
   }
 }
 
-/** `character.importMotion` answered with the dropped files instead of its panels; without her character library, link or
+/** Imports dropped motion files directly via the motion helper; without her character library, link or
  *  switch it is 角色还没连上. */
 export function opsMotionImport(ctx: OpsContext): DropPorts['importMotion'] {
   return async (files) => {
     if (!ctx.library?.catalog || !ctx.avatar || !ctx.switcher) return { ok: false, reason: 'internal', detail: '角色还没连上' };
-    let asked = 0;
-    // The first ask is the motion panel, the second the BGM panel.
-    const picker: ImportPicker = {
-      files: async () => (asked++ === 0 ? [files.source, ...files.extras] : files.bgm === null ? [] : [files.bgm]),
-      folder: async () => null,
-      filesOrFolder: async () => [],
-    };
-    // The op reads no page.
-    return await characterOps(ctx, picker)['character.importMotion']!([], new PageSession(() => {})) as Record<string, unknown>;
+    return await importDroppedMotion(ctx, files);
   };
 }

@@ -99,7 +99,7 @@ export function ChipRoot() {
     if (shown.kind === 'error') setSeen((s) => new Set([...s, ...shown.errors]));
     if (shown.kind === 'waiting' || shown.kind === 'error') void bridge.desktop.action('openStack').catch(() => {});
     else if (shown.kind === 'offline') void bridge.supervisor.restart('agentd').catch(() => {});
-    else bridge.window.openMain('/overview');
+    else bridge.window.openMain('/tasks');
   };
   const mark = shown ? MARK[shown.kind] : null;
   const tip = shown?.kind === 'running' ? doingOf(presence).text : null;

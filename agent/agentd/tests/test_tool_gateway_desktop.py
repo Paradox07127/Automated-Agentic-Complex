@@ -100,11 +100,21 @@ class LeaseTests(unittest.TestCase):
         self.assertEqual([(kind, attrs.get('reason')) for kind, attrs, _ in self.reports],
                          [('desktop.lease_opened', None), ('desktop.lease_released', 'run_end')])
 
-    def test_image_and_unconfigured_bridge_are_refused_without_a_lease(self):
+    def test_unconfigured_bridge_is_refused_without_a_lease_and_include_image_returns_content_blocks(self):
+        import base64
+        from tool_gateway.computer_use import PNG_SIGNATURE
         calls = fake_bridge(self)
         key = SessionKey('character', 'run-a', None)
         self.assertEqual(self.leases.call(key, 'desktop_observe', {'target': {'pid': 1}, 'include_image': True}),
-                         {'error': {'code': 'image_bridge_unavailable'}})
+                         {'ready': True})
+        self.leases.release('run-a', 'test')
+        encoded = base64.b64encode(PNG_SIGNATURE + b'payload').decode()
+        with patch('tool_gateway.desktop.ComputerControlClient') as client:
+            client.return_value.call.return_value = {'snapshot_id': 's1', 'image': {'mime_type': 'image/png', 'data': encoded}}
+            out = self.leases.call(key, 'desktop_observe', {'target': {'pid': 1}, 'include_image': True})
+        self.assertEqual(out['content'][1], {'type': 'image', 'data': encoded, 'mimeType': 'image/png'})
+        self.leases.release('run-a', 'test')
+        calls.clear()
         self.config = None
         self.assertEqual(self.leases.call(key, 'desktop_status', {}), {'error': {'code': 'desktop_unavailable'}})
         self.assertEqual((calls, self.leases.held()), ([], {}))

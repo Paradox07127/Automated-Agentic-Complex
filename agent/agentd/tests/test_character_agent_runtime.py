@@ -795,6 +795,20 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual([e['session_reused'] for e in self.events if e['phase'] == 'running'][-1], reused)
                 self.runtime._session_key = None
 
+    def test_reported_context_window_scales_session_rebuild_threshold(self):
+        # 200k * 3 // 4 = 150k > SESSION_CONTEXT_TOKENS (96k)
+        for n, (tokens, reused) in enumerate(((120000, True), (150000, False))):
+            with self.subTest(tokens=tokens):
+                self.script = lambda session, prompt, options, tokens=tokens: iter([
+                    {'type': 'ready', 'context_window': 200000},
+                    {'type': 'result', 'success': True, 'final_text': 'Hello', 'context_tokens': tokens}])
+                self.run_agent(f'scaled-{n}-a')
+                before = len(self.sessions)
+                self.run_agent(f'scaled-{n}-b')
+                self.assertEqual(len(self.sessions) - before, 0 if reused else 1)
+                self.assertEqual([e['session_reused'] for e in self.events if e['phase'] == 'running'][-1], reused)
+                self.runtime._session_key = None
+
     def test_effort_change_rebuilds_native_session(self):
         self.run_agent()
         projection = [[{'role': 'user', 'content': 'one'}, {'role': 'assistant', 'content': 'Hello'}]]

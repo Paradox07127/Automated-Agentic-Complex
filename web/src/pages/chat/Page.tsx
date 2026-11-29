@@ -5,6 +5,7 @@ import type { Conversation, Question, Task, WireTurn } from '../../domain';
 import { resumeOf, StopConfirm } from '../../features/task';
 import { useToast } from '../../shell/toast';
 import { useDemo } from '../../shell/demo';
+import { useDevMode } from '../../shell/devMode';
 import { Btn, Empty, ErrBar, Skel } from '../../ui';
 import { emptyLocal, type TasksLocal } from '../tasks/model';
 import { navigate } from '../../shell/nav';
@@ -37,6 +38,7 @@ import { useTopicOpen } from './useTopicOpen';
 
 export function ChatPage() {
   const { state, demo, still } = useDemo();
+  const dev = useDevMode();
   const search = useRouterState({ select: (s) => s.location.searchStr });
   const q = useMemo(() => new URLSearchParams(search), [search]);
   const qc = useQueryClient();
@@ -61,7 +63,7 @@ export function ChatPage() {
   const found = picked ? [...list, ...archived].find((c) => c.id === picked) : undefined;
   const current = found ?? list.find((c) => c.active) ?? list[0] ?? null;
   const conv = current?.id ?? null;
-  const history = current != null && !current.active;
+  const history = current?.archived ?? false;
   // A link names a topic of another character: her tab opens.
   const holder = useConvOwner(picked, charList.map((c) => c.id).filter((id) => id !== character), picked != null && convs.data != null && found == null);
   useEffect(() => {
@@ -273,10 +275,10 @@ export function ChatPage() {
           onQueueSide={(t) => void actions.queueSide(t)} queueOff={queueOff}
           selectedTurn={aim}
           {...(history ? {} : { onQuote: quoteLine })}
-          onOpenTrace={(turn) => navigate({ page: 'diag', tab: 'turns', turn })}
+          {...(dev ? { onOpenTrace: (turn: string) => navigate({ page: 'diag', tab: 'turns', turn }) } : {})}
           {...(!history && state == null && replies.length === 0 ? { onExample: (text: string) => setDraft({ text, topic: conv }) } : {})}
         />
-        <LiveTail replies={replies} roleName={roleName} {...headUrl} roleId={character} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => void actions.resend(r.said, r.options)} {...(history ? {} : { onQuote: quoteLive })} onOpenTrace={(turn) => navigate({ page: 'diag', tab: 'turns', turn })} />
+        <LiveTail replies={replies} roleName={roleName} {...headUrl} roleId={character} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => void actions.resend(r.said, r.options)} {...(history ? {} : { onQuote: quoteLive })} {...(dev ? { onOpenTrace: (turn: string) => navigate({ page: 'diag', tab: 'turns', turn }) } : {})} />
       </>
     );
 

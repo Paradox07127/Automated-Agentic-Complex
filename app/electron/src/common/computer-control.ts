@@ -32,7 +32,7 @@ export class ControlError extends Error {
 }
 
 /** The grants' constants (user decision 10-31) and its snapshot limits. */
-export const CONSENT = { controlActions: 5, controlSeconds: 120, grantSeconds: 600, snapshotSeconds: 15, snapshotsKept: 16 } as const;
+export const CONSENT = { controlActions: 20, controlSeconds: 120, grantSeconds: 600, snapshotSeconds: 60, snapshotsKept: 16 } as const;
 
 /** No model output can create a grant. `snapshot` takes the helper's snapshot id. */
 export class ControlConsent {
@@ -136,9 +136,9 @@ export class ControlConsent {
     }
   }
 
-  /** Spends one act of the control budget; a text write ends the control grant at once. */
-  consumeControl(text: boolean): void {
-    this.controlActionsLeft = text ? 0 : Math.max(0, this.controlActionsLeft - 1);
+  /** Spends one act of the control budget. */
+  consumeControl(_text: boolean): void {
+    this.controlActionsLeft = Math.max(0, this.controlActionsLeft - 1);
     if (this.controlActionsLeft === 0) this.permissions.delete('control');
   }
 
@@ -242,7 +242,7 @@ export const MESSAGES = {
   intervened: '你已接管输入；授权保留，点击继续后恢复。',
   systemPermission: '系统权限尚未授予；授权后再点对应按钮。所有选项均可跳过。',
   noChallenge: '请先让会话请求指定窗口，再选择权限。',
-  waiting: `请明确选择此窗口可用的权限；不选择就不会读取或操作。执行操作：允许在此窗口内操作最多 ${CONSENT.controlActions} 次（${CONSENT.controlSeconds / 60} 分钟内），写入文字一次即用完。`,
+  waiting: `请明确选择此窗口可用的权限；不选择就不会读取或操作。执行操作：允许在此窗口内操作最多 ${CONSENT.controlActions} 次（${CONSENT.controlSeconds / 60} 分钟内）。`,
   disabled: '设置 › 能力 中启用电脑操作；每个窗口仍需单独授权。',
 } as const;
 

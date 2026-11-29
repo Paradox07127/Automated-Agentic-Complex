@@ -41,7 +41,7 @@ export interface CommandBarProps {
 export function CommandBar({ routes, activeId, title, sub, tabsRef, rightRef, actionRef }: CommandBarProps) {
   const devMode = useDevMode();
   const plugins = usePlugins();
-  const pages = routes.filter((r) => r.id !== 'home' && r.id !== 'onboarding' && (r.nav !== false || r.id === 'tasks'));
+  const pages = routes.filter((r) => r.id !== 'home' && r.id !== 'onboarding' && r.nav !== false);
   const toItem = (r: PageRoute): MenuItem => ({
     kind: 'item',
     label: r.title,

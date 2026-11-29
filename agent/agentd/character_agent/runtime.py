@@ -67,8 +67,8 @@ PREVIOUS_ARTIFACT_TOOL = {"name": "artifact_read_previous", "description":
     "input_schema": {"type": "object", "properties": {"path": {"type": "string"}},
                      "required": ["path"], "additionalProperties": False}}
 
-# Prompt tokens of a turn's last model call before rebuilding the SDK session; a model whose harness reports its
-# context window rebuilds at three quarters of it at most, leaving room for the next prompt and the reply.
+# Prompt tokens of a turn's last model call before rebuilding the SDK session when the harness does not report
+# its context window; when reported, rebuild at three quarters of context_window.
 SESSION_CONTEXT_TOKENS = 96000
 
 
@@ -750,7 +750,7 @@ class PersonalAgentRuntime:
             ]
             # Delivery updates the projection; caller supplies it using delivered().
             self._last_projection = None
-            limit = SESSION_CONTEXT_TOKENS if context_window is None else min(SESSION_CONTEXT_TOKENS, context_window * 3 // 4)
+            limit = SESSION_CONTEXT_TOKENS if context_window is None else context_window * 3 // 4
             if (sdk_result.get("context_tokens") or 0) >= limit:
                 self._session_key = None
             # Only rebuild the SDK session if the reply broke role identity ("ai_self_reference").

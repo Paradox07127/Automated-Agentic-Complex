@@ -308,7 +308,7 @@ test('observe after the grant: the helper reads, text only when granted, redacte
     const r = await h.ask('desktop_observe', { ...TARGET, include_text: true });
     const elements = r.result?.elements as Record<string, unknown>[];
     assert.equal(elements[1].value, 'write to [邮箱已遮蔽]');
-    assert.equal(r.result?.expires_in_s, 15);
+    assert.equal(r.result?.expires_in_s, 60);
     assert.deepEqual(r.result?.target, { bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640, process_generation: 1000,
       bounds: WINDOWS[0].bounds });
     assert.equal(h.host.state.phase, 'ready');
@@ -316,7 +316,7 @@ test('observe after the grant: the helper reads, text only when granted, redacte
   } finally { h.cleanup(); }
 });
 
-test('an image needs its own grant and comes back as PNG', { skip: UNIX_SOCKET }, async () => {
+test('an image needs its own grant and forwards PNG or JPEG mime_type from helper', { skip: UNIX_SOCKET }, async () => {
   const h = await setup();
   try {
     await h.granted(['observation']);
@@ -324,6 +324,11 @@ test('an image needs its own grant and comes back as PNG', { skip: UNIX_SOCKET }
     await h.grant('image');
     const r = await h.ask('desktop_observe', { ...TARGET, include_image: true });
     assert.deepEqual(r.result?.image, { mime_type: 'image/png', data: 'iVBORw0=' });
+    h.helper['control.observe'] = (p) => ok({ snapshot_id: 'o-t-jpeg', target: { pid: p.pid, app_id: 'com.apple.TextEdit',
+      window_id: p.window_id, bounds: WINDOWS[0].bounds, launched_at: 1000 }, truncated: false, text_truncated: false, elements: [],
+      ...(p.include_image === true && { image: { format: 'jpeg', width: 1, height: 1, data: '/9j/4AAQ' } }) });
+    const jpg = await h.ask('desktop_observe', { ...TARGET, include_image: true });
+    assert.deepEqual(jpg.result?.image, { mime_type: 'image/jpeg', data: '/9j/4AAQ' });
   } finally { h.cleanup(); }
 });
 
@@ -338,7 +343,7 @@ test('a system permission that does not apply (Windows) counts as given: the gra
   } finally { h.cleanup(); }
 });
 
-test('act: needs the control grant, sends the checked action, spends one of 5', { skip: UNIX_SOCKET }, async () => {
+test('act: needs the control grant, sends the checked action, spends one of 20', { skip: UNIX_SOCKET }, async () => {
   const h = await setup();
   try {
     let id = await h.granted(['observation']);
@@ -346,7 +351,7 @@ test('act: needs the control grant, sends the checked action, spends one of 5', 
     assert.equal(refused.error?.code, 'permission_required');
     assert.deepEqual(h.sent('control.act'), []);
     await h.grant('control');
-    for (let i = 0; i < 5; i += 1) {
+    for (let i = 0; i < 20; i += 1) {
       id = (await h.ask('desktop_observe', TARGET)).result!.snapshot_id as string;
       const r = await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e1' });
       assert.match(r.result?.action_id as string, /^id-\d+$/);
@@ -357,7 +362,7 @@ test('act: needs the control grant, sends the checked action, spends one of 5', 
     assert.deepEqual(h.sent('control.act')[0][1], { snapshot_id: 'o-t-2', action: 'press', element_id: 'e1' });
     id = (await h.ask('desktop_observe', TARGET)).result!.snapshot_id as string;
     assert.equal((await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e1' })).error?.code, 'permission_required');
-    assert.equal(h.sent('control.act').length, 5);
+    assert.equal(h.sent('control.act').length, 20);
   } finally { h.cleanup(); }
 });
 
@@ -374,7 +379,7 @@ test('act: an old snapshot is stale after an action, and acts are 250 ms apart',
   } finally { h.cleanup(); }
 });
 
-test('act: a text write needs the text grant and uses up the control grant', { skip: UNIX_SOCKET }, async () => {
+test('act: a text write needs the text grant and keeps the remaining control budget', { skip: UNIX_SOCKET }, async () => {
   const h = await setup();
   try {
     await h.granted(['observation', 'control']);
@@ -388,8 +393,23 @@ test('act: a text write needs the text grant and uses up the control grant', { s
     assert.equal(r.result?.verified, true);
     await h.advance(300);
     id = (await h.ask('desktop_observe', TARGET)).result!.snapshot_id as string;
-    assert.equal((await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e1' })).error?.code, 'permission_required');
-    assert.equal(h.sent('control.act').length, 1);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e1' })).result);
+    assert.equal(h.sent('control.act').length, 2);
+  } finally { h.cleanup(); }
+});
+
+test('act: a failed control.act does not consume the action budget', { skip: UNIX_SOCKET }, async () => {
+  const h = await setup();
+  try {
+    await h.granted(['observation', 'control']);
+    h.helper['control.act'] = () => err('action_refused');
+    for (let i = 0; i < 20; i += 1) {
+      const id = (await h.ask('desktop_observe', TARGET)).result!.snapshot_id as string;
+      assert.equal((await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e1' })).error?.code, 'action_refused');
+    }
+    h.helper['control.act'] = () => ok({ effect: 'unverifiable' });
+    const id = (await h.ask('desktop_observe', TARGET)).result!.snapshot_id as string;
+    assert.ok((await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e1' })).result);
   } finally { h.cleanup(); }
 });
 
@@ -440,12 +460,12 @@ test('the control grant runs out after 120 s and the task grant after 600 s', { 
   } finally { h.cleanup(); }
 });
 
-test('a snapshot older than 15 s is stale', { skip: UNIX_SOCKET }, async () => {
+test('a snapshot older than 60 s is stale', { skip: UNIX_SOCKET }, async () => {
   const h = await setup();
   try {
     await h.granted(['observation', 'control']);
     const id = (await h.ask('desktop_observe', TARGET)).result!.snapshot_id as string;
-    await h.advance(15_000);
+    await h.advance(60_000);
     assert.equal((await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e1' })).error?.code, 'stale_snapshot');
     assert.deepEqual(h.sent('control.act'), []);
   } finally { h.cleanup(); }
@@ -618,13 +638,29 @@ test('a second 继续 right after the first keeps the grant it resumed', { skip:
   } finally { h.cleanup(); }
 });
 
-test('without the input monitor nothing is acted on', { skip: UNIX_SOCKET }, async () => {
-  const h = await setup({ helper: { 'input.watch': err('permission_denied') } });
+test('without the input monitor nothing is acted on; retrying dynamically succeeds once input.watch works', { skip: UNIX_SOCKET }, async () => {
+  let watchOk = false;
+  const h = await setup({ helper: { 'input.watch': () => (watchOk ? ok({ watching: true }) : err('permission_denied')) } });
   try {
     await h.granted(['observation', 'control']);
     const id = (await h.ask('desktop_observe', TARGET)).result!.snapshot_id as string;
-    assert.equal((await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e1' })).error?.code, 'input_monitor_unavailable');
+    const fail = await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e1' });
+    assert.equal(fail.error?.code, 'input_monitor_unavailable');
+    assert.ok(!(fail.error?.message ?? '').includes('重启'));
     assert.deepEqual(h.sent('control.act'), []);
+    watchOk = true;
+    assert.ok((await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e1' })).result);
+  } finally { h.cleanup(); }
+});
+
+test('mouse_up does not trigger userIntervened', { skip: UNIX_SOCKET }, async () => {
+  const h = await setup();
+  try {
+    await h.granted(['observation', 'control']);
+    const id = (await h.ask('desktop_observe', TARGET)).result!.snapshot_id as string;
+    h.host.event('input.activity', { kind: 'mouse_up' });
+    await h.advance(0);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e1' })).result);
   } finally { h.cleanup(); }
 });
 

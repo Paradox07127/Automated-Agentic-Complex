@@ -138,10 +138,10 @@ class BriefDayTest(unittest.TestCase):
                 self.assertEqual(self.request(query), (400, {'error': 'invalid_date'}))
 
     def test_local_date_range(self):
-        for delta in (-7, 1):
+        for delta in (-91, 1):
             self.assertEqual(self.request('date=' + str(self.day + timedelta(days=delta))),
                              (400, {'error': 'date_out_of_range'}))
-        code, result = self.request('date=' + str(self.day - timedelta(days=6)))
+        code, result = self.request('date=' + str(self.day - timedelta(days=90)))
         self.assertEqual(code, 200)
         self.assertFalse(result['partial'])
 

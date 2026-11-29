@@ -460,6 +460,37 @@ class Pack:
                  if c != loop and c in self.entries and self.entries[c].hold_seconds is not None}
         return chain[1:], loop, timed
 
+    def _pool_posture(self, key):
+        """The posture of the event pool `key` agentd knows or of the idle tier pool `key`; None for neither."""
+        if key in EVENT_RULES:
+            return key.split("@", 1)[1] if "@" in key else "stand"
+        return next((posture for i, posture in enumerate(self.tier_postures) if "idle.t%d" % (i + 1) == key), None)
+
+    def _pool_rejection(self, clips, posture):
+        """The reason the first clip a pool in `posture` may not draw fails, None when it may draw them all. A clip passes
+        when it is in the archive, starts in that posture, starts and comes to rest outside the excluded pose families,
+        and its chain comes to rest in that posture, standing on a base family; an unbridged library clip skips the
+        family checks. A grounded posture's detour plays back to the loop it left, so there its own chain is checked,
+        not a held loop's exit."""
+        f = self.families
+        grounded = posture != "stand" and posture not in LIFTED
+        for c in clips:
+            if c not in self.rules or c not in self.lengths:
+                return "unknown_clip"
+            start = self.stances[c][0] if c in self.stances else "stand"
+            if (start if start in POSTURES else "stand") != posture:
+                return "stance_mismatch"
+            rest = self.chain(c)[-1] if grounded else self.rest_clip(c)
+            bridged = not (self.library.get(c) or {}).get("unbridged")
+            if f and bridged and (posture == "stand" or posture in LIFTED) and any(
+                    x in EXCLUDED_FAMILIES for x in (f.clips[c][0] if c in f.clips else None,
+                                                     f.clips[rest][1] if rest in f.clips else None)):
+                return "excluded_family"
+            on_base = posture != "stand" or not bridged or f is None or f.family(rest) in f.bases
+            if self.posture(rest) != posture or not on_base:
+                return "no_return"
+        return None
+
 
 class Playhead:
     """The animator's clock: the active clip and its time, and the clip it blends to."""
@@ -569,8 +600,9 @@ class MotionChooser:
         return adjusted
 
     def set_motion_overrides(self, chains, pools, blend_in):
-        """Replaces the last overrides. An off chain turns off only its start clip; a pool that fails _pool_rejection,
-        or whose key is unknown, keeps the pack's. Returns [{kind, key, reason}] for each item not applied."""
+        """Replaces the last overrides. An off chain turns off only its start clip; invalid clips in a known pool are
+        filtered out per entry, keeping the pack's pool when no valid clip remains or when the key is unknown.
+        Returns [{kind, key, reason}] for each item not applied."""
         p = self.pack
         adjusted, blends = [], {}
         self.disabled_chains, self.pool_overrides = set(), {}
@@ -584,12 +616,23 @@ class MotionChooser:
             else:
                 self.disabled_chains.add(key)
         for key, rows in sorted(pools.items()):
-            posture = self._pool_posture(key)
-            reason = "unknown_pool" if posture is None else self._pool_rejection([r["clip"] for r in rows], posture)
-            if reason:
-                adjusted.append({"kind": "pool", "key": key, "reason": reason})
+            posture = p._pool_posture(key)
+            if posture is None:
+                adjusted.append({"kind": "pool", "key": key, "reason": "unknown_pool"})
+                continue
+            if not rows:
+                continue
+            kept, first_reason = [], None
+            for r in rows:
+                reason = p._pool_rejection([r["clip"]], posture)
+                if reason is None:
+                    kept.append((r["clip"], r["weight"]))
+                elif first_reason is None:
+                    first_reason = reason
+            if kept:
+                self.pool_overrides[key] = kept
             else:
-                self.pool_overrides[key] = [(r["clip"], r["weight"]) for r in rows]
+                adjusted.append({"kind": "pool", "key": key, "reason": first_reason})
         for clip, seconds in sorted(blend_in.items()):
             if clip not in p.rules:
                 adjusted.append({"kind": "blend_in", "key": clip, "reason": "unknown_clip"})
@@ -621,35 +664,11 @@ class MotionChooser:
 
     def _pool_posture(self, key):
         """The posture of the event pool `key` agentd knows or of the idle tier pool `key`; None for neither."""
-        p = self.pack
-        if key in EVENT_RULES:
-            return key.split("@", 1)[1] if "@" in key else "stand"
-        return next((posture for i, posture in enumerate(p.tier_postures) if "idle.t%d" % (i + 1) == key), None)
+        return self.pack._pool_posture(key)
 
     def _pool_rejection(self, clips, posture):
-        """The reason the first clip a pool in `posture` may not draw fails, None when it may draw them all. A clip passes
-        when it is in the archive, starts in that posture, starts and comes to rest outside the excluded pose families,
-        and its chain comes to rest in that posture, standing on a base family; an unbridged library clip skips the
-        family checks. A grounded posture's detour plays back to the loop it left, so there its own chain is checked,
-        not a held loop's exit."""
-        p, f = self.pack, self.pack.families
-        grounded = posture != "stand" and posture not in LIFTED
-        for c in clips:
-            if c not in p.rules or c not in p.lengths:
-                return "unknown_clip"
-            start = p.stances[c][0] if c in p.stances else "stand"
-            if (start if start in POSTURES else "stand") != posture:
-                return "stance_mismatch"
-            rest = p.chain(c)[-1] if grounded else p.rest_clip(c)
-            bridged = not (p.library.get(c) or {}).get("unbridged")
-            if f and bridged and (posture == "stand" or posture in LIFTED) and any(
-                    x in EXCLUDED_FAMILIES for x in (f.clips[c][0] if c in f.clips else None,
-                                                     f.clips[rest][1] if rest in f.clips else None)):
-                return "excluded_family"
-            on_base = posture != "stand" or not bridged or f is None or f.family(rest) in f.bases
-            if p.posture(rest) != posture or not on_base:
-                return "no_return"
-        return None
+        """The reason the first clip a pool in `posture` may not draw fails, None when it may draw them all."""
+        return self.pack._pool_rejection(clips, posture)
 
     def _leave_disabled(self):
         """A loop the settings turned off while it plays gives way, at its safe exit, to the chooser's next pick."""

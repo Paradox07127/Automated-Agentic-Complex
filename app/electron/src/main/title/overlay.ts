@@ -25,7 +25,7 @@ export interface TitleOverlayOptions {
 }
 
 /** The least time the title stays once it has shown, so a quick switch does not flash it. */
-export const TITLE_MIN_MS = 4000;
+export const TITLE_MIN_MS = 1200;
 /** The most time the title stays from opening, so a page that never loads or a switch that hangs does not keep it up. */
 export const TITLE_MAX_MS = 12000;
 

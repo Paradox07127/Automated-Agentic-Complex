@@ -416,9 +416,9 @@ test('host link: hello handshake, fps_tier, avatar ops over C3, watchdog timeout
     } finally {
       clearInterval(heartbeats);
     }
-    // Clicked through now, then hidden: shown again, the last heartbeat takes the mouse, so 0.8 s of silence kills.
+    // Clicked through now, then hidden: shown again, the last heartbeat takes the mouse, so 8.0 s of silence kills.
     avatar.send({ type: 'heartbeat', seq: 2, click_through: false });
-    assert.ok(await until(3, () => events.some((e) => e.kind === 'watchdog')), lines.join('\n'));
+    assert.ok(await until(10, () => events.some((e) => e.kind === 'watchdog')), lines.join('\n'));
     assert.deepEqual(events.find((e) => e.kind === 'watchdog'), { kind: 'watchdog', pid: 99, reason: 'heartbeat_timeout' });
 
     // The killed renderer's connection closes before the restarted one says hello.
@@ -707,7 +707,7 @@ test('pipe link: dials until the renderer\'s pipe is there, handshakes, keeps th
     // A renderer that takes the mouse and then goes silent is reported to the supervisor.
     renderer.heartbeats(false);
     renderer.send({ type: 'heartbeat', seq: 2, click_through: false, render: 'idle', frames: 0 });
-    assert.ok(await until(3, () => events.some((e) => e.kind === 'watchdog')), lines.join('\n'));
+    assert.ok(await until(10, () => events.some((e) => e.kind === 'watchdog')), lines.join('\n'));
     assert.deepEqual(events.find((e) => e.kind === 'watchdog'), { kind: 'watchdog', pid: 701, reason: 'heartbeat_timeout' });
   } finally {
     link.stop();

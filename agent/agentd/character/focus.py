@@ -7,7 +7,7 @@ from brain.language import localized
 from character.behavior import CATEGORY_NAMES
 from fsutil import atomic_write_json, read_json
 
-MINUTES = range(5, 121)
+MINUTES = range(1, 481)
 COUNTS = ("sessions", "approvals", "reminders")
 # The recap's words by reply language code; "harness" (None) takes the Chinese ones.
 RECAP = {"zh-Hans": {"sessions": "完成了 {} 个 agent 会话", "approvals": "处理了 {} 张审批", "reminders": "送达了 {} 条提醒",
@@ -15,7 +15,7 @@ RECAP = {"zh-Hans": {"sessions": "完成了 {} 个 agent 会话", "approvals": "
                      "line": "这次专注了 {ran} 分钟{done}。休息 5 分钟？",
                      "names": {"coding": "写代码", "terminal": "终端", "browsing": "浏览网页", "assistant": "用 AI 助手",
                                "files": "整理文件", "reading": "看文档", "writing": "写东西", "canvas": "使用画布",
-                               "meeting": "开会", "remote_desktop": "使用远程桌面"}},
+                               "meeting": "开会", "remote_desktop": "使用远程桌面", "other": "其他"}},
          "en": {"sessions": "agent sessions done: {}", "approvals": "approvals handled: {}",
                 "reminders": "reminders delivered: {}", "app": "{} {} min", "and": ", ", "then": "; ", "apps": ", ",
                 "done": ": {}", "line": "Focused for {ran} min{done}. Take a 5-minute break?", "names": CATEGORY_NAMES},
@@ -24,11 +24,12 @@ RECAP = {"zh-Hans": {"sessions": "完成了 {} 个 agent 会话", "approvals": "
                 "line": "今回は {ran} 分集中したね{done}。5 分休憩する？",
                 "names": {"coding": "コーディング", "terminal": "ターミナル", "browsing": "ウェブ閲覧",
                           "assistant": "AI アシスタント", "files": "ファイル整理", "reading": "ドキュメント閲覧",
-                          "writing": "執筆", "canvas": "キャンバス", "meeting": "会議", "remote_desktop": "リモートデスクトップ"}}}
+                          "writing": "執筆", "canvas": "キャンバス", "meeting": "会議", "remote_desktop": "リモートデスクトップ",
+                          "other": "その他"}}}
 BEAT_GAP = 5.0  # seconds; a longer gap between two active heartbeats counts toward no category
 SAVE_BEATS = 60.0  # seconds between saves of the category minutes alone
 CATEGORIES_SHOWN = 3
-UNSHOWN = {"other", "media", "game"}  # the recap names no leisure minutes: no guilt cue
+UNSHOWN = {"media", "game"}  # the recap names no leisure minutes: no guilt cue
 
 
 class Focus:
@@ -117,7 +118,7 @@ class Focus:
         parts = [words[kind].format(session["counts"][kind]) for kind in COUNTS if session["counts"][kind]]
         minutes = sorted(((round(s / 60), c) for c, s in session["categories"].items() if c not in UNSHOWN),
                          key=lambda row: -row[0])
-        apps = words["apps"].join(words["app"].format(words["names"][c], m)
+        apps = words["apps"].join(words["app"].format(words["names"].get(c, c), m)
                                   for m, c in minutes[:CATEGORIES_SHOWN] if m >= 1)
         done = words["and"].join(parts) + (words["then"] if parts and apps else "") + apps
         ran = round((session["end"] - session["start"]) / 60)

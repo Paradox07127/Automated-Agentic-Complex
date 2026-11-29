@@ -715,7 +715,7 @@ class ServerTest(unittest.TestCase):
         self.server.sessions = SimpleNamespace(sessions={}, native_ids=lambda: {"A": own}, reap=lambda: None,
                                                close=lambda timeout: None)
         for mode, tool, offered in (("read_only", "Bash", False), ("read_only", "Edit", False),
-                                    ("read_only", "WebFetch", True), ("workspace_write", "Bash", False),
+                                    ("read_only", "WebFetch", True), ("workspace_write", "Bash", True),
                                     ("workspace_write", "Edit", True)):
             with self.subTest(mode=mode, tool=tool):
                 own.mode = mode

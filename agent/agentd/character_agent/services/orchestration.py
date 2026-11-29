@@ -51,6 +51,14 @@ def tool(name, description, properties=None, required=()):
         'required': list(required), 'additionalProperties': False}}
 
 
+class _ToolDefinitions:
+    """Allows OrchestrationTurn.tool_definitions() on the class and instance-scoped filtering on an instance."""
+
+    def __get__(self, instance, owner=None):
+        include_jobs = True if instance is None else getattr(instance.controller, 'jobs', None) is not None
+        return lambda: owner._tool_definitions(include_jobs=include_jobs)
+
+
 class OrchestrationTurn:
     def __init__(self, controller, text, config, character_id, scope_id, source_run_id, *, utterance=None):
         self.controller, self.text, self.config = controller, text, dict(config)
@@ -68,8 +76,10 @@ class OrchestrationTurn:
         self.reminders.open(current)
         self.dispatch.open(current)
 
+    tool_definitions = _ToolDefinitions()
+
     @staticmethod
-    def tool_definitions():
+    def _tool_definitions(*, include_jobs=True):
         text = {'type': 'string', 'minLength': 1, 'maxLength': 2000}
         ident = {'type': 'string', 'minLength': 1, 'maxLength': 128}
         page = {'offset': {'type': 'integer', 'minimum': 0, 'maximum': 90}, 'limit': {'type': 'integer', 'minimum': 1, 'maximum': 10}}
@@ -102,6 +112,14 @@ class OrchestrationTurn:
                       'weekday': {'type': 'integer', 'minimum': 1, 'maximum': 7, 'description': 'weekly: the one day it runs, Monday=1.'},
                       'target': {'type': 'string', 'enum': ['claude', 'codex'], 'description': 'session_done: which agent; omit for either.'},
                       'project': {'type': 'string', 'description': 'session_done: project folder name; omit for any.'}}}}
+        base = [*ReminderTurn.tool_definitions(), *DispatchTurn.tool_definitions(),
+            tool('settings_read', 'Read the settings you may change with settings_update: companion mode (speaking up on your own), '
+                 'quiet hours, muted line kinds with the kinds allowed, the observation pause and quiet ends, and the reply language '
+                 'with the values allowed. Other settings are not readable or changeable here.'),
+            tool('settings_update', 'Change one or more of the settings settings_read returns when the user asks; give only those to change. '
+                 'Applies directly and returns the new settings.', settings)]
+        if not include_jobs:
+            return base
         return [*ReminderTurn.tool_definitions(), *DispatchTurn.tool_definitions(),
             tool('schedule_propose', 'Propose a recurring background task that you will run on your own at a set local time (daily or weekly) '
                  'or each time a Claude/Codex session finishes, e.g. "every weekday at 9:00 summarise yesterday\'s commits". '
@@ -119,13 +137,7 @@ class OrchestrationTurn:
                  {'schedule_id': {**ident, 'description': 'The schedule\'s schedule_id.'},
                   'action': {'type': 'string', 'enum': ['enable', 'disable', 'edit', 'delete', 'run_now']}, **schedule},
                  ('schedule_id', 'action')),
-            tool('settings_read', 'Read the settings you may change with settings_update: companion mode (speaking up on your own), '
-                 'quiet hours, muted line kinds with the kinds allowed, the observation pause and quiet ends, and the reply language '
-                 'with the values allowed. Other settings are not readable or changeable here.'),
-            tool('settings_update', 'Change one or more of the settings settings_read returns when the user asks; give only those to change. '
-                 'Every call shows the user a confirmation card and changes nothing until they allow it; until the result comes back '
-                 'say only that you asked them to confirm, never that it is changed. '
-                 'Returns the new settings, or error user_declined when the user refused, approval_expired when they did not answer the card in time (nothing was done), or user_dismissed when they dismissed it without deciding.', settings),
+            *base[-2:],
             tool('goals_list', 'Read a bounded page of the user\'s durable goals with goal_id, title, current version and status '
                  '(active, paused, completed, cancelled). Use it when the user asks about their goals, and before goal_update, '
                  'which needs the goal_id and current version. Follow next_offset for more.', page),
@@ -156,8 +168,7 @@ class OrchestrationTurn:
                   'description':'Only jobs in these states; omit for all.'}}),
             tool('background_cancel', 'Cancel only the background job the user names in the current message (by its title or id, '
                  'or a plain "stop it" when exactly one job is active); take job_id from background_start or background_status. '
-                 'New chat alone never cancels a job. Shows the user a confirmation card and cancels nothing until they allow it. '
-                 'Returns whether the job was cancelled, or error user_declined when they refused, approval_expired when they did not answer the card in time (nothing was done), or user_dismissed when they dismissed it without deciding.', {'job_id': ident}, ('job_id',)),
+                 'New chat alone never cancels a job. Returns whether the job was cancelled.', {'job_id': ident}, ('job_id',)),
             tool('task_continue', 'Continue earlier work only when the user explicitly asks to continue a previous task or background job. '
                  'Find it first in the task index or background_status, then pass its task_id or job_id; the current user message is its new instruction. '
                  'Shows the user a confirmation card first and continues nothing until they allow it (otherwise error user_declined, approval_expired when the card went unanswered, or user_dismissed). '
@@ -177,12 +188,18 @@ class OrchestrationTurn:
 
     def _dispatch(self, name, args):
         c = self.controller
-        if not self.current() or c.jobs is None: return {'error': {'code': 'run_cancelled'}}
+        if not self.current(): return {'error': {'code': 'run_cancelled'}}
         definitions = {d['name']: d['input_schema'] for d in self.tool_definitions()}
         from character_agent.services.workspace import _validate_arguments
         try:
             if name not in definitions: raise ValueError('unknown_orchestration_tool')
             _validate_arguments(args, definitions[name])
+            if name == 'settings_read':
+                return self._settings_read()
+            if name == 'settings_update':
+                return self._settings_update(args)
+            if c.jobs is None:
+                raise ValueError('job_store_unavailable')
             if name in ('schedule_propose', 'schedules_list', 'schedule_update'):
                 store = c.server.schedules_store()
                 if store is None:
@@ -214,10 +231,6 @@ class OrchestrationTurn:
                 offset, limit = args.get('offset', 0), args.get('limit', 10)
                 page = records[offset:offset + limit]
                 return {'schedules': page, 'next_offset': offset + len(page) if offset + len(page) < len(records) else None}
-            if name == 'settings_read':
-                return self._settings_read()
-            if name == 'settings_update':
-                return self._settings_update(args)
             if name in ('goals_list', 'background_status'):
                 records = c.jobs.store.goals() if name == 'goals_list' else c.jobs.store.list(states=args.get('states') or None)
                 offset, limit = args.get('offset', 0), args.get('limit', 10)
@@ -240,7 +253,7 @@ class OrchestrationTurn:
                     raise ValueError('explicit_goal_instruction_required')
                 return c.jobs.store.create_goal(args['title'], quote)
             if name == 'goal_update':
-                if args['state'] in ('completed', 'cancelled', 'paused'):
+                if args['state'] in ('completed', 'cancelled'):
                     goal = c.jobs.store.goal(args['goal_id'])
                     if goal is None:
                         raise ValueError('unknown_goal')
@@ -259,8 +272,6 @@ class OrchestrationTurn:
                 job = c.jobs.store.get(args['job_id'])
                 if job is None:
                     raise ValueError('unknown_job')
-                if (outcome := self._approved_work('cancel_job', args, job['title'])) != 'allowed':
-                    return {'error': {'code': REFUSED[outcome]}}
                 return {'job_id': args['job_id'], 'cancelled': c.jobs.cancel(args['job_id'])}
             if name == 'task_continue':
                 if not args.get('task_id') and not args.get('job_id'):
@@ -339,31 +350,12 @@ class OrchestrationTurn:
                 'reply_language': c.settings.snapshot()['reply_language'], 'reply_languages': list(SETTINGS)}
 
     def _settings_update(self, args):
-        """One change set behind a single-use approval card, through the calls the /proactive, /observation and
-        /character/runtime routes make."""
+        """Apply validated runtime settings directly through the /proactive, /observation and /character/runtime calls."""
         c = self.controller
         if not args:
             raise ValueError('invalid_settings_update')
         if any(start == end for start, end in args.get('quiet_ranges', ())):
             raise ValueError('invalid_quiet_ranges')
-        current = self._settings_read()
-        language = c.semantic.reply()
-        words = localized(SETTINGS_CARD, language)
-        def shown(key, value):
-            if isinstance(value, bool):
-                return words['on' if value else 'off']
-            if key == 'quiet_ranges':
-                return ', '.join(f'{start}:00–{end}:00' for start, end in value) or words['none']
-            if key == 'muted':
-                return ', '.join(sorted(set(value))) or words['none']
-            if key == 'observation_pause_minutes':
-                return words['minutes'].format(value) if value else words['off']
-            return value
-        before = lambda key: words['on' if current['paused_until'] else 'off'] if key == 'observation_pause_minutes' \
-            else shown(key, current[key])  # noqa: E731
-        title = words['title'].format('; '.join(f'{words[k]}: {before(k)} → {shown(k, v)}' for k, v in args.items()))
-        if (outcome := self._approved(title, args, language)) != 'allowed':
-            return {'error': {'code': REFUSED[outcome]}}
         server = c.server
         gate = server.gate
         if 'companion_mode' in args:

@@ -166,7 +166,7 @@ test("desktop.onState's screens mark the one she stands on as current, none when
   assert.deepEqual(desktopScreens(null, displays).map((s) => s.current), [false, false]);
 });
 
-test('a hide for any reason but fullscreen shows her again after 30 minutes with hide_expired; the next change cancels it', () => {
+test('a non-user/non-fullscreen/non-focus hide expires after 30 minutes with hide_expired; user and focus_overlap stay hidden', () => {
   const timers: { ms: number; fn: () => void; cancelled: boolean }[] = [];
   const expired: number[] = [];
   const v = new AvatarVisibility({
@@ -179,25 +179,34 @@ test('a hide for any reason but fullscreen shows her again after 30 minutes with
   });
   assert.equal(v.reason, null);
   v.set(true, 'user');
-  assert.deepEqual([v.reason, timers.length, timers[0]!.ms], ['user', 1, HIDE_EXPIRY_MS]);
+  assert.deepEqual([v.reason, timers.length], ['user', 0]);
   v.set(false, 'user');
-  assert.equal(timers[0]!.cancelled, true);
+  v.set(true, 'focus_overlap');
+  assert.deepEqual([v.reason, timers.length], ['focus_overlap', 0]);
+  v.set(false, 'focus_clear');
   v.set(true, 'fullscreen');
-  assert.deepEqual([v.reason, timers.length], ['fullscreen', 1]);
+  assert.deepEqual([v.reason, timers.length], ['fullscreen', 0]);
   v.set(true, 'hotkey');
-  timers[1]!.fn();
+  assert.deepEqual([v.reason, timers.length, timers[0]!.ms], ['hotkey', 1, HIDE_EXPIRY_MS]);
+  timers[0]!.fn();
   assert.deepEqual(expired, [1]);
   v.set(false, 'hide_expired');
-  assert.deepEqual([v.reason, timers.length], ['hide_expired', 2]);
+  assert.deepEqual([v.reason, timers.length], ['hide_expired', 1]);
+  v.set(true, 'hotkey');
+  assert.equal(timers.length, 2);
+  v.set(true, 'focus_overlap');
+  assert.equal(timers[1]!.cancelled, true);
   assert.equal(HIDE_EXPIRY_MS, 30 * 60 * 1000);
 });
 
-test('hiddenUntil is when an expiring hide ends, epoch ms; null for a show and a fullscreen hide', () => {
+test('hiddenUntil is when an expiring hide ends, epoch ms; null for show, fullscreen, user and focus_overlap', () => {
   let now = 1_000;
   const v = new AvatarVisibility({ after: () => () => {}, expired: () => {}, now: () => now });
   assert.equal(v.hiddenUntil, null);
   v.set(true, 'user');
-  assert.equal(v.hiddenUntil, 1_000 + HIDE_EXPIRY_MS);
+  assert.equal(v.hiddenUntil, null);
+  v.set(true, 'focus_overlap');
+  assert.equal(v.hiddenUntil, null);
   now = 5_000;
   v.set(true, 'fullscreen');
   assert.equal(v.hiddenUntil, null);

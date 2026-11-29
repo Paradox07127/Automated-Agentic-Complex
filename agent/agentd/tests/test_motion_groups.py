@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from api.handler import Handler  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from motion.chooser import EVENT_RULES, MotionChooser  # noqa: E402
-from motion.groups import propose  # noqa: E402
+from motion.groups import _matches, propose  # noqa: E402
 import support  # noqa: E402
 from test_c6_fixtures import mismatches  # noqa: E402
 
@@ -202,8 +202,27 @@ class MotionGroupsRouteTest(unittest.TestCase):
         self.assertEqual(mismatches(fixture, body, loose["nullable"].get("motion-groups.json", []),
                                     loose["free_keys"].get("motion-groups.json", [])), [])
 
-    def test_another_character_is_not_current(self):
-        self.assertEqual(self.request("/characters/aster/motion-groups"), (409, {"error": "not_current"}))
+    def test_word_token_matching_avoids_substrings(self):
+        self.assertFalse(_matches("sidewalk_idle", ["walk"]))
+        self.assertFalse(_matches("dashboard_open", ["dash"]))
+        self.assertTrue(_matches("hero_walk_01", ["walk"]))
+        self.assertTrue(_matches("hero_dialog_single_bow", ["_dialog_single_"]))
+        self.assertFalse(_matches("dialog_single_bow", ["_dialog_single_"]))
+
+    def test_another_installed_character_serves_groups_and_unknown_is_404(self):
+        from types import SimpleNamespace
+        c7_rel = "c7/animation/motion-graph.json"
+        pkg = SimpleNamespace(
+            native_entry={"c7": {"file": "c7/pack.json"}},
+            native_ref={"file": "manifest.json"},
+            inventory={c7_rel: {"file": c7_rel}},
+            resolve=lambda ref: self.pack / ref["file"],
+        )
+        with mock.patch.object(self.server.characters, "package",
+                               side_effect=lambda cid: pkg if cid == "other" else (_ for _ in ()).throw(ValueError(cid))):
+            self.assertEqual(self.request("/characters/other/motion-groups"),
+                             (200, propose(self.server.spatial.chooser.pack, self.graph)))
+            self.assertEqual(self.request("/characters/missing/motion-groups"), (404, {"error": "unknown_character"}))
 
     def test_a_character_without_a_motion_pack(self):
         self.server.spatial.use_motion(None)

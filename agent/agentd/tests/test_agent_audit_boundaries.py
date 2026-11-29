@@ -141,44 +141,35 @@ class AuditDomainTests(unittest.TestCase):
         result = self.orchestration('接着做昨天那个报表').call('task_continue', {'job_id':job['job_id']})
         self.assertEqual(result.get('error', {}).get('code'), 'job_not_resumable')
 
-    def test_background_cancel_waits_for_the_users_single_use_card(self):
+    def test_background_cancel_executes_directly_without_card(self):
         first, second = (self.jobs.submit(title, {'user_request': title}) for title in ('报表', '周报'))
-        for refusal, code in (('approval_denied', 'user_declined'), ('approval_expired', 'approval_expired'), ('interaction_cancelled', 'user_dismissed')):
-            self.card(refusal)
-            result = self.orchestration('停掉报表').call('background_cancel', {'job_id': first['job_id']})
-            self.assertEqual(result, {'error': {'code': code}})
-        self.cancel.assert_not_called()
         approve = self.card()
         turn = self.orchestration('停掉报表')
         self.assertEqual(turn.call('background_cancel', {'job_id': first['job_id']}), {'job_id': first['job_id'], 'cancelled': True})
-        self.assert_single_use(approve, '报表')
-        approve.side_effect = ValueError('approval_denied')
-        self.assertEqual(turn.call('background_cancel', {'job_id': second['job_id']}), {'error': {'code': 'user_declined'}})
         self.cancel.assert_called_once_with(first['job_id'])
         self.assertEqual(turn.call('background_cancel', {'job_id': 'missing'}), {'error': {'code': 'unknown_job'}})
-        self.assertEqual(approve.call_count, 2)
+        approve.assert_not_called()
 
-    def test_closing_a_goal_waits_for_the_users_single_use_card(self):
+    def test_closing_a_goal_waits_for_the_users_single_use_card_while_pause_resume_run_directly(self):
         goal = self.jobs.create_goal('跑步', '每周跑三次')['goal_id']
         for refusal, code in (('approval_denied', 'user_declined'), ('approval_expired', 'approval_expired'), ('interaction_cancelled', 'user_dismissed')):
             self.card(refusal)
             result = self.orchestration('取消跑步目标').call('goal_update', {'goal_id': goal, 'expected_version': 1, 'state': 'cancelled'})
             self.assertEqual(result, {'error': {'code': code}})
         self.assertEqual(self.jobs.goal(goal)['state'], 'active')
-        self.card('approval_denied')
-        result = self.orchestration('暂停跑步目标').call('goal_update', {'goal_id': goal, 'expected_version': 1, 'state': 'paused'})
-        self.assertEqual(result, {'error': {'code': 'user_declined'}})
-        self.assertEqual(self.jobs.goal(goal)['state'], 'active')
-        approve = self.card()
-        turn = self.orchestration('先暂停跑步目标，然后取消它')
+        approve = self.card('approval_denied')
+        turn = self.orchestration('先暂停跑步目标，然后恢复，再取消它')
         self.assertEqual(turn.call('goal_update', {'goal_id': goal, 'expected_version': 1, 'state': 'paused'})['state'], 'paused')
-        self.assertEqual(turn.call('goal_update', {'goal_id': goal, 'expected_version': 2, 'state': 'cancelled'})['state'], 'cancelled')
-        self.assertEqual(approve.call_count, 2)
+        self.assertEqual(turn.call('goal_update', {'goal_id': goal, 'expected_version': 2, 'state': 'active'})['state'], 'active')
+        approve.assert_not_called()
+        approve.side_effect = None
+        self.assertEqual(turn.call('goal_update', {'goal_id': goal, 'expected_version': 3, 'state': 'cancelled'})['state'], 'cancelled')
+        self.assertEqual(approve.call_count, 1)
         approve.side_effect = ValueError('approval_denied')
-        self.assertEqual(turn.call('goal_update', {'goal_id': goal, 'expected_version': 3, 'state': 'completed'}),
+        self.assertEqual(turn.call('goal_update', {'goal_id': goal, 'expected_version': 4, 'state': 'completed'}),
                          {'error': {'code': 'user_declined'}})
         self.assertEqual(self.jobs.goal(goal)['state'], 'cancelled')
-        self.assertEqual(approve.call_count, 3)
+        self.assertEqual(approve.call_count, 2)
 
     def test_reopened_journal_settles_incomplete_runs_and_redacts_content(self):
         with patch.object(MemoryJournal, '_schedule_purge'):

@@ -199,9 +199,12 @@ class MappingTests(PiConnectionCase):
         with self.assertRaisesRegex(ValueError, "pi_connection_missing"):
             self.controller._pi_connection(self.config())
 
-    def test_openai_other_endpoint_is_refused(self):
+    def test_openai_custom_endpoint_is_validated_by_api_url_problem(self):
         self.use("openai", api_key="fake-openai-key", base_url="https://proxy.example/v1", model="gpt-5.5")
-        with self.assertRaisesRegex(ValueError, "unsupported_openai_endpoint"):
+        self.assertEqual(self.controller._pi_connection(self.config()),
+                         {"provider": "openai", "auth_source": "api_key", "base_url": "https://proxy.example/v1"})
+        self.models.data["backends"]["openai"]["base_url"] = "http://proxy.example/v1"
+        with self.assertRaisesRegex(ValueError, "invalid_api_url"):
             self.controller._pi_connection(self.config())
 
     def test_runtime_model_wins_and_no_model_anywhere_is_select_model(self):

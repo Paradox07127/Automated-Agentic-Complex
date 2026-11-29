@@ -89,7 +89,7 @@ describe('记忆页', () => {
     expect(detail.textContent).toContain('已定位心跳超时');
     expect(await within(detail).findByText(/验证断线恢复/)).toBeTruthy();
     fireEvent.click(within(detail).getByRole('button', { name: /在简报中查看/ }));
-    expect(window.location.hash).toContain('/overview?sel=ses-');
+    expect(window.location.hash).toContain('/tasks?sel=ses-');
   });
 
   it('改目标 patches the goal with the task revision', async () => {

@@ -106,11 +106,11 @@ export function Layout() {
       }
       // ⌘N 派发任务 from any page; the tasks page handles it first, and an open dialog or sheet keeps it.
       if (e.key.toLowerCase() === 'n') {
-        if (e.defaultPrevented || !getPlugins().personal_agent || !getPlugins().daily_brief) return;
+        if (e.defaultPrevented || !getPlugins().personal_agent) return;
         e.preventDefault();
         if (overlayOpen()) return;
         setPalette(false);
-        navigate({ page: 'overview', create: 'role', focus: 'task-create' });
+        navigate({ page: 'tasks', create: 'role', focus: 'task-create' });
         return;
       }
       // ⌘1–7 and ⌘, from each route's `hotkey`; a shell that reports `hotkeys` owns them in its menu.

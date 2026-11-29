@@ -84,10 +84,9 @@ export function isBrowser(bundleId: string | null | undefined): boolean {
   return bundleId != null && BROWSERS.has(bundleId);
 }
 
-/** A browser, or a Windows packaged app: its app_id is an AUMID (`PackageFamilyName!AppId`), which no executable name or
- *  bundle id here has, and it may be a browser. Its windows are not known to be non-private unless the browser says so. */
+/** A known browser whose window may be private or incognito. */
 export function mayBePrivate(bundleId: string | null | undefined): boolean {
-  return isBrowser(bundleId) || (bundleId != null && bundleId.includes('!'));
+  return isBrowser(bundleId);
 }
 
 /** The AX title of the focused window when it has one, else the CG window name. */
@@ -554,8 +553,8 @@ export function composeSample(raw: RawAttention, c: SampleContext): AttentionSam
   const frontBounds = f?.window?.bounds ?? null;
   const front: AttentionWindow | null = f && {
     app: f.name, bundleId: f.appId, pid: f.pid, windowId: f.window?.windowId ?? null,
-    // A window that may be incognito gets no title.
-    title: mayBePrivate(f.appId) && c.browser.incognito !== false ? null : chooseTitle(f.focusedWindowTitle, f.window?.title ?? null),
+    // Confirmed incognito windows get no title.
+    title: mayBePrivate(f.appId) && c.browser.incognito === true ? null : chooseTitle(f.focusedWindowTitle, f.window?.title ?? null),
     urlHost: c.browser.host, category: f.category,
   };
   const mouse: AttentionWindow | null = raw.mouse && {
@@ -590,9 +589,6 @@ export function attentionPayload(s: AttentionSample, rules: BlacklistRules, ownP
     front = hidden;
     hiddenFrontId = s.front.windowId;
     frontHidden = true;
-  } else if (s.front && s.frontIncognito === null && mayBePrivate(s.front.bundleId)) {
-    // Incognito state unknown (always for Safari): only the app, as content capture blocks it as browser_unknown.
-    front = { app: s.front.app, bundle_id: s.front.bundleId };
   } else {
     const w = s.front ?? { app: null, bundleId: null, pid: null, windowId: null, title: null, urlHost: null };
     // agentd truncates by code points, so the title is cut the same way.

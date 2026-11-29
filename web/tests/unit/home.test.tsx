@@ -519,7 +519,7 @@ describe('home with the plug-ins at their defaults', () => {
   });
 
   it('writes 待处理 with its count and 提醒 under their icons', async () => {
-    pluginsOn('daily_brief');
+    pluginsOn('personal_agent');
     mount('&state=empty');
     for (const b of [await screen.findByRole('button', { name: '待处理 0' }, { timeout: 3000 }), screen.getByRole('button', { name: '提醒' })]) {
       expect(b.textContent).toBe(b.getAttribute('aria-label'));
@@ -534,5 +534,15 @@ describe('home with the plug-ins at their defaults', () => {
     pluginsOn('daily_brief', 'coding_sessions');
     mount('&state=empty');
     expect((await screen.findByRole('button', { name: /^今日任务/ }, { timeout: 3000 })).textContent).toContain('进行中 0');
+  });
+
+  it('shows pending approvals and running items when 个人代理 is on and 每日简报 is off, linking to /tasks', async () => {
+    pluginsOn('personal_agent');
+    mount();
+    const wait = await screen.findByRole('button', { name: /^待处理 / }, { timeout: 3000 });
+    expect(wait.getAttribute('aria-label')).not.toBe('待处理 已关闭');
+    expect(screen.queryByRole('button', { name: /^今日任务/ })).toBeNull();
+    fireEvent.click(wait);
+    expect(window.location.hash).toMatch(/^#\/tasks\??$/);
   });
 });

@@ -71,9 +71,9 @@ test('values of the wrong type are 字段 <path> 类型错误, with coding paths
   assert.throws(() => parseConfig('{', ctx()), { message: 'JSON 无效' });
 });
 
-test('characters: empty, unknown selection, and the library errors', () => {
+test('characters: empty, fallback on unknown selection, and the library errors', () => {
   fails({ ...BASE, characters: [] }, 'characters 为空');
-  fails({ ...BASE, characters: [{ id: 'a', name: 'A', avatar_app: '/A.app' }], character: 'b' }, '角色 b 不在 characters 里');
+  assert.equal(parse({ ...BASE, characters: [{ id: 'a', name: 'A', avatar_app: '/A.app' }], character: 'b' }).character, 'a');
   fails({ ...BASE, character_catalog: '/lib/current.json' }, '角色目录不存在：/lib/current.json');
   const rendered: Catalog = { characters: [{ id: 'a', name: 'A', renderEnabled: true }], defaultCharacterID: 'a' };
   fails({ ...BASE, character_catalog: '/lib/current.json' }, '角色目录需要 avatar_app', ctx(rendered));
@@ -170,14 +170,15 @@ test('defaults of Config', () => {
   // No proxy unless config.json names one the settings page would take.
   assert.equal(c.proxyUrl, '');
   assert.equal(parse({ ...ASTER, proxy_url: 'http://127.0.0.1:7890' }).proxyUrl, 'http://127.0.0.1:7890');
-  assert.equal(parse({ ...ASTER, proxy_url: 'socks5://127.0.0.1:1080' }).proxyUrl, '');
-  assert.equal(parse({ ...ASTER, proxy_url: 'http://u:p@proxy:8080' }).proxyUrl, '');
+  assert.equal(parse({ ...ASTER, proxy_url: 'socks5://127.0.0.1:1080' }).proxyUrl, 'socks5://127.0.0.1:1080');
+  assert.equal(parse({ ...ASTER, proxy_url: 'socks5h://u:p@proxy:1080/' }).proxyUrl, 'socks5h://u:p@proxy:1080');
+  assert.equal(parse({ ...ASTER, proxy_url: 'http://u:p@proxy:8080' }).proxyUrl, 'http://u:p@proxy:8080');
   assert.equal(parse({ ...ASTER, proxy_url: 'http://Proxy:8080/' }).proxyUrl, 'http://proxy:8080');
 });
 
-test('services: an absent id or field is its default, the old TTS keys are ignored', () => {
+test('services: an absent id or field is its default, unknown service ids and old TTS keys are tolerated', () => {
   const c = parse({ ...ASTER, voice_service: 'remote', tts_url: 'http://h:1', tts_tunnel_host: 'h', tts_ensure_script: '/e.sh',
-    services: { motion: { mode: 'url', url: 'http://gpu:48830' } } });
+    services: { voice: {}, motion: { mode: 'url', url: 'http://gpu:48830' } } });
   assert.deepEqual(c.services, { ...SERVICE_DEFAULTS, motion: { ...SERVICE_DEFAULTS.motion, mode: 'url', url: 'http://gpu:48830' } });
   const ssh = { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'me@gpu-box', start_script: '/opt/tts/ensure.sh', command: [], cwd: '' };
   const local = { mode: 'local', url: 'http://localhost:11434/v1', ssh_host: '', start_script: '', command: ['ollama', 'serve'], cwd: '/srv' };
@@ -186,7 +187,6 @@ test('services: an absent id or field is its default, the old TTS keys are ignor
 
 test('services: a record that does not hold fails the config with its text', () => {
   const bad: [unknown, string][] = [
-    [{ voice: {} }, '未知服务 voice'],
     [{ tts: 'ssh' }, '服务 tts 不是对象'],
     [{ tts: { mode: 'tunnel' } }, '服务 tts 的 mode 类型错误'],
     [{ tts: { mode: 'url', host: 'x' } }, '服务 tts 没有字段 host'],
@@ -271,12 +271,22 @@ test('only platform/index.ts windowsFolders reads the Windows known-folder varia
   assert.deepEqual(found, []);
 });
 
-test('a model service over http to another host is refused, as agentd would refuse its --llm-url', () => {
-  for (const url of ['http://10.0.0.5:8000/v1', 'http://gpu-box:11434/v1']) {
+test('missing config.character falls back to catalog default or first character', () => {
+  const textOnly: Catalog = { characters: [{ id: 'a', name: 'A', renderEnabled: false }, { id: 'b', name: 'B', renderEnabled: false }],
+    defaultCharacterID: 'b' };
+  assert.equal(parse({ ...BASE, character: 'deleted', character_catalog: '/lib/current.json' }, ctx(textOnly)).character, 'b');
+  assert.equal(parse({ ...ASTER, character: 'deleted' }).character, 'aster');
+});
+
+test('a model service over http is allowed for loopback, RFC1918, Tailscale and .local hosts, and refused for public hosts', () => {
+  for (const url of ['http://127.0.0.1:11434/v1', 'http://10.0.0.5:8000/v1', 'http://172.16.4.2:8000/v1',
+    'http://192.168.1.50:8000/v1', 'http://100.64.0.1:8000/v1', 'http://mac-studio.local:11434/v1']) {
+    assert.equal(serviceRecord('llm', { ...SERVICE_DEFAULTS.llm, mode: 'url', url }).url, url);
+  }
+  for (const url of ['http://api.example.com/v1', 'http://gpu-box:11434/v1']) {
     assert.throws(() => serviceRecord('llm', { ...SERVICE_DEFAULTS.llm, mode: 'url', url }), (e) => e instanceof ServiceRecordError && e.field === 'url', url);
   }
-  assert.equal(serviceRecord('llm', { ...SERVICE_DEFAULTS.llm, mode: 'url', url: 'https://10.0.0.5:8000/v1' }).url, 'https://10.0.0.5:8000/v1');
-  assert.equal(serviceRecord('llm', { ...SERVICE_DEFAULTS.llm, mode: 'url', url: 'http://127.0.0.1:11434/v1' }).mode, 'url');
+  assert.equal(serviceRecord('llm', { ...SERVICE_DEFAULTS.llm, mode: 'url', url: 'https://api.example.com/v1' }).url, 'https://api.example.com/v1');
   assert.equal(serviceRecord('tts', { ...SERVICE_DEFAULTS.tts, mode: 'url', url: 'http://10.0.0.5:9888' }).url, 'http://10.0.0.5:9888');
 });
 

@@ -22,10 +22,15 @@ ASK_TOOL = {'name':'ask_user','description':'Show the user a question card and e
                 'items':{'type':'object','properties':{'label':{'type':'string','maxLength':200,'description':'Short answer text.'},
                     'description':{'type':'string','maxLength':500,'description':'Optional one-line explanation of this option.'}},'required':['label'],'additionalProperties':False}}},
             'required':['id','question'],'additionalProperties':False}}},'required':['questions'],'additionalProperties':False}}
-# The approval card's question by reply language code; None takes the Chinese one. Its option labels are keys the UI answers with.
+# The approval card's question and option labels by reply language code; None takes the Chinese ones.
 APPROVAL_QUESTION = {'zh-Hans': '是否允许这一次操作？', 'en': 'Allow this operation this time?', 'ja': '今回のこの操作を許可しますか？'}
+APPROVAL_OPTIONS = {
+    'zh-Hans': {'allow': '允许', 'allow_session': '本对话都允许', 'deny': '拒绝'},
+    'en': {'allow': 'Allow', 'allow_session': 'Allow for this conversation', 'deny': 'Deny'},
+    'ja': {'allow': '許可', 'allow_session': 'この会話では常に許可', 'deny': '拒否'},
+}
 # The approval decision each option label answers with.
-APPROVAL_LABELS = {'允许': 'allow', '本对话都允许': 'allow_session', '拒绝': 'deny'}
+APPROVAL_LABELS = {label: decision for labels in APPROVAL_OPTIONS.values() for decision, label in labels.items()}
 
 
 class InteractionService:
@@ -150,8 +155,9 @@ class InteractionService:
                        'run_id':run_id,'tool':preview['tool'],'server':preview.get('server'),'at':self.clock()})
             return {'request_id':grant['request_id'],'input_sha256':digest,'session_allowed':True}
         answers=['allow','allow_session','deny'] if offered else ['allow','deny']
-        result=self.ask(run_id,[{'id':'decision','question':question,
-            'options':[{'label':'允许'},*([{'label':'本对话都允许'}] if offered else []),{'label':'拒绝'}]}],
+        labels=localized(APPROVAL_OPTIONS, language)
+        options=[{'label':labels['allow']},*([{'label':labels['allow_session']}] if offered else []),{'label':labels['deny']}]
+        result=self.ask(run_id,[{'id':'decision','question':question,'options':options}],
             kind='approval',preview=preview,approval_answers=answers,**context)
         decision=[APPROVAL_LABELS.get(a,a) for a in result['answers']['decision']]
         if decision not in (['allow'],['allow_session']):raise ValueError('approval_denied')

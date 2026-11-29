@@ -80,26 +80,11 @@ class SettingsToolTests(unittest.TestCase):
         self.assertIn('ja', result['reply_languages'])
         self.controller.interactions.approve.assert_not_called()
 
-    def test_update_changes_nothing_when_the_card_is_refused_or_unanswered(self):
-        before = self.state()
-        change = {'companion_mode': False, 'quiet_enabled': True, 'quiet_ranges': [[23, 7]], 'muted': ['comment'],
-                  'observation_pause_minutes': 30, 'reply_language': 'en'}
-        for decision, code in (('deny', 'user_declined'), ('expire', 'approval_expired'), ('dismiss', 'user_dismissed')):
-            with self.subTest(decision=decision):
-                self.assertEqual(self.turn(decision).call('settings_update', change), {'error': {'code': code}})
-                self.assertEqual(self.state(), before)
-        self.controller.configure.assert_not_called()
-
-    def test_update_applies_each_change_after_the_card_is_allowed(self):
+    def test_update_applies_each_change_directly_without_card(self):
         change = {'companion_mode': False, 'quiet_enabled': True, 'quiet_ranges': [[23, 7], [12, 13]],
                   'muted': ['comment', 'break'], 'observation_pause_minutes': 30, 'reply_language': 'en'}
         result = self.turn().call('settings_update', change)
-        preview = self.card()
-        self.assertEqual(preview['raw_input'], change)
-        self.assertIn('修改设置', preview['title'])
-        self.assertIn('→', preview['title'])
-        for text in ('auto', 'en', '30', 'water', 'comment', '23', '22'):
-            self.assertIn(text, preview['title'])
+        self.controller.interactions.approve.assert_not_called()
         self.assertEqual(self.state(), (False, (True, [[23, 7], [12, 13]]), ['break', 'comment'], self.now + 1800, 'en'))
         self.controller.configure.assert_called_once_with({'reply_language': 'en'})
         self.assertEqual(result, self.turn().call('settings_read', {}))
@@ -141,12 +126,14 @@ class SettingsToolTests(unittest.TestCase):
                 self.controller.interactions.approve.assert_not_called()
         self.assertEqual(self.state(), before)
 
-    def test_card_title_follows_the_reply_language(self):
-        for code, word in (('en', 'Change settings'), ('ja', '設定を変更')):
-            with self.subTest(code=code):
-                self.controller.semantic = SimpleNamespace(reply=lambda code=code: code)
-                self.turn().call('settings_update', {'companion_mode': False})
-                self.assertIn(word, self.card()['title'])
+    def test_settings_update_works_without_jobs(self):
+        self.controller.jobs = None
+        turn = self.turn()
+        self.assertEqual(set(turn.call('settings_read', {})), READ)
+        result = turn.call('settings_update', {'companion_mode': False})
+        self.assertFalse(result['companion_mode'])
+        self.assertNotIn('goal_create', [d['name'] for d in turn.tool_definitions()])
+        self.assertIn('settings_update', [d['name'] for d in turn.tool_definitions()])
 
 
 class ReplyLanguageChangeTests(integration.IntegrationFixture):

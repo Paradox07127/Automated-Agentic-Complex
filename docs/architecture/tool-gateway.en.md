@@ -53,9 +53,9 @@ Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/se
 | `dispatch` | 600 | s | `WINDOWS` | Time for the user to answer a dispatch card |
 | `exact_call` | 180 | s | `WINDOWS` | Time for the user to answer an individual approval |
 | `native_grant_ttl` | 600 | s | `MIRRORS` (enforced by Companion) | Maximum window grant lifetime |
-| `native_snapshot_ttl` | 15 | s | `MIRRORS` (enforced by Companion) | Lifetime of an observation snapshot |
+| `native_snapshot_ttl` | 60 | s | `MIRRORS` (enforced by Companion) | Lifetime of an observation snapshot |
 | `native_wait` | 180 | s | `MIRRORS` (enforced by Companion) | Time for the user to answer the native prompt |
-| `native_control_actions` | 5 | actions | `MIRRORS` (enforced by Companion) | Maximum actions in one control grant |
+| `native_control_actions` | 20 | actions | `MIRRORS` (enforced by Companion) | Maximum actions in one control grant |
 | `native_control_window` | 120 | s | `MIRRORS` (enforced by Companion) | Lifetime of one control grant |
 | `IDLE_RELEASE` | 120 | s | `policy.py` MIRRORS `native_control_window` | Time to retain the character lease after the last conversation run ends |
 | `ACQUIRE_WAIT` | 3 | s | `desktop.py` | Maximum time for a new lease to wait for release in progress |
@@ -64,7 +64,7 @@ Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/se
 
 ### Control grants
 
-A single action grant applies to the authorized window for up to five actions or 120 seconds, whichever comes first. A `type` or `set_value` write consumes the full grant. Requesting another window immediately invalidates the control grant. After the grant is consumed or expires, `desktop_act` returns `approval_required` and the user must approve again. An old snapshot still returns `stale_snapshot` and the action is discarded.
+A single action grant applies to the authorized window for up to 20 actions or 120 seconds, whichever comes first. Requesting another window immediately invalidates the control grant. After the grant is consumed or expires, `desktop_act` returns `approval_required` and the user must approve again. An old snapshot still returns `stale_snapshot` and the action is discarded.
 
 ## Revocation
 

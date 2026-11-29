@@ -30,8 +30,12 @@ class FocusTest(unittest.TestCase):
 
     def test_recap_names_no_leisure_minutes(self):
         ended = {"start": 0.0, "end": 1500.0, "counts": {"sessions": 0, "approvals": 0, "reminders": 0},
-                 "categories": {"game": 600.0, "media": 300.0, "coding": 600.0}}
-        self.assertEqual(Focus().recap(ended), "这次专注了 25 分钟：写代码 10 分钟。休息 5 分钟？")
+                 "categories": {"game": 600.0, "media": 300.0, "other": 300.0, "coding": 600.0}}
+        self.assertEqual(Focus().recap(ended), "这次专注了 25 分钟：写代码 10 分钟、其他 5 分钟。休息 5 分钟？")
+        self.assertEqual(Focus(language=lambda: "en").recap(ended),
+                         "Focused for 25 min: coding 10 min, other 5 min. Take a 5-minute break?")
+        self.assertEqual(Focus(language=lambda: "ja").recap(ended),
+                         "今回は 25 分集中したね：コーディング 10 分、その他 5 分。5 分休憩する？")
 
     def test_recap_is_in_the_reply_language(self):
         ended = {"start": 0.0, "end": 1500.0, "counts": {"sessions": 2, "approvals": 0, "reminders": 1},
@@ -51,7 +55,8 @@ class FocusTest(unittest.TestCase):
         now = [1000.0]
         server.server.clock = lambda: now[0]
         try:
-            self.assertEqual(server.request("POST", "/focus", {"minutes": 4})[0], 400)
+            self.assertEqual(server.request("POST", "/focus", {"minutes": 0})[0], 400)
+            self.assertEqual(server.request("POST", "/focus", {"minutes": 481})[0], 400)
             status, body = server.request("POST", "/focus", {"minutes": 25})
             self.assertEqual(status, 200)
             self.assertEqual(body["focus"]["minutes"], 25)

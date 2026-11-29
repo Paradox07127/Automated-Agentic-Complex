@@ -90,7 +90,7 @@ describe('CommandBar', () => {
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
     fireEvent.click(trigger);
     const items = within(screen.getByRole('menu', { name: '每日简报' })).getAllByRole('menuitem');
-    const user = pageRoutes.filter((r) => r.id !== 'home' && r.id !== 'onboarding' && (r.nav !== false || r.id === 'tasks') && !r.devOnly);
+    const user = pageRoutes.filter((r) => r.id !== 'home' && r.id !== 'onboarding' && r.nav !== false && !r.devOnly);
     expect(items.map((i) => i.querySelector('span:not([aria-hidden])')?.textContent)).toEqual(user.map((r) => r.title));
     // Each page's own icon before its name.
     expect(items.map((i) => i.querySelector('svg')?.getAttribute('data-icon') ?? null)).toEqual(user.map((r) => r.icon ?? null));

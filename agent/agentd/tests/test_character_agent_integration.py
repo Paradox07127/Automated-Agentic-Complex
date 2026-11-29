@@ -2490,7 +2490,7 @@ class ScopedCancelTests(unittest.TestCase):
             answer = self.c.prepare('correction-turn', '更正报告使用旧格式，报告使用新格式',
                 threading.Event(), self.server.turn_generation, 'text', {'remember': True, 'reset': -1})
         self.assertIsNone(answer.error)
-        approve.assert_called_once()
+        approve.assert_not_called()
         observations.assert_not_called(); briefs.assert_not_called()
         said = next(i for i in self.c.store.items('correction-turn') if i['item_id'] == 'said')
         self.assertEqual(said['summary'], '记下了')

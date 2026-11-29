@@ -356,7 +356,7 @@ export function contextTextBodies(w: CaptureWindow, text: string, source: 'ax' |
   const bodies = pages.map((page, index) => {
     const body: Obj = {
       window_id: windowId, app: w.window.app ?? '', bundle_id: w.window.bundleId, title, text: page, source,
-      secure_input: w.secureInput, incognito: w.incognito ?? true, url_host: w.window.urlHost,
+      secure_input: w.secureInput, incognito: w.incognito === true, url_host: w.window.urlHost,
       request_id: index === 0 ? requestId : null,
       coverage, nodes: index === 0 ? nodes : [], snapshot_id: observation.snapshotId,
       snapshot_page: index, snapshot_pages: pages.length,
@@ -459,10 +459,10 @@ export function firstClipItem(result: Obj): ClipItem | null {
   return { types: Array.isArray(o.types) ? o.types.filter((t): t is string => typeof t === 'string') : [], text: str(o.text) };
 }
 
-/** captureBlockReason for the front window, except that an incognito window refuses whatever the blacklist says. */
+/** captureBlockReason for the front window, respecting blacklist incognito settings. */
 export function selectionBlockReason(front: CaptureWindow | null, rules: BlacklistRules, ownPids: readonly number[]): string | null {
   if (!front) return 'no_window';
-  return captureBlockReason(front, rules, ownPids) ?? (front.incognito === true ? 'incognito' : null);
+  return captureBlockReason(front, rules, ownPids);
 }
 
 export function selectionMessage(reason: string): string {

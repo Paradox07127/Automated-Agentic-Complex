@@ -20,7 +20,7 @@ PER_HOUR = 20
 PER_DAY = 200
 AX_MIN = 200  # AX text shorter than this (chars) asks the shell for a local OCR
 IMAGE_MIN = 200  # both AX and OCR must be below this many readable characters
-OCR_TTL = 3.0  # seconds an OCR result may take
+OCR_TTL = 12.0  # seconds an OCR result may take
 IMAGE_TTL = 60.0  # seconds an image request stays open
 WINDOW_TEXT_MAX = 2_000_000  # transport pages bound requests; source text is never reduced to a prompt preview
 WINDOW_TEXT_FRESH = 300.0  # seconds that text stays current
@@ -175,6 +175,7 @@ class CaptureManager:
         # +1 when secure input turns on, the blacklist file is reloaded or DELETE /attention runs.
         self.policy_epoch = 0
         self._revision = blacklist.revision
+        self._rules = self._rules_snapshot(blacklist._load())
         self.latest = {}  # window_id -> request_id of its newest image request
         self._lock = threading.RLock()
         self.log = PrunedLog(log_path, clock)
@@ -421,7 +422,7 @@ class CaptureManager:
             if mode=='image':
                 denied,request=self._image_request(ident,'observation_refresh')
                 return {'state':'resource_limited' if denied else 'pending','reason':denied,'request_id':request}
-            if not self._allowed('window_text') or mode=='ocr' and not self._allowed('screenshots'):
+            if not self._allowed('window_text'):
                 return {'state':'unavailable','reason':'permission_unavailable'}
             return {'state':'pending','request_id':self._request(ident,mode,'observation_refresh')}
 
@@ -631,11 +632,62 @@ class CaptureManager:
         self.latest = {w: r for w, r in self.latest.items() if r not in request_ids}
         return len(request_ids)
 
+    @staticmethod
+    def _rules_snapshot(rules):
+        return {
+            "mode": rules["mode"],
+            "bundles": set(rules["bundles"]),
+            "names": set(rules["names"]),
+            "domains": set(rules["domains"]),
+            "titles": {p.pattern for p in rules["titles"]},
+            "allow_bundles": set(rules["allow_bundles"]),
+            "allow_names": set(rules["allow_names"]),
+            "allow_domains": set(rules["allow_domains"]),
+        }
+
+    @staticmethod
+    def _blacklist_broadened(old, new):
+        deny_subset = (new["bundles"] <= old["bundles"]
+                       and new["names"] <= old["names"]
+                       and new["domains"] <= old["domains"]
+                       and new["titles"] <= old["titles"])
+        if not deny_subset:
+            return False
+        if new["mode"] == "deny":
+            return True
+        return old["mode"] == "allow" and (
+            old["allow_bundles"] <= new["allow_bundles"]
+            and old["allow_names"] <= new["allow_names"]
+            and old["allow_domains"] <= new["allow_domains"]
+        )
+
     def _sync_policy(self):
-        self.blacklist._load()
+        rules = self.blacklist._load()
         scope = self.consent() if self.consent is not None else None
-        if self.blacklist.revision != self._revision or scope != self._consent_scope:
+        bump = False
+        if self.blacklist.revision != self._revision:
+            snap = self._rules_snapshot(rules)
+            if not self._blacklist_broadened(self._rules, snap):
+                bump = True
+            self._revision = self.blacklist.revision
+            self._rules = snap
+        if scope != self._consent_scope:
+            prev = self._consent_scope
             self._consent_scope = scope
+            if prev is None:
+                perms, _ = scope
+                had_data = bool(self.observations or self.open or self._view is not None
+                                or any("text" in s for s in self.windows.values()))
+                if had_data and ((self.share_text and not perms.get("window_text", True))
+                                 or (self.vision is not None and not perms.get("screenshots", True))):
+                    bump = True
+            else:
+                prev_perms, prev_epoch = prev
+                perms, epoch = scope
+                revoked = any(prev_perms.get(k) and not perms.get(k) for k in prev_perms)
+                if revoked or (perms == prev_perms and epoch != prev_epoch):
+                    bump = True
+        if bump:
             self._bump()
 
     def _bump(self):

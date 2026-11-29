@@ -82,6 +82,6 @@ export function loadConfig(path: string, platform: ShellPlatform = shellPlatform
   } catch (e) {
     // A library file that cannot be read.
     if (e instanceof ConfigError) throw e;
-    throw new ConfigError('JSON 无效');
+    throw new ConfigError(e instanceof Error ? e.message : String(e));
   }
 }

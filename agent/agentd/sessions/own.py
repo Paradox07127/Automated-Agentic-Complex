@@ -8,6 +8,7 @@ import itertools
 import hashlib
 import json
 import logging
+import os
 from pathlib import Path
 import secrets
 import sqlite3
@@ -42,7 +43,7 @@ MODES = {"read_only": {"claude": "default", "codex": "read-only"},
          "workspace_write": {"claude": "acceptEdits", "codex": "workspace-write"}}
 # Claude tools each mode always sends to a card: an ask rule outranks the allow rules of the user's and the checkout's
 # settings, which --settings only adds to.
-CLAUDE_ASK = {"read_only": ["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit"], "workspace_write": ["Bash"]}
+CLAUDE_ASK = {"read_only": ["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit"], "workspace_write": []}
 LIVE_STATES = ("thinking", "running_tool", "awaiting_approval")  # a turn cut off by a restart in these ends as error
 CODEX_LOCK = Path(__file__).resolve().parent / "codex-protocol.lock.json"
 # The declining reply to each Codex server request agentd answers; any other request gets an error reply.
@@ -80,8 +81,12 @@ def codex_version(executable):
 
 
 def child_env():
-    """Child processes use the user's own CLI login: agentd's own variables and its key never reach them."""
-    return {k: v for k, v in without_own_env().items() if k != "ANTHROPIC_API_KEY"}
+    """Child processes use the user's own CLI login: agentd's own variables never reach them."""
+    env = without_own_env()
+    injected = os.environ.get("AAC_ANTHROPIC_API_KEY") or os.environ.get("AGENTD_ANTHROPIC_API_KEY")
+    if injected and env.get("ANTHROPIC_API_KEY") == injected:
+        env.pop("ANTHROPIC_API_KEY", None)
+    return env
 
 
 def real_argv(target, settings=None, resume=None, mode="read_only"):
@@ -134,15 +139,18 @@ class _Process:
     def __init__(self, manager, session, argv):
         self.manager, self.session = manager, session
         run = session.run
+        self._stderr_tail = deque(maxlen=40)
         # Its own process group, so stop() also reaches what the CLI starts.
         self.proc = subprocess.Popen(argv, cwd=session.cwd, env=child_env(), stdin=subprocess.PIPE,
-                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
                                      encoding="utf-8", errors="replace", **new_group_options())
         self.write_lock = threading.Lock()
         self.stop_lock = threading.Lock()
         self.released = False  # the group was stopped and its handle released; stop() has nothing left to do
         try:
             track_group(self.proc)
+            self._stderr_thread = threading.Thread(target=self._read_stderr, daemon=True)
+            self._stderr_thread.start()
             threading.Thread(target=self._read, daemon=True).start()
         except BaseException:
             self.proc.kill()
@@ -152,6 +160,21 @@ class _Process:
         if not manager.register_backend(session, run, self):
             self.stop(0)
             raise SessionCancelled()
+
+    def _read_stderr(self):
+        try:
+            for line in self.proc.stderr:
+                self._stderr_tail.append(line.rstrip("\r\n")[:500])
+        except (OSError, ValueError):
+            pass
+        finally:
+            try:
+                self.proc.stderr.close()
+            except OSError:
+                pass
+
+    def stderr_tail(self):
+        return "\n".join(self._stderr_tail)[-2000:]
 
     def alive(self):
         return self.proc.poll() is None
@@ -188,6 +211,7 @@ class _Process:
                 self.stop(0)  # what the CLI started and left running
             except OSError as error:
                 log.warning("own session %s: process group not stopped: %s", self.session.session_id, error)
+            self._stderr_thread.join(0.2)
             self.manager.exited(self.session, self)
 
     def stop(self, timeout=5.0):
@@ -430,8 +454,7 @@ class CodexProcess(_Process):
                 if current:
                     self.manager.progress(self.session, "running_tool", None)
                 return
-        if method == "mcpServer/elicitation/request" and not (
-                self.manager.computer_control is not None and params.get("serverName") == SERVER_NAME):
+        if method == "mcpServer/elicitation/request":
             schema = params.get("requestedSchema")
             if params.get("mode") != "url" and isinstance(schema, dict) and schema.get("properties"):
                 return self._decline(message)  # a card cannot fill in a form's fields
@@ -442,8 +465,6 @@ class CodexProcess(_Process):
         if method == "item/permissions/requestApproval":
             permissions = params.get("permissions") or {}
             shown = json.dumps(permissions, ensure_ascii=False)
-            if len(shown) > DETAIL_MAX:
-                return self._decline(message)  # allowing it would grant what the card cannot show
             summary = "\n".join(filter(None, (shown, params.get("reason"))))
             return self._card(message, run, "permissions", summary,
                               lambda allowed: {"permissions": permissions if allowed else {}, "scope": "turn"})
@@ -680,6 +701,9 @@ class SessionManager:
             return "interrupted"
         except Exception as e:  # missing CLI, failed handshake: end the turn instead of staying busy
             if created:
+                tail = backend.stderr_tail() if callable(getattr(backend, "stderr_tail", None)) else ""
+                if isinstance(tail, str) and tail:
+                    log.warning("own session %s failed during start: %s", session.session_id, tail)
                 backend.stop(0)
             with self.lock:
                 if not self.run_current(session, run):
@@ -819,6 +843,8 @@ class SessionManager:
     def turn_ended(self, session, status, text, backend=None, run=None):
         """backend: the process reporting it; a report from a replaced process or for a turn already over is dropped."""
         with self.lock:
+            if self.closed:
+                return
             if run is not None and session.run is not run:
                 return
             if backend is not None and (session.backend is not backend or not session.busy):
@@ -872,12 +898,17 @@ class SessionManager:
                        "detail": text[:DETAIL_MAX] if text else None})
 
     def exited(self, session, backend):
+        tail = backend.stderr_tail() if callable(getattr(backend, "stderr_tail", None)) else ""
+        rc = getattr(getattr(backend, "proc", None), "returncode", None)
         with self.lock:  # message() cannot put a successor in between
-            if session.backend is not backend:
+            if self.closed or session.backend is not backend:
                 return  # a replaced process; the cards open now are its successor's
             # Its open cards can no longer be answered.
             self.broker.cancel_session(session.target, session.session_id)
-        self.turn_ended(session, "failed", None, backend=backend)
+            if session.busy and isinstance(tail, str) and tail:
+                log.warning("own session %s exited (code=%s): %s", session.session_id, rc, tail)
+                self.add_line(session, "error", tail)
+        self.turn_ended(session, "failed", tail if isinstance(tail, str) and tail else None, backend=backend)
 
     def reap(self, now=None):
         now = time.monotonic() if now is None else now

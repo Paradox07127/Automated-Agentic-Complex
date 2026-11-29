@@ -112,7 +112,7 @@ afterEach(() => {
 });
 
 describe('onboarding page', () => {
-  it('walks the four steps; the account tests itself, and 聊几句 completes to talk', async () => {
+  it('walks the four steps without auto-testing models; 聊几句 completes to talk', async () => {
     install();
     mount();
     await roster();
@@ -120,10 +120,12 @@ describe('onboarding page', () => {
     expect(screen.getByRole('tablist', { name: '首次设置的步骤' })).toBeTruthy();
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['角色', '对话', '声音', '完成']);
     await toStep(2);
-    await within(guide()).findByText(/^已连接 │ 耗时/);
+    await within(guide()).findByText('尚未测试');
+    expect(modelTests).toBe(0);
     await toStep(4);
     expect(guide().getAttribute('aria-label')).toBe('首次设置 │ 完成');
     expect(guide().textContent).toContain('示例乙 已就绪');
+    expect(guide().textContent).toContain('已配置');
     press('开始对话');
     await waitFor(() => expect(calls).toContain('complete {"destination":"talk"}'));
     expect(calls.filter((c) => c.startsWith('advance'))).toEqual(['advance', 'advance', 'advance']);
@@ -138,15 +140,15 @@ describe('onboarding page', () => {
     await waitFor(() => expect(calls).toContain('complete {"destination":"home"}'));
   });
 
-  it('without a tested account 下一步 waits; 稍后再连 passes the step as skipped', async () => {
-    install({}, { testOk: false });
+  it('without a configured account 下一步 waits; manual 测试 handles failure; 稍后配置 passes the step as skipped', async () => {
+    install({}, { chatgpt: true, testOk: false });
     mount();
     await roster();
     await toStep(2);
-    await within(guide()).findByText('连接失败：模型未响应');
+    await waitFor(() => expect(within(guide()).queryByRole('button', { name: '模型' })).toBeTruthy());
     const next = bar().getByRole('button', { name: '下一步' });
     expect(next).toHaveProperty('disabled', true);
-    expect(next.getAttribute('title')).toBe('请先完成账号连接测试，或点击「稍后配置」');
+    expect(next.getAttribute('title')).toBe('请先完成账号配置，或点击「稍后配置」');
     press('稍后配置');
     await waitFor(() => expect(step()).toBe('3'));
     expect(calls).toContain('advance {"skip":true}');
@@ -231,7 +233,7 @@ describe('onboarding page', () => {
     await waitFor(() => expect(diagReads).toBeGreaterThan(before));
   });
 
-  it('a signed-in ChatGPT account with no model lists its models; picking one saves it and the account tests itself', async () => {
+  it('a signed-in ChatGPT account with no model lists its models; picking one saves it without auto-testing, and 测试 runs /model/test', async () => {
     install({}, { chatgpt: true });
     mount();
     await roster();
@@ -241,6 +243,10 @@ describe('onboarding page', () => {
     fireEvent.click(within(row()).getByRole('button', { name: '模型' }));
     fireEvent.click(within(await screen.findByRole('listbox', { name: '模型' })).getByRole('option', { name: 'GPT-6.2 Sol' }));
     await waitFor(() => expect(modelPosts).toContainEqual(expect.objectContaining({ provider: 'chatgpt', model: 'gpt-6.2-sol' })));
+    await within(guide()).findByText('尚未测试');
+    expect(modelTests).toBe(0);
+    expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', false);
+    fireEvent.click(within(guide()).getByRole('button', { name: '测试' }));
     await within(guide()).findByText(/^已连接 │ 耗时/);
     expect(modelTests).toBe(1);
   });
@@ -250,7 +256,7 @@ describe('onboarding page', () => {
     mount();
     await roster();
     await toStep(2);
-    await within(guide()).findByText(/^已连接 │ 耗时/);
+    await within(guide()).findByText('尚未测试');
     expect(document.querySelector('[data-row="kernel"]')).toBeNull();
   });
 

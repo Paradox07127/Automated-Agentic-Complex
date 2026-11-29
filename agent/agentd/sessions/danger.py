@@ -30,12 +30,32 @@ RC_FILES = {".zshrc", ".zprofile", ".zshenv", ".bashrc", ".bash_profile", ".prof
 # Protected path components shared by approval classification and extension roots.
 SECRET_PARTS = {".ssh", ".gnupg", "LaunchAgents", "LaunchDaemons", ".aws", ".kube", ".azure", ".docker",
                 ".config/gcloud", "Keychains"}
+_HOME_SECRETS = (".ssh", ".gnupg", ".aws", ".kube", ".azure", ".docker", ".config/gcloud",
+                 "library/keychains", "library/launchagents", "library/launchdaemons",
+                 "appdata/roaming/gcloud", "appdata/roaming/gnupg")
+_SYSTEM_SECRETS = ("/library/launchagents/", "/library/launchdaemons/", "/library/keychains/",
+                   "/system/library/launchagents/", "/system/library/launchdaemons/", "/system/library/keychains/")
+_HOME_ROOT_RE = re.compile(r"^(?:/users/[^/]+|/home/[^/]+|/root|[a-z]:/users/[^/]+)/")
+_WIN_SYSTEM_RE = re.compile(r"^[a-z]:/programdata/ssh/")
 
 
 def secret_path(path):
-    """Whether a normalised path with forward slashes names or lies under a SECRET_PARTS entry, in any case."""
-    path = f"/{path}/".casefold()
-    return any(f"/{part.casefold()}/" in path for part in SECRET_PARTS)
+    """Whether a path names or lies under an anchored home or system secret directory, in any case."""
+    norm = posixpath.normpath(re.sub(r"/+", "/", os.path.expanduser(path).replace("\\", "/"))).casefold()
+    norm_slash = "/" if norm == "/" else norm + "/"
+    if norm_slash.startswith(_SYSTEM_SECRETS) or _WIN_SYSTEM_RE.match(norm_slash):
+        return True
+    home = posixpath.normpath(re.sub(r"/+", "/", os.path.expanduser("~").replace("\\", "/"))).casefold()
+    if home and home != "/" and norm_slash.startswith(home + "/"):
+        rel = norm_slash[len(home) + 1:]
+        if any(rel.startswith(entry + "/") for entry in _HOME_SECRETS):
+            return True
+    match = _HOME_ROOT_RE.match(norm_slash)
+    if match:
+        rel = norm_slash[match.end():]
+        if any(rel.startswith(entry + "/") for entry in _HOME_SECRETS):
+            return True
+    return False
 
 
 def classify(tool_name, summary):
@@ -49,12 +69,141 @@ def classify(tool_name, summary):
     return {"dangerous": rule is not None, "rule": rule}
 
 
+def _parse_heredoc_delim(command, pos):
+    """Parse <<[-] [spaces] delim starting after '<<'; return (delim, strip_tabs, end_pos) or None."""
+    n = len(command)
+    if pos < n and command[pos] == "<":  # here-string <<<
+        return None
+    strip_tabs = False
+    if pos < n and command[pos] == "-":
+        strip_tabs = True
+        pos += 1
+    while pos < n and command[pos] in " \t":
+        pos += 1
+    if pos >= n or command[pos] in "\r\n();<>|&":
+        return None
+    delim, quote = [], None
+    while pos < n:
+        ch = command[pos]
+        if quote is not None:
+            if ch == quote:
+                quote = None
+            elif quote == '"' and ch == "\\" and pos + 1 < n:
+                pos += 1
+                delim.append(command[pos])
+            else:
+                delim.append(ch)
+        elif ch in ("'", '"'):
+            quote = ch
+        elif ch == "\\" and pos + 1 < n:
+            pos += 1
+            delim.append(command[pos])
+        elif ch in " \t\r\n();<>|&":
+            break
+        else:
+            delim.append(ch)
+        pos += 1
+    if quote is not None or not delim:
+        return None
+    return "".join(delim), strip_tabs, pos
+
+
+def _strip_comments_and_heredocs(command):
+    """Strip shell comments (# at word start) and heredoc bodies outside quotes; None on unclosed heredoc."""
+    out = []
+    i, n = 0, len(command)
+    quote = None
+    escape = False
+    at_word_start = True
+    heredocs = []
+    while i < n:
+        ch = command[i]
+        if quote == "'":
+            out.append(ch)
+            if ch == "'":
+                quote = None
+            at_word_start = False
+            i += 1
+        elif quote == '"':
+            out.append(ch)
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == '"':
+                quote = None
+            at_word_start = False
+            i += 1
+        elif escape:
+            out.append(ch)
+            escape = False
+            at_word_start = False
+            i += 1
+        elif ch == "\\":
+            out.append(ch)
+            escape = True
+            at_word_start = False
+            i += 1
+        elif ch in ("'", '"'):
+            out.append(ch)
+            quote = ch
+            at_word_start = False
+            i += 1
+        elif ch == "#" and at_word_start:
+            while i < n and command[i] != "\n":
+                i += 1
+        elif ch == "<" and i + 1 < n and command[i + 1] == "<":
+            parsed = _parse_heredoc_delim(command, i + 2)
+            if parsed is not None:
+                delim, strip_tabs, end_pos = parsed
+                heredocs.append((delim, strip_tabs))
+                out.append("<<")
+                out.append(command[i + 2:end_pos])
+                i = end_pos
+                at_word_start = False
+            else:
+                out.append(ch)
+                i += 1
+                at_word_start = True
+        elif ch == "\n":
+            out.append(ch)
+            i += 1
+            at_word_start = True
+            if heredocs:
+                for delim, strip_tabs in heredocs:
+                    closed = False
+                    while i < n:
+                        nl = command.find("\n", i)
+                        line_end = n if nl == -1 else nl
+                        line = command[i:line_end].rstrip("\r")
+                        if strip_tabs:
+                            line = line.lstrip("\t")
+                        i = n if nl == -1 else nl + 1
+                        if line == delim:
+                            closed = True
+                            break
+                    if not closed:
+                        return None
+                heredocs.clear()
+        else:
+            out.append(ch)
+            at_word_start = ch in " \t\r" or ch in PUNCTUATION
+            i += 1
+    if heredocs:
+        return None
+    return "".join(out)
+
+
 def _segments(command):
     """(separator before it, words) for each simple command; None when shlex cannot split it."""
+    cleaned = _strip_comments_and_heredocs(command)
+    if cleaned is None:
+        return None
     try:
-        lexer = shlex.shlex(command, posix=True, punctuation_chars=PUNCTUATION)
+        lexer = shlex.shlex(cleaned, posix=True, punctuation_chars=PUNCTUATION)
         lexer.whitespace = " \t\r"  # an unquoted newline ends a command, like ;
         lexer.whitespace_split = True
+        lexer.commenters = ""
         tokens = list(lexer)
     except ValueError:  # unbalanced quotes
         return None
@@ -158,6 +307,11 @@ def _git(sub, args):
         return "git_force_push"
     if sub == "reset" and "--hard" in long or sub == "clean" and ("f" in flags or "--force" in long):
         return "git_discard"
+    pre = args[:args.index("--")] if "--" in args else args
+    pre_flags, pre_long = _short_flags(pre), {a for a in pre if a.startswith("--")}
+    if sub == "restore" and ("S" in pre_flags or "--staged" in pre_long) \
+            and not ("W" in pre_flags or "--worktree" in pre_long):
+        return None
     if sub in ("checkout", "restore") and "--" in args or sub == "branch" and "D" in flags:
         return "git_discard"
     operands = [a for a in args if not a.startswith("-")]

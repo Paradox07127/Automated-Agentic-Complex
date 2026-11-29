@@ -321,7 +321,7 @@ class MotionSettingsTest(unittest.TestCase):
         self.assertEqual(tier, {"stretch", "wave"})
         self.assertEqual(chooser.pool("user.greet"), [("wave", 1)])
 
-    def test_an_invalid_pool_keeps_the_pack_s_and_says_why(self):
+    def test_an_invalid_pool_keeps_valid_entries_and_reports_only_all_invalid(self):
         chooser = MotionChooser(self.pack)
         pools = {"idle.t1": [{"clip": "nod", "weight": 1}, {"clip": "sit_loop", "weight": 1}],
                  "user.greet": [{"clip": "sit_enter", "weight": 1}], "user.nope": [{"clip": "nod", "weight": 1}],
@@ -329,11 +329,11 @@ class MotionSettingsTest(unittest.TestCase):
         self.assertEqual(chooser.set_motion_overrides({}, pools, {}),
                          [{"kind": "pool", "key": "activity.think", "reason": "unknown_pool"},
                           {"kind": "pool", "key": "click.single", "reason": "unknown_clip"},
-                          {"kind": "pool", "key": "idle.t1", "reason": "stance_mismatch"},
                           {"kind": "pool", "key": "user.greet", "reason": "no_return"},
                           {"kind": "pool", "key": "user.nope", "reason": "unknown_pool"}])
+        self.assertEqual(chooser.pool_overrides["idle.t1"], [("nod", 1)])
         self.assertEqual(chooser.pool("click.single"), [("tap", 1), ("nod", 1)])
-        self.assertTrue({"nod", "shrug", "crouch"} <= self.clips(chooser))
+        self.assertEqual({c["clip"] for c in replay(chooser, 240) if c["why"] == "idle.t1"}, {"nod"})
 
     def test_a_seated_pool_takes_a_clip_that_returns_to_the_seat_loop(self):
         """A seated detour plays back to the loop it left, so the seat loop's exit to standing does not count."""

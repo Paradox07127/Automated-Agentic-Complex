@@ -40,21 +40,24 @@ test('break, water and report time are agentd\'s fixed values, not settings', ()
   }
 });
 
-test('代理 is a text row of 服务 that restarts the backend: empty, or an http(s) host and port with no credentials, path, query or fragment', () => {
+test('代理 is a text row of 服务 that restarts the backend: empty, or an http(s)/socks5(h) proxy URL with optional credentials, host and port', () => {
   const row = rowById('proxy')!;
   assert.deepEqual([row.group, row.item.key, row.item.restart, row.item.control.kind, row.item.control.value], ['services', 'proxy_url', 'backend', 'text', '']);
   for (const [given, kept] of [['', ''], ['http://127.0.0.1:7890', 'http://127.0.0.1:7890'], ['https://Proxy.Corp:8443', 'https://proxy.corp:8443'],
-    ['http://proxy.corp:8080/', 'http://proxy.corp:8080'], ['http://proxy.corp:80', 'http://proxy.corp']]) {
+    ['http://proxy.corp:8080/', 'http://proxy.corp:8080'], ['http://proxy.corp:80', 'http://proxy.corp'],
+    ['socks5://127.0.0.1:1080', 'socks5://127.0.0.1:1080'], ['socks5h://u:p@Proxy.Corp:1080/', 'socks5h://u:p@proxy.corp:1080'],
+    ['http://a:b@h:8080', 'http://a:b@h:8080'], ['https://u:p@Proxy.Corp:8443', 'https://u:p@proxy.corp:8443'], ['http://u@h:1', 'http://u@h:1']]) {
     assert.deepEqual(parseChanges({ proxy: given }, () => {}), { proxy_url: kept }, given);
   }
-  for (const bad of ['socks5://127.0.0.1:1080', '127.0.0.1:7890', 'http://proxy:1/path', 'http://proxy:1?x=1', ' http://proxy:1', 'http://', 'http://pro xy:1',
-    'http://a:b@h:8080', 'https://u:p@proxy.corp:8443', 'http://u@h:1', 'http://h\\p', 'http://h:1\\']) {
-    assert.throws(() => parseChanges({ proxy: bad }, () => {}), (e: unknown) => e instanceof Rejection && /http:\/\/ 或 https:\/\//.test(e.message), bad);
+  for (const bad of ['ftp://127.0.0.1:21', '127.0.0.1:7890', 'http://proxy:1/path', 'http://proxy:1?x=1', ' http://proxy:1', 'http://', 'http://pro xy:1',
+    'http://h\\p', 'http://h:1\\']) {
+    assert.throws(() => parseChanges({ proxy: bad }, () => {}), (e: unknown) => e instanceof Rejection && /http:\/\/、https:\/\/、socks5:\/\/ 或 socks5h:\/\//.test(e.message), bad);
   }
   assert.equal(validProxyUrl('http://h\\p'), false);
-  assert.equal(current({ proxy_url: 'socks5://x:1' }, null).values.proxy_url, '');
+  assert.equal(current({ proxy_url: 'socks5://x:1' }, null).values.proxy_url, 'socks5://x:1');
   assert.equal(current({ proxy_url: 'http://x:1' }, null).values.proxy_url, 'http://x:1');
-  assert.deepEqual((snapshot({ proxy_url: 'http://alice:s3cret@proxy.example:8080' }, null, true).saved as Record<string, unknown>).proxy, '');
+  assert.deepEqual((snapshot({ proxy_url: 'http://alice:s3cret@proxy.example:8080' }, null, true).saved as Record<string, unknown>).proxy,
+    'http://alice:s3cret@proxy.example:8080');
 });
 
 test('a change of any avatar-restart row restarts the renderer; viewport only when where she may go changes', () => {

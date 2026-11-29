@@ -4,18 +4,20 @@
 import type { Surface } from '../../common/bridge.ts';
 import type { PageSession } from '../../common/page.ts';
 import { ORIGIN } from '../../common/ui.ts';
-import { imageExtensions, MAX_IMAGE_BYTES, MAX_SCOPE_FILES, pastedImages } from '../../common/adoption.ts';
+import { imageExtensions, MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES, MAX_SCOPE_FILES, pastedImages } from '../../common/adoption.ts';
 import { rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 
+const IMAGE_SCOPE_TYPES = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp']);
+
 export const SCOPE_FILE_TYPES = [
-  'md', 'txt', 'csv', 'tsv', 'json', 'jsonl', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf',
-  'xml', 'html', 'htm', 'css', 'scss', 'py', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx',
-  'swift', 'm', 'mm', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'rs', 'go', 'java', 'kt',
-  'rb', 'php', 'lua', 'ps1', 'sql', 'r', 'sh', 'zsh', 'bash', 'tex', 'rst', 'log',
-  'diff', 'patch', 'docx', 'xlsx', 'pptx', 'png', 'jpg', 'jpeg', 'gif', 'webp',
+  'md', 'mdx', 'txt', 'csv', 'tsv', 'json', 'jsonl', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf', 'env',
+  'xml', 'html', 'htm', 'css', 'scss', 'py', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'vue', 'svelte', 'ipynb',
+  'swift', 'm', 'mm', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'rs', 'go', 'java', 'kt', 'proto', 'graphql',
+  'rb', 'php', 'lua', 'ps1', 'sql', 'r', 'sh', 'zsh', 'bash', 'tex', 'rst', 'rtf', 'log',
+  'diff', 'patch', 'pdf', 'docx', 'xlsx', 'pptx', 'png', 'jpg', 'jpeg', 'gif', 'webp',
 ];
 let pasteGeneration = 0;
 
@@ -38,9 +40,12 @@ export async function adoptPaths(paths: unknown, picked: Picked): Promise<Adopte
   if (!Array.isArray(paths)) return [];
   const out: Adopted[] = [];
   for (const p of paths.slice(0, MAX_SCOPE_FILES)) {
-    if (typeof p !== 'string' || p === '' || !SCOPE_FILE_TYPES.includes(extname(p).slice(1).toLowerCase())) continue;
+    if (typeof p !== 'string' || p === '') continue;
+    const ext = extname(p).slice(1).toLowerCase();
+    if (!SCOPE_FILE_TYPES.includes(ext)) continue;
     const s = await stat(p).catch(() => null);
-    if (s?.isFile() && s.size <= MAX_IMAGE_BYTES) out.push(hold(picked, p, basename(p), s.size));
+    const maxBytes = IMAGE_SCOPE_TYPES.has(ext) ? MAX_IMAGE_BYTES : MAX_DOCUMENT_BYTES;
+    if (s?.isFile() && s.size <= maxBytes) out.push(hold(picked, p, basename(p), s.size));
   }
   return out;
 }

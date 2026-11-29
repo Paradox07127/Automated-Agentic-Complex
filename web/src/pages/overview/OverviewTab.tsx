@@ -8,6 +8,7 @@ import { secToMs } from '../../domain/units';
 import type { WireBriefError } from '../../domain/wire';
 import type { Task } from '../../domain/work';
 import { Btn, Empty, Fold, InfoTip, Region, Row, SecHead, Sheet } from '../../ui';
+import { useDevMode } from '../../shell/devMode';
 import { BriefsSec } from '../observe/BriefsSec';
 import { useBriefs } from '../observe/useBriefs';
 import { ITEMS, readouts, type ItemMeta } from './briefDay';
@@ -127,6 +128,7 @@ const ERR_KIND: Record<WireBriefError['kind'], [string, string]> = {
 /** The day's 出错, the very `/brief/day` errors the readout counts, newest first: a row opens its task, else its turn in
  *  诊断 › 对话轮次; a task's row with a trace also opens that trace. A coding session has nowhere to open. */
 export function ErrorSheet({ errors, isToday, go, onClose }: { errors: WireBriefError[] | undefined; isToday: boolean; go: Go; onClose: () => void }) {
+  const dev = useDevMode();
   return (
     <Sheet open title="异常记录" width={480} onClose={onClose}>
       <Region q={{ status: errors ? 'success' : 'pending', data: errors && [...errors].sort((a, b) => b.at - a.at) }} what="异常记录" reserve={{ rows: 3 }} empty={{ text: isToday ? '今日无异常记录' : '当日无异常记录' }}>
@@ -135,7 +137,7 @@ export function ErrorSheet({ errors, isToday, go, onClose }: { errors: WireBrief
             {list.map((e) => {
               const [kind, untitled] = ERR_KIND[e.kind];
               const trace = e.trace_id ?? e.turn_id;
-              const open: NavTarget | null = e.task_id ? { page: 'tasks', sel: toCanonical(e.task_id) } : trace ? { page: 'diag', tab: 'turns', turn: trace } : null;
+              const open: NavTarget | null = e.task_id ? { page: 'tasks', sel: toCanonical(e.task_id) } : dev && trace ? { page: 'diag', tab: 'turns', turn: trace } : null;
               return (
                 <div key={`${e.kind}:${e.id}:${e.at}`} className={s.er}>
                   <Row
@@ -152,7 +154,7 @@ export function ErrorSheet({ errors, isToday, go, onClose }: { errors: WireBrief
                     disabled={!open}
                     onClick={() => open && go(open)}
                   />
-                  {e.task_id && trace && (
+                  {dev && e.task_id && trace && (
                     <Btn size="sm" variant="text" onClick={() => go({ page: 'diag', tab: 'turns', turn: trace })}>
                       对话轮次 ›
                     </Btn>

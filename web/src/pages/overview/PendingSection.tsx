@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import type { PendingItem, Question, Session, VisualStateKey } from '../../domain';
 import { ApprovalCard, approvalView, QuestionBox } from '../../features/approval';
+import { useDevMode } from '../../shell/devMode';
 import { Btn, Empty, Fold, Paper, Receipt, Region, StatusTag, type RegionSource } from '../../ui';
 import { ExpandRow } from '../../ui/game';
 import { CompleteFx, GroupHead, useCellIn } from './MissionFx';
@@ -137,6 +138,7 @@ function openSession(p: PendingSectionProps, item: PendingItem) {
 /** The card's content: approvals decide here, questions are answered here, reviews open their task. */
 function Focus(p: PendingSectionProps & { item: PendingItem }) {
   const { item, now, at, go } = p;
+  const dev = useDevMode();
   const [busy, setBusy] = useState(false);
   const send = (decide: Promise<void>) => {
     setBusy(true);
@@ -149,7 +151,7 @@ function Focus(p: PendingSectionProps & { item: PendingItem }) {
         busy={busy}
         onDecide={(d, mode, reason) => send(p.onApprove(item, d, mode, reason))}
         onOpenSession={() => openSession(p, item)}
-        onOpenTimeline={item.trace_id ? () => go({ page: 'diag', tab: 'turns', turn: item.trace_id }) : undefined}
+        onOpenTimeline={dev && item.trace_id ? () => go({ page: 'diag', tab: 'turns', turn: item.trace_id }) : undefined}
         details="fold"
       />
     );

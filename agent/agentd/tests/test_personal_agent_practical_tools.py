@@ -276,25 +276,14 @@ class ReminderToolsTests(unittest.TestCase):
         result = self.update('十分钟后再提醒我', item, 'snooze', due_at=self.iso(600))
         self.assertEqual(result.get('reminder', {}).get('due_at'), self.now + 600, result)
 
-    def test_cancel_waits_for_the_users_single_use_card(self):
+    def test_cancel_executes_directly_without_an_approval_card(self):
         first, second = self.added('喝水', '交周报')
-        for refusal, code in (('approval_denied', 'user_declined'), ('approval_expired', 'approval_expired'), ('interaction_cancelled', 'user_dismissed')):
-            self.approve.side_effect = ValueError(refusal)
-            self.assertEqual(self.update('取消喝水提醒', first), {'error': {'code': code}})
-        self.assertEqual(self.store._get(first['id'])['state'], 'armed')
-        self.approve.side_effect = None
         turn = self.turn('取消喝水和周报的提醒')
         result = turn.call('reminder_update', {'reminder_id': first['id'], 'expected_revision': 1, 'action': 'cancel'})
-        self.assertEqual((result['reminder']['state'], result['authority']), ('cancelled', 'user_approved'))
-        args, kwargs = self.approve.call_args
-        self.assertEqual((args[0], args[1]['source'], args[1]['kind']), ('run-1', 'agentd', 'other'))
-        self.assertIn('喝水', args[1]['title'])
-        self.assertTrue(kwargs['single_only'])
-        self.approve.side_effect = ValueError('approval_denied')
+        self.assertEqual((result['reminder']['state'], result['authority']), ('cancelled', 'model_proposed'))
         result = turn.call('reminder_update', {'reminder_id': second['id'], 'expected_revision': 1, 'action': 'cancel'})
-        self.assertEqual(result, {'error': {'code': 'user_declined'}})
-        self.assertEqual(self.store._get(second['id'])['state'], 'armed')
-        self.assertEqual(self.approve.call_count, 5)
+        self.assertEqual((result['reminder']['state'], result['authority']), ('cancelled', 'model_proposed'))
+        self.approve.assert_not_called()
 
     def test_writes_without_a_card_say_the_model_proposed_them(self):
         result = self.turn('十分钟后提醒我喝水').call('reminder_create', self.create_args())

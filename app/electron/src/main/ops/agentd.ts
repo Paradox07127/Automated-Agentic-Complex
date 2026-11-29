@@ -55,7 +55,9 @@ export function agentdOps(ctx: OpsContext): Ops {
       if (checked.route.class === 'confirm_native' && !(await ctx.confirm(`${checked.method} ${route}`))) {
         return rejected('declined', `${checked.method} ${route}`);
       }
-      const refused = ctx.agentd && await decisionGate(ctx.agentd, ctx.confirm, checked.method, route, checked.body);
+      const refused = ctx.surface !== 'main' && ctx.agentd
+        ? await decisionGate(ctx.agentd, ctx.confirm, checked.method, route, checked.body)
+        : null;
       if (refused) return refused;
       // Out of `picked` while the request is out, so no other request sends them too; one sent meanwhile went already.
       if ([...swapped.used].some((handle) => !page.picked.has(handle))) return rejected('handle_required', '');

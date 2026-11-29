@@ -46,11 +46,10 @@ describe('settings search · 角色 rows', () => {
     expect(hashQuery().get('row')).toBe('rnd.outline');
   });
 
-  it('lists the 画面 quality rows only in developer mode', async () => {
+  it('lists the 画面 quality rows even outside developer mode', async () => {
     setDevMode(false);
     await search('抗锯齿');
-    expect(await screen.findByText(/^未找到「抗锯齿」，/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /2× SSAA/ })).toBeNull();
+    expect(await screen.findByRole('button', { name: /2× SSAA/ })).toBeTruthy();
     cleanup();
     setDevMode(true);
     await search('抗锯齿');

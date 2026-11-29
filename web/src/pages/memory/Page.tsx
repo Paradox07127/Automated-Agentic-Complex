@@ -204,7 +204,7 @@ export function MemoryPage() {
       error={work.isError ? errorText(work.error) : null}
       onRetry={() => void work.refetch()}
       initialQ={q}
-      onSession={(id) => go({ page: 'overview', sel: id })}
+      onSession={(id) => go({ page: 'tasks', sel: id })}
     />
   );
   const archive = (

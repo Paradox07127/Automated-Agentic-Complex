@@ -53,8 +53,8 @@ class PiConfig:
     max_output_tokens: int = 4096
     context_window: int = 128000
     reasoning: bool = False
-    max_turns: int = 24
-    max_budget_usd: float = 1.0
+    max_turns: int = 80
+    max_budget_usd: float = 10.0
     startup_timeout: float = STARTUP_TIMEOUT
     tool_timeout: float = TOOL_TIMEOUT
     runtime_source: str = "bundled"
@@ -100,6 +100,8 @@ class PiConfig:
         if type(self.native_tools) is not bool or type(self.tool_approval) is not bool:
             raise ValueError("invalid_native_tools")
         check_budget(self.max_budget_usd, self.startup_timeout, self.tool_timeout, self.permission_timeout)
+        if self.max_budget_usd > 100.0:
+            raise ValueError("invalid_budget")
         for path in (self.node, self.runtime_dir, self.workspace_dir, self.user_agent_dir, *self.skill_dirs):
             if path is not None and not Path(path).is_absolute():
                 raise ValueError("pi_path_must_be_absolute")

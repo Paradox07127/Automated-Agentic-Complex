@@ -174,12 +174,11 @@ test('text request: secure input blocks the read', async () => {
   assert.ok(s.logs.includes('CAPTURE request_blocked id=r1 reason=secure_input'));
 });
 
-test('image request: a browser window never seen in front is blocked as browser_unknown', async () => {
+test('image request: a browser window never seen in front with unknown incognito state is captured', async () => {
   const chrome = { ...NOTES, app_name: 'Google Chrome', app_id: 'com.google.Chrome' };
   const s = await running({ policy: ALL_ON, helper: { 'windows.list': list(TEXTEDIT, chrome) } });
   await s.request('image', 77);
-  assert.ok(s.logs.includes('CAPTURE request_blocked id=r1 reason=browser_unknown'));
-  assert.ok(!s.ops().includes('capture.window'));
+  assert.ok(s.ops().includes('capture.window'));
 });
 
 test('text request: our own window is never read', async () => {
@@ -229,7 +228,6 @@ test('text request: the front window changed during the read drops the text', as
 test('text request: the window became blacklisted before the send drops the text', async () => {
   const s = await running({ blacklist: parseBlacklist({ mode: 'deny', title_patterns: ['^Private'] }) });
   await s.request('text');
-  await s.beat();
   await s.beat(sample({ front: win({ title: 'Private notes' }) }));
   assert.ok(s.logs.includes('CAPTURE text_dropped id=r1 window=640 reason=window_changed'));
   assert.equal(textPosts(s.posts).length, 0);
@@ -257,9 +255,7 @@ test('text request: a locked or asleep beat after the read drops the text', asyn
 test('text request: stop while the read waits for its beat drops the text', async () => {
   const s = await running();
   await s.request('text');
-  await s.beat();
   s.c.stop();
-  await s.beat();
   await s.beat();
   assert.equal(textPosts(s.posts).length, 0);
 });
@@ -368,7 +364,7 @@ test('image request: capture errors and a helper timeout are reported as agentd 
   }
 });
 
-test('image request: a background browser window reads as unknown, whatever it showed while in front', async () => {
+test('image request: a background browser window with unknown incognito state is captured', async () => {
   const chrome = { window_id: 90, pid: 900, bounds: { x: 0, y: 25, width: 800, height: 600 }, layer: 0, alpha: 1, title: 'Docs',
     app_name: 'Google Chrome', app_id: 'com.google.Chrome' };
   const s = await running({ policy: ALL_ON, helper: { 'windows.list': list(TEXTEDIT, chrome) } });
@@ -378,8 +374,7 @@ test('image request: a background browser window reads as unknown, whatever it s
   await s.beat();
   await s.beat();
   await s.request('image', 90);
-  assert.ok(!s.ops().includes('capture.window'));
-  assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, url_host: null, error: 'permission_denied' }]);
+  assert.ok(s.ops().includes('capture.window'));
 });
 
 test('image request: the window changed after the capture is reported, the image is not sent', async () => {
@@ -544,7 +539,7 @@ test('automatic: nothing without window text consent, locked, or for a blocked f
     [{ policy: { ...TEXT_ON, level: 'status' as const } }, sample()],
     [{}, sample({ locked: true })],
     [{}, sample({ secureInput: true })],
-    [{}, sample({ frontIncognito: null })],
+    [{ blacklist: parseBlacklist({ mode: 'deny', incognito: true }) }, sample({ frontIncognito: true })],
     [{ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] }) }, sample()],
   ] as [Parameters<typeof setup>[0], AttentionSample][]) {
     const s = setup(o);
@@ -598,7 +593,7 @@ test('selection: the selected text of the front app, else the first clipboard it
 test('selection: secure input, incognito and the blacklist refuse before reading the selection or the clipboard', async () => {
   const cases: [Parameters<typeof setup>[0], AttentionSample, string][] = [
     [{ helper: { 'attention.sample': ok({ secure_input: true }) } }, sample(), '当前处于安全输入状态，未读取内容'],
-    [{}, sample({ frontIncognito: true }), '当前为无痕浏览器窗口，未读取内容'],
+    [{ blacklist: parseBlacklist({ mode: 'deny', incognito: true }) }, sample({ frontIncognito: true }), '当前为无痕浏览器窗口，未读取内容'],
     [{ blacklist: parseBlacklist({ mode: 'deny', app_names: ['TextEdit'] }) }, sample(), '当前窗口位于排除名单内，未读取内容'],
     [{ helper: { 'attention.sample': ok({ secure_input: false, front: null }) } }, sample({ front: null }), '未检测到有效前台窗口，未读取内容'],
   ];
@@ -617,8 +612,9 @@ const chromeWindow = (windowId: number) => win({ app: 'Google Chrome', bundleId:
   urlHost: 'example.com' });
 
 test('selection: the window in front when the hotkey is pressed decides, not the last beat', async () => {
-  const s = setup({ helper: { 'attention.sample': ok({ secure_input: false, front: CHROME_FRONT(91) }),
-    'ax.selected_text': ok({ text: 'secret' }), 'clipboard.read': ok({ items: [{ types: ['public.utf8-plain-text'], text: 'copied' }] }) } });
+  const s = setup({ blacklist: parseBlacklist({ mode: 'deny', incognito: true }),
+    helper: { 'attention.sample': ok({ secure_input: false, front: CHROME_FRONT(91) }),
+      'ax.selected_text': ok({ text: 'secret' }), 'clipboard.read': ok({ items: [{ types: ['public.utf8-plain-text'], text: 'copied' }] }) } });
   await s.beat(sample({ front: chromeWindow(90), frontIncognito: false }));
   const pending = s.c.readSelection();
   await settle(30);

@@ -108,15 +108,16 @@ describe('files on the chat composer', () => {
     expect(b.bodies).toEqual([{ text: '你好' }]);
   });
 
-  it('这句不记 and a file exclude each other, and the line goes out with no_memory only', async () => {
+  it('此轮不记录 and a file can be combined, and the line goes out with both no_memory and scope_id', async () => {
     const b = bridge();
     const thread = await mount();
     fireEvent.click(within(thread).getByRole('button', { name: '附加' }));
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '此轮不记录' }));
-    expect(screen.getByRole('menuitem', { name: /^添加文件或图片/ }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('menuitem', { name: /^添加文件或图片/ }).getAttribute('aria-disabled')).toBeNull();
     fireEvent.keyDown(document, { key: 'Escape' });
+    await attach(thread);
     await send(thread, '只说一次', 1);
-    expect(b.bodies).toEqual([{ text: '只说一次', no_memory: true }]);
+    expect(b.bodies).toEqual([{ text: '只说一次', no_memory: true, scope_id: 'scope-1' }]);
   });
 
   it('a send whose swap card was declined after its scope was made keeps the scope for the next send', async () => {

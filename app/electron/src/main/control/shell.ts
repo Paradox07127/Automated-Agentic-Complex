@@ -23,6 +23,8 @@ export interface ShellControlOptions {
   saved(path: string): { plugins: Plugins };
   /** This shell's processes, never a target. */
   ownPids(): readonly number[];
+  /** Whether an `input.activity` event belongs to the ControlPanel itself. */
+  isPanelInput?: (kind: unknown) => boolean;
   log(line: string): void;
   /** Each published panel state, for the stack card, `desktop.onState` and the panel (`raise`,
    *  `ControlPanel.present`). */
@@ -67,6 +69,7 @@ export function shellControl(o: ShellControlOptions): ControlHost | null {
       return () => clearTimeout(timer);
     },
     newId: () => randomUUID(), log: o.log,
+    ...(o.isPanelInput && { isPanelInput: o.isPanelInput }),
   });
   if (o.onState) host.onPanel = o.onState;
   return host;

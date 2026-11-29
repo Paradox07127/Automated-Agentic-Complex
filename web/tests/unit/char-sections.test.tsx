@@ -151,12 +151,12 @@ describe('SettingRows', () => {
     expect(within(document.getElementById('set-beh.sit')!).getByText('没有保存「坐在窗口顶上」：原生设置服务没有响应')).toBeTruthy();
   });
 
-  it('leaves the three quality rows off 画面 outside developer mode', async () => {
+  it('keeps the three quality rows on 画面 even outside developer mode', async () => {
     setDevMode(false);
     draw(await demoNative(null), 'render');
     expect(shown('舞蹈播放')).toBe(true);
     expect(shown('角色描边')).toBe(true);
-    for (const label of ['2× SSAA', '渲染尺寸', '自阴影精度']) expect(shown(label)).toBe(false);
+    for (const label of ['2× SSAA', '渲染尺寸', '自阴影精度']) expect(shown(label)).toBe(true);
   });
 
   it('draws no row the schema lacks', async () => {

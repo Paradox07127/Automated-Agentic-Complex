@@ -393,15 +393,26 @@ function describe(raw: unknown): string {
   return JSON.stringify(raw) ?? String(raw);
 }
 
-/** config.json `proxy_url`: empty for none, or `http(s)://host[:port]` with nothing after it but a slash; no user or password. */
+/** config.json `proxy_url`: empty for none, or `(http|https|socks5|socks5h)://[user[:pass]@]host[:port]` with nothing after it but a slash. */
 export function validProxyUrl(v: string): boolean {
   if (v === '') return true;
-  if (!/^https?:\/\/[^/?#@\\\s\p{Cc}]+\/?$/u.test(v)) return false;
-  return (URL.parse(v)?.hostname ?? '') !== '';
+  // eslint-disable-next-line no-control-regex
+  if (/[?#\\\s\u0000-\u001f\u007f-\u009f]/.test(v)) return false;
+  const url = URL.parse(v);
+  if (url === null || !['http:', 'https:', 'socks5:', 'socks5h:'].includes(url.protocol)) return false;
+  return url.hostname !== '' && (url.pathname === '' || url.pathname === '/') && url.search === '' && url.hash === '';
 }
 
-/** A valid `proxy_url` as it is kept: `scheme://host[:port]` in lower case, without the default port or a slash. */
-export const canonicalProxyUrl = (v: string) => (v === '' ? '' : new URL(v).origin);
+/** A valid `proxy_url` as it is kept: `scheme://[user[:pass]@]host[:port]` in lower case, without the default port or a slash. */
+export function canonicalProxyUrl(v: string): string {
+  if (v === '') return '';
+  const u = new URL(v);
+  const auth = u.username !== '' || u.password !== ''
+    ? `${u.username}${u.password !== '' ? `:${u.password}` : ''}@`
+    : '';
+  const port = u.port !== '' ? `:${u.port}` : '';
+  return `${u.protocol}//${auth}${u.hostname.toLowerCase()}${port}`;
+}
 
 /** A `services` `ssh_host` ssh would read as an option, or one with a space or control character. */
 export const unsafeSshHost = (host: string) => /^-|[\s\p{Cc}]/u.test(host);
@@ -446,7 +457,7 @@ function parseValue(raw: unknown, row: Row, platform: ShellPlatform): SettingVal
   if (c.kind === 'choice' || c.kind === 'dropdown') allowed = '可选值：' + c.options.map(([k, l]) => `${k}（${l}）`).join(' / ');
   else if (c.kind === 'hotkey') allowed = '须使用包含 ⌃、⌥ 或 ⌘ 的组合键，或 F1–F12' + (allowsRightOption(row) ? '，或右 ⌥' : '');
   else if (c.kind === 'slider') allowed = `范围 ${c.min.toFixed(1)}…${c.max.toFixed(1)}`;
-  else if (c.kind === 'text') allowed = '须以 http:// 或 https:// 开头，仅包含主机与端口，不含凭据，或留空';
+  else if (c.kind === 'text') allowed = '须以 http://、https://、socks5:// 或 socks5h:// 开头，可含凭据，仅包含主机与端口，或留空';
   else allowed = '可选值：true / false';
   const shown = c.kind === 'hotkey' && platform === 'windows' ? windowsCaps : (s: string) => s;
   throw new Rejection(`「${row.item.label}」不可设为 ${shown(describe(raw))}：${shown(allowed)}`);

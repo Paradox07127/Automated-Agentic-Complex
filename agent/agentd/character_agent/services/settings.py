@@ -10,11 +10,12 @@ from fsutil import atomic_write_json
 from models.model_auth import read_json, ModelError
 from infra.paths import character_runtime
 from infra.tokens import ensure_state_dir
+from infra.urls import api_url_problem
 
 
 DEFAULTS = {"backend": "pi", "runtime_source": "bundled", "executable": None,
             "auth_source": "existing_login", "provider": "",
-            "model": "", "max_budget_usd": 1.0,
+            "model": "", "max_budget_usd": 10.0,
             "scope_id": None, "interactive_tools": True, "history_retention": "keep", "web_access": "off",
             "routes": {}, "acp_agent": None, "acp_launcher": "local", "workspace_dir": None,
             "reply_language": "auto", "pi_tool_approval": True}
@@ -105,8 +106,8 @@ class RuntimeSettings:
             model = entry["model"]
             if model is not None and (not isinstance(model, str) or not 1 <= len(model) <= 128 or any(c.isspace() for c in model)):
                 raise ValueError("invalid_route_model")
-            # None: the product default (low for chat on codex, the purpose's own for semantic work, else the
-            # harness's own); 'inherit': always the harness's own.
+            # None: the product default (the purpose's own for semantic work, else the harness's own);
+            # 'inherit': always the harness's own.
             if entry["effort"] not in EFFORTS:
                 raise ValueError("invalid_route_effort")
         executable = result["executable"]
@@ -130,7 +131,7 @@ class RuntimeSettings:
         if not isinstance(result["reply_language"], str) or result["reply_language"] not in language.SETTINGS:
             raise ValueError("invalid_reply_language")
         budget = result["max_budget_usd"]
-        if type(budget) not in (int, float) or not math.isfinite(budget) or not 0 < budget <= 20:
+        if type(budget) not in (int, float) or not math.isfinite(budget) or not 0 < budget <= 100:
             raise ValueError("invalid_max_budget_usd")
         return result
 
@@ -153,8 +154,7 @@ class RuntimeSettings:
                 value["acp_agent"] = entry["acp_agent"]
             if entry["model"] is not None:
                 value["model"] = entry["model"]
-        value["_turn_effort"] = None if effort == "inherit" else effort or (
-            "low" if purpose == "chat" and value["backend"] == "codex" else None)
+        value["_turn_effort"] = None if effort == "inherit" else effort
         return value
 
     def snapshot(self):
@@ -186,13 +186,14 @@ class RuntimeSettings:
                 self.data = value
 
     def credential(self, models=None):
-        """Read only the explicitly configured official Anthropic credential, not CLI OAuth."""
+        """Read only the explicitly configured Anthropic credential, not CLI OAuth."""
         if models is not None:
             config = models.snapshot().get("backends", {}).get("anthropic", {})
         else:
             config = {}
-        if config.get("base_url", "https://api.anthropic.com").rstrip("/") != "https://api.anthropic.com":
-            raise ValueError("unsupported_anthropic_endpoint")
+        base_url = config.get("base_url")
+        if base_url and api_url_problem(base_url):
+            raise ValueError("invalid_api_url")
         if config.get("api_key"):
             return config["api_key"]
         raise ValueError("missing_anthropic_api_key")
