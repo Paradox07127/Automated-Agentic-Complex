@@ -2,13 +2,11 @@
 // runs, in the game's white big area-title layout, from the switch's start until the avatar shows her: shown at least 4 s, gone
 // 12 s after it opened at the latest. `stack.html#/title` shows it in a transparent overlay that clicks pass through and that never
 // activates the app; the page has no bridge, its name and English name come in its URL. Frames are in the placement space.
-import { readFileSync } from 'node:fs';
-import { dirname, resolve, sep } from 'node:path';
 import type { BrowserWindow, Rectangle } from 'electron';
 import { characterEntry } from '../../common/character.ts';
-import { parseCatalogDocument } from '../../common/config.ts';
 import type { Rect, ScreenInfo } from '../../common/placement.ts';
 import type { CharacterView } from '../../common/runtime.ts';
+import { loadCatalogCharacter } from '../catalog.ts';
 
 export interface TitleOverlayOptions {
   /** `stack.html#/title`. */
@@ -37,10 +35,9 @@ export function titleScreen(current: string | null, screens: readonly ScreenInfo
 /** `character.list`'s name and en of `id` in the library `catalog`; null when it cannot be read. */
 export function titleNames(catalog: string, id: string): { name: string; en: string } | null {
   try {
-    const entry = parseCatalogDocument(readFileSync(catalog, 'utf8')).entries.find((e) => e.id === id);
-    const root = resolve(dirname(catalog)), file = entry && resolve(root, entry.definition);
-    if (!file?.startsWith(root + sep)) return null;
-    const { name, en } = characterEntry(readFileSync(file, 'utf8'), id, false);
+    const character = loadCatalogCharacter(catalog, id);
+    if (!character) return null;
+    const { name, en } = characterEntry(character.json, id, false);
     return { name: String(name), en: String(en) };
   } catch {
     return null;

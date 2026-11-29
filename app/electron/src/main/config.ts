@@ -1,10 +1,11 @@
 // Finds and reads config.json and the character library it names; the decoding is src/common/config.ts.
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
-  type Catalog, CatalogError, type Config, ConfigError, parseCatalogDocument, parseCharacterDefinition, parseConfig, parseVulkanFrame,
+  type Catalog, CatalogError, characterDefinitionFromObject, type Config, ConfigError, parseConfig, parseVulkanFrame,
   type ShellPlatform,
 } from '../common/config.ts';
+import { containedPath, readCatalogDocument, readCatalogEntry } from './catalog.ts';
 import { defaultDirs, shellPlatform } from './platform/index.ts';
 
 export const DEFAULT_SUPPORT_DIR = defaultDirs().supportDir;
@@ -38,13 +39,6 @@ export function supportDirOf(configPath: string, fallback: string): string {
   return fallback;
 }
 
-/** `base`/`file` when it stays under `base`. */
-function inside(base: string, file: string): string {
-  const path = resolve(base, file);
-  if (!path.startsWith(base + sep)) throw new CatalogError('missing_or_escaping_file');
-  return path;
-}
-
 /**
  * A library's packages as far as the shell needs them: ids, names and whether the renderer has anything to show; on Windows
  * also the character directory efw reads, as agentd's Package walks to it: `current.json` entry → `character.json` →
@@ -52,19 +46,19 @@ function inside(base: string, file: string): string {
  */
 export function readCatalog(path: string, platform: ShellPlatform): Catalog | null {
   if (!existsSync(path)) return null;
-  const doc = parseCatalogDocument(readFileSync(path, 'utf8'));
-  const root = resolve(dirname(path));
+  const doc = readCatalogDocument(path);
   const characters = doc.entries.map((entry) => {
-    const file = inside(root, entry.definition);
-    if (!existsSync(file)) throw new CatalogError('missing_or_escaping_file');
-    const { id, name, renderEnabled, nativeBundle } = parseCharacterDefinition(readFileSync(file, 'utf8'), entry.id);
+    const { pkgDir, json } = readCatalogEntry(doc.root, entry, {
+      onNonObject: () => new CatalogError('catalog_character_identity_mismatch'),
+    });
+    const { id, name, renderEnabled, nativeBundle } = characterDefinitionFromObject(json, entry.id);
     if (platform !== 'windows' || !renderEnabled) return { id, name, renderEnabled };
     if (nativeBundle === null) throw new CatalogError('missing_base_component');
-    const bundle = inside(dirname(file), nativeBundle);
+    const bundle = containedPath(pkgDir, nativeBundle);
     if (!existsSync(bundle)) throw new CatalogError('missing_or_escaping_file');
     const frame = parseVulkanFrame(readFileSync(bundle, 'utf8'), id);
     // efw checks the frame table itself (exit 78), so a missing one fails only this character's renderer.
-    return { id, name, renderEnabled, vulkanPackage: frame === null ? null : dirname(dirname(inside(dirname(file), join(dirname(nativeBundle), frame)))) };
+    return { id, name, renderEnabled, vulkanPackage: frame === null ? null : dirname(dirname(containedPath(pkgDir, join(dirname(nativeBundle), frame)))) };
   });
   return { characters, defaultCharacterID: doc.defaultCharacter };
 }

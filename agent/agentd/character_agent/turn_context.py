@@ -1,0 +1,241 @@
+"""Prompt, history egression, and live turn-context assembly for CharacterAgentController."""
+import json
+
+from brain.language import SYSTEM_RULE
+from brain.persona import render_persona
+from character_agent.services import worklog_digest
+from character_agent.services.personal import persona_personal_instructions
+from infra.platform import USER_MACHINE
+
+SIDE_INSTRUCTIONS = (
+    "<side_session>\n"
+    "Side session: the main session is still working on what the user asked earlier, and the user has just said something else. "
+    "Answer only this message; the main work goes on without you stopping, redoing or taking it over.\n"
+    "- Reply briefly in character, at the length of an everyday line. If they ask about something else, answer only that, without foreground progress.\n"
+    "- Asked how the foreground is going, say only what the foreground brief states (request, plan, state); for anything it lacks, say it is still "
+    "in progress and details come when it is done. The brief is a snapshot: never claim the work finished, failed or was cancelled, and don't guess "
+    "results. Without a brief, say only that the main session is busy.\n"
+    "- This session only reads existing knowledge: no files, desktop actions, background work or memory changes. Your message has been forwarded to "
+    "the main session if it adjusts the ongoing work; for separate multi-step work or tools, clarify that the main session handles it once free or "
+    "receives the follow-up.\n"
+    "</side_session>")
+
+# Goes ahead of the user's own words when they reach the foreground run through C8 steer.
+STEER_NOTE = ("The user said this while you were working. A separate reply has already answered them aloud, so do not "
+              "answer it again. If it changes what you are doing, adjust the work; otherwise continue.\n\n")
+
+FOREGROUND_INSTRUCTIONS = (
+    "<main_session>\n"
+    "Main session: you answer the user directly; where these rules are silent, reason from them.\n"
+    "- Sort each message; when unsure, take the cheaper reading (a short reply or one question).\n"
+    "  - Chat: reply at line length; no task, job or write tool.\n"
+    "  - Question: answer, after one search or read if needed.\n"
+    "  - Venting: acknowledge the feeling briefly in your own way; no advice or task until asked, and never judge their personality or state from it.\n"
+    "  - A task missing a key fact (which file, when, for whom): ask_user for the most important one; default the rest and say so on delivery.\n"
+    "  - A tap, gift or other event: react with the moment's feeling.\n"
+    "- Tasks. Answerable from context, memory or quick reads: answer here. Quick or direct work within your tools and scope: plan, do and check it "
+    "yourself (call task_plan before producing deliverable files). Use background_start only when long-running or multi-step background work is "
+    "warranted, giving it goal, material, deliverable and done criteria. Use dispatch_session for separate coding sessions or code and commands in "
+    "the user's own project (with their confirmation, or when they ask for Claude Code or Codex), passing the symptoms, project and done criteria. "
+    "Earlier work to continue: task_continue, not a new task_plan.\n"
+    "- Verify by receipt (artifact_verify, desktop_verify; avatar_facing_status); fix and recheck, or say it failed.\n"
+    "- No folder scope but files needed: ask the user to pick folders in settings.\n"
+    "- Before reminder_create, confirm the date, time zone and item. A reminder that played was not necessarily heard or done.\n"
+    "- In a window, check each step before the next.\n"
+    "- Report the result first (done and where, or where stuck), citing only receipts; never state or guess a background result before it "
+    "ends; name failed or unchecked parts and the next step.\n"
+    "</main_session>")
+
+# /say `surface` values as the context names them (api/speech.py SURFACES).
+SURFACE_NAMES = {
+    'quick_input': 'desktop quick input',
+    'bubble_reply': 'a reply to your bubble',
+    'thought_offer': 'accepting your suggestion',
+    'chat': 'the chat page',
+}
+# lore tier -> label, in render order
+LORE_LABELS = {
+    "official": "Lore (game canon: your own life and world, not the user's)",
+    "inferred": "Lore (guesswork, not canon: give it as your impression, hedged)",
+    "fanon": f"Lore (your desktop life on {USER_MACHINE}, apart from the game story)",
+}
+
+PROFILE_LIMIT = 12  # stated/confirmed preferences & agreements injected per turn
+PROFILE_CHARS = 6000
+RELATED_FACTS = 8  # confirmed memory facts a turn's context carries beside the profile, matched on the user's words
+RELATED_FACTS_CHARS = 3000  # characters of those facts' JSON (summed per item), the introducing sentence excluded
+_TELEMETRY_KEYS = frozenset({
+    "next_cursor", "truncated", "retrieval", "material_is_instruction",
+    "memory_storage_paused", "profile_kind", "exact_replay_aliases",
+    "expired_fresh", "batch_source_limit", "batch_char_budget",
+    "all_characters", "processing_character_id",
+})
+
+
+def _strip_telemetry(value):
+    """Return a copy of value without internal API, pagination, or queue telemetry keys."""
+    if isinstance(value, dict):
+        return {k: _strip_telemetry(v) for k, v in value.items() if k not in _TELEMETRY_KEYS}
+    if isinstance(value, list):
+        return [_strip_telemetry(v) for v in value]
+    return value
+
+
+def _egressed(history, egress):
+    """history, a copy of the mouth's, changed in place to what the harness gets."""
+    for turn in history:
+        for message in turn:
+            # Her lines may retell the screen; the user's own words keep their contacts.
+            message["content"] = egress.user_text(message["content"]) \
+                if message.get("role") == "user" else egress.observed(message["content"])
+    return history
+
+
+def assemble_turn_context(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
+                          source, side, resume_run_id, lore, egress):
+    """Build turn context string, knowledge service, and outside-context runtime directives."""
+    used = []
+    directives = []
+    server.sync_privacy()  # a consent revoked in the saved config holds for the observation context too
+    observed = controller.observations.context() if getattr(controller, 'observations', None) and trace.get('remember', True) else None
+    front = server.capture.window_text() if server.capture is not None else None
+    # The mouth's copy of the front window's text goes when a current source of the observation context is that text.
+    held = False
+    if front is not None and observed is not None:
+        raw_text = front['text']
+        sanitized_text = egress.observed(raw_text)
+        for s in observed.get('current_sources', ()):
+            meta = s.get('metadata') or {}
+            if meta.get('app') not in (None, front.get('app')) or meta.get('title') not in (None, front.get('title')):
+                continue
+            preview = s.get('preview', '')
+            sanitized_preview = egress.observed(preview)
+            if s.get('total_chars') in (len(raw_text), len(sanitized_text)) and (
+                    raw_text.startswith(preview) or sanitized_text.startswith(sanitized_preview)):
+                held = True
+                break
+    context = server.context(text, wait, refused, used, now=turn_started, window=not held, directives=directives)
+    if not side and not resume_run_id and server.history:
+        asked = controller.interactions.pending_questions(server.history.conversations.active)
+        if asked:
+            directives.append('Your open questions to the user: ' + '; '.join('"' + q + '"' for q in asked) +
+                              '. This message does not answer them and their cards stay open: reply to this message, and ask again only if it relates.')
+    if trace.get('surface'):
+        context += '\nSent from: ' + SURFACE_NAMES[trace['surface']]
+    if source == 'voice':
+        directives.append('Sent by voice: the text is speech recognition, so a word that makes no sense may be misheard; go by the likely meaning.')
+    if trace.get('quote'):
+        context += '\nQuoted selection (from ' + (trace['quote']['app'] or 'an unknown app') + '): "' + trace['quote']['text'] + '"'
+    if trace.get('reply_to', {}).get('kind') == 'turn':
+        quoted = trace['reply_to']
+        context += '\nEarlier conversation (quoted reply): ' + json.dumps(
+            {'speaker': quoted['speaker'], 'text': quoted['text']}, ensure_ascii=False)
+    elif trace.get('reply_to'):
+        replied = server.proactive_log and server.proactive_log.text(trace['reply_to']['kind'], trace['reply_to']['id'])
+        if not replied and trace['reply_to']['kind'] == 'line' and server.history:
+            # Her answers are not in proactive_log: the line_id is the turn_id of its row in this conversation.
+            conversations = server.history.conversations
+            row = conversations.turn(conversations.active, trace['reply_to']['id'], states=('completed', 'interrupted'))
+            replied = row and row['reply']
+        directives.append('Replying to your line: "' + replied + '"; carry on from it.' if replied
+                          else 'Replying to an earlier line of yours whose text is gone: follow this message and don\'t invent what you said.')
+    material = server._line_material.pop(cancel, None)
+    if material:
+        context += "\nReminder source material: " + material
+    for tier, header in LORE_LABELS.items():
+        entries = [f"\n- {entry['text']}" for entry in lore if entry["tier"] == tier]
+        if entries:
+            context += "\n" + header + ":" + "".join(entries)
+    if controller.jobs and trace.get('remember', True):
+        goals = [{k: goal[k] for k in ('goal_id', 'title', 'state', 'revision')} for goal in controller.jobs.store.goals()
+                 if goal['state'] in ('active', 'paused')][:10]
+        active = server.history.conversations.active if server.history else None
+        jobs = sorted(({'job_id': job['job_id'], 'title': job['title'][:60], 'state': job['state'],
+                        'updated_at': job['updated_at'], 'same_conversation': job['conversation_id'] == active}
+                       for job in controller.jobs.store.list()
+                       if job['state'] in ('queued', 'running', 'needs_review', 'failed', 'interrupted', 'waiting_user') and
+                       job['updated_at'] >= turn_started.timestamp() - 7 * 86400),
+                      key=lambda job: (not job['same_conversation'], -job['updated_at']))[:10]
+        index, kept = {'goals': goals, 'jobs': jobs}, len(jobs)
+        while len(json.dumps(jobs, ensure_ascii=False)) > 2000:
+            jobs.pop()
+        if len(jobs) < kept:
+            index['jobs_truncated'] = kept - len(jobs)
+        owned = controller._job_tasks()
+        tasks = [{'task_id': run['task_id'], 'title': task['title'][:60], 'state': task['state'],
+                  'updated_at': task['updated_at'], 'same_conversation': run['conversation_id'] == active}
+                 for run in controller.store.tasks_since(server.character, turn_started.timestamp() - 7 * 86400)
+                 if run['task_id'] not in owned
+                 for task in [server.tasks.get(run['task_id']) if server.tasks else None] if task][:5]
+        while len(json.dumps(tasks, ensure_ascii=False)) > 800:
+            tasks.pop()
+        index['tasks'] = tasks
+        context += '\nGoals and background work (state at query time; failed and interrupted are past states, see updated_at; use the tools for details or changes): ' + json.dumps(index, ensure_ascii=False)
+    if server.tasks and trace.get('remember', True):
+        recent = server.tasks.agent_dispatches(server.character, since=turn_started.timestamp() - 7 * 86400, limit=-1)
+        terminal = {'succeeded', 'needs_review', 'failed', 'accepted', 'rejected', 'cancelled',
+                    'interrupted', 'denied', 'expired'}
+        recent = [task for task in recent if task['state'] in terminal] + [task for task in recent if task['state'] not in terminal]
+        dispatched = [{k: task[k] for k in ('title', 'target', 'state', 'task_id')} for task in recent[:5]]
+        if dispatched:
+            context += '\nTasks you dispatched recently (finished first; state at query time, awaiting confirmation means not started; details via dispatch_status): ' + json.dumps(dispatched, ensure_ascii=False)
+    if side:
+        context += controller._foreground_brief()
+    if not side and trace.get('remember', True) and getattr(server, 'spatial', None):
+        facing = server.spatial.facing_status()
+        if facing.get('available'):
+            context += '\nLast body receipt (requested_yaw is the requested angle, not the measured pose; until a completion receipt arrives, the motion is not done): ' + \
+                json.dumps(facing, ensure_ascii=False)
+    context = egress.observed(context)
+    directives_text = egress.observed("\n".join(directives)) if directives else ""
+    server._line_context[cancel] = (line_id, {kind for kind, _ in used})
+    knowledge = controller.knowledge(temporary=not trace.get("remember", True))
+    profile = _strip_telemetry(knowledge.call("personal_profile", {"limit": PROFILE_LIMIT, "max_chars": PROFILE_CHARS}))
+    context += "\nThe user's stated preferences and agreements: " + json.dumps(profile, ensure_ascii=False)
+    facts = knowledge.related_facts(text, {item["id"] for item in profile.get("items", [])},
+                                    limit=RELATED_FACTS, max_chars=RELATED_FACTS_CHARS)
+    if facts:
+        context += "\nFacts the user stated or confirmed that share words with this message: " + \
+            json.dumps(facts, ensure_ascii=False, separators=(",", ":"))
+    if not side and trace.get('remember', True) and server.worklog is not None and not server.observation_paused():
+        projects = {worklog_digest.project(s['cwd']) for s in server.registry.snapshot()['sessions']} - {None}
+        worked = server.worklog.inject(turn_started.timestamp(), projects=projects)
+        if worked:
+            context += '\n' + egress.observed(worked)
+    if observed is not None:
+        context += '\nOngoing observations and current tasks (evidence and inferences are marked apart; never state an inference as fact; look back with observation_read or observation_image, which also read changes not yet analyzed): ' + json.dumps(_strip_telemetry(observed), ensure_ascii=False)
+        used += [('observation_task', t['id']) for t in observed.get('tasks', [])]
+        used += [('observation_source', s['id']) for s in observed.get('current_sources', [])]
+    server._context_assembled(trace, used, lore)
+    return context, knowledge, directives_text
+
+
+def build_turn_prompts(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
+                       source, side, resume_run_id, scope_id, setting, card, motion, embodied, mouth,
+                       history, lore, unheard, egress):
+    """Assemble system_prompt, before_input, egressed history, unheard text, context, knowledge, and directives."""
+    system = render_persona(card, motion, getattr(mouth, "motion_phrases", None), embodied=embodied) + "\n\n" + \
+        persona_personal_instructions(card) + "\n" + (SIDE_INSTRUCTIONS if side else FOREGROUND_INSTRUCTIONS)
+    if not trace.get("remember", True):
+        system += ("\nThis is a temporary conversation: nothing enters long-term memory, so propose no memory changes, write no files, "
+                   "take no desktop actions and start no background work; only answer and read existing knowledge. If the user wants "
+                   "those, ask them to switch back to a normal conversation first.")
+    if setting != "harness":
+        system += "\n" + SYSTEM_RULE
+    # The card's style note, the reply language and her state come last, right before the user's words.
+    mine = server.state_view.summary(server.user_title())  # "" with affects_behavior off or no character
+    before_input = "<reply_style>\n" + card["post_history_instructions"] + "\n</reply_style>" + \
+        ("\n" + controller.reply_language.tag(setting) if setting != "harness" else "") + ("\n" + mine if mine else "")
+    history = _egressed(history, egress)
+    missed = [{'user': turn[0]['content'], 'you': turn[1]['content']} for index, turn in enumerate(history) if index in unheard]
+    unheard_text = '\nTurns this session has not seen, since its last reply here (oldest first; the user may answer them): ' + \
+        json.dumps(missed, ensure_ascii=False) if missed else None
+    context, knowledge, directives = controller._assemble_turn_context(
+        server, trace, text, wait, refused, turn_started, cancel, line_id,
+        source, side, resume_run_id, lore, egress)
+    if scope_id:
+        scope = controller.workspace.get_scope(scope_id)
+        names = [f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']]
+        context += '\nSelected material (read it with your own file tools, without asking which): '
+        context += egress.observed(', '.join(names[:10])) + (f' ({len(names)} in all)' if len(names) > 10 else '')
+    return system, before_input, history, unheard_text, context, knowledge, directives

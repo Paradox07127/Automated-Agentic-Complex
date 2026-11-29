@@ -319,7 +319,8 @@ class TurnsMixin:
                 worker.join()
             # The foreground session's projection is its own; a side reply does not move it.
             if not side and not self._stale(cancel, generation):
-                self.character_agent.delivered(self.mouth.history, line_id)
+                with self._mouth_lock:
+                    self.character_agent.delivered(self.mouth.history, line_id)
         except Exception as error:
             code, trace["line_message"] = failure(error)
             trace["line_state"], trace["line_error"] = "failed", code
@@ -417,6 +418,8 @@ class TurnsMixin:
         state = "failed"  # until the line settles
         error = None
         shown = None  # once a text-only line's text_line started went out: the hold_ms its ended carries
+        with self._mouth_cv:
+            self._streaming_lines += 1
         try:
             with self._mouth_lock:
                 self._apply_window_ops()
@@ -428,235 +431,247 @@ class TurnsMixin:
                     self._line(trace, "", [], [], cancel, generation, source, final=True, reason=reason)
                     self._cancel_acked(trace)
                     return
-                markers, error, spoken, raw, intents = MarkerStream(), None, [], [], []
-                said, utterance = [], None  # clauses cut from the reply; the utterance voicing them, once begun
-                marks = []  # (offset in the spoken text, intent) of each marker, in order
-                last_clause = None  # (speech_id, whether it got a clause_intent) of the latest clause voiced
-                changed = False  # a fact this line was made from changed before one of its clauses was voiced
-                shown_intent = False  # this line's one shown-only clause_intent went out
-                performed = 0  # count of motion markers already dispatched
-                policy = "clause_end" if source == "proactive" else "immediate"
-                agent = self.character_agent
-                language = (agent.reply_language.current(agent.settings.snapshot()["reply_language"])
-                            if getattr(agent, "reply_language", None) is not None
-                            and getattr(agent, "settings", None) is not None
-                            else self.reply_language_code()) or getattr(self.speech, "language", None)
-                splitter = ClauseSplitter(language if language in MIN_CLAUSE else "zh")
+                mouth = prepared
+                past = getattr(mouth, "history", [])
+                before_users = {id(turn[0]) for turn in past}
+                earlier = [turn[0] for turn in past]
+            markers, error, spoken, raw, intents = MarkerStream(), None, [], [], []
+            said, utterance = [], None  # clauses cut from the reply; the utterance voicing them, once begun
+            marks = []  # (offset in the spoken text, intent) of each marker, in order
+            last_clause = None  # (speech_id, whether it got a clause_intent) of the latest clause voiced
+            changed = False  # a fact this line was made from changed before one of its clauses was voiced
+            shown_intent = False  # this line's one shown-only clause_intent went out
+            performed = 0  # count of motion markers already dispatched
+            policy = "clause_end" if source == "proactive" else "immediate"
+            agent = self.character_agent
+            language = (agent.reply_language.current(agent.settings.snapshot()["reply_language"])
+                        if getattr(agent, "reply_language", None) is not None
+                        and getattr(agent, "settings", None) is not None
+                        else self.reply_language_code()) or getattr(self.speech, "language", None)
+            splitter = ClauseSplitter(language if language in MIN_CLAUSE else "zh")
 
-                def memory_cut():
-                    """A fact this line was made from changed: the turn ends as on DELETE /memory/facts/<id>."""
-                    if cancel is self._line_cancel:
-                        self.cancel_turn("memory_changed", generation)  # stale, and so a no-op, once a newer turn began
-                    cancel.set()
+            def memory_cut():
+                """A fact this line was made from changed: the turn ends as on DELETE /memory/facts/<id>."""
+                if cancel is self._line_cancel:
+                    self.cancel_turn("memory_changed", generation)  # stale, and so a no-op, once a newer turn began
+                cancel.set()
 
-                def voice(clauses, last=False):
-                    """Each clause goes to TTS at once, as the next of the line's utterance, then the first
-                    marker in it as its clause_intent. last: the reply's final clauses."""
-                    nonlocal utterance, last_clause, changed
-                    end = said[-1].end if said else 0
-                    said.extend(clauses)
-                    if last and not clauses and last_clause is not None and not last_clause[1] \
-                            and not self._stale(cancel, generation):
-                        # A sentence end voices its clause at once, before a marker written after it arrives.
-                        intent = next((intent for at, intent in marks if at >= end), None)
+            def voice(clauses, last=False):
+                """Each clause goes to TTS at once, as the next of the line's utterance, then the first
+                marker in it as its clause_intent. last: the reply's final clauses."""
+                nonlocal utterance, last_clause, changed
+                end = said[-1].end if said else 0
+                said.extend(clauses)
+                if last and not clauses and last_clause is not None and not last_clause[1] \
+                        and not self._stale(cancel, generation):
+                    # A sentence end voices its clause at once, before a marker written after it arrives.
+                    intent = next((intent for at, intent in marks if at >= end), None)
+                    if intent is not None:
+                        self._clause_intent(line_id, intent, generation, trace["trace_id"],
+                                            self.speech.clause_ref(last_clause[0]))
+                for n, clause in enumerate(clauses):
+                    start, end = end, clause.end  # marks are offsets in the shown text, code and all
+                    if last and n == len(clauses) - 1:
+                        end = float("inf")  # a marker after the last character belongs to the last clause
+                    if self.speech is None or self._text_only(source) or self._stale(cancel, generation):
+                        return
+                    if self._facts_changed(line_id):
+                        changed = True
+                        memory_cut()  # stale from here, as after a failed delivery check
+                        return
+                    if utterance is None:
+                        if recheck is not None and not recheck():
+                            cancel.set()  # stale from here: nothing voiced, the row and /feed end cancelled
+                            return
+                        if source == "proactive":
+                            self._proactive_voiced(line_id, "".join(spoken).strip(), reason)
+                        if on_voiced is not None:
+                            trace["voiced"] = True
+                            on_voiced()
+                        if self.state is not None:
+                            self.state.on_event("line")  # she voices it from here
+                        utterance = self._begin_utterance(line_id, generation, trace["trace_id"], policy)
+                        trace["utterance_id"] = utterance  # the line's feed events carry it from the next one
+                    speech_id = self.speech.add_clause(utterance, clause)
+                    if speech_id is not None:
+                        self._speech_requested(trace, speech_id, line_id, clause)
+                        intent = next((intent for at, intent in marks if start <= at < end), None)
+                        last_clause = (speech_id, intent is not None)
                         if intent is not None:
                             self._clause_intent(line_id, intent, generation, trace["trace_id"],
-                                                self.speech.clause_ref(last_clause[0]))
-                    for n, clause in enumerate(clauses):
-                        start, end = end, clause.end  # marks are offsets in the shown text, code and all
-                        if last and n == len(clauses) - 1:
-                            end = float("inf")  # a marker after the last character belongs to the last clause
-                        if self.speech is None or self._text_only(source) or self._stale(cancel, generation):
-                            return
-                        if self._facts_changed(line_id):
-                            changed = True
-                            memory_cut()  # stale from here, as after a failed delivery check
-                            return
-                        if utterance is None:
-                            if recheck is not None and not recheck():
-                                cancel.set()  # stale from here: nothing voiced, the row and /feed end cancelled
-                                return
-                            if source == "proactive":
-                                self._proactive_voiced(line_id, "".join(spoken).strip(), reason)
-                            if on_voiced is not None:
-                                trace["voiced"] = True
-                                on_voiced()
-                            if self.state is not None:
-                                self.state.on_event("line")  # she voices it from here
-                            utterance = self._begin_utterance(line_id, generation, trace["trace_id"], policy)
-                            trace["utterance_id"] = utterance  # the line's feed events carry it from the next one
-                        speech_id = self.speech.add_clause(utterance, clause)
-                        if speech_id is not None:
-                            self._speech_requested(trace, speech_id, line_id, clause)
-                            intent = next((intent for at, intent in marks if start <= at < end), None)
-                            last_clause = (speech_id, intent is not None)
-                            if intent is not None:
-                                self._clause_intent(line_id, intent, generation, trace["trace_id"],
-                                                    self.speech.clause_ref(speech_id))
+                                                self.speech.clause_ref(speech_id))
 
-                def show(text):
-                    """A line shown only as text: text_line started at its first visible text, then its first marker
-                    as its clause_intent, so the host's body talks with the words."""
-                    nonlocal shown, shown_intent
-                    if utterance is not None or not (self.speech is None or self._text_only(source)) \
-                            or self._stale(cancel, generation):
-                        return
-                    if shown is None and text.strip():
-                        shown = 0
-                        self._text_line(line_id, generation, trace["trace_id"])
-                    if shown is not None and intents and not shown_intent:
-                        shown_intent = True
-                        self._clause_intent(line_id, intents[0], generation, trace["trace_id"], None)
-                mouth = prepared
-                _, consent_epoch = self.sync_privacy()
-                self._line_consent[cancel] = consent_epoch
-                if scripted is None:
-                    self._line_material.pop(cancel, None)
-                    mouth.dispatch_allowed = lambda: not self._stale(cancel, generation)
-                    mouth.history_text = _kept(source, text)
+            def show(text):
+                """A line shown only as text: text_line started at its first visible text, then its first marker
+                as its clause_intent, so the host's body talks with the words."""
+                nonlocal shown, shown_intent
+                if utterance is not None or not (self.speech is None or self._text_only(source)) \
+                        or self._stale(cancel, generation):
+                    return
+                if shown is None and text.strip():
+                    shown = 0
+                    self._text_line(line_id, generation, trace["trace_id"])
+                if shown is not None and intents and not shown_intent:
+                    shown_intent = True
+                    self._clause_intent(line_id, intents[0], generation, trace["trace_id"], None)
+
+            _, consent_epoch = self.sync_privacy()
+            self._line_consent[cancel] = consent_epoch
+            if scripted is None:
+                self._line_material.pop(cancel, None)
+                mouth.dispatch_allowed = lambda: not self._stale(cancel, generation)
+                mouth.history_text = _kept(source, text)
+                mouth.history_lock = self._mouth_lock
+            with self._write_lock:
                 # The character agent's preparation already recorded what its context used for this line.
                 prepared_line, prepared_kinds = self._line_context.get(cancel, (None, set()))
                 if cancel not in self._side_lines:  # a main line's context replaces the last main line's
                     for key in [key for key in tuple(self._line_context) if key not in self._side_lines]:
                         self._line_context.pop(key, None)
                 self._line_context[cancel] = (line_id, prepared_kinds if prepared_line == line_id else set())
-                past = getattr(mouth, "history", [])
-                last_before = past[-1] if past else None  # the last turn before this line's stream
-                earlier = [turn[0] for turn in past]
-                if self.tts_ensurer is not None and not self._text_only(source):
-                    self.tts_ensurer.request()  # a cold TTS starts while the model writes the line
-                if scripted is None:
-                    from character_agent.presentation import StreamedReply
-                    if isinstance(mouth, StreamedReply):
-                        with self._write_lock:
-                            self._turn_facts = None  # settled() fills this once the run finishes
-                    else:
-                        self._use_facts(trace, cancel, mouth, self._fact_query(text, source, reason), source)
-                    stream = mouth.stream(text, "")
+            if self.tts_ensurer is not None and not self._text_only(source):
+                self.tts_ensurer.request()  # a cold TTS starts while the model writes the line
+            if scripted is None:
+                from character_agent.presentation import StreamedReply
+                if isinstance(mouth, StreamedReply):
+                    with self._write_lock:
+                        self._turn_facts = None  # settled() fills this once the run finishes
                 else:
-                    stream = (scripted,)
-                try:
-                    if self._stale(cancel, generation):
-                        cancel.set()
-                        stream = iter(())
-                    for delta in stream:
-                        if self._stale(cancel, generation):
-                            break
-                        raw.append(delta)
-                        piece, at = _marked(markers, delta) if scripted is None else ((delta, [], []), [])
-                        if len(markers.motions) > performed:
-                            motion = getattr(self, "motion", None)  # None: no performer, the marker is dropped
-                            driver = None if motion is None else effective(self)["motion"]["driver"]
-                            if driver in ("generated", "game"):
-                                play = motion.start if driver == "generated" and plugins.on("motion_generation") else motion.gesture
-                                for entry in markers.motions[performed:]:
-                                    play(entry["prompt"], entry["seconds"], generation,
-                                         trace["trace_id"], trace["remember"])
-                            performed = len(markers.motions)
-                        marks += [(sum(map(len, spoken)) + offset, intent) for offset, intent in at]
-                        spoken.append(piece[0])
-                        intents += piece[1]
-                        self._line(trace, *piece, cancel, generation, source, reason=reason)
-                        show(piece[0])
-                        voice(splitter.feed(piece[0]))
-                except Exception as e:  # the line ends either way; the error name goes to the client
-                    error = str(e) if isinstance(e, ModelError) else getattr(e, "code", None) or type(e).__name__
-                finally:
-                    close = getattr(stream, "close", None)
-                    if close is not None:
-                        close()
-                tail = markers.close()
-                spoken.append(tail[0])
-                intents += tail[1]
-                words = "".join(spoken).strip()
-                state = "cancelled" if self._stale(cancel, generation) else "failed" if error else "completed"
-                if state == "cancelled":
-                    error = None  # closing an interrupted HTTP stream is cancellation, not provider failure
-                # The mouth rebuilds each turn's list for every request but keeps its user message.
-                if not self._current(trace) and past and (last_before is None or past[-1][0] is not last_before[0]):
-                    past.pop()  # a reset or a chat clear emptied the mouth's window after this line began
-                turn = self._turn_facts if self._turn_facts and self._turn_facts["line_id"] == line_id else None
-                if turn is not None and state == "completed" and past:
-                    turn["entry"] = past[-1]  # a finished stream has just appended this turn
-                if changed or state == "completed" and self._facts_changed(line_id):
-                    if not changed:
-                        memory_cut()
-                    state, error = "cancelled", "memory_changed"
-                    if turn is not None:
-                        past[:] = [t for t in past if t is not turn["entry"]]
-                if not error and not self._stale(cancel, generation):
-                    voice(splitter.feed(tail[0]) + splitter.close(), last=True)
-                    if self._stale(cancel, generation):  # the delivery check or a cancel stopped its last clauses
-                        state = "cancelled"
-                if state == "cancelled" and past and (last_before is None or past[-1][0] is not last_before[0]):
-                    past.pop()  # an unsaid reply leaves the mouth's window
-                if utterance is not None:
-                    self.speech.end_utterance(utterance)
-                    if error == "memory_changed":
-                        self.speech.cancel_utterance(utterance, immediate=True)
-                if state == "cancelled" and cancel in self._context_cut:
-                    error = "context_cleared"
-                cut = state == "cancelled" and not error and cancel in self._user_cut and utterance is not None \
-                    and self.speech_readers  # receipts are the record only while a renderer reads the speech stream
-                kept = self._heard.get(line_id) if cut else None  # what was heard of a line the user cut
-                if cut and kept is None \
-                        and not any(clause["played"] in PLAYING for clause in self.speech.utterance(utterance)):
-                    kept = self.speech.heard_utterance(utterance)  # each clause ended: no receipt settles it
-                if kept:
-                    state = "interrupted"
-                if turn is not None and self.memory is not None and state in ("completed", "interrupted"):
-                    self.memory.record_uses([(fact_id, version) for fact_id, version in turn["facts"]
-                                             if turn["texts"].get(fact_id)
-                                             and mentions(kept or words, turn["texts"][fact_id])],
-                                            line_id, "mentioned")
-                self._record(trace, source, text, kept or words, state, started_at, kept or "".join(raw))
-                self._step(trace, "line.parsed", new_span_id(), texts={"text": words},
-                           attrs={"line_id": line_id, "intents": intents, "target": None,
-                                  "first_sentence_only": False})
-                if state == "completed":
-                    show(words)  # text or a marker only the tail held back
-                    reply_language = self.reply_language_code()
-                    if reply_language is not None:
-                        self.language_lines += 1
-                        self.language_mismatched += mismatch(reply_language, words)
-                if utterance is None and intents and state == "completed" and not shown_intent \
-                        and not self._stale(cancel, generation):
-                    self._clause_intent(line_id, intents[0], generation, trace["trace_id"], None)  # shown only
-                self._line(trace, *tail, cancel, generation, source, final=True, error=error, reason=reason)
-                if shown is not None and state == "completed":
-                    shown = min(TEXT_HOLD_MAX_MS, TEXT_HOLD_MS * len(words))
-                if source == "gift" and state == "completed":
-                    self.feed.publish("gift", {**trace["gift"], "state": "answered", "line_id": line_id})
-                if utterance is None and words and not error and not self._stale(cancel, generation):
-                    if source == "proactive":
-                        self._proactive_voiced(line_id, words, reason)  # a line nobody hears counts once it is all shown
-                    if on_voiced is not None:
-                        trace["voiced"] = True
-                        on_voiced()
-                    if self.state is not None:
-                        self.state.on_event("line")
-                if source == "proactive" and utterance is not None and words:
-                    self._log_proactive_line(line_id, words, reason)
+                    self._use_facts(trace, cancel, mouth, self._fact_query(text, source, reason), source)
+                stream = mouth.stream(text, "")
+            else:
+                stream = (scripted,)
+            try:
                 if self._stale(cancel, generation):
-                    self._cancel_acked(trace)
-                    if cut:
-                        with self._write_lock:
-                            if self._current(trace):
-                                user = {"role": "user", "content": _kept(source, text)}
-                                if kept:
-                                    self._keep_turn(line_id, user, earlier, kept)
-                                else:
-                                    self._cut_lines[line_id] = (user, earlier, self._line_facts(line_id), trace.get("conversation_id"))
-                                    while len(self._cut_lines) > LINE_ENTRIES:
-                                        self._cut_lines.popitem(last=False)
-                        if not kept:  # an end receipt that came before the line was in _cut_lines
-                            self._dropped((line_id, utterance, None))
-                elif utterance is not None and not error and past:  # a finished stream has just appended this turn
+                    cancel.set()
+                    stream = iter(())
+                for delta in stream:
+                    if self._stale(cancel, generation):
+                        break
+                    raw.append(delta)
+                    piece, at = _marked(markers, delta) if scripted is None else ((delta, [], []), [])
+                    if len(markers.motions) > performed:
+                        motion = getattr(self, "motion", None)  # None: no performer, the marker is dropped
+                        driver = None if motion is None else effective(self)["motion"]["driver"]
+                        if driver in ("generated", "game"):
+                            play = motion.start if driver == "generated" and plugins.on("motion_generation") else motion.gesture
+                            for entry in markers.motions[performed:]:
+                                play(entry["prompt"], entry["seconds"], generation,
+                                     trace["trace_id"], trace["remember"])
+                        performed = len(markers.motions)
+                    marks += [(sum(map(len, spoken)) + offset, intent) for offset, intent in at]
+                    spoken.append(piece[0])
+                    intents += piece[1]
+                    self._line(trace, *piece, cancel, generation, source, reason=reason)
+                    show(piece[0])
+                    voice(splitter.feed(piece[0]))
+            except Exception as e:  # the line ends either way; the error name goes to the client
+                error = str(e) if isinstance(e, ModelError) else getattr(e, "code", None) or type(e).__name__
+            finally:
+                close = getattr(stream, "close", None)
+                if close is not None:
+                    close()
+            tail = markers.close()
+            spoken.append(tail[0])
+            intents += tail[1]
+            words = "".join(spoken).strip()
+            state = "cancelled" if self._stale(cancel, generation) else "failed" if error else "completed"
+            if state == "cancelled":
+                error = None  # closing an interrupted HTTP stream is cancellation, not provider failure
+            turn = self._turn_facts if self._turn_facts and self._turn_facts["line_id"] == line_id else None
+            if changed or state == "completed" and self._facts_changed(line_id):
+                if not changed:
+                    memory_cut()
+                state, error = "cancelled", "memory_changed"
+            if not error and not self._stale(cancel, generation):
+                voice(splitter.feed(tail[0]) + splitter.close(), last=True)
+                if self._stale(cancel, generation):  # the delivery check or a cancel stopped its last clauses
+                    state = "cancelled"
+                    if changed:
+                        error = "memory_changed"
+            added = None
+            with self._mouth_lock:
+                past = getattr(mouth, "history", [])
+                if past:
+                    reply_turn = getattr(mouth, "turn", None)
+                    if reply_turn is not None:
+                        added = reply_turn if any(t is reply_turn for t in past) else None
+                    else:
+                        added = next((t for t in reversed(past) if id(t[0]) not in before_users
+                                      and not any(t is e for e in self._line_entries.values())), None)
+                if added is not None and (not self._current(trace) or state == "cancelled"):
+                    past[:] = [t for t in past if t is not added]
+                    added = None
+                elif turn is not None and state == "completed" and added is not None:
+                    turn["entry"] = added  # a finished stream has just appended this turn
+            if utterance is not None:
+                self.speech.end_utterance(utterance)
+                if error == "memory_changed":
+                    self.speech.cancel_utterance(utterance, immediate=True)
+            if state == "cancelled" and cancel in self._context_cut:
+                error = "context_cleared"
+            cut = state == "cancelled" and not error and cancel in self._user_cut and utterance is not None \
+                and self.speech_readers  # receipts are the record only while a renderer reads the speech stream
+            kept = self._heard.get(line_id) if cut else None  # what was heard of a line the user cut
+            if cut and kept is None \
+                    and not any(clause["played"] in PLAYING for clause in self.speech.utterance(utterance)):
+                kept = self.speech.heard_utterance(utterance)  # each clause ended: no receipt settles it
+            if kept:
+                state = "interrupted"
+            if turn is not None and self.memory is not None and state in ("completed", "interrupted"):
+                self.memory.record_uses([(fact_id, version) for fact_id, version in turn["facts"]
+                                         if turn["texts"].get(fact_id)
+                                         and mentions(kept or words, turn["texts"][fact_id])],
+                                        line_id, "mentioned")
+            self._record(trace, source, text, kept or words, state, started_at, kept or "".join(raw))
+            self._step(trace, "line.parsed", new_span_id(), texts={"text": words},
+                       attrs={"line_id": line_id, "intents": intents, "target": None,
+                              "first_sentence_only": False})
+            if state == "completed":
+                show(words)  # text or a marker only the tail held back
+                reply_language = self.reply_language_code()
+                if reply_language is not None:
+                    self.language_lines += 1
+                    self.language_mismatched += mismatch(reply_language, words)
+            if utterance is None and intents and state == "completed" and not shown_intent \
+                    and not self._stale(cancel, generation):
+                self._clause_intent(line_id, intents[0], generation, trace["trace_id"], None)  # shown only
+            self._line(trace, *tail, cancel, generation, source, final=True, error=error, reason=reason)
+            if shown is not None and state == "completed":
+                shown = min(TEXT_HOLD_MAX_MS, TEXT_HOLD_MS * len(words))
+            if source == "gift" and state == "completed":
+                self.feed.publish("gift", {**trace["gift"], "state": "answered", "line_id": line_id})
+            if utterance is None and words and not error and not self._stale(cancel, generation):
+                if source == "proactive":
+                    self._proactive_voiced(line_id, words, reason)  # a line nobody hears counts once it is all shown
+                if on_voiced is not None:
+                    trace["voiced"] = True
+                    on_voiced()
+                if self.state is not None:
+                    self.state.on_event("line")
+            if source == "proactive" and utterance is not None and words:
+                self._log_proactive_line(line_id, words, reason)
+            if self._stale(cancel, generation):
+                self._cancel_acked(trace)
+                if cut:
                     with self._write_lock:
                         if self._current(trace):
-                            self._line_entries[line_id] = past[-1]
-                            while len(self._line_entries) > LINE_ENTRIES:
-                                self._line_entries.popitem(last=False)
+                            user = {"role": "user", "content": _kept(source, text)}
+                            if kept:
+                                self._keep_turn(line_id, user, earlier, kept)
+                            else:
+                                self._cut_lines[line_id] = (user, earlier, self._line_facts(line_id), trace.get("conversation_id"))
+                                while len(self._cut_lines) > LINE_ENTRIES:
+                                    self._cut_lines.popitem(last=False)
+                    if not kept:  # an end receipt that came before the line was in _cut_lines
+                        self._dropped((line_id, utterance, None))
+            elif utterance is not None and not error and added is not None:  # a finished stream has just appended this turn
+                with self._write_lock:
+                    if self._current(trace):
+                        self._line_entries[line_id] = added
+                        while len(self._line_entries) > LINE_ENTRIES:
+                            self._line_entries.popitem(last=False)
+            with self._mouth_lock:
                 if line_id in self._heard:  # cut before its row and window turn existed
                     self._settle(line_id, self._heard[line_id])
                 self._apply_window_ops()
@@ -667,6 +682,9 @@ class TurnsMixin:
             if shown is not None:  # a started text_line ends even when its line went stale
                 self._text_line(line_id, generation, trace["trace_id"], shown)
             self._window_changed()  # a receipt queued after the last apply, or on a path that never applied
+            with self._mouth_cv:
+                self._streaming_lines -= 1
+                self._mouth_cv.notify_all()
             if source == "ritual" and self.rituals is not None:
                 try:  # while still live: a tap after it sees what it changed
                     self.rituals.settled(line_id, state)

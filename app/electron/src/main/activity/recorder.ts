@@ -9,11 +9,14 @@ import { type AttentionSample, type BlacklistRules, hides } from '../../common/a
 import { asObject } from '../../common/json.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
+import type { WorkspaceWatch } from '../helper/workspace.ts';
 
 export interface ActivityPorts {
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
   /** Shared `ax.watch` mux; direct `helper.request` used if omitted. */
   axWatch?: AxWatchMux;
+  /** Shared `workspace.watch` broadcaster; direct `helper.request` used if omitted. */
+  workspace?: WorkspaceWatch;
   /** `POST /context/events`; the HTTP status, 0 when agentd could not be reached. */
   post(body: { events: Record<string, unknown>[] }): Promise<number>;
   /** `<agentd_state_dir>/blacklist.json`'s rules now. */
@@ -57,6 +60,7 @@ export class ActivityRecorder {
   private readonly queue = new ActivityEventQueue();
   private latestSample: AttentionSample | null = null;
   private cancelTick: (() => void) | null = null;
+  private stopWorkspace: (() => void) | null = null;
   private target: Front | null = null;
   /** The pid the helper watches and whether it sends the selected text and the value. */
   private watched: { pid: number; selected: boolean } | null = null;
@@ -87,6 +91,7 @@ export class ActivityRecorder {
     if (this.running) return;
     this.lastPost = this.seconds();
     this.cancelTick = this.ports.every(TICK_MS, () => this.tick());
+    this.stopWorkspace ??= this.ports.workspace?.subscribe((data) => this.workspaceChanged(data)) ?? null;
     void this.watchWorkspace();
   }
 
@@ -95,6 +100,8 @@ export class ActivityRecorder {
     if (!this.running) return;
     this.cancelTick?.();
     this.cancelTick = null;
+    this.stopWorkspace?.();
+    this.stopWorkspace = null;
     this.generation += 1;
     this.detach();
     void this.unwatch();
@@ -111,12 +118,17 @@ export class ActivityRecorder {
   /** A helper event; `workspace.changed` for a new front app and `ax.notification` are read. */
   event(name: string, data: Record<string, unknown>): void {
     if (!this.running) return;
-    if (name === 'workspace.changed' && data.reason === 'front_app') {
-      if (typeof data.front_pid === 'number') void this.attachFront();
-      else void this.attach(null);
+    if (name === 'workspace.changed') {
+      if (!this.ports.workspace) this.workspaceChanged(data);
     } else if (name === 'ax.notification' && (data.watch_id === undefined || data.watch_id === WATCH_ID)) {
       this.handle(data);
     }
+  }
+
+  private workspaceChanged(data: Record<string, unknown>): void {
+    if (!this.running || data.reason !== 'front_app') return;
+    if (typeof data.front_pid === 'number') void this.attachFront();
+    else void this.attach(null);
   }
 
   private seconds(): number {
@@ -129,7 +141,9 @@ export class ActivityRecorder {
   }
 
   private async watchWorkspace(): Promise<void> {
-    const reply = await this.ports.helper.request('workspace.watch', { enabled: true });
+    const reply = this.ports.workspace
+      ? await this.ports.workspace.ensure()
+      : await this.ports.helper.request('workspace.watch', { enabled: true });
     if (reply.ok) this.workspaceWatched = true;
     else this.ports.log(`ACTIVITY workspace.watch failed code=${reply.error.code}`);
     await this.attachFront();

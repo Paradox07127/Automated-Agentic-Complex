@@ -49,7 +49,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/memory/export', templates: ['/memory/export'], class: 'read', surfaces: ['main'], plugin: 'light_ai' },
   { method: 'GET', path: '^/memory/facts/([^/]{1,64})/versions$', templates: ['/memory/facts/:fact_id/versions'], class: 'read', surfaces: ['main'], plugin: 'light_ai', response: 'memory-versions.json' },
   { method: 'GET', path: '^/memory/facts/([^/]{1,64})/cascade$', templates: ['/memory/facts/:fact_id/cascade'], class: 'read', surfaces: ['main'], plugin: 'light_ai' },
-  { method: 'GET', path: '/diag/state', templates: ['/diag/state'], class: 'read', surfaces: ['main', 'onboarding'] },
+  { method: 'GET', path: '/diag/state', templates: ['/diag/state'], class: 'read', surfaces: ['main', 'onboarding'], response: 'diag-state.json' },
   { method: 'GET', path: '/diag/stream', templates: ['/diag/stream'], class: 'stream', surfaces: [] },
   { method: 'GET', path: '/blacklist', templates: ['/blacklist'], class: 'read', surfaces: ['main'], plugin: 'screen_awareness' },
   { method: 'GET', path: '/desktop/presence', templates: ['/desktop/presence'], class: 'host_only', surfaces: [], response: 'desktop-presence.json' },
@@ -738,6 +738,201 @@ export interface MemoryDaysResponse {
 
 /** protocol/C6-agentd-api/fixtures/memory-versions.json */
 export interface MemoryVersionsResponse { versions: Array<{ version: number; text: string; source: string; by: string | null; at: number }> }
+
+/** protocol/C6-agentd-api/fixtures/diag-state.json */
+export interface DiagStateResponse {
+  hooks: {
+    claude: { installed: boolean | null; last_at: string | null };
+    codex: { installed: boolean | null; last_at: string | null };
+    updated_at: string;
+  };
+  turn: {
+    turn_id: string | null;
+    trace_id: string | null;
+    source: string | null;
+    generation: number | null;
+    phase: string | null;
+    phases_ms: Record<string, number>;
+    language: { lines: number; mismatched: number };
+    updated_at: string;
+  };
+  mouth_voice: {
+    mouth: string;
+    voice: string | null;
+    muted: boolean;
+    character_voice: boolean;
+    avatar_visible: boolean;
+    speech_failed: { speech_id: string; reason: string | null; at: string } | null;
+    updated_at: string;
+  };
+  gate: {
+    enabled: boolean;
+    companion_mode: boolean;
+    quiet_hours: Array<number[]>;
+    meeting: boolean;
+    fullscreen: boolean;
+    user_speaking: boolean;
+    cooldown_s: Record<string, number>;
+    cross_cooldown_s: number;
+    today: number;
+    daily_limit: number;
+    blocked_today: number;
+    updated_at: string;
+  };
+  proactive: {
+    focus: { category: string; dwell_s: number } | null;
+    next_judge_at: string | null;
+    held: unknown;
+    last_judge: { backend: string; answers: Array<{ id: string; value: boolean; prob: number }>; at: string } | null;
+    misses: number | null;
+    factor: number | null;
+    updated_at: string;
+  };
+  observation: {
+    policy_epoch: number | null;
+    pending: Array<{ request_id: string; window_id: number; mode: string; reason: unknown; waited_ms: number }>;
+    recent: Array<{ request_id: string; mode: string; state: string; reason: string | null; at: string }>;
+    paused_until: unknown;
+    quiet_until: unknown;
+    meeting: boolean;
+    off: boolean;
+    updated_at: string;
+  };
+  body: { activity: string | null; mood: string | null; updated_at: string };
+  sessions: {
+    sessions: Array<{ display_session: string; effective_state: string; observed_at: string; stale: boolean }>;
+    updated_at: string;
+  };
+  budget: {
+    screenshots: { used: number; reserved: number; released: number; limit: number } | null;
+    model: {
+      calls: number;
+      input_tokens: number;
+      cache_creation_input_tokens: number;
+      cache_read_input_tokens: number;
+      output_tokens: number;
+      cost_usd: number;
+      unpriced: number;
+      incomplete: number;
+      failed: number;
+      cancelled: number;
+      local: number;
+      usage_missing: number;
+      pricing_unverified: number;
+      by_call: Record<string, {
+        calls: number;
+        input_tokens: number;
+        cache_creation_input_tokens: number;
+        cache_read_input_tokens: number;
+        output_tokens: number;
+        cost_usd: number;
+        unpriced: number;
+        incomplete: number;
+        failed: number;
+        cancelled: number;
+        local: number;
+        usage_missing: number;
+        pricing_unverified: number;
+      }>;
+      by_channel: Record<string, {
+        calls: number;
+        input_tokens: number;
+        cache_creation_input_tokens: number;
+        cache_read_input_tokens: number;
+        output_tokens: number;
+        cost_usd: number;
+        unpriced: number;
+        incomplete: number;
+        failed: number;
+        cancelled: number;
+        local: number;
+        usage_missing: number;
+        pricing_unverified: number;
+      }>;
+    } | null;
+    redactions: { key: number; email: number; phone: number } | null;
+    updated_at: string;
+  };
+  connections: {
+    agentd: { started_at: string; epoch: number };
+    tts: {
+      configured: boolean;
+      result: unknown;
+      at: unknown;
+      provider: string;
+      state: string;
+      reason: string | null;
+      retry_after_s: unknown;
+      token_set: boolean;
+    };
+    browser: { last_message_at: string | null };
+    avatar: { speech_readers: number; heartbeat_at: unknown };
+    updated_at: string;
+  };
+  context: {
+    items: Array<{ type: string; observation_id: unknown; at: string; expires_at: string | null; expired: boolean }>;
+    window: { app: string | null; title: { len: number; head: string } | null } | null;
+    page: {
+      url_host: string;
+      title: { len: number; head: string } | null;
+      text: { len: number; head: string } | null;
+      at: string;
+      expires_at: string;
+    } | null;
+    selection: {
+      url_host: string;
+      title: { len: number; head: string } | null;
+      text: { len: number; head: string } | null;
+      at: string;
+      expires_at: string;
+    } | null;
+    activity: {
+      activity: string;
+      confidence: number;
+      corrected: boolean;
+      until: unknown;
+      mode: string;
+      state: string;
+      evidence: string[];
+    } | null;
+    rejected: { request_id: string; state: string; detail: string; at: string; reason: string } | null;
+    sources: { screenshots: string; window_text: string; page_text: string };
+    updated_at: string;
+  };
+  behavior: {
+    running: Array<{ behavior_id: string; type: string; target: unknown; since: string }>;
+    switches: { stay_in_place: boolean; sit_window_top: boolean; hold_window_edge: boolean };
+    last_receipt: { behavior_id: string; phase: string; reason: unknown; at: string } | null;
+    capability_character: string | null;
+    capabilities: Record<string, string | null> | null;
+    unsupported: Record<string, number>;
+    updated_at: string;
+  };
+  character_state: {
+    character_id: string | null;
+    energy: number | null;
+    valence: number | null;
+    engagement: number | null;
+    activity: unknown;
+    labels: { energy: string; mood: string; engagement: string } | null;
+    causes: Array<{ attr: string; cause: string; delta: number; at: string }>;
+    affects_behavior: boolean;
+    updated_at: string;
+  };
+  interaction: {
+    name: string;
+    model_every: number;
+    model_refresh: number;
+    proactive_speech: boolean;
+    same_cooldown: number;
+    random_tick_scale: number;
+    wander_scale: number;
+    focus_walk_probability: number;
+    updated_at: string;
+  };
+  rituals: { pending: string[]; today: Array<{ kind: string; line_id: string; at: string }>; updated_at: string };
+  stages: { window_s: number; nodes: Record<string, { p50_ms: number; n: number }>; updated_at: string };
+}
 
 /** protocol/C6-agentd-api/fixtures/desktop-presence.json */
 export interface DesktopPresenceResponse {
@@ -1604,6 +1799,7 @@ export interface AgentdResponses {
   'GET /memory/tasks/:task_id': MemoryTaskResponse;
   'GET /memory/days': MemoryDaysResponse;
   'GET /memory/facts/:fact_id/versions': MemoryVersionsResponse;
+  'GET /diag/state': DiagStateResponse;
   'GET /desktop/presence': DesktopPresenceResponse;
   'GET /user/now': UserNowResponse;
   'GET /model/settings': ModelSettingsResponse;

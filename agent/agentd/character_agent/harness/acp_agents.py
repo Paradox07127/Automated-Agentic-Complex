@@ -7,19 +7,16 @@ import shutil
 import subprocess
 import tempfile
 
+from . import deepseek
 from .acp_runner import CLIENT_CAPABILITIES, AcpAgent, AcpError, RunnerFailure
 from .transport import without_own_env
 
 REGISTRY = Path(__file__).resolve().with_name("acp_registry.json")
 SEARCH_DIRS = ("/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin", "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin",
-               # The dsh that the DeepSeek desktop client ships, for when the CLI is not installed.
-               "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin")
-# Turns off DeepSeek Harness's session-log upload; the locked patch also turns off its own tools, so its model sees
-# only Endfield's MCP tools. JSON, which dsh reads as YAML, because the app bundle ships only .py/.json/... files from agentd.
-DSH_PATCH = Path(__file__).resolve().with_name("dsh-acp.patch.json")
-DSH_LOCKED_PATCH = Path(__file__).resolve().with_name("dsh-acp-locked.patch.json")
-# Moves dsh's ACP model route to the DeepSeek account that the DeepSeek desktop client signs in (shared ~/.dsh).
-DSH_ACCOUNT_PATCH = Path(__file__).resolve().with_name("dsh-acp-account.patch.json")
+               deepseek.SEARCH_DIR)
+DSH_PATCH = deepseek.DSH_PATCH
+DSH_LOCKED_PATCH = deepseek.DSH_LOCKED_PATCH
+DSH_ACCOUNT_PATCH = deepseek.DSH_ACCOUNT_PATCH
 
 # Registry id -> (command name after a global install, ACP arguments). Binary entries use the
 # registry's darwin-aarch64 cmd file name and args; npm and uv entries use the package's `bin` or
@@ -101,7 +98,7 @@ def launch(agent, native_tools):
     if native_tools:
         return agent["command"], env, None, None
     lock = LOCKS.get(agent["id"], {})
-    command = [str(DSH_LOCKED_PATCH) if arg == str(DSH_PATCH) else arg for arg in agent["command"]]
+    command = deepseek.lock_command(agent["command"])
     return command, {**env, **lock.get("env", {})}, lock.get("session_meta"), lock.get("mode")
 
 
@@ -267,29 +264,6 @@ def logout(command, env):
     return asyncio.run(_auth_call(list(command), env, "logout", {}, 30, None)) is None
 
 
-async def _account_models(command, timeout):
-    async def no_requests(_method, _params):
-        return None
-
-    with tempfile.TemporaryDirectory(prefix="efacp-probe-") as cwd:
-        agent = AcpAgent(command, acp_child_env(), cwd, no_requests, lambda *_: None, lambda _code: None)
-        try:
-            await agent.start()
-            await agent.request("initialize", {"protocolVersion": 1, "clientCapabilities": CLIENT_CAPABILITIES,
-                "clientInfo": {"name": "endfield_personal_agent", "version": "1"}}, timeout=timeout)
-            session = await agent.request("session/new", {"cwd": cwd, "mcpServers": []}, timeout=timeout)
-            return [option["value"] for config in session.get("configOptions") or [] if config.get("id") == "model"
-                    for group in config.get("options") or [] if group.get("group") == "deepseek-account"
-                    for option in group.get("options") or []]
-        except (RunnerFailure, AcpError):
-            return []
-        finally:
-            await agent.disconnect()
-
-
 def deepseek_signed_in(command, timeout=20):
-    """Whether dsh `command` (DSH_ACCOUNT_PATCH applied) has a DeepSeek account signed in. Signed out, the account route
-    lists only the model the patch selects; signed in, it lists the account's own models besides it."""
-    selected = json.dumps(["deepseek-account", json.loads(DSH_ACCOUNT_PATCH.read_text(encoding="utf-8"))[0]["config"]["model"]],
-                          separators=(",", ":"))
-    return any(value != selected for value in asyncio.run(_account_models(list(command), timeout)))
+    """Whether dsh `command` (DSH_ACCOUNT_PATCH applied) has a DeepSeek account signed in."""
+    return deepseek.signed_in(command, timeout=timeout, agent_cls=AcpAgent, env_fn=acp_child_env)

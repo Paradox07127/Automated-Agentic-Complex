@@ -122,7 +122,7 @@ class UserNowTest(unittest.TestCase):
         self.assertEqual((game["doing"], game["stage"]), ("gaming", "offstage"))
         self.assertEqual(self.beats(5, front_gpu=.6)["doing"], "gaming")  # not fullscreen: leaves after 5 s
         self.assertEqual(self.beat(1, front_gpu=.6)["doing"], "idle")
-        self.assertEqual(self.beats(10, front_gpu=.4, fullscreen=True)["doing"], "idle")
+        self.assertEqual(self.beats(10, front_gpu=.1, fullscreen=True)["doing"], "idle")
 
     def test_content_kinds_with_hold(self):
         self.beat()

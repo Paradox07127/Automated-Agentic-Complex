@@ -96,6 +96,7 @@ import { saveSettings, settingsOps } from './ops/settings.ts';
 import { ProcessHistory, processState } from './ops/supervisor.ts';
 import { runAgentdTool, validationHost } from './ops/tools.ts';
 import { HelperSupervisor } from './helper/supervisor.ts';
+import { WorkspaceWatch } from './helper/workspace.ts';
 import { type PackagedLaunch, packagedConfigPath, packagedContents, preparePackaged, webRoot } from './packaged.ts';
 import { AvatarPlacer } from './placement/controller.ts';
 import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
@@ -528,6 +529,7 @@ const sharedBlacklist = config && !process.argv.includes('--no-attention')
   ? new BlacklistFile(join(config.agentdStateDir, 'blacklist.json')).watch()
   : null;
 let axWatch: AxWatchMux | null = null;
+let workspaceWatch: WorkspaceWatch | null = null;
 /** The C12 platform helper; the ops reach it through `OpsContext.helper`. */
 const helper = config && new HelperSupervisor({
   executable: helperExecutable(APP_DIR, undefined, CONTENTS), supportDir: config.supportDir, clientVersion: app.getVersion(),
@@ -542,6 +544,7 @@ const helper = config && new HelperSupervisor({
     control?.helper(state.kind === 'running');
   },
   onEvent: (e) => {
+    workspaceWatch?.event(e.event, e.data);
     axWatch?.event(e.event, e.data);
     pushToTalk?.event(e.event, e.data);
     attention?.event(e.event, e.data);
@@ -553,6 +556,7 @@ const helper = config && new HelperSupervisor({
   },
 });
 axWatch = helper && !process.argv.includes('--no-attention') ? new AxWatchMux(helper) : null;
+workspaceWatch = helper && !process.argv.includes('--no-attention') ? new WorkspaceWatch(helper) : null;
 /** The status monitor's CPU and memory readings, shared across surfaces via `ac-helper` when running. */
 const processUsage = helper ? processUsageReader(helper) : null;
 const cpuSeconds = processUsage ? processUsage.cpuSeconds : cpuSecondsReader(shellPlatform(), null);
@@ -619,7 +623,7 @@ const readKeyIdle = () => attention?.lastSample?.input?.idles.key ?? powerMonito
 /** The surfaces and giving way over the helper (src/main/attention/watchers.ts), whatever the plug-ins; none with
  *  `--no-attention`. */
 const watchers = config && hostLink && helper ? shellWatchers({
-  argv: process.argv, platform: shellPlatform(), helper, link: hostLink, saved: () => readSaved(configPath), plan,
+  argv: process.argv, platform: shellPlatform(), helper, ...(workspaceWatch && { workspace: workspaceWatch }), link: hostLink, saved: () => readSaved(configPath), plan,
   cursor: () => c3Cursor(cursorSpace ??= c3Space(screen), screen.getCursorScreenPoint()),
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   attention: () => attention,
@@ -642,7 +646,7 @@ const watchers = config && hostLink && helper ? shellWatchers({
 /** The activity and timeline recorders (src/main/attention/watchers.ts), each running while agentd runs with its subsystem in
  *  the plan; none with `--no-attention`. */
 const recorders = config && helper && agentdClient !== null ? shellRecorders({
-  argv: process.argv, helper, ...(axWatch && { axWatch }), ...(sharedBlacklist && { blacklist: sharedBlacklist }), agentd: agentdClient, agentdStateDir: config.agentdStateDir,
+  argv: process.argv, helper, ...(axWatch && { axWatch }), ...(workspaceWatch && { workspace: workspaceWatch }), ...(sharedBlacklist && { blacklist: sharedBlacklist }), agentd: agentdClient, agentdStateDir: config.agentdStateDir,
   saved: () => readSaved(configPath), ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]), plan,
   log: (line) => appendLog(config!.supportDir, 'companion', line),
 }) : null;

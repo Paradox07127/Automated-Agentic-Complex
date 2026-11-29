@@ -9,6 +9,7 @@ import {
   type SurfaceInput, type SurfaceMessage, type SurfaceScreen, type SurfaceWindow, SurfaceTracking, TRACKING,
 } from '../../common/surfaces.ts';
 import type { LinkEvent, SurfaceTrackEvent, SurfaceUpdate } from '../renderer/link.ts';
+import type { WorkspaceWatch } from '../helper/workspace.ts';
 
 /** The link's tick. */
 const TICK_MS = 1000 / 60;
@@ -32,6 +33,8 @@ export interface SurfaceLink {
 
 export interface SurfacePorts {
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
+  /** Shared `workspace.watch` broadcaster; direct `helper.request` used if omitted. */
+  workspace?: WorkspaceWatch;
   link: SurfaceLink;
   /** The pointer in C3 global points. */
   cursor(): { x: number; y: number };
@@ -100,6 +103,7 @@ export class SurfaceSource {
   constructor(ports: SurfacePorts) {
     this.ports = ports;
     this.stops.push(ports.link.on((e) => this.linkEvent(e)), ports.every(TICK_MS, () => this.tick()));
+    if (ports.workspace) this.stops.push(ports.workspace.subscribe((data) => this.workspaceChanged(data)));
   }
 
   stop(): void {
@@ -131,7 +135,9 @@ export class SurfaceSource {
   }
 
   private async watchWorkspace(): Promise<void> {
-    const r = await this.ports.helper.request('workspace.watch', { enabled: true });
+    const r = this.ports.workspace
+      ? await this.ports.workspace.ensure()
+      : await this.ports.helper.request('workspace.watch', { enabled: true });
     if (!r.ok) {
       this.ports.log(`SURFACES workspace.watch failed code=${r.error.code}`);
       return;
@@ -147,7 +153,11 @@ export class SurfaceSource {
 
   /** A helper event; only `workspace.changed` is read. */
   event(name: string, data: Record<string, unknown>): void {
-    if (name !== 'workspace.changed') return;
+    if (name !== 'workspace.changed' || this.ports.workspace) return;
+    this.workspaceChanged(data);
+  }
+
+  private workspaceChanged(data: Record<string, unknown>): void {
     if (Number.isInteger(data.front_pid) || data.front_pid === null) {
       this.frontPid = data.front_pid as number | null;
       this.frontWatched = true;

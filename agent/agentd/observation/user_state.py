@@ -3,7 +3,7 @@
 derive() is pure: the events of recent_events(now - 600), activity.snapshot's inputs and activity.assemble's scene
 in, {"mode", "state", "thread", "on_mind", "blocker", "evidence"} out. UserState holds a change back until it has
 lasted HOLD seconds and keeps what was in effect when user_now's absence began. No model is asked here."""
-import itertools
+import functools
 import os
 import re
 import threading
@@ -27,7 +27,7 @@ ACTIVE_STATES = {"thinking", "running_tool", "awaiting_approval"}  # an own sess
 SESSION_RECENT = 120.0  # seconds since a related session's last event that still make it active
 TYPED_WINDOW = 300.0  # seconds of value events for music, writing, flowing and backspace
 WRITING_CHARS = 50  # net growth of typed characters that makes writing
-ERROR_WINDOW = 600.0  # seconds of value events, failures and prompts for repeat_error, fail_loop and ask_again
+ERROR_WINDOW = 600.0  # seconds of value events and failures for repeat_error and fail_loop
 ERROR_TAIL = 20  # last lines of a value searched for failure keywords
 REPEAT_MIN = 2  # value events holding one error line for repeat_error
 REPEAT_ALONE = 3  # value events holding one error line for stuck on that clue alone
@@ -35,10 +35,6 @@ STUCK_CLUES = 2
 FAIL_LOOP = 2  # failures without a success between them
 BACKSPACE_EVENTS = 3
 BACKSPACE_SHARE = 0.4  # shrink over the positive growth
-SEARCH_WINDOW = 300.0
-SEARCH_SWITCHES = 4  # switches between code and the browser
-SEARCH_WORDS = 2  # words of one error line in a browser title or selection
-ASK_JACCARD = 0.5  # character bigram Jaccard of two prompts
 FLOW_EVENTS = 3
 FLOW_SWITCHES = 2  # switches_60s at most
 SEARCHING_SWITCHES = SWITCHES
@@ -56,9 +52,6 @@ SENTENCE = re.compile(r"[。！？.!?\n]")
 HEX = re.compile(r"\b0x[0-9a-fA-F]+\b|\b[0-9a-fA-F]{7,}\b")
 PATH = re.compile(r"[~.\w-]*/[^\s:'\"()]+")
 DIGITS = re.compile(r"\d+")
-WORDS = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,}|[一-鿿]{2,}|[゠-ヿ]{2,}")
-
-_roots = {}  # doc -> its git root's directory name or None
 
 
 def derive(events, inputs, scene, now):
@@ -197,41 +190,7 @@ def _clues(events, inputs, focus, kind, typed, marks, repeats, now):
     if len(typed) >= BACKSPACE_EVENTS and shrink > 0 \
             and shrink >= BACKSPACE_SHARE * sum(max(gain, 0) for _, gain in typed):
         clues.append("backspace")
-    if _search_error(events, inputs, focus, kind, now):
-        clues.append("search_error")
-    prompts = ["".join(e["value"].split()).casefold() for e in events
-               if e["kind"] == "prompt" and e.get("value") and now - e["ts"] <= ERROR_WINDOW]
-    if any(_jaccard(a, b) >= ASK_JACCARD for a, b in itertools.combinations(prompts, 2)):
-        clues.append("ask_again")
     return clues
-
-
-def _side(event, focus, kind):
-    category = _kind(event, focus, kind)
-    return "code" if category in CODE_KINDS else "browser" if category == "browsing" else None
-
-
-def _search_error(events, inputs, focus, kind, now):
-    recent = [e for e in events if now - e["ts"] <= SEARCH_WINDOW]
-    sides = [side for side in (_side(e, focus, kind) for e in recent if e["kind"] == "app") if side]
-    if sum(a != b for a, b in zip(sides, sides[1:])) < SEARCH_SWITCHES:
-        return False
-    texts = [e["window"] for e in recent if e.get("window") and _side(e, focus, kind) == "browser"]
-    texts += [e["value"] for e in recent if e["kind"] == "selection" and e.get("value")
-              and _side(e, focus, kind) == "browser"]
-    texts += [p["title"] for p in inputs.get("recent_pages") or [] if p.get("title")]
-    texts += [inputs["selection"]["text"]] if (inputs.get("selection") or {}).get("text") else []
-    texts = [t.casefold() for t in texts]
-    for line in {line for seen in _errors(events, now).values() for _, line in seen}:
-        words = {w.casefold() for w in WORDS.findall(line)}
-        if any(sum(w in text for w in words) >= SEARCH_WORDS for text in texts):
-            return True
-    return False
-
-
-def _jaccard(a, b):
-    a, b = {a[i:i + 2] for i in range(len(a) - 1)}, {b[i:i + 2] for i in range(len(b) - 1)}
-    return len(a & b) / len(a | b) if a | b else 0.0
 
 
 def _kind(event, focus, kind):
@@ -242,6 +201,18 @@ def _kind(event, focus, kind):
     return _category({"bundle_id": bundle})
 
 
+@functools.lru_cache(maxsize=256)
+def _git_root(doc):
+    path = os.path.dirname(doc)
+    for _ in range(THREAD_DEPTH):
+        if os.path.exists(os.path.join(path, ".git")):
+            return os.path.basename(path) or None
+        if os.path.dirname(path) == path:
+            break
+        path = os.path.dirname(path)
+    return None
+
+
 def _thread(events, focus, hidden):
     if hidden:
         return None
@@ -249,16 +220,7 @@ def _thread(events, focus, hidden):
                 and e.get("bundle_id") == focus.get("bundle_id")), None)
     if doc is None or not os.path.isabs(doc):
         return None
-    if doc not in _roots:
-        path, _roots[doc] = os.path.dirname(doc), None
-        for _ in range(THREAD_DEPTH):
-            if os.path.exists(os.path.join(path, ".git")):
-                _roots[doc] = os.path.basename(path) or None
-                break
-            if os.path.dirname(path) == path:
-                break
-            path = os.path.dirname(path)
-    return _roots[doc]
+    return _git_root(doc)
 
 
 def _on_mind(events, focus, kind, now):

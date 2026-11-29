@@ -42,11 +42,9 @@ class InternalErrorTest(unittest.TestCase):
                 self.assertIn("KeyError: 'boom'", stderr.getvalue())
 
     def test_snapshot_part_failure_answers_500_for_the_snapshot(self):
-        def route(_handler, _method, path):
-            if path == "/task-understanding":
-                raise KeyError("boom")
-            return False
-        with unittest.mock.patch.object(task_understanding_http, "route", side_effect=route), \
+        def snapshot(_server):
+            raise KeyError("boom")
+        with unittest.mock.patch.object(task_understanding_http, "snapshot", side_effect=snapshot), \
                 unittest.mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
             status, data = self.request("GET", "/agent/snapshot")
         self.assertEqual((status, data), (500, {"error": "internal_error", "route": "GET /agent/snapshot"}))

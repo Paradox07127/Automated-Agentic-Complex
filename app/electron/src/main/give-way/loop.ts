@@ -4,9 +4,12 @@ import { type AttentionSample, decodeRect, type HelperY, type ReflexState } from
 import { decodeFocus, decodeRects, FEED, feedRects, type Focus, FullscreenHider, othersFocus } from '../../common/give-way.ts';
 import type { KeepClearRect } from '../../common/keepclear.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { WorkspaceWatch } from '../helper/workspace.ts';
 
 export interface GiveWayPorts {
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
+  /** Shared `workspace.watch` broadcaster; direct `helper.request` used if omitted. */
+  workspace?: WorkspaceWatch;
   /** This shell's processes (main and helper): their focus never counts. */
   ownPids(): readonly number[];
   /** AttentionSampler.reflex. */
@@ -41,12 +44,14 @@ export class GiveWay {
   private readonly failed = new Map<string, string>();
   /** `workspace.watch` answered; after a restart the supervisor asks for it again. */
   private workspaceWatched = false;
+  private unsubWorkspace: (() => void) | null = null;
   private lastDialogKey: string | null = null;
   private lastDialogAt = 0;
   private lastDialogButtons: ReturnType<typeof decodeRects> = [];
 
   constructor(ports: GiveWayPorts) {
     this.ports = ports;
+    if (ports.workspace) this.unsubWorkspace = ports.workspace.subscribe((data) => this.workspaceChanged(data));
   }
 
   /** The front app's window covers her. */
@@ -68,7 +73,10 @@ export class GiveWay {
       return;
     }
     if (!this.workspaceWatched) {
-      void this.ports.helper.request('workspace.watch', { enabled: true }).then((r) => {
+      const req = this.ports.workspace
+        ? this.ports.workspace.ensure()
+        : this.ports.helper.request('workspace.watch', { enabled: true });
+      void req.then((r) => {
         if (this.answered('workspace.watch', r)) this.workspaceWatched = true;
       });
     }
@@ -78,7 +86,11 @@ export class GiveWay {
 
   /** A helper event; only `workspace.changed` for the displays is read. */
   event(name: string, data: Record<string, unknown>): void {
-    if (name === 'workspace.changed' && data.reason === 'screens') void this.readScreens();
+    if (name === 'workspace.changed' && !this.ports.workspace) this.workspaceChanged(data);
+  }
+
+  private workspaceChanged(data: Record<string, unknown>): void {
+    if (data.reason === 'screens') void this.readScreens();
   }
 
   /** After each attention sample. */
@@ -98,6 +110,8 @@ export class GiveWay {
 
   stop(): void {
     this.stopTimers();
+    this.unsubWorkspace?.();
+    this.unsubWorkspace = null;
   }
 
   private stopTimers(): void {

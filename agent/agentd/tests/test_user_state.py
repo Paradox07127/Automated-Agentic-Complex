@@ -149,25 +149,13 @@ class StuckTest(unittest.TestCase):
         self.assert_clue("backspace", typed("编辑器", (20, 0), (25, 5), (22, 6)))
         self.assertFalse(self.stuck([*REPEAT_TWICE, *typed("编辑器", (20, 0), (60, 1), (100, 0))])[0])
 
-    def test_search_error(self):
+    def test_browser_switches_and_similar_prompts_do_not_trigger_stuck(self):
         switches = [raw(250, "app"), raw(200, "app", "Chrome", "com.google.Chrome",
                                          window="undefined symbol bar_baz - Google 搜索"),
                     raw(150, "app"), raw(100, "app", "Chrome", "com.google.Chrome"), raw(50, "app")]
-        self.assert_clue("search_error", [term(450, "ld: error: undefined symbol bar_baz\n"), *switches])
-        self.assertFalse(self.stuck([*REPEAT_TWICE, *switches[:4]])[0])
-
-    def test_search_error_in_japanese(self):
-        switches = [raw(250, "app"), raw(200, "app", "Chrome", "com.google.Chrome",
-                                         window="シンボル bar_baz - Google 検索"),
-                    raw(150, "app"), raw(100, "app", "Chrome", "com.google.Chrome"), raw(50, "app")]
-        self.assert_clue("search_error", [term(450, "コンパイルエラー: シンボル bar_baz\n"), *switches])
-
-    def test_ask_again(self):
         prompts = [raw(300, "prompt", "claude", None, value="帮我看看为什么 foo 模块找不到"),
                    raw(100, "prompt", "claude", None, value="帮我看看为什么 foo 模块还是找不到")]
-        self.assert_clue("ask_again", prompts)
-        other = [prompts[0], raw(100, "prompt", "claude", None, value="写一个排序函数")]
-        self.assertFalse(self.stuck([*REPEAT_TWICE, *other])[0])
+        self.assertFalse(self.stuck([*REPEAT_TWICE, *switches, *prompts])[0])
 
     def test_only_while_coding(self):
         three = [*REPEAT_TWICE, term(10, ERROR.format("c", 7))]

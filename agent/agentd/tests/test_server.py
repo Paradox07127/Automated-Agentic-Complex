@@ -3215,18 +3215,20 @@ class CharacterSwitchTest(FeedServerCase):
         self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
 
     def hold_the_mouth(self):
-        """A line whose model sends nothing until the returned Event is set; it holds _mouth_lock till then."""
-        release = threading.Event()
+        """A line whose model sends nothing until the returned Event is set; wait until it enters stream()."""
+        entered, release = threading.Event(), threading.Event()
 
         class Slow(FakeMouth):
             def stream(self, text, context):
+                entered.set()
                 release.wait(3)
                 yield from super().stream(text, context)
         self.server.mouth = Slow(["[intent:greet]嗯。"])
         self.server.mouth.history = [["u", "live", "a"]]
         self.addCleanup(release.set)
         self.assertEqual(self.say("你好")[0], 202)
-        self.assertTrue(support.wait_for(self.server._mouth_lock.locked, timeout=2.0))
+        self.assertTrue(entered.wait(timeout=2.0))
+        self.assertFalse(self.server._mouth_lock.locked())
         return release
 
     def commit_in_background(self, switch_id):

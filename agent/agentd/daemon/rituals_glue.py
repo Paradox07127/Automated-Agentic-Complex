@@ -67,7 +67,7 @@ class RitualsGlueMixin:
                 if scripted is None:
                     return (503, {"error": "no_llm"}) if self.mouth is None else (200, {"kind": None})
             if self.resetting or self.busy() or self._live_lines:
-                speaking = self._mouth_lock.locked() or (self.speech is not None and self.speech.busy())
+                speaking = self._mouth_lock.locked() or self._streaming_lines > 0 or (self.speech is not None and self.speech.busy())
                 working = not speaking and (bool(self._live_lines) or
                                             self.character_agent is not None and self.character_agent.busy())
                 return 409, {"error": "busy", "while": "working" if working else "speaking"}
@@ -265,5 +265,5 @@ class RitualsGlueMixin:
             or source in ("ritual", "tap") and (self.gate.meeting or self.gate.meeting_manual)
 
     def busy(self):
-        return self._mouth_lock.locked() or (self.speech is not None and self.speech.busy()) or \
+        return self._mouth_lock.locked() or self._streaming_lines > 0 or (self.speech is not None and self.speech.busy()) or \
             (self.character_agent is not None and self.character_agent.busy())

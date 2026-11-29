@@ -17,6 +17,7 @@ import { DEFAULT_TIMELINE_POLICY, type TimelinePolicy } from '../../common/timel
 import { startActivity } from '../activity/recorder.ts';
 import type { AxWatchMux } from './ax-watch.ts';
 import { startGiveWay } from '../give-way/loop.ts';
+import { WorkspaceWatch } from '../helper/workspace.ts';
 import type { SurfaceTrackEvent } from '../renderer/link.ts';
 import { type SurfaceLink, startSurfaces } from '../surfaces/source.ts';
 import { TimelineRecorder } from '../timeline/recorder.ts';
@@ -43,6 +44,8 @@ export interface WatcherOptions {
   argv: readonly string[];
   platform: 'mac' | 'windows';
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
+  /** Shared `workspace.watch` broadcaster; local broadcaster used if omitted. */
+  workspace?: WorkspaceWatch;
   link: SurfaceLink & { sendAttentionSide(source: string, kind: string, side: string): boolean; readonly lastCursorHit: boolean };
   /** config.json as saved now; null when it is missing or not an object. */
   saved(): Record<string, unknown> | null;
@@ -145,14 +148,15 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     },
     cursorMoved: () => link.cursorMoved(),
   };
+  const workspace = o.workspace ?? new WorkspaceWatch(o.helper);
   const surfaces = startSurfaces({
-    helper: o.helper, link: surfaceLink, cursor: o.cursor, ownPids: o.ownPids, keyIdle: o.keyIdle,
+    helper: o.helper, workspace, link: surfaceLink, cursor: o.cursor, ownPids: o.ownPids, keyIdle: o.keyIdle,
     systemPaused: () => o.attention()?.systemPaused ?? false, stayInPlace, helperY: y,
     now: clock.now, every: clock.every, log: o.linkLog,
   });
   let rects: KeepClearRect[] = [];
   const giveWay = startGiveWay({
-    helper: o.helper, ownPids: o.ownPids, reflex: () => o.attention()?.reflex ?? null,
+    helper: o.helper, workspace, ownPids: o.ownPids, reflex: () => o.attention()?.reflex ?? null,
     keepClear: (next) => { rects = next; },
     covered: () => surfaces.isCovered,
     // On Windows efw keeps her out of captures itself.
@@ -263,6 +267,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
       mouse.helper(running);
     },
     event(name, data) {
+      if (!o.workspace) workspace.event(name, data);
       surfaces.event(name, data);
       giveWay.event(name, data);
       mouse.event(name, data);
@@ -299,6 +304,8 @@ export interface RecorderOptions {
   helper: WatcherOptions['helper'];
   /** Shared `ax.watch` mux. */
   axWatch?: AxWatchMux;
+  /** Shared `workspace.watch` broadcaster. */
+  workspace?: WorkspaceWatch;
   /** Shared blacklist file; created if omitted. */
   blacklist?: BlacklistFile;
   agentd: Pick<AgentdApi, 'request'>;
@@ -351,6 +358,7 @@ export function shellRecorders(o: RecorderOptions): ShellRecorders | null {
   const activity = startActivity({
     helper: o.helper,
     ...(o.axWatch && { axWatch: o.axWatch }),
+    ...(o.workspace && { workspace: o.workspace }),
     post: async (body) => {
       try {
         return (await o.agentd.request('POST', '/context/events', body)).status;

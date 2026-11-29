@@ -277,7 +277,7 @@ def snapshot(server, now=None):
             role['intention'] = intentions['verification_failed']
         elif run['outcome'] == 'succeeded':
             role['intention'] = phrases['passed']
-    elif server._mouth_lock.locked():
+    elif server._mouth_lock.locked() or getattr(server, '_streaming_lines', 0) > 0:
         role.update(state='thinking', activity=labels['thinking'], doing=labels['thinking'], intention=intentions['running'])
     pending = {kind: [] for kind in ('questions', 'approvals', 'tasks', 'results')}
     interactions = getattr(controller, 'interactions', None)

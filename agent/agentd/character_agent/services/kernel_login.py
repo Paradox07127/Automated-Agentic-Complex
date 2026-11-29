@@ -11,6 +11,7 @@ import threading
 import time
 import webbrowser
 
+from character_agent.harness import deepseek
 from character_agent.harness.discovery import _probe
 from character_agent.harness.transport import NATIVE_HOME_VAR, runner_environment
 from fsutil import atomic_write_json, read_json
@@ -18,7 +19,7 @@ from infra.platform import make_private_dir, new_group_options, release_group, s
 
 TIMEOUT = 300  # seconds a sign-in waits for the browser
 STATUS_SECONDS = 60  # how long a probed sign-in state holds
-DEEPSEEK_POLL = 5  # seconds between sign-in probes while the DeepSeek desktop client is open
+DEEPSEEK_POLL = deepseek.DEEPSEEK_POLL  # seconds between sign-in probes while the DeepSeek desktop client is open
 # Codex otherwise writes its tokens to CODEX_HOME/auth.json; "keyring" fails instead of falling back to the file.
 CODEX_CONFIG = 'cli_auth_credentials_store = "keyring"\n'
 
@@ -47,10 +48,7 @@ class KernelLogin:
     def deepseek_patch(self):
         """A dsh patch that keeps its credential file in the app's own empty one: a key stored in ~/.dsh would otherwise
         outrank the DEEPSEEK_API_KEY the app passes."""
-        path = self.home("deepseek") / "patch.json"
-        if not path.exists():
-            atomic_write_json(path, [{"id": "credentials", "config": {"path": str(self.home("deepseek") / ".credentials.yaml")}}])
-        return path
+        return deepseek.credentials_patch(self.home("deepseek"))
 
     def _env(self, backend):
         env = runner_environment(self.root / "run", auth_mode="product_login")
@@ -184,18 +182,9 @@ class KernelLogin:
 
     def _deepseek(self, command):
         # The desktop client signs in to the ~/.dsh it shares with dsh; this waits until dsh sees that account.
-        cancel = self._cancel()
-        if sys.platform == "win32":
-            client = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "DeepSeek Harness" / "DeepSeek Harness.exe"
-            if not client.is_file():
-                raise LoginFailed("deepseek_desktop_missing")
-            os.startfile(client)
-        elif subprocess.run(["open", "-b", "com.deepseek.dsh"], capture_output=True, timeout=30).returncode != 0:
-            raise LoginFailed("deepseek_desktop_missing")
-        deadline = time.monotonic() + TIMEOUT
-        while not self._probe("deepseek", command)["signed_in"]:
-            if cancel.wait(DEEPSEEK_POLL) or time.monotonic() >= deadline:
-                raise LoginFailed("login_timeout")
+        deepseek.wait_for_desktop_login(
+            command, self._cancel(), lambda cmd: self._probe("deepseek", cmd)["signed_in"],
+            LoginFailed, poll_interval=DEEPSEEK_POLL, timeout=TIMEOUT, run=subprocess.run)
 
     def _acp(self, agent, method):
         if method.get("type") == "terminal":

@@ -1,10 +1,10 @@
 // What a preview `load` needs of a character package: its native bundle and the bundle's sha256 (on Windows the character
 // directory efw takes as `--package` and its vulkan/frame.bin's sha256), and the archive clip that plays an action. Each
 // document is read by its reference's file and must stay in the package.
-import { readFileSync, realpathSync } from 'node:fs';
-import { dirname, resolve, sep } from 'node:path';
-import { parseCatalogDocument, type ShellPlatform } from '../../common/config.ts';
+import { dirname, resolve } from 'node:path';
+import type { ShellPlatform } from '../../common/config.ts';
 import { isObject } from '../../common/json.ts';
+import { containedRealPath, loadCatalogCharacter, readJsonObject } from '../catalog.ts';
 
 export interface MotionLibrary {
   /** The native bundle; on Windows the character directory. */
@@ -20,36 +20,26 @@ type Json = Record<string, unknown>;
 
 class MotionError extends Error {}
 
-function parseDocument(text: string): Json {
-  const d: unknown = JSON.parse(text);
-  if (!isObject(d)) throw new MotionError('motion_document');
-  return d;
-}
-
 /** The library entry's package, or null when the catalog has no such character. */
 export function loadMotionLibrary(catalog: string, characterID: string, platform: ShellPlatform = 'mac'): MotionLibrary | null {
-  const entry = parseCatalogDocument(readFileSync(catalog, 'utf8')).entries.find((e) => e.id === characterID);
-  if (!entry) return null;
-  const definition = realpathSync(resolve(dirname(catalog), entry.definition));
-  const root = dirname(definition);
-  const contained = (path: string) => {
-    const real = realpathSync(path);
-    if (!real.startsWith(root + sep)) throw new MotionError('motion_path_escape');
-    return real;
-  };
+  const onEscape = () => new MotionError('motion_path_escape');
+  const onDocument = () => new MotionError('motion_document');
+  const character = loadCatalogCharacter(catalog, characterID, { realpath: true, onEscape, onNonObject: onDocument });
+  if (!character) return null;
+  const { pkgDir: root, json: def } = character;
+  const contained = (path: string) => containedRealPath(root, path, onEscape);
   const reference = (owner: string, raw: unknown) => {
     if (!isObject(raw) || typeof raw.file !== 'string') throw new MotionError('motion_reference');
     const path = contained(resolve(dirname(owner), raw.file));
-    return { path, document: parseDocument(readFileSync(path, 'utf8')) };
+    return { path, document: readJsonObject(path, onDocument) };
   };
-  const def = parseDocument(readFileSync(definition, 'utf8'));
   const render = isObject(def.components) ? def.components.render : undefined;
   if (!isObject(render) || !isObject(render.native_bundle) || typeof render.native_bundle.file !== 'string') {
     throw new MotionError('text_only_package');
   }
   const bundle = contained(resolve(root, render.native_bundle.file));
   const sha256 = typeof render.native_bundle.sha256 === 'string' ? render.native_bundle.sha256 : '';
-  const native = parseDocument(readFileSync(bundle, 'utf8'));
+  const native = readJsonObject(bundle, onDocument);
   const role = (Array.isArray(native.characters) ? native.characters : []).find((c: unknown) => isObject(c) && c.id === characterID);
   if (!isObject(role)) throw new MotionError('motion_role');
   const archive = reference(bundle, role.actor_archive).document;

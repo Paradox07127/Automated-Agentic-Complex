@@ -88,6 +88,11 @@ def _find(method, path):
     return route, None
 
 
+def _plugin_off(route):
+    return route.plugin if route.plugin and not plugins.on(route.plugin) else route.shared_plugins[0] \
+        if route.shared_plugins and not any(map(plugins.on, route.shared_plugins)) else None
+
+
 def _answers_500(method):
     """An uncaught exception before any status line is sent answers 500 instead of dropping the connection."""
     @functools.wraps(method)
@@ -251,8 +256,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     def _dispatch(self):
         """Hands the request to the owner of the route parse_request matched."""
         route, path = self.route, urlparse(self.path).path
-        off = route.plugin if route.plugin and not plugins.on(route.plugin) else route.shared_plugins[0] \
-            if route.shared_plugins and not any(map(plugins.on, route.shared_plugins)) else None
+        off = _plugin_off(route)
         if off is not None:
             self._error_recorded = True  # pages read plugin_off as a state (isPluginOff), not a failure
             return self._json(409, {"error": "plugin_off", "plugin": off})
@@ -309,23 +313,32 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         # Read the locked watermark before any body so changes during collection remain replayable.
         state = self.server.feed.stream_state()
         snapshot = {"stream_epoch": state["stream_epoch"], "seq": state["latest_seq"]}
-        def collect(code, body):
+        from character_agent.routes import http as agent_http, task_understanding_http
+        import control_panel
+
+        def read_part(part, route_path, fn):
+            route, _ = _find("GET", route_path)
+            if _plugin_off(route) is not None:
+                snapshot[part] = None
+                return
+            code, body = fn()
             unavailable = code == 503 or code == 409 and (
                 body.get("error") == "plugin_off" or part == "conversations" and body.get("error") == "no_character")
             snapshot[part] = None if unavailable else body
-        # Each part runs its own route through _dispatch; reader carries only server, command, path, the route, _auth and _json, so a GET handler that needs more fails test_agent_snapshot.
-        reader = Handler.__new__(Handler)
-        reader.server, reader.command, reader._auth, reader._json = self.server, "GET", self._auth, collect
-        for part, route_path in (("conversations", "/conversations"),
-                                 ("interactions", "/agent/interactions"),
-                                 ("jobs", "/agent/jobs"), ("tasks", "/tasks"),
-                                 ("personal_tasks", "/agent/tasks"), ("deliveries", "/agent/deliveries"),
-                                 ("task_understanding", "/task-understanding"),
-                                 ("commitments", "/commitments?state=armed&state=triggered"),
-                                 ("approvals", "/approvals")):
-            reader.path = route_path
-            reader.route, reader.route_match = _find("GET", urlparse(route_path).path)
-            reader._dispatch()
+
+        read_part("conversations", "/conversations", lambda: control_panel.conversations_snapshot(self.server))
+        for part, route_path in (("interactions", "/agent/interactions"),
+                                 ("jobs", "/agent/jobs"),
+                                 ("personal_tasks", "/agent/tasks"),
+                                 ("deliveries", "/agent/deliveries")):
+            read_part(part, route_path, lambda p=part: agent_http.snapshot_part(self.server, p))
+        read_part("tasks", "/tasks", lambda: (503, {"error": "no_tasks"}) if self.server.tasks is None
+                  else (200, {"tasks": self.server.tasks.list()}))
+        read_part("task_understanding", "/task-understanding", lambda: task_understanding_http.snapshot(self.server))
+        read_part("commitments", "/commitments", lambda: (503, {"error": "no_commitments"})
+                  if self.server.commitments is None
+                  else (200, {"commitments": self.server.commitments.list(["armed", "triggered"])}))
+        read_part("approvals", "/approvals", lambda: (200, {"approvals": self.server.broker.pending()}))
         return self._json(200, snapshot)
 
     def _diag_observation(self, request_id):

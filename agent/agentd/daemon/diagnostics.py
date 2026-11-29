@@ -99,7 +99,7 @@ class DiagnosticsMixin:
                 voice = "synthesizing"
             else:
                 voice = "playing_estimated"
-        return {"mouth": "busy" if self._mouth_lock.locked() else "idle", "voice": voice, "muted": self.muted,
+        return {"mouth": "busy" if self._mouth_lock.locked() or self._streaming_lines > 0 else "idle", "voice": voice, "muted": self.muted,
                 "character_voice": self.character_voice_enabled, "avatar_visible": self.avatar["visible"],
                 "speech_failed": self._speech_failed}
 

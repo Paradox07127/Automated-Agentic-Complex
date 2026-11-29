@@ -60,6 +60,8 @@ class CharacterSwitchMixin:
                 return False
             mouth = self._new_mouth(cid)
             self._switch_cut()
+        with self._mouth_cv:
+            self._mouth_cv.wait_for(lambda: self._streaming_lines == 0)
         with self._mouth_lock:  # the lock order of commit_switch
             with self._switch_lock:
                 if self.switch is not None:  # a character switch opened while the cut line let go of the mouth
@@ -148,7 +150,9 @@ class CharacterSwitchMixin:
             if switch is None or switch["switch_id"] != switch_id:
                 done = self._commit_of(switch_id)
                 return (404, {"error": "unknown_switch"}) if done is None else (200, dict(done))
-        # Lock order: _mouth_lock, then _switch_lock; abort, the lease and reset are not held up by a running line.
+        # Wait for any active line to finish before taking _mouth_lock -> _switch_lock; abort and reset stay unblocked.
+        with self._mouth_cv:
+            self._mouth_cv.wait_for(lambda: self._streaming_lines == 0)
         with self._mouth_lock:
             with self._switch_lock:
                 if self.switch is not switch:  # aborted, past its lease or reset meanwhile

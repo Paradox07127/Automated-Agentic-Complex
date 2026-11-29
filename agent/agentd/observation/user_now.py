@@ -18,7 +18,7 @@ HOLD = {"default": (3, 5), "sharing": (0, 0), "meeting": (0, 0), "locked": (0, 0
         "focused": (600, 60)}
 AWAY_AFTER = 180.0  # HID idle seconds
 GAP = 5.0  # beats further apart than this leave presence unknown, unless a lock or sleep edge came first
-GPU_BUSY, GPU_MIN, GPU_BEATS = 0.5, 3, 5  # gaming: fullscreen and front_gpu >= GPU_BUSY in GPU_MIN of GPU_BEATS beats
+GPU_BUSY, GPU_MIN, GPU_BEATS = 0.2, 3, 5  # gaming: fullscreen and front_gpu >= GPU_BUSY in GPU_MIN of GPU_BEATS beats (a saturating Metal loop reads ~0.4)
 # Typing with key counts: TYPING_KEYS keys in 10 s with the keyboard idle at most TYPING_IDLE start it; the keyboard
 # idle TYPING_REST seconds ends it, and HID idle as long ends sustained input without them. input_active is HID idle at
 # most TYPING_IDLE.

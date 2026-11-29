@@ -6,6 +6,27 @@ from route_registry import (CONTROL_PANEL, CONVERSATION_ACTION_PATH, CONVERSATIO
                             OWN_SESSION_PATH, owns)
 
 
+def conversations_snapshot(server, character=None):
+    """(status, body) for GET /conversations; raises ValueError on an unknown character."""
+    if server.resetting or server.closing:
+        return 503, {'error': 'unavailable'}
+    if server.history is None:
+        return 503, {'error': 'no_history'}
+    if character is None:
+        character = server.character
+    if character is None:
+        return 409, {'error': 'no_character'}
+    if character not in server.characters.ids():
+        raise ValueError('unknown_character')
+    store = server.history.conversations
+    topics = store.list(character)
+    active = next((topic['id'] for topic in topics if topic['active']), None)
+    with store.lock:
+        job_busy = active is not None and store.has_live_job(active)
+    return 200, {'character': character, 'conversations': topics,
+                 'busy': job_busy or character == server.character and _busy(server)}
+
+
 def route(h, method, path):
     if not owns(CONTROL_PANEL, path): return False
     session = OWN_SESSION_PATH.fullmatch(path)
@@ -31,14 +52,7 @@ def route(h, method, path):
         if method == 'GET':
             if path == '/conversations':
                 character = parse_qs(urlparse(h.path).query, keep_blank_values=True).get('character', [server.character])[0]
-                if character is None: return reply(409, {'error': 'no_character'})
-                if character not in server.characters.ids(): raise ValueError('unknown_character')
-                topics = store.list(character)
-                active = next((topic['id'] for topic in topics if topic['active']), None)
-                with store.lock:
-                    job_busy = active is not None and store.has_live_job(active)
-                return reply(200, {'character': character, 'conversations': topics,
-                                   'busy': job_busy or character == server.character and _busy(server)})
+                return reply(*conversations_snapshot(server, character))
             if conversation[2] == 'turns':
                 query = parse_qs(urlparse(h.path).query)
                 before = int(query['before'][0]) if 'before' in query else None

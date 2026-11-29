@@ -1,4 +1,5 @@
 """Feed a verified SDK reply through existing playback/history delivery, without another model."""
+import contextlib
 import threading
 from types import SimpleNamespace
 from character_agent.harness.transport import HarnessError
@@ -6,6 +7,7 @@ from character_agent.harness.transport import HarnessError
 
 class PreparedReply:
     history_text = None  # what the mouth's history keeps of the turn's text, when not the text stream gets
+    history_lock = None  # optional lock guarding mouth.history mutations
     turn = None  # the turn stream() put in the mouth's history, once it did
 
     def __init__(self, mouth, text, model, usage=None, facts=None, error=None, *, final_item_id=None, remember=True):
@@ -39,8 +41,9 @@ class PreparedReply:
             if self.remember:
                 self.turn = [{"role": "user", "content": text if self.history_text is None else self.history_text},
                              {"role": "assistant", "content": self.text}]
-                self.history.append(self.turn)
-                del self.history[:-self.max_turns]
+                with self.history_lock or contextlib.nullcontext():
+                    self.history.append(self.turn)
+                    del self.history[:-self.max_turns]
 
 
 def _rest(said, final):
@@ -110,11 +113,11 @@ class StreamedReply(PreparedReply):
         said, final_said, final_parts, taken, item = [], [], [], 0, None
         while True:
             with self._cv:
-                ready = lambda: len(self._parts) > taken or self._done or self._ended and self.memory_changed
+                ready = lambda: len(self._parts) > taken or self._done
                 if not self._cv.wait_for(ready, 0.05):
                     parts, last = [], False
                 else:
-                    parts, last = self._parts[taken:], self._done or self._ended and self.memory_changed
+                    parts, last = self._parts[taken:], self._done
             if not self.dispatch_allowed():
                 return
             taken += len(parts)
@@ -157,5 +160,6 @@ class StreamedReply(PreparedReply):
             if self.remember:
                 self.turn = [{"role": "user", "content": text if self.history_text is None else self.history_text},
                              {"role": "assistant", "content": "".join(said)}]
-                self.history.append(self.turn)
-                del self.history[:-self.max_turns]
+                with self.history_lock or contextlib.nullcontext():
+                    self.history.append(self.turn)
+                    del self.history[:-self.max_turns]

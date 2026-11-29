@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { CatalogError, ConfigError } from '../src/common/config.ts';
+import {
+  containedPackagePath, containedPath, containedRealPath, loadCatalogCharacter, parseJsonObject, readCatalogDocument, readCatalogEntry,
+} from '../src/main/catalog.ts';
+
+const SYMLINKS = process.platform === 'win32' ? 'symbolic links need a privilege on Windows' : false;
+const tmp = mkdtempSync(join(tmpdir(), 'catalog-helper-'));
+after(() => rmSync(tmp, { recursive: true, force: true }));
+
+test('containedPath rejects escaping paths and accepts paths inside base', () => {
+  const base = join(tmp, 'base');
+  assert.equal(containedPath(base, 'a/character.json'), join(base, 'a', 'character.json'));
+  assert.throws(() => containedPath(base, '../secret.json'), CatalogError);
+  assert.throws(() => containedPath(base, '/etc/passwd'), CatalogError);
+  assert.throws(() => containedPath(base, '.'), CatalogError);
+});
+
+test('parseJsonObject distinguishes syntax errors from non-object JSON', () => {
+  assert.deepEqual(parseJsonObject('{"id":"a"}'), { id: 'a' });
+  assert.throws(() => parseJsonObject('{bad'), ConfigError);
+  assert.throws(() => parseJsonObject('[]', () => new CatalogError('not_object')), { message: 'not_object' });
+});
+
+test('readCatalogDocument, readCatalogEntry and loadCatalogCharacter read valid definitions and reject missing/escaping ones', () => {
+  const dir = join(tmp, 'lib');
+  mkdirSync(join(dir, 'a'), { recursive: true });
+  writeFileSync(join(dir, 'a', 'character.json'), JSON.stringify({ id: 'a', display: { name: { 'zh-Hans': '甲' } } }));
+  const catalog = join(dir, 'current.json');
+  writeFileSync(catalog, JSON.stringify({
+    schema: 'endfield-character-library/v1',
+    characters: [
+      { id: 'a', definition: { file: 'a/character.json' } },
+      { id: 'missing', definition: { file: 'missing/character.json' } },
+      { id: 'escape', definition: { file: '../escape.json' } },
+    ],
+  }));
+  const doc = readCatalogDocument(catalog);
+  assert.equal(doc.entries.length, 3);
+  assert.equal(loadCatalogCharacter(catalog, 'unknown'), null);
+  const loaded = loadCatalogCharacter(catalog, 'a')!;
+  assert.equal(loaded.id, 'a');
+  assert.equal(loaded.pkgDir, join(dir, 'a'));
+  assert.deepEqual(loaded.json.id, 'a');
+  assert.throws(() => readCatalogEntry(doc.root, doc.entries[1]!), { message: 'missing_or_escaping_file' });
+  assert.throws(() => readCatalogEntry(doc.root, doc.entries[2]!), { message: 'missing_or_escaping_file' });
+});
+
+test('containedRealPath and containedPackagePath reject symlinks escaping or inside packages', { skip: SYMLINKS }, () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'catalog-sym-')));
+  try {
+    const pkg = join(dir, 'pkg');
+    const outside = join(dir, 'outside');
+    mkdirSync(pkg, { recursive: true });
+    mkdirSync(outside, { recursive: true });
+    writeFileSync(join(outside, 'secret.json'), '{"ok":true}');
+    symlinkSync(join(outside, 'secret.json'), join(pkg, 'link.json'));
+    assert.throws(() => containedRealPath(pkg, 'link.json', () => new Error('escaped')), { message: 'escaped' });
+    assert.throws(() => containedPackagePath(pkg, 'link.json'), { message: 'runtime_symlink' });
+    assert.throws(() => containedPackagePath(pkg, '../outside/secret.json'), { message: 'escaping_or_executable_path' });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

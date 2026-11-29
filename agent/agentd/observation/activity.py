@@ -12,7 +12,7 @@ import re
 from observation.attention import WEB_PULSE
 from character.behavior import category
 from observation.blacklist import HIDDEN
-from observation.user_now import typing
+from observation.user_now import GPU_BEATS, GPU_BUSY, GPU_MIN, typing
 from infra.paths import COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID
 
 ACTIVITIES = ("editing_code", "build_failed", "comparing_sources", "watching_video", "waiting_approval", "typing",
@@ -57,10 +57,7 @@ VIDEO_HOSTS = ("youtube.com", "bilibili.com", "vimeo.com", "twitch.tv", "netflix
 VIDEO_BUNDLES = {"com.colliderli.iina", "org.videolan.vlc", "com.apple.QuickTimePlayerX", "com.apple.TV"}
 COMPARE_WINDOW = 300.0  # seconds of page history that may show a comparison
 COMPARE_SWITCHES = 2  # A -> B -> A at least
-# Gaming without a declared category: front_gpu at least GPU_BUSY in GPU_MIN of the last GPU_BEATS beats, fullscreen.
-GPU_BUSY = 0.2  # a saturating Metal loop reads about 0.4
-GPU_MIN = 3
-GPU_BEATS = 5
+# Gaming thresholds GPU_BUSY, GPU_MIN, GPU_BEATS are shared from observation.user_now.
 # Switching: at least SWITCHES front switches over SWITCH_APPS apps in SWITCH_WINDOW s, with under SWITCH_KEYS keys.
 SWITCHES = 6
 SWITCH_APPS = 3

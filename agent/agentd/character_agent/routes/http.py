@@ -11,6 +11,33 @@ from route_registry import (AGENT_HTTP, CANONICAL_TASK_DECISION_PATH, CANONICAL_
                             RUN_ITEMS_PATH, SCOPE_REVOKE_PATH, owns)
 
 
+def snapshot_part(server, part):
+    """(status, body) for one of the agent snapshot's character-agent GET parts."""
+    if server.resetting or server.closing:
+        return 503, {"error": "resetting" if server.resetting else "shutting_down"}
+    controller = server.character_agent
+    if controller is None:
+        return 503, {"error": "character_runtime_unavailable"}
+    try:
+        if part == 'interactions':
+            return 200, {'requests': controller.interactions.list()}
+        if part == 'jobs':
+            if controller.jobs is None:
+                return 503, {'error': 'job_store_unavailable'}
+            controller._recover_jobs()
+            return 200, {'jobs': controller.jobs.store.list()}
+        service = getattr(controller, 'deliveries', None)
+        if service is None:
+            return 503, {'error': 'delivery_store_unavailable'}
+        if part == 'personal_tasks':
+            return 200, service.tasks_page(cursor=None, limit=50)
+        if part == 'deliveries':
+            return 200, service.list(cursor=None, limit=50)
+    except OSError:
+        return 503, {"error": "runtime_storage_unavailable"}
+    raise ValueError(f"unknown_snapshot_part: {part}")
+
+
 def route(handler, method, path):
     if not owns(AGENT_HTTP, path):
         return False
