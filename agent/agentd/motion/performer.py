@@ -30,6 +30,7 @@ MAX_TRAVEL_M = 0.25  # a perform whose hips end farther than this from where the
 MIN_TOE_CM = -3.0  # a perform whose source toes sink deeper than this below Kimodo's ground: not published
 PRIORITY = 1
 HOST_WAIT = 6.0  # s the behavior outlives its clip: the host waits up to 5 s for the files before it plays
+TRY_BUDGET = 30.0  # s for a try's generate: the motion service's own timeout
 EVENT_REASONS = {"timeout": "timeout", "no_service": "no_service", "http_503": "busy"}  # others are "failed"
 
 MOTIONS_LIST_TOOL = {"name": "avatar_motions_list", "description":
@@ -254,6 +255,30 @@ class Performer:
             except Exception:
                 pass
         threading.Thread(target=run, name="motion-prewarm", daemon=True).start()
+
+    def try_motion(self, prompt, seconds):
+        """POST /motions/try: the user's own words generated, retargeted for the current character and stored, on the
+        caller's thread; {id, meta_sha256, keys_sha256, rig_sha256, length_s}. ServiceError with its reason, or
+        generate_failed / retarget_failed."""
+        stage = "generate"
+        try:
+            url, token = self.service_url, self.settings.token()
+            if url is None:
+                raise ServiceError("no_service")
+            self._ensure(service_ensure.TIMEOUT)
+            npz = self.client.generate(url, token, prompt, seconds, timeout=TRY_BUDGET)
+            stage = "retarget"
+            retarget = self._retarget_for(Path(self.package_root()), url, token)
+            motion_id = "gm-" + secrets.token_hex(8)
+            meta, keys, _ = retarget.clip(npz, motion_id)
+        except ServiceError:
+            raise
+        except Exception as error:
+            raise ServiceError(f"{stage}_failed") from error
+        meta_bytes = json.dumps(meta).encode()
+        self.store.put(motion_id, meta_bytes, keys)
+        return {"id": motion_id, "meta_sha256": hashlib.sha256(meta_bytes).hexdigest(),
+                "keys_sha256": hashlib.sha256(keys).hexdigest(), "rig_sha256": retarget.rig_sha256, "length_s": meta["length"]}
 
     def _perform(self, prompt, seconds, generation, trace_id, began, texts):
         stage = "generate"
@@ -503,6 +528,24 @@ def check(body):
         problems.append(f"kind is one of {tuple(GEOMETRY)}")
     elif not _geometry(body["kind"], body["geometry"]):
         problems.append(f"{body['kind']} geometry is {sorted(GEOMETRY[body['kind']])} within its limits")
+    return problems
+
+
+TRY_KEYS = {"prompt", "seconds"}
+PROMPT_MAX = 300  # characters: the motion service's MAX_PROMPT
+TRY_SECONDS = 4.0  # s when a try names none
+
+
+def check_try(body):
+    """Problems with a POST /motions/try body {prompt, seconds?}, [] when it follows the contract."""
+    if not isinstance(body, dict) or "prompt" not in body or set(body) - TRY_KEYS:
+        return ["the body is {prompt, seconds?}"]
+    problems = []
+    prompt = body["prompt"]
+    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > PROMPT_MAX:
+        problems.append(f"prompt is a string of 1-{PROMPT_MAX} characters, not only spaces")
+    if "seconds" in body and (not _number(body["seconds"]) or not SECONDS[0] <= body["seconds"] <= SECONDS[1]):
+        problems.append(f"seconds is a number in {SECONDS[0]}-{SECONDS[1]}")
     return problems
 
 

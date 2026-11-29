@@ -415,6 +415,8 @@ REGISTRY = (
           owner=CHARACTER_LOOKS, summary="Companion's receipt of a /feed looks event: what she wears after her own change"),
     Route("POST", "/motions/generate", UI, "host_only", (),
           owner=MOTION, summary="Generate a motion for geometry the host computed; answered by event: motion"),
+    Route("POST", "/motions/try", UI, "write", ("main",),
+          owner=MOTION, summary="Generate a motion from the user's words for the character page to try; its id, kept with the last motions"),
     Route("POST", "/focus", UI, "write", ("main", "stack"),
           owner=SERVER, action="_focus_post", summary="Start a focus session"),
     Route("POST", "/interaction/tap", UI, "host_only", (),

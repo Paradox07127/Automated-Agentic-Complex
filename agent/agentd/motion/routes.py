@@ -1,5 +1,5 @@
-"""GET/PUT /motion/settings, POST /motions/generate and GET /motions/<id>/meta|keys|tracks; server.motion is the
-Performer."""
+"""GET/PUT /motion/settings, POST /motions/generate and /motions/try, and GET /motions/<id>/meta|keys|tracks;
+server.motion is the Performer."""
 from character.binding import effective
 from motion import performer
 from route_registry import MOTION_FILE_PATH, MOTION_TRACKS_PATH
@@ -32,16 +32,34 @@ def _generate(h, motion):
         h.json(202, {"request_id": body["request_id"]})
 
 
+def _try(h, motion):
+    try:
+        body = h.body()
+    except ValueError:
+        body = None
+    if performer.check_try(body):
+        h.json(400, {"error": "invalid_motion_try"})
+        return
+    try:
+        found = motion.try_motion(body["prompt"].strip(), body.get("seconds", performer.TRY_SECONDS))
+    except performer.ServiceError as error:
+        h.json(409 if error.reason == "no_service" else 502, {"error": error.reason})
+        return
+    h.json(200, {"motion": found})
+
+
 def route(h, method, path):
     motion = getattr(h.server, "motion", None)
     file = MOTION_FILE_PATH.fullmatch(path)
     tracks = MOTION_TRACKS_PATH.fullmatch(path)
-    if path not in ("/motion/settings", "/motions/generate") and file is None and tracks is None:
+    if path not in ("/motion/settings", "/motions/generate", "/motions/try") and file is None and tracks is None:
         return False
     if motion is None:
         h.json(503, {"error": "no_motion"})
     elif path == "/motions/generate":
         _generate(h, motion)
+    elif path == "/motions/try":
+        _try(h, motion)
     elif tracks is not None:
         found = motion.store.get(tracks[1])
         if found is None or found[2] is None:
