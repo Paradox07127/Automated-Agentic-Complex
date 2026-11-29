@@ -31,10 +31,10 @@
     "kind": "undefined"
   },
   {
-    "op": "camera.cut",
+    "op": "camera.fov",
     "surface": "stack",
     "args": [
-      0.9
+      40
     ],
     "kind": "undefined"
   },

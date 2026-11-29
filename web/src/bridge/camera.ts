@@ -7,8 +7,8 @@ export interface CameraValue {
   yaw: number;
   pitch: number;
   zoom: number;
-  /** 半身's `bust_cut`, 0 to 2; only in bust. */
-  cut?: number;
+  /** 半身's vertical field of view in degrees, 20 to 60; only in bust. */
+  fov?: number;
 }
 
 export interface CameraOverlayState {
@@ -19,7 +19,7 @@ export interface CameraOverlayState {
   editing: boolean;
   /** 近景 may be clicked: the host reported a close-up zoom; never in bust. */
   closeup: boolean;
-  /** config.json `framing`: bust has 裁切 and no 全身 or 近景. */
+  /** config.json `framing`: bust has 视场角 and no 全身 or 近景. */
   framing: 'full' | 'bust';
 }
 
@@ -36,7 +36,7 @@ export interface CameraOps {
   scroll(deltaY: number): Promise<void>;
   /** A pinch step, positive zooms in. */
   magnify(magnification: number): Promise<void>;
-  /** 裁切 in bust, kept in 0 to 2; nothing in full. */
-  cut(value: number): Promise<void>;
+  /** 视场角 in bust, degrees kept in 20 to 60; nothing in full. */
+  fov(value: number): Promise<void>;
   act(action: CameraAction): Promise<void>;
 }

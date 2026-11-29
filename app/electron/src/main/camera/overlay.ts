@@ -86,6 +86,10 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
         editing().magnify(numbers(args, 1, 'magnification: finite')[0]!);
         return null;
       },
+      'camera.fov': (args) => {
+        editing().setFov(numbers(args, 1, 'fov: finite degrees')[0]!);
+        return null;
+      },
       'camera.act': ([name]) => {
         const actions: readonly unknown[] = this.mode?.framing === 'bust' ? BUST_ACTIONS : ACTIONS;
         if (!actions.includes(name)) throw new BridgeFailure('invalid_args', actions.join(' | '));

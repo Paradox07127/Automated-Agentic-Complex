@@ -5,7 +5,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { CameraRoot } from '../../src/surfaces/desktop/CameraRoot';
 
 // `stack.html#/camera`: the dashed area over her, the 全身 / 近景 / 复位 / 取消 / 完成 bar
-// under it, and what a drag, a wheel, a pinch and each button ask native for.
+// under it (半身: 视场角 / 复位 / 取消 / 完成), and what a drag, a wheel, a pinch, the slider and each button ask native for.
 
 afterEach(() => {
   cleanup();
@@ -29,6 +29,7 @@ function mount() {
     endDrag: vi.spyOn(bridge.camera, 'endDrag'),
     scroll: vi.spyOn(bridge.camera, 'scroll'),
     magnify: vi.spyOn(bridge.camera, 'magnify'),
+    fov: vi.spyOn(bridge.camera, 'fov'),
   };
   window.agenticComplex = bridge;
   render(<CameraRoot />);
@@ -83,11 +84,30 @@ describe('the camera overlay page', () => {
     expect(calls.magnify.mock.calls).toEqual([[-0.1]]);
   });
 
-  it('半身 has no 全身 or 近景 and no 裁切 line; its wheel and pinch go to native, which moves the camera nearer her face', () => {
-    const { calls, show } = mount();
-    show({ ...STATE, framing: 'bust' });
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['复位', '取消esc', '完成']);
+  it('全身 has no 视场角 slider', () => {
+    const { show } = mount();
+    show(STATE);
     expect(screen.queryByRole('slider')).toBeNull();
+  });
+
+  it('半身 has a 视场角 slider in the bar, 20 to 60 by 1 degree, that sends each value to native', () => {
+    const { calls, show } = mount();
+    show({ ...STATE, value: { yaw: 0, pitch: 0, zoom: 1, fov: 40 }, framing: 'bust' });
+    const slider = screen.getByRole('slider', { name: '视场角' });
+    expect(screen.getByRole('toolbar').contains(slider)).toBe(true);
+    expect([slider.getAttribute('min'), slider.getAttribute('max'), slider.getAttribute('step'), (slider as HTMLInputElement).value,
+      slider.getAttribute('aria-valuetext')]).toEqual(['20', '60', '1', '40', '40°']);
+    fireEvent.change(slider, { target: { value: '52' } });
+    expect(calls.fov.mock.calls).toEqual([[52]]);
+    show({ ...STATE, value: { yaw: 0, pitch: 0, zoom: 1, fov: 25 }, framing: 'bust' });
+    expect((screen.getByRole('slider', { name: '视场角' }) as HTMLInputElement).value).toBe('25');
+  });
+
+  it('半身 has no 全身 or 近景; its wheel and pinch go to native, which moves the camera nearer her face', () => {
+    const { calls, show } = mount();
+    show({ ...STATE, value: { yaw: 0, pitch: 0, zoom: 1, fov: 35 }, framing: 'bust' });
+    // The first is the slider's readout.
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['35°', '复位', '取消esc', '完成']);
     const area = screen.getByRole('application', { name: '镜头' });
     fireEvent.wheel(area, { deltaY: -20, deltaMode: 0 });
     fireEvent.wheel(area, { deltaY: 10, ctrlKey: true });

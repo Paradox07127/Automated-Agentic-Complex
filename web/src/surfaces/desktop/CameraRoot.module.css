@@ -31,27 +31,3 @@
   backdrop-filter: blur(20px);
   white-space: nowrap;
 }
-
-/* 半身's 裁切: a solid paper line on the area's lower edge, in a 12 px band that takes the drag. */
-.cut {
-  position: absolute;
-  height: 12px;
-  transform: translateY(-50%);
-  cursor: ns-resize;
-}
-
-.cut::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 0;
-  right: 0;
-  height: var(--ef-lw-focus);
-  transform: translateY(-50%);
-  background: var(--ef-paper);
-}
-
-.cut:focus-visible {
-  outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 1px;
-}

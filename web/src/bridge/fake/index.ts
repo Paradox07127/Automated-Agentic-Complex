@@ -386,7 +386,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       dismiss: done,
       onPanel: (cb) => (cb(COMPUTER_DEMO), none),
     },
-    camera: { onState: (cb) => (cb(CAMERA_DEMO), none), drag: done, endDrag: done, scroll: done, magnify: done, cut: done, act: done },
+    camera: { onState: (cb) => (cb(CAMERA_DEMO), none), drag: done, endDrag: done, scroll: done, magnify: done, fov: done, act: done },
     resize: { onState: (cb) => (cb(RESIZE_DEMO), none), drag: done, endDrag: done, act: done },
     photo: { onState: (cb) => (cb(PHOTO_DEMO), none), set: done, capture: async () => ({ file: `Agentic Complex-${character}-20261116-120000.png` }), close: done },
     window: {

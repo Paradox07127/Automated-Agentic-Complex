@@ -123,6 +123,9 @@ export class CameraMode {
   /** `magnification` as `NSEvent.magnification` reports it. */
   magnify(magnification: number): void { this.zoomBy(Math.max(1 + magnification * MAGNIFY_GAIN, 0)); }
 
+  /** 视场角 in degrees, kept in its row's range; nothing in 全身. */
+  setFov(fov: number): void { if (this.framing === 'bust' && this.phase === 'editing') this.apply({ ...this.value, fov }); }
+
   /** 全身. */
   fullBody(): void { this.setZoom(1); }
 

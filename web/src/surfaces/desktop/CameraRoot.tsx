@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type WheelEvent } from 'react';
 import { getBridge, type CameraAction, type CameraOverlayState } from '../../bridge';
-import { Btn } from '../../ui';
+import { Btn, Slider } from '../../ui';
 import { useRegions } from './hooks/useRegions';
 import styles from './CameraRoot.module.css';
 
@@ -68,6 +68,7 @@ export function CameraRoot() {
   if (!state) return <div ref={ref} className={styles.root} />;
   const { area, editing, closeup } = state;
   const bust = state.framing === 'bust';
+  const fov = bust ? state.value.fov : undefined;
   const button = (title: string, action: CameraAction, enabled: boolean, primary = false) => (
     <Btn size="sm" variant={primary ? 'primary' : 'secondary'} disabled={!enabled} onClick={() => void camera.act(action)}>
       {title}
@@ -86,6 +87,7 @@ export function CameraRoot() {
       <div ref={bar} role="toolbar" className={styles.bar} data-region style={barPosition(area, size.w, size.h)}>
         {!bust && button('全身', 'fullBody', editing)}
         {!bust && button('近景', 'closeup', closeup)}
+        {fov !== undefined && <Slider label="视场角" min={20} max={60} step={1} value={fov} unit="°" onChange={(v) => void camera.fov(v)} />}
         {button('复位', 'reset', editing)}
         <Btn size="sm" variant="secondary" kbd="esc" onClick={() => void camera.act('cancel')}>
           取消

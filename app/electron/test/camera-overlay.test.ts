@@ -1,11 +1,14 @@
 // 调整镜头's camera mode and its window (src/main/camera/overlay.ts) over a fake BrowserWindow, a fake camera and fake presses.
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import type { BrowserWindow } from 'electron';
 import { cameraArea, CameraMode, type CameraValue, type Framing } from '../src/common/camera-model.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
-import { CameraOverlayWindow } from '../src/main/camera/overlay.ts';
+import { CameraOverlayWindow, type CameraTarget } from '../src/main/camera/overlay.ts';
 import { shellCamera } from '../src/main/camera/shell.ts';
 
 const K = 0.4;
@@ -143,7 +146,7 @@ function fakeWindow() {
   return { win: win as unknown as BrowserWindow, calls, emit };
 }
 
-function overlayWith() {
+function overlayWith(target?: CameraTarget) {
   const { win, calls, emit } = fakeWindow();
   const camera: string[] = [];
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
@@ -164,7 +167,7 @@ function overlayWith() {
       return () => { listeners.delete(l); };
     },
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
-    camera: {
+    camera: target ?? {
       live: (v) => camera.push(`live ${Object.values(v).join(',')}`),
       cancelled: () => camera.push('cancelled'),
       commit: (v) => camera.push(`commit ${Object.values(v).join(',')}`),
@@ -221,6 +224,59 @@ test('in 半身 the page gets the framing and the lens, a pinch moves the distan
   assert.deepEqual((o.pushed.at(-1) as { value: CameraValue }).value, { yaw: 0, pitch: 0, distance: 0.5, fov: 40 });
   o.call('camera.act', 'commit');
   assert.deepEqual(o.camera, ['live 0,0,0.5,40', 'commit 0,0,0.5,40']);
+});
+
+test('in 半身 视场角 goes out live kept in 20…60 and in the pushed value, 完成 commits it; in 全身 it moves nothing', () => {
+  const o = overlayWith();
+  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, distance: 1, fov: 40 }, null, 'bust');
+  o.call('camera.onState', 1);
+  o.call('camera.fov', 99);
+  assert.deepEqual((o.pushed.at(-1) as { value: CameraValue }).value, { yaw: 0, pitch: 0, distance: 1, fov: 60 });
+  o.call('camera.fov', 3);
+  o.call('camera.fov', 47);
+  assert.throws(() => o.call('camera.fov', 'x'), /invalid_args/);
+  o.call('camera.act', 'commit');
+  assert.deepEqual(o.camera, ['live 0,0,1,60', 'live 0,0,1,20', 'live 0,0,1,47', 'commit 0,0,1,47']);
+  const f = overlayWith();
+  f.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');
+  f.call('camera.onState', 1);
+  f.call('camera.fov', 50);
+  assert.equal(f.pushed.length, 1);
+  f.call('camera.act', 'commit');
+  assert.deepEqual(f.camera, ['commit 0,0,1']);
+});
+
+test('半身 视场角 through shellCamera: a set_render with the clamped fov live, saved as bust_camera_fov on 完成; none in 全身', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'camera-fov-'));
+  try {
+    const configPath = join(dir, 'config.json');
+    const sent: unknown[] = [], saved: Record<string, string | number>[] = [];
+    let o!: ReturnType<typeof overlayWith>;
+    const shell = shellCamera({
+      link: { connected: true, capabilities: ['camera_free', 'camera_lens'], lastPipeline: null,
+        sendCameraLive: (yaw, pitch, zoom, lens) => { sent.push({ yaw, pitch, zoom, ...lens }); return true; },
+        sendSetRender: (payload) => { sent.push(payload.camera); return true; },
+        sendCloseup: () => true, sendSetPose: () => true, on: () => () => {} },
+      configPath, avatarPid: () => null, save: (v) => { saved.push(v); }, restartAvatar: () => {},
+      figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), log: () => {},
+      overlay: (camera) => (o = overlayWith(camera)).overlay,
+    });
+    writeFileSync(configPath, JSON.stringify({ framing: 'bust', bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 40 }));
+    assert.equal(shell.camera.begin(), true);
+    o.call('camera.fov', 75);
+    assert.deepEqual(sent, [{ yaw: 0, pitch: 0, zoom: undefined, distance: 1.5, fov: 60 }]);
+    o.call('camera.act', 'commit');
+    assert.deepEqual(saved, [{ bust_camera_fov: 60 }]);
+    assert.equal((sent.at(-1) as { fov: number }).fov, 60);
+    writeFileSync(configPath, JSON.stringify({ framing: 'full' }));
+    sent.length = 0;
+    assert.equal(shell.camera.begin(), true);
+    o.call('camera.fov', 30);
+    o.call('camera.act', 'cancel');
+    assert.deepEqual(sent, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('Esc cancels and Return finishes once the overlay is key; a press outside the area and the bar cancels, one inside does not', () => {
