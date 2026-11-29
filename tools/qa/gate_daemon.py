@@ -5,7 +5,8 @@ Usage: gate_daemon.py ensure | serve | status [--json] | wait <base>..<tip> | li
        release [--sha SHA] [--profile FILE]
 link    gives a session's worktree the runner's links to the main checkout's ignored inputs and a cloned agent/.venv;
         it and each runner checkout sync that venv to the checkout's hashed Python locks with uv when they change.
-ensure  starts serve in the background unless it runs; serve runs from the runner checkout, not the caller's tree.
+ensure  installs the git reference-transaction hook of tools/qa/main_moved.py and starts serve in the background unless
+        it runs; serve runs from the runner checkout, not the caller's tree.
 serve   every 30 s, one job in this order:
         1. a new refs/heads/main runs `gate.py --profile commit` in <root>/.claude/worktrees/gr; PASS moves
            refs/endfield/green; FAIL reruns once on the same commit (a second PASS is recorded as flaky).
@@ -34,7 +35,7 @@ wait    blocks until the commit profile has judged the commits of <base>..<tip> 
 release runs `gate.py --profile release` on main (or --sha) in the runner checkout; only to publish or close a phase.
         FAIL reruns once on the same commit (a second PASS is recorded as flaky). --profile as for pack.
 State lives in <root>/.local/gate-daemon/ (status.json, events.jsonl, daemon.log, logs/, and landed.jsonl, where
-tools/qa/gate_guard.py records which session fast-forwarded which commits). Stdlib only.
+the git reference-transaction hook ensure installs records who moved main, via tools/qa/main_moved.py). Stdlib only.
 """
 import argparse
 import contextlib
@@ -56,6 +57,8 @@ from release import PROFILE_ENV, default_profile  # noqa: E402
 import source_fingerprint  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/platform'))
 import fifo_lock  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import main_moved  # noqa: E402
 
 POLL_S = 30
 FULL_EVERY = datetime.timedelta(hours=24)
@@ -307,7 +310,8 @@ class Daemon:
     def commit_info(self, sha):
         when, subject = git(self.root, 'log', '-1', '--format=%aI%x00%s', sha).split('\0', 1)
         landed = next((r for r in reversed(read_jsonl(self.state / 'landed.jsonl')) if sha in r['commits']), None)
-        return dict(sha=sha, author_time=when, subject=subject, session=landed and landed['session'])
+        by = landed and {key: landed[key] for key in ('session', 'cwd', 'processes')}
+        return dict(sha=sha, author_time=when, subject=subject, landed_by=by)
 
     def bisect(self, green, sha, red, profile='commit'):
         """The first first-parent commit after green that fails red (sha itself fails); None without green."""
@@ -517,6 +521,10 @@ def serve(daemon):
 
 
 def ensure(daemon):
+    hook = Path(git(daemon.root, 'rev-parse', '--path-format=absolute', '--git-common-dir')) / 'hooks/reference-transaction'
+    if not hook.is_file() or hook.read_text() != main_moved.HOOK:
+        hook.write_text(main_moved.HOOK)
+        hook.chmod(0o755)
     pid = lock_pid(daemon.daemon_lock)
     if pid is not None and alive(pid):
         print(f'gate-daemon: running, pid {pid}')
@@ -560,8 +568,7 @@ def status(daemon, as_json):
         print(f'last red: {red["sha"][:12]} at {red["at"]}: {", ".join(red["suites"]) or "see logs"}')
         bad = red.get('first_bad')
         if bad:
-            print(f'  first red commit: {bad["sha"][:12]} {bad["author_time"]} {bad["subject"]}'
-                  + (f' (session {bad["session"]})' if bad.get('session') else ''))
+            print(f'  first red commit: {bad["sha"][:12]} {bad["author_time"]} {bad["subject"]}{landed_by(bad)}')
     for flaky in doc['flaky'][-5:]:
         print(f'flaky: {flaky["sha"][:12]} {", ".join(flaky["suites"])} at {flaky["at"]}')
     if doc['last_full']:
@@ -586,6 +593,15 @@ def status(daemon, as_json):
         waits = ', '.join(f'{t["label"]} since {t["since"]} (pid {t["pid"]})' for t in tickets if not t['holding'])
         print(f'lock {name}: ' + (f'held by {holds}' + (f'; waiting: {waits}' if waits else '') if tickets else 'free'))
     return 0
+
+
+def landed_by(commit):
+    """' (landed by …)' for a first red commit with a landed.jsonl record, else ''."""
+    by = commit.get('landed_by')
+    if not by:
+        return ''
+    return f' (landed by Claude session {by["session"]})' if by['session'] else \
+        f' (landed from {by["cwd"]} by {" < ".join(by["processes"])})'
 
 
 def verdict(daemon, tip, mine):
@@ -621,7 +637,7 @@ def verdict(daemon, tip, mine):
         return 2, f'RUNNER BLOCKED: {red["sha"][:12]} is red on {suites} and there is no green to bisect from.'
     if bad['sha'] in mine:
         return None  # its revert event comes next
-    owner = f' (session {bad["session"]})' if bad.get('session') else ''
+    owner = landed_by(bad)
     if bad['sha'] in after:
         return 0, (f'RUNNER PASS {tip[:12]}: the commits pass {suites}; the first red commit is the later '
                    f'{bad["sha"][:12]} {bad["subject"]}{owner}.')

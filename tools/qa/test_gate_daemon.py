@@ -95,6 +95,7 @@ class GateDaemonTest(unittest.TestCase):
         self.write('tools/qa/gate.py', STUB)
         self.write('tools/qa/gate_daemon.py', DAEMON.read_text())
         self.write('tools/platform/fifo_lock.py', FIFO.read_text())
+        self.write('tools/qa/main_moved.py', (DAEMON.parent / 'main_moved.py').read_text())
         for name in ('release.py', 'gate_receipt.py', 'source_fingerprint.py'):
             self.write('tools/release/' + name, (RELEASE / name).read_text())
         self.write('app/packaging/release.json', json.dumps(dict(
@@ -677,17 +678,27 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(line.startswith(f'RUNNER FLAKY {c1[:12]}'), line)
 
-    def test_the_first_red_commit_names_the_session_that_landed_it(self):
+    def test_ensure_installs_a_git_hook_that_records_who_moved_main_and_red_names_them(self):
         self.daemon.tick()
+        with mock.patch.object(gate_daemon, 'lock_pid', lambda lock: os.getpid()):
+            gate_daemon.ensure(self.daemon)
+        self.git('checkout', '-q', '-b', 'work')
         c1 = self.commit_file('broken', 'agentd', 'Break agentd')
-        state = self.repo / '.local/gate-daemon'
-        with open(state / 'landed.jsonl', 'a') as f:
-            f.write(json.dumps(dict(session='other', commits=[self.c0])) + '\n')
-            f.write(json.dumps(dict(session='mine', commits=[c1])) + '\n')
+        self.git('checkout', '-q', 'main')
+        landed = self.repo / '.local/gate-daemon/landed.jsonl'
+        self.assertFalse(landed.exists())
+        with mock.patch.dict(os.environ, CLAUDE_CODE_SESSION_ID='mine'):
+            self.git('merge', '-q', '--ff-only', 'work')
+        with open(landed, 'a') as f:
             f.write('{"session": "half-writ')
+        [record] = gate_daemon.read_jsonl(landed)
+        self.assertEqual((record['session'], record['base'], record['tip'], record['commits'], record['cwd']),
+                         ('mine', self.c0, c1, [c1], str(self.repo)))
+        self.assertEqual(record['processes'][:2], ['sh', 'git'])
         self.daemon.tick()
         [red] = self.events('red')
-        self.assertEqual(red['first_bad']['session'], 'mine')
+        self.assertEqual(red['first_bad']['landed_by']['session'], 'mine')
+        self.assertIn('(landed by Claude session mine)', gate_daemon.landed_by(red['first_bad']))
 
     def test_wait_prints_the_verdict_and_exits_with_its_code(self):
         self.daemon.tick()

@@ -5,9 +5,10 @@ PreToolUse: blocks commit/release/host gate runs and packaging in sessions. Thos
 tools/qa/gate_daemon.py (one runner for main, packs from the green commit). Exits 2 with one line on stderr for a
 blocked command, else 0 silently. Commands that queue (gate.py, gpu-lock.sh, gate_daemon.py pack/release/wait) must
 also run with run_in_background: true.
-PostToolUse: after a command fast-forwards the main checkout's main, appends the session and the commits to
-.local/gate-daemon/landed.jsonl and tells the session to run gate_daemon.py wait on them.
+PostToolUse: after a git merge or update-ref by which this session moved main (the record tools/qa/main_moved.py
+appends to .local/gate-daemon/landed.jsonl), tells the session to run gate_daemon.py wait on those commits.
 """
+import calendar
 import json
 from pathlib import Path
 import re
@@ -42,35 +43,24 @@ QUEUED = [
     (re.compile(RUNS.format(script=r'gpu-lock\.sh')), None),
     (re.compile(RUNS.format(script=r'gate_daemon\.py') + r'["\']?\s+(?:-\S+\s+)*["\']?(?:pack|release|wait)\b'), None),
 ]
-FAST_FORWARD = re.compile(r'\bgit\b[^;&|\n]*\smerge\b[^;&|\n]*--ff-only')
-# Seconds since main's newest reflog entry within which it is this command's fast-forward.
+MOVES_MAIN = re.compile(r'\bgit\b[^;&|\n]*\s(?:merge|update-ref)\b')
+# Seconds within which this session's newest record in landed.jsonl is this command's move of main.
 LANDED_S = 60
 
 
-def git(cwd, *args):
-    done = subprocess.run(['git', '-C', str(cwd), *args], capture_output=True, text=True)
-    return done.stdout.strip() if done.returncode == 0 else None
-
-
 def landed(hook):
-    if not FAST_FORWARD.search((hook.get('tool_input') or {}).get('command') or ''):
+    if not MOVES_MAIN.search((hook.get('tool_input') or {}).get('command') or ''):
         return 0
-    common = git(hook.get('cwd') or '.', 'rev-parse', '--path-format=absolute', '--git-common-dir')
-    root = Path(common).parent if common else None
-    entry = root and git(root, 'reflog', '-1', '--date=unix', '--format=%gd%x00%gs', 'refs/heads/main')
-    if not entry:
+    common = subprocess.run(['git', '-C', hook.get('cwd') or '.', 'rev-parse', '--path-format=absolute',
+                             '--git-common-dir'], capture_output=True, text=True)
+    path = Path(common.stdout.strip()).parent / '.local/gate-daemon/landed.jsonl'
+    if common.returncode or not path.is_file():
         return 0
-    selector, subject = entry.split('\0', 1)
-    if 'Fast-forward' not in subject or time.time() - int(selector.rsplit('{', 1)[1].rstrip('}')) > LANDED_S:
+    mine = [json.loads(line) for line in path.read_text().split('\n')[:-1] if f'"{hook.get("session_id")}"' in line]
+    if not mine or time.time() - calendar.timegm(time.strptime(mine[-1]['at'], '%Y-%m-%dT%H:%M:%SZ')) > LANDED_S:
         return 0
-    base, tip = git(root, 'rev-parse', 'refs/heads/main@{1}'), git(root, 'rev-parse', 'refs/heads/main')
-    commits = git(root, 'rev-list', f'{base}..{tip}').split()
-    state = root / '.local/gate-daemon'
-    state.mkdir(parents=True, exist_ok=True)
-    with open(state / 'landed.jsonl', 'a') as f:
-        f.write(json.dumps(dict(at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), session=hook.get('session_id'),
-                                cwd=hook.get('cwd'), base=base, tip=tip, commits=commits)) + '\n')
-    context = (f'main 已快进到 {tip[:12]}（{len(commits)} 个提交）。现在用 Bash 的 run_in_background: true 跑 '
+    base, tip, count = mine[-1]['base'], mine[-1]['tip'], len(mine[-1]['commits'])
+    context = (f'main 已前进到 {tip[:12]}（{count} 个提交）。现在用 Bash 的 run_in_background: true 跑 '
                f'`python3 -I tools/qa/gate_daemon.py wait {base[:12]}..{tip[:12]}`：执行器的 commit 档对这些提交有结论时'
                f'它退出并唤醒你。退出码 0 是通过；1 是你的提交弄红了 main（REVERTED 表示已被回退），按输出从 main 开新工作树修好再合入；'
                f'2 是别处的红挡着；3 是执行器停了。不要轮询。')
