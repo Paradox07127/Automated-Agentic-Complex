@@ -1921,6 +1921,8 @@ class CharacterAgentController:
                 context += '\n' + egress.observed(worked)
         if observed is not None:
             context += '\nOngoing observations and current tasks (evidence and inferences are marked apart; never state an inference as fact; look back with observation_read or observation_image, which also read changes not yet analyzed): '+json.dumps(observed,ensure_ascii=False)
+            used += [('observation_task', t['id']) for t in observed.get('tasks', [])]
+            used += [('observation_source', s['id']) for s in observed.get('current_sources', [])]
         server._context_assembled(trace, used, lore)
         return context, knowledge
 

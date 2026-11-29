@@ -287,16 +287,25 @@ class IntegrationTests(IntegrationFixture):
         s.capture = CaptureManager(s.feed, black, lambda: front, root / 'capture.log', share_text=True)
         s.sync_privacy()
         s.capture.text({**front, 'text': text, 'source': 'ax', 'secure_input': False})
-        sources = [{'preview': text[:50], 'total_chars': 50}]  # another, shorter source
+        sources = [{'id': 'frame-1', 'preview': text[:50], 'total_chars': 50}]  # another, shorter source
         with patch.object(self.controller.observations, 'context', lambda: {'available': True, 'current_sources': sources}):
             self.line('你好')
             prompt = self.sessions[-1].calls[-1]['prompt']
             self.assertIn("Text in the user's front window", prompt)  # control
-            sources[:] = [{'preview': text, 'total_chars': len(text)}]
+            sources[:] = [{'id': 'frame-2', 'preview': text, 'total_chars': len(text)}]
             self.line('你好')
             prompt = self.sessions[-1].calls[-1]['prompt']
         self.assertNotIn("Text in the user's front window", prompt)
         self.assertEqual(prompt.count('WINDOW-TEXT'), 10)
+
+    def test_turn_trace_names_the_observation_tasks_and_sources_it_injected(self):
+        observed = {'available': True, 'tasks': [{'id': 'hyp-1', 'title': '看网页'}],
+                    'current_sources': [{'id': 'frame-7', 'preview': 'GitHub', 'total_chars': 6}]}
+        with patch.object(self.controller.observations, 'context', lambda: observed):
+            self.line('你好')
+        items = [(i['type'], i['observation_id']) for i in self.server._assembled[1]]
+        self.assertIn(('observation_task', 'hyp-1'), items)
+        self.assertIn(('observation_source', 'frame-7'), items)
 
     def test_turn_context_without_related_facts_adds_no_section(self):
         self.server.memory.add('周末去爬山', 'asserted_by_user')
