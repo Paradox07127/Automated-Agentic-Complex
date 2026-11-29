@@ -5,10 +5,21 @@ Usage: gate_daemon.py ensure | serve | status [--json] | link <worktree> | pack 
 link    gives a session's worktree the runner's links to the main checkout's ignored inputs and a cloned agent/.venv;
         it and each runner checkout sync that venv to the checkout's hashed Python locks with uv when they change.
 ensure  starts serve in the background unless it runs; serve runs from the runner checkout, not the caller's tree.
-serve   every 30 s: a new refs/heads/main runs `gate.py --profile commit` in <root>/.claude/worktrees/gr; PASS moves
-        refs/endfield/green; FAIL reruns once on the same commit (a second PASS is recorded as flaky), and a second
-        FAIL bisects the first-parent commits since green with --only <red suites and what they require>. Idle, it
-        runs --no-cache on green once a day. Receipts go to the main checkout's .local/gate-receipts.
+serve   every 30 s, one job in this order:
+        1. a new refs/heads/main runs `gate.py --profile commit` in <root>/.claude/worktrees/gr; PASS moves
+           refs/endfield/green; FAIL reruns once on the same commit (a second PASS is recorded as flaky).
+        2. a second FAIL bisects the first-parent commits since green with --only <red suites and what they require>,
+           runs the red suites once more on main's tip (a PASS is recorded as flaky and reverts nothing), then
+           reverts the first red commit on top of main in gr and runs the commit profile there. A PASS, or fewer red
+           suites and no new one, fast-forwards the main checkout's main branch to the revert (merge --ff-only, never
+           pushed); only a PASS moves green. A red event lists the files under the suites' git-ignored paths modified
+           since green.
+        3. once main is verified and this Mac's input has been idle IDLE_S, a green not yet run on the mac profile
+           runs `gate.py --profile mac --changed <refs/endfield/green-mac>`; PASS moves refs/endfield/green-mac, a
+           second FAIL bisects under the mac profile and reverts nothing.
+        4. --no-cache on green once a day.
+        gr changes only under the one-slot `runner` lock of tools/platform/fifo_lock.py; each gate.py run takes its
+        own `gate` slot. Receipts go to the main checkout's .local/gate-receipts.
 pack    builds the gated release of main, as main is when pack starts, in <root>/.claude/worktrees/pk; release.py builds
         it only with a PASS commit or release receipt for that commit. The app ships no characters.
         --local signs without notarizing: an app for this Mac only.
@@ -26,6 +37,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -36,22 +48,25 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/release'))
 import gate_receipt  # noqa: E402
 from release import PROFILE_ENV, default_profile  # noqa: E402
 import source_fingerprint  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/platform'))
+import fifo_lock  # noqa: E402
 
 POLL_S = 30
-WAIT_POLL_S = 5
 FULL_EVERY = datetime.timedelta(hours=24)
 KEEP_LOGS = 10
 GREEN = 'refs/endfield/green'
+GREEN_MAC = 'refs/endfield/green-mac'
 MAIN = 'refs/heads/main'
+# Seconds without keyboard or mouse input before the mac profile, which takes the GPU and opens windows, may run.
+IDLE_S = 300
+# The fifo_lock locks status lists.
+LOCKS = ['runner', 'gate', 'gpu', 'private-build']
 # Inputs a checkout takes from the main checkout; the release profile's catalog and ui_art add the directories they
 # name.
 LINKS = ['.local/inputs', '.local/cache/character-system',
          '.local/cache/personal-agent-runtime', '.local/gate-receipts', '.local/pi-runtime']
 # release.py in any checkout looks for receipts here; the runner's receipts must land in the main checkout's store.
 RECEIPTS = '.local/gate-receipts'
-# Set for the gate.py runs of a holder of the checkout lock, so that gate.py does not wait on it. Not AAC_*: those
-# enter the suites' cache keys, and the runner's results must stay reusable by session gates.
-LOCK_HELD = 'GATE_CHECKOUT_LOCK_HELD'
 # The hashed Python locks agentd's suites import from (tools/release/harness_runtime.py PYTHON_LOCKS, which a test
 # holds it equal to). A literal: private/remote/winhost.py reads it with ast.literal_eval.
 VENV_LOCKS = ['agent/agentd/requirements-character-agent.lock', 'app/packaging/requirements-content.lock']
@@ -145,38 +160,11 @@ def held(lock, label):
         shutil.rmtree(lock, ignore_errors=True)
 
 
-def waiters(lock):
-    """The directory where a gate.py run waiting on lock leaves a file named by its pid."""
-    return Path(f'{lock}.wait')
-
-
-def yield_to_waiters(lock):
-    """Returns once no live gate.py run waits on lock; files of dead pids are removed."""
-    while True:
-        live = False
-        for entry in waiters(lock).glob('*'):
-            if entry.name.isdigit() and alive(int(entry.name)):
-                live = True
-            else:
-                entry.unlink(missing_ok=True)
-        if not live:
-            return
-        time.sleep(WAIT_POLL_S)
-
-
-@contextlib.contextmanager
-def step(lock, label):
-    """The runner holds lock for one checkout and gate run at a time, after the waiting sessions' runs."""
-    yield_to_waiters(lock)
-    with held(lock, label):
-        yield
-
-
-def owner(lock):
-    try:
-        return (Path(lock) / 'owner').read_text().strip()
-    except OSError:
-        return None
+def idle_seconds():
+    """Seconds since this Mac's last keyboard or mouse input; None when ioreg does not say."""
+    out = subprocess.run(['ioreg', '-c', 'IOHIDSystem', '-d', '4'], capture_output=True, text=True).stdout
+    found = re.search(r'"HIDIdleTime" = (\d+)', out)
+    return int(found.group(1)) / 1e9 if found else None
 
 
 def notify(title, text):
@@ -217,7 +205,8 @@ class Daemon:
         self.pk = self.root / '.claude/worktrees/pk'
         cache = self.root / '.local/cache'
         self.daemon_lock = cache / 'gate-daemon.lock'
-        self.checkout_lock = cache / 'gate-checkout.lock'
+        # The fifo_lock directory of the one-slot `runner` lock, held whenever gr changes.
+        self.locks = cache
         self.pack_lock = cache / 'pack.lock'
         self.self_hash = sha256(__file__)
 
@@ -294,8 +283,7 @@ class Daemon:
                    '--checkout', str(self.gr), '--logs', str(self.logs / logs_name), *extra]
         print(' '.join(command), flush=True)
         self.logs.mkdir(parents=True, exist_ok=True)
-        done = subprocess.run(command, cwd=self.gr, env=dict(os.environ, **{LOCK_HELD: '1'}), stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, text=True)
+        done = subprocess.run(command, cwd=self.gr, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         print(done.stdout, end='', flush=True)
         lines = done.stdout.splitlines()
         receipt = next((line[len('receipt: '):] for line in reversed(lines) if line.startswith('receipt: ')), None)
@@ -309,7 +297,7 @@ class Daemon:
         when, subject = git(self.root, 'log', '-1', '--format=%aI%x00%s', sha).split('\0', 1)
         return dict(sha=sha, author_time=when, subject=subject)
 
-    def bisect(self, green, sha, red):
+    def bisect(self, green, sha, red, profile='commit'):
         """The first first-parent commit after green that fails red (sha itself fails); None without green."""
         if not green:
             return None
@@ -317,30 +305,37 @@ class Daemon:
         lo, hi = 0, len(commits) - 1
         while lo < hi:
             mid = (lo + hi) // 2
-            with step(self.checkout_lock, f'gate-daemon bisect {commits[mid][:12]}'):
+            with fifo_lock.held('runner', f'gate-daemon bisect {commits[mid][:12]}', self.locks):
                 self.checkout(self.gr, commits[mid])
                 only = ['--only', ','.join(with_requires(self.gr, red))] if red else []
-                passed = self.run_gate(commits[mid][:12], *only)[0]
+                passed = self.run_gate(commits[mid][:12], *only, profile=profile)[0]
             self.event('bisect', sha=commits[mid], result='PASS' if passed else 'FAIL')
             if passed:
                 lo = mid + 1
             else:
                 hi = mid
-        with step(self.checkout_lock, f'gate-daemon checkout {sha[:12]}'):
+        with fifo_lock.held('runner', f'gate-daemon checkout {sha[:12]}', self.locks):
             self.checkout(self.gr, sha)
         return self.commit_info(commits[lo])
+
+    def private_changed(self, green):
+        """The files under the suites' git-ignored paths modified since green's commit time, sorted."""
+        # The runner's own gate.py: the one in gr is whatever commit gr has checked out.
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import gate
+        return sorted(gate.private_changes(self.gr, gate.load_suites(), green))
 
     def verify(self, sha):
         before = self.load().get('last') or {}
         self.update(current=dict(sha=sha, kind='verify', started_at=utc()))
         try:
-            with step(self.checkout_lock, f'gate-daemon verify {sha[:12]}'):
+            with fifo_lock.held('runner', f'gate-daemon verify {sha[:12]}', self.locks):
                 self.checkout(self.gr, sha)
                 passed, red, receipt = self.run_gate(sha[:12])
-            first_red, reran = red, not passed
+            first_red, reran, first_bad = red, not passed, None
             if reran:
                 self.event('rerun', sha=sha, suites=red)
-                with step(self.checkout_lock, f'gate-daemon rerun {sha[:12]}'):
+                with fifo_lock.held('runner', f'gate-daemon rerun {sha[:12]}', self.locks):
                     self.checkout(self.gr, sha)
                     passed, red, receipt = self.run_gate(f'{sha[:12]}-rerun')
             if passed:
@@ -352,18 +347,107 @@ class Daemon:
                 if before.get('result') == 'FAIL':
                     notify('Endfield 门禁转绿', f'{sha[:8]} 通过 commit 档')
             else:
-                first_bad = self.bisect(rev(self.root, GREEN), sha, red)
-                self.update(last_red=dict(sha=sha, suites=red, at=utc(), receipt=receipt, first_bad=first_bad))
-                self.event('red', sha=sha, suites=red, first_bad=first_bad)
+                green = rev(self.root, GREEN)
+                first_bad = self.bisect(green, sha, red)
+                changed = self.private_changed(green) if green else []
+                extra = dict(private_changed=changed[:20]) if green else {}
+                self.update(last_red=dict(sha=sha, suites=red, at=utc(), receipt=receipt, first_bad=first_bad, **extra))
+                self.event('red', sha=sha, suites=red, first_bad=first_bad, **extra)
                 culprit = f'，首个红提交 {first_bad["sha"][:8]} {first_bad["subject"]}' if first_bad else ''
-                notify('Endfield 门禁红', f'{sha[:8]} 红: {", ".join(red) or "见日志"}{culprit}')
+                private = f'，private 自 green 起改了 {len(changed)} 个文件' if changed else ''
+                notify('Endfield 门禁红', f'{sha[:8]} 红: {", ".join(red) or "见日志"}{culprit}{private}')
             self.update(verified=sha, last=dict(sha=sha, result='PASS' if passed else 'FAIL', red=red,
                                                 receipt=receipt, finished_at=utc()))
+            if first_bad:
+                self.revert(first_bad, red)
+        finally:
+            self.update(current=None)
+
+    def revert(self, first_bad, red):
+        """Reverts first_bad on top of main in gr; when the commit profile passes there, fast-forwards the main
+        checkout's main to the revert and moves green to it."""
+        culprit, subject = first_bad['sha'], first_bad['subject']
+        with fifo_lock.held('runner', f'gate-daemon revert {culprit[:12]}', self.locks):
+            tip = rev(self.root, MAIN)
+            self.checkout(self.gr, tip)
+            # A third failure of the red suites, now on main's tip, before anything is reverted: a flaky suite that
+            # failed twice would otherwise revert an innocent commit once the revert's own run passes.
+            flaky = bool(red) and self.run_gate(f'{tip[:12]}-recheck', '--only', ','.join(with_requires(self.gr, red)))[0]
+            sha, passed = None, False
+            if not flaky:
+                merge = ['-m', '1'] if len(git(self.gr, 'rev-list', '--parents', '-n', '1', culprit).split()) > 2 else []
+                undone = subprocess.run(['git', '-C', str(self.gr), 'revert', '--no-edit', *merge, culprit],
+                                        capture_output=True, text=True)
+                if undone.returncode != 0:
+                    subprocess.run(['git', '-C', str(self.gr), 'revert', '--abort'], capture_output=True)
+                else:
+                    sha = git(self.gr, 'rev-parse', 'HEAD')
+                    passed, left, receipt = self.run_gate(f'{sha[:12]}-revert')
+        fields = {}
+        if flaky:
+            self.update(flaky=self.load().get('flaky', [])[-19:] + [dict(sha=tip, suites=red, at=utc())])
+            result, text = 'flaky', f'{", ".join(red)} 在 main 顶上重跑通过，没有回退 {culprit[:8]}'
+        elif sha is None:
+            result, text = 'conflict', f'回退 {culprit[:8]} {subject} 冲突，没有回退'
+        # With several red commits since green, one revert fixes only its own suites; it lands when it adds no red, and
+        # the next verify bisects to the next one.
+        elif not passed and not set(left) < set(red):
+            changed = self.private_changed(rev(self.root, GREEN))
+            private = f'，private 自 green 起改了 {len(changed)} 个文件' if changed else ''
+            result, text = 'still-red', f'回退 {culprit[:8]} 没有修好任何红套件{private}'
+        else:
+            # merge --ff-only moves whatever branch the main checkout has checked out.
+            branch = subprocess.run(['git', '-C', str(self.root), 'symbolic-ref', '-q', 'HEAD'], capture_output=True,
+                                    text=True).stdout.strip()
+            ff = subprocess.run(['git', '-C', str(self.root), 'merge', '--ff-only', sha], capture_output=True, text=True) \
+                if branch == MAIN else subprocess.CompletedProcess([], 1, '', f'the main checkout has {branch or "no branch"} checked out')
+            if ff.returncode != 0:
+                fields = dict(error=ff.stderr.strip().splitlines())
+                result, text = 'ff-refused', f'回退 {culprit[:8]} 通过但 main 没能快进: {" ".join(fields["error"][:1])}'
+            elif passed:
+                git(self.root, 'update-ref', GREEN, sha)
+                self.update(verified=sha, last=dict(sha=sha, result='PASS', red=[], receipt=receipt, finished_at=utc()))
+                result, text = 'merged', f'已回退 {culprit[:8]} {subject}'
+            else:
+                result, text = 'merged', f'已回退 {culprit[:8]} {subject}；仍红: {", ".join(left)}'
+        self.update(last_revert=dict(culprit=culprit, revert=sha, result=result, at=utc()))
+        self.event('revert', culprit=culprit, revert=sha, result=result, suites=red, **fields)
+        notify('Endfield 门禁自动回退', text)
+
+    def mac_run(self, sha):
+        """Runs the mac profile on green sha, with --changed since green-mac; FAIL reruns once, a second FAIL bisects."""
+        base = rev(self.root, GREEN_MAC)
+        changed = ['--changed', base] if base else []
+        self.update(current=dict(sha=sha, kind='mac', started_at=utc()))
+        try:
+            with fifo_lock.held('runner', f'gate-daemon mac {sha[:12]}', self.locks):
+                self.checkout(self.gr, sha)
+                passed, red, receipt = self.run_gate(f'{sha[:12]}-mac', *changed, profile='mac')
+            first_red, reran = red, not passed
+            if reran:
+                self.event('rerun', sha=sha, suites=red, profile='mac')
+                with fifo_lock.held('runner', f'gate-daemon mac-rerun {sha[:12]}', self.locks):
+                    self.checkout(self.gr, sha)
+                    passed, red, receipt = self.run_gate(f'{sha[:12]}-mac-rerun', *changed, profile='mac')
+            if passed:
+                git(self.root, 'update-ref', GREEN_MAC, sha)
+                self.event('green-mac', sha=sha, receipt=receipt)
+                if reran:
+                    flaky = self.load().get('flaky', [])[-19:] + [dict(sha=sha, suites=first_red, at=utc())]
+                    self.update(flaky=flaky)
+            else:
+                first_bad = self.bisect(base, sha, red, profile='mac')
+                self.update(last_mac_red=dict(sha=sha, suites=red, at=utc(), receipt=receipt, first_bad=first_bad))
+                self.event('red-mac', sha=sha, suites=red, first_bad=first_bad)
+                culprit = f'，首个红提交 {first_bad["sha"][:8]} {first_bad["subject"]}' if first_bad else ''
+                notify('Endfield GPU 门禁红', f'{sha[:8]} 红: {", ".join(red) or "见日志"}{culprit}')
+            self.update(mac_verified=sha, last_mac=dict(sha=sha, result='PASS' if passed else 'FAIL', red=red,
+                                                        finished_at=utc()))
         finally:
             self.update(current=None)
 
     def full_run(self, sha):
-        with step(self.checkout_lock, f'gate-daemon no-cache {sha[:12]}'):
+        with fifo_lock.held('runner', f'gate-daemon no-cache {sha[:12]}', self.locks):
             self.update(current=dict(sha=sha, kind='no-cache', started_at=utc()))
             try:
                 self.checkout(self.gr, sha)
@@ -385,6 +469,11 @@ class Daemon:
             mine = self.gr / 'tools/qa/gate_daemon.py'
             return mine.is_file() and sha256(mine) != self.self_hash
         green = rev(self.root, GREEN)
+        if green and green != rev(self.root, GREEN_MAC) and status.get('mac_verified') != green:
+            idle = idle_seconds()
+            if idle is not None and idle >= IDLE_S:
+                self.mac_run(green)
+                return False
         last_full = status.get('last_full')
         if green and (not last_full or
                       datetime.datetime.now(datetime.timezone.utc) - parse_utc(last_full['at']) > FULL_EVERY):
@@ -418,7 +507,7 @@ def ensure(daemon):
         print(f'gate-daemon: running, pid {pid}')
         return 0
     # A runner stopped mid-bisect leaves gr on an older commit, whose gate_daemon.py would run.
-    with held(daemon.checkout_lock, 'gate-daemon ensure'):
+    with fifo_lock.held('runner', 'gate-daemon ensure', daemon.locks):
         daemon.checkout(daemon.gr, rev(daemon.root, MAIN))
     script = daemon.gr / 'tools/qa/gate_daemon.py'
     daemon.state.mkdir(parents=True, exist_ok=True)
@@ -437,7 +526,9 @@ def status(daemon, as_json):
     ahead = int(git(daemon.root, 'rev-list', '--count', f'{green}..{main}')) if green and main else None
     doc = dict(running=running, pid=pid if running else None, current=st.get('current') if running else None,
                main=main, green=green, ahead=ahead, last=st.get('last'), last_red=st.get('last_red'),
-               flaky=st.get('flaky', []), last_full=st.get('last_full'), checkout_lock=owner(daemon.checkout_lock))
+               flaky=st.get('flaky', []), last_full=st.get('last_full'), green_mac=rev(daemon.root, GREEN_MAC),
+               last_mac=st.get('last_mac'), last_mac_red=st.get('last_mac_red'), last_revert=st.get('last_revert'),
+               locks={name: fifo_lock.queue(name, daemon.locks) for name in LOCKS})
     if as_json:
         print(json.dumps(doc, indent=1))
         return 0
@@ -460,13 +551,30 @@ def status(daemon, as_json):
     if doc['last_full']:
         full = doc['last_full']
         print(f'no-cache: {full["sha"][:12]} {full["result"]} at {full["at"]}')
-    print(f'checkout lock: {doc["checkout_lock"] or "free"}')
+    if doc['green_mac']:
+        print(f'green-mac: {doc["green_mac"]}')
+    if doc['last_mac']:
+        mac = doc['last_mac']
+        print(f'last mac: {mac["sha"][:12]} {mac["result"]} at {mac["finished_at"]}')
+    red = doc['last_mac_red']
+    if red:
+        bad = red.get('first_bad')
+        culprit = f', first red commit {bad["sha"][:12]} {bad["subject"]}' if bad else ''
+        print(f'last mac red: {red["sha"][:12]} at {red["at"]}: {", ".join(red["suites"]) or "see logs"}{culprit}')
+    if doc['last_revert']:
+        undo = doc['last_revert']
+        made = f' as {undo["revert"][:12]}' if undo['revert'] else ''
+        print(f'last revert: {undo["culprit"][:12]} {undo["result"]}{made} at {undo["at"]}')
+    for name, tickets in doc['locks'].items():
+        holds = ', '.join(f'{t["label"]} since {t["since"]} (pid {t["pid"]})' for t in tickets if t['holding'])
+        waits = ', '.join(f'{t["label"]} since {t["since"]} (pid {t["pid"]})' for t in tickets if not t['holding'])
+        print(f'lock {name}: ' + (f'held by {holds}' + (f'; waiting: {waits}' if waits else '') if tickets else 'free'))
     return 0
 
 
 def gate_main(daemon, sha, profile):
     """Runs gate.py --profile profile on sha in the runner checkout; FAIL reruns once (a second PASS is recorded as flaky)."""
-    with held(daemon.checkout_lock, f'gate-daemon {profile} {sha[:12]}'):
+    with fifo_lock.held('runner', f'gate-daemon {profile} {sha[:12]}', daemon.locks):
         daemon.checkout(daemon.gr, sha)
         passed, red, _ = daemon.run_gate(f'{sha[:12]}-{profile}', profile=profile)
         if not passed:

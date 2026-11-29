@@ -20,8 +20,10 @@ import source_fingerprint  # noqa: E402
 
 DAEMON = Path(__file__).resolve().parent / 'gate_daemon.py'
 RELEASE = Path(__file__).resolve().parents[1] / 'release'
+FIFO = Path(__file__).resolve().parents[1] / 'platform/fifo_lock.py'
 
-# Fails every suite named in <checkout>/broken, and once the suite 'web' while $GATE_STUB_CTL/flaky exists.
+# Fails every suite named in <checkout>/broken or $GATE_STUB_CTL/red, those named in <checkout>/broken-mac under
+# --profile mac, and once the suite 'web' while $GATE_STUB_CTL/flaky exists.
 STUB = '''import json, os, subprocess, sys
 from pathlib import Path
 a = sys.argv[1:]
@@ -30,13 +32,22 @@ checkout, logs, ctl = Path(opt('--checkout')), Path(opt('--logs')), Path(os.envi
 head = subprocess.run(['git', '-C', str(checkout), 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
 with open(ctl / 'calls.jsonl', 'a') as f:
     f.write(json.dumps(dict(argv=a, head=head, release_profile=os.environ.get('AAC_RELEASE_PROFILE'),
-                            lock_held=os.environ.get('GATE_CHECKOUT_LOCK_HELD'))) + '\\n')
+                            checkout_lock_held=os.environ.get('GATE_CHECKOUT_LOCK_HELD'),
+                            runner_held=os.environ.get('LOCK_HELD_runner'))) + '\\n')
 red = []
 if (ctl / 'flaky').exists():
     (ctl / 'flaky').unlink()
     red.append('web')
 if (checkout / 'broken').exists():
     red += (checkout / 'broken').read_text().split()
+if (ctl / 'red').exists():
+    red += (ctl / 'red').read_text().split()
+if (checkout / 'broken-also').exists():
+    red += (checkout / 'broken-also').read_text().split()
+if (ctl / 'red-until-recheck').exists() and not logs.name.endswith('-recheck'):
+    red.append('web')
+if opt('--profile') == 'mac' and (checkout / 'broken-mac').exists():
+    red += (checkout / 'broken-mac').read_text().split()
 if opt('--only'):
     red = [s for s in red if s in opt('--only').split(',')]
 logs.mkdir(parents=True, exist_ok=True)
@@ -68,6 +79,9 @@ class GateDaemonTest(unittest.TestCase):
         patch = mock.patch.object(gate_daemon, 'notify', lambda title, text: self.notes.append((title, text)))
         patch.start()
         self.addCleanup(patch.stop)
+        idle = mock.patch.object(gate_daemon, 'idle_seconds', lambda: None)
+        idle.start()
+        self.addCleanup(idle.stop)
         quiet = contextlib.redirect_stdout(io.StringIO())
         quiet.__enter__()
         self.addCleanup(quiet.__exit__, None, None, None)
@@ -76,9 +90,11 @@ class GateDaemonTest(unittest.TestCase):
         self.git('config', 'user.name', 'Test')
         self.git('config', 'user.email', 'test@example.invalid')
         self.git('config', 'commit.gpgsign', 'false')
-        self.write('.gitignore', '.claude/\n.local/\nagent/.venv\n/private/\n')
+        # /private without a slash, as in the main checkout: it ignores a worktree's private symlink too.
+        self.write('.gitignore', '.claude/\n.local/\nagent/.venv\n/private\n')
         self.write('tools/qa/gate.py', STUB)
         self.write('tools/qa/gate_daemon.py', DAEMON.read_text())
+        self.write('tools/platform/fifo_lock.py', FIFO.read_text())
         for name in ('release.py', 'gate_receipt.py', 'source_fingerprint.py'):
             self.write('tools/release/' + name, (RELEASE / name).read_text())
         self.write('app/packaging/release.json', json.dumps(dict(
@@ -132,8 +148,8 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(call['head'], self.c0)
         self.assertEqual(call['argv'], ['--profile', 'commit', '--checkout', str(gr),
                                         '--logs', str(self.repo / '.local/gate-daemon/logs' / self.c0[:12])])
-        # The runner holds the checkout lock while gate.py runs, so gate.py must not wait on it.
-        self.assertEqual(call['lock_held'], '1')
+        # gate.py takes its own gate slot; it runs inside the runner lock and sees no other lock variable.
+        self.assertEqual((call['checkout_lock_held'], call['runner_held']), (None, '1'))
         for name in ['.local/inputs', '.local/cache/character-system',
                      '.local/output/rel-1', '.local/output/ui-art-1', '.local/gate-receipts',
                      '.local/pi-runtime']:
@@ -200,7 +216,7 @@ class GateDaemonTest(unittest.TestCase):
                     else:
                         gate_daemon.gate_main(self.daemon, self.c0, profile)
 
-    def test_two_failures_bisect_to_first_red_commit_then_green_notifies(self):
+    def test_two_failures_bisect_to_first_red_commit(self):
         self.daemon.tick()
         self.daemon.tick()
         c1 = self.commit_file('one', 'x', 'one')
@@ -210,60 +226,244 @@ class GateDaemonTest(unittest.TestCase):
         self.daemon.tick()
         calls = self.calls()[before:]
         self.assertEqual([c['head'] for c in calls[:2]], [c3, c3])
-        bisect = calls[2:]
+        bisect = calls[2:4]
         self.assertEqual([c['head'] for c in bisect], [c2, c1])
         for call in bisect:
             self.assertEqual(call['argv'][call['argv'].index('--only') + 1], 'agentd')
-        self.assertEqual(self.green(), self.c0)
+        # The revert of c2 then passes and becomes green.
+        self.assertEqual(self.status()['last_revert']['culprit'], c2)
         red = self.status()['last_red']
         self.assertEqual((red['sha'], red['suites']), (c3, ['agentd']))
         self.assertEqual((red['first_bad']['sha'], red['first_bad']['subject']), (c2, 'Break agentd'))
         self.assertTrue(red['first_bad']['author_time'])
-        self.assertEqual(subprocess.run(['git', '-C', str(self.repo / '.claude/worktrees/gr'), 'rev-parse', 'HEAD'],
-                                        capture_output=True, text=True).stdout.strip(), c3)
-        self.assertEqual(len(self.notes), 1)
-        (self.repo / 'broken').unlink()
-        c4 = self.commit('Fix agentd')
-        self.daemon.tick()
-        self.assertEqual(self.green(), c4)
-        self.assertEqual(len(self.notes), 2)
+        self.assertEqual(self.notes[0][0], 'Endfield 门禁红')
 
-    def test_the_runner_takes_the_lock_once_per_step_so_waiting_runs_can_go_between(self):
+    def test_the_runner_takes_the_runner_lock_once_per_step_so_queued_runs_can_go_between(self):
         self.daemon.tick()
         self.daemon.tick()
         self.commit_file('one', 'x', 'one')
         self.commit_file('broken', 'agentd', 'Break agentd')
         self.commit_file('three', 'x', 'three')
-        owners, run = [], self.daemon.run_gate
+        cache, owners, run = self.repo / '.local/cache', [], self.daemon.run_gate
 
         def gate(*args, **kwargs):
-            owners.append(gate_daemon.owner(self.daemon.checkout_lock).split()[1])
+            [holder] = gate_daemon.fifo_lock.holders('runner', cache)
+            owners.append(holder['label'].split()[1])
             return run(*args, **kwargs)
         with mock.patch.object(self.daemon, 'run_gate', gate):
             self.daemon.tick()
-        self.assertEqual(owners, ['verify', 'rerun', 'bisect', 'bisect'])
-        self.assertFalse(self.daemon.checkout_lock.exists())
+        # The recheck on main's tip and the revert's run share one hold.
+        self.assertEqual(owners, ['verify', 'rerun', 'bisect', 'bisect', 'revert', 'revert'])
+        self.assertEqual(gate_daemon.fifo_lock.queue('runner', cache), [])
 
-    def test_the_runner_waits_while_a_live_run_waits_and_clears_files_of_dead_ones(self):
-        wait = gate_daemon.waiters(self.daemon.checkout_lock)
-        wait.mkdir(parents=True)
-        dead = subprocess.Popen([sys.executable, '-c', 'pass'])
-        dead.wait()
-        (wait / str(dead.pid)).touch()
-        gate_daemon.yield_to_waiters(self.daemon.checkout_lock)
-        self.assertEqual(list(wait.iterdir()), [])
-        live = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)'])
-        self.addCleanup(lambda: (live.kill(), live.wait()))
-        (wait / str(live.pid)).touch()
+    def test_verify_waits_while_another_process_holds_the_runner_lock(self):
+        cache = self.repo / '.local/cache'
+        holder = subprocess.Popen([sys.executable, '-I', '-c',
+                                   'import sys, time; sys.path.insert(0, sys.argv[1]); import fifo_lock\n'
+                                   'with fifo_lock.held("runner", "other", sys.argv[2]):\n'
+                                   '    print("held", flush=True); time.sleep(600)', str(FIFO.parent), str(cache)],
+                                  stdout=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: (holder.kill(), holder.wait(), holder.stdout.close()))
+        self.assertEqual(holder.stdout.readline().strip(), 'held')
         done = threading.Event()
-        with mock.patch.object(gate_daemon, 'WAIT_POLL_S', 0.05):
-            thread = threading.Thread(target=lambda: (gate_daemon.yield_to_waiters(self.daemon.checkout_lock), done.set()))
+        with mock.patch.object(gate_daemon.fifo_lock, 'POLL_S', 0.05):
+            thread = threading.Thread(target=lambda: (self.daemon.verify(self.c0), done.set()))
             thread.start()
             self.assertFalse(done.wait(0.5))
-            live.kill()
-            live.wait()
-            self.assertTrue(done.wait(5))
+            self.assertEqual(self.calls(), [])
+            [other, mine] = gate_daemon.fifo_lock.queue('runner', cache)
+            self.assertEqual((other['label'], other['holding'], mine['label'], mine['holding']),
+                             ('other', True, f'gate-daemon verify {self.c0[:12]}', False))
+            holder.kill()
+            holder.wait()
+            self.assertTrue(done.wait(10))
             thread.join()
+        self.assertEqual(self.green(), self.c0)
+        self.assertEqual(gate_daemon.fifo_lock.queue('runner', cache), [])
+
+    def events(self, kind):
+        lines = (self.repo / '.local/gate-daemon/events.jsonl').read_text().splitlines()
+        return [e for e in map(json.loads, lines) if e['event'] == kind]
+
+    def test_a_red_main_reverts_its_first_red_commit_and_fast_forwards_main_when_that_passes(self):
+        self.daemon.tick()
+        c1 = self.commit_file('broken', 'agentd', 'Break agentd')
+        c2 = self.commit_file('two', 'x', 'two')
+        before = len(self.calls())
+        self.daemon.tick()
+        calls = self.calls()[before:]
+        self.assertEqual([c['head'] for c in calls[:3]], [c2, c2, c1])
+        revert = self.git('rev-parse', 'main')
+        self.assertNotIn(revert, (c1, c2))
+        self.assertEqual(self.git('rev-parse', f'{revert}^'), c2)
+        [recheck, last] = calls[3:]
+        self.assertEqual((recheck['head'], Path(recheck['argv'][-3]).name), (c2, f'{c2[:12]}-recheck'))
+        self.assertIn('--only', recheck['argv'])
+        self.assertEqual((last['head'], last['argv'][:2]), (revert, ['--profile', 'commit']))
+        self.assertNotIn('--only', last['argv'])
+        self.assertEqual(Path(last['argv'][-1]).name, f'{revert[:12]}-revert')
+        self.assertFalse((self.repo / 'broken').exists())
+        self.assertEqual(self.green(), revert)
+        status = self.status()
+        self.assertEqual((status['verified'], status['last']['sha'], status['last']['result']), (revert, revert, 'PASS'))
+        self.assertEqual({k: status['last_revert'][k] for k in ('culprit', 'revert', 'result')},
+                         dict(culprit=c1, revert=revert, result='merged'))
+        [event] = self.events('revert')
+        self.assertEqual((event['culprit'], event['revert'], event['result']), (c1, revert, 'merged'))
+        title, text = self.notes[-1]
+        self.assertEqual(title, 'Endfield 门禁自动回退')
+        self.assertIn(c1[:8], text)
+        self.assertIn('Break agentd', text)
+        self.daemon.tick()
+        self.assertIn('--no-cache', self.calls()[-1]['argv'])
+
+    def test_two_red_commits_are_reverted_one_verify_at_a_time_until_main_is_green(self):
+        self.daemon.tick()
+        c1 = self.commit_file('broken', 'agentd', 'Break agentd')
+        c2 = self.commit_file('broken-also', 'web', 'Break web')
+        self.daemon.tick()
+        first = self.git('rev-parse', 'main')
+        self.assertEqual(self.git('rev-parse', f'{first}^'), c2)
+        self.assertEqual(self.green(), self.c0)
+        self.assertEqual([(e['culprit'], e['result']) for e in self.events('revert')], [(c1, 'merged')])
+        self.daemon.tick()
+        second = self.git('rev-parse', 'main')
+        self.assertEqual(self.git('rev-parse', f'{second}^'), first)
+        self.assertEqual([(e['culprit'], e['result']) for e in self.events('revert')], [(c1, 'merged'), (c2, 'merged')])
+        self.assertEqual(self.green(), second)
+        self.assertFalse((self.repo / 'broken').exists() or (self.repo / 'broken-also').exists())
+
+    def test_red_suites_that_pass_again_on_main_s_tip_revert_nothing(self):
+        self.daemon.tick()
+        c1 = self.commit_file('one', 'x', 'one')
+        (self.ctl / 'red-until-recheck').write_text('')
+        self.daemon.tick()
+        self.assertEqual(self.git('rev-parse', 'main'), c1)
+        self.assertEqual(self.green(), self.c0)
+        [event] = self.events('revert')
+        self.assertEqual((event['culprit'], event['revert'], event['result']), (c1, None, 'flaky'))
+        self.assertEqual(self.status()['flaky'][-1]['suites'], ['web'])
+
+    def test_a_revert_is_not_merged_while_the_main_checkout_has_another_branch_checked_out(self):
+        self.daemon.tick()
+        self.commit_file('broken', 'agentd', 'Break agentd')
+        c2 = self.commit_file('two', 'x', 'two')
+        self.git('checkout', '-q', '-b', 'side')
+        self.daemon.tick()
+        self.assertEqual((self.git('rev-parse', 'main'), self.git('rev-parse', 'side')), (c2, c2))
+        self.assertEqual(self.green(), self.c0)
+        [event] = self.events('revert')
+        self.assertEqual(event['result'], 'ff-refused')
+
+    def test_a_revert_that_conflicts_leaves_the_main_checkout_alone(self):
+        self.daemon.tick()
+        self.commit_file('broken', 'agentd', 'Break agentd')
+        c2 = self.commit_file('broken', 'agentd web', 'Break web too')
+        self.daemon.tick()
+        self.assertEqual((self.git('rev-parse', 'main'), self.git('status', '--porcelain')), (c2, ''))
+        self.assertEqual(self.green(), self.c0)
+        [event] = self.events('revert')
+        self.assertEqual((event['result'], event['revert']), ('conflict', None))
+        self.assertEqual(self.status()['last_revert']['result'], 'conflict')
+        self.assertEqual(self.status()['last']['result'], 'FAIL')
+        self.assertEqual(len(self.notes), 2)
+
+    def test_a_revert_that_stays_red_is_not_merged_and_a_later_fix_notifies_green(self):
+        self.daemon.tick()
+        (self.ctl / 'red').write_text('agentd')
+        c1 = self.commit_file('one', 'x', 'one')
+        c2 = self.commit_file('two', 'x', 'two')
+        self.daemon.tick()
+        self.assertEqual(self.status()['last_red']['first_bad']['sha'], c1)
+        self.assertEqual(self.git('rev-parse', 'main'), c2)
+        self.assertEqual(self.green(), self.c0)
+        [event] = self.events('revert')
+        self.assertEqual(event['result'], 'still-red')
+        self.assertEqual(self.status()['last_revert']['result'], 'still-red')
+        self.assertEqual(self.status()['verified'], c2)
+        self.assertIn(f'回退 {c1[:8]} 没有修好任何红套件', self.notes[-1][1])
+        (self.ctl / 'red').unlink()
+        c3 = self.commit_file('three', 'x', 'Fix')
+        self.daemon.tick()
+        self.assertEqual(self.green(), c3)
+        self.assertEqual(self.notes[-1][0], 'Endfield 门禁转绿')
+
+    def test_a_red_event_lists_the_private_files_changed_since_green(self):
+        self.daemon.tick()
+        old = time.time() - 3600
+        for path in (self.repo / 'private').rglob('*'):
+            os.utime(path, (old, old))
+        self.write('private/remote/winhost.py', 'edited')
+        self.commit_file('broken', 'agentd', 'Break agentd')
+        self.daemon.tick()
+        [red] = self.events('red')
+        self.assertEqual(red['private_changed'], ['private/remote/winhost.py'])
+        self.assertEqual(self.status()['last_red']['private_changed'], ['private/remote/winhost.py'])
+        [text] = [text for title, text in self.notes if title == 'Endfield 门禁红']
+        self.assertIn('private 自 green 起改了 1 个文件', text)
+
+    def test_an_idle_mac_runs_the_mac_profile_once_per_green_with_changed_since_the_last_mac_green(self):
+        with mock.patch.object(gate_daemon, 'idle_seconds', lambda: 600):
+            self.daemon.tick()
+            self.daemon.tick()
+            mac = self.calls()[-1]
+            self.assertEqual((mac['head'], mac['argv'][:2]), (self.c0, ['--profile', 'mac']))
+            self.assertNotIn('--changed', mac['argv'])
+            self.assertEqual(Path(mac['argv'][-1]).name, f'{self.c0[:12]}-mac')
+            self.assertEqual(self.git('rev-parse', 'refs/endfield/green-mac'), self.c0)
+            self.assertEqual(self.status()['mac_verified'], self.c0)
+            self.assertEqual(self.status()['last_mac']['result'], 'PASS')
+            self.daemon.tick()
+            self.assertIn('--no-cache', self.calls()[-1]['argv'])
+            c1 = self.commit_file('one', 'x', 'one')
+            self.daemon.tick()
+            self.daemon.tick()
+            mac = self.calls()[-1]
+            self.assertEqual((mac['head'], mac['argv'][:2]), (c1, ['--profile', 'mac']))
+            self.assertEqual(mac['argv'][mac['argv'].index('--changed') + 1], self.c0)
+            self.assertEqual(self.git('rev-parse', 'refs/endfield/green-mac'), c1)
+            count = len(self.calls())
+            self.daemon.tick()
+            self.assertEqual(len(self.calls()), count)
+        self.assertEqual([e['sha'] for e in self.events('green-mac')], [self.c0, c1])
+
+    def test_the_mac_profile_waits_for_an_idle_mac(self):
+        for idle in (10, None):
+            with self.subTest(idle=idle), mock.patch.object(gate_daemon, 'idle_seconds', lambda: idle):
+                self.commit_file('one', str(idle), f'idle {idle}')
+                self.daemon.tick()
+                self.daemon.tick()
+                self.assertNotIn('mac', [c['argv'][1] for c in self.calls()])
+                self.assertIsNone(self.daemon.load().get('mac_verified'))
+
+    def test_a_mac_profile_red_twice_bisects_under_the_mac_profile_and_reverts_nothing(self):
+        with mock.patch.object(gate_daemon, 'idle_seconds', lambda: 600):
+            self.daemon.tick()
+            self.daemon.tick()
+            c1 = self.commit_file('one', 'x', 'one')
+            c2 = self.commit_file('broken-mac', 'renderer', 'Break renderer')
+            c3 = self.commit_file('three', 'x', 'three')
+            self.daemon.tick()
+            self.assertEqual(self.green(), c3)
+            before = len(self.calls())
+            self.daemon.tick()
+            calls = self.calls()[before:]
+            self.assertEqual([c['head'] for c in calls], [c3, c3, c2, c1])
+            for call in calls:
+                self.assertEqual(call['argv'][:2], ['--profile', 'mac'])
+            self.assertEqual(calls[1]['argv'][calls[1]['argv'].index('--changed') + 1], self.c0)
+            for call in calls[2:]:
+                self.assertEqual(call['argv'][call['argv'].index('--only') + 1], 'renderer')
+            red = self.status()['last_mac_red']
+            self.assertEqual((red['sha'], red['suites'], red['first_bad']['sha']), (c3, ['renderer'], c2))
+            self.assertEqual(self.status()['mac_verified'], c3)
+            self.assertEqual(self.status()['last_mac']['result'], 'FAIL')
+            self.assertEqual(self.git('rev-parse', 'refs/endfield/green-mac'), self.c0)
+            self.assertEqual(self.git('rev-parse', 'main'), c3)
+            self.assertEqual(self.events('revert'), [])
+            self.assertEqual(self.notes[-1][0], 'Endfield GPU 门禁红')
+            self.daemon.tick()
+            self.assertIn('--no-cache', self.calls()[-1]['argv'])
 
     def test_bisect_runs_the_red_suites_with_what_they_require(self):
         self.write('tools/qa/suites.json', json.dumps(dict(suites=dict(
@@ -276,7 +476,7 @@ class GateDaemonTest(unittest.TestCase):
         self.commit_file('three', 'x', 'three')
         before = len(self.calls())
         self.daemon.tick()
-        bisect = self.calls()[before + 2:]
+        bisect = [c for c in self.calls()[before + 2:] if not c['argv'][-1].endswith('-revert')]
         self.assertTrue(bisect)
         for call in bisect:
             self.assertEqual(call['argv'][call['argv'].index('--only') + 1], 'agentd,prep,node')
@@ -542,9 +742,15 @@ class GateDaemonTest(unittest.TestCase):
         c1 = self.commit_file('one', 'x', 'one')
         doc = run()
         self.assertEqual(set(doc), {'running', 'pid', 'current', 'main', 'green', 'ahead', 'last', 'last_red',
-                                    'flaky', 'last_full', 'checkout_lock'})
+                                    'flaky', 'last_full', 'green_mac', 'last_mac', 'last_mac_red', 'last_revert',
+                                    'locks'})
         self.assertEqual((doc['green'], doc['main'], doc['ahead']), (self.c0, c1, 1))
-        self.assertIsNone(doc['checkout_lock'])
+        self.assertEqual(doc['locks'], {'runner': [], 'gate': [], 'gpu': [], 'private-build': []})
+        text = subprocess.run([sys.executable, '-I', str(self.repo / 'tools/qa/gate_daemon.py'), 'status'],
+                              check=True, capture_output=True, text=True).stdout.splitlines()
+        for name in ('runner', 'gate', 'gpu', 'private-build'):
+            self.assertIn(f'lock {name}: free', text)
+        self.assertFalse([line for line in text if line.startswith('checkout lock')])
         self.assertEqual(doc['last']['sha'], self.c0)
 
     def test_logs_keep_the_newest_ten_directories(self):
