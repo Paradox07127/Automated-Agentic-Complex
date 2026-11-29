@@ -4,7 +4,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, posix, resolve, sep } from 'node:path';
+import { basename, dirname, join, posix } from 'node:path';
 import { BridgeFailure } from '../../common/bridge.ts';
 import {
   type ArtKind, artReference, characterEntry, decodePlaylists, importedMotions, mmdEntries, type MotionFailure,
@@ -25,7 +25,7 @@ import { NotSentError } from '../agentd/client.ts';
 import { saveLastAppearance } from '../placement/store.ts';
 import { filesOrFolderProperties } from '../platform/index.ts';
 import { lastAppearance } from '../renderer/looks.ts';
-import { containedPackagePath, loadCatalogCharacter, readCatalogDocument, readCatalogEntry, readJsonObject } from '../catalog.ts';
+import { containedPackagePath, containedRealPath, loadCatalogCharacter, readCatalogDocument, readCatalogEntry, readJsonObject } from '../catalog.ts';
 import type { Ops, OpsContext, ToolResult } from './context.ts';
 import { watch } from './events.ts';
 import { holdingMotions, reloadAvatar } from './holding.ts';
@@ -241,17 +241,11 @@ export function characterArt(catalog: string, id: string, kind: ArtKind): string
 /** The clips of the package's `animation/facial-animations.json` (beside its presentation document) as `{id, name}`, in its order; none for a package without
  *  a native bundle or a facial library, or an id the catalog does not list. Each document stays in the package. */
 export function packageExpressions(catalog: string, id: string): { id: string; name: string }[] {
-  const entry = parseCatalogDocument(readFileSync(catalog, 'utf8')).entries.find((e) => e.id === id);
-  if (entry === undefined) return [];
-  const definition = contained(realpathSync(dirname(catalog)), entry.definition);
-  const root = dirname(definition);
-  const read = (file: string) => {
-    const d: unknown = JSON.parse(readFileSync(contained(root, file), 'utf8'));
-    if (!isObject(d)) throw new Error(`bad_document: ${file}`);
-    return d;
-  };
+  const character = loadCatalogCharacter(catalog, id, { realpath: true });
+  if (character === null) return [];
+  const { pkgDir: root, json: def } = character;
+  const read = (file: string) => readJsonObject(containedRealPath(root, file));
   const fileOf = (ref: unknown) => (isObject(ref) && typeof ref.file === 'string' ? ref.file : null);
-  const def = JSON.parse(readFileSync(definition, 'utf8')) as Record<string, unknown>;
   const render = isObject(def.components) ? def.components.render : undefined;
   const bundleFile = isObject(render) ? fileOf(render.native_bundle) : null;
   if (bundleFile === null) return [];

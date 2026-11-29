@@ -211,11 +211,11 @@ class MotionGroupsRouteTest(unittest.TestCase):
 
     def test_another_installed_character_serves_groups_and_unknown_is_404(self):
         from types import SimpleNamespace
-        c7_rel = "c7/animation/motion-graph.json"
+        rel = "animation/motion-graph.json"
         pkg = SimpleNamespace(
-            native_entry={"c7": {"file": "c7/pack.json"}},
+            native_entry={"presentation": {"file": "presentation.json"}},
             native_ref={"file": "manifest.json"},
-            inventory={c7_rel: {"file": c7_rel}},
+            inventory={rel: {"file": rel}},
             resolve=lambda ref: self.pack / ref["file"],
         )
         with mock.patch.object(self.server.characters, "package",
