@@ -10,7 +10,6 @@ GUARD = Path(__file__).resolve().parent / 'gate_guard.py'
 BLOCKED = [
     'python3 -I tools/qa/gate.py --profile commit --checkout .',
     'python3 -I tools/qa/gate.py --profile=release',
-    'cd /x && python3 -I /x/tools/qa/gate.py --checkout /x --profile mac',
     'timeout 900 python3 -I tools/qa/gate.py --profile host --only a',
     'bash app/Tests/gate.sh',
     'tools/platform/gpu-lock.sh gate bash app/Tests/gate.sh',
@@ -26,13 +25,11 @@ BLOCKED = [
 ]
 
 ALLOWED = [
-    'python3 -I tools/qa/gate.py --profile dev --checkout . --changed main',
-    'python3 -I tools/qa/gate.py --profile agentd',
-    'python3 -I tools/qa/gate.py --profile=web',
-    'python3 -I tools/qa/gate.py --profile public',
     'python3 -I tools/qa/gate.py --list',
-    'python3 -I tools/qa/gate_daemon.py release',
-    'python3 -I tools/qa/gate_daemon.py pack',
+    'python3 -I tools/qa/gate.py --profile dev --dry-run',
+    'python3 -I tools/qa/gate_daemon.py status',
+    'python3 -I tools/qa/gate_daemon.py ensure',
+    'python3 -I tools/qa/gate_daemon.py link x',
     'cat app/build_app.sh',
     'grep -n profile tools/qa/gate.py',
     'git status',
@@ -43,8 +40,30 @@ ALLOWED = [
 ]
 
 
-def guard(command):
-    return subprocess.run([sys.executable, '-I', str(GUARD)], input=json.dumps(dict(tool_input=dict(command=command))),
+# Blocked in the foreground, allowed with run_in_background: true.
+QUEUED = [
+    'python3 -I tools/qa/gate.py --profile mac --checkout .',
+    'cd /x && python3 -I /x/tools/qa/gate.py --checkout /x --profile mac',
+    'python3 -I tools/qa/gate.py --profile dev --checkout . --changed main',
+    'python3 -I tools/qa/gate.py --profile agentd',
+    'python3 -I tools/qa/gate.py --profile=web',
+    'python3 -I tools/qa/gate.py --profile public',
+    'tools/platform/gpu-lock.sh probe true',
+    'AAC_LOCK=gpu bash tools/platform/gpu-lock.sh x y',
+    'python3 -I tools/qa/gate_daemon.py pack',
+    'python3 -I tools/qa/gate_daemon.py release',
+]
+QUEUED_ALLOWED = [
+    "cat > t.sh <<'EOF'\ntools/platform/gpu-lock.sh probe true\npython3 tools/qa/gate.py --profile dev\nEOF",
+    "git commit -q -F - <<'EOF'\nRun python3 tools/qa/gate_daemon.py pack\nEOF",
+]
+
+
+def guard(command, background=None):
+    tool_input = dict(command=command)
+    if background is not None:
+        tool_input['run_in_background'] = background
+    return subprocess.run([sys.executable, '-I', str(GUARD)], input=json.dumps(dict(tool_input=tool_input)),
                           capture_output=True, text=True)
 
 
@@ -59,6 +78,30 @@ class GateGuardTest(unittest.TestCase):
 
     def test_allowed_commands_exit_0_silently(self):
         for command in ALLOWED:
+            with self.subTest(command=command):
+                result = guard(command)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, '', ''))
+
+    def test_queued_commands_need_run_in_background(self):
+        for command in QUEUED:
+            with self.subTest(command=command):
+                for background in (None, False):
+                    result = guard(command, background)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(len(result.stderr.strip().splitlines()), 1)
+                    self.assertIn('run_in_background', result.stderr)
+                result = guard(command, True)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, '', ''))
+
+    def test_commit_release_host_blocked_even_in_background(self):
+        for profile in ('commit', 'release', 'host'):
+            with self.subTest(profile=profile):
+                result = guard(f'python3 -I tools/qa/gate.py --profile {profile}', True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn('tools/qa/gate_daemon.py', result.stderr)
+
+    def test_heredoc_data_is_not_queued(self):
+        for command in QUEUED_ALLOWED:
             with self.subTest(command=command):
                 result = guard(command)
                 self.assertEqual((result.returncode, result.stdout, result.stderr), (0, '', ''))
