@@ -21,7 +21,7 @@ def package(root, actions, clips):
 
 
 class LoadTest(unittest.TestCase):
-    def test_only_released_gestures_of_at_most_8_s_are_in(self):
+    def test_only_released_gestures_within_c1_length_bounds_are_in(self):
         with tempfile.TemporaryDirectory() as root:
             package(root, [
                 {"id": "wave", "section": "talk", "clips": ["a", "b"]},
@@ -29,10 +29,11 @@ class LoadTest(unittest.TestCase):
                 {"id": "walk", "section": "move", "clips": ["a"]},
                 {"id": "seat", "section": "idle", "clips": None, "command": "seat", "duration": 12},
                 {"id": "turn", "section": "react", "clips": ["a"], "unavailable_reason": "not yet"},
+                {"id": "short", "section": "idle", "clips": ["short"]},
                 {"id": "long", "section": "idle", "clips": ["long"]},
                 {"id": "lost", "section": "idle", "clips": ["a", "missing"]},
                 {"id": "none", "section": "idle", "clips": []},
-            ], [{"name": "a", "length": 1.25}, {"name": "b", "length": 2.0}, {"name": "long", "length": 8.5}])
+            ], [{"name": "a", "length": 1.25}, {"name": "b", "length": 2.0}, {"name": "short", "length": 0.1}, {"name": "long", "length": 10.5}])
             self.assertEqual(catalog.load(root), {"wave": {"length_s": 3.25, "clips": ["a", "b"], "gestures": []},
                                                   "gift": {"length_s": 5.5, "clips": ["a"], "gestures": []}})
 
@@ -88,6 +89,7 @@ class MatchTest(unittest.TestCase):
         for cid, found in self.catalogs.items():
             with self.subTest(cid=cid):
                 self.assertIsNone(catalog.match("points her toes and does a ballet spin", 4, found))
+                self.assertIsNone(catalog.match("adjusts the settings and determines the operating mode with relief", 3, found))
                 hit = catalog.match("touches her earpiece and listens", 2, found)
                 self.assertEqual(hit[:2], ("dialog_virtual_state_earphone_start", "listen_earphone"))
 

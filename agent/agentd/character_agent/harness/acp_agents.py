@@ -82,8 +82,8 @@ NATIVE_BACKENDS = {"claude-acp": "claude", "codex-acp": "codex"}
 INSTALLERS = {"npx": ("npm", ["install", "-g"]), "uvx": ("uv", ["tool", "install"])}
 INSTALL_TIMEOUT = 300
 
-_claude = shutil.which("claude")
-PROFILE_ENV = {"claude-acp": {"CLAUDE_CODE_EXECUTABLE": _claude} if _claude else {}}
+def _claude_executable():
+    return shutil.which("claude")
 # What keeps a background semantic task from the agent's own tools and the user's own configuration.
 LOCKS = {
     # tools []: none of Claude Code's own tools; default mode runs its read-only ones without a permission request.

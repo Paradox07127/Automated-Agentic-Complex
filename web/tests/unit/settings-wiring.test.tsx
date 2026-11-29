@@ -575,7 +575,7 @@ describe('语音状态', () => {
     render(<Harness d={withTts(WIRE_TTS.unreachable)}><SpeakGroup /></Harness>);
     request.mockImplementationOnce(() => new Promise((ok) => (answer = ok as typeof answer)));
     await click(within(row() as HTMLElement).getByRole('button', { name: '重新连接' }));
-    expect(request).toHaveBeenCalledWith('POST', '/voice/reset', {});
+    expect(request).toHaveBeenCalledWith('POST', '/voice/reset', undefined);
     expect(row()?.textContent).toContain('检测中');
     await act(async () => answer({ status: 200, body: { tts: { provider: 'remote-ws', state: 'ready', reason: null, retry_after_s: null } } }));
     expect(row()?.textContent).toContain('就绪');
@@ -629,7 +629,7 @@ describe('外部语音服务', () => {
     const jump = document.querySelector('[data-row="ttsJump"]') as HTMLElement;
     expect(jump.textContent).toContain('位于「设置 › 服务 › 语音服务」');
     await click(within(jump).getByRole('button', { name: '前往服务' }));
-    expect(goRow).toHaveBeenCalledWith('ttsToken', 'services');
+    expect(goRow).toHaveBeenCalledWith('svc_tts', 'services');
   });
 
   it.each([

@@ -17,24 +17,35 @@ export const ECHO_MS = 2000;
 /** The unsent text, kept in the page while native closes and reopens the panel; only a sent line clears it. */
 let draft = '';
 
-/** Why no model can answer (`GET /character/runtime`'s chat route, the one `/say` uses, not ready), read once at open; null
+/** Why no model can answer (`GET /character/runtime`'s chat route, the one `/say` uses, not ready), read at open and on recheck; null
  *  while one can or nothing was read. */
-function useNoModel(): string | null {
+function useNoModel() {
   const [why, setWhy] = useState<string | null>(null);
+  const probe = (refresh: boolean) => {
+    const demo = fakeDemo();
+    const qs = [refresh ? 'refresh=1' : '', demo ? `demo=${demo}` : ''].filter(Boolean).join('&');
+    return get<WireRuntimePublic>(`/character/runtime${qs ? `?${qs}` : ''}`).then(
+      ({ routes: { chat: r } }) => {
+        if (!r.ready && r.error && !r.error.endsWith('_pending')) {
+          return codeText(r.error) ?? '登录 Claude Code 或 Codex，或在设置里给 pi 填一个 API key';
+        }
+        return null;
+      },
+      () => null,
+    );
+  };
   useEffect(() => {
     let live = true;
-    const demo = fakeDemo();
-    get<WireRuntimePublic>(`/character/runtime${demo ? `?demo=${demo}` : ''}`).then(
-      ({ routes: { chat: r } }) => {
-        if (live && !r.ready && r.error && !r.error.endsWith('_pending')) setWhy(codeText(r.error) ?? '登录 Claude Code 或 Codex，或在设置里给 pi 填一个 API key');
-      },
-      () => {},
-    );
+    void probe(false).then((next) => live && setWhy(next));
     return () => {
       live = false;
     };
   }, []);
-  return why;
+  const recheck = async () => {
+    const next = await probe(true);
+    setWhy(next);
+  };
+  return { why, recheck };
 }
 
 export interface QuickInputProps {
@@ -79,7 +90,7 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const offline = readPresence(usePresence()).offline;
-  const noModel = useNoModel();
+  const { why: noModel, recheck: recheckRuntime } = useNoModel();
 
   // Closed while it records: the recording ends and goes out as it would on the second click.
   useEffect(() => () => void (talkingRef.current && bridge.desktop.action('talk', 'stop').catch(() => {})), [bridge]);
@@ -180,7 +191,9 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
       onSend={(r) => void send(typed(r))}
       onClose={() => onClose(false)}
       onRestartBackend={restartBackend}
-      onRecheck={() => void send(last.current ?? typed({ text: text.trim(), attachWindow: attach, noMemory }))}
+      onRecheck={() =>
+        void recheckRuntime().then(() => send(last.current ?? typed({ text: text.trim(), attachWindow: attach, noMemory })))
+      }
       onOpenChat={() => {
         bridge.window.openMain(navRoute({ page: 'chat' }));
         onClose(false);

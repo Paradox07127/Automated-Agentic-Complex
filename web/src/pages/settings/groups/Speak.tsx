@@ -124,7 +124,7 @@ export function SpeakGroup() {
               desc="位于「设置 › 服务 › 语音服务」"
               indent
               control={
-                <Btn go onClick={() => goRow('ttsToken', 'services')}>
+                <Btn go onClick={() => goRow('svc_tts', 'services')}>
                   前往服务
                 </Btn>
               }

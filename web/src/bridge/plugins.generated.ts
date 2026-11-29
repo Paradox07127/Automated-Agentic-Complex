@@ -256,7 +256,10 @@ export const PLUGINS = [
       ],
       "routes": [
         "/character/acp",
-        "/character/runtime"
+        "/character/runtime",
+        "/say",
+        "/conversations",
+        "/turn/cancel"
       ]
     },
     "shell": {

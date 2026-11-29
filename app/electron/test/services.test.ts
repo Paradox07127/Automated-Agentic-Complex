@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { type Config, servicePort } from '../src/common/config.ts';
 import { initialRuntime, reduced, runtimeJson, runtimePhase, type ServiceView, type SlotState } from '../src/common/runtime.ts';
 import { loadConfig } from '../src/main/config.ts';
+import { flushLogs } from '../src/main/log.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { supervisorOps } from '../src/main/ops/supervisor.ts';
 import { until } from './wait.ts';
@@ -212,6 +213,7 @@ test('ssh runs parent_watch.py with this pid around ssh, logs to services.log by
     assert.ok(await until(5, () => /tts: watcher up\n/.test(s.servicesLog()) && /tts: watcher err\n/.test(s.servicesLog())), s.servicesLog());
     if (process.platform !== 'win32') assert.equal(statSync(join(s.support, 'logs/services.log')).mode & 0o777, 0o600);
     await tunnel.stop();
+    await flushLogs();
     assert.deepEqual([tunnel.state, tunnel.pid], [{ kind: 'stopped' }, undefined]);
     assert.deepEqual(s.seen, ['starting', 'running', 'stopped']);
     assert.match(s.log(), /supervisor: STATUS tts=starting\n.*supervisor: STATUS tts=running\n/);

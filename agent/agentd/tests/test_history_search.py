@@ -68,6 +68,7 @@ class HistorySearchTest(unittest.TestCase):
     def test_terms_are_cjk_bigrams_and_lowercase_words(self):
         self.assertEqual(terms("Pnpm 装不上 E1203, 部 decision_stale"),
                          ["pnpm", "装不", "不上", "e1203", "部", "decision", "stale"])
+        self.assertEqual(terms("テストです こんにちは"), ["テス", "スト", "トで", "です", "こん", "んに", "にち", "ちは"])
         self.assertEqual(terms("…！"), [])
 
     def test_two_character_query_finds_the_turn_and_not_its_single_characters(self):

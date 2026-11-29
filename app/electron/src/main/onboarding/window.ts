@@ -48,7 +48,13 @@ async function greetingMotion(o: GreetPorts): Promise<void> {
   if (character === null || id === null) return none('no character');
   const reply = await o.agentd.text('GET', `/characters/${id}/motion-groups`);
   if (reply.status !== 200) return none(`motion-groups ${reply.status}`);
-  const pools = (JSON.parse(reply.body) as { pools?: Record<string, { pack?: { clip?: unknown }[] }> }).pools ?? {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(reply.body);
+  } catch {
+    return none('motion-groups bad json');
+  }
+  const pools = (parsed as { pools?: Record<string, { pack?: { clip?: unknown }[] }> } | null)?.pools ?? {};
   const clip = GREETING_POOLS.map((key) => pools[key]?.pack?.[0]?.clip).find((c): c is string => typeof c === 'string' && c !== '');
   if (clip === undefined) return none('no clip');
   if (!await o.playChain(character, clip)) none('play_chain not sent');

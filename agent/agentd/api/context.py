@@ -46,9 +46,11 @@ class ContextInputMixin:
                 and body.get("edge") in (None, "lock", "unlock", "sleep", "wake")
                 and (body.get("front_gpu") is None or number(body["front_gpu"]) and 0 <= body["front_gpu"] <= 1)
                 and ("input" not in body or isinstance(body["input"], dict) and body["input"].keys() <= COARSE_COUNTS
-                     and all(number(v) and v >= 0 for v in body["input"].values())
-                     and saved_switch(self.server.privacy_config, "sense_input_counts", default=True))):
+                     and all(number(v) and v >= 0 for v in body["input"].values()))):
             return self._json(400, {"error": "invalid_coarse"})
+        config = self.server.privacy_config  # None: no saved settings, the startup flags alone decide
+        if "input" in body and config is not None and not saved_switch(config, "sense_input_counts", default=True):
+            body = {k: v for k, v in body.items() if k != "input"}
         user_now = self.server.user_now
         user_now.coarse(body)
         now, gate = user_now.snapshot(), self.server.gate

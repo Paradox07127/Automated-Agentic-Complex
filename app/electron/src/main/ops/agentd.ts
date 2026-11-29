@@ -79,7 +79,13 @@ export function agentdOps(ctx: OpsContext): Ops {
         }
         return rejected('offline', 'agentd is unreachable');
       }
-      if (status < 200 || status >= 300) for (const [, entry] of taken) entry.discard?.();
+      if (status < 200 || status >= 300) {
+        // Keep handles and pasted files on 4xx/5xx so the user can retry while the document stays open.
+        for (const [handle, entry] of taken) {
+          if (page.generation === generation) page.picked.set(handle, entry);
+          else entry.discard?.();
+        }
+      }
       let json: unknown = null;
       try {
         json = JSON.parse(data.toString('utf8'));

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBridge, type BridgeError, type CharacterEntry, type DesktopState, type OnboardingOps, type OnboardingState } from '../../bridge';
 import { failureText } from '../../domain/errorText';
 import { useDemo } from '../../shell/demo';
+import { setRunningPlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { hostReason } from '../../features/character/labels';
 import { demoOps, demoRoster } from './demo';
@@ -81,7 +82,14 @@ export function useOnboarding(): Onboarding {
   }, [reads, flags.demo]);
   const readCharacters = useCallback(() => setReads((n) => n + 1), []);
 
-  useEffect(() => getBridge().desktop.onState(setState), []);
+  useEffect(
+    () =>
+      getBridge().desktop.onState((next) => {
+        setState(next);
+        setRunningPlugins(next.plugins);
+      }),
+    [],
+  );
 
   const pick = useCallback(
     (id: string) => {

@@ -578,7 +578,7 @@ class Proactive:
         elif self.claim is None and self.busy():
             reason = "busy"
         else:
-            speak, reason = self.gate.admit("comment", LEVEL, datetime.datetime.fromtimestamp(now), key=key,
+            speak, reason = self.gate.admit("comment", LEVEL, datetime.datetime.fromtimestamp(self.clock()), key=key,
                                             commit=False)
         if speak:
             with self._lock:
@@ -744,7 +744,7 @@ class Proactive:
             reason = "busy"
         else:
             # Counted only once the line is voiced: a refused, failed or cancelled line takes nothing.
-            speak, reason = self.gate.admit("comment", LEVEL, datetime.datetime.fromtimestamp(now), key=key,
+            speak, reason = self.gate.admit("comment", LEVEL, datetime.datetime.fromtimestamp(self.clock()), key=key,
                                             commit=False)
         if speak:
             with self._lock:

@@ -289,7 +289,16 @@ export function HomePage() {
           </div>
         </Stage3D>
       </div>
-      <CreateDialog draft={draft} setDraft={setDraft} goals={goals.data ?? []} push={toast} onCreated={() => {}} />
+      <CreateDialog
+        draft={draft}
+        setDraft={setDraft}
+        goals={goals.data ?? []}
+        push={toast}
+        onCreated={(select) => {
+          void q.refetch();
+          go({ page: 'tasks', ...(select ? { sel: select } : {}) });
+        }}
+      />
     </div>
   );
 }

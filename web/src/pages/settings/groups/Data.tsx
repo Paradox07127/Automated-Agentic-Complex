@@ -150,7 +150,7 @@ export function DataGroup() {
           title={labelOf('delall')}
           desc="删除记忆、对话、任务、活动记录、Trace 与日志；设置项与 API Key 保留"
           control={
-            <Btn variant="danger" disabled={ro} disabledReason="后台服务未运行" onClick={wipe}>
+            <Btn variant="danger" disabled={groupRo} disabledReason="未能读取当前设置" onClick={wipe}>
               删除全部…
             </Btn>
           }

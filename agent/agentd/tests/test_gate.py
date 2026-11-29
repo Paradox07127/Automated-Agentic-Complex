@@ -4,6 +4,7 @@ from pathlib import Path
 import sqlite3
 import sys
 import tempfile
+import threading
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -281,6 +282,33 @@ class GateDayStoreTest(unittest.TestCase):
         for back in range(9, -1, -1):
             g.commit("comment", at(now, days=-back))
         self.assertEqual(self.days(), [at(now, days=-back).date().isoformat() for back in range(6, -1, -1)])
+
+    def test_concurrent_admit_and_commit_are_serialized(self):
+        g = self.gate()
+        g.set_companion(True)
+        g.limit = 1000
+        g.cooldown = {}
+        g.min_gap_s = 0
+        barrier = threading.Barrier(4)
+        errors = []
+
+        def worker(offset):
+            try:
+                barrier.wait()
+                for i in range(25):
+                    ts = at(NOON, seconds=offset * 100 + i)
+                    g.admit("comment", "P2", ts, commit=False)
+                    g.commit("comment", ts)
+            except Exception as exc:  # pragma: no cover
+                errors.append(exc)
+
+        threads = [threading.Thread(target=worker, args=(k,)) for k in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(5)
+        self.assertEqual(errors, [])
+        self.assertEqual(g._count, 100)
 
 
 if __name__ == "__main__":

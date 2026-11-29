@@ -782,7 +782,8 @@ class CharacterAgentController:
         local, launchable = acp_agents.find_local(), acp_agents.launchable()
         if refresh and local:
             def probe(agent):
-                env = {"PATH": acp_agents.search_path(), **acp_agents.PROFILE_ENV.get(agent["id"], {})}
+                profile = acp_agents.profile_env() if agent["id"] == "claude-acp" else {}
+                env = {"PATH": acp_agents.search_path(), **profile}
                 return acp_agents.probe(agent["command"], env, timeout=10)
             with ThreadPoolExecutor(max_workers=len(local)) as pool:
                 probes = dict(zip((a["id"] for a in local), pool.map(probe, local)))

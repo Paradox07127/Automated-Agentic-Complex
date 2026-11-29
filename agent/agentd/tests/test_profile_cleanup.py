@@ -265,3 +265,26 @@ class RunnerCleanupTests(unittest.TestCase):
                 self.assertTrue(jobs.is_dir())
                 self.assertTrue(self.runner.is_dir())
                 self.assertFalse(old.exists())
+
+    def test_all_backends_idle_actors_purged_and_pi_session_cleans_actor_dir(self):
+        from character_agent.harness.pi_config import PiConfig
+        from character_agent.harness.pi_transport import ManagedPiSession
+        now = time.time()
+        for backend in ('codex', 'pi', 'claude', 'acp'):
+            old = self.runner / backend / 'jobs/old-actor'
+            old.mkdir(parents=True)
+            os.utime(old, (now - 601, now - 601))
+        with patch('time.time', return_value=now):
+            purge_runner_indexes(self.runner, apply=True)
+        for backend in ('codex', 'pi', 'claude', 'acp'):
+            self.assertFalse((self.runner / backend / 'jobs/old-actor').exists())
+        pi_actor = self.runner / 'pi/jobs/pi-close'
+        session = ManagedPiSession(
+            PiConfig(pi_actor, 'p', 'm', node=sys.executable, runtime_dir=str(self.root), **WORK),
+            runner_path=self.script)
+        self.sessions.append(session)
+        session.probe()
+        self.assertTrue(pi_actor.is_dir())
+        session.close()
+        join_reapers()
+        self.assertFalse(pi_actor.exists())

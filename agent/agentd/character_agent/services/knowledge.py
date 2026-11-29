@@ -20,6 +20,7 @@ from character_agent.services.personal import activity_assessment
 
 SOURCES = ("memory", "history", "episodes", "commitments", "behavior", "task_context", "briefs", "observations", "tasks", "days")
 DERIVED = frozenset(("episodes", "behavior", "task_context", "briefs", "observations", "tasks", "days"))
+VOLATILE = frozenset(("behavior", "task_context", "commitments", "tasks", "days"))
 DAYS_BACK = 31  # local dates whose day and week summaries the days source scans, today included
 MAX_SCAN = 1000
 MAX_LIMIT = 20
@@ -397,12 +398,23 @@ class KnowledgeService:
         with self._lock:
             self._dependencies.pop(("memory", fact_id), None)
 
-    def valid(self, dependencies=None):
+    def valid(self, dependencies=None, *, strict=True):
         for dep in self.dependencies() if dependencies is None else dependencies:
             if not isinstance(dep, dict) or dep.get("source") not in SOURCES:
                 return False
+            source = dep["source"]
+            if not strict and source in VOLATILE:
+                if not self._allowed(source):
+                    return False
+                if source == "commitments":
+                    try:
+                        if self._raw_read(source, dep["id"]) is None:
+                            return False
+                    except (ValueError, TypeError, KeyError):
+                        return False
+                continue
             try:
-                row = self._raw_read(dep["source"], dep["id"])
+                row = self._raw_read(source, dep["id"])
                 if row is None or any(dep.get(k) != value for k, value in self._dependency(row).items()):
                     return False
                 if dep.get("export_hash") != _digest(self._stable_record(self.sanitize(row))):

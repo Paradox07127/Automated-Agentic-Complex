@@ -260,6 +260,35 @@ class TaskLedgerTest(unittest.TestCase):
         self.assertEqual((row["state"], Recording.states), ("running", ["running"]))
         self.assertEqual([kind for _, kind in self.events("c-1")][-2:], ["resumed", "running"])
 
+    def test_resume_character_distinguishes_running_from_non_resumable_states(self):
+        for state, expected_error in (
+            ("proposed", "task_not_resumable"),
+            ("approved", "task_not_resumable"),
+            ("denied", "task_not_resumable"),
+            ("expired", "task_not_resumable"),
+            ("accepted", "task_not_resumable"),
+            ("running", "task_still_running"),
+            ("returned", "task_still_running"),
+            ("verifying", "task_still_running"),
+        ):
+            with self.subTest(state=state):
+                tid = f"c-{state}"
+                self.ledger.create(tid, "character", self.tmp.name, "t", "workspace_write")
+                if state in ("approved", "denied", "expired"):
+                    self.ledger.transition(tid, state)
+                elif state != "proposed":
+                    self.ledger.transition(tid, "approved")
+                    self.ledger.transition(tid, "running")
+                    if state in ("returned", "verifying", "accepted"):
+                        self.ledger.transition(tid, "returned")
+                        if state in ("verifying", "accepted"):
+                            self.ledger.transition(tid, "verifying")
+                            if state == "accepted":
+                                self.ledger.transition(tid, "succeeded")
+                                self.ledger.transition(tid, "accepted")
+                with self.assertRaisesRegex(ValueError, expected_error):
+                    self.ledger.resume_character(tid)
+
 
 if __name__ == "__main__":
     unittest.main()

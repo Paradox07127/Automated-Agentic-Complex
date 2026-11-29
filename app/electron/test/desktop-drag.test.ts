@@ -2,6 +2,9 @@
 // 复位浮窗 and the panel window's drag.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import type { BrowserWindow } from 'electron';
 import { DesktopFollow, type FollowPanel, type OffsetStore } from '../src/common/desktop-follow.ts';
@@ -9,6 +12,7 @@ import {
   type AnchorPayload, keepOutOf, offsetFrame, type PanelRequest, place, type UserOffset, userOffset, ZERO_INSETS,
 } from '../src/common/desktop-layout.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
+import { OffsetFile } from '../src/main/desktop/offsets.ts';
 import { DesktopPanel } from '../src/main/desktop/panel.ts';
 
 const main: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1512, h: 982 }, visibleFrame: { x: 0, y: 0, w: 1512, h: 957 } };
@@ -228,4 +232,27 @@ test('the panel window: while click-through-all is on the pointer over a region 
   passAll = false;
   p.tick();
   assert.deepEqual(ignored, [false, true, false]);
+  // Moving/resizing the interactive region while keeping the same count must still update ignoreMouseEvents.
+  p.setInteractiveRegions([{ x: 300, y: 10, width: 100, height: 100, drag: false }], []);
+  p.tick();
+  assert.deepEqual(ignored, [false, true, false, true]);
+});
+
+test('OffsetFile caches parsed offsets by mtime and updates the cache on set/clear', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'offsets-'));
+  try {
+    const file = join(dir, 'offsets.json');
+    const store = new OffsetFile(file, () => {});
+    assert.equal(store.get('bubble'), null);
+    store.set('bubble', { side: 'right', gap: 12, along: -4 });
+    assert.deepEqual(store.get('bubble'), { side: 'right', gap: 12, along: -4 });
+    // Overwrite with an older/distinct mtime only triggers reload when mtime changes; bumping file directly works cleanly.
+    const next = { 'desktopPanelOffset.v3.dock': { side: 'left', gap: 20, along: 5 } };
+    writeFileSync(file, JSON.stringify(next));
+    assert.deepEqual(store.get('dock'), { side: 'left', gap: 20, along: 5 });
+    store.clear('dock');
+    assert.equal(store.get('dock'), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

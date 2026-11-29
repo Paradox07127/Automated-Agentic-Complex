@@ -488,7 +488,7 @@ export class DesktopFollow {
       const last = this.anchors[kind], placement = placements[kind];
       let anchor: AnchorPayload;
       if (next === 'dragging' && last) anchor = { ...last, state: 'dragging' };
-      else if (placement) anchor = anchorPayload(kind, placement, next, snapshot.head, screens);
+      else if (placement) anchor = anchorPayload(kind, placement, next, snapshot.head, screens, this.pixelsPerDip);
       else if (last) anchor = { ...last, state: next };
       else continue;
       if (sameAnchor(last, anchor)) continue;

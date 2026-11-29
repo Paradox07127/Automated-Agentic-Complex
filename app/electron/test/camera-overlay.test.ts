@@ -146,7 +146,7 @@ function fakeWindow() {
   return { win: win as unknown as BrowserWindow, calls, emit };
 }
 
-function overlayWith(target?: CameraTarget) {
+function overlayWith(target?: CameraTarget, o: { toDip?: (r: { x: number; y: number; w: number; h: number }) => { x: number; y: number; width: number; height: number } } = {}) {
   const { win, calls, emit } = fakeWindow();
   const camera: string[] = [];
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
@@ -160,7 +160,7 @@ function overlayWith(target?: CameraTarget) {
       return win;
     },
     // Main screen 900 high, y down.
-    toDip: (r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h }),
+    toDip: o.toDip ?? ((r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h })),
     fromC3: (b) => b, screens: () => SCREENS, cursor: () => cursor,
     presses: (l) => {
       listeners.add(l);
@@ -358,4 +358,21 @@ test('shellCamera gives the overlay factory the camera, and 调整镜头 opens i
   });
   assert.equal(shell.camera.begin(), true);
   assert.deepEqual(begun, [{ x: 1, y: 2, w: 3, h: 4 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full']);
+});
+
+test('on a HiDPI display (200% Windows placement units), begin and pressed scale coordinates to CSS px', () => {
+  const o = overlayWith(undefined, { toDip: (r) => ({ x: r.x / 2, y: (1800 - (r.y + r.h)) / 2, width: r.w / 2, height: r.h / 2 }) });
+  try {
+    o.overlay.begin({ x: 200, y: 100, w: 400, h: 800 }, { yaw: 0, pitch: 0, zoom: 1 }, 2, 'full');
+    o.call('camera.onState', 1);
+    const push = o.pushed.at(-1) as { area: { x: number; y: number; width: number; height: number } };
+    assert.deepEqual(push.area, { x: 76, y: -36.5, width: 248, height: 448 });
+    o.call('window.setInteractiveRegions', [{ x: 50, y: 50, width: 100, height: 100 }]);
+    o.press({ x: 200, y: 725 });
+    assert.equal(o.overlay.open, true, 'inside CSS px region does not cancel');
+    o.press({ x: 600, y: 725 });
+    assert.equal(o.overlay.open, false, 'outside CSS px region cancels');
+  } finally {
+    o.overlay.stop();
+  }
 });

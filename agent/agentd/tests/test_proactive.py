@@ -164,6 +164,20 @@ class ProactiveTest(unittest.TestCase):
         self.run_for(DWELL + 5, WECHAT)
         self.assertEqual(self.backend.states, [])
 
+    def test_gate_admit_receives_post_llm_clock_after_judge_ask(self):
+        admitted_at, pre_ask = [], []
+        real_admit = self.gate.admit
+        self.gate.admit = lambda kind, level, at, **kw: admitted_at.append(at) or real_admit(kind, level, at, **kw)
+
+        def advance_clock():
+            pre_ask.append(self.now)
+            self.now += 5.0
+
+        self.backend.on_ask = advance_clock
+        self.run_for(DWELL + 1, CODE)
+        self.assertEqual(len(pre_ask), 1)
+        self.assertEqual(admitted_at, [datetime.datetime.fromtimestamp(pre_ask[0] + 5.0)])
+
     def test_admitted_comment_starts_a_line(self):
         self.run_for(DWELL + 1, CODE)
         [nudge] = self.nudges("comment")

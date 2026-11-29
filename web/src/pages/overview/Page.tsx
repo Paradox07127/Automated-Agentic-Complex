@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { getBridge } from '../../bridge';
 import { get } from '../../bridge/agentd';
-import { dayKey, formatClock, sortPending } from '../../domain';
+import { dayKey, effectiveState, formatClock, sortPending } from '../../domain';
 import type { WireSchedule } from '../../domain/schedules';
 import { IconBtn, Menu, Btn, PageIssues, Region, Tabs, type IconName, type MenuItem } from '../../ui';
 import { PowerState, StatusLamp } from '../../ui/game';
@@ -13,7 +13,6 @@ import { navRoute } from '../../shell/nav';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
 import { useToast } from '../../shell/toast';
-import { useTaskDesk } from '../tasks/useTaskDesk';
 import { ActionBand } from './ActionBand';
 import { readBriefDay } from './briefDay';
 import { runRows } from './briefModel';
@@ -68,7 +67,6 @@ export function OverviewPage() {
   const [path] = useState(useRouterState({ select: (s) => s.location.pathname }));
   const search = useRouterState({ select: (s) => (s.location.pathname === path ? s.location.searchStr : '') });
   const params = useMemo(() => parseTodayParams(search), [search]);
-  const desk = useTaskDesk(state, demo, null);
   const [ep, setEp] = useState<string | null>(null);
   useEffect(() => setEp(params.ep), [params]);
   // A task or a new task asked of this page opens on the tasks page; a pending id only lands here (`focus=item-…`).
@@ -214,7 +212,16 @@ export function OverviewPage() {
             </PowerState>
           )
         }
-        done={desk.listReady && desk.view ? desk.view.tasks.filter((t) => t.source !== 'ext' && inDay(t.updated_at) && ['done', 'failed'].includes(desk.view?.effective[t.id] ?? '')).sort((x, y) => y.updated_at - x.updated_at).map((t) => ({ task: t, failed: desk.view?.effective[t.id] === 'failed' })) : undefined}
+        done={
+          q.data
+            ? snap.tasks
+                .filter((t) => t.source !== 'ext' && inDay(t.updated_at))
+                .map((t) => ({ task: t, eff: effectiveState(t, snap) }))
+                .filter((x) => x.eff === 'done' || x.eff === 'failed')
+                .sort((x, y) => y.task.updated_at - x.task.updated_at)
+                .map((x) => ({ task: x.task, failed: x.eff === 'failed' }))
+            : undefined
+        }
         convs={dayConvs}
         reminders={snap.reminders.filter((r) => inDay(r.due_at)).sort((x, y) => x.due_at - y.due_at)}
         onTask={(id) => go({ page: 'tasks', sel: id })}

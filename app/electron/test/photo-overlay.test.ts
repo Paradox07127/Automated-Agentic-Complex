@@ -71,7 +71,8 @@ class Target implements PhotoTarget {
   }
 }
 
-function overlayWith(figure: Box | null = { x: 700, y: 300, w: 180, h: 280 }, link: PhotoTarget = new Target()) {
+function overlayWith(figure: Box | null = { x: 700, y: 300, w: 180, h: 280 }, link: PhotoTarget = new Target(),
+  o: { toDip?: (r: { x: number; y: number; w: number; h: number }) => { x: number; y: number; width: number; height: number } } = {}) {
   const { win, calls, emit } = fakeWindow();
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
   let cursor = { x: 0, y: 0 };
@@ -84,7 +85,7 @@ function overlayWith(figure: Box | null = { x: 700, y: 300, w: 180, h: 280 }, li
       return win;
     },
     // Main screen 900 high, y down.
-    toDip: (r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h }),
+    toDip: o.toDip ?? ((r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h })),
     fromC3: (b) => b, screens: () => [MAIN, SIDE], cursor: () => cursor,
     presses: (l) => {
       listeners.add(l);
@@ -303,5 +304,20 @@ test('over C3: photo.set sends set_render.photo, photo.capture sends `capture` a
     o.overlay.stop();
     link.stop();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('on a HiDPI display (200% Windows placement units), figure anchor scales to CSS px', () => {
+  const link = new Target();
+  const o = overlayWith({ x: 200, y: 100, w: 360, h: 560 }, link, {
+    toDip: (r) => ({ x: r.x / 2, y: (1800 - (r.y + r.h)) / 2, width: r.w / 2, height: r.h / 2 }),
+  });
+  try {
+    assert.equal(o.overlay.begin(), true);
+    o.call('photo.onState', 1);
+    const push = o.pushed.at(-1) as { anchor: { x: number; y: number; width: number; height: number } };
+    assert.deepEqual(push.anchor, { x: 100, y: 107.5, width: 180, height: 280 });
+  } finally {
+    o.overlay.stop();
   }
 });

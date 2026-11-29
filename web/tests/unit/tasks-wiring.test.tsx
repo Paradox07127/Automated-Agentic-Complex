@@ -342,6 +342,7 @@ describe('tasks: create', () => {
 
 describe('tasks: reads', () => {
   it('refreshes a cached task when it finished on another page', async () => {
+    pluginsOn('personal_agent');
     const task = WIRE_TASK_ROWS.find((row) => row.canonical_task_id === T1)!;
     let rows = [{ ...task, state: 'running' as const, delivery: null } as typeof task];
     install((method, path) => method === 'GET' && path.startsWith('/agent/tasks?') ? { status: 200, body: { tasks: rows, next_cursor: null } } : null);
@@ -728,7 +729,10 @@ describe('tasks: 立即运行 on a schedule', () => {
 });
 
 describe('tasks: 看那次任务 opens that job where it is', () => {
-  beforeEach(() => void vi.spyOn(Date, 'now').mockReturnValue(NOW));
+  beforeEach(() => {
+    pluginsOn('personal_agent');
+    void vi.spyOn(Date, 'now').mockReturnValue(NOW);
+  });
 
   it("a schedule whose last job is still running shows that job's detail on 进行中", async () => {
     const { bridge } = install((m, p) => (m === 'GET' && p === '/schedules' ? listed({ ...SCHED, last_job_id: hexOf(T3) }) : null));
@@ -760,7 +764,10 @@ describe('tasks: 看那次任务 opens that job where it is', () => {
 });
 
 describe('tasks: a pending read that half failed', () => {
-  beforeEach(() => void vi.spyOn(Date, 'now').mockReturnValue(NOW));
+  beforeEach(() => {
+    pluginsOn('personal_agent');
+    void vi.spyOn(Date, 'now').mockReturnValue(NOW);
+  });
 
   it('says so on 进行中 instead of listing no approvals', async () => {
     const { bridge } = install((m, p) => (m === 'GET' && p === '/approvals' ? { status: 503, body: null, error: { code: 'unavailable' } } : null));
@@ -839,6 +846,7 @@ describe('tasks: a coding session made from the editor', () => {
 
 describe('tasks: a receipt reply against a newer delivery', () => {
   it('does not put an older, unredacted revision over a redacted newer one', async () => {
+    pluginsOn('personal_agent');
     const wire = WIRE_DELIVERIES.find((x) => x.delivery_id === DLV_T1_V2)!;
     let answer: (r: unknown) => void = () => {};
     const rows = WIRE_TASK_ROWS.map((t) => (t.delivery?.delivery_id === DLV_T1_V2 ? { ...t, delivery: { ...t.delivery, viewed_at: null } } : t));

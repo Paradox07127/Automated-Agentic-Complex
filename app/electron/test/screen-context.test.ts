@@ -299,10 +299,10 @@ test('ContextSender.sendText: body fields, redacted title cut to 512, null incog
   assert.equal(unknown, null, 'browser_unknown is blocked');
 });
 
-test('ContextSender.sendText: a long text in pages, the request id only on the first', () => {
-  const built = contextTextBodies(cw(), 'a'.repeat(64_001), 'ax', 'r1', observation(), false, NO_RULES, []);
-  assert.deepEqual(built?.bodies.map((b) => [b.snapshot_page, b.snapshot_pages, b.request_id, (b.text as string).length]),
-    [[0, 2, 'r1', 64_000], [1, 2, null, 1]]);
+test('ContextSender.sendText: a long text in pages, the request id and nodes only on the first', () => {
+  const built = contextTextBodies(cw(), 'a'.repeat(64_001), 'ax', 'r1', observation('a'.repeat(64_001), ['AXStaticText']), false, NO_RULES, []);
+  assert.deepEqual(built?.bodies.map((b) => [b.snapshot_page, b.snapshot_pages, b.request_id, (b.text as string).length, (b.nodes as unknown[]).length]),
+    [[0, 2, 'r1', 64_000, 1], [1, 2, null, 1, 0]]);
 });
 
 test('ContextSender: nothing of a blocked window is sent (blacklist, incognito, browser unknown, secure input, our own pid)', () => {

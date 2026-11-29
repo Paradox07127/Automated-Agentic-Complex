@@ -431,7 +431,11 @@ class TurnsMixin:
                 shown_intent = False  # this line's one shown-only clause_intent went out
                 performed = 0  # count of motion markers already dispatched
                 policy = "clause_end" if source == "proactive" else "immediate"
-                language = getattr(self.speech, "language", None)
+                agent = self.character_agent
+                language = (agent.reply_language.current(agent.settings.snapshot()["reply_language"])
+                            if getattr(agent, "reply_language", None) is not None
+                            and getattr(agent, "settings", None) is not None
+                            else self.reply_language_code()) or getattr(self.speech, "language", None)
                 splitter = ClauseSplitter(language if language in MIN_CLAUSE else "zh")
 
                 def memory_cut():

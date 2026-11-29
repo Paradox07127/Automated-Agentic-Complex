@@ -201,6 +201,18 @@ class VoiceCheckTest(unittest.TestCase):
         result = self.check(self.tts(blocked=True).url, "token", "voice_a", "zh", timeout=.05)
         self.assertEqual(result, {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": "timeout"})
 
+    def test_sample_sentence_follows_language(self):
+        for lang, expected in (("en", "Hello."), ("ja", "こんにちは。"), ("zh", "你好。"), ("zh-Hans", "你好。")):
+            with self.subTest(lang=lang):
+                health, response = io.BytesIO(b"{}"), io.BytesIO(
+                    b"".join((json.dumps(line) + "\n").encode() for line in stream()))
+                health.status = response.status = 200
+                with patch("voice.voice_test.http.client.HTTPConnection") as connection:
+                    connection.return_value.getresponse.side_effect = [health, response]
+                    self.assertTrue(self.check("http://127.0.0.1:9", "token", "voice_a", lang)["ok"])
+                    sent = [c.args[2] for c in connection.return_value.request.call_args_list if c.args[0] == "POST"][0]
+                    self.assertEqual(json.loads(sent)["text"], expected)
+
 
 if __name__ == "__main__":
     unittest.main()

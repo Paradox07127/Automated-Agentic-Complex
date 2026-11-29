@@ -53,6 +53,7 @@ export function isApprovalCard(card: StackCard): card is ApprovalStackItem {
 const RECEIPT_OUTCOME: Record<string, ApprovalOutcome['kind']> = {
   已允许: 'approved',
   已批准: 'approved',
+  '已批准（本会话同类操作）': 'approved',
   '已回答：允许': 'approved',
   '已回答：本对话都允许': 'approved',
   已拒绝: 'denied',
@@ -61,6 +62,7 @@ const RECEIPT_OUTCOME: Record<string, ApprovalOutcome['kind']> = {
   [CANCEL_RECEIPT]: 'denied',
   已过期: 'expired',
   已在别处处理: 'elsewhere',
+  已在其他位置处理: 'elsewhere',
 };
 
 export function outcomeOfReceipt(receipt: string | undefined, at: number): ApprovalOutcome | null {

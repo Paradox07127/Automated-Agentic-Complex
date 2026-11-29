@@ -11,11 +11,13 @@ import { ObservationControl } from '../src/main/ops/observation.ts';
 const QUIET = '2026-11-20T10:30:00.000+08:00';
 const PAUSED = '2026-11-20T10:00:00.000+08:00';
 
-test('observation of a /state body: ISO times with fractional seconds, absent keys as off; none without an object', () => {
+test('observation of a /state body: ISO times with or without fractional seconds, absent keys as off; none without an object', () => {
   assert.deepEqual(observationState({ observation: { paused_until: PAUSED, meeting: true, off: false, quiet_until: QUIET } }),
     { pausedUntil: Date.parse(PAUSED), meeting: true, off: false, quietUntil: Date.parse(QUIET) });
   assert.deepEqual(observationState({ observation: {} }), { pausedUntil: null, meeting: false, off: false, quietUntil: null });
   assert.deepEqual(observationState({ observation: { quiet_until: '2026-11-20T10:30:00+08:00', paused_until: 7, meeting: 'yes' } }),
+    { pausedUntil: null, meeting: false, off: false, quietUntil: Date.parse('2026-11-20T10:30:00+08:00') });
+  assert.deepEqual(observationState({ observation: { quiet_until: 'not-a-timestamp' } }),
     { pausedUntil: null, meeting: false, off: false, quietUntil: null });
   assert.equal(observationState({ epoch: 1 }), null);
   assert.equal(observationState({ observation: [] }), null);

@@ -233,7 +233,7 @@ class Signals:
                 agent = APPS.get(row['source'], row['source'])
                 project = PurePath(row.get('cwd') or '').name or row['session_id']
                 target = row.get('tool_target') or row.get('last_tool_target') or lines['task']
-                if row['effective_state'] == 'awaiting_approval' and 90 <= now - row['since'] < 120 \
+                if row['effective_state'] == 'awaiting_approval' and now - row['since'] >= 90 \
                         and (own_app_wait(row) or not pending.intersection(row['pending_approvals'])):
                     minutes = max(1, int((now - row['since']) / 60))
                     self._emit('approval_wait', row, lines['approval'].format(agent=agent, target=target, minutes=minutes),
@@ -274,7 +274,7 @@ class Signals:
         valid = reason not in ('approval_wait', 'run_quiet')
         if reason == 'approval_wait':
             valid = current is not None and current['effective_state'] == 'awaiting_approval' \
-                and 90 <= now - current['since'] < 120 \
+                and now - current['since'] >= 90 \
                 and not pending.intersection(current['pending_approvals'])
         elif reason == 'run_quiet':
             valid = current is not None and current['effective_state'] == 'stale' \

@@ -12,7 +12,7 @@ export function trayMenu(s: MenuState, ports: MenuPorts): MenuItem[] {
   if (s.configError !== null) {
     return [
       label('configError', `配置错误：${s.configError}`), SEPARATOR, home, SEPARATOR, diag,
-      item('restartChildren', '重启后台服务与角色', ports.restartChildren, { enabled: false }), quitItem,
+      item('restartChildren', '重启后台服务与角色', ports.restartChildren), quitItem,
     ];
   }
   const unread = s.recent.filter((a) => a.unread).length, open = ports.openAnnouncement;

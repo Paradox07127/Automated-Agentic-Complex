@@ -49,7 +49,7 @@ export const DRAFT_SECTION: Record<string, string> = {
   kernel: 'kernel', runsrc: 'kernel', exe: 'kernel', workspace: 'kernel', acpAgent: 'kernel', acpLauncher: 'kernel', acct: 'kernel', provider: 'kernel', mainModel: 'kernel',
   ...Object.fromEntries(ROUTES.flatMap((p) => Object.values(routeIds(p)).map((id) => [id, 'kernel']))),
   maxCost: 'kernel', piApproval: 'kernel',
-  svc: 'm_acct', piProvider: 'm_acct', apiBase: 'm_acct', chatModel: 'm_chat', think: 'm_chat',
+  svc: 'm_acct', piProvider: 'm_acct', apiBase: 'm_acct', chatModel: 'm_chat', ctxWindow: 'm_chat', maxOut: 'm_chat', images: 'm_chat', reasoning: 'm_chat', think: 'm_chat',
   svc_tts: 'services', svc_motion: 'services', svc_llm: 'services',
 };
 
@@ -258,10 +258,10 @@ const BAND_ROWS: Readonly<Record<string, PluginId>> = {
   ),
 };
 
-/** Rows a plug-in owns: the `<group>.<row>` entries of its `web.settings` in protocol/plugins/plugins.json, and the band rows above. */
+/** Rows a plug-in owns: the `<group>.<row>` or dotless row entries of its `web.settings` in protocol/plugins/plugins.json, and the band rows above. */
 const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
   ...BAND_ROWS,
-  ...Object.fromEntries(PLUGINS.flatMap((p) => (p.web.settings as readonly string[]).flatMap((s) => (s.includes('.') ? [[s.slice(s.indexOf('.') + 1), p.id]] : [])))),
+  ...Object.fromEntries(PLUGINS.flatMap((p) => (p.web.settings as readonly string[]).map((s) => [s.includes('.') ? s.slice(s.indexOf('.') + 1) : s, p.id]))),
 };
 
 /** Rows only a developer needs. */

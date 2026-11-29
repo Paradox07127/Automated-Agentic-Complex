@@ -259,10 +259,10 @@ export function settingsOps(ctx: OpsContext): Ops {
       return check;
     },
     /** The page's key caps of the next hot key pressed, or null; not saved. */
-    'settings.recordHotkey': async ([id]) => {
+    'settings.recordHotkey': async ([id], page) => {
       if (typeof id !== 'string' || !isHotkeyRow(id)) throw new BridgeFailure('unknown_setting', String(id));
       if (!ctx.recordHotkey) throw new BridgeFailure('not_implemented', 'settings.recordHotkey');
-      const name = await ctx.recordHotkey(allowsRightOption(rowById(id)!));
+      const name = await ctx.recordHotkey(allowsRightOption(rowById(id)!), page);
       return name === null ? null : webHotkey(name);
     },
     /** agentd's `POST /reset`, then, only when it succeeded, the local files; the settings page's confirm card is the only ask. */

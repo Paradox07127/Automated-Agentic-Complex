@@ -74,10 +74,6 @@ for entry in PLUGINS:
     for prefix in entry["agentd"]["routes"]:
         PLUGIN_PREFIXES.setdefault(prefix, []).append(entry["id"])
 
-# Text chat and its topic lifecycle also run on a standalone local harness.
-for prefix in ("/say", "/conversations", "/turn/cancel"):
-    PLUGIN_PREFIXES[prefix].append("harness_bridge")
-
 
 @dataclass(frozen=True, slots=True)
 class Route:
@@ -191,7 +187,7 @@ REGISTRY = (
     Route("GET", "/model/settings", UI, "read", ("main", "onboarding"),
           owner=SERVER, action="_model_settings", summary="pi credentials and default connection without keys", response="model-settings.json"),
     Route("GET", "/motion/settings", UI, "read", ("main",),
-          owner=MOTION, summary="Motion backend and service URL without the token"),
+          owner=MOTION, summary="Motion backend and token status without the token"),
     Route("GET", MOTION_FILE_PATH, UI_EVENTS, "host_only", (),
           templates=("/motions/:motion_id/meta", "/motions/:motion_id/keys"),
           owner=MOTION, summary="A generated motion's clip document or EFKEY001 keys"),
@@ -513,7 +509,7 @@ REGISTRY = (
     Route("PUT", "/proactive/settings", UI, "write", ("main", "onboarding"),
           owner=SERVER, action="_proactive_settings_put", summary="Set companion mode and quiet hours without restarting"),
     Route("PUT", "/motion/settings", UI, "write", ("main",),
-          owner=MOTION, summary="Set the motion backend, service URL and token"),
+          owner=MOTION, summary="Set the motion backend and token"),
     Route("PUT", "/context/activity", UI, "write", ("main",),
           owner=SERVER, action="_activity_put", summary="Correct the current activity"),
     Route("PUT", "/behavior/capabilities", UI, "host_only", (),

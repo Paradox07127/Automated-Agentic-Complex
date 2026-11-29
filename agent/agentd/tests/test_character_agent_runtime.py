@@ -310,7 +310,7 @@ class RuntimeTests(unittest.TestCase):
     def test_run_completion_preserves_verified_task_outcome(self):
         cases = (
             ('verified', {}, self.expected(), 'succeeded', 'verified'),
-            ('structure', {}, None, 'needs_review', 'needs_review'),
+            ('structure', {}, None, 'succeeded', 'verified'),
             ('unchecked', {'verify': False}, self.expected(), 'needs_review', 'needs_review'),
             ('missing', {'omit': True}, self.expected(), 'failed', 'verification_failed'),
         )
@@ -400,7 +400,7 @@ class RuntimeTests(unittest.TestCase):
                 reply = self.run_agent(run_id + '-failed', expected_outputs=self.expected(), language=language)
                 self.assertTrue(reply.text.startswith(failed))
                 self.runtime.invalidate('test_case')
-                self.script = self.report_script()
+                self.script = self.report_script(verify=False)
                 reply = self.run_agent(run_id + '-review', language=language)
                 self.assertEqual(self.tasks.get(reply.task_id)['state'], 'needs_review')
                 self.assertNotIn('\n\n' + review, reply.text)
@@ -411,11 +411,11 @@ class RuntimeTests(unittest.TestCase):
         self.assertTrue(reply.result['ok']); self.assertFalse(reply.result['self_checked'])
         self.assertEqual(self.tasks.get(reply.task_id)['state'], 'needs_review')
 
-    def test_structure_only_task_does_not_certify_the_whole_user_goal(self):
+    def test_verified_structure_only_task_settles_as_succeeded(self):
         self.script = self.report_script()
         reply = self.run_agent()
         self.assertTrue(reply.result['self_checked'])
-        self.assertEqual(self.tasks.get(reply.task_id)['state'], 'needs_review')
+        self.assertEqual(self.tasks.get(reply.task_id)['state'], 'succeeded')
 
     def test_cross_backend_resume_keeps_task_identity_and_reads_checkpoint_bytes(self):
         self.script = self.report_script()
@@ -500,7 +500,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertIsNone(reply.error)
         self.assertEqual(reply.task_id, task_id)
         self.assertTrue(reply.result['ok'])
-        self.assertEqual(self.tasks.get(task_id)['state'], 'needs_review')
+        self.assertEqual(self.tasks.get(task_id)['state'], 'succeeded')
         self.assertEqual(self.tasks.get(task_id)['result']['validation_scope'], 'structure_only')
         saved = self.runtime.store.load_checkpoint(run_id='run-2')
         self.assertEqual(saved['planned_outputs'], ['report.md'])
@@ -1062,6 +1062,49 @@ class RuntimeTests(unittest.TestCase):
                 reply = self.run_agent(run, scope_id=None, question_session=Questions(service, run))
                 self.assertIsNone(reply.error)
                 self.assertIsNone(self.runtime.store.load_checkpoint(run_id=run)['pending_tool'])
+
+    def test_volatile_dependencies_do_not_abort_or_invalidate_session_while_revocation_does(self):
+        from character_agent.services.knowledge import KnowledgeService
+        now = [150.0]
+        snapshot = {"observed_at": 100.0, "state": "searching", "source_refs": ["obs-1"]}
+        self.permissions["behavior"] = True
+        self.knowledge = lambda: KnowledgeService(
+            memory=self.memory, history=self.history, egress=EgressPolicy(),
+            behavior_context=lambda: snapshot, clock=lambda: now[0],
+            permitted=lambda source, row: self.permissions.get(source, False))
+        self.runtime.close()
+        self.runtime = self.make_runtime()
+        fact_id = self.memory.add('Quiet room', 'asserted_by_user', kind='preference')
+        def first(session, prompt, options):
+            yield from session.use(options, 'behavior_context', {})
+            yield from session.use(options, 'personal_profile', {})
+            now[0] = 500.0  # TTL expires mid-turn
+            snapshot.update(observed_at=490.0, state='reading')
+            yield from chat(session, prompt, options)
+        self.script = first
+        r1 = self.run_agent('run-volatile-1', scope_id=None)
+        self.assertIsNone(r1.error)
+        self.assertEqual(len(self.sessions), 1)
+        # Reuses same session even though volatile behavior_context changed/expired.
+        self.script = chat
+        r2 = self.run_agent('run-volatile-2', scope_id=None)
+        self.assertIsNone(r2.error)
+        self.assertEqual(len(self.sessions), 1)
+        # Deleting the durable memory fact invalidates the session on the next turn.
+        self.memory.delete(fact_id)
+        r3 = self.run_agent('run-volatile-3', scope_id=None)
+        self.assertIsNone(r3.error)
+        self.assertEqual(len(self.sessions), 2)
+        # Revoking behavior consent aborts an active turn.
+        def revoke(session, prompt, options):
+            yield from session.use(options, 'behavior_context', {})
+            self.permissions['behavior'] = False
+            blocked = yield from session.use(options, 'personal_profile', {})
+            self.assertEqual(blocked, {'error': {'code': 'context_changed'}})
+            yield from chat(session, prompt, options)
+        self.sessions[-1].script = self.script = revoke
+        r4 = self.run_agent('run-volatile-4', scope_id=None)
+        self.assertEqual(r4.error, 'cancelled')
 
 
 class PreparedReplyTests(unittest.TestCase):

@@ -14,6 +14,7 @@ import {
 import { ConfigError, parseConfig } from '../src/common/config.ts';
 import { type Composition, installComponents, prepareComponents, resolveComponents, setComposition, treeHash } from '../src/main/components.ts';
 import { loadConfig } from '../src/main/config.ts';
+import { flushLogs } from '../src/main/log.ts';
 import { readObject, writeObject } from '../src/main/ops/settings.ts';
 import { slotText } from '../src/main/ops/supervisor.ts';
 
@@ -248,7 +249,7 @@ test('prepare writes missing_components and empty paths into config.json, and th
   assert.equal('missing_components' in JSON.parse(readFileSync(configPath, 'utf8')), false);
 });
 
-test('a split import installs checked copies, logs the ones that fail and writes the lock', (t) => {
+test('a split import installs checked copies, logs the ones that fail and writes the lock', async (t) => {
   const root = temp(t), source = join(root, 'components'), support = join(root, 'support');
   const app = portableApp(root);
   const entries: { id: string; version: string; tree_sha256: string; manifest_sha256: string; dir: string }[] = [];
@@ -281,6 +282,7 @@ test('a split import installs checked copies, logs the ones that fail and writes
   const composition = prepareComponents({ resources: app.resources, support, layout: 'split', platform: 'mac' });
   assert.deepEqual(composition.missing, { agentd: 'componentMissing' });
   assert.equal(composition.python, join(installed, 'payload/bin/agentic-complex-python'));
+  await flushLogs();
   assert.match(readFileSync(join(support, 'logs/companion.log'), 'utf8'), /supervisor: component import failed: agentd treeMismatch/);
 
   // A broken index stops the launch, even with the lock of an earlier launch there.

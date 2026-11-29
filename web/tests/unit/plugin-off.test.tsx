@@ -126,7 +126,8 @@ describe('每日简报 with 编码会话 off', () => {
     await settle();
     act(() => pluginsOn('daily_brief', 'personal_agent', 'coding_sessions'));
     await settle();
-    for (const p of ['/sessions', '/agent/runs', '/tasks', '/agent/goals']) expect(paths).toContain(p);
+    for (const p of ['/sessions', '/agent/runs', '/schedules']) expect(paths).toContain(p);
+    for (const p of ['/tasks', '/agent/goals']) expect(paths).not.toContain(p);
   });
 
   it('offers 屏幕识读 in the action band once 屏幕识读 is on; 派发任务 is on the tasks page, not here', async () => {

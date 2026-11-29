@@ -1,7 +1,7 @@
 // `open.*`: URLs, artifacts and Finder; jumping to a session
 // through the platform helper; running a confirmed command in Terminal.
 import { realpathSync, statSync } from 'node:fs';
-import { extname, normalize } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { BridgeFailure } from '../../common/bridge.ts';
 import {
   appleScriptError, jumpPlan, parseSessions, runInTerminalScript, type SessionInfo,
@@ -10,14 +10,19 @@ import { localPath } from '../platform/index.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { jump, JUMPED, systemCommands } from './jump.ts';
 
-/** An absolute text deliverable (md, txt, csv, json) that is a regular, non-executable file
- *  reached without symlinks. */
+const ARTIFACT_EXTENSIONS = new Set([
+  '.md', '.txt', '.csv', '.json', '.pdf', '.html', '.png', '.jpg', '.svg', '.log', '.yaml', '.yml',
+]);
+
+/** An absolute deliverable (see ARTIFACT_EXTENSIONS) that is a regular, non-executable file
+ *  reached without a trailing symlink on the file itself. */
 function existingArtifact(path: string): string | null {
-  if (!localPath(path) || !['.md', '.txt', '.csv', '.json'].includes(extname(path).toLowerCase())) return null;
+  if (!localPath(path) || !ARTIFACT_EXTENSIONS.has(extname(path).toLowerCase())) return null;
   try {
-    if (realpathSync(path) !== normalize(path)) return null;
-    const st = statSync(path);
-    return st.isFile() && (st.mode & 0o111) === 0 ? path : null;
+    const real = realpathSync(path);
+    if (real !== join(realpathSync(dirname(path)), basename(path))) return null;
+    const st = statSync(real);
+    return st.isFile() && (st.mode & 0o111) === 0 ? real : null;
   } catch {
     return null;
   }

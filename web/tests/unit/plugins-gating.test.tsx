@@ -215,7 +215,7 @@ describe('settings › the plug-in bands', () => {
     expect(within(band('daily_brief')).queryByText(/辅助功能|屏幕录制/)).toBeNull();
   });
 
-  it('writes plugins.<id>, waits for a backend restart and shows the plug-in at once', async () => {
+  it('writes plugins.<id> and keeps running plug-in state unchanged until backend restarts', async () => {
     const save = vi.spyOn(getBridge().settings, 'save');
     await mount('&group=privacy');
     await screen.findAllByRole('switch');
@@ -223,11 +223,13 @@ describe('settings › the plug-in bands', () => {
     expect(getPlugins().daily_brief).toBe(false);
     await act(async () => fireEvent.click(sw));
     expect(save).toHaveBeenCalledWith({ 'plugins.daily_brief': true });
+    expect(sw.getAttribute('aria-checked')).toBe('true');
     expect(await screen.findByRole('region', { name: '未应用的改动' })).toBeTruthy();
     expect(screen.getByText(/项重启后台服务后生效/)).toBeTruthy();
-    expect(getPlugins().daily_brief).toBe(true);
+    expect(getPlugins().daily_brief).toBe(false);
     await act(async () => fireEvent.click(sw));
     expect(save).toHaveBeenLastCalledWith({ 'plugins.daily_brief': false });
+    expect(sw.getAttribute('aria-checked')).toBe('false');
     expect(getPlugins().daily_brief).toBe(false);
   });
 });

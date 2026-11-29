@@ -105,25 +105,15 @@ export function interactionShell(o: InteractionOptions): Interaction {
         const link = o.link;
         if (!link) throw new Error('角色渲染进程未连接（配置异常）');
         // Her list, for the character she still is.
-        const list = async () => {
-          const character = link.currentCharacter;
-          if (character === null) throw changed();
-          const l = await link.actions(character);
-          if (link.currentCharacter !== character || l.character !== character) throw changed();
-          return l;
-        };
-        const first = await list();
-        const gift = giftAction(first.actions);
+        const character = link.currentCharacter;
+        if (character === null) throw changed();
+        const list = await link.actions(character);
+        if (link.currentCharacter !== character || list.character !== character) throw changed();
+        const gift = giftAction(list.actions);
         if (!gift || gift.missing !== null) throw new Error(gift?.missing ?? '当前角色尚未导入原作赠礼动作');
+        if (gift.section === 'move') throw new Error('该动作不支持单独播放');
         // Played at speed 1.
-        if (link.currentCharacter !== first.character) throw changed();
-        const again = await list();
-        if (again.character !== first.character) throw changed();
-        const action = again.actions.find((a) => a.id === gift.id);
-        if (!action) throw new Error('当前角色不含该动作');
-        if (action.missing !== null) throw new Error(action.missing);
-        if (action.section === 'move') throw new Error('该动作不支持单独播放');
-        await link.playAction(first.character, gift.id, 1, false);
+        await link.playAction(character, gift.id, 1, false);
         // agentd queues the gift and has her react to it; 202 is its only success.
         void o.request('POST', '/interaction/gift', { action_id: gift.id }).then((r) => r.status, () => 0).then((status) => {
           if (status !== 202) o.log(`GIFT action_id=${gift.id} status=${status}`);

@@ -125,10 +125,11 @@ test('blacklist: a title pattern is a regular expression searched in the title',
   assert.equal(hides(bl, { ...w, title: null }, OWN), false);
 });
 
-test('blacklist: a title pattern that does not compile hides every window with a title', () => {
+test('blacklist: a title pattern that does not compile is skipped while valid patterns still match', () => {
   const bl = rules({ title_patterns: ['(unclosed', '工资\\d+'] });
   const w = { app: 'Numbers', bundleId: 'com.apple.iWork.Numbers', pid: 1, windowId: 1, title: '预算', urlHost: null };
-  assert.equal(hides(bl, w, OWN), true);
+  assert.equal(hides(bl, w, OWN), false);
+  assert.equal(hides(bl, { ...w, title: '工资2026' }, OWN), true);
   assert.equal(hides(bl, { ...w, title: '' }, OWN), false);
   assert.equal(hides(bl, { ...w, title: null }, OWN), false);
 });

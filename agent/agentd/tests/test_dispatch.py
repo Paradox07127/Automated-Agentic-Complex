@@ -222,6 +222,29 @@ class DispatchTest(unittest.TestCase):
         self.broker.decide(request.request_id, request.generation, "allow")
         self.assertTrue(self.sessions.done.wait(2))
 
+    def test_custom_verify_cmd_can_be_proposed_and_enforced_by_chosen_mode(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        db = open_store(Path(folder.name) / "tasks.sqlite")
+        self.addCleanup(db.close)
+        dispatcher = self.dispatcher()
+        dispatcher.tasks = TaskLedger(db)
+        with self.assertRaisesRegex(ValueError, "invalid_verify_cmd"):
+            dispatcher.propose("codex", "/repo", "x", verify_cmd="rm -rf ~")
+        req_ws = dispatcher.propose("codex", "/repo", "x", verify_cmd="pytest")
+        self.assertEqual(req_ws.dispatch["verify_cmd"], "pytest")
+        self.assertEqual(dispatcher.tasks.get(req_ws.request_id)["verify_cmd"], "pytest")
+        self.broker.decide(req_ws.request_id, req_ws.generation, "allow", mode="workspace_write")
+        self.assertTrue(self.sessions.done.wait(2))
+        self.assertEqual(dispatcher.tasks.get(req_ws.request_id)["verify_cmd"], "pytest")
+        self.sessions.done.clear()
+        req_ro = dispatcher.propose("codex", "/repo", "y", verify_cmd="pytest")
+        self.broker.decide(req_ro.request_id, req_ro.generation, "allow", mode="read_only")
+        self.assertTrue(self.sessions.done.wait(2))
+        task_ro = dispatcher.tasks.get(req_ro.request_id)
+        self.assertIsNone(task_ro["verify_cmd"])
+        self.assertEqual(task_ro["result"], {"reason": "verify_rejected"})
+
 
 if __name__ == "__main__":
     unittest.main()

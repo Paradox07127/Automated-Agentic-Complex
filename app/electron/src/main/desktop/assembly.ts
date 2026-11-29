@@ -28,6 +28,7 @@ import { subscriptionId } from '../ops/events.ts';
 import type { WebGuardPorts } from '../web-guard.ts';
 import { OffsetFile } from './offsets.ts';
 import { MAX_REGIONS } from '../interactive-overlay.ts';
+import { placementScale } from '../platform/screens.ts';
 import { DesktopPanel, type Region } from './panel.ts';
 
 export interface DesktopOptions {
@@ -186,7 +187,7 @@ export class DesktopAssembly {
       cmd: panel('cmd', '/cmd', 'window.onAnchor'), console: panel('console', '/console', 'window.onAnchor'),
       chip: panel('chip', '/chip', 'window.onAnchor') };
     this.follow = new DesktopFollow(this.panels, options.log, (c) => this.command.send(c), (c) => this.consoleCommand.send(c), new OffsetFile(join(supportDirOf(options.configPath, dirname(options.configPath)), OFFSETS_FILE), options.log),
-    (screen) => screen.frame.w / options.toDip(screen.frame).width);
+      (screen) => placementScale(screen.frame, options.toDip));
     // Without the helper's mouse presses (no 输入监控 grant, `--no-attention`) the wheel and the console still close when
     // their panel loses the keyboard. The console keeps open while the command layer it opened has the keyboard.
     this.panels.cmd.onBlur = () => {

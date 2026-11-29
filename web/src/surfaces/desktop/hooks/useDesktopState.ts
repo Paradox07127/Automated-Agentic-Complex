@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getBridge, type DesktopState, type ProcessState, type RuntimeProcess, type RuntimeSnapshot } from '../../../bridge';
+import { setRunningPlugins } from '../../../shell/plugins';
 
 /** The `state` words desktop.onState sends, to ProcessState names. */
 const NATIVE_STATE: Record<string, string> = { port_in_use: 'portInUse' };
@@ -28,7 +29,14 @@ function withRuntime(s: DesktopState, r: RuntimeSnapshot): ShownDesktopState {
 export function useDesktopState(): ShownDesktopState | null {
   const [state, setState] = useState<DesktopState | null>(null);
   const [runtime, setRuntime] = useState<RuntimeSnapshot | null>(null);
-  useEffect(() => getBridge().desktop.onState(setState), []);
+  useEffect(
+    () =>
+      getBridge().desktop.onState((s) => {
+        setState(s);
+        setRunningPlugins(s.plugins);
+      }),
+    [],
+  );
   useEffect(() => {
     const bridge = getBridge();
     let live = true;

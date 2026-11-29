@@ -37,17 +37,19 @@ export interface BandProps {
   plugin: PluginId;
   /** The child rows' names, for the folded line while the capability is off. */
   fold?: string;
+  /** Override whether child rows show (onboarding reads saved config directly instead of running plug-ins). */
+  open?: boolean;
   children?: ReactNode;
 }
 
 /** A capability's parent switch band (TitleNode): name, ⓘ, 做 / 要 / 花, the permissions it needs (✕ when not granted) and the switch; its rows below while on, one folded line while off. */
-export function Band({ plugin, fold, children }: BandProps) {
+export function Band({ plugin, fold, open, children }: BandProps) {
   const { perms, hl, goRow, native } = useSettings();
   const c = useControls();
   const id = pluginKey(plugin);
   const b = BAND[plugin];
   // Rows follow the effective plug-in state, the same one the rest of the app gates on.
-  const on = usePlugins()[plugin];
+  const on = open ?? usePlugins()[plugin];
   const need = perms.filter((p) => b.perms?.includes(p.kind));
   return (
     <>

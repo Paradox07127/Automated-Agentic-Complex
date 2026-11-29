@@ -5,8 +5,10 @@
 import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 import { BridgeFailure, type Handler } from '../common/bridge.ts';
 import type { Box } from '../common/c3.ts';
+import { placementToCss } from '../common/desktop-layout.ts';
 import { PageSession, pageSessionFor } from '../common/page.ts';
 import type { Point, Rect } from '../common/placement.ts';
+import { placementScale } from './platform/screens.ts';
 
 export interface OverlayOptions {
   /** `stack.html#<route>`. */
@@ -71,6 +73,11 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
   protected abstract cancel(): void;
   /** Leaves the mode and ends with `release()`. */
   protected abstract end(): void;
+
+  /** Placement units per CSS px (`DIP`) for `visible` (defaulting to the covered frame). */
+  protected scale(visible: Rect | null = this.visible): number {
+    return visible ? placementScale(visible, this.o.toDip) : 1;
+  }
 
   stop(): void {
     this.end();
@@ -155,7 +162,9 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
 
   private pressed(at: Point): void {
     const v = this.visible, p = this.o.fromC3({ x: at.x, y: at.y, w: 0, h: 0 });
-    if (!v || this.regions.some((r) => within(r, p.x - v.x, v.y + v.h - p.y))) return;
+    if (!v) return;
+    const local = placementToCss({ x: p.x - v.x, y: v.y + v.h - p.y, w: 0, h: 0 }, this.scale(v));
+    if (this.regions.some((r) => within(r, local.x, local.y))) return;
     this.cancel();
   }
 }

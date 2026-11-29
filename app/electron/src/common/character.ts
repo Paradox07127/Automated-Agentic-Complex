@@ -1,17 +1,28 @@
 // The character library ops' values (`character.*`, `playlist.*`, `mmd.*`): character.list entries, motion_tool
 // lines and failures, config.json `motion_playlists`.
 import { BridgeFailure } from './bridge.ts';
-import { parseCharacterDefinition } from './config.ts';
+import { characterDefinitionFromObject, ConfigError } from './config.ts';
 import { isObject } from './json.ts';
 
 type Json = Record<string, unknown>;
 
+function parseDef(definition: string | Json): Json {
+  if (typeof definition !== 'string') return definition;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(definition);
+  } catch {
+    throw new ConfigError('JSON 无效');
+  }
+  return parsed as Json;
+}
+
 /** protocol.ts `CharacterEntry` of a package's `character.json`. Appearances and layers come from the renderer, so none yet;
  *  head, portrait and background depend on the package's files. `voice`: the package has a voice profile (character_library.py
  *  `voice_enabled`). */
-export function characterEntry(definition: string, id: string, active: boolean): Json {
-  const { name } = parseCharacterDefinition(definition, id);
-  const def = JSON.parse(definition) as Json;
+export function characterEntry(definition: string | Json, id: string, active: boolean): Json {
+  const def = parseDef(definition);
+  const { name } = characterDefinitionFromObject(def, id);
   const names = isObject(def.display) && isObject(def.display.name) ? def.display.name : {};
   const voice = isObject(def.components) && def.components.voice != null;
   return { id, name, en: typeof names.en === 'string' ? names.en : '', active, appearances: [], voice };
@@ -103,8 +114,8 @@ export function isPackagePath(file: string): boolean {
 
 /** The head, portrait or background before the file is read: `components.ui.<kind>` of `character.json` when it is a
  *  valid reference (CharacterPackage.validate) the inventory lists; null otherwise. */
-export function artReference(definition: string, kind: ArtKind): AssetReference | null {
-  const def: unknown = JSON.parse(definition);
+export function artReference(definition: string | Json, kind: ArtKind): AssetReference | null {
+  const def: unknown = typeof definition === 'string' ? JSON.parse(definition) : definition;
   if (!isObject(def) || !isObject(def.components) || !isObject(def.components.ui)) return null;
   const ref = def.components.ui[kind];
   if (!isObject(ref) || typeof ref.file !== 'string' || typeof ref.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(ref.sha256)

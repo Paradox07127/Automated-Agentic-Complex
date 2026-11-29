@@ -33,13 +33,18 @@ export interface AmbientPorts {
 interface HelperScreen { id: number; frame: Rect; primary: boolean }
 
 const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+/** Minimum interval between screen ambient captures; exceeds OWN_CAPTURE_LINGER_MS so `ownCaptureRecent` clears between samples. */
+const SCREEN_INTERVAL_MS = 5000;
+const OWN_CAPTURE_LINGER_MS = 3000;
 
 export class AmbientSampler {
   private readonly ports: AmbientPorts;
   private stopTimer: (() => void) | null = null;
   private last: AmbientColors | null = null;
   private lastSource: string | null = null;
+  private screenAt = -Infinity;
   private wallpaperAt = -Infinity;
+  private cachedScreens: HelperScreen[] | null = null;
   private sampling = false;
   /** The last failure logged, so a lasting one is logged once. */
   private failed: string | null = null;
@@ -51,9 +56,9 @@ export class AmbientSampler {
     this.ports = ports;
   }
 
-  /** Our capture lights the capture indicator until about 1 s after it ends. */
+  /** Our capture lights the capture indicator until ~3 s after it ends. */
   get ownCaptureRecent(): boolean {
-    return this.capturing > 0 || this.ports.now() - this.captureAt < 3000;
+    return this.capturing > 0 || this.ports.now() - this.captureAt < OWN_CAPTURE_LINGER_MS;
   }
 
   start(): void {
@@ -66,12 +71,19 @@ export class AmbientSampler {
     // The next avatar gets a sample at once.
     this.last = null;
     this.lastSource = null;
+    this.screenAt = -Infinity;
     this.wallpaperAt = -Infinity;
+    this.cachedScreens = null;
   }
 
-  /** A helper event; a desktop space change samples the wallpaper again at once. */
+  /** A helper event; screen changes clear cached displays, and space changes re-sample wallpaper at once. */
   event(name: string, data: Record<string, unknown>): void {
-    if (this.stopTimer === null || name !== 'workspace.changed' || data.reason !== 'space') return;
+    if (name !== 'workspace.changed') return;
+    if (data.reason === 'screens') {
+      this.cachedScreens = null;
+      return;
+    }
+    if (this.stopTimer === null || data.reason !== 'space') return;
     this.wallpaperAt = -Infinity;
     this.tick();
   }
@@ -88,6 +100,8 @@ export class AmbientSampler {
     const front = mode === 'screen' ? p.front() : null;
     const visual = p.visual();
     if (front !== null && captureBlockReason(front, p.blacklist(), p.ownPids()) === null && visual !== null) {
+      if (p.now() - this.screenAt < SCREEN_INTERVAL_MS) return;
+      this.screenAt = p.now();
       const screens = await this.screens();
       const main = screens?.find((s) => s.primary);
       if (main) {
@@ -117,14 +131,16 @@ export class AmbientSampler {
     this.deliver(await p.helper.request('capture.ambient', { source: 'wallpaper', side: AMBIENT.side, display_id: screen.id }), 'wallpaper');
   }
 
-  /** `screens.list` with the display ids; null when the helper did not answer. */
+  /** `screens.list` with the display ids, cached until screen change; null when the helper did not answer. */
   private async screens(): Promise<HelperScreen[] | null> {
+    if (this.cachedScreens !== null) return this.cachedScreens;
     const r = await this.ports.helper.request('screens.list', {});
     if (!r.ok || !Array.isArray(r.result.screens)) return null;
-    return (r.result.screens as Record<string, unknown>[]).flatMap((s) => {
+    this.cachedScreens = (r.result.screens as Record<string, unknown>[]).flatMap((s) => {
       const frame = decodeRect(s?.frame);
       return frame !== null && Number.isInteger(s.display_id) ? [{ id: s.display_id as number, frame, primary: s.primary === true }] : [];
     });
+    return this.cachedScreens;
   }
 
   private deliver(r: HelperAnswer, source: string): void {

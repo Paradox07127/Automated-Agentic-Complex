@@ -332,19 +332,23 @@ export function motionStateProblem(m: Record<string, unknown>): string | null {
 }
 
 const MOTION_KINDS = ['turn', 'walk', 'window_loop', 'sit_enter', 'sit_loop', 'sit_exit', 'lean'];
+const MOTION_GEOMETRY_KEYS: Record<string, string[]> = {
+  turn: ['yaw'], walk: ['to', 'end_yaw'], window_loop: ['hips'], sit_enter: ['seat'], sit_loop: ['seat'], sit_exit: ['seat'], lean: ['hand', 'grip'],
+};
 
 /** Measure `bytes` without the trailing newline. */
 export function motionRequestProblem(m: Record<string, unknown>, bytes: number): string | null {
-  if (bytes > 4096) return 'size';
+  if (bytes + 1 > 4096) return 'size';
   if (typeof m.request_id !== 'string' || !/^mr-[0-9a-f]{16}$/.test(m.request_id)) return 'request_id';
   if (!id64(m.behavior_id)) return 'behavior_id';
   if (typeof m.kind !== 'string' || !MOTION_KINDS.includes(m.kind)) return 'kind';
   if (!finite(m.seconds) || m.seconds < 1 || m.seconds > 10) return 'seconds';
   if (typeof m.geometry !== 'object' || m.geometry === null || Array.isArray(m.geometry)) return 'geometry';
   const g = m.geometry as Record<string, unknown>;
-  const point = (v: unknown, n: number) => Array.isArray(v) && v.length === n && v.every(finite);
+  if (!only(g, MOTION_GEOMETRY_KEYS[m.kind]!)) return 'geometry';
+  const point = (v: unknown, n: number) => Array.isArray(v) && v.length === n && v.every(coordinate);
   const fits = m.kind === 'turn' ? finite(g.yaw) && Math.abs(g.yaw) <= 180
-    : m.kind === 'walk' ? point(g.to, 2) && finite(g.end_yaw)
+    : m.kind === 'walk' ? point(g.to, 2) && finite(g.end_yaw) && Math.abs(g.end_yaw) <= 180
       : m.kind === 'window_loop' ? point(g.hips, 3)
         : m.kind === 'lean' ? ['left', 'right'].includes(g.hand as string) && point(g.grip, 3)
           : point(g.seat, 3);
@@ -427,8 +431,8 @@ export function readMotionOverrides(m: Fields): MotionOverridesReceipt | string 
   if (!atLeast(m.req, 1)) return 'req';
   if (typeof m.character !== 'string' || m.character === '') return 'character';
   const a = m.applied;
-  if (!isObject(a) || !tally(a.chains, MOTION_OVERRIDES.chains) || !tally(a.pools, MOTION_OVERRIDES.pools)
-    || !tally(a.blend_in, MOTION_OVERRIDES.blendIn)) return 'applied';
+  if (!isObject(a) || !only(a, ['chains', 'pools', 'blend_in']) || !tally(a.chains, MOTION_OVERRIDES.chains)
+    || !tally(a.pools, MOTION_OVERRIDES.pools) || !tally(a.blend_in, MOTION_OVERRIDES.blendIn)) return 'applied';
   const raw = m.adjusted;
   if (!Array.isArray(raw) || raw.length > MOTION_OVERRIDES.chains + MOTION_OVERRIDES.pools + MOTION_OVERRIDES.blendIn) return 'adjusted';
   if (!raw.every((x) => isObject(x) && typeof x.kind === 'string' && overrideKey(x.key) && OVERRIDE_REASONS[x.kind]?.includes(x.reason as string))) {
@@ -482,7 +486,7 @@ export const motionStrokeProblem = (m: Fields): string | null => (!id64(m.token)
 
 export function poseStateProblem(m: Fields): string | null {
   if (typeof m.character !== 'string') return 'character';
-  if (m.id !== null && !id64(m.id)) return 'id';
+  if (m.id !== null && (typeof m.id !== 'string' || encoder.encode(m.id).length > 64)) return 'id';
   return typeof m.locked === 'boolean' ? null : 'locked';
 }
 
@@ -569,10 +573,10 @@ function surfaceWindowProblem(w: unknown, layering: boolean): string | null {
   for (const e of edges) {
     if (!isObject(e) || !['top', 'left', 'right'].includes(e.side as string)) return 'side';
     const segments = e.segments;
-    if (!Array.isArray(segments) || segments.length > 8) return 'segments';
+    if (!Array.isArray(segments) || segments.length < 1 || segments.length > 8) return 'segments';
     let end = -Infinity;
     for (const s of segments) {
-      if (!Array.isArray(s) || s.length !== 2 || !s.every(coordinate) || s[1] - s[0] < 40 || s[0] < end) return 'segments';
+      if (!Array.isArray(s) || s.length !== 2 || !s.every(coordinate) || s[0] >= s[1] || s[0] < end) return 'segments';
       end = s[1];
     }
   }
@@ -593,7 +597,7 @@ function setRenderProblem(m: Fields, both: (c: string) => boolean): string | nul
   const bool = (x: unknown) => typeof x === 'boolean';
   const free = both('camera_free');
   const camera: Record<string, (x: unknown) => boolean> = {
-    yaw: (x) => inRange(x, free ? -180 : -90, 180), pitch: (x) => inRange(x, -30, 30) };
+    yaw: (x) => inRange(x, free ? -180 : -90, free ? 180 : 90), pitch: (x) => inRange(x, -30, 30) };
   if (free) Object.assign(camera, { zoom: (x: unknown) => inRange(x, 1, 4), sway: bool, closeup: bool, live: bool });
   if (both('camera_track')) camera.track = oneOf('off', 'stage');
   if (both('camera_bust')) camera.framing = oneOf('full', 'bust');
@@ -620,7 +624,8 @@ function motionOverridesProblem(m: Fields): string | null {
   if (poolList.length > MOTION_OVERRIDES.pools) return 'pools';
   for (const [k, entries] of poolList) {
     if (!overrideKey(k) || !Array.isArray(entries) || entries.length < 1 || entries.length > MOTION_OVERRIDES.poolEntries) return 'pools';
-    if (!entries.every((e) => isObject(e) && overrideKey(e.clip) && Number.isInteger(e.weight) && inRange(e.weight, 1, MOTION_OVERRIDES.weight))) {
+    if (!entries.every((e) => isObject(e) && only(e, ['clip', 'weight']) && overrideKey(e.clip)
+      && Number.isInteger(e.weight) && inRange(e.weight, 1, MOTION_OVERRIDES.weight))) {
       return 'pools';
     }
     if (new Set(entries.map((e) => (e as Fields).clip)).size !== entries.length) return 'pools';

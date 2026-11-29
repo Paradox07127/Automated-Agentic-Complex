@@ -23,12 +23,33 @@ export function pluginState(saved: Readonly<Record<string, SettingValue | undefi
 let state: PluginState = DEFAULT_PLUGINS;
 const listeners = new Set<() => void>();
 
-/** Takes the switches from saved settings; listeners hear only a real change. */
-export function setPlugins(saved: Readonly<Record<string, SettingValue | undefined>>): void {
-  const next = pluginState(saved);
+/** Window event dispatched when a backend restart finishes so `main` re-reads `/capabilities`. */
+export const PLUGINS_REFRESH_EVENT = 'ac:plugins-refresh';
+
+export function requestPluginsRefresh(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(PLUGINS_REFRESH_EVENT));
+}
+
+function apply(next: PluginState): void {
   if (PLUGINS.every((p) => next[p.id] === state[p.id])) return;
   state = next;
   listeners.forEach((fn) => fn());
+}
+
+/** Takes the switches from saved settings (or test overrides); listeners hear only a real change. */
+export function setPlugins(saved: Readonly<Record<string, SettingValue | undefined>>): void {
+  apply(pluginState(saved));
+}
+
+/** Takes running plug-ins reported by agentd `/capabilities` or native `desktop.onState`. */
+export function setRunningPlugins(raw: Readonly<Record<string, boolean | undefined>> | readonly PluginId[]): void {
+  if (Array.isArray(raw)) {
+    const ids = raw as readonly PluginId[];
+    apply(Object.fromEntries(PLUGINS.map((p) => [p.id, ids.includes(p.id)])) as PluginState);
+    return;
+  }
+  const map = raw as Readonly<Record<string, boolean | undefined>>;
+  apply(Object.fromEntries(PLUGINS.map((p) => [p.id, typeof map[p.id] === 'boolean' ? map[p.id] : p.default])) as PluginState);
 }
 
 /** Reads config.json through the bridge; an unreadable file leaves the switches as they were. */

@@ -67,11 +67,17 @@ class Blacklist:
                 self.path.chmod(0o600)
             data = json.loads(self.path.read_text(encoding="utf-8"))
             allow = data.get("allow", {})
+            titles = []
+            for p in data.get("title_patterns", []):
+                try:
+                    titles.append(re.compile(p))
+                except re.error:
+                    pass
             rules = {"mode": data.get("mode") if data.get("mode") in MODES else "allow",
                      "bundles": set(data.get("bundle_ids", [])),
                      "names": {n.casefold() for n in data.get("app_names", [])},
                      "domains": [d.casefold() for d in data.get("domains", [])],
-                     "titles": [re.compile(p) for p in data.get("title_patterns", [])],
+                     "titles": titles,
                      "allow_bundles": set(allow.get("bundle_ids", [])),
                      "allow_names": {n.casefold() for n in allow.get("app_names", [])},
                      "allow_domains": [d.casefold() for d in allow.get("domains", [])]}

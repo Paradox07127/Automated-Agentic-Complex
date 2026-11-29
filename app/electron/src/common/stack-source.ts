@@ -673,7 +673,8 @@ export class StackSource implements EventSource {
     const settings = this.options.notify();
     // SystemNotifier.deliver: a silent reminder never sounds.
     const mode = reminder && a.silent === true && settings.modes[kind] === 'sound' ? 'card' : settings.modes[kind] ?? 'silent';
-    const due = a.kind === 'reminder_due' ? a.commitment_ids as string[] : [];
+    const due = a.kind === 'reminder_due' && Array.isArray(a.commitment_ids)
+      ? a.commitment_ids.filter((id): id is string => typeof id === 'string') : [];
     if (mode === 'silent') return true;
     // 简报 never becomes a system notification.
     const system = (settings.systemNotifications ?? false) && kind !== 'brief';

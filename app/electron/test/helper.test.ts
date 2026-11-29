@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { type ChildState, stateText } from '../src/common/agentd.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
+import { flushLogs } from '../src/main/log.ts';
 import { processState } from '../src/main/ops/supervisor.ts';
 import { helperExecutable } from '../src/main/platform/index.ts';
 import { sleep, until } from './wait.ts';
@@ -117,6 +118,7 @@ test('a permission_denied answer is recorded in error.jsonl with the grant it la
     assert.equal((await s.helper.request('ax.focused', {})).ok, false);
     assert.equal((await s.helper.request('capture.window', { window_id: 4 })).ok, false);
     assert.equal((await s.helper.request('screens.list')).ok, true);
+    await flushLogs();
     const records = readFileSync(join(s.support, 'logs', 'error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
     assert.deepEqual(records.map((r) => [r.component, r.code, r.message, r.req]),
       [['helper', 'permission_denied', 'accessibility ax.focused', 'ax.focused'], ['helper', 'permission_denied', 'screenRecording capture.window', 'capture.window']]);
@@ -375,6 +377,7 @@ test('the real macOS helper: hello, screens.list, shutdown', { skip: process.pla
     const screens = await helper.request('screens.list');
     assert.ok(screens.ok && Array.isArray(screens.result.screens) && screens.result.screens.length > 0);
     await helper.stop();
+    await flushLogs();
     const log = readFileSync(join(support, 'logs', 'companion.log'), 'utf8').trim().split('\n');
     console.log(log.map((l) => `# ${l}`).join('\n'));
     assert.ok(log.some((l) => l.includes('exit child=helper status=0')));

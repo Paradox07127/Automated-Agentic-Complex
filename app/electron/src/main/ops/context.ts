@@ -163,7 +163,7 @@ export interface OpsContext {
   /** The hot keys the system refused or that are no hot key, by config.json key; absent is
    *  none. */
   unregisteredHotkeys?: (() => Record<string, string>) | null;
-  /** Records the next hot key pressed in the main window (true allows right Option alone); null or
+  /** Records the next hot key pressed in the calling window (true allows right Option alone); null or
    *  absent leaves `settings.recordHotkey` unimplemented. */
-  recordHotkey?: ((rightOption: boolean) => Promise<string | null>) | null;
+  recordHotkey?: ((rightOption: boolean, page?: PageSession) => Promise<string | null>) | null;
 }

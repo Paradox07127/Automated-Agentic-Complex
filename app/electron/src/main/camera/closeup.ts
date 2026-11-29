@@ -66,7 +66,13 @@ export interface SessionsWindow {
 export function watchSessionsShown(win: SessionsWindow, shown: (visible: boolean) => void): void {
   let last = false;
   const report = (closed: boolean) => {
-    const hash = closed || !win.isVisible() || win.isMinimized() ? '' : new URL(win.webContents.getURL()).hash;
+    const raw = closed || !win.isVisible() || win.isMinimized() ? '' : win.webContents.getURL();
+    let hash = '';
+    if (raw !== '') {
+      try {
+        hash = new URL(raw).hash;
+      } catch { /* ignore invalid or empty URL */ }
+    }
     const now = sessionsShown(hash === '' ? null : hash.slice(1));
     if (now === last) return;
     last = now;

@@ -117,15 +117,15 @@ test('menus: on Windows the tray icon\'s menu is the Mac\'s without its Command+
   assert.equal(find(trayContextMenu('mac', SAMPLE, h.ports), '退出 Agentic Complex').accelerator, 'Command+Q', 'the Mac keeps its own');
 });
 
-test('menus: a config error keeps only the error, 打开主页, 诊断, a grey 重启后台服务与角色 and 退出', () => {
+test('menus: a config error keeps only the error, 打开主页, 诊断, 重启后台服务与角色 (enabled) and 退出', () => {
   const h = ports();
   const menu = trayMenu({ ...SAMPLE, configError: '服务 tts 的地址无效' }, h.ports);
   assert.deepEqual(titles(menu), ['配置错误：服务 tts 的地址无效', '打开主页', '诊断', '重启后台服务与角色', '退出 Agentic Complex']);
   assert.equal(menu.filter((i) => i.type === 'separator').length, 2);
   assert.equal(find(menu, '配置错误：服务 tts 的地址无效').enabled, false);
-  assert.equal(find(menu, '重启后台服务与角色').enabled, false);
-  for (const label of ['打开主页', '诊断', '退出 Agentic Complex']) click(find(menu, label));
-  assert.deepEqual(h.calls, ['openMain "/home"', 'openMain "/diag"', 'quit']);
+  assert.equal(find(menu, '重启后台服务与角色').enabled, true);
+  for (const label of ['打开主页', '诊断', '重启后台服务与角色', '退出 Agentic Complex']) click(find(menu, label));
+  assert.deepEqual(h.calls, ['openMain "/home"', 'openMain "/diag"', 'restartChildren', 'quit']);
 });
 
 test('menus: each tray item calls its port; a missing port greys its item', async () => {

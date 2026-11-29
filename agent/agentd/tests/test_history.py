@@ -97,8 +97,15 @@ class HistoryTest(unittest.TestCase):
         title = lambda: self.db.execute("SELECT title FROM conversations WHERE id=?",  # noqa: E731
                                         (self.history.conversations.active,)).fetchone()[0]
         self.assertEqual(title(), "新对话")
+        self.add("主动说话", "好", source="proactive")
+        self.assertEqual(title(), "新对话")
         self.add("帮我看看日程\n第二行", "好")
         self.assertEqual(title(), "帮我看看日程")
+
+    def test_preview_strips_control_markers_but_keeps_notes_and_links(self):
+        self.add("问", "[intent:greet][note: 备忘] 请看 [http://example.com](https://example.com)")
+        row = self.history.conversations.get(self.history.conversations.active)
+        self.assertEqual(row["preview"], "[note: 备忘] 请看 [http://example.com](https://example.com)")
 
     def test_page_rows_carry_their_conversation_id_or_none_without_a_link(self):
         unlinked = self.add("一", "壹")

@@ -23,8 +23,8 @@ class MarkerStreamTest(unittest.TestCase):
         self.assertEqual(run(["好的", "[int", "ent:acknow", "ledge]", "，马上。"]),
                          ("好的，马上。", ["acknowledge"], []))
 
-    def test_unknown_intent_and_unknown_marker_are_dropped(self):
-        self.assertEqual(run(["[intent:run_shell]嗯[mood:happy]。"]), ("嗯。", [], []))
+    def test_unknown_intent_is_dropped_and_non_control_tags_stay_text(self):
+        self.assertEqual(run(["[intent:run_shell]嗯[mood:happy]。"]), ("嗯[mood:happy]。", [], []))
 
     def test_points_by_coordinate_or_window(self):
         self.assertEqual(run(["看这里[point:120,-40]和[point:w42]"]),

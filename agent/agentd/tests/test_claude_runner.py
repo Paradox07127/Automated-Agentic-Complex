@@ -290,16 +290,31 @@ class ClaudeRunnerTest(unittest.TestCase):
         self.assertIsNone(c8.check(runner.lines))
 
     @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
-    def test_a_steer_without_an_endfield_tool_running_is_refused_and_never_reaches_the_cli(self):
+    def test_a_steer_while_a_native_tool_is_in_flight_reaches_the_cli(self):
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        runner = RunnerProcess(self, "permission", native_tools=True, workspace_dir=workspace.name)
+        runner.next("ready")
+        runner.query("run-1")
+        runner.next("permission_request")
+        runner.send({"type": "steer", "run_id": "run-1", "steer_id": "steer-1", "text": "change of plan"})
+        answer, _ = runner.next("steer_result")
+        self.assertEqual((answer["accepted"], answer["code"]), (True, None))
+        deadline = time.monotonic() + 5
+        while len(self.user_messages(runner)) < 2 and time.monotonic() < deadline:
+            time.sleep(.02)
+        self.assertEqual(self.user_messages(runner)[1], {"type": "user", "message": {"role": "user", "content": "change of plan"},
+                         "parent_tool_use_id": None, "session_id": "11111111-2222-3333-4444-555555555555"})
+        self.assertIsNone(c8.check(runner.lines))
+
+    @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
+    def test_a_steer_after_result_is_refused_and_never_reaches_the_cli(self):
         workspace = tempfile.TemporaryDirectory()
         self.addCleanup(workspace.cleanup)
         runner = RunnerProcess(self, "permission", native_tools=True, workspace_dir=workspace.name)
         runner.next("ready")
         runner.query("run-1")
         request, _ = runner.next("permission_request")
-        runner.send({"type": "steer", "run_id": "run-1", "steer_id": "steer-1", "text": "change of plan"})
-        answer, _ = runner.next("steer_result")
-        self.assertEqual((answer["accepted"], answer["code"]), (False, "not_steerable_now"))
         runner.send({"type": "permission_result", "run_id": "run-1", "request_id": request["request_id"],
                      "option_id": "allow_once"})
         runner.next("result")

@@ -100,7 +100,7 @@ export function permissionsOps(ctx: OpsContext): Ops {
       if (typeof kind !== 'string' || !PERMISSION_KINDS.includes(kind)) throw new BridgeFailure('invalid_args', 'permission kind');
       if (!mac && kind === 'notifications') return 'unsupported';
       const state = await helperRequest(ctx, kind);
-      return state === null ? 'unsupported' : webState(kind, state);
+      return state === null ? 'unsupported' : webState(kind, state, ctx.helper);
     },
     'permissions.openSettings': async ([pane]) => {
       if (typeof pane !== 'string' || !(PERMISSION_KINDS.includes(pane) || pane === 'loginItems')) {

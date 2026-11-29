@@ -133,15 +133,14 @@ export function AboutGroup() {
             control={
               <>
                 <StatusLamp size="sm" state={running ? 'ok' : 'broken'} label={running ? `运行中${agentd?.pid ? ` │ PID ${agentd.pid}` : ''}` : '未运行'} />
-                {running ? (
+                {running && (
                   <Btn go onClick={() => goPage({ page: 'diag' })}>
                     前往诊断
                   </Btn>
-                ) : (
-                  <Btn loading={model.restarting} onClick={() => void model.restartBackend()}>
-                    重启后台服务
-                  </Btn>
                 )}
+                <Btn loading={model.restarting} onClick={() => void model.restartBackend()}>
+                  重启后台服务
+                </Btn>
               </>
             }
           />

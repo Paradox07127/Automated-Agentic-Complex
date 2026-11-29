@@ -240,9 +240,13 @@ class ComputerControlClient:
             raise ComputerUseError("unknown_snapshot", "Observe this target in the current task before acting or verifying")
         if method == "desktop_act":
             self.snapshots.clear()  # even a timed-out/permission-interrupted attempt must never be replayed blindly
+        token_file = getattr(self.config, "token_file", None)
+        socket_path = getattr(self.config, "socket_path", None)
+        if not token_file or not socket_path:
+            raise ComputerUseError("bridge_unavailable", "Desktop endpoint or credentials are unavailable")
         try:
-            token = read_token(self.config.token_file)
-            check_endpoint(self.config.socket_path)
+            token = read_token(token_file)
+            check_endpoint(socket_path)
             request_id = secrets.token_hex(12)
             request = {"id": request_id, "method": method, "params": params,
                        "session_id": self.session_id, "token": token}
@@ -289,7 +293,7 @@ class ComputerControlClient:
             raise
         except socket.timeout:
             raise ComputerUseError("bridge_timeout", "Desktop request timed out; inspect status before retrying an action") from None
-        except (OSError, SystemExit, ValueError, TypeError, AttributeError):
+        except (OSError, ValueError):
             raise ComputerUseError("bridge_unavailable", "Desktop endpoint or credentials are unavailable") from None
         if method == "desktop_observe" and isinstance(result.get("snapshot_id"), str):
             target = result.get("target")

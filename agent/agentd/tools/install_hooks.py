@@ -102,8 +102,8 @@ def is_ours(group, url):
         except ValueError:
             return False
         paths, program = words, words[:1]
-    forwards = any(path.endswith("/codex_hook_forward.py") for path in paths) or (
-        bool(program) and program[0].endswith("/bin/" + hook_script_name()))
+    forwards = any(path.rsplit("/", 1)[-1] == "codex_hook_forward.py" for path in paths) or (
+        bool(program) and program[0].rsplit("/", 1)[-1] == hook_script_name())
     return (forwards and "--observe" in words
             and ["--url", url] in [words[i:i + 2] for i in range(len(words) - 1)])
 
@@ -215,7 +215,7 @@ def main(argv=None):
     parser.add_argument("--codex-home", default=CODEX_HOME)
     parser.add_argument("--url", default=f"http://127.0.0.1:{AGENTD_PORT}")
     parser.add_argument("--token-file", default=default_token_file())
-    parser.add_argument("--python", default="/usr/bin/python3")
+    parser.add_argument("--python", default=sys.executable)
     parser.add_argument("--forwarder", default=FORWARDER)
     parser.add_argument("--hook-script", help="the hook runs this agentic-complex-hook (.cmd on Windows) in place of "
                                               "--python and --forwarder")

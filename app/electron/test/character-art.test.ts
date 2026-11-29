@@ -1,7 +1,7 @@
 // `character.list`'s head, portrait and background and the scheme's `characters/<id>/<kind>.png`, over a library in a temporary directory.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -138,4 +138,35 @@ test('the scheme serves the head and background as they are and the portrait at 
   const broken = uiServer(root, null, { file: (id, kind) => characterArt(catalog, id, kind),
     image: () => ({ isEmpty: () => true, getSize: () => ({ width: 0, height: 0 }), toPNG: () => Buffer.alloc(0), resize: () => { throw new Error('empty'); } }) });
   assert.equal(broken('agentic-complex-ui://app/characters/si/portrait.png').status, 404, 'an unreadable image');
+});
+
+test('uiServer invalidates cached portraits when replaced on disk or invalidateCharacters() is called', () => {
+  const dir = mkdtempSync(join(tmp, 'replace-'));
+  const cat = join(dir, 'current.json');
+  const write = (bytes: string) => {
+    mkdirSync(join(dir, 'si/ui'), { recursive: true });
+    writeFileSync(join(dir, 'si/ui/portrait.png'), bytes);
+    const inv = ref('ui/portrait.png', bytes);
+    writeFileSync(cat, JSON.stringify({ schema: 'endfield-character-library/v1',
+      characters: [{ id: 'si', definition: { file: 'si/character.json' } }] }));
+    writeFileSync(join(dir, 'si/character.json'), JSON.stringify({ id: 'si', display: { name: { 'zh-Hans': 'si' } },
+      components: { ui: { portrait: inv } }, inventory: [inv] }));
+  };
+  write('v1-portrait');
+  let renders = 0;
+  const image = (file: string): ArtImage => {
+    renders += 1;
+    const tag = readFileSync(file, 'utf8');
+    return { isEmpty: () => false, getSize: () => ({ width: 200, height: 200 }), toPNG: () => Buffer.from(`${tag}#${renders}`),
+      resize: () => { throw new Error('not resized'); } };
+  };
+  const uiRoot = join(dir, 'root');
+  mkdirSync(uiRoot, { recursive: true });
+  const serve = uiServer(uiRoot, null, { file: (id, kind) => characterArt(cat, id, kind), image });
+  assert.equal(serve('agentic-complex-ui://app/characters/si/portrait.png').body.toString(), 'v1-portrait#1');
+  assert.equal(serve('agentic-complex-ui://app/characters/si/portrait.png').body.toString(), 'v1-portrait#1', 'cache hit skips image()');
+  serve.invalidateCharacters?.();
+  assert.equal(serve('agentic-complex-ui://app/characters/si/portrait.png').body.toString(), 'v1-portrait#2', 'invalidateCharacters clears cache');
+  write('v2-longer-portrait');
+  assert.equal(serve('agentic-complex-ui://app/characters/si/portrait.png').body.toString(), 'v2-longer-portrait#3', 'changed file stats invalidate cache');
 });

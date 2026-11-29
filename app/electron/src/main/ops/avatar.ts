@@ -158,7 +158,10 @@ export function processUsageReader(
   helper: { request(op: string, params: Record<string, unknown>): Promise<HelperReply> },
 ): { cpuSeconds(pid: number): number | null; residentMB(pid: number): number | null } {
   const last = new Map<number, { cpuSeconds: number | null; residentMB: number | null }>();
+  const inFlight = new Set<number>();
   const refresh = (pid: number) => {
+    if (inFlight.has(pid)) return;
+    inFlight.add(pid);
     void helper.request('process.usage', { pids: [pid] }).then((r) => {
       const usage = r.ok && Array.isArray(r.result.usage) ? r.result.usage as Record<string, unknown>[] : [];
       const row = usage.find((u) => u.pid === pid);
@@ -170,11 +173,13 @@ export function processUsageReader(
         cpuSeconds: typeof row.cpu_time_ns === 'number' ? row.cpu_time_ns / 1e9 : null,
         residentMB: typeof row.resident_bytes === 'number' ? row.resident_bytes / (1024 * 1024) : null,
       });
+    }, () => {}).finally(() => {
+      inFlight.delete(pid);
     });
   };
   return {
     cpuSeconds: (pid) => { refresh(pid); return last.get(pid)?.cpuSeconds ?? null; },
-    residentMB: (pid) => last.get(pid)?.residentMB ?? null,
+    residentMB: (pid) => { refresh(pid); return last.get(pid)?.residentMB ?? null; },
   };
 }
 

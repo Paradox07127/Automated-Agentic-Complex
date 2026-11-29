@@ -23,10 +23,10 @@ function harness(o: { status?: number; body?: unknown; offline?: boolean; settin
   const dir = mkdtempSync(join(tmpdir(), 'interaction-'));
   const configPath = join(dir, 'config.json');
   const calls: string[] = [], lines: string[] = [], requests: { method: string; path: string; json: unknown }[] = [];
-  let now = 1000;
+  let now = 1000, actionQueries = 0;
   const timers: { at: number; fn: () => void }[] = [];
   const link = { clickThroughAll: false, currentCharacter: 'aster' as string | null,
-    actions: async (character: string): Promise<Actions> => ({ v: 1, type: 'actions', character, actions: o.actions ?? [], switches: {} }),
+    actions: async (character: string): Promise<Actions> => { actionQueries += 1; return { v: 1, type: 'actions', character, actions: o.actions ?? [], switches: {} }; },
     playAction: async (character: string, id: string, speed: number, loop: boolean) => { calls.push(`play ${character} ${id} ${speed} ${loop}`); } };
   const desktop = { quickInputOpen: o.quickInputOpen ?? false, openQuickInput: () => calls.push('quickInput'),
     notice: (text: string) => calls.push(`notice ${text}`), pushState: () => calls.push('pushState') };
@@ -70,7 +70,11 @@ function harness(o: { status?: number; body?: unknown; offline?: boolean; settin
     for (const timer of timers.splice(0).filter((x) => { if (x.at <= now) return true; timers.push(x); return false; })) timer.fn();
     await settle(20);
   };
-  return { shell, calls, lines, requests, link, configPath, advance, done: () => rmSync(dir, { recursive: true, force: true }) };
+  return {
+    shell, calls, lines, requests, link, configPath, advance,
+    actionQueries: () => actionQueries,
+    done: () => rmSync(dir, { recursive: true, force: true }),
+  };
 }
 
 test('a single click on her taps for a ritual 0.8 s after it, with the count and, for one click, the region', async () => {
@@ -233,6 +237,7 @@ test('the gift plays her gift action at speed 1, then tells agentd; a missing on
   await h.shell.actions.gift();
   await settle(20);
   assert.deepEqual(h.calls, ['play aster interact_receive_gift 1 false']);
+  assert.equal(h.actionQueries(), 1);
   assert.deepEqual(h.requests.map((r) => [r.method, r.path, r.json]), [['POST', '/interaction/gift', { action_id: 'interact_receive_gift' }]]);
   assert.deepEqual(h.lines, ['GIFT action_id=interact_receive_gift status=500']);
   h.done();

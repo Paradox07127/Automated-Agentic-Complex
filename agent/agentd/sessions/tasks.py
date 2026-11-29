@@ -138,9 +138,10 @@ class TaskLedger:
     def _get(self, task_id):
         return _row(self.db.execute(f"{SELECT} WHERE task_id = ?", (task_id,)).fetchone())
 
-    def create(self, task_id, target, cwd, title, mode, verify_cmd=None, now=None, requested_by=None):
+    def create(self, task_id, target, cwd, title, mode, verify_cmd=None, now=None, requested_by=None, *,
+               verify_mode=None):
         """A proposed task; the existing row when task_id is already there."""
-        verify_cmd = check_verify(mode, verify_cmd)
+        verify_cmd = check_verify(mode if verify_mode is None else verify_mode, verify_cmd)
         now = self.clock() if now is None else now
         with self.lock:
             existing = self._get(task_id)
@@ -187,6 +188,7 @@ class TaskLedger:
             result = {"exit_code": None, "output_tail": None, "reason": "no_verify_cmd", **delivery}
             return self.transition(task_id, "needs_review", now=now, result=result)
         try:
+            check_verify(task["mode"], task["verify_cmd"])
             code, output = (runner or run_verify)(verify_argv(task["verify_cmd"]), task["cwd"], VERIFY_TIMEOUT)
         except subprocess.TimeoutExpired as timeout:
             output = (timeout.stdout or b"") + (timeout.stderr or b"")
@@ -213,8 +215,10 @@ class TaskLedger:
             task = self._get(task_id)
             if task is None or task["target"] != "character":
                 raise ValueError("unknown_character_task")
-            if task["state"] not in ("interrupted", "failed", "cancelled", "needs_review", "succeeded", "waiting_user", "rejected"):
+            if task["state"] in ("running", "returned", "verifying"):
                 raise ValueError("task_still_running")
+            if task["state"] not in ("interrupted", "failed", "cancelled", "needs_review", "succeeded", "waiting_user", "rejected"):
+                raise ValueError("task_not_resumable")
             # Resumed and running in one commit: a stored approved would expire at the next start.
             self.db.execute("UPDATE tasks SET state='running',updated_at=?,result_json=NULL WHERE task_id=?", (now, task_id))
             self._event(task_id, "resumed", now, {"previous_state": task["state"]})

@@ -20,7 +20,8 @@ def check(url, token, character, language, timeout=30):
         return result
     base = parts.path.rstrip("/")
     utterance_id = secrets.token_hex(6)
-    body = json.dumps({"character": character, "language": language, "text": "你好。",
+    test_text = {"en": "Hello.", "ja": "こんにちは。"}.get(language, "你好。")
+    body = json.dumps({"character": character, "language": language, "text": test_text,
                        "allow_unvalidated_pilot": True, "accelerated": True,
                        "session_epoch": str(int(time.time())), "turn_id": secrets.token_hex(6),
                        "speech_id": secrets.token_hex(6), "expires_at_ms": int(time.time() * 1000) + 120_000,

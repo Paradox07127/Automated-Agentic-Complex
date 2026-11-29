@@ -1,9 +1,14 @@
 """ApprovalPolicy: which method gates a tool call, whether it is dangerous, how long the user has to answer and what
 revokes the grant. The only module that judges danger (danger.classify)."""
 from dataclasses import dataclass
+import re
+import shlex
 
 from sessions.danger import classify
 from tool_gateway.registry import BUILTIN
+
+_VERIFY_PUNCTUATION = "();<>|&\n"
+_VERIFY_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 
 METHODS = ("none", "run_actions", "scope", "card", "native_panel", "exact_call", "observe_only")
 WINDOWS = {"dispatch": 600.0, "exact_call": 180.0}  # seconds; no hook is blocked on either
@@ -75,7 +80,20 @@ class ApprovalPolicy:
     def verify_command(self, mode, cmd):
         if mode == "read_only":
             return cmd in READ_ONLY_PRESETS
-        return bool(cmd) and not self.danger("Bash", (cmd,))[0]
+        if not isinstance(cmd, str) or not cmd.strip():
+            return False
+        if self.danger("Bash", (cmd,))[0]:
+            return False
+        try:
+            argv = shlex.split(cmd)
+            lexer = shlex.shlex(cmd, posix=True, punctuation_chars=_VERIFY_PUNCTUATION)
+            lexer.whitespace = " \t\r"
+            lexer.whitespace_split = True
+            tokens = list(lexer)
+        except ValueError:
+            return False
+        return (bool(argv) and tokens == argv and not _VERIFY_ASSIGNMENT.match(argv[0])
+                and not any(set(tok) <= set(_VERIFY_PUNCTUATION) for tok in tokens))
 
     def window(self, name):
         return WINDOWS[name]

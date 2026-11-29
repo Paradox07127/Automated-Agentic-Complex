@@ -81,8 +81,8 @@ class Performer:
         self.store = store or MotionStore()
         self._retarget = retarget
         self._retargets = {}  # (package root, service URL) -> its LiveRetarget, fed that service's skeleton
-        self._gesture_cache = (None, {})  # (package root, catalog.load of it): the current character's game gestures
-        self._motion_cache = (None, [])  # (package root, motions() of it)
+        self._gesture_cache = (None, None, {})  # (package root, mtimes, catalog.load of it): current character's game gestures
+        self._motion_cache = (None, None, [])  # (package root, mtimes, motions() of it)
         self._pending = None  # the next motion to run: (prompt, seconds, generation, trace_id, began, trace texts)
         self._busy = False  # the worker thread runs
         self._requests = {}  # behavior_id -> its waiting geometry job (request, began), oldest first
@@ -119,28 +119,32 @@ class Performer:
             self._play(*hit, seconds, generation, trace_id, {"prompt": prompt} if remember else {})
 
     def _gestures(self):
-        """The current character's catalog, read again only when the package root changes; {} when it cannot be read."""
+        """The current character's catalog, read again only when the package root or its mtimes change; {} when unreadable."""
         try:
             root = Path(self.package_root())
-            if self._gesture_cache[0] != root:
-                self._gesture_cache = (root, catalog.load(root))
+            mtimes = catalog.package_mtimes(root)
+            with self._lock:
+                if self._gesture_cache[0] != root or self._gesture_cache[1] != mtimes:
+                    self._gesture_cache = (root, mtimes, catalog.load(root))
+                return self._gesture_cache[2]
         except Exception:  # this runs on the turn's thread: an unreadable package leaves every motion to generation
             return {}
-        return self._gesture_cache[1]
 
     def motions(self):
         """avatar_motions_list's rows of the current character, [{id, name, description, section, tags, length_s}] of
-        catalog.playable, read again only when the package root changes; [] when it cannot be read."""
+        catalog.playable, read again only when the package root or its mtimes change; [] when unreadable."""
         try:
             root = Path(self.package_root())
-            if self._motion_cache[0] != root:
-                self._motion_cache = (root, [
-                    {"id": row["id"], "name": row.get("name"), "description": row.get("description"),
-                     "section": row["section"], "tags": row.get("tags") or [], "length_s": length}
-                    for row, length in catalog.playable(root)])
+            mtimes = catalog.package_mtimes(root)
+            with self._lock:
+                if self._motion_cache[0] != root or self._motion_cache[1] != mtimes:
+                    self._motion_cache = (root, mtimes, [
+                        {"id": row["id"], "name": row.get("name"), "description": row.get("description"),
+                         "section": row["section"], "tags": row.get("tags") or [], "length_s": length}
+                        for row, length in catalog.playable(root)])
+                return self._motion_cache[2]
         except Exception:  # this runs on the turn's thread, like _gestures
             return []
-        return self._motion_cache[1]
 
     def play_action(self, action_id, *, generation, trace_id, trace_turn_id=None, trace_epoch=None):
         """avatar_motion: offers the motions() row action_id at its own length, never generated. Returns
@@ -281,22 +285,27 @@ class Performer:
                 "keys_sha256": hashlib.sha256(keys).hexdigest(), "rig_sha256": retarget.rig_sha256, "length_s": meta["length"]}
 
     def _perform(self, prompt, seconds, generation, trace_id, began, texts):
-        stage = "generate"
+        stage = "retarget"
         try:
             url, token = self.service_url, self.settings.token()
             if url is None:
                 raise ServiceError("no_service")
             self._ensure(self._generate_timeout(began, self.perform_budget))
+            retarget = self._retarget_for(Path(self.package_root()), url, token)
+            self._in_time(began, self.perform_budget)
+            stage = "generate"
             called = self.clock()
             npz = self.client.generate(url, token, prompt, seconds, timeout=self._generate_timeout(began, self.perform_budget))
             generated = self.clock()
             self._in_time(began, self.perform_budget)
             stage = "retarget"
-            retarget = self._retarget_for(Path(self.package_root()), url, token)
             motion_id = "gm-" + secrets.token_hex(8)
             meta, keys, _ = retarget.clip(npz, motion_id)
             retargeted = self.clock()
             self._in_time(began, self.perform_budget)
+            length = meta.get("length")
+            if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
+                raise ServiceError("retarget_failed")
             quality = meta["curve_provenance"]["quality"]
             checks = [name for name, failed in (("travel", quality["removed_travel_m"] > MAX_TRAVEL_M),
                                                 ("floor", quality["toe_min_cm"] < MIN_TOE_CM)) if failed]
@@ -307,16 +316,22 @@ class Performer:
                            texts=texts)
                 return
             meta_bytes = json.dumps(meta).encode()
-            self.store.put(motion_id, meta_bytes, keys)
             spec = {"behavior_id": f"b-{motion_id}", "type": "perform", "target": None,
                     "trigger": {"source": "agent", "event": None}, "display_session": None, "turn_id": None,
                     "turn_generation": generation, "priority": PRIORITY,
-                    "expires_at_ms": int((time.time() + meta["length"] + HOST_WAIT) * 1000), "intensity": 1.0,
+                    "expires_at_ms": int((time.time() + length + HOST_WAIT) * 1000), "intensity": 1.0,
                     "channels": ["full_body"], "exit": [], "trace_id": trace_id,
                     "motion": {"id": motion_id, "meta_sha256": hashlib.sha256(meta_bytes).hexdigest(),
                                "keys_sha256": hashlib.sha256(keys).hexdigest(),
-                               "rig_sha256": retarget.rig_sha256, "length_s": meta["length"]}}
-            admitted, refused = self.offer(spec)  # stale when the turn moved while it generated
+                               "rig_sha256": retarget.rig_sha256, "length_s": length}}
+            self.store.put(motion_id, meta_bytes, keys)
+            try:
+                admitted, refused = self.offer(spec)  # stale when the turn moved while it generated
+            except Exception:
+                self.store.delete(motion_id)
+                raise
+            if not admitted:
+                self.store.delete(motion_id)
         except Exception as error:  # the pack's gesture stands in for any failure
             reason = error.reason if isinstance(error, ServiceError) else f"{stage}_failed"
             self.trace("motion.fallback", trace_id, attrs={"reason": reason, "total_ms": ms_between(began, self.clock())},
@@ -353,6 +368,7 @@ class Performer:
             # Once, with the service's own seed, when the budget left fits another generate as slow as this one.
             if problems and self.request_budget - (self.clock() - began) - RETARGET_RESERVE >= 1.2 * (generated - called):
                 checked["retried"] = True
+                called = self.clock()
                 npz = self.client.generate(url, token, prompt, body["seconds"], constraints=constraints,
                                            timeout=self._generate_timeout(began, self.request_budget))
                 generated = self.clock()
@@ -367,12 +383,15 @@ class Performer:
             meta, keys, tracks = retarget.clip(npz, motion_id, body["kind"], geometry=body["geometry"])
             retargeted = self.clock()
             self._in_time(began, self.request_budget)
+            length = meta.get("length")
+            if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
+                raise ServiceError("retarget_failed")
             meta_bytes, tracks_bytes = json.dumps(meta).encode(), json.dumps(tracks).encode()
             self.store.put(motion_id, meta_bytes, keys, tracks_bytes)
             self._answer(body, {"ok": True, "motion": {
                 "id": motion_id, "meta_sha256": hashlib.sha256(meta_bytes).hexdigest(),
                 "keys_sha256": hashlib.sha256(keys).hexdigest(), "rig_sha256": retarget.rig_sha256,
-                "length_s": meta["length"], "tracks_sha256": hashlib.sha256(tracks_bytes).hexdigest()}})
+                "length_s": length, "tracks_sha256": hashlib.sha256(tracks_bytes).hexdigest()}})
         except Exception as error:  # the host plays the pack's clips for any failure
             reason = error.reason if isinstance(error, ServiceError) else f"{stage}_failed"
             self._answer(body, {"ok": False, "reason": EVENT_REASONS.get(reason, "failed")})
@@ -428,9 +447,11 @@ class MotionClient:
     def skeleton(self, url, token):
         """The service's skeleton document, fetched once per service URL."""
         with self._lock:
-            if url not in self._skeletons:
-                self._skeletons[url] = json.loads(self._call(url, "/v1/skeleton", token, self.skeleton_timeout))
-            return self._skeletons[url]
+            if url in self._skeletons:
+                return self._skeletons[url]
+        doc = json.loads(self._call(url, "/v1/skeleton", token, self.skeleton_timeout))
+        with self._lock:
+            return self._skeletons.setdefault(url, doc)
 
     @staticmethod
     def _call(url, path, token, timeout, data=None):
@@ -469,6 +490,11 @@ class MotionStore:
         """(meta_bytes, keys_bytes, tracks_bytes, created), or None for an unknown or dropped id."""
         with self._lock:
             return self._motions.get(motion_id)
+
+    def delete(self, motion_id):
+        """Drop a stored motion (e.g. after offer refusal)."""
+        with self._lock:
+            self._motions.pop(motion_id, None)
 
 
 # A host's motion request {kind, seconds, geometry} as the Kimodo prompt and constraints of POST /v1/generate.
@@ -562,6 +588,15 @@ def _hips(times, pos):
     return [{"joint": "Hips", "t": t, "pos": pos} for t in times]
 
 
+def _norm_deg(deg):
+    d = ((deg + 180) % 360) - 180
+    return 180.0 if d == -180.0 and deg > 0 else d
+
+
+def _angle_diff(a, b):
+    return ((a - b + 180) % 360) - 180
+
+
 def build(kind, seconds, geometry, to_kimodo):
     """(prompt, constraints) for one checked request."""
     T = seconds
@@ -573,7 +608,7 @@ def build(kind, seconds, geometry, to_kimodo):
     if kind == "walk":
         x, z = geometry["to"]
         _, _, end_z = end = to_kimodo([x, 0, z])
-        end_yaw = math.radians(to_kimodo(geometry["end_yaw"]))
+        end_yaw = math.radians(_norm_deg(to_kimodo(geometry["end_yaw"])))
         side = _side(end[0])
         if math.hypot(x, z) <= SIDESTEP_MAX:
             return (f"a person side-steps to the {side} and stops", {"root": [_root(0), _root(T, end[0], end_z, end_yaw)]})
@@ -597,7 +632,13 @@ def build(kind, seconds, geometry, to_kimodo):
     if kind == "lean":
         hand = "RightHand" if geometry["hand"] == "right" else "LeftHand"
         grip = to_kimodo(geometry["grip"])
-        times = [float(t) for t in range(1, math.ceil(T))] + [T]
+        frames_limit = max(0, round(T * 30) - 1)
+        seen_frames, times = set(), []
+        for t in [float(t) for t in range(1, math.ceil(T))] + [T]:
+            f = min(round(t * 30), frames_limit)
+            if f not in seen_frames:
+                seen_frames.add(f)
+                times.append(t)
         return (f"a person leans against a wall with their {geometry['hand']} hand",
                 {"root": [_root(0)], "effectors": [{"joint": hand, "t": t, "pos": grip} for t in times]})
     seat = to_kimodo(geometry["seat"])
@@ -616,7 +657,7 @@ HEADED = ("walk", "turn")  # the kinds heading_problems checks
 def heading_problems(kind, seconds, constraints, heading, fps=30):
     """What is wrong with a generated walk's or turn's heading (degrees per frame from frame 0, positive to her left)
     against the yaw of its constraints' root keys; [] when it passes or kind is not in HEADED."""
-    if kind not in HEADED:
+    if kind not in HEADED or not heading:
         return []
     keys = sorted(constraints["root"], key=lambda k: k["t"])
     plan = [(k["t"], math.degrees(k["yaw"])) for k in keys]
@@ -625,12 +666,12 @@ def heading_problems(kind, seconds, constraints, heading, fps=30):
         for t, yaw in plan:
             at = heading[min(round(t * fps), len(heading) - 1)]
             # Only the key at T/2: the thresholds were measured with that inner key alone.
-            if abs(t - seconds / 2) <= 1e-6 and abs(at - yaw) > 60:
+            if abs(t - seconds / 2) <= 1e-6 and abs(_angle_diff(at, yaw)) > 60:
                 problems.append(f"heading {at:.0f}° at {t:g} s is over 60° from {yaw:.0f}°")
         end_limit, peak_limit = 90, max(abs(yaw) for _, yaw in plan) + 110
     else:
         end_limit, peak_limit = 15, abs(end_yaw) + 45
-    if abs(heading[-1] - end_yaw) > end_limit:
+    if abs(_angle_diff(heading[-1], end_yaw)) > end_limit:
         problems.append(f"the last heading {heading[-1]:.0f}° is over {end_limit}° from {end_yaw:.0f}°")
     if peak > peak_limit:
         problems.append(f"the heading reaches {peak:.0f}°, over {peak_limit:.0f}°")

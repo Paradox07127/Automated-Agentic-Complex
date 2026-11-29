@@ -84,10 +84,15 @@ class WorklogHTTPTest(unittest.TestCase):
     def test_session_and_task_fixtures(self):
         status, body = self.request('GET', f'/memory/sessions?day={DAY}')
         self.assertEqual(status, 200)
-        self.assertEqual(body, fixture('sessions'))
+        expected = fixture('sessions')
+        self.assertRegex(self.session_id, r'^ses-[0-9a-f]{32}$')
+        expected['sessions'][0]['id'] = self.session_id
+        self.assertEqual(body, expected)
         status, body = self.request('GET', f'/memory/tasks/{self.task_id}')
         self.assertEqual(status, 200)
-        self.assertEqual(body, fixture('task'))
+        expected_task = fixture('task')
+        expected_task['sessions'][0]['id'] = self.session_id
+        self.assertEqual(body, expected_task)
 
     def test_summarizer_next_steps_are_listed_as_text(self):
         session = fixture('sessions')['sessions'][0]

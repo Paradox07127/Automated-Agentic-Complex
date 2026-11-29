@@ -243,6 +243,10 @@ class VoiceSettingsTest(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertEqual(self.request("/voice/test", body)[0], 400)
 
+    def test_voice_reset_when_voice_is_none_returns_503(self):
+        self.server._voice = None
+        self.assertEqual(self.request("/voice/reset", {}), (503, {"error": "no_tts"}))
+
     @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_voice_token_is_private_and_replaces_relay_token(self):
         relay = self.server.speech

@@ -27,9 +27,13 @@ _KEY = re.compile(
 )
 _EMAIL = re.compile(r"(?<![A-Za-z0-9.!#$%&'*+/=?^_`{|}~-])[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
                     r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+")
-_PHONE = re.compile(r"(?P<uuid>[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})|"
-                    r"(?<![0-9+])(?:\+[0-9](?:[ -]*[0-9]){7,14}|"
-                    r"(?:86[ -]*)?1[3-9](?:[ -]*[0-9]){9})(?![0-9])")
+_PHONE = re.compile(
+    r"(?P<uuid>[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})|"
+    r"(?P<hex32>(?<![0-9A-Za-z_])[0-9A-Fa-f]{32}(?![0-9A-Za-z_]))|"
+    r"(?P<diff>(?<=\n)\+[0-9]+(?![0-9A-Za-z_]))|"
+    r"(?<![0-9A-Za-z_+])(?:\+[0-9](?:[ -]*[0-9]){7,14}|"
+    r"(?:86[ -]*)?1[3-9](?:[ -]*[0-9]){9})(?![0-9A-Za-z_])"
+)
 
 
 def _basic_credential(value):
@@ -64,7 +68,7 @@ def _redact_text(text, contacts=True):
 
     def phone(match):
         value = match.group()
-        if match.group('uuid'):
+        if match.group('uuid') or match.group('hex32') or match.group('diff'):
             return value
         counts["phone"] += 1
         return "[已遮蔽:电话]"
@@ -80,6 +84,10 @@ def _redact_text(text, contacts=True):
 
 # The plain-text rule's name boundary: `csrf_token` and `x-api-key` count, `token_count` and `mytoken` do not.
 _SECRET_MEMBER = re.compile(rf"(?<![A-Za-z0-9]){_SECRET_NAME}\Z")
+_COUNT_KEY = re.compile(
+    r"(?i:(?:^|[_-])(?:prompt|input|output|completion|total|max|min|cached?|thinking|reasoning|context|remaining|used)[_-]?tokens?|"
+    r"(?:^|[_-])tokens?[_-]?(?:count|limit|used|left|remaining|budget))\Z"
+)
 
 
 class _ObjectPairs(list):
@@ -104,7 +112,8 @@ def redact(text, contacts=True):
         return json.dumps(masked, ensure_ascii=False)
 
     def member(name, value):
-        if _SECRET_MEMBER.search(name) and value != '[已遮蔽:密钥]':
+        if isinstance(value, str) and value and _SECRET_MEMBER.search(name) and not _COUNT_KEY.search(name) \
+                and value != '[已遮蔽:密钥]':
             counts['key'] += 1
             return json.dumps('[已遮蔽:密钥]', ensure_ascii=False)
         return encode(value)

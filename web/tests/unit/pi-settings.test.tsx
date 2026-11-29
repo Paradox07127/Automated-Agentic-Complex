@@ -174,20 +174,27 @@ describe('the model of a compatible API', () => {
     return { ...d, models: { ...m, backends: { ...m.backends, compatible: { ...m.backends.compatible, ...over } } } };
   };
 
-  it('has a 模型能力 group whose rows write the compatible connection', async () => {
-    render(<Harness d={caps({})}><PiSections /></Harness>);
+  it('has a 模型能力 group whose rows draft and apply to the compatible connection', async () => {
+    render(
+      <Harness d={caps({})}>
+        <PiSections />
+        <ApplyBar />
+      </Harness>,
+    );
     expect((row('ctxWindow')!.querySelector('input') as HTMLInputElement).value).toBe('128k');
     await click(screen.getByRole('button', { name: '上下文长度：增加' }));
-    expect(sent('POST', '/model/settings')).toEqual({ provider: 'compatible', context_window: 144000 });
-    request.mockClear();
     await click(screen.getByRole('button', { name: '最大输出：增加' }));
-    expect(sent('POST', '/model/settings')).toEqual({ provider: 'compatible', max_output_tokens: 5120 });
-    request.mockClear();
     await click(screen.getByRole('switch', { name: '图像输入' }));
-    expect(sent('POST', '/model/settings')).toEqual({ provider: 'compatible', supports_images: true });
-    request.mockClear();
     await click(screen.getByRole('switch', { name: '思考' }));
-    expect(sent('POST', '/model/settings')).toEqual({ provider: 'compatible', reasoning: true });
+    expect(sent('POST', '/model/settings')).toBeUndefined();
+    await click(screen.getByRole('button', { name: '应用' }));
+    expect(sent('POST', '/model/settings')).toEqual({
+      provider: 'compatible',
+      context_window: 131072,
+      max_output_tokens: 5120,
+      supports_images: true,
+      reasoning: true,
+    });
   });
 
   it("offers Pi's levels for a thinking model without a level map once 思考 is on", async () => {

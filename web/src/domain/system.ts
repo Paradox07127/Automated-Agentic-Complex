@@ -49,8 +49,8 @@ export interface CharacterProfile {
 export interface Health {
   agentd: { up: boolean; started_at: number };
   runtime: { ready: boolean; name: string; error: string | null };
-  /** ChildState: running, or backing off for N seconds. */
-  avatar: { child: 'running' | 'stopped' | { backoff: number }; fps: number | null };
+  /** ChildState: running, external, starting, stopped, port_in_use, failed, or backing off for N seconds. */
+  avatar: { child: 'running' | 'external' | 'starting' | 'stopped' | 'port_in_use' | 'failed' | { backoff: number }; fps: number | null };
   /** unknown: not checked yet. retryAfterS: seconds until agentd tries an unreachable TTS again, null when it may now. */
   voice: { state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off'; retryAfterS: number | null; reason?: string | null };
 }

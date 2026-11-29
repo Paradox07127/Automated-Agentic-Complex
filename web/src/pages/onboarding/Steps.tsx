@@ -241,7 +241,7 @@ export function StepChat({ g }: { g: GuideSettings }) {
         />
       )}
       {restarting && <ErrBar tone="warning" message="正在重启后台服务，就绪后可恢复编辑账号配置" />}
-      <Band plugin="light_ai" fold="模型提供方、账号、测试连接">
+      <Band plugin="light_ai" open={g.talks} fold="模型提供方、账号、测试连接">
         <SettingsCtx.Provider value={{ ...ctx, ro, roReason: restarting ? '正在重启后台服务' : '后台服务未运行' }}>
           <KernelRow g={g} />
           {g.kernel === 'pi' && <AccountRows connected={connected} />}

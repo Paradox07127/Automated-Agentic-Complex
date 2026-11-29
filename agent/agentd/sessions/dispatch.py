@@ -30,7 +30,8 @@ class Dispatcher:
 
         utterance: the recognized speech the command came from, shown on the card; None for typed text.
         cwd_from: where cwd came from, {"source": "explicit"} or {"source": "focus", "display_session", "state"}.
-        verify_cmd: as tasks.check_verify passed it for the card's read_only mode, or None."""
+        verify_cmd: any non-dangerous command allowed at dispatch time, or None; selected mode is enforced on allow."""
+        verify_cmd = check_verify("workspace_write", verify_cmd)
         dispatch_id = secrets.token_hex(6)
         request = self.broker.open("agentd", dispatch_id, target, tool_summary=prompt, kind="dispatch",
                                    dispatch={"target": target, "cwd": cwd, "prompt": prompt,
@@ -44,7 +45,7 @@ class Dispatcher:
         if self.tasks is not None:
             try:
                 self.tasks.create(request.request_id, target, cwd, title if title is not None else prompt.strip().splitlines()[0][:TITLE_MAX],
-                                  "read_only", verify_cmd, requested_by=requested_by)
+                                  "read_only", verify_cmd, requested_by=requested_by, verify_mode="workspace_write")
             except Exception:  # no task and no waiter: an allow on the card would start nothing
                 self.broker._cancel(lambda r: r.request_id == request.request_id, "task_not_created")
                 raise

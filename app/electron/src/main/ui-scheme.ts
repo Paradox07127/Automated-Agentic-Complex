@@ -54,16 +54,18 @@ function fileFor(realRoot: string, realArt: string | null, parts: string[]): Sta
   }
 }
 
+export type UiServe = ((url: string) => UiResponse) & { invalidateCharacters?: () => void };
+
 /** Answers requests from `root`'s files, `art/` from `art`'s and `characters/` from `characters`; `root` must exist, a missing
  *  `art` leaves `art/` to `root`. Every answer carries the CSP. */
-export function uiServer(root: string, art: string | null = null, characters: CharacterArt | null = null): (url: string) => UiResponse {
+export function uiServer(root: string, art: string | null = null, characters: CharacterArt | null = null): UiServe {
   const realRoot = realpathSync(root);
   let realArt: string | null = null;
   try {
     if (art !== null) realArt = realpathSync(art);
   } catch { /* no art: the pages go without it */ }
-  /** Downscaled portraits by character id. */
-  const portraits = new Map<string, Buffer>();
+  /** Downscaled portraits by character id, validated against the resolved package file's path, mtime and size. */
+  const portraits = new Map<string, { file: string; mtimeMs: number; size: number; png: Buffer }>();
 
   /** The PNG of `characters/<id>/<kind>.png`, a portrait at most PORTRAIT_MAX_PIXELS on its
    *  longest side. */
@@ -80,22 +82,30 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
         return null;
       }
     }
+    let mtimeMs = 0, size = 0;
+    try {
+      const st = statSync(file);
+      mtimeMs = st.mtimeMs;
+      size = st.size;
+    } catch {
+      return null;
+    }
     const cached = portraits.get(id!);
-    if (cached !== undefined) return cached;
+    if (cached !== undefined && cached.file === file && cached.mtimeMs === mtimeMs && cached.size === size) return cached.png;
     const image = characters.image(file);
     if (image.isEmpty()) return null;
     const { width, height } = image.getSize();
     const scale = PORTRAIT_MAX_PIXELS / Math.max(width, height);
     const png = scale >= 1 ? image.toPNG()
       : image.resize({ width: Math.round(width * scale), height: Math.round(height * scale), quality: 'best' }).toPNG();
-    portraits.set(id!, png);
+    portraits.set(id!, { file, mtimeMs, size, png });
     return png;
   };
 
   const missing = (): UiResponse =>
     ({ status: 404, headers: { 'Content-Security-Policy': CSP, 'Content-Type': 'text/plain; charset=utf-8' }, body: Buffer.alloc(0) });
   const staticCache = new Map<string, { mtimeMs: number; size: number; body: Buffer }>();
-  return (url): UiResponse => {
+  const serve: UiServe = (url): UiResponse => {
     const parts = partsOf(url);
     const found = parts && characterArt(parts);
     const entry = !found && parts ? fileFor(realRoot, realArt, parts) : null;
@@ -120,4 +130,6 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
     }
     return { status: 200, headers: { 'Content-Security-Policy': CSP, 'Content-Type': mime, 'Content-Length': String(body.length) }, body };
   };
+  serve.invalidateCharacters = () => portraits.clear();
+  return serve;
 }

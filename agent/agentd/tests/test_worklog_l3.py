@@ -141,7 +141,7 @@ class WorkLogL3Test(unittest.TestCase):
         self.assertIn("周三在修 HostLink", deep.calls[0]["messages"][0]["content"])
         week = self.log.day("2026-11-02", "week")
         self.assertEqual((week["id"], week["headline"], week["requires"]),
-                         ("week-2026-11-02", "这周修好了 HostLink", ["agent_sessions", "page_text"]))
+                         ("aster-week-2026-11-02", "这周修好了 HostLink", ["agent_sessions", "page_text"]))
         self.assertIn(self.task, deep.calls[0]["messages"][0]["content"])  # its session ended this week
         self.now = datetime.datetime(2026, 11, 9, 9, 0).timestamp()
         self.log.clear()
@@ -217,9 +217,9 @@ class ReadersTest(ServerFixture):
         self.assertIn("加了重连", tasks[0]["text"])
         self.assertEqual(knowledge.call("knowledge_search", {"sources": ["tasks"], "query": "打字"})["items"], [])
         [day] = knowledge.call("knowledge_search", {"sources": ["days"], "query": "HostLink"})["items"]
-        self.assertEqual((day["id"], day["source"]), (f"day-{DAY}", "days"))
-        read = knowledge.call("knowledge_read", {"source": "days", "id": f"day-{DAY}"})["items"]
-        self.assertEqual(read[0]["id"], f"day-{DAY}")
+        self.assertEqual((day["id"], day["source"]), (f"aster-day-{DAY}", "days"))
+        read = knowledge.call("knowledge_read", {"source": "days", "id": f"aster-day-{DAY}"})["items"]
+        self.assertEqual(read[0]["id"], f"aster-day-{DAY}")
         self.assertEqual(self.c.knowledge(temporary=True).call(
             "knowledge_search", {"sources": ["tasks", "days"]})["items"], [])
 

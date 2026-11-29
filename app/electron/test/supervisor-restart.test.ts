@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import { cliScript, hookScript } from '../src/common/onboarding.ts';
 import { AgentdSupervisor } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
+import { flushLogs } from '../src/main/log.ts';
 import { RendererSupervisor } from '../src/main/renderer/supervisor.ts';
 import { until } from './wait.ts';
 
@@ -58,6 +59,7 @@ test('restarting agentd passes config.json as saved since launch; an unreadable 
     writeFileSync(configPath, '{');
     await supervisor.restart();
     await new Promise((r) => setTimeout(r, 300));
+    await flushLogs();
     assert.deepEqual([supervisor.state.kind, supervisor.pid, lines(launches).length], ['running', pid, 2]);
     assert.match(readFileSync(join(support, 'logs/companion.log'), 'utf8'), /companion: restart backend: config\.json unreadable: \S/);
   } finally {
@@ -210,6 +212,7 @@ test('a log whose mode cannot be set fails the agentd launch without keeping its
       const before = readdirSync('/dev/fd').length;
       supervisor.start();
       assert.ok(await until(10, () => supervisor.state.kind === 'failed'), JSON.stringify(supervisor.state));
+      await flushLogs();
       await new Promise((r) => setTimeout(r, 100));
       // At most: a descriptor something else closes meanwhile is not a leak.
       assert.ok(readdirSync('/dev/fd').length <= before, `${readdirSync('/dev/fd').length} > ${before}`);
@@ -243,6 +246,7 @@ test('restarting the renderer passes config.json as saved since launch; an unrea
     writeFileSync(configPath, '{');
     await renderer.restart();
     await new Promise((r) => setTimeout(r, 300));
+    await flushLogs();
     assert.deepEqual([renderer.state.kind, renderer.pid, lines(launches).length], ['running', pid, 2]);
     assert.match(readFileSync(join(support, 'logs/companion.log'), 'utf8'), /companion: restart avatar: config\.json unreadable: \S/);
   } finally {

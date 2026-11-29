@@ -236,12 +236,13 @@ class SpeechRelay:
         """What the user heard: the clauses the avatar host reported ended, the heard part of an interrupted one, nothing
         after it."""
         parts = []
-        for clause in self._utterances[utterance_id].clauses:
-            if clause.interrupted:
-                parts.append(self.heard(clause.speech_id)[0])
-                break
-            if clause.played == "ended" or clause.keep and clause.state is None:  # a kept one is played whole
-                parts.append(clause.text)
+        with self._lock:
+            for clause in self._utterances[utterance_id].clauses:
+                if clause.interrupted:
+                    parts.append(self._heard_locked(clause)[0])
+                    break
+                if clause.played == "ended" or clause.keep and clause.state is None:  # a kept one is played whole
+                    parts.append(clause.text)
         return "".join(parts)
 
     def utterance_of(self, speech_id):
@@ -390,7 +391,11 @@ class SpeechRelay:
 
     def heard(self, speech_id):
         """(the part of the text the user heard, the whole text): the played share when interrupted, else all."""
-        speech = self._speeches[speech_id]
+        with self._lock:
+            return self._heard_locked(self._speeches[speech_id])
+
+    @staticmethod
+    def _heard_locked(speech):
         if not speech.interrupted:
             return speech.text, speech.text
         if speech.total_samples is None:  # cut while synthesizing: which part of the text was voiced is unknown

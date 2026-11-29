@@ -191,6 +191,8 @@ export interface LinkOptions {
   touchSettings?(): TouchSettings;
   /** Each `set_action_switches` and `set_motion_overrides` written, with the character it is for. */
   onMotionSettings?(character: string): void;
+  /** Fallback character id when `hello.character` is omitted or empty (from the character library / config). */
+  defaultCharacter?: string | (() => string | null);
   /** Listed after the others, for a caller that sends their messages. */
   offers?: readonly OfferedCapability[];
 }
@@ -745,7 +747,8 @@ export class HostLink {
     }
     c.hello = hello;
     c.watchdog = new Watchdog(now());
-    this.character = typeof hello.character === 'string' && hello.character !== '' ? hello.character : 'aster';
+    const fallback = typeof this.options.defaultCharacter === 'function' ? this.options.defaultCharacter() : (this.options.defaultCharacter ?? null);
+    this.character = typeof hello.character === 'string' && hello.character !== '' ? hello.character : (fallback || null);
     const character = this.character;
     const capabilities = this.companionCapabilities;
     if (capabilities.includes('trace')) {
@@ -758,12 +761,14 @@ export class HostLink {
     this.updateFpsTier(c, true);
     // The touch switches after the tier.
     this.sendTouchSettings(c);
-    this.options.log(`hello character=${character} capabilities=${c.capabilities.join(',')}`);
+    this.options.log(`hello character=${character ?? ''} capabilities=${c.capabilities.join(',')}`);
     this.emit({ kind: 'hello', hello });
-    this.emit({ kind: 'character', event: { kind: 'current', id: character } });
-    this.reportLooks(hello, character, true);
+    if (character !== null) {
+      this.emit({ kind: 'character', event: { kind: 'current', id: character } });
+      this.reportLooks(hello, character, true);
+    }
     // One `set_mod_settings` per remembered appearance she lists.
-    if (!c.capabilities.includes('mod_settings')) return;
+    if (character === null || !c.capabilities.includes('mod_settings')) return;
     const listed = this.appearanceOptions.map((a) => a.id);
     const stored = this.options.remembered?.modSettings(character) ?? {};
     for (const appearance of Object.keys(stored).sort()) {
@@ -1179,7 +1184,7 @@ export class HostLink {
   /** Every CURSOR.sample s; `cursor` when it moved, near her or CURSOR.keepalive
    *  since the last, `pointer` at most every CURSOR.pointerInterval when it changed. */
   private sampleCursor(): void {
-    if (this.systemPaused) return;
+    if (this.systemPaused || this._hidden) return;
     const c = this.conn, f = c?.frame;
     if (!c?.hello || !f) return;
     const t = now(), g = this.options.cursor!();
@@ -1618,7 +1623,7 @@ export class HostLink {
   }
 
   /** The groups in `payload`; camera fields of a capability she does
-   *  not list are left out and a `yaw` below −90 is raised to it without `camera_free`; `dof`, `photo` are left
+   *  not list are left out and `yaw` is clamped to [-90, 90] without `camera_free`; `dof`, `photo` are left
    *  out without theirs. `onResult` as command's. */
   sendSetRender(payload: Record<string, unknown>, onResult?: (r: CommandResult) => void): boolean {
     const c = this.listing('render_live');
@@ -1628,7 +1633,7 @@ export class HostLink {
       const camera = { ...(m.camera as Record<string, unknown>) };
       if (!this.both(c, 'camera_free')) {
         for (const key of ['zoom', 'sway', 'closeup', 'live']) delete camera[key];
-        if (typeof camera.yaw === 'number') camera.yaw = Math.min(Math.max(camera.yaw, -90), 180);
+        if (typeof camera.yaw === 'number') camera.yaw = Math.min(Math.max(camera.yaw, -90), 90);
       }
       if (!this.both(c, 'camera_track')) delete camera.track;
       if (!this.both(c, 'camera_bust')) delete camera.framing;

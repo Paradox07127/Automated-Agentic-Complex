@@ -40,7 +40,9 @@ export const offReason = (id: PluginId) => `已关闭：请在设置中开启「
 
 /** The reason a page's menu entry carries while its plug-in is off. */
 export function routeOff(r: PageRoute, plugins: PluginState): string | undefined {
-  return r.plugin && !plugins[r.plugin] ? offReason(r.plugin) : undefined;
+  if (r.plugin && !plugins[r.plugin]) return offReason(r.plugin);
+  if (r.pluginsAny && r.pluginsAny.length > 0 && !r.pluginsAny.some((p) => plugins[p])) return offReason(r.pluginsAny[0]!);
+  return undefined;
 }
 
 export function useVisibleRoutes(): Array<PageRoute & { demos: Demo[] }> {

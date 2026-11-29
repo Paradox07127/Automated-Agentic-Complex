@@ -413,14 +413,9 @@ export function parseCatalogDocument(text: string): { entries: { id: string; def
  * A package's `character.json`: its id must be the library entry's; the name is `display.name` zh-Hans, else the first;
  * `nativeBundle` is `components.render.native_bundle.file` (relative to the package), null when it has none.
  */
-export function parseCharacterDefinition(text: string, entryID: string):
+/** Character definition decoded from an already-parsed object. */
+export function characterDefinitionFromObject(def: unknown, entryID: string):
   { id: string; name: string; renderEnabled: boolean; nativeBundle: string | null } {
-  let def: unknown;
-  try {
-    def = JSON.parse(text);
-  } catch {
-    throw new ConfigError('JSON 无效');
-  }
   if (!isObject(def) || def.id !== entryID) throw new CatalogError('catalog_character_identity_mismatch');
   const names = isObject(def.display) && isObject(def.display.name) ? def.display.name : {};
   const zh = names['zh-Hans'];
@@ -430,6 +425,17 @@ export function parseCharacterDefinition(text: string, entryID: string):
   const bundle = isObject(components.render) && isObject(components.render.native_bundle) ? components.render.native_bundle.file : undefined;
   return { id: entryID, name, renderEnabled: components.render !== undefined && components.render !== null,
     nativeBundle: typeof bundle === 'string' ? bundle : null };
+}
+
+export function parseCharacterDefinition(text: string, entryID: string):
+  { id: string; name: string; renderEnabled: boolean; nativeBundle: string | null } {
+  let def: unknown;
+  try {
+    def = JSON.parse(text);
+  } catch {
+    throw new ConfigError('JSON 无效');
+  }
+  return characterDefinitionFromObject(def, entryID);
 }
 
 /** A package's single-character native bundle: its entry's `vulkan_frame` file (relative to the bundle), null without one. */

@@ -388,6 +388,8 @@ class HookScriptTest(InstallerCase):
                           self.group("/hook/claude", program=program)):
                 self.assertFalse(install_hooks.is_ours(group, URL))
         self.assertFalse(install_hooks.is_ours(self.group("/hook/claude", url="http://127.0.0.1:1"), URL))
+        outside_bin = str(self.root / "custom" / Path(self.script).name)
+        self.assertTrue(install_hooks.is_ours(self.group("/hook/claude", program=[outside_bin]), URL))
 
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_install_with_hook_script_replaces_the_forwarder_command(self):
@@ -483,6 +485,20 @@ class CodexInstallTest(InstallerCase):
         self.assertFalse(self.codex.exists())
         self.assertIn("SessionEnd", json.loads(self.settings.read_text(encoding="utf-8"))["hooks"])
         self.assertNotIn("Review hooks", out)
+
+    @unittest.skipIf(sys.platform == "win32", "POSIX path check")
+    def test_default_python_is_sys_executable_and_is_ours_accepts_non_bin_hook_path(self):
+        hook_script = self.root / "custom" / "agentic-complex-hook"
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = install_hooks.main([
+                "--claude-settings", str(self.settings), "--codex-home", str(self.codex),
+                "--url", URL, "--token-file", str(self.token), "--forwarder", str(self.forwarder),
+            ])
+        self.assertEqual(code, 0)
+        cmd = json.loads(self.settings.read_text(encoding="utf-8"))["hooks"]["Stop"][0]["hooks"][0]["command"]
+        self.assertTrue(cmd.startswith(f"{shlex.quote(sys.executable)} {shlex.quote(str(self.forwarder))} "))
+        group = {"hooks": [{"type": "command", "command": f"{shlex.quote(str(hook_script))} --observe --url {URL}"}]}
+        self.assertTrue(install_hooks.is_ours(group, URL))
 
 
 class WindowsFormTest(InstallerCase):

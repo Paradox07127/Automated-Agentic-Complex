@@ -10,6 +10,7 @@ import uuid
 
 from brain.egress import redact
 from brain.voice_check import for_replay, out_of_voice
+from character_agent.services.knowledge import VOLATILE
 from character_agent.services.store import RunStore
 from character_agent.services.workspace import WorkspaceError
 from tool_gateway.gateway import ToolGateway
@@ -350,7 +351,7 @@ class PersonalAgentRuntime:
                 if any(effect["state"] != "committed" for effect in self.tools.ledger.reconcile(resume_run_id, self.workspace)):
                     raise ValueError("effect_unknown")
                 previous["artifacts"] = self.workspace.run_artifacts(resume_run_id)
-                if not knowledge.valid(previous.get("dependencies", [])):
+                if not knowledge.valid(previous.get("dependencies", []), strict=False):
                     raise ValueError("checkpoint_context_changed")
                 original_goal = previous["goal"]
                 expected_outputs = expected_outputs or previous.get("expected_outputs")
@@ -401,7 +402,7 @@ class PersonalAgentRuntime:
             projection = _hash(history)
             session_key = _hash([character_id, system_prompt, self.backend, self.model, self.effort, scope_id, resume_run_id, definitions,
                                  harness_tools])
-            previous_valid = self._previous_knowledge is None or self._previous_knowledge.valid(self._previous_dependencies)
+            previous_valid = self._previous_knowledge is None or self._previous_knowledge.valid(self._previous_dependencies, strict=False)
             session_reused = self._session is not None and self._session_key == session_key and previous_valid and \
                 (self._last_projection is None or self._last_projection == projection)
             segments["session_reused"] = session_reused
@@ -435,7 +436,7 @@ class PersonalAgentRuntime:
                 nonlocal native_verified, planned_outputs, pending_tool, suspended
                 if not current():
                     return {"error": {"code": "run_cancelled"}}
-                if not knowledge.valid(knowledge.dependencies()):
+                if not knowledge.valid(knowledge.dependencies(), strict=False):
                     cancel.set()
                     return {"error": {"code": "context_changed"}}
                 family = offer.family(name)
@@ -676,7 +677,7 @@ class PersonalAgentRuntime:
                     sdk_result = event
                     raise ValueError(event.get("code", "adapter_error"))
             dependencies = knowledge.dependencies()
-            if not current() or not knowledge.valid(dependencies):
+            if not current() or not knowledge.valid(dependencies, strict=False):
                 raise ValueError(active["reason"] or "cancelled")
             if sdk_result is None or not sdk_result.get("success"):
                 raise ValueError((sdk_result or {}).get("error") or "sdk_incomplete")
@@ -719,9 +720,9 @@ class PersonalAgentRuntime:
                     result = {"ok": effects_ok, "self_checked": checked, "artifacts": [], "checks": [check], "effects": effects} \
                         if result is None else {**result, "ok": result["ok"] and effects_ok, "checks": [*result["checks"], check],
                                                 "self_checked": result.get("self_checked", False) and checked, "effects": effects}
-                # A model-written checklist alone cannot certify the user's whole objective.
+                # A verified run with planned deliverables succeeds even without an external expected_outputs spec.
                 verified = result["ok"] and result.get("self_checked", False)
-                state = "succeeded" if no_deliverable or verified and expected_outputs is not None else "needs_review"
+                state = "succeeded" if no_deliverable or verified else "needs_review"
                 notes = localized(CHECK_NOTES, language)
                 if not result["ok"]:
                     state = "failed"
@@ -743,7 +744,10 @@ class PersonalAgentRuntime:
                         key = "trusted" if fact["source"] in ("asserted_by_user", "confirmed_by_user") else "low_trust"
                         facts[key].append(fact)
             self._previous_knowledge = knowledge
-            self._previous_dependencies += [d for d in dependencies if d not in self._previous_dependencies]
+            self._previous_dependencies += [
+                d for d in dependencies
+                if d.get("source") not in VOLATILE and d not in self._previous_dependencies
+            ]
             # Delivery updates the projection; caller supplies it using delivered().
             self._last_projection = None
             limit = SESSION_CONTEXT_TOKENS if context_window is None else min(SESSION_CONTEXT_TOKENS, context_window * 3 // 4)

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { diagnosticsText, errorRecords, logTail } from '../src/common/diagnostics.ts';
 import { ERROR_CODES, ErrorLog, type ErrorRecord, LineLimiter } from '../src/common/error-record.ts';
-import { appendLog, flushErrors, LOG_ROTATE_BYTES, prepareLogs, recordError, rotateLogs } from '../src/main/log.ts';
+import { appendLog, flushErrors, flushLogs, LOG_ROTATE_BYTES, prepareLogs, recordError, rotateLogs } from '../src/main/log.ts';
 
 const busy = { component: 'bridge', code: 'op_failed', message: 'avatar.playAction busy', req: 'avatar.playAction' } as const;
 
@@ -73,33 +73,39 @@ test('LineLimiter: the first line of a key at once, the repeats within its minut
   assert.equal(l.pass('stale', 'heartbeat stale 300 ms', 200_000), 'heartbeat stale 300 ms (+1 more)');
 });
 
-test('recordError writes <support>/logs/error.jsonl; flushErrors writes the counts held back', () => {
+test('recordError writes <support>/logs/error.jsonl; flushErrors writes the counts held back', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'err-'));
   try {
     const exit = { component: 'host', code: 'host_exit', message: 'status=1', detail: 'error: Unprepared x' } as const;
     recordError(dir, exit);
     recordError(dir, exit);
+    await flushLogs();
     const path = join(dir, 'logs', 'error.jsonl');
     const records = () => readFileSync(path, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as ErrorRecord);
     assert.deepEqual(records().map((r) => [r.component, r.code, r.message, r.detail, r.count]), [['host', 'host_exit', 'status=1', 'error: Unprepared x', 1]]);
     flushErrors();
+    await flushLogs();
     assert.deepEqual(records().map((r) => r.count), [1, 1]);
     if (process.platform !== 'win32') assert.equal(statSync(path).mode & 0o777, 0o600);
   } finally {
+    await flushLogs();
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('a log passing 20 MiB while the shell runs moves to .1: companion.log at its next line, a child-held log in place', () => {
+test('a log passing 20 MiB while the shell runs moves to .1: companion.log at its next line, a child-held log in place', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'rot-'));
   try {
     prepareLogs(dir);
     const logs = join(dir, 'logs');
     appendLog(dir, 'companion', 'first');
+    await flushLogs();
     truncateSync(join(logs, 'companion.log'), LOG_ROTATE_BYTES + 1);
     appendLog(dir, 'companion', 'over the limit');
+    await flushLogs();
     assert.ok(statSync(join(logs, 'companion.log.1')).size > LOG_ROTATE_BYTES);
     appendLog(dir, 'companion', 'after');
+    await flushLogs();
     assert.match(readFileSync(join(logs, 'companion.log'), 'utf8'), /^\S+ pid=\d+ companion: after\n$/);
     // The renderer holds avatar.log open in append mode: emptied in place, its next write lands at the start.
     const fd = openSync(join(logs, 'avatar.log'), 'a');
@@ -109,7 +115,7 @@ test('a log passing 20 MiB while the shell runs moves to .1: companion.log at it
       writeFileSync(join(logs, 'helper.log'), 'small\n');
       writeFileSync(join(logs, 'agentd-error.jsonl'), '');
       truncateSync(join(logs, 'agentd-error.jsonl'), LOG_ROTATE_BYTES + 1);
-      rotateLogs(dir);
+      await rotateLogs(dir);
       writeSync(fd, 'new\n');
     } finally {
       closeSync(fd);
@@ -121,6 +127,7 @@ test('a log passing 20 MiB while the shell runs moves to .1: companion.log at it
     // agentd writes its own agentd-error.jsonl in the same envelope.
     assert.equal(statSync(join(logs, 'agentd-error.jsonl')).size, 0);
   } finally {
+    await flushLogs();
     rmSync(dir, { recursive: true, force: true });
   }
 });

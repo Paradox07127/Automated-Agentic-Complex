@@ -53,7 +53,7 @@ export function ActGroup() {
             desc="服务地址与令牌配置位于「设置 › 服务 › 动作服务」"
             indent
             control={
-              <Btn go onClick={() => goRow('motionToken', 'services')}>
+              <Btn go onClick={() => goRow('svc_motion', 'services')}>
                 前往配置
               </Btn>
             }

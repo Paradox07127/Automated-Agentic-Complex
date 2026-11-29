@@ -216,9 +216,6 @@ def make_handler(worker, token, timeout=TIMEOUT_S, default_steps=DEFAULT_STEPS):
                 return self._json(400, {'error': 'Content-Length required'})
             if not 0 <= length <= MAX_BODY:
                 return self._json(413, {'error': f'body larger than {MAX_BODY} bytes'})
-            if not worker.reserve():
-                return self._json(503, {'error': 'busy'})
-            job = None
             try:
                 raw = bytearray()
                 while len(raw) < length:
@@ -229,11 +226,15 @@ def make_handler(worker, token, timeout=TIMEOUT_S, default_steps=DEFAULT_STEPS):
                     if not chunk: return self._json(400, {'error': 'incomplete body'})
                     raw.extend(chunk)
                 request = parse_generate(json.loads(raw), default_steps)
-                job = worker.submit(request)
             except TimeoutError:
                 return self._json(408, {'error': 'body read timed out'})
             except ValueError as e:
                 return self._json(400, {'error': str(e)})
+            if not worker.reserve():
+                return self._json(503, {'error': 'busy'})
+            job = None
+            try:
+                job = worker.submit(request)
             finally:
                 if job is None: worker.release()
             if not job.done.wait(max(0.0, deadline-time.monotonic())):

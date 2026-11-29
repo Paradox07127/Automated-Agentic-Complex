@@ -42,13 +42,7 @@ export function runFailure(w: WireRun | undefined): { reason: string; fix?: stri
 }
 
 const RUN_PHASE: Readonly<Record<string, RunPhase>> = {
-  task_started: 'prepare',
-  verifying: 'verify',
   waiting_user: 'awaiting',
-  awaiting_approval: 'awaiting',
-  tool_started: 'tool',
-  tool_call: 'tool',
-  tool_result: 'tool',
 };
 
 /** Live runs (running or waiting_user) keyed by the canonical id of the task row whose run_id they are (tk:86). */

@@ -47,7 +47,8 @@ function later<T>() {
 }
 
 
-function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; policy?: ActivityPolicy; blacklist?: BlacklistRules } = {}) {
+function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; policy?: ActivityPolicy; blacklist?: BlacklistRules;
+  axWatch?: ActivityPorts['axWatch'] } = {}) {
   let clock = 1_763_539_200_000;
   let fire: (() => void) | null = null;
   let interval = 0;
@@ -69,6 +70,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
         return typeof a === 'function' ? a(params) : a;
       },
     },
+    ...(o.axWatch ? { axWatch: o.axWatch } : {}),
     post: async (body) => { posts.push(body.events as Record<string, unknown>[]); return o.post ? o.post() : 200; },
     blacklist: () => o.blacklist ?? NO_RULES,
     policy: () => policy,
@@ -414,4 +416,21 @@ test('notifications of another watch_id are not the recorder\'s; without one the
   t.notify('focus', element({ label: 'Default' }));
   await t.run(5);
   assert.deepEqual(t.posts.flat().map((e) => e.label), [null, 'Ours', 'Default']);
+});
+
+test('rewatch routes through axWatch mux rather than calling helper ax.watch directly', async () => {
+  const mux: { watchId: string; readSelectedText: boolean | undefined }[] = [];
+  const t = setup({
+    axWatch: {
+      set: async (watchId, watch) => {
+        mux.push({ watchId, readSelectedText: watch?.readSelectedText });
+        return ok({ watching: watch !== null, pid: watch?.pid ?? null, watch_id: watchId });
+      },
+    } as NonNullable<ActivityPorts['axWatch']>,
+  });
+  await t.start();
+  t.policy = { allowTypedText: true, senseCounts: true, redact: true };
+  await t.run(0.5);
+  assert.deepEqual(mux, [{ watchId: 'activity', readSelectedText: false }, { watchId: 'activity', readSelectedText: true }]);
+  assert.deepEqual(t.watches(), []);
 });

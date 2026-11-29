@@ -258,13 +258,14 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             return self._json(409, {"error": "plugin_off", "plugin": off})
         if self.server.no_character and (self.command, path) in CHARACTER_ROUTES:
             return self._json(409, {"error": "no_character"})
+        if self.command != "GET":
+            if path not in ("/reset", "/interaction/gift") and self._resetting():
+                return
+            if path not in ("/integrations/hooks/disconnect", "/context/privacy/sync"):
+                self.server.sync_privacy()
         if route.owner != SERVER and import_module(route.owner).route(self, self.command, path):
             return
-        if self.command != "GET" and path not in ("/reset", "/interaction/gift") and self._resetting():
-            return
         if route.owner != SERVER:  # the owner's route() declined a path the registry matched
-            if self.command == "POST":
-                self.server.sync_privacy()
             return self._json(404, {"error": "not_found"})
         groups = self.route_match.groups() if self.route_match else ()
         if self.command == "POST" and path not in ("/integrations/hooks/disconnect", "/context/privacy/sync"):
@@ -272,9 +273,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         getattr(self, route.action)(*groups)
 
     def _post(self, action, groups):
-        """A handler-owned POST's steps before its action: privacy sync, the shutdown guard, then the body."""
+        """A handler-owned POST's steps before its action: the shutdown guard, then the body."""
         path = urlparse(self.path).path
-        self.server.sync_privacy()
         session_match = SESSION_PATH.match(path)
         commitment_match = COMMITMENT_PATH.match(path)
         if self.server.closing and (path in ("/sessions", "/say") or session_match):

@@ -205,3 +205,18 @@ test('logs.errors reads the last MAX_ERROR_RECORDS lines of each file', () => {
   assert.equal(got[0]!.message, `n${MAX_ERROR_RECORDS + 19}`);
   assert.equal(got.at(-1)!.message, 'n20');
 });
+
+test('avatar lines without NSLog prefix (Windows efw) parse as individual records beyond 200 lines', () => {
+  const input = rows(
+    '2026-11-22T14:05:00.000Z [info] startup ok',
+    ...Array.from({ length: 220 }, (_, i) => `2026-11-22T14:05:01.${String(i).padStart(3, '0')}Z [warn] frame ${i}`),
+  );
+  const got = parseLog('avatar', input, null);
+  assert.equal(got.length, 221);
+  assert.deepEqual(brief(got.slice(0, 3)), [
+    ['info', '[info] startup ok', 0],
+    ['warn', '[warn] frame 0', 0],
+    ['warn', '[warn] frame 1', 0],
+  ]);
+  assert.equal(got.at(-1)!.text, '[warn] frame 219');
+});

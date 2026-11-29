@@ -138,47 +138,38 @@ export function CharacterSettings(p: CharacterSettingsProps) {
   return (
     <div className={styles.set}>
       {p.menu !== false && <Tabs label="设定" keys={false} tabs={iconTabs(tabItems(tabs, n))} value={tab} onChange={(id) => p.onTab(id as CharTab)} />}
-      <Linked offline={p.offline} onRestart={p.onRestart}>
-        <div className={styles.sum} data-theme={theme}>
-          <span className={styles.k}>已修改</span>
-          <b className={styles.n}>{changed.length}</b>
-          <span className={styles.k}>/ {ids.length} 项</span>
-          <span className={styles.sp} />
-          <Btn
-            size="sm"
-            icon="refresh"
-            disabled={p.offline || changed.length === 0 || saving > 0}
-            disabledReason={p.offline ? '角色进程未运行' : changed.length === 0 ? '当前均为默认值' : '正在保存更改'}
-            onClick={reset}
-          >
-            恢复本页默认
-          </Btn>
-        </div>
-        <div className={styles.rows} data-theme={theme}>
-          <SettingRows
-            n={n}
-            tab={tab}
-            set={set}
-            setMany={(changes) => save(changes, '未能保存「主光方向」')}
-            pending={new Set(Object.keys(pending))}
-            failed={failed}
-            offline={p.offline}
-            toast={p.toast}
-          />
-        </div>
-      </Linked>
-    </div>
-  );
-}
-
-/** While she is not running the rows stay, read-only, under a 未接入 strip with 重启角色. */
-function Linked({ offline, onRestart, children }: { offline: boolean; onRestart: () => void; children: ReactNode }) {
-  if (!offline) return <>{children}</>;
-  return (
-    <div className={styles.linked}>
-      <PowerState state="unlinked" mode="block" title="桌面角色" reason="角色进程未运行，当前设定为只读" action={{ label: '重启角色进程', onClick: onRestart }}>
-        {children}
-      </PowerState>
+      {p.offline && (
+        <PowerState state="unlinked" mode="block" title="桌面角色" reason="角色进程未运行，修改将在重启角色进程后生效" action={{ label: '重启角色进程', onClick: p.onRestart }}>
+          {null}
+        </PowerState>
+      )}
+      <div className={styles.sum} data-theme={theme}>
+        <span className={styles.k}>已修改</span>
+        <b className={styles.n}>{changed.length}</b>
+        <span className={styles.k}>/ {ids.length} 项</span>
+        <span className={styles.sp} />
+        <Btn
+          size="sm"
+          icon="refresh"
+          disabled={changed.length === 0 || saving > 0}
+          disabledReason={changed.length === 0 ? '当前均为默认值' : '正在保存更改'}
+          onClick={reset}
+        >
+          恢复本页默认
+        </Btn>
+      </div>
+      <div className={styles.rows} data-theme={theme}>
+        <SettingRows
+          n={n}
+          tab={tab}
+          set={set}
+          setMany={(changes) => save(changes, '未能保存「主光方向」')}
+          pending={new Set(Object.keys(pending))}
+          failed={failed}
+          offline={p.offline}
+          toast={p.toast}
+        />
+      </div>
     </div>
   );
 }

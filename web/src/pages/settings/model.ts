@@ -3,6 +3,7 @@ import { getBridge, type PickedHandle, type SettingValue } from '../../bridge';
 import { saveRefused } from '../../bridge/settings';
 import type { Severity } from '../../domain';
 import type { WireRuntimePublic } from '../../domain/wire';
+import { requestPluginsRefresh } from '../../shell/plugins';
 import { clock, failure, saveModels, saveRuntime } from './api';
 import { modelsBody, modelVals, runtimeBody, runtimeVals, targetOf, type Handles, type Target, type Vals } from './fields';
 import type { Native } from './native';
@@ -261,8 +262,8 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     [set],
   );
 
-  /** Saves every draft at once (the bottom「未应用 N 项」bar): agentd's first, then each service card's; a failed target keeps its
-   *  drafts. Edits made while it runs stay drafts; a second call meanwhile does nothing. True when none of the sent is left. */
+  /** Saves every draft at once (the bottom「未应用 N 项」bar): config.json first, then agentd's, then each service card's;
+   *  a failed target keeps its drafts. Edits made while it runs stay drafts; a second call meanwhile does nothing. True when none of the sent is left. */
   const applyAll = useCallback(async (): Promise<boolean> => {
     const sent = draft;
     const n = Object.keys(sent).length;
@@ -271,14 +272,17 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     applyingNow.current = true;
     setApplying(true);
     try {
-      const agentd = Object.fromEntries(Object.entries(sent).filter(([id]) => targetOf(id)));
-      if (Object.keys(agentd).length && !(await saveAgentd(agentd, `${n} 项改动`))) return false;
-      // A config.json row drafted with them: the plug-in a picked kernel needs.
+      // A config.json row drafted with them (e.g. plugins.harness_bridge) saves before agentd writes.
       const native = Object.fromEntries(Object.entries(sent).filter(([id]) => !targetOf(id) && !serviceOf(id)));
+      let nativeNotApplied = false;
       if (Object.keys(native).length) {
-        if (!(await saveNative(native, `${n} 项改动`)).saved) return false;
+        const res = await saveNative(native, `${n} 项改动`);
+        if (!res.saved) return false;
+        nativeNotApplied = res.notApplied;
         settle(native, {});
       }
+      const agentd = Object.fromEntries(Object.entries(sent).filter(([id]) => targetOf(id)));
+      if (Object.keys(agentd).length && !(await saveAgentd(agentd, `${n} 项改动`))) return false;
       let left = 0;
       const refused: Record<string, ServiceRejected> = {};
       let note: ToastSpec | null = null;
@@ -302,7 +306,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
       }
       setRejected(refused);
       const done = n - left;
-      setToast(note ?? (done ? { message: `已应用 ${done} 项`, severity: 'success' } : null));
+      if (note || !nativeNotApplied) setToast(note ?? (done ? { message: `已应用 ${done} 项`, severity: 'success' } : null));
       return left === 0;
     } finally {
       applyingNow.current = false;
@@ -328,6 +332,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
       setRestarting(false);
     }
     setPending({});
+    requestPluginsRefresh();
     setToast({ message: '后台服务正在重启，完成后改动生效', severity: 'success' });
     return true;
   }, [bridge]);

@@ -9,10 +9,9 @@ import { DIAG_STATE_KEY } from '../../data/diag';
 import { refreshRuntime, runtimeKey } from '../../data/runtime';
 import { useDemo } from '../../shell/demo';
 import { isDevMode } from '../../shell/devMode';
-import { setPlugins } from '../../shell/plugins';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
-import { Btn, ErrBar, pageKeysOff, Region, type RegionSource } from '../../ui';
+import { Btn, ErrBar, Region, type RegionSource } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { playClip } from '../../ui/ToggleClip';
 import { ApplyBar } from './ApplyBar';
@@ -31,7 +30,7 @@ import { useSettingsModel } from './model';
 import type { Native } from './native';
 import { usePerms } from './perms';
 import { demoInit } from './demoInit';
-import { DEFAULT_GROUP, GROUP_IDS, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, NOT_PI_ROWS, PI_ONLY_ROWS, SECTION_GROUP, searchSettings, DRAFT_SECTION, useRowShown, type GroupId, type RegEntry } from './registry';
+import { DEFAULT_GROUP, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, NOT_PI_ROWS, PI_ONLY_ROWS, SECTION_GROUP, searchSettings, DRAFT_SECTION, useRowShown, type GroupId, type RegEntry } from './registry';
 import { SearchResults } from './SearchResults';
 import { SetNav, SetSearch } from './SetNav';
 import { SettingsOverlays } from './SettingsOverlays';
@@ -135,10 +134,6 @@ function SettingsBody() {
     return r ? runtimeView(r) : null;
   }, [qc, demo]);
 
-  // Pages, home keys and rows follow each saved capability switch at once; the backend takes it on its restart.
-  const saved = nativeQ.data?.saved;
-  useEffect(() => void (saved && setPlugins({ ...saved, ...model.vals })), [saved, model.vals]);
-
   useEffect(() => setHl(item), [item]);
   useEffect(() => {
     if (!hl) return;
@@ -187,19 +182,6 @@ function SettingsBody() {
     if (r.group === '@overview') return goPage({ page: 'overview' });
     goRow(r.id, r.group);
   };
-
-  // Q / E step through the groups, as the game's tab bar does; the caps are not drawn.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || e.repeat) return;
-      const step = e.key === 'q' || e.key === 'Q' ? -1 : e.key === 'e' || e.key === 'E' ? 1 : 0;
-      if (!step || pageKeysOff(e)) return;
-      const i = GROUP_IDS.indexOf(group);
-      goGroup(GROUP_IDS[(i + step + GROUP_IDS.length) % GROUP_IDS.length]!);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [group, goGroup]);
 
   const marks: Partial<Record<GroupId, string>> = {};
   if (data.view.voice?.state === 'unreachable') marks.speak = '语音服务未连接';

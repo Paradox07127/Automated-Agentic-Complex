@@ -49,6 +49,8 @@ export interface StepperNumberProps {
   solid?: boolean;
   /** 不在输入时怎么写这个数（「128k」「$2.50」）；输入时写原数 */
   format?: (value: number) => string;
+  /** 手动输入数字时仅做范围裁剪，不按 step 取整 */
+  freeInput?: boolean;
   onChange?: (value: number) => void;
 }
 
@@ -66,10 +68,11 @@ export function Stepper(p: StepperProps): ReactElement {
   return 'min' in p ? <NumberStepper {...p} /> : <ListStepper {...p} />;
 }
 
-function NumberStepper({ label, value, min, max, step, big = step, digits, changed, disabled, disabledReason, compact, solid, format, onChange }: StepperNumberProps) {
+function NumberStepper({ label, value, min, max, step, big = step, digits, changed, disabled, disabledReason, compact, solid, format, freeInput, onChange }: StepperNumberProps) {
   const [text, setText] = useState<string | null>(null);
-  const put = (v: number) => {
-    const next = Number(Math.min(max, Math.max(min, Math.round(v / step) * step)).toFixed(digits ?? 0));
+  const put = (v: number, snap = true) => {
+    const raw = snap ? Math.round(v / step) * step : v;
+    const next = Number(Math.min(max, Math.max(min, raw)).toFixed(digits ?? 0));
     if (next !== value) onChange?.(next);
   };
   const commit = () => {
@@ -78,7 +81,7 @@ function NumberStepper({ label, value, min, max, step, big = step, digits, chang
     // Focus seeds the draft with the value itself: left as it was, it changes nothing, not even onto the grid.
     if (text === String(value)) return;
     const n = Number(text);
-    if (text.trim() !== '' && Number.isFinite(n)) put(n);
+    if (text.trim() !== '' && Number.isFinite(n)) put(n, !freeInput);
   };
   const by = (dir: number) => (e: PressEvent | KeyboardEvent) => put(value + dir * (e.shiftKey ? big : step));
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {

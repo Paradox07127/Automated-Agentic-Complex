@@ -6,10 +6,12 @@
 import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 import type { Handler } from '../../common/bridge.ts';
 import { CARD_PHASES, type ComputerUsePanelState, headAnchor, PANEL_WIDTH, panelFrame } from '../../common/computer-control.ts';
+import { placementToCss } from '../../common/desktop-layout.ts';
 import { PageSession, pageSessionFor } from '../../common/page.ts';
 import type { Point, Rect, ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { computerUsePanelOps, type PanelHost } from '../ops/computer-use.ts';
+import { placementScale } from '../platform/screens.ts';
 
 export interface ControlPanelOptions {
   host: PanelHost;
@@ -114,8 +116,8 @@ export class ControlPanel {
     const { head, visible } = headAnchor(this.o.body(), screens);
     // panelFrame's sizes are CSS pixels: it runs in the space scaled down by the display's placement units per DIP.
     const on = screens.find((s) => sameRect(s.visibleFrame, visible));
-    const k = on ? on.frame.w / this.o.toDip(on.frame).width : 1;
-    const down = (r: Rect): Rect => ({ x: r.x / k, y: r.y / k, w: r.w / k, h: r.h / k });
+    const k = on ? placementScale(on.frame, this.o.toDip) : 1;
+    const down = (r: Rect): Rect => placementToCss(r, k);
     const pointer = this.o.mouse();
     const f = panelFrame(down(head), down(visible), this.fittingHeight, this.shown && this.frame ? down(this.frame) : null,
       { x: pointer.x / k, y: pointer.y / k });

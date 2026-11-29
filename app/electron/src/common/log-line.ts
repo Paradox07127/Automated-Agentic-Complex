@@ -119,12 +119,19 @@ export function parseLog(source: LogSourceId, rows: readonly RawLine[], fallback
     }
     if (source === 'avatar') {
       const m = NSLOG.exec(line);
-      if (!m) {
+      if (m) {
+        const [, y, mo, d, h, mi, s, ms, text = ''] = m;
+        push(off, new Date(+y!, +mo! - 1, +d!, +h!, +mi!, +s!, +ms!).getTime(), avatarLevel(text), text);
+        continue;
+      }
+      if (out.length > 0 && /^[\s{}[\]]/.test(line)) {
         attach(off, line);
         continue;
       }
-      const [, y, mo, d, h, mi, s, ms, text = ''] = m;
-      push(off, new Date(+y!, +mo! - 1, +d!, +h!, +mi!, +s!, +ms!).getTime(), avatarLevel(text), text);
+      const iso = ISO.exec(line);
+      const own = iso ? Date.parse(iso[1]!) : null;
+      const bare = iso ? (iso[2] ?? '') : line;
+      push(off, own !== null && !Number.isNaN(own) ? own : null, avatarLevel(bare), bare);
       continue;
     }
     const m = ISO.exec(line);

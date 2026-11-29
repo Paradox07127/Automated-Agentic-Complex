@@ -197,6 +197,21 @@ class TurnTest(test_server.FeedServerCase):
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual(live, [True])
 
+    def test_clause_splitter_uses_reply_language_over_speech_language(self):
+        from types import SimpleNamespace
+        import daemon.turns as daemon_turns
+        relay = test_server.FakeRelay()
+        relay.language = "zh"
+        self.server.speech = relay
+        self.server.character_agent.settings = SimpleNamespace(snapshot=lambda: {"reply_language": "en"})
+        seen = []
+        real_splitter = daemon_turns.ClauseSplitter
+        with unittest.mock.patch.object(daemon_turns, "ClauseSplitter",
+                                        side_effect=lambda lang="zh": seen.append(lang) or real_splitter(lang)):
+            self.say("hello")
+            self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual(seen, ["en"])
+
     def test_late_observation_is_refused_and_the_line_calls_no_model(self):
         self.server.capture = CaptureManager(self.server.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")),
                                              lambda: test_capture.CODE, None, vision=test_capture.FakeVision())

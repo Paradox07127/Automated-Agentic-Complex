@@ -120,19 +120,25 @@ test('render_ambient off, or an avatar that does not list ambient, asks the help
   }
 });
 
-test('screen: each second the screen under her visual rect without our windows, sent only when it changed', async () => {
+test('screen: every 5 s the screen under her visual rect without our windows, sent only when it changed; screens.list is cached until screens change', async () => {
   const t = setup();
   t.ambient!.start();
   await t.step(1000);
   // C3's AppKit rect in the helper's top-left points of a 900 pt high main display.
   assert.deepEqual(t.captures(), [{ source: 'screen', side: 16, rect: r(100, 300, 300, 400), exclude_pids: [77, 4100] }]);
   assert.deepEqual(t.sent, [{ source: 'screen', colors: colorsOf(128) }]);
+  await t.step(4000);
+  assert.equal(t.captures().length, 1, 'no second screen capture within 5 s');
   await t.step(1000);
   assert.equal(t.captures().length, 2);
   assert.equal(t.sent.length, 1, 'the same colours are not sent again');
   t.env.screen = 140;
-  await t.step(1000);
+  await t.step(5000);
   assert.deepEqual(t.sent.at(-1), { source: 'screen', colors: colorsOf(140) });
+  assert.equal(t.requests.filter(([op]) => op === 'screens.list').length, 1, 'screens.list cached across ticks');
+  t.ambient!.event('workspace.changed', { reason: 'screens' });
+  await t.step(5000);
+  assert.equal(t.requests.filter(([op]) => op === 'screens.list').length, 2, 'screens.list refreshed after screen change');
 });
 
 test('Windows: the visual rect goes to the helper as it is', async () => {
@@ -189,6 +195,8 @@ test('without screen recording permission the wallpaper is sampled in the same s
   await t.step(1000);
   assert.deepEqual(t.captures().map((p) => p.source), ['screen', 'wallpaper']);
   assert.deepEqual(t.sent, [{ source: 'wallpaper', colors: colorsOf(64) }]);
+  await t.step(4000);
+  assert.deepEqual(t.captures().map((p) => p.source), ['screen', 'wallpaper'], 'screen waits its 5 s cooldown too');
   await t.step(1000);
   assert.deepEqual(t.captures().map((p) => p.source), ['screen', 'wallpaper', 'screen'], 'the wallpaper waits its 30 s');
 });
@@ -210,7 +218,7 @@ test('a sample the link does not take is not remembered: the next one goes out',
   t.ambient!.start();
   await t.step(1000);
   t.env.accept = true;
-  await t.step(1000);
+  await t.step(5000);
   assert.deepEqual(t.sent, [{ source: 'screen', colors: colorsOf(128) }]);
 });
 
@@ -231,7 +239,7 @@ test('one sample at a time: a second waits until the helper answers', async () =
   let answer!: (a: HelperAnswer) => void;
   t.env.hold = new Promise((res) => { answer = res; });
   t.ambient!.start();
-  await t.step(3000);
+  await t.step(6000);
   assert.equal(t.captures().length, 1);
   t.env.hold = null;
   answer(ok({ width: 16, height: 16, rgba: Buffer.from(pixels(128)).toString('base64') }));
@@ -240,7 +248,7 @@ test('one sample at a time: a second waits until the helper answers', async () =
   assert.equal(t.captures().length, 2);
 });
 
-test('our own screen capture counts as ours until 3 s after it ends; the wallpaper does not', async () => {
+test('our own screen capture counts as ours until 3 s after it ends, then clears before the next 5 s sample; the wallpaper does not', async () => {
   const t = setup({ mode: 'wallpaper' });
   t.ambient!.start();
   await t.step(1000);
@@ -248,11 +256,12 @@ test('our own screen capture counts as ours until 3 s after it ends; the wallpap
   t.env.mode = 'screen';
   await t.step(1000);
   assert.equal(t.ambient!.ownCaptureRecent, true);
-  t.env.mode = 'off';
   await t.step(2900);
   assert.equal(t.ambient!.ownCaptureRecent, true);
   await t.step(200);
-  assert.equal(t.ambient!.ownCaptureRecent, false);
+  assert.equal(t.ambient!.ownCaptureRecent, false, 'clears during steady-state screen mode so hide_on_screen_capture can trigger');
+  await t.step(1900);
+  assert.equal(t.ambient!.ownCaptureRecent, true, 'next 5 s sample captures again');
 });
 
 test('stop forgets the last sample, so the next start sends at once; nothing runs after stop', async () => {

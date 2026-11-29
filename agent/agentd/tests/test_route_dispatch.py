@@ -76,6 +76,12 @@ class OwnerDeclinesTest(unittest.TestCase):
         self.server.resetting = True
         self.assertEqual(self.request("POST", self.path, {"revision": 1}), (503, {"error": "resetting"}))
 
+    def test_mutating_owner_route_syncs_privacy_before_dispatch(self):
+        seen = []
+        with unittest.mock.patch.object(self.server, "sync_privacy", side_effect=lambda: seen.append("sync")):
+            self.assertEqual(self.request("POST", self.path, {"revision": 1}), (404, {"error": "not_found"}))
+        self.assertEqual(seen, ["sync"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,11 +6,15 @@ from fsutil import atomic_write_text
 from infra.platform import make_private_dir, open_private_file, owned_by_current_user, private_mode
 
 
+class TokenError(OSError):
+    """Raised when a state directory or secret file fails ownership, type, or permission checks."""
+
+
 def ensure_state_dir(path):
     try:
         make_private_dir(path)
     except PermissionError:
-        raise SystemExit(f"{path} must be owned by the current user") from None
+        raise TokenError(f"{path} must be owned by the current user") from None
 
 
 def secret_fd(path, flags):
@@ -19,9 +23,9 @@ def secret_fd(path, flags):
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-            raise SystemExit(f"{path} must be a regular file with one link")
+            raise TokenError(f"{path} must be a regular file with one link")
         if not owned_by_current_user(info):
-            raise SystemExit(f"{path} must be owned by the current user")
+            raise TokenError(f"{path} must be owned by the current user")
         return fd
     except BaseException:
         os.close(fd)
@@ -41,5 +45,5 @@ def read_token(path):
     fd = secret_fd(path, os.O_RDONLY)
     with os.fdopen(fd, "r", encoding="utf-8") as stream:
         if not private_mode(os.fstat(stream.fileno())):
-            raise SystemExit(f"{path} must be mode 0600")
+            raise TokenError(f"{path} must be mode 0600")
         return stream.read().strip()

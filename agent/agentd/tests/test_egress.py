@@ -221,16 +221,37 @@ print('complete long body and email redaction verified')
         self.assertEqual(masked, "Authorization: Bearer [已遮蔽:密钥] [已遮蔽:邮箱] [已遮蔽:电话] [已遮蔽:密钥]")
         self.assertEqual(counts, {"key": 2, "email": 1, "phone": 1})
 
+    def test_count_like_keys_and_non_phone_tokens_are_unchanged(self):
+        from brain.egress import redact
+        payload = json.dumps({"prompt_token": "512", "max_tokens": "4096", "input_token": "10",
+                              "output_tokens": 20, "csrf_token": "secret-val"})
+        masked, counts = redact(payload)
+        self.assertEqual(json.loads(masked), {"prompt_token": "512", "max_tokens": "4096", "input_token": "10",
+                                              "output_tokens": 20, "csrf_token": "[已遮蔽:密钥]"})
+        self.assertEqual(counts, {"key": 1, "email": 0, "phone": 0})
+        for value in (
+            "a13800138000bcdef0123456789abcdef",
+            "13800138000123456789abcdef012345",
+            "0123456789abcdef0123456789abcdef",
+            "id13800138000",
+            "13800138000x",
+            "@@ -1,2 +1,3 @@\n+12345678\n+13800138000",
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(redact(value), (value, {"key": 0, "email": 0, "phone": 0}))
+
 
 class EgressPolicyTest(unittest.TestCase):
-    def test_secret_member_masks_every_json_type(self):
+    def test_secret_member_masks_non_empty_strings_only(self):
         from brain.egress import EgressPolicy
         client = RecordingClient()
         policy = EgressPolicy()
         for value in (1234, True, None, ["marker"], {"nested": "marker"}, ""):
             with self.subTest(value=value):
                 client.create(text=policy.user_text(json.dumps({"password": value, "other": 1234})))
-                self.assertEqual(json.loads(client.bodies[-1][2]["text"]), {"password": "[已遮蔽:密钥]", "other": 1234})
+                self.assertEqual(json.loads(client.bodies[-1][2]["text"]), {"password": value, "other": 1234})
+        client.create(text=policy.user_text(json.dumps({"password": "hunter2", "other": 1234})))
+        self.assertEqual(json.loads(client.bodies[-1][2]["text"]), {"password": "[已遮蔽:密钥]", "other": 1234})
 
     def test_thought_evidence_is_redacted(self):
         from brain.egress import EgressPolicy

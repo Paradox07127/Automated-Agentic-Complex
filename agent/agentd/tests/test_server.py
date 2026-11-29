@@ -40,7 +40,7 @@ from daemon.constants import RECEIPTS_KEPT  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.main import parse_args  # noqa: E402
-from infra.tokens import read_token, write_secret  # noqa: E402
+from infra.tokens import TokenError, read_token, write_secret  # noqa: E402
 from observation import spatial  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from observation import user_state  # noqa: E402
@@ -111,8 +111,9 @@ class UserRoutesTest(unittest.TestCase):
                              200)
             self.assertTrue(self.now()["snapshot"]["typing"])
             policy.write_text('{"sense_input_counts": false}', encoding="utf-8")
-            self.assertEqual(self.request("POST", "/user/coarse", {**base, "input": {}}),
-                             (400, {"error": "invalid_coarse"}))
+            self.assertEqual(self.request("POST", "/user/coarse", {**base, "input": {"keys_10s": 12, "key_idle_s": 0}})[0],
+                             200)
+            self.assertIsNone(self.now()["snapshot"]["typing"])
             policy.write_text('{}', encoding="utf-8")  # never saved: on, as the shell's Settings default is
             self.assertEqual(self.request("POST", "/user/coarse", {**base, "input": {}})[0], 200)
 
@@ -4783,7 +4784,7 @@ class TokenFileTest(unittest.TestCase):
             write_secret(path, "t\n")
             self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
             os.chmod(path, 0o644)
-            with self.assertRaises(SystemExit):
+            with self.assertRaises(TokenError):
                 read_token(path)
 
 

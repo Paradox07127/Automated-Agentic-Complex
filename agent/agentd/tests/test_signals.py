@@ -156,6 +156,15 @@ class SignalsTest(unittest.TestCase):
         self.signals.tick(self.now)
         self.assertEqual(len(self.posts), 1)
 
+    def test_approval_renewed_past_120_seconds_still_alerts(self):
+        self.hook('UserPromptSubmit')
+        self.hook('PermissionRequest', tool_name='Bash', tool_input={'command': 'swift test'})
+        self.now += 80
+        self.hook('Notification', message='waiting for permission')
+        self.now += 50
+        self.signals.tick(self.now)
+        self.assertEqual([p['reason'] for p in self.posts], ['signal.approval_wait'])
+
     def test_approval_wait_silent_while_quiet_and_posts_after(self):
         self.gate.meeting_manual = True
         self.hook('UserPromptSubmit')

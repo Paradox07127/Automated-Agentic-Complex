@@ -144,7 +144,7 @@ test('permissions.request asks the helper for that one permission and answers it
     : p.kind === 'notifications' ? 'granted' : 'denied' }) });
   const { call } = setup({ helper });
   assert.equal(value(await call('permissions.request', ['microphone'])), 'denied');
-  assert.equal(value(await call('permissions.request', ['screenRecording'])), 'notDetermined');
+  assert.equal(value(await call('permissions.request', ['screenRecording'])), 'denied');
   assert.equal(value(await call('permissions.request', ['inputMonitoring'])), 'unsupported');
   assert.equal(value(await call('permissions.request', ['notifications'])), 'granted');
   const windows = new FakeHelper({ 'permissions.request': ok({ state: 'granted' }) });

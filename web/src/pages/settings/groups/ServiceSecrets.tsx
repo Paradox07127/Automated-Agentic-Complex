@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { usePlugins } from '../../../shell/plugins';
 import { Btn, Field } from '../../../ui';
 import { StatusLamp } from '../../../ui/game';
 import { failure, readMotion, saveMotion, testModels, type MotionSource } from '../api';
@@ -11,9 +12,14 @@ import { ApiKeyControl, keyNote } from './ApiKey';
 /** The motion service card's token (GET/PUT /motion/settings), sent once and never read back; it waits while the card has a draft. */
 export function MotionTokenRow({ pending }: { pending: boolean }) {
   const { model, agentdOff } = useSettings();
+  const motionOn = usePlugins().motion_generation;
   const [src, setSrc] = useState<MotionSource | null>(null);
   const [token, setToken] = useState('');
   useEffect(() => {
+    if (!motionOn) {
+      setSrc(null);
+      return;
+    }
     let live = true;
     readMotion().then(
       (r) => live && setSrc(r),
@@ -22,7 +28,7 @@ export function MotionTokenRow({ pending }: { pending: boolean }) {
     return () => {
       live = false;
     };
-  }, [agentdOff]);
+  }, [agentdOff, motionOn]);
   const save = (body: { token: string }, done: string, what: string) =>
     src &&
     void saveMotion({ backend: src.backend, ...body }).then(

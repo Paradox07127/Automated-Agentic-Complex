@@ -151,7 +151,8 @@ function fakeWindow() {
 
 const rect = (r: Rect) => `${r.x},${r.y} ${r.w}x${r.h}`;
 
-function overlayWith(start: ReturnType<typeof resizeStart> = { frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame }) {
+function overlayWith(start: ReturnType<typeof resizeStart> = { frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame },
+  o: { toDip?: (r: Rect) => { x: number; y: number; width: number; height: number } } = {}) {
   const { win, calls, emit } = fakeWindow();
   const placed: string[] = [];
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
@@ -165,7 +166,7 @@ function overlayWith(start: ReturnType<typeof resizeStart> = { frame: frame(1), 
       return win;
     },
     // Main screen 900 high, y down.
-    toDip: (r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h }),
+    toDip: o.toDip ?? ((r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h })),
     fromC3: (b) => b, cursor: () => cursor,
     presses: (l) => {
       listeners.add(l);
@@ -300,3 +301,20 @@ for (const event of ['render-process-gone', 'unresponsive']) {
     }
   });
 }
+
+test('on a HiDPI display (200% Windows placement units), resize pushes CSS px and scales drag deltas back to placement px', () => {
+  const o = overlayWith({ frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame }, {
+    toDip: (r) => ({ x: r.x / 2, y: (1800 - (r.y + r.h)) / 2, width: r.w / 2, height: r.h / 2 }),
+  });
+  try {
+    assert.equal(o.overlay.begin(), true);
+    o.call('resize.onState', 1);
+    const initial = o.pushed.at(-1) as { frame: { x: number; y: number; width: number; height: number } };
+    assert.deepEqual(initial.frame, { x: 350, y: 187.5, width: 60, height: 100 });
+    // Dragging +30/+50 CSS px on a 200% display is +60/+100 placement px (same as dragging +60/+100 at 100%).
+    o.call('resize.drag', 'bottomRight', 30, 50);
+    assert.equal(o.placed.at(-1), 'preview 1.5 700,200 180x300');
+  } finally {
+    o.overlay.stop();
+  }
+});

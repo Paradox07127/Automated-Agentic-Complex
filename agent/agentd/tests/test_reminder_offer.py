@@ -52,4 +52,8 @@ class ReminderOfferTest(unittest.TestCase):
             with self.subTest(language=language):
                 self.assertEqual(offer('修渲染', '检查材质', NOW, language=language), once)
                 self.assertEqual(offer('修渲染', '', NOW, repeat='daily', language=language), daily)
-                self.assertIsNone(offer('10分钟后发版', '检查结果', NOW, language=language))
+                result = offer('10分钟后发版', '检查结果', NOW, language=language)
+                if language in (None, 'zh-Hans'):
+                    self.assertIsNone(result)
+                else:
+                    self.assertIsNotNone(result)

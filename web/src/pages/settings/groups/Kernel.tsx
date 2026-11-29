@@ -113,7 +113,7 @@ function KernelPick({ acp }: { acp: AcpState }) {
   return (
     <>
       {cur && <KernelCard cur={cur} altOf={altOf} onSwitch={switchTo} />}
-      <Slab id="kernel" indent label={labelOf('kernel')}>
+      <Slab id="kernel" indent alwaysShow label={labelOf('kernel')}>
         <Table
           label="内核"
           selected={selected}

@@ -1002,3 +1002,10 @@ test('feed speech_failed is one notice per reason in 10 minutes, its reason in w
   h.source.speechFailed(JSON.stringify({ speech_id: 's5', reason: 'http_401' }));
   assert.deepEqual(titles(), ['这句没能读出来：语音服务令牌无效']);
 });
+
+test('reminder_due without an array commitment_ids does not throw', () => {
+  const h = new Harness();
+  assert.equal(h.source.announce(JSON.stringify({ seq: 9, level: 'P0', kind: 'reminder_due', headline: '喝水', detail: null,
+    speak: false, gate: null, project: null, session_id: null, origin: 'c-1', commitment_ids: null })), true);
+  assert.equal(h.card('announce-9')?.title, '喝水');
+});

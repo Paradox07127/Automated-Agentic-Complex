@@ -26,7 +26,7 @@ SEARCH = ("SELECT h.id, h.turn_id, h.character_id, h.source, h.user_text, h.repl
           f" WHERE history_fts MATCH ? AND h.id IN (SELECT id FROM history_turns WHERE {HEARD} AND {SAID})"
           f" AND h.id NOT IN (SELECT id FROM history_turns WHERE {HEARD} AND {SAID} ORDER BY id DESC LIMIT ?)"
           " ORDER BY bm25(history_fts) LIMIT ?")
-TOKEN = re.compile("[\u3400-\u9fff\uf900-\ufaff]+|[0-9a-z]+")
+TOKEN = re.compile("[\u3040-\u309f\u30a0-\u30ff\u30fc\u3400-\u9fff\uf900-\ufaff]+|[0-9a-z]+")
 
 
 def terms(text):
@@ -76,7 +76,7 @@ class History:
                                 (row_id, _body(user_text, reply)))
             conversation_id = conversation_id or self.conversations._active(character_id)
             self.db.execute("INSERT INTO conversation_turns VALUES(?,?)", (event_id, conversation_id))
-            if user_text.strip():
+            if source in ("text", "voice") and user_text.strip():
                 self.db.execute("UPDATE conversations SET title=?,revision=revision+1 WHERE id=? AND title='新对话'",
                                 (user_text.strip().splitlines()[0][:80], conversation_id))
             self.db.commit()
@@ -123,7 +123,8 @@ class History:
         with self.lock:
             if blank:  # a title record() took from these words goes with them
                 said = self.db.execute("SELECT t.conversation_id, h.user_text FROM history_turns h JOIN conversation_turns t"
-                                       " USING (event_id) WHERE h.turn_id = ?", (turn_id,)).fetchall()
+                                       " USING (event_id) WHERE h.turn_id = ? AND h.source IN ('text', 'voice')",
+                                       (turn_id,)).fetchall()
                 self.db.executemany("UPDATE conversations SET title='新对话',revision=revision+1 WHERE id=? AND title=?",
                                     [(ident, text.strip().splitlines()[0][:80]) for ident, text in said if text.strip()])
             changed = self.db.execute(f"UPDATE history_turns SET state = 'cancelled'{words} WHERE turn_id = ?",
@@ -247,7 +248,7 @@ class Conversations:
             keys = [c[0] for c in cursor.description]
             rows = [dict(zip(keys, row)) for row in cursor]
         for row in rows:
-            shown = re.sub(r'\[[a-z_]+:[^\[\]\n]*\]', '', row['preview'] or '')
+            shown = re.sub(r'\[(?:intent|motion|point):[^\[\]\n]*\]', '', row['preview'] or '')
             row['preview'] = ' '.join(shown.split())[:60]
             for flag in ('active', 'pinned', 'archived'):
                 row[flag] = bool(row[flag])

@@ -5,10 +5,19 @@ import json
 from pathlib import Path
 import re
 
+import c1
+
 SECTIONS = ("talk", "react", "touch", "idle")
-MAX_LENGTH = 8.0  # s: longer clips are never matched
+MIN_LENGTH, MAX_LENGTH = c1.MOTION_LENGTH  # s: C1 bounds play.length to [0.2, 10.0]
 GROUPS = [dict(g, pattern=re.compile(g["regex"], re.I))
           for g in json.loads((Path(__file__).with_name("phrases.json")).read_text(encoding="utf-8"))]
+
+
+def package_mtimes(package_root):
+    """Mtimes of the animation catalog files under package_root so callers can invalidate caches on in-place edits."""
+    return tuple((str(p), p.stat().st_mtime_ns)
+                 for d in sorted(Path(package_root).glob("runtime/characters/*/animation"))
+                 for p in (d / "actions.json", d / "clip-catalog.json") if p.exists())
 
 
 def load(package_root):
@@ -35,7 +44,7 @@ def playable(package_root):
                     or not names or any(name not in lengths for name in names):
                 continue
             length = action.get("duration") or sum(lengths[name] for name in names)
-            if 0 < length <= MAX_LENGTH:
+            if MIN_LENGTH <= length <= MAX_LENGTH:
                 found.append((action, round(length, 3)))
     return found
 

@@ -396,3 +396,15 @@ class ConsentPolicyTest(unittest.TestCase):
                 self.assertEqual(load.call_count,2)
                 path.unlink()
                 self.assertIs(saved_switch(path,'cloud_summary'),False)
+
+    def test_changing_policy_retries_and_falls_back_to_cached_entry(self):
+        import os
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'config.json'
+            path.write_text(json.dumps({'cloud_summary': True}), encoding='utf-8')
+            self.assertIs(saved_switch(path, 'cloud_summary'), True)
+            path.write_text(json.dumps({'cloud_summary': False}), encoding='utf-8')
+            real_fstat = os.fstat
+            with patch('observation.privacy.os.fstat',
+                       side_effect=lambda fd: NS(st_ino=-1, st_mtime_ns=-1, st_size=real_fstat(fd).st_size)):
+                self.assertIs(saved_switch(path, 'cloud_summary'), True)

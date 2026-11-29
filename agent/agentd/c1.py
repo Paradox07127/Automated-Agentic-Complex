@@ -7,9 +7,6 @@ from pathlib import Path
 import re
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder off the path
-from brain.markers import INTENTS  # noqa: E402
-
 TYPES = ("idle", "observe", "short_walk", "sit", "hold_window_edge", "climb_window_top", "attend_session",
          "accompany", "listen", "think", "face", "perform")
 CHANNELS = ("voice", "mouth", "eyes", "head", "left_hand", "right_hand", "full_body", "contact")
@@ -99,7 +96,7 @@ def _short_str(value, limit):
 
 
 def _number_in(value, bounds):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and bounds[0] <= value <= bounds[1]
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and bounds[0] <= value <= bounds[1]
 
 
 def _target(message):
@@ -119,7 +116,8 @@ def _target(message):
             if not isinstance(target.get("display_session"), str) or not (window_id is None or _int(window_id)):
                 problems.append("session target needs display_session and window_id (int or null)")
         elif kind == "point":
-            if not all(isinstance(target.get(k), (int, float)) for k in ("x", "y")) or not _int(target.get("display_id")):
+            if not all(isinstance(target.get(k), (int, float)) and not isinstance(target.get(k), bool)
+                       and math.isfinite(target.get(k)) for k in ("x", "y")) or not _int(target.get("display_id")):
                 problems.append("point target needs x, y and display_id")
         elif kind == "object":
             if not _str_or_none(target.get("object_id", 0)):
@@ -145,7 +143,7 @@ def _motion(motion):
         if not isinstance(motion.get(key), str) or not SHA256.fullmatch(motion[key]):
             problems.append(f"motion.{key} is 64 lowercase hex characters")
     length = motion.get("length_s")
-    if isinstance(length, bool) or not isinstance(length, (int, float)) \
+    if isinstance(length, bool) or not isinstance(length, (int, float)) or not math.isfinite(length) \
             or not MOTION_LENGTH[0] <= length <= MOTION_LENGTH[1]:
         problems.append(f"motion.length_s is a number in {MOTION_LENGTH[0]}-{MOTION_LENGTH[1]}")
     return problems
@@ -159,7 +157,7 @@ def _action(action):
     if not isinstance(action.get("id"), str) or not action["id"] or len(action["id"].encode()) > ACTION_ID_MAX:
         problems.append(f"action.id is a string of 1-{ACTION_ID_MAX} bytes")
     length = action.get("length_s")
-    if isinstance(length, bool) or not isinstance(length, (int, float)) \
+    if isinstance(length, bool) or not isinstance(length, (int, float)) or not math.isfinite(length) \
             or not MOTION_LENGTH[0] <= length <= MOTION_LENGTH[1]:
         problems.append(f"action.length_s is a number in {MOTION_LENGTH[0]}-{MOTION_LENGTH[1]}")
     return problems
@@ -295,6 +293,7 @@ def _behavior(m):
     if not _str_or_none(m.get("replaces")) or not isinstance(m.get("trace_id"), str):
         problems.append("replaces is a behavior_id or null; trace_id is a string")
     if (m.get("trigger") or {}).get("event") == "typing" and isinstance(intensity, (int, float)) \
+            and not isinstance(intensity, bool) and math.isfinite(intensity) \
             and (intensity > TYPING_MAX or m["type"] in MOVING):
         problems.append("while the user types: intensity <= 0.3 and no walking or climbing")
     return problems
@@ -315,6 +314,7 @@ def _cancel(m):
 
 
 def _clause_intent(m):
+    from brain.markers import INTENTS
     problems = []
     if m.get("intent") not in INTENTS:
         problems.append(f"unknown intent {m.get('intent')!r}")
@@ -658,4 +658,5 @@ def main(folder):
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder off the path
     sys.exit(main(sys.argv[1]))

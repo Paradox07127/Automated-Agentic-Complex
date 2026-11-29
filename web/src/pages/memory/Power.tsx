@@ -5,10 +5,10 @@ import { navigate } from '../../shell/nav';
 import { toast } from '../../shell/toast';
 import { PowerState } from '../../ui/game';
 
-/** A tab whose plug-in is off in 隐私: the tab's content stays, greyed and inert, under a board that leads to its switch. */
-export function Off({ plugin, title, reason, children }: { plugin: PluginId; title: string; reason: string; children: ReactNode }) {
+/** A tab whose plug-in is off: the tab's content stays, greyed and inert, under a board that leads to its switch. */
+export function Off({ plugin, group = 'privacy', title, reason, children }: { plugin: PluginId; group?: 'privacy' | 'kernel' | 'perm'; title: string; reason: string; children: ReactNode }) {
   return (
-    <PowerState state="off" mode="page" title={title} reason={reason} action={{ label: '前往开启', onClick: () => navigate({ page: 'settings', group: 'privacy', item: `plugins.${plugin}` }) }}>
+    <PowerState state="off" mode="page" title={title} reason={reason} action={{ label: '前往开启', onClick: () => navigate({ page: 'settings', group, item: `plugins.${plugin}` }) }}>
       {children}
     </PowerState>
   );

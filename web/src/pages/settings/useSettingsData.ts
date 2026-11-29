@@ -11,6 +11,7 @@ import { diagView } from './diag';
 import { loadNative, type SchemaRow } from './native';
 import type { WireModelSettings } from './wire';
 import { useAgentdConnection } from '../../data/agentdConnection';
+import { usePlugins } from '../../shell/plugins';
 
 const once = { refetchOnWindowFocus: false } as const;
 
@@ -23,6 +24,7 @@ export function useSettingsData(demo: string | null) {
   const bridge = getBridge();
   const qc = useQueryClient();
   const fake = !window.agenticComplex;
+  const plugins = usePlugins();
 
   const native = useQuery({ queryKey: ['settings', 'native', demo], queryFn: () => loadNative(bridge), ...once });
   const schema = useQuery({
@@ -32,10 +34,10 @@ export function useSettingsData(demo: string | null) {
   });
   const connection = useAgentdConnection();
   const runtime = useRuntimePublic({ demo });
-  const models = useQuery({ queryKey: ['settings', 'models'], queryFn: () => (fake && demo ? get<WireModelSettings>(`/model/settings?demo=${demo}`) : readModels()), ...once });
+  const models = useQuery({ queryKey: ['settings', 'models'], queryFn: () => (fake && demo ? get<WireModelSettings>(`/model/settings?demo=${demo}`) : readModels()), enabled: plugins.light_ai, ...once });
   const diag = useDiagState(once);
-  const blacklist = useBlacklist(once);
-  const scopes = useQuery({ queryKey: ['settings', 'scopes'], queryFn: async () => (await readScopes()).scopes, ...once });
+  const blacklist = useBlacklist({ ...once, enabled: plugins.screen_awareness });
+  const scopes = useQuery({ queryKey: ['settings', 'scopes'], queryFn: async () => (await readScopes()).scopes, enabled: plugins.personal_agent, ...once });
   useEffect(
     () =>
       bridge.diag.subscribe(

@@ -7,26 +7,40 @@ import json
 import os
 from pathlib import Path
 import threading
+import time
 
 PAUSE_MAX = 1440  # minutes the user's observation pause may last
 _PARSED = {}  # path -> ((st_ino, st_mtime_ns, st_size), body) of its last good read; callers only read the body
+_PARSED_LOCK = threading.Lock()
 
 
 def _saved(path):
     path = Path(path)
+    key_path = str(path)
     current = path.stat()
     key = (current.st_ino, current.st_mtime_ns, current.st_size)
-    cached = _PARSED.get(str(path))
+    with _PARSED_LOCK:
+        cached = _PARSED.get(key_path)
     if cached is not None and cached[0] == key:
         return cached[1]
-    with path.open(encoding="utf-8") as source:
-        body = json.load(source)
-        read = os.fstat(source.fileno())
-    current = path.stat()
-    if (read.st_ino, read.st_mtime_ns) != (current.st_ino, current.st_mtime_ns) or not isinstance(body, dict):
-        raise ValueError("changing policy")
-    _PARSED[str(path)] = ((read.st_ino, read.st_mtime_ns, read.st_size), body)
-    return body
+    for attempt in range(4):
+        with path.open(encoding="utf-8") as source:
+            body = json.load(source)
+            read = os.fstat(source.fileno())
+        current = path.stat()
+        if (read.st_ino, read.st_mtime_ns) == (current.st_ino, current.st_mtime_ns):
+            if not isinstance(body, dict):
+                raise ValueError("changing policy")
+            with _PARSED_LOCK:
+                _PARSED[key_path] = ((read.st_ino, read.st_mtime_ns, read.st_size), body)
+            return body
+        if attempt < 3:
+            time.sleep(0.01)
+    with _PARSED_LOCK:
+        cached = _PARSED.get(key_path)
+    if cached is not None:
+        return cached[1]
+    raise ValueError("changing policy")
 
 
 def saved_value(path, key, default):

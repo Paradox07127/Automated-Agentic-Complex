@@ -11,7 +11,8 @@ import time
 from infra.platform import new_group_options, release_group, signal_group, track_group
 
 from .pi_config import PiConfig, pi_runner_environment
-from .transport import MAX_FRAME, HarnessError, ManagedClaudeSession, cancelled_now, classify_failure
+from .profile_cleanup import lock_runner_actor, release_runner_actor
+from .transport import MAX_FRAME, HarnessError, ManagedClaudeSession, _reaping, _reaping_lock, cancelled_now, classify_failure
 
 RUNNER = Path(__file__).with_name("pi_runner.mjs")
 # pi_runner's result subtype when a run stops at config max_budget_usd or max_turns -> its failure code.
@@ -139,6 +140,10 @@ class ManagedPiSession(ManagedClaudeSession):
 
     def _spawn(self, system_prompt):
         """A new runner for this session; system_prompt None marks one prewarm started, which awaits its init."""
+        with _reaping_lock:
+            pending = _reaping.get(Path(self.config.state_dir).absolute())
+        if pending is not None:
+            pending.join()
         with self._state_lock:
             self._generation += 1
             generation = self._generation
@@ -146,13 +151,19 @@ class ManagedPiSession(ManagedClaudeSession):
             self._seen_tools = set()
             try:
                 env = pi_runner_environment(self.config.state_dir)
+                self._runner_actor = lock_runner_actor(self.config.state_dir)
+                options = new_group_options()
+                if self._runner_actor and self._runner_actor.dir_fds:
+                    options["pass_fds"] = (self._runner_actor.lock,)
                 # The runtime directory lets the runner import the SDK before its init arrives.
                 self._proc = subprocess.Popen([self.config.node, str(self.runner_path), str(self.config.runtime_dir)],
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                     cwd=str(Path(self.config.state_dir).resolve() / "workspace"), env=env,
-                    bufsize=0, close_fds=True, **new_group_options())
+                    bufsize=0, close_fds=True, **options)
                 track_group(self._proc)
             except OSError as error:
+                release_runner_actor(self._runner_actor)
+                self._runner_actor = None
                 raise HarnessError("pi_runtime_unavailable") from error
             self._system_prompt = system_prompt
             self._first_query = True

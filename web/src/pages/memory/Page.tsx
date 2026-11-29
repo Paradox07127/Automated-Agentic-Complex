@@ -52,12 +52,12 @@ export function MemoryPage() {
   const now = pageNow();
 
   const owner = params.get('owner');
-  const mem = useMemory({ owner, enabled: state !== 'loading' && state !== 'error' });
+  const plugins = usePlugins();
+  const mem = useMemory({ owner, enabled: plugins.light_ai && state !== 'loading' && state !== 'error' });
   const roster = useQuery({ queryKey: ['character', 'list'], queryFn: () => getBridge().character.list(), enabled: owner != null });
   const who = owner ? (roster.data?.find((c) => c.id === owner)?.name ?? '这个角色') : null;
-  const runs = useLastConsolidation(state == null || state === 'error');
+  const runs = useLastConsolidation(plugins.light_ai && (state == null || state === 'error'));
   const empty = state === 'empty';
-  const plugins = usePlugins();
   const work = useQuery({
     queryKey: ['memory', 'tasks'],
     queryFn: async () => (await get<MemoryTasksResponse>('/memory/tasks?status=active,parked,done,uncertain')).tasks,
@@ -81,7 +81,9 @@ export function MemoryPage() {
   useEffect(() => setPicked(viewParam(params)), [params]);
 
   // /feed memory events (server.py, integration.py, memory_pipeline.py): rows change live, a finished run moves 上次整理.
+  const anyPlugin = plugins.light_ai || plugins.daily_brief || plugins.screen_awareness;
   useEffect(() => {
+    if (!anyPlugin) return;
     return getBridge().feed.subscribe(
       (e) => {
         if (e.event === 'reset') for (const queryKey of [['memory'], EPISODES_KEY]) void qc.invalidateQueries({ queryKey });
@@ -102,7 +104,7 @@ export function MemoryPage() {
         for (const queryKey of [['memory'], EPISODES_KEY]) void qc.invalidateQueries({ queryKey });
       },
     );
-  }, [qc]);
+  }, [qc, anyPlugin]);
 
   const report = (r: WriteResult, done: string, verb: string): boolean => {
     toast(r.ok ? done : r.conflict ? `未能${verb}：已在其他位置更新，已重新读取` : `未能${verb}：${r.message}`);
@@ -247,14 +249,16 @@ export function MemoryPage() {
         tabs={tabs.length > 1 && <Tabs label="记忆视图" keys={false} value={view} onChange={(id) => setPicked(id as View)} tabs={tabs} />}
         right={view !== 'pipeline' && rec}
         action={
-          recording ? (
-            <Btn size="sm" variant="secondary" onClick={() => void onRecording(false)}>
-              暂停记录
-            </Btn>
-          ) : (
-            <Btn size="sm" variant="secondary" tail="play" onClick={() => void onRecording(true)}>
-              恢复记录
-            </Btn>
+          view !== 'pipeline' && !offline && plugins.light_ai && (
+            recording ? (
+              <Btn size="sm" variant="secondary" onClick={() => void onRecording(false)}>
+                暂停记录
+              </Btn>
+            ) : (
+              <Btn size="sm" variant="secondary" tail="play" onClick={() => void onRecording(true)}>
+                恢复记录
+              </Btn>
+            )
           )
         }
       />
@@ -276,6 +280,10 @@ export function MemoryPage() {
             <Review reads={false} />
           </Off>
         )
+      ) : !plugins.light_ai ? (
+        <Off plugin="light_ai" group="kernel" title="AI 对话" reason="已在「设置 › 内核」中关闭「AI 对话」，暂不记录或整理个人记忆。">
+          {archive}
+        </Off>
       ) : offline ? (
         <Unlinked title="后台服务" reason="后台服务已断开，无法读取或写入记忆；请重启后台服务后恢复。">
           {archive}

@@ -11,8 +11,8 @@ const MODIFIER_CODES = new Set(['ShiftLeft', 'ShiftRight', 'ControlLeft', 'Contr
 const TIMEOUT_MS = 15_000;
 
 export interface HotkeyRecorderOptions {
-  /** The main window's contents; null while it is closed, which records nothing. */
-  contents(): Pick<WebContents, 'on' | 'off' | 'isDestroyed'> | null;
+  /** Fallback contents when `record` receives none; null while it is closed, which records nothing. */
+  contents?(): Pick<WebContents, 'on' | 'off' | 'isDestroyed'> | null;
   /** The C12 platform helper; null without one, which records no right Option. */
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperReply> } | null;
   clock?: { after(ms: number, fn: () => void): () => void };
@@ -29,9 +29,9 @@ export class HotkeyRecorder {
 
   /** The config.json name of the next hot key; null on Esc, after 15 s, when another recording starts, when the page goes
    *  (navigation, crash or close) and on `cancel`. */
-  record(rightOption: boolean): Promise<string | null> {
+  record(rightOption: boolean, target?: Pick<WebContents, 'on' | 'off' | 'isDestroyed'> | null): Promise<string | null> {
     this.cancel();
-    const contents = this.o.contents();
+    const contents = target !== undefined ? target : (this.o.contents?.() ?? null);
     if (!contents || contents.isDestroyed()) return Promise.resolve(null);
     this.lastId += 1;
     const id = this.lastId;

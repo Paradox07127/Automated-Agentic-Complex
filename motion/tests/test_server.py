@@ -226,6 +226,8 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.httpd.worker.inflight, 2)
         status, _, reply = self.call('/v1/generate', {'prompt': 'third', 'seconds': 1})
         self.assertEqual((status, json.loads(reply)), (503, {'error': 'busy'}))
+        invalid_status, _, _ = self.call('/v1/generate', {'prompt': 'third'})
+        self.assertEqual(invalid_status, 400)
         self.assertTrue(json.loads(self.call('/v1/health')[2])['busy'])
         gate.set()
         first.join(10); second.join(10)

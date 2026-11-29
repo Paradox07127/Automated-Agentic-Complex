@@ -6,7 +6,7 @@ import { type AnchorInput, AnchorTracker, placementBox } from '../src/common/des
 import { DesktopFollow, type FollowPanel } from '../src/common/desktop-follow.ts';
 import {
   anchorPayload, cardIn, fallbackInsets, inside, inset, keepOut, keepOutOf, type LayoutMemory, overlaps, type PanelRequest, place,
-  torsoAndFace, wheelFrame, ZERO_INSETS, type AnchorPayload,
+  placementToCss, torsoAndFace, wheelFrame, ZERO_INSETS, type AnchorPayload,
 } from '../src/common/desktop-layout.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 
@@ -624,4 +624,12 @@ test('快速输入 closes an open console', () => {
   f.openQuickInput();
   assert.equal(f.consoleOpen, false);
   assert.deepEqual(consoleCommands, [{ kind: 'close' }]);
+});
+
+test('placementToCss and anchorPayload scale toHead and room into CSS px on HiDPI screens', () => {
+  assert.deepEqual(placementToCss(r(200, 100, 400, 800), 2), r(100, 50, 200, 400));
+  const { placements: p } = layout(r(600, 100, 200, 400));
+  const a = anchorPayload('bubble', p.bubble!, 'settled', r(700, 500, 0, 0), [main], () => 2);
+  assert.deepEqual(a.toHead, { dx: -129, dy: -50 });
+  assert.deepEqual(a.room, { width: 748, height: 471 });
 });

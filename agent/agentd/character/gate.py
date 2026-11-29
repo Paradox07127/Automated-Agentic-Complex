@@ -119,14 +119,15 @@ class Gate:
         key: groups this decision with the events of what it is for; None gives it its own.
         commit False: an admitted line is counted later, by commit()."""
         now = now or datetime.datetime.now()
-        reason = None if level == "P0" else self._reason(category, now, level)
-        if commit and level != "P0" and reason is None:
-            self.commit(category, now)
-        if reason is not None:
-            if self._day != now.date():
-                self._day, self._count, self._blocked = now.date(), 0, 0
-            self._blocked += 1
-            self._save()
+        with self._settings_lock:
+            reason = None if level == "P0" else self._settled_reason(category, now, level)
+            if commit and level != "P0" and reason is None:
+                self._commit_locked(category, now)
+            if reason is not None:
+                if self._day != now.date():
+                    self._day, self._count, self._blocked = now.date(), 0, 0
+                self._blocked += 1
+                self._save()
         self.report(category, level, reason, key)
         return reason is None, reason
 
@@ -142,6 +143,10 @@ class Gate:
     def commit(self, category, now=None):
         """Start the cooldowns of a non-P0 line and add it to the daily count."""
         now = now or datetime.datetime.now()
+        with self._settings_lock:
+            self._commit_locked(category, now)
+
+    def _commit_locked(self, category, now):
         if self._day != now.date():
             self._day, self._count, self._blocked = now.date(), 0, 0
         self._last[category] = self._last_any = now

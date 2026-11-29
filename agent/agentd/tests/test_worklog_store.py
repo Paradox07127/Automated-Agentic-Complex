@@ -179,7 +179,7 @@ class WorkLogStoreTest(unittest.TestCase):
             self.log.put_day("day", date, {"timezone": "Asia/Shanghai", "headline": "h", "body": {}, "inject": "i",
                                            "partial": False, "sources": [], "requires": requires})
         deleted = self.log.delete_permissions({"typed_text"})
-        self.assertEqual(set(deleted), {typed, typed_task, "day-2026-11-03"})
+        self.assertEqual(set(deleted), {typed, typed_task, "aster-day-2026-11-03"})
         self.assertEqual([s["id"] for s in self.log.sessions_on(TODAY)], [kept])
         self.assertEqual([t["id"] for t in self.log.tasks()], [page_task])
         self.assertIsNone(self.log.day("2026-11-03"))

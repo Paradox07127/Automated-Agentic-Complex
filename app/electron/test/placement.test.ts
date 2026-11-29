@@ -16,6 +16,7 @@ import {
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { loadConfig } from '../src/main/config.ts';
+import { flushLogs } from '../src/main/log.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { AvatarPlacer, type PlacementLink } from '../src/main/placement/controller.ts';
@@ -135,13 +136,15 @@ test('the launch display is the last one while connected', () => {
   }
 });
 
-test('a failed write is logged with its file and error', () => {
+test('a failed write is logged with its file and error', async () => {
   const t = tempDir();
   try {
     mkdirSync(join(t.dir, 'state.json'));
     saveLastDisplay(t.dir, 'aster', 2);
+    await flushLogs();
     assert.match(readFileSync(join(t.dir, 'logs', 'companion.log'), 'utf8'), /placement: PLACEMENT write_failed state\.json \S/);
   } finally {
+    await flushLogs();
     t.done();
   }
 });
@@ -433,12 +436,18 @@ test('KeepClearTests: settle, typing pause, each id once, cooldown, dialog skips
   assert.deepEqual(first, { send: { id: 'kc-f1f8795945d43932', kind: 'text_input', rects: [field.frame] } }, "Swift's id for this hit");
   assert.equal(s.update([field], body, Infinity, false, 20), null);
   assert.equal(s.update([away], body, Infinity, false, 21), 'drop');
-  assert.equal(s.update([field], body, Infinity, false, 40), null, 'the same id again');
+  assert.equal(s.update([field], body, Infinity, false, 40), null, 'waits settle after drop');
+  assert.deepEqual(s.update([field], body, Infinity, false, 41.2), first, 'sentIds cleared on drop so the same id sends again after settle');
 
+  // Urgent targets (dialog, banner) are not blocked by keyIdle, while non-urgent targets are.
   s = new KeepClearState();
   assert.equal(s.update([field], body, 0.1, false, 0), null);
   assert.equal(s.update([field], body, 1.4, false, 1.4), null);
   assert.notEqual(sentId(s.update([field], body, 1.5, false, 1.5)), null, 'the first tick after the pause');
+  const urgentDlg = kc('dialog', 110, 110);
+  s = new KeepClearState();
+  assert.equal(s.update([urgentDlg], body, 0.1, false, 0), null);
+  assert.equal(sentId(s.update([urgentDlg], body, 0.1, false, 1.2)), keepClearId([urgentDlg]), 'urgent dialog ignores keyIdle');
 
   s = new KeepClearState();
   s.update([field], body, Infinity, false, 0);

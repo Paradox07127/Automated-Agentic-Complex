@@ -47,15 +47,27 @@ const KERNEL_ERR: Record<string, string> = {
   api_error: '调用失败',
 };
 
+function avatarNode(child: Health['avatar']['child'], fps: number | null, wide: boolean): ChainNode {
+  const label = wide ? '桌面角色' : '角色';
+  if (typeof child === 'object') {
+    return { key: 'avatar', label, st: 'broken', sub: `${child.backoff} s 后重启`, fix: '查看进程', backoff: child.backoff };
+  }
+  if (child === 'running' || child === 'external') {
+    const sub = fps != null ? `${fps} fps` : child === 'external' ? '外部进程' : '运行中';
+    return { key: 'avatar', label, st: 'done', sub, fix: '重启角色' };
+  }
+  if (child === 'starting') return { key: 'avatar', label, st: 'idle', sub: '启动中', fix: '查看进程' };
+  if (child === 'port_in_use') return { key: 'avatar', label, st: 'broken', sub: '端口被占用', fix: '查看进程' };
+  if (child === 'failed') return { key: 'avatar', label, st: 'broken', sub: '启动失败', fix: '重启角色' };
+  return { key: 'avatar', label, st: 'broken', sub: '已停止', fix: '重启角色' };
+}
+
 function nodesOf(h: Health, now: number, wide: boolean, retryLeft: number | null): [ChainNode, ChainNode[]] {
   const up = h.agentd.up;
-  const child = h.avatar.child;
   const root: ChainNode = { key: 'agentd', label: wide ? '后台服务' : '后台', st: up ? 'done' : 'broken', sub: up ? formatDuration(now - h.agentd.started_at) : '无响应', fix: '重启后台服务' };
   const branches: ChainNode[] = [
     { key: 'runtime', label: wide ? '执行内核' : '内核', st: h.runtime.ready ? 'done' : 'broken', sub: h.runtime.ready ? h.runtime.name : (KERNEL_ERR[h.runtime.error ?? ''] ?? '未就绪'), fix: '前往设置重新检测' },
-    typeof child === 'object'
-      ? { key: 'avatar', label: wide ? '桌面角色' : '角色', st: 'broken', sub: `${child.backoff} s 后重启`, fix: '查看进程', backoff: child.backoff }
-      : { key: 'avatar', label: wide ? '桌面角色' : '角色', st: child === 'running' ? 'done' : 'broken', sub: child === 'running' ? (h.avatar.fps != null ? `${h.avatar.fps} fps` : '运行中') : '已停止', fix: '重启角色' },
+    avatarNode(h.avatar.child, h.avatar.fps, wide),
     { key: 'voice', label: '语音', st: VOICE_ST[h.voice.state], sub: voiceText(h.voice.state, retryLeft), fix: '重新连接' },
   ];
   // agentd down: every branch is unreachable, not broken on its own.

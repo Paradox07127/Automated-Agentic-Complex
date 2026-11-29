@@ -77,7 +77,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
     const r = n.rows[id]!;
     const changed = isChanged(n, id);
     const held = OFF_WHEN[id]?.(n.saved) ?? false;
-    const off = offline || held;
+    const off = held;
     return (
       <div key={id} title={changed ? ROW_DESC[id] : undefined}>
         <SRow
@@ -125,13 +125,12 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
         control={
           <>
             {changed && (
-              <IconBtn icon="refresh" size="sm" label="恢复「主光方向」默认值" disabled={offline} onClick={() => setMany({ [LIGHT_PAD.yaw]: yaw.default, [LIGHT_PAD.pitch]: pitch.default })} />
+              <IconBtn icon="refresh" size="sm" label="恢复「主光方向」默认值" onClick={() => setMany({ [LIGHT_PAD.yaw]: yaw.default, [LIGHT_PAD.pitch]: pitch.default })} />
             )}
             <OrbitPad
               label="主光方向"
               x={axisOf(yaw, n.saved[LIGHT_PAD.yaw], '水平')}
               y={axisOf(pitch, n.saved[LIGHT_PAD.pitch], '俯仰')}
-              disabled={offline}
               onChange={(x, y) => setMany({ [LIGHT_PAD.yaw]: savedOf(yaw, x), [LIGHT_PAD.pitch]: savedOf(pitch, y) })}
             />
           </>

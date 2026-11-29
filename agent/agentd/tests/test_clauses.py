@@ -31,9 +31,10 @@ def in_pieces(text, language="zh", size=7):
 class ClauseSplitterTest(unittest.TestCase):
     def test_short_clauses_join_the_next(self):
         # 嗯， and 好的。 are each under 5 characters: neither goes alone.
-        splitter = ClauseSplitter("zh")
-        self.assertEqual(splitter.feed("嗯，好的。我们先看看报错吧。"), ["嗯，好的。我们先看看报错吧。"])
-        self.assertEqual(splitter.close(), [])
+        for code in ("zh", "zh-Hans"):
+            splitter = ClauseSplitter(code)
+            self.assertEqual(splitter.feed("嗯，好的。我们先看看报错吧。"), ["嗯，好的。我们先看看报错吧。"])
+            self.assertEqual(splitter.close(), [])
         self.assertEqual(whole("嗯，我们先看看报错吧。然后再说。"), ["嗯，我们先看看报错吧。", "然后再说。"])
 
     def test_sentence_and_comma_boundaries(self):

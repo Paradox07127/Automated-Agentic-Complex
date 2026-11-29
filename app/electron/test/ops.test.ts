@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -968,4 +968,56 @@ test('app.look answers; without a look, offline 屏幕识读不可用（配置�
     { ok: false, error: { code: 'failed', detail: 'POST /look status 503 busy' } });
   assert.deepEqual(await look('stack', async () => ({ kind: 'failed' })), { ok: false, error: { code: 'offline', detail: '' } });
   assert.deepEqual(await look('stack', null), { ok: false, error: { code: 'offline', detail: '屏幕识读不可用（配置异常）' } });
+});
+
+test('open.artifact allows expanded artifact extensions and symlinked parent directories while still rejecting trailing symlinks', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'artifact-'));
+  try {
+    const realParent = join(dir, 'real');
+    mkdirSync(realParent);
+    const opened: string[] = [];
+    const ops = registry({ ...context(dir), shell: { openExternal: async () => {}, openPath: async (p) => { opened.push(p); return ''; }, showItemInFolder: () => {} } });
+    const page = new PageSession(() => {});
+    for (const ext of ['.md', '.txt', '.csv', '.json', '.pdf', '.html', '.png', '.jpg', '.svg', '.log', '.yaml', '.yml']) {
+      const f = join(realParent, `doc${ext}`);
+      writeFileSync(f, 'x');
+      assert.deepEqual(await handle('main', page0, { op: 'open.artifact', args: [f] }, ops, page), { ok: true, value: null }, ext);
+    }
+    if (process.platform !== 'win32') {
+      const linkParent = join(dir, 'link-dir');
+      symlinkSync(realParent, linkParent);
+      assert.deepEqual(await handle('main', page0, { op: 'open.artifact', args: [join(linkParent, 'doc.pdf')] }, ops, page), { ok: true, value: null });
+      const trailingLink = join(realParent, 'alias.md');
+      symlinkSync(join(realParent, 'doc.md'), trailingLink);
+      const denied = await handle('main', page0, { op: 'open.artifact', args: [trailingLink] }, ops, page);
+      assert.equal(denied.ok, false);
+    }
+    assert.ok(opened.length >= 12);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('agentd.request preserves picked handle and pasted file on 4xx/5xx errors so the user can retry', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'retry-handle-'));
+  try {
+    let status = 500, discarded = 0;
+    const agentd = {
+      request: async () => ({ status, body: Buffer.from('{"error":"busy"}') }),
+    } as unknown as OpsContext['agentd'];
+    const ops = registry({ ...context(dir), agentd }), page = new PageSession(() => {});
+    const handleId = 'picked-1';
+    page.picked.set(handleId, { purpose: 'session_cwd', path: '/picked/pasted.png', discard: () => { discarded += 1; } });
+    const send = () => handle('main', page0, { op: 'agentd.request', args: ['POST', '/sessions', { cwd: { handle: handleId } }] }, ops, page);
+    const first = await send() as { ok: true; value: { status: number } };
+    assert.equal(first.value.status, 500);
+    assert.equal(discarded, 0);
+    assert.ok(page.picked.has(handleId), 'handle kept on 500');
+    status = 201;
+    const second = await send() as { ok: true; value: { status: number } };
+    assert.equal(second.value.status, 201);
+    assert.ok(!page.picked.has(handleId), 'handle consumed on 2xx');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

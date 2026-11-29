@@ -267,6 +267,14 @@ test('after 和她说句话 her opening line is asked of agentd once her greetin
   assert.deepEqual(noClip.posted, [['/character/greeting', {}, 0]], 'the line comes without a greeting clip too');
   const busy = await greeting(groups, { destination: 'talk', opening: 409 });
   assert.deepEqual(busy.logs, ['ONBOARDING no opening line: 409 {}']);
+  const badJsonLogs: string[] = [];
+  await greetOnDesktop({
+    character: () => 'aster',
+    agentd: { text: async () => ({ status: 200, body: '{not json' }) },
+    playChain: async () => true,
+    log: (line) => badJsonLogs.push(line),
+  }, null);
+  assert.deepEqual(badJsonLogs, ['ONBOARDING no greeting: motion-groups bad json']);
   for (const destination of ['home', null] as const) {
     const other = await greeting(groups, { destination });
     assert.deepEqual([other.played, other.posted], [[['aster', 'wave']], []], String(destination));

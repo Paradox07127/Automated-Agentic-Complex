@@ -14,6 +14,7 @@ import { decodeLine, type C3Message } from '../src/common/c3.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { loadConfig } from '../src/main/config.ts';
+import { flushLogs } from '../src/main/log.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/index.ts';
 import { HostLink, hostPipePath, hostSocketPath, type LinkEvent } from '../src/main/renderer/link.ts';
@@ -207,6 +208,7 @@ for (const [status, reason] of [[78, '角色包与程序版本不符'], [69, '�
       assert.deepEqual(s.states, ['starting', 'running', `failed(${reason})`]);
       assert.deepEqual(r.loading, { kind: 'failed', message: reason });
       await sleep(500);
+      await flushLogs();
       assert.equal(s.count(), 1);
       assert.deepEqual(readFileSync(join(s.config.supportDir, 'logs/companion.log'), 'utf8').match(/exit child=avatar status=\d+/g),
         [`exit child=avatar status=${status}`]);
@@ -243,9 +245,11 @@ process.exit(1);`);
     writeFileSync(join(s.config.supportDir, 'logs', 'avatar.log'), 'error: from the run before\n');
     const r = s.supervisor(1);
     r.start();
-    const companion = () => readFileSync(join(s.config.supportDir, 'logs/companion.log'), 'utf8');
+    const companionPath = join(s.config.supportDir, 'logs/companion.log');
+    const companion = () => (existsSync(companionPath) ? readFileSync(companionPath, 'utf8') : '');
     assert.ok(await until(10, () => companion().includes('exit child=avatar status=1')), s.states.join(' '));
     await r.stop();
+    await flushLogs();
     assert.match(companion(), /exit child=avatar status=1 runtime=\d+\.\d{3}s cause=error: Unprepared jsspsi\/default\/interact_sit_sp: entity:pot\n/);
     const records = readFileSync(join(s.config.supportDir, 'logs/error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
     assert.deepEqual(records.map((x) => [x.component, x.code, x.message, x.detail, x.count]),
@@ -794,6 +798,42 @@ test('HostLinkTests+PlacementAndHit: set_placement and move_window carry a req; 
         'rejected type=placement why=coordinate']);
   } finally {
     for (const a of avatars) a.socket.destroy();
+    link.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('host link: uses defaultCharacter instead of aster fallback, skips cursor polling while hidden, and clamps non-free yaw symmetrically to [-90, 90]', { skip: UNIX_LINK }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hl-fixes-'));
+  let cursorReads = 0;
+  const link = new HostLink({
+    path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+    defaultCharacter: () => 'birch',
+    cursor: () => { cursorReads += 1; return { x: 1100, y: 1100 }; },
+    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {},
+    offers: ['render_live'],
+  });
+  await link.start();
+  const a = new FakeAvatar(link.path, true);
+  try {
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, capabilities: ['ack', 'render_live'] });
+    assert.ok(await until(2, () => a.types().includes('fps_tier')));
+    assert.equal(link.currentCharacter, 'birch', 'falls back to defaultCharacter instead of hardcoded aster');
+    a.send({ type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 }, viewport: 'window' });
+    assert.ok(await until(1, () => cursorReads > 0));
+    link.setVisible(false);
+    const readsAtHide = cursorReads;
+    await sleep(120);
+    assert.equal(cursorReads, readsAtHide, 'skips 60Hz cursor polling while hidden');
+
+    // Without camera_free, yaw is clamped symmetrically to [-90, 90].
+    assert.ok(link.sendSetRender({ camera: { yaw: 150, pitch: 0 } }));
+    assert.ok(link.sendSetRender({ camera: { yaw: -150, pitch: 0 } }));
+    assert.ok(await until(1, () => a.got.filter((m) => m.type === 'set_render').length === 2));
+    const renders = a.got.filter((m) => m.type === 'set_render');
+    assert.deepEqual(renders.map((r) => (r.camera as { yaw: number }).yaw), [90, -90]);
+  } finally {
+    a.socket.destroy();
     link.stop();
     rmSync(dir, { recursive: true, force: true });
   }

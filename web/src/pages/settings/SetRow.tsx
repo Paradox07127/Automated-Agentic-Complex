@@ -22,6 +22,8 @@ export interface SetRowProps {
   wrap?: boolean;
   disabled?: boolean;
   disabledReason?: string;
+  /** Render even when the row's owning plug-in is currently off (e.g. onboarding kernel picker). */
+  alwaysShow?: boolean;
   children?: ReactNode;
 }
 
@@ -36,7 +38,7 @@ export function SetRow(p: SetRowProps) {
   const { goRow } = useSettings();
   const shown = useRowShown();
   const lacks = useHelperLacks();
-  if (!shown(p.id)) return null;
+  if (!p.alwaysShow && !shown(p.id)) return null;
   if (!lacks(p.id)) return <Row {...p} />;
   return (
     <PowerState

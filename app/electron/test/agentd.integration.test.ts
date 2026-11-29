@@ -10,6 +10,7 @@ import { launchCharacter } from '../src/common/config.ts';
 import { AgentdClient, health } from '../src/main/agentd/client.ts';
 import { AgentdSupervisor } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
+import { flushLogs } from '../src/main/log.ts';
 import { integrationPort } from './port.ts';
 
 const REPO = resolve(import.meta.dirname, '../../..');
@@ -56,6 +57,7 @@ test('agentd starts without a character, answers /health, and is restarted after
     assert.deepEqual(states, ['starting', 'running', 'backoff(1)', 'starting', 'running']);
     assert.equal((await health(PORT)).kind, 'ready');
     assert.equal((await client.state()).character, null);
+    await flushLogs();
     const log = readFileSync(join(support, 'logs/companion.log'), 'utf8');
     // Windows has no signals: TerminateProcess leaves exit status 1.
     assert.match(log, process.platform === 'win32' ? /supervisor: exit child=agentd status=1 runtime=/ : /supervisor: exit child=agentd signal=9 runtime=/);
@@ -63,6 +65,7 @@ test('agentd starts without a character, answers /health, and is restarted after
     await s.stop();
     assert.equal(s.state.kind, 'stopped');
     assert.deepEqual(await health(PORT), { kind: 'unreachable' });
+    await flushLogs();
     assert.match(readFileSync(join(support, 'logs/companion.log'), 'utf8'), /closed\(quit\) child=agentd reason=companion_exit/);
     assert.match(readFileSync(join(support, 'logs/agentd.log'), 'utf8'), /agentd: shut down cleanly/);
   } finally {

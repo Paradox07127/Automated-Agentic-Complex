@@ -5,7 +5,8 @@ import type { WireDiagState, WireObservationDetail, WireSummaryRun } from '../do
 import { C1, C2, C3, CHARACTER, E1, E2, S_5E10, S_9A41, S_D0C2 } from './fixtures/ids';
 import { C1_TURNS } from './fixtures/chatDemo';
 import type { WireCapabilities, WireTraceEvent, WireTurnEvents } from '../pages/diag/wire';
-import { DEFAULT_PLUGINS } from '../shell/plugins';
+import { DEFAULT_PLUGINS, pluginState } from '../shell/plugins';
+import { demoPlugins } from './settings';
 import {
   at,
   DAY,
@@ -335,7 +336,7 @@ export const routes: MockRoute[] = [
     path: '/diag/state',
     handler: () => (demoState() === 'error' ? { status: 0, body: null, error: { code: 'offline' } } : ok(demoParam() === 'sparse' ? SPARSE_STATE() : DIAG_STATE)),
   },
-  { method: 'GET', path: '/capabilities', handler: () => ok(CAPABILITIES) },
+  { method: 'GET', path: '/capabilities', handler: () => ok({ ...CAPABILITIES, plugins: pluginState(demoPlugins(new URLSearchParams((globalThis.location?.hash ?? '').split('?')[1] ?? '').get('plugins'))) }) },
   {
     method: 'GET',
     path: '/summary/runs',

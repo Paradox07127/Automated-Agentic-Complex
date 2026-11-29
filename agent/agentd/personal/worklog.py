@@ -106,9 +106,10 @@ class WorkLog:
                     cwd=None, yours=0, agent_events=0, away=False):
         """A segment waiting for its L1 summary; the same kind, session_key and start update the one row, which waits
         again when its input changed. Returns its id."""
-        ident = "ses-" + hashlib.sha256(_dump([kind, session_key, start]).encode()).hexdigest()[:32]
+        character_id = self.character()
+        ident = "ses-" + hashlib.sha256(_dump([character_id, kind, session_key, start]).encode()).hexdigest()[:32]
         now = self.clock()
-        row = {"id": ident, "character_id": self.character(), "kind": kind, "agent": agent, "session_key": session_key,
+        row = {"id": ident, "character_id": character_id, "kind": kind, "agent": agent, "session_key": session_key,
                "project": project, "cwd": cwd, "day": datetime.date.fromtimestamp(start).isoformat(), "start": start,
                "end": end, "status": "unknown", "title": "", "body": "{}", "yours": yours,
                "agent_events": agent_events, "away": int(away), "requires": _dump(sorted(set(requires))),
@@ -311,8 +312,9 @@ class WorkLog:
         """The summary of period ('day' or 'week', date its Monday) replacing the one before; summary: timezone,
         headline, body, inject, partial, sources, requires. Returns its id; None when a delete has passed
         generation."""
-        ident = f"{period}-{date}"
-        row = {"id": ident, "character_id": self.character(), "period": period, "date": date,
+        character_id = self.character()
+        ident = f"{character_id}-{period}-{date}"
+        row = {"id": ident, "character_id": character_id, "period": period, "date": date,
                "timezone": summary["timezone"], "headline": summary["headline"], "body": _dump(summary["body"]),
                "inject": summary["inject"], "partial": int(summary["partial"]), "sources": _dump(summary["sources"]),
                "requires": _dump(sorted(set(summary["requires"]))), "state": state, "run_id": run_id, "model": model,

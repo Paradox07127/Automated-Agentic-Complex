@@ -351,12 +351,14 @@ export function contextTextBodies(w: CaptureWindow, text: string, source: 'ax' |
   // The nodes' structure only: a frame whose bounds alone moved is not sent again.
   const signature = `${title ?? ''}\u0000${safeText}\u0000${observation.nodes.length}\u0000${observation.nodes.map((n) => n.role).join('\u0001')}`;
   const pages = textPages(safeText);
+  const coverage = coverageJson(observation.coverage);
+  const nodes = observation.nodes.map(nodeJson);
   const bodies = pages.map((page, index) => {
     const body: Obj = {
       window_id: windowId, app: w.window.app ?? '', bundle_id: w.window.bundleId, title, text: page, source,
       secure_input: w.secureInput, incognito: w.incognito ?? true, url_host: w.window.urlHost,
       request_id: index === 0 ? requestId : null,
-      coverage: coverageJson(observation.coverage), nodes: observation.nodes.map(nodeJson), snapshot_id: observation.snapshotId,
+      coverage, nodes: index === 0 ? nodes : [], snapshot_id: observation.snapshotId,
       snapshot_page: index, snapshot_pages: pages.length,
     };
     if (w.window.pid !== null) body.pid = w.window.pid;

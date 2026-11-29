@@ -98,13 +98,15 @@ describe('角色 · 未接入', () => {
     expect(restart).toHaveBeenCalledWith('avatar');
   });
 
-  it('puts 设定 under 未接入 with 重启角色 while she is not running', async () => {
+  it('shows 未接入 info banner on 设定 with 重启角色 while keeping config rows editable', async () => {
     const bridge = install();
     const restart = vi.spyOn(bridge.supervisor, 'restart');
     await mount('character', CharacterPage, '&demo=offline&tab=render');
-    const set = await screen.findByText('已修改');
-    const block = power(set);
+    await screen.findByText('已修改');
+    const note = await screen.findByText('角色进程未运行，修改将在重启角色进程后生效');
+    const block = power(note);
     expect(block?.dataset.mode).toBe('block');
+    expect(screen.getByRole('button', { name: '调整镜头' }).getAttribute('aria-disabled')).toBe('true');
     await click(within(block!).getByRole('button', { name: '重启角色进程' }));
     expect(restart).toHaveBeenCalledWith('avatar');
   });

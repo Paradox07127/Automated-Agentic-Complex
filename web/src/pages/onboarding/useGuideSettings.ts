@@ -5,7 +5,7 @@ import { saveRefused } from '../../bridge/settings';
 import { readDiagState } from '../../data/diag';
 import type { WireRuntimePublic, WireRuntimeSettings } from '../../domain';
 import { useDemo } from '../../shell/demo';
-import { pluginKey, setPlugins } from '../../shell/plugins';
+import { pluginKey } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { failure, readModels, saveRuntime, testModels } from '../settings/api';
 import type { SettingsCtxValue } from '../settings/ctx';
@@ -110,7 +110,6 @@ export function useGuideSettings(): GuideSettings {
       (snap) => {
         if (!live) return;
         const saved = preview ? demoSaved(demo, snap.saved) : snap.saved;
-        setPlugins(saved);
         setNative({ rows: {}, saved, statuses: snap.statuses });
       },
       () => {},
@@ -133,14 +132,26 @@ export function useGuideSettings(): GuideSettings {
   const view = useMemo(() => diagView(diag), [diag]);
   const model = useSettingsModel({ pending: [] }, { native, models, merge, reload: reloadTarget, agentdStartedAt: view.agentdStartedAt });
 
+  const mounted = useRef(true);
+  const waitTimer = useRef<number | null>(null);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (waitTimer.current != null) window.clearTimeout(waitTimer.current);
+    };
+  }, []);
+
   // The shell restarts the backend itself after a guide save that needs it; poll until a new one answers.
   const waitBackend = useCallback(
     (before: number | null) => {
+      if (waitTimer.current != null) window.clearTimeout(waitTimer.current);
       setRestarting(true);
       const until = Date.now() + RESTART_LIMIT_MS;
       const poll = () =>
         void readDiagState().then(
           (d) => {
+            if (!mounted.current) return;
             const started = diagView(d).agentdStartedAt;
             if (started != null && started !== before) {
               setDiag(d);
@@ -149,17 +160,21 @@ export function useGuideSettings(): GuideSettings {
               void loadModels();
             } else again();
           },
-          () => again(),
+          () => {
+            if (mounted.current) again();
+          },
         );
       const again = () => {
-        if (Date.now() < until) window.setTimeout(poll, RESTART_POLL_MS);
+        if (!mounted.current) return;
+        if (Date.now() < until) waitTimer.current = window.setTimeout(poll, RESTART_POLL_MS);
         else {
+          waitTimer.current = null;
           setRestarting(false);
           void loadDiag();
           toast('后台服务尚未重启完成，账号配置暂为只读，可稍后点击「重新连接」', { severity: 'warning', persistent: true });
         }
       };
-      window.setTimeout(poll, RESTART_POLL_MS);
+      waitTimer.current = window.setTimeout(poll, RESTART_POLL_MS);
     },
     [loadModels, loadDiag],
   );
@@ -180,11 +195,7 @@ export function useGuideSettings(): GuideSettings {
             notify({ message: `未能保存「${labelOf(id)}」：${saveRefused(res.error)}`, severity: 'danger', persistent: true });
             return;
           }
-          setVals((vals) => {
-            const next = { ...vals, [id]: v };
-            if (id.startsWith('plugins.')) setPlugins(next);
-            return next;
-          });
+          setVals((vals) => ({ ...vals, [id]: v }));
           if (res.restart === 'backend') waitBackend(startedAt.current);
           if (res.notApplied.length) notify({ message: `已保存，${res.notApplied.map(labelOf).join('、')}需重启 Agentic Complex 后生效`, severity: 'warning', persistent: true });
         },

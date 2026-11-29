@@ -4,6 +4,7 @@
 // `resize.*` ops. Frames are in the placement space (y up) unless named DIP or page.
 import { type AvatarCorner, CORNERS, limitOf, ResizeMode } from '../../common/avatar-resize.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
+import { placementToCss } from '../../common/desktop-layout.ts';
 import type { PageSession } from '../../common/page.ts';
 import { PushSource } from '../../common/push.ts';
 import { finite, InteractiveOverlay, type OverlayOptions } from '../interactive-overlay.ts';
@@ -58,7 +59,8 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
         if (!(CORNERS as readonly unknown[]).includes(corner) || !finite(dx, dy)) {
           throw new BridgeFailure('invalid_args', `${CORNERS.join(' | ')}, dx, dy: finite page points, y down`);
         }
-        editing().drag(corner as AvatarCorner, dx as number, -(dy as number));
+        const k = this.scale();
+        editing().drag(corner as AvatarCorner, (dx as number) * k, -(dy as number) * k);
         this.push();
         return null;
       },
@@ -87,12 +89,12 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
     this.mode?.cancel();
   }
 
-  /** Her frame in the top-left space of the visible frame (CGRect.local(in:)). */
+  /** Her frame in the top-left space of the visible frame (CSS px). */
   private push(): void {
     const m = this.mode, v = this.visible;
     if (!m || !v) return;
-    const f = m.frame;
-    this.states.send({ frame: { x: f.x - v.x, y: v.y + v.h - (f.y + f.h), width: f.w, height: f.h }, scale: m.scale,
+    const k = this.scale(v), f = placementToCss(m.frame, k), vis = placementToCss(v, k);
+    this.states.send({ frame: { x: f.x - vis.x, y: vis.y + vis.h - (f.y + f.h), width: f.w, height: f.h }, scale: m.scale,
       limit: limitOf(m.scale), dragging: m.dragging });
   }
 

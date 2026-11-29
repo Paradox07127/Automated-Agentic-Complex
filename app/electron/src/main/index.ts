@@ -3,7 +3,7 @@
 import {
   app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, screen,
   shell, Tray, webContents,
-  type NativeImage, type Rectangle,
+  type NativeImage, type Rectangle, type WebContents,
 } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -74,7 +74,7 @@ import { shellWindowHandover } from './handover/window.ts';
 import { HotkeyRecorder } from './hotkeys/record.ts';
 import { type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/shell.ts';
 import { interactionShell } from './interaction/shell.ts';
-import { appendLog, flushErrors, logPath, recordError } from './log.ts';
+import { appendLog, flushErrors, flushLogs, logPath, recordError } from './log.ts';
 import { appMenu, pageShortcut } from './menus/app.ts';
 import { SettingsChanges } from './menus/items.ts';
 import { type IconBitmap, iconBitmap, squareIcon } from './menus/icon.ts';
@@ -120,7 +120,7 @@ import { type Loading, lookArguments, RendererSupervisor } from './renderer/supe
 import { singleInstance } from './single-instance.ts';
 import { TitleOverlay, titleNames, titleScreen } from './title/overlay.ts';
 import { ServiceSupervisor } from './services/supervisor.ts';
-import { uiServer, type UiResponse } from './ui-scheme.ts';
+import { uiServer, type UiServe } from './ui-scheme.ts';
 import { velopackStartup } from './velopack.ts';
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
 import { c3Cursor, currentCharacterOf, handleNudge, helloBuild, notifySettings, pagesRoot, refreshRoster, webMissing } from './wiring.ts';
@@ -264,6 +264,7 @@ const drops = config && new DropHandover({
 const hostLink = config && new HostLink({
   path: transport === 'pipe' ? hostPipePath(config.supportDir) : hostSocketPath(config.supportDir, process.getuid?.() ?? 0),
   transport, pid: process.pid, build: helloBuild(app.getVersion(), typeof AAC_BUILD_GIT === 'string' ? AAC_BUILD_GIT : undefined),
+  defaultCharacter: () => launchCharacter(config, lastCharacter(config.supportDir)) || config.character || null,
   cursor: () => c3Cursor(cursorSpace ??= c3Space(screen), screen.getCursorScreenPoint()),
   // Annotated: `watchers` is made from this link, so its type cannot come from here.
   buttonsDown: (): boolean => watchers?.buttonsDown ?? false,
@@ -408,6 +409,7 @@ const supervisor = config && new AgentdSupervisor({
       void switcher?.agentdReady().then(() => { if (agentdState === state) runtime.send({ kind: 'agentdReady' }); });
       void observation?.load().then(() => menus.refreshIcon());
       reports?.agentdReady();
+      if (hotkeysInitialized) syncHotkeys();
     }
     desktop?.agentd(state.kind === 'running');
     // No 按住说话 while the character switches.
@@ -612,6 +614,8 @@ const attention = config && helper && agentdClient !== null ? shellAttention({
   ownCaptureRecent: anyOwnCapture((): AmbientSampler | null => ambient, (): ShellContext | null => context),
   nearClicks: (): number | null => watchers?.nearClicks10s() ?? null,
 }) : null;
+/** Seconds since the last key press from the attention sample; falls back to Electron's system idle time before one arrives or when input sensing is off. */
+const readKeyIdle = () => attention?.lastSample?.input?.idles.key ?? powerMonitor.getSystemIdleTime();
 /** The surfaces and giving way over the helper (src/main/attention/watchers.ts), whatever the plug-ins; none with
  *  `--no-attention`. */
 const watchers = config && hostLink && helper ? shellWatchers({
@@ -619,8 +623,7 @@ const watchers = config && hostLink && helper ? shellWatchers({
   cursor: () => c3Cursor(cursorSpace ??= c3Space(screen), screen.getCursorScreenPoint()),
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   attention: () => attention,
-  // Whole seconds of no input of any kind, not only key presses.
-  keyIdle: () => powerMonitor.getSystemIdleTime(),
+  keyIdle: readKeyIdle,
   avatarHidden: () => hostLink.hidden, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
   // FocusVisibility's own hide is not the user's, so it does not go through setAvatarHidden.
   setFocusHidden: (hidden) => {
@@ -704,6 +707,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: 
 
 /** The surface, document state and, for a desktop panel, its own ops of each web contents that has the bridge, by id. */
 const pages = new Map<number, { surface: Surface; page: PageSession; ops?: ReadonlyMap<string, Handler<PageSession>> }>();
+const pageContents = new WeakMap<PageSession, WebContents>();
 /** The desktop panels (desktop/assembly.ts); made once the app is ready with the web UI built. */
 let desktop: DesktopAssembly | null = null;
 let controlPanel: ControlPanel | null = null;
@@ -711,12 +715,14 @@ let mainWindow: BrowserWindow | null = null;
 /** Held so the tray icon is not garbage collected. */
 let tray: Tray | null = null;
 /** null when web/dist is missing: the main window then shows `webMissingPage`. */
-let serve: ((url: string) => UiResponse) | null = null;
+let serve: UiServe | null = null;
 let ops: ReadonlyMap<string, Handler<PageSession>> = new Map();
 /** The main window's ops context, whose PlaylistHost the menus share. */
 let mainCtx: OpsContext | null = null;
-/** 屏幕识读, 显示 / 隐藏角色 and 读取选中文字; registered once the app is ready. */
+/** 屏幕识读, 显示 / 隐藏角色 and 读取选中文字; registered once the app is ready and re-synced when `plan()` changes. */
 let hotkeys: ShellHotkeys | null = null;
+let hotkeysInitialized = false;
+let hotkeysReading: boolean | null = null;
 /** `settings.onChange`: config.json keys something other than a settings page changed. */
 const settingsChanges = new SettingsChanges();
 /** 录热键 for the settings page, from the main window's key events. */
@@ -920,6 +926,7 @@ function opsContext(surface: Surface): OpsContext {
       runTool: (script, args, progress) => runAgentdTool(config!.python, PYTHON_FLAGS, config!.agentdDir, script, args, progress),
       // The renderer's supervisor, agentd's and the switch read `config.characters` and `config.character`; an import adds to them.
       rosterChanged: () => {
+        serve?.invalidateCharacters?.();
         try {
           refreshRoster(config!, loadConfig(configPath));
         } catch (e) {
@@ -974,8 +981,12 @@ function opsContext(surface: Surface): OpsContext {
     greet: config && hostLink && agentdClient !== null ? guideGreeting(hostLink, agentdClient, config.supportDir) : null,
     openMain: openMainAt,
     unregisteredHotkeys: () => unregisteredHotkeys(hotkeys, desktop?.quickInputFailed ?? null, pushToTalk?.failedHotkey ?? null),
-    // Only the main window records.
-    recordHotkey: surface !== 'stack' ? (rightOption) => hotkeyRecorder.record(rightOption) : null,
+    // Main and onboarding windows both record through the calling web contents.
+    recordHotkey: surface !== 'stack' ? (rightOption, page) => {
+      const sender = page && pageContents.get(page);
+      const win = sender && !sender.isDestroyed() ? BrowserWindow.fromWebContents(sender) : null;
+      return hotkeyRecorder.record(rightOption, win?.webContents ?? mainWindow?.webContents ?? null);
+    } : null,
     runtime: { snapshot: () => runtimeJson(runtime.snapshot), events: runtimeEvents },
     // The main window asks agentd itself, the panels through the capturer.
     look: surface === 'main' ? (agentdClient === null ? null : agentdLook(agentdClient, log))
@@ -986,7 +997,7 @@ function opsContext(surface: Surface): OpsContext {
 }
 
 /** The pages' server; made again at each dev deployment of the web, since it resolves `current` to the deployment's directory. */
-function makeServe(): ((url: string) => UiResponse) | null {
+function makeServe(): UiServe | null {
   try {
     // A packaged app serves its web-ui component's pages, whose art is inside them.
     const packagedPages = bootstrapError === null ? webRoot(RESOURCES, packaged) : null;
@@ -1273,6 +1284,8 @@ ipcMain.handle(FILES_PASTE, (e, items: unknown) => {
 ipcMain.handle(BRIDGE_INVOKE, (e, message: unknown): Reply | Promise<Reply> => {
   const entry = pages.get(e.sender.id), frame = e.senderFrame;
   if (!entry || !frame) return { ok: false, error: { code: 'forbidden_frame', detail: 'no bridge surface' } };
+  const win = BrowserWindow.fromWebContents(e.sender);
+  if (win) pageContents.set(entry.page, win.webContents);
   return handle(entry.surface, { mainFrame: frame === e.sender.mainFrame, origin: frame.origin }, message, entry.ops ?? ops, entry.page,
     (op, code) => recordError(config?.supportDir ?? supportDir, { component: 'bridge', code: 'op_failed', message: `${op} ${code}`, req: op }));
 });
@@ -1282,6 +1295,31 @@ ipcMain.handle(BRIDGE_INVOKE, (e, message: unknown): Reply | Promise<Reply> => {
 function setAppMenu(): void {
   if (shellPlatform() !== 'mac') return Menu.setApplicationMenu(null);
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu({ openMain: openMainAt, quit: () => app.quit() }, supervisor?.plugins ?? DEFAULT_PLUGINS)));
+}
+
+/** Registers global hotkeys, or re-registers them when `plan().has('reading')` changes after an agentd restart. */
+function syncHotkeys(): void {
+  if (!config) return;
+  const reading = plan().has('reading');
+  if (hotkeysInitialized && hotkeysReading === reading) return;
+  hotkeys?.stop();
+  hotkeysInitialized = true;
+  hotkeysReading = reading;
+  hotkeys = shellHotkeys({
+    argv: process.argv,
+    shortcut: { register: (accelerator, pressed) => globalShortcut.register(accelerator, pressed),
+      unregister: (accelerator) => globalShortcut.unregister(accelerator) },
+    settings: () => readObject(configPath), context: reading ? context : null,
+    avatarHidden: () => hostLink?.hidden ?? false, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
+    quickInput: () => desktop && ((first) => desktop!.openQuickInput(first)),
+    clickThroughAll: hostLink && { on: () => hostLink.clickThroughAll, set: (on) => {
+      hostLink.clickThroughAll = on;
+      runtimeChanged();
+      desktop?.pushState();
+    } },
+    commandRing: () => desktop,
+    log: (line) => appendLog(config!.supportDir, 'companion', line),
+  });
 }
 
 // The tray keeps the app running with no window open.
@@ -1341,6 +1379,7 @@ app.on('will-quit', (e) => {
     await Promise.all([...services?.entries() ?? []].map(([id, s]) => stop(`service ${id}`, () => s.stop())));
     await controlStopped;
     await stop('helper', () => helper?.stop());
+    await flushLogs();
     childrenStopped = true;
     app.quit();
   })();
@@ -1375,8 +1414,7 @@ void app.whenReady().then(async () => {
         const s = readObject(configPath);
         return s.stay_mode === 'stay' || s.framing === 'bust';
       },
-      // Whole seconds of no input of any kind, not only key presses.
-      keyIdle: () => powerMonitor.getSystemIdleTime(),
+      keyIdle: readKeyIdle,
       // Electron has no occlusion state: a covered main window still counts as shown.
       mainWindow: () => (mainWindow && !mainWindow.isDestroyed()
         ? shownFrame(space.fromDip(mainWindow.getBounds()), mainWindow.isVisible(), mainWindow.isMinimized(), false) : null),
@@ -1467,24 +1505,7 @@ void app.whenReady().then(async () => {
     screen.on('display-removed', () => controlPanel?.place());
     screen.on('display-metrics-changed', () => controlPanel?.place());
   }
-  if (config) {
-    hotkeys = shellHotkeys({
-      argv: process.argv,
-      shortcut: { register: (accelerator, pressed) => globalShortcut.register(accelerator, pressed),
-        unregister: (accelerator) => globalShortcut.unregister(accelerator) },
-      // Registered once: a plug-in turned on later brings these keys at the next launch.
-      settings: () => readObject(configPath), context: plan().has('reading') ? context : null,
-      avatarHidden: () => hostLink?.hidden ?? false, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
-      quickInput: () => desktop && ((first) => desktop!.openQuickInput(first)),
-      clickThroughAll: hostLink && { on: () => hostLink.clickThroughAll, set: (on) => {
-        hostLink.clickThroughAll = on;
-        runtimeChanged();
-        desktop?.pushState();
-      } },
-      commandRing: () => desktop,
-      log: (line) => appendLog(config!.supportDir, 'companion', line),
-    });
-  }
+  syncHotkeys();
   mainCtx = opsContext('main');
   ops = registry(mainCtx);
   devReloader = devReload({

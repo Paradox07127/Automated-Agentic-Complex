@@ -79,9 +79,9 @@ export interface ObservationState {
   quietUntil: number | null;
 }
 
-/** ISO 8601 with fractional seconds. */
+/** ISO 8601 with optional fractional seconds. */
 export function parseWall(v: unknown): number | null {
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+(?:Z|[+-]\d{2}:\d{2})$/.test(v)) return null;
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(v)) return null;
   const t = Date.parse(v);
   return Number.isNaN(t) ? null : t;
 }

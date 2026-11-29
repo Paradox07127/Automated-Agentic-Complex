@@ -15,14 +15,16 @@ export interface SlabProps {
   indent?: boolean;
   /** Screen-reader name when the title is not a string. */
   label?: string;
+  /** Keep the picker visible even when its plug-in is currently off (e.g. kernel picker drafts `harness_bridge` on). */
+  alwaysShow?: boolean;
   children?: ReactNode;
 }
 
 /** Full-width block for lists, tables and readouts that do not fit the label + control layout; absent when its row is not shown. */
-export function Slab({ id, title, desc, right, variant = 'row', indent, label, children }: SlabProps) {
+export function Slab({ id, title, desc, right, variant = 'row', indent, label, alwaysShow, children }: SlabProps) {
   const { hl } = useSettings();
   const shown = useRowShown();
-  if (!shown(id)) return null;
+  if (!alwaysShow && !shown(id)) return null;
   return (
     <section
       id={`set-${id}`}

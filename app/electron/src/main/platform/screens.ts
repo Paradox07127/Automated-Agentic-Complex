@@ -57,3 +57,9 @@ export function dipRect(screen: ElectronScreen, platform: 'mac' | 'windows'): (r
     return screen.screenToDipRect!(null, { x: f.x, y: f.y, width: f.w, height: f.h });
   };
 }
+
+/** Placement units per CSS px (`DIP`) for a placement-space rect `r` via `toDip`. Returns 1 when `r` or its DIP width is non-positive. */
+export function placementScale(r: Rect, toDip: (r: Rect) => Rectangle): number {
+  const width = toDip(r).width;
+  return r.w > 0 && width > 0 ? r.w / width : 1;
+}

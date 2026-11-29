@@ -1137,7 +1137,7 @@ def check_motion_request(m, _):
     def vec(v, n):
         return isinstance(v, list) and len(v) == n and all(is_coord(c) for c in v)
     ok = {"turn": lambda: is_num(g["yaw"]) and abs(g["yaw"]) <= 180,
-          "walk": lambda: vec(g["to"], 2) and is_num(g["end_yaw"]),
+          "walk": lambda: vec(g["to"], 2) and is_num(g["end_yaw"]) and abs(g["end_yaw"]) <= 180,
           "window_loop": lambda: vec(g["hips"], 3),
           "lean": lambda: g["hand"] in SIDES and vec(g["grip"], 3)}.get(kind, lambda: vec(g["seat"], 3))()
     if not ok:
@@ -1182,7 +1182,7 @@ def check_capability(m, direction, caps):
     needs = [need] if need else []
     if t == "set_render" and isinstance(m.get("camera"), dict):
         cam = m["camera"]
-        if any(k in cam for k in CAMERA_FREE_FIELDS) or (is_num(cam.get("yaw")) and cam["yaw"] < -90):
+        if any(k in cam for k in CAMERA_FREE_FIELDS) or (is_num(cam.get("yaw")) and abs(cam["yaw"]) > 90):
             needs.append("camera_free")
         if "track" in cam:
             needs.append("camera_track")

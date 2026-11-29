@@ -107,6 +107,11 @@ class PolicyTest(unittest.TestCase):
         self.assertTrue(POLICY.verify_command("read_only", "git status --short"))
         self.assertFalse(POLICY.verify_command("read_only", "make test"))
         self.assertTrue(POLICY.verify_command("workspace_write", "make test"))
+        self.assertTrue(POLICY.verify_command("workspace_write", 'pytest -k "a | b"'))
+        self.assertFalse(POLICY.verify_command("workspace_write", "pytest && ruff check"))
+        self.assertFalse(POLICY.verify_command("workspace_write", "pytest | cat"))
+        self.assertFalse(POLICY.verify_command("workspace_write", "pytest > out.txt"))
+        self.assertFalse(POLICY.verify_command("workspace_write", "FOO=1 pytest"))
         self.assertFalse(POLICY.verify_command("workspace_write", "rm -rf build"))
         self.assertFalse(POLICY.verify_command("workspace_write", ""))
 

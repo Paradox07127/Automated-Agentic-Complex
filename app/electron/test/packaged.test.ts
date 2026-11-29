@@ -10,6 +10,7 @@ import { rendererPreflight } from '../src/common/components.ts';
 import { ConfigError, IDS, type ShellPlatform } from '../src/common/config.ts';
 import { treeHash } from '../src/main/components.ts';
 import { loadConfig } from '../src/main/config.ts';
+import { flushLogs } from '../src/main/log.ts';
 import { nodePorts, packagedConfigPath, packagedContents, type PackagedPorts, preparePackaged, webRoot } from '../src/main/packaged.ts';
 import { helperExecutable } from '../src/main/platform/index.ts';
 
@@ -202,7 +203,7 @@ test('a split app imports the components beside it into the support dir and keep
   assert.equal(again.agentd_dir, agentd);
 });
 
-test('missing components: the config lists them with empty paths, a placeholder character until the seed library can be built', (t) => {
+test('missing components: the config lists them with empty paths, a placeholder character until the seed library can be built', async (t) => {
   const root = temp(t), app = packagedApp(root), tools = fakeTools();
   const agentd = join(app.bundle, 'agentd/payload'), away = join(root, 'agentd-payload');
   renameSync(agentd, away);
@@ -216,6 +217,7 @@ test('missing components: the config lists them with empty paths, a placeholder 
   assert.deepEqual(saved.character_library_missing, ['agentd']);
   assert.deepEqual(saved.characters, [{ id: 'fixture', name: 'fixture', avatar_app: app.app, avatar_args: [] }]);
   assert.deepEqual(tools.calls, []);
+  await flushLogs();
   assert.match(readFileSync(join(app.support, 'logs/companion.log'), 'utf8'), /companion: seed library not built: agentd/);
   assert.deepEqual(rendererPreflight(loadConfig(launch.configPath, 'mac')), { kind: 'failed', reason: '没有角色库：缺 agentd 组件' });
 
@@ -238,7 +240,7 @@ test('a packaged launch without its web-ui fails with the reason before config.j
   }
 });
 
-test('an existing config keeps the user settings, and a gone catalog is reseeded', (t) => {
+test('an existing config keeps the user settings, and a gone catalog is reseeded', async (t) => {
   const root = temp(t), app = packagedApp(root), tools = fakeTools();
   const configPath = preparePackaged(app.options, tools.ports)!.configPath;
   const seeded = readJSON(configPath).character_catalog;
@@ -256,6 +258,7 @@ test('an existing config keeps the user settings, and a gone catalog is reseeded
   assert.equal(after.agentd_state_dir, join(root, 'own-state'));
   assert.equal(after.python, join(app.bundle, 'runtime.python/payload/bin/python3'));
   assert.equal(after.avatar_app, app.app);
+  await flushLogs();
   const log = readFileSync(join(root, 'own-support/logs/companion.log'), 'utf8');
   assert.equal(log.split(`ERROR config character_catalog missing: ${gone}`).length, 2, log);
   assert.equal(tools.calls.length, 1);
@@ -301,7 +304,7 @@ test('the same build with another composed catalog is the same seed: nothing is 
   assert.equal(tools.calls.length, 1);
 });
 
-test('a changed seed with a seed component missing keeps the existing library until a launch that has them all', (t) => {
+test('a changed seed with a seed component missing keeps the existing library until a launch that has them all', async (t) => {
   const root = temp(t), app = packagedApp(root), seed = { version: '1' }, tools = fakeTools(seed);
   const configPath = preparePackaged(app.options, tools.ports)!.configPath;
   const first = String(readJSON(configPath).character_catalog);
@@ -312,6 +315,7 @@ test('a changed seed with a seed component missing keeps the existing library un
   preparePackaged(app.options, tools.ports);
   assert.equal(readJSON(configPath).character_catalog, first);
   assert.equal(tools.calls.length, 1);
+  await flushLogs();
   assert.match(readFileSync(join(app.support, 'logs/companion.log'), 'utf8'), /companion: seed migration deferred: agentd/);
   renameSync(away, agentd);
   preparePackaged(app.options, tools.ports);

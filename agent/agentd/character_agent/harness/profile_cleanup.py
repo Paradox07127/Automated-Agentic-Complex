@@ -16,7 +16,7 @@ from infra import paths
 from infra.platform import lock_file, open_private_file
 
 SQLITE_NAME = re.compile(r'state_[0-9]+\.sqlite')
-RUNNER_BACKENDS = ('codex',)
+RUNNER_BACKENDS = ('codex', 'pi', 'claude', 'acp')
 OWNED_RUNNER = (paths.CHARACTER_AGENT, paths.RUNNER)  # the last parts of the product's runner location
 
 

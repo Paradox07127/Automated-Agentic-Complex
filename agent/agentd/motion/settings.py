@@ -16,22 +16,26 @@ class MotionSettings:
     def __init__(self, state_dir, secrets):
         self.secrets = secrets
         self.path = Path(state_dir) / "motion-settings.json"
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         try:
             saved = json.loads(self.path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
+            if not isinstance(saved, dict) or saved.get("backend") not in BACKENDS:
+                raise ValueError("invalid_settings")
+        except (FileNotFoundError, ValueError, KeyError):
             saved = DEFAULT
-        self.token_ref = saved.get("token_ref")
+        self.token_ref = saved.get("token_ref") if isinstance(saved.get("token_ref"), str) else None
         self.backend = saved["backend"]
 
     def token(self):
         """The service token, or None when none is saved."""
-        value = self.secrets.get(self.token_ref) if self.token_ref else None
+        with self._lock:
+            value = self.secrets.get(self.token_ref) if self.token_ref else None
         return value.decode() if value else None
 
     def public(self):
         """GET /motion/settings: the settings without the token."""
-        return {"backend": self.backend, "token_set": self.token() is not None}
+        with self._lock:
+            return {"backend": self.backend, "token_set": self.token() is not None}
 
     def update(self, body):
         """PUT /motion/settings {backend, token?}: (status, reply). A token "" removes the saved one."""

@@ -54,6 +54,10 @@ class MotionMarkerTest(unittest.TestCase):
         text = "[point:" + "w" * 60 + "]"
         self.assertEqual(run([text]), (text, [], []))
 
+    def test_non_control_brackets_and_url_markdown_links_are_preserved(self):
+        self.assertEqual(run(["[note: keep me] 看 [http://example.com](https://example.com)"]),
+                         ("[note: keep me] 看 http://example.com", [], []))
+
 
 class MotionPromptTest(unittest.TestCase):
     def setUp(self):

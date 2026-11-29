@@ -336,7 +336,8 @@ export class DesktopPanel implements FollowPanel {
     const win = this.win;
     if (!win || win.isDestroyed()) return;
     const b = win.getBounds(), m = this.o.cursor(), passAll = this.o.passAll();
-    const keyNow = `${m.x},${m.y},${b.x},${b.y},${b.width},${b.height},${this.regions.length},${this.isKey ? 1 : 0},${this.pressedInRegion ? 1 : 0},${passAll ? 1 : 0}`;
+    const regionsKey = this.regions.map((r) => `${r.x},${r.y},${r.width},${r.height}`).join(';');
+    const keyNow = `${m.x},${m.y},${b.x},${b.y},${b.width},${b.height},${regionsKey},${this.isKey ? 1 : 0},${this.pressedInRegion ? 1 : 0},${passAll ? 1 : 0}`;
     if (keyNow === this.lastPollKey && this.thawFrom === null) return;
     this.lastPollKey = keyNow;
     const x = m.x - b.x, y = m.y - b.y;

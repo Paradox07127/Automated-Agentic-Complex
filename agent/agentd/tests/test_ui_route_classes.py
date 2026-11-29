@@ -59,7 +59,11 @@ class UIRouteClassesTest(unittest.TestCase):
             with self.subTest(entry=entry):
                 if "plugin" in entry:
                     self.assertIn(entry["plugin"], DEFAULTS)
-                self.assertEqual(set(entry) - {"plugin"}, {"method", "path", "class", "surfaces"})
+                if "plugins" in entry:
+                    self.assertNotIn("plugin", entry)
+                    self.assertGreater(len(entry["plugins"]), 1)
+                    self.assertLessEqual(set(entry["plugins"]), set(DEFAULTS))
+                self.assertEqual(set(entry) - {"plugin", "plugins"}, {"method", "path", "class", "surfaces"})
                 self.assertIn(entry["class"], CLASSES)
                 self.assertIsInstance(entry["surfaces"], list)
                 self.assertLessEqual(set(entry["surfaces"]), SURFACES)

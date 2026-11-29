@@ -9,7 +9,8 @@ import { HeaderSlotContext } from './headerSlot';
 import { navigate, useLandingFocus, type PageId } from './nav';
 import { PageExit } from './pageExit';
 import { getBridge } from '../bridge';
-import { getPlugins, loadPlugins } from './plugins';
+import type { WireCapabilities } from '../pages/diag/wire';
+import { getPlugins, PLUGINS_REFRESH_EVENT, setRunningPlugins } from './plugins';
 import { findRoute, useVisibleRoutes } from './registry';
 import { ToastHost } from './toast';
 import { useSystemTheme } from './useSystemTheme';
@@ -37,11 +38,34 @@ export function Layout() {
   const shown = useRef(routes);
   shown.current = routes;
 
-  // Plug-in switches from config.json, read again whenever the shell changes saved values.
+  // Running plug-in switches from agentd `/capabilities`, refreshed on startup, reconnect, or restart.
   useEffect(() => {
     const bridge = getBridge();
-    void loadPlugins(bridge);
-    return bridge.settings.onChange(() => void loadPlugins(bridge));
+    let live = true;
+    const refresh = () => {
+      void bridge.agentd.request<WireCapabilities>('GET', '/capabilities').then(
+        (r) => {
+          if (live && r.status >= 200 && r.status < 300 && r.body?.plugins) setRunningPlugins(r.body.plugins);
+        },
+        () => {},
+      );
+    };
+    refresh();
+    let wasUp = false;
+    let lastPid: number | null = null;
+    const offRuntime = bridge.app.onRuntime((s) => {
+      const up = s.processes.agentd.state === 'running' || s.processes.agentd.state === 'external';
+      const pid = s.processes.agentd.pid;
+      if (up && (!wasUp || pid !== lastPid)) refresh();
+      wasUp = up;
+      lastPid = pid;
+    });
+    window.addEventListener(PLUGINS_REFRESH_EVENT, refresh);
+    return () => {
+      live = false;
+      offRuntime();
+      window.removeEventListener(PLUGINS_REFRESH_EVENT, refresh);
+    };
   }, []);
 
   // Key hints (html[data-keys]) show only while ⌘ or Ctrl is held.

@@ -74,6 +74,18 @@ test('supervisor.state on Windows: CPU from the helper\'s process.usage, each re
   assert.equal(macUsage.cpuSeconds(process.pid), 4);
   assert.equal(macUsage.residentMB(process.pid), 64);
   assert.ok(cpuSecondsReader('mac', { request: async () => ({ ok: true, result: { usage: [] } }) }) !== psCpuSeconds);
+  let rssCalls = 0;
+  const rssOnly = processUsageReader({
+    request: async () => {
+      rssCalls += 1;
+      return { ok: true, result: { usage: [{ pid: 99, cpu_time_ns: 1e9, resident_bytes: 32 * 1024 * 1024 }] } };
+    },
+  });
+  assert.equal(rssOnly.residentMB(99), null);
+  assert.equal(rssOnly.residentMB(99), null, 'in-flight request deduplicated');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(rssCalls, 1);
+  assert.equal(rssOnly.residentMB(99), 32);
 });
 
 test('the helper CPU reader forgets a pid the helper no longer lists or fails for', async () => {

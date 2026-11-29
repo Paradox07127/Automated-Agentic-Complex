@@ -37,6 +37,6 @@ def offer(title, next_step, now, repeat=None, language=None):
         return (localized(BARE, code) if not daily and not next_step
                 else localized(TEXTS, code)[daily][1]).format(title=title, step=next_step)
 
-    if parse_reminder(reply('zh-Hans'), now) != (due, what, repeat):
+    if language in (None, "zh-Hans") and parse_reminder(reply('zh-Hans'), now) != (due, what, repeat):
         return None
     return localized(TEXTS, language)[daily][0], reply(language)

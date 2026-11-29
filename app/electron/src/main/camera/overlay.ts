@@ -5,6 +5,7 @@
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
 import { cameraArea, CameraMode, type CameraValue, type Framing } from '../../common/camera-model.ts';
+import { placementToCss } from '../../common/desktop-layout.ts';
 import type { PageSession } from '../../common/page.ts';
 import { type ScreenInfo, screenUnderFoot } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
@@ -44,7 +45,8 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
     if (!screen) return;
     const win = this.window();
     const visible = this.visible = screen.visibleFrame;
-    this.area = cameraArea(figure, visible);
+    const k = this.scale(visible);
+    this.area = cameraArea(placementToCss(figure, k), placementToCss(visible, k));
     this.mode = new CameraMode(value, closeupZoom, {
       onChange: (v) => {
         this.o.camera.live(v);

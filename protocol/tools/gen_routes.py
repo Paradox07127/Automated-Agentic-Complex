@@ -27,6 +27,8 @@ def render_routes_json():
         }
         if r.plugin:
             entry["plugin"] = r.plugin
+        elif r.shared_plugins:
+            entry["plugins"] = list(r.shared_plugins)
         lines.append("  " + json.dumps(entry, ensure_ascii=False))
     return "[\n" + ",\n".join(lines) + "\n]\n"
 
@@ -121,6 +123,7 @@ def render_ts_routes():
         "  /** A response fixture under protocol/C6-agentd-api/fixtures. */",
         "  readonly response?: string;",
         "  readonly plugin?: PluginId;",
+        "  readonly plugins?: readonly PluginId[];",
         "  /** The templates agentd answers without reading a body. */",
         "  readonly noBody?: readonly string[];",
         "}",
@@ -132,7 +135,8 @@ def render_ts_routes():
         templates = r.templates or (path,)
         out.append(f"  {{ method: {_ts_str(r.method)}, path: {_ts_str(path)}, templates: [{', '.join(map(_ts_str, templates))}],"
                    f" class: {_ts_str(r.ui_class)}, surfaces: [{', '.join(map(_ts_str, r.surfaces))}]"
-                   + (f", plugin: {_ts_str(r.plugin)}" if r.plugin else "")
+                   + (f", plugin: {_ts_str(r.plugin)}" if r.plugin
+                      else f", plugins: [{', '.join(map(_ts_str, r.shared_plugins))}]" if r.shared_plugins else "")
                    + (f", response: {_ts_str(r.response)}" if r.response else "")
                    + (f", noBody: [{', '.join(map(_ts_str, r.no_body))}]" if r.no_body else "") + " },")
         for t in templates:

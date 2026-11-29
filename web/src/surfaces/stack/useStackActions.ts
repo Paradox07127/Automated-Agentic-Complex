@@ -80,6 +80,7 @@ export function useStackActions(
         const card = cardOf(id);
         // Native marks a lapsed role approval expired before it rejects with stale.
         if (card && isStackApproval(card) && card.outcome?.kind === 'expired') return;
+        if (approval) dispatch({ type: 'patch', id, patch: { outcome: { kind: 'elsewhere', at: clock(), text: STALE_RECEIPT } } });
         return settle(id, STALE_RECEIPT);
       }
       if (code === 'partial') {

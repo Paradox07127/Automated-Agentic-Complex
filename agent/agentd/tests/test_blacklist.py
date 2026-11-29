@@ -306,6 +306,12 @@ class BlacklistTest(unittest.TestCase):
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(os.listdir(self.tmp.name), ["blacklist.json"])
 
+    def test_invalid_title_regex_pattern_is_skipped(self):
+        self.path.write_text(json.dumps({**self.deny, "title_patterns": ["[unclosed", "工资"]}), encoding="utf-8")
+        bl = Blacklist(self.path)
+        self.assertTrue(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "工资条"}))
+        self.assertFalse(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "notes"}))
+
 
 if __name__ == "__main__":
     unittest.main()

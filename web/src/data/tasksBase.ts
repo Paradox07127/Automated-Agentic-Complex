@@ -29,6 +29,7 @@ import {
   type WireTaskRow,
 } from '../domain';
 import { failureText } from '../domain/errorText';
+import { usePlugins } from '../shell/plugins';
 
 /** Everything the task page lists, as domain objects. `roleMissing` = `/agent/tasks` answered 404. */
 export interface TasksBase {
@@ -128,12 +129,20 @@ async function part<T, R>(path: string, map: (body: T, now: number) => R[]): Pro
   return { res, rows: res.body ? map(res.body, appNow()) : [] };
 }
 
-/** `/approvals` and `/agent/interactions` only, so the time-critical items never wait for the task list. */
-export async function loadPending(): Promise<PendingBase> {
+/** Which pending endpoints to read: `/approvals` needs 个人代理 / 编码会话 / 外部接入, `/agent/interactions` needs 个人代理. */
+export interface PendingReads {
+  approvals: boolean;
+  interactions: boolean;
+}
+
+const emptyPart = <R,>(): Promise<{ res: Got<unknown>; rows: R[] }> => Promise.resolve({ res: { status: 200, body: {} }, rows: [] });
+
+/** `/approvals` and `/agent/interactions` only, gated by owning plug-ins, so the time-critical items never wait for the task list. */
+export async function loadPending(on: PendingReads = { approvals: true, interactions: true }): Promise<PendingBase> {
   const [conn, approvals, questions] = await Promise.all([
     getBridge().agentd.connection(),
-    part<{ approvals: WireApproval[] }, Approval>('/approvals', (b, now) => b.approvals.map((a) => fromApproval(a, now))),
-    part<{ requests: WireInteraction[] }, Question>('/agent/interactions', (b, now) => b.requests.map((q) => fromInteraction(q, now))),
+    on.approvals ? part<{ approvals: WireApproval[] }, Approval>('/approvals', (b, now) => b.approvals.map((a) => fromApproval(a, now))) : emptyPart<Approval>(),
+    on.interactions ? part<{ requests: WireInteraction[] }, Question>('/agent/interactions', (b, now) => b.requests.map((q) => fromInteraction(q, now))) : emptyPart<Question>(),
   ]);
   const fails = [approvals, questions].map(({ res }) => {
     try {
@@ -153,7 +162,17 @@ export async function loadPending(): Promise<PendingBase> {
 export const PENDING_KEY = ['tasks-pending'] as const;
 
 export function usePending(enabled = true) {
-  return useQuery({ queryKey: PENDING_KEY, queryFn: loadPending, enabled, staleTime: Number.POSITIVE_INFINITY });
+  const plugins = usePlugins();
+  const on: PendingReads = {
+    approvals: plugins.personal_agent || plugins.coding_sessions || plugins.external_access,
+    interactions: plugins.personal_agent,
+  };
+  return useQuery({
+    queryKey: [...PENDING_KEY, on.approvals, on.interactions],
+    queryFn: () => loadPending(on),
+    enabled: enabled && (on.approvals || on.interactions),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
 }
 
 export type TasksList = Omit<TasksBase, 'approvals' | 'questions'>;
@@ -209,15 +228,15 @@ export interface ListReads {
 }
 
 /** A read whose plug-in is off: not sent, read as empty. */
-const off = <T>(body: T): Promise<Got<T>> => Promise.resolve({ status: 200, body });
+const off = <T>(body: T): Promise<Got<T> & { next: null }> => Promise.resolve({ status: 200, body, next: null });
 
-/** The task list's reads: `/agent/tasks` (current deliveries inline) and `/agent/deliveries` (the first page, or every page with `all`), and of `on`'s plug-ins `/tasks`, `/sessions`, `/agent/goals`, `/agent/runs`. */
+/** The task list's reads: `/agent/tasks`, `/agent/deliveries`, `/tasks`, `/agent/goals`, `/agent/runs` (个人代理) and `/sessions` (编码会话). */
 export async function loadTasksList(roleFail: boolean, on: ListReads, demo: string | null = null, all = false): Promise<TasksListPage> {
   const demoCode = demo === 'code-review' && !window.agenticComplex;
   const [conn, role, versions, ledger, sessions, goals, runs] = await Promise.all([
     getBridge().agentd.connection(),
-    pages('tasks', readRoles(roleFail, demo), all),
-    pages('deliveries', readVersions, all),
+    on.agent ? pages('tasks', readRoles(roleFail, demo), all) : off<{ tasks: WireTaskRow[] }>({ tasks: [] }),
+    on.agent ? pages('deliveries', readVersions, all) : off<{ deliveries: WireDelivery[] }>({ deliveries: [] }),
     on.agent ? get<{ tasks: WireLedgerTask[] }>(`/tasks${demoCode ? '?demo=code-review' : ''}`) : off({ tasks: [] }),
     on.sessions ? get<{ sessions: WireSession[] }>('/sessions') : off({ sessions: [] }),
     on.agent ? get<{ goals: WireGoal[] }>('/agent/goals') : off({ goals: [] }),
@@ -256,8 +275,9 @@ export function joinTasks(list: TasksList, pending: PendingBase): TasksBase {
 }
 
 /** Everything the task page lists, every page of it, in one read. */
-export async function loadTasksBase(roleFail: boolean, on: ListReads, demo: string | null = null): Promise<TasksBase> {
-  const [list, pending] = await Promise.all([loadTasksList(roleFail, on, demo, true), loadPending()]);
+export async function loadTasksBase(roleFail: boolean, on: ListReads & Partial<PendingReads>, demo: string | null = null): Promise<TasksBase> {
+  const pendingOn: PendingReads = { approvals: on.approvals ?? (on.agent || on.sessions), interactions: on.interactions ?? on.agent };
+  const [list, pending] = await Promise.all([loadTasksList(roleFail, on, demo, true), loadPending(pendingOn)]);
   return joinTasks(list, pending);
 }
 

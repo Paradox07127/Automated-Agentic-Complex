@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from infra.tokens import ensure_state_dir, read_token, write_secret
+from infra.tokens import TokenError, ensure_state_dir, read_token, write_secret
 
 
 class SecretPathTests(unittest.TestCase):
@@ -18,7 +18,7 @@ class SecretPathTests(unittest.TestCase):
             link = Path(tmp) / "hook.token"
             link.symlink_to(target)
             for action in (lambda: read_token(link), lambda: write_secret(link, "replaced")):
-                with self.assertRaises((OSError, SystemExit)):
+                with self.assertRaises((OSError, TokenError)):
                     action()
                 self.assertEqual(target.read_text(encoding="utf-8"), "keep me")
 
@@ -29,7 +29,7 @@ class SecretPathTests(unittest.TestCase):
             write_secret(path, "keep me")
             with patch("infra.tokens.os.getuid", return_value=os.getuid() + 1):
                 for action in (lambda: read_token(path), lambda: write_secret(path, "replaced")):
-                    with self.assertRaises(SystemExit):
+                    with self.assertRaises(TokenError):
                         action()
             self.assertEqual(path.read_text(encoding="utf-8"), "keep me")
 
@@ -46,7 +46,7 @@ class SecretPathTests(unittest.TestCase):
             os.link(target, link)
             for path in (folder, fifo, link):
                 for action in (lambda: read_token(path), lambda: write_secret(path, "replaced")):
-                    with self.assertRaises((OSError, SystemExit)):
+                    with self.assertRaises((OSError, TokenError)):
                         action()
             self.assertEqual(target.read_text(encoding="utf-8"), "keep me")
 
@@ -61,9 +61,9 @@ class SecretPathTests(unittest.TestCase):
             self.assertEqual(state.stat().st_mode & 0o777, 0o700)
             link = Path(tmp) / "state-link"
             link.symlink_to(state, target_is_directory=True)
-            with self.assertRaises((OSError, SystemExit)):
+            with self.assertRaises((OSError, TokenError)):
                 ensure_state_dir(link)
             with patch("infra.tokens.os.getuid", return_value=os.getuid() + 1):
-                with self.assertRaises(SystemExit):
+                with self.assertRaises(TokenError):
                     ensure_state_dir(state)
 

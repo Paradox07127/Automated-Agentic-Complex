@@ -214,6 +214,13 @@ test('settings.recordHotkey: the key caps of the recorded hot key, or null; righ
   } finally { absent.done(); }
 });
 
+test('HotkeyRecorder.record attaches to an explicit target WebContents even when main contents() is null', async () => {
+  const s = setup({ noWindow: true });
+  const pending = s.recorder.record(false, s.contents as unknown as WebContents);
+  assert.equal(s.press(key('KeyK', 'ca')), true);
+  assert.equal(await pending, 'control+option+k');
+});
+
 test('WebSettings.current: a stored hot key the system refused reads as none with a status, and saving it again registers it again', async () => {
   const s = settings({ refused: { hotkey_click_through: 'control+option+p', hotkey_quick_input: 'control+option+space' } });
   try {

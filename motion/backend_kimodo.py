@@ -48,6 +48,13 @@ class NoText:
 def swing(a, b):
     """Shortest rotation taking direction a to direction b (gen_geom.py)."""
     a = a/torch.linalg.norm(a); b = b/torch.linalg.norm(b); v = torch.linalg.cross(a, b); c = torch.dot(a, b); z = v[0]*0
+    if c < -1.0 + 1e-6:
+        axis = torch.tensor([1.0, 0.0, 0.0], device=a.device, dtype=a.dtype)
+        if torch.abs(a[0]) >= 0.9:
+            axis = torch.tensor([0.0, 1.0, 0.0], device=a.device, dtype=a.dtype)
+        u = torch.linalg.cross(a, axis)
+        u = u / torch.linalg.norm(u)
+        return 2.0 * torch.outer(u, u) - torch.eye(3, device=a.device, dtype=a.dtype)
     K = torch.stack([torch.stack([z, -v[2], v[1]]), torch.stack([v[2], z, -v[0]]), torch.stack([-v[1], v[0], z])])
     return torch.eye(3, device=a.device) + K + K @ K/(1+c).clamp_min(1e-7)
 
@@ -310,8 +317,23 @@ class KimodoBackend:
             d = d/dist
             along = (l1*l1-l2*l2+dist*dist)/(2*dist); height = torch.sqrt((l1*l1-along*along).clamp_min(0))
             # Bend in the reference limb's own plane: the middle joint's offset from the upper-to-end line.
-            line = (c0-a0)/torch.linalg.norm(c0-a0); bend = b0-a0-line*torch.dot(b0-a0, line)
-            hint = bend-d*torch.dot(bend, d); hint = hint/torch.linalg.norm(hint); middle = a0+d*along+hint*height
+            line = c0 - a0
+            line_norm = torch.linalg.norm(line)
+            if line_norm > 1e-8:
+                line = line / line_norm
+                bend = b0 - a0 - line * torch.dot(b0 - a0, line)
+            else:
+                bend = torch.zeros_like(d)
+            hint = bend - d * torch.dot(bend, d)
+            hint_norm = torch.linalg.norm(hint)
+            if hint_norm <= 1e-8:
+                axis = torch.tensor([0.0, 1.0, 0.0], device=dev, dtype=d.dtype)
+                if torch.abs(d[1]) >= 0.9:
+                    axis = torch.tensor([1.0, 0.0, 0.0], device=dev, dtype=d.dtype)
+                hint = torch.linalg.cross(d, axis)
+                hint_norm = torch.linalg.norm(hint)
+            hint = hint / hint_norm
+            middle = a0 + d * along + hint * height
             trot = rot.clone(); trot[0, a] = swing(b0-a0, middle-a0) @ rot[0, a]; trot[0, b] = swing(c0-b0, target-middle) @ rot[0, b]
             rot, pos, _ = sk.fk(sk.global_rots_to_local_rots(trot), pos[:, sk.root_idx])
             assert torch.linalg.norm(pos[0, c]-target) < 1e-4, 'reference FK must reproduce the effector target'

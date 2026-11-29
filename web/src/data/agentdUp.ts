@@ -11,7 +11,7 @@ import { AGENTD_CONNECTION_KEY } from './agentdConnection';
 export function refetchFailedWhenAgentdUp(client: QueryClient, onRuntime: (cb: (s: RuntimeSnapshot) => void) => Unsubscribe): Unsubscribe {
   let up = true;
   return onRuntime((s) => {
-    const now = s.processes.agentd.state === 'running';
+    const now = s.processes.agentd.state === 'running' || s.processes.agentd.state === 'external';
     if (!now) {
       // A read still on its way would land after this and put back what it saw before agentd stopped.
       void client.cancelQueries({ queryKey: AGENTD_CONNECTION_KEY }, { revert: false });

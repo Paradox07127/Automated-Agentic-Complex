@@ -518,13 +518,20 @@ export interface AnchorPayload {
   toHead: { dx: number; dy: number } | null; room: { width: number; height: number };
 }
 
-/** `toHead` runs from the panel's centre to her head in page pixels, y down; `room` is the
- *  visible frame of the panel's screen less the layout's edge. */
+/** Converts a placement-space rect to CSS px (`DIP`) given `pixelsPerDip` (placement units per CSS px). */
+export function placementToCss(r: Rect, pixelsPerDip: number): Rect {
+  return pixelsPerDip === 1 ? r : { x: r.x / pixelsPerDip, y: r.y / pixelsPerDip, w: r.w / pixelsPerDip, h: r.h / pixelsPerDip };
+}
+
+/** `toHead` runs from the panel's centre to her head in page pixels (CSS px), y down; `room` is the
+ *  visible frame of the panel's screen less the layout's edge, in CSS px. */
 export function anchorPayload(kind: PanelKind, p: PanelPlacement, state: FollowState, head: Rect | null,
-  screens: ScreenInfo[]): AnchorPayload {
+  screens: ScreenInfo[], pixelsPerDip: (screen: ScreenInfo) => number = () => 1): AnchorPayload {
   const f = p.frame;
   const screen = screens.find((s) => contains(s.frame, midX(f), midY(f))) ?? screens[0];
-  const v = screen ? inset(screen.visibleFrame, EDGE) : null;
-  const toHead = head ? { dx: Math.round(midX(head) - midX(f)), dy: Math.round(midY(f) - midY(head)) } : null;
-  return { panel: kind, state, side: p.side, docked: p.docked, far: p.far, toHead, room: { width: v?.w ?? 0, height: v?.h ?? 0 } };
+  const k = screen ? pixelsPerDip(screen) : 1;
+  const v = screen ? placementToCss(inset(screen.visibleFrame, EDGE), k) : null;
+  const toHead = head ? { dx: Math.round((midX(head) - midX(f)) / k), dy: Math.round((midY(f) - midY(head)) / k) } : null;
+  return { panel: kind, state, side: p.side, docked: p.docked, far: p.far, toHead,
+    room: { width: v ? Math.round(v.w) : 0, height: v ? Math.round(v.h) : 0 } };
 }

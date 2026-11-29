@@ -231,6 +231,13 @@ test('watchSessionsShown: the shown main window on the sessions route', () => {
   win.emit('show');
   win.emit('closed');
   assert.deepEqual(seen, [true, false, true, false, true, false]);
+  const empty = new FakeWindow();
+  empty.url = '';
+  const emptySeen: boolean[] = [];
+  watchSessionsShown(empty, (shown) => emptySeen.push(shown));
+  empty.visible = true;
+  assert.doesNotThrow(() => empty.emit('show'));
+  assert.deepEqual(emptySeen, []);
 });
 
 /** Ports for AvatarCamera over a config object; `file` null makes it unreadable. */

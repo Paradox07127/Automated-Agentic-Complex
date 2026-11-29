@@ -40,6 +40,7 @@ export const BRIDGE_REFUSED: ReadonlySet<string> = new Set([
   'route_class',
   'surface_not_allowed',
   'invalid_body',
+  'invalid_files',
   'handle_required',
   'declined',
 ]);
@@ -96,7 +97,7 @@ export const patch = <T>(path: string, body?: unknown) => call<T>('PATCH', path,
 export const del = <T>(path: string, body?: unknown) => call<T>('DELETE', path, body);
 
 /** Clears the TTS negative cache and probes the voice again (main surface only). */
-export const resetVoice = () => post<{ tts: WireVoice }>('/voice/reset', {});
+export const resetVoice = () => post<{ tts: WireVoice }>('/voice/reset');
 
 /** Synthesizes a short line on `url` (or the running address) without playing it (main surface only). */
 export const testVoice = (body: { url?: string; token?: string }) => post<WireVoiceTest>('/voice/test', body);

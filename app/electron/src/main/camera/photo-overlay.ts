@@ -4,6 +4,7 @@
 // Frames are in the placement space (y up) unless named DIP or page.
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import type { Box } from '../../common/c3.ts';
+import { placementToCss } from '../../common/desktop-layout.ts';
 import { asObject } from '../../common/json.ts';
 import type { PageSession } from '../../common/page.ts';
 import { type ScreenInfo, screenUnderFoot } from '../../common/placement.ts';
@@ -51,10 +52,12 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
     if (!screen) return false;
     const win = this.window();
     const v = this.visible = screen.visibleFrame;
+    const k = this.scale(v);
+    const fig = placementToCss(figure, k), vis = placementToCss(v, k);
     const listed = this.o.link.hello?.capabilities ?? [];
     const both = (c: string) => listed.includes(c) && this.o.link.companionCapabilities.includes(c);
-    // Her figure in the top-left space of the visible frame.
-    this.state = { anchor: { x: figure.x - v.x, y: v.y + v.h - (figure.y + figure.h), width: figure.w, height: figure.h },
+    // Her figure in the top-left space of the visible frame (CSS px).
+    this.state = { anchor: { x: fig.x - vis.x, y: vis.y + vis.h - (fig.y + fig.h), width: fig.w, height: fig.h },
       photo: both('photo'), capture: both('capture') };
     if (this.state.photo) this.o.link.sendPhoto?.(true, OPEN_APERTURE, null);
     this.states.send(this.state);

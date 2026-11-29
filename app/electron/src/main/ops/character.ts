@@ -203,6 +203,18 @@ function contained(root: string, file: string): string {
   return path;
 }
 
+/** Resolves `kind` art inside `pkgDir` from a parsed `character.json` object; null when absent, escaping, or size-mismatched. */
+function resolveArtFile(pkgDir: string, definition: Record<string, unknown>, kind: ArtKind): string | null {
+  try {
+    const ref = artReference(definition, kind);
+    if (ref === null) return null;
+    const file = contained(pkgDir, ref.file);
+    return lstatSync(file).size === ref.byteCount ? file : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The package file behind `characters/<id>/<kind>.png` as CharacterPackage.resolve finds it
  *  (a listed reference, inside the package with no symbolic link on the way, of its size); null for an unknown id
  *  or a missing or refused file. */
@@ -211,10 +223,8 @@ export function characterArt(catalog: string, id: string, kind: ArtKind): string
     const entry = parseCatalogDocument(readFileSync(catalog, 'utf8')).entries.find((e) => e.id === id);
     if (entry === undefined) return null;
     const definition = contained(realpathSync(dirname(catalog)), entry.definition);
-    const ref = artReference(readFileSync(definition, 'utf8'), kind);
-    if (ref === null) return null;
-    const file = contained(dirname(definition), ref.file);
-    return lstatSync(file).size === ref.byteCount ? file : null;
+    const parsed = JSON.parse(readFileSync(definition, 'utf8')) as Record<string, unknown>;
+    return resolveArtFile(dirname(definition), parsed, kind);
   } catch {
     return null;
   }
@@ -460,17 +470,24 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       try {
         const doc = parseCatalogDocument(readFileSync(catalog, 'utf8'));
         const root = resolve(dirname(catalog));
+        const realRoot = realpathSync(dirname(catalog));
         return doc.entries.map((entry) => {
           const file = resolve(root, entry.definition);
           if (!file.startsWith(root + sep) || !existsSync(file)) throw new Error('missing_or_escaping_file');
           const active = entry.id === current;
+          const parsed = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+          let defFile: string | null = null;
+          try {
+            defFile = contained(realRoot, entry.definition);
+          } catch { /* symlink or escaping path: no art served */ }
+          const pkgDir = defFile === null ? null : dirname(defFile);
           // A missing head, portrait or background is left out.
-          const art = Object.fromEntries((['head', 'portrait', 'background'] as const).filter((kind) => characterArt(catalog, entry.id, kind) !== null)
-            .map((kind) => [kind, `${SCHEME}://${HOST}/characters/${entry.id}/${kind}.png`]));
-          const definition = readFileSync(file, 'utf8');
+          const art = pkgDir === null ? {}
+            : Object.fromEntries((['head', 'portrait', 'background'] as const).filter((kind) => resolveArtFile(pkgDir, parsed, kind) !== null)
+              .map((kind) => [kind, `${SCHEME}://${HOST}/characters/${entry.id}/${kind}.png`]));
           // character_library.py `view()`'s version: the package's character.json `version`.
-          const { version } = JSON.parse(definition) as { version?: unknown };
-          const listed = { ...characterEntry(definition, entry.id, active), version: typeof version === 'string' ? version : '', ...art };
+          const { version } = parsed as { version?: unknown };
+          const listed = { ...characterEntry(parsed, entry.id, active), version: typeof version === 'string' ? version : '', ...art };
           return active ? { ...listed, ...looksOf(ctx, entry.id, dirname(file)) } : listed;
         });
       } catch (e) {

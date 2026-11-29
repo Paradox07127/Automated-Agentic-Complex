@@ -13,7 +13,7 @@ import type { ModelProvider, WireCatalog } from '../wire';
 import { ApiKeyControl, keyNote } from './ApiKey';
 import { ChatgptRow } from './ModelChatgpt';
 
-const MODEL_DRAFTS = ['svc', 'piProvider', 'apiBase', 'chatModel', 'think', 'acct'];
+const MODEL_DRAFTS = ['svc', 'piProvider', 'apiBase', 'chatModel', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'think', 'acct'];
 
 /** A Pi catalog provider in the one 模型提供方 list. */
 const PI = 'pi:';
@@ -162,8 +162,8 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
           <>
             {(
               [
-                ['ctxWindow', 16000, 2_000_000, 16000],
-                ['maxOut', 1024, 32768, 1024],
+                ['ctxWindow', 4096, 2_000_000, 4096],
+                ['maxOut', 1024, 131_072, 1024],
               ] as const
             ).map(([id, min, max, step]) => (
               <SetRow
@@ -172,7 +172,7 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
                 title={labelOf(id)}
                 indent
                 control={
-                  <Stepper label={labelOf(id)} value={Number(model.value(id) ?? min)} min={min} max={max} step={step} format={formatTokens} solid disabled={ro || agentdOff || svcDraft} disabledReason="请先应用模型提供方的更改" onChange={(n) => model.set(id, n)} />
+                  <Stepper label={labelOf(id)} value={Number(model.value(id) ?? min)} min={min} max={max} step={step} format={formatTokens} freeInput solid disabled={ro || agentdOff || svcDraft} disabledReason="请先应用模型提供方的更改" onChange={(n) => model.set(id, n)} />
                 }
               />
             ))}

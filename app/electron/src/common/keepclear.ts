@@ -47,12 +47,13 @@ export class KeepClearState {
       this.runSince = null;
       if (!this.outstanding) return null;
       this.outstanding = false;
+      this.sentIds = [];
       return 'drop';
     }
     const since = this.runSince ?? now;
     this.runSince = since;
     const urgent = hits.some((h) => h.kind === 'dialog' || h.kind === 'banner');
-    if (now - since < KEEP_CLEAR.settle || keyIdle < KEEP_CLEAR.typingPause || !(urgent || now >= this.cooldownUntil)) return null;
+    if (now - since < KEEP_CLEAR.settle || (!urgent && (keyIdle < KEEP_CLEAR.typingPause || now < this.cooldownUntil))) return null;
     const id = keepClearId(hits);
     if (this.sentIds.includes(id)) return null;
     const ordered = [...hits].sort((a, b) => rank(a.kind) - rank(b.kind));

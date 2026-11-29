@@ -304,6 +304,11 @@ class Pack:
             if "motion-graph.json" in animation else None
         self.tier_postures = [t.stance or self._held_posture(t) for t in self.tiers or []]
         self.root = root
+        try:
+            uses = _read(root / "interaction" / "affordance-uses.json").get("uses", [])
+        except FileNotFoundError:
+            uses = []
+        self.seat_use = next((u for u in uses if u.get("surface") == "seat" and u.get("enter")), None)
 
     def fill_events(self, keys):
         """The event pools the chooser draws from: the pack's, and those of the empty keys among `keys`."""
@@ -665,8 +670,9 @@ class MotionChooser:
         if kind == "restart":
             self._restart()
         elif kind == "sit":
-            use = next(u for u in _read(self.pack.root / "interaction" / "affordance-uses.json")["uses"]
-                       if u["surface"] == "seat" and u.get("enter"))
+            use = self.pack.seat_use
+            if use is None:
+                return self.choices[start:]
             self._seat = Seat(use["id"], use["enter"], use["loop"], rest=item.get("variant") == "rest")
             self._call(("seat", "seat", "enter " + use["id"]), lambda: self.acquire_exact(use["enter"], SEAT_BLEND))
         elif kind == "sit_variant":  # another sit took over the one she sits in: no new enter
@@ -2241,8 +2247,8 @@ class MotionChooser:
             return
         fidgets = [c for c in p.fidget[0] if self._drawable(c)]
         if fidgets:
-            # The fidget pick reads the stream without stepping it.
-            pick = fidgets[self._rand["fidget"] % len(fidgets)]
+            # The fidget pick reads the stream without stepping it; shift out LCG bit-0 alternation.
+            pick = fidgets[(self._rand["fidget"] >> 8) % len(fidgets)]
             self._tag(pick, ("fidget", "idle_fidget"))
             self._transition(pick, p.crossfade, entry=True)
         self.idle_clock = 0.0
