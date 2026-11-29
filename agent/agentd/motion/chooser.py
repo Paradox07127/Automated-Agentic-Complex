@@ -698,15 +698,20 @@ class MotionChooser:
     def interrupt(self, clip, time_s):
         """report_playhead after the renderer's base layer left what the chooser chose. When clip is none of the
         requested chain's clips (its chain, its loop's exit chain and idle variants, the detour it plays): a request
-        that holds starts again from its start at the next safe exit, one that stops or exits is over and what it
-        left pending goes on."""
+        that holds starts again from its start at the next safe exit, but an idle tier's pick is dropped, also one still
+        staged behind its base; one that stops or exits is over and what it left pending goes on."""
         r = self.requested
         inside = r is not None and (clip in self._request_clips(r) or self.detour_loop is not None
                                     and clip == self.current)
         self.report_playhead(clip, time_s)
+        d = self.deferred
+        if d is not None and clip not in (d.base, d.through) and (self._remembered.get(d.clip) or ("",))[0] == "tier":
+            self.deferred = self.bridging = None
+            self._remembered.pop(d.clip, None)
         if r is None or inside:
             return
-        pending = self.pending if r.stopping or r.exiting else ("held", r.start, r.owner)
+        tier = r.owner[0] == "activity" and r.owner[1].startswith("idle.t")
+        pending = self.pending if r.stopping or r.exiting or tier else ("held", r.start, r.owner)
         self._clear_requested()
         self.pending = pending
 
@@ -1861,6 +1866,10 @@ class MotionChooser:
         p = self.pack
         if self.waiting_event and self.waiting_event.startswith("session."):
             self._clear_waiting()
+        r = self.requested
+        if r and r.owner[0] == "activity" and not r.stopping and not self.exact_owned:
+            self.session_key = self.session_intent = None
+            return  # her own idle activity is no task's presentation: it plays on
         self.session_key = self.session_intent = self.activity_start = None
         self.activity = "idle"
         intent = "speak" if self.speaking else "idle"

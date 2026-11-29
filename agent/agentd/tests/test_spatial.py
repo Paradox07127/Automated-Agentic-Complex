@@ -3257,6 +3257,64 @@ class LocalMotionsTest(SpatialCase):
         self.assertEqual(self.sit(), (False, "lifted"))
         self.assertValid()
 
+    def test_the_quiet_stage_keeps_her_seated_activity_on_its_loop(self):
+        def edit(name, change):
+            path = self.pack / name
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            change(doc)
+            path.write_text(json.dumps(doc), encoding="utf-8")
+        clips = {"lounge_start": (1.0, False, "stand", "sit", {"next": "lounge_loop"}),
+                 "lounge_loop": (2.0, True, "sit", "sit", {"hold_policy": "while_requested", "interruptible": False,
+                                                           "exit": "lounge_end"}),
+                 "lounge_end": (1.0, False, "sit", "stand", {})}
+        edit("actor/manifest.json", lambda d: d["clips"].extend(
+            {"name": n, "length": r[0], "loop": r[1]} for n, r in clips.items()))
+        edit("c7/animation/palette-contract.json", lambda d: d["clips"].extend(
+            {"name": n, "loop": r[1]} for n, r in clips.items()))
+        edit("c7/animation/intent-motion-map.json", lambda d: (d["clips"].update({n: r[4] for n, r in clips.items()}),
+                                                              d["activities"].update(lounge={"*": ["lounge_start"]})))
+        edit("c7/interaction/motion-metadata.json", lambda d: d["clips"].update(
+            {n: {"stance_start": r[2], "stance_end": r[3]} for n, r in clips.items()}))
+        self.start(enter=False)
+        self.spatial.motion({"kind": "intent", "intent": "idle", "state": None, "activity": "lounge", "mood": None,
+                             "display_session": None})
+        self.run_clock(3)
+        chosen = lambda: [c["clip"] for c in self.spatial.chooser.choices]  # noqa: E731
+        self.assertEqual(chosen()[-1], "lounge_loop")
+        self.spatial.stage_event("stage.quiet")
+        self.run_clock(6)  # three of her loop's cycles
+        self.assertNotIn("lounge_end", chosen())
+        self.assertValid()
+
+    def test_offstage_drops_a_refused_tier_chain_and_her_return_does_not_play_it(self):
+        def edit(name, change):
+            path = self.pack / name
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            change(doc)
+            path.write_text(json.dumps(doc), encoding="utf-8")
+        clips = {"nap_start": (1.0, False, {"next": "nap_loop"}),
+                 "nap_loop": (2.0, True, {"hold_policy": "while_requested", "interruptible": False, "exit": "nap_end"}),
+                 "nap_end": (1.0, False, {})}
+        edit("actor/manifest.json", lambda d: d["clips"].extend(
+            {"name": n, "length": r[0], "loop": r[1]} for n, r in clips.items()))
+        edit("c7/animation/palette-contract.json", lambda d: d["clips"].extend(
+            {"name": n, "loop": r[1]} for n, r in clips.items()))
+        edit("c7/animation/intent-motion-map.json", lambda d: (d["clips"].update({n: r[2] for n, r in clips.items()}),
+                                                              d.update(idle_tiers=[{"after_s": [2, 3], "interval_s": [2, 3],
+                                                                                    "pool": [{"clip": "nap_start"}]}])))
+        edit("c7/interaction/motion-metadata.json", lambda d: d["clips"].update(
+            {n: {"stance_start": "stand", "stance_end": "stand"} for n in clips}))
+        self.start(enter=False)
+        self.stage = "offstage"
+        self.run_clock(30)
+        asked = [c for c in self.spatial.chooser.choices if c["clip"] == "nap_start"]
+        self.assertTrue(asked)
+        self.assertLessEqual(len(asked), 30 / 2 + 1)  # once a tier interval, not once a motion wake
+        self.stage = "normal"
+        self.run_clock(2 * spatial.MOTION_WAKE)
+        self.assertNotIn("nap_start", [m["clip"]["id"] for m in self.performs()])
+        self.assertValid()
+
     def test_reactions_play_on_her_upper_body_while_the_chooser_holds_her_in_the_air(self):
         self.start(enter=False)
         layers = lambda: {t: {e["layer"] for e in rows} for t, rows in self.spatial.reactions().items()}  # noqa: E731

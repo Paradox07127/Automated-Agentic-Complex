@@ -144,6 +144,12 @@ class UserNowTest(unittest.TestCase):
         self.assertFalse(self.beat(1, input={**COUNTS, "keys_10s": 0, "key_idle_s": 5})["typing"])
         self.assertIsNone(self.beat(1)["typing"])
 
+    def test_sustained_input_without_counts_ends_after_the_typing_rest(self):
+        self.assertEqual(self.beats(61, idle_s=1)["stage"], "quiet")
+        for idle in (2.5, 3.5, 4.5, 1, 4.9):  # pauses shorter than TYPING_REST, as typing with key counts
+            self.assertEqual(self.beat(1, idle_s=idle)["stage"], "quiet", idle)
+        self.assertEqual(self.beat(1, idle_s=5.5)["stage"], "normal")
+
     def test_input_active_uses_idle_seconds(self):
         self.assertTrue(self.beat(idle_s=2)["input_active"])
         self.assertFalse(self.beat(1, idle_s=3)["input_active"])

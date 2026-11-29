@@ -234,6 +234,22 @@ class PoseFamilyTest(unittest.TestCase):
                 self.assertAlmostEqual(blends[detour][2], into, places=5, msg="blend into %s" % clip)
                 self.assertAlmostEqual(blends[detour + 1][2], back, places=5, msg="blend back from %s" % clip)
 
+    def test_a_tier_pick_refused_on_its_way_to_another_base_is_not_asked_again(self):
+        path = self.pack / "c7" / "animation" / "pose-families.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["clips"]["stretch"] = {"start": "relax", "end": "relax", "start_cm": 0, "end_cm": 0}
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        chooser = MotionChooser(self.pack)
+        self.assertEqual(chooser.set_motion_overrides({}, {"idle.t1": [{"clip": "stretch", "weight": 1}]}, {}), [])
+        asked = []
+        for _ in range(round(30 * 60)):
+            for c in chooser.tick(FRAME):
+                if c["clip"] == "relax_loop":
+                    asked.append(c)
+                    chooser.interrupt("base_loop", 0.0)  # the stage refused it: the renderer stays on base_loop
+        self.assertTrue(asked)
+        self.assertLessEqual(len(asked), 30 / 5 + 1)  # once a tier interval, not once a frame
+
     def test_a_move_that_is_not_urgent_leaves_a_loop_through_its_end_clip(self):
         for item in ({"kind": "sit"}, {"kind": "event", "key": "user.greet"}):
             with self.subTest(item["kind"]):

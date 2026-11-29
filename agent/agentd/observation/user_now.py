@@ -20,7 +20,8 @@ AWAY_AFTER = 180.0  # HID idle seconds
 GAP = 5.0  # beats further apart than this leave presence unknown, unless a lock or sleep edge came first
 GPU_BUSY, GPU_MIN, GPU_BEATS = 0.5, 3, 5  # gaming: fullscreen and front_gpu >= GPU_BUSY in GPU_MIN of GPU_BEATS beats
 # Typing with key counts: TYPING_KEYS keys in 10 s with the keyboard idle at most TYPING_IDLE start it; the keyboard
-# idle TYPING_REST seconds ends it. input_active is HID idle at most TYPING_IDLE.
+# idle TYPING_REST seconds ends it, and HID idle as long ends sustained input without them. input_active is HID idle at
+# most TYPING_IDLE.
 TYPING_KEYS, TYPING_IDLE, TYPING_REST = 8, 2.0, 5.0
 SUSTAINED = 60.0  # without key counts, input_active after this long present stands in for typing
 FOCUS_SWITCHES = 1  # focused: fewer app switches than this in switches_60s
@@ -237,7 +238,8 @@ class UserNow:
             elif self._present_since is None:
                 self._present_since = ts
             state["input_active"] = presence == "present" and idle <= TYPING_IDLE
-            self._sustained = state["input_active"] and ts - self._present_since >= SUSTAINED
+            self._sustained = presence == "present" and ts - self._present_since >= SUSTAINED and (
+                state["input_active"] or self._sustained and idle < TYPING_REST)
             counts = beat.get("input")
             if counts is None:
                 self._typing, state["typing"] = False, None
