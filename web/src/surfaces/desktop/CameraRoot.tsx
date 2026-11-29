@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as KeyEvent, type MouseEvent, type WheelEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type WheelEvent } from 'react';
 import { getBridge, type CameraAction, type CameraOverlayState } from '../../bridge';
 import { Btn } from '../../ui';
 import { useRegions } from './hooks/useRegions';
@@ -8,12 +8,6 @@ import styles from './CameraRoot.module.css';
 const BAR_GAP = 12;
 /** AvatarCameraModel.pointsPerScrollLine. */
 const POINTS_PER_LINE = 10;
-/** settings.ts `bust_cut`: its range and its step. */
-const CUT_MAX = 2;
-const CUT_STEP = 0.05;
-
-const clampCut = (v: number) => Math.min(CUT_MAX, Math.max(0, v));
-
 /** AvatarCameraLayout.bar: centred under the area, above it when that leaves the page, kept inside the page. */
 function barPosition(area: CameraOverlayState['area'], w: number, h: number) {
   let top = area.y + area.height + BAR_GAP;
@@ -65,7 +59,7 @@ export function CameraRoot() {
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   };
-  // Chromium reports a trackpad pinch as a wheel with ctrlKey.
+  // Chromium reports a trackpad pinch as a wheel with ctrlKey. In bust both move the camera nearer her face.
   const wheel = (e: WheelEvent) => {
     if (e.ctrlKey) void camera.magnify(-e.deltaY / 100);
     else void camera.scroll(-e.deltaY * (e.deltaMode === 1 ? POINTS_PER_LINE : 1));
@@ -74,26 +68,6 @@ export function CameraRoot() {
   if (!state) return <div ref={ref} className={styles.root} />;
   const { area, editing, closeup } = state;
   const bust = state.framing === 'bust';
-  const cut = state.value.cut ?? 0;
-  // 半身's area runs from the top of her head to `cut` chest-to-head spans under the chest: a drag of one span moves cut by 1.
-  const cutDrag = (e: MouseEvent) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    const from = { y: e.clientY, cut, span: area.height / (1 + cut) };
-    const move = (m: globalThis.MouseEvent) => void camera.cut(clampCut(from.cut + (m.clientY - from.y) / from.span));
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
-  };
-  const cutKey = (e: KeyEvent) => {
-    const d = e.key === 'ArrowDown' ? CUT_STEP : e.key === 'ArrowUp' ? -CUT_STEP : 0;
-    if (d === 0) return;
-    e.preventDefault();
-    void camera.cut(clampCut(cut + d));
-  };
   const button = (title: string, action: CameraAction, enabled: boolean, primary = false) => (
     <Btn size="sm" variant={primary ? 'primary' : 'secondary'} disabled={!enabled} onClick={() => void camera.act(action)}>
       {title}
@@ -109,23 +83,6 @@ export function CameraRoot() {
         style={{ left: area.x, top: area.y, width: area.width, height: area.height }}
         onMouseDown={drag}
       />
-      {bust && (
-        <div
-          role="slider"
-          aria-label="裁切"
-          aria-orientation="vertical"
-          aria-valuemin={0}
-          aria-valuemax={CUT_MAX}
-          aria-valuenow={cut}
-          aria-valuetext={`${Math.round(cut * 100)}%`}
-          tabIndex={0}
-          className={styles.cut}
-          data-region
-          style={{ left: area.x, top: area.y + area.height, width: area.width }}
-          onMouseDown={cutDrag}
-          onKeyDown={cutKey}
-        />
-      )}
       <div ref={bar} role="toolbar" className={styles.bar} data-region style={barPosition(area, size.w, size.h)}>
         {!bust && button('全身', 'fullBody', editing)}
         {!bust && button('近景', 'closeup', closeup)}

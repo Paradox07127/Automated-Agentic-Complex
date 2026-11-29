@@ -66,7 +66,7 @@ describe('CharacterSettings', () => {
       ['镜头', true],
       ['性能', true],
     ]);
-    expect(screen.getAllByText('镜头预设').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('舞蹈播放').length).toBeGreaterThan(0);
     expect(screen.queryByText('镜头、帧率、环境光和光线包裹只作用在桌面上的角色，预览不跟随')).toBeNull();
   });
 
@@ -97,12 +97,12 @@ describe('CharacterSettings', () => {
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightYaw': '0', 'rnd.lightPitch': '10' }));
       fireEvent.click(within(screen.getByRole('radiogroup', { name: '景深效果' })).getByRole('radio', { name: '仅近景启用' }));
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.dof': 'closeup' }));
-      await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改2/ 20 项'));
+      await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改2/ 19 项'));
       expect(within(bar).getByRole('tab', { name: '画面（有改动）' }).querySelector('[class*="draft"]')).not.toBeNull();
       expect(within(bar).getByRole('tab', { name: '行为' }).querySelector('[class*="draft"]')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: '恢复本页默认' }));
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightPitch': '0', 'rnd.dof': 'off' }));
-      await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改0/ 20 项'));
+      await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改0/ 19 项'));
     } finally {
       save.mockRestore();
     }

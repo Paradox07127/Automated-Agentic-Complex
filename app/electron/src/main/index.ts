@@ -1186,8 +1186,10 @@ function startDesktop(): void {
     avatarHidden: () => hostLink?.hidden ?? false,
     frontFullscreen: () => watchers?.frontFullscreen ?? false,
     bust: () => {
-      const c = (hostLink?.lastPipeline?.render as { camera?: { framing?: unknown; bust_cut?: unknown } } | undefined)?.camera;
-      return c?.framing === 'bust' && typeof c.bust_cut === 'number' ? { cut: c.bust_cut } : null;
+      const c = (hostLink?.lastPipeline?.render as { camera?: { framing?: unknown; face?: unknown } } | undefined)?.camera;
+      const face = c?.face;
+      return c?.framing === 'bust' && Array.isArray(face) && face.length === 2 && face.every((x) => typeof x === 'number')
+        ? { face: face as [number, number] } : null;
     },
     figure: () => (hostLink ? `${hostLink.currentCharacter ?? ''}/${hostLink.currentAppearance ?? ''}` : null),
     hover: () => {

@@ -199,7 +199,8 @@ export function settingsOps(ctx: OpsContext): Ops {
   };
   return {
     'settings.schema': () => schema(platform, ctx.glassSupported ?? true),
-    'settings.read': () => snapshot(load(), ctx.loginItem.enabled(), ctx.avatar ? listed(ctx.avatar).includes('camera_bust') : false, platform,
+    'settings.read': () => snapshot(load(), ctx.loginItem.enabled(),
+      ctx.avatar ? listed(ctx.avatar).includes('camera_bust') && ctx.avatar.companionCapabilities.includes('camera_bust') : false, platform,
       refused(), ctx.glassSupported ?? true),
     'settings.save': ([changes]) => {
       if (typeof changes !== 'object' || changes === null || Array.isArray(changes)) {

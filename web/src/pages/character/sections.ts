@@ -34,7 +34,8 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
     tab: 'render',
     id: 'render/camera',
     title: '镜头',
-    rows: ['beh.framing', 'rnd.cam', 'rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustZoom', 'rnd.bustCut', 'rnd.track'],
+    rows: ['beh.framing', 'rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov',
+      'rnd.track'],
     desktopOnly: true,
   },
   { tab: 'render', id: 'render/perf', title: '性能', rows: ['rnd.fps', 'rnd.idle', 'rnd.batt', 'rnd.size'], desktopOnly: true },
@@ -62,8 +63,8 @@ export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string,
   'rnd.closeup': full,
   'rnd.bustYaw': bust,
   'rnd.bustPitch': bust,
-  'rnd.bustZoom': bust,
-  'rnd.bustCut': bust,
+  'rnd.bustDistance': bust,
+  'rnd.bustFov': bust,
 };
 
 /** 半身 always stays in place: these rows are drawn but take no change. */

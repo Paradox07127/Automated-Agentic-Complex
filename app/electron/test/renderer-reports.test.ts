@@ -10,6 +10,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { storedSwitches } from '../src/common/looks.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
+import { CAMERA_OFFERS } from '../src/main/camera/shell.ts';
+import { CAPTURE_OFFERS, MOTION_OFFERS } from '../src/main/renderer/avatar-host.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { type ReportPorts, rendererReports } from '../src/main/renderer/reports.ts';
 import { FakeAvatar } from './fake-avatar.ts';
@@ -368,7 +370,7 @@ test('through the link: each set_action_switches and set_motion_overrides also r
   const { reports, calls, state } = setup({ settings: structuredClone(PREFS) });
   const dir = mkdtempSync(join(tmpdir(), 'rep-'));
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {}, offers: ['render_live', 'motion_overrides', 'camera_bust'],
+    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {}, offers: [...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS],
     remembered: { hiddenLayers: () => null, modSettings: () => ({}), switches: (c) => storedSwitches(state.settings, c) }, ...reports.options });
   await link.start();
   const a = new FakeAvatar(link.path);

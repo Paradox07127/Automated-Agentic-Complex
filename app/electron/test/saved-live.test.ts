@@ -16,7 +16,7 @@ function setup(f: { sent?: boolean; link?: boolean } = {}) {
     },
     touchSettingsChanged: () => { touches += 1; return true; },
   };
-  const saved = liveSaved({ link: f.link === false ? null : link, settings: () => ({ render_outline: 'subtle', framing: 'bust', bust_cut: 1 }),
+  const saved = liveSaved({ link: f.link === false ? null : link, settings: () => ({ render_outline: 'subtle', framing: 'bust', bust_camera_fov: 45 }),
     restartAvatar: () => { restarts += 1; }, log: (line) => log.push(line) });
   return { saved, renders, results, log, touches: () => touches, restarts: () => restarts };
 }
@@ -33,7 +33,7 @@ test('live render settings go as one set_render of the saved values; a failed or
   s.saved.renderLive(['render_outline', 'framing']);
   assert.equal(s.renders.length, 1);
   assert.equal(s.renders[0]!.outline, 'subtle');
-  assert.deepEqual([(s.renders[0]!.camera as { framing: string }).framing, (s.renders[0]!.camera as { bust_cut: number }).bust_cut], ['bust', 1]);
+  assert.deepEqual([(s.renders[0]!.camera as { framing: string }).framing, (s.renders[0]!.camera as { fov: number }).fov], ['bust', 45]);
   s.results[0]!({ ok: true });
   assert.deepEqual([s.restarts(), s.log], [0, []]);
   s.results[0]!({ ok: false, reason: 'timeout' });

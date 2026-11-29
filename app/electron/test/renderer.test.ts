@@ -79,7 +79,9 @@ test("the renderer's command line: fixed head, remembered state, render settings
     assert.equal(value('--agentic-complex-camera-yaw'), '12.5');
     assert.equal(value('--agentic-complex-render-fps'), '45');
     assert.equal(value('--agentic-complex-camera-framing'), 'bust');
-    assert.equal(value('--agentic-complex-camera-bust-cut'), '0.7');
+    assert.equal(value('--agentic-complex-camera-distance'), '1');
+    assert.equal(value('--agentic-complex-camera-fov'), '35');
+    assert.ok(!args.includes('--agentic-complex-camera-bust-cut') && !args.includes('--agentic-complex-camera-zoom'));
     assert.equal(value('--agentic-complex-capture-dir'), '/p');
     assert.deepEqual(args.slice(-4), ['--character-catalog', '/c.json', '--agentic-complex-host-socket', '/r/avatar.sock']);
     const plain = rendererArguments({ config: s.config, character: 'aster', parentPid: 42, startupPath: '/x', socketPath: null,

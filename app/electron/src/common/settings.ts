@@ -99,15 +99,14 @@ const ITEMS: Item[] = [
   dropdown('render_light_pitch', '主光源俯仰角度', [['-10', '降低 10°'], ['0', '原作（0°）'], ['10', '抬高 10°']], '0'),
   dropdown('render_light_strength', '主光源强度', [['0.5', '50 %'], ['0.75', '75 %'], ['1', '原作（100 %）'], ['1.25', '125 %'], ['1.5', '150 %']], '1'),
   dropdown('render_facing_mode', '伴随朝向', [['auto', '自动调整'], ['front', '面向用户'], ['side', '侧身 30°'], ['back', '背向（180°）']], 'auto'),
-  dropdown('render_camera_mode', '镜头预设', [['show', '角色展示'], ['overview', '全景总览'], ['document', '档案视角']], 'show'),
   slider('render_camera_yaw', '水平旋转', -180, 180, 0.5, 'degrees', 0),
   slider('render_camera_pitch', '俯仰角度', -20, 20, 0.5, 'degrees', 0),
   slider('render_camera_zoom', '镜头缩放', 1, 4, 0.05, 'percent', 1),
-  // 半身's own camera; the preset is shared with 全身.
+  // 半身's own camera, aimed at her face: its distance in metres, drawn as a share of 1 m, and its vertical field of view.
   slider('bust_camera_yaw', '水平旋转', -180, 180, 0.5, 'degrees', 0),
   slider('bust_camera_pitch', '俯仰角度', -30, 30, 0.5, 'degrees', 0),
-  slider('bust_camera_zoom', '镜头缩放', 1, 4, 0.05, 'percent', 1),
-  slider('bust_cut', '裁切', 0, 2, 0.05, 'percent', 0.7),
+  slider('bust_camera_distance', '镜头距离', 0.5, 3, 0.05, 'percent', 1),
+  slider('bust_camera_fov', '视场角', 20, 60, 1, 'degrees', 35),
   toggle('render_camera_sway', '呼吸微动', false),
   choice('render_camera_auto_closeup', '自动近景切换', [['off', '关闭'], ['session', '总览任务进行时']], 'off'),
   choice('render_camera_track', '舞蹈播放', [['off', '原地'], ['stage', '全屏居中']], 'stage'),
@@ -180,7 +179,7 @@ const CHARACTER_ROWS: [string, string][] = [
   ['beh.sit', 'sit_on_windows'], ['beh.lean', 'lean_on_edges'], ['beh.mouse', 'look_at_cursor'],
   ['beh.touch', 'touch_regions'], ['beh.pat', 'head_pat'], ['beh.pinch', 'cheek_pinch'], ['beh.greet', 'greet_on_resume'],
   ['beh.inertia', 'drag_inertia'], ['beh.mood', 'state_affects_behavior'], ['beh.face', 'speech_expressions'], ['beh.watch', 'render_facing_mode'],
-  ['beh.rail', 'desktop_presence'], ['beh.hint', 'desktop_hover_hints'], ['rnd.cam', 'render_camera_mode'],
+  ['beh.rail', 'desktop_presence'], ['beh.hint', 'desktop_hover_hints'],
   ['rnd.yaw', 'render_camera_yaw'], ['rnd.pitch', 'render_camera_pitch'], ['rnd.aa', 'render_ssaa'],
   ['rnd.size', 'render_resolution'], ['rnd.shadow', 'render_shadow'], ['rnd.idle', 'idle_low_fps'],
   ['rnd.batt', 'battery_low_fps'], ['rnd.outline', 'render_outline'], ['rnd.lightYaw', 'render_light_yaw'],
@@ -191,7 +190,8 @@ const CHARACTER_ROWS: [string, string][] = [
   ['scn.mode', 'scene_mode'], ['scn.parallax', 'scene_parallax'],
   ['rnd.zoom', 'render_camera_zoom'], ['rnd.sway', 'render_camera_sway'], ['rnd.closeup', 'render_camera_auto_closeup'],
   ['rnd.track', 'render_camera_track'],
-  ['rnd.bustYaw', 'bust_camera_yaw'], ['rnd.bustPitch', 'bust_camera_pitch'], ['rnd.bustZoom', 'bust_camera_zoom'], ['rnd.bustCut', 'bust_cut'],
+  ['rnd.bustYaw', 'bust_camera_yaw'], ['rnd.bustPitch', 'bust_camera_pitch'], ['rnd.bustDistance', 'bust_camera_distance'],
+  ['rnd.bustFov', 'bust_camera_fov'],
 ];
 
 export interface Row { id: string; group: string; item: Item }
@@ -505,10 +505,10 @@ export type SaveEffect =
 /** The keys config.ts agentdLive sends to a running agentd. */
 const AGENTD_LIVE_KEYS = ['mute', 'proactive_speech', 'interaction_preset', 'redact_sensitive', 'share_page_text', 'share_window_text',
   'share_typed_text', 'share_agent_sessions', 'share_screenshots'];
-const LIVE_RENDER_KEYS = ['render_outline', 'render_light_yaw', 'render_light_pitch', 'render_light_strength', 'render_camera_mode',
+const LIVE_RENDER_KEYS = ['render_outline', 'render_light_yaw', 'render_light_pitch', 'render_light_strength',
   'render_camera_yaw', 'render_camera_pitch', 'render_facing_mode', 'render_ground_shadow', 'render_ambient', 'render_light_wrap',
-  'render_camera_zoom', 'render_camera_sway', 'render_camera_track', 'render_dof', 'bust_camera_yaw', 'bust_camera_pitch', 'bust_camera_zoom',
-  'bust_cut'];
+  'render_camera_zoom', 'render_camera_sway', 'render_camera_track', 'render_dof', 'bust_camera_yaw', 'bust_camera_pitch',
+  'bust_camera_distance', 'bust_camera_fov'];
 
 export interface SavePlan {
   /** Changed values to write, as config.json keeps them; empty when nothing changed. */

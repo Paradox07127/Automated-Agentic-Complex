@@ -9,14 +9,14 @@ const LOOK_BASE = ['--agentic-complex-ssaa', '2', '--agentic-complex-shadow-reso
   '--agentic-complex-light-yaw', '0', '--agentic-complex-light-pitch', '0', '--agentic-complex-light-strength', '1',
   '--agentic-complex-secondary-motion', '1', '--agentic-complex-ground-shadow', 'cast', '--agentic-complex-dof', 'off'];
 const RENDER_BASE = [...LOOK_BASE, '--agentic-complex-display-resolution', 'false', '--agentic-complex-render-fps', '60',
-  '--agentic-complex-camera-mode', 'show', '--agentic-complex-camera-yaw', '0', '--agentic-complex-camera-pitch', '0',
+  '--agentic-complex-camera-yaw', '0', '--agentic-complex-camera-pitch', '0',
   '--agentic-complex-facing-mode', 'auto', '--agentic-complex-ambient', 'off', '--agentic-complex-light-wrap', '0',
   '--agentic-complex-speech-expressions', 'on', '--agentic-complex-camera-zoom', '1', '--agentic-complex-camera-sway', '0',
   '--agentic-complex-camera-track', 'stage', '--agentic-complex-capture-dir', '/p'];
 
 /** Settings, then the flags (without `--agentic-complex-`) whose values differ from LOOK_BASE and from RENDER_BASE; a flag
- *  RENDER_BASE lacks comes after its flags. */
-const CASES: [Record<string, unknown>, Record<string, string>, Record<string, string>][] = [
+ *  RENDER_BASE lacks comes after its flags, a null one is left out. */
+const CASES: [Record<string, unknown>, Record<string, string>, Record<string, string | null>][] = [
   [{}, {}, {}],
   [{ render_ssaa: true }, {}, {}],
   [{ render_ssaa: false }, { 'ssaa': '1' }, { 'ssaa': '1' }],
@@ -161,19 +161,8 @@ const CASES: [Record<string, unknown>, Record<string, string>, Record<string, st
   [{ render_fps: false }, {}, {}],
   [{ render_fps: [] }, {}, {}],
   [{ render_fps: {} }, {}, {}],
-  [{ render_camera_mode: 'show' }, {}, {}],
-  [{ render_camera_mode: 'overview' }, {}, { 'camera-mode': 'overview' }],
-  [{ render_camera_mode: 'document' }, {}, { 'camera-mode': 'document' }],
-  [{ render_camera_mode: 'bogus' }, {}, {}],
-  [{ render_camera_mode: '' }, {}, {}],
-  [{ render_camera_mode: 1 }, {}, {}],
-  [{ render_camera_mode: 0 }, {}, {}],
-  [{ render_camera_mode: null }, {}, {}],
-  [{ render_camera_mode: 'true' }, {}, {}],
-  [{ render_camera_mode: true }, {}, {}],
-  [{ render_camera_mode: false }, {}, {}],
-  [{ render_camera_mode: [] }, {}, {}],
-  [{ render_camera_mode: {} }, {}, {}],
+  // The camera presets are gone: an old render_camera_mode goes nowhere.
+  [{ render_camera_mode: 'overview' }, {}, {}],
   [{ render_camera_yaw: -180 }, {}, { 'camera-yaw': '-180' }],
   [{ render_camera_yaw: -90.5 }, {}, { 'camera-yaw': '-90.5' }],
   [{ render_camera_yaw: 0 }, {}, {}],
@@ -316,14 +305,18 @@ const CASES: [Record<string, unknown>, Record<string, string>, Record<string, st
   [{ stay_mode: 'roam' }, {}, {}],
   // No framing since 半身 has its own key.
   [{ stay_mode: 'bust' }, {}, {}],
-  [{ framing: 'bust' }, {}, { 'camera-framing': 'bust', 'camera-bust-cut': '0.7' }],
+  [{ framing: 'bust' }, {}, { 'camera-zoom': null, 'camera-framing': 'bust', 'camera-distance': '1', 'camera-fov': '35' }],
   [{ framing: 'full' }, {}, {}],
   [{ framing: 'BUST' }, {}, {}],
   [{ framing: true }, {}, {}],
-  // 半身 launches on its own camera, its pitch to ±30, yaw and pitch to the nearest 0.5.
-  [{ framing: 'bust', render_camera_yaw: 20, render_camera_zoom: 3, bust_camera_yaw: -30.2, bust_camera_pitch: 27.3, bust_camera_zoom: 1.5,
-    bust_cut: 1.25 }, {}, { 'camera-yaw': '-30', 'camera-pitch': '27.5', 'camera-zoom': '1.5', 'camera-framing': 'bust', 'camera-bust-cut': '1.25' }],
-  [{ framing: 'bust', bust_camera_pitch: 31, bust_cut: 2.5 }, {}, { 'camera-framing': 'bust', 'camera-bust-cut': '0.7' }],
+  // 半身 launches on its own camera, its pitch to ±30, yaw and pitch to the nearest 0.5, a distance and a fov in place of the zoom.
+  [{ framing: 'bust', render_camera_yaw: 20, render_camera_zoom: 3, bust_camera_yaw: -30.2, bust_camera_pitch: 27.3, bust_camera_distance: 1.5,
+    bust_camera_fov: 48, bust_camera_zoom: 2, bust_cut: 1.25 }, {},
+  { 'camera-yaw': '-30', 'camera-pitch': '27.5', 'camera-zoom': null, 'camera-framing': 'bust', 'camera-distance': '1.5', 'camera-fov': '48' }],
+  [{ framing: 'bust', bust_camera_pitch: 31, bust_camera_distance: 3.5, bust_camera_fov: 19 }, {},
+    { 'camera-zoom': null, 'camera-framing': 'bust', 'camera-distance': '1', 'camera-fov': '35' }],
+  [{ framing: 'bust', bust_camera_distance: 0.5, bust_camera_fov: 60 }, {},
+    { 'camera-zoom': null, 'camera-framing': 'bust', 'camera-distance': '0.5', 'camera-fov': '60' }],
   [{ render_camera_pitch: 25, bust_camera_yaw: 40 }, {}, {}],
   [{ stay_mode: 'BUST' }, {}, {}],
   [{ stay_mode: 'bogus' }, {}, {}],
@@ -338,31 +331,34 @@ const CASES: [Record<string, unknown>, Record<string, string>, Record<string, st
   [{ stay_mode: {} }, {}, {}],
   [{ render_ssaa: false, render_shadow: '256', render_outline: 'subtle', render_light_yaw: '-15', render_light_pitch: '10',
     render_light_strength: '0.75', render_secondary_motion: false, render_ground_shadow: 'contact', render_dof: 'closeup',
-    render_resolution: 'display', render_fps: '30', render_camera_mode: 'overview', bust_camera_yaw: -90.5, bust_camera_pitch: 12.3,
-    render_facing_mode: 'side', render_ambient: 'wallpaper', render_light_wrap: true, speech_expressions: false, bust_camera_zoom: 2.5,
-    render_camera_sway: true, render_camera_track: 'off', framing: 'bust', bust_cut: 0.5 },
+    render_resolution: 'display', render_fps: '30', bust_camera_yaw: -90.5, bust_camera_pitch: 12.3,
+    render_facing_mode: 'side', render_ambient: 'wallpaper', render_light_wrap: true, speech_expressions: false, bust_camera_distance: 2.5,
+    render_camera_sway: true, render_camera_track: 'off', framing: 'bust', bust_camera_fov: 22 },
   { 'ssaa': '1', 'shadow-resolution': '256', 'outline': 'subtle', 'light-yaw': '-15', 'light-pitch': '10', 'light-strength': '0.75',
     'secondary-motion': '0', 'ground-shadow': 'contact', 'dof': 'closeup' },
   { 'ssaa': '1', 'shadow-resolution': '256', 'outline': 'subtle', 'light-yaw': '-15', 'light-pitch': '10', 'light-strength': '0.75',
     'secondary-motion': '0', 'ground-shadow': 'contact', 'dof': 'closeup', 'display-resolution': 'true', 'render-fps': '30',
-    'camera-mode': 'overview', 'camera-yaw': '-90.5', 'camera-pitch': '12.5', 'facing-mode': 'side', 'ambient': 'wallpaper',
-    'light-wrap': '1', 'speech-expressions': 'off', 'camera-zoom': '2.5', 'camera-sway': '1', 'camera-track': 'off', 'camera-framing': 'bust',
-    'camera-bust-cut': '0.5' }],
+    'camera-yaw': '-90.5', 'camera-pitch': '12.5', 'facing-mode': 'side', 'ambient': 'wallpaper',
+    'light-wrap': '1', 'speech-expressions': 'off', 'camera-zoom': null, 'camera-sway': '1', 'camera-track': 'off', 'camera-framing': 'bust',
+    'camera-distance': '2.5', 'camera-fov': '22' }],
   [{ render_ssaa: 'bogus', render_shadow: 'bogus', render_outline: 'bogus', render_light_yaw: 'bogus', render_light_pitch: 'bogus',
     render_light_strength: 'bogus', render_secondary_motion: 'bogus', render_ground_shadow: 'bogus', render_dof: 'bogus',
-    render_resolution: 'bogus', render_fps: 'bogus', render_camera_mode: 'bogus', render_camera_yaw: 'bogus', render_camera_pitch: 'bogus',
+    render_resolution: 'bogus', render_fps: 'bogus', render_camera_yaw: 'bogus', render_camera_pitch: 'bogus',
     render_facing_mode: 'bogus', render_ambient: 'bogus', render_light_wrap: 'bogus', speech_expressions: 'bogus',
     render_camera_zoom: 'bogus', render_camera_sway: 'bogus', render_camera_track: 'bogus', stay_mode: 'bogus', framing: 'bogus',
-    bust_camera_yaw: 'bogus', bust_camera_pitch: 'bogus', bust_camera_zoom: 'bogus', bust_cut: 'bogus' }, {}, {}],
+    bust_camera_yaw: 'bogus', bust_camera_pitch: 'bogus', bust_camera_distance: 'bogus', bust_camera_fov: 'bogus' }, {}, {}],
   [{ plugins: { light_ai: false }, viewport: 'window', render_fps: '30', render_camera_yaw: -45.5, unrelated: { a: 1 } }, {},
     { 'render-fps': '30', 'camera-yaw': '-45.5' }],
 ];
 
-/** `base` with `changed`'s values put in, a flag it lacks appended. */
-function expected(base: string[], changed: Record<string, string>): string[] {
+/** `base` with `changed`'s values put in, a flag it lacks appended, a null one taken out. */
+function expected(base: string[], changed: Record<string, string | null>): string[] {
   const flags = new Map<string, string>();
   for (let i = 0; i < base.length; i += 2) flags.set(base[i]!, base[i + 1]!);
-  for (const [flag, value] of Object.entries(changed)) flags.set(`--agentic-complex-${flag}`, value);
+  for (const [flag, value] of Object.entries(changed)) {
+    if (value === null) flags.delete(`--agentic-complex-${flag}`);
+    else flags.set(`--agentic-complex-${flag}`, value);
+  }
   return [...flags].flat();
 }
 

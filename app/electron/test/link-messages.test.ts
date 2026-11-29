@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { type C3Message, decodeLine } from '../src/common/c3.ts';
-import { HostLink, type LinkOptions } from '../src/main/renderer/link.ts';
+import { CAMERA_OFFERS } from '../src/main/camera/shell.ts';
+import { CAPTURE_OFFERS, MOTION_OFFERS } from '../src/main/renderer/avatar-host.ts';
+import { HostLink, type LinkOptions, type OfferedCapability } from '../src/main/renderer/link.ts';
 import { FakeAvatar } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 
@@ -30,9 +32,10 @@ function invalid(prefix: 'a2c' | 'c2a', types: string[]): { file: string; lines:
 }
 
 const ALL_AVATAR = ['ack', 'actions', 'touch', 'presentation', 'drop', 'surfaces', 'opacity', 'layering', 'poses', 'capture', 'camera_gesture',
-  'motion_overrides', 'play_chain', 'pass_through', 'render_live', 'ambient', 'camera_free', 'camera_track', 'camera_bust', 'photo', 'playback'];
-const OFFERS = ['pass_through', 'render_live', 'ambient', 'camera_free', 'camera_track', 'capture', 'motion_overrides', 'play_chain',
-  'photo', 'camera_bust'] as const;
+  'motion_overrides', 'play_chain', 'pass_through', 'render_live', 'ambient', 'camera_free', 'camera_track', 'camera_bust', 'camera_lens', 'photo',
+  'playback'];
+/** index.ts's offers besides the surface and ambient ones. */
+const OFFERS: OfferedCapability[] = ['pass_through', 'ambient', ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS];
 const BASE = ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings'];
 
 async function withLink(extra: Partial<LinkOptions>, body: (link: HostLink, lines: string[]) => Promise<void>): Promise<void> {
@@ -68,8 +71,8 @@ test('hello: without the new callbacks it is the same line as before; with them 
     touchSettings: () => ({ regions: true, pat: true, pinch: false, greet: true }) }, async (link) => {
     const a = await attach(link, { pid: 99, capabilities: ['touch'] });
     assert.deepEqual(a.got[0]!.capabilities, [...BASE, 'presentation', 'drop', 'pass_through', 'render_live', 'ambient', 'touch', 'poses',
-      'camera_free', 'camera_track', 'camera_gesture', 'capture', 'motion_overrides', 'play_chain', 'photo', 'camera_bust',
-      'surfaces', 'opacity', 'layering']);
+      'camera_free', 'camera_track', 'camera_gesture', 'capture', 'motion_overrides', 'play_chain', 'action_transport', 'photo', 'camera_bust',
+      'camera_lens', 'surfaces', 'opacity', 'layering']);
     // touch_settings comes right after the fps tier.
     assert.ok(await until(1, () => a.got.length >= 3));
     assert.deepEqual(a.got.slice(1).map((m) => m.type), ['fps_tier', 'touch_settings']);
@@ -608,15 +611,16 @@ test('camera: sendCameraLive merges samples within 1/30 s and a set_render camer
     assert.equal(link.sendPhoto(true, 2.8, null), false, 'photo');
     b.socket.destroy();
 
-    // 半身's cut and a ±30° pitch, only to an avatar that lists camera_bust.
-    for (const [pid, capabilities, cut] of [[101, ALL_AVATAR, { bust_cut: 0.9 }], [102, ALL_AVATAR.filter((x) => x !== 'camera_bust'), {}]] as const) {
-      const c = await attach(link, { pid, capabilities: [...capabilities] });
+    // 半身's framing only to an avatar that lists camera_bust, its distance and fov only to one that lists camera_lens.
+    const lens = { distance: 1.5, fov: 40 };
+    for (const [pid, without, live, set] of [[101, '', lens, { framing: 'bust', ...lens }], [102, 'camera_bust', lens, lens],
+      [103, 'camera_lens', {}, { framing: 'bust' }]] as const) {
+      const c = await attach(link, { pid, capabilities: ALL_AVATAR.filter((x) => x !== without) });
       const cameras = () => c.got.filter((m) => m.type === 'set_render').map((m) => m.camera);
-      assert.ok(link.sendCameraLive(0, 25, 1.5, 0.9));
-      assert.ok(link.sendSetRender({ camera: { pitch: -30, framing: 'bust', bust_cut: 0.9 } }));
+      assert.ok(link.sendCameraLive(0, 25, undefined, lens));
+      assert.ok(link.sendSetRender({ camera: { pitch: -30, framing: 'bust', ...lens } }));
       assert.ok(await until(1, () => cameras().length === 2));
-      assert.deepEqual(cameras(), [{ yaw: 0, pitch: 25, zoom: 1.5, live: true, ...cut },
-        { pitch: -30, ...('bust_cut' in cut ? { framing: 'bust', ...cut } : {}) }], String(pid));
+      assert.deepEqual(cameras(), [{ yaw: 0, pitch: 25, live: true, ...live }, { pitch: -30, ...set }], String(pid));
       c.socket.destroy();
     }
   });

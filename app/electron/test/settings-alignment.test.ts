@@ -103,8 +103,9 @@ test('展示方式 is 全身 or 半身 on the character page, 活动模式 only 
     const c = rowById(id)!.item.control;
     return c.kind === 'slider' ? [rowById(id)!.item.key, c.min, c.max, c.step, c.value] : null;
   };
-  assert.deepEqual(['rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustZoom', 'rnd.bustCut', 'rnd.pitch'].map(slider), [
-    ['bust_camera_yaw', -180, 180, 0.5, 0], ['bust_camera_pitch', -30, 30, 0.5, 0], ['bust_camera_zoom', 1, 4, 0.05, 1],
-    ['bust_cut', 0, 2, 0.05, 0.7], ['render_camera_pitch', -20, 20, 0.5, 0]]);
-  assert.equal(rowById('rnd.bustCut')!.item.label, '裁切');
+  assert.deepEqual(['rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov', 'rnd.pitch'].map(slider), [
+    ['bust_camera_yaw', -180, 180, 0.5, 0], ['bust_camera_pitch', -30, 30, 0.5, 0], ['bust_camera_distance', 0.5, 3, 0.05, 1],
+    ['bust_camera_fov', 20, 60, 1, 35], ['render_camera_pitch', -20, 20, 0.5, 0]]);
+  // One camera a framing: no presets, no 裁切, no 半身 zoom.
+  for (const id of ['rnd.cam', 'rnd.bustZoom', 'rnd.bustCut']) assert.equal(rowById(id), undefined, id);
 });

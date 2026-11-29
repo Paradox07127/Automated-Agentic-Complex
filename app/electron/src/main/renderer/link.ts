@@ -127,7 +127,7 @@ export interface MotionOverrides { chains: Record<string, boolean>; pools: Recor
   blend_in: Record<string, number> }
 /** The capabilities this shell lists only when its caller says it sends their messages. */
 export type OfferedCapability = 'pass_through' | 'render_live' | 'ambient' | 'camera_free' | 'camera_track' | 'capture'
-  | 'motion_overrides' | 'play_chain' | 'photo' | 'camera_bust' | 'action_transport';
+  | 'motion_overrides' | 'play_chain' | 'photo' | 'camera_bust' | 'camera_lens' | 'action_transport';
 /** Queued output past this closes the connection; `trace` and `behavior_receipt` with `motion_state` lines a second. */
 export const LINK_LIMITS = { outputBytes: 256 * 1024, traceRate: 20, receiptRate: 20, traceEvents: 50 } as const;
 
@@ -355,7 +355,8 @@ export class HostLink {
       poses: o.onPoseState, camera_gesture: o.onCameraGesture, surfaces: o.onSurfaceTrack, opacity: o.onSurfaceTrack, layering: o.onSurfaceTrack,
       right_drag: o.onRightDrag, moving: o.onMoving };
     const later = ['presentation', 'drop', 'reactions', 'pass_through', 'render_live', 'ambient', 'touch', 'poses', 'camera_free', 'camera_track',
-      'camera_gesture', 'capture', 'motion_overrides', 'play_chain', 'action_transport', 'photo', 'camera_bust', 'surfaces', 'opacity',
+      'camera_gesture', 'capture', 'motion_overrides', 'play_chain', 'action_transport', 'photo', 'camera_bust', 'camera_lens',
+      'surfaces', 'opacity',
       'layering',
       'right_drag', 'moving'];
     return [...COMPANION_CAPABILITIES, ...(o.onTrace ? ['trace'] : []), ...(o.onBehaviorReceipt ? ['behavior_receipt'] : []),
@@ -1630,9 +1631,10 @@ export class HostLink {
         if (typeof camera.yaw === 'number') camera.yaw = Math.min(Math.max(camera.yaw, -90), 180);
       }
       if (!this.both(c, 'camera_track')) delete camera.track;
-      if (!this.both(c, 'camera_bust')) {
-        delete camera.framing;
-        delete camera.bust_cut;
+      if (!this.both(c, 'camera_bust')) delete camera.framing;
+      if (!this.both(c, 'camera_lens')) {
+        delete camera.distance;
+        delete camera.fov;
       }
       m.camera = camera;
       // A live sample still waiting would land after this camera; its timer finds nothing and sends nothing.
@@ -1646,13 +1648,13 @@ export class HostLink {
   }
 
   /** A sample of a gesture in progress, without `req`; samples within
-   *  LINK_TIMING.cameraLive of the last one sent merge into the newest, which goes out then. `bustCut`, 半身's, only when
-   *  both list `camera_bust`. */
-  sendCameraLive(yaw: number, pitch: number, zoom: number, bustCut?: number): boolean {
+   *  LINK_TIMING.cameraLive of the last one sent merge into the newest, which goes out then. `zoom` is 全身's; `lens`, 半身's,
+   *  only when both list `camera_lens`. */
+  sendCameraLive(yaw: number, pitch: number, zoom?: number, lens?: { distance: number; fov: number }): boolean {
     const c = this.listing('render_live', 'camera_free');
     if (c === null) return false;
-    const camera: Record<string, unknown> = { yaw, pitch, zoom, live: true };
-    if (bustCut !== undefined && this.both(c, 'camera_bust')) camera.bust_cut = bustCut;
+    const camera: Record<string, unknown> = { yaw, pitch, ...(zoom !== undefined && { zoom }), live: true };
+    if (lens !== undefined && this.both(c, 'camera_lens')) Object.assign(camera, lens);
     const m: C3Message = { v: 1, type: 'set_render', camera };
     const why = outboundProblem(m, (x) => this.both(c, x));
     if (why !== null) {

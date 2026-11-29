@@ -29,7 +29,6 @@ function mount() {
     endDrag: vi.spyOn(bridge.camera, 'endDrag'),
     scroll: vi.spyOn(bridge.camera, 'scroll'),
     magnify: vi.spyOn(bridge.camera, 'magnify'),
-    cut: vi.spyOn(bridge.camera, 'cut'),
   };
   window.agenticComplex = bridge;
   render(<CameraRoot />);
@@ -84,31 +83,14 @@ describe('the camera overlay page', () => {
     expect(calls.magnify.mock.calls).toEqual([[-0.1]]);
   });
 
-  it('半身 has no 全身 or 近景, and no 裁切 line in full', () => {
-    const { show } = mount();
-    show(STATE);
-    expect(screen.queryByRole('slider', { name: '裁切' })).toBeNull();
-    show({ ...STATE, framing: 'bust', closeup: false, value: { yaw: 0, pitch: 0, zoom: 1, cut: 0.7 } });
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['复位', '取消esc', '完成']);
-  });
-
-  it('the 裁切 line on the area\'s lower edge sends cut by the dragged chest-to-head spans, kept in 0…2', () => {
+  it('半身 has no 全身 or 近景 and no 裁切 line; its wheel and pinch go to native, which moves the camera nearer her face', () => {
     const { calls, show } = mount();
-    // 448 px at cut 0.6: one span is 280 px.
-    show({ ...STATE, framing: 'bust', value: { yaw: 0, pitch: 0, zoom: 1, cut: 0.6 } });
-    const line = screen.getByRole('slider', { name: '裁切' });
-    expect([line.style.left, line.style.top, line.style.width]).toEqual(['76px', '799px', '248px']);
-    expect(line.getAttribute('aria-valuenow')).toBe('0.6');
-    fireEvent.mouseDown(line, { clientX: 200, clientY: 799, button: 0 });
-    fireEvent.mouseMove(window, { clientX: 200, clientY: 869 });
-    fireEvent.mouseMove(window, { clientX: 200, clientY: 729 });
-    fireEvent.mouseMove(window, { clientX: 200, clientY: 1400 });
-    fireEvent.mouseMove(window, { clientX: 200, clientY: 300 });
-    fireEvent.mouseUp(window);
-    fireEvent.mouseMove(window, { clientX: 200, clientY: 869 });
-    expect(calls.cut.mock.calls.map(([v]) => Number(v.toFixed(6)))).toEqual([0.85, 0.35, 2, 0]);
-    expect(calls.drag).not.toHaveBeenCalled();
-    fireEvent.keyDown(line, { key: 'ArrowDown' });
-    expect(calls.cut).toHaveBeenLastCalledWith(0.65);
+    show({ ...STATE, framing: 'bust' });
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['复位', '取消esc', '完成']);
+    expect(screen.queryByRole('slider')).toBeNull();
+    const area = screen.getByRole('application', { name: '镜头' });
+    fireEvent.wheel(area, { deltaY: -20, deltaMode: 0 });
+    fireEvent.wheel(area, { deltaY: 10, ctrlKey: true });
+    expect([calls.scroll.mock.calls, calls.magnify.mock.calls]).toEqual([[[20]], [[-0.1]]]);
   });
 });

@@ -77,24 +77,24 @@ export function renderArguments(s: Record<string, unknown>, captureDir: string):
   const half = (v: unknown) => (typeof v === 'number' ? Math.round(v * 2) / 2 : v);
   const { flag, option } = settingReaders({ ...s, render_camera_yaw: half(s.render_camera_yaw),
     render_camera_pitch: half(s.render_camera_pitch), bust_camera_yaw: half(s.bust_camera_yaw), bust_camera_pitch: half(s.bust_camera_pitch) });
-  // 半身 has its own camera.
+  // 半身 has its own camera: a distance and a field of view in place of 全身's zoom.
   const bust = option('framing') === 'bust', camera = (key: string) => option(bust ? `bust_camera_${key}` : `render_camera_${key}`);
   return [
     ...lookArguments(s),
     '--agentic-complex-display-resolution', String(option('render_resolution') === 'display'),
     '--agentic-complex-render-fps', option('render_fps'),
-    '--agentic-complex-camera-mode', option('render_camera_mode'),
     '--agentic-complex-camera-yaw', camera('yaw'),
     '--agentic-complex-camera-pitch', camera('pitch'),
     '--agentic-complex-facing-mode', option('render_facing_mode'),
     '--agentic-complex-ambient', option('render_ambient'),
     '--agentic-complex-light-wrap', flag('render_light_wrap') ? '1' : '0',
     '--agentic-complex-speech-expressions', flag('speech_expressions') ? 'on' : 'off',
-    '--agentic-complex-camera-zoom', camera('zoom'),
+    ...(bust ? [] : ['--agentic-complex-camera-zoom', camera('zoom')]),
     '--agentic-complex-camera-sway', flag('render_camera_sway') ? '1' : '0',
     '--agentic-complex-camera-track', option('render_camera_track'),
     '--agentic-complex-capture-dir', captureDir,
-    ...(bust ? ['--agentic-complex-camera-framing', 'bust', '--agentic-complex-camera-bust-cut', option('bust_cut')] : []),
+    ...(bust ? ['--agentic-complex-camera-framing', 'bust', '--agentic-complex-camera-distance', camera('distance'),
+      '--agentic-complex-camera-fov', camera('fov')] : []),
   ];
 }
 

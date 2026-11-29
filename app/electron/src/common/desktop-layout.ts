@@ -90,8 +90,8 @@ export interface LayoutInput {
   bust?: Bust | null;
 }
 
-/** The bust framing: `body` runs from her head top down to `cut` spans of her chest-to-head-top below her chest. */
-export interface Bust { cut: number }
+/** The bust framing: her face runs from `face[0]` to `face[1]` of her box's height from its bottom, as her pipeline report has it. */
+export interface Bust { face: [number, number] }
 
 export interface PanelPlacement { frame: Rect; side: PanelSide; docked: DockReason | null; far: boolean }
 
@@ -130,14 +130,14 @@ export function keepOut(body: Rect): Rect {
   return inset(body, -KEEP_OUT_MARGIN);
 }
 
-/** Her `TORSO` and `FACE` on `body`, with her head top `head`. In a `bust` her full figure is `tall` high with its top at
- *  `body`'s: the bust is her chest-to-head-top span (1 − `CHEST`) × `tall` times 1 + `cut`; the shares are clipped to `body`. */
+/** Her `TORSO` and `FACE` on `body`, with her head top `head`. In a `bust` her face is the reported share and her torso runs from
+ *  the box bottom up to it; their widths go by a full figure `tall` high, as high as her face's height makes it. */
 export function torsoAndFace(body: Rect, head: Rect, bust: Bust | null = null): { torso: Rect; face: Rect } {
-  const tall = bust ? body.h / ((1 - CHEST) * (1 + bust.cut)) : body.h;
-  const share = (v: number) => (bust ? Math.min(Math.max(1 - (1 - v) * tall / body.h, 0), 1) : v);
-  const box = (s: { from: number; to: number; half: number }): Rect =>
-    ({ x: midX(head) - s.half * tall, y: body.y + share(s.from) * body.h, w: 2 * s.half * tall, h: (share(s.to) - share(s.from)) * body.h });
-  return { torso: box(TORSO), face: box(FACE) };
+  const tall = bust ? (bust.face[1] - bust.face[0]) * body.h / (FACE.to - FACE.from) : body.h;
+  const box = (from: number, to: number, half: number): Rect =>
+    ({ x: midX(head) - half * tall, y: body.y + from * body.h, w: 2 * half * tall, h: (to - from) * body.h });
+  return bust ? { torso: box(0, bust.face[0], TORSO.half), face: box(bust.face[0], bust.face[1], FACE.half) }
+    : { torso: box(TORSO.from, TORSO.to, TORSO.half), face: box(FACE.from, FACE.to, FACE.half) };
 }
 
 /** `kind`'s keep-out: the bubble's and the chip's is her face, `FACE_HALF_WIDTH` × `scale` either side of her head top over the

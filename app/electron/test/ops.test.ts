@@ -14,6 +14,7 @@ import { current, desktopHotkeys, hotkeyName, parseChanges, planSave, Rejection,
 import type { HandedItem } from '../src/common/stack-cards.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
+import { CAMERA_OFFERS } from '../src/main/camera/shell.ts';
 import { DropHandover } from '../src/main/handover/drop.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { reloadAvatar } from '../src/main/ops/holding.ts';
@@ -689,9 +690,9 @@ test('a save of the touch switches or of live render settings reaches the runnin
   assert.deepEqual(planSave({}, null, { stay_mode: 'stay' }, 'mac').effects, [{ kind: 'behaviorSwitches', keys: ['stay_mode'] }]);
   assert.throws(() => parseChanges({ 'beh.stay': 'bust' }, () => {}), Rejection);
   // 半身's camera is live too.
-  assert.deepEqual(planSave({}, null, { bust_camera_yaw: 10, bust_camera_pitch: -25, bust_camera_zoom: 2, bust_cut: 1 }, 'mac'), {
-    write: { bust_camera_yaw: 10, bust_camera_pitch: -25, bust_camera_zoom: 2, bust_cut: 1 }, restart: 'none',
-    effects: [{ kind: 'renderLive', keys: ['bust_camera_yaw', 'bust_camera_pitch', 'bust_camera_zoom', 'bust_cut'] }] });
+  assert.deepEqual(planSave({}, null, { bust_camera_yaw: 10, bust_camera_pitch: -25, bust_camera_distance: 2, bust_camera_fov: 50 }, 'mac'), {
+    write: { bust_camera_yaw: 10, bust_camera_pitch: -25, bust_camera_distance: 2, bust_camera_fov: 50 }, restart: 'none',
+    effects: [{ kind: 'renderLive', keys: ['bust_camera_yaw', 'bust_camera_pitch', 'bust_camera_distance', 'bust_camera_fov'] }] });
   assert.deepEqual(planSave({}, null, { render_outline: 'subtle', render_ssaa: false }, 'mac').effects, [{ kind: 'restartAvatar' }]);
   assert.deepEqual(planSave({}, null, { render_dof: 'closeup', cheek_pinch: true, greet_on_resume: false }, 'mac').effects,
     [{ kind: 'renderLive', keys: ['render_dof'] }, { kind: 'touch' }]);
@@ -744,14 +745,16 @@ test('a save of 看向鼠标 or 拖动惯性 sets that action switch: sent to th
   }
 });
 
-test('settings.read offers 半身 when the connected renderer lists camera_bust', async () => {
+test('settings.read offers 半身 when the connected renderer and the link both list camera_bust', async () => {
   const statuses = async (avatar: AvatarHost | null) => {
     const read = await handle('main', page0, { op: 'settings.read', args: [] }, registry({ ...context(tmpdir()), avatar }), new PageSession(() => {}));
     assert.ok(read.ok);
     return (read.value as { statuses: Record<string, string> }).statuses;
   };
-  const renderer = (capabilities: string[]) => ({ hello: { v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 1, capabilities } }) as unknown as AvatarHost;
+  const renderer = (capabilities: string[], companion = [...CAMERA_OFFERS]) =>
+    ({ hello: { v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 1, capabilities }, companionCapabilities: companion }) as unknown as AvatarHost;
   assert.equal((await statuses(renderer(['actions', 'camera_bust'])))['beh.framing'], undefined);
+  assert.equal((await statuses(renderer(['actions', 'camera_bust'], ['camera_free'])))['beh.framing'], '当前版本角色暂不支持半身固定模式');
   assert.equal((await statuses(renderer(['actions'])))['beh.framing'], '当前版本角色暂不支持半身固定模式');
   assert.equal((await statuses(null))['beh.framing'], '当前版本角色暂不支持半身固定模式');
   assert.equal((await statuses(null))['beh.stay'], undefined);

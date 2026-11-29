@@ -86,11 +86,6 @@ export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions
         editing().magnify(numbers(args, 1, 'magnification: finite')[0]!);
         return null;
       },
-      // 半身's 裁切 slider; nothing in full.
-      'camera.cut': (args) => {
-        editing().setCut(numbers(args, 1, 'cut: finite, kept in 0…2')[0]!);
-        return null;
-      },
       'camera.act': ([name]) => {
         const actions: readonly unknown[] = this.mode?.framing === 'bust' ? BUST_ACTIONS : ACTIONS;
         if (!actions.includes(name)) throw new BridgeFailure('invalid_args', actions.join(' | '));

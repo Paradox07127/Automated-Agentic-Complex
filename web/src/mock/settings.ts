@@ -74,7 +74,6 @@ const ROWS: Row[] = [
   ['beh.mood', '@character', '角色状态影响行为表现', true, 'none'], ['beh.face', '@character', '语音同步表情', true, 'avatar'],
   ['beh.watch', '@character', '伴随朝向', 'auto', 'none', [['auto', '自动调整'], ['front', '面向用户'], ['side', '侧身 30°'], ['back', '背向（180°）']]],
   ['beh.rail', '@character', '角色状态气泡', true, 'none'], ['beh.hint', '@character', '悬浮快捷键提示', true, 'none'],
-  ['rnd.cam', '@character', '镜头预设', 'show', 'none', [['show', '角色展示'], ['overview', '全景总览'], ['document', '档案视角']]],
   ['rnd.yaw', '@character', '水平旋转', 0, 'none', DEG(180)], ['rnd.pitch', '@character', '俯仰角度', 0, 'none', DEG(20)], ['rnd.aa', '@character', '2× SSAA', true, 'avatar'],
   ['rnd.size', '@character', '渲染尺寸', 'authored', 'avatar', [['authored', '原始分辨率'], ['display', '匹配显示器像素（实验性）']]],
   ['rnd.shadow', '@character', '自阴影精度', '1024', 'avatar', [['1024', '高（1024）'], ['512', '中（512）'], ['256', '低（256）']]],
@@ -89,8 +88,8 @@ const ROWS: Row[] = [
   ['rnd.zoom', '@character', '镜头缩放', 1, 'none', { min: 1, max: 4, step: 0.05, format: 'percent' }], ['rnd.sway', '@character', '呼吸微动', false, 'none'],
   ['rnd.closeup', '@character', '自动近景切换', 'off', 'none', [['off', '关闭'], ['session', '总览任务进行时']]], ['rnd.track', '@character', '舞蹈播放', 'stage', 'none', [['off', '原地'], ['stage', '全屏居中']]],
   ['rnd.bustYaw', '@character', '水平旋转', 0, 'none', DEG(180)], ['rnd.bustPitch', '@character', '俯仰角度', 0, 'none', DEG(30)],
-  ['rnd.bustZoom', '@character', '镜头缩放', 1, 'none', { min: 1, max: 4, step: 0.05, format: 'percent' }],
-  ['rnd.bustCut', '@character', '裁切', 0.7, 'none', { min: 0, max: 2, step: 0.05, format: 'percent' }],
+  ['rnd.bustDistance', '@character', '镜头距离', 1, 'none', { min: 0.5, max: 3, step: 0.05, format: 'percent' }],
+  ['rnd.bustFov', '@character', '视场角', 35, 'none', { min: 20, max: 60, step: 1, format: 'degrees' }],
 ];
 
 const DESTRUCTIVE = new Set(['wintext', 'web', 'typing', 'agent_sessions']);

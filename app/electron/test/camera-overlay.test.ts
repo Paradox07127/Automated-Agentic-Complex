@@ -30,11 +30,11 @@ test('AvatarCameraModelTests.testDragTurnsIntoYawAndPitch and testScrollAndPinch
   assert.equal(a.m.dragging, false);
   const b = mode({ yaw: 0, pitch: 0, zoom: 2 });
   b.m.scroll(10);
-  near(b.m.value.zoom, 2 * Math.exp(0.1));
+  near(b.m.value.zoom!, 2 * Math.exp(0.1));
   b.m.scroll(-10);
-  near(b.m.value.zoom, 2);
+  near(b.m.value.zoom!, 2);
   b.m.magnify(0.25);
-  near(b.m.value.zoom, 2.5);
+  near(b.m.value.zoom!, 2.5);
 });
 
 test('AvatarCameraModelTests.testValuesStayInTheirRanges, testButtonsSetTheZoomAndReset and testCloseupWaitsForTheHostsZoom', () => {
@@ -81,28 +81,31 @@ test('AvatarCameraModelTests.testCancelGoesBackToTheEntryValues, testCancelWitho
   c.m.commit();
   assert.equal(c.commits.length, 1);
   assert.deepEqual([c.commits[0]!.yaw, c.commits[0]!.pitch, c.m.phase, c.finished()], [-37.5, 8, 'committed', 1]);
-  near(c.commits[0]!.zoom, 2.2);
+  near(c.commits[0]!.zoom!, 2.2);
   c.m.cancel();
   assert.equal(c.finished(), 1);
 });
 
-test('半身 camera mode: pitch to ±30, 裁切 in 0…2, no close-up, 复位 to the bust rows\' defaults, 完成 keeps the cut', () => {
-  const a = mode({ yaw: 0, pitch: 0, zoom: 2, cut: 0.7 }, 3.2, 'bust');
+test('半身 camera mode: pitch to ±30, scroll and pinch bring the camera nearer in 0.5…3 m, no close-up, 复位 to the bust rows\' defaults', () => {
+  const a = mode({ yaw: 0, pitch: 0, zoom: 2 }, 3.2, 'bust');
+  assert.deepEqual(a.m.value, { yaw: 0, pitch: 0, distance: 1, fov: 35 });
   assert.equal(a.m.closeupEnabled, false);
   a.m.drag(0, 1e6);
   assert.equal(a.m.value.pitch, 30);
-  a.m.setCut(1.25);
-  a.m.setCut(9);
-  assert.deepEqual(a.live.map((v) => v.cut), [0.7, 1.25, 2]);
+  a.m.magnify(0.25);
+  near(a.m.value.distance!, 0.8);
+  a.m.scroll(1e4);
+  a.m.magnify(-5);
+  assert.deepEqual(a.live.map((v) => v.distance), [1, 0.8, 0.5, 3]);
+  a.m.fullBody();
+  assert.equal(a.live.length, 4, '全身 moves nothing in bust');
   a.m.reset();
-  assert.deepEqual(a.m.value, { yaw: 0, pitch: 0, zoom: 1, cut: 0.7 });
-  a.m.setCut(0.4);
+  assert.deepEqual(a.m.value, { yaw: 0, pitch: 0, distance: 1, fov: 35 });
+  a.m.magnify(1);
   a.m.commit();
-  assert.deepEqual(a.commits, [{ yaw: 0, pitch: 0, zoom: 1, cut: 0.4 }]);
-  // 全身 has no cut to set.
-  const b = mode({ yaw: 0, pitch: 0, zoom: 1 });
-  b.m.setCut(1);
-  assert.deepEqual([b.live, b.m.value], [[], { yaw: 0, pitch: 0, zoom: 1 }]);
+  assert.deepEqual(a.commits, [{ yaw: 0, pitch: 0, distance: 0.5, fov: 35 }]);
+  const b = mode({ yaw: 0, pitch: 0, distance: 9, fov: 5 }, null, 'bust');
+  assert.deepEqual(b.m.value, { yaw: 0, pitch: 0, distance: 3, fov: 20 });
 });
 
 const SCREENS: ScreenInfo[] = [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } },
@@ -162,9 +165,9 @@ function overlayWith() {
     },
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
     camera: {
-      live: (v) => camera.push(`live ${v.yaw},${v.pitch},${v.zoom}${v.cut === undefined ? '' : `,${v.cut}`}`),
+      live: (v) => camera.push(`live ${Object.values(v).join(',')}`),
       cancelled: () => camera.push('cancelled'),
-      commit: (v) => camera.push(`commit ${v.yaw},${v.pitch},${v.zoom}${v.cut === undefined ? '' : `,${v.cut}`}`),
+      commit: (v) => camera.push(`commit ${Object.values(v).join(',')}`),
     },
   });
   const pushed: unknown[] = [];
@@ -207,18 +210,17 @@ test('begin covers her screen\'s visible frame without taking the front app, pus
   assert.equal(o.overlay.open, false);
 });
 
-test('in 半身 the page gets the framing and the cut, sets the cut live, has no 全身 or 近景, and 完成 commits the cut', () => {
+test('in 半身 the page gets the framing and the lens, a pinch moves the distance live, no 全身 or 近景, and 完成 commits the lens', () => {
   const o = overlayWith();
-  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 2, cut: 0.7 }, 2, 'bust');
+  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, distance: 1, fov: 40 }, 2, 'bust');
   o.call('camera.onState', 1);
-  assert.deepEqual(o.pushed, [{ area: { x: 76, y: 351, width: 248, height: 448 }, value: { yaw: 0, pitch: 0, zoom: 2, cut: 0.7 }, editing: true,
+  assert.deepEqual(o.pushed, [{ area: { x: 76, y: 351, width: 248, height: 448 }, value: { yaw: 0, pitch: 0, distance: 1, fov: 40 }, editing: true,
     closeup: false, framing: 'bust' }]);
   for (const name of ['fullBody', 'closeup']) assert.throws(() => o.call('camera.act', name), /invalid_args/);
-  assert.throws(() => o.call('camera.cut', 'x'), /invalid_args/);
-  o.call('camera.cut', 1.1);
-  assert.deepEqual((o.pushed.at(-1) as { value: CameraValue }).value, { yaw: 0, pitch: 0, zoom: 2, cut: 1.1 });
+  o.call('camera.magnify', 1);
+  assert.deepEqual((o.pushed.at(-1) as { value: CameraValue }).value, { yaw: 0, pitch: 0, distance: 0.5, fov: 40 });
   o.call('camera.act', 'commit');
-  assert.deepEqual(o.camera, ['live 0,0,2,1.1', 'commit 0,0,2,1.1']);
+  assert.deepEqual(o.camera, ['live 0,0,0.5,40', 'commit 0,0,0.5,40']);
 });
 
 test('Esc cancels and Return finishes once the overlay is key; a press outside the area and the bar cancels, one inside does not', () => {

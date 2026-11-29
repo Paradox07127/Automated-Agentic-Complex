@@ -8,7 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CAMERA_OFFERS, type ShellCamera, shellCamera } from '../src/main/camera/shell.ts';
+import { CAPTURE_OFFERS } from '../src/main/renderer/avatar-host.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
+import { sendLiveRender } from '../src/main/renderer/saved.ts';
 import { FakeAvatar } from './fake-avatar.ts';
 import { until } from './wait.ts';
 
@@ -48,7 +50,7 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
       const renders = a.got.filter((m) => m.type === 'set_render');
       assert.deepEqual(renders[0]!.camera, { yaw: 4, pitch: 0, zoom: 1.5, live: true });
       assert.equal(typeof renders[1]!.req, 'number');
-      assert.deepEqual(renders[1]!.camera, { mode: 'show', yaw: 4, pitch: 0, zoom: 1.5, sway: false });
+      assert.deepEqual(renders[1]!.camera, { yaw: 4, pitch: 0, zoom: 1.5, sway: false });
       const saved = JSON.parse(readFileSync(configPath, 'utf8'));
       assert.deepEqual([saved.render_camera_yaw, saved.render_camera_pitch, saved.render_camera_zoom], [4, 0, 1.5]);
 
@@ -73,19 +75,22 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
     }
   });
 
-test('CAMERA_OFFERS: a settings save reaches her with the framing, the cut and the dance track', { skip: UNIX_LINK }, async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cam-'));
+test('CAMERA_OFFERS: a 半身 settings save reaches her with the framing, the lens and the dance track', { skip: UNIX_LINK }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cam-')), restarts: string[] = [];
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
-    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {}, offers: ['render_live', ...CAMERA_OFFERS] });
+    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {}, offers: [...CAPTURE_OFFERS, ...CAMERA_OFFERS] });
   await link.start();
   const a = new FakeAvatar(link.path, true);
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster',
-      capabilities: ['ack', 'render_live', 'camera_free', 'camera_track', 'camera_bust'] });
+      capabilities: ['ack', 'render_live', 'camera_free', 'camera_track', 'camera_bust', 'camera_lens'] });
     assert.ok(await until(2, () => link.connected && a.got.length > 0));
-    assert.ok(link.sendSetRender({ camera: { framing: 'bust', bust_cut: 0.9, track: 'stage' } }));
-    assert.ok(await until(2, () => a.got.some((m) => m.type === 'set_render')), `${a.types()}`);
-    assert.deepEqual(a.got.find((m) => m.type === 'set_render')!.camera, { framing: 'bust', bust_cut: 0.9, track: 'stage' });
+    sendLiveRender(link, { framing: 'bust', bust_camera_distance: 1.5, bust_camera_fov: 40 }, ['framing'], () => restarts.push('restart'),
+      (l) => restarts.push(l));
+    assert.ok(await until(2, () => a.got.some((m) => m.type === 'set_render')), `${a.types()} ${restarts}`);
+    assert.deepEqual(a.got.find((m) => m.type === 'set_render')!.camera,
+      { yaw: 0, pitch: 0, sway: false, track: 'stage', framing: 'bust', distance: 1.5, fov: 40 });
+    assert.deepEqual(restarts, []);
   } finally {
     a.socket.destroy();
     link.stop();

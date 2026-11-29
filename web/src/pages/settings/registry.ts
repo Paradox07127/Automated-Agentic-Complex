@@ -217,7 +217,6 @@ const RAW: Raw[] = [
   ['beh.face', '@character', '角色 › 行为', '语音同步表情', '表情 说话 语气 对话 联动'],
   ['beh.rail', '@character', '角色 › 行为', '角色状态气泡', '头顶 任务 状态 浮层 浮条 气泡'],
   ['beh.hint', '@character', '角色 › 行为', '悬浮快捷键提示', '悬浮 提示 快捷键'],
-  ['rnd.cam', '@character', '角色 › 画面', '镜头预设', '镜头 相机 预设 原作 展示 总览 档案'],
   ['rnd.yaw', '@character', '角色 › 画面', '水平旋转', '镜头 绕转 水平 旋转 朝向 yaw'],
   ['rnd.pitch', '@character', '角色 › 画面', '俯仰角度', '镜头 俯仰 角度 朝向 pitch'],
   ['rnd.lightYaw', '@character', '角色 › 画面', '主光源水平角度', '主光 主光源 光照 水平 角度 微调'],
@@ -242,8 +241,8 @@ const RAW: Raw[] = [
   ['rnd.track', '@character', '角色 › 画面', '舞蹈播放', '舞蹈 MMD 全屏 居中 原地 镜头 相机轨 舞台'],
   ['rnd.bustYaw', '@character', '角色 › 画面', '水平旋转', '半身 镜头 绕转 水平 旋转 朝向 yaw'],
   ['rnd.bustPitch', '@character', '角色 › 画面', '俯仰角度', '半身 镜头 俯仰 角度 朝向 pitch'],
-  ['rnd.bustZoom', '@character', '角色 › 画面', '镜头缩放', '半身 镜头 缩放 放大 取景'],
-  ['rnd.bustCut', '@character', '角色 › 画面', '裁切', '半身 裁切 胸口 腰 取景 镜头'],
+  ['rnd.bustDistance', '@character', '角色 › 画面', '镜头距离', '半身 镜头 距离 远近 推近 缩放 取景'],
+  ['rnd.bustFov', '@character', '角色 › 画面', '视场角', '半身 镜头 视场角 广角 长焦 透视 fov'],
   ['about-you', '@memory', '记忆 › 用户档案', '称呼、生日等基本信息', '用户档案'],
 ];
 

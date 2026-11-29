@@ -18,7 +18,7 @@ export interface CameraPorts {
     /** The avatar's hello capabilities. */
     readonly capabilities: string[];
     readonly lastPipeline: C3Message | null;
-    sendCameraLive(yaw: number, pitch: number, zoom: number, bustCut?: number): boolean;
+    sendCameraLive(yaw: number, pitch: number, zoom?: number, lens?: { distance: number; fov: number }): boolean;
     sendSetRender(payload: Record<string, unknown>, onResult?: (r: CommandResult) => void): boolean;
   } | null;
   /** config.json as saved now; `{}` when it cannot be read. */
@@ -76,12 +76,13 @@ export class AvatarCamera {
       return;
     }
     this.gestureValue = { value, framing: open.framing };
-    if (value.yaw !== start.yaw || value.pitch !== start.pitch || value.zoom !== start.zoom) this.live(value);
+    if ((Object.keys(value) as (keyof CameraValue)[]).some((k) => value[k] !== start[k])) this.live(value);
   }
 
   /** Camera mode's live value. */
   live(v: CameraValue): void {
-    this.ports.link?.sendCameraLive(v.yaw, v.pitch, v.zoom, v.cut);
+    const { distance, fov } = v;
+    this.ports.link?.sendCameraLive(v.yaw, v.pitch, v.zoom, distance !== undefined && fov !== undefined ? { distance, fov } : undefined);
   }
 
   /** Camera mode cancelled after a live value went out: the saved camera again. */

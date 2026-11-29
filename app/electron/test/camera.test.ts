@@ -97,14 +97,15 @@ test('camera model: a gesture turns 0.4° a point and multiplies the zoom, clamp
     { render_camera_yaw: 12.5, render_camera_pitch: -3, render_camera_zoom: 1.37 });
 });
 
-test('camera model: 半身 clamps pitch to ±30, keeps its cut in 0…2 and stores bust_camera_* and bust_cut', () => {
-  assert.deepEqual(gestured({ yaw: 0, pitch: 19, zoom: 1, cut: 0.7 }, 0, -50, 1, 'bust'), { yaw: 0, pitch: 30, zoom: 1, cut: 0.7 });
-  assert.deepEqual(gestured({ yaw: 0, pitch: 0, zoom: 1 }, 0, 0, 1, 'bust'), { yaw: 0, pitch: 0, zoom: 1, cut: 0.7 });
-  assert.deepEqual(committed({ yaw: 0.2, pitch: -25.3, zoom: 2, cut: 5 }, 'bust'), { yaw: 0, pitch: -25.5, zoom: 2, cut: 2 });
-  // 全身 has no cut.
-  assert.deepEqual(committed({ yaw: 0, pitch: -25, zoom: 2, cut: 1 }), { yaw: 0, pitch: -20, zoom: 2 });
-  assert.deepEqual(cameraSettings({ yaw: 3, pitch: -25, zoom: 1.5, cut: 0.9 }, 'bust'),
-    { bust_camera_yaw: 3, bust_camera_pitch: -25, bust_camera_zoom: 1.5, bust_cut: 0.9 });
+test('camera model: 半身 clamps pitch to ±30, a zoom in divides its distance, keeps distance and fov in range, stores bust_camera_*', () => {
+  assert.deepEqual(gestured({ yaw: 0, pitch: 19, distance: 1, fov: 35 }, 0, -50, 1, 'bust'), { yaw: 0, pitch: 30, distance: 1, fov: 35 });
+  assert.deepEqual(gestured({ yaw: 0, pitch: 0, zoom: 2 }, 0, 0, 2, 'bust'), { yaw: 0, pitch: 0, distance: 0.5, fov: 35 });
+  assert.deepEqual(gestured({ yaw: 0, pitch: 0, distance: 2, fov: 35 }, 0, 0, 0.1, 'bust'), { yaw: 0, pitch: 0, distance: 3, fov: 35 });
+  assert.deepEqual(committed({ yaw: 0.2, pitch: -25.3, distance: 0.1, fov: 90 }, 'bust'), { yaw: 0, pitch: -25.5, distance: 0.5, fov: 60 });
+  // 全身 has no distance or fov.
+  assert.deepEqual(committed({ yaw: 0, pitch: -25, zoom: 2, distance: 1, fov: 40 }), { yaw: 0, pitch: -20, zoom: 2 });
+  assert.deepEqual(cameraSettings({ yaw: 3, pitch: -25, distance: 1.5, fov: 40 }, 'bust'),
+    { bust_camera_yaw: 3, bust_camera_pitch: -25, bust_camera_distance: 1.5, bust_camera_fov: 40 });
 });
 
 test('camera model: savedCamera and liveRenderPayload read config.json as AvatarRenderOptions does', () => {
@@ -114,17 +115,17 @@ test('camera model: savedCamera and liveRenderPayload read config.json as Avatar
   assert.deepEqual(savedCamera({ render_camera_yaw: '30', render_camera_pitch: 'x', render_camera_zoom: 5 }), { yaw: 0, pitch: 0, zoom: 1 });
   // Rounded before the range check, as the renderer's launch arguments are.
   assert.deepEqual(savedCamera({ render_camera_yaw: 180.2, render_camera_pitch: -20.2 }), { yaw: 180, pitch: -20, zoom: 1 });
-  assert.deepEqual(liveRenderPayload({ render_camera_yaw: -180.2 }).camera, { mode: 'show', yaw: -180, pitch: 0, zoom: 1, sway: false, track: 'stage', framing: 'full' });
+  assert.deepEqual(liveRenderPayload({ render_camera_yaw: -180.2 }).camera, { yaw: -180, pitch: 0, zoom: 1, sway: false, track: 'stage', framing: 'full' });
   assert.deepEqual(liveRenderPayload({}), {
-    camera: { mode: 'show', yaw: 0, pitch: 0, zoom: 1, sway: false, track: 'stage', framing: 'full' },
+    camera: { yaw: 0, pitch: 0, zoom: 1, sway: false, track: 'stage', framing: 'full' },
     light: { yaw: 0, pitch: 0, strength: 1 }, outline: 'original', facing: 'auto', grounding: { mode: 'cast' },
     ambient: { mode: 'off', light_wrap: false }, dof: { mode: 'off' } });
   assert.deepEqual(liveRenderPayload({ render_camera_mode: 'document', render_camera_yaw: 45, render_camera_pitch: -7.5, render_camera_zoom: 1.5,
-    render_camera_sway: true, render_camera_track: 'off', framing: 'bust', bust_camera_yaw: -30.2, bust_camera_pitch: 25, bust_camera_zoom: 2,
-    bust_cut: 0.45, render_light_yaw: '15', render_light_pitch: '-10',
+    render_camera_sway: true, render_camera_track: 'off', framing: 'bust', bust_camera_yaw: -30.2, bust_camera_pitch: 25, bust_camera_distance: 2,
+    bust_camera_fov: 50, render_light_yaw: '15', render_light_pitch: '-10',
     render_light_strength: '1.25', render_outline: 'subtle', render_facing_mode: 'side', render_ground_shadow: 'off', render_ambient: 'screen',
     render_light_wrap: true, render_dof: 'closeup' }), {
-    camera: { mode: 'document', yaw: -30, pitch: 25, zoom: 2, sway: true, track: 'off', framing: 'bust', bust_cut: 0.45 },
+    camera: { yaw: -30, pitch: 25, distance: 2, fov: 50, sway: true, track: 'off', framing: 'bust' },
     light: { yaw: 15, pitch: -10, strength: 1.25 }, outline: 'subtle', facing: 'side', grounding: { mode: 'off' },
     ambient: { mode: 'screen', light_wrap: true }, dof: { mode: 'closeup' } });
   assert.deepEqual(liveRenderPayload({ render_ground_shadow: 'contact' }).grounding, { mode: 'contact' });
@@ -132,16 +133,17 @@ test('camera model: savedCamera and liveRenderPayload read config.json as Avatar
 
 test('camera model: each framing reads its own camera; the old stay_mode bust is no framing', () => {
   const both = { render_camera_yaw: 10, render_camera_pitch: -5, render_camera_zoom: 1.5, bust_camera_yaw: -20, bust_camera_pitch: 28,
-    bust_camera_zoom: 3, bust_cut: 1.2 };
+    bust_camera_distance: 2.5, bust_camera_fov: 25 };
   assert.deepEqual([savedFraming(both), savedCamera(both)], ['full', { yaw: 10, pitch: -5, zoom: 1.5 }]);
   assert.deepEqual([savedFraming({ ...both, framing: 'bust' }), savedCamera({ ...both, framing: 'bust' })],
-    ['bust', { yaw: -20, pitch: 28, zoom: 3, cut: 1.2 }]);
-  assert.deepEqual(savedCamera({ framing: 'bust' }), { yaw: 0, pitch: 0, zoom: 1, cut: 0.7 });
+    ['bust', { yaw: -20, pitch: 28, distance: 2.5, fov: 25 }]);
+  assert.deepEqual(savedCamera({ framing: 'bust' }), { yaw: 0, pitch: 0, distance: 1, fov: 35 });
   // 28° is out of the 全身 range.
   assert.deepEqual(savedCamera({ render_camera_pitch: 28 }).pitch, 0);
   assert.equal(savedFraming({ stay_mode: 'bust' }), 'full');
   assert.equal(savedFraming({ framing: 'side' }), 'full');
-  assert.equal((liveRenderPayload({ ...both, framing: 'full' }).camera as Record<string, unknown>).bust_cut, undefined);
+  assert.deepEqual(Object.keys(liveRenderPayload({ ...both, framing: 'full' }).camera as Record<string, unknown>),
+    ['yaw', 'pitch', 'zoom', 'sway', 'track', 'framing']);
 });
 
 /** A link for the closeup driver. */
@@ -247,7 +249,10 @@ function cameraSetup(o: { capabilities?: string[]; overlayOpen?: boolean; ack?: 
     link: {
       capabilities: o.capabilities ?? ['render_live', 'camera_free'],
       lastPipeline: { v: 1, type: 'pipeline', render: { camera: { closeup_zoom: o.closeupZoom ?? 2.2 } } },
-      sendCameraLive: (yaw, pitch, zoom, cut) => { calls.push(`live ${yaw} ${pitch} ${zoom}${cut === undefined ? '' : ` cut ${cut}`}`); return true; },
+      sendCameraLive: (yaw, pitch, zoom, lens) => {
+        calls.push(`live ${yaw} ${pitch}${zoom === undefined ? '' : ` ${zoom}`}${lens === undefined ? '' : ` lens ${lens.distance} ${lens.fov}`}`);
+        return true;
+      },
       sendSetRender: (payload, onResult) => {
         renders.push(payload);
         calls.push('set_render');
@@ -283,7 +288,7 @@ test('AvatarCamera.gesture: starts at the saved camera, sends live values, saves
   assert.deepEqual(s.calls.slice(2), [
     'save {"render_camera_yaw":12.5,"render_camera_pitch":0.5,"render_camera_zoom":1.1}',
     'changed render_camera_pitch,render_camera_yaw,render_camera_zoom', 'set_render']);
-  assert.deepEqual(s.renders[0]!.camera, { mode: 'show', yaw: 12.5, pitch: 0.5, zoom: 1.1, sway: false, track: 'stage', framing: 'full' });
+  assert.deepEqual(s.renders[0]!.camera, { yaw: 12.5, pitch: 0.5, zoom: 1.1, sway: false, track: 'stage', framing: 'full' });
   assert.equal(s.renders[0]!.outline, 'subtle');
   // A gesture that changes nothing saves nothing but still sends the saved camera.
   s.calls.length = 0;
@@ -319,7 +324,7 @@ test('AvatarCamera: camera mode begins on her figure at the saved camera with th
   assert.deepEqual(s.calls, ['live 20 1 2', 'set_render',
     'save {"render_camera_yaw":20,"render_camera_pitch":1,"render_camera_zoom":2}',
     'changed render_camera_pitch,render_camera_yaw,render_camera_zoom', 'set_render']);
-  assert.deepEqual(s.renders[0]!.camera, { mode: 'show', yaw: 10, pitch: 0, zoom: 1, sway: false, track: 'stage', framing: 'full' });
+  assert.deepEqual(s.renders[0]!.camera, { yaw: 10, pitch: 0, zoom: 1, sway: false, track: 'stage', framing: 'full' });
   assert.equal(cameraSetup({ capabilities: ['render_live'] }).camera.begin(), false);
   assert.equal(cameraSetup({ figure: false }).camera.begin(), false);
   const far = cameraSetup({ closeupZoom: 9 });
@@ -327,24 +332,24 @@ test('AvatarCamera: camera mode begins on her figure at the saved camera with th
   assert.deepEqual((far.begun[0] as { closeupZoom: unknown }).closeupZoom, null);
 });
 
-test('AvatarCamera in 半身: a gesture moves and saves bust_camera_* only; camera mode begins on the bust camera and its cut goes live', () => {
+test('AvatarCamera in 半身: a gesture moves and saves bust_camera_* only; camera mode begins on the bust camera and its lens goes live', () => {
   const s = cameraSetup({ ack: { ok: true } });
-  s.state.file = { ...s.state.file, framing: 'bust', bust_camera_yaw: 0, bust_camera_pitch: 25, bust_camera_zoom: 2, bust_cut: 0.5 };
+  s.state.file = { ...s.state.file, framing: 'bust', bust_camera_yaw: 0, bust_camera_pitch: 25, bust_camera_distance: 2, bust_camera_fov: 40 };
   s.camera.gesture({ phase: 'began', dx: 0, dy: 0, zoom: 1 });
   s.camera.gesture({ phase: 'changed', dx: 5, dy: -20, zoom: 1 });
   s.camera.gesture({ phase: 'ended', dx: 0, dy: 0, zoom: 1 });
   // 25 + 8 is kept at 半身's 30.
-  assert.deepEqual(s.calls, ['live 2 30 2 cut 0.5', 'save {"bust_camera_yaw":2,"bust_camera_pitch":30}',
+  assert.deepEqual(s.calls, ['live 2 30 lens 2 40', 'save {"bust_camera_yaw":2,"bust_camera_pitch":30}',
     'changed bust_camera_pitch,bust_camera_yaw', 'set_render']);
   assert.deepEqual([s.state.file!.render_camera_yaw, s.state.file!.render_camera_pitch], [10, 0]);
-  assert.deepEqual(s.renders[0]!.camera, { mode: 'show', yaw: 2, pitch: 30, zoom: 2, sway: false, track: 'stage', framing: 'bust', bust_cut: 0.5 });
+  assert.deepEqual(s.renders[0]!.camera, { yaw: 2, pitch: 30, distance: 2, fov: 40, sway: false, track: 'stage', framing: 'bust' });
   s.calls.length = 0;
   s.camera.begin();
-  assert.deepEqual(s.begun.at(-1), { visual: { x: 100, y: 50, w: 200, h: 400 }, value: { yaw: 2, pitch: 30, zoom: 2, cut: 0.5 }, closeupZoom: 2.2,
+  assert.deepEqual(s.begun.at(-1), { visual: { x: 100, y: 50, w: 200, h: 400 }, value: { yaw: 2, pitch: 30, distance: 2, fov: 40 }, closeupZoom: 2.2,
     framing: 'bust' });
-  s.camera.live({ yaw: 2, pitch: 30, zoom: 2, cut: 0.9 });
-  s.camera.commit({ yaw: 2, pitch: 30, zoom: 2, cut: 0.9 });
-  assert.deepEqual(s.calls, ['live 2 30 2 cut 0.9', 'save {"bust_cut":0.9}', 'changed bust_cut', 'set_render']);
+  s.camera.live({ yaw: 2, pitch: 30, distance: 1.2, fov: 40 });
+  s.camera.commit({ yaw: 2, pitch: 30, distance: 1.2, fov: 40 });
+  assert.deepEqual(s.calls, ['live 2 30 lens 1.2 40', 'save {"bust_camera_distance":1.2}', 'changed bust_camera_distance', 'set_render']);
 });
 
 const row = (id: string, pose: string | undefined, missing: string | null = null): ActionRow =>

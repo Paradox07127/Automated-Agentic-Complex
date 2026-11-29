@@ -121,7 +121,7 @@ describe('SettingRows', () => {
   it('leaves the three quality rows off 画面 outside developer mode', async () => {
     setDevMode(false);
     draw(await demoNative(null), 'render');
-    expect(shown('镜头预设')).toBe(true);
+    expect(shown('舞蹈播放')).toBe(true);
     expect(shown('角色描边')).toBe(true);
     for (const label of ['2× SSAA', '渲染尺寸', '自阴影精度']) expect(shown(label)).toBe(false);
   });
@@ -175,10 +175,10 @@ describe('SettingRows', () => {
     const ids = () => [...screen.getByRole('region', { name: '镜头' }).querySelectorAll('[data-stub="SRow"]')].map((r) => r.id.slice(4));
     draw(n, 'render');
     expect(within(screen.getByRole('radiogroup', { name: '展示方式' })).getAllByRole('radio').map((r) => r.textContent)).toEqual(['全身', '半身']);
-    expect(ids()).toEqual(['beh.framing', 'rnd.cam', 'rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.track']);
+    expect(ids()).toEqual(['beh.framing', 'rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.track']);
     cleanup();
     draw({ ...n, saved: { ...n.saved, 'beh.framing': 'bust' } }, 'render');
-    expect(ids()).toEqual(['beh.framing', 'rnd.cam', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustZoom', 'rnd.bustCut', 'rnd.track']);
+    expect(ids()).toEqual(['beh.framing', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov', 'rnd.track']);
     expect(screen.getAllByRole('slider', { name: '水平旋转' })).toHaveLength(1);
     expect(shown('呼吸微动')).toBe(false);
     expect(shown('自动近景切换')).toBe(false);

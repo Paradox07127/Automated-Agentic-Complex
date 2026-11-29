@@ -114,38 +114,21 @@ test('the dock keeps the side it had while that side has room, through a hide', 
   assert.equal(p.dock?.side, 'right', 'no room left of her');
 });
 
-/** Her full figure's height for a bust box of height `h` cut `cut` spans of her chest-to-head-top below her chest. */
-const fullHeight = (h: number, cut: number) => h / ((1 - 0.57) * (1 + cut));
+/** A bust whose face runs from 0.7 to 0.95 of her box's height; its widths go by a full figure 0.25 / 0.16 boxes high. */
+const BUST = { face: [0.7, 0.95] as [number, number] };
 const close = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) < 1e-9, `${what}: ${a} vs ${b}`);
-const maxY = (b: Rect) => b.y + b.h;
 const midY = (b: Rect) => b.y + b.h / 2;
 
-test('in a bust her face is the top of her box and her torso below it, their widths by her full figure', () => {
-  const body = r(600, 100, 200, 400), head = r(700, 500, 0, 0), tall = fullHeight(400, 0.7);
-  const { torso, face } = torsoAndFace(body, head, { cut: 0.7 });
-  close(maxY(face), 500, 'face top at her head top');
-  close(face.h, 0.16 * tall, 'face 0.84–1 of her full figure');
-  assert.ok(face.h / body.h < 0.22, `face in the top 22 % of the box, not ${face.h / body.h}`);
+test('in a bust her face is the reported share of her box and her torso runs from its bottom up to it', () => {
+  const body = r(600, 100, 200, 400), head = r(700, 500, 0, 0), tall = 0.25 * 400 / 0.16;
+  const { torso, face } = torsoAndFace(body, head, BUST);
+  assert.deepEqual([face.y, face.h, torso.y, torso.h], [380, 100, 100, 280]);
   close(face.w, 2 * 0.06 * tall, 'face width');
-  close(torso.y, 500 - 0.55 * tall, 'torso from 0.45 of her full figure');
-  close(maxY(torso), 500 - 0.14 * tall, 'torso to 0.86');
   close(torso.w, 2 * 0.12 * tall, 'torso width');
   close(torso.x + torso.w / 2, 700, 'torso about her head top');
-});
-
-test('a bust cut at her chest clips her torso at the box bottom; cut 2 runs past her feet and clips nothing', () => {
-  const body = r(600, 100, 200, 400), head = r(700, 500, 0, 0);
-  let tall = fullHeight(400, 0);
-  let { torso, face } = torsoAndFace(body, head, { cut: 0 });
-  close(torso.y, 100, 'torso clipped to the box bottom');
-  close(maxY(torso), 500 - 0.14 * tall, 'torso to 0.86');
-  close(face.y, 500 - 0.16 * tall, 'face from 0.84');
-  tall = fullHeight(400, 2);
-  ({ torso, face } = torsoAndFace(body, head, { cut: 2 }));
-  close(torso.y, 500 - 0.55 * tall, 'torso from 0.45, inside the box');
-  assert.ok(torso.y > 100);
-  close(face.y, 500 - 0.16 * tall, 'face from 0.84');
-  close(face.w, 2 * 0.06 * tall, 'face width');
+  // The dock keeps out of both, grown by 8; the bubble keeps to her face's width over her whole box.
+  assert.deepEqual(keepOutOf('dock', body, head, 1, BUST), r(617, 92, 166, 396));
+  assert.deepEqual(keepOutOf('bubble', body, head, 1, BUST), keepOutOf('bubble', body, head, 1));
 });
 
 test('without a bust the layout is the full figure\'s', () => {
@@ -157,17 +140,16 @@ test('without a bust the layout is the full figure\'s', () => {
 });
 
 test('in a bust the dock\'s card covers neither her face nor her torso', () => {
-  const body = r(600, 100, 200, 400), head = r(700, 500, 0, 0), tall = fullHeight(400, 0.7);
-  const face = r(700 - 0.06 * tall, 500 - 0.16 * tall, 0.12 * tall, 0.16 * tall);
-  const torso = r(700 - 0.12 * tall, 500 - 0.55 * tall, 0.24 * tall, 0.41 * tall);
+  const body = r(600, 100, 200, 400), head = r(700, 500, 0, 0);
+  const face = r(662.5, 380, 75, 100), torso = r(625, 100, 150, 280);
   for (const b of [body, r(1272, 100, 200, 400)]) {
     const dx = b.x - body.x, at = { ...head, x: head.x + dx };
-    const p = place({ body: b, head: at, screens: [main], requests: [dock], bust: { cut: 0.7 } }).placements.dock!;
+    const p = place({ body: b, head: at, screens: [main], requests: [dock], bust: BUST }).placements.dock!;
     const card = cardIn(dock.cardInsets, p.frame);
     assert.equal(p.docked, null);
     assert.equal(overlaps(card, { ...face, x: face.x + dx }), false, `${p.side}: face`);
     assert.equal(overlaps(card, { ...torso, x: torso.x + dx }), false, `${p.side}: torso`);
-    close(card.y + card.h / 2, midY(torsoAndFace(b, at, { cut: 0.7 }).torso), 'beside her torso\'s middle');
+    close(card.y + card.h / 2, midY(torsoAndFace(b, at, BUST).torso), 'beside her torso\'s middle');
   }
 });
 

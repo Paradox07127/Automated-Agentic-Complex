@@ -8,8 +8,8 @@ import { AvatarCamera, type CameraOverlay, type CameraPorts } from './gesture.ts
 import type { CameraTarget } from './overlay.ts';
 import { type AvatarPoses, linkPoses, poseMenuActions } from './pose.ts';
 
-/** This shell sends `zoom`, `live`, `closeup`, the dance `track` and 半身's `framing` and `bust_cut`. */
-export const CAMERA_OFFERS: readonly OfferedCapability[] = ['camera_free', 'camera_track', 'camera_bust'];
+/** This shell sends `zoom`, `live`, `closeup`, the dance `track`, `framing` and 半身's `distance` and `fov`. */
+export const CAMERA_OFFERS: readonly OfferedCapability[] = ['camera_free', 'camera_track', 'camera_bust', 'camera_lens'];
 
 export interface ShellCameraOptions {
   link: Pick<HostLink, 'connected' | 'capabilities' | 'lastPipeline' | 'sendCameraLive' | 'sendSetRender' | 'sendCloseup' | 'sendSetPose' | 'on'>;

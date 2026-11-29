@@ -6,15 +6,15 @@ import { current, ROWS, type SettingValue, settingValues } from './settings.ts';
 /** config.json `framing`: each has its own camera. */
 export type Framing = 'full' | 'bust';
 
-/** `cut` is 半身's `bust_cut`, there only. */
-export interface CameraValue { yaw: number; pitch: number; zoom: number; cut?: number }
+/** `zoom` is 全身's only; `distance` in metres and `fov`, vertical degrees, 半身's only. */
+export interface CameraValue { yaw: number; pitch: number; zoom?: number; distance?: number; fov?: number }
 
 type Field = keyof CameraValue;
 
 /** Each framing's config.json keys. */
 const KEYS: Record<Framing, Partial<Record<Field, string>>> = {
   full: { yaw: 'render_camera_yaw', pitch: 'render_camera_pitch', zoom: 'render_camera_zoom' },
-  bust: { yaw: 'bust_camera_yaw', pitch: 'bust_camera_pitch', zoom: 'bust_camera_zoom', cut: 'bust_cut' },
+  bust: { yaw: 'bust_camera_yaw', pitch: 'bust_camera_pitch', distance: 'bust_camera_distance', fov: 'bust_camera_fov' },
 };
 
 /** A slider row's [min, max] and default. */
@@ -40,17 +40,22 @@ const clamp = (x: number, [low, high]: [number, number]) => Math.min(Math.max(x,
 const round = (x: number) => Math.sign(x) * Math.round(Math.abs(x));
 const toHalf = (x: number) => round(x * 2) / 2;
 
-/** In the ranges of `framing`'s rows; with a `cut` (the default without one) in bust only. */
+/** `framing`'s fields only, each in its row's range; one left out is the row's default. */
 export function clampCamera(v: CameraValue, framing: Framing = 'full'): CameraValue {
-  const r = RANGES[framing], out: CameraValue = { yaw: clamp(v.yaw, r.yaw), pitch: clamp(v.pitch, r.pitch), zoom: clamp(v.zoom, r.zoom) };
-  if (framing === 'bust') out.cut = clamp(v.cut ?? DEFAULTS.bust.cut!, r.cut);
-  return out;
+  const fields = Object.keys(KEYS[framing]) as Field[];
+  return Object.fromEntries(fields.map((f) => [f, clamp(v[f] ?? DEFAULTS[framing][f]!, RANGES[framing][f])])) as unknown as CameraValue;
+}
+
+/** `v` zoomed in by `factor`: 全身's zoom times it, 半身's distance divided by it. */
+function zoomed(v: CameraValue, factor: number, framing: Framing): CameraValue {
+  return framing === 'bust' ? { ...v, distance: (v.distance ?? DEFAULTS.bust.distance!) / factor }
+    : { ...v, zoom: (v.zoom ?? DEFAULTS.full.zoom!) * factor };
 }
 
 /** `v` after one C3 `camera_gesture` event: `dx`, `dy` in screen points, right and down positive; `zoom`
- *  multiplies the zoom. Clamped. */
+ *  zooms in by that factor. Clamped. */
 export function gestured(v: CameraValue, dx: number, dy: number, zoom: number, framing: Framing = 'full'): CameraValue {
-  return clampCamera({ ...v, yaw: v.yaw + dx * DEGREES_PER_POINT, pitch: v.pitch - dy * DEGREES_PER_POINT, zoom: v.zoom * zoom }, framing);
+  return clampCamera(zoomed({ ...v, yaw: v.yaw + dx * DEGREES_PER_POINT, pitch: v.pitch - dy * DEGREES_PER_POINT }, zoom, framing), framing);
 }
 
 /** Yaw and pitch to 0.5°, as 完成 stores them. */
@@ -82,7 +87,7 @@ export interface CameraModeCallbacks {
   onFinish(): void;
 }
 
-/** Camera mode: a drag turns her, scroll and pinch zoom, 全身 / 近景 / 复位 / 完成; in bust 裁切 instead of 全身 / 近景. */
+/** Camera mode: a drag turns her, scroll and pinch zoom, 全身 / 近景 / 复位 / 完成; bust has no 全身 or 近景. */
 export class CameraMode {
   readonly framing: Framing;
   readonly initial: CameraValue;
@@ -113,19 +118,16 @@ export class CameraMode {
   endDrag(): void { this.dragging = false; }
 
   /** `deltaY` in points; positive zooms in. */
-  scroll(deltaY: number): void { this.setZoom(this.value.zoom * Math.exp(deltaY * ZOOM_PER_SCROLL_POINT)); }
+  scroll(deltaY: number): void { this.zoomBy(Math.exp(deltaY * ZOOM_PER_SCROLL_POINT)); }
 
   /** `magnification` as `NSEvent.magnification` reports it. */
-  magnify(magnification: number): void { this.setZoom(this.value.zoom * Math.max(1 + magnification * MAGNIFY_GAIN, 0)); }
+  magnify(magnification: number): void { this.zoomBy(Math.max(1 + magnification * MAGNIFY_GAIN, 0)); }
 
   /** 全身. */
   fullBody(): void { this.setZoom(1); }
 
   /** 近景: nothing before the host reports a close-up zoom. */
   closeup(): void { if (this.closeupZoom !== null) this.setZoom(this.closeupZoom); }
-
-  /** 裁切: changes nothing in full. */
-  setCut(cut: number): void { if (this.phase === 'editing') this.apply({ ...this.value, cut }); }
 
   /** 复位: the rows' defaults. */
   reset(): void { if (this.phase === 'editing') this.apply(DEFAULTS[this.framing]); }
@@ -154,9 +156,13 @@ export class CameraMode {
     if (this.phase === 'editing') this.apply({ ...this.value, zoom });
   }
 
+  private zoomBy(factor: number): void {
+    if (this.phase === 'editing') this.apply(zoomed(this.value, factor, this.framing));
+  }
+
   private apply(next: CameraValue): void {
     const v = clampCamera(next, this.framing), old = this.value;
-    if (v.yaw === old.yaw && v.pitch === old.pitch && v.zoom === old.zoom && v.cut === old.cut) return;
+    if ((Object.keys(KEYS[this.framing]) as Field[]).every((f) => v[f] === old[f])) return;
     this.value = v;
     this.moved = true;
     this.c.onChange(v);
@@ -198,10 +204,8 @@ export function savedCamera(s: Record<string, unknown>): CameraValue {
  *  HostLink.sendSetRender drops what the avatar does not list. */
 export function liveRenderPayload(s: Record<string, unknown>): Record<string, unknown> {
   const v = resolved(s), framing = framingIn(v);
-  const camera = cameraOf(v, framing);
   return {
-    camera: { mode: v.render_camera_mode, yaw: camera.yaw, pitch: camera.pitch, zoom: camera.zoom, sway: v.render_camera_sway,
-      track: v.render_camera_track, framing, ...(framing === 'bust' && { bust_cut: camera.cut }) },
+    camera: { ...cameraOf(v, framing), sway: v.render_camera_sway, track: v.render_camera_track, framing },
     light: { yaw: Number(v.render_light_yaw), pitch: Number(v.render_light_pitch), strength: Number(v.render_light_strength) },
     outline: v.render_outline,
     facing: v.render_facing_mode,
