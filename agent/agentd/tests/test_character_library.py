@@ -649,31 +649,65 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(library.entries(), [])
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_folder_import_reports_each_stage_once_in_order_and_the_install_command_prints_them(self):
-        src = self.root / "source"; fixture(src)
-        stages = []
-        Library(self.root / "library").import_path(src, validate_with=self.host(), progress=lambda stage, fraction: stages.append((stage, fraction)))
-        self.assertEqual([stage for stage, _ in stages], ["read", "validate", "write", "publish"])
-        self.assertEqual([fraction for _, fraction in stages], sorted(fraction for _, fraction in stages))
+    def test_import_reports_the_stages_in_order_and_read_progress_as_the_bytes_are_copied(self):
+        src = self.root / "source"; fixture(src, pool=[bytes([i]) * 4096 for i in range(20)])
+        archive = self.root / "fixture.endfield-character"; export_package(src, archive)
+        runs = lambda stages: [s for i, s in enumerate(stages) if i == 0 or stages[i - 1] != s]
+        for i, path in enumerate((src, archive)):
+            with self.subTest(path=path.name):
+                stages = []
+                Library(self.root / ("library%d" % i)).import_path(path, validate_with=self.host(),
+                                                                    progress=lambda stage, fraction: stages.append((stage, fraction)))
+                self.assertEqual(runs([stage for stage, _ in stages]), ["read", "validate", "write", "publish"])
+                self.assertEqual([fraction for _, fraction in stages], sorted(fraction for _, fraction in stages))
+                read = [fraction for stage, fraction in stages if stage == "read"]
+                self.assertTrue(any(0 < fraction < 0.35 for fraction in read), read)
         printed = [json.loads(line) for line in self.install_command(src, Library(self.root / "library2"), self.host()).stdout.splitlines()]
-        self.assertEqual([line["stage"] for line in printed if line.get("event") == "progress"], ["read", "validate", "write", "publish"])
+        self.assertEqual(runs([line["stage"] for line in printed if line.get("event") == "progress"]), ["read", "validate", "write", "publish"])
         self.assertEqual(printed[-1]["ids"], ["fixture"])
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_folder_import_hashes_each_payload_file_once(self):
+    def test_import_hashes_the_payload_while_staging_and_never_reads_a_staged_file_back(self):
+        # A file just written is slow to read the first time on Windows; the copy's own bytes are hashed instead.
         src = self.root / "source"; fixture(src)
-        payload = len(Package(src).inventory)
+        archive = self.root / "fixture.endfield-character"; export_package(src, archive)
         import character_library
         # The inventory pass of Package.__init__; component documents are hashed again by resolve whenever they are read.
-        hashed = []
         real = character_library.digest
-        def spy(path):
-            if sys._getframe(1).f_code.co_name == "__init__" and Path(path).name != "character.json": hashed.append(path)
-            return real(path)
-        with mock.patch.object(character_library, "digest", new=spy):
-            Library(self.root / "library").import_path(src, validate_with=self.host())
-        self.assertEqual(len(hashed), payload)
-        self.assertEqual([x["id"] for x in Library(self.root / "library").entries()], ["fixture"])
+        for i, path in enumerate((src, archive)):
+            with self.subTest(path=path.name):
+                hashed = []
+                def spy(path):
+                    if sys._getframe(1).f_code.co_name == "__init__" and Path(path).name != "character.json": hashed.append(path)
+                    return real(path)
+                with mock.patch.object(character_library, "digest", new=spy):
+                    Library(self.root / ("library%d" % i)).import_path(path, validate_with=self.host())
+                self.assertEqual(hashed, [])
+                self.assertEqual([x["id"] for x in Library(self.root / ("library%d" % i)).entries()], ["fixture"])
+
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
+    def test_import_refuses_a_payload_file_changed_after_sealing(self):
+        src = self.root / "source"; fixture(src)
+        archive = self.root / "fixture.endfield-character"; export_package(src, archive)
+        lighting = src / "runtime/lighting.json"; data = lighting.read_bytes(); lighting.write_bytes(data[:-1] + b" ")
+        tampered = self.root / "tampered.endfield-character"
+        with zipfile.ZipFile(archive) as good, zipfile.ZipFile(tampered, "w") as bad:
+            for name in good.namelist():
+                bad.writestr(name, lighting.read_bytes() if name == "runtime/lighting.json" else good.read(name))
+        library = Library(self.root / "library")
+        for path in (src, tampered):
+            with self.subTest(path=path.name), self.assertRaisesRegex(PackageError, "file_sha_mismatch"):
+                library.import_path(path, validate_with=self.host())
+        self.assertEqual(library.entries(), [])
+
+    def test_a_package_that_lists_file_manager_metadata_is_refused(self):
+        for name in (".DS_Store", "runtime/Thumbs.db", "persona/desktop.ini"):
+            with self.subTest(name=name):
+                src = self.root / name.replace("/", "-"); doc = fixture(src)
+                (src / name).write_bytes(b"\0")
+                doc["inventory"].append(dict(file=name, sha256=hashlib.sha256(b"\0").hexdigest(), byte_count=1))
+                write_json(src / "character.json", doc)
+                with self.assertRaisesRegex(PackageError, "file_manager_metadata_in_inventory"): Package(src)
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_folder_import_skips_file_manager_metadata(self):

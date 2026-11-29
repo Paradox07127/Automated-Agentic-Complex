@@ -18,7 +18,7 @@ import fsutil
 from character import pack_rows
 from infra.platform import lock_file, plain_path, sync_directory
 import pool_codec
-from resource_store import ResourceRepository, clone_or_copy, digest
+from resource_store import ResourceRepository, digest
 
 ID = re.compile(r"^[a-z0-9_]+$")
 VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
@@ -32,6 +32,8 @@ NATIVE_FIELDS = ("presentation", "actor_archive", "source", "library", "graph", 
 VULKAN_FIELDS = ("vulkan_frame",)
 MAX_FILES = 50000
 MAX_BYTES = 32 * 1024 ** 3
+# Finder and Explorer drop these into any folder the user browses; they are never package files.
+FILE_MANAGER_FILES = (".DS_Store", "Thumbs.db", "desktop.ini")
 # Seconds the host may take to load a package's native bundle; callers hold the library lock meanwhile.
 VALIDATE_TIMEOUT = 300
 
@@ -100,8 +102,17 @@ def relative(value):
     return value
 
 
-def safe_extract_zip(source: Path, stage: Path, *, max_files: int, max_bytes: int, decode_cp932: bool = False, skip=None) -> list[Path]:
-    """Every entry checked before any is written; returns the files written under stage, skipping names skip(name) accepts."""
+def copy_hashed(src, dst):
+    """Copies stream src to stream dst; the SHA-256 of the bytes copied."""
+    h = hashlib.sha256()
+    while chunk := src.read(1024 * 1024): h.update(chunk); dst.write(chunk)
+    return h.hexdigest()
+
+
+def safe_extract_zip(source: Path, stage: Path, *, max_files: int, max_bytes: int, decode_cp932: bool = False, skip=None,
+                     written=None) -> list[Path]:
+    """Every entry checked before any is written; returns the files written under stage, skipping names skip(name) accepts.
+    written(target, sha256) is called after each file is written, with the SHA-256 of its bytes."""
     with zipfile.ZipFile(source) as archive:
         infos = archive.infolist()
         need(0 < len(infos) <= max_files, "archive_file_limit")
@@ -121,16 +132,17 @@ def safe_extract_zip(source: Path, stage: Path, *, max_files: int, max_bytes: in
             need(item.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED), "unsupported_archive_compression")
             total += item.file_size; need(total <= max_bytes, "archive_byte_limit")
             members.append((item, name, target))
-        written = []
+        files = []
         for item, name, target in members:
             if skip is not None and skip(name): continue
             if item.is_dir(): target.mkdir(parents=True, exist_ok=True); continue
             target.parent.mkdir(parents=True, exist_ok=True)
             with archive.open(item) as src, target.open("xb") as dst:
-                shutil.copyfileobj(src, dst, 1024 * 1024)
+                sha = copy_hashed(src, dst)
             need(target.stat().st_size == item.file_size, "archive_length_mismatch")
-            written.append(target)
-        return written
+            if written is not None: written(target, sha)
+            files.append(target)
+        return files
 
 
 def contained(root, value):
@@ -271,6 +283,7 @@ class Package:
             validate_ref(ref); key = ref["file"]
             need(key not in self.inventory and key.casefold() not in folded, "duplicate_inventory")
             self.inventory[key] = ref; folded.add(key.casefold())
+            need(PurePosixPath(key).name not in FILE_MANAGER_FILES, "file_manager_metadata_in_inventory: " + key)
             path = contained(self.root, key)
             need(path.stat().st_size == ref["byte_count"], "file_length_mismatch")
             if deep: need(digest(path) == ref["sha256"], "file_sha_mismatch")
@@ -525,25 +538,39 @@ class Library:
         # links, absolute paths, duplicate names or unbounded decompressed output.
         with tempfile.TemporaryDirectory(prefix="endfield-character-") as temporary:
             stage = Path(temporary)
+            read_share = 0.35
             progress("read", 0.0)
+            # Each staged file is hashed from the bytes written to it: on Windows a file just written is slow to read back.
+            digests, total, done, shown = {}, 0, 0, 0.0
+            def written(target, sha):
+                nonlocal done, shown
+                digests[target.relative_to(stage).as_posix()] = sha
+                done += target.stat().st_size; fraction = read_share * done / max(total, 1)
+                if fraction - shown >= 0.01: shown = fraction; progress("read", fraction)
             if directory:
                 need(not source.is_symlink() and not os.path.isjunction(source), "runtime_symlink")
                 # A Windows junction is no symlink to is_symlink, and copytree would copy what it points at.
-                for walked, names, _ in os.walk(source, followlinks=False):
+                for walked, names, files in os.walk(source, followlinks=False):
                     for name in names: need(not os.path.isjunction(os.path.join(walked, name)), "runtime_symlink")
-                # Finder and Explorer drop these into any folder the user browses; they are not package files.
-                shutil.copytree(source, stage, dirs_exist_ok=True, symlinks=True, copy_function=clone_or_copy,
-                                ignore=shutil.ignore_patterns(".DS_Store", "Thumbs.db", "desktop.ini"))
+                    total += sum(os.lstat(os.path.join(walked, name)).st_size for name in files if name not in FILE_MANAGER_FILES)
+                def copy(src, dst):
+                    if not os.path.isfile(src) or os.path.islink(src): raise ValueError("resource_source_not_regular")
+                    with open(src, "rb") as reader, open(dst, "xb") as writer: sha = copy_hashed(reader, writer)
+                    written(Path(dst), sha)
+                shutil.copytree(source, stage, dirs_exist_ok=True, symlinks=True, copy_function=copy,
+                                ignore=shutil.ignore_patterns(*FILE_MANAGER_FILES))
                 for walked, names, files in os.walk(stage, followlinks=False):
                     for name in names + files: need(not (Path(walked) / name).is_symlink(), "runtime_symlink")
             else:
-                safe_extract_zip(source, stage, max_files=MAX_FILES, max_bytes=MAX_BYTES)
-            package = Package(stage)
+                with zipfile.ZipFile(source) as archive: total = sum(item.file_size for item in archive.infolist())
+                safe_extract_zip(source, stage, max_files=MAX_FILES, max_bytes=MAX_BYTES, written=written)
+            package = Package(stage, deep=False)
             expected = set(package.inventory) | {"character.json"}
             actual = {p.relative_to(stage).as_posix() for p in stage.rglob("*") if p.is_file()}
             need(actual == expected, "archive_unindexed_payload")
+            need(all(digests[key] == ref["sha256"] for key, ref in package.inventory.items()), "file_sha_mismatch")
             if host is not None:
-                progress("validate", 0.35)
+                progress("validate", read_share)
                 validate_pack(host, package)
             return self.install(stage, progress, verified=package, replace=replace)
 
