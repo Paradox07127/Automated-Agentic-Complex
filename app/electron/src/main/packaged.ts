@@ -93,7 +93,7 @@ const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex')
 
 /**
  * Removes what an upgrade or import superseded in `library`: package directories and native bundles its
- * current.json does not name. Only before agentd and the renderer start, when no reader holds an older catalog.
+ * current.json does not name, and the temporary directories of an import that did not finish. Only before agentd and the renderer start, when no reader holds an older catalog.
  */
 function pruneLibrary(library: string): void {
   // Nothing is enumerated or removed through a symlink or junction: a linked library, `packages` or package directory stays.
@@ -122,6 +122,8 @@ function pruneLibrary(library: string): void {
   }
   for (const name of readdirSync(library)) {
     if (/^native-.*\.json$/.test(name) && name !== current.native_bundle?.file) rmSync(join(library, name));
+    // character_library.py's temporary directories, left by an import or install that did not finish.
+    else if (/^\.(import|install|replaced)-/.test(name) && !linked(join(library, name))) remove(join(library, name));
   }
 }
 

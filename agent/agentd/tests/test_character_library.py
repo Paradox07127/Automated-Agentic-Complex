@@ -3,6 +3,7 @@ import copy
 import os
 import hashlib
 import json
+import shutil
 import subprocess
 from pathlib import Path, PureWindowsPath
 import sys
@@ -684,6 +685,35 @@ class CharacterLibraryTests(unittest.TestCase):
                     Library(self.root / ("library%d" % i)).import_path(path, validate_with=self.host())
                 self.assertEqual(hashed, [])
                 self.assertEqual([x["id"] for x in Library(self.root / ("library%d" % i)).entries()], ["fixture"])
+
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
+    def test_windows_installs_an_import_by_linking_its_private_stage_and_an_upgrade_by_copying(self):
+        # Copying the stage would read each file just written once more, which is slow on Windows.
+        import resource_store
+        src = self.root / "source"; fixture(src)
+        library = Library(self.root / "library")
+        with mock.patch.object(resource_store.sys, "platform", "win32"): library.import_path(src, validate_with=self.host())
+        payload = len(Package(src).inventory) + 1
+        self.assertEqual((library.resources.stats["linked"], library.resources.stats["copied"]), (payload, 0))
+        self.assertEqual([p.name for p in library.root.iterdir() if p.name.startswith(".")], [".lock"])
+        upgrade = self.root / "upgrade"; shutil.copytree(src, upgrade)
+        doc = json.loads((upgrade / "character.json").read_text(encoding="utf-8")); doc["version"] = "1.0.1"
+        doc["inventory"] = [r for r in doc["inventory"] if r["file"] != "runtime/lighting.json"]
+        lighting = (upgrade / "runtime/lighting.json"); lighting.write_bytes(b'{"schema": "metal-product-lighting/v1", "x": 1}\n')
+        data = lighting.read_bytes(); doc["inventory"].append(dict(file="runtime/lighting.json", sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data)))
+        bundle = json.loads((upgrade / "runtime/bundle.json").read_text(encoding="utf-8"))
+        for ref in [bundle["characters"][0]["lighting"]] + [f for f in bundle["files"] if f["file"] == "lighting.json"]:
+            ref.update(sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data))
+        write_json(upgrade / "runtime/bundle.json", bundle); raw = (upgrade / "runtime/bundle.json").read_bytes()
+        for ref in doc["inventory"]:
+            if ref["file"] == "runtime/bundle.json": ref.update(sha256=hashlib.sha256(raw).hexdigest(), byte_count=len(raw))
+        doc["components"]["render"]["native_bundle"].update(sha256=hashlib.sha256(raw).hexdigest(), byte_count=len(raw))
+        write_json(upgrade / "character.json", doc)
+        upgrading = Library(library.root)
+        with mock.patch.object(resource_store.sys, "platform", "win32"): upgrading.upgrade(upgrade, Package(library.package("fixture").root).sha256)
+        self.assertGreater(upgrading.resources.stats["copied"], 0)
+        (upgrade / "runtime/lighting.json").write_bytes(data[:-2] + b"2\n")
+        self.assertEqual((upgrading.root / "packages/fixture/1.0.1/runtime/lighting.json").read_bytes(), data)
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_import_refuses_a_payload_file_changed_after_sealing(self):

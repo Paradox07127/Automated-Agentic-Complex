@@ -328,8 +328,10 @@ function upgradedLibrary(dir: string): void {
   write(join(dir, 'current.json'), JSON.stringify({ schema: 'endfield-character-library/v1', default_character: 'a', revision: 'r1',
     native_bundle: { file: 'native-cur.json' }, characters: [{ id: 'a', definition: { file: `packages/a/1.0.1/character.json` } }] }));
   write(join(dir, `packages/a/1.0.1/character.json`), JSON.stringify({ id: 'a', display: { name: { 'zh-Hans': '甲' } } }));
+  // .import-, .install- and .replaced-: the temporary directories of an import that did not finish.
   for (const path of ['packages/a/1.0.0/character.json', 'packages/gone/1.0.0/character.json',
-    'native-old.json', 'native-cur.json', 'outfit-imports/a/imports.json']) write(join(dir, path), '{}');
+    'native-old.json', 'native-cur.json', 'outfit-imports/a/imports.json', '.import-k2/character.json', '.install-p1/runtime/a.bin',
+    '.replaced-q3/package/character.json']) write(join(dir, path), '{}');
 }
 
 test('a launch drops the package directories and native bundles its own library current.json no longer names', (t) => {

@@ -89,7 +89,8 @@ class ResourceRepository:
             if digest(path) != key[0]: raise ValueError('resource_sha_mismatch')
             self.verified[path, key] = stamp
 
-    def materialize(self, source, destination, ref, *, source_verified=False):
+    def materialize(self, source, destination, ref, *, source_verified=False, source_private=False):
+        # source_private: source is a private stage nothing else writes, so a link to it cannot change later.
         source, destination = Path(source), Path(destination)
         key = (ref['sha256'], ref['byte_count'])
         if not source_verified: self._verify(source, key)
@@ -101,7 +102,7 @@ class ResourceRepository:
         else: selected = source
         destination.parent.mkdir(parents=True, exist_ok=True)
         # Only an installed canonical file is linked: a link to the import source would let later edits there change the package.
-        method = (link_or_copy if selected is canonical else clone_or_copy)(selected, destination)
+        method = (link_or_copy if selected is canonical or source_private else clone_or_copy)(selected, destination)
         self.stats[method] += 1
         self.stats['logical_bytes'] += key[1]
         if method == 'copied': self.stats['full_copy_bytes'] += key[1]

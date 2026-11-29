@@ -536,7 +536,9 @@ class Library:
         need(directory or (source.is_file() and source.suffix == ".endfield-character"), "unsupported_package_file")
         # Extract under a private staging directory; no entry may supply executable code,
         # links, absolute paths, duplicate names or unbounded decompressed output.
-        with tempfile.TemporaryDirectory(prefix="endfield-character-") as temporary:
+        # In the library's own directory: the install links the stage's files there, which needs one volume.
+        self.root.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".import-", dir=self.root) as temporary:
             stage = Path(temporary)
             read_share = 0.35
             progress("read", 0.0)
@@ -591,7 +593,7 @@ class Library:
                 for ref in existing.inventory.values():
                     self.resources.register(contained(existing.root, ref['file']), ref)
             if progress: progress("write", 0.6)
-            packages, displaced = self.materialize(old, package, deep=verified is None)
+            packages, displaced = self.materialize(old, package, deep=verified is None, private=verified is not None)
             if progress: progress("publish", 0.95)
             snapshot = self.publish(packages)
             # What a running process still holds open stays until the shell prunes the library at the next launch.
@@ -621,9 +623,10 @@ class Library:
             if displaced is not None: shutil.rmtree(displaced.parent, ignore_errors=True)
             return snapshot
 
-    def materialize(self, old, package, deep=True):
+    def materialize(self, old, package, deep=True, private=False):
         """Copy package to packages/<id>/<version> under the held lock; returns the catalog's packages with it in place of its ID,
-        and where another package that held that directory was moved (None for none), for the caller to remove once published."""
+        and where another package that held that directory was moved (None for none), for the caller to remove once published.
+        private: package is a stage nothing else writes and its caller removes, so its files may be linked."""
         aliases = set()
         for entry in [x for x in old if x.id != package.id] + [package]:
             names = {entry.id, *entry.aliases}
@@ -636,9 +639,10 @@ class Library:
             try:
                 for ref in package.inventory.values():
                     target = stage / ref["file"]; target.parent.mkdir(parents=True, exist_ok=True)
-                    self.resources.materialize(contained(package.root, ref["file"]), target, ref, source_verified=True)
+                    self.resources.materialize(contained(package.root, ref["file"]), target, ref, source_verified=True, source_private=private)
                 self.resources.materialize(package.root / "character.json", stage / "character.json",
-                    dict(sha256=package.sha256,byte_count=(package.root/'character.json').stat().st_size), source_verified=True)
+                    dict(sha256=package.sha256,byte_count=(package.root/'character.json').stat().st_size), source_verified=True,
+                    source_private=private)
                 installed = Package(stage, deep=deep)
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 if destination.exists():
