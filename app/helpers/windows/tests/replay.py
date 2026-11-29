@@ -33,7 +33,10 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
   control.act and control.read name snapshot ids no helper gave, which are stale_snapshot; click is unsupported_action
   and a press without element_id element_required before that.
 - voice: ptt.register registers Config.parseHotkey's combos and answers
-  bad_hotkey for the Windows key and unknown keys; mic.start answers locale_unsupported, mic_busy and not_recording where
+  bad_hotkey for the Windows key and unknown keys, and hotkey_taken for a combo the replay holds with RegisterHotKey
+  for that one request; with AC_HELPER_PTT_PROBE the helper feeds its Raw Input path an AltGr hold with a key typed
+  during it, which gives ptt.typed once, and a hold without one, which does not;
+  mic.start answers locale_unsupported, mic_busy and not_recording where
   due, and records (no_audio_device or permission_denied where the machine has no usable microphone) with mic.level
   for level_events. A Chinese and an English sentence spoken to 16 kHz WAVs by Windows' SAPI voices (System.Speech)
   go through the recognizer (ac-helper.exe --transcribe) and must come back with their words; the Chinese one played
@@ -64,7 +67,9 @@ an AXTextField with a caret inside the window, ax.selected_text is the edit's se
 ax.hit_chain at its centre starts with it, ax.dialog_buttons is empty, attention.sample's focus roles are the edit's
 and its window's; ax.watch answers the edit with its value and selection and sends a focus ax.notification when the
 focus moves to the password edit (no value, label or selection) and back; ax.window_tree holds the window and both
-edits, secure, gives no_change against its own version and one ~ line after the edit's text changes (WM_SETTEXT); no
+edits, secure, gives no_change against its own version and one ~ line after the edit's text changes (WM_SETTEXT); with
+the test window's thread asleep ax.overlays leaves it out and answers at once and ax.focused answers ax_timeout at
+once, and once it wakes ax.focused reads the edit again; no
 line of that session holds the password edit's text. control.observe pins the test window and lists the edit with its
 text and the button with AXPress inside the window, not the password edit, with a whole PNG for include_image;
 control.read reads the edit; click is unsupported_action and voids nothing; with the edit made a password edit
@@ -78,12 +83,14 @@ session holds its text. windows.list, as the shell's desktop surfaces read it, g
 whichever was raised last and leaves the second one out while it is cloaked (DWMWA_CLOAK) and while it is click-through
 (layered with WS_EX_TRANSPARENT). input.actions turns on and off; no input.action is checked, which
 needs a real click or key, and no synthetic input is sent to the host. Edge and Chrome windows the replay opens in
-profiles of their own (see browser_tab) give browser.front_tab's private state and host.
+profiles of their own (see browser_tab) give browser.front_tab's private state and host, and a fullscreen Edge
+window on a <video> page ax.video_rect's rect: its display's; the test window, which is not fullscreen, has none.
 Events the helper sends between answers go into the session that validate.check reads.
 Prints a line for each failed check and ends with `HELPER-WIN: <n> checks, <m> failed`; exits 1 when one failed.
 """
 import argparse
 import base64
+import contextlib
 import ctypes
 import importlib.util
 import json
@@ -106,7 +113,7 @@ EXE = REPO / '.local/build/helper-windows/ac-helper.exe'
 SESSION = {'hello', 'cancel', 'shutdown'}
 CONTROL = {'control.observe', 'control.act', 'control.read'}
 AX = {'ax.focused', 'ax.dialog_buttons', 'ax.overlays', 'ax.hit_chain', 'ax.window_text', 'ax.window_tree',
-      'ax.selected_text', 'ax.watch'}
+      'ax.selected_text', 'ax.video_rect', 'ax.watch'}
 # Without a desktop (session 0) these may fail, with one of their op's own codes.
 CAPTURES = {'capture.window', 'capture.ambient'}
 WATCHES = {'workspace.watch', 'presence.watch', 'input.watch', 'input.actions'}
@@ -148,6 +155,9 @@ NAMED_TEXT = 'c12-replay-named-4Kp'
 NAMED_LABEL_ID, NAMED_ID = 104, 105
 WM_FOCUS_CONTROL = 0x8000  # WM_APP; wParam is EDIT_ID or PASSWORD_ID
 WM_HANG = 0x8001  # wParam: milliseconds the window's thread sleeps, answering no message meanwhile
+# A combo the replay holds with RegisterHotKey for one ptt.register, and its hot key id.
+TAKEN_COMBO, TAKEN_ID = 'control+option+shift+f9', 0x4321
+VIDEO_TITLE = 'C12 replay video'  # the page of the fullscreen Edge window ax.video_rect reads
 
 
 def load_validate():
@@ -1005,6 +1015,7 @@ def voice(exe, checks):
         got = ask('ptt.unregister')
         checks.expect(got.get('result') == {'unregistered': had}, f'voice ptt.unregister with a hot key: {had}',
                       f'answer {got!r:.300}')
+    taken(ask, checks)
     got = ask('mic.start', session='v-fr', locale='fr-FR')
     checks.expect(code(got) == 'locale_unsupported', 'voice mic.start fr-FR is locale_unsupported', f'answer {got!r:.300}')
     got = ask('mic.stop', session='v-none')
@@ -1034,6 +1045,52 @@ def voice(exe, checks):
     checks.expect(helper.exit_code() == 0, 'voice session exit', '')
     problem = validate.check(helper.transcript, SPEC)
     checks.expect(problem is None, 'voice session validate.check', problem)
+
+
+def taken(ask, checks):
+    """ptt.register of TAKEN_COMBO while the replay holds it with RegisterHotKey, as another program would: hotkey_taken;
+    once the replay gives it back, registered. The replay holds it for that one request."""
+    from ctypes import wintypes
+    user = ctypes.WinDLL('user32', use_last_error=True)
+    user.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+    user.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
+    # MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_F9
+    if not user.RegisterHotKey(None, TAKEN_ID, 0x4007, 0x78):
+        print(f'note: the replay cannot hold {TAKEN_COMBO} (error {ctypes.get_last_error()}); hotkey_taken is unchecked',
+              flush=True)
+        return
+    try:
+        got = ask('ptt.register', combo=TAKEN_COMBO)
+    finally:
+        user.UnregisterHotKey(None, TAKEN_ID)
+    checks.expect(got.get('error', {}).get('code') == 'hotkey_taken',
+                  f'voice ptt.register {TAKEN_COMBO} held by another program is hotkey_taken', f'answer {got!r:.300}')
+    got = ask('ptt.register', combo=TAKEN_COMBO)
+    checks.expect(got.get('result') == {'registered': True}, f'voice ptt.register {TAKEN_COMBO} once it is free',
+                  f'answer {got!r:.300}')
+    got = ask('ptt.unregister')
+    checks.expect(got.get('result') == {'unregistered': True}, f'voice ptt.unregister of {TAKEN_COMBO}',
+                  f'answer {got!r:.300}')
+
+
+def voice_typed(exe, checks):
+    """right_option with AC_HELPER_PTT_PROBE, whose helper feeds its Raw Input path an AltGr hold with Q typed during it
+    and then a hold without a key (no key is pressed on this host): ptt.down, ptt.typed, ptt.up, then ptt.down and
+    ptt.up without ptt.typed; the session passes validate.check."""
+    helper = Helper(exe, env=dict(os.environ, AC_HELPER_PTT_PROBE='1'))
+    helper.request(HELLO)
+    got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'ptt.register', 'params': {'combo': 'right_option'}}) or {}
+    checks.expect(got.get('result') == {'registered': True}, 'voice probe ptt.register right_option',
+                  f'answer {got!r:.300}')
+    helper.wait_event(lambda e: len([x for x in helper.events if x['event'].startswith('ptt.')]) >= 5, 3)
+    names = [e['event'] for e in helper.events if e['event'].startswith('ptt.')]
+    checks.expect(names == ['ptt.down', 'ptt.typed', 'ptt.up', 'ptt.down', 'ptt.up'],
+                  'voice probe: a key typed during right Alt is ptt.typed, once; a hold without one is not', f'{names}')
+    got = helper.request({'v': PROTOCOL, 'id': 3, 'op': 'ptt.unregister', 'params': {}}) or {}
+    checks.expect(got.get('result') == {'unregistered': True}, 'voice probe ptt.unregister', f'answer {got!r:.300}')
+    checks.expect(helper.exit_code() == 0, 'voice probe session exit', '')
+    problem = validate.check(helper.transcript, SPEC)
+    checks.expect(problem is None, 'voice probe session validate.check', problem)
 
 
 TTS = r'''
@@ -1499,6 +1556,7 @@ def desktop_ax(exe, checks, window, target):
     checks.expect(got.get('result') == {'watching': False, 'pid': None, 'watch_id': 'replay'}, 'desktop ax.watch stops',
                   f'answer {got!r:.300}')
     desktop_tree(ask, checks, window, me, bounds)
+    hung_window(ask, checks, window, me)
     for enabled in (True, False):
         got = ask('input.actions', enabled=enabled)
         checks.expect(got.get('result') == {'watching': enabled}, f'desktop input.actions turns {enabled}',
@@ -1548,6 +1606,34 @@ def cancel_watch(helper, checks, ids, window, me):
                   'desktop ax.focused, cancelled once started, answers for itself and cancel is false',
                   f'cancelled {flag}, answer {got!r:.200}')
     helper.wait_event(lambda e: False, 2.5)
+
+
+def hung_window(ask, checks, window, me):
+    """With the test window in front, which is not fullscreen, ax.video_rect is null. With its thread asleep, as a window
+    busy loading or hung: ax.overlays leaves it out and answers at once, ax.focused answers ax_timeout at once, neither
+    waiting for it; once it wakes ax.focused reads its edit again."""
+    window.focus_first()
+    window.focus_control(EDIT_ID)
+    time.sleep(0.3)
+    got = ask('ax.video_rect', pid=me)
+    checks.expect(got.get('result') == {'rect': None},
+                  'desktop ax.video_rect of the test window, not fullscreen, is null', f'answer {got!r:.300}')
+    window.hang(3)
+    time.sleep(0.1)
+    for op, wanted in (('ax.overlays', None), ('ax.focused', 'ax_timeout')):
+        started = time.monotonic()
+        got = ask(op)
+        took = time.monotonic() - started
+        print(f'note: {op} with the front window hung took {took * 1000:.0f} ms: {got!r:.200}', flush=True)
+        code = None if got.get('ok') else got.get('error', {}).get('code')
+        checks.expect(code == wanted and took < 0.5,
+                      f'desktop {op} with the front window hung answers {wanted or "success"} at once',
+                      f'{took * 1000:.0f} ms, answer {got!r:.300}')
+    time.sleep(3)
+    got = ask('ax.focused')
+    focus = (got.get('result') or {}).get('focus') or {}
+    checks.expect(focus.get('pid') == me and focus.get('role') == 'AXTextField',
+                  'desktop ax.focused reads the edit again once the window answers', f'answer {got!r:.300}')
 
 
 def desktop_tree(ask, checks, window, me, bounds):
@@ -1854,18 +1940,20 @@ def installed(exe):
     return None
 
 
-def own_browser(ask, checks, apps, exe, flag, url, wants):
-    """exe (msedge.exe, chrome.exe) started with flag on url in a profile of its own, read with browser.front_tab and
-    closed; its answer must be one of wants. Not run when exe is missing or already has a window: no request may read a
-    browser window this replay did not open."""
+@contextlib.contextmanager
+def browser_windows(ask, apps, exe, args, profile=None):
+    """exe (msedge.exe, chrome.exe) started with args in a profile of its own (profile, else a new directory), its windows
+    once it has one with a title, closed afterwards; None when exe is missing or already has a window: no request may
+    read a browser window this replay did not open."""
     path = installed(exe)
     if not path or any(a.get('app_id') == exe and a.get('regular') for a in apps):
-        print(f'note: {exe} {"has windows open" if path else "is not installed"} here; its {flag} check did not run',
+        print(f'note: {exe} {"has windows open" if path else "is not installed"} here; its {args} check did not run',
               flush=True)
+        yield None
         return
-    profile = Path(tempfile.mkdtemp(prefix='c12-browser-'))
-    browser = subprocess.Popen([path, f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check', flag,
-                                url])
+    profile = profile or Path(tempfile.mkdtemp(prefix='c12-browser-'))
+    browser = subprocess.Popen([path, f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check',
+                                *args])
     windows = []
     try:
         deadline = time.monotonic() + 30
@@ -1874,11 +1962,7 @@ def own_browser(ask, checks, apps, exe, flag, url, wants):
             listed = ask('windows.list', include_titles=True).get('result', {}).get('windows', [])
             windows = [w for w in listed if w.get('app_id') == exe and w.get('title')]
         time.sleep(3)  # its toolbar built and the page's load over
-        got = ask('browser.front_tab', app_id=exe)
-        print(f'note: {exe} {flag} {url}, window {[w.get("title") for w in windows]!a}: browser.front_tab '
-              f'{got.get("result") or got.get("error")}', flush=True)
-        checks.expect(bool(windows) and got.get('result') in wants, f'browser.front_tab of a {exe} {flag} window on {url}',
-                      f'answer {got!a:.300}, wanted one of {wants}')
+        yield windows
     finally:
         for w in windows:
             user32().PostMessageW(w['window_id'], 0x0010, 0, 0)  # WM_CLOSE
@@ -1891,12 +1975,47 @@ def own_browser(ask, checks, apps, exe, flag, url, wants):
         shutil.rmtree(profile, ignore_errors=True)
 
 
+def own_browser(ask, checks, apps, exe, flag, url, wants):
+    """exe started with flag on url (browser_windows), read with browser.front_tab; its answer must be one of wants."""
+    with browser_windows(ask, apps, exe, [flag, url]) as windows:
+        if windows is None:
+            return
+        got = ask('browser.front_tab', app_id=exe)
+        print(f'note: {exe} {flag} {url}, window {[w.get("title") for w in windows]!a}: browser.front_tab '
+              f'{got.get("result") or got.get("error")}', flush=True)
+        checks.expect(bool(windows) and got.get('result') in wants, f'browser.front_tab of a {exe} {flag} window on {url}',
+                      f'answer {got!a:.300}, wanted one of {wants}')
+
+
+def browser_video(ask, checks, apps):
+    """ax.video_rect of a fullscreen Edge window (browser_windows, --start-fullscreen) on a page holding a <video>: the
+    rect of the display it covers, as screens.list gives it."""
+    profile = Path(tempfile.mkdtemp(prefix='c12-browser-'))
+    page = profile / 'video.html'
+    page.write_text(f'<!doctype html><title>{VIDEO_TITLE}</title><body style="margin:0;background:#000">'
+                    '<video controls style="width:100vw;height:100vh"></video>', encoding='utf-8')
+    with browser_windows(ask, apps, 'msedge.exe', ['--start-fullscreen', '--new-window', page.as_uri()],
+                         profile) as windows:
+        if windows is None:
+            return
+        listed = ask('windows.list', include_titles=True).get('result', {}).get('windows', [])
+        window = next((w for w in listed if w.get('app_id') == 'msedge.exe' and VIDEO_TITLE in w.get('title', '')),
+                      None)
+        got = ask('ax.video_rect', pid=window['pid']) if window else {}
+        screens = ask('screens.list').get('result', {}).get('screens', [])
+        print(f'note: ax.video_rect of the fullscreen Edge video page {window and window["bounds"]}: {got!a:.300}',
+              flush=True)
+        checks.expect(window is not None and (got.get('result') or {}).get('rect') in [s['frame'] for s in screens],
+                      'desktop ax.video_rect of a fullscreen Edge video page is its display\'s rect',
+                      f'answer {got!a:.300}, screens {[s["frame"] for s in screens]}')
+
+
 def browser_tab(exe, checks, target):
     """browser.front_tab: the replay's own app id, which is no browser, has null fields; an absent chrome.exe is
     process_gone. With a desktop, Edge and Chrome windows this replay opens in profiles of their own: InPrivate and
     Incognito on about:blank are private with no host (Chrome's Incognito, whose mark is translated, may be null in
     another language than English), a normal Edge window on an address that does not resolve gives its host, a normal
-    Chrome window on about:blank is not private."""
+    Chrome window on about:blank is not private; ax.video_rect of a fullscreen Edge window is its display's rect."""
     helper = Helper(exe)
     ids = iter(range(2, 1000))
 
@@ -1925,6 +2044,7 @@ def browser_tab(exe, checks, target):
                     [hidden] if english else [hidden, {'url_host': None, 'incognito': None}])
         own_browser(ask, checks, apps, 'chrome.exe', '--new-window', 'about:blank',
                     [{'url_host': None, 'incognito': False}])
+        browser_video(ask, checks, apps)
     checks.expect(helper.exit_code() == 0, 'browser session exit', '')
     problem = validate.check(helper.transcript, SPEC)
     checks.expect(problem is None, 'browser session validate.check', problem)
@@ -2307,6 +2427,7 @@ def main(argv=None):
             voice_download(args.exe, checks, wavs)
         browser_tab(args.exe, checks, target)
         voice(args.exe, checks)
+        voice_typed(args.exe, checks)
         # Before replay_ok and voice_spoken, which then find the model in MODELS.
         recognizer(args.exe, checks, wavs)
         voice_spoken(args.exe, checks, wavs)

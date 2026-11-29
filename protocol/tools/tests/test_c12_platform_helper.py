@@ -40,9 +40,12 @@ class C12Test(unittest.TestCase):
         self.assertIsNone(check_spec(self.spec))
 
     def test_hello_lists_only_its_platforms_events(self):
+        spec = json.loads(json.dumps(self.spec))
+        spec["events"]["ptt.typed"]["platforms"] = ["macos"]
         hello = {"protocol": 1, "platform": "windows", "ops": ["hello"], "events": ["ptt.down", "ptt.typed"]}
-        self.assertEqual(check_hello(hello, self.spec), "hello: lists ptt.typed, which windows does not emit")
-        self.assertIsNone(check_hello({**hello, "platform": "macos"}, self.spec))
+        self.assertEqual(check_hello(hello, spec), "hello: lists ptt.typed, which windows does not emit")
+        self.assertIsNone(check_hello({**hello, "platform": "macos"}, spec))
+        self.assertIsNone(check_hello(hello, self.spec))
 
     def test_valid_examples_pass(self):
         paths = sorted(C12.glob("examples/ok-*.ndjson"))

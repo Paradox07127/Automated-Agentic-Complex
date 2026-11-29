@@ -217,7 +217,7 @@
       "errors": ["permission_denied", "ax_timeout"]
     },
     "ax.video_rect": {
-      "group": "ax", "platforms": ["macos"], "timeout_ms": 1000,
+      "group": "ax", "platforms": ["macos", "windows"], "timeout_ms": 1000,
       "params": {"pid": "int+"},
       "result": {"rect": "rect?"},
       "errors": ["permission_denied", "ax_timeout", "process_gone"]
@@ -398,7 +398,7 @@
     "speech.partial": {"platforms": ["macos", "windows"], "after": ["mic.start"], "data": {"session": "str+", "text": "str"}},
     "ptt.down": {"platforms": ["macos", "windows"], "after": ["ptt.register"], "data": {}},
     "ptt.up": {"platforms": ["macos", "windows"], "after": ["ptt.register"], "data": {}},
-    "ptt.typed": {"platforms": ["macos"], "after": ["ptt.register"], "data": {}},
+    "ptt.typed": {"platforms": ["macos", "windows"], "after": ["ptt.register"], "data": {}},
     "speech.download": {"platforms": ["macos", "windows"], "after": [], "during": ["mic.start"],
                         "data": {"session": "str+", "fraction": "num", "completed": "uint", "total": "uint"}},
     "control.request": {"platforms": ["macos", "windows"], "after": ["control.listen"], "data": {"conn": "int+", "request": "obj"}}

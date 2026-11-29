@@ -48,7 +48,7 @@ enum C12Ops {
         Op(name: "ax.window_text", platforms: .both, params: [("pid", "int+"), ("level", "enum(focused|window)")], optional: [("window_bounds", "rect"), ("cursor", "str"), ("max_nodes", "int+"), ("max_scalars", "int+")], oneOf: []),
         Op(name: "ax.window_tree", platforms: .both, params: [("pid", "int+")], optional: [("window_bounds", "rect"), ("previous", "str+")], oneOf: []),
         Op(name: "ax.selected_text", platforms: .both, params: [("pid", "int+")], optional: [], oneOf: []),
-        Op(name: "ax.video_rect", platforms: .mac, params: [("pid", "int+")], optional: [], oneOf: []),
+        Op(name: "ax.video_rect", platforms: .both, params: [("pid", "int+")], optional: [], oneOf: []),
         Op(name: "ax.watch", platforms: .both, params: [("pid", "int+?"), ("notifications", "arr<enum(focus|window|title|value|selection)>")], optional: [("read_selected_text", "bool"), ("read_value", "bool"), ("manual_accessibility", "bool"), ("watch_id", "str+")], oneOf: []),
         Op(name: "capture.window", platforms: .both, params: [("window_id", "int+")], optional: [("format", "enum(png|jpeg)"), ("max_long_side", "int+"), ("max_bytes", "int+")], oneOf: []),
         Op(name: "capture.ambient", platforms: .both, params: [("source", "enum(screen|wallpaper)"), ("side", "int+")], optional: [("rect", "rect"), ("exclude_pids", "arr<int+>"), ("display_id", "uint")], oneOf: []),
@@ -89,7 +89,7 @@ enum C12Ops {
         Event(name: "speech.partial", platforms: .both, op: "mic.start"),
         Event(name: "ptt.down", platforms: .both, op: "ptt.register"),
         Event(name: "ptt.up", platforms: .both, op: "ptt.register"),
-        Event(name: "ptt.typed", platforms: .mac, op: "ptt.register"),
+        Event(name: "ptt.typed", platforms: .both, op: "ptt.register"),
         Event(name: "speech.download", platforms: .both, op: "mic.start"),
         Event(name: "control.request", platforms: .both, op: "control.listen"),
     ]

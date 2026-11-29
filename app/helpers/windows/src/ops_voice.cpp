@@ -725,6 +725,7 @@ std::string parse_combo(const std::string& text, Combo& combo) {
 // The watch thread and the ptt ops; the modifier keys' state is all the helper keeps of other keys.
 std::mutex g_ptt_lock;
 bool g_ptt_registered = false, g_ptt_down = false;
+bool g_ptt_typed = false;  // ptt.typed went out for this hold
 Combo g_combo;
 unsigned g_held = 0;  // one bit per physical modifier key, left and right apart
 std::atomic<bool> g_ptt_live{false};
@@ -736,6 +737,47 @@ unsigned held_modifiers() {
     if (g_held & 0x30) out |= kShift;
     if (g_held & 0xC0) out |= kWin;
     return out;
+}
+
+// Another program's RegisterHotKey of the combo, found by registering it and at once giving it back; Raw Input, which
+// the hot key is read from, shows no owner. A program that takes the keys in a keyboard hook does not show.
+bool hotkey_taken(const Combo& combo) {
+    constexpr int kProbeId = 1;
+    UINT modifiers = ((combo.modifiers & kControl) ? MOD_CONTROL : 0) | ((combo.modifiers & kAlt) ? MOD_ALT : 0) |
+                     ((combo.modifiers & kShift) ? MOD_SHIFT : 0);
+    if (RegisterHotKey(nullptr, kProbeId, modifiers, combo.key)) {
+        UnregisterHotKey(nullptr, kProbeId);
+        return false;
+    }
+    return GetLastError() == ERROR_HOTKEY_ALREADY_REGISTERED;
+}
+
+// The replay's switch: ptt.register of right_option then feeds ptt_key, as Raw Input reports them, an AltGr hold with Q
+// typed during it and a hold without a key, so ptt.down, ptt.typed and ptt.up come without a key pressed.
+bool ptt_probe() { return GetEnvironmentVariableW(L"AC_HELPER_PTT_PROBE", nullptr, 0) > 0; }
+
+void probe_holds() {
+    // VKey, MakeCode and Flags; AltGr's synthetic left Ctrl comes before its right Alt, which repeats while held.
+    static const unsigned keys[][3] = {
+        {VK_CONTROL, 0x1D, RI_KEY_MAKE}, {VK_MENU, 0x38, RI_KEY_E0},       {'Q', 0x10, RI_KEY_MAKE},
+        {'Q', 0x10, RI_KEY_BREAK},       {VK_MENU, 0x38, RI_KEY_E0},       {VK_CONTROL, 0x1D, RI_KEY_BREAK},
+        {VK_MENU, 0x38, RI_KEY_E0 | RI_KEY_BREAK},
+        {VK_CONTROL, 0x1D, RI_KEY_MAKE}, {VK_MENU, 0x38, RI_KEY_E0},       {VK_CONTROL, 0x1D, RI_KEY_BREAK},
+        {VK_MENU, 0x38, RI_KEY_E0 | RI_KEY_BREAK}};
+    for (const auto& key : keys) {
+        Sleep(20);
+        ptt_key(key[0], key[1], key[2]);
+    }
+}
+
+void ptt_answered() { g_ptt_live = true; }
+
+void ptt_probe_answered() {
+    g_ptt_live = true;
+    try {
+        std::thread(probe_holds).detach();
+    } catch (const std::exception&) {
+    }
 }
 
 }  // namespace
@@ -837,13 +879,18 @@ void ptt_key(unsigned vkey, unsigned make_code, unsigned flags) {
         else if (vkey == VK_RWIN) bit = 0x80;
         g_held = up ? g_held & ~bit : g_held | bit;
         if (!g_ptt_registered) return;
+        // A key typed while right Alt is held means AltGr typing, not speaking.
+        if (g_combo.right_alt && g_ptt_down && !up && !bit && !g_ptt_typed) {
+            g_ptt_typed = true;
+            event = "ptt.typed";
+        }
         // AltGr's synthetic left Ctrl is another key: right_option watches right Alt alone.
         bool hit = g_combo.right_alt ? vkey == VK_MENU && extended : vkey == g_combo.key;
-        if (!hit) return;
-        if (!up && !g_ptt_down && (g_combo.right_alt || held_modifiers() == g_combo.modifiers)) {
+        if (hit && !up && !g_ptt_down && (g_combo.right_alt || held_modifiers() == g_combo.modifiers)) {
             g_ptt_down = true;
+            g_ptt_typed = false;
             event = "ptt.down";
-        } else if (up && g_ptt_down) {
+        } else if (hit && up && g_ptt_down) {
             g_ptt_down = false;
             event = "ptt.up";
         }
@@ -861,12 +908,13 @@ Outcome ptt_register(const json::Value& params) {
     Outcome out = success(std::move(result));
     std::lock_guard<std::mutex> hold(g_ptt_lock);
     if (g_ptt_registered && g_combo == wanted) return out;
+    if (!wanted.right_alt && hotkey_taken(wanted)) return failure("hotkey_taken", "another program holds the combo");
     // No event of the old combo follows, and none of the new one before this answer.
     g_ptt_live = false;
     g_combo = wanted;
     g_ptt_registered = true;
     g_ptt_down = false;
-    out.answered = [] { g_ptt_live = true; };
+    out.answered = wanted.right_alt && ptt_probe() ? ptt_probe_answered : ptt_answered;
     return out;
 }
 

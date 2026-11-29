@@ -76,46 +76,36 @@ Outcome dialog_read(IUIAutomation* automation, DWORD pid) {
     return success(uia::result_with("buttons", std::move(buttons)));
 }
 
-// Banners: the shell experience host's core windows on screen, where toasts show (what else it shows there opens at
-// the user's click). IME: the candidate and prediction windows among the top-level elements and inside
-// the text input host's windows.
-Outcome overlays_read(IUIAutomation* automation) {
+// A top-level window ax.overlays asks UIA about, and whether it is the text input host's.
+struct Overlay {
+    HWND hwnd;
+    bool input_host;
+};
+
+// IME: the candidate and prediction windows among the top-level windows and inside the text input host's windows.
+// Each window is asked on its own, so that ax_overlays can leave out the ones that do not answer.
+Outcome overlays_read(IUIAutomation* automation, const std::vector<Overlay>& windows, json::Value banners) {
     Reads reads;
     IUIAutomationCacheRequest* cache = uia::cache_request(automation);
-    json::Value banners = json::array(), ime = json::array();
-    std::map<DWORD, std::wstring> exes;
-    std::vector<HWND> input_hosts;
-    for (const win32::Window& w : win32::screen_windows()) {
-        auto exe = exes.find(w.pid);
-        if (exe == exes.end()) exe = exes.emplace(w.pid, uia::exe_name(w.pid)).first;
-        wchar_t type[64] = {};
-        GetClassNameW(w.hwnd, type, 64);
-        if (exe->second == L"shellexperiencehost.exe" && std::wcscmp(type, L"Windows.UI.Core.CoreWindow") == 0) {
-            banners.push(uia::rect(w.bounds));
-        }
-        if (exe->second == L"textinputhost.exe") input_hosts.push_back(w.hwnd);
-    }
+    json::Value ime = json::array();
     ComPtr<IUIAutomationCondition> candidate =
         uia::condition(automation, UIA_AutomationIdPropertyId, L"IME_Candidate_Window");
     ComPtr<IUIAutomationCondition> prediction =
         uia::condition(automation, UIA_AutomationIdPropertyId, L"IME_Prediction_Window"), either;
-    ComPtr<IUIAutomationElement> root;
-    auto add = [&](IUIAutomationElement* under, TreeScope scope) {
-        ComPtr<IUIAutomationElementArray> found;
-        if (!reads.ok(under->FindAllBuildCache(scope, either.Get(), cache, &found))) return;
-        for (const auto& element : elements(found.Get())) {
-            Info i = uia::info(element.Get());
-            if (i.has_bounds && !i.offscreen) ime.push(uia::rect(i.bounds));
-        }
-    };
     if (candidate && prediction &&
-        SUCCEEDED(automation->CreateOrCondition(candidate.Get(), prediction.Get(), &either)) &&
-        reads.ok(automation->GetRootElement(&root)) && root) {
-        add(root.Get(), TreeScope_Children);
-        for (HWND host : input_hosts) {
+        SUCCEEDED(automation->CreateOrCondition(candidate.Get(), prediction.Get(), &either))) {
+        for (const Overlay& w : windows) {
             ComPtr<IUIAutomationElement> window;
-            if (!reads.timed_out && reads.ok(automation->ElementFromHandleBuildCache(host, cache, &window)) && window) {
-                add(window.Get(), TreeScope_Descendants);
+            ComPtr<IUIAutomationElementArray> found;
+            if (reads.timed_out || !reads.ok(automation->ElementFromHandleBuildCache(w.hwnd, cache, &window)) ||
+                !window ||
+                !reads.ok(window->FindAllBuildCache(w.input_host ? TreeScope_Descendants : TreeScope_Element,
+                                                    either.Get(), cache, &found))) {
+                continue;
+            }
+            for (const auto& element : elements(found.Get())) {
+                Info i = uia::info(element.Get());
+                if (i.has_bounds && !i.offscreen) ime.push(uia::rect(i.bounds));
             }
         }
     }
@@ -1173,8 +1163,29 @@ Outcome ax_dialog_buttons(const json::Value& params) {
     return uia::on_uia(uia::kProbeMs, pid, [pid](IUIAutomation* automation) { return dialog_read(automation, pid); });
 }
 
+// Banners: the shell experience host's core windows on screen, where toasts show (what else it shows there opens at
+// the user's click). A window whose thread does not answer (uia::answers, once a thread) is left out of the IME read.
 Outcome ax_overlays(const json::Value&) {
-    return uia::on_uia(uia::kProbeMs, 0, overlays_read);
+    json::Value banners = json::array();
+    std::vector<Overlay> windows;
+    std::map<DWORD, std::wstring> exes;
+    std::map<DWORD, bool> answering;
+    for (const win32::Window& w : win32::screen_windows()) {
+        auto exe = exes.find(w.pid);
+        if (exe == exes.end()) exe = exes.emplace(w.pid, uia::exe_name(w.pid)).first;
+        wchar_t type[64] = {};
+        GetClassNameW(w.hwnd, type, 64);
+        if (exe->second == L"shellexperiencehost.exe" && std::wcscmp(type, L"Windows.UI.Core.CoreWindow") == 0) {
+            banners.push(uia::rect(w.bounds));
+        }
+        DWORD thread = GetWindowThreadProcessId(w.hwnd, nullptr);
+        auto known = answering.find(thread);
+        if (known == answering.end()) known = answering.emplace(thread, uia::answers(w.hwnd)).first;
+        if (known->second) windows.push_back({w.hwnd, exe->second == L"textinputhost.exe"});
+    }
+    return uia::on_uia(uia::kProbeMs, 0, [windows, banners](IUIAutomation* automation) {
+        return overlays_read(automation, windows, banners);
+    });
 }
 
 Outcome ax_hit_chain(const json::Value& params) {

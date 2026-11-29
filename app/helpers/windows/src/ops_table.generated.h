@@ -61,7 +61,7 @@ inline const std::vector<Op>& ops() {
         {"ax.window_text", Platforms::both, {{"pid", "int+"}, {"level", "enum(focused|window)"}}, {{"window_bounds", "rect"}, {"cursor", "str"}, {"max_nodes", "int+"}, {"max_scalars", "int+"}}, {}},
         {"ax.window_tree", Platforms::both, {{"pid", "int+"}}, {{"window_bounds", "rect"}, {"previous", "str+"}}, {}},
         {"ax.selected_text", Platforms::both, {{"pid", "int+"}}, {}, {}},
-        {"ax.video_rect", Platforms::mac, {{"pid", "int+"}}, {}, {}},
+        {"ax.video_rect", Platforms::both, {{"pid", "int+"}}, {}, {}},
         {"ax.watch", Platforms::both, {{"pid", "int+?"}, {"notifications", "arr<enum(focus|window|title|value|selection)>"}}, {{"read_selected_text", "bool"}, {"read_value", "bool"}, {"manual_accessibility", "bool"}, {"watch_id", "str+"}}, {}},
         {"capture.window", Platforms::both, {{"window_id", "int+"}}, {{"format", "enum(png|jpeg)"}, {"max_long_side", "int+"}, {"max_bytes", "int+"}}, {}},
         {"capture.ambient", Platforms::both, {{"source", "enum(screen|wallpaper)"}, {"side", "int+"}}, {{"rect", "rect"}, {"exclude_pids", "arr<int+>"}, {"display_id", "uint"}}, {}},
@@ -108,7 +108,7 @@ inline const std::vector<Event>& events() {
         {"speech.partial", Platforms::both, "mic.start"},
         {"ptt.down", Platforms::both, "ptt.register"},
         {"ptt.up", Platforms::both, "ptt.register"},
-        {"ptt.typed", Platforms::mac, "ptt.register"},
+        {"ptt.typed", Platforms::both, "ptt.register"},
         {"speech.download", Platforms::both, "mic.start"},
         {"control.request", Platforms::both, "control.listen"},
     };

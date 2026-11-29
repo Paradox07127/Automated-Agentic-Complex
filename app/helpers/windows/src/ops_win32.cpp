@@ -1,5 +1,5 @@
 // The C12 ops this helper implements with plain Win32 and COM: screens, windows, permissions, clipboard.read
-// (text only), apps.running, apps.activate and process.usage.
+// (text only), apps.running, apps.activate, ax.video_rect and process.usage.
 #define NOMINMAX
 #include <windows.h>
 #include <appmodel.h>
@@ -317,6 +317,26 @@ Outcome apps_activate(const json::Value& params) {
     return success(std::move(result));
 }
 
+// ax.video_rect: the app's front window when it covers its whole display (a fullscreen player or browser) gives that
+// display's rect, else null. UIA names no video: Chromium's <video> is a plain Group, its controls' names translated.
+Outcome ax_video_rect(const json::Value& params) {
+    DWORD pid = uia::live_pid(params.get("pid"));
+    if (!pid) return uia::gone();
+    HWND hwnd = uia::front_window(pid);
+    MONITORINFO monitor{};
+    monitor.cbSize = sizeof monitor;
+    RECT r{};
+    json::Value found = json::null();
+    if (hwnd && GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor)) {
+        if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r))) GetWindowRect(hwnd, &r);
+        const RECT& m = monitor.rcMonitor;
+        if (r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom) found = rect(m);
+    }
+    json::Value result = json::object();
+    result.set("rect", std::move(found));
+    return success(std::move(result));
+}
+
 // Processes that are gone, or that this helper may not open, are left out.
 Outcome process_usage(const json::Value& params) {
     json::Value usage = json::array();
@@ -438,6 +458,7 @@ Handler find_handler(const std::string& name) {
         {"ax.window_text", ax_window_text},
         {"ax.window_tree", ax_window_tree},
         {"ax.selected_text", ax_selected_text},
+        {"ax.video_rect", ax_video_rect},
         {"ax.watch", ax_watch},
         {"control.observe", control_observe},
         {"control.act", control_act},

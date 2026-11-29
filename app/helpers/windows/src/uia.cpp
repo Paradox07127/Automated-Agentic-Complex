@@ -697,6 +697,9 @@ Outcome ax_focused(const json::Value& params) {
     DWORD pid = asked ? uia::live_pid(asked) : 0;
     if (asked && !pid) return success(uia::result_with("focus", json::null()));
     if (pid && uia::skipped(pid)) return uia::timeout();
+    // UIA asks the foreground window's thread for the focus.
+    HWND front = GetForegroundWindow();
+    if (front && !uia::answers(front)) return uia::timeout();
     return uia::on_uia(uia::kProbeMs, pid, [pid](IUIAutomation* automation) {
         return uia::focused_read(automation, pid);
     });
