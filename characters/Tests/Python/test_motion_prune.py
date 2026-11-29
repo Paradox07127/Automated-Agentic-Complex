@@ -73,6 +73,18 @@ class Prune(unittest.TestCase):
         self.assertEqual(('boss_idle' in kept, 'boss_tail' in kept), (True, False))
         self.assertNotIn('clips/boss_idle.keys', doomed_files(CLIP_DOCS, kept, NAMES - kept))
 
+    def test_a_row_with_an_unavailable_reason_keeps_no_clip_and_goes_with_its_clips(self):
+        docs = documents(); docs['animation/actions.json']['actions'].append(dict(id='ink', clips=['boss_tail'], unavailable_reason='超出桌面角色窗口'))
+        kept = self.kept(docs); self.assertNotIn('boss_tail', kept)
+        self.assertEqual(prune_documents(docs, NAMES - kept)[1], ['battle', 'ink'])
+
+    def test_a_composite_binding_goes_with_its_owner_clip(self):
+        docs = documents(); docs['interaction/composites.json'] = {'entities': [{'id': 'pot'}], 'bindings': [
+            {'ownerClip': 'orphan', 'entity': 'pot', 'animation': 'pot_a'}, {'ownerClip': 'wave_start', 'entity': 'pot', 'animation': 'pot_b'}]}
+        kept = self.kept(docs); self.assertNotIn('orphan', kept)
+        prune_documents(docs, NAMES - kept)
+        self.assertEqual([b['ownerClip'] for b in docs['interaction/composites.json']['bindings']], ['wave_start'])
+
     def test_the_visibility_alias_of_a_kept_clip_stays_and_a_dropped_clips_alias_goes(self):
         kept = self.kept()
         self.assertLessEqual({'walk', 'overview'}, kept)

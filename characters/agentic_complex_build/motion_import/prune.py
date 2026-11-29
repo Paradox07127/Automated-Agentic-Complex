@@ -1,11 +1,12 @@
 """Rebuild a character package without the clips nothing plays, as edit.py rebuilds one; the source package keeps them all.
 
 A clip stays when a pool draws it (a reviewed motion_library row's contexts, an event, idle tier, activity, fidget, speech
-gesture or click reaction list, an intent, point_clip), when an action row that is not default_enabled false names it, when a
-document outside ENTRIES names it (bases, references, bridges, bindings, seats, pose scenes, composites, walks, turns,
-interactions, the bundle's default clip), or when a clip that stays names it (next, exit, prepare_clips, idle_variants,
-auto_return_clip, family, source_clip_name, its visibility alias, any field of its entry). A default-off action row with a
-clip that stays keeps every clip it names; one whose clips all go is removed. RECORDS name clips as provenance only.
+gesture or click reaction list, an intent, point_clip), when an action row that is neither default_enabled false nor
+unavailable names it, when a document outside ENTRIES names it (bases, references, bridges, bindings, seats, pose scenes,
+composite entities, walks, turns, interactions, the bundle's default clip), or when a clip that stays names it (next, exit,
+prepare_clips, idle_variants, auto_return_clip, family, source_clip_name, its visibility alias, any field of its entry). A
+default-off or unavailable action row with a clip that stays keeps every clip it names; one whose clips all go is removed.
+RECORDS name clips as provenance only. prune() does this on documents in memory, which the chain's prune stage builds with.
 """
 from functools import partial
 from pathlib import Path
@@ -35,6 +36,7 @@ ENTRIES = {
     'interaction/source-animator-parameters.json': [('clips', 'name')],
     'interaction/weapon-visibility-events.json': [('clips', 'name'), ('provenance', 'binding_proofs', 'native_clip')],
     'interaction/shared-interactions.json': [('visibility_aliases', None)],
+    'interaction/composites.json': [('bindings', 'ownerClip')],
     'interaction/animated-shader-properties.json': [('tracks', 'clip'), ('controller_defaults', 'clips', 'clip'),
                                                     ('additional_controller_defaults', '*', 'clips', 'clip')],
 }
@@ -118,8 +120,8 @@ def named(names, docs):
 
 
 def off(row):
-    """A default-off row that plays clips of its own; it goes when they all do."""
-    return row.get('default_enabled') is False and bool(row.get('clips'))
+    """A default-off or unavailable row that plays clips of its own; it goes when they all do."""
+    return (row.get('default_enabled') is False or row.get('unavailable_reason') is not None) and bool(row.get('clips'))
 
 
 def kept_clips(names, docs, clip_docs, default_clip):
@@ -138,7 +140,7 @@ def kept_clips(names, docs, clip_docs, default_clip):
 
 
 def prune_documents(docs, pruned):
-    """Removes every entry of a clip in pruned from docs and each default-off action row whose clips are all in pruned.
+    """Removes every entry of a clip in pruned from docs and each off() action row whose clips are all in pruned.
     Returns (keys of the documents changed, ids of the rows removed)."""
     changed, removed = set(), []
     for key, paths in ENTRIES.items():
@@ -157,6 +159,17 @@ def prune_documents(docs, pruned):
             docs[key]['actions'] = [r for r in docs[key]['actions'] if r not in gone]
             removed += [r['id'] for r in gone]; changed.add(key)
     return changed, removed
+
+
+def prune(docs, clip_docs, default_clip):
+    """Removes from docs (as references() reads them, ARCHIVE among them) the clips kept_clips leaves out, with their entries
+    and rows. Returns (kept, pruned, keys of the documents changed, ids of the rows removed)."""
+    names = {c['name'] for c in docs[ARCHIVE]['clips']}
+    kept = kept_clips(names, docs, clip_docs, default_clip); pruned = names - kept
+    changed, removed = prune_documents(docs, pruned)
+    # A runtime document still naming a removed clip would fail where it is read.
+    need(not named(names, docs) & pruned, 'pruned_clip_still_named')
+    return kept, pruned, changed, removed
 
 
 def doomed_files(clip_docs, kept, pruned):
@@ -182,12 +195,10 @@ def prune_package(package_root, output):
         paths = {f'{s}/{n}': pack_rows.resolve(c7/s, n) for s in ('animation', 'interaction') for n in pack_rows.names(pack, s)}
         paths['animation/' + palette] = pack_rows.resolve(c7/'animation', palette); paths[ARCHIVE] = archive_path
         docs = {k: read_json(p) for k, p in paths.items()}
-        archive = docs[ARCHIVE]; names = {c['name'] for c in archive['clips']}
+        archive = docs[ARCHIVE]; files = {c['name']: c['file'] for c in archive['clips']}
         clip_docs = {c['name']: read_json(base/relative(c['file'])) for c in archive['clips']}
-        kept = kept_clips(names, docs, clip_docs, entry['default_clip'])
-        pruned = names - kept
+        kept, pruned, changed, removed = prune(docs, clip_docs, entry['default_clip'])
         need(pruned, 'nothing_to_prune')
-        files = {c['name']: c['file'] for c in archive['clips']}
         # The Windows frame table names clip keys and oracles of its own; they stay until it is built again without them.
         framed = set()
         if native_bundle.VULKAN[0] in entry:
@@ -195,9 +206,6 @@ def prune_package(package_root, output):
             framed = {(folder/n).relative_to(base).as_posix() for n, _, _ in native_bundle.vulkan_blobs((runtime/relative(frame)).read_bytes())
                       if (folder/n).is_relative_to(base)}
         doomed = [base/relative(f) for f in (doomed_files(clip_docs, kept, pruned) - framed) | {files[c] for c in pruned}]
-        changed, removed = prune_documents(docs, pruned)
-        # A runtime document still naming a removed clip would fail where it is read.
-        need(not named(names, docs) & pruned, 'pruned_clip_still_named')
         # A release package ships without oracle files.
         for p in doomed: p.unlink(missing_ok=True)
         for key in changed: write_document(paths[key], docs[key])
