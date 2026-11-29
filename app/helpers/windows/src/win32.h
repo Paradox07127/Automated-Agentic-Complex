@@ -192,16 +192,19 @@ struct Window {
     double alpha;
 };
 
-// Visible, uncloaked top-level windows that are neither minimized nor the desktop, front to back.
+// Visible, uncloaked top-level windows that are neither minimized, the desktop nor click-through, front to back.
 inline std::vector<Window> screen_windows() {
     std::vector<Window> found;
     EnumWindows([](HWND hwnd, LPARAM into) -> BOOL {
         if (!IsWindowVisible(hwnd) || IsIconic(hwnd) || is_cloaked(hwnd) || is_desktop(hwnd)) return TRUE;
+        LONG_PTR ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        // Windows' hit testing passes through a layered WS_EX_TRANSPARENT window (an overlay, another window's drop
+        // shadow): it covers nothing and nothing stands on it.
+        if ((ex & WS_EX_LAYERED) && (ex & WS_EX_TRANSPARENT)) return TRUE;
         DWORD pid = owner_pid(hwnd);
         RECT r{};
         if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r))) GetWindowRect(hwnd, &r);
         if (!pid || r.right <= r.left || r.bottom <= r.top) return TRUE;
-        LONG_PTR ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         double alpha = 1;
         BYTE level = 255;
         DWORD flags = 0;

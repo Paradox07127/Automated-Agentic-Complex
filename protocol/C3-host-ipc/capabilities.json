@@ -11,7 +11,7 @@
     "turn_generation": {"mac": "yes", "windows": "yes"},
     "behavior_receipt": {"mac": "yes", "windows": "yes"},
     "actions": {"mac": "yes", "windows": "yes"},
-    "surfaces": {"mac": "yes", "windows": "no"},
+    "surfaces": {"mac": "yes", "windows": "yes"},
     "opacity": {"mac": "yes", "windows": "yes"},
     "layering": {"mac": "yes", "windows": "no"},
     "pointer": {"mac": "yes", "windows": "yes"},

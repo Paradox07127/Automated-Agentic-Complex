@@ -74,7 +74,9 @@ on the button is confirmed or unverifiable and the window gets its WM_COMMAND; a
 id stale; no line holds the password edit's text. The second test window's plain edit (no ES_PASSWORD), which UIA names
 after the NAMED_LABEL label before it, is a password control by ops.json's secure_keywords: ax.window_tree gives its
 line with that name and no value and is secure, ax.window_text and control.observe leave it out, and no line of that
-session holds its text. input.actions turns on and off; no input.action is checked, which
+session holds its text. windows.list, as the shell's desktop surfaces read it, gives both test windows front to back
+whichever was raised last and leaves the second one out while it is cloaked (DWMWA_CLOAK) and while it is click-through
+(layered with WS_EX_TRANSPARENT). input.actions turns on and off; no input.action is checked, which
 needs a real click or key, and no synthetic input is sent to the host. Edge and Chrome windows the replay opens in
 profiles of their own (see browser_tab) give browser.front_tab's private state and host.
 Events the helper sends between answers go into the session that validate.check reads.
@@ -1392,6 +1394,7 @@ def desktop(exe, checks, window, target):
     desktop_ax(exe, checks, window, target)
     desktop_control(exe, checks, window, target)
     desktop_named(exe, checks, window)
+    desktop_surfaces(exe, checks, window)
     checks.expect(window.close_second(), 'desktop: the second test window closes', '')
     got = ask('capture.window', window_id=window.second)
     checks.expect(got.get('error', {}).get('code') == 'window_gone', 'desktop capture.window of a closed window is window_gone',
@@ -1771,6 +1774,70 @@ def desktop_named(exe, checks, window):
     checks.expect(not leaked, 'desktop: no line of the named-edit session holds the edit\'s text', f'{len(leaked)} lines')
     problem = validate.check(helper.transcript, SPEC)
     checks.expect(problem is None, 'desktop named-edit session validate.check', problem)
+
+
+def desktop_surfaces(exe, checks, window):
+    """windows.list as the shell's surfaces read it (see the module docstring): both test windows front to back whichever
+    is raised, and the second one left out while cloaked and while click-through."""
+    from ctypes import wintypes
+    user = user32()
+    user.SetLayeredWindowAttributes.argtypes = [wintypes.HWND, wintypes.DWORD, wintypes.BYTE, wintypes.DWORD]
+    dwm = ctypes.WinDLL('dwmapi')
+    dwm.DwmSetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+    helper = Helper(exe)
+    ids = iter(range(2, 1000))
+    helper.request(HELLO)
+
+    def listed():
+        got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'windows.list', 'params': {'pid': os.getpid()}}) or {}
+        return [w['window_id'] for w in (got.get('result') or {}).get('windows', [])]
+
+    def raised(hwnd):
+        # HWND_TOP; SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE
+        user.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001)
+        time.sleep(0.2)
+        return listed()
+
+    def cloak(on):
+        value = ctypes.c_int(1 if on else 0)
+        dwm.DwmSetWindowAttribute(window.second, 13, ctypes.byref(value), ctypes.sizeof(value))  # DWMWA_CLOAK
+        time.sleep(0.2)
+
+    def at(order, hwnd):
+        return order.index(hwnd) if hwnd in order else None
+
+    second_first, first_first = raised(window.second), raised(window.hwnd)
+    checks.expect(at(second_first, window.second) is not None and at(second_first, window.hwnd) is not None
+                  and at(second_first, window.second) < at(second_first, window.hwnd)
+                  and at(first_first, window.hwnd) is not None and at(first_first, window.second) is not None
+                  and at(first_first, window.hwnd) < at(first_first, window.second),
+                  'desktop windows.list is front to back: the test window raised last comes first',
+                  f'second raised {second_first}, first raised {first_first}, first {window.hwnd}, second {window.second}')
+    cloak(True)
+    try:
+        cloaked = listed()
+    finally:
+        cloak(False)
+    shown = listed()
+    checks.expect(window.second not in cloaked and window.hwnd in cloaked and window.second in shown,
+                  'desktop windows.list leaves out a cloaked window', f'cloaked {cloaked}, uncloaked {shown}')
+    style = user.GetWindowLongW(window.second, -20)  # GWL_EXSTYLE
+    # WS_EX_LAYERED | WS_EX_TRANSPARENT, opaque (LWA_ALPHA 255): seen, but every click passes through it.
+    user.SetWindowLongW(window.second, -20, style | 0x00080000 | 0x00000020)
+    user.SetLayeredWindowAttributes(window.second, 0, 255, 0x00000002)
+    time.sleep(0.2)
+    try:
+        through = listed()
+    finally:
+        user.SetWindowLongW(window.second, -20, style)
+        time.sleep(0.2)
+    again = listed()
+    checks.expect(window.second not in through and window.hwnd in through and window.second in again,
+                  'desktop windows.list leaves out a click-through (layered, WS_EX_TRANSPARENT) window',
+                  f'click-through {through}, after {again}')
+    checks.expect(helper.exit_code() == 0, 'desktop surfaces session exit', '')
+    problem = validate.check(helper.transcript, SPEC)
+    checks.expect(problem is None, 'desktop surfaces session validate.check', problem)
 
 
 def installed(exe):

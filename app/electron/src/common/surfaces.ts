@@ -108,10 +108,13 @@ function merge(ranges: Range[]): Range[] {
   return out;
 }
 
-/** The uncovered parts of the top, left and right edges of `f`. */
-export function surfaceEdges(f: Box, covers: Box[], screens: Box[]): SurfaceWindow['edges'] {
+/** Whether `y` leaves the helper's y pointing down (Windows) instead of flipping it up (AppKit's). */
+const keepsDown = (y: HelperY = appKitY) => y(1, 0, 0) > y(0, 0, 0);
+
+/** The uncovered parts of the top, left and right edges of `f`; `down`: global y points down, so the top line is `f.y`. */
+export function surfaceEdges(f: Box, covers: Box[], screens: Box[], down = false): SurfaceWindow['edges'] {
   const lines: [string, number, Range, boolean][] = [
-    ['top', maxY(f), [f.x, maxX(f)], true], ['left', f.x, [f.y, maxY(f)], false], ['right', maxX(f), [f.y, maxY(f)], false]];
+    ['top', down ? f.y : maxY(f), [f.x, maxX(f)], true], ['left', f.x, [f.y, maxY(f)], false], ['right', maxX(f), [f.y, maxY(f)], false]];
   return lines.flatMap(([side, at, span, horizontal]) => {
     // The parts of the line on some display, minus every rect in front that reaches the line.
     const across = (r: Box): Range | null => (horizontal ? (r.y <= at && at <= maxY(r) ? [r.x, maxX(r)] : null)
@@ -166,7 +169,7 @@ export class DesktopSurfaces {
     const chrome = input.screens.flatMap((s) => outsideVisible(s.frame, s.visible));
     this.all = kept.map((k, order) => ({
       window_id: k.raw.id, generation: this.generations.get(k.raw.id) ?? 1, display_id: k.display, frame: k.frame, order,
-      edges: surfaceEdges(k.frame, [...kept.slice(0, order).map((x) => x.frame), ...chrome], input.screens.map((s) => s.frame)),
+      edges: surfaceEdges(k.frame, [...kept.slice(0, order).map((x) => x.frame), ...chrome], input.screens.map((s) => s.frame), keepsDown(input.helperY)),
     }));
   }
 

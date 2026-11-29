@@ -82,6 +82,19 @@ test('Segments leave out windows in front, the menu bar and parts under 40 pt; a
   assert.deepEqual(d.all.at(-1)!.edges[0], { side: 'top', segments: [[0, 50], [130, 180], [260, 310], [390, 440], [520, 570], [650, 700], [780, 830], [1300, 1440]] });
 });
 
+test('Windows: with the helper\'s y down a window\'s top edge is its top line, y, and the strip above the work area covers it', () => {
+  const { screens, mainHeight } = readScreens(SCREENS, helperY);
+  const down = (list: W[]): SurfaceInput => ({ windows: readWindows(windowsResult(list)), excludedPids: new Set([4100]), screens, mainHeight,
+    frontPid: null, helperY });
+  const d = new DesktopSurfaces();
+  d.update(down([{ id: 6, x: 100, y: 100, w: 300, h: 200 }, { id: 7, x: 0, y: 250, w: 1000, h: 400 }]));
+  assert.deepEqual(d.all[0]!.edges, [{ side: 'top', segments: [[100, 400]] }, { side: 'left', segments: [[100, 300]] }, { side: 'right', segments: [[100, 300]] }]);
+  assert.deepEqual(d.all[1]!.edges, [{ side: 'top', segments: [[0, 100], [400, 1000]] }, { side: 'left', segments: [[250, 650]] }, { side: 'right', segments: [[250, 650]] }]);
+  // At the top of the screen, outside the work area: no top edge, the sides start where the work area does.
+  d.update(down([{ id: 8, x: 0, y: 0, w: 500, h: 300 }]));
+  assert.deepEqual(d.all[0]!.edges, [{ side: 'left', segments: [[25, 300]] }, { side: 'right', segments: [[25, 300]] }]);
+});
+
 test('A window id that leaves the list and comes back gets the next generation', () => {
   const d = new DesktopSurfaces();
   d.update(input([{ id: 6, x: 100, y: 100, w: 300, h: 200 }]));
