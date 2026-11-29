@@ -13,7 +13,7 @@ import threading
 from fsutil import atomic_write_json
 from api.handler import C6_CONTRACT
 from character_agent.harness.transport import PROTOCOL_VERSION as C8_PROTOCOL
-from sessions.agent_meta import AgentMeta
+from sessions.registry import AgentMeta
 from sessions.approvals import ApprovalBroker
 from observation.attention import AttentionStore
 from observation.timeline import Timeline
@@ -35,7 +35,7 @@ from character.gate import Gate
 from personal.history import History
 from character.interactions import PRESETS, preset
 from character.judge import Judge
-from sessions.ledger import DEFAULT_ROOT
+from sessions.day_summary import DEFAULT_ROOT
 from personal.memory import Memory
 from personal.worklog import WorkLog, work_row_allowed
 from infra import paths, plugins
@@ -426,7 +426,7 @@ def main(secret_store=None):
     if mouth is not None:
         server.load_window()
     server.egress, server.usage = egress, usage
-    from observation.activity_decisions import ActivityDecisions
+    from observation.activity import ActivityDecisions
     from character_agent.integration import CharacterAgentController
     from character_agent.services.semantic import SemanticJudge
     server.share_typed_text = awareness and args.share_typed_text

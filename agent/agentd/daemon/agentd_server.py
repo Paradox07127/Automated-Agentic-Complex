@@ -29,7 +29,7 @@ from character.gate import Gate
 from character.interactions import preset
 from character.proactive import WANT_COMMENT
 from character.returning import Return
-from sessions.ledger import DEFAULT_ROOT
+from sessions.day_summary import DEFAULT_ROOT
 from observation.desktop_presence import PresenceFeed
 from observation.privacy import ConsentPolicy, saved_switch
 from sessions.registry import Registry

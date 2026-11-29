@@ -92,7 +92,7 @@ class RuleFacingTests(unittest.TestCase):
         from observation.attention import AttentionStore
         from observation.blacklist import Blacklist
         from support import deny_blacklist
-        from observation.activity_decisions import ActivityDecisions
+        from observation.activity import ActivityDecisions
         from character.behavior import Behavior
         from character.interactions import preset
 

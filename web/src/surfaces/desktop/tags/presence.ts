@@ -57,7 +57,7 @@ export interface PresenceThought {
   reply: string | null;
 }
 
-/** Her one state for the status tag (agent_state.py `agent_state`); `since` in epoch seconds. */
+/** Her one state for the status tag (registry.py `agent_state`); `since` in epoch seconds. */
 export interface PresenceAgent {
   state: 'working' | 'waiting_you' | 'done' | 'failed' | 'idle';
   since: number | null;

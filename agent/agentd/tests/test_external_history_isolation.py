@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sessions.agent_meta import AgentMeta
+from sessions.registry import AgentMeta
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from support import deny_blacklist  # noqa: E402

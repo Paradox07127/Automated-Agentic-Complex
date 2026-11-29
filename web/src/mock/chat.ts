@@ -5,7 +5,7 @@ import { C1_TURNS, MEETUP, MEETUP_CONV, MEETUP_TURNS, OTHER_CONVS, OTHER_TURNS, 
 import type { MockResponse, MockRoute } from './types';
 import { C1, C2, C3, C4, C5, C6, C7, C8, CHARACTER } from './fixtures/ids';
 
-// Chat page endpoints in agentd's shapes (control_panel.py, conversations.py). `?fail=1` selects
+// Chat page endpoints in agentd's shapes (control_panel.py, history.py Conversations). `?fail=1` selects
 // the error demos and `?demo=sparse` the one-conversation list; the page adds them only on the fake bridge.
 
 const DAY_S = DAY / 1000;
@@ -54,7 +54,7 @@ const archived = (id: string, title: string, days: number): WireConversation => 
 
 const TURNS: Record<string, WireTurn[]> = { [C1]: C1_TURNS, [S1]: SPARSE_TURNS, [MEETUP]: MEETUP_TURNS, ...HISTORY, ...OTHER_TURNS };
 
-/** conversations.py `preview`: the last turn's reply, else its user text, whitespace collapsed, cut at 60. */
+/** history.py Conversations `preview`: the last turn's reply, else its user text, whitespace collapsed, cut at 60. */
 const previewOf = (turns: WireTurn[] | undefined, fallback: string) => {
   const last = turns?.at(-1);
   return last ? (last.reply || last.user_text).replace(/\s+/g, ' ').trim().slice(0, 60) : fallback;
@@ -70,7 +70,7 @@ const ROWS: WireConversation[] = [
   ...OTHER_CONVS,
 ].map((c) => ({ ...c, preview: previewOf(TURNS[c.id], c.preview) }));
 
-/** conversations.py `turns` rows: history.py COLUMNS, without the conversation_id a /history row adds. */
+/** history.py Conversations `turns` rows: history.py COLUMNS, without the conversation_id a /history row adds. */
 const asTurn = ({ conversation_id: _c, ...t }: WireTurn): WireTurn => ({ ...t, raw_reply: t.raw_reply ?? null });
 
 const ok = (status: number, body: unknown): MockResponse => ({ status, body });
@@ -135,7 +135,7 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
   const busyFor = (p: Pool, character: string) => p === full && WIRE_CONVERSATIONS_BUSY && character === present();
   let created = 0;
   let lines = 0;
-  /** conversations.py `_create`: a new topic, selected for its owner. */
+  /** history.py Conversations `_create`: a new topic, selected for its owner. */
   const open = (p: Pool, character: string, title: string): WireConversation => {
     const now = atS(14, 32, 10);
     const row: WireConversation = { id: `c9b8a7f6e5d4c3b2a1f0e9d8c7b6a${(0x5f9 + created++).toString(16)}`, character_id: character, title, pinned: false, archived: false, revision: 1, created_at: now, updated_at: now, turn_count: 0, active: true, preview: '' };
@@ -153,7 +153,7 @@ export function chatRoutes({ present, said }: ChatMockHooks): MockRoute[] {
         if (!CHARACTERS.some((c) => c.id === character)) return err(404, 'unknown_character');
         if (query.get('fail')) return err(503, 'no_history');
         current = query.get('demo') === 'sparse' ? sparse : full;
-        // conversations.py list(): pinned first, then newest.
+        // history.py Conversations list(): pinned first, then newest.
         const listed = current.rows.filter((c) => c.character_id === character).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_at - a.updated_at);
         return ok(200, { conversations: listed.map((c) => shown(current, c)), busy: busyFor(current, character), character });
       },

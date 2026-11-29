@@ -1,4 +1,4 @@
-// The fake chat routes against agentd's conversation contract (personal/conversations.py, control_panel.py).
+// The fake chat routes against agentd's conversation contract (personal/history.py Conversations, control_panel.py).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { playOnce, replyScript } from '../../src/bridge/fake/feed';
 import type { StreamEvent } from '../../src/bridge/protocol';

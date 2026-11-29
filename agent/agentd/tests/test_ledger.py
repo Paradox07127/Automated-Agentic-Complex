@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sessions.ledger import parse  # noqa: E402
+from sessions.day_summary import parse  # noqa: E402
 
 def line(name, severity="INFO", ts="2026-10-18T05:27:54.953Z", **attributes):
     return json.dumps({"timestamp": ts, "event_name": name, "severity_text": severity,

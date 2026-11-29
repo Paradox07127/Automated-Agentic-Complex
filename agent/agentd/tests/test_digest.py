@@ -1,9 +1,9 @@
-"""observation.digest: a timeline segment as compact text."""
+"""observation.summary.digest: a timeline segment as compact text."""
 import datetime
 import unittest
 
 import support  # noqa: F401  (puts agentd on the path)
-from observation.digest import CAP, digest
+from observation.summary import CAP, digest
 
 T0 = 1_800_000_000.0  # a segment start
 

@@ -4,7 +4,7 @@ import { Btn, ContextMenu, Field, Icon, IconBtn, SearchField, type IconName, typ
 import { CellsIn } from './motion';
 import styles from './ConvList.module.css';
 
-/** agentd takes a title of 1–80 characters (conversations.py title()). */
+/** agentd takes a title of 1–80 characters (history.py Conversations title()). */
 const MAX_TITLE = 80;
 
 const BUSY_NEW = '角色执行中，结束后可新建';

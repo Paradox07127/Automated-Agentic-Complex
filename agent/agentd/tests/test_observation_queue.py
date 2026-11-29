@@ -11,7 +11,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import test_continuous_observation as base
 from character_agent.services.observation import CHANGED_PENDING, FRESH, TEXT_KEEP_S
 from infra.store import open_store
-from observation.activity_decisions import ActivityDecisions
+from observation.activity import ActivityDecisions
 
 # The plain queries the queue answered before it was memoized; every read must still equal them.
 PENDING = "FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE p.id IS NULL AND NOT EXISTS (SELECT 1 FROM observation_aliases a WHERE a.id=f.id) AND COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0"

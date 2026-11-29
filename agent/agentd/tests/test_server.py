@@ -18,7 +18,7 @@ import unittest.mock
 import support
 import test_route_registry
 
-from sessions.agent_meta import AgentMeta  # noqa: E402
+from sessions.registry import AgentMeta  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from api.hooks import DENY_MESSAGE  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402

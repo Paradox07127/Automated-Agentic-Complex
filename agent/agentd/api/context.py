@@ -10,9 +10,8 @@ from urllib.parse import parse_qs, urlparse
 
 from infra import plugins
 from character.behavior import category
-from observation.attention import BUCKETS
+from observation.attention import BUCKETS, valid_metrics
 from observation.blacklist import HIDDEN
-from observation.browser_stats import valid_metrics
 from observation.capture import TEXT_FAILURES, image_size
 from observation.privacy import saved_switch
 from observation.user_now import CONTENT_KINDS, typing

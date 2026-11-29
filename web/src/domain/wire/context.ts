@@ -1,6 +1,6 @@
 // agentd wire shapes for conversations, history and memory (see index.ts).
 
-/** conversations.py:12,53,56; GET /conversations?character= → {conversations, busy, character}. */
+/** history.py `Conversations`; GET /conversations?character= → {conversations, busy, character}. */
 export interface WireConversation {
   id: string;
   /** The character the conversation belongs to. */
@@ -18,7 +18,7 @@ export interface WireConversation {
   preview: string;
 }
 
-/** history.py:9-10 COLUMNS; conversation turns (conversations.py:68) and /history rows. */
+/** history.py:11-12 COLUMNS; conversation turns (history.py `Conversations.turns`) and /history rows. */
 export interface WireTurn {
   id: number;
   event_id: string;
@@ -142,7 +142,7 @@ export interface WireAttention {
   items: Array<{ key: string; seconds: number }>;
 }
 
-/** browser_stats.py valid_metrics `media`; positions in seconds. */
+/** attention.py valid_metrics `media`; positions in seconds. */
 export interface WireBrowserMedia {
   kind: 'video' | 'audio';
   state: 'playing' | 'paused' | 'ended' | 'buffering';

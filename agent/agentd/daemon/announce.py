@@ -10,7 +10,7 @@ from character import dispatch_report
 from daemon.turns import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
 from observation.summary import Summarizer
 from personal.commitments import awaited
-from sessions.ledger import TERMINAL
+from sessions.day_summary import TERMINAL
 from traces.trace_store import new_trace_id
 from brain.language import localized
 

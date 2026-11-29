@@ -2,16 +2,44 @@
 Only names and numbers: never a command, a target or a title."""
 import datetime
 import functools
+import json
 import os
 from pathlib import Path
 import subprocess
 
 from sessions import git_state
-from sessions.ledger import parse
 from character.proactive import WAITING
 from sessions.registry import own_app_wait
+from infra.paths import LEDGER_ROOT as DEFAULT_ROOT
 
 LINE_MAX = 200  # characters of an own session's last_line shown, as sessions.own.LINE_MAX
+
+
+# Harness event ledger lines (read by /day/segments and the day summary).
+# Ledger layout: <root>/<project key>/<local date>/<session>[.<writer>].jsonl.
+def parse(raw):
+    """One ledger line -> {ts, event_name, severity, attributes}; None if unreadable."""
+    try:
+        record = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(record, dict) or not isinstance(record.get("event_name"), str):
+        return None
+    attributes = record.get("attributes")
+    try:
+        stamp = str(record.get("timestamp", "")).replace("Z", "+00:00")
+        ts = datetime.datetime.fromisoformat(stamp).timestamp()
+    except ValueError:
+        ts = None
+    return {"ts": ts, "event_name": record["event_name"],
+            "severity": record.get("severity_text") or "INFO",
+            "attributes": attributes if isinstance(attributes, dict) else {}}
+
+
+# Announcement kinds that end what they report on; every other kind is progress.
+TERMINAL = frozenset({"dispatch_done", "dispatch_returned", "dispatch_review", "dispatch_failed", "dispatch_closed",
+                      "session_failed", "agent_failed", "mmrun_done", "task_expired", "task_interrupted",
+                      "reminder_set", "reminder_due", "reminder_missed"})
 
 
 @functools.lru_cache(maxsize=64)

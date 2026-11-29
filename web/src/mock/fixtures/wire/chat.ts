@@ -1,4 +1,4 @@
-// Conversations and their turns as agentd sends them (conversations.py list(), turns()).
+// Conversations and their turns as agentd sends them (history.py Conversations list(), turns()).
 import type { WireConversation, WireTurn } from '../../../domain/wire';
 import { atS, DAY } from '../clock';
 import * as id from '../ids';

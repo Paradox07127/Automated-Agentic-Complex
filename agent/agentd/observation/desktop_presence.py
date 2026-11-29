@@ -4,9 +4,8 @@ import time
 from contextlib import nullcontext
 from pathlib import PurePath
 
-from sessions.agent_state import agent_state
 from sessions.events import tool_category
-from sessions.registry import DESKTOP_DONE_SECONDS, own_app_wait
+from sessions.registry import DESKTOP_DONE_SECONDS, agent_state, own_app_wait
 from brain.language import localized
 from infra.loop_failures import LoopFailures
 
