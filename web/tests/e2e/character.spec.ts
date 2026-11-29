@@ -87,9 +87,9 @@ test('error: says the state read failed and keeps the page', async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
-// The 外观 and 显示 tabs head their rows; the 大小 title bar heads one row that holds the presets (while they fit), the slider and the readout on one line.
+// The 外观 and 显示 tabs head their rows; the 大小 heading heads one row that holds the slider and its readout on one line.
 for (const w of [900, 1050, 1280]) {
-  test(`${w}: 外观, 显示 and 大小 head their rows, and the 大小 row keeps presets, slider and readout on one line`, async ({ page }) => {
+  test(`${w}: 外观, 显示 and 大小 head their rows, and the 大小 row keeps slider and readout on one line`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: 800 });
     await page.goto('main.html#/character?still=1&pane=look');
     const tabs = page.getByRole('tablist', { name: '角色页签' });
@@ -103,7 +103,7 @@ for (const w of [900, 1050, 1280]) {
     const title = (await pane.getByRole('heading', { name: '大小', exact: true }).boundingBox())!;
     const row = (await pane.locator('[data-size-row]').boundingBox())!;
     const slider = (await pane.getByRole('slider', { name: '大小' }).boundingBox())!;
-    const out = (await pane.locator('[data-size-row] output').boundingBox())!;
+    const out = (await pane.locator('[data-size-row]').getByRole('button', { name: /^大小：/ }).boundingBox())!;
     expect(row.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
     for (const box of [slider, out]) {
       expect(box.y).toBeGreaterThanOrEqual(row.y - 1);
@@ -111,12 +111,6 @@ for (const w of [900, 1050, 1280]) {
     }
     expect(out.x).toBeGreaterThan(slider.x + slider.width - 1);
     expect(out.x + out.width).toBeLessThanOrEqual(row.x + row.width + 1);
-    const presets = pane.getByRole('button', { name: '大小预设' });
-    if (await presets.isVisible()) {
-      const p = (await presets.boundingBox())!;
-      expect(slider.x).toBeGreaterThan(p.x + p.width - 1);
-      expect(Math.abs(p.y + p.height / 2 - (slider.y + slider.height / 2))).toBeLessThan(10);
-    }
     // 显示 has its own tab in the detail panel.
     await tabs.getByRole('tab', { name: '显示' }).click();
     await heads('显示', pane.getByRole('group', { name: '服装分层' }));

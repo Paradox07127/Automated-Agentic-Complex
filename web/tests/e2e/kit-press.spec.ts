@@ -4,6 +4,8 @@ import { expect, test, type Locator } from '@playwright/test';
 // the hover clip, no movement on press anywhere, and `still` switching states without timing.
 
 const MOTION = 'main.html#/character?demo=ok&pane=motion';
+/** The import pane keeps a YellowKey; the other character panes use capsule buttons. */
+const KEYS = 'main.html#/character?demo=ok&pane=import';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -45,7 +47,7 @@ test('GameTabs: a 100 ms light overlay, white .502 on hover and #444 .502 while 
 });
 
 test('keyboard: Space held on a focused key shows the press; focus keeps a visible mark', async ({ page }) => {
-  await page.goto(MOTION);
+  await page.goto(KEYS);
   const key = page.locator('[data-stub="YellowKey"]:not(:disabled)').first();
   await quiet(key);
   await key.focus();
@@ -69,6 +71,7 @@ test('still: states switch at once, with no clip running', async ({ page }) => {
     anims: el.getAnimations({ subtree: true }).length,
   }));
   expect(now).toEqual({ grow: 0.118, anims: 0 });
+  await page.goto(`${KEYS}&still=1`);
   const key = page.locator('[data-stub="YellowKey"]:not(:disabled)').first();
   await key.hover();
   expect(await key.evaluate((el) => [getComputedStyle(el).getPropertyValue('--yk-mul'), el.getAnimations().length])).toEqual(['0.6', 0]);
