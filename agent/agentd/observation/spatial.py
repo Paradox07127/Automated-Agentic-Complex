@@ -660,6 +660,11 @@ class Spatial:
             if phase in ("completed", "cancelled", "expired") and record["ended"] is None \
                     and body["behavior_id"] == self._base_id and self._steps(record) is not None:
                 self._chain_over(record, phase)
+            # a sitting loop the renderer refused or left on its own: the chooser goes on from what the base layer plays
+            if phase in ("cancelled", "rejected", "expired") and record["ended"] is None \
+                    and body["behavior_id"] == self._base_id and record["spec"].get("loop") \
+                    and self.chooser.pack.posture(record["spec"]["clip"]["id"]) != "stand":
+                self._unchoose(record)
             spec = record["spec"]
             # the Performer's asked-for motion or action is not proposed again
             if phase == "rejected" and body.get("reason") == "busy" \
@@ -701,7 +706,7 @@ class Spatial:
     def _unchoose(self, record):
         """The renderer rejected the chosen one-shot on the base layer: the chooser goes on from what that layer plays,
         so a chain whose start it was is drawn again from its start rather than followed to its next clip. A rejected
-        loop stays the chooser's, which _hold proposes again."""
+        standing loop stays the chooser's, which _hold proposes again."""
         replaced = self.active.get(record["behavior"]["replaces"])
         if replaced is not None and replaced["spec"].get("chosen") and replaced["spec"]["layer"] == "base":
             self._base_id = replaced["behavior"]["behavior_id"]

@@ -728,6 +728,8 @@ class MotionChooser:
         inside = r is not None and (clip in self._request_clips(r) or self.detour_loop is not None
                                     and clip == self.current)
         self.report_playhead(clip, time_s)
+        if self.posture == "stand":
+            self.posture_base = None  # a later sit reaches its loop through its chain's start, not _builtin
         d = self.deferred
         if d is not None and clip not in (d.base, d.through) and (self._remembered.get(d.clip) or ("",))[0] == "tier":
             self.deferred = self.bridging = None

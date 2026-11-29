@@ -3730,6 +3730,52 @@ class HandoverTest(SpatialCase):
         self.assertEqual(chooser.requested.start, "think1_start")
         self.assertValid()
 
+    def sit_think(self):
+        """The held think pack whose start sits her down onto its loop, one perform per clip as efw plays them, and her
+        session thinking; the perform of the chain's start."""
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = think_pack(root, HELD_THINK)
+        path = pack / "interaction" / "motion-metadata.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["clips"].update({"think1_start": {"stance_start": "stand", "stance_end": "sit"},
+                             "think1_loop": {"stance_start": "sit", "stance_end": "sit"},
+                             "think1_end": {"stance_start": "sit", "stance_end": "stand"}})
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        self.spatial.use_motion(MotionChooser(pack))
+        self.run_clock(1)
+        self.registry.set_role_focus(role("thinking"), generation=self.generation)
+        self.run_clock(spatial.MOTION_WAKE)
+        return self.performs()[-1]
+
+    def thinks_after(self, message):
+        return [m["clip"]["id"] for m in self.after(message) if m["clip"]["id"].startswith("think1_")]
+
+    def test_a_sitting_loop_the_renderer_cancels_sits_her_down_again_from_its_chain_s_start(self):
+        start = self.sit_think()
+        self.run_clock(2)
+        loop = self.performs()[-1]
+        self.assertEqual(loop["clip"], {"id": "think1_loop"})
+        self.assertEqual(self.spatial.chooser.posture, "sit")
+        self.receipt(loop["behavior_id"], "cancelled", "replaced")  # a give-way walk stood her up
+        self.run_clock(12)
+        self.assertEqual(self.thinks_after(loop)[:1], ["think1_start"])
+        self.assertValid()
+
+    def test_a_sitting_loop_the_renderer_rejects_busy_sits_her_down_again_from_its_chain_s_start(self):
+        start = self.sit_think()
+        self.run_clock(0.5)
+        self.receipt(start["behavior_id"], "completed")  # the renderer stands her on its rest loop
+        self.busy = {"think1_loop"}  # a give-way walk holds her body
+        self.run_clock(1)
+        loop = self.after(start)[0]
+        self.assertEqual(loop["clip"], {"id": "think1_loop"})
+        self.assertEqual(self.receipts(loop["behavior_id"]), [("rejected", "busy")])
+        self.busy = set()
+        self.run_clock(12)
+        self.assertEqual(self.thinks_after(loop)[:1], ["think1_start"])
+        self.assertValid()
+
     def test_an_interrupted_request_that_stops_is_over_and_what_it_left_pending_goes_on(self):
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
