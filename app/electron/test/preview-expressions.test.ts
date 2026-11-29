@@ -173,10 +173,10 @@ test('character.expressions lists the current package\'s facial animations; a pa
     return { file: path.split('/').at(-1)!, sha256: sha(text), byte_count: Buffer.byteLength(text) };
   };
   const pkg = 'packages/si/1';
-  const facial = write(`${pkg}/runtime/c7/animation/facial-animations.json`, { schema: 'endfield-runtime-facial-library/v1',
+  const facial = write(`${pkg}/runtime/animation/facial-animations.json`, { schema: 'endfield-runtime-facial-library/v1',
     clips: [{ id: 'A_facial_si_smile', name: 'smile' }, { id: 'A_facial_si_frown', name: 'frown' }, { id: 'bad' }] });
-  const pack = write(`${pkg}/runtime/c7/pack.json`, { animation: { data: [facial] } });
-  const bundle = write(`${pkg}/runtime/bundle.json`, { characters: [{ id: 'si', c7: { ...pack, file: 'c7/pack.json' } }] });
+  const pack = write(`${pkg}/runtime/presentation.json`, { animation: { data: [facial] } });
+  const bundle = write(`${pkg}/runtime/bundle.json`, { characters: [{ id: 'si', presentation: { ...pack, file: 'presentation.json' } }] });
   write(`${pkg}/character.json`, { id: 'si', components: { render: { native_bundle: { ...bundle, file: 'runtime/bundle.json' } } } });
   write('text/character.json', { id: 'text' });
   write('current.json', { schema: 'endfield-character-library/v1', characters: [{ id: 'si', definition: { file: `${pkg}/character.json` } },
@@ -186,6 +186,6 @@ test('character.expressions lists the current package\'s facial animations; a pa
   const catalog = join(dir, 'library', 'current.json');
   assert.deepEqual(packageExpressions(catalog, 'text'), []);
   assert.deepEqual(packageExpressions(catalog, 'nobody'), []);
-  write(`${pkg}/runtime/c7/pack.json`, { animation: { data: [] } });
+  write(`${pkg}/runtime/presentation.json`, { animation: { data: [] } });
   assert.deepEqual(packageExpressions(catalog, 'si'), []);
 });

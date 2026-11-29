@@ -220,7 +220,7 @@ export function characterArt(catalog: string, id: string, kind: ArtKind): string
   }
 }
 
-/** The clips of the package's `c7/animation/facial-animations.json` as `{id, name}`, in its order; none for a package without
+/** The clips of the package's `animation/facial-animations.json` (beside its presentation document) as `{id, name}`, in its order; none for a package without
  *  a native bundle or a facial library, or an id the catalog does not list. Each document stays in the package. */
 export function packageExpressions(catalog: string, id: string): { id: string; name: string }[] {
   const entry = parseCatalogDocument(readFileSync(catalog, 'utf8')).entries.find((e) => e.id === id);
@@ -238,7 +238,7 @@ export function packageExpressions(catalog: string, id: string): { id: string; n
   const bundleFile = isObject(render) ? fileOf(render.native_bundle) : null;
   if (bundleFile === null) return [];
   const roles = read(bundleFile).characters;
-  const packRef = fileOf((Array.isArray(roles) ? roles : []).find((c: unknown) => isObject(c) && c.id === id)?.c7);
+  const packRef = fileOf((Array.isArray(roles) ? roles : []).find((c: unknown) => isObject(c) && c.id === id)?.presentation);
   if (packRef === null) return [];
   const packFile = posix.join(posix.dirname(bundleFile), packRef);
   const animation = read(packFile).animation;
