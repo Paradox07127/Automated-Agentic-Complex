@@ -62,7 +62,7 @@ test('cmd: 快速输入 opens in the bubble, so an input open leaves the cmd pag
   await expect.poll(async () => (await sent('window.setInteractiveRegions')).at(-1)).toEqual([]);
 });
 
-for (const [path, params] of [['/bubble', { demo: 'thought' }], ['/dock', {}], ['/chip', { demo: 'chip-run', dock: 'closed' }], ['/hud', { hud: 'three' }]] as const) {
+for (const [path, params] of [['/bubble', { demo: 'thought' }], ['/dock', {}], ['/chip', { demo: 'chip-run', dock: 'closed' }]] as const) {
   const name = path.slice(1);
   test(`${name}: reports its regions and its content size`, async ({ page }) => {
     const sent = await watchOps(page);
@@ -81,17 +81,6 @@ for (const [path, params] of [['/bubble', { demo: 'thought' }], ['/dock', {}], [
       .toBe(true);
   });
 }
-
-test('hud: with no session and no card it shows nothing and reports no region', async ({ page }) => {
-  const sent = await watchOps(page);
-  await open(page, '/hud', { demo: 'empty' });
-  await expect(page.locator('[data-surface-root="hud"]')).toBeAttached();
-  await expect.poll(async () => (await sent('window.setInteractiveRegions')).at(-1)).toEqual([]);
-  // The cards arrive after mount; the last report must still be empty once they have.
-  await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
-  expect((await sent('window.setInteractiveRegions')).at(-1)).toEqual([]);
-  await expect(page.locator('[data-hud-row]')).toHaveCount(0);
-});
 
 test('bubble: with nothing to say it shows nothing and reports no region', async ({ page }) => {
   const sent = await watchOps(page);

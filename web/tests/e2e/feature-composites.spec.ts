@@ -12,17 +12,6 @@ async function open(page: Page, c: string, d: string, extra = '') {
   await expect(page.locator(`[data-stub="${c}"]`).first()).toBeVisible();
 }
 
-test('TraceLine expands from the keyboard in the browser', async ({ page }) => {
-  await open(page, 'TraceLine', 'tool');
-  const row = page.locator('[data-stub="TraceLine"] [role="button"]').first();
-  await row.focus();
-  await page.keyboard.press('Enter');
-  await expect(row).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.locator('[data-stub="CodeBlock"]')).toBeVisible();
-  await page.keyboard.press('ArrowLeft');
-  await expect(row).toHaveAttribute('aria-expanded', 'false');
-});
-
 test('RawFold keeps the raw text folded; CodeBlock previews 20 lines', async ({ page }) => {
   await open(page, 'RawFold', 'default');
   const toggle = page.getByRole('button', { name: /运行日志/ });

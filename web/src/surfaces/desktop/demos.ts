@@ -4,7 +4,7 @@
 // panel, `plugins=light_ai` leaves 屏幕识读 off, and `demo=logged-out` leaves no model.
 // Pure data so an e2e spec can import the list.
 
-export type DesktopPath = '/cmd' | '/console' | '/bubble' | '/hud' | '/chip' | '/dock';
+export type DesktopPath = '/cmd' | '/console' | '/bubble' | '/chip' | '/dock';
 
 export interface DesktopDemo {
   name: string;
@@ -35,9 +35,4 @@ export const DESKTOP_DEMOS: DesktopDemo[] = [
   { name: 'dock-left', path: '/dock', params: { dock: 'left' } },
   { name: 'dock-offline', path: '/dock', params: { dock: 'right', demo: 'chip-offline' } },
   { name: 'dock-look-off', path: '/dock', params: { dock: 'right', plugins: 'light_ai' } },
-  { name: 'hud', path: '/hud', params: { hud: 'three' } },
-  { name: 'hud-expanded', path: '/hud', params: { hud: 'three', expand: '1' } },
-  { name: 'hud-standalone', path: '/hud', params: { hud: 'standalone' } },
-  { name: 'hud-hidden', path: '/hud', params: { hud: 'three', demo: 'hidden' } },
-  { name: 'hud-offline', path: '/hud', params: { hud: 'three', expand: '1', offline: '1' } },
 ];

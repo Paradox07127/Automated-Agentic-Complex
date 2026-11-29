@@ -8,7 +8,7 @@ const theme = (page: Page) => page.evaluate(() => document.documentElement.datas
 
 for (const [entry, ready] of [
   ['main.html#/overview?still=1', 'main[data-route-id="overview"]'],
-  ['stack.html#/hud?still=1', '[data-surface-root="hud"]'],
+  ['stack.html#/bubble?demo=thought&still=1', '[data-surface-root="bubble"]'],
 ] as const) {
   test(`${entry.split('#')[0]} data-theme follows the system appearance while open`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });

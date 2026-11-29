@@ -30,7 +30,7 @@ test('a task selection on 今天 opens the tasks page in its place', async ({ pa
 
 test('an episode link opens that episode on 今天, with 删除片段 and 排除 its app', async ({ page }) => {
   const errors = collectErrors(page);
-  await page.goto('main.html#/overview?ep=1203&still=1');
+  await page.goto('main.html#/overview?plugins=daily_brief&ep=1203&still=1');
   const sheet = page.getByRole('dialog', { name: '活动片段' });
   await expect(sheet).toContainText('排查 HostLink 断线');
   await expect(sheet.getByRole('button', { name: '删除片段' })).toBeVisible();
@@ -42,7 +42,7 @@ test('an episode link opens that episode on 今天, with 删除片段 and 排除
 
 test('每日简报 › 时间 has the day timeline under the hour chart, with no foreground and site count buttons', async ({ page }) => {
   const errors = collectErrors(page);
-  await page.goto('main.html#/overview?tab=tm&still=1');
+  await page.goto('main.html#/overview?plugins=daily_brief&tab=tm&still=1');
   const line = page.locator('section[aria-label="今日时间线"]');
   await expect(line).toBeVisible();
   const chart = (await page.locator('section[aria-label="在电脑前"]').boundingBox())!;

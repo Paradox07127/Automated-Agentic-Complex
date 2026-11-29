@@ -40,11 +40,3 @@ for (const id of routeIds) {
     expect(errors).toEqual([]);
   });
 }
-
-test('stack.html with no path renders the HUD without errors', async ({ page }, info) => {
-  const errors = collectErrors(page);
-  await page.goto('stack.html');
-  await expect(page.locator('[data-surface-root="hud"]')).toBeAttached();
-  await saveShot(page, { path: `${shotsDir}${info.project.name}/hud-default.png`, omitBackground: true });
-  expect(errors).toEqual([]);
-});

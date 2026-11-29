@@ -3,9 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { CONSOLE_DEMOS } from '../../src/surfaces/desktop/cmd/console/demos.ts';
 import { DESKTOP_DEMOS } from '../../src/surfaces/desktop/demos.ts';
-import { STACK_DEMOS } from '../../src/surfaces/stack/demos.ts';
 
-// Style guard, every page demo, the HUD in each stack preset and every desktop panel demo, dark and light:
+// Style guard, every page demo and every desktop panel demo, dark and light:
 // visible Chinese text >= 12px; other text >= 11px, or >= 9px for decorative English inside aria-hidden;
 // drop shadows only on controls, popups and marked depth frames, cast down and right with no edge above;
 // yellow fill counts primary buttons only, <= 1 per view.
@@ -161,21 +160,6 @@ for (const scheme of ['dark', 'light'] as const) {
     }
     expect(hits).toEqual([]);
     expect(errors).toEqual([]);
-  });
-
-  test(`style guard ${scheme}: hud in each stack preset`, async ({ page }) => {
-    test.setTimeout(300_000);
-    await page.emulateMedia({ colorScheme: scheme });
-    const hits: string[] = [];
-    for (const demo of STACK_DEMOS) {
-      const qs = new URLSearchParams({ ...demo.params, still: '1' }).toString();
-      await page.goto('about:blank');
-      await page.goto(`stack.html#/hud?${qs}`);
-      await expect(page.locator('[data-surface-root="hud"]')).toBeAttached();
-      await settle(page);
-      hits.push(...(await audit(page)).map((h) => `hud-${demo.name}: ${h}`));
-    }
-    expect(hits).toEqual([]);
   });
 
   test(`style guard ${scheme}: desktop panels`, async ({ page }) => {

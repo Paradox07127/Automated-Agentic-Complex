@@ -66,11 +66,11 @@ test('interactions: pick a motion, preview on the desktop', async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
-test('设定 › 画面 holds the developer quality rows, 诊断 › 行为决策 the state and decisions on one chart', async ({ page }) => {
+test('设定 › 画面 holds the quality rows, 诊断 › 行为决策 the state and decisions on one chart', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/character?still=1&tab=render');
   await expect(page.locator('#set-rnd\\.shadow')).toBeVisible();
-  await expect(page.locator('#set-rnd\\.shadow [data-stub="DevMark"]')).toBeVisible();
+  await expect(page.locator('#set-rnd\\.shadow [data-stub="DevMark"]')).toHaveCount(0);
   await expect(page.getByRole('radiogroup', { name: '活动方式' })).toHaveCount(0);
   await page.goto('main.html#/diag?still=1');
   await page.getByRole('tab', { name: '行为决策' }).click();

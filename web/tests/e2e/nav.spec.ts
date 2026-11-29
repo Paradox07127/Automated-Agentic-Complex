@@ -12,14 +12,6 @@ async function expectLanding(page: Page, hash: RegExp, target: string | RegExp) 
   await expect(page).toHaveURL(/still=1/);
 }
 
-/** A task selection opens it on the tasks page, selected in its list with its detail beside. */
-async function expectDetail(page: Page, hash: RegExp) {
-  await expect(page).toHaveURL(hash);
-  await expect(page.locator('[role="option"][aria-selected="true"]')).toBeVisible();
-  await expect(page.getByRole('region', { name: '详情' }).getByRole('heading', { level: 2 })).toBeVisible();
-  await expect(page).toHaveURL(/still=1/);
-}
-
 test('overview: a role task row under 进行中 opens that task on the tasks page and lands on its row', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/overview?plugins=all&still=1');
@@ -34,15 +26,6 @@ test('diag voice row ↗ lands on the voice source row in settings', async ({ pa
   await page.goto('main.html#/diag?plugins=all&still=1');
   await page.locator('[data-row="voice"]').getByRole('button', { name: '设置 › 交流' }).click();
   await expectLanding(page, /#\/settings\?.*group=speak.*item=tts/, 'set-tts');
-  expect(errors).toEqual([]);
-});
-
-test('the HUD error line title opens the failed task', async ({ page }) => {
-  const errors = collectErrors(page);
-  await page.goto('stack.html#/hud?demo=task-error&still=1');
-  await page.getByRole('button', { name: /^展开全部/ }).click();
-  await page.locator('[data-hud-row][data-status="error"] button[data-hud-title]').first().click();
-  await expectDetail(page, /main\.html#\/tasks\?.*sel=(job|task)%3A[\w-]+/);
   expect(errors).toEqual([]);
 });
 
