@@ -240,7 +240,7 @@ describe('new-style tokens', () => {
   });
 
   it('sets HarmonyOS Sans SC first in every UI font stack', () => {
-    for (const k of ['font-sans', 'font-ui', 'font-wide', 'font-num', 'font-din']) expect(tokens.type.family[k], k).toMatch(/^"HarmonyOS Sans SC",/);
+    for (const k of ['font-sans', 'font-ui', 'font-wide', 'font-num', 'font-din', 'font-mono']) expect(tokens.type.family[k], k).toMatch(/^"HarmonyOS Sans SC",/);
   });
 
   it('keeps chart colours on the ink scale', () => {
