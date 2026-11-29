@@ -37,15 +37,21 @@ def write(receipt, logs=None, store=None):
     folder = Path(store, receipt['profile'])
     folder.mkdir(parents=True, exist_ok=True)
     stem = receipt['started_at'].replace('-', '').replace(':', '') + '-' + receipt['source']['fingerprint'][:12]
+    # Gate runs of two checkouts write and prune one store at once: create the file exclusively, and an old receipt
+    # may already be gone.
     path, n = folder / f'{stem}.json', 1
-    while path.exists():
-        n += 1
-        path = folder / f'{stem}-{n}.json'
-    path.write_text(text)
+    while True:
+        try:
+            with open(path, 'x') as stream:
+                stream.write(text)
+            break
+        except FileExistsError:
+            n += 1
+            path = folder / f'{stem}-{n}.json'
     if not validate(receipt):
         shutil.copyfile(path, folder / LATEST)
     for old in runs(folder)[:-KEEP]:
-        old.unlink()
+        old.unlink(missing_ok=True)
     return path
 
 

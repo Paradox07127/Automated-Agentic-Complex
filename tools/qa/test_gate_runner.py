@@ -285,7 +285,7 @@ class CheckoutLock(unittest.TestCase):
         return path
 
     def start(self, profile='dev', logs=None, **extra):
-        # A gate run this test runs under exports LOCK_HELD_gate; the executor's variable is ignored.
+        # A command fifo_lock.py run starts has LOCK_HELD_<name>; the executor's old variable is ignored.
         env = {k: v for k, v in os.environ.items() if k != 'GATE_CHECKOUT_LOCK_HELD' and not k.startswith('LOCK_HELD_')}
         env.update(AGENTD_PYTHON=sys.executable, GATE_CHECKOUT_LOCK_HELD='1', **extra)
         run = subprocess.Popen([sys.executable, '-I', str(self.worktree / 'tools/qa/gate.py'), '--checkout',

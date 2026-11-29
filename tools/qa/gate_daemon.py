@@ -372,7 +372,9 @@ class Daemon:
             self.checkout(self.gr, tip)
             # A third failure of the red suites, now on main's tip, before anything is reverted: a flaky suite that
             # failed twice would otherwise revert an innocent commit once the revert's own run passes.
-            flaky = bool(red) and self.run_gate(f'{tip[:12]}-recheck', '--only', ','.join(with_requires(self.gr, red)))[0]
+            flaky, now = False, []
+            if red:
+                flaky, now, _ = self.run_gate(f'{tip[:12]}-recheck', '--only', ','.join(with_requires(self.gr, red)))
             sha, passed = None, False
             if not flaky:
                 merge = ['-m', '1'] if len(git(self.gr, 'rev-list', '--parents', '-n', '1', culprit).split()) > 2 else []
@@ -389,9 +391,10 @@ class Daemon:
             result, text = 'flaky', f'{", ".join(red)} 在 main 顶上重跑通过，没有回退 {culprit[:8]}'
         elif sha is None:
             result, text = 'conflict', f'回退 {culprit[:8]} {subject} 冲突，没有回退'
-        # With several red commits since green, one revert fixes only its own suites; it lands when it adds no red, and
-        # the next verify bisects to the next one.
-        elif not passed and not set(left) < set(red):
+        # With several red commits since green, one revert fixes only its own suites; it lands when its red suites are
+        # some of the tip's, and the next verify bisects to the next one. A failed run that names no suite (no receipt,
+        # SOURCES-CHANGED) proves nothing.
+        elif not passed and not (left and set(left) < set(now)):
             changed = self.private_changed(rev(self.root, GREEN))
             private = f'，private 自 green 起改了 {len(changed)} 个文件' if changed else ''
             result, text = 'still-red', f'回退 {culprit[:8]} 没有修好任何红套件{private}'

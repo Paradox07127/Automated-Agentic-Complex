@@ -116,24 +116,16 @@ def wait(name, directory, path, label, on_wait):
 
 @contextlib.contextmanager
 def held(name, label, directory=None, on_wait=None):
-    """Holds the lock and yields the seconds it waited; LOCK_HELD_<name>=1 in os.environ means this process holds it."""
-    key = variable(name)
-    if os.environ.get(key) == '1':
+    """Holds the lock and yields the seconds it waited; LOCK_HELD_<name>=1 in os.environ (set by run for its command)
+    means this process holds it already. The hold is not marked in os.environ: the threads of a process share it, and
+    the commands a holder starts are not holders."""
+    if os.environ.get(variable(name)) == '1':
         yield 0.0
         return
     folder = lock_dir(directory) / f'{name}.queue'
     path = enter(folder, label, False)
     try:
-        waited = wait(name, folder.parent, path, label, on_wait)
-        before = os.environ.get(key)
-        os.environ[key] = '1'
-        try:
-            yield waited
-        finally:
-            if before is None:
-                os.environ.pop(key, None)
-            else:
-                os.environ[key] = before
+        yield wait(name, folder.parent, path, label, on_wait)
     finally:
         path.unlink(missing_ok=True)
 
@@ -153,17 +145,24 @@ def run(name, label, argv, yields):
         if child is None or child.returncode is not None:
             raise SystemExit(128 + signum)
         os.kill(child.pid, signum)
+    def reap(child):
+        # A --yield command runs in a group of its own so that yielding stops it alone; nothing it left there may
+        # outlive its turn. Without --yield it stays in the caller's group, which a caller's killpg reaches.
+        if yields:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(child.pid, signal.SIGKILL)
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
     try:
         state['path'] = enter(folder, label, yields)
         wait(name, folder.parent, state['path'], label, tell)
         while True:
-            child = state['child'] = subprocess.Popen(argv, env=env, start_new_session=True)
+            child = state['child'] = subprocess.Popen(argv, env=env, start_new_session=yields)
             other = None
             while other is None:
                 try:
                     code = child.wait(POLL_S)
+                    reap(child)
                     return code if code >= 0 else 128 - code
                 except subprocess.TimeoutExpired:
                     pass
@@ -176,8 +175,9 @@ def run(name, label, argv, yields):
             try:
                 child.wait(STOP_S)
             except subprocess.TimeoutExpired:
-                os.killpg(child.pid, signal.SIGKILL)
-                child.wait()
+                pass
+            reap(child)
+            child.wait()
             state['child'] = None
             if state['stopping'] is not None:
                 return 128 + state['stopping']

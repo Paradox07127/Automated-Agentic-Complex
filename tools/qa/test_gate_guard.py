@@ -52,6 +52,8 @@ QUEUED = [
     'AAC_LOCK=gpu bash tools/platform/gpu-lock.sh x y',
     'python3 -I tools/qa/gate_daemon.py pack',
     'python3 -I tools/qa/gate_daemon.py release',
+    'python3 -I "$CLAUDE_PROJECT_DIR/tools/qa/gate_daemon.py" pack',
+    "python3 -I 'tools/qa/gate_daemon.py' release",
 ]
 QUEUED_ALLOWED = [
     "cat > t.sh <<'EOF'\ntools/platform/gpu-lock.sh probe true\npython3 tools/qa/gate.py --profile dev\nEOF",

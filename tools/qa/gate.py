@@ -39,7 +39,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 
 HERE = Path(__file__).resolve().parent
@@ -63,9 +62,6 @@ NEEDS = LOCKED_NEEDS | {'private_assets', 'model'}
 PRIVATE_BUILD = 'private-build'
 # The directory of PRIVATE_SUITES_FILE as a cwd prefix.
 PRIVATE_CWD = PRIVATE_SUITES_FILE.parent.name + '/'
-PRIVATE_HELD = fifo_lock.variable(PRIVATE_BUILD)
-# The lanes of a run are threads of one process, and fifo_lock marks a hold in os.environ, which they all share.
-PRIVATE_THREADS = threading.Lock()
 SYSTEMS = {'macos', 'windows'}
 # Companion's own agentd port; no gate suite may use it.
 FORBIDDEN_PORT = '48800'
@@ -381,9 +377,8 @@ def module_names(suite, ctx):
 
 
 def suite_environ():
-    """os.environ without the release profile: it picks the fingerprint only, and suites test the checkout's own profile;
-    nor another lane's hold of private-build."""
-    return {k: v for k, v in os.environ.items() if k not in (release.PROFILE_ENV, PRIVATE_HELD)}
+    """os.environ without the release profile: it picks the fingerprint only, and suites test the checkout's own profile."""
+    return {k: v for k, v in os.environ.items() if k != release.PROFILE_ENV}
 
 
 @contextlib.contextmanager
@@ -393,7 +388,7 @@ def private_build(suite, ctx):
         yield
         return
     repo = Path(ctx['repo'])
-    with PRIVATE_THREADS, fifo_lock.held(PRIVATE_BUILD, f'gate {suite["id"]} {repo}', cache_dir(repo).parent):
+    with fifo_lock.held(PRIVATE_BUILD, f'gate {suite["id"]} {repo}', cache_dir(repo).parent):
         yield
 
 
@@ -459,8 +454,7 @@ def run_block(block, suites, ctx):
                                     stop_on_nz=block.get('stop_on_nz', False), out=str(out))))
     argv = [str(Path(ctx['repo']) / 'tools/platform/gpu-lock.sh'), label, sys.executable, '-I', str(Path(__file__).resolve()),
             '--exec-block', str(spec)]
-    env = {k: v for k, v in os.environ.items() if k != PRIVATE_HELD}
-    code, _ = run_command(argv, ctx['repo'], dict(env, AAC_LOCK=block['lock']), logs / f'block-{slug}.log', None)
+    code, _ = run_command(argv, ctx['repo'], dict(os.environ, AAC_LOCK=block['lock']), logs / f'block-{slug}.log', None)
     done = [SuiteResult(**r) for r in json.loads(out.read_text())] if code == 0 and out.exists() else []
     ran = {r.id for r in done}
     for suite in suites:

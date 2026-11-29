@@ -34,7 +34,7 @@ class FifoLock(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.dir = Path(self.tmp.name)
-        # A gate run that holds a lock exports LOCK_HELD_<name>; these runs must queue.
+        # A command fifo_lock.py run starts (a gpu block's suites) has LOCK_HELD_<name>; these runs must queue.
         self.env = {k: v for k, v in os.environ.items() if not k.startswith('LOCK_HELD_')}
         self.env.update(AAC_LOCK_DIR=self.tmp.name, AAC_LOCK='gpu')
 

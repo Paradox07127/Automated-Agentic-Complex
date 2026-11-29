@@ -149,7 +149,8 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(call['argv'], ['--profile', 'commit', '--checkout', str(gr),
                                         '--logs', str(self.repo / '.local/gate-daemon/logs' / self.c0[:12])])
         # gate.py takes its own gate slot; it runs inside the runner lock and sees no other lock variable.
-        self.assertEqual((call['checkout_lock_held'], call['runner_held']), (None, '1'))
+        # A runner-lock marker would make gate-selftest's own runner tests skip the lock.
+        self.assertEqual((call['checkout_lock_held'], call['runner_held']), (None, None))
         for name in ['.local/inputs', '.local/cache/character-system',
                      '.local/output/rel-1', '.local/output/ui-art-1', '.local/gate-receipts',
                      '.local/pi-runtime']:

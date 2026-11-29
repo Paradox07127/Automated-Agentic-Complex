@@ -371,27 +371,22 @@ class Component:
             subprocess.run(['taskkill', '/T', '/F', '/PID', str(proc.pid)], capture_output=True)
             proc.wait()
         elif proc and proc.poll() is None:
-            # Only the Electron launcher handles an ordered quit; fifo_lock.py runs it as its one child, in a group of its
-            # own, and has no child while it waits or has yielded.
-            child = None
             try:
-                if shell and os.environ.get('LOCK_HELD_gpu'):
+                # Only the Electron launcher handles an ordered quit. The shell's process is fifo_lock.py (or the launcher
+                # itself under an outer gpu lock): it passes SIGTERM to the launcher, starts nothing after it, and kills
+                # what the launcher leaves in its group.
+                if shell:
                     os.kill(proc.pid, signal.SIGTERM)
-                elif shell and (child := subprocess.run(
-                        ['pgrep', '-P', str(proc.pid), '-f', '(^|/)node .*/node_modules/[.]bin/electron '],
-                        capture_output=True, text=True).stdout.strip()):
-                    os.kill(int(child), signal.SIGTERM)
                 else:
                     os.killpg(proc.pid, signal.SIGTERM)
                 proc.wait(timeout=30)
             except (ProcessLookupError, subprocess.TimeoutExpired):
                 pass
-            # What is left of the group, and of the launcher's.
-            for group in (proc.pid, int(child)) if child else (proc.pid,):
-                try:
-                    os.killpg(group, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+            # What is left of the group.
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
             proc.wait()
 
 

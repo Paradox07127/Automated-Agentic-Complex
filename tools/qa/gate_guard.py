@@ -34,7 +34,7 @@ QUEUE_MESSAGE = '门禁和 GPU 锁要排队：用 Bash 的 run_in_background: tr
 QUEUED = [
     (re.compile(RUNS.format(script=r'gate\.py')), re.compile(r'--dry-run|--list')),
     (re.compile(RUNS.format(script=r'gpu-lock\.sh')), None),
-    (re.compile(RUNS.format(script=r'gate_daemon\.py') + r'\s+(?:-\S+\s+)*["\']?(?:pack|release)\b'), None),
+    (re.compile(RUNS.format(script=r'gate_daemon\.py') + r'["\']?\s+(?:-\S+\s+)*["\']?(?:pack|release)\b'), None),
 ]
 
 

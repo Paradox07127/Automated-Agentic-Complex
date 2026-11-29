@@ -490,60 +490,51 @@ class CleanupTest(unittest.TestCase):
             dc.stop_all()
         self.assertEqual(stopped, ['shell', 'web'])
 
-    def test_preparation_and_lock_wait_stop_the_process_group(self):
-        for phase in ('preparing', 'running'):
+    def test_preparation_stops_the_process_group_and_a_running_shell_signals_its_lock_process(self):
+        for phase, signalled in (('preparing', 'killpg'), ('running', 'kill')):
             with self.subTest(phase=phase):
                 component = dc.Component('shell')
                 component.phase, component.proc = phase, mock.Mock(pid=42)
                 component.proc.poll.return_value = None
-                with mock.patch.dict(os.environ, LOCK_HELD_gpu=''), mock.patch.object(dc.subprocess, 'run') as pgrep, \
-                        mock.patch.object(os, 'kill') as kill, mock.patch.object(os, 'killpg') as killpg:
-                    # fifo_lock.py has no child while it waits for the lock.
-                    pgrep.return_value = mock.Mock(stdout='')
+                with mock.patch.object(os, 'kill') as kill, mock.patch.object(os, 'killpg') as killpg:
                     component.stop()
-                self.assertIn(mock.call(42, signal.SIGTERM), killpg.call_args_list)
-                kill.assert_not_called()
+                self.assertIn(mock.call(42, signal.SIGTERM), (killpg if signalled == 'killpg' else kill).call_args_list)
+                killpg.assert_any_call(42, signal.SIGKILL)
 
     def test_child_exiting_during_sigterm_still_cleans_up_and_stops_web(self):
         shell, web = dc.Component('shell'), mock.Mock()
         shell.phase, shell.proc = 'running', mock.Mock(pid=42)
         shell.proc.poll.return_value = None
-        with mock.patch.dict(dc.COMPONENTS, shell=shell, web=web), mock.patch.dict(os.environ, LOCK_HELD_gpu=''), \
-                mock.patch.object(dc.subprocess, 'run', return_value=mock.Mock(stdout='43')), \
+        with mock.patch.dict(dc.COMPONENTS, shell=shell, web=web), \
                 mock.patch.object(os, 'kill', side_effect=ProcessLookupError), mock.patch.object(os, 'killpg') as killpg:
             dc.stop_all()
         killpg.assert_any_call(42, signal.SIGKILL)
         web.stop.assert_called_once()
 
     @unittest.skipIf(sys.platform == 'win32', 'process groups and SIGTERM are POSIX')
-    def test_shell_stop_signals_the_shell_not_its_lock_wrapper(self):
-        """The shell quits its renderer, agentd and helper in order; the wrapper only waits for it."""
+    def test_shell_stop_quits_the_launcher_through_its_yielding_lock_process_and_nothing_restarts(self):
+        """The launcher quits its renderer, agentd and helper in order; fifo_lock.py passes it SIGTERM and exits."""
         with tempfile.TemporaryDirectory() as tmp:
             marks = Path(tmp)
             child = (f'import os, signal, sys, time, pathlib\n'
                      f'signal.signal(signal.SIGTERM, lambda *_: (pathlib.Path({str(marks)!r}, "child").write_text("term"), sys.exit(0)))\n'
+                     f'with open(pathlib.Path({str(marks)!r}, "starts"), "a") as f: f.write("start\\n")\n'
                      f'pathlib.Path({str(marks)!r}, "ready").write_text(str(os.getpid()))\n'
                      f'time.sleep(30)\n')
-            wrapper = ['bash', '-c', f'trap \'echo term > {marks}/wrapper\' TERM; "$@"; echo done > {marks}/done', 'w',
-                       sys.executable, '-c', child]
+            env = {k: v for k, v in os.environ.items() if not k.startswith('LOCK_HELD_')}
+            env['AAC_LOCK_DIR'] = str(marks / 'locks')
             component = dc.Component('shell')
             component.phase = 'running'
-            component.proc = subprocess.Popen(wrapper, start_new_session=True)
+            component.proc = subprocess.Popen(
+                [sys.executable, '-I', str(dc.ROOT / 'tools/platform/fifo_lock.py'), 'run', '--yield', 'gpu', 'devconsole:t',
+                 sys.executable, '-c', child], env=env, start_new_session=True)
             deadline = time.time() + 10
             while not (marks / 'ready').exists() and time.time() < deadline:
                 time.sleep(0.05)
-            # The wrapper runs a Python stand-in for the Electron launcher.
-            def pgrep(argv, **kw):
-                self.assertEqual(argv[:4], ['pgrep', '-P', str(component_pid), '-f'])
-                self.assertRegex('node /checkout/app/electron/node_modules/.bin/electron /checkout/app/electron', argv[-1])
-                return mock.Mock(stdout=(marks / 'ready').read_text())
-            component_pid = component.proc.pid
-            with mock.patch.dict(os.environ, {}, clear=False), mock.patch.object(dc.subprocess, 'run', pgrep):
-                os.environ.pop('LOCK_HELD_gpu', None)
-                component.stop()
+            component.stop()
             self.assertEqual((marks / 'child').read_text(), 'term')
-            self.assertFalse((marks / 'wrapper').exists())
-            self.assertEqual((marks / 'done').read_text(), 'done\n')
+            self.assertEqual((marks / 'starts').read_text(), 'start\n')
+            self.assertEqual(list((marks / 'locks/gpu.queue').iterdir()), [])
 
 
 class WindowsTest(Paths):
