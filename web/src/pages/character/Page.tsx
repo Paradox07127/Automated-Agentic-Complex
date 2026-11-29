@@ -130,6 +130,11 @@ export function CharacterPage() {
         <Btn size="sm" variant="secondary" onClick={importPackage}>
           导入角色
         </Btn>
+        {!bridge.capabilities.filesOrFolderPicker && (
+          <Btn size="sm" variant="secondary" onClick={() => packages.start(true)}>
+            导入文件夹
+          </Btn>
+        )}
       </section>
     );
   else

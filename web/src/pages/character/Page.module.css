@@ -94,8 +94,10 @@
 
 /* A library without characters: the import button alone, in the middle of the page. */
 .empty {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ef-sp-8);
   height: 100%;
 }
 

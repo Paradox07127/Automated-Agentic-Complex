@@ -1,4 +1,5 @@
-// A library without characters: the character page is one 导入角色 button, and an import reads the roster again.
+// A library without characters: the character page is one 导入角色 button (with 导入文件夹 beside it where the open panel takes
+// files or a folder, not both), and an import reads the roster again.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -40,4 +41,22 @@ it('shows only the import button and reads the roster again after an import', as
   await act(async () => void fireEvent.click(button));
   await waitFor(() => expect(importPackage).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
+});
+
+it('offers a folder where the open panel cannot take files and folders at once', async () => {
+  const bridge: AgenticComplexBridge = createFakeBridge({ surface: 'main', still: true, capabilities: { filesOrFolderPicker: false } });
+  window.agenticComplex = bridge;
+  vi.spyOn(bridge.character, 'list').mockResolvedValue([]);
+  const importPackage = vi.spyOn(bridge.character, 'importPackage').mockResolvedValue({ ok: false, reason: 'cancelled' } as never);
+  const root = createRootRoute({ component: CharacterPage });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+  setNavRouter(router);
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  const region = await screen.findByRole('region', { name: '当前无可用角色' });
+  await act(async () => void fireEvent.click(within(region).getByRole('button', { name: '导入文件夹' })));
+  await waitFor(() => expect(importPackage).toHaveBeenCalledWith(expect.objectContaining({ step: 'check', folder: true })));
 });
