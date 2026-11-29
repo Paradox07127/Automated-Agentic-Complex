@@ -45,6 +45,8 @@ RECLAIM_BYTES = 128<<20
 RECLAIMED = threading.Event()
 BATCH_CHARS = 64000
 BATCH_SOURCES = 128
+# Agent hook frames (live_hook/agent/prompt) take at most this much of a batch, after the user's own frames.
+HOOK_BATCH_CHARS = BATCH_CHARS//2
 # A run waits until no captured (non-input) frame has been stored for this long.
 SETTLE = 15
 # Runs on captured frames start at least this far apart.
@@ -931,9 +933,11 @@ class ObservationService:
         # are marked with it. No other unselected row is marked processed.
         character=self.character
         mine=[(ident,origin) for _,ident,cid,_,origin in self._pending_rows() if cid==character]
-        captured=[ident for ident,origin in mine if origin not in ('input_event','selection')]
+        captured={ident for ident,origin in mine if origin not in ('input_event','selection')}
         with self.lock:
-            keys=dict(self.db.execute('SELECT f.id,f.source_key FROM json_each(?) j JOIN observation_frames f ON f.id=j.value',(dump(captured),)))
+            found=self.db.execute("SELECT f.id,f.source_key,json_extract(f.metadata,'$.kind') FROM json_each(?) j JOIN observation_frames f ON f.id=j.value",(dump([i for i,_ in mine]),)).fetchall()
+        keys={ident:key for ident,key,_ in found if ident in captured}
+        hooks={ident for ident,_,kind in found if kind in ('live_hook','agent','prompt')}
         newest,older={},{}
         for ident,_ in mine:
             # Input frames are separate actions, not versions of one source, so each stays its own entry.
@@ -941,15 +945,17 @@ class ObservationService:
             if key in newest: older.setdefault(key,[]).append(ident)
             else: newest[key]=ident
         pending=[]
-        for key,ident in list(newest.items())[:BATCH_SOURCES]:
+        # The user's own frames come before agent hook frames, which cannot crowd them out.
+        for key,ident in sorted(newest.items(),key=lambda item:item[1] in hooks)[:BATCH_SOURCES]:
             row=self.get(ident)
             if row is not None: row['merged']=older.get(key,[]);pending.append(row)
         newest_row={r['source_key']:r for r in pending if r['origin'] not in ('input_event','selection')}
         latest=[newest_row.get(r['source_key'],r) for r in self.latest(2,since=self.clock()-1800)]
-        candidates=list({r['id']:r for r in [*latest,*pending]}.values())
+        hook=lambda row:row['metadata'].get('kind') in ('live_hook','agent','prompt')
+        candidates=sorted({r['id']:r for r in [*latest,*pending]}.values(),key=hook)
         with self.lock:
             seen={r[0] for r in self.db.execute('SELECT p.id FROM observation_processed p JOIN observation_frames f ON f.id=p.id WHERE f.character_id=?',(self.character,))}
-        selected=[];views=[];bodies={};size=0;images=0
+        selected=[];views=[];bodies={};size=0;images=0;hook_size=0
         for row in candidates:
             if len(selected)>=BATCH_SOURCES: break
             unread_image=row['origin']=='screen_keyframe' and row['id'] not in seen
@@ -957,8 +963,8 @@ class ObservationService:
             candidate_bodies=dict(bodies)
             view=self._view(row,maximum=16000 if not selected else 2000,seen=seen,bodies=candidate_bodies)
             cost=len(dump(view))
-            if selected and size+cost>BATCH_CHARS: break
-            selected.append(row);views.append(view);bodies=candidate_bodies;size+=cost;images+=int(unread_image)
+            if selected and size+cost>BATCH_CHARS or hook(row) and hook_size+cost>HOOK_BATCH_CHARS: break
+            selected.append(row);views.append(view);bodies=candidate_bodies;size+=cost;images+=int(unread_image);hook_size+=cost*hook(row)
         # Keep body_ref targets before their users, but make actual event times
         # explicit; input list order itself never establishes task recency.
         previous=self.context()

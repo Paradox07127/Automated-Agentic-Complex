@@ -19,7 +19,7 @@ from observation.blacklist import Blacklist, entry_hides
 from support import deny_blacklist  # noqa: E402
 from sessions.events import normalize_codex
 from infra.canonical_json import dump
-from character_agent.services.observation import CHANGED_PENDING, FIRST_PENDING, FRAME_KEEP_S, FRESH, IMAGE_KEEP_S, ObservationService, TEXT_KEEP_S
+from character_agent.services.observation import CHANGED_PENDING, FIRST_PENDING, FRAME_KEEP_S, FRESH, HOOK_BATCH_CHARS, IMAGE_KEEP_S, ObservationService, TEXT_KEEP_S
 from character_agent.services.worklog_digest import _line
 from character_agent.services.observation_briefs import window
 from test_character_agent_runtime import FakeSession
@@ -419,6 +419,40 @@ class ObservationTests(unittest.TestCase):
         self.assertLessEqual(packet['batch']['serialized_source_chars'],64000)
         self.assertTrue(all(view['preview_complete'] for view in packet['observations']))
         self.assertEqual({view['text'] for view in packet['observations']},{f'Compile failed at step {i}' for i in range(100)})
+
+    def hooks(self,count,now):
+        return [self.o.ingest('input_event',dump({'tool_input':{'command':f'make step {i}'},'tool_response':'ok '*40}),
+            source_key=f'hook-{i%4}',at=now-100+i*.1,metadata={'kind':'live_hook','app':'claude','label':f'session-{i%4}',
+            'bundle_id':'com.anthropic.claudefordesktop','role':'tool_end','subrole':'Bash'}) for i in range(count)]
+
+    def crowded(self):
+        self.ready();now=time.time()
+        user=[self.o.ingest('native_ax',f'Docs page {i}',source_key=f'page-{i}',at=now-600+i,
+            metadata={'app':'Safari','bundle_id':'com.apple.Safari','window_id':20+i,'coverage':{'status':'complete','scope':'window'}}) for i in range(3)]
+        self.o.ingest_inputs([{'id':i,'ts':now-500+i,'kind':'value','app':'Claude','bundle_id':'com.anthropic.claudefordesktop',
+            'value':f'how does WAL checkpoint work {i}'} for i in range(2)])
+        user+=[r['id'] for r in self.o.pending(400) if r['metadata'].get('kind')=='value']
+        hooks=self.hooks(300,now)
+        self.assertEqual(len(user),5);self.assertEqual(self.o.backlog_count(),305)
+        return user,hooks,*self.o._evidence()
+
+    def test_user_frames_join_the_batch_despite_hundreds_of_agent_hook_frames(self):
+        user,_,rows,_=self.crowded()
+        self.assertLessEqual(set(user),{r['id'] for r in rows})
+
+    def test_hook_frames_follow_user_frames_within_their_share(self):
+        _,hooks,rows,packet=self.crowded();ids=[r['id'] for r in rows]
+        kinds=[r['metadata'].get('kind')=='live_hook' for r in rows]
+        self.assertEqual(kinds,sorted(kinds))
+        self.assertTrue(set(hooks)&set(ids))
+        hook_chars=sum(len(dump(v)) for v in packet['observations'] if v['metadata'].get('kind')=='live_hook')
+        self.assertLessEqual(hook_chars,HOOK_BATCH_CHARS)
+
+    def test_hook_frames_alone_still_fill_a_batch(self):
+        self.ready();hooks=self.hooks(300,time.time())
+        rows,packet=self.o._evidence()
+        self.assertGreater(len(rows),10);self.assertLessEqual(set(r['id'] for r in rows),set(hooks))
+        self.assertLessEqual(packet['batch']['serialized_source_chars'],64000)
 
     def test_batch_shares_body_but_retains_each_control_change_and_original_tree(self):
         self.ready();text='Compile failed '+ 'x'*10000

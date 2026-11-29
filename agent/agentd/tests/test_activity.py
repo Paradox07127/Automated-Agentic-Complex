@@ -553,6 +553,21 @@ class InterpretedTest(unittest.TestCase):
                            "windows": [{"window_id": 9, "bundle_id": "b"}]}])
         self.assertEqual(activity_module.interpreted({"available": False, "tasks": []}, rows.get, T0), [])
 
+    def test_agent_hook_evidence_does_not_name_the_users_focus_window(self):
+        claude = "com.anthropic.claudefordesktop"
+        rows = {f"hook-{i}": {"origin": "input_event", "metadata": {"kind": kind, "bundle_id": claude, "label": "s1"}}
+                for i, kind in enumerate(("live_hook", "agent", "prompt"))}
+        rows["ax"] = {"origin": "native_ax", "metadata": {"window_id": None, "bundle_id": claude, "title": "Claude"}}
+        for evidence, expected in ((["hook-0", "hook-1", "hook-2"], None), (["hook-0", "ax"], "reading")):
+            with self.subTest(evidence=evidence):
+                understanding = {"tasks": [{"task_key": "wal-doc", "title": "对照 SQLite WAL 文档改写入代码",
+                                            "current_step": "读", "state": "reading", "last_observed_at": T0 - 10,
+                                            "evidence": [{"observation_id": e} for e in evidence]}]}
+                inputs = self.inputs()
+                inputs["interpreted"] = activity_module.interpreted(understanding, rows.get, T0)
+                result = assemble(inputs)
+                self.assertEqual(result["interpreted"] and result["interpreted"]["state"], expected)
+
 
 class PublicOnly:
     """A store seen only through its public attributes."""

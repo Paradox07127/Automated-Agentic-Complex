@@ -186,13 +186,14 @@ def snapshot(attention, registry, capture, own, user=None, fullscreen=False):
 def interpreted(understanding, get, now):
     """The inputs' "interpreted": the tasks of ObservationService.understanding() observed at most
     INTERPRETED_FRESH seconds ago, each with the windows its evidence came from; get(observation_id) -> its row or
-    None (revoked or expired evidence names no window)."""
+    None (revoked or expired evidence, and agent hook frames, name no window)."""
     tasks = []
     for task in understanding.get("tasks") or []:
         at = task.get("last_observed_at")
         if at is None or now - at > INTERPRETED_FRESH:
             continue
-        rows = [row for e in task.get("evidence") or [] if (row := get(e.get("observation_id"))) is not None]
+        rows = [row for e in task.get("evidence") or [] if (row := get(e.get("observation_id"))) is not None
+                and row["metadata"].get("kind") not in ("live_hook", "agent", "prompt")]
         tasks.append({"task_key": task["task_key"], "title": task["title"], "summary": task["current_step"],
                       "state": task["state"], "observed_at": at,
                       "windows": [{k: row["metadata"].get(k) for k in ("window_id", "bundle_id")} for row in rows]})
