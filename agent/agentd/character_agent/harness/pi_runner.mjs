@@ -355,26 +355,14 @@ function usage(run) {
 async function query(message) {
   if (!initialized) return fail("pi_not_initialized", message.run_id);
   if (active) return fail("run_busy", message.run_id);
-  const run = { id: message.run_id, quick: message.system_prompt !== undefined, started: Date.now(), cancelled: false, turns: 0, cost: 0, text: [], textItem: null,
+  const run = { id: message.run_id, started: Date.now(), cancelled: false, turns: 0, cost: 0, text: [], textItem: null,
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }, steers: [] };
   active = run;
-  const stream = message.system_prompt !== undefined ? session.agent.streamFunction : undefined;
   try {
     // The connection's current key; a subscription token may have been refreshed since init.
     if (message.api_key) await modelRuntime.setRuntimeApiKey(config.provider, message.api_key);
     // An interrupt during the await above found no prompt to abort.
     if (run.cancelled) throw new Error("cancelled");
-    if (message.system_prompt !== undefined) {
-      // Product history replaces both the model's messages and Pi's in-memory transcript for each quick query.
-      session.sessionManager.newSession({ id: session.sessionId });
-      session.agent.state.messages = [];
-      session.agent.streamFunction = (model, context, options) => {
-        const maxTokens = Math.min(model.maxTokens, message.max_output_tokens);
-        // This runner started with an empty prompt, so Pi's sections are its default coding prompt; the quick prompt replaces them.
-        return stream({ ...model, maxTokens }, { ...context, messages: withPrompt(context.messages, message.system_prompt) },
-          { ...options, reasoning: undefined, maxTokens });
-      };
-    }
     const answer = message.ask_user_result;
     const manager = session.sessionManager;
     if (answer) {
@@ -425,7 +413,6 @@ async function query(message) {
       model: config.model, provider: config.provider, cost_usd: priced ? run.cost : null,
       error_message: String(error?.message || "").slice(0, 2000) });
   } finally {
-    if (message.system_prompt !== undefined) session.agent.streamFunction = stream;
     active = undefined; endPending();
   }
 }
@@ -445,7 +432,6 @@ function steerResult(message, code = null) {
 function steer(message) {
   const run = active;
   if (!run || run.id !== message.run_id || run.cancelled || run.limit) return steerResult(message, "no_active_run");
-  if (run.quick) return steerResult(message, "not_steerable_now");
   const entry = { role: "user", content: [{ type: "text", text: message.text }], timestamp: Date.now() };
   session.agent.steer(entry);
   run.steers.push(entry);

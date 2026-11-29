@@ -2,7 +2,7 @@
 // the `surfaces`, `surface`, `covered` and `pass_through` contents out. Rects are C3 global points (AppKit's, y up, unless a
 // `HelperY` says otherwise) unless a field says CG (the helper's: main display's top-left origin, y down).
 import { appKitY, type HelperY } from './attention.ts';
-import type { Box } from './c3.ts';
+import { type Box, boxContains, boxGrow, boxIntersection, boxUnion } from './c3.ts';
 import { isObject } from './json.ts';
 
 /** A 「桌面表面」 window item; `above` only on the attached track. */
@@ -35,20 +35,10 @@ export interface SurfaceInput {
 /** `frame` in global points. */
 export interface UnderlayElement { role: string | null; subrole: string | null; frame: Box | null }
 
-// CGRect's semantics: `contains` is half-open, `intersects` needs overlap, a null rect is `null`.
+// CGRect's semantics: `boxContains` is half-open, `intersects` needs overlap, a null rect is `null`.
 const maxX = (r: Box) => r.x + r.w;
 const maxY = (r: Box) => r.y + r.h;
-const contains = (r: Box, p: Point) => p.x >= r.x && p.x < maxX(r) && p.y >= r.y && p.y < maxY(r);
 const intersects = (a: Box, b: Box) => a.x < maxX(b) && b.x < maxX(a) && a.y < maxY(b) && b.y < maxY(a);
-function intersection(a: Box, b: Box): Box | null {
-  const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y), x1 = Math.min(maxX(a), maxX(b)), y1 = Math.min(maxY(a), maxY(b));
-  return x1 < x || y1 < y ? null : { x, y, w: x1 - x, h: y1 - y };
-}
-function union(a: Box, b: Box): Box {
-  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
-  return { x, y, w: Math.max(maxX(a), maxX(b)) - x, h: Math.max(maxY(a), maxY(b)) - y };
-}
-const grow = (r: Box, d: number): Box => ({ x: r.x - d, y: r.y - d, w: r.w + 2 * d, h: r.h + 2 * d });
 const sameRects = (a: readonly Box[] | null, b: readonly Box[] | null) => JSON.stringify(a) === JSON.stringify(b);
 /** CG global bounds → global points. */
 const flip = (b: Box, mainHeight: number, y: HelperY = appKitY): Box => ({ x: b.x, y: y(b.y, b.h, mainHeight), w: b.w, h: b.h });
@@ -165,7 +155,7 @@ export class DesktopSurfaces {
       if (w.layer !== 0 || !(w.alpha > 0) || input.excludedPids.has(w.pid)) continue;
       if (frame.w < SURFACE_LIMITS.minSize || frame.h < SURFACE_LIMITS.minSize) continue;
       const mid = { x: frame.x + frame.w / 2, y: frame.y + frame.h / 2 };
-      const screen = input.screens.find((s) => contains(s.frame, mid)) ?? input.screens.find((s) => intersects(s.frame, frame));
+      const screen = input.screens.find((s) => boxContains(s.frame, mid)) ?? input.screens.find((s) => intersects(s.frame, frame));
       if (!screen) continue;
       kept.push({ raw: w, frame, display: screen.displayId });
     }
@@ -335,19 +325,19 @@ export class SurfaceTracking {
 export function aboveRects(input: SurfaceInput, windowId: number, body: Box | null): Box[] {
   const at = input.windows.findIndex((w) => w.id === windowId);
   if (body === null || at < 0) return [];
-  const reach = grow(body, TRACKING.aboveMargin);
+  const reach = boxGrow(body, TRACKING.aboveMargin);
   const rects = input.windows.slice(0, at).filter((w) => w.layer === 0 && w.alpha > 0 && !input.excludedPids.has(w.pid))
     .map((w) => flip(w.bounds, input.mainHeight, input.helperY)).filter((r) => r.w > 0 && r.h > 0 && intersects(r, reach));
   while (rects.length > TRACKING.maxAbove) {
     let best = { i: 0, j: 1, cost: Infinity };
     for (let i = 0; i < rects.length; i += 1) {
       for (let j = i + 1; j < rects.length; j += 1) {
-        const a = rects[i]!, b = rects[j]!, u = union(a, b);
+        const a = rects[i]!, b = rects[j]!, u = boxUnion(a, b);
         const cost = u.w * u.h - a.w * a.h - b.w * b.h;
         if (cost < best.cost) best = { i, j, cost };
       }
     }
-    rects[best.i] = union(rects[best.i]!, rects[best.j]!);
+    rects[best.i] = boxUnion(rects[best.i]!, rects[best.j]!);
     rects.splice(best.j, 1);
   }
   return rects;
@@ -367,7 +357,7 @@ export class CoverState {
   /** One window list read; `body` is her body frame. */
   update(input: SurfaceInput, body: Box, now: number): 'entered' | 'left' | null {
     const window = coveringWindow(input);
-    const overlap = window && intersection(window, body);
+    const overlap = window && boxIntersection(window, body);
     const area = body.w * body.h;
     this.fraction = overlap === null || area <= 0 ? 0 : overlap.w * overlap.h / area;
     if (this.covered) this.frame = window;
@@ -426,20 +416,20 @@ export class PassThroughCache {
   private lastProbeAt = -Infinity;
 
   contains(p: Point, now: number): boolean {
-    return this.entries.some((e) => now - e.probedAt < PASS_THROUGH.maxAge && contains(e.frame, p));
+    return this.entries.some((e) => now - e.probedAt < PASS_THROUGH.maxAge && boxContains(e.frame, p));
   }
 
   needsProbe(p: Point, now: number): boolean {
     if (now - this.lastProbeAt < PASS_THROUGH.probeInterval) return false;
     // Entries are kept oldest first, so the last one under `p` is the newest.
-    const entry = this.entries.findLast((e) => now - e.probedAt < PASS_THROUGH.maxAge && contains(e.frame, p));
+    const entry = this.entries.findLast((e) => now - e.probedAt < PASS_THROUGH.maxAge && boxContains(e.frame, p));
     return entry === undefined || now - entry.probedAt >= PASS_THROUGH.refreshAfter;
   }
 
   /** `element` is the interactive element at `p`, or null when there is none. */
   record(p: Point, element: UnderlayElement | null, now: number): void {
     this.lastProbeAt = now;
-    this.entries = this.entries.filter((e) => !contains(e.frame, p));
+    this.entries = this.entries.filter((e) => !boxContains(e.frame, p));
     if (element?.frame == null) return;
     this.entries.push({ frame: element.frame, probedAt: now });
     if (this.entries.length > PASS_THROUGH.maxEntries) this.entries.splice(0, this.entries.length - PASS_THROUGH.maxEntries);
@@ -456,5 +446,5 @@ export class PassThroughCache {
 
 /** The cursor is near her capsules, in the capsules' space. */
 export function nearCapsules(p: Point, bounds: Box | null, margin: number, near: number): boolean {
-  return bounds !== null && contains(grow(bounds, margin + near), p);
+  return bounds !== null && boxContains(boxGrow(bounds, margin + near), p);
 }

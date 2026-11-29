@@ -2,11 +2,9 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act as flush, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgentdResponse, DesktopCommand } from '../../src/bridge/protocol';
+import type { DesktopCommand } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
-import type { StackCard } from '../../src/surfaces/stack/model';
-import { StackCardView } from '../../src/surfaces/stack/StackCardView';
 import { stubMatchMedia } from './mediaStub';
 
 // What the selection hot key read shows in 快速输入 with six actions; nothing is sent before one is picked, and what
@@ -153,39 +151,7 @@ describe('selection actions', () => {
   });
 });
 
-describe('drop card 问', () => {
-  const NOW = 1_800_000_000_000;
-  const CARD: Extract<StackCard, { variant: 'drop' }> = {
-    id: 'drop-1',
-    kind: 'notice',
-    variant: 'drop',
-    at: NOW,
-    title: '拖给角色 │ 2 项',
-    truncated: false,
-    items: [
-      { kind: 'file', path: '/Users/me/Desktop/周报.md', name: '周报.md', handle: 'H:周报.md' },
-      { kind: 'file', path: '/Users/me/notes.txt', name: 'notes.txt', handle: 'H:notes.txt' },
-    ],
-  };
-  const SCOPE: AgentdResponse<unknown> = {
-    status: 201,
-    body: { scope_id: 's1', expires_at: NOW / 1000 + 86400, files: [{ path: '/Users/me/Desktop/周报.md' }, { path: '/Users/me/notes.txt' }], roots: [], unsupported: [] },
-  };
-
-  it('opens 快速输入 with the scope it created', async () => {
-    const bridge = createFakeBridge({ surface: 'stack', still: true });
-    window.agenticComplex = bridge;
-    document.documentElement.dataset.surface = 'stack';
-    const request = vi
-      .spyOn(bridge.agentd, 'request')
-      .mockImplementation(async (method, path) => (`${method} ${path}` === 'POST /agent/scopes' ? SCOPE : { status: 404, body: null, error: { code: 'not_found' } }));
-    const action = vi.spyOn(bridge.desktop, 'action').mockResolvedValue();
-    render(<StackCardView card={CARD} index={1} total={1} top now={NOW} act={() => {}} />);
-    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '问' })));
-    expect(request).toHaveBeenCalledWith('POST', '/agent/scopes', { files: CARD.items.map((i) => i.kind === 'file' && { handle: i.handle }) });
-    expect(action).toHaveBeenCalledWith('quickInput', JSON.stringify({ scopeId: 's1', files: 2 }));
-  });
-
+describe('quick input scope', () => {
   it('a 快速输入 opened with a scope sends with it, and ✕ drops it', async () => {
     const { say, dialog } = await openInput({ kind: 'scope', scopeId: 's1', files: 2 });
     within(dialog).getByText('可读取 2 个文件');

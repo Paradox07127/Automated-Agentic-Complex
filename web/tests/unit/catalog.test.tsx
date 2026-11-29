@@ -20,7 +20,7 @@ describe('component catalog', () => {
       ]),
     );
     expect(featureCatalog.map((e) => e.group)).toEqual(
-      expect.arrayContaining(['features/approval', 'features/kernel', 'features/health', 'features/delivery', 'features/task', 'features/plan']),
+      expect.arrayContaining(['features/approval', 'features/kernel', 'features/delivery', 'features/task', 'features/plan']),
     );
   });
 

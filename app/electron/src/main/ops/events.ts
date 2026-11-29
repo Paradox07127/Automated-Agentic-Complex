@@ -24,6 +24,7 @@ export function eventsOps(_ctx: OpsContext): Ops {
     'events.unsubscribe': ([id], page) => {
       const n = subscriptionId(id);
       for (const op of ops.kinds.watch) page.unsubscribe(page.generation, op, n);
+      page.offRoute(page.generation, n);
       return null;
     },
   };

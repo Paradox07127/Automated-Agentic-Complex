@@ -7,7 +7,6 @@ import { QuestionBox } from '../../src/features/approval';
 import { DeliveryChain } from '../../src/features/delivery';
 import { TaskDrawer } from '../../src/features/task';
 import { TaskDrawerDemos } from '../../src/features/task/TaskDrawer.demos';
-import { TraceLine } from '../../src/features/trace';
 import { DELIVERIES, NOW, pick, QUESTIONS } from '../../src/mock/fixtures';
 import { CmdPalette } from '../../src/shell/CmdPalette';
 import { paletteItems } from '../../src/shell/CmdPalette.data';
@@ -63,20 +62,6 @@ describe(' ⌘K actions', () => {
     const said = [...document.querySelectorAll('[data-kind] > *')].map((t) => t.textContent ?? '');
     expect(said.some((t) => t.includes('免打扰'))).toBe(true);
     expect(said.filter((t) => t.includes('安静'))).toEqual([]);
-  });
-});
-
-describe(' TraceLine description font', () => {
-  it('sets only the command or path part in mono, never the Chinese', () => {
-    const { container } = render(<TraceLine title="读取目录" desc="~/Downloads：资料授权已撤销" state="failed" />);
-    const mono = [...container.querySelectorAll('[data-mono]')].map((e) => e.textContent);
-    expect(mono).toEqual(['~/Downloads']);
-    expect(container.textContent).toContain('~/Downloads：资料授权已撤销');
-  });
-
-  it('an all-Chinese description has no mono part', () => {
-    const { container } = render(<TraceLine title="整理" desc="按作者分组统计" state="completed" />);
-    expect(container.querySelector('[data-mono]')).toBeNull();
   });
 });
 

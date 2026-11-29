@@ -2,6 +2,7 @@
 // tree from `ax.window_tree`, in the body of agentd's `POST /context/timeline` out.
 // The privacy rules are capture-rules.ts's and attention.ts's; this file only applies them per record.
 import { type BlacklistRules, redactText } from './attention.ts';
+import { BoundedQueue } from './bounded-queue.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
 import { asObject } from './json.ts';
 
@@ -85,35 +86,6 @@ export function filterRecord(record: TimelineRecord, window: CaptureWindow, rule
 }
 
 /** Records waiting to be posted; past `CAPACITY` the oldest are dropped. */
-export class TimelineQueue {
-  static readonly CAPACITY = 500;
-  static readonly BATCH = 50;
-  private items: TimelineRecord[] = [];
-  private droppedCount = 0;
-
-  get count(): number { return this.items.length; }
-  get dropped(): number { return this.droppedCount; }
-  get records(): readonly TimelineRecord[] { return this.items; }
-
-  append(more: readonly TimelineRecord[]): void {
-    this.items.push(...more);
-    this.trim();
-  }
-
-  drain(max: number = TimelineQueue.BATCH): TimelineRecord[] {
-    return this.items.splice(0, max);
-  }
-
-  /** A batch whose post failed goes back to the front. */
-  putBack(batch: readonly TimelineRecord[]): void {
-    this.items.unshift(...batch);
-    this.trim();
-  }
-
-  private trim(): void {
-    const over = this.items.length - TimelineQueue.CAPACITY;
-    if (over <= 0) return;
-    this.items.splice(0, over);
-    this.droppedCount += over;
-  }
+export class TimelineQueue extends BoundedQueue<TimelineRecord> {
+  get records(): readonly TimelineRecord[] { return this.all; }
 }

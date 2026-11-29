@@ -9,7 +9,6 @@ const SHARED = 'ui/overlay.ts';
 /** Overlay queries that guard no key. */
 const NOT_KEYS: Readonly<Record<string, string>> = {
   'features/character/usePreview.ts': 'whether an overlay covers her preview, by geometry',
-  'surfaces/desktop/HudRoot.tsx': 'where a pointer press landed',
 };
 const OWN_CHECK = [
   /\bcontenteditable\b/,

@@ -1,7 +1,7 @@
 // Where the desktop panels go so none covers her, for the panels this shell has: the bubble beside
 // her head and the chip there too, her hover buttons (the dock) beside her chest, the command layer (the wheel) and the console
 // under the menu bar button. Rects are in the placement space of placement.ts (y up, `screens[0]` the main one).
-import type { Point, Rect, ScreenInfo } from './placement.ts';
+import { boxContains, type Point, type Rect, type ScreenInfo, union } from './placement.ts';
 
 export type PanelKind = 'bubble' | 'chip' | 'dock' | 'cmd' | 'console';
 export type CmdMode = 'ring' | 'input';
@@ -123,7 +123,6 @@ const maxY = (r: Rect) => r.y + r.h;
 const midX = (r: Rect) => r.x + r.w / 2;
 const midY = (r: Rect) => r.y + r.h / 2;
 export const inset = (r: Rect, d: number): Rect => ({ x: r.x + d, y: r.y + d, w: r.w - 2 * d, h: r.h - 2 * d });
-const contains = (r: Rect, x: number, y: number) => x >= r.x && x < maxX(r) && y >= r.y && y < maxY(r);
 
 /** Rule 1: the body grown by `KEEP_OUT_MARGIN`. */
 export function keepOut(body: Rect): Rect {
@@ -145,8 +144,7 @@ export function torsoAndFace(body: Rect, head: Rect, bust: Bust | null = null): 
 export function keepOutOf(kind: PanelKind, body: Rect, head: Rect, scale: number, bust: Bust | null = null): Rect {
   if (kind === 'dock') {
     const { torso: t, face: f } = torsoAndFace(body, head, bust);
-    const x = Math.min(t.x, f.x), y = Math.min(t.y, f.y);
-    return inset({ x, y, w: Math.max(maxX(t), maxX(f)) - x, h: Math.max(maxY(t), maxY(f)) - y }, -KEEP_OUT_MARGIN);
+    return inset(union(t, f), -KEEP_OUT_MARGIN);
   }
   const k = keepOut(body);
   if (kind !== 'bubble' && kind !== 'chip') return k;
@@ -167,7 +165,7 @@ export function inside(f: Rect, v: Rect): boolean {
 export function layoutScreen(input: LayoutInput, head: Rect | null): ScreenInfo | null {
   const s = input.screens;
   if (head) {
-    const hit = s.find((x) => contains(x.frame, midX(head), midY(head)));
+    const hit = s.find((x) => boxContains(x.frame, { x: midX(head), y: midY(head) }));
     if (hit) return hit;
   }
   for (const id of [input.screen, input.lastScreen]) {
@@ -175,14 +173,14 @@ export function layoutScreen(input: LayoutInput, head: Rect | null): ScreenInfo 
     if (hit) return hit;
   }
   const m = input.mouse ?? { x: 0, y: 0 };
-  return s.find((x) => contains(x.frame, m.x, m.y)) ?? s[0] ?? null;
+  return s.find((x) => boxContains(x.frame, m)) ?? s[0] ?? null;
 }
 
 const KINDS: PanelKind[] = ['bubble', 'dock', 'chip', 'cmd', 'console'];
 
 /** The wheel's panel, `size` a side, centred on `at` and moved inward onto the visible frame of the screen `at` is on. */
 export function wheelFrame(at: Point, size: number, screens: ScreenInfo[]): Rect {
-  const s = screens.find((x) => contains(x.frame, at.x, at.y)) ?? screens[0];
+  const s = screens.find((x) => boxContains(x.frame, at)) ?? screens[0];
   const v = s ? inset(s.visibleFrame, EDGE) : { x: at.x - size / 2, y: at.y - size / 2, w: size, h: size };
   const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), Math.max(lo, hi));
   return { x: clamp(at.x - size / 2, v.x, maxX(v) - size), y: clamp(at.y - size / 2, v.y, maxY(v) - size), w: size, h: size };
@@ -422,7 +420,7 @@ class Pass {
 
   consoleFrame(r: PanelRequest): Rect {
     const item = r.statusItem ?? null;
-    const s = (item && this.input.screens.find((x) => contains(x.frame, midX(item), midY(item)))) || this.screen;
+    const s = (item && this.input.screens.find((x) => boxContains(x.frame, { x: midX(item), y: midY(item) }))) || this.screen;
     const v = inset(s.visibleFrame, EDGE);
     const { lead, trail } = CONSOLE_INSET;
     const { w, h } = r.size, cardWidth = w - lead - trail;
@@ -444,7 +442,7 @@ class Pass {
     }
     if (r.kind === 'cmd') {
       const m = this.input.mouse ?? { x: 0, y: 0 };
-      const s = (this.input.screens.find((x) => contains(x.frame, m.x, m.y)) ?? this.input.screens[0]!).visibleFrame;
+      const s = (this.input.screens.find((x) => boxContains(x.frame, m)) ?? this.input.screens[0]!).visibleFrame;
       const y = (r.mode ?? 'input') === 'input' ? s.y + s.h * 0.25 : midY(s) - h / 2;
       return { frame: { x: midX(s) - w / 2, y, w, h }, side: 'mouse', docked: reason, far: false };
     }
@@ -528,7 +526,7 @@ export function placementToCss(r: Rect, pixelsPerDip: number): Rect {
 export function anchorPayload(kind: PanelKind, p: PanelPlacement, state: FollowState, head: Rect | null,
   screens: ScreenInfo[], pixelsPerDip: (screen: ScreenInfo) => number = () => 1): AnchorPayload {
   const f = p.frame;
-  const screen = screens.find((s) => contains(s.frame, midX(f), midY(f))) ?? screens[0];
+  const screen = screens.find((s) => boxContains(s.frame, { x: midX(f), y: midY(f) })) ?? screens[0];
   const k = screen ? pixelsPerDip(screen) : 1;
   const v = screen ? placementToCss(inset(screen.visibleFrame, EDGE), k) : null;
   const toHead = head ? { dx: Math.round((midX(head) - midX(f)) / k), dy: Math.round((midY(f) - midY(head)) / k) } : null;

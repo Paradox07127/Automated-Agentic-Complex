@@ -1,9 +1,9 @@
 // 观察页读的接口，按 agentd 发来的样子；逻辑从记忆页「她看到的」复制过来，不 import memory 目录。
 import { useMemo } from 'react';
 import { useRouterState } from '@tanstack/react-router';
-import { AgentdCallError, BRIDGE_REFUSED, get, isConflict } from '../../bridge/agentd';
+import { BRIDGE_REFUSED, get, isConflict } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
-import { CONFLICT_TEXT, codeText, serverFaultText } from '../../domain/errorText';
+import { callErrorText } from '../../domain/errorText';
 import { activityLabel, isoToMs, isoToMsOrNull, secToMs, type BlacklistField, type Fact, type WireBlacklist, type WireDiagState } from '../../domain';
 
 export const KEY = {
@@ -203,12 +203,11 @@ const REASON: Readonly<Record<string, string>> = {
 };
 
 /** One short line for a failed request; never the raw JSON. */
-export function errorText(e: unknown): string {
-  if (!(e instanceof AgentdCallError)) return '操作未完成';
-  if (e.code === 'offline') return '后台服务已断开';
-  const fault = serverFaultText(e);
-  if (fault) return fault;
-  if (isConflict(e)) return CONFLICT_TEXT;
-  if (BRIDGE_REFUSED.has(e.code)) return '当前窗口无权发送此请求';
-  return REASON[e.code] ?? codeText(e.code) ?? `后台服务未接受（${e.status}）`;
-}
+export const errorText = (e: unknown): string =>
+  callErrorText(e, {
+    codes: REASON,
+    isConflict,
+    bridgeRefused: BRIDGE_REFUSED,
+    bridgeRefusedText: '当前窗口无权发送此请求',
+    fallback: (err) => `后台服务未接受（${err.status}）`,
+  });

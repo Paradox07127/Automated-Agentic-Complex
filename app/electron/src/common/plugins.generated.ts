@@ -2,19 +2,8 @@
 export const PLUGINS = [
   {
     "id": "light_ai",
-    "tier": "light",
     "default": true,
-    "depends": [],
     "agentd": {
-      "start": [
-        "Mouth",
-        "speech",
-        "personal-memory-maintenance",
-        "Thoughts",
-        "Signals",
-        "MemoryJournal",
-        "RunStore"
-      ],
       "routes": [
         "/say",
         "/speech",
@@ -36,26 +25,13 @@ export const PLUGINS = [
     },
     "web": {
       "pages": [],
-      "settings": [],
-      "onboarding": []
+      "settings": []
     }
   },
   {
     "id": "screen_awareness",
-    "tier": "plugin",
     "default": false,
-    "depends": [],
     "agentd": {
-      "start": [
-        "AttentionStore",
-        "Timeline",
-        "ActivityDecisions",
-        "FacingDecisions",
-        "continuous-observation",
-        "observation-summary",
-        "Proactive",
-        "CaptureManager"
-      ],
       "routes": [
         "/context/attention",
         "/context/events",
@@ -95,19 +71,13 @@ export const PLUGINS = [
         "privacy.exclude",
         "data.delrecent",
         "data.delact"
-      ],
-      "onboarding": []
+      ]
     }
   },
   {
     "id": "screen_reading",
-    "tier": "plugin",
     "default": false,
-    "depends": [],
     "agentd": {
-      "start": [
-        "CaptureManager"
-      ],
       "routes": [
         "/look",
         "/context/text",
@@ -126,20 +96,13 @@ export const PLUGINS = [
         "keys.hk_look",
         "keys.hk_sel",
         "privacy.shot"
-      ],
-      "onboarding": []
+      ]
     }
   },
   {
     "id": "daily_brief",
-    "tier": "plugin",
     "default": false,
-    "depends": [],
     "agentd": {
-      "start": [
-        "worklog",
-        "ObservationBriefs"
-      ],
       "routes": [
         "/observation/briefs",
         "/memory/sessions",
@@ -161,20 +124,13 @@ export const PLUGINS = [
         "privacy.brief_daily",
         "privacy.brief_weekly",
         "keys.hk_page_overview"
-      ],
-      "onboarding": []
+      ]
     }
   },
   {
     "id": "coding_sessions",
-    "tier": "plugin",
     "default": false,
-    "depends": [],
     "agentd": {
-      "start": [
-        "AgentMeta",
-        "SessionManager"
-      ],
       "routes": [
         "/sessions",
         "/hook",
@@ -195,26 +151,13 @@ export const PLUGINS = [
       "settings": [
         "privacy.agent_sessions",
         "privacy.hooks"
-      ],
-      "onboarding": []
+      ]
     }
   },
   {
     "id": "personal_agent",
-    "tier": "plugin",
     "default": false,
-    "depends": [],
     "agentd": {
-      "start": [
-        "recover_tasks",
-        "personal-job-0",
-        "personal-job-1",
-        "personal-job-leases",
-        "Schedules",
-        "WorkspaceService",
-        "DeliveryService",
-        "SessionManager"
-      ],
       "routes": [
         "/agent/scopes",
         "/agent/jobs",
@@ -240,20 +183,13 @@ export const PLUGINS = [
       ],
       "settings": [
         "perm.scope"
-      ],
-      "onboarding": []
+      ]
     }
   },
   {
     "id": "harness_bridge",
-    "tier": "plugin",
     "default": false,
-    "depends": [],
     "agentd": {
-      "start": [
-        "runtime-discovery-refresh",
-        "idle-runner-cleanup"
-      ],
       "routes": [
         "/character/acp",
         "/character/runtime",
@@ -269,19 +205,13 @@ export const PLUGINS = [
       "pages": [],
       "settings": [
         "kernel"
-      ],
-      "onboarding": []
+      ]
     }
   },
   {
     "id": "computer_use",
-    "tier": "plugin",
     "default": false,
-    "depends": [],
     "agentd": {
-      "start": [
-        "ComputerControlConfig"
-      ],
       "routes": []
     },
     "shell": {
@@ -291,19 +221,13 @@ export const PLUGINS = [
     },
     "web": {
       "pages": [],
-      "settings": [],
-      "onboarding": []
+      "settings": []
     }
   },
   {
     "id": "external_access",
-    "tier": "plugin",
     "default": false,
-    "depends": [],
     "agentd": {
-      "start": [
-        "integration-runtime.json"
-      ],
       "routes": [
         "/integration",
         "/approvals"
@@ -316,22 +240,13 @@ export const PLUGINS = [
     },
     "web": {
       "pages": [],
-      "settings": [],
-      "onboarding": []
+      "settings": []
     }
   },
   {
     "id": "motion_generation",
-    "tier": "plugin",
     "default": false,
-    "depends": [],
     "agentd": {
-      "start": [
-        "MotionClient",
-        "motion-prewarm",
-        "motion",
-        "motion-requests"
-      ],
       "routes": [
         "/motion/settings",
         "/motions"
@@ -342,8 +257,7 @@ export const PLUGINS = [
     },
     "web": {
       "pages": [],
-      "settings": [],
-      "onboarding": []
+      "settings": []
     }
   }
 ] as const;

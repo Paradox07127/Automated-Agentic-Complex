@@ -150,3 +150,45 @@ export function verifyText(v: { exit_code: number | null; reason: string | null 
   if (v.exit_code === 0) return '检查通过';
   return v.exit_code == null ? '检查没有完成' : '检查没通过';
 }
+
+export interface CallErrorShape {
+  status: number;
+  code: string;
+  detail?: string;
+  body: unknown;
+}
+
+const asAgentdCallError = (e: unknown): CallErrorShape | null =>
+  e instanceof Error && e.name === 'AgentdCallError' ? (e as unknown as CallErrorShape) : null;
+
+/** One short reason for a failed read in diag / pipeline sheets. */
+export function readReasonText(e: unknown, codes?: Readonly<Record<string, string>>): string {
+  const err = asAgentdCallError(e);
+  if (!err) return '读取失败';
+  if (err.code === 'offline') return '后台服务已断开';
+  const fault = serverFaultText(err);
+  if (fault) return fault;
+  if (codes && err.code in codes) return codes[err.code]!;
+  return err.status === 0 ? '未能发送请求' : `后台服务返回状态码 ${err.status}`;
+}
+
+/** One short line for a failed agentd call with page-specific codes and fallback wording. */
+export function callErrorText(
+  e: unknown,
+  opts: {
+    codes?: Readonly<Record<string, string>>;
+    isConflict?: (e: unknown) => boolean;
+    bridgeRefused?: ReadonlySet<string>;
+    bridgeRefusedText?: string;
+    fallback?: (e: CallErrorShape) => string;
+  } = {},
+): string {
+  const err = asAgentdCallError(e);
+  if (!err) return '操作未完成';
+  if (err.code === 'offline') return '后台服务已断开';
+  const fault = serverFaultText(err);
+  if (fault) return fault;
+  if (opts.isConflict?.(e)) return CONFLICT_TEXT;
+  if (opts.bridgeRefusedText && opts.bridgeRefused?.has(err.code)) return opts.bridgeRefusedText;
+  return opts.codes?.[err.code] ?? codeText(err.code) ?? (opts.fallback ? opts.fallback(err) : `后台服务拒绝了该请求（${err.status}）`);
+}

@@ -23,8 +23,6 @@ class ReminderTurn:
 
     @staticmethod
     def tool_definitions():
-        quote = {'type': 'string', 'minLength': 2, 'maxLength': 2000,
-                 'description': 'Optional: the user\'s words this write is based on.'}
         due = {'type': 'string', 'minLength': 20, 'maxLength': 64,
                'description': 'Future ISO 8601 date and time with an explicit UTC offset, e.g. 2026-11-18T09:00:00+08:00. Ask the user if their date/time is ambiguous.'}
         trigger = {'type': 'object', 'additionalProperties': False, 'required': ['kind'],
@@ -45,9 +43,7 @@ class ReminderTurn:
                  'Timing: due_at for one time, plus repeat daily or weekdays (Mon-Fri) at due_at\'s local time when repeating; '
                  'or trigger instead of due_at for when a session finishes or an approval has waited. Returns the saved id and exact time.',
                  {'text': {'type': 'string', 'minLength': 1, 'maxLength': 500, 'description': 'What to remind about.'}, 'due_at': due,
-                  'repeat': {'type': 'string', 'enum': ['daily', 'weekdays'], 'description': 'For repeating reminders.'}, 'trigger': trigger,
-                  'instruction_quote': quote,
-                  'time_quote': {**quote, 'description': 'Optional time excerpt from the user\'s answer.'}},
+                  'repeat': {'type': 'string', 'enum': ['daily', 'weekdays'], 'description': 'For repeating reminders.'}, 'trigger': trigger},
                  ('text',)),
             tool('reminder_update', 'Cancel, reschedule, complete or snooze a saved reminder, with its id and current revision from reminders_list. '
                  'For reschedule and snooze give the new due_at: snooze moves only this occurrence of a repeating reminder, '
@@ -55,7 +51,7 @@ class ReminderTurn:
                  {'reminder_id': {'type': 'string', 'minLength': 1, 'maxLength': 128},
                   'expected_revision': {'type': 'integer', 'minimum': 1, 'description': 'The reminder\'s current revision from reminders_list.'},
                   'action': {'type': 'string', 'enum': ['cancel', 'reschedule', 'complete', 'snooze']},
-                  'instruction_quote': quote, 'due_at': {**due, 'description': 'reschedule and snooze only: the new time. ' + due['description']}},
+                  'due_at': {**due, 'description': 'reschedule and snooze only: the new time. ' + due['description']}},
                  ('reminder_id', 'expected_revision', 'action')),
         ]
 
@@ -112,23 +108,21 @@ class ReminderTurn:
                     return {'items': [self._public(i) for i in page],
                             'next_offset': offset + len(page) if offset + len(page) < len(records) else None,
                             'now': datetime.fromtimestamp(store.clock()).astimezone().isoformat()}
-                quote = args.get('instruction_quote') or ''
                 if name == 'reminder_create':
                     if not args['text'].strip():
                         raise ValueError('reminder_instruction_required')
                     if ('due_at' in args) == ('trigger' in args):
                         raise ValueError('reminder_time_or_trigger_required')
                     trigger = self._trigger(args['trigger'], args.get('repeat')) if 'trigger' in args else None
-                    time_quote = args.get('time_quote')
                     due = None if trigger else self._time(args['due_at'], store.clock())
-                    identity = [self.run_id, name, quote, args['text'], due, args.get('repeat'), trigger, time_quote]
+                    identity = [self.run_id, name, args['text'], due, args.get('repeat'), trigger]
                     key = hashlib.sha256(repr(identity).encode()).hexdigest()
                     item = store.add(args['text'], due, self.run_id, repeat=args.get('repeat'), trigger=trigger,
                                      request_key=key)
                     action = 'added'
                 else:
                     ident = args['reminder_id']
-                    key = hashlib.sha256(repr([self.run_id, name, quote, ident, args['action'], args['expected_revision'],
+                    key = hashlib.sha256(repr([self.run_id, name, ident, args['action'], args['expected_revision'],
                                                args.get('due_at')]).encode()).hexdigest()
                     if args['action'] in ('cancel', 'complete') and 'due_at' in args:
                         raise ValueError('unexpected_reminder_time')

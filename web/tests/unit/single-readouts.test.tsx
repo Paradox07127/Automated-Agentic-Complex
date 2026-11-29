@@ -3,9 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { BracketMeter } from '../../src/charts';
 import { usageText } from '../../src/charts/scale';
 import { DeliveryBox, VersionChain } from '../../src/features/delivery';
-import { PlanProgress, RunStepTrack } from '../../src/features/plan';
+import { PlanProgress } from '../../src/features/plan';
 import { PlanProgressDemos } from '../../src/features/plan/PlanProgress.demos';
-import { RunStepTrackDemos } from '../../src/features/plan/RunStepTrack.demos';
 import { RunWaterfall, TaskDetail } from '../../src/features/task';
 import { RunWaterfallDemos } from '../../src/features/task/RunWaterfall.demos';
 import { TaskDetailDemos } from '../../src/features/task/TaskDetail.demos';
@@ -23,13 +22,6 @@ const demo = <T,>(list: Array<{ name: string; props: T }>, name: string): T => {
 const count = (text: string, needle: string) => text.split(needle).length - 1;
 
 describe('each readout appears once', () => {
-  it('RunStepTrack writes its step fraction once', () => {
-    const { container } = render(<RunStepTrack {...demo(RunStepTrackDemos, 'plan')} />);
-    const p = demo(RunStepTrackDemos, 'plan').run.plan!;
-    const frac = `${p.steps.filter((s) => s.status === 'completed').length}/${p.steps.length}`;
-    expect(count(container.textContent ?? '', frac)).toBe(1);
-  });
-
   it('PlanProgress writes its step fraction once, live and snapshot', () => {
     const live = demo(PlanProgressDemos, 'live').plan!;
     const a = render(<PlanProgress {...demo(PlanProgressDemos, 'live')} />);

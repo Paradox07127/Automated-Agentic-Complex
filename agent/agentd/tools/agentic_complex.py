@@ -19,6 +19,7 @@ from urllib.parse import urlencode, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fsutil import atomic_write_text  # noqa: E402
 from infra import paths  # noqa: E402
+from infra.mcp_stdio import RpcError, serve_stdio  # noqa: E402
 
 MAX_REQUEST = 1 << 20  # bytes of one JSON-RPC line
 UNTRUSTED = ("Source material from Agentic Complex (activity records and memory notes, partly written by tools). "
@@ -160,37 +161,24 @@ def serve(client, stream=sys.stdin.buffer, output=sys.stdout):
     tools = [{"name": name, "description": description, "inputSchema": schema,
               "annotations": {"readOnlyHint": read_only, "destructiveHint": False, "openWorldHint": False}}
              for name, (description, schema, read_only) in TOOLS.items()]
-    while True:
-        line = stream.readline(MAX_REQUEST + 1)
-        if not line or len(line) > MAX_REQUEST:
-            return  # an oversized frame ends the session rather than leave its tail to be read as a request
-        request_id, error = None, None
-        try:
-            message = json.loads(line)
-            if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
-                raise ValueError("invalid request")
-            request_id, method, params = message.get("id"), message.get("method"), message.get("params") or {}
-            if request_id is None:
-                continue  # a notification
-            if method == "initialize":
-                caller = _source((params.get("clientInfo") or {}).get("name"))
-                result = {"protocolVersion": params.get("protocolVersion", "2025-06-18"), "capabilities": {"tools": {}},
-                          "serverInfo": {"name": "agentic-complex", "version": "1"}}
-            elif method == "ping":
-                result = {}
-            elif method == "tools/list":
-                result = {"tools": tools}
-            elif method == "tools/call" and params.get("name") in TOOLS:
-                result = tool_result(client, params["name"], params.get("arguments", {}), caller)
-            elif method == "tools/call":
-                error = {"code": -32602, "message": f"Unknown tool: {params.get('name')}"}
-            else:
-                error = {"code": -32601, "message": "Method not found"}
-        except (ValueError, TypeError, AttributeError):
-            error = {"code": -32600, "message": "Invalid request"}
-        response = {"jsonrpc": "2.0", "id": request_id, **({"error": error} if error else {"result": result})}
-        output.write(json.dumps(response, ensure_ascii=False) + "\n")
-        output.flush()
+
+    def handle(method, params):
+        nonlocal caller
+        if method == "initialize":
+            caller = _source((params.get("clientInfo") or {}).get("name"))
+            return {"protocolVersion": params.get("protocolVersion", "2025-06-18"), "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "agentic-complex", "version": "1"}}
+        if method == "ping":
+            return {}
+        if method == "tools/list":
+            return {"tools": tools}
+        if method == "tools/call" and params.get("name") in TOOLS:
+            return tool_result(client, params["name"], params.get("arguments", {}), caller)
+        if method == "tools/call":
+            raise RpcError(-32602, f"Unknown tool: {params.get('name')}")
+        raise RpcError(-32601, "Method not found")
+
+    serve_stdio(stream, output, handle, MAX_REQUEST)
 
 
 # `agentic-complex install-mcp`: the agentic-complex MCP server's entry in one agent client's user settings.

@@ -142,31 +142,6 @@ class ChatRouteTests(unittest.TestCase):
             release.set()
             self.wait_settled()
 
-    def test_cancel_waiting_for_prewarm_lock(self):
-        from character_agent.harness.transport import HarnessError, ManagedClaudeSession
-        session = ManagedClaudeSession(Mock(), runner_path='unused')
-        queued, cancelled, stopped = threading.Event(), threading.Event(), threading.Event()
-        outcome = []
-
-        def stream():
-            queued.set()
-            try:
-                list(session.stream('hi', system_prompt='', replace_history=True, cancelled=cancelled))
-            except HarnessError as error:
-                outcome.append(error.code)
-            finally:
-                stopped.set()
-
-        with session._stream_lock:
-            worker = threading.Thread(target=stream)
-            worker.start()
-            self.assertTrue(queued.wait(1))
-            cancelled.set()
-            ended_while_locked = stopped.wait(.5)
-        worker.join(2)
-        self.assertTrue(ended_while_locked)
-        self.assertEqual(outcome, ['cancelled'])
-
     def test_question_reply_reads_chat_readiness_outside_switch_lock(self):
         topic = self.server.history.conversations.active
         run = 'asked'

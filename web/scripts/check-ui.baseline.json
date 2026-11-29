@@ -43,9 +43,6 @@
   "src/features/approval/QuestionBox.tsx": {
     "btn": 1
   },
-  "src/features/approval/QueueBar.module.css": {
-    "space": 1
-  },
   "src/features/approval/WaitMeter.module.css": {
     "space": 1
   },
@@ -65,20 +62,8 @@
   "src/features/delivery/VersionChain.tsx": {
     "btn": 1
   },
-  "src/features/health/HealthChain.module.css": {
-    "space": 4
-  },
-  "src/features/health/HealthChain.tsx": {
-    "btn": 1
-  },
   "src/features/kernel/KernelChain.module.css": {
     "space": 1
-  },
-  "src/features/plan/RunStepTrack.module.css": {
-    "space": 1
-  },
-  "src/features/plan/RunStepTrack.tsx": {
-    "btn": 1
   },
   "src/features/task/FileImpact.module.css": {
     "space": 1
@@ -764,14 +749,6 @@
   "src/surfaces/desktop/ConsoleRoot.module.css": {
     "space": 4
   },
-  "src/surfaces/desktop/HudRoot.module.css": {
-    "fontPx": 3,
-    "space": 5,
-    "radius": 1
-  },
-  "src/surfaces/desktop/HudRoot.tsx": {
-    "btn": 3
-  },
   "src/surfaces/desktop/PhotoRoot.module.css": {
     "fontPx": 7,
     "space": 16
@@ -826,17 +803,6 @@
   "src/surfaces/desktop/comm/Subtitle.tsx": {
     "btn": 1
   },
-  "src/surfaces/desktop/hud/HudLine.module.css": {
-    "fontPx": 4,
-    "space": 5,
-    "radius": 1
-  },
-  "src/surfaces/desktop/hud/HudLine.tsx": {
-    "btn": 2
-  },
-  "src/surfaces/desktop/hud/HudLineArt.css": {
-    "space": 1
-  },
   "src/surfaces/stack/CardFrame.module.css": {
     "color": 1,
     "space": 2
@@ -848,9 +814,6 @@
   "src/surfaces/stack/HudCardLooks.css": {
     "fontPx": 1,
     "space": 3
-  },
-  "src/surfaces/stack/SessionCard.tsx": {
-    "btn": 1
   },
   "src/surfaces/stack/cards/DesktopNotice.module.css": {
     "space": 1

@@ -7,7 +7,6 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { CmdRoot } from '../../src/surfaces/desktop/CmdRoot';
 import { DockRoot } from '../../src/surfaces/desktop/DockRoot';
-import { HudRoot } from '../../src/surfaces/desktop/HudRoot';
 import { logInfo } from '../../src/surfaces/desktop/hooks/useMountedLog';
 import { stubMatchMedia } from './mediaStub';
 
@@ -44,7 +43,6 @@ function mount(Root: ComponentType, hash: string) {
 describe('mounted lines', () => {
   it.each([
     [BubbleRoot, '#/bubble', 'mounted bubble #/bubble'],
-    [HudRoot, '#/hud', 'mounted hud #/hud'],
     [DockRoot, '#/dock', 'mounted dock #/dock'],
     [CmdRoot, '#/cmd', 'mounted cmd #/cmd'],
   ] as const)('entry %# sends one window.logInfo and nothing to window.webkit', (Root, hash, line) => {

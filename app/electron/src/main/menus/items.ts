@@ -1,7 +1,7 @@
 // The commands every menu item calls and the items the tray menu and the character menu share. An action whose port is not given is greyed.
 import type { MenuItemConstructorOptions } from 'electron';
 import { idsOfKeys } from '../../common/settings.ts';
-import { ABSENT_FEATURES, MENU_ROUTES, type MenuState, type QuietSpan, quietUntil } from '../../common/menus.ts';
+import { MENU_ROUTES, type MenuState, type QuietSpan, quietUntil } from '../../common/menus.ts';
 import { PushSource } from '../../common/push.ts';
 
 export type MenuItem = MenuItemConstructorOptions;
@@ -81,7 +81,7 @@ export function quietItem(s: MenuState, ports: MenuPorts): MenuItem {
 
 /** 自由活动: 全身 only. */
 export function freeRoamItem(s: MenuState, ports: MenuPorts): MenuItem | null {
-  if (ABSENT_FEATURES.has('freeRoam') || s.bust) return null;
+  if (s.bust) return null;
   const toggle = ports.toggleFreeRoam;
   return item('freeRoam', '自由活动', toggle, { checked: s.freeRoam });
 }

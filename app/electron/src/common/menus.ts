@@ -32,9 +32,6 @@ export const MENU_STATE_DEFAULTS: MenuState = {
   configError: null,
 };
 
-/** Features the app does not have, whose entries the menus leave out. */
-export const ABSENT_FEATURES: ReadonlySet<'freeRoam'> = new Set();
-
 /** The main window's hash routes the menus open. */
 export const MENU_ROUTES = {
   home: '/home', conversation: '/chat', diag: '/diag', turns: '/diag?tab=turns', character: '/character', settings: '/settings',

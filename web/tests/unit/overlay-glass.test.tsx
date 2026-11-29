@@ -1,17 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { useRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GlassRect, Region } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { stackScenario } from '../../src/mock/stack';
 import { useRegions } from '../../src/surfaces/desktop/hooks/useRegions';
-import { StackCardView } from '../../src/surfaces/stack/StackCardView';
 import { stubMatchMedia } from './mediaStub';
 
-// The desktop overlay as one card per panel: band fallback and card rects, and the error card without the unrelated button.
+// The desktop overlay as one card per panel: band fallback and card rects.
 
 stubMatchMedia();
 document.documentElement.dataset.surface = 'stack';
@@ -25,9 +23,9 @@ afterEach(() => {
 });
 
 describe('glass tint', () => {
-  // The bubble and HUD draw a band instead of a glass tint; reduced transparency and increased contrast turn it solid.
+  // The bubble draws a band instead of a glass tint; reduced transparency and increased contrast turn it solid.
   const surfaces = resolve(dirname(fileURLToPath(import.meta.url)), '../../src/surfaces');
-  for (const file of ['desktop/BubbleRoot.module.css', 'desktop/HudRoot.module.css']) {
+  for (const file of ['desktop/BubbleRoot.module.css']) {
     it(`${file} has no glass tint and a solid band fallback`, () => {
       const css = readFileSync(resolve(surfaces, file), 'utf8');
       expect(css, file).not.toMatch(/data-glass-mode|--ef-hud-glass\b/);
@@ -62,14 +60,5 @@ describe('glass rects', () => {
     render(<Panel />);
     await act(async () => {});
     expect(sent.at(-1)).toEqual([[{ x: 28, y: 8, width: 80, height: 22 }], [{ x: 16, y: 0, w: 360, h: 120 }]]);
-  });
-});
-
-describe('error card', () => {
-  it('offers 看出错 and no settings button unrelated to the cause', () => {
-    const card = stackScenario('task-error').cards.find((c) => c.kind === 'error')!;
-    render(<StackCardView card={card} index={1} total={1} top now={0} act={() => {}} />);
-    expect(screen.getByRole('button', { name: '查看详情' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '去权限与授权' })).toBeNull();
   });
 });

@@ -36,42 +36,35 @@ def validate(value):
 
 
 class FacingDecisions:
-    def __init__(self,semantic,execute,min_interval_s=180,clock=time.monotonic):
-        self.execute,self.clock=execute,clock
-        self.interval=max(5,min(30,min_interval_s))
-        self.lock=threading.RLock()
-        self.epoch=0;self.running=False;self.last=-math.inf;self.deferred=-math.inf
-        self.last_result=None;self.error=None
+    def __init__(self, execute, min_interval_s=180, clock=time.monotonic):
+        self.execute, self.clock = execute, clock
+        self.interval = max(5, min(30, min_interval_s))
+        self.lock = threading.RLock()
+        self.last = -math.inf
+        self.deferred = -math.inf
 
-    def set_min_interval(self,min_interval_s):
+    def set_min_interval(self, min_interval_s):
         with self.lock:
-            self.interval=max(5,min(30,min_interval_s))
+            self.interval = max(5, min(30, min_interval_s))
 
-    def defer(self,seconds):
+    def defer(self, seconds):
         """A foreground agent tool owns the next decision."""
         with self.lock:
-            self.epoch+=1;self.deferred=self.clock()+seconds
+            self.deferred = self.clock() + seconds
 
-    def apply(self,context,*,allowed,valid=lambda:True):
+    def apply(self, context, *, allowed, valid=lambda: True):
         with self.lock:
             # presence and doing are user_now's
             if not allowed or not valid() or context.get('presence') in ABSENT \
-                    or context.get('doing') in ('meeting','sharing') or context.get('giving_way'):
-                self.epoch+=1
+                    or context.get('doing') in ('meeting', 'sharing') or context.get('giving_way'):
                 return
-            attend=context.get('state') in ('listen','attend','attend_session') \
+            attend = context.get('state') in ('listen', 'attend', 'attend_session') \
                 or context.get('session') is not None and context.get('state') in ATTEND \
-                or context.get('attending',False)
-            if not any(context.get(k) for k in ('user_speaking','speaking','voicing')) and not attend:
-                self.last=-math.inf
+                or context.get('attending', False)
+            if not any(context.get(k) for k in ('user_speaking', 'speaking', 'voicing')) and not attend:
+                self.last = -math.inf
                 return
-            if self.clock()<self.deferred or self.running or self.clock()-self.last<self.interval:return
-            epoch=self.epoch;self.last=self.clock();self.running=True;self.error=None
-            def current():
-                with self.lock:return self.epoch==epoch and valid()
-            try:
-                value=dict(yaw_degrees=0,hold_seconds=60,reason='speech_or_attend')
-                receipt=self.execute(0,value['reason'],value['hold_seconds'],current)
-                if current():self.last_result={'decision':value,'receipt':receipt}
-            finally:
-                self.running=False
+            if self.clock() < self.deferred or self.clock() - self.last < self.interval:
+                return
+            self.last = self.clock()
+            self.execute(0, 'speech_or_attend', 60, valid)

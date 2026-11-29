@@ -86,7 +86,9 @@ export function KeysGroup() {
   const fixed: Array<[id: string, title: string, key: string]> = [
     ...PAGE_KEYS.map(([id, title, key]): [string, string, string] => [`hk_page_${id}`, title, key]),
     ['hk_cmdk', labelOf('hk_cmdk'), '⌘K'],
+    ['hk_new', '派发任务', '⌘N'],
     ['hk_find', '搜索设置', '⌘F'],
+    ['hk_esc', '返回主页', 'Esc'],
   ];
 
   return (

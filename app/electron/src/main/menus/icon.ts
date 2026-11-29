@@ -132,8 +132,13 @@ function capsule(x: number, y: number, w: number, h: number): Shape {
   return (px, py) => distance([px, py], a, b) <= r;
 }
 
+const ICON_CACHE = new Map<string, IconBitmap>();
+
 export function iconBitmap(state: MenuBarIconState, badge = 0): IconBitmap {
   const text = badge > 9 ? '9+' : String(Math.max(badge, 0));
+  const key = state === 'pendingApproval' ? `${state}:${text}` : state;
+  const cached = ICON_CACHE.get(key);
+  if (cached) return cached;
   const badgeWidth = Math.max(12, text.length * ADVANCE + 5);
   const badgeRect = { x: H + 9 - badgeWidth, y: 0, w: badgeWidth, h: 12 };
   const mark = MARKS[state];
@@ -171,7 +176,9 @@ export function iconBitmap(state: MenuBarIconState, badge = 0): IconBitmap {
       pixels[(py * width + px) * 4 + 3] = Math.round(alpha * 255);
     }
   }
-  return { width, height, pixels };
+  const bitmap: IconBitmap = { width, height, pixels };
+  ICON_CACHE.set(key, bitmap);
+  return bitmap;
 }
 
 /** `b` for the Windows notification area, which fits each icon into a square and has no template images: centred on a

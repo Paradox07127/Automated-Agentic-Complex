@@ -380,9 +380,14 @@ export function agentdLive(o: JsonObject) {
   };
 }
 
+/** The first of `ids` in a raw `missing_components` object; `undefined` when none match or `missing` is not an object. */
+export function firstMissingFrom(missing: unknown, ids = ['agentd', 'runtime.python']): string | undefined {
+  return isObject(missing) ? ids.find((id) => Object.hasOwn(missing, id)) : undefined;
+}
+
 /** The first of `ids` in `missing_components`; the default is what running agentd's Python scripts needs. */
 export function firstMissingComponent(config: Config, ids = ['agentd', 'runtime.python']): string | undefined {
-  return ids.find((id) => Object.hasOwn(config.missingComponents, id));
+  return firstMissingFrom(config.missingComponents, ids);
 }
 
 /** The agentd the supervisor starts: the dev directory's with `dev_resources`, else `agentd_dir`. */

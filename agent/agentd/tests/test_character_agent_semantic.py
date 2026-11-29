@@ -172,8 +172,10 @@ class SemanticTests(unittest.TestCase):
 
     def test_semantic_prompt_uses_the_characters_persona_binding(self):
         from character.binding import Bindings
+        (self.root / 'character-bindings.json').write_text(json.dumps({
+            'revision': 1, 'characters': {'aster': {'persona': {'overrides': {'identity': '她是一位刚到岗的测试员。'}}}},
+        }), encoding='utf-8')
         self.server.bindings = Bindings(self.root, self.server.characters, lambda: 'game')
-        self.server.bindings.update('aster', {'revision': 0, 'persona': {'overrides': {'identity': '她是一位刚到岗的测试员。'}}})
         self.c.semantic.run('thought', '返回JSON', {})
         self.assertIn('<identity>\n她是一位刚到岗的测试员。\n</identity>', self.sessions[0].calls[0]['system_prompt'])
 

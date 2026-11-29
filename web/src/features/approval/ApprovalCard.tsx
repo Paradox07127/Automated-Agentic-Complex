@@ -1,19 +1,15 @@
-import { useContext, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { CountdownLine, CountdownRing } from '../../charts';
 import { AGENT_NAME, type Approval, type ApprovalOutcome } from '../../domain';
 import type { CardAction } from '../../surfaces/stack/actions';
 import { Btn, Menu, type MenuItem } from '../../ui';
 import { Fold } from '../../ui/Fold';
-import { actionLine } from './actionLine';
 import { approvalOrigin, cwdFrom, fieldsOf, scopeLine, type ApprovalView, type Fields } from './approvalView';
 import { CmdBlock } from './CmdBlock';
 import { dangerRuleText } from './dangerRule';
 import { DecisionBar } from './DecisionBar';
 import { DecisionReceipt } from './DecisionReceipt';
 import { DiffPreview } from './DiffPreview';
-import { InSession } from './inSession';
-import { QueueBar } from './QueueBar';
-import { SessionApproval } from './SessionApproval';
 import { useCountdown } from './useCountdown';
 import styles from './ApprovalCard.module.css';
 import receiptStyles from './DecisionReceipt.module.css';
@@ -38,8 +34,6 @@ export interface ApprovalCardProps {
   surface?: 'main' | 'desk';
   /** 叠放计数「1/3」 */
   position?: { index: number; total: number };
-  /** 队列条「还有 N 张 · M 张危险」，不含当前这张 */
-  queue?: { more: number; dangerous: number };
   /** 差异预览默认展开 */
   previewOpen?: boolean;
   /** 已处理的回执；null 为待决定 */
@@ -69,9 +63,8 @@ export interface ApprovalCardProps {
 /** How long a dangerous 批准 stays 确认批准 waiting for the second click. */
 export const CONFIRM_MS = 1000;
 
-export function ApprovalCard({ approval: given, view, onExtra, surface = 'main', position, queue, previewOpen, outcome = null, timelineReason, sessionReason, onDecide, onOpenSession, onOpenTimeline, paper, compact, confirmDanger = paper != null, details = 'inline', busy = false }: ApprovalCardProps) {
+export function ApprovalCard({ approval: given, view, onExtra, surface = 'main', position, previewOpen, outcome = null, timelineReason, sessionReason, onDecide, onOpenSession, onOpenTimeline, paper, compact, confirmDanger = paper != null, details = 'inline', busy = false }: ApprovalCardProps) {
   const approval: Fields = given ?? fieldsOf(view!);
-  const inSession = useContext(InSession);
   const left = useCountdown(approval.seconds_left, outcome == null);
   const [scope, setScope] = useState(false);
   const [hint, setHint] = useState(false);
@@ -230,36 +223,6 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
     if (live && danger && (e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).closest('[data-approve]')) setHint(true);
   };
 
-  if (paper && inSession) {
-    const line = actionLine({ tool: approval.tool, cmd: approval.cmd, title: approval.title, dispatch, previewText: view?.previewText });
-    return (
-      <SessionApproval
-        title={approval.title}
-        line={line}
-        dangerous={danger}
-        dangerRule={approval.danger_rule ?? null}
-        cmd={approval.cmd && line.kind !== 'file' && line.kind !== 'url' && <CmdBlock cmd={approval.cmd} truncated={approval.summary_truncated} origLen={approval.orig_len} />}
-        diff={approval.content_preview ?? null}
-        details={<>{rule}{dispatchMeta}{preview}{links}</>}
-        source={[approval.source, approval.tool].filter(Boolean).join(' │ ')}
-        live={live}
-        receipt={receipt}
-        outcome={shown?.kind}
-        left={left}
-        windowS={approval.window_s}
-        hint={hint}
-        approveLabel={approveLabel}
-        primary={!position || position.index === 1}
-        more={more}
-        onAllow={allow}
-        onAlways={!danger && approval.scope_ok ? () => decide(true) : undefined}
-        grants={grants}
-        onDeny={deny}
-        onKeyDown={onPaperKey}
-      />
-    );
-  }
-
   if (paper) {
     return (
       <div className={styles.wrap} data-surface={surface}>
@@ -337,7 +300,6 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
           )}
           {live && <CountdownLine secondsLeft={left} windowS={approval.window_s} />}
         </article>
-        {queue && <QueueBar more={queue.more} dangerous={queue.dangerous} />}
       </div>
     );
   }
@@ -385,7 +347,6 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
         )}
         {live && <CountdownLine secondsLeft={left} windowS={approval.window_s} />}
       </article>
-      {queue && <QueueBar more={queue.more} dangerous={queue.dangerous} />}
     </div>
   );
 }

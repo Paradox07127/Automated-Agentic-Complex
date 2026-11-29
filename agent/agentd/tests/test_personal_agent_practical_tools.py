@@ -36,18 +36,18 @@ class ReminderToolsTests(unittest.TestCase):
         turn.open(lambda: True)
         return turn
 
-    def create_args(self, quote='十分钟后提醒我喝水'):
-        return {'text': '喝水', 'due_at': self.iso(), 'instruction_quote': quote}
+    def create_args(self):
+        return {'text': '喝水', 'due_at': self.iso()}
 
     def test_saved_receipt_survives_restart_and_semantic_retry(self):
         args = self.create_args()
-        first = self.turn(args['instruction_quote']).call('reminder_create', args, 'call-one')
+        first = self.turn('十分钟后提醒我喝水').call('reminder_create', args, 'call-one')
         self.assertTrue(first['saved'])
         self.assertEqual(first['reminder']['state'], 'armed')
         other = open_store(self.path)
         try:
             self.controller.server.commitments = Commitments(other, clock=lambda: self.now)
-            retry = self.turn(args['instruction_quote']).call('reminder_create', args, 'new-call-id')
+            retry = self.turn('十分钟后提醒我喝水').call('reminder_create', args, 'new-call-id')
             self.assertEqual(first, retry)
             self.assertEqual(len(self.controller.server.commitments.list()), 1)
         finally:
@@ -56,8 +56,8 @@ class ReminderToolsTests(unittest.TestCase):
     def test_one_instruction_can_request_the_same_reminder_at_two_distinct_times(self):
         quote = '十分钟和二十分钟后分别提醒我喝水'
         turn = self.turn(quote)
-        first = turn.call('reminder_create', self.create_args(quote))
-        later = {**self.create_args(quote), 'due_at': self.iso(1200)}
+        first = turn.call('reminder_create', self.create_args())
+        later = {**self.create_args(), 'due_at': self.iso(1200)}
         second = turn.call('reminder_create', later)
         self.assertNotEqual(first['reminder']['id'], second['reminder']['id'])
         self.assertEqual(turn.call('reminder_create', later)['reminder']['id'], second['reminder']['id'])
@@ -66,11 +66,11 @@ class ReminderToolsTests(unittest.TestCase):
     def test_a_reminder_can_wait_for_a_trigger_instead_of_a_time(self):
         quote = '等 codex 跑完提醒我看结果'
         turn = self.turn(quote)
-        args = {'text': '看结果', 'trigger': {'kind': 'session_done', 'agent': 'codex'}, 'instruction_quote': quote}
+        args = {'text': '看结果', 'trigger': {'kind': 'session_done', 'agent': 'codex'}}
         result = turn.call('reminder_create', args)
         self.assertEqual((result['reminder']['due_at'], result['reminder']['due_at_iso'], result['reminder']['trigger']),
                          (None, None, {'kind': 'session_done', 'agent': 'codex'}))
-        for bad in ({**args, 'due_at': self.iso()}, {'text': '看结果', 'instruction_quote': quote},
+        for bad in ({**args, 'due_at': self.iso()}, {'text': '看结果'},
                     {**args, 'trigger': {'kind': 'approval_waiting'}}, {**args, 'repeat': 'daily'}):
             self.assertIn('error', turn.call('reminder_create', bad), bad)
         self.assertEqual(len(self.store.list()), 1)
@@ -80,28 +80,28 @@ class ReminderToolsTests(unittest.TestCase):
         (_, once), (_, daily) = TEXTS['ja']
         for quote, text, repeat in ((once.format(title='修渲染', step='检查材质'), '「修渲染」の続き', None),
                                     (daily.format(title='修渲染'), '修渲染', 'daily')):
-            args = {'text': text, 'due_at': self.iso(), 'instruction_quote': quote, **({'repeat': repeat} if repeat else {})}
+            args = {'text': text, 'due_at': self.iso(), **({'repeat': repeat} if repeat else {})}
             result = self.turn(quote).call('reminder_create', args)
             self.assertTrue(result.get('saved'), (quote, result))
         self.assertEqual([i['repeat'] for i in self.store.list()], [None, 'daily'])
 
     def test_build_add_and_set_wordings_create_a_reminder(self):
-        for quote in ('帮我建一个提醒：十分钟后喝水', '再帮我加一个提醒，十分钟后喝水', '设个提醒，十分钟后喝水',
-                      '定个闹钟，十分钟后喝水', '新建一条提醒：十分钟后喝水', '十分钟后提醒一下喝水',
-                      '安排一个十分钟后喝水的提醒'):
-            result = self.turn(quote).call('reminder_create', self.create_args(quote))
+        for index, quote in enumerate(('帮我建一个提醒：十分钟后喝水', '再帮我加一个提醒，十分钟后喝水', '设个提醒，十分钟后喝水',
+                                       '定个闹钟，十分钟后喝水', '新建一条提醒：十分钟后喝水', '十分钟后提醒一下喝水',
+                                       '安排一个十分钟后喝水的提醒')):
+            result = self.turn(quote, f'run-{index}').call('reminder_create', self.create_args())
             self.assertTrue(result.get('saved'), (quote, result))
         self.assertEqual(len(self.store.list()), 7)
 
     def test_a_quote_with_the_full_stop_creates_the_reminder(self):
         quote = '10分钟后提醒我起来喝水。'
-        result = self.turn(quote).call('reminder_create', {'text': '喝水', 'due_at': self.iso(), 'instruction_quote': quote})
+        result = self.turn(quote).call('reminder_create', {'text': '喝水', 'due_at': self.iso()})
         self.assertTrue(result.get('saved'), result)
         self.assertEqual([i['text'] for i in self.store.list()], ['喝水'])
 
     def test_delete_removes_receipt_text_and_prevents_late_retry_resurrection(self):
         args = self.create_args()
-        turn = self.turn(args['instruction_quote'])
+        turn = self.turn('十分钟后提醒我喝水')
         first = turn.call('reminder_create', args)
         self.store.delete(first['reminder']['id'])
         raw = str(self.db.execute("SELECT request,answer FROM idempotency_receipts WHERE key LIKE 'character-reminder:%'").fetchall())
@@ -112,7 +112,7 @@ class ReminderToolsTests(unittest.TestCase):
 
     def test_replayed_write_receipt_returns_current_reminder_state(self):
         args = self.create_args()
-        turn = self.turn(args['instruction_quote'])
+        turn = self.turn('十分钟后提醒我喝水')
         first = turn.call('reminder_create', args)
         self.store.cancel(first['reminder']['id'])
         retry = turn.call('reminder_create', args)
@@ -140,7 +140,7 @@ class ReminderToolsTests(unittest.TestCase):
 
     def test_time_and_current_run_are_required(self):
         args = self.create_args()
-        turn = self.turn(args['instruction_quote'])
+        turn = self.turn('十分钟后提醒我喝水')
         for due in ('2026-11-03T09:00:00.000', self.iso(-1), self.iso(367 * 86400)):
             result = turn.call('reminder_create', {**args, 'due_at': due})
             self.assertIn(result['error']['code'], ('reminder_timezone_required', 'reminder_time_out_of_range'))
@@ -157,7 +157,7 @@ class ReminderToolsTests(unittest.TestCase):
             case.server.commitments = Commitments(case.db, lock=case.server.memory.lock, clock=lambda: self.now)
             quote = '十分钟后提醒我喝水'
             def script(session, prompt, options):
-                yield from session.use(options, 'reminder_create', self.create_args(quote))
+                yield from session.use(options, 'reminder_create', self.create_args())
                 yield from chat(session, prompt, options)
             case.script = script
             body, _ = case.line(quote)
@@ -176,8 +176,7 @@ class ReminderToolsTests(unittest.TestCase):
         return turn
 
     def answer_args(self, **args):
-        return {'text': '续费', 'due_at': self.iso(28 * 86400), 'instruction_quote': '提醒我月底前续费',
-                'time_quote': '11月28日上午十点', **args}
+        return {'text': '续费', 'due_at': self.iso(28 * 86400), **args}
 
     def test_time_can_come_from_the_users_answer_to_her_question(self):
         turn = self.answered('提醒我月底前续费')
@@ -186,12 +185,6 @@ class ReminderToolsTests(unittest.TestCase):
         self.assertEqual(result['reminder']['due_at'], self.now + 28 * 86400)
         self.assertEqual(turn.call('reminder_create', self.answer_args())['reminder']['id'], result['reminder']['id'])
         self.assertEqual(len(self.store.list()), 1)
-
-    def test_time_quote_is_part_of_the_request_identity(self):
-        turn = self.answered('提醒我月底前续费')
-        first = turn.call('reminder_create', self.answer_args())
-        second = turn.call('reminder_create', self.answer_args(time_quote='28号十点'))
-        self.assertNotEqual(first['reminder']['id'], second['reminder']['id'])
 
     def test_blank_instruction_text_is_refused(self):
         saved = self.answered('提醒我月底前续费').call('reminder_create', self.answer_args(text='月底前续费会员'))
@@ -203,17 +196,16 @@ class ReminderToolsTests(unittest.TestCase):
     def test_reschedule_and_cancel_check_revision_and_receipt(self):
         item = self.store.add('喝水', self.now + 600)
         args = {'reminder_id': item['id'], 'expected_revision': 1, 'action': 'reschedule',
-                'due_at': self.iso(1200), 'instruction_quote': '把喝水提醒改到二十分钟后'}
-        first = self.turn(args['instruction_quote']).call('reminder_update', args)
+                'due_at': self.iso(1200)}
+        first = self.turn('把喝水提醒改到二十分钟后').call('reminder_update', args)
         self.assertEqual(first['reminder']['revision'], 2)
         self.assertEqual(first['reminder']['due_at'], self.now + 1200)
-        self.assertEqual(self.turn(args['instruction_quote']).call('reminder_update', args), first)
-        cancelled = {'reminder_id': item['id'], 'expected_revision': 1, 'action': 'cancel',
-                     'instruction_quote': '取消喝水提醒'}
-        result = self.turn(cancelled['instruction_quote'], 'next-run').call('reminder_update', cancelled)
+        self.assertEqual(self.turn('把喝水提醒改到二十分钟后').call('reminder_update', args), first)
+        cancelled = {'reminder_id': item['id'], 'expected_revision': 1, 'action': 'cancel'}
+        result = self.turn('取消喝水提醒', 'next-run').call('reminder_update', cancelled)
         self.assertEqual(result['error']['code'], 'commitment_changed')
         cancelled['expected_revision'] = 2
-        result = self.turn(cancelled['instruction_quote'], 'next-run').call('reminder_update', cancelled)
+        result = self.turn('取消喝水提醒', 'next-run').call('reminder_update', cancelled)
         self.assertEqual(result['reminder']['state'], 'cancelled')
 
     def added(self, *texts):
@@ -225,7 +217,7 @@ class ReminderToolsTests(unittest.TestCase):
 
     def update(self, quote, item, action='cancel', **args):
         return self.turn(quote).call('reminder_update', {'reminder_id': item['id'], 'expected_revision': 1,
-                                                         'action': action, 'instruction_quote': quote, **args})
+                                                         'action': action, **args})
 
     def test_that_reminder_is_the_only_active_one(self):
         item, = self.added('喝水')
@@ -259,8 +251,7 @@ class ReminderToolsTests(unittest.TestCase):
         self.assertTrue(first.get('saved'), first)
         self.assertEqual(self.update('交周报的提醒搞定了', item, 'complete'), first)
         result = self.turn('交周报的提醒搞定了', 'next-run').call('reminder_update', {
-            'reminder_id': item['id'], 'expected_revision': 1, 'action': 'complete',
-            'instruction_quote': '交周报的提醒搞定了'})
+            'reminder_id': item['id'], 'expected_revision': 1, 'action': 'complete'})
         self.assertEqual(result.get('error', {}).get('code'), 'commitment_changed', result)
 
     def test_that_reminder_just_delivered_can_be_snoozed(self):

@@ -28,19 +28,6 @@ class MemorySyncMixin:
         pick = getattr(mouth, "pick_facts", None)  # test doubles of Mouth have none
         derived = trace["remember"] and self.page_text_allowed() and source not in ("proactive", "ritual", "tap")
         facts = pick(query, derived=derived, character_id=self.character) if pick is not None else {"trusted": [], "low_trust": []}
-        recall = getattr(mouth, "pick_history", None)
-        if recall is not None and self.history is not None and trace["remember"]:
-            try:
-                recall(self.history.search(query, character_id=self.character))
-            except sqlite3.Error:
-                pass  # a failed search must not end the line
-        recall = getattr(mouth, "pick_episodes", None)
-        if recall is not None and self.episodes is not None and trace["remember"] and self.page_text_allowed() \
-                and source not in ("proactive", "ritual", "tap"):
-            try:
-                recall(*self.episodes.recall(query, self.clock(), character_id=self.character))
-            except sqlite3.Error:
-                pass
         used = [(f["fact_id"], f["version"]) for f in facts["trusted"] + facts["low_trust"]]
         with self._write_lock:
             if trace["reset"] != self.reset_generation:

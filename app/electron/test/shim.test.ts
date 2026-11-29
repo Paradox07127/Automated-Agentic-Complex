@@ -87,6 +87,36 @@ test('a push reaches an accepted subscription until it unsubscribes', async () =
   assert.equal(seen.length, 1);
 });
 
+test('window.onRoute deduplicates listeners, unsubscribes once empty, and resubscribes cleanly', async () => {
+  const { calls, push } = install('main', { ok: true, value: null });
+  const a: string[] = [], b: string[] = [];
+  const cbA = (r: string) => a.push(r);
+  const offA1 = g.window.agenticComplex.window.onRoute(cbA);
+  const offA2 = g.window.agenticComplex.window.onRoute(cbA);
+  const offB = g.window.agenticComplex.window.onRoute((r: string) => b.push(r));
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(calls, [['window.onRoute', [1]]]);
+  push()(1, 'route', 'event', { event: 'route', id: null, data: '/settings' });
+  assert.deepEqual([a, b], [['/settings'], ['/settings']]);
+  offA1();
+  offA2();
+  push()(1, 'route', 'event', { event: 'route', id: null, data: '/home' });
+  assert.deepEqual([a, b], [['/settings'], ['/settings', '/home']]);
+  offB();
+  offB();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(calls, [['window.onRoute', [1]], ['events.unsubscribe', [1]]]);
+  push()(1, 'route', 'event', { event: 'route', id: null, data: '/ignored' });
+  assert.deepEqual([a, b], [['/settings'], ['/settings', '/home']]);
+  const c: string[] = [];
+  const offC = g.window.agenticComplex.window.onRoute((r: string) => c.push(r));
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(calls.at(-1), ['window.onRoute', [2]]);
+  push()(2, 'route', 'event', { event: 'route', id: null, data: '/chat' });
+  assert.deepEqual(c, ['/chat']);
+  offC();
+});
+
 test('files.adoptDropped and files.adoptPasted go to the preload channels, not through invoke', async () => {
   g.window = {};
   const calls: Calls = [];

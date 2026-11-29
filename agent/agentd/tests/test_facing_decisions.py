@@ -1,8 +1,6 @@
-import copy
 import os
 from pathlib import Path
 import sys
-import threading
 import time
 import unittest
 from types import SimpleNamespace
@@ -26,7 +24,7 @@ class RuleFacingTests(unittest.TestCase):
                 # As the shell's writeAtomic does: a new file each time; one mtime for all, as a coarse Windows clock gives.
                 staged=path.with_suffix('.tmp'); staged.write_text(text, encoding='utf-8'); os.utime(staged, ns=(1, 1)); os.replace(staged, path)
             execute=Mock()
-            service=FacingDecisions(Semantic(),execute)
+            service=FacingDecisions(execute)
             server=SimpleNamespace(activity=lambda:dict(activity='reading',related_session_ids=[]),attention=None,
                 registry=SimpleNamespace(snapshot=lambda:dict(focus=dict(display_session=None,state='idle'))),
                 _turn_trace=None,gate=SimpleNamespace(fullscreen=False,user_speaking=True,meeting=False),
@@ -65,24 +63,20 @@ class RuleFacingTests(unittest.TestCase):
                            ({'presence':'present','doing':'idle','speaking':True},0),
                            ({'giving_way':True,'speaking':True},None)):
             with self.subTest(extra=extra):
-                semantic=Semantic();sent=[]
-                service=FacingDecisions(semantic,lambda *args:sent.append(args))
+                sent=[]
+                service=FacingDecisions(lambda *args:sent.append(args))
                 service.apply({'activity':'reading','state':'idle',**extra},allowed=True)
-                FacingDecisionTests.settle(self,service)
                 self.assertEqual([a[0] for a in sent],[] if yaw is None else [yaw])
-                self.assertEqual(semantic.calls,[])
 
     def test_foreground_defer_wins_then_rules_resume(self):
-        semantic=Semantic();sent=[];now=[0]
-        service=FacingDecisions(semantic,lambda *args:sent.append(args),clock=lambda:now[0])
+        sent=[];now=[0]
+        service=FacingDecisions(lambda *args:sent.append(args),clock=lambda:now[0])
         service.defer(60)
         service.apply({'user_speaking':True},allowed=True)
         self.assertEqual(sent,[])
         now[0]=60
         service.apply({'user_speaking':True},allowed=True)
-        FacingDecisionTests.settle(self,service)
         self.assertEqual([a[0] for a in sent],[0])
-        self.assertEqual(semantic.calls,[])
 
     def test_hour_of_production_scene_updates_never_calls_models(self):
         import ast
@@ -106,7 +100,7 @@ class RuleFacingTests(unittest.TestCase):
                 server=agentd_server.AgentdServer(('127.0.0.1',48810),'hook','ui',attention=attention)
             server.character_agent=SimpleNamespace(semantic=semantic,_permitted=lambda _:True,busy=lambda:False)
             server.activity_decisions=ActivityDecisions(semantic,clock=lambda:now[0])
-            server.facing_decisions=FacingDecisions(semantic,Mock(),clock=lambda:now[0])
+            server.facing_decisions=FacingDecisions(Mock(),clock=lambda:now[0])
             server.spatial.capabilities={'face':None}
             server.state_view=None
             server.capture=module.build_capture(server.feed,attention,semantic,directory,True,False)
@@ -140,23 +134,7 @@ class RuleFacingTests(unittest.TestCase):
             self.assertEqual(set(decisions),{'rules'})
 
 
-class Semantic:
-    def __init__(self,value=None,error=False):
-        self.value=value or dict(yaw_degrees=-67,hold_seconds=40,reason='侧身一起核对资料')
-        self.calls=[];self.error=error;self.entered=threading.Event();self.release=threading.Event();self.release.set()
-    def run(self,purpose,instructions,evidence,**kwargs):
-        self.calls.append((purpose,copy.deepcopy(evidence)));self.entered.set();self.release.wait(2)
-        if self.error:raise ValueError('semantic_busy')
-        kwargs['validate_output'](self.value)
-        return dict(value=self.value,run_id='semantic-facing')
-
-
 class FacingDecisionTests(unittest.TestCase):
-    def settle(self,service):
-        until=time.monotonic()+3
-        while service.running and time.monotonic()<until:time.sleep(.001)
-        self.assertFalse(service.running)
-
     def test_invalid_model_values_are_rejected(self):
         for yaw in (True,181,float('nan'),'180'):
             with self.assertRaises(ValueError):validate(dict(yaw_degrees=yaw,reason='bad',hold_seconds=60))

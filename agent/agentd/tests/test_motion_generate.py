@@ -490,8 +490,10 @@ class GenerateRouteTest(base.MotionCase):
         from character.binding import Bindings
         self.performer()
         self.server.character = "aster"
+        (self.state / "character-bindings.json").write_text(
+            json.dumps({"revision": 1, "characters": {"aster": {"motion": {"driver": "game"}}}}),
+            encoding="utf-8")
         self.server.bindings = Bindings(self.state, self.server.characters, lambda: self.settings.backend)
-        self.server.bindings.update("aster", {"revision": 0, "motion": {"driver": "game"}})
         self.assertEqual(self.request("POST", "/motions/generate", request()), (409, {"error": "motion_backend_game"}))
         self.server.character = "birch"
         self.assertEqual(self.request("POST", "/motions/generate", request(request_id="mr-00000000000000ff"))[0], 202)

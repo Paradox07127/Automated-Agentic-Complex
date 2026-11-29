@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CodeBlock, RawFold, TraceLine } from '../../src/features/trace';
+import { CodeBlock, RawFold } from '../../src/features/trace';
 
 afterEach(cleanup);
 
@@ -46,34 +46,5 @@ describe('RawFold', () => {
   it('shows at most 3 summary lines', () => {
     const { container } = render(<RawFold summary={['a', 'b', 'c', 'd']} raw="x" />);
     expect(container.querySelectorAll('[data-summary] li')).toHaveLength(3);
-  });
-});
-
-describe('TraceLine', () => {
-  it('expands and collapses from the keyboard', () => {
-    render(
-      <TraceLine title="执行命令" desc="git log --since=monday" state="completed" durationMs={400}>
-        <p>输出</p>
-      </TraceLine>,
-    );
-    const row = screen.getByRole('button', { name: /执行命令/ });
-    expect(row.getAttribute('tabindex')).toBe('0');
-    expect(row.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByText('输出')).toBeNull();
-    fireEvent.keyDown(row, { key: 'Enter' });
-    expect(row.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByText('输出')).toBeTruthy();
-    fireEvent.keyDown(row, { key: ' ' });
-    expect(row.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.keyDown(row, { key: 'ArrowRight' });
-    expect(row.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.keyDown(row, { key: 'ArrowLeft' });
-    expect(row.getAttribute('aria-expanded')).toBe('false');
-  });
-
-  it('is a plain row without detail, and reads its duration through formatMs', () => {
-    const { container } = render(<TraceLine title="读取目录" state="completed" durationMs={1250} />);
-    expect(screen.queryByRole('button')).toBeNull();
-    expect(container.textContent).toContain('1.3 s');
   });
 });

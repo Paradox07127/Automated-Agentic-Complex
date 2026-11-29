@@ -190,6 +190,8 @@ describe(' 快捷键', () => {
     expect(screen.getByText('打开快速输入')).toBeTruthy();
     expect(document.querySelector('#set-hk_page_overview')?.textContent).toBe('⌘1每日简报');
     expect(document.querySelector('#set-hk_page_memory')?.textContent).toContain('⌘3');
+    expect(document.querySelector('#set-hk_new')?.textContent).toBe('⌘N派发任务');
+    expect(document.querySelector('#set-hk_esc')?.textContent).toBe('Esc返回主页');
   });
 
   it('shows which hotkey is recording and restores its button when recording is cancelled', async () => {

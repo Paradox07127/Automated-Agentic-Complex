@@ -5,8 +5,7 @@ from pathlib import Path
 import threading
 
 from brain.language import SUPPORTED
-from brain.persona import BASE_LANGUAGE, LOCALIZED, SECTIONS, render_persona
-from fsutil import atomic_write_json
+from brain.persona import BASE_LANGUAGE, LOCALIZED
 
 
 def effective(server, cid=None):
@@ -68,56 +67,3 @@ class Bindings:
     def voice(self, cid):
         voice = self.effective(cid)["voice"]
         return None if voice is None else (voice["voice_id"], voice["language"])
-
-    def update(self, cid, body, check=None):
-        known = self.repository.ids()
-        if cid not in known:
-            return 404, {"error": "unknown_character"}
-        if not isinstance(body, dict) or type(body.get("revision")) is not int \
-                or set(body) - {"revision", "voice", "motion", "persona"}:
-            return 400, {"error": "invalid_payload"}
-        for key, fields in (("voice", {"voice_id", "language"}), ("motion", {"driver"}), ("persona", {"overrides"})):
-            value = body.get(key)
-            if value is not None and (not isinstance(value, dict) or set(value) != fields):
-                return 400, {"error": "invalid_payload"}
-        voice, motion, persona = body.get("voice"), body.get("motion"), body.get("persona")
-        if voice is not None and any(not isinstance(value, str) or not 0 < len(value) <= 64 for value in voice.values()):
-            return 400, {"error": "invalid_voice"}
-        if motion is not None and motion["driver"] not in ("game", "generated"):
-            return 400, {"error": "invalid_motion_driver"}
-        if persona is not None:
-            overrides = persona["overrides"]
-            if not isinstance(overrides, dict) or set(overrides) - {*SECTIONS, "post_history_instructions", "familiarity_rules"}:
-                return 400, {"error": "invalid_persona_override"}
-            card = self.repository.load_card(cid)
-            try:
-                for key, value in overrides.items():
-                    original = card.get(key, "")
-                    if not (type(value) is type(original) or type(value) in (int, float) and type(original) in (int, float)) \
-                            or len(json.dumps(value, ensure_ascii=False, allow_nan=False)) > 20000:
-                        return 400, {"error": "invalid_persona_override"}
-                render_persona({**card, **overrides})
-            except (ValueError, KeyError, TypeError):
-                return 400, {"error": "invalid_persona_override"}
-        with self._lock:
-            if body["revision"] != self.revision:
-                return 409, {"error": "revision_conflict", "revision": self.revision}
-            characters = {key: value for key, value in self._characters.items() if key in known}
-            record = dict(characters.get(cid, {}))
-            for key in ("voice", "motion", "persona"):
-                if key in body:
-                    if body[key] is None:
-                        record.pop(key, None)
-                    else:
-                        record[key] = deepcopy(body[key])
-            if check is not None:
-                check({"motion": record.get("motion", {"driver": self.motion_backend()}),
-                       "persona": record.get("persona", {"overrides": {}})})
-            if record:
-                characters[cid] = record
-            else:
-                characters.pop(cid, None)
-            revision = self.revision + 1
-            atomic_write_json(self.path, {"revision": revision, "characters": characters})
-            self.revision, self._characters = revision, characters
-            return 200, self.effective(cid)

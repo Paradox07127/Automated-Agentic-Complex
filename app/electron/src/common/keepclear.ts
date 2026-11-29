@@ -1,7 +1,7 @@
 // on the Companion side: when to ask the renderer to walk her
 // clear of the user's targets over her body. Rects are in the placement space of src/common/placement.ts.
 import { fnv1a64 } from './agentd.ts';
-import { intersection, type Rect } from './placement.ts';
+import { boxContains, boxGrow, intersection, type Rect, union } from './placement.ts';
 
 export type KeepClearKind = 'text_input' | 'caret' | 'control' | 'dialog' | 'banner' | 'ime' | 'near_clicks' | 'video' | 'game';
 const PRIORITY: KeepClearKind[] = ['dialog', 'banner', 'caret', 'text_input', 'ime', 'control', 'near_clicks', 'video', 'game'];
@@ -30,7 +30,6 @@ export function gap(a: Rect, b: Rect): number {
 }
 
 const rank = (kind: KeepClearKind) => PRIORITY.indexOf(kind);
-const grow = (r: Rect, d: number): Rect => ({ x: r.x - d, y: r.y - d, w: r.w + 2 * d, h: r.h + 2 * d });
 
 /** KeepClearState: one per connection; `update` every tick. */
 export class KeepClearState {
@@ -42,7 +41,7 @@ export class KeepClearState {
   /** `body` is her capsules' bounds, null without any; `keyIdle` the seconds since the last key press. */
   update(rects: KeepClearRect[], body: Rect | null, keyIdle: number, blocked: boolean, now: number): KeepClearOutput | null {
     const valid = rects.filter((r) => r.frame.w > 0 && r.frame.h > 0);
-    const hits = blocked || body === null ? [] : valid.filter((r) => intersection(grow(r.frame, KEEP_CLEAR.margin), body) !== null);
+    const hits = blocked || body === null ? [] : valid.filter((r) => intersection(boxGrow(r.frame, KEEP_CLEAR.margin), body) !== null);
     if (hits.length === 0) {
       this.runSince = null;
       if (!this.outstanding) return null;
@@ -70,8 +69,6 @@ export class KeepClearState {
   }
 }
 
-const contains = (r: Rect, p: { x: number; y: number }) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
-
 /** The pass-through rects the pointer pressed in or rested on. */
 export class ControlTargets {
   private hover: { frame: Rect; since: number } | null = null;
@@ -81,7 +78,7 @@ export class ControlTargets {
 
   /** Each tick: `g` the pointer, `passThrough` the rects sent in `pass_through`, `pressStarted` a press since the last tick. */
   update(g: { x: number; y: number }, passThrough: readonly Rect[], pressStarted: boolean, now: number): void {
-    const under = passThrough.findLast((r) => contains(r, g));
+    const under = passThrough.findLast((r) => boxContains(r, g));
     const same = (r: Rect) => JSON.stringify(r) === JSON.stringify(under);
     if (under) {
       const since = this.hover && same(this.hover.frame) ? this.hover.since : now;
@@ -147,9 +144,4 @@ export function capsuleBounds(capsules: unknown): Rect | null {
     box = box === null ? one : union(box, one);
   }
   return box;
-}
-
-function union(a: Rect, b: Rect): Rect {
-  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
-  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
 }

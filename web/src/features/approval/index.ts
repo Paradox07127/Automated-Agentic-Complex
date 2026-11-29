@@ -8,6 +8,4 @@ export * from './dangerRule';
 export * from './DiffPreview';
 export * from './inSession';
 export * from './QuestionBox';
-export * from './QueueBar';
-export * from './SessionApproval';
 export * from './WaitMeter';

@@ -143,24 +143,33 @@ export function settingsOps(ctx: OpsContext): Ops {
    *  (the link sends a stored table when her list comes); a character without one gets one only to turn it off. */
   const setSwitch = (id: string, on: boolean) => {
     let characters: string[];
+    let doc: Record<string, unknown>;
     try {
       characters = loadConfig(path, platform).characters.map((c) => c.id);
+      doc = readObject(path);
     } catch (e) {
       ctx.log(`${id} save: ${e instanceof Error ? e.message : String(e)}`);
       return;
     }
     const current = ctx.avatar?.currentCharacter ?? null;
+    let dirty = false;
+    let currentSave: { character: string; table: Record<string, boolean> } | null = null;
     for (const character of characters) {
-      const stored = storedSwitches(readObject(path), character);
+      const stored = storedSwitches(doc, character);
       if (stored === null && on) continue;
       const table = { ...stored, [id]: on };
       if (character === current && ctx.looks) {
-        const failed = (why: string) => ctx.log(`${id} save ${character} failed: ${why}`);
-        ctx.looks.saveSwitches(character, table).then((r) => { if (r.error !== undefined) failed(r.error); },
-          (e: unknown) => failed(e instanceof Error ? e.message : String(e)));
+        currentSave = { character, table };
       } else {
-        writeObject(path, withSwitches(readObject(path), character, table));
+        doc = withSwitches(doc, character, table);
+        dirty = true;
       }
+    }
+    if (dirty) writeObject(path, doc);
+    if (currentSave && ctx.looks) {
+      const failed = (why: string) => ctx.log(`${id} save ${currentSave.character} failed: ${why}`);
+      ctx.looks.saveSwitches(currentSave.character, currentSave.table).then((r) => { if (r.error !== undefined) failed(r.error); },
+        (e: unknown) => failed(e instanceof Error ? e.message : String(e)));
     }
   };
   let saving: Promise<unknown> = Promise.resolve();

@@ -9,7 +9,6 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from brain import characters  # noqa: E402
-from personal.episodes import Episodes  # noqa: E402
 from personal.history import History  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
@@ -20,7 +19,7 @@ from test_server import EVENTS, HOOK, UI  # noqa: E402
 import test_speech  # noqa: E402
 from test_turn import relay_for, wait_for  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
-from support import add_episode, serve_in_thread  # noqa: E402
+from support import serve_in_thread  # noqa: E402
 
 REPLY = ["[intent:greet]你来了", "，管理员。"]
 SHOWN = "你来了，管理员。"
@@ -245,76 +244,6 @@ class PageTest(HistoryServerCase):
     def test_no_history_is_503(self):
         self.server.history = None
         self.assertEqual(self.request("GET", "/history"), (503, {"error": "no_history", "detail": "对话记录未开启"}))
-
-
-class RecallTest(HistoryServerCase):
-    def recalled(self, body):
-        """What the mouth's pick_history got for one /say, with one matching turn older than a full window."""
-        picked = []
-
-        class RecallMouth(test_server.FakeMouth):
-            def pick_history(self, entries):
-                picked.append(entries)
-
-        self.server.mouth = RecallMouth(REPLY)
-        for turn_id, user_text in (("old", "帮我部署一下服务"), *((f"f{i}", f"闲聊{i}") for i in range(8))):
-            self.server.history.record(turn_id=turn_id, source="text", character_id="aster", persona_revision="abc",
-                                       user_text=user_text, reply="好", state="completed", started_at=100.0)
-        conn, response = self.open_feed()
-        self.assertEqual(self.request("POST", "/say", body)[0], 202)
-        self.lines_until_final(response)
-        conn.close()
-        return picked
-
-    def test_the_matching_old_turn_reaches_the_mouth(self):
-        [entries] = self.recalled({"text": "再部署一次"})
-        self.assertEqual([(e["turn_id"], e["user_text"]) for e in entries], [("old", "帮我部署一下服务")])
-
-    def test_a_no_memory_turn_recalls_nothing(self):
-        self.assertEqual(self.recalled({"text": "再部署一次", "no_memory": True}), [])
-
-
-class EpisodeRecallTest(HistoryServerCase):
-    def setUp(self):
-        super().setUp()
-        picked = self.picked = []
-
-        class RecallMouth(test_server.FakeMouth):
-            def pick_episodes(self, label, episodes, overview=None):
-                picked.append((label, episodes, overview))
-
-        self.server.mouth = RecallMouth(REPLY)
-        self.server.episodes = Episodes(open_store(self.db))
-        self.server.share_page_text = True
-        self.now = time.time()
-        self.server.clock = lambda: self.now
-        add_episode(self.server.episodes, self.now - 900, self.now - 300, "修登录bug", "你在排查登录接口。")
-
-    def say(self, body):
-        conn, response = self.open_feed()
-        self.assertEqual(self.request("POST", "/say", body)[0], 202)
-        self.lines_until_final(response)
-        conn.close()
-
-    def test_the_episodes_of_the_time_asked_about_reach_the_mouth(self):
-        self.say({"text": "刚才在干嘛"})
-        [(label, episodes, overview)] = self.picked
-        self.assertEqual((label, [e["title"] for e in episodes]), ("刚才半小时", ["修登录bug"]))
-        self.assertTrue(overview.endswith(" 修登录bug"), overview)
-
-    def test_without_page_text_or_with_no_memory_nothing_is_recalled(self):
-        self.say({"text": "刚才在干嘛", "no_memory": True})
-        self.server.share_page_text = False
-        self.say({"text": "刚才在干嘛"})
-        self.assertEqual(self.picked, [])
-
-    def test_a_proactive_or_ritual_line_recalls_nothing(self):
-        trace = {"remember": True, "reset": self.server.reset_generation, "turn_id": "p1"}
-        for source in ("proactive", "ritual"):
-            self.server._use_facts(trace, threading.Event(), self.server.mouth, "刚才", source=source)
-        self.assertEqual(self.picked, [])
-        self.server._use_facts(trace, threading.Event(), self.server.mouth, "刚才", source="text")
-        self.assertEqual([label for label, *_ in self.picked], ["刚才半小时"])
 
 
 class SourceTest(HistoryServerCase):

@@ -48,7 +48,7 @@ class LiveSettingsTest(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server._stopped.set)
         server.behavior = Behavior(lambda: {}, lambda *_: None)
-        server.facing_decisions = FacingDecisions(None, lambda *_: None, 180)
+        server.facing_decisions = FacingDecisions(lambda *_: None, 180)
         server.proactive = Proactive(None, server.gate, lambda *_: None, lambda *_, **__: None, lambda: False,
                                      break_minutes=60, water_minutes=90)
         server.egress = EgressPolicy()

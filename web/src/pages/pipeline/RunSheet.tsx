@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { AgentdCallError, get, seg } from '../../bridge/agentd';
-import { serverFaultText } from '../../domain/errorText';
+import { get, seg } from '../../bridge/agentd';
+import { readReasonText } from '../../domain/errorText';
 import { formatClock, formatMs } from '../../domain';
 import { secToMs } from '../../domain/units';
 import { RawFold } from '../../features/trace';
@@ -52,15 +52,12 @@ const REDACTED: Readonly<Record<string, string>> = {
 };
 const PURPOSE: Readonly<Record<string, string>> = { memory_extract: '记忆提炼（后台整理）', conversation: '对话记录' };
 
-function reasonOf(e: unknown): string {
-  if (!(e instanceof AgentdCallError)) return '读取失败';
-  if (e.code === 'offline') return '后台服务已断开';
-  const fault = serverFaultText(e);
-  if (fault) return fault;
-  if (e.code === 'unknown_memory_run') return '该生成记录已不存在';
-  if (e.code === 'no_memory') return '后台服务未开启记忆功能';
-  return e.status === 0 ? '未能发送请求' : `后台服务返回状态码 ${e.status}`;
-}
+const RUN_REASON_CODES: Readonly<Record<string, string>> = {
+  unknown_memory_run: '该生成记录已不存在',
+  no_memory: '后台服务未开启记忆功能',
+};
+
+const reasonOf = (e: unknown): string => readReasonText(e, RUN_REASON_CODES);
 
 function rawOf(r: WireRunDetail): string {
   const parts = [`【操作回执】\n${r.events.map((e) => JSON.stringify(e)).join('\n')}`];

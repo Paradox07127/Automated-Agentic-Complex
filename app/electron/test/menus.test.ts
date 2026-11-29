@@ -313,6 +313,11 @@ test('menus: each icon is 18 pt high, as wide as its mark or badge, black with a
   assert.equal(alpha(pending, 16.5, 6), 255);
   assert.equal(alpha(pending, 21, 2.5), 0, 'the 3 is knocked out');
   assert.equal(iconBitmap('pendingApproval', 12).width, 2 * 27);
+  assert.equal(iconBitmap('normal'), normal);
+  assert.equal(iconBitmap('normal', 5), normal);
+  assert.equal(iconBitmap('pendingApproval', 3), pending);
+  assert.equal(iconBitmap('pendingApproval', 12), iconBitmap('pendingApproval', 99));
+  assert.notEqual(iconBitmap('pendingApproval', 3), iconBitmap('pendingApproval', 4));
 });
 
 test('menus: on Windows each icon is centred on a square, white on a dark taskbar and black on a light one', () => {

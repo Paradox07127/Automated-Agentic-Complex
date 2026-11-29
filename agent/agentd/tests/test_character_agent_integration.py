@@ -100,9 +100,12 @@ class IntegrationTests(IntegrationFixture):
     def test_role_main_session_uses_the_current_characters_binding(self):
         from brain.persona import MOTION_RULE
         from character.binding import Bindings
+        (self.root / 'character-bindings.json').write_text(json.dumps({
+            'revision': 1,
+            'characters': {self.server.character: {'motion': {'driver': 'generated'},
+                'persona': {'overrides': {'identity': '她是一位刚到岗的测试员。', 'post_history_instructions': '回答控制在两句以内。'}}}},
+        }), encoding='utf-8')
         self.server.bindings = Bindings(self.root, self.server.characters, lambda: 'game')
-        self.server.bindings.update(self.server.character, {'revision': 0, 'motion': {'driver': 'generated'},
-            'persona': {'overrides': {'identity': '她是一位刚到岗的测试员。', 'post_history_instructions': '回答控制在两句以内。'}}})
         self.line()
         system = self.sessions[0].calls[0]['system_prompt']
         self.assertIn('<identity>\n她是一位刚到岗的测试员。\n</identity>', system)
@@ -719,8 +722,7 @@ class IntegrationTests(IntegrationFixture):
         due = (datetime.now(timezone.utc) + timedelta(days=1)).replace(microsecond=0)
         words = '明天上午十点提醒我给 13812345678 打电话，再发邮件给 alice@example.com'
         def script(session, prompt, options):
-            yield from session.use(options, 'reminder_create', {'text': '给 13812345678 打电话', 'due_at': due.isoformat(),
-                                                                 'instruction_quote': words})
+            yield from session.use(options, 'reminder_create', {'text': '给 13812345678 打电话', 'due_at': due.isoformat()})
             yield from chat(session, prompt, options)
         self.script = script
         self.line(words + '，令牌 sk-abcdefghijklmnopqrstuvwx')
@@ -1047,8 +1049,7 @@ class IntegrationTests(IntegrationFixture):
             if not options.get('ask_user_result'):
                 yield from session.use(options, 'ask_user', {'questions': [{'id': 'when', 'question': '月底前哪天、几点提醒你续费？'}]})
                 return
-            yield from session.use(options, 'reminder_create', {'text': '续费', 'due_at': due.isoformat(),
-                'instruction_quote': '提醒我月底前续费', 'time_quote': '11月28日上午十点'})
+            yield from session.use(options, 'reminder_create', {'text': '续费', 'due_at': due.isoformat()})
             yield from chat(session, prompt, options)
         self.script = script
         status, submitted = self.request('POST', '/say', {'text': '提醒我月底前续费'})

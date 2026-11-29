@@ -6,7 +6,7 @@ import { PLUGINS } from '../../src/bridge/plugins.generated';
 import { DEMO_SCHEMA } from '../../src/mock/settings';
 import { ARCHIVE, KERNEL_LABEL, RUNTIME_ERROR, runtimeBody } from '../../src/pages/settings/fields';
 import { deleteConfirm } from '../../src/pages/settings/model';
-import { GROUP_IDS, REGISTRY, searchSettings } from '../../src/pages/settings/registry';
+import { GROUP_IDS, labelOf, REGISTRY, searchSettings } from '../../src/pages/settings/registry';
 
 const destructive = DEMO_SCHEMA.filter((r) => r.destructive).map((r) => r.id);
 
@@ -57,6 +57,11 @@ describe('settings: registry and search', () => {
     expect(ids).toEqual(expect.arrayContaining(['shot', 'hk_look', 'screenRecording']));
     expect(searchSettings('WORKSPACE').map((r) => r.id)).toContain('workspace');
     expect(searchSettings('  ')).toEqual([]);
+  });
+
+  it('gives human labels for piProvider and acpLauncher', () => {
+    expect(labelOf('piProvider')).not.toBe('piProvider');
+    expect(labelOf('acpLauncher')).not.toBe('acpLauncher');
   });
 });
 

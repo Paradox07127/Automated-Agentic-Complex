@@ -3,7 +3,6 @@ import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TaskDrawer } from '../../src/features/task';
 import { TaskDrawerDemos } from '../../src/features/task/TaskDrawer.demos';
-import { TraceLine } from '../../src/features/trace';
 import type { RunRow } from '../../src/pages/overview/briefModel';
 import { RunningSection } from '../../src/pages/overview/RunningSection';
 import { HudCard } from '../../src/surfaces/stack/HudCard';
@@ -22,10 +21,6 @@ describe(' status marks', () => {
     const stopped = render(<TaskDrawer {...demo(TaskDrawerDemos, 'stopped')} />);
     expect(stopped.container.querySelector('dd [data-stub="StatusLamp"]')?.textContent).toContain('已取消');
     expect(stopped.container.querySelector('dd [data-stub="StatusTag"]')).toBeNull();
-  });
-
-  it('a trace step shows a lamp with its word', () => {
-    expect(stub(render(<TraceLine title="读取目录" state="failed" />).container)).toEqual(['StatusLamp']);
   });
 
   it('a desk card head shows a lamp, and the yellow block only for a question to her', () => {

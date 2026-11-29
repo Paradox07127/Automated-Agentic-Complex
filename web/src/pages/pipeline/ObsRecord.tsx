@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { AgentdCallError, get, seg } from '../../bridge/agentd';
-import { serverFaultText } from '../../domain/errorText';
+import { get, seg } from '../../bridge/agentd';
+import { readReasonText } from '../../domain/errorText';
 import { formatClock, fromObservationDetail, type ObservationDetail, type WireObservationDetail } from '../../domain';
 import { RawFold } from '../../features/trace';
 import { ErrBar, KV, Skel } from '../../ui';
@@ -19,15 +19,12 @@ const STATUS: Readonly<Record<string, string>> = {
   unavailable: '不可用',
 };
 
-function reasonOf(e: unknown): string {
-  if (!(e instanceof AgentdCallError)) return '读取失败';
-  if (e.code === 'offline') return '后台服务已断开';
-  const fault = serverFaultText(e);
-  if (fault) return fault;
-  if (e.code === 'observation_not_found') return '该观察记录已从后台内存中清除';
-  if (e.code === 'observation_unavailable') return '后台服务未开启观察功能';
-  return e.status === 0 ? '未能发送请求' : `后台服务返回状态码 ${e.status}`;
-}
+const OBS_REASON_CODES: Readonly<Record<string, string>> = {
+  observation_not_found: '该观察记录已从后台内存中清除',
+  observation_unavailable: '后台服务未开启观察功能',
+};
+
+const reasonOf = (e: unknown): string => readReasonText(e, OBS_REASON_CODES);
 
 function summaryOf(d: ObservationDetail): string[] {
   const head = [MODE[d.mode] ?? d.mode, STATUS[d.status] ?? d.status, d.app].filter(Boolean).join(' │ ');

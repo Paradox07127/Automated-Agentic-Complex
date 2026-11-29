@@ -84,6 +84,10 @@ test('a page session drops pushes of an ended document and cancels its subscript
   page.pushRoute('settings');
   page.onRoute(page.generation, 3);
   assert.deepEqual(pushed.at(-1), [3, 'route', 'event', { event: 'route', id: null, data: 'settings' }]);
+  page.offRoute(page.generation, 3);
+  page.pushRoute('home');
+  page.onRoute(page.generation, 4);
+  assert.deepEqual(pushed.at(-1), [4, 'route', 'event', { event: 'route', id: null, data: 'home' }]);
 });
 
 test('agentd.request refuses before sending', () => {

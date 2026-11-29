@@ -1,5 +1,5 @@
-import { AgentdCallError, BRIDGE_REFUSED, isConflict } from '../../bridge/agentd';
-import { CONFLICT_TEXT, codeText, serverFaultText } from '../../domain/errorText';
+import { BRIDGE_REFUSED, isConflict } from '../../bridge/agentd';
+import { callErrorText } from '../../domain/errorText';
 
 const REASON: Readonly<Record<string, string>> = {
   no_memory: '记忆功能未开启',
@@ -18,12 +18,10 @@ const REASON: Readonly<Record<string, string>> = {
 };
 
 /** One short line for a failed request; never the raw JSON. */
-export function errorText(e: unknown): string {
-  if (!(e instanceof AgentdCallError)) return '操作未完成';
-  if (e.code === 'offline') return '后台服务已断开';
-  const fault = serverFaultText(e);
-  if (fault) return fault;
-  if (isConflict(e)) return CONFLICT_TEXT;
-  if (BRIDGE_REFUSED.has(e.code)) return '当前窗口无权发起该请求';
-  return REASON[e.code] ?? codeText(e.code) ?? `后台服务拒绝了该请求（${e.status}）`;
-}
+export const errorText = (e: unknown): string =>
+  callErrorText(e, {
+    codes: REASON,
+    isConflict,
+    bridgeRefused: BRIDGE_REFUSED,
+    bridgeRefusedText: '当前窗口无权发起该请求',
+  });

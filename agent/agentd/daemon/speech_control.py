@@ -256,9 +256,6 @@ class SpeechControlMixin:
     def _abort_model(self):
         if self.character_agent is not None:
             self.character_agent.cancel("turn_cancelled")
-        abort = getattr(self.mouth, "cancel_active", None)
-        if abort is not None:
-            abort()
 
     def _new_turn(self):
         with self._turn_lock:

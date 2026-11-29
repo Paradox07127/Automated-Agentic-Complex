@@ -1,12 +1,10 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sortPending } from '../../src/domain';
-import { RunStepTrack } from '../../src/features/plan';
-import { RunStepTrackDemos } from '../../src/features/plan/RunStepTrack.demos';
 import { RunWaterfall, TaskDrawer } from '../../src/features/task';
 import { RunWaterfallDemos } from '../../src/features/task/RunWaterfall.demos';
 import { TaskDrawerDemos } from '../../src/features/task/TaskDrawer.demos';
-import { ACTIVE_RUNS, activeRunOf, NOW, pick, SESSIONS, TASKS } from '../../src/mock/fixtures';
+import { ACTIVE_RUNS, NOW, pick, SESSIONS, TASKS } from '../../src/mock/fixtures';
 import { RunningSection } from '../../src/pages/overview/RunningSection';
 import { T1 } from '../../src/mock/fixtures/ids';
 
@@ -54,21 +52,6 @@ describe('sortPending: approvals with ≤ 10 s left become the focus card', () =
       { id: 'a-expired', kind: 'approval' as const, seconds_left: 0, since: 300 },
     ];
     expect(sortPending(items).map((x) => x.id)).toEqual(['a-danger', 'a-expired', 'q-5']);
-  });
-});
-
-describe('overview running row of a task waiting for review carries 「◆ 待处理」', () => {
-  it('needs_review row shows the tag and says so in aria', () => {
-    render(<RunStepTrack task={pick(TASKS, T1)} run={activeRunOf(T1)} effective="waiting" now={NOW} />);
-    const row = screen.getByRole('button', { name: /整理本周提交周报/ });
-    expect(within(row).getByText('◆ 待处理')).toBeTruthy();
-    expect(row.getAttribute('aria-label')).toContain('待复核');
-  });
-
-  it('running rows and rows already showing 待审批 have no extra tag', () => {
-    render(<RunStepTrack {...demo(RunStepTrackDemos, 'plan')} />);
-    render(<RunStepTrack {...demo(RunStepTrackDemos, 'waiting')} />);
-    expect(screen.queryByText('◆ 待处理')).toBeNull();
   });
 });
 

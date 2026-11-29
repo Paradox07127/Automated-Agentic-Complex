@@ -436,20 +436,6 @@ class PiSDKTests(unittest.TestCase):
         self.assertEqual(self.turns(model.requests[1], system), [*self.HISTORY_TURNS, ('user', 'Remind me.'),
                          ('assistant', 'Seven sharp, as planned.'), ('user', 'Thanks.')])
 
-    def test_quick_reply_history_reaches_the_model_as_its_own_turns(self):
-        model = self.model(['First answer.', 'Quick answer.'])
-        session = self.session(model)
-        self.assertTrue(self.run_session(session, 'First.')[-1]['success'])
-        events = list(session.stream('Quick one.', system_prompt='You are Mira, answering quickly.', run_id='run-2',
-                                     history=self.HISTORY, replace_history=True))
-        self.assertTrue(events[-1]['success'], events)
-        self.assertEqual(self.turns(model.requests[1], 'You are Mira, answering quickly.'),
-                         [*self.HISTORY_TURNS, ('user', 'Quick one.')])
-        self.assertEqual([turn for turn in self.conversation(model.requests[1]) if turn[0] == 'system'],
-                         [('system', 'You are Mira, answering quickly.')])
-        self.assertNotIn('expert coding assistant', json.dumps(model.requests[1]))
-        self.assertNotIn('product_history', json.dumps(model.requests[1]))
-
     def test_question_resume_history_reaches_the_model_as_its_own_turns(self):
         model = self.model()
         definition = {'name': 'ask_user', 'description': 'Ask a question.', 'input_schema': {'type': 'object'}}

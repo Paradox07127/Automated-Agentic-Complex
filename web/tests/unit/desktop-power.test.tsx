@@ -2,7 +2,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act as flush, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getBridge } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, ComputerUsePanel, DesktopAnchor, DesktopCommand, DesktopState } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -11,7 +10,6 @@ import { ChipRoot } from '../../src/surfaces/desktop/ChipRoot';
 import { ComputerUseRoot } from '../../src/surfaces/desktop/ComputerUseRoot';
 import { ConsoleRoot } from '../../src/surfaces/desktop/ConsoleRoot';
 import { dockItems } from '../../src/surfaces/desktop/DockRoot';
-import { HudRoot } from '../../src/surfaces/desktop/HudRoot';
 import { PowerMark, PowerState } from '../../src/ui/game';
 import { stubMatchMedia } from './mediaStub';
 
@@ -192,21 +190,5 @@ describe('电脑操作 off', () => {
     expect(status.textContent).toContain('已关闭');
     fireEvent.click(within(status).getByRole('button', { name: /前往设置/ }));
     expect(openMain.mock.calls[0]![0]).toMatch(/^\/settings\?.*group=perm.*item=plugins\.computer_use/);
-  });
-});
-
-describe('the status bar offline', () => {
-  it('puts 未接入 with 重启后台 over its lines', async () => {
-    const restart = vi.spyOn(getBridge().supervisor, 'restart').mockResolvedValue();
-    window.location.hash = '#/hud?hud=three&offline=1&still=1';
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <HudRoot />
-      </QueryClientProvider>,
-    );
-    const status = await screen.findByRole('status', { name: '后台没有响应' });
-    expect(status.textContent).toContain('未接入');
-    fireEvent.click(within(status).getByRole('button', { name: /重启后台/ }));
-    expect(restart).toHaveBeenCalledWith('agentd');
   });
 });

@@ -1,14 +1,16 @@
 // On the Companion side: where the avatar window or anchor goes, what is remembered per character and display, and
 // the shapes of window-positions.json, placements.json and the placement keys of state.json. Every point and rect is in
 // one global space with y up and `screens[0]` the main display (src/main/platform/screens.ts maps each platform onto it).
-import { MAX_COORDINATE } from './c3.ts';
+import { type Box, boxContains, boxGrow, boxIntersection, boxUnion, MAX_COORDINATE } from './c3.ts';
 import { isObject } from './json.ts';
 
 export interface Point { x: number; y: number }
 /** `x`, `y` is the bottom-left corner. */
-export interface Rect { x: number; y: number; w: number; h: number }
+export type Rect = Box;
 /** A display; `id` is the one C3 `display_id` and the files use. */
 export interface ScreenInfo { id: number; frame: Rect; visibleFrame: Rect }
+
+export { boxContains, boxGrow, boxIntersection as intersection, boxUnion as union };
 
 /** From the main screen's visible right and bottom edges to the default window. */
 export const MARGIN = 24;
@@ -31,17 +33,11 @@ export function readPlacement(m: Record<string, unknown>): AvatarPlacement | { r
   return { x, y, scale, displayId: display };
 }
 
-/** The overlap of two rects; null when they only touch or are apart. */
-export function intersection(a: Rect, b: Rect): Rect | null {
-  const x0 = Math.max(a.x, b.x), y0 = Math.max(a.y, b.y), x1 = Math.min(a.x + a.w, b.x + b.w), y1 = Math.min(a.y + a.h, b.y + b.h);
-  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
-}
-
 /** The screen sharing the largest area with `frame`, the first of equals; null when it touches none. */
 export function screenFor(frame: Rect, screens: ScreenInfo[]): ScreenInfo | null {
   let best: ScreenInfo | null = null, area = 0;
   for (const s of screens) {
-    const i = intersection(s.frame, frame);
+    const i = boxIntersection(s.frame, frame);
     if (i !== null && i.w * i.h > area) {
       best = s;
       area = i.w * i.h;
@@ -53,8 +49,7 @@ export function screenFor(frame: Rect, screens: ScreenInfo[]): ScreenInfo | null
 /** The screen under the middle of `figure`'s bottom edge, else the main one. */
 export function screenUnderFoot(figure: Rect, screens: ScreenInfo[]): ScreenInfo | undefined {
   const foot = { x: figure.x + figure.w / 2, y: figure.y };
-  return screens.find((s) => foot.x >= s.frame.x && foot.x < s.frame.x + s.frame.w && foot.y >= s.frame.y
-    && foot.y < s.frame.y + s.frame.h) ?? screens[0];
+  return screens.find((s) => boxContains(s.frame, foot)) ?? screens[0];
 }
 
 /** Moves `origin` so a window of `size` lies inside `visibleFrame`, keeping its bottom-left on screen if it is larger. */

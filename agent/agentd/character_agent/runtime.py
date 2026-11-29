@@ -16,16 +16,10 @@ from character_agent.services.workspace import WorkspaceError
 from tool_gateway.gateway import ToolGateway
 from brain.language import localized
 
-# The note added to a reply whose check failed or still needs review, by reply language code; None takes the Chinese ones.
-CHECK_NOTES = {'zh-Hans': {'failed': '（产物检查没通过，这项任务不算完成，检查结果在任务卡里。）',
-                           'files': '文件已生成；结构检查结果见任务卡，内容仍需确认。',
-                           'effects': '操作已返回；业务结果仍需复核，详见任务卡。'},
-               'en': {'failed': '(The output check did not pass, so this task is not complete; the results are on the task card.)',
-                      'files': 'The files were created; the structure check results are on the task card, and the content still needs confirming.',
-                      'effects': 'The operation returned; its actual result still needs reviewing, see the task card.'},
-               'ja': {'failed': '（成果物のチェックが通らなかったので、このタスクは完了扱いになりません。結果はタスクカードにあります。）',
-                      'files': 'ファイルはできました。構造チェックの結果はタスクカードにあり、内容はまだ確認が必要です。',
-                      'effects': '操作は返ってきました。実際の結果はまだ確認が必要です。詳しくはタスクカードを見てください。'}}
+# The note added to a reply whose check failed, by reply language code; None takes the Chinese one.
+CHECK_NOTES = {'zh-Hans': {'failed': '（产物检查没通过，这项任务不算完成，检查结果在任务卡里。）'},
+               'en': {'failed': '(The output check did not pass, so this task is not complete; the results are on the task card.)'},
+               'ja': {'failed': '（成果物のチェックが通らなかったので、このタスクは完了扱いになりません。結果はタスクカードにあります。）'}}
 
 
 def _hash(value):

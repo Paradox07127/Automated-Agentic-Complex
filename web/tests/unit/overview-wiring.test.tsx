@@ -261,7 +261,8 @@ describe('overview feed', () => {
     const hook = renderHook(() => useOverview(null, null), { wrapper });
     const snapshots = () => spy.mock.calls.filter(([, p]) => p.startsWith('/agent/snapshot')).length;
     const send = (event: string, data: unknown) => act(() => emit({ event, id: null, data: JSON.stringify(data) }));
-    return { hook, spy, feed, snapshots, send, reload: () => act(() => reload()) };
+    const raw = (event: string, data: string) => act(() => emit({ event, id: null, data }));
+    return { hook, spy, feed, snapshots, send, raw, reload: () => act(() => reload()) };
   }
 
   it('subscribes after the snapshot cursor <stream_epoch>-<seq> and lays plans and tools over the live runs', async () => {
@@ -362,5 +363,12 @@ describe('overview feed', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('ignores malformed JSON in plan and agent_item feed events', async () => {
+    const { hook, raw } = live();
+    await waitFor(() => expect(hook.result.current.q.data).toBeDefined());
+    expect(() => raw('plan', '{not json')).not.toThrow();
+    expect(() => raw('agent_item', '{not json')).not.toThrow();
   });
 });

@@ -87,7 +87,7 @@ test('overlay: on Windows her bubble shows without taking focus; 快速输入 tu
   const bubble = fakeWindow(overlayOptions('windows'));
   const b = panel('/bubble', bubble.win);
   b.start();
-  b.setCards(['c1']);
+  b.setInteractiveRegions([{ x: 0, y: 0, width: 380, height: 60, drag: false }], []);
   b.move(frame, false);
   assert.deepEqual(bubble.calls, ['made focusable false', 'focusable false', 'showInactive']);
   b.stop();
@@ -136,7 +136,7 @@ test('overlay: a panel whose page crashed loads it again, hidden and without the
   w.win.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 });
   assert.equal(loads, 2);
   assert.equal(p.isShown, false);
-  p.setCards([]);
+  p.setInteractiveRegions([], []);
   assert.equal(p.isShown, false, 'no region of the crashed page shows it');
   p.stop();
 });

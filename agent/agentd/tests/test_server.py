@@ -1333,8 +1333,11 @@ class KernelLines:
     def delivered(self, history, line_id):
         pass
 
-    def cancel(self, *args, **kwargs):
-        pass
+    def cancel(self, reason="turn_cancelled", *args, **kwargs):
+        if reason == "turn_cancelled":
+            abort = getattr(self.server.mouth, "cancel_active", None)
+            if abort is not None:
+                abort()
 
     def forget(self):
         pass

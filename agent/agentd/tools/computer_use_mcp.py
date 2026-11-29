@@ -9,6 +9,7 @@ import sys
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from infra.mcp_stdio import RpcError, serve_stdio
 from tool_gateway.computer_use import ComputerControlConfig, ComputerUseError, MAX_REQUEST, mcp_result
 from tool_gateway import desktop
 from tool_gateway.ledger import EffectLedger
@@ -55,47 +56,25 @@ def act(client, ledger, args):
 
 
 def serve(client, source=sys.stdin.buffer, output=sys.stdout, ledger=None):
-    while True:
-        line = source.readline(MAX_REQUEST + 1)
-        if not line:
-            return
-        request_id = None
-        try:
-            if len(line) > MAX_REQUEST or not line.endswith(b"\n"):
-                return  # refuse an oversized frame rather than accepting its tail as another request
-            message = json.loads(line)
-            if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
-                raise ValueError("invalid request")
-            request_id = message.get("id")
-            method = message.get("method")
-            if method in ("notifications/initialized", "notifications/cancelled") or request_id is None:
-                continue
-            if method == "initialize":
-                result = {"protocolVersion": (message.get("params") or {}).get("protocolVersion", "2024-11-05"),
-                          "capabilities": {"tools": {}}, "serverInfo": {"name": "agentic-complex-desktop", "version": "1"}}
-            elif method == "ping":
-                result = {}
-            elif method == "tools/list":
-                result = {"tools": REGISTRY.mcp_tools("own_session")}
-            elif method == "tools/call":
-                params = message.get("params") or {}
-                name, arguments = params.get("name"), params.get("arguments", {})
-                try:
-                    result = mcp_result(act(client, ledger, arguments) if name == "desktop_act"
-                                        else client.call(name, arguments))
-                except ComputerUseError as e:
-                    result = {"isError": True, "content": [{"type": "text", "text": json.dumps(
-                        {"error": {"code": e.code, "message": e.message}, "retryable": False}, ensure_ascii=False)}]}
-            else:
-                output.write(json.dumps({"jsonrpc": "2.0", "id": request_id,
-                                         "error": {"code": -32601, "message": "Method not found"}}) + "\n")
-                output.flush()
-                continue
-            response = {"jsonrpc": "2.0", "id": request_id, "result": result}
-        except (ValueError, TypeError, AttributeError):
-            response = {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32600, "message": "Invalid request"}}
-        output.write(json.dumps(response, ensure_ascii=False) + "\n")
-        output.flush()
+    def handle(method, params):
+        if method == "initialize":
+            return {"protocolVersion": params.get("protocolVersion", "2024-11-05"),
+                    "capabilities": {"tools": {}}, "serverInfo": {"name": "agentic-complex-desktop", "version": "1"}}
+        if method == "ping":
+            return {}
+        if method == "tools/list":
+            return {"tools": REGISTRY.mcp_tools("own_session")}
+        if method == "tools/call":
+            name, arguments = params.get("name"), params.get("arguments", {})
+            try:
+                return mcp_result(act(client, ledger, arguments) if name == "desktop_act"
+                                  else client.call(name, arguments))
+            except ComputerUseError as e:
+                return {"isError": True, "content": [{"type": "text", "text": json.dumps(
+                    {"error": {"code": e.code, "message": e.message}, "retryable": False}, ensure_ascii=False)}]}
+        raise RpcError(-32601, "Method not found")
+
+    serve_stdio(source, output, handle, MAX_REQUEST)
 
 
 def main():

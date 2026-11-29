@@ -44,6 +44,14 @@ function planOf(d: FeedPlan): Plan {
   };
 }
 
+function parseJson<T>(raw: string): T | null {
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
 /** Plans and the current tool per run, from the feed (agentd's run rows carry neither); `lost` after a feed reset or gap.
  *  `seq` is the snapshot's feed cursor; each new snapshot subscribes after its own. */
 function useLive(seq: string | null, reload: (reset?: boolean) => void, lostAtStart: boolean) {
@@ -57,12 +65,13 @@ function useLive(seq: string | null, reload: (reset?: boolean) => void, lostAtSt
     if (seq == null) return;
     const onFeed = (e: StreamEvent) => {
       if (e.event === 'plan') {
-        const d = JSON.parse(e.data) as FeedPlan;
+        const d = parseJson<FeedPlan>(e.data);
+        if (!d) return;
         setPlans((p) => ((p[d.run_id]?.revision ?? -1) > d.revision ? p : { ...p, [d.run_id]: planOf(d) }));
         setLost(false);
       } else if (e.event === 'agent_item') {
-        const d = JSON.parse(e.data) as { run_id?: string; kind?: string; name?: string | null; status?: string };
-        if (d.kind !== 'tool_call' || !d.run_id) return;
+        const d = parseJson<{ run_id?: string; kind?: string; name?: string | null; status?: string }>(e.data);
+        if (!d || d.kind !== 'tool_call' || !d.run_id) return;
         const run = d.run_id;
         // agentd sends an item as started, then delta, then completed.
         setTools((t) => {

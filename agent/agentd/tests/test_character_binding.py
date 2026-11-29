@@ -1,13 +1,10 @@
 """Character bindings keep package defaults and change only the selected character's elements."""
 from argparse import Namespace
-from concurrent.futures import ThreadPoolExecutor
-from copy import deepcopy
 import io
 import json
 from pathlib import Path
 import sys
 import tempfile
-import threading
 import unittest
 from unittest import mock
 
@@ -168,8 +165,23 @@ class BoundPromptTest(BindingCase):
         self.server.mouth.refresh_system(effective(self.server))  # as main() does once the bindings exist
 
     def bind(self, cid, body):
-        from character.binding import effective
-        self.assertEqual(self.server.bindings.update(cid, body)[0], 200)
+        from character.binding import Bindings, effective
+        path = self.state_dir / "character-bindings.json"
+        saved = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"revision": 0, "characters": {}}
+        saved["revision"] += 1
+        record = dict(saved["characters"].get(cid, {}))
+        for key in ("voice", "motion", "persona"):
+            if key in body:
+                if body[key] is None:
+                    record.pop(key, None)
+                else:
+                    record[key] = body[key]
+        if record:
+            saved["characters"][cid] = record
+        else:
+            saved["characters"].pop(cid, None)
+        path.write_text(json.dumps(saved), encoding="utf-8")
+        self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
         self.server.mouth.refresh_system(effective(self.server))
 
     def text(self):
@@ -262,168 +274,26 @@ class BindingsTest(BindingCase):
         self.assertEqual(self.bindings.effective("aster")["motion"], {"driver": "generated", "source": "global"})
         self.assertFalse(self.path.exists())
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
-    def test_update_persists_only_overrides_and_preserves_absent_keys(self):
-        from character.binding import Bindings, effective
+    def test_loads_persisted_overrides_and_rejects_unknown_character(self):
+        from character.binding import Bindings
         voice = {"voice_id": "custom", "language": "ja"}
         motion = {"driver": "generated"}
         overrides = {"identity": "a custom identity", "post_history_instructions": "stay brief"}
-        status, reply = self.bindings.update("aster", {"revision": 0, "voice": voice, "motion": motion,
-                                                      "persona": {"overrides": overrides}})
-        self.assertEqual(status, 200)
-        self.assertEqual(reply, {"character_id": "aster", "revision": 1,
-                                 "voice": {**voice, "source": "user"}, "motion": {**motion, "source": "user"},
-                                 "persona": {"overrides": overrides, "source": "user"}})
-        self.assertEqual(self.settings.backend, "game")
-        self.assertEqual(self.bindings.update("cedar", {"revision": 1, "motion": {"driver": "game"}})[0], 200)
-        self.assertEqual(self.bindings.update("aster", {"revision": 2})[1]["revision"], 3)
-        saved = json.loads(self.path.read_text(encoding="utf-8"))
-        self.assertEqual(saved, {"revision": 3, "characters": {
-            "aster": {"voice": voice, "motion": motion, "persona": {"overrides": overrides}},
-            "cedar": {"motion": {"driver": "game"}}}})
+        self.path.write_text(json.dumps({
+            "revision": 3,
+            "characters": {
+                "aster": {"voice": voice, "motion": motion, "persona": {"overrides": overrides}},
+                "unknown": {"motion": {"driver": "game"}},
+            },
+        }), encoding="utf-8")
         loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
-        self.assertEqual(loaded.effective("aster"), {**reply, "revision": 3})
+        self.assertEqual(loaded.effective("aster"), {
+            "character_id": "aster", "revision": 3,
+            "voice": {**voice, "source": "user"}, "motion": {**motion, "source": "user"},
+            "persona": {"overrides": overrides, "source": "user"}})
         self.assertEqual(loaded.voice("aster"), ("custom", "ja"))
-        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
-
-    def test_null_resets_each_key_and_uses_current_defaults(self):
-        self.bindings.update("aster", {"revision": 0, "voice": {"voice_id": "custom", "language": "en"},
-                                       "motion": {"driver": "game"}, "persona": {"overrides": {"identity": "custom"}}})
-        self.settings.update({"backend": "generated"})
-        self.assertEqual(self.bindings.effective("aster")["motion"], {"driver": "game", "source": "user"})
-        for revision, key in enumerate(("voice", "motion", "persona"), 1):
-            with self.subTest(key=key):
-                status, reply = self.bindings.update("aster", {"revision": revision, key: None})
-                self.assertEqual(status, 200)
-                self.assertNotIn(key, json.loads(self.path.read_text(encoding="utf-8"))["characters"].get("aster", {}))
-        self.assertEqual(reply, {"character_id": "aster", "revision": 4,
-                                 "voice": {"voice_id": "voice_a", "language": "zh", "source": "package"},
-                                 "motion": {"driver": "generated", "source": "global"},
-                                 "persona": {"overrides": {}, "source": "package"}})
-
-    def test_invalid_payloads(self):
-        bodies = [None, [], "bad", {}, {"revision": True}, {"revision": 0.0}, {"revision": "0"},
-                  {"revision": 0, "harness": "codex"}, {"revision": 0, "model": "global"},
-                  {"revision": 0, "voice": {}}, {"revision": 0, "voice": []},
-                  {"revision": 0, "voice": {"voice_id": "custom", "language": "zh", "source": "user"}},
-                  {"revision": 0, "motion": {}}, {"revision": 0, "motion": "game"},
-                  {"revision": 0, "motion": {"driver": "game", "backend": "game"}},
-                  {"revision": 0, "persona": {}}, {"revision": 0, "persona": []},
-                  {"revision": 0, "persona": {"overrides": {}, "name": "new"}}]
-        for body in bodies:
-            with self.subTest(body=body):
-                self.assertEqual(self.bindings.update("aster", body), (400, {"error": "invalid_payload"}))
-        self.assertFalse(self.path.exists())
-
-    def test_invalid_voice_values(self):
-        for key in ("voice_id", "language"):
-            for value in (None, 1, True, [], {}, "", "v" * 65):
-                with self.subTest(key=key, value=value):
-                    voice = {"voice_id": "custom", "language": "zh", key: value}
-                    self.assertEqual(self.bindings.update("aster", {"revision": 0, "voice": voice}),
-                                     (400, {"error": "invalid_voice"}))
-        self.assertFalse(self.path.exists())
-
-    def test_voice_string_limits(self):
-        value = "声" * 64
-        voice = {"voice_id": value, "language": value}
-        self.assertEqual(self.bindings.update("aster", {"revision": 0, "voice": voice})[0], 200)
-        self.assertEqual(self.bindings.voice("aster"), (value, value))
-
-    def test_invalid_motion_values(self):
-        for driver in ("other", "", None, [], {}, True):
-            with self.subTest(driver=driver):
-                self.assertEqual(self.bindings.update("aster", {"revision": 0, "motion": {"driver": driver}}),
-                                 (400, {"error": "invalid_motion_driver"}))
-        self.assertFalse(self.path.exists())
-
-    def test_persona_override_keys_and_types(self):
-        overrides = [None, [], {"name": "new"}, {"tts": {}}, {"identity": []}, {"knowledge": []},
-                     {"tone_rules": {}}, {"catchphrases": "x"}, {"post_history_instructions": None},
-                     {"familiarity_rules": []}, {"markers": "x"}]
-        for values in overrides:
-            with self.subTest(overrides=values):
-                self.assertEqual(self.bindings.update("aster", {"revision": 0, "persona": {"overrides": values}}),
-                                 (400, {"error": "invalid_persona_override"}))
-        self.assertFalse(self.path.exists())
-
-    def test_persona_render_failures(self):
-        for values in ({"knowledge": {}}, {"catchphrases": [{}]}, {"examples": [None]}):
-            with self.subTest(overrides=values):
-                self.assertEqual(self.bindings.update("aster", {"revision": 0, "persona": {"overrides": values}}),
-                                 (400, {"error": "invalid_persona_override"}))
-        card = self.server.characters.load_card("aster")
-        del card["name"]
-        with mock.patch.object(self.server.characters, "load_card", return_value=card):
-            self.assertEqual(self.bindings.update("aster", {"revision": 0, "persona": {"overrides": {}}}),
-                             (400, {"error": "invalid_persona_override"}))
-        self.assertFalse(self.path.exists())
-
-    def test_persona_sections_and_optional_familiarity(self):
-        before = self.server.characters.load_card("aster")
-        overrides = {key: deepcopy(before[key]) for key in (*persona.SECTIONS, "post_history_instructions")}
-        overrides["familiarity_rules"] = "only discuss shared facts"
-        without_optional = {key: value for key, value in before.items() if key != "familiarity_rules"}
-        with mock.patch.object(self.server.characters, "load_card", return_value=without_optional):
-            status, reply = self.bindings.update("aster", {"revision": 0, "persona": {"overrides": overrides}})
-        self.assertEqual(status, 200)
-        self.assertEqual(reply["persona"], {"overrides": overrides, "source": "user"})
-        self.assertEqual(self.server.characters.load_card("aster"), before)
-
-    def test_persona_serialized_value_limit(self):
-        for revision, text in enumerate(("a" * 19998, "知" * 19998)):
-            self.assertEqual(len(json.dumps(text, ensure_ascii=False)), 20000)
-            self.assertEqual(self.bindings.update("aster", {"revision": revision,
-                             "persona": {"overrides": {"identity": text}}})[0], 200)
-        before = self.path.read_bytes()
-        for value in ("a" * 19999, "\n" * 10000):
-            self.assertEqual(self.bindings.update("aster", {"revision": 2, "persona": {"overrides": {"identity": value}}}),
-                             (400, {"error": "invalid_persona_override"}))
-        self.assertEqual(self.path.read_bytes(), before)
-
-    def test_unknown_character_and_record_bound(self):
-        for cid in ("unknown", "../aster"):
-            with self.subTest(cid=cid):
-                self.assertEqual(self.bindings.update(cid, {"revision": 0}), (404, {"error": "unknown_character"}))
-                with self.assertRaises(ValueError):
-                    self.bindings.effective(cid)
-        self.assertFalse(self.path.exists())
-        for revision, cid in enumerate(list(VOICES) * 2):
-            self.assertEqual(self.bindings.update(cid, {"revision": revision, "motion": {"driver": "game"}})[0], 200)
-        self.assertEqual(set(json.loads(self.path.read_text(encoding="utf-8"))["characters"]), set(VOICES))
-
-    def test_stale_revision_is_global_and_does_not_write(self):
-        self.bindings.update("aster", {"revision": 0, "voice": {"voice_id": "custom", "language": "en"}})
-        before = self.path.read_bytes()
-        for cid in ("aster", "cedar"):
-            for revision in (0, -1, 2):
-                with self.subTest(cid=cid, revision=revision):
-                    self.assertEqual(self.bindings.update(cid, {"revision": revision, "voice": None}),
-                                     (409, {"error": "revision_conflict", "revision": 1}))
-        self.assertEqual(self.path.read_bytes(), before)
-
-    def test_concurrent_compare_and_set_has_one_winner(self):
-        ready = threading.Barrier(2)
-
-        def write(cid):
-            ready.wait(timeout=5)
-            return self.bindings.update(cid, {"revision": 0, "motion": {"driver": "generated"}})
-
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            replies = list(pool.map(write, ("cedar", "aster")))
-        self.assertEqual(sorted(status for status, _ in replies), [200, 409])
-        self.assertEqual([reply for status, reply in replies if status == 409],
-                         [{"error": "revision_conflict", "revision": 1}])
-        saved = json.loads(self.path.read_text(encoding="utf-8"))
-        self.assertEqual((saved["revision"], len(saved["characters"])), (1, 1))
-
-    def test_callers_cannot_change_records_without_a_revision(self):
-        body = {"revision": 0, "persona": {"overrides": {"tone_rules": ["be brief"]}}}
-        _, reply = self.bindings.update("aster", body)
-        body["persona"]["overrides"]["tone_rules"].append("from caller")
-        reply["persona"]["overrides"]["tone_rules"].append("from reply")
-        self.bindings.effective("aster")["persona"]["overrides"]["tone_rules"].clear()
-        self.assertEqual(self.bindings.effective("aster")["persona"]["overrides"], {"tone_rules": ["be brief"]})
+        with self.assertRaises(ValueError):
+            loaded.effective("unknown")
 
 
 class BindingRoutesTest(BindingCase):
@@ -437,9 +307,13 @@ class BindingRoutesTest(BindingCase):
         self.server.mouth.history = [["user", "context", "reply"]]
 
     def test_get_reads_the_effective_binding(self):
+        from character.binding import Bindings
         path = "/characters/aster/binding"
         self.assertEqual(self.request("GET", path), (200, self.server.bindings.effective("aster")))
-        self.server.bindings.update("aster", {"revision": 0, "motion": {"driver": "generated"}})
+        (self.state_dir / "character-bindings.json").write_text(
+            json.dumps({"revision": 1, "characters": {"aster": {"motion": {"driver": "generated"}}}}),
+            encoding="utf-8")
+        self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
         self.assertEqual(self.request("GET", path), (200, self.server.bindings.effective("aster")))
         self.assertEqual(self.request("GET", path)[1]["revision"], 1)
 
@@ -465,7 +339,9 @@ class BindingRoutesTest(BindingCase):
 
     def test_switch_and_provider_use_persisted_user_voice(self):
         from character.binding import Bindings, effective
-        self.server.bindings.update("birch", {"revision": 0, "voice": {"voice_id": "custom", "language": "ja"}})
+        (self.state_dir / "character-bindings.json").write_text(
+            json.dumps({"revision": 1, "characters": {"birch": {"voice": {"voice_id": "custom", "language": "ja"}}}}),
+            encoding="utf-8")
         self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
         relay = make_provider(voice_args("birch"), self.server.bindings, 7, None).relay()
         self.assertEqual((relay.character, relay.language), ("custom", "ja"))

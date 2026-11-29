@@ -63,12 +63,30 @@ export function installBridge(boot: Boot, invoke: (op: string, args: unknown[]) 
       };
     };
   }
-  // Unsubscribing is local; the main process drops its ids with the document.
+  const routeListeners = new Set<(route: string) => void>();
+  let routeStreamId: number | null = null;
   function routes(onRoute: (route: string) => void) {
-    const id = ++lastStream;
-    streams.set(id, { stream: 'route', onEvent: (e) => onRoute(e.data), onReload: () => {} });
-    call('window.onRoute', [id]).catch(() => { streams.delete(id); });
-    return () => { streams.delete(id); };
+    routeListeners.add(onRoute);
+    if (routeStreamId === null) {
+      const id = routeStreamId = ++lastStream;
+      streams.set(id, {
+        stream: 'route',
+        onEvent: (e) => { for (const cb of [...routeListeners]) cb(e.data); },
+        onReload: () => {},
+      });
+      call('window.onRoute', [id]).catch(() => {
+        if (routeStreamId === id) routeStreamId = null;
+        streams.delete(id);
+      });
+    }
+    return () => {
+      routeListeners.delete(onRoute);
+      if (routeListeners.size === 0 && routeStreamId !== null) {
+        const id = routeStreamId;
+        routeStreamId = null;
+        if (streams.delete(id)) call('events.unsubscribe', [id]).catch(() => {});
+      }
+    };
   }
   listen((id, name, kind, payload) => {
     const s = streams.get(id);

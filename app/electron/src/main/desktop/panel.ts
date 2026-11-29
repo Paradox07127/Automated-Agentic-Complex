@@ -6,7 +6,7 @@ import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 import type { FollowPanel } from '../../common/desktop-follow.ts';
 import { type AnchorPayload, type CardInsets, insetsOf, type PanelKind } from '../../common/desktop-layout.ts';
 import { PageSession, pageSessionFor } from '../../common/page.ts';
-import type { Rect } from '../../common/placement.ts';
+import { boxContains, type Rect, union } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { MAX_REGIONS } from '../interactive-overlay.ts';
 import { guardWebContents, type WebGuardPorts } from '../web-guard.ts';
@@ -74,8 +74,6 @@ export class DesktopPanel implements FollowPanel {
   private preferredSize: { w: number; h: number } | null = null;
   private regions: Region[] = [];
   private glass: Rect[] = [];
-  private cards = new Set<string>();
-  private closedCards: Set<string> | null = null;
   private awaitingFrame = false;
   private frozen = false;
   private thawFrom: number | null = null;
@@ -107,7 +105,7 @@ export class DesktopPanel implements FollowPanel {
   /** `p` (placement space) is in the frame the panel shows at; false while it is not placed. */
   contains(p: { x: number; y: number }): boolean {
     const f = this.frame;
-    return this.isShown && !this.awaitingFrame && f !== null && p.x >= f.x && p.x < f.x + f.w && p.y >= f.y && p.y < f.y + f.h;
+    return this.isShown && !this.awaitingFrame && f !== null && boxContains(f, p);
   }
 
   /** `p` (placement space) in the page's CSS px from its top-left; null while the panel is not placed. */
@@ -122,11 +120,7 @@ export class DesktopPanel implements FollowPanel {
   get cardInsets(): CardInsets | null {
     const size = this.preferredSize, first = this.glass[0];
     if (!size || !first) return null;
-    const union = this.glass.slice(1).reduce((a, g) => {
-      const x = Math.min(a.x, g.x), y = Math.min(a.y, g.y);
-      return { x, y, w: Math.max(a.x + a.w, g.x + g.w) - x, h: Math.max(a.y + a.h, g.y + g.h) - y };
-    }, first);
-    return insetsOf(union, size);
+    return insetsOf(this.glass.slice(1).reduce(union, first), size);
   }
 
   /** Loads the page hidden; it shows once it has something to show. */
@@ -179,7 +173,7 @@ export class DesktopPanel implements FollowPanel {
     });
     contents.on('before-input-event', (_e, input) => {
       if (input.type === 'keyDown' && !input.isAutoRepeat && (input.key === 'Enter' || input.key === ' ' || input.key === 'Spacebar')) {
-        if (this.regions.length > 0 || this.cards.size > 0) this.lastKeyActivation = Date.now();
+        if (this.regions.length > 0) this.lastKeyActivation = Date.now();
       }
     });
     // Unfocusable but while it takes key: a key panel that hides would hand the keyboard to another panel, not back.
@@ -209,14 +203,6 @@ export class DesktopPanel implements FollowPanel {
     this.desk(`alive ${op}`);
   }
 
-  /** The card ids of the last pushed payload; a card that was not there at `close` reopens a closed panel. */
-  setCards(ids: string[]): void {
-    const set = new Set(ids);
-    if (this.closedCards) this.closedCards = [...set].every((id) => this.closedCards!.has(id)) ? set : null;
-    this.cards = set;
-    this.updateShown();
-  }
-
   /** `window.setInteractiveRegions`: more than `MAX_REGIONS` rects or a non-finite one drops the call. */
   setInteractiveRegions(regions: Region[], glass: Rect[]): void {
     if (this.isCommand && !this.commandRequested) return;
@@ -238,14 +224,12 @@ export class DesktopPanel implements FollowPanel {
     this.preferredSize = size;
   }
 
-  /** `window.close`: hidden until a new card arrives; the command panel shows again with its next layer's regions. */
+  /** `window.close`: hides the panel; the command panel shows again with its next layer's regions. */
   close(): void {
     if (this.isCommand) {
       this.commandRequested = false;
       this.keyOnShow = false;
       this.clearRegions();
-    } else {
-      this.closedCards = this.cards;
     }
     this.hide('window.close');
   }
@@ -400,14 +384,14 @@ export class DesktopPanel implements FollowPanel {
   }
 
   private updateShown(): void {
-    const wanted = this.win !== null && this.closedCards === null && (this.cards.size > 0 || this.regions.length > 0);
+    const wanted = this.win !== null && this.regions.length > 0;
     if (wanted) {
       if (this.hideTimer) clearTimeout(this.hideTimer);
       this.hideTimer = null;
       if (this.isShown) return;
       this.awaitingFrame = true;
       this.isShown = true;
-      this.desk(`shown (${this.cards.size === 0 ? `regions ${this.regions.length}` : `cards ${this.cards.size}`})`);
+      this.desk(`shown (regions ${this.regions.length})`);
       this.visibility.send(true);
       this.onVisibility();
     } else if (this.isShown && !this.hideTimer) {

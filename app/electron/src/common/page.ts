@@ -56,12 +56,17 @@ export class PageSession {
   /** `window.onRoute`: the pending route, if any, goes to this subscriber at once. */
   onRoute(generation: number, id: number): void {
     if (generation !== this.generation) return;
-    this.routeIds.push(id);
+    if (!this.routeIds.includes(id)) this.routeIds.push(id);
     if (this.pendingRoute !== null) {
       const route = this.pendingRoute;
       this.pendingRoute = null;
       this.push(generation, id, 'route', 'event', { event: 'route', id: null, data: route });
     }
+  }
+
+  offRoute(generation: number, id: number): void {
+    if (generation !== this.generation) return;
+    this.routeIds = this.routeIds.filter((r) => r !== id);
   }
 
   /** Hands `route` (a hash route without `#`) to the document's `window.onRoute` callbacks, or keeps it for the next. */

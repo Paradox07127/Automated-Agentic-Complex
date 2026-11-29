@@ -114,7 +114,7 @@ export function BubbleRoot() {
     const t = setTimeout(() => setDecideNote(null), NOTICE_MS);
     return () => clearTimeout(t);
   }, [decideNote]);
-  const { act } = useStackActions(() => {}, Date.now, still, { toast: (t) => setDecideNote(t && { text: t.text }), setPause: () => {} }, (id) => all.find((c) => c.id === id));
+  const { act } = useStackActions(undefined, Date.now, still, { toast: (t) => setDecideNote(t && { text: t.text }) }, (id) => all.find((c) => c.id === id));
 
   // 去处理 from the status mark unfolds the approval ✕ put away, until the next one is folded.
   const [unfolded, setUnfolded] = useState(0);

@@ -2,6 +2,7 @@
 // the platform helper's `ax.notification` events in, the body of agentd's `POST /context/events` out.
 // The privacy rules are attention.ts's (`hides`, `redactText`, `mayBePrivate`); this file only applies them per event.
 import { type AttentionWindow, type BlacklistRules, mayBePrivate, redactText } from './attention.ts';
+import { BoundedQueue } from './bounded-queue.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
 import { asObject } from './json.ts';
 
@@ -244,37 +245,8 @@ export function filterEvent(e: ActivityEvent, window: CaptureWindow, rules: Blac
 // ---- Queue and body (ActivityEventQueue, eventsBody)
 
 /** Events waiting to be posted; past `CAPACITY` the oldest are dropped. */
-export class ActivityEventQueue {
-  static readonly CAPACITY = 500;
-  static readonly BATCH = 50;
-  private items: ActivityEvent[] = [];
-  private droppedCount = 0;
-
-  get count(): number { return this.items.length; }
-  get dropped(): number { return this.droppedCount; }
-  get events(): readonly ActivityEvent[] { return this.items; }
-
-  append(more: readonly ActivityEvent[]): void {
-    this.items.push(...more);
-    this.trim();
-  }
-
-  drain(max: number = ActivityEventQueue.BATCH): ActivityEvent[] {
-    return this.items.splice(0, max);
-  }
-
-  /** A batch whose post failed goes back to the front. */
-  putBack(batch: readonly ActivityEvent[]): void {
-    this.items.unshift(...batch);
-    this.trim();
-  }
-
-  private trim(): void {
-    const over = this.items.length - ActivityEventQueue.CAPACITY;
-    if (over <= 0) return;
-    this.items.splice(0, over);
-    this.droppedCount += over;
-  }
+export class ActivityEventQueue extends BoundedQueue<ActivityEvent> {
+  get events(): readonly ActivityEvent[] { return this.all; }
 }
 
 /** Body of `POST /context/events`. */

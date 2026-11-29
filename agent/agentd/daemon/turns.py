@@ -526,7 +526,12 @@ class TurnsMixin:
                 if self.tts_ensurer is not None and not self._text_only(source):
                     self.tts_ensurer.request()  # a cold TTS starts while the model writes the line
                 if scripted is None:
-                    self._use_facts(trace, cancel, mouth, self._fact_query(text, source, reason), source)
+                    from character_agent.presentation import StreamedReply
+                    if isinstance(mouth, StreamedReply):
+                        with self._write_lock:
+                            self._turn_facts = None  # settled() fills this once the run finishes
+                    else:
+                        self._use_facts(trace, cancel, mouth, self._fact_query(text, source, reason), source)
                     stream = mouth.stream(text, "")
                 else:
                     stream = (scripted,)

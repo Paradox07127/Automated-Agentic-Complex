@@ -520,13 +520,16 @@ class SettingsRouteTest(MotionCase):
     def test_a_bound_driver_outranks_the_global_backend(self):
         from character.binding import Bindings
         text = self.mouth()
+        path = self.state / "character-bindings.json"
+        path.write_text(json.dumps({"revision": 1, "characters": {"aster": {"motion": {"driver": "game"}}}}),
+                        encoding="utf-8")
         self.server.bindings = Bindings(self.state, self.server.characters, lambda: self.settings.backend)
-        self.server.bindings.update("aster", {"revision": 0, "motion": {"driver": "game"}})
         self.request("PUT", "/motion/settings", SERVICE)
         self.assertNotIn("[motion:", text())
         time.sleep(0.2)
         self.assertEqual(self.server.motion._retargets, {})  # no prewarm for a character bound to game
-        self.server.bindings.update("aster", {"revision": 1, "motion": None})
+        path.write_text(json.dumps({"revision": 2, "characters": {}}), encoding="utf-8")
+        self.server.bindings = Bindings(self.state, self.server.characters, lambda: self.settings.backend)
         self.request("PUT", "/motion/settings", {"backend": "game"})
         self.request("PUT", "/motion/settings", SERVICE)
         self.assertIn(persona.MOTION_RULE, text())
@@ -559,8 +562,10 @@ class MotionTurnTest(MotionCase):
 
     def test_a_generated_binding_starts_its_characters_motion_and_not_anothers(self):
         from character.binding import Bindings
+        (self.state / "character-bindings.json").write_text(
+            json.dumps({"revision": 1, "characters": {"aster": {"motion": {"driver": "generated"}}}}),
+            encoding="utf-8")
         self.server.bindings = Bindings(self.state, self.server.characters, lambda: self.settings.backend)
-        self.server.bindings.update("aster", {"revision": 0, "motion": {"driver": "generated"}})
         self.assertEqual(self.say()[1], "你好。")
         self.assertEqual([prompt for prompt, *_ in self.starts], ["waves her right hand happily", "bows deeply"])
         self.assertTrue(self.server.set_character("birch"))
@@ -570,8 +575,10 @@ class MotionTurnTest(MotionCase):
     def test_a_game_binding_outranks_a_generated_global(self):
         from character.binding import Bindings
         self.settings.update(SERVICE)
+        (self.state / "character-bindings.json").write_text(
+            json.dumps({"revision": 1, "characters": {"aster": {"motion": {"driver": "game"}}}}),
+            encoding="utf-8")
         self.server.bindings = Bindings(self.state, self.server.characters, lambda: self.settings.backend)
-        self.server.bindings.update("aster", {"revision": 0, "motion": {"driver": "game"}})
         self.say()
         self.assertEqual(self.starts, [])
 

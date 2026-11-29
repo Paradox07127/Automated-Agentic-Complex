@@ -21,7 +21,7 @@ export interface StackToast {
 
 export interface StackUi {
   toast: (t: StackToast | null) => void;
-  setPause: (p: { kind: 'quiet' | 'meeting'; until: number | null } | null) => void;
+  setPause?: (p: { kind: 'quiet' | 'meeting'; until: number | null } | null) => void;
 }
 
 /** Same wording as DecisionBar's hint: names the approve button by its label. */
@@ -42,7 +42,7 @@ const codeOf = (e: unknown): unknown => (e as { code?: unknown } | null)?.code;
 
 /** `cardOf` reads the stack's current card by id. */
 export function useStackActions(
-  dispatch: Dispatch<StackEvent>,
+  dispatch: Dispatch<StackEvent> | undefined,
   clock: () => number,
   still: boolean,
   ui: StackUi,
@@ -59,12 +59,14 @@ export function useStackActions(
     },
     [still],
   );
-  const archiveSoon = (id: string, title?: string) => schedule(() => dispatch({ type: 'archive', id, at: clock(), title }), title === STALE_RECEIPT ? ELSEWHERE_RECEIPT_MS : 1500);
+  const archiveSoon = (id: string, title?: string) => {
+    if (dispatch) schedule(() => dispatch({ type: 'archive', id, at: clock(), title }), title === STALE_RECEIPT ? ELSEWHERE_RECEIPT_MS : 1500);
+  };
   const say = (text: string, tone: Severity = 'neutral') => ui.toast({ text, tone });
   const notSent = (e: unknown) => say(codeOf(e) === 'declined' ? DECLINED_TOAST : `没能送达：${e instanceof Error ? e.message : String(e)}`, 'danger');
 
   const settle = (id: string, receipt: string) => {
-    dispatch({ type: 'patch', id, patch: { receipt } });
+    dispatch?.({ type: 'patch', id, patch: { receipt } });
     archiveSoon(id, receipt);
   };
 
@@ -72,7 +74,7 @@ export function useStackActions(
   const send = async (id: string, decision: StackDecision, receipt: string, approval?: { kind: 'approved' | 'denied'; confirmed: boolean }) => {
     try {
       await (approval?.confirmed ? bridge.stack.decide(id, decision, { confirmed: true }) : bridge.stack.decide(id, decision));
-      if (approval) dispatch({ type: 'patch', id, patch: { outcome: { kind: approval.kind, at: clock(), text: receipt } } });
+      if (approval) dispatch?.({ type: 'patch', id, patch: { outcome: { kind: approval.kind, at: clock(), text: receipt } } });
       settle(id, receipt);
     } catch (e) {
       const code = codeOf(e);
@@ -80,7 +82,7 @@ export function useStackActions(
         const card = cardOf(id);
         // Native marks a lapsed role approval expired before it rejects with stale.
         if (card && isStackApproval(card) && card.outcome?.kind === 'expired') return;
-        if (approval) dispatch({ type: 'patch', id, patch: { outcome: { kind: 'elsewhere', at: clock(), text: STALE_RECEIPT } } });
+        if (approval) dispatch?.({ type: 'patch', id, patch: { outcome: { kind: 'elsewhere', at: clock(), text: STALE_RECEIPT } } });
         return settle(id, STALE_RECEIPT);
       }
       if (code === 'partial') {
@@ -100,7 +102,7 @@ export function useStackActions(
   /** The reminder is settled in agentd: it leaves for history here and on native's stack. */
   const reminderSettled = (id: string, title: string) => {
     void bridge.stack.collapse(id).catch(() => {});
-    dispatch({ type: 'archive', id, at: clock(), title });
+    dispatch?.({ type: 'archive', id, at: clock(), title });
   };
 
   const act = (a: CardAction) => {
@@ -110,13 +112,13 @@ export function useStackActions(
         const decision: StackDecision = { kind: 'approval', verdict: a.decision, generation: a.generation, ...(a.mode ? { mode: a.mode } : {}) };
         (a.confirmed ? bridge.stack.decide(a.id, decision, { confirmed: true }) : bridge.stack.decide(a.id, decision)).then(
           () => {
-            dispatch({ type: 'patch', id: a.id, patch: { outcome: { kind: a.decision === 'deny' ? 'denied' : 'approved', at: clock(), text: label } } });
+            dispatch?.({ type: 'patch', id: a.id, patch: { outcome: { kind: a.decision === 'deny' ? 'denied' : 'approved', at: clock(), text: label } } });
             archiveSoon(a.id, label);
           },
           (e: unknown) => {
             // Only stale settles the card; anything else leaves the approval live in agentd and its buttons here.
             if (codeOf(e) !== 'stale') return notSent(e);
-            dispatch({ type: 'patch', id: a.id, patch: { outcome: { kind: 'elsewhere', at: clock(), text: STALE_RECEIPT } } });
+            dispatch?.({ type: 'patch', id: a.id, patch: { outcome: { kind: 'elsewhere', at: clock(), text: STALE_RECEIPT } } });
             archiveSoon(a.id, STALE_RECEIPT);
           },
         );
@@ -141,13 +143,13 @@ export function useStackActions(
         );
       case 'collapse':
         void bridge.stack.collapse(a.id).catch(() => {});
-        return dispatch({ type: 'collapse', id: a.id });
+        return dispatch?.({ type: 'collapse', id: a.id });
       case 'dismiss':
       case 'archive': {
         // Native moves an archived error, notice or delivery to its own history, so it is not pushed again.
         const kind = cardOf(a.id)?.kind;
         if (kind === 'error' || kind === 'notice' || kind === 'delivery') void bridge.stack.collapse(a.id).catch(() => {});
-        return dispatch({ type: 'archive', id: a.id, at: clock() });
+        return dispatch?.({ type: 'archive', id: a.id, at: clock() });
       }
       case 'snooze':
         snoozeReminder(a.commitment, a.minutes).then(
@@ -230,7 +232,7 @@ export function useStackActions(
     const req = kind === 'quiet' ? bridge.agentd.request('PUT', '/observation/quiet', quiet(null)) : bridge.agentd.request('PUT', '/observation/meeting', meeting(false));
     void req.then((r) => {
       if (!isOk(r.status)) return say(`恢复失败：${failureText({ status: r.status, code: r.error?.code, detail: r.error?.detail }).text}`, 'danger');
-      ui.setPause(null);
+      ui.setPause?.(null);
       say('已恢复屏幕观察与主动交互', 'success');
     });
   };

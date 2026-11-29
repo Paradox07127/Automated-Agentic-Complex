@@ -201,6 +201,7 @@ export class Watchdog {
 /** One `hit_capsules` item: the segment `a`–`b` grown by `r`, in window or global points. */
 export interface Capsule { ax: number; ay: number; bx: number; by: number; r: number }
 export interface Box { x: number; y: number; w: number; h: number }
+export type AnyCapsule = Capsule | { a: { x: number; y: number }; b: { x: number; y: number }; r: number };
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -214,18 +215,33 @@ export function readCapsules(list: unknown): Capsule[] {
   });
 }
 
-/** The point lies within `r` of a capsule's segment. */
-export function capsuleHit(p: { x: number; y: number }, capsules: Capsule[]): boolean {
+/** True when `p` lies within `r + grow` of a capsule's segment. */
+export function capsuleHit(p: { x: number; y: number }, capsules: readonly AnyCapsule[], grow = 0): boolean {
   return capsules.some((c) => {
-    const dx = c.bx - c.ax, dy = c.by - c.ay, len2 = dx * dx + dy * dy;
-    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - c.ax) * dx + (p.y - c.ay) * dy) / len2));
-    const ex = c.ax + t * dx - p.x, ey = c.ay + t * dy - p.y;
-    return ex * ex + ey * ey <= c.r * c.r;
+    const ax = 'ax' in c ? c.ax : c.a.x, ay = 'ay' in c ? c.ay : c.a.y;
+    const bx = 'bx' in c ? c.bx : c.b.x, by = 'by' in c ? c.by : c.b.y;
+    const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / len2));
+    const ex = ax + t * dx - p.x, ey = ay + t * dy - p.y, r = c.r + grow;
+    return ex * ex + ey * ey <= r * r;
   });
 }
 
 /** CGRect.contains: the min edges are inside, the max edges are not. */
 export const boxContains = (b: Box, p: { x: number; y: number }): boolean => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
+
+export const boxGrow = (b: Box, d: number): Box => ({ x: b.x - d, y: b.y - d, w: b.w + 2 * d, h: b.h + 2 * d });
+
+export function boxUnion(a: Box, b: Box): Box {
+  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+}
+
+/** The overlap of two boxes; null when they only touch or are apart. */
+export function boxIntersection(a: Box, b: Box): Box | null {
+  const x0 = Math.max(a.x, b.x), y0 = Math.max(a.y, b.y), x1 = Math.min(a.x + a.w, b.x + b.w), y1 = Math.min(a.y + a.h, b.y + b.h);
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
 
 /** The capsules' bounding rectangle; null without any. */
 export function capsulesBox(capsules: Capsule[]): Box | null {
@@ -240,10 +256,6 @@ export const CURSOR = { sample: 1 / 60, keepalive: 0.1, fresh: 0.5, near: 120, m
 
 const within = (p: { x: number; y: number }, box: Box | null, distance: number) =>
   box !== null && Math.hypot(Math.max(box.x - p.x, 0, p.x - box.x - box.w), Math.max(box.y - p.y, 0, p.y - box.y - box.h)) <= distance;
-const union = (a: Box, b: Box): Box => {
-  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
-  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
-};
 
 export interface PointerState { speed: number; hoverMs: number; near: boolean; shake: boolean }
 
@@ -267,7 +279,7 @@ export class CursorKinematics {
     this.samples.push({ ts, x: p.x, y: p.y });
     this.hoverSince = hit ? this.hoverSince ?? ts : null;
     this.recentBounds = box === null ? [] : [...this.recentBounds.filter((b) => ts - b.ts <= CursorKinematics.nearBoundsWindow), { ts, box }];
-    const all = this.recentBounds.reduce<Box | null>((u, b) => (u === null ? b.box : union(u, b.box)), null);
+    const all = this.recentBounds.reduce<Box | null>((u, b) => (u === null ? b.box : boxUnion(u, b.box)), null);
     this.near = within(p, all, this.near ? CursorKinematics.nearExitDistance : CursorKinematics.nearDistance);
   }
 

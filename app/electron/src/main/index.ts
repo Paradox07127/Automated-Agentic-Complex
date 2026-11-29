@@ -752,7 +752,7 @@ const interaction = config && agentdClient !== null ? (() => {
   return interactionShell({
     request: client.text.bind(client),
     settings: () => readObject(configPath), link: hostLink, desktop: () => desktop,
-    saveSettings: async (changes) => (await settingsOps(opsContext('main'))['settings.save']!([changes], new PageSession(() => {}))) as { error?: string },
+    saveSettings: async (changes) => (await (ops.get('settings.save') ?? settingsOps(mainCtx ?? opsContext('main'))['settings.save']!)([changes], new PageSession(() => {}))) as { error?: string },
     openSessions: () => openMainAt(sessionsRoute()),
     // The wheel opens with its centre at the click.
     onContextMenu: (at, held) => {
