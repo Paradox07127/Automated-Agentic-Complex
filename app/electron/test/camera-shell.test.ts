@@ -72,3 +72,23 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+test('CAMERA_OFFERS: a settings save reaches her with the framing, the cut and the dance track', { skip: UNIX_LINK }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cam-'));
+  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {}, offers: ['render_live', ...CAMERA_OFFERS] });
+  await link.start();
+  const a = new FakeAvatar(link.path, true);
+  try {
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster',
+      capabilities: ['ack', 'render_live', 'camera_free', 'camera_track', 'camera_bust'] });
+    assert.ok(await until(2, () => link.connected && a.got.length > 0));
+    assert.ok(link.sendSetRender({ camera: { framing: 'bust', bust_cut: 0.9, track: 'stage' } }));
+    assert.ok(await until(2, () => a.got.some((m) => m.type === 'set_render')), `${a.types()}`);
+    assert.deepEqual(a.got.find((m) => m.type === 'set_render')!.camera, { framing: 'bust', bust_cut: 0.9, track: 'stage' });
+  } finally {
+    a.socket.destroy();
+    link.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
