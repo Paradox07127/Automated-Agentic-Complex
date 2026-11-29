@@ -126,6 +126,12 @@ export function filesOrFolderProperties(folder: boolean, platform: NodeJS.Platfo
   return folder ? ['openDirectory'] : ['openFile', 'multiSelections'];
 }
 
+/** The panel of a single package import: macOS's takes a package file or folder; Windows's takes files or a folder, not both,
+ *  so there a package folder is picked by its character.json. */
+export function packagePickerProperties(platform: NodeJS.Platform = process.platform): ('openFile' | 'openDirectory')[] {
+  return platform === 'darwin' ? ['openFile', 'openDirectory'] : ['openFile'];
+}
+
 /**
  * A local absolute path as `open.*` takes it: `isLocalPath` on macOS; on Windows drive-absolute (`C:\…` or `C:/…`) or
  * UNC (`\\server\share\…`), at most 4096 UTF-8 bytes, without control characters or `..` components.

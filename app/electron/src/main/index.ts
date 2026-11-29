@@ -103,7 +103,7 @@ import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
 import { lastCharacter, nextTraceEpoch } from './placement/store.ts';
 import {
   c3Dip, c3Space, c3Transport, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
-  insertPageChrome, pageWindowOptions, setNotificationId, shellPlatform, trayImage,
+  insertPageChrome, packagePickerProperties, pageWindowOptions, setNotificationId, shellPlatform, trayImage,
 } from './platform/index.ts';
 import type { PlacementSpace } from './platform/screens.ts';
 import { PreviewController } from './preview/controller.ts';
@@ -951,11 +951,8 @@ function opsContext(surface: Surface): OpsContext {
         ? pick(['openFile'], '选择角色可以读取的文件（文本、Office 文档、图片）', [{ name: '文件', extensions: SCOPE_FILE_TYPES }])
         : pick(['openFile'], '选择角色运行时的可执行文件'),
       pickFolder: (purpose) => pick(['openDirectory'], FOLDER_PROMPTS[purpose] ?? '选择文件夹'),
-      // Windows's open panel takes files or a folder, not both (platform/index.ts filesOrFolderProperties): there a package
-      // folder is picked by its character.json.
-      pickPackage: () => process.platform === 'win32'
-        ? pick(['openFile'], '选择 .endfield-character 角色包，或角色目录里的 character.json', [{ name: '角色包', extensions: ['endfield-character', 'json'] }])
-        : pick(['openFile', 'openDirectory'], '选择 .endfield-character 角色包或包含 character.json 的目录'),
+      pickPackage: () => pick(packagePickerProperties(), '选择 .endfield-character 角色包、包含 character.json 的目录，或角色目录里的 character.json',
+        [{ name: '角色包', extensions: ['endfield-character', 'json'] }]),
       saveFile: async (data, suggestedName) => {
         const options = { defaultPath: suggestedName };
         const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);

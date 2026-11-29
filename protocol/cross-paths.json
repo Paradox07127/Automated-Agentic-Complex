@@ -73,6 +73,7 @@
   {"row": "C10", "token": "tts-token", "files": ["voice/tts-service/deploy/Dockerfile", "voice/tts-service/deploy/compose.yaml", "voice/tts-service/deploy/deploy.sh"]},
   {"row": "C10", "token": "config.json", "files": ["web/src/pages/settings/Page.tsx"], "note": "display text"},
   {"row": "C9", "token": "character.json", "files": ["web/src/pages/character/PackageImport.tsx"], "note": "display text"},
+  {"row": "C9", "token": "character.json", "files": ["app/electron/src/main/ops/character.ts"], "note": "a picked package's character.json stands for its folder"},
   {"row": "character-library", "token": "current.json", "files": ["agent/agentd/brain/characters.py", "agent/agentd/tools/persona_eval.py", "agent/agentd/character_library.py", "agent/agentd/daemon/main.py",
    "characters/agentic_complex_build/import_generated.py",
    "characters/agentic_complex_build/import_vmd.py"]},
