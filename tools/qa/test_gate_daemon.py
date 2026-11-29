@@ -608,6 +608,106 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual([(c['argv'][1], c['release_profile']) for c in self.calls()], [('release', str(profile))])
 
+    def verdict(self, *mine):
+        return gate_daemon.verdict(self.daemon, mine[-1], list(mine))
+
+    def test_wait_has_no_verdict_until_the_runner_judges_the_commits_then_passes_with_green(self):
+        self.daemon.tick()
+        c1 = self.commit_file('one', 'x', 'one')
+        self.assertIsNone(self.verdict(c1))
+        self.daemon.tick()
+        code, line = self.verdict(c1)
+        self.assertEqual(code, 0)
+        self.assertTrue(line.startswith(f'RUNNER PASS {c1[:12]}'), line)
+
+    def test_wait_reports_a_reverted_first_red_commit_and_passes_the_innocent_one_after_it(self):
+        self.daemon.tick()
+        c1 = self.commit_file('broken', 'agentd', 'Break agentd')
+        c2 = self.commit_file('two', 'x', 'two')
+        self.assertIsNone(self.verdict(c1, c2))
+        self.daemon.tick()
+        revert = self.git('rev-parse', 'main')
+        code, line = self.verdict(c1, c2)
+        self.assertEqual(code, 1)
+        self.assertTrue(line.startswith(f'RUNNER REVERTED {c1[:12]}'), line)
+        self.assertIn(revert[:12], line)
+        self.assertIn('agentd', line)
+        self.assertEqual(self.verdict(c2)[0], 0)
+
+    def test_wait_reports_a_first_red_commit_the_runner_could_not_revert(self):
+        self.daemon.tick()
+        c1 = self.commit_file('broken', 'agentd', 'Break agentd')
+        c2 = self.commit_file('broken', 'agentd web', 'Break web too')
+        self.daemon.tick()
+        code, line = self.verdict(c1)
+        self.assertEqual(code, 1)
+        self.assertTrue(line.startswith(f'RUNNER RED {c1[:12]}'), line)
+        self.assertIn('conflict', line)
+        # c2 comes after the first red commit, which the runner left on main.
+        code, line = self.verdict(c2)
+        self.assertEqual(code, 2)
+        self.assertTrue(line.startswith('RUNNER BLOCKED'), line)
+        self.assertIn(c1[:12], line)
+
+    def test_wait_passes_commits_before_the_first_red_commit(self):
+        self.daemon.tick()
+        c1 = self.commit_file('one', 'x', 'one')
+        self.commit_file('broken', 'agentd', 'Break agentd')
+        self.commit_file('broken', 'agentd web', 'Break web too')
+        self.daemon.tick()
+        code, line = self.verdict(c1)
+        self.assertEqual(code, 0)
+        self.assertIn('the first red commit is the later', line)
+
+    def test_wait_blocks_when_reverting_the_commit_fixes_nothing(self):
+        self.daemon.tick()
+        (self.ctl / 'red').write_text('agentd')
+        c1 = self.commit_file('one', 'x', 'one')
+        self.daemon.tick()
+        code, line = self.verdict(c1)
+        self.assertEqual(code, 2)
+        self.assertIn('outside the commits', line)
+
+    def test_wait_reports_red_suites_that_pass_again_on_main_s_tip_as_flaky(self):
+        self.daemon.tick()
+        c1 = self.commit_file('one', 'x', 'one')
+        (self.ctl / 'red-until-recheck').write_text('')
+        self.daemon.tick()
+        code, line = self.verdict(c1)
+        self.assertEqual(code, 0)
+        self.assertTrue(line.startswith(f'RUNNER FLAKY {c1[:12]}'), line)
+
+    def test_the_first_red_commit_names_the_session_that_landed_it(self):
+        self.daemon.tick()
+        c1 = self.commit_file('broken', 'agentd', 'Break agentd')
+        state = self.repo / '.local/gate-daemon'
+        with open(state / 'landed.jsonl', 'a') as f:
+            f.write(json.dumps(dict(session='other', commits=[self.c0])) + '\n')
+            f.write(json.dumps(dict(session='mine', commits=[c1])) + '\n')
+            f.write('{"session": "half-writ')
+        self.daemon.tick()
+        [red] = self.events('red')
+        self.assertEqual(red['first_bad']['session'], 'mine')
+
+    def test_wait_prints_the_verdict_and_exits_with_its_code(self):
+        self.daemon.tick()
+        c1 = self.commit_file('broken', 'agentd', 'Break agentd')
+        self.daemon.tick()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = gate_daemon.wait(self.daemon, f'{self.c0}..{c1}')
+        self.assertEqual(code, 1)
+        self.assertTrue(out.getvalue().startswith(f'RUNNER REVERTED {c1[:12]}'))
+
+    def test_wait_stops_when_the_runner_is_not_running(self):
+        self.daemon.tick()
+        c1 = self.commit_file('one', 'x', 'one')
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = gate_daemon.wait(self.daemon, c1)
+        self.assertEqual(code, 3)
+        self.assertTrue(out.getvalue().startswith(f'RUNNER STOPPED before judging {c1[:12]}'))
+
     def commit_file(self, name, text, subject):
         self.write(name, text)
         return self.commit(subject)

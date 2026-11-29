@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The one gate runner: verifies each new main commit in its own checkout and keeps refs/endfield/green.
 
-Usage: gate_daemon.py ensure | serve | status [--json] | link <worktree> | pack [--profile FILE] [--local] | release [--sha SHA] [--profile FILE]
+Usage: gate_daemon.py ensure | serve | status [--json] | wait <base>..<tip> | link <worktree> | pack [--profile FILE] [--local] |
+       release [--sha SHA] [--profile FILE]
 link    gives a session's worktree the runner's links to the main checkout's ignored inputs and a cloned agent/.venv;
         it and each runner checkout sync that venv to the checkout's hashed Python locks with uv when they change.
 ensure  starts serve in the background unless it runs; serve runs from the runner checkout, not the caller's tree.
@@ -26,9 +27,14 @@ pack    builds the gated release of main, as main is when pack starts, in <root>
         --profile <file> builds with that release profile (AAC_RELEASE_PROFILE, which the fingerprint, the dirty check,
         the receipts and packaging read); without a PASS receipt of its fingerprint, it runs `gate.py --profile commit`
         on main in the runner checkout first (FAIL reruns once) and builds only when that passes.
+wait    blocks until the commit profile has judged the commits of <base>..<tip> (a lone sha is sha^..sha), then prints
+        one RUNNER line: exit 0 PASS or FLAKY, 1 when one of them is the first red commit (REVERTED or RED), 2 when the
+        red comes from outside them (BLOCKED), 3 when the runner stops. A session runs it in the background after it
+        fast-forwards main, so that the exit wakes it.
 release runs `gate.py --profile release` on main (or --sha) in the runner checkout; only to publish or close a phase.
         FAIL reruns once on the same commit (a second PASS is recorded as flaky). --profile as for pack.
-State lives in <root>/.local/gate-daemon/ (status.json, events.jsonl, daemon.log, logs/). Stdlib only.
+State lives in <root>/.local/gate-daemon/ (status.json, events.jsonl, daemon.log, logs/, and landed.jsonl, where
+tools/qa/gate_guard.py records which session fast-forwarded which commits). Stdlib only.
 """
 import argparse
 import contextlib
@@ -167,6 +173,11 @@ def idle_seconds():
     return int(found.group(1)) / 1e9 if found else None
 
 
+def read_jsonl(path):
+    """The complete lines of an append-only JSON-lines file; a line still being written is left out."""
+    return [json.loads(line) for line in path.read_text().split('\n')[:-1] if line] if path.is_file() else []
+
+
 def notify(title, text):
     subprocess.run(['osascript', '-e', 'on run argv', '-e',
                     'display notification (item 2 of argv) with title (item 1 of argv)', '-e', 'end run', title, text],
@@ -295,7 +306,8 @@ class Daemon:
 
     def commit_info(self, sha):
         when, subject = git(self.root, 'log', '-1', '--format=%aI%x00%s', sha).split('\0', 1)
-        return dict(sha=sha, author_time=when, subject=subject)
+        landed = next((r for r in reversed(read_jsonl(self.state / 'landed.jsonl')) if sha in r['commits']), None)
+        return dict(sha=sha, author_time=when, subject=subject, session=landed and landed['session'])
 
     def bisect(self, green, sha, red, profile='commit'):
         """The first first-parent commit after green that fails red (sha itself fails); None without green."""
@@ -548,7 +560,8 @@ def status(daemon, as_json):
         print(f'last red: {red["sha"][:12]} at {red["at"]}: {", ".join(red["suites"]) or "see logs"}')
         bad = red.get('first_bad')
         if bad:
-            print(f'  first red commit: {bad["sha"][:12]} {bad["author_time"]} {bad["subject"]}')
+            print(f'  first red commit: {bad["sha"][:12]} {bad["author_time"]} {bad["subject"]}'
+                  + (f' (session {bad["session"]})' if bad.get('session') else ''))
     for flaky in doc['flaky'][-5:]:
         print(f'flaky: {flaky["sha"][:12]} {", ".join(flaky["suites"])} at {flaky["at"]}')
     if doc['last_full']:
@@ -573,6 +586,71 @@ def status(daemon, as_json):
         waits = ', '.join(f'{t["label"]} since {t["since"]} (pid {t["pid"]})' for t in tickets if not t['holding'])
         print(f'lock {name}: ' + (f'held by {holds}' + (f'; waiting: {waits}' if waits else '') if tickets else 'free'))
     return 0
+
+
+def verdict(daemon, tip, mine):
+    """(exit code, RUNNER line) once the commit profile has judged mine, the commits ending at tip, else None."""
+    events = read_jsonl(daemon.state / 'events.jsonl')
+    reverts = {e['culprit']: e for e in events if e['event'] == 'revert'}
+    for sha in mine:
+        undo = reverts.get(sha)
+        if undo is None:
+            continue
+        red = ', '.join(undo['suites'])
+        if undo['result'] == 'merged':
+            return 1, (f'RUNNER REVERTED {sha[:12]}: it was the first commit red on {red}; main has its revert '
+                       f'{undo["revert"][:12]}. Fix it from main in a new worktree and land it again.')
+        if undo['result'] in ('conflict', 'ff-refused'):
+            return 1, (f'RUNNER RED {sha[:12]}: it was the first commit red on {red}; the runner did not revert it '
+                       f'({undo["result"]}). Fix main now.')
+        if undo['result'] == 'still-red':
+            return 2, (f'RUNNER BLOCKED: main is red on {red}; reverting {sha[:12]} fixed none of them, so the cause is '
+                       f'outside the commits (private/, the character library, this Mac). See gate_daemon.py status.')
+        return 0, f'RUNNER FLAKY {sha[:12]}: {red} failed twice, then passed on main\'s tip; nothing reverted.'
+    green = rev(daemon.root, GREEN)
+    if green and subprocess.run(['git', '-C', str(daemon.root), 'merge-base', '--is-ancestor', tip, green]).returncode == 0:
+        return 0, f'RUNNER PASS {tip[:12]}: green is {green[:12]}.'
+    # The main commits the runner can have judged with tip in them.
+    after = set(git(daemon.root, 'rev-list', f'{tip}..{MAIN}').split()) | {tip}
+    reds = [e for e in events if e['event'] == 'red' and e['sha'] in after]
+    if not reds:
+        return None
+    red, bad = reds[-1], reds[-1]['first_bad']
+    suites = ', '.join(red['suites']) or 'no suite named'
+    if bad is None:
+        return 2, f'RUNNER BLOCKED: {red["sha"][:12]} is red on {suites} and there is no green to bisect from.'
+    if bad['sha'] in mine:
+        return None  # its revert event comes next
+    owner = f' (session {bad["session"]})' if bad.get('session') else ''
+    if bad['sha'] in after:
+        return 0, (f'RUNNER PASS {tip[:12]}: the commits pass {suites}; the first red commit is the later '
+                   f'{bad["sha"][:12]} {bad["subject"]}{owner}.')
+    undo = reverts.get(bad['sha'])
+    if undo is None or undo['result'] == 'merged':
+        return None  # the runner verifies main again after the revert
+    if undo['result'] == 'flaky':
+        return 0, f'RUNNER FLAKY {tip[:12]}: {suites} failed twice, then passed on main\'s tip.'
+    return 2, (f'RUNNER BLOCKED: main is red on {suites} since the earlier {bad["sha"][:12]} {bad["subject"]}{owner}, '
+               f'which the runner did not revert ({undo["result"]}); the commits are not judged yet.')
+
+
+def wait(daemon, commits):
+    base, tip = commits.split('..', 1) if '..' in commits else (f'{commits}^', commits)
+    tip = git(daemon.root, 'rev-parse', '--verify', f'{tip}^{{commit}}')
+    mine = git(daemon.root, 'rev-list', '--reverse', f'{base}..{tip}').split()
+    if not mine or subprocess.run(['git', '-C', str(daemon.root), 'merge-base', '--is-ancestor', tip, MAIN]).returncode:
+        print(f'gate-daemon wait: {commits} names no commit on main', file=sys.stderr)
+        return 2
+    while True:
+        found = verdict(daemon, tip, mine)
+        if found:
+            print(found[1])
+            return found[0]
+        pid = lock_pid(daemon.daemon_lock)
+        if pid is None or not alive(pid):
+            print(f'RUNNER STOPPED before judging {tip[:12]}: run gate_daemon.py ensure, then wait again.')
+            return 3
+        time.sleep(POLL_S)
 
 
 def gate_main(daemon, sha, profile):
@@ -638,6 +716,7 @@ def main(argv=None):
     sub.add_parser('serve')
     sub.add_parser('link').add_argument('checkout', type=Path)
     sub.add_parser('status').add_argument('--json', action='store_true')
+    sub.add_parser('wait').add_argument('commits', help='<base>..<tip>, or one sha')
     packed = sub.add_parser('pack')
     packed.add_argument('--profile', type=Path)
     packed.add_argument('--local', action='store_true', help='skip notarization: for an app run on this Mac only')
@@ -661,6 +740,8 @@ def main(argv=None):
         return serve(daemon)
     if args.command == 'status':
         return status(daemon, args.json)
+    if args.command == 'wait':
+        return wait(daemon, args.commits)
     if args.command == 'pack':
         return pack(daemon, args.profile, args.local)
     return release(daemon, args.sha, args.profile)

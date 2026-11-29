@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""Claude Code PreToolUse hook for Bash: blocks commit/release/host gate runs and packaging in sessions.
+"""Claude Code Bash hook.
 
-Those run only through tools/qa/gate_daemon.py (one runner for main, packs from the green commit). Reads the hook
-JSON on stdin; exits 2 with one line on stderr for a blocked command, else 0 silently. Commands that queue (gate.py,
-gpu-lock.sh, gate_daemon.py pack/release) must also run with run_in_background: true.
+PreToolUse: blocks commit/release/host gate runs and packaging in sessions. Those run only through
+tools/qa/gate_daemon.py (one runner for main, packs from the green commit). Exits 2 with one line on stderr for a
+blocked command, else 0 silently. Commands that queue (gate.py, gpu-lock.sh, gate_daemon.py pack/release/wait) must
+also run with run_in_background: true.
+PostToolUse: after a command fast-forwards the main checkout's main, appends the session and the commits to
+.local/gate-daemon/landed.jsonl and tells the session to run gate_daemon.py wait on them.
 """
 import json
+from pathlib import Path
 import re
+import subprocess
 import sys
+import time
 
 # A script runs when its path starts a command (after ; & | ( or env assignments) or follows an interpreter.
 INTERPRETER = r'(?:\S*/)?(?:bash|sh|zsh|python3?(?:\.\d+)?|exec)\s+(?:-\S+\s+)*'
@@ -34,12 +40,49 @@ QUEUE_MESSAGE = '门禁和 GPU 锁要排队：用 Bash 的 run_in_background: tr
 QUEUED = [
     (re.compile(RUNS.format(script=r'gate\.py')), re.compile(r'--dry-run|--list')),
     (re.compile(RUNS.format(script=r'gpu-lock\.sh')), None),
-    (re.compile(RUNS.format(script=r'gate_daemon\.py') + r'["\']?\s+(?:-\S+\s+)*["\']?(?:pack|release)\b'), None),
+    (re.compile(RUNS.format(script=r'gate_daemon\.py') + r'["\']?\s+(?:-\S+\s+)*["\']?(?:pack|release|wait)\b'), None),
 ]
+FAST_FORWARD = re.compile(r'\bgit\b[^;&|\n]*\smerge\b[^;&|\n]*--ff-only')
+# Seconds since main's newest reflog entry within which it is this command's fast-forward.
+LANDED_S = 60
+
+
+def git(cwd, *args):
+    done = subprocess.run(['git', '-C', str(cwd), *args], capture_output=True, text=True)
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def landed(hook):
+    if not FAST_FORWARD.search((hook.get('tool_input') or {}).get('command') or ''):
+        return 0
+    common = git(hook.get('cwd') or '.', 'rev-parse', '--path-format=absolute', '--git-common-dir')
+    root = Path(common).parent if common else None
+    entry = root and git(root, 'reflog', '-1', '--date=unix', '--format=%gd%x00%gs', 'refs/heads/main')
+    if not entry:
+        return 0
+    selector, subject = entry.split('\0', 1)
+    if 'Fast-forward' not in subject or time.time() - int(selector.rsplit('{', 1)[1].rstrip('}')) > LANDED_S:
+        return 0
+    base, tip = git(root, 'rev-parse', 'refs/heads/main@{1}'), git(root, 'rev-parse', 'refs/heads/main')
+    commits = git(root, 'rev-list', f'{base}..{tip}').split()
+    state = root / '.local/gate-daemon'
+    state.mkdir(parents=True, exist_ok=True)
+    with open(state / 'landed.jsonl', 'a') as f:
+        f.write(json.dumps(dict(at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), session=hook.get('session_id'),
+                                cwd=hook.get('cwd'), base=base, tip=tip, commits=commits)) + '\n')
+    context = (f'main 已快进到 {tip[:12]}（{len(commits)} 个提交）。现在用 Bash 的 run_in_background: true 跑 '
+               f'`python3 -I tools/qa/gate_daemon.py wait {base[:12]}..{tip[:12]}`：执行器的 commit 档对这些提交有结论时'
+               f'它退出并唤醒你。退出码 0 是通过；1 是你的提交弄红了 main（REVERTED 表示已被回退），按输出从 main 开新工作树修好再合入；'
+               f'2 是别处的红挡着；3 是执行器停了。不要轮询。')
+    print(json.dumps(dict(hookSpecificOutput=dict(hookEventName='PostToolUse', additionalContext=context))))
+    return 0
 
 
 def main():
-    tool_input = json.load(sys.stdin).get('tool_input') or {}
+    hook = json.load(sys.stdin)
+    if hook.get('hook_event_name') == 'PostToolUse':
+        return landed(hook)
+    tool_input = hook.get('tool_input') or {}
     command = tool_input.get('command') or ''
     command = HEREDOC.sub(lambda m: m[0] if SHELL.search(m[1]) else m[1] + m[4], command)
     for runs, also, message in RULES:

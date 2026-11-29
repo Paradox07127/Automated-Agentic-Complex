@@ -1,8 +1,10 @@
 """gate_guard.py exit codes for the commands it blocks and the ones it lets through."""
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 
 GUARD = Path(__file__).resolve().parent / 'gate_guard.py'
@@ -54,6 +56,7 @@ QUEUED = [
     'python3 -I tools/qa/gate_daemon.py release',
     'python3 -I "$CLAUDE_PROJECT_DIR/tools/qa/gate_daemon.py" pack',
     "python3 -I 'tools/qa/gate_daemon.py' release",
+    'python3 -I tools/qa/gate_daemon.py wait abc..def',
 ]
 QUEUED_ALLOWED = [
     "cat > t.sh <<'EOF'\ntools/platform/gpu-lock.sh probe true\npython3 tools/qa/gate.py --profile dev\nEOF",
@@ -107,6 +110,48 @@ class GateGuardTest(unittest.TestCase):
             with self.subTest(command=command):
                 result = guard(command)
                 self.assertEqual((result.returncode, result.stdout, result.stderr), (0, '', ''))
+
+
+class LandedTest(unittest.TestCase):
+    def setUp(self):
+        self.repo = Path(tempfile.mkdtemp(prefix='gate-guard-test.')).resolve()
+        self.addCleanup(shutil.rmtree, self.repo)
+        self.git('init', '-q', '-b', 'main')
+        for args in (('user.name', 'Test'), ('user.email', 'test@example.invalid'), ('commit.gpgsign', 'false')):
+            self.git('config', *args)
+        self.git('commit', '-q', '--allow-empty', '-m', 'base')
+        self.base = self.git('rev-parse', 'HEAD')
+        self.git('checkout', '-q', '-b', 'work')
+        self.git('commit', '-q', '--allow-empty', '-m', 'one')
+        self.git('commit', '-q', '--allow-empty', '-m', 'two')
+        self.tip = self.git('rev-parse', 'HEAD')
+        self.git('checkout', '-q', 'main')
+
+    def git(self, *args):
+        return subprocess.run(['git', '-C', str(self.repo), *args], check=True, capture_output=True,
+                              text=True).stdout.strip()
+
+    def hook(self, command):
+        return subprocess.run([sys.executable, '-I', str(GUARD)], capture_output=True, text=True, input=json.dumps(dict(
+            hook_event_name='PostToolUse', session_id='s1', cwd=str(self.repo), tool_input=dict(command=command))))
+
+    def test_a_fast_forward_of_main_records_the_session_and_asks_for_wait(self):
+        self.git('merge', '-q', '--ff-only', 'work')
+        result = self.hook(f'git -C {self.repo} merge --ff-only work')
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        context = json.loads(result.stdout)['hookSpecificOutput']['additionalContext']
+        self.assertIn(f'gate_daemon.py wait {self.base[:12]}..{self.tip[:12]}', context)
+        self.assertIn('run_in_background: true', context)
+        [record] = map(json.loads, (self.repo / '.local/gate-daemon/landed.jsonl').read_text().splitlines())
+        self.assertEqual((record['session'], record['base'], record['tip'], len(record['commits'])),
+                         ('s1', self.base, self.tip, 2))
+
+    def test_other_commands_and_merges_that_move_no_main_say_nothing(self):
+        self.git('commit', '-q', '--allow-empty', '-m', 'plain commit on main')
+        for command in ('git status', 'git commit -m x', 'git merge --ff-only work'):
+            with self.subTest(command=command):
+                self.assertEqual(self.hook(command).stdout, '')
+        self.assertFalse((self.repo / '.local/gate-daemon/landed.jsonl').exists())
 
 
 if __name__ == '__main__':
