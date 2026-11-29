@@ -58,14 +58,19 @@ interface SettingSliderProps {
   row: SchemaRow;
   value: SettingValue | undefined;
   disabled: boolean;
+  /** An option row drawn as a slider: it snaps to the options and sends the option's value. */
+  options?: { format?: 'percent' };
   /** `quiet`: a value sent while the pointer still drags the slider. Resolves false when the save failed. */
-  onChange: (v: number, quiet: boolean) => Promise<boolean>;
+  onChange: (v: SettingValue, quiet: boolean) => Promise<boolean>;
 }
 
-/** Slider row: a `percent` value reads ×100. While dragging it sends at most 30 changes a second, then the released value once more without `quiet`. */
-function SettingSlider({ row, value, disabled, onChange }: SettingSliderProps) {
-  const k = row.format === 'percent' ? 100 : 1;
+/** Slider row, a slider and its typed number: a `percent` value reads ×100. While dragging it sends at most 30 changes a second, then the released value once more without `quiet`. */
+function SettingSlider({ row, value, disabled, options, onChange }: SettingSliderProps) {
+  const format = options ? options.format : row.format;
+  const k = format === 'percent' ? 100 : 1;
   const shown = (v: number) => Number((v * k).toFixed(6));
+  const stops = options ? (row.options ?? []).map((o) => ({ at: shown(Number(o.value)), value: o.value })).sort((a, b) => a.at - b.at) : null;
+  const near = (v: number) => stops!.reduce((best, s) => (Math.abs(s.at - v) < Math.abs(best.at - v) ? s : best));
   const stored = shown(Number(value ?? row.default));
   // The dragged value until the saved one catches up with it.
   const [live, setLive] = useState<number | null>(null);
@@ -82,7 +87,7 @@ function SettingSlider({ row, value, disabled, onChange }: SettingSliderProps) {
   const send = (v: number) => {
     sent.current = Date.now();
     asked.current = v;
-    void latest.current(Number((v / k).toFixed(6)), drag.current !== null).then((ok) => {
+    void latest.current(stops ? near(v).value : Number((v / k).toFixed(6)), drag.current !== null).then((ok) => {
       if (!ok && asked.current === v) setLive((l) => (l === v ? null : l));
     });
   };
@@ -112,7 +117,8 @@ function SettingSlider({ row, value, disabled, onChange }: SettingSliderProps) {
     drag.current = { off, last: null };
     for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release, { signal: off.signal });
   };
-  const change = (v: number) => {
+  const change = (to: number) => {
+    const v = stops ? near(to).at : to;
     setLive(v);
     if (drag.current) drag.current.last = v;
     const wait = sent.current + SEND_GAP_MS - Date.now();
@@ -124,12 +130,12 @@ function SettingSlider({ row, value, disabled, onChange }: SettingSliderProps) {
     <div style={{ display: 'contents' }} onPointerDown={press}>
       <Slider
         label={row.label}
-        min={shown(row.min ?? 0)}
-        max={shown(row.max ?? 1)}
-        step={shown(row.step ?? 0.01)}
+        min={stops ? stops[0]!.at : shown(row.min ?? 0)}
+        max={stops ? stops.at(-1)!.at : shown(row.max ?? 1)}
+        step={stops ? Math.min(...stops.slice(1).map((s, i) => s.at - stops[i]!.at)) : shown(row.step ?? 0.01)}
         value={live ?? stored}
         defaultValue={shown(Number(row.default))}
-        unit={UNIT[row.format ?? '']}
+        unit={UNIT[format ?? '']}
         disabled={disabled}
         onChange={change}
       />
@@ -137,35 +143,23 @@ function SettingSlider({ row, value, disabled, onChange }: SettingSliderProps) {
   );
 }
 
-/** 设定 rows on the training room: 开 | 关 for a toggle row, a slider for a slider row, segments for up to three options (or the
- *  short labels `short` gives), else a dropdown. Sends the option value, never the label. */
+/** 设定 rows, with the settings page's controls: 开 | 关 for a toggle row, a slider for a slider row or for an option row given
+ *  `slider`, segments for up to three options, else a dropdown. Sends the option value, never the label. */
 export function gameControl(
   row: SchemaRow,
   value: SettingValue | undefined,
   disabled: boolean,
   onChange: (v: SettingValue, quiet?: boolean) => Promise<boolean>,
-  short?: Readonly<Record<string, string>>,
+  slider?: { format?: 'percent' },
   compact = false,
 ): ReactNode {
-  // The settings page's controls: its segments (开 | 关 for a switch) and, past three options, its dropdown.
   const size = compact ? 'compact' : 'normal';
   if (row.kind === 'toggle')
     return <Switch variant="setting" label={row.label} checked={value === true} disabled={disabled} onChange={onChange} />;
-  if (row.kind === 'slider') return <SettingSlider row={row} value={value} disabled={disabled} onChange={onChange} />;
+  if (row.kind === 'slider' || slider) return <SettingSlider row={row} value={value} disabled={disabled} {...(slider ? { options: slider } : {})} onChange={onChange} />;
   const options = row.options ?? [];
-  if (short || options.length <= 3)
-    return (
-      <GameSeg
-        variant="setting"
-        label={row.label}
-        size={size}
-        value={String(value)}
-        defaultValue={String(row.default)}
-        options={options.map((o) => ({ value: o.value, label: short?.[o.value] ?? o.label }))}
-        disabled={disabled}
-        onChange={onChange}
-      />
-    );
+  if (options.length <= 3)
+    return <GameSeg variant="setting" label={row.label} size={size} value={String(value)} options={options} disabled={disabled} onChange={onChange} />;
   return <Select label={row.label} value={String(value)} defaultValue={String(row.default)} options={options} disabled={disabled} onChange={onChange} />;
 }
 

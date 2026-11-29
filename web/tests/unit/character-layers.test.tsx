@@ -123,7 +123,7 @@ describe('角色页 · 服装分层', () => {
     fireEvent.click(all);
     await waitFor(() => expect(set).toHaveBeenCalledWith('si', { hide: [], show: ['coat', 'cape'] }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('已全部显示'));
-    expect(all.disabled).toBe(true);
+    expect(all.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('changes only the layer clicked, so a layer hidden under another appearance stays hidden', async () => {
@@ -180,28 +180,21 @@ describe('角色页 · 服装分层', () => {
 
 describe('角色页 · 大小', () => {
   const slider = () => screen.getByRole('slider', { name: '大小' }) as HTMLInputElement;
-  const presets = () => {
-    fireEvent.click(screen.getByRole('button', { name: '大小预设' }));
-    return screen.getByRole('listbox', { name: '大小预设' });
-  };
-  const preset = (label: string) => fireEvent.click(within(presets()).getByRole('option', { name: label }));
 
-  it('sets her size from a preset, the slider or a tick number, and reads it out once', async () => {
+  it('sets her size from the slider or a typed number, and reads it out once beside the slider', async () => {
     const set = vi.spyOn(bridge.avatar, 'setScale');
     render(<Op />);
     await waitFor(() => expect(slider().value).toBe('100'));
-    expect(within(presets()).getByRole('option', { name: '100%' }).getAttribute('aria-selected')).toBe('true');
-    fireEvent.click(screen.getByRole('option', { name: '125%' }));
+    fireEvent.change(slider(), { target: { value: '125' } });
     expect(set).toHaveBeenLastCalledWith(1.25);
-    expect(slider().value).toBe('125');
-    expect(document.querySelector('output')?.textContent).toBe('125%');
-    fireEvent.change(slider(), { target: { value: '60' } });
-    expect(set).toHaveBeenLastCalledWith(0.6);
-    // 60 is no preset: none is chosen.
-    expect(within(presets()).queryByRole('option', { selected: true })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '大小预设' }));
-    fireEvent.click(screen.getByRole('button', { name: '大小 150%' }));
+    const row = document.querySelector('[data-size-row]')!;
+    expect(row.querySelector('output')).toBeNull();
+    fireEvent.click(within(row as HTMLElement).getByRole('button', { name: '大小：125%，点击输入' }));
+    const typed = screen.getByRole('spinbutton', { name: '大小（50–200）' });
+    fireEvent.change(typed, { target: { value: '150' } });
+    fireEvent.blur(typed);
     expect(set).toHaveBeenLastCalledWith(1.5);
+    expect(slider().value).toBe('150');
   });
 
   it('goes back to the old size and says why when the shell refuses it', async () => {
@@ -209,7 +202,7 @@ describe('角色页 · 大小', () => {
     const toast = vi.fn();
     render(<Op toast={toast} />);
     await waitFor(() => expect(slider().value).toBe('100'));
-    preset('150%');
+    fireEvent.change(slider(), { target: { value: '150' } });
     expect(slider().value).toBe('150');
     await waitFor(() => expect(slider().value).toBe('100'));
     expect(toast).toHaveBeenCalledWith('调整缩放未能完成：角色渲染进程无响应', { severity: 'danger' });

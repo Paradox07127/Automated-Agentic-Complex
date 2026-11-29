@@ -112,22 +112,6 @@ describe('MMD page', () => {
     expect(router.state.location.pathname).toBe('/mmd');
   });
 
-  it('opens from the MMD item of the 角色 rail', async () => {
-    stubMatchMedia();
-    window.location.hash = '#/character?still=1&theme=light';
-    const router = createAppRouter();
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
-    const rail = await screen.findByRole('navigation', { name: '角色分区' });
-    await click(within(rail).getByRole('button', { name: 'MMD' }));
-    await waitFor(() => expect(window.location.hash).toMatch(/^#\/mmd\?/));
-    expect(new URLSearchParams(router.state.location.searchStr).get('theme')).toBe('light');
-    expect(await screen.findByRole('region', { name: 'MMD 舞蹈库' })).toBeTruthy();
-  });
-
   it('stands on the training room with its own live preview stage and no character rail', async () => {
     await mount();
     expect(document.querySelector('[data-page="mmd"] [data-training-room]')).not.toBeNull();

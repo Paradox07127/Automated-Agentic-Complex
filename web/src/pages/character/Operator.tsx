@@ -3,7 +3,6 @@ import { getBridge, type ActionSpeed, type AvatarAction, type CharacterEntry } f
 import type { CharacterProfile, CharacterState } from '../../domain';
 import { ErrBar, Skel } from '../../ui';
 import { PowerState, type GameTab } from '../../ui/game';
-import { BrandBlock } from './BrandBlock';
 import { useCharEntrance, useSwitchFade } from './charMotion';
 import { Commit } from './Commit';
 import type { Toast } from '../../features/character/feedback';
@@ -81,7 +80,7 @@ export const isPane = (v: string | null): v is Pane => PANES.some((x) => x === v
 const NO_ACTIONS: AvatarAction[] = [];
 const NO_LOOKS: Readonly<Record<string, unknown>> = {};
 
-/** 角色页：训练场上的实机舞台。总览是头像条、名字块、舞台、黄色斜块和竖栏；外观 / 动作 / 设定 / 拍照 / MMD 没有头像条和名字块，舞台在左，右边是按页取宽的面板。 */
+/** 角色页：训练场上的实机舞台。总览是头像条、名字块、舞台和竖栏；外观 / 动作 / 设定 / 拍照没有头像条和名字块，舞台在左，右边是按页取宽的面板。 */
 export function Operator(p: OperatorProps) {
   const actions = p.actions ?? NO_ACTIONS;
   // `mmd_` dances belong to the shared MMD library, not to her own actions.
@@ -268,12 +267,10 @@ export function Operator(p: OperatorProps) {
           listRef={listRef}
         />
       ),
-      right: overview ? (
-        <BrandBlock />
-      ) : side ? (
+      right: overview ? null : side ? (
         <SidePanel side={side} />
       ) : (
-        <Panel tabs={tabs} value={tab} onTab={onTab} tail={at === 'look' ? 'Agentic Complex / Appearance' : 'Agentic Complex / Motion'} pane={pane}>
+        <Panel tabs={tabs} value={tab} onTab={onTab} icons={at === 'look'} tail={at === 'look' ? 'Agentic Complex / Appearance' : 'Agentic Complex / Motion'} pane={pane}>
           {pane === 'motion' ? (
             <section className={styles.motions} aria-label="动作开关">
               {unlinked(noAvatar, table)}
@@ -377,7 +374,7 @@ export function Operator(p: OperatorProps) {
         />
       </div>
       {view.parts && s.right}
-      <Rail value={at} avatar={canAvatar} sub={!side && pane === 'import'} onGo={(item) => GO[item]()} />
+      <Rail value={at} sub={!side && pane === 'import'} onGo={(item) => GO[item]()} />
       {view.parts && s.commit}
     </div>
   );

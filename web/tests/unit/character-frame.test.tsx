@@ -62,7 +62,7 @@ describe('readVoiceBinding', () => {
 });
 
 describe('总览', () => {
-  it('has the head strip, the name block with 在桌面 and her voice, and the brand block', async () => {
+  it('has the head strip, the name block with 在桌面 and her voice, and no brand block', async () => {
     render(<Operator {...props} />);
     expect(screen.getByRole('group', { name: '角色头像' })).toBeTruthy();
     const plate = document.querySelector('[data-nameplate]') as HTMLElement;
@@ -70,9 +70,8 @@ describe('总览', () => {
     expect(plate.textContent).toContain('在桌面');
     const voice = await within(plate).findByTitle('语音绑定');
     expect(voice.textContent).toBe('siZH');
-    const brand = document.querySelector('[data-g="detail"]') as HTMLElement;
-    expect(brand.getAttribute('aria-hidden')).toBe('true');
-    expect(within(brand).queryAllByRole('button', { hidden: true })).toEqual([]);
+    expect(document.querySelector('[data-switch="brand"]')).toBeNull();
+    expect(document.body.textContent).not.toContain('AGENTIC COMPLEX');
     expect(op().hasAttribute('data-panel')).toBe(false);
   });
 

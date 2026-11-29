@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { readVoiceBinding } from '../../bridge/agentd';
-import { Barcode, Diamond, WhiteCapsule } from '../../ui/game';
+import { Btn } from '../../ui';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from '../../features/character/tables';
 import type { SwitchState } from './useSwitch';
 import styles from './NameBlock.module.css';
@@ -98,7 +98,7 @@ export function NameBlock(p: NameBlockProps) {
   );
 }
 
-/** 深色状态行：左格橙边和警示图标，右端条码；名字块下，只在出错或切换时出现。 */
+/** 深色状态行：左格橙边和警示图标；名字块下，只在出错或切换时出现。 */
 function StateRow({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
   return (
     <div className={rows.srow}>
@@ -112,9 +112,6 @@ function StateRow({ title, sub, children }: { title: string; sub?: ReactNode; ch
         {sub != null && <span className={rows.s}>{sub}</span>}
         {children}
       </span>
-      <span className={rows.bc} aria-hidden="true">
-        <Barcode width={34} height={12} label="AGENTIC" />
-      </span>
     </div>
   );
 }
@@ -125,7 +122,9 @@ export function OfflineRow({ backoff, onRestart }: { backoff: number | null; onR
     <div className={rows.state} role="status">
       <StateRow title="角色进程未运行" {...(backoff != null ? { sub: `将在 ${backoff} 秒后重试` } : {})} />
       <div className={rows.acts}>
-        <WhiteCapsule label="重启角色进程" icon="refresh" tone="accent" onClick={onRestart} />
+        <Btn variant="primary" size="sm" icon="refresh" onClick={onRestart}>
+          重启角色进程
+        </Btn>
       </div>
     </div>
   );
@@ -147,7 +146,6 @@ export function SwitchRow({ sw, currentName, onRetry, onDismiss }: { sw: Exclude
           <span className={rows.chain}>
             {SWITCH_STAGES.map((stage, i) => (
               <span key={stage} className={rows.node} data-state={i === at ? 'broken' : i < at ? 'done' : 'unreachable'}>
-                <Diamond tone={i === at ? 'orange' : i < at ? 'white' : 'hollow'} size={8} />
                 {SWITCH_STAGE_LABELS[stage]}
                 {i <= at && <span className={rows.vh}>{i === at ? '，中止于此步骤' : '，已完成'}</span>}
               </span>
@@ -156,8 +154,12 @@ export function SwitchRow({ sw, currentName, onRetry, onDismiss }: { sw: Exclude
         )}
       </StateRow>
       <div className={rows.acts}>
-        <WhiteCapsule label="重试" icon="refresh" tone="accent" onClick={onRetry} />
-        <WhiteCapsule label="关闭" icon="close" onClick={onDismiss} />
+        <Btn variant="primary" size="sm" icon="refresh" onClick={onRetry}>
+          重试
+        </Btn>
+        <Btn size="sm" icon="close" onClick={onDismiss}>
+          关闭
+        </Btn>
       </div>
     </div>
   );

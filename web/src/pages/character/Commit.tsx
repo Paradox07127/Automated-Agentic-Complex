@@ -1,6 +1,6 @@
 import { Fragment, useRef, type ReactNode } from 'react';
-import { StatusTag } from '../../ui';
-import { ActionBar, Barcode, Diamond, GameSeg, MicroLabel, WhiteCapsule, YellowKey } from '../../ui/game';
+import { Btn, StatusTag } from '../../ui';
+import { ActionBar, GameSeg } from '../../ui/game';
 import { useCompactScene } from './compact';
 import styles from './Commit.module.css';
 
@@ -65,7 +65,7 @@ export interface CommitProps {
 const SPEEDS = ['0.5', '1', '2'].map((s) => ({ value: s, label: `${s}×` }));
 const NO_LOOP = '当前版本角色暂不支持循环播放';
 
-/** 动作页底部动作条：左边桌面预览（黄键，循环时白色停止）、速度和播放方式，桌面播放时换成播放器；右边改了哪些、撤销、保存。 */
+/** 动作页底部动作条：左边桌面预览（循环时换成停止）、速度和播放方式，桌面播放时换成播放器；右边改了哪些、撤销、保存。 */
 export function Commit(p: CommitProps) {
   const ref = useRef<HTMLDivElement>(null);
   const size = useCompactScene(ref) ? 'compact' : 'normal';
@@ -79,11 +79,7 @@ export function Commit(p: CommitProps) {
     <>
       <span className={styles.st}>
         <span className={styles.h}>
-          <Diamond tone="yellow" size={7} />
-          <span>
-            已修改 <b className={styles.n}>{n}</b> 项
-          </span>
-          <MicroLabel>Unsaved</MicroLabel>
+          已修改 <b className={styles.n}>{n}</b> 项
         </span>
         <span className={styles.l}>
           {p.changes.map((c, i) => (
@@ -94,8 +90,12 @@ export function Commit(p: CommitProps) {
           ))}
         </span>
       </span>
-      <WhiteCapsule label="撤销" icon="refresh" disabled={p.lock != null} {...(p.lock != null ? { disabledReason: p.lock } : {})} onClick={p.onUndo} />
-      <YellowKey label="保存" icon="check" micro="Commit" busy={p.saving} disabled={p.lock != null} {...(p.lock != null ? { disabledReason: p.lock } : {})} onClick={p.onSave} />
+      <Btn icon="refresh" disabled={p.lock != null} {...(p.lock != null ? { disabledReason: p.lock } : {})} onClick={p.onUndo}>
+        撤销
+      </Btn>
+      <Btn variant="primary" loading={p.saving} disabled={p.lock != null} {...(p.lock != null ? { disabledReason: p.lock } : {})} onClick={p.onSave}>
+        保存
+      </Btn>
     </>
   ) : undefined;
   return (
@@ -106,24 +106,22 @@ export function Commit(p: CommitProps) {
         looping={p.looping}
         left={
           <span className={styles.left}>
-            <span className={styles.ttl} aria-hidden="true">
-              <b>PLAY</b>
-              <MicroLabel>Desktop / Ctrl</MicroLabel>
-              <Barcode width={54} height={6} />
-            </span>
             {p.looping ? (
-              <YellowKey label="停止" icon="stop" micro="Desktop" tone="white" onClick={p.onStop} />
+              <Btn icon="stop" onClick={p.onStop}>
+                停止
+              </Btn>
             ) : (
-              <YellowKey label={p.hidden ? '显示角色并预览' : '桌面预览'} micro="Desktop" disabled={off} {...(p.blocked ? { disabledReason: p.blocked } : {})} onClick={p.onPlay} />
+              <Btn variant="secondary" icon="play" disabled={off} {...(p.blocked ? { disabledReason: p.blocked } : {})} onClick={p.onPlay}>
+                {p.hidden ? '显示角色并预览' : '桌面预览'}
+              </Btn>
             )}
             {p.transport || (
               <>
-                <GameSeg variant="setting" label="播放速度" caption="速度" micro="Speed" size={size} value={p.speed} onChange={p.onSpeed} disabled={off || p.oneSpeed} options={SPEEDS} />
+                <GameSeg variant="setting" label="播放速度" caption="速度" size={size} value={p.speed} onChange={p.onSpeed} disabled={off || p.oneSpeed} options={SPEEDS} />
                 <GameSeg
                   variant="setting"
                   label="播放方式"
                   caption="播放方式"
-                  micro="Mode"
                   size={size}
                   value={p.loop ? 'loop' : 'once'}
                   onChange={(v) => p.onLoop(v === 'loop')}

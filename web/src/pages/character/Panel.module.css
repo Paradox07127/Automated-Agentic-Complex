@@ -12,6 +12,49 @@
   min-height: 0;
 }
 
+/* 设定 and 外观: the settings page's tabs as equal cells across the panel, icon before the name, the chosen cell all yellow. */
+.icons {
+  flex: none;
+  background: var(--ef-canvas);
+}
+
+.icons [role='tablist'] {
+  display: flex;
+  width: 100%;
+}
+
+.icons [role='tab'][data-icon] {
+  flex: 1 1 0;
+  flex-direction: row;
+  justify-content: center;
+  gap: var(--ef-sp-8);
+  height: 50px;
+  margin: 0;
+  border-radius: 0;
+}
+
+.icons [role='tab'][data-icon] > [aria-hidden='true']:first-child {
+  display: none;
+}
+
+.icons [role='tab'][data-icon] [data-g] {
+  position: static;
+}
+
+.icons [role='tab'][data-icon] > [data-g] + span {
+  font-size: var(--ef-fs-body);
+}
+
+.icons [role='tab'][data-icon][aria-selected='true'],
+.icons [role='tab'][data-icon][aria-selected='true'] * {
+  background-color: var(--ef-accent);
+  color: var(--ef-on-accent);
+}
+
+.icons [role='tab'][data-icon] + [role='tab'][data-icon] {
+  box-shadow: inset 1px 0 0 var(--ef-slab-rim);
+}
+
 .body {
   display: flex;
   flex: 1;

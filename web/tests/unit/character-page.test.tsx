@@ -75,7 +75,7 @@ describe('character · 角色与动作', () => {
     expect(grid.querySelector('[data-motion="think"]')?.getAttribute('aria-selected')).toBe('true');
     // The slot under the stage says why 桌面预览 is off.
     expect(within(stage()).getByRole('status').textContent).toContain('缺少 think_02 │ 不支持预览');
-    expect((screen.getByRole('button', { name: /桌面预览/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: /桌面预览/ }).getAttribute('aria-disabled')).toBe('true');
     await act(async () => void fireEvent.click(grid.querySelector('[data-motion="walk"] button')!));
     expect(within(stage()).getByRole('status').textContent).toContain('由行为触发 │ 不支持单独预览');
   });

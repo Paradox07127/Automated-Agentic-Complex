@@ -93,14 +93,13 @@ describe('CharacterSettings', () => {
     try {
       view('render');
       const bar = await screen.findByRole('tablist', { name: '设定' });
-      const pad = screen.getByRole('radiogroup', { name: '主光方向' });
-      fireEvent.click(within(pad).getByRole('radio', { name: '原作（0°），抬高 10°' }));
+      fireEvent.keyDown(screen.getByRole('slider', { name: '主光方向' }), { key: 'ArrowUp' });
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightYaw': '0', 'rnd.lightPitch': '10' }));
       fireEvent.click(within(screen.getByRole('radiogroup', { name: '景深效果' })).getByRole('radio', { name: '仅近景启用' }));
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.dof': 'closeup' }));
       await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改2/ 20 项'));
-      expect(within(bar).getByRole('tab', { name: '画面' }).getAttribute('aria-describedby')).not.toBeNull();
-      expect(within(bar).getByRole('tab', { name: '行为' }).getAttribute('aria-describedby')).toBeNull();
+      expect(within(bar).getByRole('tab', { name: '画面（有改动）' }).querySelector('[class*="draft"]')).not.toBeNull();
+      expect(within(bar).getByRole('tab', { name: '行为' }).querySelector('[class*="draft"]')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: '恢复本页默认' }));
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightPitch': '0', 'rnd.dof': 'off' }));
       await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改0/ 20 项'));
@@ -206,15 +205,15 @@ describe('CharacterSettings', () => {
     await screen.findByRole('tablist', { name: '设定' });
     fireEvent.click(within(screen.getByRole('radiogroup', { name: '景深效果' })).getByRole('radio', { name: '仅近景启用' }));
     const reset = () => screen.getByRole('button', { name: '恢复本页默认' }) as HTMLButtonElement;
-    await waitFor(() => expect(reset().disabled).toBe(false));
+    await waitFor(() => expect(reset().getAttribute('aria-disabled')).toBeNull());
     let done!: (r: { restart: 'none'; notApplied: string[] }) => void;
     const save = vi.spyOn(getBridge().settings, 'save').mockReturnValueOnce(new Promise((r) => (done = r)));
     try {
-      fireEvent.click(within(screen.getByRole('radiogroup', { name: '主光方向' })).getByRole('radio', { name: '原作（0°），抬高 10°' }));
+      fireEvent.keyDown(screen.getByRole('slider', { name: '主光方向' }), { key: 'ArrowUp' });
       expect(save).toHaveBeenCalledTimes(1);
-      expect(reset().disabled).toBe(true);
+      expect(reset().getAttribute('aria-disabled')).toBe('true');
       await act(async () => done({ restart: 'none', notApplied: [] }));
-      expect(reset().disabled).toBe(false);
+      expect(reset().getAttribute('aria-disabled')).toBeNull();
     } finally {
       save.mockRestore();
     }
@@ -247,19 +246,18 @@ describe('CharacterSettings', () => {
   it('sends 主光方向 going back to the saved cell while another cell saves, and the older answer does not land over it', async () => {
     setDevMode(false);
     view('render');
-    const pad = within(await screen.findByRole('radiogroup', { name: '主光方向' }));
-    const saved = pad.getAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'true')!;
-    const other = pad.getAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'false')!;
+    const ball = await screen.findByRole('slider', { name: '主光方向' });
+    const saved = '水平 原作（0°），俯仰 原作（0°）';
+    expect(ball.getAttribute('aria-valuetext')).toBe(saved);
     let done!: (r: { restart: 'none'; notApplied: string[] }) => void;
     const save = vi.spyOn(getBridge().settings, 'save').mockReturnValueOnce(new Promise((r) => (done = r)));
     try {
-      fireEvent.click(other);
-      fireEvent.click(saved);
+      fireEvent.keyDown(ball, { key: 'ArrowUp' });
+      fireEvent.keyDown(ball, { key: 'ArrowDown' });
       expect(save).toHaveBeenCalledTimes(2);
-      await waitFor(() => expect(saved.getAttribute('aria-checked')).toBe('true'));
+      await waitFor(() => expect(ball.getAttribute('aria-valuetext')).toBe(saved));
       await act(async () => done({ restart: 'none', notApplied: [] }));
-      expect(saved.getAttribute('aria-checked')).toBe('true');
-      expect(other.getAttribute('aria-checked')).toBe('false');
+      expect(ball.getAttribute('aria-valuetext')).toBe(saved);
     } finally {
       save.mockRestore();
     }
@@ -271,7 +269,7 @@ describe('角色 page 设定 view', () => {
     await character('&tab=render');
     const bar = await screen.findByRole('tablist', { name: '角色页签' });
     expect(within(bar).getAllByRole('tab').map((t) => t.getAttribute('data-tab'))).toEqual(['behavior', 'render', 'scene']);
-    expect(within(bar).getByRole('tab', { name: '画面' }).getAttribute('aria-selected')).toBe('true');
+    expect(within(bar).getByRole('tab', { name: /^画面/ }).getAttribute('aria-selected')).toBe('true');
     await screen.findByRole('slider', { name: '水平旋转' });
     expect(screen.queryByRole('tablist', { name: '设定' })).toBeNull();
     expect(document.querySelector('[data-character-preview]')).not.toBeNull();

@@ -20,48 +20,28 @@
   min-height: 0;
 }
 
-/* The 「能力值」 title bar: dark frosted, cut at the lower right, a yellow left edge and the count. */
+/* The changed count and 恢复本页默认 on the rows' canvas, as a settings row's plate. */
 .sum {
-  position: relative;
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
-  height: 46px;
-  padding: 0 10px 0 16px;
-  background: linear-gradient(90deg, rgb(40 40 40 / 80%), rgb(52 52 52 / 66%));
-  color: #fff;
-  backdrop-filter: blur(10px);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
-}
-
-.sum::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 4px;
-  background: var(--ef-accent);
-}
-
-.en {
-  position: absolute;
-  top: 4px;
-  left: 18px;
-  line-height: 0;
+  gap: var(--ef-sp-6);
+  min-height: 44px;
+  padding: 0 var(--ef-sp-8) 0 var(--ef-sp-16);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ef-canvas) 92%, transparent);
+  color: var(--ef-text-1);
 }
 
 .k {
   font: 500 12px / 1 var(--ef-font-sans);
-  color: rgb(255 255 255 / 65%);
+  color: var(--ef-text-2);
   white-space: nowrap;
 }
 
 .n {
-  font: 700 28px / 1 var(--ef-font-num);
+  font: 600 16px / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
-  color: var(--ef-accent);
 }
 
 .sp {
@@ -90,15 +70,7 @@
 
 @container (max-width: 440px) {
   .sum {
-    height: 36px;
-    padding-left: 12px;
-  }
-
-  .en {
-    display: none;
-  }
-
-  .n {
-    font-size: 22px;
+    min-height: 36px;
+    padding-left: var(--ef-sp-12);
   }
 }

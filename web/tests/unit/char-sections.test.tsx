@@ -75,25 +75,21 @@ describe('SettingRows', () => {
     expect(screen.queryByRole('region', { name: '其他' })).toBeNull();
   });
 
-  it('draws 主光水平 and 主光俯仰 as one 3×3 pad that saves both values in one go, the default cell hollow', async () => {
+  it('draws 主光水平 and 主光俯仰 as one direction ball that snaps to their options and saves both values in one go', async () => {
     const n = await demoNative(null);
-    const setMany = vi.fn(async () => true);
+    const setMany = vi.fn(() => new Promise<boolean>(() => {}));
     draw(n, 'render', { setMany });
     expect(shown('主光源水平角度')).toBe(false);
-    const pad = screen.getByRole('radiogroup', { name: '主光方向' });
-    const cells = within(pad).getAllByRole('radio');
-    expect(cells.map((c) => c.getAttribute('aria-label'))).toEqual([
-      '左偏 15°，抬高 10°', '原作（0°），抬高 10°', '右偏 15°，抬高 10°',
-      '左偏 15°，原作（0°）', '原作（0°），原作（0°）', '右偏 15°，原作（0°）',
-      '左偏 15°，降低 10°', '原作（0°），降低 10°', '右偏 15°，降低 10°',
-    ]);
-    expect(cells[4]!.getAttribute('aria-checked')).toBe('true');
-    expect(cells[4]!.hasAttribute('data-default')).toBe(true);
-    fireEvent.keyDown(cells[4]!, { key: 'ArrowUp' });
-    expect(document.activeElement).toBe(cells[1]);
-    expect(setMany).not.toHaveBeenCalled();
-    fireEvent.click(cells[2]!);
-    expect(setMany).toHaveBeenCalledWith({ 'rnd.lightYaw': '15', 'rnd.lightPitch': '10' });
+    const ball = screen.getByRole('slider', { name: '主光方向' });
+    expect(ball.getAttribute('aria-valuetext')).toBe('水平 原作（0°），俯仰 原作（0°）');
+    fireEvent.keyDown(ball, { key: 'ArrowUp' });
+    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': '0', 'rnd.lightPitch': '10' });
+    fireEvent.keyDown(ball, { key: 'ArrowRight' });
+    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': '15', 'rnd.lightPitch': '10' });
+    expect(ball.getAttribute('aria-valuetext')).toBe('水平 右偏 15°，俯仰 抬高 10°');
+    fireEvent.doubleClick(ball);
+    expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': '0', 'rnd.lightPitch': '0' });
+    expect(setMany).toHaveBeenCalledTimes(3);
   });
 
   it('marks a changed row: ↺ puts that row back, the second line names the default; an unchanged row keeps its description', async () => {
@@ -103,7 +99,8 @@ describe('SettingRows', () => {
     const strength = document.getElementById('set-rnd.lightStrength')!;
     expect(strength.hasAttribute('data-changed')).toBe(true);
     expect(within(strength).getByText('默认：原作（100 %）')).toBeTruthy();
-    expect(within(within(strength).getByRole('radiogroup', { name: '主光源强度' })).getAllByRole('radio').map((r) => r.textContent)).toEqual(['50', '75', '100', '125', '150']);
+    expect((within(strength).getByRole('slider', { name: '主光源强度' }) as HTMLInputElement).value).toBe('125');
+    expect(within(strength).queryByRole('radiogroup')).toBeNull();
     fireEvent.click(within(strength).getByRole('button', { name: '恢复「主光源强度」默认值' }));
     expect(set).toHaveBeenCalledWith('rnd.lightStrength', '1');
     expect(within(document.getElementById('set-rnd.lightYaw')!).getByText('默认：原作（0°）（正中）')).toBeTruthy();

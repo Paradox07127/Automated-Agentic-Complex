@@ -1,12 +1,12 @@
-// One 「设定」 page: its sections from sections.ts, then 「其他」 for unplaced @character rows; each section under the shared SecHead, each row the shared SRow.
-import { useRef, type KeyboardEvent } from 'react';
+// One 「设定」 page: its sections from sections.ts, then 「其他」 for unplaced @character rows; each section the settings page's SetSection, each row the shared SRow.
 import type { SettingValue } from '../../bridge';
 import { isDevMode, useDevMode } from '../../shell/devMode';
 import { getBridge } from '../../bridge';
 import type { Toast } from '../../features/character/feedback';
-import { Btn, DevMark, EffectTag, IconBtn, SecHead, SRow } from '../../ui';
-import type { Native } from '../settings/native';
-import { CHAR_SECTIONS, CHAR_TABS, LIGHT_PAD, OFF_WHEN, OTHER_TITLE, placedTab, ROW_DESC, SEG_LABELS, SHOWN_WHEN, tabOf, DEV_ONLY_ROWS, type CharTab } from './sections';
+import { Btn, DevMark, EffectTag, IconBtn, OrbitPad, SRow, type OrbitAxis } from '../../ui';
+import type { Native, SchemaRow } from '../settings/native';
+import { SetSection } from '../settings/SetSection';
+import { CHAR_SECTIONS, CHAR_TABS, LIGHT_PAD, OFF_WHEN, OPTION_SLIDERS, OTHER_TITLE, placedTab, ROW_DESC, SHOWN_WHEN, tabOf, DEV_ONLY_ROWS, type CharTab } from './sections';
 import { useCompact } from './compact';
 import { gameControl, valueText } from './settings';
 import styles from './SettingRows.module.css';
@@ -58,79 +58,16 @@ function DesktopOnly() {
   );
 }
 
-const NEXT: Record<string, [number, number]> = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
-
-/** 主光方向: 3×3 cells, 抬高 on top and 左偏 on the left; a click saves both values at once, the default cell is a hollow diamond. */
-function LightPad({ n, disabled, setMany }: { n: Native; disabled: boolean; setMany: SettingRowsProps['setMany'] }) {
-  const yaw = n.rows[LIGHT_PAD.yaw]!;
-  const pitch = n.rows[LIGHT_PAD.pitch]!;
-  const yaws = yaw.options ?? [];
-  const pitches = [...(pitch.options ?? [])].reverse();
-  const cur = { y: String(n.saved[LIGHT_PAD.yaw]), p: String(n.saved[LIGHT_PAD.pitch]) };
-  const cells = useRef<Array<HTMLButtonElement | null>>([]);
-  // The cell picked last while its save is out, and the count of picks.
-  const asked = useRef<{ y: string; p: string } | null>(null);
-  const picks = useRef(0);
-  const pick = (y: string, p: string) => {
-    // A pick compares with the newest one asked, so going back to the saved cell while another saves is sent too.
-    const want = asked.current ?? cur;
-    if (y === want.y && p === want.p) return;
-    const k = ++picks.current;
-    asked.current = { y, p };
-    void setMany({ [LIGHT_PAD.yaw]: y, [LIGHT_PAD.pitch]: p }).then(() => {
-      if (k === picks.current) asked.current = null;
-    });
-  };
-  const move = (e: KeyboardEvent, r: number, c: number) => {
-    const d = NEXT[e.key];
-    if (!d) return;
-    e.preventDefault();
-    const nr = Math.min(pitches.length - 1, Math.max(0, r + d[0]));
-    const nc = Math.min(yaws.length - 1, Math.max(0, c + d[1]));
-    cells.current[nr * yaws.length + nc]?.focus();
-  };
-  const at = Math.max(0, pitches.findIndex((o) => o.value === cur.p)) * yaws.length + Math.max(0, yaws.findIndex((o) => o.value === cur.y));
-  return (
-    <span className={styles.pad}>
-      <span className={styles.ax} aria-hidden="true">
-        <span>水平</span>
-        <b>{valueText(yaw, cur.y)}</b>
-        <span>俯仰</span>
-        <b>{valueText(pitch, cur.p)}</b>
-      </span>
-      <span className={styles.grid} role="radiogroup" aria-label="主光方向" style={{ gridTemplateColumns: `repeat(${yaws.length}, var(--cell))` }}>
-        {pitches.map((p, r) =>
-          yaws.map((y, c) => {
-            const i = r * yaws.length + c;
-            const on = y.value === cur.y && p.value === cur.p;
-            const name = `${y.label}，${p.label}`;
-            return (
-              <button
-                key={`${y.value}/${p.value}`}
-                ref={(el) => {
-                  cells.current[i] = el;
-                }}
-                type="button"
-                role="radio"
-                className={styles.cell}
-                aria-checked={on}
-                aria-label={name}
-                title={name}
-                tabIndex={i === at ? 0 : -1}
-                data-default={(y.value === String(yaw.default) && p.value === String(pitch.default)) || undefined}
-                disabled={disabled}
-                onKeyDown={(e) => move(e, r, c)}
-                onClick={() => pick(y.value, p.value)}
-              >
-                <i />
-              </button>
-            );
-          }),
-        )}
-      </span>
-    </span>
-  );
+/** A row as a direction ball axis: a slider row takes any value in its range, an option row with numeric values only its options. */
+function axisOf(r: SchemaRow, v: SettingValue | undefined, label: string): OrbitAxis {
+  const value = Number(v ?? r.default);
+  if (r.kind === 'slider') return { label, value, min: r.min ?? 0, max: r.max ?? 1, step: r.step ?? 0.01, defaultValue: Number(r.default), format: (x) => valueText(r, x) };
+  const stops = (r.options ?? []).map((o) => Number(o.value)).sort((a, b) => a - b);
+  return { label, value, min: stops[0] ?? 0, max: stops.at(-1) ?? 0, stops, defaultValue: Number(r.default), format: (x) => valueText(r, savedOf(r, x)) };
 }
+
+/** What a row saves for an axis value: the option whose value it is, or the number. */
+const savedOf = (r: SchemaRow, x: number): SettingValue => (r.kind === 'slider' ? x : (r.options?.find((o) => Number(o.value) === x)?.value ?? String(x)));
 
 export function SettingRows({ n, tab, set, setMany, pending, failed, offline, toast }: SettingRowsProps) {
   const compact = useCompact();
@@ -163,7 +100,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
           control={
             <>
               {changed && <IconBtn icon="refresh" size="sm" label={`恢复「${r.label}」默认值`} disabled={off} onClick={() => set(id, r.default)} />}
-              {gameControl(r, n.saved[id], off, (v, quiet) => set(id, v, quiet), SEG_LABELS[id], compact)}
+              {gameControl(r, n.saved[id], off, (v, quiet) => set(id, v, quiet), OPTION_SLIDERS[id], compact)}
             </>
           }
         />
@@ -183,14 +120,20 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
         className={styles.row}
         data-changed={changed || undefined}
         data-pad=""
-        desc={changed ? `默认：${valueText(yaw, yaw.default)}（正中）` : '点击网格调整主光方向，中心为默认角度'}
+        desc={changed ? `默认：${valueText(yaw, yaw.default)}（正中）` : '拖动圆点调整主光方向，双击归位'}
         modified={changed}
         control={
           <>
             {changed && (
               <IconBtn icon="refresh" size="sm" label="恢复「主光方向」默认值" disabled={offline} onClick={() => setMany({ [LIGHT_PAD.yaw]: yaw.default, [LIGHT_PAD.pitch]: pitch.default })} />
             )}
-            <LightPad n={n} disabled={offline} setMany={setMany} />
+            <OrbitPad
+              label="主光方向"
+              x={axisOf(yaw, n.saved[LIGHT_PAD.yaw], '水平')}
+              y={axisOf(pitch, n.saved[LIGHT_PAD.pitch], '俯仰')}
+              disabled={offline}
+              onChange={(x, y) => setMany({ [LIGHT_PAD.yaw]: savedOf(yaw, x), [LIGHT_PAD.pitch]: savedOf(pitch, y) })}
+            />
           </>
         }
       />
@@ -200,29 +143,28 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
   const adjustCamera = () =>
     getBridge().app.action('adjust_camera').catch((e: unknown) => toast(e instanceof Error ? e.message : String(e), { severity: 'danger' }));
 
-  const section = (key: string, title: string, en: string, ids: string[], desktopOnly = false) => {
+  const section = (key: string, title: string, ids: string[], desktopOnly = false) => {
     if (ids.length === 0) return null;
     const both = ids.includes(LIGHT_PAD.yaw) && ids.includes(LIGHT_PAD.pitch);
     return (
-      <section key={key} className={styles.sec} aria-label={title}>
-        <SecHead
-          title={title}
-          micro={en}
-          right={
-            (key === 'render/camera' || desktopOnly) && (
-              <>
-                {key === 'render/camera' && (
-                  <Btn size="sm" disabled={offline} onClick={adjustCamera}>
-                    调整镜头
-                  </Btn>
-                )}
-                {desktopOnly && <DesktopOnly />}
-              </>
-            )
-          }
-        />
+      <SetSection
+        key={key}
+        title={title}
+        right={
+          (key === 'render/camera' || desktopOnly) && (
+            <>
+              {key === 'render/camera' && (
+                <Btn size="sm" disabled={offline} onClick={adjustCamera}>
+                  调整镜头
+                </Btn>
+              )}
+              {desktopOnly && <DesktopOnly />}
+            </>
+          )
+        }
+      >
         {ids.map((id) => (both && id === LIGHT_PAD.yaw ? pad() : both && id === LIGHT_PAD.pitch ? null : row(id)))}
-      </section>
+      </SetSection>
     );
   };
 
@@ -232,12 +174,11 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
         section(
           s.id,
           s.title,
-          s.en,
           s.rows.filter((id) => visible(n, id)),
           s.desktopOnly,
         ),
       )}
-      {section('other', OTHER_TITLE, 'Other', others(n, tab))}
+      {section('other', OTHER_TITLE, others(n, tab))}
     </>
   );
 }

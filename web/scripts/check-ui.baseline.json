@@ -94,20 +94,16 @@
     "color": 5,
     "space": 5
   },
-  "src/pages/character/BrandBlock.module.css": {
-    "fontPx": 3,
-    "color": 13,
-    "space": 1
-  },
   "src/pages/character/CharacterSettings.module.css": {
-    "fontPx": 4,
-    "color": 9,
-    "space": 8
+    "fontPx": 3,
+    "color": 5,
+    "space": 4,
+    "radius": 1
   },
   "src/pages/character/Commit.module.css": {
-    "fontPx": 5,
-    "color": 3,
-    "space": 6
+    "fontPx": 4,
+    "color": 2,
+    "space": 4
   },
   "src/pages/character/HeadStrip.module.css": {
     "fontPx": 1,
@@ -133,12 +129,10 @@
     "space": 22
   },
   "src/pages/character/LookPane.module.css": {
-    "fontPx": 7,
-    "color": 21,
-    "space": 22
-  },
-  "src/pages/character/LookPane.tsx": {
-    "btn": 2
+    "fontPx": 1,
+    "color": 2,
+    "space": 5,
+    "radius": 1
   },
   "src/pages/character/ModCard.module.css": {
     "fontPx": 11,
@@ -178,8 +172,8 @@
   },
   "src/pages/character/Rail.module.css": {
     "fontPx": 1,
-    "color": 5,
-    "space": 8
+    "color": 4,
+    "space": 7
   },
   "src/pages/character/Roster.module.css": {
     "fontPx": 3,
@@ -200,12 +194,9 @@
     "space": 7
   },
   "src/pages/character/SettingRows.module.css": {
-    "fontPx": 2,
-    "color": 2,
-    "space": 17
-  },
-  "src/pages/character/SettingRows.tsx": {
-    "btn": 1
+    "fontPx": 1,
+    "space": 6,
+    "radius": 1
   },
   "src/pages/character/Stage.module.css": {
     "fontPx": 1,
@@ -213,8 +204,9 @@
   },
   "src/pages/character/StateRows.module.css": {
     "fontPx": 4,
-    "color": 11,
-    "space": 14
+    "color": 10,
+    "space": 14,
+    "radius": 1
   },
   "src/pages/character/ViewCube.module.css": {
     "fontPx": 1,

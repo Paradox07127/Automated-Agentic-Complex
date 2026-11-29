@@ -26,22 +26,6 @@
   min-width: 0;
 }
 
-/* PLAY, its micro label and a barcode: the left end's title, wide windows only. */
-.ttl {
-  display: grid;
-  flex: none;
-  gap: 4px;
-}
-
-.ttl b {
-  font: 700 13px / 1 var(--ef-font-num);
-  letter-spacing: 0.1em;
-}
-
-.ttl svg {
-  fill: rgb(255 255 255 / 35%);
-}
-
 /* What the save writes: n changed, then which ones and how. */
 .st {
   display: grid;
@@ -51,9 +35,6 @@
 }
 
 .h {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   font: 700 14px / 1 var(--ef-font-sans);
   white-space: nowrap;
 }
@@ -93,12 +74,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-@container op (max-width: 1279px) {
-  .ttl {
-    display: none;
-  }
-}
-
 /* Compact: a lower bar, no captions over the switches, no list of changes. */
 @container op (max-width: 1100px) {
   .deck {
@@ -111,8 +86,7 @@
   }
 
   .left [data-stub='GameSeg'] > [aria-hidden='true'],
-  .l,
-  .h > [data-stub='MicroLabel'] {
+  .l {
     display: none;
   }
 

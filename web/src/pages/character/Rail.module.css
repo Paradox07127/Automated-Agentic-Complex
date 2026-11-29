@@ -1,4 +1,4 @@
-/* The rail on the right edge: a white plate with the current item's number on top, then a column of game rail cells (ui/game RailCell), MMD after a thin rule. */
+/* The rail on the right edge: a white plate with the current item's number on top, then a column of game rail cells (ui/game RailCell). */
 .rail {
   --rail-cell: var(--rail-item);
 
@@ -43,21 +43,6 @@
   color: rgb(0 0 0 / 20%);
   font: 700 22px / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
-}
-
-/* MMD, the sixth cell (there only with an avatar): set apart by a thin rule above it. */
-.rail > button:nth-of-type(6) {
-  margin-top: 6px;
-}
-
-.rail > button:nth-of-type(6)::after {
-  content: '';
-  position: absolute;
-  top: -8px;
-  right: 8px;
-  left: 8px;
-  height: 1px;
-  background: rgb(38 38 38 / 35%);
 }
 
 /* Compact: no plate, shorter cells from the top. */

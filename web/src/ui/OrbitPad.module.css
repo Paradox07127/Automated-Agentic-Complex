@@ -1,0 +1,105 @@
+/* Direction ball: the two readouts, then a disc lit from the dot, faint stops, a hollow ring at the default and the knob-coloured dot. */
+.pad {
+  --orb: 84px;
+
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-12);
+}
+
+.read {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: var(--ef-sp-4) var(--ef-sp-8);
+  color: var(--ef-text-2);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1.3 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.read b {
+  color: var(--ef-text-1);
+  font-weight: var(--ef-fw-medium);
+}
+
+.disc {
+  position: relative;
+  flex: none;
+  width: var(--orb);
+  height: var(--orb);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at var(--dot-x) var(--dot-y), color-mix(in srgb, var(--ef-seg-knob) 38%, transparent), transparent 62%),
+    var(--ef-seg-track);
+  box-shadow: inset 0 0 0 1px var(--ef-slab-rim);
+  cursor: grab;
+  touch-action: none;
+}
+
+.disc[data-dragging] {
+  cursor: grabbing;
+}
+
+.disc:focus-visible {
+  outline: 2px solid var(--ef-focus);
+  outline-offset: 3px;
+}
+
+/* An equator and a meridian squeezed into ellipses: the ball's curve. */
+.rim {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse 50% 18% at 50% 50%, transparent calc(100% - 1px), var(--ef-slab-rim) 100%, transparent calc(100% + 1px)),
+    radial-gradient(ellipse 18% 50% at 50% 50%, transparent calc(100% - 1px), var(--ef-slab-rim) 100%, transparent calc(100% + 1px));
+  pointer-events: none;
+}
+
+.stop,
+.home,
+.dot {
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.stop {
+  width: 4px;
+  height: 4px;
+  background: var(--ef-seg-track-text);
+  opacity: 0.45;
+}
+
+.home {
+  width: 12px;
+  height: 12px;
+  box-shadow: inset 0 0 0 1.5px var(--ef-seg-track-text);
+}
+
+.dot {
+  top: var(--dot-y);
+  left: var(--dot-x);
+  width: 14px;
+  height: 14px;
+  background: var(--ef-seg-knob);
+  box-shadow: var(--ef-shadow-btn);
+  transition:
+    top var(--ef-dur-g-btn) var(--ef-ease-g-fade),
+    left var(--ef-dur-g-btn) var(--ef-ease-g-fade);
+}
+
+.disc[data-dragging] .dot {
+  transition: none;
+}
+
+.pad[data-disabled] .disc {
+  cursor: default;
+  opacity: 0.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot {
+    transition: none;
+  }
+}

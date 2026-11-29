@@ -82,7 +82,7 @@ function MotionImportPane(p: ImportPaneProps & { importing: ImportState }) {
             <span className={styles.ikTx}>
               <b>选动作文件，可再配一首背景音乐</b>
               <span>也可以把动作文件拖到桌面上的角色身上</span>
-              <span>VMD 舞蹈导入后在右侧 MMD 里</span>
+              <span>VMD 舞蹈导入后在 MMD 页里</span>
             </span>
           </div>
           {running && (

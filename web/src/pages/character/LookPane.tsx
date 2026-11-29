@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getBridge, type CharacterAppearance, type CharacterLayer, type ImportState } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
-import { Btn, Dialog, Fold, Icon, Select, SRow, Switch } from '../../ui';
-import { DarkRow, MicroLabel, TitleBar, WhiteCapsule, YellowKey } from '../../ui/game';
+import { Btn, Dialog, Fold, Icon, SecHead, Slider, SRow, Switch } from '../../ui';
+import { DarkRow, MicroLabel, TitleBar } from '../../ui/game';
+import { useAppTheme } from './CharacterSettings';
 import { useCompact } from './compact';
 import type { Toast } from '../../features/character/feedback';
 import { outfitImportWarning } from '../../features/character/labels';
@@ -92,14 +93,9 @@ export function useModTable(character: string, on: boolean): { looks: ModLooks; 
   return { looks: have ? read.looks : NONE, unreadable: have && read.unreadable, reload };
 }
 
-const SIZES = [75, 100, 125, 150];
-const MIN = 50;
-const MAX = 200;
-const TICKS = [50, 75, 100, 125, 150, 175, 200];
 /** outfit_tool's stages, then the shell's reload. */
 const STAGES = ['read', 'compose', 'write', 'validate', 'publish', 'reload'];
 const pad = (n: number) => String(n).padStart(2, '0');
-const at = (v: number) => `${((v - MIN) / (MAX - MIN)) * 100}%`;
 
 /** The last import, right under the tabs: what it was, how many switches it has, and each warning in words until 收起提示. */
 function Landed({ outfit, switches }: { outfit: OutfitImport; switches: number | undefined }) {
@@ -122,7 +118,9 @@ function Landed({ outfit, switches }: { outfit: OutfitImport; switches: number |
             </>
           )}
         </span>
-        <WhiteCapsule label="收起提示" icon="chev" tone="dark" onClick={outfit.dismiss} />
+        <Btn size="sm" onClick={outfit.dismiss}>
+          收起提示
+        </Btn>
       </div>
       {l.warnings.length > 0 && <Warns name={l.name} warnings={l.warnings} />}
     </>
@@ -149,6 +147,8 @@ function Warns({ name, warnings }: { name: string; warnings: string[] }) {
 export function LookPane(p: LookPaneProps) {
   const { outfit, importing } = p;
   const compact = useCompact();
+  // Rows on the window's theme, as the settings page draws them; the training room itself stays light; no theme set reads as the dark default.
+  const theme = useAppTheme();
   const [removeLook, setRemoveLook] = useState<CharacterAppearance | null>(null);
   // An open 删除 belongs to the character it was opened on.
   const [removeOf, setRemoveOf] = useState(p.character);
@@ -186,7 +186,7 @@ export function LookPane(p: LookPaneProps) {
           {!landedOnMod && <Landed outfit={outfit} switches={undefined} />}
           {p.appearances.length > 0 && (
             <>
-              <TitleBar title="外观" micro="Outfits" />
+              <SecHead title="外观" />
               <div className={styles.list} role="group" aria-label="外观">
                 {p.appearances.map((l) => {
                   const worn = l.id === p.lookId;
@@ -214,14 +214,11 @@ export function LookPane(p: LookPaneProps) {
                           (worn || imported) && (
                             <>
                               {imported && (
-                                <button
-                                  type="button"
-                                  className={styles.del}
-                                  disabled={outfitBusy || importing.running}
-                                  onClick={() => setRemoveLook(l)}
-                                >
-                                  {removing ? '删除中…' : '删除…'}
-                                </button>
+                                <span className={styles.del}>
+                                  <Btn size="sm" disabled={outfitBusy || importing.running} onClick={() => setRemoveLook(l)}>
+                                    {removing ? '删除中…' : '删除…'}
+                                  </Btn>
+                                </span>
                               )}
                               {worn && (
                                 <span className={styles.wearing}>
@@ -243,32 +240,15 @@ export function LookPane(p: LookPaneProps) {
               </div>
             </>
           )}
-          <TitleBar title="大小" micro="Scale" />
-          <div className={styles.size} data-size-row="">
-            <span className={styles.sizeLead} aria-hidden="true">
-              SZ
-            </span>
-            <span className={styles.sizeMain}>
-              <span className={styles.presets}>
-                <Select label="大小预设" options={SIZES.map((v) => ({ value: String(v), label: `${v}%` }))} value={String(scale)} onChange={(v) => setSize(Number(v))} />
-              </span>
-              <span className={styles.track} style={{ '--at': at(scale) } as CSSProperties}>
-                <i className={styles.line} aria-hidden="true" />
-                <i className={styles.fill} aria-hidden="true" />
-                {TICKS.map((v) => (
-                  <i key={v} className={styles.tick} data-major={v % 50 === 0 || undefined} style={{ left: at(v) }} aria-hidden="true" />
-                ))}
-                {TICKS.filter((v) => v % 50 === 0).map((v) => (
-                  <button key={v} type="button" tabIndex={-1} className={styles.tl} style={{ left: at(v) }} aria-label={`大小 ${v}%`} onClick={() => setSize(v)}>
-                    {v}
-                  </button>
-                ))}
-                <input type="range" className={styles.range} aria-label="大小" min={MIN} max={MAX} step={5} value={scale} onChange={(e) => setSize(Number(e.target.value))} />
-              </span>
-              <output className={styles.yval}>
-                <b>{scale}</b>%
-              </output>
-            </span>
+          <SecHead title="大小" />
+          <div className={styles.plate} data-theme={theme ?? 'dark'}>
+            <SRow
+              id="look-scale"
+              title="缩放"
+              className={rowStyles.row}
+              data-size-row=""
+              control={<Slider label="大小" min={50} max={200} step={5} value={scale} defaultValue={100} unit="%" onChange={setSize} />}
+            />
           </div>
         </>
       )}
@@ -280,9 +260,13 @@ export function LookPane(p: LookPaneProps) {
             count={p.layers.length}
             changed={hidden}
             changedLabel="隐藏"
-            actions={<WhiteCapsule label="全部显示" icon="eye" disabled={hidden === 0} disabledReason="都已显示" onClick={p.onShowAll} />}
+            actions={
+              <Btn size="sm" icon="eye" disabled={hidden === 0} disabledReason="都已显示" onClick={p.onShowAll}>
+                全部显示
+              </Btn>
+            }
           />
-          <div className={styles.list} role="group" aria-label="服装分层">
+          <div className={`${styles.list} ${styles.plate}`} data-theme={theme ?? 'dark'} role="group" aria-label="服装分层">
             {p.layers.map((l) => (
               <div key={l.id} data-layer={l.id}>
                 <SRow id={`layer-${l.id}`} title={l.name} className={rowStyles.row} control={<Switch variant="setting" label={l.name} checked={l.visible} onChange={(on) => p.onLayer(l.id, on, l.name)} />} />
@@ -302,7 +286,9 @@ export function LookPane(p: LookPaneProps) {
           <TitleBar title="导入外观模组" micro="Import / EFMI" />
           {getBridge().capabilities.nativeFilePicker && (
             <div className={imp.drop}>
-              <YellowKey label={outfit.state === 'busy' || importing.kind === 'outfit' ? '导入中…' : '选择模组目录…'} icon="folder" micro="Select mod folder" disabled={outfit.state === 'busy' || keyOff != null} disabledReason={keyOff ?? '导入中'} onClick={outfit.run} />
+              <Btn variant="primary" icon="folder" disabled={outfit.state === 'busy' || keyOff != null} disabledReason={keyOff ?? '导入中'} onClick={outfit.run}>
+                {outfit.state === 'busy' || importing.kind === 'outfit' ? '导入中…' : '选择模组目录…'}
+              </Btn>
               <span className={imp.dropTx}>
                 <b>选择包含 mod.ini 的外观模组目录（仅导入至本地）</b>
                 <span>导入完成后将自动应用该外观；若包含可配置开关，将自动打开「模组设置」</span>

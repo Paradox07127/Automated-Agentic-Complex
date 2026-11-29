@@ -28,11 +28,10 @@ const c = gameClips;
 /** What each section draws besides the stage and the rail, found under the operator view. */
 const PARTS: readonly PartSpec[] = [
   // 总览: the head strip, heads and roster keys (charlistnode out; charlistnode_in, charinfo_in), the name block (gyroscoperoot
-  // LeftNode out, charinfobasic_in), the yellow block (gyroscoperoot DetailNode out, charinfo_in).
+  // LeftNode out, charinfobasic_in).
   { sel: ':scope > [data-g="listSide"] > [role="group"]', out: { clip: c.charListOut, key: 'root' }, in: { clip: c.charListIn, key: 'root' } },
   { sel: ':scope > [data-g="listSide"] > [data-g="bottomMenu"]', out: { clip: c.charListOut, key: 'root' }, in: { clip: c.charInfoIn, key: 'bottomMenu' } },
   { sel: ':scope [data-stage][data-mode="overview"] > [data-g="info"]', out: { clip: c.charGyroOut, key: 'left' }, in: { clip: c.charBasicIn } },
-  { sel: ':scope > [data-switch="brand"]', out: { clip: c.charGyroOut, key: 'detail' }, in: { clip: c.charInfoIn, key: 'detail' } },
   // Detail sections: the right panel (charinfoweapon_right), the bars under the stage (charlistnew).
   { sel: '[data-switch="panel"]', out: { clip: c.charRightOut, key: 'panel' }, in: { clip: c.charRightIn, key: 'panel' }, staggered: true },
   { sel: '[data-switch="band"]', out: { clip: c.charListNewOut, key: 'band' }, in: { clip: c.charListNewIn, key: 'band' } },

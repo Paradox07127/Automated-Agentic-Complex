@@ -99,7 +99,7 @@ describe('角色页 · 导入外观', () => {
     fireEvent.click(await key());
     expect(imp).toHaveBeenCalledTimes(1);
     const busy = (await screen.findByRole('button', { name: '导入中…' })) as HTMLButtonElement;
-    expect(busy.disabled).toBe(true);
+    expect(busy.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(busy);
     expect(imp).toHaveBeenCalledTimes(1);
   });
@@ -215,14 +215,14 @@ describe('角色页 · 导入进度', () => {
       ['发布', ''],
       ['载入角色', ''],
     ]);
-    expect(((await screen.findByRole('button', { name: '导入中…' })) as HTMLButtonElement).disabled).toBe(true);
+    expect((await screen.findByRole('button', { name: '导入中…' })).getAttribute('aria-disabled')).toBe('true');
   });
 
   it('holds the key while a motion import runs, without an outfit progress card', async () => {
     const bridge = use(true);
     vi.spyOn(bridge.character, 'importState').mockResolvedValue({ running: true, kind: 'motion', title: 'Dance', stage: 'retarget', fraction: 0.4 });
     await mount();
-    await waitFor(async () => expect(((await key()) as HTMLButtonElement).disabled).toBe(true));
+    await waitFor(async () => expect((await key()).getAttribute('aria-disabled')).toBe('true'));
     expect((await key()).title).toBe('另一项导入尚未完成');
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
@@ -378,7 +378,7 @@ describe('角色页 · 删除导入的外观', () => {
     fireEvent.click((await look('示例外观')).getByRole('button', { name: '删除…' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '删除' }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith(`删除外观没有完成：${OUTFIT_IMPORT_REASON.busy}`, { severity: 'danger' }));
-    expect(((await look('示例外观')).getByRole('button', { name: '删除…' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((await look('示例外观')).getByRole('button', { name: '删除…' }).getAttribute('aria-disabled')).toBeNull();
   });
 
   it('is disabled while it runs, and so is the import key', async () => {
@@ -389,10 +389,10 @@ describe('角色页 · 删除导入的外观', () => {
     show('look');
     fireEvent.click((await look('示例外观')).getByRole('button', { name: '删除…' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '删除' }));
-    expect(((await screen.findByRole('button', { name: '删除中…' })) as HTMLButtonElement).disabled).toBe(true);
-    expect(((await look('夏装')).getByRole('button', { name: '删除…' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((await screen.findByRole('button', { name: '删除中…' })).getAttribute('aria-disabled')).toBe('true');
+    expect((await look('夏装')).getByRole('button', { name: '删除…' }).getAttribute('aria-disabled')).toBe('true');
     show('import');
-    expect(((await key()) as HTMLButtonElement).disabled).toBe(true);
+    expect((await key()).getAttribute('aria-disabled')).toBe('true');
     expect((await key()).title).toBe('删除外观尚未完成');
   });
 });

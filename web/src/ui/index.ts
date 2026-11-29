@@ -26,6 +26,7 @@ export * from './Missing';
 export * from './overlay';
 export * from './MoreLines';
 export * from './OptionRow';
+export * from './OrbitPad';
 export * from './PageIssues';
 export * from './RadioDot';
 export * from './Paper';

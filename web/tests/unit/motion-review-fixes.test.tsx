@@ -199,8 +199,8 @@ describe('the action-switch save', () => {
       onSpeed: vi.fn(), oneSpeed: false, blocked: null, onPlay: vi.fn(), loop: false, onLoop: vi.fn(), canLoop: false, looping: false, onStop: vi.fn(), progress: null,
     };
     render(<Commit {...props} />);
-    expect((screen.getByRole('button', { name: '保存' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: '撤销' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: '保存' }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('button', { name: '撤销' }).getAttribute('aria-disabled')).toBe('true');
   });
 });
 

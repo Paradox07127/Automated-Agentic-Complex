@@ -44,16 +44,11 @@ afterEach(() => {
   window.location.hash = '';
 });
 
-describe('the MMD rail item of 角色', () => {
-  it('after 设定 opens the MMD page, keeping the view flags; ?view=mmd is no section of 角色', async () => {
-    // The shell's hash, which a jump reads the view flags from.
-    window.location.hash = '#/character?still=1&theme=light';
-    const router = await mount('&theme=light');
-    const btn = tab('MMD');
-    expect(btn.previousElementSibling?.textContent).toBe('设定');
-    await click(btn);
-    expect(router.state.location.pathname).toBe('/mmd');
-    expect(new URLSearchParams(router.state.location.searchStr).get('theme')).toBe('light');
+describe('the 角色 rail', () => {
+  it('has no MMD item, MMD being a page of its own; ?view=mmd is no section of 角色', async () => {
+    await mount('');
+    expect(tab('设定')).toBeTruthy();
+    expect(within(screen.getByRole('navigation', { name: '角色分区' })).queryByRole('button', { name: 'MMD' })).toBeNull();
     cleanup();
     await mount('&view=mmd');
     await act(async () => {});

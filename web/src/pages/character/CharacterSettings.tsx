@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { getBridge, type SettingValue } from '../../bridge';
-import { ErrBar, Skel, type IconName } from '../../ui';
-import { GameTabs, MicroLabel, PowerState, WhiteCapsule, type GameTab } from '../../ui/game';
+import { Btn, ErrBar, Skel, Tabs, type IconName } from '../../ui';
+import { PowerState, type GameTab } from '../../ui/game';
 import type { Native } from '../settings/native';
 import type { Toast } from '../../features/character/feedback';
-import { Panel } from './Panel';
+import { iconTabs, Panel } from './Panel';
 import { CHAR_TABS, LIGHT_PAD, type CharTab } from './sections';
 import { isChanged, presentTabs, SettingRows, tabRows } from './SettingRows';
 import { readFail, saveSettings, useCharSettings } from './settings';
@@ -34,15 +34,14 @@ const watchTheme = (cb: () => void) => {
 };
 
 /** The window's theme on `<html>`: the rows follow it like the settings page, inside the always-light training room. */
-const useAppTheme = () => useSyncExternalStore(watchTheme, () => document.documentElement.dataset.theme);
+export const useAppTheme = () => useSyncExternalStore(watchTheme, () => document.documentElement.dataset.theme);
 
-/** The 设定 tab bar's cells, an orange dot on each page with a row off its default. */
+/** The 设定 tab bar's cells, a small square on each page with a row off its default. */
 function tabItems(ids: readonly CharTab[], n: Native | undefined): GameTab[] {
   return CHAR_TABS.filter((t) => ids.includes(t.id)).map((t) => ({
     id: t.id,
     label: t.title,
     icon: SET_ICON[t.id],
-    micro: t.en,
     changed: n != null && tabRows(n, t.id).some((id) => isChanged(n, id)),
   }));
 }
@@ -55,11 +54,11 @@ export interface SetPanelProps {
   children: ReactNode;
 }
 
-/** 设定 in the detail panel: its pages as tabs, an orange dot on each page with a row off its default. */
+/** 设定 in the detail panel: its pages as the settings page's icon tabs, a small square on each page with a row off its default. */
 export function SetPanel(p: SetPanelProps) {
   const n = useCharSettings().q.data;
   return (
-    <Panel tabs={tabItems(p.tabs, n)} value={p.tab} tail="Character Settings" onTab={(id) => p.onTab(id as CharTab)}>
+    <Panel tabs={tabItems(p.tabs, n)} value={p.tab} icons onTab={(id) => p.onTab(id as CharTab)}>
       {p.children}
     </Panel>
   );
@@ -138,23 +137,22 @@ export function CharacterSettings(p: CharacterSettingsProps) {
 
   return (
     <div className={styles.set}>
-      {p.menu !== false && <GameTabs label="设定" tabs={tabItems(tabs, n)} value={tab} onChange={(id) => p.onTab(id as CharTab)} />}
+      {p.menu !== false && <Tabs label="设定" keys={false} tabs={iconTabs(tabItems(tabs, n))} value={tab} onChange={(id) => p.onTab(id as CharTab)} />}
       <Linked offline={p.offline} onRestart={p.onRestart}>
-        <div className={styles.sum}>
-          <span className={styles.en}>
-            <MicroLabel>Diff from default</MicroLabel>
-          </span>
+        <div className={styles.sum} data-theme={theme}>
           <span className={styles.k}>已修改</span>
           <b className={styles.n}>{changed.length}</b>
           <span className={styles.k}>/ {ids.length} 项</span>
           <span className={styles.sp} />
-          <WhiteCapsule
-            label="恢复本页默认"
+          <Btn
+            size="sm"
             icon="refresh"
             disabled={p.offline || changed.length === 0 || saving > 0}
             disabledReason={p.offline ? '角色进程未运行' : changed.length === 0 ? '当前均为默认值' : '正在保存更改'}
             onClick={reset}
-          />
+          >
+            恢复本页默认
+          </Btn>
         </div>
         <div className={styles.rows} data-theme={theme}>
           <SettingRows

@@ -1,18 +1,4 @@
-/* 设定 sections: the shared SecHead, then the shared settings rows (SRow); `.row` is the character pane's SRow, also on 外观 and 模组设置. */
-.sec {
-  display: flex;
-  flex-direction: column;
-  container-type: inline-size;
-}
-
-.sec + .sec {
-  margin-top: var(--ef-sp-16);
-}
-
-.sec > [data-stub='SecHead'] {
-  margin-bottom: var(--ef-sp-8);
-}
-
+/* 设定 rows: the settings page's sections and rows (SetSection, SRow); `.row` is the character pane's SRow, also on 外观 and 模组设置. */
 .desk {
   display: inline-flex;
   flex: none;
@@ -20,16 +6,20 @@
   gap: 5px;
   height: 20px;
   padding: 0 9px 0 7px;
-  background: #2c2c2c;
-  color: #fff;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ef-text-1) 12%, transparent);
+  color: var(--ef-text-1);
   font: 500 12px / 1 var(--ef-font-sans);
   white-space: nowrap;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%);
 }
 
-/* The settings page's 330 at about half its width: a 200 px switch or three segments. */
+/* The settings page's 330 control column; a narrower panel narrows it and keeps the title at least 140 px. */
 .row {
-  --cw: 240px;
+  --cw: 330px;
+}
+
+.row[data-stub='SRow'] {
+  grid-template-columns: minmax(140px, 1fr) minmax(0, var(--cw));
 }
 
 /* 模组设置: the keyboard frame and a failed save's edge. */
@@ -54,6 +44,10 @@
   .row [data-stub='Switch'][data-variant='setting'] {
     --w: 150px;
   }
+
+  .row [data-stub='OrbitPad'] > [aria-hidden='true'] {
+    display: none;
+  }
 }
 
 /* The DEV and restart marks stay whole. */
@@ -61,140 +55,4 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-}
-
-/* 主光方向: the readout, then a framed 3×3 grid with two corner marks. */
-.pad {
-  --cell: 26px;
-
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 0;
-}
-
-.ax {
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 3px 10px;
-  font: 500 12px / 1.3 var(--ef-font-sans);
-  color: var(--ef-text-2);
-  white-space: nowrap;
-}
-
-.ax b {
-  font-weight: 500;
-  color: var(--ef-text-1);
-}
-
-.grid {
-  position: relative;
-  display: grid;
-  gap: 4px;
-  padding: 7px;
-  background: color-mix(in srgb, var(--ef-text-1) 6%, transparent);
-  box-shadow: inset 0 0 0 1px var(--ef-slab-rim);
-}
-
-.grid::before,
-.grid::after {
-  content: '';
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  border: 1.5px solid var(--ef-text-2);
-}
-
-.grid::before {
-  top: -3px;
-  left: -3px;
-  border-right: 0;
-  border-bottom: 0;
-}
-
-.grid::after {
-  right: -3px;
-  bottom: -3px;
-  border-top: 0;
-  border-left: 0;
-}
-
-.cell {
-  display: grid;
-  place-items: center;
-  width: var(--cell);
-  height: var(--cell);
-  padding: 0;
-  border: 0;
-  background: color-mix(in srgb, var(--ef-text-1) 8%, transparent);
-  cursor: pointer;
-  transition: background-color var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
-}
-
-.cell i {
-  width: 7px;
-  height: 7px;
-  background: var(--ef-text-2);
-  transform: rotate(45deg);
-}
-
-.cell[data-default] i {
-  width: 10px;
-  height: 10px;
-  background: none;
-  box-shadow: inset 0 0 0 1.5px var(--ef-text-1);
-}
-
-.cell:hover:not(:disabled, [aria-checked='true']) {
-  background: color-mix(in srgb, var(--ef-text-1) 16%, transparent);
-}
-
-.cell[aria-checked='true'] {
-  background: var(--ef-accent);
-}
-
-.cell[aria-checked='true'] i {
-  width: 9px;
-  height: 9px;
-  background: var(--ef-on-accent);
-  box-shadow: none;
-}
-
-.cell:focus-visible {
-  outline: 2px solid var(--ef-text-1);
-  outline-offset: 1px;
-}
-
-.cell:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
-/* Narrow panel (925 × 515): no Latin on the heads, the light pad without its readout and on smaller cells. */
-@container (max-width: 440px) {
-  .sec [data-stub='SecHead'] > [data-stub='MicroLabel'] {
-    display: none;
-  }
-
-  .ax {
-    display: none;
-  }
-
-  .pad {
-    --cell: 17px;
-
-    gap: 0;
-    padding: 6px 10px 6px 0;
-  }
-
-  .grid {
-    gap: 3px;
-    padding: 5px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cell {
-    transition: none;
-  }
 }

@@ -102,7 +102,7 @@ describe('角色 · 未接入', () => {
     const bridge = install();
     const restart = vi.spyOn(bridge.supervisor, 'restart');
     await mount('character', CharacterPage, '&demo=offline&tab=render');
-    const set = await screen.findByText('Diff from default');
+    const set = await screen.findByText('已修改');
     const block = power(set);
     expect(block?.dataset.mode).toBe('block');
     await click(within(block!).getByRole('button', { name: '重启角色进程' }));
