@@ -51,7 +51,7 @@
     "--agentic-complex-light-strength": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-secondary-motion": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-ground-shadow": {"mac": "applied", "windows": "applied"},
-    "--agentic-complex-dof": {"mac": "applied", "windows": "fixed"},
+    "--agentic-complex-dof": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-display-resolution": {"mac": "applied", "windows": "fixed"},
     "--agentic-complex-render-fps": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-camera-yaw": {"mac": "applied", "windows": "applied"},
