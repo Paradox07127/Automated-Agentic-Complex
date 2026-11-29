@@ -3,13 +3,13 @@ import { useState, type ReactNode } from 'react';
 import { getBridge } from '../../bridge';
 import { checkPackages, installPackages, type PackageCandidate, type PackageRelation } from '../../bridge/character';
 import type { Toast } from '../../features/character/feedback';
-import { hostReason } from '../../features/character/labels';
+import { hostReason, NO_REASON } from '../../features/character/labels';
 import { Btn, Dialog, Switch } from '../../ui';
 import styles from './PackageImport.module.css';
 
 type Item = { index: number; replace: boolean };
 
-/** character_tool `check`'s reasons for a package it could not read; the code is the text before a colon. */
+/** character_tool's reasons for a package it could not check or install; the code is the text before a colon. */
 const CHECK_REASON: Record<string, string> = {
   unsupported_package_file: '不是角色包文件',
   missing_character_definition: '缺少 character.json',
@@ -18,9 +18,26 @@ const CHECK_REASON: Record<string, string> = {
   invalid_character_id: '角色 ID 无效',
   invalid_character_version: '版本号无效',
   missing_display_name: '缺少角色名',
+  character_definition_too_large: 'character.json 过大',
+  duplicate_character_in_selection: '所选位置里有这个角色的更高版本',
+  invalid_package: '角色包内容损坏或格式不对',
+  file_sha_mismatch: '文件校验不一致，角色包可能已损坏',
+  file_length_mismatch: '文件校验不一致，角色包可能已损坏',
+  missing_or_escaping_file: '角色包缺少文件',
+  archive_unindexed_payload: '角色包里有清单之外的文件',
+  file_manager_metadata_in_inventory: '角色包的文件清单含 .DS_Store 等系统文件',
+  runtime_symlink: '角色包里有链接或快捷方式',
+  character_installed_requires_replace: '已装同一角色，需打开覆盖',
+  same_version_different_content: '与已装角色版本相同、内容不同',
+  alias_collision: '角色别名与已装角色冲突',
 };
 
-const packageReason = (reason: string | undefined) => CHECK_REASON[reason?.split(':')[0] ?? ''] ?? hostReason(reason);
+/** A known code in words, else the host's reason; one neither knows is named by its code. */
+const packageReason = (reason: string | undefined) => {
+  const code = reason?.split(':')[0] ?? '';
+  const host = hostReason(reason);
+  return CHECK_REASON[code] ?? (host !== NO_REASON || !/^[a-z_]+$/.test(code) ? host : `角色包未通过检查（${code}）`);
+};
 
 /** Why 覆盖 starts off for a package that is not newer. */
 const NOTE: Partial<Record<PackageRelation, string>> = { older: '比已装版本旧', same_version_different_content: '版本相同、内容不同' };

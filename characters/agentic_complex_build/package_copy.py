@@ -8,7 +8,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from character_library import Library, Package, need, write_json
+from character_library import Library, Package, need, skip_file_manager_files, write_json
 from resource_store import clone_or_copy, digest
 from .common import reference as ref
 
@@ -27,7 +27,7 @@ def staged(package, output, prefix):
     output.parent.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=prefix, dir=output.parent)); shutil.rmtree(stage)
     try:
-        shutil.copytree(package.root, stage, symlinks=True, copy_function=clone_or_copy)
+        shutil.copytree(package.root, stage, symlinks=True, copy_function=clone_or_copy, ignore=skip_file_manager_files)
         yield stage
     finally:
         if stage.exists(): shutil.rmtree(stage)

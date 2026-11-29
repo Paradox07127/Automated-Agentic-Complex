@@ -104,6 +104,23 @@ describe('usePackageImport', () => {
     expect(installed).toHaveBeenCalledTimes(1);
   });
 
+  it('names an install failure from character_tool by its code, and an unknown code as itself', async () => {
+    answer(CANDIDATES, [
+      { index: 0, source: '/picked/aurora', name: '甲', id: 'aurora', outcome: 'failed', reason: 'file_sha_mismatch' },
+      { index: 1, source: '/picked/si', name: '乙', id: 'si', outcome: 'failed', reason: 'file_manager_metadata_in_inventory: .DS_Store' },
+      { index: 2, source: '/picked/x', name: '丙', id: 'x', outcome: 'failed', reason: 'invalid_package: KeyError: inventory' },
+      { index: 3, source: '/picked/y', name: '丁', id: 'y', outcome: 'failed', reason: 'quota_exceeded: disk full' },
+    ]);
+    const toast = vi.fn();
+    render(<Harness toast={toast} onInstalled={noop} folder />);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
+    const dialog = await screen.findByRole('dialog', { name: '导入角色包' });
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '导入' })));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(
+      '成功 0、跳过 0、失败 4；甲：文件校验不一致，角色包可能已损坏；乙：角色包的文件清单含 .DS_Store 等系统文件；丙：角色包内容损坏或格式不对'
+      + '；丁：角色包未通过检查（quota_exceeded）', { severity: 'danger', persistent: true }));
+  });
+
   it('asks about a batch, then lists each failure with its reason', async () => {
     const calls = answer(CANDIDATES, [
       { index: 0, source: '/picked/aurora', name: '新角色', id: 'aurora', outcome: 'installed' },

@@ -951,7 +951,11 @@ function opsContext(surface: Surface): OpsContext {
         ? pick(['openFile'], '选择角色可以读取的文件（文本、Office 文档、图片）', [{ name: '文件', extensions: SCOPE_FILE_TYPES }])
         : pick(['openFile'], '选择角色运行时的可执行文件'),
       pickFolder: (purpose) => pick(['openDirectory'], FOLDER_PROMPTS[purpose] ?? '选择文件夹'),
-      pickPackage: () => pick(['openFile', 'openDirectory'], '选择 .endfield-character 角色包或包含 character.json 的目录'),
+      // Windows's open panel takes files or a folder, not both (platform/index.ts filesOrFolderProperties): there a package
+      // folder is picked by its character.json.
+      pickPackage: () => process.platform === 'win32'
+        ? pick(['openFile'], '选择 .endfield-character 角色包，或角色目录里的 character.json', [{ name: '角色包', extensions: ['endfield-character', 'json'] }])
+        : pick(['openFile', 'openDirectory'], '选择 .endfield-character 角色包或包含 character.json 的目录'),
       saveFile: async (data, suggestedName) => {
         const options = { defaultPath: suggestedName };
         const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);

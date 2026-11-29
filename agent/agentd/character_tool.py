@@ -6,9 +6,18 @@ import shutil
 import sys
 import tempfile
 import zipfile
+import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder off the path
-from character_library import Library, Package, PackageError, need, package_sources
+from character_library import Library, Package, PackageError, need, package_sources, version_key
+
+# What a malformed package or archive raises: PackageError and ValueError for what the library checks, the rest for a
+# character.json or zip member the checks do not reach.
+BAD_PACKAGE = (PackageError, OSError, ValueError, zipfile.BadZipFile, zlib.error, KeyError, TypeError, AttributeError)
+
+
+def reason(error):
+    return str(error) if isinstance(error, (PackageError, OSError, ValueError)) else f"invalid_package: {type(error).__name__}: {error}"
 import resource_store
 
 
@@ -72,7 +81,14 @@ def main():
             library, result = Library(args.library), []
             for source in package_sources(args.sources):
                 try: result.append(dict(source=str(source), **library.check(source)))
-                except (PackageError, OSError, ValueError, zipfile.BadZipFile) as error: result.append(dict(source=str(source), error=str(error)))
+                except BAD_PACKAGE as error: result.append(dict(source=str(source), error=reason(error)))
+            # One install per character: of the versions picked, the highest; the rest are refused here, not by the install after it.
+            highest = {}
+            for row in result:
+                if "id" in row and (row["id"] not in highest or version_key(row["incoming_version"]) > version_key(highest[row["id"]]["incoming_version"])):
+                    highest[row["id"]] = row
+            result = [row if "id" not in row or highest[row["id"]] is row else
+                      dict(source=row["source"], error="duplicate_character_in_selection: " + row["id"] + " " + row["incoming_version"]) for row in result]
         elif args.command == "export":
             from character_library import export_package
             from outfit_tool import imported, strip
@@ -87,8 +103,8 @@ def main():
             package = Package(args.source); result = dict(id=package.id, sha256=package.sha256, capabilities=package.document["capabilities"])
         print(json.dumps(result, ensure_ascii=False))
         return 0
-    except (PackageError, OSError, ValueError) as error:
-        print(str(error), file=sys.stderr); return 2
+    except BAD_PACKAGE as error:
+        print(reason(error), file=sys.stderr); return 2
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ from types import SimpleNamespace
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character import pack_rows
-from character_library import Library, Package, PackageError, contained, read_json, relative, validate_pack, write_json
+from character_library import Library, Package, PackageError, contained, read_json, relative, skip_file_manager_files, validate_pack, write_json
 from infra.platform import lock_file
 from motion.zip_import import Failure, fail
 from motion_tool import Progress
@@ -105,7 +105,7 @@ def clone(package_root, output):
     file of the copy not rewritten since keeps its package file's verified digest, which Package(output) checks again."""
     ref = outfit_module("common").reference
     package = Package(package_root)
-    shutil.copytree(package.root, output, symlinks=True, copy_function=clone_or_copy)
+    shutil.copytree(package.root, output, symlinks=True, copy_function=clone_or_copy, ignore=skip_file_manager_files)
     def stamp(path): s = path.stat(); return s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns
     cloned = {p: stamp(p) for p in output.rglob("*") if p.is_file()}
     def reference(path, root):

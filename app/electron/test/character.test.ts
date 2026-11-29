@@ -176,9 +176,14 @@ test('a package imported into a library agentd runs without a character restarts
   assert.equal(fake.restarts, 1, 'agentd has a character');
   assert.equal(fake.avatarRestarts, 1);
   assert.equal(fake.rosters, 2, 'each import that succeeded refreshes the roster the renderer launches from');
+  // Windows's file panel picks a package folder by its character.json.
+  fake.picked = join('/pkg', 'si', 'character.json');
+  assert.deepEqual(await call('character.importPackage'), { ok: true, value: { ok: true } });
+  assert.equal(fake.tools.at(-1)![2], join('/pkg', 'si'));
+  assert.equal(fake.rosters, 3);
   fake.tool = () => ({ last: '', status: 2, stderr: 'bad package' });
   assert.deepEqual(await call('character.importPackage'), { ok: true, value: { ok: false, reason: '角色包导入失败：bad package' } });
-  assert.equal(fake.rosters, 2);
+  assert.equal(fake.rosters, 3);
 }));
 
 test('motion ops check ids and titles, run motion_tool on the current character and pass on its failures', withDir(async (dir, fake) => {

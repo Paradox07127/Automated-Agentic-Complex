@@ -394,7 +394,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 
   async function checkPackages(library: string, folder: boolean): Promise<unknown> {
     const paths = await picker.filesOrFolder({ title: '导入角色',
-      message: '选择 .endfield-character 角色包、包含 character.json 的目录，或存放多个角色的文件夹；支持多选', extensions: ['endfield-character'],
+      message: '选择 .endfield-character 角色包、角色目录里的 character.json、包含 character.json 的目录，或存放多个角色的文件夹；支持多选',
+      extensions: ['endfield-character', 'json'],
       folder });
     if (paths.length === 0) return { ok: false, reason: 'cancelled' };
     try {
@@ -526,8 +527,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (typeof token !== 'string' || items === null) throw new BridgeFailure('bad_args', 'character.importPackage');
         return installPackages(dirname(catalog), token, items);
       }
-      const source = await ctx.dialog.pickPackage();
-      if (source === null) return { ok: false, reason: 'cancelled' };
+      const picked = await ctx.dialog.pickPackage();
+      if (picked === null) return { ok: false, reason: 'cancelled' };
+      // Windows's file panel cannot pick a folder: a package's character.json stands for it.
+      const source = basename(picked) === 'character.json' ? dirname(picked) : picked;
       try {
         await imports(ctx).tracker.run('package', source.endsWith('.endfield-character') ? basename(source, '.endfield-character') : basename(source),
           async (progress) => {

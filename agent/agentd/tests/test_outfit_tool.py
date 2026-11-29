@@ -314,6 +314,13 @@ class OutfitToolTests(unittest.TestCase):
         [package] = Library(self.library.root).packages()
         self.assertEqual(draws(package), [0, 1, 2, 3])
 
+    def test_an_outfit_import_lists_no_file_finder_dropped_into_the_installed_package(self):
+        [package] = self.library.packages()
+        for name in (".DS_Store", "runtime/._bundle.json"): (package.root / name).write_bytes(b"\0")
+        self.success(tool_command("outfit_tool.py", *self.import_args(self.host())))
+        [package] = Library(self.library.root).packages()
+        self.assertEqual([f for f in package.inventory if f.rsplit("/", 1)[-1] in (".DS_Store", "._bundle.json")], [])
+
     def test_clone_copies_the_package_without_a_shell_copy(self):
         import outfit_tool
         [package] = self.library.packages()

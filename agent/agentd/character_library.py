@@ -32,8 +32,24 @@ NATIVE_FIELDS = ("presentation", "actor_archive", "source", "library", "graph", 
 VULKAN_FIELDS = ("vulkan_frame",)
 MAX_FILES = 50000
 MAX_BYTES = 32 * 1024 ** 3
-# Finder and Explorer drop these into any folder the user browses; they are never package files.
-FILE_MANAGER_FILES = (".DS_Store", "Thumbs.db", "desktop.ini")
+# The largest character.json check reads; the release packages' are under 1 MiB.
+MAX_DEFINITION_BYTES = 16 * 1024 * 1024
+
+
+def file_manager_file(name):
+    """Whether name is a file Finder or Explorer drops into a folder the user browses (AppleDouble ._ files included); never a
+    package file. Any case: Windows matches names without it."""
+    return name.casefold() in (".ds_store", "thumbs.db", "desktop.ini") or name.startswith("._")
+
+
+def skip_file_manager_files(directory, names):
+    """shutil.copytree's ignore: the names file_manager_file accepts."""
+    return {name for name in names if file_manager_file(name)}
+
+
+def zip_file_manager_entry(name):
+    """An archive member Finder's zips or a browsed folder add: under __MACOSX/, or a file_manager_file."""
+    return name.split("/", 1)[0] == "__MACOSX" or file_manager_file(name.rstrip("/").rsplit("/", 1)[-1])
 # Seconds the host may take to load a package's native bundle; callers hold the library lock meanwhile.
 VALIDATE_TIMEOUT = 300
 
@@ -58,13 +74,15 @@ def version_key(version):
 
 
 def package_sources(paths):
-    """The packages among paths: a file or package folder itself; in any other folder each .endfield-character and each folder
-    with character.json directly in it, by name."""
+    """The packages among paths: a file or package folder itself, a package's character.json its folder; in any other folder each
+    .endfield-character and each folder with character.json directly in it, by name."""
     found = []
     for path in map(Path, paths):
+        # Windows's file panel cannot pick a folder: its character.json stands for it.
+        if path.name == "character.json" and path.is_file(): path = path.parent
         if not path.is_dir() or (path / "character.json").exists(): found.append(path); continue
         for child in sorted(path.iterdir(), key=lambda p: p.name):
-            if not child.is_symlink() and (child.is_file() and child.suffix == ".endfield-character" or
+            if not child.is_symlink() and (child.is_file() and child.suffix.lower() == ".endfield-character" or
                                            child.is_dir() and (child / "character.json").is_file()): found.append(child)
     return list(dict.fromkeys(found))
 
@@ -255,7 +273,8 @@ def check_mod_settings(table, appearances, source, indexed):
 
 
 class Package:
-    def __init__(self, root, deep=True):
+    def __init__(self, root, deep=True, digests=None):
+        # digests: {inventory file: sha256} of the bytes a stage was written with, checked in place of hashing those files.
         need(not Path(root).is_symlink(), "runtime_symlink")
         self.root = Path(root).resolve()
         self.document = d = read_json(contained(self.root, "character.json"))
@@ -267,10 +286,11 @@ class Package:
         need(isinstance(d.get("version"), str) and VERSION.fullmatch(d["version"]), "invalid_character_version")
         self.id, self.version = d["id"], d["version"]
         self.sha256 = digest(self.root / "character.json")
-        source = d.get("source_identity", {})
-        need(isinstance(source.get("character_id"), str) and source["character_id"] and
+        source = d.get("source_identity")
+        need(isinstance(source, dict) and isinstance(source.get("character_id"), str) and source["character_id"] and
              isinstance(source.get("snapshot"), str) and source["snapshot"], "missing_source_identity")
-        names = d.get("display", {}).get("name", {})
+        display = d.get("display")
+        names = display.get("name") if isinstance(display, dict) else None
         need(isinstance(names, dict) and all(isinstance(v, str) and v.strip() for v in names.values()) and names, "missing_display_name")
         self.name = names.get("zh-Hans") or names[sorted(names)[0]]
         self.aliases = d.get("aliases", [])
@@ -283,10 +303,13 @@ class Package:
             validate_ref(ref); key = ref["file"]
             need(key not in self.inventory and key.casefold() not in folded, "duplicate_inventory")
             self.inventory[key] = ref; folded.add(key.casefold())
-            need(PurePosixPath(key).name not in FILE_MANAGER_FILES, "file_manager_metadata_in_inventory: " + key)
+            # A folder import leaves these out of its copy, so a package that lists one cannot be imported from a folder.
+            if file_manager_file(PurePosixPath(key).name):
+                need((self.root / key).is_file(), "file_manager_metadata_in_inventory: " + key)
             path = contained(self.root, key)
             need(path.stat().st_size == ref["byte_count"], "file_length_mismatch")
-            if deep: need(digest(path) == ref["sha256"], "file_sha_mismatch")
+            if digests is not None: need(digests.get(key) == ref["sha256"], "file_sha_mismatch")
+            elif deep: need(digest(path) == ref["sha256"], "file_sha_mismatch")
         need(isinstance(d.get("capabilities"), list) and all(isinstance(x, str) for x in d["capabilities"]) and
              len(set(d["capabilities"])) == len(d["capabilities"]) and
              (BASE if self.render_enabled else TEXT_ONLY_BASE).issubset(d["capabilities"]), "missing_base_capability")
@@ -505,16 +528,19 @@ class Library:
         source = Path(source)
         if source.is_dir(): data = contained(source.resolve(), "character.json").read_bytes()
         else:
-            need(source.is_file() and source.suffix == ".endfield-character", "unsupported_package_file")
+            need(source.is_file() and source.suffix.lower() == ".endfield-character", "unsupported_package_file")
             with zipfile.ZipFile(source) as archive:
-                try: data = archive.read("character.json")
+                try: info = archive.getinfo("character.json")
                 except KeyError: raise PackageError("missing_character_definition") from None
+                need(info.file_size <= MAX_DEFINITION_BYTES, "character_definition_too_large")
+                data = archive.read(info)
         try: d = json.loads(data)
         except ValueError: raise PackageError("invalid_json: character.json") from None
         need(isinstance(d, dict) and d.get("schema") == "endfield-character-definition", "unsupported_character_schema")
         need(isinstance(d.get("id"), str) and ID.fullmatch(d["id"]), "invalid_character_id")
         need(isinstance(d.get("version"), str) and VERSION.fullmatch(d["version"]), "invalid_character_version")
-        names = d.get("display", {}).get("name", {})
+        display = d.get("display")
+        names = display.get("name") if isinstance(display, dict) else None
         need(isinstance(names, dict) and all(isinstance(v, str) and v.strip() for v in names.values()) and names, "missing_display_name")
         installed, incoming = self.package(d["id"]), d["version"]
         if installed is None: relation = "new"
@@ -533,12 +559,13 @@ class Library:
         source = Path(source)
         directory = source.is_dir()
         if directory and host is None: return self.install(source, progress, replace=replace)
-        need(directory or (source.is_file() and source.suffix == ".endfield-character"), "unsupported_package_file")
+        need(directory or (source.is_file() and source.suffix.lower() == ".endfield-character"), "unsupported_package_file")
         # Extract under a private staging directory; no entry may supply executable code,
         # links, absolute paths, duplicate names or unbounded decompressed output.
         # In the library's own directory: the install links the stage's files there, which needs one volume.
         self.root.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix=".import-", dir=self.root) as temporary:
+        # A file still held open (an indexer, antivirus) fails no finished install; the next launch removes what is left.
+        with tempfile.TemporaryDirectory(prefix=".import-", dir=self.root, ignore_cleanup_errors=True) as temporary:
             stage = Path(temporary)
             read_share = 0.35
             progress("read", 0.0)
@@ -554,23 +581,24 @@ class Library:
                 # A Windows junction is no symlink to is_symlink, and copytree would copy what it points at.
                 for walked, names, files in os.walk(source, followlinks=False):
                     for name in names: need(not os.path.isjunction(os.path.join(walked, name)), "runtime_symlink")
-                    total += sum(os.lstat(os.path.join(walked, name)).st_size for name in files if name not in FILE_MANAGER_FILES)
+                    skipped = skip_file_manager_files(walked, files)
+                    total += sum(os.lstat(os.path.join(walked, name)).st_size for name in files if name not in skipped)
                 def copy(src, dst):
                     if not os.path.isfile(src) or os.path.islink(src): raise ValueError("resource_source_not_regular")
                     with open(src, "rb") as reader, open(dst, "xb") as writer: sha = copy_hashed(reader, writer)
                     written(Path(dst), sha)
                 shutil.copytree(source, stage, dirs_exist_ok=True, symlinks=True, copy_function=copy,
-                                ignore=shutil.ignore_patterns(*FILE_MANAGER_FILES))
+                                ignore=skip_file_manager_files)
                 for walked, names, files in os.walk(stage, followlinks=False):
                     for name in names + files: need(not (Path(walked) / name).is_symlink(), "runtime_symlink")
             else:
-                with zipfile.ZipFile(source) as archive: total = sum(item.file_size for item in archive.infolist())
-                safe_extract_zip(source, stage, max_files=MAX_FILES, max_bytes=MAX_BYTES, written=written)
-            package = Package(stage, deep=False)
+                with zipfile.ZipFile(source) as archive:
+                    total = sum(item.file_size for item in archive.infolist() if not zip_file_manager_entry(item.filename))
+                safe_extract_zip(source, stage, max_files=MAX_FILES, max_bytes=MAX_BYTES, skip=zip_file_manager_entry, written=written)
+            package = Package(stage, digests=digests)
             expected = set(package.inventory) | {"character.json"}
             actual = {p.relative_to(stage).as_posix() for p in stage.rglob("*") if p.is_file()}
             need(actual == expected, "archive_unindexed_payload")
-            need(all(digests[key] == ref["sha256"] for key, ref in package.inventory.items()), "file_sha_mismatch")
             if host is not None:
                 progress("validate", read_share)
                 validate_pack(host, package)

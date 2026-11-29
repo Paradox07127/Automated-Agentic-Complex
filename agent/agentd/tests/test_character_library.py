@@ -371,9 +371,13 @@ class CharacterLibraryTests(unittest.TestCase):
         picked = [self.upgrade_source("older", "0.9.0"), src, self.upgrade_source("other", "1.0.0"), self.root / "notes.txt"]
         (self.root / "notes.txt").write_text("not a package", encoding="utf-8")
         files = {p: p.read_bytes() for p in library.root.rglob("*") if p.is_file()}
-        result = tool_command("character_tool.py", "check", str(folder), *map(str, picked), "--library", str(library.root))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        rows = json.loads(result.stdout)
+        # One check per version of `one`: a pick with several keeps only the highest
+        # (test_check_refuses_all_but_the_highest_version_of_one_character_in_a_pick).
+        rows = []
+        for sources in [[folder], *[[p] for p in picked]]:
+            result = tool_command("character_tool.py", "check", *map(str, sources), "--library", str(library.root))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            rows += json.loads(result.stdout)
         self.assertEqual([row["source"] for row in rows], [str(s) for s in [archive, two, *picked]])
         self.assertEqual([(row.get("id"), row.get("relation"), row.get("incoming_version"), row.get("installed_version")) for row in rows],
                          [("one", "newer", "1.0.1", "1.0.0"), ("two", "new", "1.0.0", None), ("one", "older", "0.9.0", "1.0.0"),
@@ -719,25 +723,97 @@ class CharacterLibraryTests(unittest.TestCase):
     def test_import_refuses_a_payload_file_changed_after_sealing(self):
         src = self.root / "source"; fixture(src)
         archive = self.root / "fixture.endfield-character"; export_package(src, archive)
-        lighting = src / "runtime/lighting.json"; data = lighting.read_bytes(); lighting.write_bytes(data[:-1] + b" ")
-        tampered = self.root / "tampered.endfield-character"
-        with zipfile.ZipFile(archive) as good, zipfile.ZipFile(tampered, "w") as bad:
-            for name in good.namelist():
-                bad.writestr(name, lighting.read_bytes() if name == "runtime/lighting.json" else good.read(name))
         library = Library(self.root / "library")
-        for path in (src, tampered):
-            with self.subTest(path=path.name), self.assertRaisesRegex(PackageError, "file_sha_mismatch"):
-                library.import_path(path, validate_with=self.host())
+        # A persona document is parsed while the stage is read: its digest is checked first.
+        for member in ("runtime/lighting.json", "persona/card.json"):
+            changed = src / member; data = changed.read_bytes(); changed.write_bytes(b"x" * len(data))
+            tampered = self.root / "tampered.endfield-character"
+            with zipfile.ZipFile(archive) as good, zipfile.ZipFile(tampered, "w") as bad:
+                for name in good.namelist():
+                    bad.writestr(name, changed.read_bytes() if name == member else good.read(name))
+            for path in (src, tampered):
+                with self.subTest(member=member, path=path.name), self.assertRaisesRegex(PackageError, "^file_sha_mismatch$"):
+                    library.import_path(path, validate_with=self.host())
+            changed.write_bytes(data)
         self.assertEqual(library.entries(), [])
 
-    def test_a_package_that_lists_file_manager_metadata_is_refused(self):
-        for name in (".DS_Store", "runtime/Thumbs.db", "persona/desktop.ini"):
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
+    def test_a_package_that_lists_file_manager_metadata_loads_but_a_folder_import_names_the_file(self):
+        for name in (".DS_Store", "runtime/Thumbs.db", "persona/DESKTOP.INI", "persona/._card.json"):
             with self.subTest(name=name):
                 src = self.root / name.replace("/", "-"); doc = fixture(src)
                 (src / name).write_bytes(b"\0")
                 doc["inventory"].append(dict(file=name, sha256=hashlib.sha256(b"\0").hexdigest(), byte_count=1))
                 write_json(src / "character.json", doc)
-                with self.assertRaisesRegex(PackageError, "file_manager_metadata_in_inventory"): Package(src)
+                Package(src)
+                with self.assertRaisesRegex(PackageError, "^file_manager_metadata_in_inventory: " + name.replace(".", "\\.") + "$"):
+                    Library(self.root / ("library-" + name.replace("/", "-"))).import_path(src, validate_with=self.host())
+
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
+    def test_import_leaves_out_what_finder_and_explorer_add_to_a_folder_or_a_zip(self):
+        src = self.root / "source"; fixture(src)
+        for name in ("._character.json", "persona/._card.json", "runtime/THUMBS.DB"): (src / name).write_bytes(b"\0")
+        fixture(self.root / "clean"); export_package(self.root / "clean", self.root / "fixture.endfield-character")
+        archive = (self.root / "fixture.endfield-character").rename(self.root / "FIXTURE.ENDFIELD-CHARACTER")
+        with zipfile.ZipFile(archive, "a") as zip:
+            zip.writestr("__MACOSX/._character.json", "x"); zip.writestr("__MACOSX/persona/._card.json", "x"); zip.writestr("._character.json", "x")
+        for i, path in enumerate((src, archive)):
+            with self.subTest(path=path.name):
+                stages = []
+                library = Library(self.root / ("library%d" % i))
+                self.assertEqual(library.check(path)["relation"], "new")
+                library.import_path(path, validate_with=self.host(), progress=lambda stage, fraction: stages.append((stage, fraction)))
+                self.assertEqual([x["id"] for x in library.entries()], ["fixture"])
+                self.assertIn(("validate", 0.35), stages)
+                self.assertEqual(max(f for st, f in stages if st == "read"), 0.35 if i else max(f for st, f in stages if st == "read"))
+
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
+    def test_check_refuses_all_but_the_highest_version_of_one_character_in_a_pick(self):
+        folder = self.root / "picked"; folder.mkdir()
+        for version in ("1.9.0", "1.10.0"):
+            doc = fixture(folder / ("x-" + version), "x"); doc["version"] = version; write_json(folder / ("x-" + version) / "character.json", doc)
+        fixture(folder / "y", "y")
+        result = tool_command("character_tool.py", "check", str(folder), "--library", str(self.root / "library"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = {Path(row["source"]).name: row for row in json.loads(result.stdout)}
+        self.assertEqual(rows["x-1.10.0"]["relation"], "new")
+        self.assertEqual(rows["x-1.9.0"]["error"], "duplicate_character_in_selection: x 1.9.0")
+        self.assertEqual(rows["y"]["relation"], "new")
+
+    def test_a_picked_character_json_stands_for_its_package_folder(self):
+        src = self.root / "source"; fixture(src)
+        from character_library import package_sources
+        self.assertEqual(package_sources([src / "character.json"]), [src])
+        result = tool_command("character_tool.py", "check", str(src / "character.json"), "--library", str(self.root / "library"))
+        self.assertEqual([(row["source"], row["relation"]) for row in json.loads(result.stdout)], [(str(src), "new")])
+
+    def test_check_reports_a_malformed_definition_for_that_package_alone(self):
+        folder = self.root / "picked"; folder.mkdir(); fixture(folder / "good", "good")
+        for name, change in (("listed-display", lambda d: d.update(display=[])), ("listed-identity", lambda d: d.update(source_identity=[]))):
+            doc = fixture(folder / name, name.replace("-", "_")); change(doc); write_json(folder / name / "character.json", doc)
+        result = tool_command("character_tool.py", "check", str(folder), "--library", str(self.root / "library"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = {Path(row["source"]).name: row for row in json.loads(result.stdout)}
+        self.assertEqual(rows["good"]["relation"], "new")
+        self.assertEqual(rows["listed-display"]["error"], "missing_display_name")
+        with self.assertRaisesRegex(PackageError, "missing_source_identity"): Package(folder / "listed-identity")
+
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
+    def test_install_of_an_archive_with_a_corrupt_member_fails_with_a_reason_and_no_traceback(self):
+        src = self.root / "source"; fixture(src)
+        archive = self.root / "fixture.endfield-character"; export_package(src, archive)
+        with zipfile.ZipFile(archive) as zip:
+            info = zip.getinfo("runtime/lighting.json"); start = info.header_offset + 30 + len(info.filename.encode()) + len(info.extra)
+        data = bytearray(archive.read_bytes()); data[start + info.compress_size // 2] ^= 0xFF; archive.write_bytes(bytes(data))
+        result = self.install_command(archive, Library(self.root / "library"), self.host())
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertRegex(result.stderr.strip(), "^invalid_package: (BadZipFile|error): ")
+
+    def test_check_refuses_an_archive_definition_larger_than_the_cap(self):
+        archive = self.root / "big.endfield-character"
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zip: zip.writestr("character.json", b" " * (17 * 1024 * 1024))
+        with self.assertRaisesRegex(PackageError, "character_definition_too_large"): Library(self.root / "library").check(archive)
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_folder_import_skips_file_manager_metadata(self):
