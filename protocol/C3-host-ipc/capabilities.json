@@ -59,7 +59,7 @@
     "--agentic-complex-facing-mode": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-ambient": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-light-wrap": {"mac": "applied", "windows": "applied"},
-    "--agentic-complex-speech-expressions": {"mac": "applied", "windows": "ignored"},
+    "--agentic-complex-speech-expressions": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-camera-zoom": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-camera-sway": {"mac": "applied", "windows": "applied"},
     "--agentic-complex-camera-track": {"mac": "applied", "windows": "applied"},
