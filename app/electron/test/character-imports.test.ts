@@ -55,7 +55,7 @@ interface Fixture {
   /** Calls of `library.rosterChanged`. */
   rosters: number;
   call(op: string, ...args: unknown[]): Promise<unknown>;
-  done(): void;
+  done(): Promise<void>;
 }
 
 function fixture(o: { catalog?: boolean; link?: boolean; host?: () => string; mmdSync?: OpsContext['mmdSync']; preview?: OpsContext['preview'] } = {}):
@@ -118,7 +118,11 @@ function fixture(o: { catalog?: boolean; link?: boolean; host?: () => string; mm
     const reply = await handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
     return reply.ok ? reply.value : { error: reply.error };
   };
-  f.done = () => rmSync(dir, { recursive: true, force: true });
+  f.done = async () => {
+    // A log write still in flight creates its file under logs/ while rmSync runs (ENOTEMPTY).
+    await flushLogs();
+    rmSync(dir, { recursive: true, force: true });
+  };
   return f;
 }
 
@@ -144,7 +148,7 @@ test('character.importMotion asks for the motion and a BGM while holding the swi
       ['导入动作', ['vmd', 'bvh', 'glb', 'gltf', 'vrma', 'fbx', 'zip'], true],
       ['选择背景音乐', ['wav', 'mp3', 'm4a', 'aac', 'flac', 'aif', 'aiff'], false]]);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -162,7 +166,7 @@ test('character.importMotion: several files or a ZIP skip the BGM panel; a cance
       ['--source', a, '--validate-with', 'host-bin']]);
     assert.equal(f.asked.length, 3);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -174,7 +178,7 @@ test('character.importMotion: a cancelled panel is cancelled and runs nothing', 
     assert.deepEqual(f.calls, ['pick held=true']);
     assert.equal(f.switcher.held, false);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -186,7 +190,7 @@ test('character.importMotion: a file of another type is unsupported_format and r
     assert.deepEqual(f.tools, []);
     assert.equal(f.switcher.held, false);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -203,7 +207,7 @@ test('character.importMotion passes on motion_tool\'s failure line and does not 
     assert.deepEqual(f.calls.filter((c) => c.startsWith('restartAvatar')), []);
     assert.equal(f.switcher.held, false);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -220,19 +224,19 @@ test('character.importMotion: busy while switching or holding, internal without 
     assert.deepEqual(await f.call('character.importMotion'), { ok: false, reason: 'internal', detail: '角色还没连上' });
     assert.deepEqual(f.calls, []);
   } finally {
-    f.done();
+    await f.done();
   }
   const bare = fixture({ catalog: false });
   try {
     assert.deepEqual(await bare.call('character.importMotion'), { ok: false, reason: 'internal', detail: '未配置角色库目录' });
   } finally {
-    bare.done();
+    await bare.done();
   }
   const unlinked = fixture({ link: false });
   try {
     assert.deepEqual(await unlinked.call('character.importMotion'), { ok: false, reason: 'internal', detail: '角色渲染进程未连接（配置异常）' });
   } finally {
-    unlinked.done();
+    await unlinked.done();
   }
   const hostless = fixture({ host: () => { throw new Error('未配置 Metal 宿主可执行文件'); } });
   try {
@@ -241,7 +245,7 @@ test('character.importMotion: busy while switching or holding, internal without 
       { ok: false, reason: 'validate_failed', detail: '未配置 Metal 宿主可执行文件' });
     assert.deepEqual(hostless.tools, []);
   } finally {
-    hostless.done();
+    await hostless.done();
   }
 });
 
@@ -303,7 +307,7 @@ test('mmd.scan asks for files or a folder without holding the switch, scans into
     await f.call('mmd.scan', { folder: true });
     assert.equal(f.asked[1]!.folder, true);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -327,7 +331,7 @@ test('mmd.scan keeps one scan: a new scan or mmd.dropScan deletes the folder of 
     assert.deepEqual(await f.call('mmd.importScan', { token: second.token, items: [{ body: 0, title: 'x' }], face: null, camera: null,
       audio: null, bgmStartS: null, project: 'x' }), { ok: false, reason: 'scan_gone', detail: '识别结果已失效，请重新导入', actions: [] });
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -345,7 +349,7 @@ test('each support dir has its own scan root under the temporary folder; dropMmd
     assert.equal(existsSync(SCANS(f)), false);
     dropMmdScans(SCANS(f));
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -366,7 +370,7 @@ test('mmd.scan: a cancelled panel runs nothing; a failed scan deletes its folder
     assert.deepEqual(await f.call('mmd.scan', { folder: false }), { ok: false, reason: 'internal', detail: '缺 runtime.python 组件' });
     assert.equal(f.asked.length, 2);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -399,7 +403,7 @@ test('mmd.importScan imports each body in turn with the chosen face, camera, mus
     assert.deepEqual(await f.call('mmd.importScan', { ...PLAN, token }), { ok: false, reason: 'scan_gone', detail: '识别结果已失效，请重新导入',
       actions: [] });
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -423,7 +427,7 @@ test('mmd.importScan stops at the first failure and reports it with the ones alr
     assert.deepEqual(readdirSync(SCANS(f)), []);
     assert.equal(f.switcher.held, false);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -440,7 +444,7 @@ test('mmd.importScan: a plan that does not fit the scan is bad_args and keeps it
     assert.equal(f.tools.length, 1);
     assert.equal((await f.call('mmd.importScan', { ...PLAN, token }) as { ok: boolean }).ok, true);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -462,7 +466,7 @@ test('mmd.pickScanAudio adds music from outside the scan once, and mmd.importSca
     assert.equal((await f.call('mmd.importScan', { ...PLAN, items: [PLAN.items[0]], token, audio: 1 }) as { ok: boolean }).ok, true);
     assert.equal(arg(f.tools[1]!, '--bgm'), song);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -479,7 +483,7 @@ test('mmd.pickScanAudio: a cancelled panel is cancelled and keeps the list; anot
     assert.equal(f.asked.length, asked);
     assert.deepEqual(await f.call('mmd.pickScanAudio', 1), err('bad_args', 'mmd.pickScanAudio'));
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -510,7 +514,7 @@ test('mmd.setMedia picks the music while holding the switch, runs mmd-media with
     }
     assert.equal(f.switcher.held, false);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -536,7 +540,7 @@ test('mmd.detail runs mmd-detail on the current character without holding the sw
     assert.deepEqual(await f.call('mmd.detail', 'x'.repeat(65)), err('bad_args', 'mmd.detail'));
     assert.equal(f.tools.length, 3);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -555,7 +559,7 @@ test('character.importOutfit asks for the mod folder while holding the switch, r
     assert.equal(f.asked[0]!.title, '导入外观模组');
     assert.equal(f.switcher.held, false);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -577,13 +581,13 @@ test('character.importOutfit rejects with cancelled, outfit_tool\'s reason after
     assert.deepEqual(await f.call('character.importOutfit'), err('busy', '角色正在切换，或另一个导入还没完成'));
     assert.equal(f.asked.length, 4);
   } finally {
-    f.done();
+    await f.done();
   }
   const bare = fixture({ catalog: false });
   try {
     assert.deepEqual(await bare.call('character.importOutfit'), err('internal', '未配置角色库目录'));
   } finally {
-    bare.done();
+    await bare.done();
   }
 });
 
@@ -600,7 +604,7 @@ test('character.removeOutfit runs outfit_tool remove, moves a remembered look on
     assert.deepEqual(await f.call('character.removeOutfit', 'si', 'mod_2'), { ok: true, appearance: { id: 'mod_2' } });
     assert.deepEqual(JSON.parse(readFileSync(join(f.dir, 'state.json'), 'utf8')).last_appearance, { si: 'default', cedar: 'mod_1' });
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -616,13 +620,13 @@ test('character.removeOutfit: bad_args for a bad id, outfit_tool\'s reason, busy
     assert.deepEqual(await f.call('character.removeOutfit', 'si', 'mod_1'), err('busy', '角色正在切换，或另一个导入还没完成'));
     assert.equal(f.tools.length, 1);
   } finally {
-    f.done();
+    await f.done();
   }
   const bare = fixture({ catalog: false });
   try {
     assert.deepEqual(await bare.call('character.removeOutfit', 'si', 'mod_1'), err('internal', '未配置角色库目录'));
   } finally {
-    bare.done();
+    await bare.done();
   }
 });
 
@@ -651,7 +655,7 @@ test('character.importMotion reports the source\'s name, each progress line that
       state('motion', 'dance.v2', 'retarget', 0.4), state('motion', 'dance.v2', 'reload', 1), IDLE]);
     assert.deepEqual(await f.call('character.importState'), IDLE);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -672,7 +676,7 @@ test('mmd.setMedia and character.importOutfit report as mmd and outfit; outfit\'
     assert.deepEqual(f.pushed, [state('mmd', 'walk', null, 0), state('mmd', 'walk', 'publish', 0.9), state('mmd', 'walk', 'reload', 1), IDLE,
       state('outfit', 'Red.Coat', null, 0), state('outfit', 'Red.Coat', 'publish', 0.9), state('outfit', 'Red.Coat', 'reload', 1), IDLE]);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -695,7 +699,7 @@ test('a failed import goes idle without the reload; a cancelled panel or a busy 
     await f.call('character.onImport', 2);
     assert.deepEqual(f.pushed.slice(3), [IDLE]);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -710,7 +714,7 @@ test('character.removeOutfit reports no progress', async () => {
     assert.deepEqual(await f.call('character.removeOutfit', 'si', 'mod_1'), { ok: true, appearance: { id: 'mod_1' } });
     assert.deepEqual(f.pushed, []);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -733,7 +737,7 @@ test('a missing agentd or runtime.python component fails the imports before thei
     assert.deepEqual(await f.call('character.importMotion'), { ok: false, reason: 'cancelled' });
     assert.equal(f.asked.length, 1);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -749,7 +753,7 @@ test('a fake tool\'s progress lines reach character.onImport in order through ru
     assert.deepEqual(f.pushed, [state('motion', 'a', null, 0), state('motion', 'a', 'read', 0), state('motion', 'a', 'retarget', 0.5),
       state('motion', 'a', 'publish', 1), state('motion', 'a', 'reload', 1), IDLE]);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -778,7 +782,7 @@ test('character.importPackage: the folder\'s name, the tool\'s stages, reload, t
     const records = readFileSync(join(f.dir, 'logs', 'error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
     assert.deepEqual(records.map((r) => [r.component, r.code, r.message, r.detail]), [['shell', 'import_failed', 'archive_unindexed_payload', 'runtime/extra.bin']]);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -830,7 +834,7 @@ test('character.importPackage check: a folder\'s packages and the picked files, 
       { ok: false, reason: 'internal_error', detail: 'Traceback (most recent call last):\nRuntimeError: boom' });
     assert.deepEqual(await f.call('character.importPackage', { step: 'scan' }), err('bad_args', 'character.importPackage'));
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -868,7 +872,7 @@ test('character.importPackage install: the chosen candidates in turn as 第 i/N 
     assert.deepEqual(await f.call('character.importPackage', { step: 'install', token, items }), { ok: false, reason: '识别结果已失效，请重新导入' });
     assert.deepEqual(await f.call('character.importPackage', { step: 'install', token, items: [{ index: 0 }] }), err('bad_args', 'character.importPackage'));
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -892,7 +896,7 @@ test('character.importPackage install: a failed last package still refreshes the
     await f.call('character.importPackage', { step: 'install', token, items: [] });
     assert.equal(f.rosters, 1);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -915,7 +919,7 @@ test('character.importPackage install: a package whose check no longer reads as 
       { index: 4, source: b.notes, name: 'notes.txt', id: null, outcome: 'failed', reason: 'unsupported_package_file' }]);
     assert.ok(!f.tools.some((t) => t[1] === 'install'), JSON.stringify(f.tools));
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -934,7 +938,7 @@ test('character.importPackage install: replacing the current text-only character
     assert.ok(!f.calls.some((c) => c.includes('avatar not back')), JSON.stringify(f.calls));
     assert.equal(f.switcher.held, false);
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -976,7 +980,7 @@ test('while the shared MMD library bakes, the motion imports, mmd.importScan, se
     f.tool = () => ({ last: JSON.stringify({ id: 'm', title: '慢舞' }), status: 0, stderr: '' });
     assert.deepEqual(await f.call('character.renameMotion', 'si', 'm', '慢舞'), { ok: true, id: 'm', title: '慢舞' });
   } finally {
-    f.done();
+    await f.done();
   }
 });
 
@@ -995,6 +999,6 @@ test('character.renameMotion and removeMotion restart the renderer while holding
     assert.deepEqual(f.calls.slice(4), ['tool held=true'], 'a failure does not restart her');
     assert.equal(f.switcher.held, false);
   } finally {
-    f.done();
+    await f.done();
   }
 });

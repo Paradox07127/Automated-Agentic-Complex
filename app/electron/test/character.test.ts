@@ -11,6 +11,7 @@ import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import type { AgentdClient } from '../src/main/agentd/client.ts';
+import { flushLogs } from '../src/main/log.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import type { ToolResult } from '../src/main/ops/context.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
@@ -91,6 +92,7 @@ function withDir(body: (dir: string, fake: Fake) => Promise<void>): () => Promis
     try {
       await body(dir, fake);
     } finally {
+      await flushLogs();
       rmSync(dir, { recursive: true, force: true });
     }
   };

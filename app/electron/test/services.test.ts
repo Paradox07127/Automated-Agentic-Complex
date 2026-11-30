@@ -75,7 +75,11 @@ function setup(o: { tts?: Record_; mode?: string } = {}) {
   const cwds = () => (existsSync(args) ? readFileSync(args, 'utf8').split('\n').slice(0, -1).map((l) => (JSON.parse(l) as { cwd: string }).cwd) : []);
   const log = () => (existsSync(join(support, 'logs/companion.log')) ? readFileSync(join(support, 'logs/companion.log'), 'utf8') : '');
   const servicesLog = () => (existsSync(join(support, 'logs/services.log')) ? readFileSync(join(support, 'logs/services.log'), 'utf8') : '');
-  return { dir, support, watcher, config, write, seen, onStatus, launches, cwds, log, servicesLog, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  return { dir, support, watcher, config, write, seen, onStatus, launches, cwds, log, servicesLog, cleanup: async () => {
+    // A log write still in flight creates its file under logs/ while rmSync runs (ENOTEMPTY).
+    await flushLogs();
+    rmSync(dir, { recursive: true, force: true });
+  } };
 }
 
 test('tunnelArguments forwards each port once from the host to the same port here', () => {
@@ -130,7 +134,7 @@ test('on Windows a port held by ssh.exe is external and one held by another imag
         assert.deepEqual([s.seen, s.launches()], [[seen], []]);
       } finally {
         await tunnel.stop();
-        s.cleanup();
+        await s.cleanup();
       }
     }
   } finally {
@@ -150,7 +154,7 @@ test('a launch spawn refuses at once (a NUL in python) leaves the service failed
     assert.equal(tunnel.view.detail, `无法运行 ${process.execPath}\u0000`);
   } finally {
     await tunnel.stop();
-    s.cleanup();
+    await s.cleanup();
   }
 });
 
@@ -180,7 +184,7 @@ test('under url and off start launches nothing, the view has no state, and start
       assert.deepEqual(await service.again(), { ok: false, error: 'not_supervised', line: null });
     } finally {
       await service.stop();
-      s.cleanup();
+      await s.cleanup();
     }
   }
 });
@@ -195,7 +199,7 @@ test('without runtime.python the service fails naming it', async () => {
     assert.deepEqual([s.seen, s.launches()], [['failed(缺 runtime.python 组件)'], []]);
   } finally {
     await tunnel.stop();
-    s.cleanup();
+    await s.cleanup();
   }
 });
 
@@ -220,7 +224,7 @@ test('ssh runs parent_watch.py with this pid around ssh, logs to services.log by
     assert.match(s.log(), /supervisor: closed\(quit\) child=tts reason=companion_exit runtime=\d+\.\d{3}s\n.*STATUS tts=stopped/);
   } finally {
     await tunnel.stop();
-    s.cleanup();
+    await s.cleanup();
   }
 });
 
@@ -239,7 +243,7 @@ test('a crashing service restarts after 1, 2, 4, 8 s and fails at the 5th crash 
     assert.equal(s.log().match(/supervisor: exit child=tts status=255 runtime=\d+\.\d{3}s/g)?.length, 5);
   } finally {
     await tunnel.stop();
-    s.cleanup();
+    await s.cleanup();
   }
 });
 
@@ -256,7 +260,7 @@ test('stop during the backoff cancels the restart', async () => {
     assert.deepEqual([s.seen, s.launches().length], [['starting', 'running', 'backoff(1)', 'stopped'], 1]);
   } finally {
     await tunnel.stop();
-    s.cleanup();
+    await s.cleanup();
   }
 });
 
@@ -273,7 +277,7 @@ test('a port held by something other than this user\'s ssh fails the tunnel; non
         assert.deepEqual([s.seen, s.launches()], [[`failed(端口 ${port} 被占用)`], []]);
       } finally {
         await tunnel.stop();
-        s.cleanup();
+        await s.cleanup();
       }
     }
   } finally {
@@ -298,7 +302,7 @@ test('two restarts at once leave one start: an external port is checked again on
   } finally {
     server.close();
     await tunnel.stop();
-    s.cleanup();
+    await s.cleanup();
   }
 });
 
@@ -320,7 +324,7 @@ test('a port held by this user\'s ssh is external, checked again after 60 s, the
   } finally {
     server.close();
     await tunnel.stop();
-    s.cleanup();
+    await s.cleanup();
   }
 });
 
@@ -336,7 +340,7 @@ test('a python that cannot be spawned fails the service with the menu\'s text', 
     assert.deepEqual(s.seen, ['starting', `failed(找不到程序 ${missing})`]);
   } finally {
     await tunnel.stop();
-    s.cleanup();
+    await s.cleanup();
   }
 });
 
@@ -357,7 +361,7 @@ test('restart takes config.json read again: off stops the tunnel, a new host sta
     assert.deepEqual(s.seen, ['starting', 'running', 'stopped', 'starting', 'running']);
   } finally {
     await tunnel.stop();
-    s.cleanup();
+    await s.cleanup();
   }
 });
 
@@ -377,7 +381,7 @@ test('a restart into off or url says so at once: the view has the new mode and n
   } finally {
     server.close();
     await tunnel.stop();
-    s.cleanup();
+    await s.cleanup();
   }
 });
 
@@ -392,7 +396,7 @@ test('of two restarts in a row only the later one starts: ssh then off launches 
     assert.deepEqual([tunnel.state.kind, tunnel.record.mode, s.launches()], ['stopped', 'off', []]);
   } finally {
     await tunnel.stop();
-    s.cleanup();
+    await s.cleanup();
   }
 });
 
@@ -411,7 +415,7 @@ test('after stop, the shell\'s quit, neither a restart nor a start launches the 
     assert.deepEqual([tunnel.state.kind, s.launches().length], ['stopped', 1]);
   } finally {
     await tunnel.stop();
-    s.cleanup();
+    await s.cleanup();
   }
 });
 
@@ -436,7 +440,7 @@ test('with a start script, begin starts the tunnel and answers ensure\'s line, e
     assert.ok(await until(10, () => tunnel.state.kind === 'running' && s.launches().length === 2), s.seen.join('\n'));
   } finally {
     await tunnel.stop();
-    s.cleanup();
+    await s.cleanup();
   }
 });
 
@@ -452,7 +456,7 @@ test('without a start script begin and end only start and stop the tunnel', asyn
     assert.equal(tunnel.state.kind, 'stopped');
   } finally {
     await tunnel.stop();
-    s.cleanup();
+    await s.cleanup();
   }
 });
 
@@ -478,7 +482,7 @@ test('local runs the command under parent_watch.py in its cwd, starting until it
   } finally {
     delete process.env.LISTEN_DELAY;
     await service.stop();
-    s.cleanup();
+    await s.cleanup();
   }
 });
 
@@ -495,7 +499,7 @@ test('a local command that exits restarts with the backoff; a taken port or a mi
     assert.equal(s.launches().length, 5);
   } finally {
     await service.stop();
-    s.cleanup();
+    await s.cleanup();
   }
   const { server, port: taken } = await hold();
   try {
@@ -509,7 +513,7 @@ test('a local command that exits restarts with the backoff; a taken port or a mi
         assert.deepEqual([t.seen, t.launches()], [[`failed(${reason})`], []]);
       } finally {
         await local.stop();
-        t.cleanup();
+        await t.cleanup();
       }
     }
   } finally {

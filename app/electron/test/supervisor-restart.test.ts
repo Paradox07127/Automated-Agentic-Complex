@@ -64,6 +64,7 @@ test('restarting agentd passes config.json as saved since launch; an unreadable 
     assert.match(readFileSync(join(support, 'logs/companion.log'), 'utf8'), /companion: restart backend: config\.json unreadable: \S/);
   } finally {
     await supervisor.stop();
+    await flushLogs();
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -245,6 +246,7 @@ test('a log whose mode cannot be set fails the agentd launch without keeping its
       assert.ok(readdirSync('/dev/fd').length <= before, `${readdirSync('/dev/fd').length} > ${before}`);
     } finally {
       await supervisor.stop();
+      await flushLogs();
       execFileSync('chflags', ['nouappnd', log]);
       rmSync(dir, { recursive: true, force: true });
     }
@@ -327,6 +329,7 @@ test('a log whose mode cannot be set fails the renderer launch without keeping i
       assert.equal(readdirSync('/dev/fd').length, before);
     } finally {
       await renderer.stop();
+      await flushLogs();
       execFileSync('chflags', ['nouappnd', log]);
       rmSync(dir, { recursive: true, force: true });
     }

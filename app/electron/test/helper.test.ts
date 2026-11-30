@@ -77,6 +77,7 @@ function setup(mode = '', timeScale = 0.1) {
     log: async () => { await flushLogs(); return lines(join(support, 'logs', 'companion.log')); },
     done: async () => {
       await helper.stop();
+      await flushLogs();
       rmSync(dir, { recursive: true, force: true });
     },
   };
