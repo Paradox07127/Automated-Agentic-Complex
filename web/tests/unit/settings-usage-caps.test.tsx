@@ -47,7 +47,7 @@ afterEach(() => {
 });
 
 const type = async (label: string, value: string) => {
-  const input = screen.getByRole('textbox', { name: label });
+  const input = screen.getByRole('spinbutton', { name: label });
   fireEvent.change(input, { target: { value } });
   await act(async () => fireEvent.blur(input));
 };
@@ -57,8 +57,8 @@ describe('settings › 内核 › 用量上限', () => {
   it('shows the saved caps, an empty one as no cap', () => {
     render(<Harness><KernelGroup /></Harness>);
     expect(screen.getByRole('region', { name: '用量上限' })).toBeTruthy();
-    expect((screen.getByRole('textbox', { name: '每日费用上限' }) as HTMLInputElement).value).toBe('5');
-    const tokens = screen.getByRole('textbox', { name: '每日 Token 上限' }) as HTMLInputElement;
+    expect((screen.getByRole('spinbutton', { name: '每日费用上限' }) as HTMLInputElement).value).toBe('5');
+    const tokens = screen.getByRole('spinbutton', { name: '每日 Token 上限' }) as HTMLInputElement;
     expect(tokens.value).toBe('');
     expect(tokens.placeholder).toBe('不限');
   });
@@ -73,9 +73,9 @@ describe('settings › 内核 › 用量上限', () => {
 
   it('keeps the unpriced rate folded and saves both halves of it together', async () => {
     render(<Harness><KernelGroup /></Harness>);
-    expect(screen.queryByRole('textbox', { name: '未计价模型输入单价' })).toBeNull();
+    expect(screen.queryByRole('spinbutton', { name: '未计价模型输入单价' })).toBeNull();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: /未计价模型估价/ })));
-    expect((screen.getByRole('textbox', { name: '未计价模型输出单价' }) as HTMLInputElement).value).toBe('15');
+    expect((screen.getByRole('spinbutton', { name: '未计价模型输出单价' }) as HTMLInputElement).value).toBe('15');
     await type('未计价模型输入单价', '4');
     expect(puts()).toEqual([{ unpriced_usd_per_mtok: { input: 4, output: 15 } }]);
     expect(runtimeBody(WIRE, { unpricedOut: 20 })).toEqual({ unpriced_usd_per_mtok: { input: 3, output: 20 } });

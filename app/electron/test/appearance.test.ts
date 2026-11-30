@@ -12,7 +12,7 @@ import { handle } from '../src/common/bridge.ts';
 import { APPEARANCE_CHANNEL } from '../src/common/channels.ts';
 import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
-import { current, planSave, rowById, schema, snapshot } from '../src/common/settings.ts';
+import { current, parseChanges, planSave, rowById, schema, snapshot } from '../src/common/settings.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 
@@ -20,9 +20,7 @@ test('外观 has one config.json key per row, in 显示, taken at once', () => {
   const rows: [string, string, [string, string][], string][] = [
     ['appTheme', 'app_theme', [['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']], 'system'],
     ['winBg', 'window_background', [['glass', '磨砂'], ['opaque', '不透明']], 'glass'],
-    ['glassAlpha', 'window_glass_alpha', [['35', '轻度'], ['55', '适中'], ['75', '较强']], '55'],
     ['reduceMotion', 'reduce_motion', [['system', '跟随系统'], ['on', '开启']], 'system'],
-    ['uiZoom', 'ui_zoom', [['90', '90 %'], ['100', '100 %'], ['110', '110 %'], ['125', '125 %']], '100'],
   ];
   for (const [id, key, options, value] of rows) {
     const row = rowById(id);
@@ -30,20 +28,33 @@ test('外观 has one config.json key per row, in 显示, taken at once', () => {
     assert.deepEqual([row.group, row.item.key, row.item.restart], ['display', key, 'none'], id);
     assert.deepEqual(row.item.control, { kind: 'choice', options, value }, id);
   }
+  // 磨砂强度 and 界面缩放 span their old choices (35–75 %, 90–125 %) by 1, as whole percent.
+  for (const [id, key, min, max, value] of [['glassAlpha', 'window_glass_alpha', 35, 75, 55], ['uiZoom', 'ui_zoom', 90, 125, 100]] as const) {
+    const row = rowById(id);
+    assert.ok(row, id);
+    assert.deepEqual([row.group, row.item.key, row.item.restart], ['display', key, 'none'], id);
+    assert.deepEqual(row.item.control, { kind: 'slider', min, max, step: 1, format: 'points', value }, id);
+  }
+  const shown = schema().filter((r) => r.id === 'glassAlpha' || r.id === 'uiZoom').map((r) => [r.id, r.kind, r.min, r.max, r.format, r.default]);
+  assert.deepEqual(shown, [['glassAlpha', 'slider', 35, 75, 'points', 55], ['uiZoom', 'slider', 90, 125, 'points', 100]]);
 });
 
-test('磨砂强度 and 界面大小 are stored as numbers and read back as their choice', () => {
-  assert.equal(current({ window_glass_alpha: 75, ui_zoom: 125 }, null).values.window_glass_alpha, '75');
-  assert.equal(current({ window_glass_alpha: 75, ui_zoom: 125 }, null).values.ui_zoom, '125');
-  assert.equal(current({ ui_zoom: 130 }, null).values.ui_zoom, '100', 'not a choice');
-  const plan = planSave({}, null, { ui_zoom: '110', window_glass_alpha: '35' });
-  assert.deepEqual(plan.write, { ui_zoom: 110, window_glass_alpha: 35 });
+test('磨砂强度 and 界面缩放 take any number in range, stored as the number config.json already holds', () => {
+  assert.deepEqual(parseChanges({ uiZoom: 113, glassAlpha: 42.5 }, () => {}), { ui_zoom: 113, window_glass_alpha: 42.5 });
+  assert.throws(() => parseChanges({ uiZoom: 130 }, () => {}), /界面缩放/);
+  assert.throws(() => parseChanges({ glassAlpha: '55' }, () => {}), /磨砂强度/);
+  const values = current({ window_glass_alpha: 75, ui_zoom: 117 }, null).values;
+  assert.deepEqual([values.window_glass_alpha, values.ui_zoom], [75, 117]);
+  assert.equal(current({ ui_zoom: 130 }, null).values.ui_zoom, 100, 'out of range');
+  assert.equal(current({ ui_zoom: '110' }, null).values.ui_zoom, 100, 'not a number');
+  const plan = planSave({}, null, { ui_zoom: 113, window_glass_alpha: 42 });
+  assert.deepEqual(plan.write, { ui_zoom: 113, window_glass_alpha: 42 });
 });
 
 test('a save that changes an 外观 row has the appearance effect, and only then', () => {
-  for (const [key, value] of [['app_theme', 'dark'], ['window_background', 'opaque'], ['window_glass_alpha', '75'],
-    ['reduce_motion', 'on'], ['ui_zoom', '90']]) {
-    const plan = planSave({}, null, { [key!]: value! });
+  for (const [key, value] of [['app_theme', 'dark'], ['window_background', 'opaque'], ['window_glass_alpha', 75],
+    ['reduce_motion', 'on'], ['ui_zoom', 90]] as const) {
+    const plan = planSave({}, null, { [key]: value });
     assert.deepEqual(plan.effects, [{ kind: 'appearance' }], key);
     assert.equal(plan.restart, 'none', key);
   }
@@ -165,7 +176,7 @@ test('settings.save of an 外观 row asks the shell to apply the appearance; the
     };
     const ops = registry(ctx), page = new PageSession(() => {});
     const call = (op: string, ...args: unknown[]) => handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
-    assert.deepEqual(await call('settings.save', { appTheme: 'dark', uiZoom: '125' }), { ok: true, value: { restart: 'none', notApplied: [] } });
+    assert.deepEqual(await call('settings.save', { appTheme: 'dark', uiZoom: 125 }), { ok: true, value: { restart: 'none', notApplied: [] } });
     assert.equal(applied, 1);
     assert.deepEqual(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')), { app_theme: 'dark', ui_zoom: 125 });
     const read = await call('settings.read');

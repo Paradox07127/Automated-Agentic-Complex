@@ -88,7 +88,7 @@ function AiRow({ pi }: { pi: boolean }) {
       title={labelOf(LIGHT)}
       desc={checked ? '开启后，角色将正常响应对话，语音播报、记忆及主动交互也将按配置运行' : '关闭后，角色将停止回复消息且不记录新对话'}
       info="Pi 仅依赖此开关；Codex、Claude Code 及 ACP 智能体还需同时开启外部框架桥接，选择时将自动一并开启，关闭时将同时关闭。对话内容将发送至所选内核与模型。更改后需重启后台服务生效。"
-      control={<Switch variant="setting" checked={checked} label={labelOf(LIGHT)} disabled={!native} disabledReason="尚未读取设置" onChange={setOn} />}
+      control={<Switch checked={checked} label={labelOf(LIGHT)} disabled={!native} disabledReason="尚未读取设置" onChange={setOn} />}
     />
   );
 }
@@ -264,11 +264,11 @@ function CapsSection() {
   const rate = '每百万 Token';
   return (
     <SetSection title="用量上限">
-      <SetRow id="capUsd" title={labelOf('capUsd')} control={c.num('capUsd', true, '$')} />
-      <SetRow id="capTokens" title={labelOf('capTokens')} control={c.num('capTokens', true, undefined, undefined, true)} />
+      <SetRow id="capUsd" title={labelOf('capUsd')} control={c.num('capUsd', { min: 0.01, max: 10000, nullable: true, prefix: '$' })} />
+      <SetRow id="capTokens" title={labelOf('capTokens')} control={c.num('capTokens', { min: 1, max: 1e12, step: 100000, nullable: true, int: true })} />
       <Fold label="未计价模型估价">
-        <SetRow id="unpricedIn" title={labelOf('unpricedIn')} control={c.num('unpricedIn', false, '$', rate)} />
-        <SetRow id="unpricedOut" title={labelOf('unpricedOut')} control={c.num('unpricedOut', false, '$', rate)} />
+        <SetRow id="unpricedIn" title={labelOf('unpricedIn')} control={c.num('unpricedIn', { min: 0, max: 1000, prefix: '$', unit: rate })} />
+        <SetRow id="unpricedOut" title={labelOf('unpricedOut')} control={c.num('unpricedOut', { min: 0, max: 1000, prefix: '$', unit: rate })} />
       </Fold>
     </SetSection>
   );

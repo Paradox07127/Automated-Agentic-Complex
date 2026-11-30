@@ -157,7 +157,7 @@ describe('设定 · 画面 · 大小 sits on 画面 only', () => {
         <CharacterSettings tab="render" offline={false} onRestart={noop} avatar onTab={noop} toast={noop} />
       </QueryClientProvider>,
     );
-    await screen.findByRole('radiogroup', { name: '景深效果' });
+    await screen.findByRole('switch', { name: '景深效果' });
     const sections = [...document.querySelectorAll('section[aria-label]')].map((s) => s.getAttribute('aria-label'));
     expect(sections[0]).toBe('大小');
     ui.rerender(
@@ -192,11 +192,11 @@ describe('设定 · deep link (5220#24)', () => {
           <CharacterSettings tab="render" row="rnd.dof" offline={false} onRestart={noop} avatar={false} onTab={noop} toast={noop} />
         </QueryClientProvider>,
       );
-      await screen.findByRole('radiogroup', { name: '景深效果' });
+      await screen.findByRole('switch', { name: '景深效果' });
       await waitFor(() => expect(into).toHaveBeenCalledTimes(1));
-      fireEvent.click(within(screen.getByRole('radiogroup', { name: '景深效果' })).getByRole('radio', { name: '仅近景启用' }));
+      fireEvent.click(screen.getByRole('switch', { name: '景深效果' }));
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.dof': 'closeup' }));
-      await waitFor(() => expect(within(screen.getByRole('radiogroup', { name: '景深效果' })).getByRole('radio', { name: '仅近景启用' }).getAttribute('aria-checked')).toBe('true'));
+      await waitFor(() => expect(screen.getByRole('switch', { name: '景深效果' }).getAttribute('aria-checked')).toBe('true'));
       expect(into).toHaveBeenCalledTimes(1);
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView;

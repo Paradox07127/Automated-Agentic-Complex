@@ -1,0 +1,18 @@
+/* PresetField: the presets' capsule track, then the number box beside it while 自定义 is chosen. */
+.preset {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  width: 100%;
+  min-width: 0;
+}
+
+.preset > [data-stub='GameSeg'] {
+  --cw: 360px;
+  flex: 1 1 280px;
+}
+
+.preset > [data-stub='NumberField'] {
+  flex: 0 1 180px;
+}

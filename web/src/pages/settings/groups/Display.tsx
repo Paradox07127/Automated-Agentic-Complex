@@ -52,10 +52,10 @@ export function DisplayGroup() {
           id="glassAlpha"
           title={labelOf('glassAlpha')}
           desc="强度越高，底色遮盖程度越高，文字对比度越清晰"
-          info="轻度、适中、较强分别对应 35 %、55 %、75 % 的窗口底色遮盖强度；面板与卡片背景不受此项影响。"
+          info="数值为窗口底色的遮盖强度（%）；面板与卡片背景不受此项影响。"
           disabled={!glass}
           disabledReason="窗口背景为不透明模式时不生效"
-          control={c.seg('glassAlpha', undefined, !glass)}
+          control={c.slider('glassAlpha', !glass)}
         />
         <SetRow
           id="reduceMotion"
@@ -66,7 +66,7 @@ export function DisplayGroup() {
             : '「跟随系统」将读取系统的「减弱动态效果」设置；选择「开启」时将强制停用动效。此设置仅作用于主窗口。'}
           control={c.seg('reduceMotion')}
         />
-        <SetRow id="uiZoom" title={labelOf('uiZoom')} desc="等比例缩放主窗口内的文字与控件尺寸" info="仅作用于主窗口；桌面上的角色、气泡与浮窗保持原有尺寸。" control={c.seg('uiZoom')} />
+        <SetRow id="uiZoom" title={labelOf('uiZoom')} desc="等比例缩放主窗口内的文字与控件尺寸" info="仅作用于主窗口；桌面上的角色、气泡与浮窗保持原有尺寸。" control={c.slider('uiZoom')} />
       </SetSection>
 
       <SetSection title="角色画面与性能">

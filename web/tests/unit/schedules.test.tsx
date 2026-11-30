@@ -190,7 +190,9 @@ describe('tasks page 定时 tab', () => {
     fireEvent.click(await within(bottom).findByRole('button', { name: '编辑' }));
     const form = await screen.findByRole('form', { name: /编辑定时任务/ });
     fireEvent.change(within(form).getByLabelText('执行指令'), { target: { value: '总结今日提交与未决问题' } });
-    fireEvent.change(within(form).getByLabelText('时间'), { target: { value: '19:00' } });
+    const hour19 = within(form).getByRole('spinbutton', { name: '时间 时' });
+    fireEvent.paste(hour19, { clipboardData: { getData: () => '19:00' } });
+    fireEvent.keyDown(hour19, { key: 'Enter' });
     fireEvent.click(within(form).getByRole('button', { name: '周六' }));
     await act(async () => {
       fireEvent.click(within(bottom).getByRole('button', { name: '保存' }));
@@ -245,7 +247,9 @@ describe('tasks page 定时 tab', () => {
     const form = await screen.findByRole('form', { name: /新建/ });
     fireEvent.change(within(form).getByLabelText('标题'), { target: { value: '晨间待办检查' } });
     fireEvent.change(within(form).getByLabelText('执行指令'), { target: { value: '梳理今日优先事项' } });
-    fireEvent.change(within(form).getByLabelText('时间'), { target: { value: '09:30' } });
+    const hour09 = within(form).getByRole('spinbutton', { name: '时间 时' });
+    fireEvent.paste(hour09, { clipboardData: { getData: () => '09:30' } });
+    fireEvent.keyDown(hour09, { key: 'Enter' });
     const scope = await within(form).findByRole('option', { name: '/Users/lin/Documents/周报' });
     fireEvent.change(within(form).getByLabelText('授权资料'), { target: { value: (scope as HTMLOptionElement).value } });
     fireEvent.change(within(form).getByLabelText('关联对话'), { target: { value: C1 } });

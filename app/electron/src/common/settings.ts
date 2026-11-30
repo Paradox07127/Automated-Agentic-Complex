@@ -40,10 +40,12 @@ export function withSettings(object: Record<string, unknown>, values: Record<str
 }
 
 type Restart = 'none' | 'backend' | 'avatar';
+/** How the page reads a slider value: `percent` ×100 with %, `points` a whole percent as is with %. */
+type SliderFormat = 'percent' | 'points' | 'days' | 'degrees';
 type Control =
   | { kind: 'toggle'; value: boolean }
   | { kind: 'choice' | 'dropdown'; options: [string, string][]; value: string }
-  | { kind: 'slider'; min: number; max: number; step: number; format: 'percent' | 'days' | 'degrees'; value: number }
+  | { kind: 'slider'; min: number; max: number; step: number; format: SliderFormat; value: number }
   | { kind: 'hotkey'; value: string }
   | { kind: 'text'; value: string };
 
@@ -55,7 +57,7 @@ const choice = (key: string, label: string, options: [string, string][], value: 
   ({ key, label, control: { kind: 'choice', options, value }, restart });
 const dropdown = (key: string, label: string, options: [string, string][], value: string, restart: Restart = 'none'): Item =>
   ({ key, label, control: { kind: 'dropdown', options, value }, restart });
-const slider = (key: string, label: string, min: number, max: number, step: number, format: 'percent' | 'degrees', value: number): Item =>
+const slider = (key: string, label: string, min: number, max: number, step: number, format: Exclude<SliderFormat, 'days'>, value: number): Item =>
   ({ key, label, control: { kind: 'slider', min, max, step, format, value }, restart: 'none' });
 const hotkey = (key: string, label: string, value: string): Item => ({ key, label, control: { kind: 'hotkey', value }, restart: 'none' });
 const text = (key: string, label: string, value: string): Item => ({ key, label, control: { kind: 'text', value }, restart: 'backend' });
@@ -143,9 +145,9 @@ const ITEMS: Item[] = [
   hotkey('hotkey_look', '触发屏幕识读', 'control+option+l'),
   choice('app_theme', '界面主题', [['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']], 'system'),
   choice('window_background', '窗口背景', [['glass', '磨砂'], ['opaque', '不透明']], 'glass'),
-  choice('window_glass_alpha', '磨砂强度', [['35', '轻度'], ['55', '适中'], ['75', '较强']], '55'),
+  slider('window_glass_alpha', '磨砂强度', 35, 75, 1, 'points', 55),
   choice('reduce_motion', '减弱动态效果', [['system', '跟随系统'], ['on', '开启']], 'system'),
-  choice('ui_zoom', '界面缩放', [['90', '90 %'], ['100', '100 %'], ['110', '110 %'], ['125', '125 %']], '100'),
+  slider('ui_zoom', '界面缩放', 90, 125, 1, 'points', 100),
   // config.json's `plugins` object, one `plugins.<id>` item each.
   ...PLUGINS.map((p) => toggle(`plugins.${p.id}`, PLUGIN_LABELS[p.id], p.default, 'backend')),
 ];
@@ -219,8 +221,6 @@ export const REVOKE_KINDS: Readonly<Record<string, string>> = { wintext: 'window
 /** config.json keys that start the app's processes: only the file may change them. */
 const LAUNCH_KEYS: ReadonlySet<string> = new Set(['avatar_app', 'avatar_executable', 'python', 'agentd_dir', 'avatar_args', 'support_dir',
   'agentd_state_dir', 'character_catalog']);
-/** Choice rows whose config.json value is the option as an integer. */
-const INTEGER_CHOICE_KEYS: ReadonlySet<string> = new Set(['window_glass_alpha', 'ui_zoom']);
 /** The 外观 rows, which the shell puts on the main window at once. */
 const APPEARANCE_KEYS = ['app_theme', 'window_background', 'window_glass_alpha', 'reduce_motion', 'ui_zoom'];
 
@@ -346,8 +346,7 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
   const values: Record<string, SettingValue> = {}, broken: Record<string, string> = {}, unregistered: Record<string, string> = {};
   for (const row of ROWS) {
     const key = row.item.key, fallback = defaultOf(row.item, platform);
-    let stored: SettingValue | undefined = saved[key];
-    if (INTEGER_CHOICE_KEYS.has(key)) stored = typeof stored === 'number' && Number.isInteger(stored) ? String(stored) : undefined;
+    const stored: SettingValue | undefined = saved[key];
     if (isHotkey(row)) {
       const name = typeof stored === 'string' ? (stored === '' ? '' : storedHotkey(stored, allowsRightOption(row))) : null;
       if (name !== null) {
@@ -548,10 +547,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   const changed = Object.keys(next).filter((k) => old[k] !== next[k]);
   if (changed.length === 0) return { write: {}, effects: [], restart: 'none' };
   const write: Record<string, SettingValue> = {};
-  for (const key of changed) {
-    const v = next[key]!;
-    write[key] = INTEGER_CHOICE_KEYS.has(key) ? Number(v) : v;
-  }
+  for (const key of changed) write[key] = next[key]!;
   const effects: SaveEffect[] = [];
   for (const [key, revoke] of [['share_page_text', 'page_text'], ['share_typed_text', 'typed_text'], ['share_agent_sessions', 'agent_sessions']]) {
     if (old[key!] === true && next[key!] === false) effects.push({ kind: 'revoke', revoke: revoke!, key: key! });

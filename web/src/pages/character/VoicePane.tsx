@@ -441,7 +441,7 @@ function VoiceBody({ character, voice, tab, toast, pack, onSaved }: VoiceBodyPro
           id="voice_postprocess"
           title="尾音处理"
           className={rowStyles.row}
-          control={<Switch variant="setting" label="尾音处理" checked={(cur.postprocess ?? prof?.postprocess ?? 'none') === 'fix'} onChange={(on) => set({ postprocess: on ? 'fix' : 'none' })} />}
+          control={<Switch label="尾音处理" checked={(cur.postprocess ?? prof?.postprocess ?? 'none') === 'fix'} onChange={(on) => set({ postprocess: on ? 'fix' : 'none' })} />}
         />
         <SRow
           id="voice_reference"

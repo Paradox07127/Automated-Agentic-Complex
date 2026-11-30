@@ -1,0 +1,147 @@
+/* TimeField: Field's capsule holding HH : MM as two focusable parts and a ▾ that opens the hour and minute columns. */
+.time {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.time .box {
+  gap: var(--ef-sp-2);
+  padding-right: var(--ef-sp-4);
+}
+
+.seg,
+.colon,
+.fixed {
+  color: var(--ef-field-text);
+  font: var(--ef-fw-medium) var(--ef-fs-text) / var(--ef-lh-row) var(--ef-font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.seg {
+  min-width: 2.2ch;
+  text-align: center;
+  outline: none;
+  cursor: text;
+}
+
+.seg:hover {
+  background: var(--ef-dropdown-field);
+}
+
+/* The part the keys go to: the dropdown's chosen plate. */
+.seg:focus {
+  background: var(--ef-dropdown-sel);
+  color: var(--ef-dropdown-sel-text);
+}
+
+.fixed {
+  color: var(--ef-paper-text-2);
+}
+
+.time [data-stub='Btn'] {
+  --btn-fg: var(--ef-field-text);
+}
+
+/* Select's arrow, 10x5, pointing up while open. */
+.tri {
+  display: block;
+  width: 10px;
+  height: 5px;
+  background: color-mix(in srgb, var(--ef-field-text) 64%, transparent);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.tri[data-open] {
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.time[data-disabled] .box {
+  border-style: dashed;
+  border-color: var(--ef-paper-text-2);
+  cursor: not-allowed;
+}
+
+.time[data-disabled] :is(.seg, .colon, .fixed) {
+  color: var(--ef-paper-text-2);
+  cursor: not-allowed;
+}
+
+/* The picker: the dropdown's grey plate, one column per part; portalled to body and placed by TimeField.tsx. */
+.pop {
+  position: fixed;
+  z-index: calc(var(--ef-z-modal) + 1);
+  display: flex;
+  gap: var(--ef-sp-4);
+  box-sizing: border-box;
+  padding: var(--ef-sp-4);
+  background: var(--ef-dropdown-list);
+  box-shadow: var(--ef-shadow-popup);
+}
+
+.pop[data-closing] {
+  pointer-events: none;
+  animation: pop-out var(--ef-dur-g-sns-out) var(--ef-ease-g-exit) forwards;
+}
+
+@keyframes pop-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.col {
+  width: 56px;
+  max-height: 231px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  outline: none;
+  scrollbar-width: thin;
+}
+
+.pop:has(> .col:only-child) .col {
+  width: 72px;
+}
+
+.col:focus-visible {
+  outline: 2px solid var(--ef-dropdown-opt-text);
+  outline-offset: -2px;
+}
+
+.opt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 33px;
+  color: var(--ef-dropdown-opt-text);
+  font: var(--ef-fw-medium) var(--ef-fs-body) / 1 var(--ef-font-num);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.opt:hover {
+  background: var(--ef-dropdown-field);
+}
+
+.opt[aria-selected='true'] {
+  background: var(--ef-dropdown-sel);
+  color: var(--ef-dropdown-sel-text);
+}
+
+:global([data-demo]) .pop {
+  position: relative;
+  inset: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop[data-closing] {
+    animation: none;
+  }
+}
+
+:global([data-reduce-motion]) .pop[data-closing],
+:global(.still) .pop[data-closing] {
+  animation: none;
+}

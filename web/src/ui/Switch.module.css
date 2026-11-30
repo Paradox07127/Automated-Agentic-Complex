@@ -1,101 +1,85 @@
-/* Switch: pill track, knob with an underline below it;
-   on = knob on 开 (left), off = knob on 关 (right). Colours are the toggle tokens. */
+/* Switch: GameSeg's setting track, 开 | 关 in two halves, the white pill knob over the chosen one (on = 开, left). */
 .sw {
-  /* commontoggle_btn Highlighted: the selected light fades to white@0.25; pressed tint #C8C8C8. */
-  --light-hover: rgba(255, 255, 255, 0.25);
-  --light-press: rgba(200, 200, 200, 0.298);
-  --w: 108px;
-  --knob-w: 58px;
+  --w: 200px;
+  --knob-w: calc((var(--w) - 6px) / 2);
   position: relative;
   flex: none;
   width: var(--w);
-  height: 24px;
+  height: 34px;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 999px;
   background: none;
   font: var(--ef-fw-medium) var(--ef-fs-body) / 1 var(--ef-font-ui);
   cursor: pointer;
 }
 
-.sw:focus-visible {
-  outline: 2px solid var(--ef-focus);
-  outline-offset: 3px;
+.sw[data-size='compact'] {
+  --w: 120px;
+  height: 28px;
 }
 
-.track,
-.light {
-  position: absolute;
-  inset: 0 0 4px;
-  border-radius: 10px;
+.sw:focus-visible {
+  outline: 2px solid var(--ef-focus);
+  outline-offset: 2px;
 }
 
 .track {
-  background: var(--ef-toggle-track);
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--ef-seg-track);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25);
 }
 
+/* Hovered, the track lightens; pressed, it dims (commontoggle_btn Highlighted / Pressed). */
 .light {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
   background-color: transparent;
   transition: background-color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
 .sw:hover:not([aria-disabled]) .light {
-  background-color: var(--light-hover);
+  background-color: color-mix(in srgb, var(--ef-seg-knob) 25%, transparent);
 }
 
 .sw:active:not([aria-disabled]) .light {
-  background-color: var(--light-press);
+  background-color: color-mix(in srgb, var(--ef-seg-track-text) 30%, transparent);
 }
 
-/* On state: knob over one half, a 25x2 underline just below it (light when on, grey when off). */
 .knob {
   position: absolute;
-  top: 0;
-  left: 0;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
   width: var(--knob-w);
-  height: 20px;
-  border-radius: 10px;
-  background: var(--ef-toggle-knob);
+  border-radius: 999px;
+  background: var(--ef-seg-knob);
+  box-shadow: var(--ef-shadow-btn);
   --anchor-min-x: 1;
-  transform: translateX(calc(var(--anchor-min-x) * (var(--w) - var(--knob-w))));
-}
-
-.knob::after {
-  content: '';
-  position: absolute;
-  bottom: -4px;
-  left: calc(50% - 12.5px);
-  width: 25px;
-  height: 2px;
-  background: var(--ef-toggle-knob-line);
+  transform: translateX(calc(var(--anchor-min-x) * (var(--w) - 6px - var(--knob-w))));
 }
 
 .sw[aria-checked='true'] .knob {
   --anchor-min-x: 0;
 }
 
-.sw[aria-checked='true'] .knob::after {
-  background: var(--ef-btn-dark-text);
-}
-
 .labels {
   position: absolute;
-  inset: 0 0 4px;
+  inset: 3px;
   display: flex;
 }
 
-/* The side away from the knob rests dimmed, lighter than the clips' 0.698 so it still reads as body text on the track;
-   it fades over the clips' text span (0-0.417 of 200 ms). */
+/* The side under the knob takes the knob's text colour; it fades over the clips' text span (0-0.417 of 200 ms). */
 .side {
   display: flex;
   flex: 1;
   align-items: center;
   justify-content: center;
-  color: var(--ef-toggle-off-text);
-  opacity: 0.9;
-  transition:
-    color var(--ef-dur-g-btn) var(--ef-ease-g-fade),
-    opacity var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
+  color: var(--ef-seg-track-text);
+  transition: color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
 .side::before {
@@ -104,67 +88,12 @@
 
 .sw[aria-checked='false'] .side:last-child,
 .sw[aria-checked='true'] .side:first-child {
-  color: var(--ef-toggle-on-text);
-  opacity: 1;
-}
-
-.sw[aria-disabled] {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* Settings row (ToggleSetting): GameSeg's setting track, 开 | 关 in two halves, the white pill knob over the chosen one. */
-.sw[data-variant='setting'] {
-  --w: 200px;
-  --knob-w: calc((var(--w) - 6px) / 2);
-  height: 34px;
-  border-radius: 999px;
-}
-
-.sw[data-variant='setting'] :is(.track, .light) {
-  inset: 0;
-  border-radius: 999px;
-}
-
-.sw[data-variant='setting'] .track {
-  background: var(--ef-seg-track);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25);
-}
-
-.sw[data-variant='setting'] .knob {
-  top: 3px;
-  left: 3px;
-  height: 28px;
-  border-radius: 999px;
-  background: var(--ef-seg-knob);
-  box-shadow: var(--ef-shadow-btn);
-  transform: translateX(calc(var(--anchor-min-x) * (var(--w) - 6px - var(--knob-w))));
-}
-
-.sw[data-variant='setting'] .knob::after {
-  content: none;
-}
-
-.sw[data-variant='setting'] .labels {
-  inset: 3px;
-}
-
-.sw[data-variant='setting'] .side {
-  color: var(--ef-seg-track-text);
-  opacity: 1;
-}
-
-.sw[data-variant='setting'][aria-checked='false'] .side:last-child,
-.sw[data-variant='setting'][aria-checked='true'] .side:first-child {
   color: var(--ef-seg-knob-text);
 }
 
-.sw[data-variant='setting'][aria-disabled] {
+.sw[aria-disabled] {
   opacity: 0.45;
-}
-
-.sw[data-variant='setting']:focus-visible {
-  outline-offset: 2px;
+  cursor: not-allowed;
 }
 
 @media (prefers-reduced-motion: reduce) {

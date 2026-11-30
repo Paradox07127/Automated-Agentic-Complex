@@ -73,7 +73,7 @@ export function PackageDialog({ candidates, onInstall, onCancel }: PackageDialog
                 {replaceable(c) && (
                   <>
                     <span aria-hidden="true">覆盖</span>
-                    <Switch checked={replace[c.index] === true} label={`覆盖 ${name}`} onChange={(on) => setReplace((r) => ({ ...r, [c.index]: on }))} />
+                    <Switch size="compact" checked={replace[c.index] === true} label={`覆盖 ${name}`} onChange={(on) => setReplace((r) => ({ ...r, [c.index]: on }))} />
                   </>
                 )}
                 {!('error' in c) && c.relation === 'same' && '已安装'}

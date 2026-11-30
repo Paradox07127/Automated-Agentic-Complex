@@ -41,7 +41,7 @@
     padding-left: 14px;
   }
 
-  .row [data-stub='Switch'][data-variant='setting'] {
+  .row [data-stub='Switch'] {
     --w: 150px;
   }
 

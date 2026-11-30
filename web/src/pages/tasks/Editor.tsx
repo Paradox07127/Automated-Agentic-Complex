@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { WEEKDAYS } from '../../domain/schedules';
 import { usePlugins } from '../../shell/plugins';
-import { Btn, Field, Fold, TextArea } from '../../ui';
+import { Btn, Field, Fold, parseTime, TextArea, TimeField, timeText } from '../../ui';
 import { GameSeg, MicroLabel } from '../../ui/game';
 import { draftNext, type EditDraft } from './draft';
 import { Clock } from './Glyphs';
@@ -142,9 +142,7 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, canPick
           )}
           {repeat && d.trig !== 'session_done' && (
             <Row label="时间">
-              <span className={styles.time}>
-                <Field label="时间" value={d.at} placeholder="18:30" onChange={(v) => set({ at: v })} />
-              </span>
+              <TimeField label="时间" value={parseTime(d.at)} onChange={(m) => set({ at: timeText(m) })} />
               <span className={styles.days} role="group" aria-label={d.trig === 'daily' ? '重复星期' : '执行星期'}>
                 {WEEKDAYS.map((w) => {
                   const on = d.trig === 'daily' ? d.weekdays.includes(w.day) : d.weekday === w.day;

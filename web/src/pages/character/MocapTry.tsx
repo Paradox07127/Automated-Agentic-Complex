@@ -385,9 +385,9 @@ export function MocapTry(p: MocapTryProps) {
             </div>
           )}
           <div className={styles.toggles}>
-            <Switch checked={includeHands} label="3D 手指" onChange={setIncludeHands} />
-            <Switch checked={includeFace} label="表情与眼神" onChange={setIncludeFace} />
-            <Switch checked={animeStyle} label="二次元修正" onChange={setAnimeStyle} />
+            <Switch size="compact" checked={includeHands} label="3D 手指" onChange={setIncludeHands} />
+            <Switch size="compact" checked={includeFace} label="表情与眼神" onChange={setIncludeFace} />
+            <Switch size="compact" checked={animeStyle} label="二次元修正" onChange={setAnimeStyle} />
           </div>
           <video ref={videoRef} className={styles.preview} hidden={!liveActive} muted playsInline aria-label="实时共享画面预览" />
           <div className={styles.keys}>
@@ -431,9 +431,9 @@ export function MocapTry(p: MocapTryProps) {
             <GameSeg variant="setting" label="动捕推理引擎" value={engine} options={ENGINE_OPTIONS} disabled={busy} onChange={(v) => setEngine(v as MocapEngine)} />
           </div>
           <div className={styles.toggles}>
-            <Switch checked={includeHands} label="3D 手指" disabled={busy} onChange={setIncludeHands} />
-            <Switch checked={includeFace} label="表情与眼神" disabled={busy} onChange={setIncludeFace} />
-            <Switch checked={animeStyle} label="二次元修正" disabled={busy} onChange={setAnimeStyle} />
+            <Switch size="compact" checked={includeHands} label="3D 手指" disabled={busy} onChange={setIncludeHands} />
+            <Switch size="compact" checked={includeFace} label="表情与眼神" disabled={busy} onChange={setIncludeFace} />
+            <Switch size="compact" checked={animeStyle} label="二次元修正" disabled={busy} onChange={setAnimeStyle} />
           </div>
           {busy ? (
             <LoadBar fraction={0} name="提取动捕" indeterminate />

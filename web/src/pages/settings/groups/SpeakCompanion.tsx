@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Btn, IconBtn, Select, Switch } from '../../../ui';
+import { Btn, IconBtn, Switch, TimeField } from '../../../ui';
 import { failure, readProactiveSettings, saveProactiveSettings, type QuietRange } from '../api';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import styles from '../groups.module.css';
 
-export const HOURS = Array.from({ length: 24 }, (_, h) => h);
 export const hourText = (h: number) => `${String(h).padStart(2, '0')}:00`;
 
 /** GET/PUT /proactive/settings, held by SpeakGroup for 主动开口 (companion_mode) and 免打扰时段; `on` and `quiet` are null until read. */
@@ -63,13 +62,7 @@ export function QuietHoursRow({ ps, disabled }: { ps: ProactiveState; disabled: 
   const { ranges } = quiet;
   const setRange = (i: number, next: QuietRange) => save({ quiet_ranges: ranges.map((r, j) => (j === i ? next : r)) });
   const hourMenu = (label: string, value: number, other: number, pick: (h: number) => void) => (
-    <Select
-      label={label}
-      value={String(value)}
-      options={HOURS.filter((h) => h !== other).map((h) => ({ value: String(h), label: hourText(h) }))}
-      disabled={disabled}
-      onChange={(v) => pick(Number(v))}
-    />
+    <TimeField label={label} precision="hour" value={value * 60} exclude={other * 60} disabled={disabled} onChange={(m) => pick(m / 60)} />
   );
   return (
     <>
@@ -85,7 +78,7 @@ export function QuietHoursRow({ ps, disabled }: { ps: ProactiveState; disabled: 
                 添加时段
               </Btn>
             )}
-            <Switch variant="setting" checked={quiet.enabled} label={labelOf('quiet_hours')} disabled={disabled} onChange={(on) => save({ quiet_enabled: on })} />
+            <Switch checked={quiet.enabled} label={labelOf('quiet_hours')} disabled={disabled} onChange={(on) => save({ quiet_enabled: on })} />
           </>
         }
       />

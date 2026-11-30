@@ -35,28 +35,29 @@ const row = (id: string) => document.querySelector(`[data-row="${id}"]`) as HTML
 const options = (name: string) => within(screen.getByRole('radiogroup', { name })).getAllByRole('radio').map((r) => r.textContent);
 
 describe('设置 › 显示 › 外观', () => {
-  it('is the first section of 显示, with its five rows in order and their choices', async () => {
+  it('is the first section of 显示, with its five rows in order, their choices and the ranges of the two sliders', async () => {
     await mount('&group=display');
     const sec = await screen.findByRole('region', { name: '外观' });
     expect(document.querySelector('section[aria-label]')).toBe(sec);
     expect([...sec.querySelectorAll('[data-row]')].map((r) => r.getAttribute('data-row'))).toEqual(['appTheme', 'winBg', 'glassAlpha', 'reduceMotion', 'uiZoom']);
     expect(options('界面主题')).toEqual(['跟随系统', '浅色', '深色']);
     expect(options('窗口背景')).toEqual(['磨砂', '不透明']);
-    expect(options('磨砂强度')).toEqual(['轻度', '适中', '较强']);
+    const range = (name: string) => { const s = screen.getByRole('slider', { name }) as HTMLInputElement; return [s.min, s.max, s.getAttribute('aria-valuenow')]; };
+    expect(range('磨砂强度')).toEqual(['35', '75', '55']);
     expect(options('减弱动态效果')).toEqual(['跟随系统', '开启']);
-    expect(options('界面缩放')).toEqual(['90 %', '100 %', '110 %', '125 %']);
+    expect(range('界面缩放')).toEqual(['90', '125', '100']);
   });
 
   it('saves a choice at once, and 磨砂强度 is off while the window is opaque', async () => {
     await mount('&group=display');
     await screen.findByRole('region', { name: '外观' });
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    expect(screen.getByRole('radiogroup', { name: '磨砂强度' }).getAttribute('aria-disabled')).toBeNull();
+    expect((screen.getByRole('slider', { name: '磨砂强度' }) as HTMLInputElement).disabled).toBe(false);
     await act(async () => fireEvent.click(within(row('winBg')).getByRole('radio', { name: '不透明' })));
     await waitFor(() => expect(save).toHaveBeenCalledWith({ winBg: 'opaque' }));
-    expect(screen.getByRole('radiogroup', { name: '磨砂强度' }).getAttribute('aria-disabled')).toBe('true');
-    await act(async () => fireEvent.click(within(row('uiZoom')).getByRole('radio', { name: '125 %' })));
-    await waitFor(() => expect(save).toHaveBeenCalledWith({ uiZoom: '125' }));
+    expect((screen.getByRole('slider', { name: '磨砂强度' }) as HTMLInputElement).disabled).toBe(true);
+    await act(async () => fireEvent.keyDown(within(row('uiZoom')).getByRole('slider', { name: '界面缩放' }), { key: 'End' }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ uiZoom: 125 }));
   });
 
   it('where the system draws no glass, 窗口背景 offers only 不透明, locked, with the shell\'s reason', async () => {
@@ -71,7 +72,7 @@ describe('设置 › 显示 › 外观', () => {
     await waitFor(() => expect(row('winBg').textContent).toContain('要 Windows 11 22H2 或更新才有磨砂'));
     expect(options('窗口背景')).toEqual(['不透明']);
     expect(row('winBg').getAttribute('aria-disabled')).toBe('true');
-    expect(screen.getByRole('radiogroup', { name: '磨砂强度' }).getAttribute('aria-disabled')).toBe('true');
+    expect((screen.getByRole('slider', { name: '磨砂强度' }) as HTMLInputElement).disabled).toBe(true);
   });
 
   it('is found by search', () => {
@@ -85,13 +86,13 @@ describe('设置 › 显示 › 外观', () => {
     await mount('&group=display');
     await screen.findByRole('region', { name: '外观' });
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    await act(async () => fireEvent.click(within(row('uiZoom')).getByRole('radio', { name: '125 %' })));
-    await waitFor(() => expect(save).toHaveBeenCalledWith({ uiZoom: '125' }));
+    await act(async () => fireEvent.keyDown(within(row('uiZoom')).getByRole('slider', { name: '界面缩放' }), { key: 'End' }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ uiZoom: 125 }));
     cleanup();
     await mount('&group=data');
     await screen.findByRole('button', { name: /恢复默认…/ });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: /恢复默认…/ })));
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: '恢复默认' })));
-    await waitFor(() => expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ uiZoom: '100' })));
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ uiZoom: 100 })));
   });
 });

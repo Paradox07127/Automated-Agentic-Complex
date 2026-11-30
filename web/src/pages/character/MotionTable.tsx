@@ -168,7 +168,7 @@ export function MotionTable(p: MotionTableProps) {
                     </span>
                   )}
                 </span>
-                <Switch variant="setting" label={a.label} checked={v} disabled={lockReason != null} disabledReason={lockReason ?? undefined} onChange={(on) => p.onToggle(a, on)} />
+                <Switch label={a.label} checked={v} disabled={lockReason != null} disabledReason={lockReason ?? undefined} onChange={(on) => p.onToggle(a, on)} />
               </span>
             }
           />
@@ -205,7 +205,7 @@ export function MotionTable(p: MotionTableProps) {
                                 {a.label}
                               </span>
                             }
-                            end={<Switch variant="setting" label={a.label} checked={v} disabled={lockReason != null} disabledReason={lockReason ?? undefined} onChange={(on) => p.onToggle(a, on)} />}
+                            end={<Switch label={a.label} checked={v} disabled={lockReason != null} disabledReason={lockReason ?? undefined} onChange={(on) => p.onToggle(a, on)} />}
                           />
                         </div>
                       </div>

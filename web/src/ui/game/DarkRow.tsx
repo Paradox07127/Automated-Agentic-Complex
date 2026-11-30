@@ -171,7 +171,7 @@ export const DarkRowDemos: Array<{ name: string; props: DarkRowProps }> = [
       title: '开口说话',
       sub: '说话时',
       onPress: () => undefined,
-      end: <Switch checked label="开口说话" />,
+      end: <Switch size="compact" checked label="开口说话" />,
     },
   },
   { name: 'selected', props: { title: '点头附和', sub: '批准之后', selected: true, onPress: () => undefined } },

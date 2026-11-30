@@ -129,12 +129,12 @@ describe('今天', () => {
     expect(screen.queryAllByRole('button', { name: /派发/ })).toEqual([]);
   });
 
-  it('免打扰 has one name: its items are 30 分钟, 1 小时, 到明早 7 点 and 开会, with no 安静', async () => {
+  it('免打扰 has one name: its items are 30 分钟, 1 小时, 到明早 7 点, 自定义时长… and 开会, with no 安静', async () => {
     mount();
     fireEvent.click(await screen.findByRole('button', { name: '免打扰' }));
     const menu = await screen.findByRole('menu', { name: '免打扰' });
     const items = [...menu.querySelectorAll('[role^="menuitem"]')].map((b) => b.textContent);
-    expect(items.slice(0, 4)).toEqual(['30 分钟', '1 小时', '到明早 7 点', '开会']);
+    expect(items.slice(0, 5)).toEqual(['30 分钟', '1 小时', '到明早 7 点', '自定义时长…', '开会']);
     expect(menu.textContent).not.toContain('安静');
   });
 

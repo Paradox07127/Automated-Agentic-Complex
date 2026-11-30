@@ -960,9 +960,9 @@
     "space": 4
   },
   "src/ui/Switch.module.css": {
-    "color": 3,
-    "space": 3,
-    "radius": 6
+    "color": 1,
+    "space": 1,
+    "radius": 4
   },
   "src/ui/Switch.tsx": {
     "btn": 1

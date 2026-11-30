@@ -41,10 +41,10 @@ describe('感知 › 每日简报 › 简报时间', () => {
   it('picks the hour agentd writes the briefs after, through POST /observation/briefs/settings', async () => {
     const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
     await mount('&group=privacy');
-    const hour = await screen.findByRole('button', { name: '简报生成时间' });
+    const hour = await screen.findByRole('group', { name: '简报生成时间' });
     expect(hour.textContent).toContain('09:00');
-    await click(hour);
-    const list = screen.getByRole('listbox', { name: '简报生成时间' });
+    await click(within(hour).getByRole('button', { name: '选择简报生成时间' }));
+    const list = screen.getByRole('listbox', { name: '简报生成时间 时' });
     expect(within(list).getAllByRole('option')).toHaveLength(24);
     await click(within(list).getByRole('option', { name: '21:00' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith('POST', '/observation/briefs/settings', { hour: 21 }));
@@ -53,7 +53,7 @@ describe('感知 › 每日简报 › 简报时间', () => {
 
   it('has an ⓘ that says more than its line and is found by search', async () => {
     await mount('&group=privacy');
-    await screen.findByRole('button', { name: '简报生成时间' });
+    await screen.findByRole('group', { name: '简报生成时间' });
     expect(tip('briefHour').length).toBeGreaterThan(20);
     expect(tip('briefHour')).not.toContain(row('briefHour').querySelector('[id$="-desc"]')?.textContent ?? '');
     expect(searchSettings('简报生成时间').map((r) => r.id)).toContain('briefHour');

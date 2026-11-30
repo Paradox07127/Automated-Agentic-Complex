@@ -42,7 +42,7 @@ export function ScheduleDetail({ s, now, scopes, convTitle, onToggle, onEdit, on
               未启用
             </Pill>
           ) : (
-            <Switch label={`启用「${s.title}」`} checked={s.enabled} onChange={onToggle} />
+            <Switch size="compact" label={`启用「${s.title}」`} checked={s.enabled} onChange={onToggle} />
           )}
         </div>
         <div className={styles.where}>

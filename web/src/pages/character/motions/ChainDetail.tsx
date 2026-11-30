@@ -126,7 +126,7 @@ export function ChainDetail(p: ChainDetailProps) {
           {row.required ? (
             <span className={styles.req}>{REQUIRED_TEXT}</span>
           ) : (
-            <Switch variant="setting" label={`所有动作池触发「${row.label}」时`} checked={p.on} disabled={off} onChange={p.onToggle} />
+            <Switch label={`所有动作池触发「${row.label}」时`} checked={p.on} disabled={off} onChange={p.onToggle} />
           )}
         </span>
       </div>

@@ -238,7 +238,7 @@ export function LookPane(p: LookPaneProps) {
           <div className={`${styles.list} ${styles.plate}`} data-theme={theme ?? 'dark'} role="group" aria-label="服装分层">
             {p.layers.map((l) => (
               <div key={l.id} data-layer={l.id}>
-                <SRow id={`layer-${l.id}`} title={l.name} className={rowStyles.row} control={<Switch variant="setting" label={l.name} checked={l.visible} onChange={(on) => p.onLayer(l.id, on, l.name)} />} />
+                <SRow id={`layer-${l.id}`} title={l.name} className={rowStyles.row} control={<Switch label={l.name} checked={l.visible} onChange={(on) => p.onLayer(l.id, on, l.name)} />} />
               </div>
             ))}
           </div>

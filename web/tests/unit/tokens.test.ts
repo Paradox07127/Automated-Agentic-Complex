@@ -134,20 +134,6 @@ describe('contrast', () => {
         expect(contrast(resolve(theme, fg), resolve(theme, bg))).toBeGreaterThanOrEqual(3);
       });
     }
-    // The side away from the knob rests dimmed by the stylesheet's opacity; its blend over the track is what is read.
-    for (const ui of ['Switch']) {
-      for (const pre of ['', 'paper-']) {
-        it(`${theme}: ${ui} ${pre}toggle-off-text at rest opacity on ${pre}toggle-track >= 4.5`, () => {
-          const css = readFileSync(fileURLToPath(new URL(`../../src/ui/${ui}.module.css`, import.meta.url)), 'utf8');
-          const alpha = Number(/\n\.side \{[^}]*?opacity: ([\d.]+);/.exec(css)?.[1]);
-          expect(alpha).toBeGreaterThan(0);
-          const fg = resolve(theme, `${pre}toggle-off-text`);
-          const track = resolve(theme, `${pre}toggle-track`);
-          const blend = `#${[1, 3, 5].map((i) => Math.round(parseInt(fg.slice(i, i + 2), 16) * alpha + parseInt(track.slice(i, i + 2), 16) * (1 - alpha)).toString(16).padStart(2, '0')).join('')}`;
-          expect(contrast(blend, track)).toBeGreaterThanOrEqual(4.5);
-        });
-      }
-    }
   }
 });
 

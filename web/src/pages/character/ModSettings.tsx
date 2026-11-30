@@ -179,7 +179,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
     const two = shownValue(s);
     if (two)
       return (
-        <Switch variant="setting" label={s.name} checked={value(s) === two.on} disabled={off} onChange={(on) => pick(s, on ? two.on : two.off)} />
+        <Switch label={s.name} checked={value(s) === two.on} disabled={off} onChange={(on) => pick(s, on ? two.on : two.off)} />
       );
     return (
       <Stepper

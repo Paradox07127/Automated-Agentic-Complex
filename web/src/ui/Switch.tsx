@@ -3,7 +3,7 @@ import { useToggleClip } from './ToggleClip';
 import { useControlled } from './useControlled';
 import styles from './Switch.module.css';
 
-/** 布尔开关：圆角槽、滑块带「开 / 关」，role=switch，空格或回车切换。 */
+/** 布尔开关：设置行的圆角灰槽，开 | 关 两半，白旋钮停在选中的一半；role=switch，空格或回车切换。 */
 export interface SwitchProps {
   /** 是否打开 */
   checked: boolean;
@@ -13,13 +13,13 @@ export interface SwitchProps {
   disabled?: boolean;
   /** 禁用原因，悬停和读屏都能看到 */
   disabledReason?: string;
-  /** setting：设置行（ToggleSetting）的 200×34 圆角灰槽、白旋钮，和 GameSeg 的 setting 变体同一个样子 */
-  variant?: 'default' | 'setting';
+  /** normal：设置行的 200×34；compact：表单和卡片里的 120×28 */
+  size?: 'normal' | 'compact';
   /** 切换 */
   onChange?: (checked: boolean) => void;
 }
 
-export function Switch({ checked, label, disabled, disabledReason, variant = 'default', onChange }: SwitchProps) {
+export function Switch({ checked, label, disabled, disabledReason, size = 'normal', onChange }: SwitchProps) {
   const [on, setOn] = useControlled(checked, onChange);
   const reasonId = useId();
   const ref = useRef<HTMLButtonElement>(null);
@@ -34,7 +34,7 @@ export function Switch({ checked, label, disabled, disabledReason, variant = 'de
       role="switch"
       className={styles.sw}
       data-stub="Switch"
-      data-variant={variant}
+      data-size={size}
       aria-checked={on}
       aria-label={label}
       aria-disabled={disabled || undefined}
@@ -72,10 +72,10 @@ export function Switch({ checked, label, disabled, disabledReason, variant = 'de
 }
 
 export const SwitchDemos: Array<{ name: string; props: SwitchProps }> = [
-  { name: 'on', props: { checked: true, label: '观察电脑上的活动' } },
-  { name: 'off', props: { checked: false, label: '窗口文字' } },
+  { name: 'on', props: { checked: true, label: '开机登录后启动' } },
+  { name: 'off', props: { checked: false, label: '系统通知' } },
   { name: 'disabled', props: { checked: false, label: '附上截图', disabled: true, disabledReason: '屏幕录制未允许' } },
   { name: 'disabled-on', props: { checked: true, label: '辅助功能', disabled: true, disabledReason: '由系统设置控制' } },
-  { name: 'setting', props: { checked: true, label: '开机登录后启动', variant: 'setting' } },
-  { name: 'setting-off', props: { checked: false, label: '系统通知', variant: 'setting' } },
+  { name: 'compact', props: { checked: true, label: '3D 手指', size: 'compact' } },
+  { name: 'compact-off', props: { checked: false, label: '表情与眼神', size: 'compact' } },
 ];

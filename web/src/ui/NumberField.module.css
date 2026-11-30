@@ -1,0 +1,20 @@
+/* NumberField: Field's capsule as wide as the control column allows, the unit and − / + inside its right end. */
+.num {
+  display: inline-flex;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 240px;
+}
+
+.steps {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+/* − / + read in the field's ink, not the page's grey. */
+.steps [data-stub='Btn'] {
+  --btn-fg: var(--ef-field-text);
+  font-variant-numeric: tabular-nums;
+}

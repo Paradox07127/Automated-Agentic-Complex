@@ -134,7 +134,7 @@ describe('SettingRows', () => {
     expect(within(dof).getByText('半身、近景或镜头放大到脚部出画时，虚化焦点外区域')).toBeTruthy();
   });
 
-  it('draws 主光源强度 as a 25–200 % slider by 5 % whose reading takes a typed value, snapped and kept in range', async () => {
+  it('draws 主光源强度 as a 25–200 % slider by 5 % whose reading takes a typed value as typed, kept in range', async () => {
     const n = await demoNative(null);
     const set = vi.fn(async () => true);
     draw(n, 'render', { set });
@@ -148,7 +148,7 @@ describe('SettingRows', () => {
       fireEvent.keyDown(box, { key: 'Enter' });
     };
     type('137');
-    expect(set).toHaveBeenLastCalledWith('rnd.lightStrength', 1.35, false);
+    expect(set).toHaveBeenLastCalledWith('rnd.lightStrength', 1.37, false);
     type('250');
     await waitFor(() => expect(set).toHaveBeenLastCalledWith('rnd.lightStrength', 2, false));
   });

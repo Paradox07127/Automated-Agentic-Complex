@@ -30,10 +30,19 @@ export interface SettingRowsProps {
 const visible = (n: Native, id: string) =>
   n.rows[id]?.group === '@character' && !HIDDEN_ROWS.has(id) && (!DEV_ONLY_ROWS.has(id) || isDevMode()) && (SHOWN_WHEN[id]?.(n.saved) ?? true);
 
-/** A SWITCH_ROWS row as the switch it is drawn as. */
-function asSwitch(r: SchemaRow, sw: { on: string; off: string }): SchemaRow {
+/** A two-option row that is 关闭 or on: drawn as a switch, on = the other option. Two modes (原地 / 全屏居中) stay segments. */
+function onOff(r: SchemaRow): { on: string; off: string } | null {
+  const options = r.options ?? [];
+  const off = options.find((o) => o.value === 'off' && o.label === '关闭');
+  const on = options.find((o) => o !== off);
+  return options.length === 2 && off && on ? { on: on.value, off: off.value } : null;
+}
+
+/** A row as the switch it is drawn as; a SWITCH_ROWS row is titled by its `on` option's label. */
+function asSwitch(r: SchemaRow, sw: { on: string; off: string }, titled: boolean): SchemaRow {
   const { options, ...rest } = r;
-  return { ...rest, kind: 'toggle', label: options?.find((o) => o.value === sw.on)?.label ?? r.label, default: r.default === sw.on };
+  const label = titled ? (options?.find((o) => o.value === sw.on)?.label ?? r.label) : r.label;
+  return { ...rest, kind: 'toggle', label, default: r.default === sw.on };
 }
 
 const others = (n: Native, tab: CharTab) =>
@@ -81,8 +90,8 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
   // Re-renders when 开发者模式 flips; visible() reads it.
   useDevMode();
   const row = (id: string) => {
-    const sw = SWITCH_ROWS[id];
-    const r = sw ? asSwitch(n.rows[id]!, sw) : n.rows[id]!;
+    const sw = SWITCH_ROWS[id] ?? onOff(n.rows[id]!);
+    const r = sw ? asSwitch(n.rows[id]!, sw, id in SWITCH_ROWS) : n.rows[id]!;
     const value = sw ? n.saved[id] === sw.on : n.saved[id];
     const save = (v: SettingValue, quiet?: boolean) => set(id, sw ? (v === true ? sw.on : sw.off) : v, quiet);
     const changed = isChanged(n, id);

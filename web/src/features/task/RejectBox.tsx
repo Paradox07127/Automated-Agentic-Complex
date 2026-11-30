@@ -37,7 +37,7 @@ export function RejectBox({ mode = 'reject', kernelName, initialNote = '', busy,
         onChange={(e) => setNote(e.target.value)}
       />
       <div className={styles.foot}>
-        <Switch checked={useCur} label="使用当前选中的内核" onChange={setUseCur} />
+        <Switch size="compact" checked={useCur} label="使用当前选中的内核" onChange={setUseCur} />
         <span className={styles.kernel}>使用当前选中的内核{kernelName ? `（${kernelName}）` : ''}</span>
         <span className={styles.sp} />
         {mode === 'reject' && onCancel && (

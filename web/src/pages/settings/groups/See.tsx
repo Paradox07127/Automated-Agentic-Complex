@@ -5,14 +5,14 @@ import { Band } from '../Band';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { ExcludeList } from '../ExcludeList';
-import { Select, Switch } from '../../../ui';
+import { Switch, TimeField } from '../../../ui';
 import { Dis } from '../kit';
 import { OutboundPlate } from '../Outbound';
 import { labelOf, useRowShown } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { HookRows } from './Hooks';
-import { HOURS, hourText } from './SpeakCompanion';
+import { hourText } from './SpeakCompanion';
 import styles from '../groups.module.css';
 
 /** 观察: what leaves the machine, then each sensing capability as a band over the readings it takes, then redaction and exclusions. */
@@ -55,7 +55,7 @@ export function SeeGroup() {
   );
   const brief = (key: 'daily' | 'weekly', id: string) =>
     briefs ? (
-      <Switch variant="setting" checked={briefs[key]} label={labelOf(id)} disabled={agentdOff} disabledReason="后台服务没有运行，这一项暂时只读" onChange={(v) => saveBrief({ [key]: v }, id)} />
+      <Switch checked={briefs[key]} label={labelOf(id)} disabled={agentdOff} disabledReason="后台服务没有运行，这一项暂时只读" onChange={(v) => saveBrief({ [key]: v }, id)} />
     ) : (
       unread(id)
     );
@@ -108,7 +108,7 @@ export function SeeGroup() {
           indent
           control={
             briefs ? (
-              <Select label={labelOf('briefHour')} value={String(briefs.hour)} options={HOURS.map((h) => ({ value: String(h), label: hourText(h) }))} disabled={agentdOff} onChange={(v) => saveBrief({ hour: Number(v) }, 'briefHour')} />
+              <TimeField label={labelOf('briefHour')} precision="hour" value={briefs.hour * 60} disabled={agentdOff} onChange={(m) => saveBrief({ hour: m / 60 }, 'briefHour')} />
             ) : (
               unread('briefHour')
             )

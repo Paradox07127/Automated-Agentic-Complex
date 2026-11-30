@@ -11,11 +11,11 @@ export interface SettingSchema {
   label: string;
   destructive?: boolean;
   options?: Array<{ value: string; label: string }>;
-  /** Slider rows: range and step of the stored value; `percent` reads it ×100. */
+  /** Slider rows: range and step of the stored value; `percent` reads it ×100, `points` is a whole percent read as is. */
   min?: number;
   max?: number;
   step?: number;
-  format?: 'percent' | 'degrees' | 'days';
+  format?: 'percent' | 'points' | 'degrees' | 'days';
 }
 
 export interface SettingsSnapshot {

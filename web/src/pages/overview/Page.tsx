@@ -27,6 +27,7 @@ import { useGo, useNow } from './nav';
 import { ErrorSheet, OverviewTab } from './OverviewTab';
 import { PauseReadout } from './PauseReadout';
 import { PendingSection } from './PendingSection';
+import { QuietDialog } from './QuietDialog';
 import { RunningSection } from './RunningSection';
 import { parseTodayParams } from './today';
 import { TimeTab } from './TimeTab';
@@ -118,10 +119,12 @@ export function OverviewPage() {
   });
   const schedulesCount = state === 'empty' ? 0 : (schedQ.data?.schedules ?? []).filter((s) => s.enabled).length;
 
+  const [quietCustom, setQuietCustom] = useState(false);
   const dnd: MenuItem[] = [
     { kind: 'item', label: '30 分钟', onSelect: () => a.onPause('quiet', 30) },
     { kind: 'item', label: '1 小时', onSelect: () => a.onPause('quiet', 60) },
     { kind: 'item', label: '到明早 7 点', onSelect: () => a.onPause('quiet', null) },
+    { kind: 'item', label: '自定义时长…', onSelect: () => setQuietCustom(true) },
     { kind: 'item', label: '开会', checked: a.pause.meeting, onSelect: () => a.onPause('meeting', null) },
     { kind: 'sep' },
     { kind: 'item', label: '暂停观察 1 小时', hint: '立即', onSelect: () => a.onPause('observe', 60) },
@@ -270,6 +273,7 @@ export function OverviewPage() {
             {/* The top bar says 已连接. */}
             {(loading || (stale && !offline)) && <span className={styles.conn}><StatusLamp size="sm" state={loading ? 'idle' : 'broken'} label={loading ? '读取中' : '刷新失败'} /></span>}
             <Menu label="免打扰" align="right" items={dnd} />
+            <QuietDialog open={quietCustom} onClose={() => setQuietCustom(false)} onStart={(m) => a.onPause('quiet', m)} />
           </>
         }
         bottom={<ActionBand />}

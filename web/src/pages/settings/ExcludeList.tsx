@@ -108,7 +108,7 @@ export function ExcludeList() {
           onKeyDown={(e) => e.key === 'Enter' && add()}
         />
         <span className={styles.t2}>顺手删掉已记下的</span>
-        <Switch variant="setting" checked={purge} label="顺手删掉已记下的" disabled={ro} onChange={setPurge} />
+        <Switch checked={purge} label="顺手删掉已记下的" disabled={ro} onChange={setPurge} />
         <Btn disabled={ro || !value.trim()} onClick={add}>
           添加
         </Btn>

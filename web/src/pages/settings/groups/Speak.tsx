@@ -195,7 +195,7 @@ export function SpeakGroup() {
           id="sysnotify"
           title={labelOf('sysnotify')}
           desc="角色隐藏或前台应用全屏时改为通过系统通知中心送达"
-          control={<Switch variant="setting" checked={model.value('sysnotify') === true} label={labelOf('sysnotify')} disabled={groupRo} onChange={(on) => void sysNotify(on)} />}
+          control={<Switch checked={model.value('sysnotify') === true} label={labelOf('sysnotify')} disabled={groupRo} onChange={(on) => void sysNotify(on)} />}
         />
         <SetRow
           id="testcard"

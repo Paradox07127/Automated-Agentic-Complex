@@ -1,4 +1,4 @@
-import { Field, Select, Switch } from '../../ui';
+import { Field, NumberField, parseTime, PresetField, Select, Slider, Switch, TimeField, timeText, type TimePrecision } from '../../ui';
 import { GameSeg, Stepper } from '../../ui/game';
 import { useSettings } from './ctx';
 import { targetOf, type Opt } from './fields';
@@ -7,6 +7,8 @@ import { labelOf } from './registry';
 import styles from './groups.module.css';
 
 const OFF_REASON = '后台服务没有运行，这一项暂时只读';
+/** A slider row's unit by its schema format. */
+const UNIT: Record<string, string> = { percent: '%', points: '%', degrees: '°', days: '天' };
 
 /**
  * Control factories bound to the settings model: each reads the draft-or-saved value and writes through `model.set`. Native rows take their options from the schema.
@@ -25,7 +27,7 @@ export function useControls() {
           未读到
         </span>
       ) : (
-        <Switch variant="setting" checked={v(id) === true} label={label} disabled={lock(id) || dis} disabledReason={why(id, reason)} onChange={(on) => model.set(id, on)} />
+        <Switch checked={v(id) === true} label={label} disabled={lock(id) || dis} disabledReason={why(id, reason)} onChange={(on) => model.set(id, on)} />
       ),
     seg: (id: string, given?: Opt[], dis?: boolean, label = labelOf(id)) => (
       <GameSeg variant="setting" label={label} value={String(v(id) ?? '')} options={opts(id, given)} disabled={lock(id) || dis} onChange={(x) => model.set(id, x)} />
@@ -71,26 +73,76 @@ export function useControls() {
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
     ),
-    /** A number of at least 0 written on blur or Enter; `nullable`: empty is null (不限). Anything else typed goes back to the saved value. */
-    num: (id: string, nullable: boolean, prefix?: string, suffix?: string, int?: boolean) => (
-      <Field
-        key={`${id}:${String(v(id) ?? '')}`}
-        label={labelOf(id)}
-        placeholder={nullable ? '不限' : undefined}
-        defaultValue={String(v(id) ?? '')}
-        inputMode={int ? 'numeric' : 'decimal'}
-        prefix={prefix}
-        suffix={suffix}
-        disabled={lock(id)}
-        disabledReason={why(id)}
-        onBlur={(e) => {
-          const t = e.currentTarget.value.trim();
-          const n = t === '' && nullable ? null : Number(t);
-          if (n !== null && (t === '' || !Number.isFinite(n) || n < 0 || (int && !Number.isInteger(n)))) e.currentTarget.value = String(v(id) ?? '');
-          else if (n !== (v(id) ?? null)) model.set(id, n);
-        }}
-        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-      />
-    ),
+    /** A number in [min, max] written on blur or Enter, clamped; `nullable`: empty is null (不限). Text that is no number goes back to the saved value. */
+    num: (id: string, o: { min: number; max: number; step?: number; nullable?: boolean; int?: boolean; prefix?: string; unit?: string }) => {
+      const x = v(id);
+      return (
+        <NumberField
+          label={labelOf(id)}
+          value={typeof x === 'number' ? x : null}
+          min={o.min}
+          max={o.max}
+          step={o.step}
+          int={o.int}
+          nullable={o.nullable}
+          prefix={o.prefix}
+          unit={o.unit}
+          disabled={lock(id)}
+          disabledReason={why(id)}
+          onChange={(n) => model.set(id, n)}
+        />
+      );
+    },
+    /** A native slider row: its range, step and unit from the schema; a typed value is kept as typed. */
+    slider: (id: string, dis?: boolean, label = labelOf(id)) => {
+      const row = native?.rows[id] ?? schema?.[id];
+      const k = row?.format === 'percent' ? 100 : 1;
+      const at = (n: unknown) => Number((Number(n) * k).toFixed(6));
+      return (
+        <Slider
+          label={label}
+          value={at(v(id) ?? row?.default ?? row?.min ?? 0)}
+          min={at(row?.min ?? 0)}
+          max={at(row?.max ?? 1)}
+          step={at(row?.step ?? 1)}
+          defaultValue={row?.default == null ? undefined : at(row.default)}
+          unit={UNIT[row?.format ?? '']}
+          disabled={lock(id) || dis}
+          onChange={(n) => model.set(id, Number((n / k).toFixed(6)))}
+        />
+      );
+    },
+    /** A time of day: `hour` rows hold the hour (0–23), `minute` rows `HH:MM`. */
+    time: (id: string, precision: TimePrecision, dis?: boolean, label = labelOf(id)) => {
+      const x = v(id);
+      const at = precision === 'hour' ? (typeof x === 'number' ? x * 60 : null) : typeof x === 'string' ? parseTime(x) : null;
+      return (
+        <TimeField
+          label={label}
+          value={at}
+          precision={precision}
+          disabled={lock(id) || dis}
+          onChange={(m) => model.set(id, precision === 'hour' ? m / 60 : timeText(m))}
+        />
+      );
+    },
+    /** Common values as capsules and 自定义 for any number in [min, max]. */
+    preset: (id: string, presets: Opt[], o: { min: number; max: number; step?: number; int?: boolean; unit?: string }, dis?: boolean, label = labelOf(id)) => {
+      const x = v(id);
+      return (
+        <PresetField
+          label={label}
+          presets={presets}
+          value={typeof x === 'number' ? x : String(x ?? '')}
+          min={o.min}
+          max={o.max}
+          step={o.step}
+          int={o.int}
+          unit={o.unit}
+          disabled={lock(id) || dis}
+          onChange={(n) => model.set(id, n)}
+        />
+      );
+    },
   };
 }

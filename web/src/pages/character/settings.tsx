@@ -164,7 +164,7 @@ export function gameControl(
 ): ReactNode {
   const size = compact ? 'compact' : 'normal';
   if (row.kind === 'toggle')
-    return <Switch variant="setting" label={row.label} checked={value === true} disabled={disabled} onChange={onChange} />;
+    return <Switch label={row.label} checked={value === true} disabled={disabled} onChange={onChange} />;
   if (row.kind === 'slider' || slider) return <SettingSlider row={row} value={value} disabled={disabled} {...(slider ? { options: slider } : {})} onChange={onChange} />;
   const options = row.options ?? [];
   if (options.length <= 3)
