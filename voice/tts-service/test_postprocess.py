@@ -9,7 +9,7 @@ from segment_meta import C2Stream
 SR=48000;TAIL=6400
 
 def original_fix(y,sr):
-    """notes/evidence/si-turbo-clean-20261130/scripts/postprocess.py fix, verbatim."""
+    """The librosa fix the listening comparison was made with, verbatim."""
     import librosa
     from scipy.ndimage import median_filter,binary_opening
     hop = int(sr * 0.01)
