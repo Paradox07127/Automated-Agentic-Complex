@@ -225,6 +225,10 @@ class Runner:
         self.emit({"type": "steer_result", "run_id": message.get("run_id"), "steer_id": message.get("steer_id"),
                    "accepted": code is None, "code": code})
 
+    async def prewarm(self, message):
+        """Start the native client ahead of the init; a runner that cannot refuses the frame."""
+        raise RunnerFailure("invalid_protocol")
+
     async def main(self):
         loop = asyncio.get_running_loop()
         threading.Thread(target=self.read, args=(loop,), daemon=True).start()
@@ -233,7 +237,9 @@ class Runner:
             while not self.shutdown:
                 message = await self.queue.get()
                 kind = message.get("type")
-                if kind == "init":
+                if kind == "prewarm":
+                    await self.prewarm(message)
+                elif kind == "init":
                     await self.initialize(message)
                 elif kind == "query":
                     if self.client is None or self.active is not None:
@@ -530,6 +536,9 @@ class CodexRunner(Runner):
         self.turn_id = None
         self.model = None
         self.token_usage = {}
+        # What start_server found for self.config: the CLI's version (None when unknown), its -c settings and the
+        # config app-server read back.
+        self.cli_version, self.settings, self.effective = None, {}, {}
 
     async def _command(self, *argv, env=None):
         root = Path(self.config['state_dir']).resolve()
@@ -557,10 +566,15 @@ class CodexRunner(Runner):
             raise RunnerFailure("codex_runtime_unavailable")
         return out.decode()
 
-    async def initialize(self, message):
+    async def prewarm(self, message):
+        """Start app-server for this config; the init that follows only starts the thread, with that init's system prompt
+        and tools."""
         if self.client is not None:
             raise RunnerFailure("already_initialized")
-        config = self.config = message.get("config", {})
+        await self.start_server(message.get("config", {}))
+
+    async def start_server(self, config):
+        self.config = config
         root = Path(config["state_dir"]).resolve()
         for part in ("codex", "logs", "sqlite"):
             (root / part).mkdir(mode=0o700, exist_ok=True)
@@ -631,6 +645,17 @@ class CodexRunner(Runner):
             if not native:
                 restricted_catalog(original, selected_model)
         self.model = selected_model
+        self.cli_version, self.settings, self.effective = version, settings, effective
+
+    async def initialize(self, message):
+        if self.thread_id is not None:
+            raise RunnerFailure("already_initialized")
+        if self.client is None:
+            await self.start_server(message.get("config", {}))
+        elif message.get("config", {}) != self.config:
+            raise RunnerFailure("prewarm_config_mismatch")
+        config, settings, effective, selected_model = self.config, self.settings, self.effective, self.model
+        root, native = Path(config["state_dir"]).resolve(), bool(config.get("native_tools"))
         definitions = message.get("tools", [])
         if not isinstance(definitions, list) or len(definitions) > 128:
             raise RunnerFailure("invalid_tool_definitions")
@@ -666,7 +691,7 @@ class CodexRunner(Runner):
         applied = {**({"model_applied": model == config["model"]} if config["model"] != "default" else {}),
                    **({"effort_applied": effort == config["effort"]} if config.get("effort") and "reasoningEffort" in thread else {})}
         self.emit({"type": "ready", "session_id": self.thread_id, "cli_pid": self.client.proc.pid,
-                   "sdk_version": None, "cli_version": version, "protocol": "app-server-stdio",
+                   "sdk_version": None, "cli_version": self.cli_version, "protocol": "app-server-stdio",
                    "experimental": True, "model": model, "effort": effort, **applied,
                    "tool_names": sorted(self.allowed_names),
                    "tool_inventory_verified": not native,

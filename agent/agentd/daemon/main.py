@@ -12,7 +12,7 @@ import threading
 
 from fsutil import atomic_write_json
 from api.handler import C6_CONTRACT
-from character_agent.harness.transport import PROTOCOL_VERSION as C8_PROTOCOL
+from character_agent.harness.transport import PROTOCOL_VERSION as C8_PROTOCOL, HarnessError
 from sessions.registry import AgentMeta
 from sessions.approvals import ApprovalBroker
 from observation.attention import AttentionStore
@@ -264,6 +264,29 @@ def start_optional(server, name, start):
         server.degraded.append(name)
         return False
     return True
+
+
+def warm_chat(agent):
+    """Start agent's chat session on a thread of its own ahead of the first typed turn, now and after each settings
+    change that closes it; a failure leaves that turn to start the session. The thread started now."""
+    def warm():
+        try:
+            agent.prewarm()
+        except ValueError as error:
+            # A settings change meanwhile prewarms again; a shutdown needs no session.
+            if str(error) not in ("runtime_changed", "shutting_down"):
+                LOG.info("chat prewarm: %s", error)
+        except HarnessError as error:
+            LOG.info("chat prewarm: %s", error.code)
+        except Exception:
+            LOG.exception("chat prewarm failed")
+
+    def start():
+        thread = threading.Thread(target=warm, name="chat-prewarm", daemon=True)
+        thread.start()
+        return thread
+    agent.on_configured = start
+    return start()
 
 
 def thought_work(server, allowed, cwds):
@@ -594,6 +617,8 @@ def main(secret_store=None):
     signal.signal(signal.SIGINT, stop)
     if args.exit_with_parent:
         watch_parent_process(parent, lambda: threading.Thread(target=server.shutdown_cleanly).start(), hard=False)
+    if server.character_agent is not None:
+        warm_chat(server.character_agent)
     server.startup_stage = "publishing"
     # Written once every route answers: tools wait for these files before their first request.
     runtime = paths.ui_runtime(state_dir)

@@ -461,6 +461,45 @@ class CodexBackfillPreseedTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([home for home, _ in servers], [str(state / "codex")])
 
 
+@unittest.skipIf(sys.platform == "win32", "the fake codex CLI is a script run through its #! line")
+class CodexPrewarmTests(unittest.TestCase):
+    def test_prewarm_starts_a_runner_and_app_server_the_first_init_uses(self):
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory, True)
+        record, cli = directory / "record.jsonl", directory / "codex"
+        cli.write_text("#!" + sys.executable + " -I\n" + FAKE_CODEX, encoding="utf-8")
+        cli.chmod(0o755)
+        definitions = [{"name": "fixture_read", "description": "Read synthetic fixture", "input_schema": {"type": "object"}}]
+        session = ManagedCodexSession(CodexConfig(directory / "state", "gpt-6.1-sol", "synthetic-key", cli_path=str(cli),
+                                                  workspace_dir=str(directory), native_tools=True), definitions)
+        self.addCleanup(session.close)
+        written, write = [], session._write
+        session._write = lambda message, proc=None: (written.append(message), write(message, proc))[1]
+
+        def servers():
+            lines = record.read_text(encoding="utf-8").splitlines() if record.exists() else []
+            return [run for run in map(json.loads, lines) if "app-server" in run["argv"]]
+
+        with patch.dict(os.environ, {"FAKE_CODEX_USER_HOME": str(directory / "user-codex-home"),
+                                     "FAKE_CODEX_RECORD": str(record)}):
+            session.prewarm()
+            spare = session.pid
+            self.assertIsNotNone(spare)
+            deadline = time.monotonic() + 10
+            while not servers() and time.monotonic() < deadline:
+                time.sleep(.02)
+            self.assertEqual(len(servers()), 1)
+            session.prewarm()
+            self.assertEqual(session.pid, spare)
+            ready = session.probe("Synthetic personal assistant.")
+        self.assertEqual(session.pid, spare)
+        self.assertEqual(ready["tool_names"], ["fixture_read"])
+        self.assertEqual(len(servers()), 1)
+        self.assertEqual([message["type"] for message in written], ["prewarm", "init"])
+        self.assertEqual((written[1]["system_prompt"], written[1]["tools"]), ("Synthetic personal assistant.", definitions))
+        self.assertIsNone(c8.check([json.dumps({"v": 1, **message}) + "\n" for message in written]))
+
+
 # An app server that answers turn/start late ("slow-start"), with 600 notifications behind it ("flood") or with the
 # turn's end ("complete"), and ends the turn once turn/interrupt names it. turn/steer is taken, or refused as a review
 # turn's ("not-steerable"). argv[2], if given, records each request.

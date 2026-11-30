@@ -1,9 +1,12 @@
 """Unified chat route, /chat/prewarm, topic quotes, and cancellation through /say."""
+import ast
+import inspect
 import json
 from pathlib import Path
 import sys
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
@@ -66,37 +69,66 @@ class ChatRouteTests(unittest.TestCase):
         self.assertIn('早上好 0', request_text)
         self.assertIn('Hello', request_text)
 
-    def test_prewarm_answers_on_every_kernel_and_only_pi_starts_a_session(self):
+    def test_prewarm_answers_on_every_kernel_and_only_pi_and_codex_start_sessions(self):
         expected = json.loads((Path(__file__).resolve().parents[3] / 'protocol/C6-agentd-api/fixtures/chat-prewarm.json').read_text(encoding='utf-8'))
         self.assertEqual(request(self.server, 'POST', '/chat/prewarm', {}), (200, expected))
+        # This fixture's Codex: the chat session, and the spare a side line takes.
+        self.assertEqual([session.prewarm.call_count for session in self.sessions], [1, 1])
         for config in ({'backend': 'claude', 'runtime_source': 'local'},
                        {'backend': 'acp', 'runtime_source': 'local', 'acp_agent': 'goose'}):
             with self.subTest(config['backend']):
                 self.c.configure(config)
                 self.c.prewarm()
-        self.assertEqual(self.sessions, [])
+        self.assertEqual(len(self.sessions), 2)
         self.c.configure({'backend': 'pi', 'runtime_source': 'bundled'})
         for _ in range(2):
             self.c.prewarm()
-        self.assertEqual(len(self.sessions), 1)
-        self.assertEqual(self.sessions[0].prewarm.call_count, 2)
-        self.assertEqual(self.sessions[0].calls, [])
+        self.assertEqual([session.prewarm.call_count for session in self.sessions[2:]], [2, 1])
+        self.assertEqual([session.calls for session in self.sessions], [[]] * 4)
 
     def test_the_first_turn_after_prewarm_takes_over_the_warm_session(self):
         self.c.configure({'backend': 'pi', 'runtime_source': 'bundled'})
         self.c.prewarm()
         self.say('早上好')
-        self.assertEqual(len(self.sessions), 1)
+        self.assertEqual(len(self.sessions), 2)
         self.assertTrue(self.sessions[0].calls)
         self.assertTrue(self.sessions[0].tool_definitions)
+
+    def test_a_codex_prewarm_is_the_session_the_first_typed_turn_runs_on(self):
+        self.c.configure({'backend': 'codex', 'runtime_source': 'local'})
+        self.c.prewarm()
+        self.say('早上好')
+        self.assertEqual(self.sessions[0].prewarm.call_count, 1)
+        self.assertEqual([session for session in self.sessions if session.calls], [self.sessions[0]])
+
+    def test_a_side_line_runs_on_the_spare_and_a_new_spare_replaces_it(self):
+        self.c.configure({'backend': 'pi', 'runtime_source': 'bundled'})
+        self.c.prewarm()
+        self.assertEqual(len(self.sessions), 2)
+        spare = self.sessions[1]
+        answer = self.c.prepare('side-1', '旁路对话', threading.Event(), self.server.turn_generation, 'text',
+                                {'remember': True, 'reset': -1}, side=True)
+        self.assertIsNone(answer.error)
+        self.assertTrue(spare.calls)
+        self.assertGreater(spare.closed, 0)
+        deadline = time.monotonic() + 5
+        while self.c._side_spare is None and time.monotonic() < deadline:
+            time.sleep(.01)
+        self.assertEqual(len(self.sessions), 3)
+        replacement = self.sessions[2]
+        self.assertEqual((replacement.prewarm.call_count, replacement.calls, replacement.closed), (1, [], 0))
+        self.c.configure({'backend': 'codex', 'runtime_source': 'local'})
+        self.assertGreater(replacement.closed, 0)
+        self.assertIsNone(self.c._side_spare)
 
     def test_a_settings_change_retires_the_warm_session(self):
         self.c.configure({'backend': 'pi', 'runtime_source': 'bundled'})
         self.c.prewarm()
         self.c.configure({'backend': 'codex', 'runtime_source': 'local'})
         self.assertGreater(self.sessions[0].closed, 0)
+        self.assertGreater(self.sessions[1].closed, 0)
         self.say('早上好')
-        self.assertEqual(len(self.sessions), 2)
+        self.assertEqual(len(self.sessions), 3)
 
     def test_stale_prepare_never_replaces_runtime(self):
         runtime = self.c._ensure_runtime()
@@ -173,6 +205,24 @@ class ChatRouteTests(unittest.TestCase):
         while self.server._live_lines and time.monotonic() < deadline:
             time.sleep(.005)
         self.assertFalse(self.server._live_lines)
+
+
+class StartupPrewarmTests(unittest.TestCase):
+    def test_agentd_prewarms_once_at_startup_and_again_after_each_settings_change(self):
+        from daemon import main as daemon
+        calls = [node for node in ast.walk(ast.parse(inspect.getsource(daemon.main)))
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'warm_chat']
+        self.assertEqual(len(calls), 1)
+        agent = SimpleNamespace(on_configured=None, prewarm=Mock(
+            side_effect=[None, ValueError('runtime_changed'), ValueError('runtime_unavailable')]))
+        daemon.warm_chat(agent).join(5)
+        self.assertEqual(agent.prewarm.call_count, 1)
+        with self.assertNoLogs(daemon.LOG):
+            agent.on_configured().join(5)
+        with self.assertLogs(daemon.LOG) as logged:
+            agent.on_configured().join(5)
+        self.assertIn('runtime_unavailable', logged.output[0])
+        self.assertEqual(agent.prewarm.call_count, 3)
 
 
 if __name__ == '__main__':

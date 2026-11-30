@@ -25,14 +25,15 @@ from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSess
 WORK = {"workspace_dir": tempfile.gettempdir(), "native_tools": True}
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "protocol/C8-harness-runner/examples"
-TO_RUNNER = {"init", "query", "tool_result", "permission_result", "interrupt", "close"}
+TO_RUNNER = {"prewarm", "init", "query", "tool_result", "permission_result", "interrupt", "close"}
 
 
 class AgentdExamplesTests(unittest.TestCase):
     def read_example(self, path):
         lines = path.read_bytes().splitlines(keepends=True)
         frames = [json.loads(line) for line in lines]
-        session = ManagedCodexSession(CodexConfig(".", "fixture", **WORK), frames[0]["tools"])
+        session = ManagedCodexSession(CodexConfig(".", "fixture", **WORK),
+                                      next(f for f in frames if f["type"] == "init")["tools"])
         replies = {f["tool_call_id"]: f for f in frames if f["type"] == "tool_result"}
         requests = [f for f in frames if f["type"] == "tool_request"]
         handler = Mock(spec=[], side_effect=[replies[f["tool_call_id"]]["result"] for f in requests])

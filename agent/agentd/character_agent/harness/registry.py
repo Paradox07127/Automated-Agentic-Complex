@@ -130,7 +130,7 @@ def _acp_session(integration, config, common, definitions):
 
 HARNESSES = {
     "codex": Harness(title="Codex", default_model="default", provider="openai", discovery_name="codex",
-        login_suffix=" login", web_access=False, cost_limit_supported=False, warm_start=False, session=_codex_session),
+        login_suffix=" login", web_access=False, cost_limit_supported=False, warm_start=True, session=_codex_session),
     "pi": Harness(title="Pi", default_model="", provider=None, discovery_name=None, login_suffix=None,
         web_access=False, cost_limit_supported=True, warm_start=True, session=_pi_session),
     # The agent holds its own login and model connection; tools reach it over stdio MCP.

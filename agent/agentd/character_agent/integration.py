@@ -35,6 +35,7 @@ from character_agent.turn_context import STEER_NOTE, _egressed
 from character_agent.harness import deepseek
 from character_agent.harness.discovery import DiscoveryService
 from character_agent.harness.registry import DISCOVERED, HARNESSES, acp_agent, harness, pi_catalog
+from character_agent.harness.transport import HarnessError
 from character_agent.services.workspace import WorkspaceService
 from infra import paths, plugins
 from infra.localtime import local_time
@@ -150,6 +151,11 @@ class CharacterAgentController:
         self.worklog = WorkLogService(self) if plugins.on("daily_brief") and server.memory is not None else None
         self._background_runtimes = {}
         self._side_runtimes = {}  # line_id of a side line or one she starts herself -> (cancel event, the runtime it runs on)
+        # (route config, character, runtime) started with its session ahead of the next side line on a warm-start
+        # harness; else None.
+        self._side_spare = None
+        # () -> None, after a settings change closed the chat runtime; agentd prewarms its replacement there.
+        self.on_configured = None
         # The runtime her own lines share (runner actor 'embodied-…'), and the route config and conversation it was built for.
         self._embodied, self._embodied_config, self._embodied_conversation = None, None, None
         # As _main_line, _main_heard and _main_seen, for the lines on self._embodied.
@@ -870,6 +876,9 @@ class CharacterAgentController:
             self.settings.save(config)
             self._runtime_config = None
         self._drop_embodied()
+        self._drop_side_spare()
+        if self.on_configured:
+            self.on_configured()
         return self._configured()
 
     def _configured(self):
@@ -1243,16 +1252,59 @@ class CharacterAgentController:
             session = runtime.warm_session(harness_tools=native)
         finally:
             del self._turn.native_tools
-        if session is None:
-            return
+        if session is not None:
+            try:
+                session.prewarm()
+            finally:
+                with self._lock:
+                    # A settings, credential or history change meanwhile closed this session or the runtime it belongs to.
+                    retired = self._closing or self.server.closing or self.runtime is not runtime or runtime._session is not session
+            if retired:
+                raise ValueError("runtime_changed")
+        self._fill_side_spare()
+
+    def _fill_side_spare(self):
+        """Start a side line's runtime and its session ahead of that line, unless one is held already; one that cannot
+        start leaves the next side line to start its own."""
+        config, character = RuntimeSettings.route(self.settings.snapshot(), 'chat'), self.server.character
+        with self._lock:
+            if self._closing or self._side_spare is not None or not harness(config['backend']).warm_start:
+                return
+        runtime = self._line_runtime(config, 'side-' + uuid.uuid4().hex, {})
+        # A side line runs without the harness's own tools (_prepare's native).
+        self._turn.native_tools = False
         try:
-            session.prewarm()
+            runtime.warm_session(harness_tools=False).prewarm()
+        except (HarnessError, ValueError) as error:
+            runtime.close()
+            logging.getLogger(__name__).info('side spare not started: %s', error)
+            return
         finally:
-            with self._lock:
-                # A settings, credential or history change meanwhile closed this session or the runtime it belongs to.
-                retired = self._closing or self.server.closing or self.runtime is not runtime or runtime._session is not session
-        if retired:
-            raise ValueError("runtime_changed")
+            del self._turn.native_tools
+        with self._lock:
+            keep = not self._closing and self._side_spare is None \
+                and RuntimeSettings.route(self.settings.snapshot(), 'chat') == config
+            if keep:
+                self._side_spare = (config, character, runtime)
+        if not keep:
+            runtime.close()
+
+    def _take_side_spare(self, config):
+        """Under self._lock: the spare side runtime if it was started for this config and character, else None; a spare
+        that was not is closed."""
+        spare, self._side_spare = self._side_spare, None
+        if spare is None:
+            return None
+        if spare[:2] == (config, self.server.character):
+            return spare[2]
+        spare[2].close()
+        return None
+
+    def _drop_side_spare(self):
+        with self._lock:
+            spare, self._side_spare = self._side_spare, None
+        if spare is not None:
+            spare[2].close()
 
     def _ensure_runtime(self, purpose="chat", current=None):
         if purpose == "chat":
@@ -1707,6 +1759,7 @@ class CharacterAgentController:
         if self.runtime:
             self.runtime.close()
         self._drop_embodied()
+        self._drop_side_spare()
         from character_agent.harness.transport import join_reapers
         join_reapers()
 
@@ -1737,9 +1790,12 @@ class CharacterAgentController:
         conversation = self.server.history.conversations.active if self.server.history else None
         with self._lock:
             runtime = self._embodied_runtime(config, native, conversation) if one_off else None
+            spare = self._take_side_spare(config) if side else None
             if runtime is None:
-                runtime = self._line_runtime(config, ('line-' if one_off else 'side-') + line_id, native)
+                runtime = spare or self._line_runtime(config, ('line-' if one_off else 'side-') + line_id, native)
             self._side_runtimes[line_id] = (cancel, runtime)
+        if spare is not None:
+            threading.Thread(target=self._fill_side_spare, name='side-spare', daemon=True).start()
         try:
             return self._prepare(line_id, text, cancel, generation, source, trace, runtime=runtime, side=side, **options)
         finally:

@@ -1,3 +1,4 @@
+{"v": 1, "type": "prewarm", "config": {"state_dir": "/tmp/state", "model": "gpt-6.1-sol"}}
 {"v": 1, "type": "init", "config": {"state_dir": "/tmp/state", "model": "gpt-6.1-sol"}, "system_prompt": "Synthetic personal assistant.", "tools": [{"name": "fixture_read", "description": "Read a fixture", "input_schema": {"type": "object"}}]}
 {"v": 1, "seq": 1, "type": "ready", "session_id": "thread-1", "cli_pid": 4343, "sdk_version": null, "cli_version": "0.166.0", "protocol": "app-server-stdio", "experimental": true, "model": "gpt-6.1-sol", "tool_names": ["fixture_read"], "tool_inventory_verified": true, "additional_tools": ["request_user_input"], "capabilities": {"cancel": "native", "tool_injection": "dynamic_tools", "builtin_tools": "disabled_verified", "system_prompt": "native", "usage": "tokens", "event_scope": "global", "native_questions": false}}
 {"v": 1, "type": "query", "run_id": "run-1", "prompt": "Use the fixture tool.", "history": null}

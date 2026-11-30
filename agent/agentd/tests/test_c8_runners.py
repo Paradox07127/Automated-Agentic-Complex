@@ -55,7 +55,9 @@ class PythonRunnerExamplesTests(unittest.IsolatedAsyncioTestCase):
             try:
                 for line, frame in frames:
                     kind = frame["type"]
-                    if kind == "init":
+                    if kind == "prewarm":
+                        await subject.prewarm(frame)
+                    elif kind == "init":
                         await subject.initialize(frame)
                     elif kind == "query":
                         if task:
@@ -117,7 +119,9 @@ class PythonRunnerExamplesTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(codex_runner, "AppServer", return_value=client), \
                 patch.object(subject, "_command", AsyncMock(side_effect=["codex-cli 0.166.0",
                     json.dumps({"models": [{"slug": "gpt-6.1-sol"}]}), "[]"])):
-            frames[0][1]["config"].update(state_dir=directory, cli_path=sys.executable)
+            for _, frame in frames:
+                if frame["type"] in ("prewarm", "init"):
+                    frame["config"].update(state_dir=directory, cli_path=sys.executable)
             try:
                 await self.replay(subject, name, frames)
                 await asyncio.wait_for(feed, 2)

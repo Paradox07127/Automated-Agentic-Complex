@@ -460,12 +460,8 @@ class ManagedClaudeSession:
         except (HarnessError, ValueError, TypeError):
             pass
 
-    def _ensure(self, system_prompt, cancelled=None):
-        self.config.validate(require_key=False)
-        if self._proc is not None and self._proc.poll() is None and self._system_prompt == system_prompt \
-                and self._ready is not None:
-            return self._ready
-        self.close()
+    def _spawn(self, system_prompt):
+        """A new runner for this session; system_prompt None marks one prewarm started, which awaits its init."""
         with _reaping_lock:
             pending = _reaping.get(Path(self.config.state_dir).absolute())
         if pending is not None:
@@ -499,10 +495,26 @@ class ManagedClaudeSession:
             self._system_prompt = system_prompt
             self._first_query = True
             threading.Thread(target=self._read, args=(proc, generation), name="character-runner-reader", daemon=True).start()
+            return proc
+
+    def _ensure(self, system_prompt, cancelled=None):
+        self.config.validate(require_key=False)
+        with self._state_lock:
+            running = self._proc is not None and self._proc.poll() is None
+            if running and self._system_prompt == system_prompt and self._ready is not None:
+                return self._ready
+            spare = self._proc if running and self._ready is None and self._system_prompt is None else None
+            if spare is not None:
+                self._system_prompt = system_prompt
+        if spare is not None:
+            proc = spare
+        else:
+            self.close()
+            proc = self._spawn(system_prompt)
         # Until its ready frame is published the runner is provisional: any failure closes it.
         try:
             self._write({"type": "init", "config": self.config.wire(), "system_prompt": system_prompt,
-                         "tools": self.tool_definitions})
+                         "tools": self.tool_definitions}, proc)
             deadline = time.monotonic() + self.config.startup_timeout
             while time.monotonic() < deadline:
                 if cancelled_now(cancelled):
