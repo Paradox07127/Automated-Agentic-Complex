@@ -3,9 +3,10 @@
 // up on a protocol mismatch (exit 3) or after Backoff's crash limit, and on quit sends shutdown, then ends the process.
 import { type ChildProcess, spawn } from 'node:child_process';
 import { constants } from 'node:os';
-import { Backoff, type ChildState, crashState, launchFailure, sameState, stateText } from '../../common/agentd.ts';
+import { Backoff, type ChildState, crashState, failedState, launchFailure, sameState, stateText } from '../../common/agentd.ts';
 import { running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, prepareLogs, recordError } from '../log.ts';
+import { exitCause } from '../renderer/supervisor.ts';
 import { HelperConnection, type HelperEvent, type HelperReply, localError, PROTOCOL } from './client.ts';
 
 /** Seconds. */
@@ -140,9 +141,12 @@ export class HelperSupervisor {
   private launch(): void {
     this.setState({ kind: 'starting' });
     this.generation += 1;
-    const gen = this.generation, executable = this.options.executable;
-    const child = spawnWithLog(logPath(this.options.supportDir, 'helper'),
-      (fd) => spawn(executable, this.options.prefix ?? [], { windowsHide: true, stdio: ['pipe', 'pipe', fd] }));
+    const gen = this.generation, executable = this.options.executable, stderr = logPath(this.options.supportDir, 'helper');
+    let logStart = 0;
+    const child = spawnWithLog(stderr, (fd, size) => {
+      logStart = size;
+      return spawn(executable, this.options.prefix ?? [], { windowsHide: true, stdio: ['pipe', 'pipe', fd] });
+    });
     if (typeof child === 'string') return this.setState({ kind: 'failed', reason: child });
     // Writing to a helper that has just exited fails with EPIPE, which unhandled would end the shell.
     child.stdin?.on('error', () => {});
@@ -170,7 +174,7 @@ export class HelperSupervisor {
       this.backoff.recordStart();
       void this.sayHello(gen, connection);
     });
-    child.once('exit', (code, signal) => this.exited(gen, connection, code, signal));
+    child.once('exit', (code, signal) => this.exited(gen, connection, code, signal, () => exitCause(stderr, logStart)));
   }
 
   private async sayHello(gen: number, connection: HelperConnection): Promise<void> {
@@ -201,16 +205,21 @@ export class HelperSupervisor {
     }
   }
 
-  private exited(gen: number, connection: HelperConnection, code: number | null, signal: NodeJS.Signals | null): void {
+  /** `stderr` reads the tail of what this run wrote to helper.log. */
+  private exited(gen: number, connection: HelperConnection, code: number | null, signal: NodeJS.Signals | null, stderr: () => string | null): void {
     const runtime = (performance.now() - this.startedAt) / 1000;
-    this.log(`exit child=helper ${signal !== null ? `signal=${constants.signals[signal] ?? signal}` : `status=${code}`} runtime=${runtime.toFixed(3)}s`);
+    const how = signal !== null ? `signal=${constants.signals[signal] ?? signal}` : `status=${code}`;
+    // A stop has moved the generation on; only an exit on its own has a cause.
+    const cause = gen === this.generation ? stderr() : null;
+    this.log(`exit child=helper ${how} runtime=${runtime.toFixed(3)}s${cause === null ? '' : ` cause=${cause.split('\n').at(-1)}`}`);
     connection.close(localError('helper_exited', 'the helper exited'));
     if (gen !== this.generation) return;
+    recordError(this.options.supportDir, { component: 'helper', code: 'helper_exit', message: how, ...(cause !== null && { detail: cause }) });
     this.generation += 1;
     this.child = this.connection = null;
     this.helloResult = null;
-    if (code === 3) return this.setState({ kind: 'failed', reason: `版本不符：本程序用协议 ${PROTOCOL}` });
-    const state = crashState(this.backoff.recordCrash());
+    if (code === 3) return this.setState(failedState({ code: 'helper_protocol_mismatch', detail: `client protocol ${PROTOCOL}` }));
+    const state = crashState(this.backoff.recordCrash(), { code: 'helper_exit', ...(cause !== null && { detail: cause }) });
     this.setState(state);
     if (state.kind !== 'backoff') return;
     const next = this.generation;

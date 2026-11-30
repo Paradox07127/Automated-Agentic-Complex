@@ -8,6 +8,7 @@ import {
 import { parseConfig } from '../src/common/config.ts';
 import { PLUGIN_IDS } from '../src/common/plugins.ts';
 import { portOwners } from '../src/main/agentd/supervisor.ts';
+import { RuntimeCoordinator, runtimeJson } from '../src/common/runtime.ts';
 import { processState } from '../src/main/ops/supervisor.ts';
 import { lsofPids, netstatListeners, portOwnersCommand, pythonFlags } from '../src/main/platform/index.ts';
 
@@ -77,6 +78,16 @@ test('desktop.onState\'s agentd pip carries each state and the backoff seconds',
     { kind: 'failed', reason: '缺 agentd 组件' }] as ChildState[]).map((s) => processState(s, undefined));
   assert.deepEqual(pips.map((p) => p.state), ['stopped', 'starting', 'running', 'backoff(4)', 'portInUse', 'failed(缺 agentd 组件)']);
   assert.deepEqual(pips.map((p) => p.backoff), [null, null, null, 4, null, null]);
+});
+
+test('supervisor.state and app.runtime carry a backoff or failure\'s code and detail, null for none', () => {
+  const caused = [{ kind: 'running' }, { kind: 'backoff', seconds: 2, code: 'agentd_exit', detail: 'KeyError: x' },
+    { kind: 'failed', reason: '载入失败', code: 'pack_frame_missing' }] as ChildState[];
+  assert.deepEqual(caused.map((s) => processState(s, undefined)).map((p) => [p.code, p.detail]),
+    [[null, null], ['agentd_exit', 'KeyError: x'], ['pack_frame_missing', null]]);
+  const c = new RuntimeCoordinator(() => 0);
+  c.send({ kind: 'child', name: 'avatar', state: caused[1]!, pid: null });
+  assert.deepEqual([runtimeJson(c.snapshot).processes.avatar.code, runtimeJson(c.snapshot).processes.avatar.detail], ['agentd_exit', 'KeyError: x']);
 });
 
 test('missing components and a missing library fail before launch', () => {

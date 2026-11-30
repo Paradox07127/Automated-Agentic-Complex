@@ -183,7 +183,7 @@ test('under the session, an adapter mismatch fails the load with the page\'s rea
   const s = new PreviewSession<PreviewSurface>({ transport: t, service: t.rendezvous()!, presenter, log: () => {} });
   const loaded = s.load(selection());
   pipe.lines(pipe.connect(), hello());
-  await assert.rejects(loaded, new PreviewFailure(ADAPTER_MISMATCH));
+  await assert.rejects(loaded, new PreviewFailure('preview_adapter_mismatch', ADAPTER_MISMATCH));
 });
 
 test('a new hello ends the started connection with one `disconnected` and closes the old efw\'s handles', async () => {

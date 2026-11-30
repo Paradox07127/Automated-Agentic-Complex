@@ -3,14 +3,14 @@
 import assert from 'node:assert/strict';
 import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { createServer, type Server, type Socket } from 'node:net';
+import net, { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { type ChildState, stateText } from '../src/common/agentd.ts';
 import { handle } from '../src/common/bridge.ts';
-import { decodeLine, type C3Message } from '../src/common/c3.ts';
+import { decodeLine, type C3Message, type Failure } from '../src/common/c3.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { loadConfig } from '../src/main/config.ts';
@@ -18,7 +18,7 @@ import { flushLogs } from '../src/main/log.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/index.ts';
 import { HostLink, hostPipePath, hostSocketPath, type LinkEvent } from '../src/main/renderer/link.ts';
-import { readStartupStatus, rendererArguments, RendererSupervisor } from '../src/main/renderer/supervisor.ts';
+import { errorLineFailure, readStartupStatus, rendererArguments, type RendererLink, RendererSupervisor } from '../src/main/renderer/supervisor.ts';
 import { FakeAvatar } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 
@@ -198,15 +198,16 @@ test('without the renderer component it fails at once and never launches', async
   }
 });
 
-for (const [status, reason] of [[78, '角色包与程序版本不符'], [69, '无法使用 GPU']] as const) {
-  test(`exit ${status} fails with ${reason} and is not restarted`, async () => {
+for (const [status, code, reason] of [[78, 'load_failed', '角色渲染程序没能载入这个角色'], [69, 'gpu_unavailable', '这台电脑的显卡现在无法运行角色渲染']] as const) {
+  test(`exit ${status} without an error line fails as ${code} and is not restarted`, async () => {
     const s = setup(`process.exit(${status});`);
     try {
       const r = s.supervisor();
       r.start();
       assert.ok(await until(5, () => r.state.kind === 'failed'), `${s.states}`);
       assert.deepEqual(s.states, ['starting', 'running', `failed(${reason})`]);
-      assert.deepEqual(r.loading, { kind: 'failed', message: reason });
+      assert.deepEqual(r.state, { kind: 'failed', reason, code });
+      assert.deepEqual(r.loading, { kind: 'failed', message: reason, code });
       await sleep(500);
       await flushLogs();
       assert.equal(s.count(), 1);
@@ -217,6 +218,102 @@ for (const [status, reason] of [[78, '角色包与程序版本不符'], [69, '�
     }
   });
 }
+
+/** A RendererLink that is listening and never connects; `failures` gets each rendererFailed. */
+function fakeLink(dir: string, over: Partial<RendererLink> = {}) {
+  const failures: [string, Failure][] = [];
+  const link: RendererLink = { listening: true, startFailure: null, path: join(dir, 'avatar.sock'), connected: false, currentCharacter: null,
+    sendQuit: () => false, rendererFailed: (character, failure) => { failures.push([character, failure]); }, ...over };
+  return { link, failures };
+}
+
+test('exit 78 after `error: <code>: <detail>` fails with that code and the table\'s reason, tells the link and records host_exit', async () => {
+  const s = setup(`console.error('error: pack_frame_missing: no vulkan\\\\frame.bin in C:\\\\lib\\\\aster');
+process.exit(78);`);
+  try {
+    const { link, failures } = fakeLink(s.dir);
+    const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), character: () => 'aster', link,
+      captureDir: s.dir, prefix: s.prefix, timeScale: 0.01 });
+    r.start();
+    assert.ok(await until(5, () => r.state.kind === 'failed'));
+    const failure = { code: 'pack_frame_missing', detail: 'no vulkan\\frame.bin in C:\\lib\\aster' };
+    assert.deepEqual(r.state, { kind: 'failed', reason: '角色包缺少渲染数据文件（frame.bin）', ...failure });
+    assert.deepEqual(r.loading, { kind: 'failed', message: '角色包缺少渲染数据文件（frame.bin）', ...failure });
+    assert.deepEqual(failures, [['aster', failure]]);
+    await flushLogs();
+    const records = readFileSync(join(s.config.supportDir, 'logs/error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    assert.deepEqual(records.map((x) => [x.code, x.message, x.detail]),
+      [['host_exit', 'status=78', 'error: pack_frame_missing: no vulkan\\frame.bin in C:\\lib\\aster']]);
+  } finally {
+    s.done();
+  }
+});
+
+test('a failed startup status shows its code at once, logs it, tells the link, and is the exit\'s cause without an error line', async () => {
+  const s = setup(`const path = process.argv[process.argv.indexOf('--agentic-complex-startup-status') + 1];
+writeFileSync(path + '.t', JSON.stringify({ character: 'aster', code: 'expression_mapping_unadaptable', detail: 'player core: Unadaptable original expression mapping', pid: process.pid, schema: 'endfield-startup/v1', stage: 'failed' }));
+renameSync(path + '.t', path);
+setTimeout(() => process.exit(78), 1500);`);
+  try {
+    const { link, failures } = fakeLink(s.dir);
+    const loading: unknown[] = [];
+    const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), character: () => 'aster', link,
+      captureDir: s.dir, prefix: s.prefix, onLoading: (l) => loading.push(l) });
+    r.start();
+    const failure = { code: 'expression_mapping_unadaptable', detail: 'player core: Unadaptable original expression mapping' };
+    const reason = '角色包的表情映射与当前 app 的表情驱动不匹配';
+    assert.ok(await until(5, () => failures.length === 1), JSON.stringify(loading));
+    assert.equal(r.state.kind, 'running', 'before it exits');
+    assert.deepEqual(loading.at(-1), { kind: 'failed', message: reason, ...failure });
+    assert.deepEqual(failures, [['aster', failure]]);
+    assert.ok(await until(5, () => r.state.kind === 'failed'));
+    assert.deepEqual(r.state, { kind: 'failed', reason, ...failure });
+    await flushLogs();
+    assert.match(readFileSync(join(s.config.supportDir, 'logs/companion.log'), 'utf8'),
+      /AVATAR_LOADING character=aster stage=failed code=expression_mapping_unadaptable detail=player core: Unadaptable original expression mapping\n/);
+  } finally {
+    s.done();
+  }
+});
+
+test('a crash carries its code into the backoff state, host_exit without one; the fifth is crash_loop', async () => {
+  const s = setup(`console.error('error: player_core_rejected: bad keys');
+process.exit(1);`);
+  try {
+    const states: ChildState[] = [];
+    const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), character: () => 'aster', link: null,
+      captureDir: s.dir, prefix: s.prefix, timeScale: 0.01, onStatus: (x) => states.push(x) });
+    r.start();
+    assert.ok(await until(10, () => r.state.kind === 'failed'));
+    assert.deepEqual(states.find((x) => x.kind === 'backoff'), { kind: 'backoff', seconds: 1, code: 'player_core_rejected', detail: 'bad keys' });
+    assert.deepEqual(r.state, { kind: 'failed', reason: '300 秒内崩溃 5 次', code: 'crash_loop', detail: 'player_core_rejected: bad keys' });
+  } finally {
+    s.done();
+  }
+});
+
+test('a link that is not listening fails the renderer with the link\'s code and its error as detail', () => {
+  const s = setup(STAY);
+  try {
+    const startFailure = { code: 'pipe_in_use', detail: 'listen EADDRINUSE: address already in use /x' };
+    const { link } = fakeLink(s.dir, { listening: false, startFailure });
+    const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), character: () => 'aster', link,
+      captureDir: s.dir, prefix: s.prefix });
+    r.start();
+    assert.deepEqual(r.state, { kind: 'failed', reason: '角色连接通道被另一个进程占用', ...startFailure });
+    assert.equal(s.count(), 0);
+  } finally {
+    s.done();
+  }
+});
+
+test('errorLineFailure: `error: <code>: <detail>` is a failure; any other error line is none', () => {
+  assert.deepEqual(errorLineFailure('error: pack_frame_missing: no vulkan\\frame.bin in C:\\a: b'),
+    { code: 'pack_frame_missing', detail: 'no vulkan\\frame.bin in C:\\a: b' });
+  assert.deepEqual(errorLineFailure('error: load_failed'), { code: 'load_failed' });
+  assert.equal(errorLineFailure('error: Invalid(reason: "unexpected_keys")'), null);
+  assert.equal(errorLineFailure('error: Unprepared jsspsi/default/interact_sit_sp: entity:pot'), null);
+});
 
 test('a log that opens but whose size cannot be read fails like a log that does not open, and launches nothing', () => {
   const s = setup(STAY);
@@ -312,7 +409,8 @@ test('a renderer that writes no ready status within the startup deadline is kill
     const r = s.supervisor();
     r.start();
     assert.ok(await until(10, () => r.state.kind === 'failed'), `${s.states}`);
-    assert.equal(s.states.at(-1), 'failed(角色准备超时，请重新启动)');
+    assert.equal(s.states.at(-1), 'failed(角色渲染程序没有在限定时间内完成启动)');
+    assert.equal(r.state.kind === 'failed' && r.state.code, 'startup_timeout');
     await sleep(500);
     assert.equal(s.count(), 1);
   } finally {
@@ -381,7 +479,7 @@ test('host link: hello handshake, fps_tier, avatar ops over C3, watchdog timeout
   await link.start();
   let avatar: FakeAvatar | undefined, second: FakeAvatar | undefined;
   try {
-    assert.ok(link.listening, link.startError ?? '');
+    assert.ok(link.listening, JSON.stringify(link.startFailure));
     avatar = new FakeAvatar(link.path, true);
     avatar.send({ type: 'heartbeat', seq: 0, click_through: true });
     avatar.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', appearance: 'default', appearances: [{ id: 'default', name: '默认' }],
@@ -629,6 +727,58 @@ test('host link: characterSwitching while a set_character waits for its reply; l
   } finally {
     avatar.socket.destroy();
     link.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('host link: character_change_failed\'s detail and the hello\'s fallback reach the character events; set_character\'s timeout is switch_timeout; a renderer failure is a failed event', { skip: UNIX_LINK }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'h-'));
+  const lines: string[] = [];
+  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+    fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: (line) => lines.push(line), timeScale: 0.01 });
+  await link.start();
+  const events: unknown[] = [];
+  link.on((e) => { if (e.kind === 'character') events.push(e.event); });
+  const avatar = new FakeAvatar(link.path, true);
+  try {
+    avatar.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: [],
+      fallback: { requested: 'birch', code: 'pack_corrupt', detail: 'persona.json: bad json' } });
+    assert.ok(await until(2, () => events.length === 1));
+    assert.deepEqual(events[0], { kind: 'current', id: 'aster', fallback: { requested: 'birch', code: 'pack_corrupt', detail: 'persona.json: bad json' } });
+    link.sendSetCharacter('cedar', null);
+    avatar.send({ type: 'character_change_failed', id: 'cedar', reason: 'load_failed', detail: 'Step(cedar): missing clip idle' });
+    assert.ok(await until(2, () => events.length === 2));
+    assert.deepEqual(events[1], { kind: 'failed', id: 'cedar', reason: 'load_failed', detail: 'Step(cedar): missing clip idle' });
+    link.sendSetCharacter('birch', null);
+    assert.ok(await until(2, () => events.length === 3));
+    assert.deepEqual(events[2], { kind: 'failed', id: 'birch', reason: 'switch_timeout' });
+    link.rendererFailed('birch', { code: 'pack_frame_missing', detail: 'no frame.bin' });
+    assert.deepEqual(events[3], { kind: 'failed', id: 'birch', reason: 'pack_frame_missing', detail: 'no frame.bin' });
+  } finally {
+    avatar.socket.destroy();
+    link.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('host link: a socket that cannot be listened on is pipe_in_use when another holds it, else link_start_failed, with the error as detail', { skip: UNIX_LINK }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'h-'));
+  const listen = mock.method(net.Server.prototype, 'listen', function (this: net.Server) {
+    const e = Object.assign(new Error('listen EADDRINUSE: address already in use /x/avatar.sock'), { code: 'EADDRINUSE' });
+    queueMicrotask(() => this.emit('error', e));
+    return this;
+  });
+  try {
+    const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 1, build: {}, fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {} });
+    await link.start();
+    assert.deepEqual(link.startFailure, { code: 'pipe_in_use', detail: 'listen EADDRINUSE: address already in use /x/avatar.sock' });
+    listen.mock.restore();
+    const long = new HostLink({ path: join(dir, 'x'.repeat(120)), transport: 'unix', pid: 1, build: {}, fps: () => ({ idleLowFps: true, userFps: 60, batteryLow: true }), log: () => {} });
+    await long.start();
+    assert.equal(long.startFailure?.code, 'link_start_failed');
+    assert.match(long.startFailure?.detail ?? '', /socket 路径超过 103 字节/);
+  } finally {
+    listen.mock.restore();
     rmSync(dir, { recursive: true, force: true });
   }
 });

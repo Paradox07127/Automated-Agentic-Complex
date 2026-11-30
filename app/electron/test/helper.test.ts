@@ -23,7 +23,7 @@ const FAKE = String.raw`
 const fs = require('node:fs');
 const [launches, received, mode] = process.argv.slice(2);
 fs.appendFileSync(launches, process.pid + '\n');
-if (mode === 'crash') process.exit(1);
+if (mode === 'crash') { process.stderr.write('ac-helper: fatal: event tap lost\n'); process.exit(1); }
 if (mode === 'stubborn') process.on('SIGTERM', () => {});
 const send = (m) => process.stdout.write(JSON.stringify({ v: 1, ...m }) + '\n');
 const running = new Set();
@@ -201,6 +201,24 @@ test('a helper that crashes 5 times within 300 s is failed and not restarted aga
   }
 });
 
+test('a helper exit on its own is recorded as helper_exit with its stderr tail, which the backoff and the crash loop carry', async () => {
+  const s = setup('crash');
+  try {
+    const states: ChildState[] = [];
+    const helper = new HelperSupervisor({ executable: process.execPath, prefix: [join(s.dir, 'fake.cjs'), join(s.dir, 'launches'), join(s.dir, 'received'), 'crash'],
+      supportDir: s.support, clientVersion: 'test', timeScale: 0.1, onStatus: (x) => states.push(x) });
+    helper.start();
+    assert.ok(await until(10, () => helper.state.kind === 'failed'), JSON.stringify(states));
+    assert.deepEqual(states.find((x) => x.kind === 'backoff'), { kind: 'backoff', seconds: 1, code: 'helper_exit', detail: 'ac-helper: fatal: event tap lost' });
+    assert.deepEqual(helper.state, { kind: 'failed', reason: '300 秒内崩溃 5 次', code: 'crash_loop', detail: 'helper_exit: ac-helper: fatal: event tap lost' });
+    await flushLogs();
+    const records = readFileSync(join(s.support, 'logs', 'error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    assert.deepEqual(records[0], { t: records[0].t, component: 'helper', code: 'helper_exit', message: 'status=1', detail: 'ac-helper: fatal: event tap lost', count: 1 });
+  } finally {
+    await s.done();
+  }
+});
+
 test('after a restart the watches in effect are asked for again, one per watch_id, before the helper counts as running', async () => {
   const s = setup();
   try {
@@ -315,7 +333,11 @@ test('a protocol mismatch (exit 3) is a failure without a restart', async () => 
     assert.ok(await until(10, () => s.helper.state.kind === 'failed'), s.states.join(' '));
     await sleep(500);
     assert.equal(s.launches(), 1);
-    assert.equal(processState(s.helper.state, undefined).state, 'failed(版本不符：本程序用协议 1)');
+    assert.deepEqual(s.helper.state, { kind: 'failed', reason: '系统助手与当前 app 的版本不一致', code: 'helper_protocol_mismatch', detail: 'client protocol 1' });
+    assert.equal(processState(s.helper.state, undefined).state, 'failed(系统助手与当前 app 的版本不一致)');
+    await flushLogs();
+    const records = readFileSync(join(s.support, 'logs', 'error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    assert.deepEqual(records.map((r) => [r.code, r.message]), [['helper_exit', 'status=3']]);
   } finally {
     await s.done();
   }

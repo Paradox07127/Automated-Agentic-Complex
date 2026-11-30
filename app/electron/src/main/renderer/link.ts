@@ -9,7 +9,7 @@ import { MAX_SOCKET_PATH, runEndpoint } from '../../common/agentd.ts';
 import {
   actionProgressProblem, type ActionPlayed, type Actions, attachProblem, type AvatarHello, avatarHello, behaviorReceiptProblem, type Box, boxContains, type C3Message,
   cameraGestureProblem, capturedProblem, type Capsule, capsuleHit, capsulesBox, clickProblem, COMPANION_CAPABILITIES, companionHello, CURSOR,
-  CursorKinematics, decodeLine, dropProblem, encodeLine, motionRequestProblem, motionStateProblem, motionStrokeProblem, type MotionOverridesReceipt,
+  CursorKinematics, decodeLine, detailOf, dropProblem, encodeLine, type Failure, failureOf, helloFallback, motionRequestProblem, motionStateProblem, motionStrokeProblem, type MotionOverridesReceipt,
   outboundProblem, playbackProblem, type PointerState, poseStateProblem, presentationInputProblem, presentationStateProblem, readCapsules,
   reactionProblem, type ReactionTrigger, readMotionOverrides, rightDragProblem, movingProblem,
   SPEECH_CANCEL_REASONS, speechCancelledProblem, surfaceTrackProblem, TERMINAL_BEHAVIOR_PHASES, traceEventProblem,
@@ -272,7 +272,7 @@ export class HostLink {
   private stopped = false;
   private listeners = new Set<(e: LinkEvent) => void>();
   private _listening = false;
-  private _startError: string | null = null;
+  private _startFailure: Failure | null = null;
   private readonly acks = new Map<number, { type: string; timer: ReturnType<typeof setTimeout>; done?: (r: CommandResult) => void }>();
   /** Open until the reply that follows their `ack`. */
   private readonly captures = new Map<number, { acked: boolean; resolve(r: { file: string; width: number; height: number }): void;
@@ -326,7 +326,8 @@ export class HostLink {
   }
 
   get listening(): boolean { return this._listening; }
-  get startError(): string | null { return this._startError; }
+  /** Why a unix start did not listen: `pipe_in_use` when another process holds the socket, else `link_start_failed`. */
+  get startFailure(): Failure | null { return this._startFailure; }
   get path(): string { return this.options.path; }
   /** An avatar's hello has arrived on the current connection. */
   get connected(): boolean { return this.conn?.hello != null; }
@@ -386,7 +387,7 @@ export class HostLink {
     return () => this.listeners.delete(listener);
   }
 
-  /** Listens (unix) or begins connecting (pipe); a unix start that fails leaves `startError` set. */
+  /** Listens (unix) or begins connecting (pipe); a unix start that fails leaves `startFailure` set. */
   async start(): Promise<void> {
     this.stopped = false;
     if (this.options.transport === 'pipe') {
@@ -397,11 +398,20 @@ export class HostLink {
     try {
       await this.listen();
       this._listening = true;
-      this._startError = null;
+      this._startFailure = null;
     } catch (e) {
-      this._startError = e instanceof Error ? e.message : String(e);
-      this.options.log(`host link not listening: ${this._startError}`);
+      const detail = e instanceof Error ? e.message : String(e);
+      const code = (e as NodeJS.ErrnoException).code === 'EADDRINUSE' ? 'pipe_in_use' : 'link_start_failed';
+      this._startFailure = { code, ...(detailOf(detail) !== undefined && { detail }) };
+      this.options.log(`host link not listening: ${code}: ${detail}`);
     }
+  }
+
+  /** The renderer launched as `character` failed before or after its hello: a `failed` character event, so a switch waiting
+   *  for its hello ends at once. */
+  rendererFailed(character: string, failure: Failure): void {
+    this.emit({ kind: 'character', event: { kind: 'failed', id: character, reason: failure.code,
+      ...(failure.detail !== undefined && { detail: failure.detail }) } });
   }
 
   stop(): void {
@@ -761,9 +771,13 @@ export class HostLink {
     // The touch switches after the tier.
     this.sendTouchSettings(c);
     this.options.log(`hello character=${character ?? ''} capabilities=${c.capabilities.join(',')}`);
+    const fellBack = helloFallback(hello);
+    if (fellBack !== null) {
+      this.options.log(`hello fallback requested=${fellBack.requested} code=${fellBack.code}${fellBack.detail !== undefined ? ` detail=${fellBack.detail}` : ''}`);
+    }
     this.emit({ kind: 'hello', hello });
     if (character !== null) {
-      this.emit({ kind: 'character', event: { kind: 'current', id: character } });
+      this.emit({ kind: 'character', event: { kind: 'current', id: character, ...(fellBack !== null && { fallback: fellBack }) } });
       this.reportLooks(hello, character, true);
     }
     // One `set_mod_settings` per remembered appearance she lists.
@@ -890,7 +904,9 @@ export class HostLink {
       this.emit({ kind: 'character', event: { kind: 'changed', id } });
       this.reportLooks(m, id, false);
     } else {
-      this.emit({ kind: 'character', event: { kind: 'failed', id, reason } });
+      const detail = failureOf(m)?.detail;
+      if (detail !== undefined) this.options.log(`character_change_failed id=${id} detail=${detail}`);
+      this.emit({ kind: 'character', event: { kind: 'failed', id, reason, ...(detail !== undefined && { detail }) } });
     }
     return true;
   }
@@ -1480,7 +1496,7 @@ export class HostLink {
       this.characterRequest = null;
       this.timedOutCharacter = id;
       this.options.log(`set_character id=${id} timed out`);
-      this.emit({ kind: 'character', event: { kind: 'failed', id, reason: 'timeout' } });
+      this.emit({ kind: 'character', event: { kind: 'failed', id, reason: 'switch_timeout' } });
     });
     this.characterRequest = { id, timer };
     return this.write(c, m);

@@ -1,6 +1,7 @@
 // C11 composition locks, component manifests and the split import index as the shell reads them, the failure reasons, and what a missing component does
 // to the supervised children (docs/components.md §5). Reading files and the tree hash are src/main/components.ts's.
-import { type Backoff, type ChildState, crashState } from './agentd.ts';
+import { type Backoff, type ChildState, crashState, failedState } from './agentd.ts';
+import type { Failure } from './c3.ts';
 import type { Config, ShellPlatform } from './config.ts';
 import { isObject } from './json.ts';
 
@@ -193,10 +194,11 @@ export function rendererPreflight(config: Config): ChildState | null {
   return null;
 }
 
-/** The renderer's state after it exits: 78 (package and program differ), 69 (no usable Metal device) and 71 (Vulkan cannot run)
- * fail without a restart. */
-export function rendererExit(status: number | null, signal: string | null, backoff: Backoff): ChildState {
-  if (signal === null && status === 78) return { kind: 'failed', reason: '角色包与程序版本不符' };
-  if (signal === null && (status === 69 || status === 71)) return { kind: 'failed', reason: '无法使用 GPU' };
-  return crashState(backoff.recordCrash());
+/** The renderer's state after it exits: 78 (the package does not load), 69 (no usable Metal device) and 71 (Vulkan cannot run)
+ * fail without a restart. `cause` is the failure it gave; without its code the exit status's generic one stands. */
+export function rendererExit(status: number | null, signal: string | null, backoff: Backoff, cause: Partial<Failure> = {}): ChildState {
+  const as = (generic: string): Failure => ({ code: cause.code ?? generic, ...(cause.detail !== undefined && { detail: cause.detail }) });
+  if (signal === null && status === 78) return failedState(as('load_failed'), 'load_failed');
+  if (signal === null && (status === 69 || status === 71)) return failedState(as('gpu_unavailable'), 'gpu_unavailable');
+  return crashState(backoff.recordCrash(), as('host_exit'));
 }

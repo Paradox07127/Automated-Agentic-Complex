@@ -106,7 +106,7 @@ import {
   chromiumSwitches, insertPageChrome, packagePickerProperties, pageWindowOptions, setNotificationId, shellPlatform, trayImage,
 } from './platform/index.ts';
 import type { PlacementSpace } from './platform/screens.ts';
-import { PreviewController } from './preview/controller.ts';
+import { PreviewController, previewFailureRecord } from './preview/controller.ts';
 import { loadMotionLibrary } from './preview/library.ts';
 import { activeDevice, PipeTransport } from './preview/pipe.ts';
 import { type PreviewAddon, WindowPreview } from './preview/window.ts';
@@ -1315,8 +1315,14 @@ ipcMain.handle(BRIDGE_INVOKE, (e, message: unknown): Reply | Promise<Reply> => {
   if (!entry || !frame) return { ok: false, error: { code: 'forbidden_frame', detail: 'no bridge surface' } };
   const win = BrowserWindow.fromWebContents(e.sender);
   if (win) pageContents.set(entry.page, win.webContents);
-  return handle(entry.surface, { mainFrame: frame === e.sender.mainFrame, origin: frame.origin }, message, entry.ops ?? ops, entry.page,
+  const reply = handle(entry.surface, { mainFrame: frame === e.sender.mainFrame, origin: frame.origin }, message, entry.ops ?? ops, entry.page,
     (op, code) => recordError(config?.supportDir ?? supportDir, { component: 'bridge', code: 'op_failed', message: `${op} ${code}`, req: op }));
+  // A live preview's failure is recorded with its code and detail.
+  void Promise.resolve(reply).then((r) => {
+    const record = previewFailureRecord((message as { op?: unknown } | null)?.op, r, currentCharacterOf(switcher, hostLink, launched));
+    if (record !== null) recordError(config?.supportDir ?? supportDir, record);
+  });
+  return reply;
 });
 
 /** The Mac's app menu, its 前往 by the plug-ins agentd runs with; set again at each start of agentd. Windows gets none, not

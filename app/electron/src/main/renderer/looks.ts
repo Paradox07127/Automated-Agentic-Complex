@@ -6,6 +6,7 @@ import {
 } from '../../common/looks.ts';
 import { savedAppearance, savedHiddenLayers } from '../../common/placement.ts';
 import { agentdSwitchPorts, type SwitchPorts } from '../../common/switch.ts';
+import { recordError } from '../log.ts';
 import { readObject, writeObject } from '../ops/settings.ts';
 import { readState, saveHiddenLayers, saveLastAppearance, saveLastCharacter } from '../placement/store.ts';
 import { ActionFailure, type HostLink, type LinkEvent, type Remembered } from './link.ts';
@@ -54,6 +55,7 @@ export function linkSwitchPorts(o: {
     setCharacter: (id) => o.link.sendSetCharacter(id, lastAppearance(o.supportDir, id)),
     persist: (id) => saveLastCharacter(o.supportDir, id),
     log: (line) => o.log(`AVATAR ${line}`),
+    record: (e) => recordError(o.supportDir, e),
   };
 }
 

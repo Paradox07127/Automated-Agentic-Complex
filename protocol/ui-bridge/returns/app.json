@@ -38,6 +38,8 @@
       "processes.*.backoff",
       "processes.*.reason",
       "processes.*.stage",
+      "processes.*.code",
+      "processes.*.detail",
       "character.current",
       "character.shown",
       "character.agentd",
@@ -60,14 +62,18 @@
           "pid": 1,
           "backoff": null,
           "reason": null,
-          "stage": null
+          "stage": null,
+          "code": null,
+          "detail": null
         },
         "avatar": {
           "state": "running",
           "pid": 1,
           "backoff": null,
           "reason": null,
-          "stage": null
+          "stage": null,
+          "code": null,
+          "detail": null
         }
       },
       "character": {
@@ -119,6 +125,8 @@
     "nullable": [
       "*.pid",
       "*.backoff",
+      "*.code",
+      "*.detail",
       "*.cpuPercent",
       "*.memoryMB",
       "*.history[].cpuPercent",
@@ -129,6 +137,8 @@
         "state": "running",
         "pid": 1,
         "backoff": null,
+        "code": null,
+        "detail": null,
         "cpuPercent": 1,
         "memoryMB": 1,
         "history": [
@@ -143,6 +153,8 @@
         "state": "running",
         "pid": 1,
         "backoff": null,
+        "code": null,
+        "detail": null,
         "cpuPercent": 1,
         "memoryMB": 1,
         "history": [

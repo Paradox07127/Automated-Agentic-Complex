@@ -7,8 +7,8 @@ import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, rea
 import { constants } from 'node:os';
 import { join, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
-import { Backoff, type ChildState, launchFailure, sameState, stateText } from '../../common/agentd.ts';
-import { type Failure, failureOf } from '../../common/c3.ts';
+import { Backoff, type ChildState, failedState, failureReason, launchFailure, sameState, stateText } from '../../common/agentd.ts';
+import { detailOf, type Failure, failureOf, MAX_DETAIL } from '../../common/c3.ts';
 import { rendererExit, rendererPreflight } from '../../common/components.ts';
 import type { Config, ShellPlatform } from '../../common/config.ts';
 import { modArgument, storedModSettings } from '../../common/looks.ts';
@@ -22,12 +22,12 @@ export const RENDERER_TIMING = { startup: 180, poll: 0.2, stop: 4 } as const;
 
 export type LoadingStage = 'starting' | 'loading_character' | 'loading_animations' | 'preparing_graphics' | 'connecting' | 'ready' | 'failed';
 
-/** What the loading panel shows. */
+/** What the loading panel shows; `code` and `detail` the failure's, where known. */
 export type Loading =
   | { kind: 'hidden' }
   | { kind: 'loading'; character: string; stage: LoadingStage }
-  | { kind: 'recovering'; character: string; seconds: number }
-  | { kind: 'failed'; message: string };
+  | ({ kind: 'recovering'; character: string; seconds: number } & Partial<Failure>)
+  | ({ kind: 'failed'; message: string } & Partial<Failure>);
 
 /** Null when the file is missing, over 4096 bytes, not the schema or another pid's; `code` and `detail` the failure's
  *  (protocol/errors/README.md) when the file has them. */
@@ -215,14 +215,48 @@ export function lastErrorLine(path: string, from: number): string | null {
   }
 }
 
+/** What a run that exited on its own last wrote to `path` from byte `from` on (its last 64 KiB): its last Python traceback,
+ *  else its last `error:` line, else all of it; the last MAX_DETAIL characters of that, null when it wrote nothing. */
+export function exitCause(path: string, from: number): string | null {
+  let fd: number;
+  try {
+    fd = openSync(path, 'r');
+  } catch {
+    return null;
+  }
+  try {
+    const size = fstatSync(fd).size, start = Math.max(from <= size ? from : 0, size - 65536), chunk = Buffer.alloc(size - start);
+    const text = chunk.subarray(0, readSync(fd, chunk, 0, chunk.length, start)).toString('utf8').replace(/\r\n/g, '\n').trim();
+    if (text === '') return null;
+    const traceback = text.lastIndexOf('Traceback (most recent call last):');
+    const cause = traceback !== -1 ? text.slice(traceback) : text.split('\n').findLast((l) => l.startsWith('error:')) ?? text;
+    return [...cause].slice(-MAX_DETAIL).join('');
+  } catch {
+    return null;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** The failure of an `error: <code>: <detail>` line (protocol/errors/README.md); null for any other line. */
+export function errorLineFailure(line: string): Failure | null {
+  const m = /^error: ([a-z][a-z0-9_]*)(?:: (.+))?$/s.exec(line);
+  if (m === null) return null;
+  const detail = m[2] === undefined ? undefined : detailOf([...m[2]].slice(0, MAX_DETAIL).join(''));
+  return { code: m[1]!, ...(detail !== undefined && { detail }) };
+}
+
 /** What the supervisor needs of the host link. */
 export interface RendererLink {
   readonly listening: boolean;
-  readonly startError: string | null;
+  /** Why it is not listening; null while it is. */
+  readonly startFailure: Failure | null;
   readonly path: string;
   readonly connected: boolean;
   readonly currentCharacter: string | null;
   sendQuit(reason: string): boolean;
+  /** The renderer launched as `character` failed (a failed startup status, an exit on its own or its startup deadline). */
+  rendererFailed(character: string, failure: Failure): void;
 }
 
 export interface RendererOptions {
@@ -254,6 +288,10 @@ export interface RendererOptions {
 
 const seconds = () => Date.now() / 1000;
 
+/** The `code` and `detail` a state has. */
+const causeOf = (s: { code?: string; detail?: string }): Partial<Failure> =>
+  ({ ...(s.code !== undefined && { code: s.code }), ...(s.detail !== undefined && { detail: s.detail }) });
+
 export class RendererSupervisor {
   private readonly options: RendererOptions;
   private config: Config;
@@ -265,6 +303,9 @@ export class RendererSupervisor {
   private readonly quitReasons = new Map<number, { reason: string; logged: boolean }>();
   private startedAt = 0;
   private startupPath: string | null = null;
+  /** The character the running renderer was launched as, and the failure its startup status reported. */
+  private launched = '';
+  private startupFailure: Failure | null = null;
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private stopping: Promise<void> | undefined;
   /** Counts stop and restart calls; a restart starts the renderer only when no later one came while it was stopping. */
@@ -362,8 +403,9 @@ export class RendererSupervisor {
     this.log(`STATUS avatar=${stateText(state)}`);
     if (state.kind === 'stopped') this.setLoading({ kind: 'hidden' });
     // Only handleCrash puts it in backoff; requested stops go through stopped.
-    else if (state.kind === 'backoff') this.setLoading({ kind: 'recovering', character: this.options.character(), seconds: state.seconds });
-    else if (state.kind === 'failed') this.setLoading({ kind: 'failed', message: state.reason });
+    else if (state.kind === 'backoff') {
+      this.setLoading({ kind: 'recovering', character: this.options.character(), seconds: state.seconds, ...causeOf(state) });
+    } else if (state.kind === 'failed') this.setLoading({ kind: 'failed', message: state.reason, ...causeOf(state) });
     this.options.onStatus?.(state);
   }
 
@@ -390,7 +432,7 @@ export class RendererSupervisor {
       return this.setState({ kind: 'stopped' });
     }
     const link = this.options.link;
-    if (link !== null && !link.listening) return this.setState({ kind: 'failed', reason: `角色连接没有建立：${link.startError ?? '未监听'}` });
+    if (link !== null && !link.listening) return this.setState(failedState(link.startFailure ?? { code: 'link_start_failed' }, 'link_start_failed'));
     const windows = this.options.platform === 'windows';
     const executable = this.config.avatarExecutable ?? (windows ? null : bundleExecutable(this.config.avatarApp));
     if (executable === null) {
@@ -405,6 +447,8 @@ export class RendererSupervisor {
     }
     const startupPath = join(run, `startup-${randomUUID().toUpperCase()}.json`);
     this.startupPath = startupPath;
+    this.launched = character;
+    this.startupFailure = null;
     this.setLoading({ kind: 'loading', character, stage: 'starting' });
     const args = rendererArguments({ config: this.config, settings: this.options.settings(), state: this.options.state(), character,
       parentPid: process.pid, startupPath, socketPath: link?.path ?? null, captureDir: this.options.captureDir,
@@ -425,7 +469,11 @@ export class RendererSupervisor {
     if (status !== null) {
       if (status.stage === 'failed') {
         this.clearStartupStatus();
-        return this.setLoading({ kind: 'failed', message: '角色加载失败' });
+        const failure: Failure = { code: status.code ?? 'load_failed', ...(status.detail !== undefined && { detail: status.detail }) };
+        this.startupFailure = failure;
+        this.log(`AVATAR_LOADING character=${character} stage=failed code=${failure.code}${failure.detail !== undefined ? ` detail=${failure.detail}` : ''}`);
+        link?.rendererFailed(character, failure);
+        return this.setLoading({ kind: 'failed', message: failureReason(failure.code, 'load_failed'), ...failure });
       }
       if (status.stage === 'ready') {
         if (link === null || (link.connected && link.currentCharacter === status.character)) {
@@ -440,7 +488,9 @@ export class RendererSupervisor {
       child.kill('SIGKILL');
       this.child = null;
       this.clearStartupStatus();
-      return this.setState({ kind: 'failed', reason: '角色准备超时，请重新启动' });
+      const failure = { code: 'startup_timeout', detail: `no ready startup status within ${RENDERER_TIMING.startup} s` };
+      link?.rendererFailed(character, failure);
+      return this.setState(failedState(failure));
     }
     if (stage !== lastStage) {
       this.log(`AVATAR_LOADING character=${character} stage=${stage}`);
@@ -493,7 +543,13 @@ export class RendererSupervisor {
       this.generation += 1;
       this.child = null;
       this.clearStartupStatus();
-      const next = rendererExit(code, signal, this.backoff);
+      // Its own `error: <code>: <detail>`, else its startup status's failure, else the line as the detail of the status's code.
+      const failure: Partial<Failure> = (cause !== null ? errorLineFailure(cause) : null) ?? this.startupFailure
+        ?? (cause !== null ? causeOf({ detail: detailOf(cause.replace(/^error:\s*/, '')) }) : {});
+      const next = rendererExit(code, signal, this.backoff, failure);
+      if (quit === undefined && how !== 'status=0' && (next.kind === 'failed' || next.kind === 'backoff')) {
+        this.options.link?.rendererFailed(this.launched, { code: next.code ?? 'host_exit', ...causeOf({ detail: next.detail }) });
+      }
       this.setState(next);
       if (next.kind !== 'backoff') return;
       const retry = this.generation;

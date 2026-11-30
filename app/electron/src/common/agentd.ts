@@ -1,12 +1,32 @@
 // agentd's supervision:
 // the states, the restart backoff, the health deadlines and the C9 command line. Processes and timers are src/main's.
+import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
+import type { FailureTable } from '../../../../protocol/errors/errors.generated.ts';
+import type { Failure } from './c3.ts';
 import { type Config, firstMissingComponent, launchAgentdDir, SERVICE_IDS, type ShellPlatform } from './config.ts';
 import { PLUGIN_IDS } from './plugins.ts';
 
+/** `code` and `detail` (protocol/errors/README.md) say why it crashed or failed, where known. */
 export type ChildState =
   | { kind: 'stopped' } | { kind: 'starting' } | { kind: 'running' } | { kind: 'portInUse' }
-  | { kind: 'backoff'; seconds: number }
-  | { kind: 'failed'; reason: string };
+  | { kind: 'backoff'; seconds: number; code?: string; detail?: string }
+  | { kind: 'failed'; reason: string; code?: string; detail?: string };
+
+const FAILURES = new Map((errors as FailureTable).errors.map((e) => [e.code as string, e]));
+
+/** `code` is one of protocol/errors/errors.json's. */
+export const knownFailure = (code: string): boolean => FAILURES.has(code);
+
+/** protocol/errors/errors.json's `user_reason` of `code`, or of `generic` for a code the table lacks. */
+export function failureReason(code: string, generic = code): string {
+  return (FAILURES.get(code) ?? FAILURES.get(generic))?.user_reason ?? code;
+}
+
+/** The failed state of `failure`, its `reason` failureReason's. */
+export function failedState(failure: Failure, generic = failure.code): ChildState {
+  return { kind: 'failed', reason: failureReason(failure.code, generic), code: failure.code,
+    ...(failure.detail !== undefined && { detail: failure.detail }) };
+}
 
 /** As in companion.log's `STATUS agentd=<state>` lines. */
 export function stateText(s: ChildState): string {
@@ -77,11 +97,12 @@ export class Backoff {
   }
 }
 
-/** The state after a crash the backoff decided on. */
-export function crashState(decision: BackoffDecision): ChildState {
+/** The state after a crash the backoff decided on: the backoff carries `cause`, the trip is `crash_loop` with it as detail. */
+export function crashState(decision: BackoffDecision, cause?: Failure): ChildState {
+  const detail = cause && `${cause.code}${cause.detail !== undefined ? `: ${cause.detail}` : ''}`;
   return decision === 'tripped'
-    ? { kind: 'failed', reason: `${Backoff.window} 秒内崩溃 ${Backoff.crashLimit} 次` }
-    : { kind: 'backoff', seconds: decision.retry };
+    ? { kind: 'failed', reason: `${Backoff.window} 秒内崩溃 ${Backoff.crashLimit} 次`, code: 'crash_loop', ...(detail !== undefined && { detail }) }
+    : { kind: 'backoff', seconds: decision.retry, ...cause };
 }
 
 export type Health =

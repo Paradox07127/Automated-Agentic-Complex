@@ -79,6 +79,7 @@ class FakeAvatar {
     const windows = this.mode === 'windows';
     if (m.type === 'set_character' && !windows) {
       if (m.id === 'cedar') return this.send({ type: 'character_change_failed', id: m.id, reason: 'unknown_character' });
+      if (m.id === 'dahlia') return this.send({ type: 'character_change_failed', id: m.id, reason: 'load_failed', detail: 'Step(dahlia): missing clip idle' });
       this.character = m.id as string;
       this.appearance = typeof m.appearance === 'string' ? m.appearance : 'default';
       this.hidden = Array.isArray(m.hidden_layers) ? m.hidden_layers as string[] : [];
@@ -219,18 +220,21 @@ test("a switch the renderer refuses aborts agentd's prepared switch and keeps th
     assert.deepEqual(s.agentd.calls, ['POST /character/prepare cedar', 'POST /character/abort s-cedar']);
     assert.equal(s.switcher.current, 'aster');
     assert.equal(readState(s.support).last_character, 'aster');
+    // The renderer's detail of why reaches the page.
+    assert.deepEqual(await s.call('character.switchTo', 'dahlia'),
+      { ok: true, value: { ok: false, stage: 'avatar', reason: 'load_failed', detail: 'Step(dahlia): missing clip idle' } });
   } finally {
     s.done();
   }
 });
 
-test('the Windows renderer answers no set_character: after 11 s it fails as timeout and agentd\'s switch is aborted; a late character_changed is switched back', { skip: UNIX_LINK }, async () => {
+test('the Windows renderer answers no set_character: after 11 s it fails as switch_timeout and agentd\'s switch is aborted; a late character_changed is switched back', { skip: UNIX_LINK }, async () => {
   const s = await stack({ state: { last_character: 'aster' } });
   try {
     const a = await s.avatar('windows');
     assert.deepEqual(a.got[0]!.capabilities, ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings']);
     const began = Date.now();
-    assert.deepEqual(await s.call('character.switchTo', 'birch'), { ok: true, value: { ok: false, stage: 'avatar', reason: 'timeout' } });
+    assert.deepEqual(await s.call('character.switchTo', 'birch'), { ok: true, value: { ok: false, stage: 'avatar', reason: 'switch_timeout' } });
     assert.ok(Date.now() - began >= 100, `${Date.now() - began} ms: the link waits 11 s, scaled by 0.01`);
     assert.deepEqual(s.agentd.calls, ['POST /character/prepare birch', 'POST /character/abort s-birch']);
     assert.equal(s.link.currentCharacter, 'aster');
@@ -447,7 +451,7 @@ test('restartOnly (Windows, efw takes no set_character): a switch restarts the r
   assert.deepEqual(calls.splice(0), ['prepare birch', 'restart birch', 'commit birch']);
   assert.deepEqual([sw.current, remembered], ['birch', 'birch']);
 
-  assert.deepEqual(await sw.switchOutcome('aster'), { kind: 'failed', stage: 'avatar', reason: 'timeout' });
+  assert.deepEqual(await sw.switchOutcome('aster'), { kind: 'failed', stage: 'avatar', reason: 'switch_timeout', detail: 'no hello within 0.2 s' });
   assert.deepEqual(calls.splice(0), ['prepare aster', 'restart aster', 'abort aster', 'restart birch']);
   assert.deepEqual([sw.current, remembered], ['birch', 'birch']);
 

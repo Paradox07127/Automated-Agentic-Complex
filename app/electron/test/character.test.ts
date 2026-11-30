@@ -182,7 +182,7 @@ test('a package imported into a library agentd runs without a character restarts
   assert.equal(fake.tools.at(-1)![2], join('/pkg', 'si'));
   assert.equal(fake.rosters, 3);
   fake.tool = () => ({ last: '', status: 2, stderr: 'bad package' });
-  assert.deepEqual(await call('character.importPackage'), { ok: true, value: { ok: false, reason: '角色包导入失败：bad package' } });
+  assert.deepEqual(await call('character.importPackage'), { ok: true, value: { ok: false, reason: 'internal_error', detail: 'bad package' } });
   assert.equal(fake.rosters, 3);
 }));
 

@@ -90,6 +90,33 @@ test('each agentd launch passes the character the option gives at that launch', 
   }
 });
 
+test('an agentd that exits on its own is recorded as agentd_exit with its last traceback, and backs off with that code and detail', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'crash-')), support = join(dir, 's');
+  mkdirSync(support);
+  const script = join(dir, 'agentd.cjs'), configPath = join(dir, 'config.json');
+  writeFileSync(script, String.raw`console.log('agentd: starting');
+console.error('Traceback (most recent call last):\n  File "agentd.py", line 3, in <module>\nValueError: catalog unreadable');
+process.exit(1);`);
+  writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }], agentd_dir: dir, python: process.execPath,
+    agentd_port: await freePort(), support_dir: support, agentd_state_dir: join(dir, 'state') }));
+  const states: unknown[] = [];
+  const supervisor = new AgentdSupervisor({ config: loadConfig(configPath), launcherScript: script, character: '', onStatus: (s) => states.push(s) });
+  const traceback = 'Traceback (most recent call last):\n  File "agentd.py", line 3, in <module>\nValueError: catalog unreadable';
+  try {
+    supervisor.start();
+    assert.ok(await until(20, () => supervisor.state.kind === 'backoff'), JSON.stringify(supervisor.state));
+    assert.deepEqual(supervisor.state, { kind: 'backoff', seconds: 1, code: 'agentd_exit', detail: traceback });
+    await supervisor.stop();
+    await flushLogs();
+    const records = readFileSync(join(support, 'logs/error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    assert.deepEqual(records.map((x) => [x.component, x.code, x.message, x.detail]), [['agentd', 'agentd_exit', 'status=1', traceback]]);
+    assert.match(readFileSync(join(support, 'logs/companion.log'), 'utf8'), /exit child=agentd status=1 runtime=\d+\.\d{3}s cause=ValueError: catalog unreadable\n/);
+  } finally {
+    await supervisor.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a stop while a restart is stopping agentd wins: agentd stays stopped', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'quit-')), support = join(dir, 's');
   mkdirSync(support);

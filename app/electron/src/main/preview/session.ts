@@ -1,6 +1,9 @@
 // The character page's live preview from the desktop renderer over its rendezvous, Mach on macOS and a named pipe on Windows:
 // one connection while the window lives and the preview was on screen within `releaseAfter`, `pause` while it is not on screen and
 // `resume` after, `ack` once the GPU is through with a frame, frames of an older `load_id` dropped (and acked).
+import { BridgeFailure } from '../../common/bridge.ts';
+import { detailOf, type Failure, failureOf } from '../../common/c3.ts';
+import { ADAPTER_MISMATCH } from './pipe.ts';
 
 /** A frame's `surface` as the transport (native/mac/preview.m, pipe.ts) hands it over. */
 export interface PreviewSurface {
@@ -89,8 +92,12 @@ export function previewOutput(rect: { w: number; h: number }, scale: number): [n
   return [OUTPUT_MAX, Math.max(240, Math.floor((OUTPUT_MAX * rect.h) / rect.w / 16) * 16)];
 }
 
-/** The preview could not play; its message is the page's reason. */
-export class PreviewFailure extends Error {}
+/** The preview could not play: `code` from protocol/errors/errors.json, `detail` the original text, as the page gets them. */
+export class PreviewFailure extends BridgeFailure {
+  constructor(code: string, detail = '') {
+    super(code, detail);
+  }
+}
 
 export interface SessionOptions<S> {
   transport: PreviewTransport<S>;
@@ -108,7 +115,19 @@ export interface SessionOptions<S> {
   position?(p: StagePosition | null): void;
 }
 
-type Phase = { kind: 'idle' | 'loading' | 'live' } | { kind: 'failed'; reason: string };
+type Phase = { kind: 'idle' | 'loading' | 'live' } | { kind: 'failed'; failure: Failure };
+
+const NOT_SENT: Failure = { code: 'preview_disconnected', detail: 'request not sent: too large or the connection is gone' };
+const CODE = /^[a-z][a-z0-9_]*$/;
+
+/** The failure of an `error` or `disconnected` event: a `reason` that is a code with its `detail`, else `generic` with the reason as
+ *  its detail; the pipe's adapter mismatch is preview_adapter_mismatch. */
+function eventFailure(m: Record<string, unknown>, generic: Failure): Failure {
+  const f = failureOf(m);
+  if (f === null) return generic;
+  if (f.code === ADAPTER_MISMATCH) return { code: 'preview_adapter_mismatch', detail: ADAPTER_MISMATCH };
+  return CODE.test(f.code) ? f : { code: generic.code, detail: detailOf(f.code) ?? generic.detail ?? f.code };
+}
 
 const sameSelection = (a: PreviewSelection, b: PreviewSelection | null) => b !== null && JSON.stringify(a) === JSON.stringify(b);
 /** The same playback asked for again: only her look, render arguments or output differ. */
@@ -181,7 +200,7 @@ export class PreviewSession<S> {
         message.action = value.action;
       }
       if (!this.send(message)) {
-        this.fail('预览请求发不出去（太大或连接已断）');
+        this.fail(NOT_SENT);
         return this.settled();
       }
       // A load starts the service playing; a stage stands at its first frame, silent, until the page resumes it.
@@ -201,13 +220,13 @@ export class PreviewSession<S> {
 
   /** Preview `sequence` on top of the drawn load. */
   async sequence(clips: string[], blendSeconds: number[]): Promise<void> {
-    if (!this.connected || this.selection === null || this.phase.kind !== 'live') throw new PreviewFailure('预览还没有载入');
+    if (!this.connected || this.selection === null || this.phase.kind !== 'live') throw new PreviewFailure('preview_disconnected', 'no drawn load to sequence on');
     this.phase = { kind: 'loading' };
     this.played = true;
     this.sequenced = true;
     const expected = this.nextLoad();
     if (!this.send({ op: 'sequence', clips, blend_s: blendSeconds, load_id: expected })) {
-      this.fail('预览请求发不出去（太大或连接已断）');
+      this.fail(NOT_SENT);
       return this.settled();
     }
     // A sequence starts the service playing.
@@ -262,7 +281,7 @@ export class PreviewSession<S> {
   /** The window is gone: ends the connection; nothing of it is handled after. */
   disconnect(): void {
     this.endConnection();
-    this.fail('预览已关闭', false);
+    this.fail({ code: 'preview_disconnected', detail: 'the window closed' });
   }
 
   /** Off screen for `releaseAfter`: ends the connection but keeps the selection, so the next load of it does not replay a drawn one-shot. */
@@ -276,7 +295,7 @@ export class PreviewSession<S> {
     this.phase = { kind: 'idle' };
     const ended = this.waiters;
     this.waiters = [];
-    for (const w of ended) w.reject(new PreviewFailure('预览已关闭'));
+    for (const w of ended) w.reject(new PreviewFailure('preview_disconnected', 'released off screen'));
   }
 
   private endConnection(): void {
@@ -290,7 +309,7 @@ export class PreviewSession<S> {
   private settled(): Promise<void> {
     switch (this.phase.kind) {
       case 'live': return Promise.resolve();
-      case 'failed': return Promise.reject(new PreviewFailure(this.phase.reason));
+      case 'failed': return Promise.reject(new PreviewFailure(this.phase.failure.code, this.phase.failure.detail));
       default: return new Promise((resolve, reject) => this.waiters.push({ load: this.loadID, resolve, reject }));
     }
   }
@@ -304,7 +323,7 @@ export class PreviewSession<S> {
     this.endPosition();
     const replaced = this.waiters;
     this.waiters = [];
-    for (const w of replaced) w.reject(new PreviewFailure('预览换成了新的请求'));
+    for (const w of replaced) w.reject(new PreviewFailure('superseded', 'replaced by a newer request'));
     return this.loadID;
   }
 
@@ -329,25 +348,25 @@ export class PreviewSession<S> {
         this.options.log(`character preview load_id=${expected} no first frame yet: off screen, waits again on resume`);
         return;
       }
-      this.fail('预览等待首帧超时');
+      this.fail({ code: 'preview_first_frame_timeout', detail: `no first frame within ${this.options.firstFrameTimeout ?? 15_000} ms` });
     }, this.options.firstFrameTimeout ?? 15_000);
   }
 
-  private fail(reason: string, report = true): void {
+  private fail(failure: Failure): void {
     if (this.timeout !== null) clearTimeout(this.timeout);
     this.timeout = null;
     this.endProgress();
     this.endPosition();
-    if (report) this.options.log(`character preview load_id=${this.loadID} failed: ${reason}`);
+    this.options.log(`character preview load_id=${this.loadID} failed: ${failure.code}${failure.detail !== undefined ? `: ${failure.detail}` : ''}`);
     if (this.connected && !this.servicePaused) {
       this.servicePaused = true;
       this.send({ op: 'pause' });
     }
     this.selection = null;
-    this.phase = { kind: 'failed', reason };
+    this.phase = { kind: 'failed', failure };
     const ended = this.waiters;
     this.waiters = [];
-    for (const w of ended) w.reject(new PreviewFailure(reason));
+    for (const w of ended) w.reject(new PreviewFailure(failure.code, failure.detail));
   }
 
   private reportProgress(fraction: number): void {
@@ -388,12 +407,12 @@ export class PreviewSession<S> {
     switch (message.event) {
       case 'error':
         if (message.load_id !== this.loadID) return;
-        this.fail(typeof message.reason === 'string' ? message.reason : '预览出错');
+        this.fail(eventFailure(message, { code: 'preview_pack_load_failed' }));
         return;
       case 'disconnected':
         if (!this.connected) return;
         this.connected = false;
-        this.fail(typeof message.reason === 'string' ? message.reason : '预览服务断开了');
+        this.fail(eventFailure(message, { code: 'preview_disconnected', detail: 'the preview service went away' }));
         return;
       case 'progress':
         if (this.selection === null || message.load_id !== this.loadID || this.phase.kind !== 'loading' || typeof message.fraction !== 'number') return;

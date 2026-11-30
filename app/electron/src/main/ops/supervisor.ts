@@ -16,7 +16,9 @@ export function slotText(state: SlotState): string {
 /** protocol.ts `ProcessState`; CPU and memory are null when unread. */
 export function processState(state: SlotState, pid: number | undefined,
   usage: { cpuPercent: number | null; memoryMB: number | null } = { cpuPercent: null, memoryMB: null }): Record<string, unknown> {
-  return { state: slotText(state), pid: pid ?? null, backoff: state.kind === 'backoff' ? state.seconds : null, ...usage };
+  const cause = state.kind === 'backoff' || state.kind === 'failed' ? state : null;
+  return { state: slotText(state), pid: pid ?? null, backoff: state.kind === 'backoff' ? state.seconds : null,
+    code: cause?.code ?? null, detail: cause?.detail ?? null, ...usage };
 }
 
 /** Memory as macOS's `ps -o rss=` gives it (resident KiB), in MB; null when gone or unreadable. */

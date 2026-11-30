@@ -2,7 +2,7 @@
 // and prepare's same_character means agentd's half of the switch is already done.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CharacterSwitch, type SetResult, type SwitchPorts } from '../src/common/switch.ts';
+import { agentdSwitchPorts, CharacterSwitch, type SetResult, type SwitchPorts } from '../src/common/switch.ts';
 import { settle } from './wait.ts';
 
 
@@ -130,4 +130,66 @@ test('a renderer that does not know the target (unknown_character) restarts as t
   assert.deepEqual(await outcome, { kind: 'switched' });
   assert.equal(sw.current, 'b');
   assert.deepEqual(commits, ['b']);
+});
+
+test('restartOnly: a renderer that fails before its hello fails the switch at once with its code and detail, logged and recorded as switch_failed', async () => {
+  const restarts: string[] = [], aborts: string[] = [], lines: string[] = [], records: unknown[] = [];
+  const sw = setup({ restartAvatar: (id) => { restarts.push(id); }, abort: async (id) => { aborts.push(id); return { kind: 'aborted' }; },
+    log: (line) => lines.push(line), record: (e) => records.push(e) });
+  sw.restartOnly = true;
+  sw.avatar({ kind: 'current', id: 'a' });
+  const began = performance.now();
+  const outcome = sw.switchOutcome('b');
+  await settle(20);
+  assert.deepEqual(restarts, ['b']);
+  sw.avatar({ kind: 'failed', id: 'b', reason: 'pack_frame_missing', detail: 'no vulkan\\frame.bin in C:\\lib\\b' });
+  assert.deepEqual(await outcome, { kind: 'failed', stage: 'avatar', reason: 'pack_frame_missing', detail: 'no vulkan\\frame.bin in C:\\lib\\b' });
+  assert.ok(performance.now() - began < 5000, 'no wait for the 60 s hello timeout');
+  assert.deepEqual(sw.failure, { target: 'b', stage: 'avatar', reason: 'pack_frame_missing', detail: 'no vulkan\\frame.bin in C:\\lib\\b' });
+  assert.deepEqual([restarts, aborts], [['b', 'a'], ['b']]);
+  assert.ok(lines.includes('character switch a -> b failed on the avatar: pack_frame_missing: no vulkan\\frame.bin in C:\\lib\\b hello=none'), lines.join('\n'));
+  assert.deepEqual(records, [{ component: 'shell', code: 'switch_failed', message: 'a -> b pack_frame_missing', detail: 'no vulkan\\frame.bin in C:\\lib\\b' }]);
+});
+
+test('restartOnly: no hello in time is switch_timeout; a hello of another character is its fallback\'s code, else wrong_character', async () => {
+  const sw = setup({ restartAvatar: () => {} });
+  sw.restartOnly = true;
+  sw.helloTimeout = 0.05;
+  sw.avatar({ kind: 'current', id: 'a' });
+  assert.deepEqual(await sw.switchOutcome('b'), { kind: 'failed', stage: 'avatar', reason: 'switch_timeout', detail: 'no hello within 0.05 s' });
+  sw.helloTimeout = 60;
+  let outcome = sw.switchOutcome('b');
+  await settle(20);
+  sw.avatar({ kind: 'current', id: 'a', fallback: { requested: 'b', code: 'load_failed', detail: 'DecodingError: frame.bin' } });
+  assert.deepEqual(await outcome, { kind: 'failed', stage: 'avatar', reason: 'load_failed', detail: 'DecodingError: frame.bin' });
+  outcome = sw.switchOutcome('b');
+  await settle(20);
+  sw.avatar({ kind: 'current', id: 'a' });
+  assert.deepEqual(await outcome, { kind: 'failed', stage: 'avatar', reason: 'wrong_character', detail: 'hello character a' });
+});
+
+test('character_change_failed\'s detail and agentd\'s refusal detail reach the outcome, each recorded as switch_failed', async () => {
+  const records: unknown[] = [];
+  const sw = setup({ record: (e) => records.push(e) });
+  sw.avatar({ kind: 'current', id: 'a' });
+  const outcome = sw.switchOutcome('b');
+  await settle(20);
+  sw.avatar({ kind: 'failed', id: 'b', reason: 'load_failed', detail: 'Step(b): missing clip idle' });
+  assert.deepEqual(await outcome, { kind: 'failed', stage: 'avatar', reason: 'load_failed', detail: 'Step(b): missing clip idle' });
+  const agentd = agentdSwitchPorts({ json: async () => ({ status: 400, body: { error: 'file_sha_mismatch', detail: 'persona.md: sha256 differs' } }) });
+  const refused = setup({ prepare: agentd.prepare, record: (e) => records.push(e) });
+  refused.avatar({ kind: 'current', id: 'a' });
+  assert.deepEqual(await refused.switchOutcome('c'), { kind: 'failed', stage: 'prepare', reason: 'file_sha_mismatch', detail: 'persona.md: sha256 differs' });
+  assert.deepEqual(records, [
+    { component: 'shell', code: 'switch_failed', message: 'a -> b load_failed', detail: 'Step(b): missing clip idle' },
+    { component: 'shell', code: 'switch_failed', message: 'a -> c file_sha_mismatch', detail: 'persona.md: sha256 differs' }]);
+});
+
+test('a hello that fell back from the character it was launched with is a failure of that character, logged', () => {
+  const lines: string[] = [];
+  const sw = setup({ log: (line) => lines.push(line) });
+  sw.avatar({ kind: 'current', id: 'a', fallback: { requested: 'b', code: 'pack_corrupt', detail: 'persona.json: bad json' } });
+  assert.equal(sw.current, 'a');
+  assert.deepEqual(sw.failure, { target: 'b', stage: 'avatar', reason: 'pack_corrupt', detail: 'persona.json: bad json' });
+  assert.deepEqual(lines, ['character b did not load at launch, a shown instead: pack_corrupt: persona.json: bad json']);
 });

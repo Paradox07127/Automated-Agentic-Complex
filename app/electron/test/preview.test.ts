@@ -14,7 +14,7 @@ import { PushSource } from '../src/common/push.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { type PreviewHost, previewOps } from '../src/main/ops/preview.ts';
-import { PreviewController, type PreviewView } from '../src/main/preview/controller.ts';
+import { PreviewController, previewFailureRecord, type PreviewView } from '../src/main/preview/controller.ts';
 import { loadMotionLibrary, type MotionLibrary } from '../src/main/preview/library.ts';
 import { type CameraView, PreviewFailure, previewOutput, PreviewSession, type PreviewSelection, type StageControl,
   type StagePosition } from '../src/main/preview/session.ts';
@@ -152,10 +152,11 @@ test('off screen past releaseAfter it ends the connection; the next load connect
 test('the release after releaseAfter off screen and a first-frame wait that ends off screen are logged', async () => {
   const { s, presenter, logs } = session(10, 30);
   presenter.active = false;
-  s.load(selection()).catch(() => {});
+  const loaded = s.load(selection()).then(() => null, (e: unknown) => e);
   await new Promise((r) => setTimeout(r, 80));
   assert.deepEqual(logs, ['character preview load_id=1 no first frame yet: off screen, waits again on resume',
     'character preview load_id=1 released: off screen for 0.03 s']);
+  assert.deepEqual(await loaded, new PreviewFailure('preview_disconnected', 'released off screen'));
 });
 
 test('back on screen before releaseAfter it resumes on the same connection', async () => {
@@ -179,13 +180,15 @@ test('an error of the current load fails it and pauses; an error of another load
   const { s, transport, logs } = session();
   const loaded = s.load(selection());
   transport.emit({ event: 'error', load_id: 9, reason: 'old' });
-  transport.emit({ event: 'error', load_id: 1, reason: 'Invalid independent preview request' });
-  await assert.rejects(loaded, new PreviewFailure('Invalid independent preview request'));
+  transport.emit({ event: 'error', load_id: 1, reason: 'preview_pack_load_failed', detail: 'Invalid independent preview request' });
+  await assert.rejects(loaded, new PreviewFailure('preview_pack_load_failed', 'Invalid independent preview request'));
   assert.deepEqual(transport.sent.at(-1), { op: 'pause' });
-  assert.match(logs.join('\n'), /load_id=1 failed: Invalid independent preview request/);
-  // A failed selection loads again when asked again.
-  s.load(selection()).catch(() => {});
+  assert.match(logs.join('\n'), /load_id=1 failed: preview_pack_load_failed: Invalid independent preview request/);
+  // A failed selection loads again when asked again; a reason that is no code is the detail of preview_pack_load_failed.
+  const again = s.load(selection());
   assert.deepEqual(transport.sent.at(-1)?.load_id, 2);
+  transport.emit({ event: 'error', load_id: 2, reason: 'Missing clip wave' });
+  await assert.rejects(again, new PreviewFailure('preview_pack_load_failed', 'Missing clip wave'));
   s.disconnect();
 });
 
@@ -193,7 +196,7 @@ test('when the service goes away the load fails, and the next load connects agai
   const { s, transport, presenter } = session();
   const loaded = s.load(selection());
   transport.emit({ event: 'disconnected' });
-  await assert.rejects(loaded, new PreviewFailure('预览服务断开了'));
+  await assert.rejects(loaded, new PreviewFailure('preview_disconnected', 'the preview service went away'));
   const again = s.load(selection());
   assert.equal(transport.connections.length, 2, 'a new connection');
   // The first connection's late messages are dropped.
@@ -205,13 +208,14 @@ test('when the service goes away the load fails, and the next load connects agai
   s.disconnect();
 });
 
-test('closing the window ends the connection: the pending load fails, its messages and GPU completions are dropped, and a new window connects anew', async () => {
-  const { s, transport, presenter } = session();
+test('closing the window ends the connection: the pending load fails, logged, its messages and GPU completions are dropped, and a new window connects anew', async () => {
+  const { s, transport, presenter, logs } = session();
   const loaded = s.load(selection());
   transport.emit({ event: 'frame', load_id: 1 }, 'surface-a', 5);
   s.disconnect();
   assert.equal(transport.stops, 1);
-  await assert.rejects(loaded, new PreviewFailure('预览已关闭'));
+  await assert.rejects(loaded, new PreviewFailure('preview_disconnected', 'the window closed'));
+  assert.deepEqual(logs, ['character preview load_id=1 failed: preview_disconnected: the window closed']);
   const before = transport.sent.length;
   presenter.finish();
   transport.emit({ event: 'frame', load_id: 1 }, 'surface-a', 6, 0);
@@ -228,7 +232,7 @@ test('closing the window ends the connection: the pending load fails, its messag
 
 test('sequence needs a drawn load, sends a new load_id and resolves on its first frame', async () => {
   const { s, transport, presenter } = session();
-  await assert.rejects(s.sequence(['a'], []), new PreviewFailure('预览还没有载入'));
+  await assert.rejects(s.sequence(['a'], []), new PreviewFailure('preview_disconnected', 'no drawn load to sequence on'));
   const loaded = s.load(selection());
   transport.emit({ event: 'frame', load_id: 1 }, 'surface-a', 1);
   presenter.finish();
@@ -246,7 +250,7 @@ test('sequence needs a drawn load, sends a new load_id and resolves on its first
 
 test('a load whose first frame never comes fails after the timeout', async () => {
   const { s } = session(20);
-  await assert.rejects(s.load(selection()), new PreviewFailure('预览等待首帧超时'));
+  await assert.rejects(s.load(selection()), new PreviewFailure('preview_first_frame_timeout', 'no first frame within 20 ms'));
   s.disconnect();
 });
 
@@ -270,7 +274,7 @@ test('a load the transport cannot send fails at once with why', async () => {
   const { s, transport } = session(2000);
   transport.send = (json: string) => { transport.sent.push(JSON.parse(json) as Message); return false; };
   const started = performance.now();
-  await assert.rejects(s.load(selection()), new PreviewFailure('预览请求发不出去（太大或连接已断）'));
+  await assert.rejects(s.load(selection()), new PreviewFailure('preview_disconnected', 'request not sent: too large or the connection is gone'));
   assert.ok(performance.now() - started < 1000);
   s.disconnect();
 });
@@ -290,12 +294,12 @@ test('a load answers for its own frame only: the load it replaced is rejected, n
   const again = s.load(selection({ request: 2 }));
   await draw(transport, presenter, b);
   await again;
-  assert.equal(await a, '预览换成了新的请求');
+  assert.equal(await a, 'superseded: replaced by a newer request');
   // A sequence a load replaces does not resolve on the load's frame.
   const chain = s.sequence(['think_start'], []).then(() => 'drawn', (e: Error) => e.message);
   const c = s.load(selection({ request: 3 }));
   await draw(transport, presenter, c);
-  assert.equal(await chain, '预览换成了新的请求');
+  assert.equal(await chain, 'superseded: replaced by a newer request');
   s.disconnect();
 });
 
@@ -335,7 +339,7 @@ test('a sequence the transport cannot send fails at once with why', async () => 
   await draw(transport, presenter, s.load(selection()));
   transport.send = (json: string) => { transport.sent.push(JSON.parse(json) as Message); return false; };
   const started = performance.now();
-  await assert.rejects(s.sequence(['think_start'], []), new PreviewFailure('预览请求发不出去（太大或连接已断）'));
+  await assert.rejects(s.sequence(['think_start'], []), new PreviewFailure('preview_disconnected', 'request not sent: too large or the connection is gone'));
   assert.ok(performance.now() - started < 1000);
   s.disconnect();
 });
@@ -538,7 +542,7 @@ test('show plays the first clip of the action as the current character, idle wit
   const c = new PreviewController({ view, avatar: () => ({ character, appearance: 'summer' }),
     library: async () => { reads += 1; return library; } });
   const rect = { x: 10, y: 20.5, w: 300, h: 400 };
-  await assert.rejects(c.show(rect, null, false, 0), new BridgeFailure('failed', '角色还没连上'));
+  await assert.rejects(c.show(rect, null, false, 0), new BridgeFailure('not_connected', 'no character on the avatar yet'));
   character = 'si';
   assert.equal(await c.show(rect, 'wave', true, 4), true);
   assert.equal(await c.show(rect, null, true, 5), true);
@@ -548,6 +552,18 @@ test('show plays the first clip of the action as the current character, idle wit
   await assert.rejects(c.show(rect, 'jump', false, 6), new BridgeFailure('failed', '这个动作不能单独预览'));
   assert.equal(reads, 2, 'a missing action reads the library again');
   assert.equal(view.placed.length, 4);
+});
+
+test('a character the library does not have is unknown_character; a failed preview op is a preview_failed record with its code and detail', async () => {
+  const c = new PreviewController({ view: new FakeView(), avatar: () => ({ character: 'si', appearance: null }), library: async () => null });
+  await assert.rejects(c.show({ x: 0, y: 0, w: 10, h: 10 }, null, false, 0), new BridgeFailure('unknown_character', 'no motion library of si'));
+  const failed = { ok: false as const, error: { code: 'preview_first_frame_timeout', detail: 'no first frame within 15000 ms' } };
+  assert.deepEqual(previewFailureRecord('avatar.preview.show', failed, 'si'),
+    { component: 'host', code: 'preview_failed', message: 'si preview_first_frame_timeout', detail: 'no first frame within 15000 ms', req: 'avatar.preview.show' });
+  assert.equal(previewFailureRecord('avatar.preview.show', { ok: false, error: { code: 'superseded', detail: 'replaced by a newer request' } }, 'si'), null);
+  assert.equal(previewFailureRecord('avatar.preview.show', { ok: false, error: { code: 'invalid_args', detail: 'rect' } }, 'si'), null);
+  assert.equal(previewFailureRecord('avatar.preview.show', { ok: true, value: true }, 'si'), null);
+  assert.equal(previewFailureRecord('character.list', failed, 'si'), null);
 });
 
 test('a hide or a character switch while the library loads makes the show answer false', async () => {
@@ -621,7 +637,7 @@ test('a burst of new sizes, as the stage\'s 300 ms transition makes, moves the c
 test('the show a settings save brings answers the page: a failed load rejects it, and the same show again loads again', async () => {
   const view = new FakeView();
   let fail = false;
-  view.load = async (s: PreviewSelection) => { view.loads.push(s); if (fail) throw new PreviewFailure('预览等待首帧超时'); return true; };
+  view.load = async (s: PreviewSelection) => { view.loads.push(s); if (fail) throw new PreviewFailure('preview_first_frame_timeout'); return true; };
   let settings: Record<string, unknown> = {};
   const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library,
     renderArgs: () => lookArguments(settings) });
@@ -629,7 +645,7 @@ test('the show a settings save brings answers the page: a failed load rejects it
   await c.show(rect, null, false, 0);
   fail = true;
   settings = { render_ground_shadow: 'contact' };
-  await assert.rejects(c.show(rect, null, false, 0), new PreviewFailure('预览等待首帧超时'));
+  await assert.rejects(c.show(rect, null, false, 0), new PreviewFailure('preview_first_frame_timeout'));
   fail = false;
   assert.equal(await c.show(rect, null, false, 0), true);
   assert.deepEqual(view.loads.map((s) => s.renderArgs?.at(-3)), ['cast', 'contact', 'contact']);

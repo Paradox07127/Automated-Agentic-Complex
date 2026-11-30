@@ -1,6 +1,8 @@
 // `avatar.preview.*` over the main window's preview: the current character, playing the
 // first archive clip of the action, a generated clip or her idle, with the expression picked for her.
-import { BridgeFailure } from '../../common/bridge.ts';
+import { BridgeFailure, type Reply } from '../../common/bridge.ts';
+import { knownFailure } from '../../common/agentd.ts';
+import type { ErrorInput } from '../../common/error-record.ts';
 import type { EventSource } from '../../common/page.ts';
 import { sleep } from '../../common/sleep.ts';
 import type { PreviewHost, PreviewRect } from '../ops/preview.ts';
@@ -42,6 +44,16 @@ export interface PreviewControllerOptions {
 }
 
 const hostError = (text: string) => new BridgeFailure('failed', text);
+
+/** The `preview_failed` record of a failed `avatar.preview.*` op whose code is one of protocol/errors/errors.json's; null for
+ *  another op, a success, a superseded show or a bridge refusal. */
+export function previewFailureRecord(op: unknown, reply: Reply, character: string | null): ErrorInput | null {
+  if (typeof op !== 'string' || !op.startsWith('avatar.preview.') || reply.ok || reply.error.code === 'superseded'
+    || !knownFailure(reply.error.code)) return null;
+  const detail = reply.error.detail;
+  return { component: 'host', code: 'preview_failed', message: `${character ?? ''} ${reply.error.code}`,
+    ...(detail !== undefined && detail !== '' && { detail }), req: op };
+}
 
 type Shown = { rect: PreviewRect; action: string | null; loop: boolean; revision: number; stage: boolean };
 /** The same page selection: a resize or a new expression keeps it. */
@@ -104,7 +116,7 @@ export class PreviewController implements PreviewHost {
       if (this.request !== expected) return false;
     }
     const id = this.options.avatar().character;
-    if (id === null) throw hostError('角色还没连上');
+    if (id === null) throw new BridgeFailure('not_connected', 'no character on the avatar yet');
     let task = this.libraries.get(id) ?? this.options.library(id);
     this.libraries.set(id, task);
     let library: MotionLibrary | null;
@@ -121,7 +133,7 @@ export class PreviewController implements PreviewHost {
     }
     const avatar = this.options.avatar();
     if (this.request !== expected || avatar.character !== id) return false;
-    if (library === null) throw hostError('这个角色没有可预览的动作');
+    if (library === null) throw new BridgeFailure('unknown_character', `no motion library of ${id}`);
     const generated = this.generated?.character === id ? this.generated : null;
     let clip: string | null = null;
     if (action !== null) {
@@ -153,7 +165,7 @@ export class PreviewController implements PreviewHost {
    *  character or the page's selection changed while it fetched. */
   async playGenerated(fetch: () => Promise<GeneratedFiles>): Promise<boolean> {
     const character = this.options.avatar().character;
-    if (character === null) throw hostError('角色还没连上');
+    if (character === null) throw new BridgeFailure('not_connected', 'no character on the avatar yet');
     const s = this.shown;
     if (s === null || this.placed === null) return false;
     const files = await fetch();

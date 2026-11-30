@@ -9,11 +9,13 @@ import {
   agentdArguments, agentdEnv, Backoff, type ChildState, contractFailure, crashState, HealthWatch, launchFailure, preflightFailure, sameState,
   stateText, TIMING,
 } from '../../common/agentd.ts';
+import type { Failure } from '../../common/c3.ts';
 import { type Config, launchAgentdDir } from '../../common/config.ts';
 import type { LogSourceId } from '../../common/log-line.ts';
 import { type Plugins, shellPlan } from '../../common/plugins.ts';
 import { running, spawnWithLog, stopChild } from '../child.ts';
-import { appendLog, logPath, prepareLogs } from '../log.ts';
+import { appendLog, logPath, prepareLogs, recordError } from '../log.ts';
+import { exitCause } from '../renderer/supervisor.ts';
 import { cliScript, hookScript } from '../../common/onboarding.ts';
 import { writeAtomic } from '../files.ts';
 import { agentdStopRequest, portOwnersCommand, shellPlatform } from '../platform/index.ts';
@@ -240,8 +242,13 @@ export class AgentdSupervisor {
     this.generation += 1;
     const gen = this.generation;
     const began = performance.now();
-    const child = spawnWithLog(logPath(this.config.supportDir, log), (fd) => spawn(executable, args,
-      { env: agentdEnv(this.config, process.env), windowsHide: true, stdio: [agentdStopRequest() === 'stdin' ? 'pipe' : 'ignore', fd, fd] }));
+    const output = logPath(this.config.supportDir, log);
+    let logStart = 0;
+    const child = spawnWithLog(output, (fd, size) => {
+      logStart = size;
+      return spawn(executable, args,
+        { env: agentdEnv(this.config, process.env), windowsHide: true, stdio: [agentdStopRequest() === 'stdin' ? 'pipe' : 'ignore', fd, fd] });
+    });
     if (typeof child === 'string') {
       this.setState({ kind: 'failed', reason: child });
       return false;
@@ -262,23 +269,28 @@ export class AgentdSupervisor {
     child.once('exit', (code, signal) => {
       const quit = this.quitReasons.get(gen);
       this.quitReasons.delete(gen);
-      const outcome = quit !== undefined
-        ? `closed(quit) child=agentd reason=${quit.reason}`
-        : `exit child=agentd ${signal !== null ? `signal=${constants.signals[signal] ?? signal}` : `status=${code}`}`;
-      if (quit?.logged !== true) this.log(`${outcome} runtime=${((performance.now() - began) / 1000).toFixed(3)}s`);
+      const how = signal !== null ? `signal=${constants.signals[signal] ?? signal}` : `status=${code}`;
+      const outcome = quit !== undefined ? `closed(quit) child=agentd reason=${quit.reason}` : `exit child=agentd ${how}`;
+      const cause = quit === undefined ? exitCause(output, logStart) : null;
+      if (quit?.logged !== true) {
+        this.log(`${outcome} runtime=${((performance.now() - began) / 1000).toFixed(3)}s${cause === null ? '' : ` cause=${cause.split('\n').at(-1)}`}`);
+      }
+      if (quit === undefined) {
+        recordError(this.config.supportDir, { component: 'agentd', code: 'agentd_exit', message: how, ...(cause !== null && { detail: cause }) });
+      }
       if (gen !== this.generation) return;
       // Ends the health probe, which would otherwise count this crash again at its deadline.
       this.generation += 1;
       this.child = null;
-      this.handleCrash();
+      this.handleCrash({ code: 'agentd_exit', ...(cause !== null && { detail: cause }) });
     });
     this.lastPid = child.pid;
     this.backoff.recordStart();
     return gen === this.generation;
   }
 
-  private handleCrash(): void {
-    const next = crashState(this.backoff.recordCrash());
+  private handleCrash(cause?: Failure): void {
+    const next = crashState(this.backoff.recordCrash(), cause);
     this.setState(next);
     if (next.kind !== 'backoff') return;
     const gen = this.generation;

@@ -2,6 +2,7 @@
 // fake tools and a fake link.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { flushLogs } from '../src/main/log.ts';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -767,10 +768,15 @@ test('character.importPackage: the folder\'s name, the tool\'s stages, reload, t
       state('package', 'jsspsi-1.2.105', 'validate', 0.25), state('package', 'jsspsi-1.2.105', 'write', 0.5), state('package', 'jsspsi-1.2.105', 'publish', 0.75),
       state('package', 'jsspsi-1.2.105', 'reload', 1), IDLE]);
     f.pushed.length = 0;
-    f.tool = async () => ({ last: '', status: 2, stderr: 'archive_unindexed_payload' });
+    f.tool = async () => ({ last: '', status: 2, stderr: 'progress line\narchive_unindexed_payload: runtime/extra.bin\n' });
     f.picks = [join(f.dir, 'si.endfield-character')];
-    assert.deepEqual(await f.call('character.importPackage'), { ok: false, reason: '角色包导入失败：archive_unindexed_payload' });
+    assert.deepEqual(await f.call('character.importPackage'), { ok: false, reason: 'archive_unindexed_payload', detail: 'runtime/extra.bin' });
     assert.deepEqual(f.pushed, [state('package', 'si', null, 0), IDLE]);
+    // Logged and recorded as import_failed.
+    assert.ok(f.calls.includes(`log character import ${join(f.dir, 'si.endfield-character')} failed: archive_unindexed_payload: runtime/extra.bin`), f.calls.join('\n'));
+    await flushLogs();
+    const records = readFileSync(join(f.dir, 'logs', 'error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    assert.deepEqual(records.map((r) => [r.component, r.code, r.message, r.detail]), [['shell', 'import_failed', 'archive_unindexed_payload', 'runtime/extra.bin']]);
   } finally {
     f.done();
   }
@@ -819,8 +825,9 @@ test('character.importPackage check: a folder\'s packages and the picked files, 
     f.tool = () => ({ last: '[]', status: 0, stderr: '' });
     assert.deepEqual(await f.call('character.importPackage', { step: 'check', folder: true }), { ok: false, reason: '所选位置没有角色包' });
     f.picks = [[b.x]];
-    f.tool = () => ({ last: '', status: 2, stderr: 'boom\n' });
-    assert.deepEqual(await f.call('character.importPackage', { step: 'check', folder: false }), { ok: false, reason: '角色包检查失败：boom' });
+    f.tool = () => ({ last: '', status: 2, stderr: 'Traceback (most recent call last):\nRuntimeError: boom\n' });
+    assert.deepEqual(await f.call('character.importPackage', { step: 'check', folder: false }),
+      { ok: false, reason: 'internal_error', detail: 'Traceback (most recent call last):\nRuntimeError: boom' });
     assert.deepEqual(await f.call('character.importPackage', { step: 'scan' }), err('bad_args', 'character.importPackage'));
   } finally {
     f.done();
@@ -832,7 +839,7 @@ test('character.importPackage install: the chosen candidates in turn as 第 i/N 
   try {
     const b = batch(f);
     f.tool = (_script, args) => (args[0] === 'check' ? b.check(args) : args[1] === b.sources[0]
-      ? { last: '', status: 2, stderr: 'pack_rejected\n' } : { last: '{}', status: 0, stderr: '' });
+      ? { last: '', status: 2, stderr: 'pack_rejected: host: FAIL exit 78\n' } : { last: '{}', status: 0, stderr: '' });
     f.picks = [[b.dir, b.x, b.notes]];
     const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
     await f.call('character.onImport', 1);
@@ -840,7 +847,7 @@ test('character.importPackage install: the chosen candidates in turn as 第 i/N 
     f.calls.length = 0;
     const items = [{ index: 0, replace: false }, { index: 1, replace: true }, { index: 2, replace: true }, { index: 3, replace: false }, { index: 4, replace: false }];
     assert.deepEqual(await f.call('character.importPackage', { step: 'install', token, items }), { ok: true, results: [
-      { index: 0, source: b.sources[0], name: '阿斯特', id: 'aster', outcome: 'failed', reason: 'pack_rejected' },
+      { index: 0, source: b.sources[0], name: '阿斯特', id: 'aster', outcome: 'failed', reason: 'pack_rejected', detail: 'host: FAIL exit 78' },
       { index: 1, source: b.sources[1], name: '斯', id: 'si', outcome: 'installed' },
       { index: 2, source: b.sources[2], name: '陈', id: 'cedar', outcome: 'skipped', reason: 'same' },
       { index: 3, source: b.x, name: '桦', id: 'birch', outcome: 'skipped', reason: 'not_replaced' },
@@ -852,7 +859,8 @@ test('character.importPackage install: the chosen candidates in turn as 第 i/N 
       ['character_tool.py', 'check', b.sources[1], '--library', LIBRARY(f)],
       ['character_tool.py', 'install', b.sources[1], '--library', LIBRARY(f), '--validate-with', 'host-bin', '--replace']]);
     assert.equal(f.rosters, 1);
-    assert.deepEqual(f.calls, ['tool held=true', 'tool held=true', 'tool held=true', 'tool held=true', 'restartAvatar held=true'],
+    assert.deepEqual(f.calls, ['tool held=true', 'tool held=true', `log character import ${b.sources[0]} failed: pack_rejected: host: FAIL exit 78`,
+      'tool held=true', 'tool held=true', 'restartAvatar held=true'],
       'she shows the replaced package: one restart');
     assert.equal(f.switcher.held, false);
     assert.deepEqual(f.pushed, [state('package', '第 1/2 个：阿斯特', null, 0), IDLE, state('package', '第 2/2 个：斯', null, 0),

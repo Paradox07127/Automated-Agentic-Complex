@@ -326,11 +326,18 @@ test('the renderer: a missing component or library fails it, exit 78, 69 and 71 
     { kind: 'failed', reason: '没有角色库：缺 agentd characters.aster 组件' });
   assert.equal(rendererPreflight(baseConfig({ missing_components: { agentd: 'componentMissing' } })), null);
   const backoff = new Backoff(() => 0);
-  assert.deepEqual(rendererExit(78, null, backoff), { kind: 'failed', reason: '角色包与程序版本不符' });
-  assert.deepEqual(rendererExit(69, null, backoff), { kind: 'failed', reason: '无法使用 GPU' });
-  assert.deepEqual(rendererExit(71, null, backoff), { kind: 'failed', reason: '无法使用 GPU' });
-  assert.deepEqual(rendererExit(1, null, backoff), { kind: 'backoff', seconds: 1 });
-  assert.deepEqual(rendererExit(null, 'SIGKILL', backoff), { kind: 'backoff', seconds: 2 });
+  // Without the renderer's own code, the exit status's generic one and the table's reason.
+  assert.deepEqual(rendererExit(78, null, backoff), { kind: 'failed', reason: '角色渲染程序没能载入这个角色', code: 'load_failed' });
+  assert.deepEqual(rendererExit(69, null, backoff), { kind: 'failed', reason: '这台电脑的显卡现在无法运行角色渲染', code: 'gpu_unavailable' });
+  assert.deepEqual(rendererExit(71, null, backoff), { kind: 'failed', reason: '这台电脑的显卡现在无法运行角色渲染', code: 'gpu_unavailable' });
+  assert.deepEqual(rendererExit(1, null, backoff), { kind: 'backoff', seconds: 1, code: 'host_exit' });
+  assert.deepEqual(rendererExit(null, 'SIGKILL', backoff), { kind: 'backoff', seconds: 2, code: 'host_exit' });
+  // Its own code; an unknown one keeps the generic reason; a detail alone keeps the generic code.
+  assert.deepEqual(rendererExit(78, null, backoff, { code: 'pack_abi_mismatch', detail: 'abi 3 != 4' }),
+    { kind: 'failed', reason: '角色包的数据格式版本与当前 app 不一致', code: 'pack_abi_mismatch', detail: 'abi 3 != 4' });
+  assert.deepEqual(rendererExit(78, null, backoff, { code: 'new_code' }), { kind: 'failed', reason: '角色渲染程序没能载入这个角色', code: 'new_code' });
+  assert.deepEqual(rendererExit(78, null, backoff, { detail: 'Invalid(reason: "x")' }),
+    { kind: 'failed', reason: '角色渲染程序没能载入这个角色', code: 'load_failed', detail: 'Invalid(reason: "x")' });
 });
 
 test('each child\'s preflight state names what is missing, as supervisor.state words it', () => {

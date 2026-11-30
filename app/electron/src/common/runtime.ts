@@ -215,6 +215,8 @@ export function runtimeJson(s: Runtime) {
   const process = (p: ProcessStage) => ({
     state: WIRE_STATE[p.state.kind], pid: p.pid, backoff: p.state.kind === 'backoff' ? p.state.seconds : null,
     reason: p.state.kind === 'failed' ? p.state.reason : null, stage: p.stage,
+    code: p.state.kind === 'backoff' || p.state.kind === 'failed' ? p.state.code ?? null : null,
+    detail: p.state.kind === 'backoff' || p.state.kind === 'failed' ? p.state.detail ?? null : null,
   });
   const c = s.character, v = s.visibility, t = s.tts;
   return {
@@ -223,7 +225,7 @@ export function runtimeJson(s: Runtime) {
     config_error: s.configError,
     processes: { agentd: process(s.processes.agentd), avatar: process(s.processes.avatar) },
     character: { current: c.current, shown: c.shown, agentd: c.agentd, pending: c.pending, switching: c.switching,
-      failure: c.failure && { target: c.failure.target, stage: c.failure.stage, reason: c.failure.reason } },
+      failure: c.failure && { target: c.failure.target, stage: c.failure.stage, reason: c.failure.reason, detail: c.failure.detail ?? null } },
     visibility: { hidden: v.hidden, reason: v.reason, fullscreen_hidden: v.fullscreenHidden, click_through_all: v.clickThroughAll },
     tts: { provider: t.provider, state: t.phase, reason: t.reason, retry_after_s: t.retryAfterS },
     services: Object.fromEntries(SERVICE_IDS.map((id) => {

@@ -6,6 +6,8 @@ import { lstatSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, posix } from 'node:path';
 import { BridgeFailure } from '../../common/bridge.ts';
+import { detailOf, type Failure, MAX_DETAIL } from '../../common/c3.ts';
+import { recordError } from '../log.ts';
 import {
   type ArtKind, artReference, characterEntry, decodePlaylists, importedMotions, mmdEntries, type MotionFailure,
   MotionFailureError, motionID, motionReply, motionTitle, playlistArg, resultLine, toolFailure,
@@ -282,7 +284,27 @@ export type PackageCandidate = { index: number; source: string; file: string } &
 /** A candidate after `character.importPackage({step: 'install'})`: `reason` is `not_selected`, `same` or `not_replaced` for a
  *  skipped one, the tool's failure for a failed one. */
 export interface PackageOutcome { index: number; source: string; name: string; id: string | null;
-  outcome: 'installed' | 'skipped' | 'failed'; reason?: string }
+  outcome: 'installed' | 'skipped' | 'failed'; reason?: string; detail?: string }
+
+/** character_tool exited non-zero; `stderr` is what it printed. */
+class ToolError extends Error {
+  readonly stderr: string;
+  constructor(stderr: string) {
+    super(stderr.trim());
+    this.stderr = stderr;
+  }
+}
+
+/** character_tool's failure: its last stderr line `<code>[: <detail>]` (protocol/errors/README.md), else `internal_error` with
+ *  the end of its stderr as detail. */
+export function packageToolFailure(stderr: string): Failure {
+  const text = stderr.replace(/\r\n/g, '\n').trim();
+  const m = /^([a-z][a-z0-9_]*)(?:: (.+))?$/s.exec(text.split('\n').at(-1) ?? '');
+  if (m !== null) return { code: m[1]!, ...detailField({ detail: m[2] === undefined ? undefined : detailOf(m[2]) }) };
+  return { code: 'internal_error', ...detailField({ detail: detailOf([...text].slice(-MAX_DETAIL).join('')) }) };
+}
+
+const detailField = (f: { detail?: string | undefined }): { detail?: string } => (f.detail !== undefined ? { detail: f.detail } : {});
 
 /** character_tool `check`'s rows, one per package it found among the picked paths; throws on any other line. */
 function checkedPackages(line: string): PackageCandidate[] {
@@ -398,6 +420,14 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     return character;
   }
 
+  /** A package not imported: a log line and an `import_failed` record. */
+  function importFailed(source: string, failure: Failure): void {
+    ctx.log(`character import ${source} failed: ${failure.code}${failure.detail !== undefined ? `: ${failure.detail}` : ''}`);
+    if (ctx.config.supportDir !== null) {
+      recordError(ctx.config.supportDir, { component: 'shell', code: 'import_failed', message: failure.code, ...detailField(failure) });
+    }
+  }
+
   async function checkPackages(library: string, folder: boolean): Promise<unknown> {
     const paths = await picker.filesOrFolder({ title: '导入角色',
       message: '选择 .endfield-character 角色包、角色目录里的 character.json、包含 character.json 的目录，或存放多个角色的文件夹；支持多选',
@@ -407,13 +437,15 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     try {
       // character_tool finds the packages in a picked folder.
       const reply = await ctx.library!.runTool('character_tool.py', ['check', ...paths, '--library', library]);
-      if (reply.status !== 0) throw new Error(reply.stderr.trim());
+      if (reply.status !== 0) throw new ToolError(reply.stderr);
       const candidates = checkedPackages(reply.last);
       if (candidates.length === 0) return { ok: false, reason: '所选位置没有角色包' };
       checked = { token: randomUUID(), candidates };
       return { ok: true, token: checked.token, candidates };
     } catch (e) {
-      return { ok: false, reason: `角色包检查失败：${e instanceof Error ? e.message : String(e)}` };
+      const failure = e instanceof ToolError ? packageToolFailure(e.stderr) : { code: 'internal_error', detail: e instanceof Error ? e.message : String(e) };
+      importFailed(paths.join(' '), failure);
+      return { ok: false, reason: failure.code, ...detailField(failure) };
     }
   }
 
@@ -455,19 +487,24 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
             await imports(ctx).tracker.run('package', `第 ${i + 1}/${todo.length} 个：${c.name}`, async (progress) => {
               // The user confirmed this check's relation; checked again under the held switch, so no import of ours runs between.
               const again = await ctx.library!.runTool('character_tool.py', ['check', c.source, '--library', library]);
-              if (again.status !== 0) throw new Error(again.stderr.trim());
+              if (again.status !== 0) throw new ToolError(again.stderr);
               const now = checkedPackages(again.last)[0];
               if (now === undefined || 'error' in now || now.id !== c.id || now.incomingVersion !== c.incomingVersion
                 || now.installedVersion !== c.installedVersion || now.relation !== c.relation) throw new Error('识别结果已失效，请重新导入');
               const reply = await ctx.library!.runTool('character_tool.py', ['install', c.source, '--library', library,
                 '--validate-with', ctx.library!.validationHost(), ...(replace ? ['--replace'] : [])], progress);
-              if (reply.status !== 0) throw new Error(reply.stderr.trim());
+              if (reply.status !== 0) throw new ToolError(reply.stderr);
               installed += 1;
               if (replace) replaced.push(c.id);
             }, () => (i === todo.length - 1 ? finish() : Promise.resolve()));
             results.push({ ...base, outcome: 'installed' });
           } catch (e) {
-            results.push({ ...base, outcome: 'failed', reason: e instanceof Error ? e.message : String(e) });
+            if (!(e instanceof ToolError)) results.push({ ...base, outcome: 'failed', reason: e instanceof Error ? e.message : String(e) });
+            else {
+              const failure = packageToolFailure(e.stderr);
+              importFailed(c.source, failure);
+              results.push({ ...base, outcome: 'failed', reason: failure.code, ...detailField(failure) });
+            }
           }
         }
       }
@@ -516,7 +553,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const outcome = await ctx.switcher.switchOutcome(id);
       switch (outcome.kind) {
         case 'switched': return { ok: true };
-        case 'failed': return { ok: false, stage: outcome.stage, reason: outcome.reason };
+        case 'failed': return { ok: false, stage: outcome.stage, reason: outcome.reason, ...(outcome.detail !== undefined && { detail: outcome.detail }) };
         case 'superseded': return { ok: false, stage: 'prepare', reason: 'superseded' };
         case 'noAvatar': throw new BridgeFailure('unavailable', NOT_LINKED);
       }
@@ -549,7 +586,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           async (progress) => {
             const reply = await ctx.library!.runTool('character_tool.py',
               ['install', source, '--library', dirname(catalog), '--validate-with', ctx.library!.validationHost()], progress);
-            if (reply.status !== 0) throw new Error(reply.stderr);
+            if (reply.status !== 0) throw new ToolError(reply.stderr);
           },
           async () => {
             ctx.library!.rosterChanged();
@@ -561,7 +598,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
             }
           });
       } catch (e) {
-        return { ok: false, reason: `角色包导入失败：${e instanceof Error ? e.message : String(e)}` };
+        if (!(e instanceof ToolError)) return { ok: false, reason: `角色包导入失败：${e instanceof Error ? e.message : String(e)}` };
+        const failure = packageToolFailure(e.stderr);
+        importFailed(source, failure);
+        return { ok: false, reason: failure.code, ...detailField(failure) };
       }
       return { ok: true };
     },
