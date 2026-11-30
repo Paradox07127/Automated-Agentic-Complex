@@ -37,6 +37,15 @@ export const kernelId = (k: { backend: string; acp_agent: string | null }) => (k
 
 const BRIDGE = pluginKey('harness_bridge');
 
+export type Blocker = 'missing_key' | 'missing_model' | 'test_failed' | null;
+
+/** The line that says each blocker, on 下一步 and on the row it points to. */
+export const BLOCKER_TEXT: Record<NonNullable<Blocker>, string> = {
+  missing_key: '还没填 API Key 或登录账号',
+  missing_model: '还没选模型',
+  test_failed: '连接测试没通过',
+};
+
 export interface GuideSettings {
   ctx: SettingsCtxValue;
   /** The backend restarts after 和她对话 went on; the account rows wait for it. */
@@ -48,6 +57,8 @@ export interface GuideSettings {
   connected: boolean;
   /** Connected, for Pi has a model chosen, and its last 测试 did not fail. */
   configured: boolean;
+  /** What keeps `configured` false, the first that holds; null once configured. */
+  blocker: Blocker;
   test: ModelTest;
   runTest: () => void;
   /** The kernels signed in on this machine; empty until agentd answers. */
@@ -69,8 +80,9 @@ const RESTART_POLL_MS = 1000;
 const RESTART_LIMIT_MS = 60_000;
 const PENDING_POLL_MS = 2000;
 
-/** The rows of the guide over the same values the settings page writes: config.json through the shell, the account through agentd. */
-export function useGuideSettings(): GuideSettings {
+/** The rows of the guide over the same values the settings page writes: config.json through the shell, the account through agentd. `goRow` is the
+ *  guide's own jump for the settings rows it reuses. */
+export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSettings {
   const bridge = getBridge();
   const { demo } = useDemo();
   const preview = !window.agenticComplex;
@@ -272,7 +284,8 @@ export function useGuideSettings(): GuideSettings {
   }, [models, kernel]);
 
   const chosen = models?.backends[svc as keyof WireModelSettings['backends']]?.model;
-  const configured = connected && (local || Boolean(chosen)) && test.state !== 'bad';
+  const blocker: Blocker = !connected ? 'missing_key' : !local && !chosen ? 'missing_model' : test.state === 'bad' ? 'test_failed' : null;
+  const configured = blocker === null;
 
   // While the browser sign-in is open, read the account until it comes back.
   useEffect(() => {
@@ -326,12 +339,13 @@ export function useGuideSettings(): GuideSettings {
       reload,
       perms,
       recheckPerms,
-      goRow: () => {},
+      goRow,
+      // No row the guide reuses leaves for another page.
       goPage: () => {},
     }),
-    [guideModel, agentdOff, demo, bridge, native, models, view, reload, perms, recheckPerms],
+    [guideModel, agentdOff, demo, bridge, native, models, view, reload, perms, recheckPerms, goRow],
   );
 
   const service = local ? (kernels.find((k) => kernelId(k) === kernel)?.name ?? kernel) : (SVC.find((o) => o.value === svc)?.label ?? (svc || null));
-  return { ctx, restarting, agentdOff, talks, connected, configured, test, runTest, kernels, kernel, pickKernel, service, retryAgentd };
+  return { ctx, restarting, agentdOff, talks, connected, configured, blocker, test, runTest, kernels, kernel, pickKernel, service, retryAgentd };
 }

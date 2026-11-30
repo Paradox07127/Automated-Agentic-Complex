@@ -43,22 +43,25 @@ function HerVoice({ her }: { her: CharacterEntry | null }) {
   const mute = model.value('mute');
   return (
     <>
-      <SetRow
-        id="mute"
-        title={labelOf('mute')}
-        desc="只显示文字时照样回答，只是不念"
-        control={
-          <GameSeg variant="setting"
-            label={labelOf('mute')}
-            value={typeof mute === 'boolean' ? String(mute) : ''}
-            options={[
-              { value: 'false', label: '念出来' },
-              { value: 'true', label: '只显示文字' },
-            ]}
-            onChange={(v) => model.set('mute', v === 'true')}
-          />
-        }
-      />
+      {/* Without a voice service nothing is read out, so there is no 念出来 to pick; the guide cannot open the settings' 服务, the ⓘ names it. */}
+      {remote && (
+        <SetRow
+          id="mute"
+          title={labelOf('mute')}
+          desc="只显示文字时照样回答，只是不念"
+          control={
+            <GameSeg variant="setting"
+              label={labelOf('mute')}
+              value={typeof mute === 'boolean' ? String(mute) : ''}
+              options={[
+                { value: 'false', label: '念出来' },
+                { value: 'true', label: '只显示文字' },
+              ]}
+              onChange={(v) => model.set('mute', v === 'true')}
+            />
+          }
+        />
+      )}
       <SetRow
         id="tts"
         title={labelOf('tts')}
@@ -68,7 +71,7 @@ function HerVoice({ her }: { her: CharacterEntry | null }) {
               {voice && <StatusLamp size="sm" state={VOICE_TONE[voice.state]} label={voiceText(voice.state, null)} />} <span>自己部署的语音服务，app 只连接</span>
             </>
           ) : (
-            '不发声，只显示文字'
+            '未接语音服务，只显示文字'
           )
         }
         info="把台词合成语音。要你自己部署的语音服务，地址在设置的「服务」里；app 不打包模型，只用你的服务。"

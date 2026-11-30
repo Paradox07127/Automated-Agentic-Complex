@@ -1,5 +1,5 @@
-import { useRef, useState, type CSSProperties } from 'react';
-import type { OnboardingDestination, OnboardingStep } from '../../bridge';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import type { OnboardingDestination, OnboardingStep, PermissionKind } from '../../bridge';
 import { navigate } from '../../shell/nav';
 import { toast } from '../../shell/toast';
 import { Btn, ErrBar, InfoTip, Tabs } from '../../ui';
@@ -7,6 +7,7 @@ import { ActionBar, MicroLabel, StatusLamp, YellowKey } from '../../ui/game';
 import { SettingsCtx } from '../settings/ctx';
 import { SettingsOverlays } from '../settings/SettingsOverlays';
 import page from '../settings/Page.module.css';
+import type { GroupId } from '../settings/registry';
 import { Loading } from './Bits';
 import { contourUrl } from './contour';
 import { STEPS, STEP_IDS, pad2 } from './copy';
@@ -15,14 +16,34 @@ import { MediaIn, Primary, useGuideMotion } from './guideMotion';
 import { Frame, StepChar, StepChat, StepDone } from './Steps';
 import { StepVoice } from './StepVoice';
 import { stepMarks } from './marks';
-import { GUIDE_PERMS, useGuideSettings, type GuideSettings } from './useGuideSettings';
+import { BLOCKER_TEXT, GUIDE_PERMS, useGuideSettings, type GuideSettings } from './useGuideSettings';
 import { useOnboarding, type Onboarding } from './useOnboarding';
 import styles from './Page.module.css';
 
 /** 首次设置: the native guide window opens main.html#/onboarding; every row saves the same value the settings page does. */
 export function OnboardingPage() {
   const o = useOnboarding();
-  const g = useGuideSettings();
+  const { run } = o;
+  const step = o.s?.step;
+  // The guide's only rows a settings jump can reach are its permission rows on 声音; 'perms' is the settings page's list of them.
+  const [seek, setSeek] = useState<PermissionKind | null>(null);
+  const goRow = useCallback(
+    (id: string, group?: GroupId) => {
+      const kind = id === 'perms' ? GUIDE_PERMS[0] : GUIDE_PERMS.find((k) => k === id);
+      if (group !== 'perm' || !kind) return;
+      if (step !== 3) void run('goto', (ops) => ops.goto(3));
+      setSeek(kind);
+    },
+    [run, step],
+  );
+  useEffect(() => {
+    if (!seek || step !== 3) return;
+    const row = document.querySelector(`[data-row="${seek}"]`);
+    if (!row) return;
+    row.scrollIntoView?.({ block: 'center' });
+    setSeek(null);
+  }, [seek, step]);
+  const g = useGuideSettings(goRow);
   return (
     <SettingsCtx.Provider value={g.ctx}>
       <Guide o={o} g={g} />
@@ -117,9 +138,9 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
       {next('请先导入角色包，或点击「稍后导入」')}
     </>;
   if (live && step === 2)
-    right = chatReady ? next('') : <>
+    right = chatReady || !g.blocker ? next('') : <>
       <Btn onClick={() => advance(true)}>稍后配置</Btn>
-      {next('请先完成账号配置，或点击「稍后配置」')}
+      {next(`${BLOCKER_TEXT[g.blocker]}，或点击「稍后配置」`)}
     </>;
   if (live && step === 3) right = next('');
   if (live && step === 4) {

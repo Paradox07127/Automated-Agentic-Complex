@@ -154,7 +154,7 @@ describe('onboarding page', () => {
     await waitFor(() => expect(within(guide()).queryByRole('button', { name: '模型' })).toBeTruthy());
     const next = bar().getByRole('button', { name: '下一步' });
     expect(next).toHaveProperty('disabled', true);
-    expect(next.getAttribute('title')).toBe('请先完成账号配置，或点击「稍后配置」');
+    expect(next.getAttribute('title')).toBe('还没选模型，或点击「稍后配置」');
     press('稍后配置');
     await waitFor(() => expect(step()).toBe('3'));
     expect(calls).toContain('advance {"skip":true}');

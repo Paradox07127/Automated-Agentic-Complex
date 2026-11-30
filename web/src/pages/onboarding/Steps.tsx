@@ -22,7 +22,7 @@ import { Slab } from '../settings/Slab';
 import type { WireCatalog } from '../settings/wire';
 import { STEPS, doneCopy, pad2 } from './copy';
 import { KernelRow } from './KernelRow';
-import { type GuideSettings } from './useGuideSettings';
+import { BLOCKER_TEXT, type GuideSettings } from './useGuideSettings';
 import type { Desk, Onboarding } from './useOnboarding';
 import card from './GuideCard.module.css';
 import styles from './Steps.module.css';
@@ -134,8 +134,9 @@ export function StepChar({ o }: { o: Onboarding }) {
 /** One 模型服务 list without Pi's catalog: the guide connects one account; the rest stays on the settings page. */
 const GUIDE_SVC = SVC.filter((o) => o.value !== 'pi_catalog');
 
-/** The saved service's 模型: its own /models once the account is there (ChatGPT, 兼容 API), else Pi's offline catalog; a model ID without a list. */
-function ModelRow({ connected }: { connected: boolean }) {
+/** The saved service's 模型: its own /models once the account is there (ChatGPT, 兼容 API), else Pi's offline catalog; a model ID without a list.
+ *  `missing` says on the row that no model holds 下一步. */
+function ModelRow({ connected, missing }: { connected: boolean; missing: boolean }) {
   const { models } = useSettings();
   const c = useControls();
   const saved = models?.provider;
@@ -157,13 +158,15 @@ function ModelRow({ connected }: { connected: boolean }) {
     <SetRow
       id="chatModel"
       title={labelOf('chatModel')}
+      desc={missing ? BLOCKER_TEXT.missing_model : undefined}
+      descTone={missing ? 'attention' : undefined}
       control={listed.length ? c.select('chatModel', listed.map((m) => ({ value: m.id, label: m.name || m.id })), [], false, labelOf('chatModel')) : c.text('chatModel', labelOf('chatModel'), '模型 ID')}
     />
   );
 }
 
 /** The service's account row: ChatGPT sign-in, or an API key kept by agentd and never read back. */
-function AccountRows({ connected }: { connected: boolean }) {
+function AccountRows({ connected, missingModel }: { connected: boolean; missingModel: boolean }) {
   const { model, ro, models, reload } = useSettings();
   const c = useControls();
   const svc = String(model.value('svc') ?? models?.provider ?? 'chatgpt');
@@ -221,7 +224,7 @@ function AccountRows({ connected }: { connected: boolean }) {
           }
         />
       )}
-      <ModelRow connected={connected} />
+      <ModelRow connected={connected} missing={missingModel} />
     </>
   );
 }
@@ -244,7 +247,7 @@ export function StepChat({ g }: { g: GuideSettings }) {
       <Band plugin="light_ai" open={g.talks} fold="模型提供方、账号、测试连接">
         <SettingsCtx.Provider value={{ ...ctx, ro, roReason: restarting ? '正在重启后台服务' : '后台服务未运行' }}>
           <KernelRow g={g} />
-          {g.kernel === 'pi' && <AccountRows connected={connected} />}
+          {g.kernel === 'pi' && <AccountRows connected={connected} missingModel={g.blocker === 'missing_model'} />}
           <SetRow
             id="mtest"
             title={labelOf('mtest')}
