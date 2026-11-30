@@ -680,6 +680,11 @@
   --ef-dur-g-spin: 1000ms;
   --ef-dur-g-sns-out: 133ms;
   --ef-dur-g-pulse: 1000ms;
+  --ef-dur-g-progress: 250ms;
+  --ef-ease-g-progress: cubic-bezier(.333,0,0,1);
+  --ef-dur-g-loop: 1200ms;
+  --ef-dur-g-hatch: 900ms;
+  --ef-dur-g-complete: 417ms;
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -708,6 +713,10 @@
     --ef-dur-g-cell-in: 120ms;
     --ef-dur-g-select: 120ms;
     --ef-dur-g-flicker-step: 0ms;
+    --ef-dur-g-progress: 0ms;
+    --ef-dur-g-complete: 0ms;
+    --ef-dur-g-panel-out: 0ms;
+    --ef-dur-g-sns-out: 0ms;
   }
 }
 
@@ -722,6 +731,10 @@
   --ef-dur-g-cell-in: 120ms;
   --ef-dur-g-select: 120ms;
   --ef-dur-g-flicker-step: 0ms;
+  --ef-dur-g-progress: 0ms;
+  --ef-dur-g-complete: 0ms;
+  --ef-dur-g-panel-out: 0ms;
+  --ef-dur-g-sns-out: 0ms;
 }
 
 @media (max-height: 699px) {
