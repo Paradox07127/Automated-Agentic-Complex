@@ -305,7 +305,9 @@ class CheckoutLock(unittest.TestCase):
         return len(self.runs.read_text().splitlines()) if self.runs.exists() else 0
 
     def test_two_runs_hold_the_gate_at_once_and_a_third_queues_with_one_line(self):
-        first, second = self.start(), self.start(tree='y')
+        first = self.start()
+        self.until(lambda: self.count() == 1)
+        second = self.start(tree='y')
         self.until(lambda: self.count() == 2)
         logs = Path(self.tmp.name, 'third')
         third = self.start(logs=logs, tree='z')
