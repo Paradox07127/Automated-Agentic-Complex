@@ -64,7 +64,8 @@ export type WireDaySummary = MemoryDaysResponse['days'][number];
 export const TIMELINE_CAP = 30;
 
 const TITLE_MAX = 24;
-const short = (t: string) => ellipsize(t, TITLE_MAX);
+// The ellipsis counts toward TITLE_MAX.
+const short = (t: string) => ([...t].length > TITLE_MAX ? ellipsize(t, TITLE_MAX - 1) : t);
 
 const byNewest = (a: TimelineEntry, b: TimelineEntry) => b.t0 - a.t0;
 

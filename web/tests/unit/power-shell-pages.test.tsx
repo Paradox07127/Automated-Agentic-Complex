@@ -1,7 +1,7 @@
 // A page or block whose plug-in is off stays listed and on screen as 已关闭; a lost 后台 reads 未接入.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
@@ -62,6 +62,7 @@ function mount(Page: ComponentType, search = '') {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return router;
 }
 
 const slotsEmpty = () => ['tabs', 'right', 'action', 'bottom'].every((s) => screen.getByTestId(`slot-${s}`).childElementCount === 0);
@@ -108,6 +109,12 @@ describe('每日简报 off', () => {
     fireEvent.click(within(board).getByRole('button', { name: /前往开启/ }));
     expect(hashQuery().get('group')).toBe('privacy');
     expect(hashQuery().get('item')).toBe('plugins.daily_brief');
+  });
+
+  it('still opens a task asked of it on the tasks page', async () => {
+    const router = mount(OverviewGate, '&sel=t-9');
+    await waitFor(() => expect(router.history.location.pathname).toBe('/tasks'));
+    expect(new URLSearchParams(router.history.location.search).get('sel')).toBe('t-9');
   });
 
   it('leaves the page alone while it is on', async () => {

@@ -72,6 +72,19 @@ describe('observe actions', () => {
     expect(lastOpts()?.action?.label).toBe('撤销');
   });
 
+  it('a deleted episode drops the briefing and timeline copies of it too', async () => {
+    const qc = createQueryClient();
+    qc.setQueryData(['overview', null, 'brief'], { episodes: [{ id: 'ep-1' }], convs: [], spoke: [] });
+    qc.setQueryData(['today', null, 'l1', '2026-11-20'], [{ id: 'ep-1' }]);
+    const actions = mount(qc);
+    vi.mocked(del).mockResolvedValueOnce({ facts: 0 });
+    act(() => actions().deleteEpisode(EPISODE, 0, () => {}));
+    act(() => screen.getByRole('button', { name: '删除片段' }).click());
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('已删除片段'));
+    await waitFor(() => expect(qc.getQueryData(['overview', null, 'brief'])).toBeUndefined());
+    expect(qc.getQueryData(['today', null, 'l1', '2026-11-20'])).toBeUndefined();
+  });
+
   it('names the summary and the memories, never screenshots, and mentions memories while they load', () => {
     const qc = createQueryClient();
     const actions = mount(qc);

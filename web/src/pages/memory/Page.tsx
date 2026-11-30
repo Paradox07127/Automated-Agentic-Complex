@@ -4,6 +4,7 @@ import { getBridge } from '../../bridge';
 import { AgentdCallError, del, get, put } from '../../bridge/agentd';
 import type { MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
 import type { BridgeError } from '../../bridge/protocol';
+import { dropRecordReads } from '../../data/accessReset';
 import { EPISODES_KEY } from '../../data/episodes';
 import { FACTS_KEY, factsKey, useMemory, type MemoryView } from '../../data/memory';
 import { formatClock, type Fact, type FactKind } from '../../domain';
@@ -64,7 +65,8 @@ export function MemoryPage() {
     enabled: state !== 'loading' && !empty && plugins.daily_brief,
   });
   const dev = useDevMode();
-  const facts = useMemo(() => (empty ? [] : mem.data?.facts), [empty, mem.data]);
+  // A disabled read still returns what it cached while AI 对话 was on.
+  const facts = useMemo(() => (empty ? [] : plugins.light_ai ? mem.data?.facts : undefined), [empty, plugins.light_ai, mem.data]);
   const model = useFacts(facts ?? [], owner);
   const [pausedDemo, setPausedDemo] = useState(demo === 'paused');
   const recording = !pausedDemo && (mem.data?.recording ?? true);
@@ -166,7 +168,8 @@ export function MemoryPage() {
     void del<{ facts_deleted: number }>(owner ? `/memory?scope=facts&owner=${encodeURIComponent(owner)}` : '/memory?scope=facts')
       .then((r) => toast(who ? `已清空 ${who} 的 ${r.facts_deleted} 条记忆` : `已清空 ${r.facts_deleted} 条记忆（称呼与生日保留）`))
       .catch((e: unknown) => toast(`未能清空：${errorText(e)}`))
-      .finally(() => void qc.invalidateQueries({ queryKey: ['memory'] }));
+      // A cleared fact also retires the episodes it cites.
+      .finally(() => dropRecordReads(qc));
   };
 
   // `?demo=disconnected`: agentd is gone while the page keeps the facts it read.
@@ -247,7 +250,7 @@ export function MemoryPage() {
       <PageHeaderSlot
         sub={roster.data?.find((c) => c.id === owner)?.name}
         tabs={tabs.length > 1 && <Tabs label="记忆视图" keys={false} value={view} onChange={(id) => setPicked(id as View)} tabs={tabs} />}
-        right={view !== 'pipeline' && rec}
+        right={view !== 'pipeline' && plugins.light_ai && rec}
         action={
           view !== 'pipeline' && !offline && plugins.light_ai && (
             recording ? (

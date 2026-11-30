@@ -68,7 +68,7 @@ function DayLine({ date, partial, dayTimeline }: { date: string; partial: boolea
   const [ep, setEp] = useState<string | null>(null);
   if (!dayTimeline) return <DayLineSelf date={date} partial={partial} />;
   const open = (e: TimelineEntry) => {
-    if (e.open.ep) setEp(e.open.ep);
+    if (e.open.ep) setEp(`${e.open.ep}@${date}`);
     else if (e.open.sel) go({ page: 'overview', sel: e.open.sel });
     else if (e.open.conv) go({ page: 'chat', conv: e.open.conv });
   };

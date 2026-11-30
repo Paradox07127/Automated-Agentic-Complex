@@ -1,7 +1,7 @@
 // 每日简报：页头是日期翻页和四个页签（总览 / 角色 / 时间 / 明细），两者写在地址的 tab= 和 date= 里；统计读 GET /brief/day，各列表读原有接口，常用操作在外壳底部操作条。
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
+import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { getBridge } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { useRuntimePublic } from '../../data/runtime';
@@ -11,7 +11,6 @@ import { IconBtn, Menu, Btn, PageIssues, Region, Tabs, type IconName, type MenuI
 import { PowerState, StatusLamp } from '../../ui/game';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
-import { navRoute } from '../../shell/nav';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
 import { useToast } from '../../shell/toast';
@@ -72,13 +71,6 @@ export function OverviewPage() {
   const params = useMemo(() => parseTodayParams(search), [search]);
   const [ep, setEp] = useState<string | null>(null);
   useEffect(() => setEp(params.ep), [params]);
-  // A task or a new task asked of this page opens on the tasks page; a pending id only lands here (`focus=item-…`).
-  const landing = new URLSearchParams(search).get('focus') ?? '';
-  const forward = landing.startsWith('item-') ? null : (params.open ?? params.sel);
-  const { history } = useRouter();
-  useEffect(() => {
-    if (forward || params.create) history.replace(navRoute({ page: 'tasks', sel: forward ?? undefined, create: params.create ?? undefined }));
-  }, [forward, params.create, history]);
 
   const retention = useRuntimePublic({ demo: demo === 'kernel-off' ? 'logged-out' : null, select: (r) => r.history_retention }).data;
   const back = retention === '7d' ? 6 : retention === '30d' ? 29 : DEFAULT_BACK;

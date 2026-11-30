@@ -7,6 +7,7 @@ import { BRIDGE_REFUSED } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
+import { FACTS_KEY, readMemory } from '../../src/data/memory';
 import { createQueryClient } from '../../src/data/queryClient';
 import { loadPending } from '../../src/data/tasksBase';
 import { composeHealth } from '../../src/domain/adapt';
@@ -121,6 +122,41 @@ describe('Wave 1D gate placeholders and route gating', () => {
     await act(async () => new Promise((r) => setTimeout(r, 50)));
     expect(req.mock.calls.filter(([, p]) => p.startsWith('/memory') || p.startsWith('/summary/runs'))).toEqual([]);
     expect(screen.getByTestId('slot-action').childElementCount).toBe(0);
+  });
+});
+
+describe('MemoryPage with AI 对话 off', () => {
+  it('draws none of the facts it cached while on, and no 记录中', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    window.agenticComplex = bridge;
+    const client = createQueryClient();
+    const cached = await readMemory(Date.now());
+    client.setQueryData(FACTS_KEY, cached);
+    setPlugins({ 'plugins.light_ai': false, 'plugins.daily_brief': true });
+
+    function Shell() {
+      const [right, setRight] = useState<HTMLDivElement | null>(null);
+      const [bottom, setBottom] = useState<HTMLDivElement | null>(null);
+      const slot: HeaderSlotValue = { setSub: () => {}, tabs: null, right, action: null, bottom };
+      return (
+        <HeaderSlotContext.Provider value={slot}>
+          <div ref={setRight} data-testid="slot-right" />
+          <div ref={setBottom} data-testid="slot-bottom" />
+          <MemoryPage />
+        </HeaderSlotContext.Provider>
+      );
+    }
+    const root = createRootRoute({ component: Shell });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole('status', { name: 'AI 对话' })).toBeTruthy();
+    const text = document.body.textContent ?? '';
+    expect(cached.facts.filter((f) => text.includes(f.text))).toEqual([]);
+    expect(screen.getByTestId('slot-right').textContent).not.toContain('记录中');
   });
 });
 

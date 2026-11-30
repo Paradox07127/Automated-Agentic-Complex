@@ -1,15 +1,16 @@
 // 每日简报的「角色」「时间」页签：开关决定换哪一块，网站没有记录时不占位，时间页签里有这一天的时间线。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { DEFAULT_PINS, type BriefDay } from '../../src/pages/overview/briefDay';
 import type { BriefTabProps } from '../../src/pages/overview/briefTabs';
 import { HerTab } from '../../src/pages/overview/HerTab';
 import { TimeTab } from '../../src/pages/overview/TimeTab';
+import type { TimelineEntry } from '../../src/pages/overview/today';
 
 afterEach(() => {
   cleanup();
@@ -72,6 +73,16 @@ describe('brief time tab', () => {
     expect(await screen.findByRole('region', { name: '11 月 20 日时间线' })).not.toBeNull();
     expect(panel('应用')).not.toBeNull();
     expect(panel('网站')).not.toBeNull();
+  });
+
+  it('opens an episode of a past day on that day', async () => {
+    const day = await read();
+    const spy = vi.spyOn(window.agenticComplex!.agentd, 'request');
+    const t0 = new Date(`${day.date}T10:00:00`).getTime();
+    const entry: TimelineEntry = { id: 'ep:41', t0, t1: t0 + 600_000, title: '整理发布清单', source: 'app', taskId: null, open: { ep: '41' }, origin: 'episode' };
+    routed(<TimeTab {...props(day)} dayTimeline={{ q: { status: 'success', data: [entry] }, summaries: [], now: t0 + 3_600_000 }} />);
+    fireEvent.click((await screen.findByText('整理发布清单')).closest('button')!);
+    await waitFor(() => expect(spy.mock.calls.map(([, p]) => p)).toContain(`/episodes?date=${day.date}`));
   });
 
   it('drops the sites panel when sites are empty', async () => {

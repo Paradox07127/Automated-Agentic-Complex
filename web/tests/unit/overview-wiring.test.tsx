@@ -16,7 +16,7 @@ import { errText } from '../../src/pages/overview/errors';
 import { RUNTIME_KEY } from '../../src/data/runtime';
 import { runtimeOf, withRuntime } from '../../src/pages/overview/kernel';
 import { readDay, readRole, readRunning, readSnapshot, type OverviewSnapshot } from '../../src/pages/overview/load';
-import { useOverview } from '../../src/pages/overview/useOverview';
+import { useOverview, type OverviewScope } from '../../src/pages/overview/useOverview';
 import { nextMorning, useOverviewActions } from '../../src/pages/overview/useOverviewActions';
 import { loadOverview } from './overviewReads';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -247,7 +247,7 @@ describe('overview writes', () => {
 });
 
 describe('overview feed', () => {
-  function live(hold?: (path: string) => Promise<void> | null) {
+  function live(hold?: (path: string) => Promise<void> | null, scope?: OverviewScope, client = createQueryClient()) {
     const spy = serve([], hold);
     let emit: (e: StreamEvent) => void = () => {};
     let reload: () => void = () => {};
@@ -256,14 +256,64 @@ describe('overview feed', () => {
       reload = onReload;
       return () => {};
     });
-    const client = createQueryClient();
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-    const hook = renderHook(() => useOverview(null, null), { wrapper });
+    const hook = renderHook(() => useOverview(null, null, scope), { wrapper });
     const snapshots = () => spy.mock.calls.filter(([, p]) => p.startsWith('/agent/snapshot')).length;
     const send = (event: string, data: unknown) => act(() => emit({ event, id: null, data: JSON.stringify(data) }));
     const raw = (event: string, data: string) => act(() => emit({ event, id: null, data }));
-    return { hook, spy, feed, snapshots, send, raw, reload: () => act(() => reload()) };
+    return { hook, spy, feed, client, snapshots, send, raw, reload: () => act(() => reload()) };
   }
+
+  it('waits only for reads still on screen: a read under way with no reader left does not hold the queue', async () => {
+    const { hook, client, snapshots, send } = live();
+    await waitFor(() => expect(hook.result.current.q.data).toBeDefined());
+    await waitFor(() => expect(hook.result.current.q.isFetching).toBe(false));
+    // A read under the same prefix whose reader has left; it answers only after the test ends.
+    void client.prefetchQuery({ queryKey: ['overview', null, 'work', 'left'], queryFn: () => new Promise<never>(() => {}) });
+    const real = client.isFetching.bind(client);
+    let checks = 0;
+    // Bounds the loop: past 20 checks it is spinning.
+    vi.spyOn(client, 'isFetching').mockImplementation((f) => (++checks > 20 ? 0 : real(f)));
+    const n = snapshots();
+    send('agent_run', { run_id: 'run-8d03', kind: 'verifying' });
+    await waitFor(() => expect(snapshots()).toBe(n + 1));
+    await waitFor(() => expect(hook.result.current.q.isFetching).toBe(false));
+    expect(checks).toBeLessThanOrEqual(2);
+  });
+
+  it('a feed reset marks a variant no one reads stale, so it reads again when it comes back', async () => {
+    const { hook, client, reload } = live();
+    await waitFor(() => expect(hook.result.current.q.data).toBeDefined());
+    const gone = ['overview', null, 'work', 'running', false, true];
+    client.setQueryData(gone, { sessions: [], runs: [] });
+    reload();
+    await waitFor(() => expect(client.getQueryState(gone)?.isInvalidated).toBe(true));
+  });
+
+  it('reads /sessions again when a coding session changes state, not on each of its lines', async () => {
+    const { hook, spy, send } = live();
+    await waitFor(() => expect(hook.result.current.q.data).toBeDefined());
+    await waitFor(() => expect(hook.result.current.reads.running.isFetching).toBe(false));
+    const sessions = () => spy.mock.calls.filter(([, p]) => p === '/sessions').length;
+    const n = sessions();
+    send('session', { session_id: S_5E10, kind: 'line', seq: 4 });
+    send('session', { session_id: S_5E10, kind: 'state', state: 'running_tool' });
+    await waitFor(() => expect(sessions()).toBe(n + 1));
+    await waitFor(() => expect(hook.result.current.reads.running.isFetching).toBe(false));
+    expect(sessions()).toBe(n + 1);
+  });
+
+  it('shows no cached brief and holds no feed for the parts its scope has off', async () => {
+    const client = createQueryClient();
+    serve();
+    // Read while 日报与简报 and the snapshot's owners were on.
+    client.setQueryData(['overview', null, 'work', 'snapshot'], await readSnapshot(null, false));
+    client.setQueryData(['overview', null, 'brief'], { episodes: [], convs: [], spoke: [] });
+    const { hook, feed } = live(undefined, { snapshot: false, running: true, brief: false }, client);
+    await waitFor(() => expect(hook.result.current.reads.running.data).toBeDefined());
+    expect(hook.result.current.brief).toBeUndefined();
+    expect(feed).not.toHaveBeenCalled();
+  });
 
   it('subscribes after the snapshot cursor <stream_epoch>-<seq> and lays plans and tools over the live runs', async () => {
     const { hook, feed, send } = live();

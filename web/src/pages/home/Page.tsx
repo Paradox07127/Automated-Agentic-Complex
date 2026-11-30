@@ -150,7 +150,8 @@ export function HomePage() {
     stopSpeech: () => void stopSpeech(),
   };
   const left = pages(LEFT);
-  const asks = facts.data?.facts.filter(isCandidate).length ?? 0;
+  // A disabled read still returns what it cached while 档案 was on.
+  const asks = plugins.light_ai ? (facts.data?.facts.filter(isCandidate).length ?? 0) : 0;
   const right: ListKey[] = RIGHT.flatMap((k): ListKey[] => {
     const { to } = k;
     if ((k.dev && !dev) || (to && !listed(to.page)) || (k.id === 'time' && !plugins.screen_awareness)) return [];
@@ -203,7 +204,8 @@ export function HomePage() {
             ? { id: r.id, kind: '对话', title: r.conv.title, sub: null, go: () => go({ page: 'chat', conv: r.id }) }
             : r.k === 'task'
               ? { id: r.id, kind: '任务', title: r.task.title, sub: r.task.agent ?? null, go: () => go({ page: 'tasks', sel: r.id }) }
-              : { id: r.id, kind: '编码', title: r.session.title, sub: r.session.agent, go: () => go({ page: 'tasks', sel: r.session.task_id ?? r.id }) },
+              : // The tasks page lists no external session; its row switches to its terminal.
+                { id: r.id, kind: '编码', title: r.session.title, sub: r.session.agent, go: () => (r.session.own ? go({ page: 'tasks', sel: r.session.task_id ?? r.id }) : act.onJumpSession(r.session)) },
         )
       : null;
   const doing = [snap.role?.app ? `当前应用：${snap.role.app}` : null, snap.role?.doing].filter(Boolean).join(' │ ');

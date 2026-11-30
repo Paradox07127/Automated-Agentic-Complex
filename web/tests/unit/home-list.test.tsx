@@ -5,7 +5,10 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FACTS_KEY, readMemory, type MemoryView } from '../../src/data/memory';
 import { createQueryClient } from '../../src/data/queryClient';
+import { isCandidate } from '../../src/pages/memory/model';
+import { setPlugins } from '../../src/shell/plugins';
 import { LIST, listKey, ROW } from '../../src/pages/home/geometry';
 import { HomePage } from '../../src/pages/home/Page';
 import { setDevMode } from '../../src/shell/devMode';
@@ -27,10 +30,9 @@ afterEach(() => {
   window.location.hash = '';
 });
 
-function mount() {
+function mount(client = createQueryClient()) {
   const root = createRootRoute({ component: HomePage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
-  const client = createQueryClient();
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
@@ -141,6 +143,15 @@ describe('home right list', () => {
     cleanup();
     const again = await mount();
     expect(top(within(again).getAllByRole('button')[0]!)).toBe(listKey(0, 0).box.top);
+  });
+
+  it('shows no 待确认 dot from a cached read once AI 对话 is off', async () => {
+    const client = createQueryClient();
+    client.setQueryData(FACTS_KEY, await readMemory(Date.now()));
+    expect(client.getQueryData<MemoryView>(FACTS_KEY)!.facts.some(isCandidate)).toBe(true);
+    setPlugins({ 'plugins.light_ai': false });
+    const list = await mount(client);
+    expect(within(key(list, '档案')).queryByRole('img', { name: /条待处理$/ })).toBeNull();
   });
 
   it('puts 档案\'s 待确认 dot on the line over the list once the key scrolls out above', async () => {

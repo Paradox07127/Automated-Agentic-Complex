@@ -7,7 +7,7 @@ import { getBridge } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { APPROVALS, pick } from '../../src/mock/fixtures';
-import { A2, A3 } from '../../src/mock/fixtures/ids';
+import { A2, A3, S_9A41 } from '../../src/mock/fixtures/ids';
 import { demos } from '../../src/pages/home/demos';
 import { Disc } from '../../src/pages/home/Disc';
 import { BANNER, BAR_SLOTS, CARD, COUNTERS, leftTiles, listKey, STAGE, TOP_ICONS, type Box } from '../../src/pages/home/geometry';
@@ -216,6 +216,17 @@ describe('home disc', () => {
     fireEvent.click(within(tabs).getByRole('tab', { name: /^进行中/ }));
     const running = screen.getByRole('tabpanel', { name: '进行中' });
     expect(within(running).getAllByRole('button', { name: /^(对话|任务|编码)：/ }).length).toBeGreaterThan(0);
+  });
+
+  it('switches to the terminal of an external coding session in 在做, which the tasks page does not list', async () => {
+    const jump = vi.spyOn(getBridge().open, 'jumpToSession');
+    mount();
+    const tabs = await screen.findByRole('tablist', { name: '圆盘' }, { timeout: 3000 });
+    fireEvent.click(within(tabs).getByRole('tab', { name: /^进行中/ }));
+    const running = screen.getByRole('tabpanel', { name: '进行中' });
+    for (const b of within(running).getAllByRole('button', { name: /^编码：/ })) fireEvent.click(b);
+    expect(jump.mock.calls.map(([id]) => id)).toEqual(expect.arrayContaining([S_9A41]));
+    expect(window.location.hash).not.toContain('ext');
   });
 
   it('turns the disc page by a sideways drag or trackpad swipe and ignores a vertical drag', async () => {

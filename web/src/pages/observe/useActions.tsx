@@ -2,9 +2,9 @@
 import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { del, post, put, seg } from '../../bridge/agentd';
+import { dropRecordReads } from '../../data/accessReset';
 import { BLACKLIST_KEY } from '../../data/blacklist';
 import { DIAG_STATE_KEY } from '../../data/diag';
-import { EPISODES_KEY } from '../../data/episodes';
 import { FACTS_KEY } from '../../data/memory';
 import { paused } from '../../domain/bodies';
 import type { Episode, WireDiagState } from '../../domain';
@@ -130,7 +130,8 @@ export function useActions(setPausedDemo: (v: number | null | undefined) => void
             } catch (e) {
               toast(`清除失败：${errorText(e)}`);
             }
-            refresh(['observe'], EPISODES_KEY, FACTS_KEY, DIAG_STATE_KEY);
+            // The episodes and memories it took are also copied into the briefing and timeline reads.
+            dropRecordReads(qc);
           })(),
       }),
     deleteEpisode: (e, memories, done) =>
@@ -152,7 +153,7 @@ export function useActions(setPausedDemo: (v: number | null | undefined) => void
             } catch (err) {
               toast(`删除失败：${errorText(err)}`);
             }
-            refresh(EPISODES_KEY, FACTS_KEY);
+            dropRecordReads(qc);
           })(),
       }),
     exclude: (app) =>

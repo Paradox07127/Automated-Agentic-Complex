@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
 import { A1, T1 } from '../../src/mock/fixtures/ids';
 import type { SettingsChange } from '../../src/bridge/protocol';
-import { OverviewPage } from '../../src/pages/overview/Page';
+import { OverviewGate } from '../../src/pages/overview/Gate';
 import { resetOnAccessChange } from '../../src/data/accessReset';
 import { setDevMode } from '../../src/shell/devMode';
 import { useLandingFocus } from '../../src/shell/nav';
@@ -38,7 +38,7 @@ function mount(search = '') {
   const root = createRootRoute({
     component: () => (
       <>
-        <OverviewPage />
+        <OverviewGate />
         <Landing focus={focus} />
         <ToastHost />
       </>

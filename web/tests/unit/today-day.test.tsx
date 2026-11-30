@@ -14,7 +14,7 @@ import { DayTimeline } from '../../src/pages/overview/DayTimeline';
 import { dayKey } from '../../src/domain/time';
 import { clock } from '../../src/pages/overview/load';
 import { OverviewPage } from '../../src/pages/overview/Page';
-import { timelineFromDay } from '../../src/pages/overview/today';
+import { timelineFromDay, timelineFromL1 } from '../../src/pages/overview/today';
 import type { DayEpisode } from '../../src/pages/overview/loadBrief';
 import { setPlugins } from '../../src/shell/plugins';
 import { ToastHost } from '../../src/shell/toast';
@@ -210,5 +210,15 @@ describe('今天: work memory first, today’s reads when it is absent', () => {
       fireEvent.click(prev);
     }
     expect(prev.hasAttribute('disabled')).toBe(false);
+  });
+});
+
+describe('timeline titles', () => {
+  it('keep at most 24 characters, the ellipsis included, and leave a title of 24 as it is', () => {
+    const row = (title: string) => ({ id: 's1', start: 1, end: 2, title, agent: 'codex', task_id: null }) as Parameters<typeof timelineFromL1>[0][number];
+    const [cut] = timelineFromL1([row('一'.repeat(25))]);
+    expect([...cut!.title]).toHaveLength(24);
+    expect(cut!.title.endsWith('…')).toBe(true);
+    expect(timelineFromL1([row('二'.repeat(24))])[0]!.title).toBe('二'.repeat(24));
   });
 });

@@ -78,7 +78,7 @@ function useLive(seq: string | null, reload: (reset?: boolean) => void, lostAtSt
           const { [run]: _, ...rest } = t;
           return d.status !== 'completed' && d.name ? { ...rest, [run]: d.name } : rest;
         });
-      } else if (RELOAD_ON.has(e.event)) again.current();
+      } else if (RELOAD_ON.has(e.event) || (e.event === 'session' && parseJson<{ kind?: string }>(e.data)?.kind === 'state')) again.current();
     };
     return getBridge().feed.subscribe(
       onFeed,
@@ -106,10 +106,12 @@ const said = <T>(read: () => Promise<T>) => () =>
 const runtimeDemo = (demo: string | null) => (demo === 'kernel-off' ? 'logged-out' : null);
 
 export interface OverviewScope {
-  snapshot?: boolean;
-  running?: boolean;
-  brief?: boolean;
+  snapshot: boolean;
+  running: boolean;
+  brief: boolean;
 }
+
+const FULL: OverviewScope = { snapshot: true, running: true, brief: true };
 
 /**
  * The overview's section reads (load.ts) plus the feed. Each section has its own query and shows as soon as it answers;
@@ -117,12 +119,10 @@ export interface OverviewScope {
  * land and fails the refresh after it, so 待处理 shows its last data as stale, as a real failed refresh does.
  * `scope` lets Home read snapshot/running work from the plug-ins that own them even while 日报与简报 is off.
  */
-export function useOverview(demo: string | null, state: DemoState | null, scope: boolean | OverviewScope = true) {
+export function useOverview(demo: string | null, state: DemoState | null, scope: OverviewScope = FULL) {
   const client = useQueryClient();
   const failRefresh = useRef(false);
-  const briefOn = typeof scope === 'boolean' ? scope : (scope.brief ?? false);
-  const snapshotOn = typeof scope === 'boolean' ? scope : (scope.snapshot ?? briefOn);
-  const runningOn = typeof scope === 'boolean' ? scope : (scope.running ?? briefOn);
+  const { brief: briefOn, snapshot: snapshotOn, running: runningOn } = scope;
   const core = { enabled: state !== 'loading', staleTime: Number.POSITIVE_INFINITY } as const;
   const once = { ...core, enabled: core.enabled && briefOn };
   // The reads a feed event changes share this key prefix; a feed reset re-reads all overview queries.
@@ -163,10 +163,11 @@ export function useOverview(demo: string | null, state: DemoState | null, scope:
         while (dirty.current) {
           const queryKey = full.current ? all : work;
           // A read already under way started before the event: wait for it, then read again.
-          const wait = client.isFetching({ queryKey }) > 0;
+          const wait = client.isFetching({ queryKey, type: 'active' }) > 0;
           dirty.current = wait;
           if (!wait) full.current = false;
-          await client.refetchQueries({ queryKey, type: 'active' }, { cancelRefetch: false });
+          // Variants no one reads now are marked stale and read when they come back.
+          await client.invalidateQueries({ queryKey, refetchType: 'active' }, { cancelRefetch: false });
         }
         busy.current = false;
       })();
@@ -174,18 +175,26 @@ export function useOverview(demo: string | null, state: DemoState | null, scope:
     [all, client, work],
   );
 
+  // A disabled query still returns what it cached while it was on.
   const data = useMemo(() => {
-    const parts = { snapshot: q.data, running: running.data, runningError: running.error?.message, role: role.data, day: day.data, dayError: day.error?.message };
+    const parts = {
+      snapshot: snapshotOn ? q.data : undefined,
+      running: runningOn ? running.data : undefined,
+      runningError: running.error?.message,
+      role: role.data,
+      day: briefOn ? day.data : undefined,
+      dayError: day.error?.message,
+    };
     const s = withRuntime(overviewOf(parts), kernel.data);
     return state === 'empty' ? emptyWork(s) : sparseDemo(demo) ? sparseWork(s) : s;
-  }, [q.data, running.data, running.error, role.data, day.data, day.error, kernel.data, state, demo]);
-  const live = useLive(q.data ? data.seq : null, reload, demo === 'plan-lost');
+  }, [snapshotOn, runningOn, briefOn, q.data, running.data, running.error, role.data, day.data, day.error, kernel.data, state, demo]);
+  const live = useLive(snapshotOn && q.data ? data.seq : null, reload, demo === 'plan-lost');
   const brief = useMemo(() => {
-    const b = bq.data;
+    const b = briefOn ? bq.data : undefined;
     if (!b) return b;
     if (state === 'empty') return { episodes: [], convs: [], spoke: [] };
     return sparseDemo(demo) ? sparseBrief(b) : b;
-  }, [bq.data, state, demo]);
+  }, [briefOn, bq.data, state, demo]);
   const activeRuns = useMemo(() => {
     const out: Record<string, ActiveRun> = {};
     for (const [k, r] of Object.entries(data.active_runs)) {
