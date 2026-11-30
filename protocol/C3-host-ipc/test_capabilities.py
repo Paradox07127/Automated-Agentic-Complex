@@ -56,7 +56,7 @@ class CapabilityTableTests(unittest.TestCase):
             self.assertTrue({row['mac'], row['windows']} <= {'applied', 'fixed', 'ignored'}, name)
 
     def test_a_capability_the_source_adds_is_caught(self):
-        self.assertEqual(mismatch(listed('windows'), listed('windows') | {'camera_track'})['only in the source'], ['camera_track'])
+        self.assertEqual(mismatch(listed('windows'), listed('windows') | {'trace'})['only in the source'], ['trace'])
 
 
 @unittest.skipUnless(PRIVATE.is_dir(), NO_PRIVATE)
