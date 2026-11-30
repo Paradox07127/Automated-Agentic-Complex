@@ -30,7 +30,7 @@ test('a portable app writes a fresh config from its components with the defaults
     hotkey_toggle_avatar: 'control+option+h', hotkey_click_through: 'control+option+p', hotkey_radial_menu: 'control+option+r',
     hotkey_selection: 'control+option+s', viewport: 'fullscreen',
     sense_input_counts: true,
-    share_page_text: false, share_window_text: false, share_typed_text: false, share_actions: false, share_agent_sessions: true,
+    share_page_text: false, share_window_text: false, share_typed_text: false, share_actions: false, share_agent_sessions: false,
     share_screenshots: false,
     proactive_speech: true, mute: false,
     system_notifications: true, hide_on_screen_capture: true,

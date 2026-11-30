@@ -17,7 +17,8 @@ const blank = (s: string) => s.trim() === '';
 
 export type ScreenContextLevel = 'status' | 'focused' | 'window';
 
-/** Separate consent for text and pixels. A narrower AX policy never silently expands to OCR. */
+/** Separate consent for text and pixels. A narrower AX policy never silently expands to OCR. Local OCR keeps only text and
+ *  its image never leaves the machine, so it needs the text consent, not the image one. */
 export interface ContextPolicy { allowText: boolean; allowImages: boolean; level: ScreenContextLevel; redact: boolean }
 
 /** The policy used when config.json can't be read. */
@@ -38,7 +39,7 @@ export function allowsAutomaticText(p: ContextPolicy, axTrusted: boolean): boole
 }
 
 export function allowsOCR(p: ContextPolicy): boolean {
-  return p.allowText && p.allowImages && p.level === 'window';
+  return p.allowText && p.level === 'window';
 }
 
 /** A feed request's `mode`: `text`, `ocr` or `image`; anything else is refused. */

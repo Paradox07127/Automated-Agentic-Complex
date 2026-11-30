@@ -3960,6 +3960,17 @@ class RawEventsServerTest(FeedServerCase):
         self.assertEqual(self.post(self.event()), (200, {"stored": 1, "dropped": 0}))
         self.assertEqual([r[4] for r in self.rows()], [None, "写一半"])
 
+    def test_a_typed_value_makes_user_now_typing_only_with_typed_text(self):
+        def doing():
+            for step in (0, 3):  # the 3 s enter hold
+                self.server.user_now.tick(self.now + step)
+            return self.server.user_now.snapshot()["doing"]
+        self.post(self.event())
+        self.assertEqual(doing(), "idle")
+        self.server.share_typed_text = True
+        self.post(self.event())
+        self.assertEqual(doing(), "typing")
+
     def test_bad_events_are_dropped_one_by_one(self):
         self.server.share_typed_text = True
         bad = [self.event(bundle_id="com.1password.1password"), self.event(kind="prompt"), self.event(kind="key"),

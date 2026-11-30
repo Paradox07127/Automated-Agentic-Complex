@@ -415,7 +415,7 @@ class CaptureManager:
             if mode=='image':
                 denied,request=self._image_request(ident,'observation_refresh')
                 return {'state':'resource_limited' if denied else 'pending','reason':denied,'request_id':request}
-            if not self._allowed('window_text') or mode=='ocr' and not self._allowed('screenshots'):
+            if not self._allowed('window_text'):
                 return {'state':'unavailable','reason':'permission_unavailable'}
             return {'state':'pending','request_id':self._request(ident,mode,'observation_refresh')}
 

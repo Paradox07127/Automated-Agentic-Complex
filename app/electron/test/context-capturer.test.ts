@@ -401,6 +401,15 @@ test('ocr request: the helper recognizes the window and the text is posted redac
   assert.ok(!JSON.stringify(textPosts(s.posts)).includes('a@b.com'));
 });
 
+test('ocr request: runs with text consent and screenshots off, never without text consent', async () => {
+  const s = await running({ policy: { ...ALL_ON, allowImages: false } });
+  await s.request('ocr');
+  assert.equal(textPosts(s.posts)[0]?.source, 'ocr');
+  const t = await running({ policy: { ...ALL_ON, allowText: false } });
+  await t.request('ocr');
+  assert.ok(!t.ops().includes('ocr.recognize'));
+});
+
 test('ocr request: not allowed below the window level; a helper failure is only logged', async () => {
   const s = await running({ policy: { ...ALL_ON, level: 'focused' } });
   await s.request('ocr');

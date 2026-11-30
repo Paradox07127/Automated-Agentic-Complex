@@ -52,7 +52,7 @@ const ROWS: Row[] = [
   ['web', 'privacy', '允许读取网页正文', false, 'none'],
   ['typing', 'privacy', '允许读取当前输入文本', false, 'none'],
   ['actions', 'privacy', '记录操作时间线', false, 'none'],
-  ['agent_sessions', 'privacy', '允许读取编码会话', true, 'none'],
+  ['agent_sessions', 'privacy', '允许读取编码会话', false, 'none'],
   ['shot', 'privacy', '屏幕识读时附带截图', false, 'none'],
   ['keys', 'privacy', '记录键鼠交互频次', true, 'none'],
   ['mask', 'privacy', '发送前脱敏敏感信息', true, 'none'],

@@ -129,7 +129,7 @@ const ITEMS: Item[] = [
   toggle('share_window_text', '允许读取窗口文本', false),
   toggle('share_typed_text', '允许读取当前输入文本', false),
   toggle('share_actions', '记录操作时间线', false, 'none'),
-  toggle('share_agent_sessions', '允许读取编码会话', true),
+  toggle('share_agent_sessions', '允许读取编码会话', false),
   toggle('share_screenshots', '屏幕识读时附带截图', false),
   toggle('sense_input_counts', '记录键鼠交互频次', true),
   toggle('redact_sensitive', '发送前脱敏敏感信息', true),

@@ -914,7 +914,7 @@ test('a save of an agentd setting puts every live value to agentd and needs no r
     assert.deepEqual(await call('settings.save', { mute: true }), { ok: true, value: { restart: 'none', notApplied: [] } });
     assert.deepEqual(got, [['PUT', '/settings/live', {
       mute: true, proactive_speech: true, interaction_preset: 'balanced', redact_sensitive: true, share_page_text: false,
-      share_window_text: false, share_typed_text: false, share_agent_sessions: true, share_screenshots: false }]]);
+      share_window_text: false, share_typed_text: false, share_agent_sessions: false, share_screenshots: false }]]);
     status = 500;
     assert.deepEqual(await call('settings.save', { mute: false }), { ok: true, value: { restart: 'none', notApplied: ['mute'] } });
     assert.deepEqual(await call('settings.save', { 'plugins.daily_brief': true }), { ok: true, value: { restart: 'backend', notApplied: [] } });

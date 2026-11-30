@@ -44,8 +44,8 @@ RECLAIM_BYTES = 128<<20
 RECLAIMED = threading.Event()
 BATCH_CHARS = 64000
 BATCH_SOURCES = 128
-# Agent hook frames (live_hook/agent/prompt) take at most this much of a batch, after the user's own frames.
-HOOK_BATCH_CHARS = BATCH_CHARS//2
+# Metadata kinds of coding-agent frames: they reach a model only through the worklog, never the user-activity queue.
+AGENT_KINDS = ('live_hook','agent','prompt')
 # A run waits until no captured (non-input) frame has been stored for this long.
 SETTLE = 15
 # Runs on captured frames start at least this far apart.
@@ -66,10 +66,10 @@ LAST_INTERPRETED = "SELECT old.source_key FROM observation_frames old INDEXED BY
 FIRST_PENDING = "SELECT MIN(c.created_at) FROM observation_frames f JOIN observation_content c INDEXED BY observation_content_created ON c.hash=f.content_hash LEFT JOIN observation_processed p ON p.id=f.id WHERE p.id IS NULL AND f.character_id=? AND f.origin!='input_event' AND f.at>=?"
 # The newest interpreted frame of a source, the base of the changes a batch shows.
 INTERPRETED = "SELECT old.id FROM observation_frames old JOIN observation_processed done ON done.id=old.id WHERE old.character_id=? AND old.source_key=? AND done.analysis_id!='expired:fresh' ORDER BY old.at DESC,old.id DESC LIMIT 1"
-ORIGINS = {'native_ax':('window_text',),'local_ocr':('window_text','screenshots'),
+ORIGINS = {'native_ax':('window_text',),'local_ocr':('window_text',),
            'browser':('page_text',),'selection':('typed_text',),'input_event':('typed_text',),
            'screen_keyframe':('screenshots',)}
-PENDING_ROWS = "SELECT f.rowid,f.id,f.character_id,f.at,f.origin FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE p.id IS NULL AND NOT EXISTS (SELECT 1 FROM observation_aliases a WHERE a.id=f.id) AND COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0 ORDER BY f.at DESC,f.rowid DESC"
+PENDING_ROWS = "SELECT f.rowid,f.id,f.character_id,f.at,f.origin FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE p.id IS NULL AND NOT EXISTS (SELECT 1 FROM observation_aliases a WHERE a.id=f.id) AND COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0 AND COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt') ORDER BY f.at DESC,f.rowid DESC"
 # Pending frames older than FRESH get a processed row, so the queue holds only frames that can still be interpreted.
 EXPIRE = "INSERT OR IGNORE INTO observation_processed SELECT f.id,'expired:fresh',? FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0 AND f.at<? AND p.id IS NULL AND NOT EXISTS (SELECT 1 FROM observation_aliases a WHERE a.id=f.id)"
 # A frame seen within the cutoff keeps its content's screenshot or text.
@@ -284,18 +284,18 @@ class ObservationService:
         a screenshot, a new source, another window than the last batch's or a changed control tree is pending."""
         mine=[(ident,origin) for _,ident,cid,_,origin in self._pending_rows() if cid==character]
         with self.lock:
-            kinds={ident:(key,kind) for ident,key,kind in self.db.execute("SELECT f.id,f.source_key,json_extract(f.metadata,'$.kind') FROM json_each(?) j JOIN observation_frames f ON f.id=j.value",(dump([i for i,_ in mine]),))}
+            keys=dict(self.db.execute("SELECT f.id,f.source_key FROM json_each(?) j JOIN observation_frames f ON f.id=j.value",(dump([i for i,_ in mine]),)).fetchall())
             last=self.db.execute(LAST_INTERPRETED,(character,)).fetchone()
         flat=lambda text:' '.join(text.split())
         roles=lambda meta:[n.get('role') if isinstance(n,dict) else None for n in meta['nodes']] if isinstance(meta.get('nodes'),list) else None
         count=lambda meta:len(meta['nodes']) if isinstance(meta.get('nodes'),list) else meta.get('nodes_count')
         total,seen=0,set()
         for ident,origin in mine:  # newest first
-            key,kind=kinds.get(ident,(None,None))
+            key=keys.get(ident)
             if origin=='screen_keyframe': return math.inf
             if origin in ('input_event','selection'):
-                # Hook frames ride along; a typed text is new in full.
-                if kind not in ('live_hook','agent','prompt') and (row:=self.get(ident)) is not None: total+=len(flat(row['text']))
+                # A typed text is new in full.
+                if (row:=self.get(ident)) is not None: total+=len(flat(row['text']))
             elif key not in seen:
                 if not seen and (last is None or last[0]!=key): return math.inf
                 seen.add(key)
@@ -669,7 +669,8 @@ class ObservationService:
         if not self._allowed_row(result) or result['at']<self.clock()-FRAME_KEEP_S: return None
         return result
 
-    def latest(self, limit=12, *, since=None):
+    def latest(self, limit=12, *, since=None, user=False):
+        """user: the user's own frames only, without coding-agent frames."""
         if not self.allowed(): return []
         with self.lock:
             # The window's rowids come from the covering time index; only the 256 kept rows are read from the table.
@@ -678,7 +679,8 @@ class ObservationService:
         rows,seen = [],set()
         for ident in ids:
             row = self.get(ident)
-            if row is not None and not row['metadata'].get('transport_page') and row['source_key'] not in seen:
+            if row is not None and not row['metadata'].get('transport_page') and row['source_key'] not in seen \
+                    and not (user and row['metadata'].get('kind') in AGENT_KINDS):
                 rows.append(row);seen.add(row['source_key'])
                 if len(rows)>=limit: break
         return rows
@@ -854,7 +856,7 @@ class ObservationService:
     def context(self):
         current = self.understanding()
         if not current['available']: return current
-        latest = self.latest(4)
+        latest = self.latest(4,user=True)
         return {**current,'pending_sources':self.backlog_count(),'queue':self.queue_metrics(),
             'observed_at':max((r['at'] for r in latest),default=None),
             'current_sources':[{'id':r['id'],'origin':r['origin'],'revision':r['revision'],'metadata':{k:v for k,v in r['metadata'].items() if k not in ('nodes','text_blocks')},
@@ -932,13 +934,12 @@ class ObservationService:
         # is serialized input, not eight arbitrary events. Each captured source
         # sends only its newest pending frame; its older pending frames ('merged')
         # are marked with it. No other unselected row is marked processed.
+        # Coding-agent frames are never pending here (PENDING_ROWS) nor current sources.
         character=self.character
         mine=[(ident,origin) for _,ident,cid,_,origin in self._pending_rows() if cid==character]
         captured={ident for ident,origin in mine if origin not in ('input_event','selection')}
         with self.lock:
-            found=self.db.execute("SELECT f.id,f.source_key,json_extract(f.metadata,'$.kind') FROM json_each(?) j JOIN observation_frames f ON f.id=j.value",(dump([i for i,_ in mine]),)).fetchall()
-        keys={ident:key for ident,key,_ in found if ident in captured}
-        hooks={ident for ident,_,kind in found if kind in ('live_hook','agent','prompt')}
+            keys=dict(self.db.execute("SELECT f.id,f.source_key FROM json_each(?) j JOIN observation_frames f ON f.id=j.value",(dump(sorted(captured)),)).fetchall())
         newest,older={},{}
         for ident,_ in mine:
             # Input frames are separate actions, not versions of one source, so each stays its own entry.
@@ -946,17 +947,15 @@ class ObservationService:
             if key in newest: older.setdefault(key,[]).append(ident)
             else: newest[key]=ident
         pending=[]
-        # The user's own frames come before agent hook frames, which cannot crowd them out.
-        for key,ident in sorted(newest.items(),key=lambda item:item[1] in hooks)[:BATCH_SOURCES]:
+        for key,ident in list(newest.items())[:BATCH_SOURCES]:
             row=self.get(ident)
             if row is not None: row['merged']=older.get(key,[]);pending.append(row)
         newest_row={r['source_key']:r for r in pending if r['origin'] not in ('input_event','selection')}
-        latest=[newest_row.get(r['source_key'],r) for r in self.latest(2,since=self.clock()-1800)]
-        hook=lambda row:row['metadata'].get('kind') in ('live_hook','agent','prompt')
-        candidates=sorted({r['id']:r for r in [*latest,*pending]}.values(),key=hook)
+        latest=[newest_row.get(r['source_key'],r) for r in self.latest(2,since=self.clock()-1800,user=True)]
+        candidates=list({r['id']:r for r in [*latest,*pending]}.values())
         with self.lock:
             seen={r[0] for r in self.db.execute('SELECT p.id FROM observation_processed p JOIN observation_frames f ON f.id=p.id WHERE f.character_id=?',(self.character,))}
-        selected=[];views=[];bodies={};size=0;images=0;hook_size=0
+        selected=[];views=[];bodies={};size=0;images=0
         for row in candidates:
             if len(selected)>=BATCH_SOURCES: break
             unread_image=row['origin']=='screen_keyframe' and row['id'] not in seen
@@ -964,8 +963,8 @@ class ObservationService:
             candidate_bodies=dict(bodies)
             view=self._view(row,maximum=16000 if not selected else 2000,seen=seen,bodies=candidate_bodies)
             cost=len(dump(view))
-            if selected and (size+cost>BATCH_CHARS or hook(row) and hook_size+cost>HOOK_BATCH_CHARS): break
-            selected.append(row);views.append(view);bodies=candidate_bodies;size+=cost;images+=int(unread_image);hook_size+=cost*hook(row)
+            if selected and size+cost>BATCH_CHARS: break
+            selected.append(row);views.append(view);bodies=candidate_bodies;size+=cost;images+=int(unread_image)
         # Keep body_ref targets before their users, but make actual event times
         # explicit; input list order itself never establishes task recency.
         previous=self.context()

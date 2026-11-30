@@ -92,7 +92,7 @@ describe(' 观察: 外发总览', () => {
       </Harness>,
     );
     expect(plate().textContent).toMatch(/^外部数据流向/);
-    expect(out()).toEqual(['截图', '窗口文字（焦点内容）', '网页正文', '编码会话']);
+    expect(out()).toEqual(['截图', '窗口文字（焦点内容）', '网页正文']);
     expect(plate().textContent).toContain('→ Codex │ 发送前脱敏 开启');
     expect(container.querySelector('svg[aria-label^="外发流向"]')).toBeNull();
     expect(screen.queryByRole('grid', { name: '外发' })).toBeNull();

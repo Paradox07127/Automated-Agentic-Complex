@@ -1037,13 +1037,16 @@ class CaptureTest(unittest.TestCase):
             self.assertNotIn("用户在看代码", self.mouth_context(m))
             self.focus = dict(CODE)
 
-    def test_ocr_refresh_needs_screenshots_and_broadening_policy_keeps_cache(self):
-        perms, epoch = {"window_text": True, "screenshots": False}, [1]
+    def test_ocr_refresh_needs_window_text_only_and_broadening_policy_keeps_cache(self):
+        perms, epoch = {"window_text": False, "screenshots": True}, [1]
         m = self.manager(vision=None, share_text=True)
         m.consent = lambda: (dict(perms), epoch[0])
-        # the shell runs OCR only with screenshot consent (allowsOCR): a request it drops would wait out OCR_TTL
         self.assertEqual(m.refresh(mode="ocr"), {"state": "unavailable", "reason": "permission_unavailable"})
         self.assertEqual(self.requests(), [])
+        # Local OCR keeps only text and its image never leaves the machine: window text alone allows it (allowsOCR).
+        perms.update(window_text=True, screenshots=False)
+        self.assertEqual(m.refresh(mode="ocr")["state"], "pending")
+        self.assertEqual([r["mode"] for r in self.requests()], ["ocr"])
         self.assertEqual(m.text(text(CODE, "x" * 300)), {"accepted": True})
         self.assertEqual(m.window_text()["text"], "x" * 300)
         # Broadening permissions (enabling screenshots / vision) does not wipe cached window text

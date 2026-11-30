@@ -5,6 +5,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from observation import user_now  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
 from traces.motion_lane import MotionLane  # noqa: E402
 
@@ -137,6 +138,17 @@ class UserNowTest(unittest.TestCase):
                     state = self.beat(1)
                 self.assertEqual(state["doing"], {"game": "gaming"}.get(kind, kind))
                 self.assertEqual(state["stage"], "normal")
+
+    def test_typed_text_makes_doing_typing_until_it_goes_stale(self):
+        self.beat()
+        for _ in range(6):
+            self.now.typed(self.ts)
+            self.now.content(self.ts, "browsing")  # a chat typed in a browser tab
+            state = self.beat(1)
+        self.assertEqual(state["doing"], "typing")
+        self.assertIn("user.enter.typing", self.names("user.enter."))
+        self.assertEqual(self.beats(user_now.TYPED_FRESH - 1)["doing"], "typing")
+        self.assertEqual(self.beats(10)["doing"], "idle")
 
     def test_typing_needs_key_counts(self):
         state = self.beat()

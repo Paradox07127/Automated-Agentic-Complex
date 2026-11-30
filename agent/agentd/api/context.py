@@ -127,6 +127,10 @@ class ContextInputMixin:
             for row in kept:
                 row["value"] = None
         stored, _ = store.ingest_events(kept, typed_generation=generation)
+        if typed and stored:
+            for event in store.recent_events(now - RAW_PAST, kinds=("value",), limit=1):
+                if event["value"]:
+                    self.server.user_now.typed(event["ts"])
         controller = self.server.character_agent
         observations=getattr(controller,'observations',None)
         if observations and stored: observations.ingest_inputs(store.recent_events(now-RAW_PAST,limit=200))

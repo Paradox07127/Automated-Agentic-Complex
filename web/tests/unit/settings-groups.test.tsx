@@ -87,7 +87,7 @@ afterEach(() => {
 });
 
 describe('settings › 隐私', () => {
-  it('renders coding-session consent on by default and saves its native setting after confirming deletion', async () => {
+  it('renders coding-session consent off by default and saves its native setting, asking before deletion when switched off', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const consent = vi.spyOn(window.agenticComplex!.settings, 'confirmDestructive');
     render(
@@ -96,8 +96,11 @@ describe('settings › 隐私', () => {
       </Harness>,
     );
     const toggle = screen.getByRole('switch', { name: '允许读取编码会话' });
-    expect(toggle.getAttribute('aria-checked')).toBe('true');
-    expect(native.rows.agent_sessions).toMatchObject({ default: true, restart: 'none', destructive: true });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(native.rows.agent_sessions).toMatchObject({ default: false, restart: 'none', destructive: true });
+    await act(async () => fireEvent.click(toggle));
+    expect(save).toHaveBeenCalledWith({ agent_sessions: true });
+    save.mockClear();
     await act(async () => fireEvent.click(toggle));
     expect(screen.getByRole('dialog', { name: '关闭「允许读取编码会话」并删除已收集的内容？' })).toBeTruthy();
     expect(save).not.toHaveBeenCalled();

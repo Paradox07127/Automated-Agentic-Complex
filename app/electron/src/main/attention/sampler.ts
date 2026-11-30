@@ -18,7 +18,7 @@ type MediaSignals = Pick<RawAttention, 'audioClients' | 'cameraActive' | 'micAct
 export interface UserAnswer {
   presence: string;
   stage: string;
-  /** user_now's `doing`: sharing, meeting, gaming, watching, reading, browsing or idle. */
+  /** user_now's `doing`: sharing, meeting, gaming, watching, typing, reading, browsing or idle. */
   doing: string;
   absence: { id: string; since: number } | null;
   revision: number;

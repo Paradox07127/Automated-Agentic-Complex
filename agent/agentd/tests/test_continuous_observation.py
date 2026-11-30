@@ -19,8 +19,10 @@ from observation.blacklist import Blacklist, entry_hides
 from support import deny_blacklist  # noqa: E402
 from sessions.events import normalize_codex
 from infra.canonical_json import dump
-from character_agent.services.observation import CHANGED_PENDING, FIRST_PENDING, FRAME_KEEP_S, FRESH, HOOK_BATCH_CHARS, IMAGE_KEEP_S, ObservationService, TEXT_KEEP_S
+from character_agent.services.observation import CHANGED_PENDING, FIRST_PENDING, FRAME_KEEP_S, FRESH, IMAGE_KEEP_S, ObservationService, TEXT_KEEP_S
+from character_agent.services.worklog import WorkLogService
 from character_agent.services.worklog_digest import _line
+from observation.activity import assemble, interpreted
 from character_agent.services.observation_briefs import window
 from test_character_agent_runtime import FakeSession
 
@@ -36,6 +38,10 @@ class ObservationTests(unittest.TestCase):
         self.server.sync_privacy()
         self.o=self.c.observations
         return self.o
+
+    def actions(self):
+        # Coding-agent frames never join the user-activity queue, so backlog_count() does not count them.
+        return self.db.execute('SELECT count(*) FROM observation_frames f WHERE NOT EXISTS (SELECT 1 FROM observation_aliases a WHERE a.id=f.id)').fetchone()[0]
 
     def source(self,text='Compile failed: missing RenderTarget declaration',key='editor',**extra):
         return self.o.ingest('native_ax',text,source_key=key,metadata={'app':'Xcode','bundle_id':'fixture.editor','window_id':7,
@@ -420,7 +426,7 @@ class ObservationTests(unittest.TestCase):
 
     def test_input_batch_uses_budget_and_full_short_events_instead_of_eight_slots(self):
         self.ready();now=time.time()
-        for i in range(100): self.o.ingest_inputs([{'id':i,'ts':now,'kind':'agent','app':'Editor','value':f'Compile failed at step {i}'}])
+        for i in range(100): self.o.ingest_inputs([{'id':i,'ts':now,'kind':'value','app':'Editor','value':f'Compile failed at step {i}'}])
         rows,packet=self.o._evidence()
         self.assertEqual(len(rows),100)
         self.assertLessEqual(packet['batch']['serialized_source_chars'],64000)
@@ -440,34 +446,63 @@ class ObservationTests(unittest.TestCase):
             'value':f'how does WAL checkpoint work {i}'} for i in range(2)])
         user+=[r['id'] for r in self.o.pending(400) if r['metadata'].get('kind')=='value']
         hooks=self.hooks(300,now)
-        self.assertEqual(len(user),5);self.assertEqual(self.o.backlog_count(),305)
+        self.assertEqual(len(user),5)
         return user,hooks,*self.o._evidence()
 
-    def test_user_frames_join_the_batch_despite_hundreds_of_agent_hook_frames(self):
-        user,_,rows,_=self.crowded()
-        self.assertLessEqual(set(user),{r['id'] for r in rows})
+    def test_the_user_batch_holds_only_user_frames_beside_hundreds_of_agent_hook_frames(self):
+        user,hooks,rows,packet=self.crowded()
+        self.assertEqual({r['id'] for r in rows},set(user))
+        self.assertFalse({v['id'] for v in packet['observations']}&set(hooks))
+        self.assertEqual(self.o.backlog_count(),5)
+        self.assertFalse({s['id'] for s in self.o.context()['current_sources']}&set(hooks))
 
-    def test_hook_frames_follow_user_frames_within_their_share(self):
-        _,hooks,rows,packet=self.crowded();ids=[r['id'] for r in rows]
-        kinds=[r['metadata'].get('kind')=='live_hook' for r in rows]
-        self.assertEqual(kinds,sorted(kinds))
-        self.assertTrue(set(hooks)&set(ids))
-        hook_chars=sum(len(dump(v)) for v in packet['observations'] if v['metadata'].get('kind')=='live_hook')
-        self.assertLessEqual(hook_chars,HOOK_BATCH_CHARS)
+    def test_agent_hook_frames_alone_make_no_user_batch(self):
+        self.ready();self.hooks(300,time.time())
+        self.assertEqual(self.o._evidence()[0],[])
+        self.assertEqual(self.o.backlog_count(),0)
+        self.assertEqual(self.o.run_once()['state'],'empty')
 
-    def test_a_first_hook_frame_larger_than_the_hook_share_still_makes_a_batch(self):
-        self.ready()
-        ident=self.o.ingest('input_event',dump({'tool_response':'"\\'*12000}),source_key='hook',at=time.time()-100,
-            metadata={'kind':'live_hook','app':'claude','label':'s1','role':'tool_end','subrole':'Bash'})
-        rows,packet=self.o._evidence()
-        self.assertEqual([r['id'] for r in rows],[ident])
-        self.assertGreater(len(dump(packet['observations'][0])),HOOK_BATCH_CHARS)
+    def test_a_reading_analysis_beside_agent_hook_frames_names_only_the_users_windows(self):
+        self.ready();now=time.time();claude='com.anthropic.claudefordesktop'
+        user=self.o.ingest('native_ax','Docs page on WAL checkpoints',source_key='page',at=now-60,
+            metadata={'app':'Safari','bundle_id':'com.apple.Safari','window_id':20,'coverage':{'status':'complete','scope':'window'}})
+        self.hooks(40,now)
+        def factory(definitions):
+            def script(session,prompt,options):
+                # The model reads the batch as a whole and cites every observation it got.
+                ev=[{'observation_id':v['id'],'quote':v['text'][:12]} for v in json.loads(prompt)['evidence']['observations']]
+                reply={'observed_facts':[],'work_events':[],'uncertainties':[],'evidence_requests':[],
+                    'task_updates':[{'task_key':'wal-doc','title':'读 WAL 文档','objective':'理解 checkpoint','current_step':'读',
+                        'state':'reading','confidence':.8,'unresolved':[],'next_steps':[],'evidence':ev}]}
+                yield {'type':'result','success':True,'final_text':dump(reply),'model':'fixture'}
+            return FakeSession(script)
+        self.c.session_factory_override=factory
+        self.assertEqual(self.o.run_once()['state'],'completed')
+        cited={e['observation_id'] for t in self.o.understanding()['tasks'] for e in t['evidence']}
+        self.assertEqual(cited,{user})
+        tasks=interpreted(self.o.understanding(),self.o.get,time.time())
+        focus={'id':'focus:c','app':'Claude','bundle_id':claude,'window_id':9,'title':'Claude','since':now-100,
+            'secure_input':False,'fullscreen':False}
+        scene=assemble({'now':time.time(),'focus':focus,'dwell_s':100.0,'presence':None,'page':None,'recent_pages':[],
+            'selection':None,'window_text':None,'observations':[],'sessions':[],'own_sessions':[],'events':[],'interpreted':tasks})
+        self.assertNotEqual(scene['activity'],'reading')
 
-    def test_hook_frames_alone_still_fill_a_batch(self):
-        self.ready();hooks=self.hooks(300,time.time())
-        rows,packet=self.o._evidence()
-        self.assertGreater(len(rows),10);self.assertLessEqual(set(r['id'] for r in rows),set(hooks))
-        self.assertLessEqual(packet['batch']['serialized_source_chars'],64000)
+    def test_hook_frames_reach_the_worklog_only_with_agent_sessions(self):
+        self.ready();since=time.time()-3600;self.hooks(3,time.time())
+        worklog=WorkLogService.__new__(WorkLogService)
+        self.assertEqual(len(worklog._frames(self.o,since)),3)
+        self.server.share_agent_sessions=False;self.server.sync_privacy()
+        self.assertEqual(worklog._frames(self.o,since),[])
+        self.assertEqual(self.hooks(3,time.time()),[None]*3)
+
+    def test_local_ocr_needs_window_text_but_not_screenshots(self):
+        self.ready();self.server.capture.vision=None;self.server.sync_privacy()
+        self.assertFalse(self.server.consent.snapshot()[0]['screenshots'])
+        body={'app':'Preview','bundle_id':'com.apple.Preview','window_id':3,'pid':1,'source':'ocr','text':'Scanned invoice total 42'}
+        ident=self.o.ingest_text(body)
+        self.assertEqual((self.o.get(ident)['origin'],self.o.get(ident)['requires']),('local_ocr',['window_text']))
+        self.server.capture.share_text=False;self.server.sync_privacy()
+        self.assertIsNone(self.o.ingest_text({**body,'text':'Scanned invoice total 43'}))
 
     def test_batch_shares_body_but_retains_each_control_change_and_original_tree(self):
         self.ready();text='Compile failed '+ 'x'*10000
@@ -571,14 +606,14 @@ class ObservationTests(unittest.TestCase):
             response=body['tool_response']
             self.assertEqual(original['tool_response'],response[:2048]+f'…[truncated {len(response)-4096} chars]…'+response[-2048:])
             self.o.ingest_inputs(attention.recent_events(time.time()-600))
-            self.assertEqual(self.o.backlog_count(),1)  # timeline prefix and full hook are one action
+            self.assertEqual(self.actions(),1)  # timeline prefix and full hook are one action
             previews=[r for r in self.o.latest() if r['metadata']['kind']=='agent']
             self.assertEqual(self.o.evidence_unit(previews[0]['id']),sources[0]['id'])
             self.assertTrue(self.o.read(previews[0]['id'])['text'].startswith('echo '))
             self.db.execute('DELETE FROM observation_aliases');self.db.commit()
             restarted=ObservationService(self.c)
             self.assertEqual(restarted.evidence_unit(previews[0]['id']),sources[0]['id'])
-            self.assertEqual(restarted.backlog_count(),1)
+            self.assertEqual(self.actions(),1)
             attention._secure=True
             self.server.record_agent_event(normalize_codex({**body,'hook_event_name':'PostToolUse','session_id':'secure'}),body)
             self.assertEqual(len(self.o.latest()),2)
@@ -636,6 +671,8 @@ class ObservationTests(unittest.TestCase):
             event=normalize_codex({**body,'hook_event_name':'PostToolUse'})
             ident=self.o.ingest_hook(event,body,typed_generation=attention.typed_generation)
             self.assertIsNotNone(ident)
+            # The user's typed text makes the batch; the analysis still cites the hook frame.
+            self.o.ingest_inputs([{'id':1,'ts':time.time(),'kind':'value','app':'Editor','value':'make build'}])
             self.reply=self.finding(ident);self.assertEqual(self.o.run_once()['state'],'completed')
             self.assertEqual(self.db.execute('SELECT count(*) FROM observation_analyses').fetchone()[0],1)
             self.assertTrue(self.o.events())
@@ -659,7 +696,7 @@ class ObservationTests(unittest.TestCase):
             self.db.commit()
             restarted=ObservationService(self.c)
             self.assertEqual(self.db.execute('SELECT count(*) FROM observation_aliases').fetchone()[0],0)
-            self.assertEqual(restarted.backlog_count(),2)
+            self.assertEqual(self.actions(),2)
         finally: attention.db.close();self.server.attention=None
 
     def test_historical_invalid_hook_json_does_not_block_start_or_remove_evidence(self):
@@ -678,7 +715,7 @@ class ObservationTests(unittest.TestCase):
             restarted=ObservationService(self.c)
             self.assertEqual(restarted.get(full['id'])['text'],legacy)
             self.assertEqual(restarted.get(preview['id'])['text'],preview['text'])
-            self.assertEqual(restarted.backlog_count(),2)
+            self.assertEqual(self.actions(),2)
             self.assertEqual(restarted.evidence_unit(preview['id']),preview['id'])
         finally:attention.db.close();self.server.attention=None
 
@@ -896,12 +933,12 @@ class ObservationTests(unittest.TestCase):
             return ingest(*args,**kwargs)
         try:
             with patch.object(self.o,'ingest',checked):self.server.record_agent_event(event,body)
-            self.assertEqual(self.o.backlog_count(),1);self.o.clear()
+            self.assertEqual(self.actions(),1);self.o.clear()
             observed=self.server.egress.observed
             def revoke(value):attention.typed_generation+=1;return observed(value)
             with patch.object(self.server.egress,'observed',revoke):
                 self.assertIsNone(self.o.ingest_hook(event,body,typed_generation=attention.typed_generation))
-            self.assertEqual(self.o.backlog_count(),0)
+            self.assertEqual(self.actions(),0)
         finally:attention.db.close();self.server.attention=None
 
     def test_unchanged_refresh_keeps_read_dependency_but_revocation_invalidates_it(self):

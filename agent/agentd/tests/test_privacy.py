@@ -371,6 +371,15 @@ class ConsentPolicyTest(unittest.TestCase):
                     capabilities={'window_text':False,'page_text':False,'screenshots':False,'typed_text':capability}
                     self.assertIs(saved_consent(path,capabilities)[0]['typed_text'],expected)
 
+    def test_agent_sessions_are_off_until_the_saved_switch_turns_them_on(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'config.json'
+            capabilities={'window_text':False,'page_text':False,'screenshots':False,'typed_text':False,'agent_sessions':True}
+            for saved,expected in (({},False),({'share_agent_sessions':True},True),({'share_agent_sessions':False},False)):
+                with self.subTest(saved=saved):
+                    path.write_text(json.dumps(saved), encoding='utf-8')
+                    self.assertIs(saved_consent(path,capabilities)[0]['agent_sessions'],expected)
+
     def test_a_saved_switch_is_on_only_when_its_key_is_true(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'config.json'

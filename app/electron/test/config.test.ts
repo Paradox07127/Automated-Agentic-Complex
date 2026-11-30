@@ -162,7 +162,7 @@ test('defaults of Config', () => {
   assert.equal(c.agentdStateDir, '/state');
   assert.equal(c.interactionPreset, 'balanced');
   assert.deepEqual(c.services, SERVICE_DEFAULTS);
-  assert.deepEqual([c.shareAgentSessions, c.redactSensitive, c.proactiveSpeech], [true, true, true]);
+  assert.deepEqual([c.shareAgentSessions, c.redactSensitive, c.proactiveSpeech], [false, true, true]);
   assert.deepEqual([c.sharePageText, c.shareTypedText, c.shareActions, c.mute], [false, false, false, false]);
   assert.equal(parse({ ...ASTER, share_actions: true }).shareActions, true);
   assert.equal(c.agentdLauncher, null);

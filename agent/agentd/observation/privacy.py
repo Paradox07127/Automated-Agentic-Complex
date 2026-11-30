@@ -62,7 +62,7 @@ def saved_consent(path, capabilities):
                 "page_text": bool(capabilities["page_text"] and body.get("share_page_text") is True),
                 "screenshots": bool(capabilities["screenshots"] and body.get("share_screenshots") is True),
                 "typed_text": bool(capabilities["typed_text"] and body.get("share_typed_text") is True),
-                "agent_sessions": bool(capabilities.get("agent_sessions", False) and body.get("share_agent_sessions", True) is True)}, body.get("screen_context_level", "focused")
+                "agent_sessions": bool(capabilities.get("agent_sessions", False) and body.get("share_agent_sessions", False) is True)}, body.get("screen_context_level", "focused")
     except (OSError, ValueError, TypeError):
         return dict.fromkeys(capabilities, False), "status"
 

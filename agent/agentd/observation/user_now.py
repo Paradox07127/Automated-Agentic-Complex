@@ -9,7 +9,7 @@ from traces.motion_lane import MotionLane
 from traces.trace_store import new_trace_id
 
 PRESENCE = ("asleep", "locked", "away", "present", "unknown")  # the first that holds wins
-DOING = ("sharing", "meeting", "gaming", "watching", "reading", "browsing", "idle")
+DOING = ("sharing", "meeting", "gaming", "watching", "typing", "reading", "browsing", "idle")
 CONTENT_KINDS = ("game", "video", "reading", "browsing")
 ABSENT = ("asleep", "locked", "away")
 # (enter, leave) seconds. A move to a value earlier in PRESENCE or DOING waits that value's enter time, a move to a
@@ -24,6 +24,7 @@ GPU_BUSY, GPU_MIN, GPU_BEATS = 0.2, 3, 5  # gaming: fullscreen and front_gpu >= 
 # most TYPING_IDLE.
 TYPING_KEYS, TYPING_IDLE, TYPING_REST = 8, 2.0, 5.0
 SUSTAINED = 60.0  # without key counts, input_active after this long present stands in for typing
+TYPED_FRESH = 30.0  # seconds a typed_text value keeps doing at typing
 FOCUS_SWITCHES = 1  # focused: fewer app switches than this in switches_60s
 ENGAGED = 60.0  # seconds a return keeps her engaged
 LATE_NIGHT = (23, 6)  # local hours [from, to): the night band of character.character_state.energy_target
@@ -68,6 +69,7 @@ class UserNow:
         self._lock_edge = self._sleep_edge = False  # that edge came and still stands
         self._gpu = deque(maxlen=GPU_BEATS)
         self._content = None  # (ts, kind) of the last content hint
+        self._typed_at = None  # ts of the newest typed_text value
         self._pending = {}  # name -> (the value it moves to, since)
         self._present_since = None
         self._typing = False
@@ -129,6 +131,12 @@ class UserNow:
             self._content = (ts, kind)
             events = self._judge(deepcopy(self._state), ts, "content")
         self._notify(events)
+
+    def typed(self, ts):
+        """A typed_text value the user entered at ts; the next judgment takes it. Ignored while observation is paused."""
+        with self._lock:
+            if not self._paused(self.clock()):
+                self._typed_at = ts if self._typed_at is None else max(self._typed_at, ts)
 
     def tick(self, now):
         """Applies what time alone changes: the beat gap, holds coming due and expiries."""
@@ -255,7 +263,9 @@ class UserNow:
                    # a video decode loads the GPU as well: front_video outweighs the load alone
                    "gaming": kind == "game" or flag("fullscreen") and not flag("front_video")
                    and sum(self._gpu) >= GPU_MIN,
-                   "watching": flag("front_video"), "reading": kind == "reading", "browsing": kind == "browsing"}
+                   "watching": flag("front_video"),
+                   "typing": self._typed_at is not None and ts - self._typed_at <= TYPED_FRESH,
+                   "reading": kind == "reading", "browsing": kind == "browsing"}
         target = next((name for name in DOING if signals.get(name)), "idle")
         doing = state["doing"] = self._move("doing", DOING, state["doing"], target, ts)
         switches = (beat.get("input") or {}).get("switches_60s") if beat is not None else None
