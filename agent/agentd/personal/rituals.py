@@ -1,5 +1,6 @@
 """Tap rituals:what a click on the character says, one at a time by priority. A daily kind counts once its
 line completed; ritual_log keeps that across restarts."""
+import calendar
 import datetime
 import random
 import re
@@ -69,21 +70,13 @@ def pick_line(card, event, language, previous):
 
 
 def _month_day(text):
+    """The first calendar date the text names; February 29 is one."""
     text = text or ""
-    for pattern in BIRTHDAY:
-        for found in pattern.finditer(text):
-            month, day = int(found.group(1)), int(found.group(2))
-            if 1 <= month <= 12 and 1 <= day <= 31:
-                return month, day
-    if found := _EN_MONTH_DAY.search(text):
-        month, day = _MONTHS[found.group(1).lower()], int(found.group(2))
-        if 1 <= month <= 12 and 1 <= day <= 31:
-            return month, day
-    if found := _EN_DAY_MONTH.search(text):
-        month, day = _MONTHS[found.group(2).lower()], int(found.group(1))
-        if 1 <= month <= 12 and 1 <= day <= 31:
-            return month, day
-    return None
+    found = [(int(m[1]), int(m[2])) for pattern in BIRTHDAY for m in pattern.finditer(text)]
+    found += [(_MONTHS[m[1].lower()], int(m[2])) for m in _EN_MONTH_DAY.finditer(text)]
+    found += [(_MONTHS[m[2].lower()], int(m[1])) for m in _EN_DAY_MONTH.finditer(text)]
+    return next(((month, day) for month, day in found
+                 if 1 <= month <= 12 and 1 <= day <= calendar.monthrange(2000, month)[1]), None)
 
 
 class Rituals:

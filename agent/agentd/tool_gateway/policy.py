@@ -89,11 +89,12 @@ class ApprovalPolicy:
             lexer = shlex.shlex(cmd, posix=True, punctuation_chars=_VERIFY_PUNCTUATION)
             lexer.whitespace = " \t\r"
             lexer.whitespace_split = True
+            lexer.commenters = ""  # as shlex.split: run_verify passes '#' through as a literal
             tokens = list(lexer)
         except ValueError:
             return False
         return (bool(argv) and tokens == argv and not _VERIFY_ASSIGNMENT.match(argv[0])
-                and not any(set(tok) <= set(_VERIFY_PUNCTUATION) for tok in tokens))
+                and not any(tok and set(tok) <= set(_VERIFY_PUNCTUATION) for tok in tokens))
 
     def window(self, name):
         return WINDOWS[name]

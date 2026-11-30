@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import tempfile
 import sys
+import time
 import unittest
 from unittest.mock import patch
 
@@ -162,6 +163,17 @@ class WorkspaceTests(WorkspaceCase):
         self.assertEqual(list(outside.iterdir()), [])
         self.assertEqual(Path(first['absolute_path']).read_text(encoding='utf-8'), 'first')
 
+    def test_the_version_store_is_no_artifact_path(self):
+        for name in ('.versions', 'out/.versions/report.md.v1', '.Versions/x.md'):
+            self.assertCode('invalid_path', lambda: self.call('artifact_write', {'path': name, 'content': 'x'}))
+
+    def test_a_live_grant_stays_listed_behind_newer_drops(self):
+        (self.inputs / 'n.md').write_text('n', encoding='utf-8')
+        for _ in range(51):
+            self.service.create_scope(files=[str(self.inputs / 'n.md')])
+        self.service.clock = lambda: time.time() + 2 * 86400
+        self.assertIn(self.scope, [s['scope_id'] for s in self.service.list_scopes()])
+
     def test_kept_versions_are_not_artifacts(self):
         self.write('first'); self.write('second', expected_version=1)
         (Path(self.service.run_artifacts('run')[0]['absolute_path']).parent / '.versions' / 'kept.md').write_text('x', encoding='utf-8')
@@ -232,6 +244,13 @@ class DropScopeTests(unittest.TestCase):
         scope = self.drop('tool.py', 'run.log', '.env')
         self.assertEqual(scope['unsupported'], [{'path': str(self.folder / '.env'), 'reason': 'unsupported_type'}])
         self.assertEqual([Path(f['path']).name for f in scope['files']], ['tool.py', 'run.log'])
+
+    def test_a_link_to_an_env_file_is_not_dropped(self):
+        (self.folder / '.env').write_text('TOKEN=x\n', encoding='utf-8')
+        (self.folder / 'notes').symlink_to(self.folder / '.env')
+        scope = self.drop('note.md', 'notes')
+        self.assertEqual(scope['unsupported'], [{'path': str(self.folder / 'notes'), 'reason': 'unsupported_type'}])
+        self.assertEqual([Path(f['path']).name for f in scope['files']], ['note.md'])
 
     def test_drop_scope_accepts_a_spreadsheet(self):
         (self.folder / 'stock.xlsx').write_bytes(b'PK')

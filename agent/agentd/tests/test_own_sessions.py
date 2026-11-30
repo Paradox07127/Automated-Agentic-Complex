@@ -148,6 +148,30 @@ class ReaderTest(OwnSessionTestCase):
             self.ends_in_error("import sys; sys.stderr.write('boom on stderr\\n'); sys.stderr.flush(); sys.exit(1)")
         self.assertTrue(any("boom on stderr" in msg for msg in logs.output))
 
+    def test_stderr_tail_is_masked_and_keeps_the_end_of_a_long_line(self):
+        script = ("import sys; sys.stderr.write('key sk-ant-abc123secret refused\\n' + 'x' * 100000 + ' final reason');"
+                  " sys.stderr.flush(); sys.exit(1)")
+        with self.assertLogs("sessions.own", "WARNING") as logs:
+            self.ends_in_error(script)
+        said = json.dumps([logs.output, self.announced])
+        self.assertNotIn("sk-ant-abc123secret", said)
+        self.assertTrue(self.announced[-1]["detail"].endswith("final reason"))
+        script = "import sys; sys.stderr.write('key sk-ant-abc123secret refused\\n'); sys.stderr.flush(); sys.exit(1)"
+        with self.assertLogs("sessions.own", "WARNING") as logs:
+            self.ends_in_error(script)
+        self.assertNotIn("sk-ant-abc123secret", json.dumps([logs.output, self.announced]))
+
+    def test_stderr_of_an_earlier_turn_is_not_a_later_turns_error(self):
+        script = ("import sys; sys.stdin.readline(); sys.stderr.write('warning of turn one\\n'); sys.stderr.flush();"
+                  " print('{\"type\": \"result\", \"result\": \"ok\"}', flush=True); sys.stdin.readline(); sys.exit(1)")
+        manager = self.manager(script_argv(script))
+        session = manager.create("claude", self.folder, "x")
+        self.wait(lambda: not session.busy)
+        self.assertEqual(manager.message(session.session_id, "again"), "started")
+        self.wait(lambda: not session.busy)
+        self.assertEqual(session.state, "error")
+        self.assertNotIn("warning of turn one", json.dumps([list(session.lines), self.announced]))
+
 
 # The CLI stand-in starts a child that outlives it, writes its pid to argv[1], and exits.
 LEAVES_A_CHILD = r'''

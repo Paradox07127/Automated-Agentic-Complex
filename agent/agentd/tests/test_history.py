@@ -103,7 +103,7 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(title(), "帮我看看日程")
 
     def test_preview_strips_control_markers_but_keeps_notes_and_links(self):
-        self.add("问", "[intent:greet][note: 备忘] 请看 [http://example.com](https://example.com)")
+        self.add("问", "[intent:greet][emotion:happy][note: 备忘] 请看 [http://example.com](https://example.com)")
         row = self.history.conversations.get(self.history.conversations.active)
         self.assertEqual(row["preview"], "[note: 备忘] 请看 [http://example.com](https://example.com)")
 
@@ -130,17 +130,21 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(self.history.export(), [])
         self.assertEqual(self.history.window("aster", 8, NAMES), [])
 
-    def test_clear_deletes_the_conversations_jobs_as_deleting_one_conversation_does(self):
+    def test_clear_deletes_the_conversations_settled_jobs_and_leaves_running_ones_to_their_worker(self):
         from character_agent.services.jobs import JobStore
         from personal.memory import Memory
         jobs = JobStore(Memory(self.db))
-        chat = jobs.submit("对话里的后台工作", {}, conversation_id=self.history.conversations.active)["job_id"]
+        done = jobs.submit("对话里做完的工作", {}, conversation_id=self.history.conversations.active)["job_id"]
+        self.assertEqual(jobs.claim()["job_id"], done)
+        jobs.settle(done, "succeeded", {})
+        running = jobs.submit("对话里还在做的工作", {}, conversation_id=self.history.conversations.active)["job_id"]
         loose = jobs.submit("不属于对话的工作", {})["job_id"]
-        self.assertEqual(jobs.claim()["job_id"], chat)  # its lease
+        self.assertEqual(jobs.claim()["job_id"], running)  # its lease
         self.history.clear()
         left = {table: {r[0] for r in self.db.execute(f"SELECT job_id FROM {table}")}
-                for table in ("personal_jobs", "personal_job_events", "personal_job_leases")}
-        self.assertEqual(left, {"personal_jobs": {loose}, "personal_job_events": {loose}, "personal_job_leases": set()})
+                for table in ("personal_jobs", "personal_job_events", "personal_job_leases", "personal_job_runs")}
+        self.assertEqual(left, {"personal_jobs": {running, loose}, "personal_job_events": {running, loose},
+                                "personal_job_leases": {running}, "personal_job_runs": {running, loose}})
 
     def test_retract_leaves_the_window_and_blank_empties_the_words(self):
         self.add("我养了一只猫", "你养了一只猫啊")

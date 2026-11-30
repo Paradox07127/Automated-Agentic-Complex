@@ -114,6 +114,8 @@ class PolicyTest(unittest.TestCase):
         self.assertFalse(POLICY.verify_command("workspace_write", "FOO=1 pytest"))
         self.assertFalse(POLICY.verify_command("workspace_write", "rm -rf build"))
         self.assertFalse(POLICY.verify_command("workspace_write", ""))
+        self.assertTrue(POLICY.verify_command("workspace_write", "checker issue#123"))
+        self.assertTrue(POLICY.verify_command("workspace_write", 'checker ""'))
 
     def test_report_swallows(self):
         broker = ApprovalBroker(hook_timeout=10, margin=1)

@@ -20,9 +20,9 @@ POINT = {'x': {'type': 'number', 'description': 'Pixels from the left of the lat
          'y': {'type': 'number', 'description': 'Pixels from the top of the latest screenshot.'}}
 TOOLS = [
     {'name': 'screenshot', 'description': 'Take a fresh image of the authorized window. Also returns its pixel size and its '
-        'controls (element_id, role, bounds in image pixels). Needed before every press, click, type or scroll.',
+        'controls (element_id, role, actions, bounds in image pixels). Needed before every press, click, type or scroll.',
      'input_schema': schema()},
-    {'name': 'press', 'description': 'Press one UI control (AXPress) from the latest screenshot.',
+    {'name': 'press', 'description': 'Press one UI control of the latest screenshot whose actions list AXPress.',
      'input_schema': schema({'element_id': ID}, ('element_id',))},
     {'name': 'click', 'description': 'Left click once at a point of the latest screenshot.',
      'input_schema': schema(POINT, ('x', 'y'))},
@@ -101,7 +101,7 @@ class _Window:
     def __init__(self, bridge, target, *, deadline, is_current):
         self.bridge, self.target = bridge, dict(target)
         self.deadline, self.is_current = deadline, is_current
-        self.snapshot_id, self.image_size, self.window_size, self.elements = None, None, None, ()
+        self.snapshot_id, self.image_size, self.window_size, self.elements, self.pressable = None, None, None, (), ()
         self.acted = False
 
     def check(self):
@@ -119,6 +119,8 @@ class _Window:
         self.check()
         if result.get('error'):
             code = result['error'].get('code')
+            if code == 'stale_snapshot':
+                raise _ActionError('screenshot_required', 'The window changed; take a new screenshot.')
             raise _Stop('grant_required' if code in GRANT_CODES else 'bridge_failed')
         return result
 
@@ -147,7 +149,7 @@ class _Window:
             controls = []
             for element in result.get('elements', []):
                 box = element.get('bounds')
-                control = {k: element[k] for k in ('element_id', 'role', 'enabled') if k in element}
+                control = {k: element[k] for k in ('element_id', 'role', 'enabled', 'actions') if k in element}
                 if isinstance(box, dict) and all(_number(box.get(k)) for k in ('x', 'y', 'width', 'height')):
                     control['bounds'] = {'x': round(box['x'] * sx), 'y': round(box['y'] * sy),
                                          'width': round(box['width'] * sx), 'height': round(box['height'] * sy)}
@@ -157,6 +159,8 @@ class _Window:
         self.target, self.snapshot_id = pinned, snapshot_id
         self.image_size, self.window_size = (width, height), window_size
         self.elements = frozenset(c['element_id'] for c in controls if isinstance(c.get('element_id'), str))
+        self.pressable = frozenset(c['element_id'] for c in controls if isinstance(c.get('element_id'), str)
+                                   and 'AXPress' in c.get('actions', ()) and c.get('enabled') is not False)
         text = json.dumps({'image_size': [width, height], 'controls': controls}, ensure_ascii=False)
         return {'content': [{'type': 'text', 'text': text},
                             {'type': 'image', 'mimeType': 'image/png', 'data': image['data']}]}
@@ -172,7 +176,7 @@ class _Window:
         if not isinstance(args, dict):
             raise _ActionError('invalid_action', 'Action arguments must be an object.')
         if name == 'press' and set(args) == {'element_id'} and isinstance(args['element_id'], str) \
-                and args['element_id'] in self.elements:
+                and args['element_id'] in self.pressable:
             params = {'action': 'press', 'element_id': args['element_id']}
         elif name == 'click' and set(args) == {'x', 'y'}:
             params = {'action': 'click', **self._point(args)}
@@ -180,9 +184,9 @@ class _Window:
                 and args['direction'] in ('up', 'down') and type(args['amount']) is int and args['amount'] > 0:
             delta = min(MAX_SCROLL, args['amount'] * 40) * (1 if args['direction'] == 'up' else -1)
             params = {'action': 'scroll', **self._point(args), 'delta_y': delta}
-        elif name in ('type', 'set_value') and set(args) == {'element_id', 'text'} \
+        elif name == 'type' and set(args) == {'element_id', 'text'} \
                 and isinstance(args['element_id'], str) and args['element_id'] in self.elements:
-            params = {'action': name, 'element_id': args['element_id'], 'text': args['text']}
+            params = {'action': 'type', 'element_id': args['element_id'], 'text': args['text']}
         else:
             raise _ActionError('invalid_action', 'Unsupported action or invalid arguments.')
         params = {'snapshot_id': self.snapshot_id, **params}
@@ -190,7 +194,7 @@ class _Window:
             validate('desktop_act', params)
         except ComputerUseError as error:
             raise _ActionError('invalid_action', str(error)) from None
-        self.snapshot_id, self.elements = None, ()
+        self.snapshot_id, self.elements, self.pressable = None, (), ()
         self.acted = True
         result = self._host('desktop_act', params)
         return {'effect': result.get('effect', 'unverifiable'), 'next': 'screenshot to verify'}
@@ -244,7 +248,7 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
                     if params:
                         raise _ActionError('invalid_action', 'screenshot takes no arguments.')
                     value = window.screenshot()
-                elif name in ('press', 'click', 'type', 'set_value', 'scroll') and window.snapshot_id is None:
+                elif name in ('press', 'click', 'type', 'scroll') and window.snapshot_id is None:
                     value = {'error': {'code': 'screenshot_required'}}
                 else:
                     value = window.act(name, params)
@@ -276,6 +280,8 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
                 code = 'timeout'
             elif outcome.get('type') == 'result' and outcome.get('success'):
                 answer = (outcome.get('final_text') or outcome.get('text') or ''.join(text))[:MAX_RESULT]
+                if not answer:
+                    code = 'kernel_incomplete'
             else:
                 code = 'kernel_incomplete'
     except _Stop as error:

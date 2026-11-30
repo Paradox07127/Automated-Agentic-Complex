@@ -212,7 +212,8 @@ class RitualsTest(unittest.TestCase):
         self.say("birthday")
         self.now = at(8, day=DAY + datetime.timedelta(days=1))
         self.assertEqual(self.r.pending(), ["morning"])
-        for text in ("生日：1990-10-23", "10/23 是我生日", "Birthday: October 23", "Oct. 23rd, 1995", "23rd of Oct"):
+        for text in ("生日：1990-10-23", "10/23 是我生日", "Birthday: October 23", "Oct. 23rd, 1995", "23rd of Oct",
+                     "October 32 or October 23", "February 30, corrected to October 23"):
             with self.subTest(text=text):
                 memory.clear("all")
                 memory.add(text, "confirmed_by_user", kind="birthday")

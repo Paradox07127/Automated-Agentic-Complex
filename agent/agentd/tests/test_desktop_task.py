@@ -131,7 +131,7 @@ class DesktopTaskTests(unittest.TestCase):
         self.assertEqual(shot[1], {'type': 'image', 'mimeType': 'image/png', 'data': self.bridge.image})
         described = json.loads(shot[0]['text'])
         self.assertEqual(described['image_size'], [800, 600])
-        self.assertEqual(described['controls'][1], {'element_id': 'e1', 'role': 'AXTextField', 'enabled': True,
+        self.assertEqual(described['controls'][1], {'element_id': 'e1', 'role': 'AXTextField', 'enabled': True, 'actions': [],
                                                     'bounds': {'x': 100, 'y': 120, 'width': 400, 'height': 40}})
         self.assertTrue(self.session.closed)
         self.assertTrue(self.session.cancelled_seen, 'done must end the kernel turn')
@@ -206,6 +206,31 @@ class DesktopTaskTests(unittest.TestCase):
         self.assertEqual((result['code'], result['result']), ('completed', 'Pressed.'))
         acts = [c[1] for c in self.bridge.calls if c[0] == 'desktop_act']
         self.assertEqual(acts, [{'snapshot_id': 's1', 'action': 'press', 'element_id': 'e0'}])
+
+    def test_press_on_a_control_without_press_action_is_recoverable(self):
+        result = self.run_task(('screenshot', {}), ('press', {'element_id': 'e1'}), ('press', {'element_id': 'e0'}),
+                               ('done', {'result': 'Pressed.'}))
+        self.assertEqual(result['code'], 'completed')
+        self.assertEqual(self.session.results[1][1]['error']['code'], 'invalid_action')
+        self.assertEqual([c[1].get('element_id') for c in self.bridge.calls if c[0] == 'desktop_act'], ['e0'])
+
+    def test_stale_snapshot_after_continue_asks_for_a_new_screenshot(self):
+        class Paused(Bridge):
+            def __call__(self, name, args, **kwargs):
+                if name == 'desktop_act' and not any(c[0] == 'desktop_act' for c in self.calls):
+                    self.calls.append((name, args, kwargs))
+                    return {'error': {'code': 'stale_snapshot', 'retryable': False}}
+                return super().__call__(name, args, **kwargs)
+        result = self.run_task(('screenshot', {}), ('click', {'x': 1, 'y': 1}), ('screenshot', {}),
+                               ('click', {'x': 1, 'y': 1}), ('done', {'result': 'Clicked.'}), bridge=Paused())
+        self.assertEqual((result['code'], result['result']), ('completed', 'Clicked.'))
+        self.assertEqual(self.session.results[1][1]['error']['code'], 'screenshot_required')
+        self.assertEqual([c[0] for c in self.bridge.calls], ['desktop_observe', 'desktop_act', 'desktop_observe', 'desktop_act'])
+
+    def test_success_without_a_result_is_incomplete(self):
+        result = self.run_task(('screenshot', {}), ('done', {}))
+        self.assertEqual(self.session.results[1][1]['error']['code'], 'invalid_action')
+        self.assertEqual((result['code'], 'result' in result), ('kernel_incomplete', False))
 
     def test_effect_is_not_executed_until_an_action_reaches_the_bridge(self):
         for script in ((), (('screenshot', {}), ('done', {'result': 'It asks to sign in.'})),

@@ -93,7 +93,7 @@ def _relative(value):
     if not isinstance(value, str) or not value or len(value) > 512 or '\\' in value or '\x00' in value:
         raise WorkspaceError('invalid_path')
     path = PurePosixPath(value)
-    if path.is_absolute() or any(p in ('', '.', '..') for p in value.split('/')):
+    if path.is_absolute() or any(p in ('', '.', '..') or p.lower() == VERSIONS for p in value.split('/')):
         raise WorkspaceError('invalid_path')
     if _is_env_file(path) or path.suffix.lower() in BINARY_SUFFIXES:
         raise WorkspaceError('unsupported_format', 'Supported formats: UTF-8 ' + ', '.join(sorted(s[1:].upper() for s in TEXT_SUFFIXES)))
@@ -319,14 +319,15 @@ class WorkspaceService:
             p = Path(value)
             if not p.is_absolute():
                 raise WorkspaceError('invalid_file')
+            # Judged by the file a link names: that is the file reads open.
+            p = p.resolve()
             if p.is_dir():
-                folders.append({'path': str(p.resolve())}); continue
+                folders.append({'path': str(p)}); continue
             suffix = p.suffix.lower()
             if _is_env_file(p) or (suffix not in READ_SUFFIXES and not (suffix == '' and _is_text_file(p))):
                 unsupported.append({'path': value, 'reason': 'unsupported_type'}); continue
             if not p.is_file():
                 raise WorkspaceError('invalid_file')
-            p = p.resolve()
             # Reads open only this name in its directory, never a listing.
             dropped.append({'path': str(p), 'directory': str(p.parent)})
         if files and not dropped and not roots and not folders:
@@ -370,8 +371,14 @@ class WorkspaceService:
             return value
 
     def list_scopes(self):
+        """Every live grant, newest first, then the 50 latest revoked or expired ones."""
         with self.lock:
-            return [self.get_scope(r[0]) for r in self.db.execute('SELECT id FROM scopes ORDER BY rowid DESC LIMIT 50')]
+            scopes = [self.get_scope(r[0]) for r in self.db.execute('SELECT id FROM scopes ORDER BY rowid DESC')]
+        now, live, ended = self.clock(), [], []
+        for scope in scopes:
+            gone = scope['revoked'] or scope['expires_at'] is not None and now >= scope['expires_at']
+            (ended if gone else live).append(scope)
+        return live + ended[:50]
 
     def revoke_scope(self, scope_id):
         with self.lock:

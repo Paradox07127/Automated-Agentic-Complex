@@ -25,10 +25,12 @@ from sessions.lifecycle import SessionCancelled, SessionRun
 from tool_gateway import desktop
 from tool_gateway.ledger import EffectLedger
 from tool_gateway.policy import POLICY
+from brain.egress import redact
 from brain.language import localized
 from character_agent.harness.transport import without_own_env
 
 DETAIL_MAX = 4000
+STDERR_TAIL = 2000  # bytes of stderr kept since the process's current turn began
 LINE_MAX = 200
 TITLE_MAX = 80
 LINES_KEPT = 500
@@ -139,7 +141,7 @@ class _Process:
     def __init__(self, manager, session, argv):
         self.manager, self.session = manager, session
         run = session.run
-        self._stderr_tail = deque(maxlen=40)
+        self._stderr = bytearray()
         # Its own process group, so stop() also reaches what the CLI starts.
         self.proc = subprocess.Popen(argv, cwd=session.cwd, env=child_env(), stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
@@ -162,9 +164,11 @@ class _Process:
             raise SessionCancelled()
 
     def _read_stderr(self):
+        # Raw reads: a diagnostic without a newline is never held whole.
         try:
-            for line in self.proc.stderr:
-                self._stderr_tail.append(line.rstrip("\r\n")[:500])
+            while chunk := os.read(self.proc.stderr.fileno(), 4096):
+                self._stderr += chunk
+                del self._stderr[:-STDERR_TAIL]
         except (OSError, ValueError):
             pass
         finally:
@@ -174,7 +178,8 @@ class _Process:
                 pass
 
     def stderr_tail(self):
-        return "\n".join(self._stderr_tail)[-2000:]
+        """stderr since the current turn began, keys and contacts masked."""
+        return redact(bytes(self._stderr).decode("utf-8", "replace").strip())[0]
 
     def alive(self):
         return self.proc.poll() is None
@@ -254,6 +259,7 @@ class ClaudeProcess(_Process):
             "claude", str(manager.settings_paths[session.mode]), session.native_id, mode=session.mode)))
 
     def send(self, text):
+        self._stderr.clear()
         self.write({"type": "user", "message": {"role": "user", "content": text}})
 
     def interrupt(self):
@@ -333,6 +339,7 @@ class CodexProcess(_Process):
         return reply.get("result") or {}
 
     def send(self, text):
+        self._stderr.clear()
         self.session.text = ""
         threading.Thread(target=self._start_turn, args=(text, self.session.run), daemon=True).start()
 

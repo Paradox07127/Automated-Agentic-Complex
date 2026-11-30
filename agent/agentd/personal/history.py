@@ -248,7 +248,7 @@ class Conversations:
             keys = [c[0] for c in cursor.description]
             rows = [dict(zip(keys, row)) for row in cursor]
         for row in rows:
-            shown = re.sub(r'\[(?:intent|motion|point):[^\[\]\n]*\]', '', row['preview'] or '')
+            shown = re.sub(r'\[(?:intent|emotion|motion|point):[^\[\]\n]*\]', '', row['preview'] or '')
             row['preview'] = ' '.join(shown.split())[:60]
             for flag in ('active', 'pinned', 'archived'):
                 row[flag] = bool(row[flag])
@@ -353,14 +353,14 @@ class Conversations:
         return turn_ids if delete else self.get(ident)
 
     def _delete_jobs(self, where, args=()):
-        """Under the lock: the personal_jobs rows matching where, with their events and leases."""
-        for table in ('personal_job_events', 'personal_job_leases'):
+        """Under the lock: the personal_jobs rows matching where, with their events, leases and run ids."""
+        for table in ('personal_job_events', 'personal_job_leases', 'personal_job_runs'):
             self.db.execute('DELETE FROM ' + table + ' WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE ' + where + ')', args)
         self.db.execute('DELETE FROM personal_jobs WHERE ' + where, args)
 
     def clear(self):
-        # Caller holds history.lock.
-        self._delete_jobs('conversation_id IS NOT NULL')
+        # Caller holds history.lock. A queued or running job stays for its worker to settle, as delete() refuses it.
+        self._delete_jobs("conversation_id IS NOT NULL AND state NOT IN ('queued','running')")
         self.db.execute('DELETE FROM conversation_turns')
         self.db.execute('DELETE FROM conversations')
         self.db.execute('DELETE FROM conversation_settings')
