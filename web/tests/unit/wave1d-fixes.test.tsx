@@ -173,8 +173,9 @@ describe('Wave 1D tasksBase, recovery locks, and settings', () => {
     expect(req).not.toHaveBeenCalled();
   });
 
-  it('DataGroup turns wipeLocalData off while agentdOff is true: the shell wipes only after agentd took POST /reset', async () => {
+  it('DataGroup keeps wipeLocalData on while agentdOff is true: the shell then runs agentd\'s offline reset', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
+    const wipe = vi.spyOn(bridge.settings, 'wipeLocalData');
     window.agenticComplex = bridge;
     const native = await demoNative(null);
     function Host() {
@@ -189,12 +190,21 @@ describe('Wave 1D tasksBase, recovery locks, and settings', () => {
       return (
         <SettingsCtx.Provider value={ctx}>
           <DataGroup />
+          {model.confirm && (
+            <button type="button" onClick={() => void model.confirm?.onConfirm()}>
+              {model.confirm.confirmLabel}
+            </button>
+          )}
         </SettingsCtx.Provider>
       );
     }
     render(<Host />);
     const delAll = within(document.querySelector('[data-row="delall"]') as HTMLElement).getByRole('button', { name: '删除全部…' });
-    expect(delAll.getAttribute('aria-disabled')).toBe('true');
+    expect(delAll.getAttribute('aria-disabled')).not.toBe('true');
+    await act(async () => fireEvent.click(delAll));
+    expect(wipe).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '删除全部' })));
+    expect(wipe).toHaveBeenCalledTimes(1);
   });
 
   it('CharacterSettings allows editing config rows while offline and keeps 调整镜头 disabled', async () => {

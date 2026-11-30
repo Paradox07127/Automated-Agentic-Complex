@@ -91,6 +91,68 @@ test('each agentd launch passes the character the option gives at that launch', 
   }
 });
 
+test('whileStopped stops agentd, runs the work while none runs, then starts it again; a failed work still starts it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'paused-')), support = join(dir, 's');
+  mkdirSync(support);
+  const script = join(dir, 'agentd.cjs'), launches = join(dir, 'launches'), configPath = join(dir, 'config.json');
+  writeFileSync(script, fakeAgentd(launches));
+  writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }], agentd_dir: dir, python: process.execPath,
+    agentd_port: await freePort(), support_dir: support, agentd_state_dir: join(dir, 'state') }));
+  const supervisor = new AgentdSupervisor({ config: loadConfig(configPath), launcherScript: script, character: '' });
+  try {
+    supervisor.start();
+    assert.ok(await until(20, () => supervisor.state.kind === 'running'), JSON.stringify(supervisor.state));
+    const seen = await supervisor.whileStopped(async () => {
+      await new Promise((r) => setTimeout(r, 200));
+      return [supervisor.state.kind, lines(launches).length];
+    });
+    assert.deepEqual(seen, ['stopped', 1]);
+    assert.ok(await until(20, () => supervisor.state.kind === 'running' && lines(launches).length === 2), JSON.stringify(supervisor.state));
+    await assert.rejects(supervisor.whileStopped(async () => { throw new Error('locked'); }), /locked/);
+    assert.ok(await until(20, () => supervisor.state.kind === 'running' && lines(launches).length === 3), JSON.stringify(supervisor.state));
+  } finally {
+    await supervisor.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('resetLocalData runs the launcher with the arguments agentd starts with and --reset-local-data, and reads its last stdout line', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'reset-')), support = join(dir, 's'), state = join(dir, 'state');
+  mkdirSync(support);
+  const script = join(dir, 'agentd.cjs'), launches = join(dir, 'launches'), configPath = join(dir, 'config.json');
+  writeFileSync(script, `if (process.argv.includes('--reset-local-data')) {
+  console.log('noise');
+  console.log(JSON.stringify({ argv: process.argv.slice(2) }));
+  process.exit(0);
+}
+${fakeAgentd(launches)}`);
+  writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }], agentd_dir: dir, python: process.execPath,
+    agentd_port: await freePort(), support_dir: support, agentd_state_dir: state }));
+  const supervisor = new AgentdSupervisor({ config: loadConfig(configPath), launcherScript: script, character: 'aster' });
+  try {
+    supervisor.start();
+    assert.ok(await until(20, () => supervisor.state.kind === 'running'), JSON.stringify(supervisor.state));
+    const argv: string[][] = [];
+    const faked = await supervisor.resetLocalData(async (file, args) => {
+      argv.push([file, ...args]);
+      return { status: 0, last: '{}', stderr: '' };
+    });
+    assert.deepEqual(faked, { status: 0, last: '{}', stderr: '' });
+    assert.equal(argv[0]![0], process.execPath);
+    assert.equal(argv[0]![1], script);
+    assert.equal(argv[0]!.at(-1), '--reset-local-data');
+    assert.equal(argv[0]![argv[0]!.indexOf('--state-dir') + 1], state);
+    assert.equal(argv[0]![argv[0]!.indexOf('--character') + 1], 'aster');
+    const real = await supervisor.whileStopped(async () => [supervisor.state.kind, await supervisor.resetLocalData()] as const);
+    assert.equal(real[0], 'stopped');
+    assert.deepEqual([real[1].status, JSON.parse(real[1].last).argv], [0, argv[0]!.slice(2)]);
+    assert.ok(await until(20, () => supervisor.state.kind === 'running' && lines(launches).length === 2), JSON.stringify(supervisor.state));
+  } finally {
+    await supervisor.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('an agentd that exits on its own is recorded as agentd_exit with its last traceback, and backs off with that code and detail', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'crash-')), support = join(dir, 's');
   mkdirSync(support);

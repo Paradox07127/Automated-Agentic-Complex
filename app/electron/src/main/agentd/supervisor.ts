@@ -40,6 +40,24 @@ export function portOwners(port: number): Promise<number[]> {
 
 const seconds = () => Date.now() / 1000;
 
+/** A finished command: its exit status (-1 when a signal ended it), its last stdout line and, when the status is not 0, the
+ *  end of its stderr. */
+export interface CommandResult { status: number; last: string; stderr: string }
+export type Runner = (file: string, args: string[]) => Promise<CommandResult>;
+
+function runToEnd(file: string, args: string[], env: Record<string, string | undefined>): Promise<CommandResult> {
+  return new Promise((resolve, reject) => {
+    // stdin stays open: on Windows the launcher stops agentd once it ends.
+    const child = spawn(file, args, { env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    child.stdin.on('error', () => {});
+    let out = '', err = '';
+    child.stdout.setEncoding('utf8').on('data', (d: string) => { out += d; });
+    child.stderr.setEncoding('utf8').on('data', (d: string) => { err = (err + d).slice(-8192); });
+    child.on('error', reject);
+    child.on('close', (code) => resolve({ status: code ?? -1, last: out.trimEnd().split(/\r?\n/).at(-1) ?? '', stderr: code === 0 ? '' : err }));
+  });
+}
+
 export interface SupervisorOptions {
   config: Config;
   /** The agentd component's launcher, or app/Resources/agentd_launcher.py. */
@@ -80,6 +98,8 @@ export class AgentdSupervisor {
   private requests = 0;
   /** Set by stop: the shell is quitting, and nothing starts agentd again. */
   private ended = false;
+  /** Set while `whileStopped` runs its work; a start waits for it. */
+  private held: Promise<unknown> | undefined;
 
   constructor(options: SupervisorOptions) {
     this.options = options;
@@ -123,6 +143,24 @@ export class AgentdSupervisor {
     });
   }
 
+  /** Stops agentd, runs `work` while nothing starts it, then starts it again as `restart` does, also when `work` throws. */
+  async whileStopped<T>(work: () => Promise<T>): Promise<T> {
+    const done = this.halt('wipe').then(work);
+    this.held = done.catch(() => {});
+    try {
+      return await done;
+    } finally {
+      this.held = undefined;
+      await this.restart();
+    }
+  }
+
+  /** agentd's `--reset-local-data` (daemon/lifecycle.py reset_local_data) with the launcher and arguments agentd starts
+   *  with; it does not stop agentd, `whileStopped` does. `run` stands in for the process in tests. */
+  resetLocalData(run: Runner = (file, args) => runToEnd(file, args, agentdEnv(this.config, process.env))): Promise<CommandResult> {
+    return run(this.config.python, [...this.arguments(), '--reset-local-data']);
+  }
+
   /** The shell's quit: SIGTERM (on Windows: closing agentd's stdin), then SIGKILL after 6 s; resolves once agentd is
    *  stopped. No start or restart launches it again. */
   stop(): Promise<void> {
@@ -156,7 +194,15 @@ export class AgentdSupervisor {
     this.timers.add(timer);
   }
 
+  private arguments(): string[] {
+    const character = typeof this.options.character === 'string' ? this.options.character : this.options.character(this.config);
+    return agentdArguments(this.config, { pythonFlags: this.options.pythonFlags, launcherScript: this.options.launcherScript,
+      parentPid: process.pid, character, privacyConfigPath: this.options.privacyConfigPath, platform: shellPlatform(),
+      uid: process.getuid?.() ?? 0 });
+  }
+
   private async startAgentd(): Promise<void> {
+    if (this.held) await this.held;
     if (this.ended) return;
     const failure = preflightFailure(this.config);
     if (failure !== null) return this.setState(failure);
@@ -177,10 +223,7 @@ export class AgentdSupervisor {
       return;
     }
     if (gen !== this.generation) return;
-    const character = typeof this.options.character === 'string' ? this.options.character : this.options.character(this.config);
-    const args = agentdArguments(this.config, { pythonFlags: this.options.pythonFlags, launcherScript: this.options.launcherScript,
-      parentPid: process.pid, character, privacyConfigPath: this.options.privacyConfigPath, platform: shellPlatform(),
-      uid: process.getuid?.() ?? 0 });
+    const args = this.arguments();
     this.writeBinScripts();
     if (!(await this.launch(this.config.python, args, 'agentd'))) return;
     const launchGen = this.generation, watch = new HealthWatch(seconds());

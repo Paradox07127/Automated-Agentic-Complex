@@ -43,7 +43,7 @@ const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a +
 /** 数据: how long history stays and where, then every way to delete (each confirmed on the white card). */
 export function DataGroup() {
   const { model, ro: groupRo, agentdOff, native } = useSettings();
-  // The deletions go through agentd; 恢复默认 is config.json and works without it.
+  // The deletions go through agentd; 恢复默认 is config.json and works without it, and 删除全部 runs agentd's offline reset.
   const ro = groupRo || agentdOff;
   const c = useControls();
   const bridge = getBridge();
@@ -150,7 +150,7 @@ export function DataGroup() {
           title={labelOf('delall')}
           desc="删除记忆、对话、任务、活动记录、Trace 与日志；设置项与 API Key 保留"
           control={
-            <Btn variant="danger" disabled={ro} disabledReason="后台服务未运行" onClick={wipe}>
+            <Btn variant="danger" disabled={groupRo} onClick={wipe}>
               删除全部…
             </Btn>
           }

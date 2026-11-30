@@ -28,6 +28,7 @@ from personal.commitments import Commitments
 from tool_gateway.computer_use import ComputerControlConfig, endpoint_path
 from daemon.agentd_server import AgentdServer
 from daemon.error_record import FILE as ERROR_FILE, WINDOW_S, ErrorLog, appender
+from daemon.lifecycle import reset_local_data
 from traces.trace_store import TURN_TRACE
 from personal.episodes import Episodes
 from character.focus import Focus
@@ -153,7 +154,14 @@ def parse_args(argv=None):
                         help="shut down cleanly when the process that started agentd exits; on by default")
     parser.add_argument("--describe", action="store_true",
                         help="print one JSON line with the contract versions and exit, touching no port or state dir")
+    parser.add_argument("--reset-local-data", action="store_true",
+                        help="POST /reset's deletion in --state-dir while no agentd runs; prints its JSON body as one "
+                        "line and exits, 1 when it failed; the other arguments are not checked")
     args = parser.parse_args(argv)
+    if args.reset_local_data:
+        status, body = reset_local_data(Path(args.state_dir))
+        print(json.dumps(body, sort_keys=True, separators=(",", ":")), flush=True)
+        sys.exit(0 if status == 200 else 1)
     harness_sites = {}
     for pair in args.harness_sites:
         component, separator, directory = pair.partition("=")

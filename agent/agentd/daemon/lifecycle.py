@@ -1,12 +1,104 @@
 """Shutdown, chat clear, POST /reset and server close."""
 from contextlib import closing, ExitStack
 from pathlib import Path
+import sqlite3
 import threading
 import time
 
 from infra import paths
 from infra.store import DataLifecycle, checkpoint, compact, count_rows, path_of
 from infra.localtime import wall
+
+
+def forget_agent_files(state_dir, ledger=True, workspace=True):
+    """The character agent's run ledger (ledger) and workspace index (workspace) emptied, each where its file is; the
+    deliverables beside the index stay."""
+    from character_agent.services.store import RunStore
+    from character_agent.services.workspace import WorkspaceService
+    path = paths.runs_db(state_dir)
+    if ledger and path.is_file():
+        with closing(RunStore(path)) as store:
+            store.forget()
+    directory = paths.character_files(state_dir)
+    if workspace and (directory / paths.WORKSPACE_DB).is_file():
+        with closing(WorkspaceService(directory)) as service:
+            service.forget()
+
+
+def derived_stores(stack, state_dir, errors=None, attention=None, timeline=None):
+    """(attention, timeline): each one given, else opened into stack from its file in state_dir, None without the file."""
+    from observation.attention import AttentionStore
+    from observation.blacklist import Blacklist
+    from observation.timeline import Timeline
+    if attention is None and paths.attention_db(state_dir).is_file():
+        attention = stack.enter_context(closing(AttentionStore(paths.attention_db(state_dir),
+            Blacklist(paths.blacklist(state_dir), errors))))
+    if timeline is None and paths.timeline_db(state_dir).is_file():
+        timeline = stack.enter_context(closing(Timeline(paths.timeline_db(state_dir),
+            Blacklist(paths.blacklist(state_dir), errors))))
+    return attention, timeline
+
+
+def truncate_logs(state_dir, logs):
+    """The capture and judge logs in state_dir that are files and not named in logs emptied, their names added to logs."""
+    for name in (paths.CAPTURE_LOG, paths.CAPTURE_JUDGE_LOG, paths.PROACTIVE_JUDGE_LOG):
+        path = Path(state_dir) / name
+        if name not in logs and path.is_file():
+            path.write_text("", encoding="utf-8")
+            logs.append(name)
+    return logs
+
+
+def usable(path):
+    """Whether the SQLite file at path opens and passes PRAGMA quick_check."""
+    try:
+        with closing(sqlite3.connect(path)) as db:
+            return db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+    except sqlite3.DatabaseError:
+        return False
+
+
+def reset_local_data(state_dir):
+    """POST /reset's deletion in state_dir with no agentd running (`--reset-local-data`). A store file that does not open
+    or fails quick_check is deleted with its -wal and -shm instead, and agentd creates it again empty. (status, body):
+    200 with /reset's body and removed_corrupt, those files relative to state_dir; 500 with /reset's error body."""
+    state_dir = Path(state_dir)
+    stores = (paths.agentd_db(state_dir), paths.runs_db(state_dir), paths.character_files(state_dir) / paths.WORKSPACE_DB,
+              paths.attention_db(state_dir), paths.timeline_db(state_dir))
+    corrupt = [path for path in stores if path.is_file() and not usable(path)]
+    lifecycle = None
+    if paths.agentd_db(state_dir).is_file() and paths.agentd_db(state_dir) not in corrupt:
+        with closing(sqlite3.connect(paths.agentd_db(state_dir))) as db:
+            try:
+                lifecycle = DataLifecycle([db])
+            except ValueError:
+                return 500, {"error": "reset_schema_unclassified"}
+    for path in corrupt:
+        for suffix in ("", "-wal", "-shm"):
+            Path(f"{path}{suffix}").unlink(missing_ok=True)
+    deleted, files = {}, {}
+    if lifecycle is not None:
+        deleted.update(lifecycle.counts())
+        lifecycle.clear()
+    forget_agent_files(state_dir)
+    with ExitStack() as dormant:
+        attention, timeline = derived_stores(dormant, state_dir)
+        if attention is not None:
+            cleared = attention.clear_tables()
+            deleted.update(cleared)
+            files.update(dict.fromkeys(cleared, path_of(attention.db)))
+        if timeline is not None:
+            deleted["timeline"], files["timeline"] = timeline.clear(), path_of(timeline.db)
+    for path in set(files.values()) | (lifecycle.paths if lifecycle is not None else set()):
+        compact(path)
+    logs = truncate_logs(state_dir, [])
+    rows = {table: count_rows(path, table) for table, path in files.items()}
+    if lifecycle is not None:
+        rows.update(lifecycle.counts())
+    removed = [path.relative_to(state_dir).as_posix() for path in corrupt]
+    if any(rows.values()):
+        return 500, {"error": "reset_incomplete", "rows": rows, "removed_corrupt": removed}
+    return 200, {"deleted": deleted, "rows": rows, "logs": logs, "removed_corrupt": removed}
 
 
 class LifecycleMixin:
@@ -48,18 +140,9 @@ class LifecycleMixin:
         controller = self.character_agent
         if controller is not None:
             controller.forget()
-        if self.state_dir is None:
-            return
-        from character_agent.services.store import RunStore
-        from character_agent.services.workspace import WorkspaceService
-        ledger = paths.runs_db(self.state_dir)
-        if controller is None and ledger.is_file():
-            with closing(RunStore(ledger)) as store:
-                store.forget()
-        directory = paths.character_files(self.state_dir)
-        if (controller is None or controller.workspace is None) and (directory / paths.WORKSPACE_DB).is_file():
-            with closing(WorkspaceService(directory)) as workspace:
-                workspace.forget()
+        if self.state_dir is not None:
+            forget_agent_files(self.state_dir, ledger=controller is None,
+                               workspace=controller is None or controller.workspace is None)
 
     def clear_history(self):
         """/memory?scope=history|all, in /reset's order: the live turn ends, then nothing a line
@@ -150,15 +233,7 @@ class LifecycleMixin:
             with ExitStack() as dormant:
                 attention, timeline = self.attention, self.timeline
                 if self.state_dir is not None:
-                    from observation.attention import AttentionStore
-                    from observation.blacklist import Blacklist
-                    from observation.timeline import Timeline
-                    if attention is None and paths.attention_db(self.state_dir).is_file():
-                        attention = dormant.enter_context(closing(AttentionStore(paths.attention_db(self.state_dir),
-                            Blacklist(paths.blacklist(self.state_dir), self.errors))))
-                    if timeline is None and paths.timeline_db(self.state_dir).is_file():
-                        timeline = dormant.enter_context(closing(Timeline(paths.timeline_db(self.state_dir),
-                            Blacklist(paths.blacklist(self.state_dir), self.errors))))
+                    attention, timeline = derived_stores(dormant, self.state_dir, self.errors, attention, timeline)
                 if attention is not None:
                     cleared = attention.clear_tables()
                     self.forget_user_state()
@@ -171,11 +246,7 @@ class LifecycleMixin:
             owners = (self.capture, self.capture and self.capture.judge, self.proactive and self.proactive.judge)
             logs = [Path(owner.log_path).name for owner in owners if owner is not None and owner.truncate_log()]
             if self.state_dir is not None:
-                for name in (paths.CAPTURE_LOG, paths.CAPTURE_JUDGE_LOG, paths.PROACTIVE_JUDGE_LOG):
-                    path = self.state_dir / name
-                    if name not in logs and path.is_file():
-                        path.write_text("", encoding="utf-8")
-                        logs.append(name)
+                truncate_logs(self.state_dir, logs)
             if self.capture is not None:
                 self.capture.clear()
             if self.mouth is not None:

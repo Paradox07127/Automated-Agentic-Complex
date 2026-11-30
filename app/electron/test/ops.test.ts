@@ -808,6 +808,79 @@ test('settings.wipeLocalData empties the web log and keeps config.json', async (
   }
 });
 
+/** A supervisor in `kind` whose whileStopped and resetLocalData record into `calls`; the reset answers `reply`. ui.log's
+ *  size is recorded as agentd starts again. */
+function wipeSupervisor(dir: string, kind: string, calls: string[], reply = { status: 0, last: '{"deleted":{"facts":2,"events":1},"logs":["capture.jsonl"],"removed_corrupt":["agentd.sqlite"],"rows":{}}', stderr: '' }): OpsContext['supervisor'] {
+  return {
+    state: () => ({ kind }) as ReturnType<NonNullable<OpsContext['supervisor']>['state']>, pid: () => undefined, restart: () => calls.push('restart'), avatar: () => ({ kind: 'stopped' }),
+    whileStopped: async <T,>(work: () => Promise<T>) => {
+      calls.push('stop');
+      try {
+        return await work();
+      } finally {
+        calls.push(`start ui.log=${statSync(join(dir, 'logs', 'ui.log')).size}`);
+      }
+    },
+    resetLocalData: async () => {
+      calls.push('reset');
+      return reply;
+    },
+  };
+}
+
+const wipeDir = (): string => {
+  const dir = mkdtempSync(join(tmpdir(), 'wipe-offline-'));
+  writeFileSync(join(dir, 'config.json'), '{}');
+  mkdirSync(join(dir, 'logs'));
+  writeFileSync(join(dir, 'logs', 'ui.log'), 'error\n');
+  return dir;
+};
+
+const recordingAgentd = (calls: string[], status = 200) => ({ json: async (method: string, path: string) => {
+  calls.push(`${method} ${path}`);
+  return { status, body: status === 200 ? { deleted: {} } : { error: 'agentd_busy' } };
+} }) as unknown as OpsContext['agentd'];
+
+test('settings.wipeLocalData with agentd failed holds it stopped, runs its offline reset, clears the local logs, then starts it', async () => {
+  const dir = wipeDir(), calls: string[] = [], logged: string[] = [];
+  try {
+    const ctx = { ...context(dir), agentd: recordingAgentd(calls), supervisor: wipeSupervisor(dir, 'failed', calls), log: (l: string) => logged.push(l) };
+    const r = await handle('main', page0, { op: 'settings.wipeLocalData', args: [] }, registry(ctx), new PageSession(() => {}));
+    assert.deepEqual(r, { ok: true, value: null });
+    assert.deepEqual(calls, ['stop', 'reset', 'start ui.log=0']);
+    assert.deepEqual(logged, ['settings wipe local data: agentd offline rows=3 logs=1 removed_corrupt=agentd.sqlite local files=1']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('settings.wipeLocalData whose offline reset fails keeps the local logs, answers agentd\'s error and still starts agentd', async () => {
+  const dir = wipeDir(), calls: string[] = [];
+  try {
+    const supervisor = wipeSupervisor(dir, 'backoff', calls, { status: 1, last: '{"error":"reset_schema_unclassified"}', stderr: '' });
+    const r = await handle('main', page0, { op: 'settings.wipeLocalData', args: [] }, registry({ ...context(dir), supervisor }), new PageSession(() => {}));
+    assert.deepEqual(r, { ok: false, error: { code: 'reset_schema_unclassified', detail: 'agentd --reset-local-data status 1' } });
+    assert.deepEqual(calls, ['stop', 'reset', 'start ui.log=6']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('settings.wipeLocalData while agentd runs, or another process holds its port, goes through POST /reset only', async () => {
+  for (const kind of ['running', 'portInUse']) {
+    const dir = wipeDir(), calls: string[] = [];
+    try {
+      const ctx = { ...context(dir), agentd: recordingAgentd(calls), supervisor: wipeSupervisor(dir, kind, calls) };
+      const r = await handle('main', page0, { op: 'settings.wipeLocalData', args: [] }, registry(ctx), new PageSession(() => {}));
+      assert.deepEqual(r, { ok: true, value: null }, kind);
+      assert.deepEqual(calls, ['POST /reset'], kind);
+      assert.equal(readFileSync(join(dir, 'logs', 'ui.log'), 'utf8'), '', kind);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
 test('services.save asks before a new start script, and a no writes nothing; an unchanged or cleared script is not asked', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ensure-'));
   try {

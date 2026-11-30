@@ -1,8 +1,11 @@
 """Unified reset from the control panel: POST /reset stops the writers, clears every user-data store and checks it."""
+from contextlib import closing
 import http.client
 import json
 from pathlib import Path
+import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -32,7 +35,7 @@ from character.proactive import Proactive  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from sessions.own import OwnSession, SessionManager  # noqa: E402
 from support import enable_plugins
-from infra.store import open_store  # noqa: E402
+from infra.store import FTS, open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 from test_sessions import fake_argv  # noqa: E402
 from test_turn import relay_for  # noqa: E402
@@ -54,6 +57,27 @@ CLEARED = {"agentd.sqlite": ("history_turns", "own_sessions", "trace_events", "f
            "attention.sqlite": ("events", "context", "events_raw")}
 KEPT = ("memory_settings", "capture_budget", "model_usage", "gate_day")
 LOGS = ("capture.jsonl", "capture-judge.jsonl", "proactive-judge.jsonl")
+LAUNCHER = Path(__file__).resolve().parents[3] / "app" / "Resources" / "agentd_launcher.py"
+
+
+def reset_local_data(state):
+    """agentd's `--reset-local-data` on state through the launcher, as the shell runs it: (exit code, its JSON line)."""
+    done = subprocess.run([sys.executable, "-I", str(LAUNCHER), "--agentd-dir", str(Path(__file__).resolve().parents[1]),
+                           "--", "--state-dir", str(state), "--reset-local-data"],
+                          capture_output=True, text=True, encoding="utf-8", timeout=120)
+    lines = done.stdout.splitlines()
+    return done.returncode, json.loads(lines[-1]) if lines else done.stderr
+
+
+def table_rows(state):
+    """(file relative to state, table) -> rows, for every table of every SQLite file under state but FTS5's shadow tables."""
+    rows = {}
+    for path in sorted(state.rglob("*.sqlite")):
+        with closing(sqlite3.connect(path)) as db:
+            for name, in db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
+                if not name.startswith("sqlite_") and not any(name.startswith(f"{fts}_") for fts in (*FTS, "summaries")):
+                    rows[(path.relative_to(state).as_posix(), name)] = db.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0]
+    return rows
 
 
 class ScheduleResetTest(unittest.TestCase):
@@ -384,6 +408,39 @@ class ResetTest(unittest.TestCase):
         status, body = self.request("POST", "/reset", CONFIRM)
         self.assertEqual(status, 200, body)
         self.assertEqual((body["rows"]["facts"], self.count("agentd.sqlite", "facts")), (0, 0))
+
+    def test_reset_local_data_clears_in_a_copy_what_post_reset_clears(self):
+        from character_agent.integration import CharacterAgentController
+        self.seed()
+        controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
+        self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
+        controller.store.begin('run', 'conversation', 'aster', 0)
+        copy = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")))
+        for path in self.state.rglob("*"):
+            target = copy / path.relative_to(self.state)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if path.suffix == ".sqlite":
+                with closing(sqlite3.connect(path)) as source, closing(sqlite3.connect(target)) as copied:
+                    source.backup(copied)
+            elif path.is_file() and not path.name.endswith(("-wal", "-shm")):
+                shutil.copyfile(path, target)
+        before = table_rows(copy)
+        for name, tables in CLEARED.items():
+            for table in tables:
+                self.assertGreater(before[(name, table)], 0, table)
+        self.assertGreater(before[("character-agent/runs.sqlite", "character_runs")], 0)
+        status, body = self.request("POST", "/reset", CONFIRM)
+        self.assertEqual(status, 200, body)
+        code, line = reset_local_data(copy)
+        self.assertEqual(code, 0, line)
+        self.assertEqual(line["removed_corrupt"], [])
+        self.assertEqual(line["rows"], {t: 0 for tables in CLEARED.values() for t in tables})
+        self.assertEqual(sorted(line["logs"]), sorted(LOGS))
+        self.assertEqual(table_rows(copy), table_rows(self.state))
+        for table in KEPT:
+            self.assertGreater(table_rows(copy)[("agentd.sqlite", table)], 0, table)
+        for log in LOGS:
+            self.assertEqual((copy / log).stat().st_size, 0, log)
 
     def test_unknown_shared_table_cannot_be_silently_skipped(self):
         self.seed()
@@ -756,6 +813,51 @@ class ResetTest(unittest.TestCase):
         startup_privacy(self.server)
         self.assertEqual(sorted(e["id"] for e in episodes.between(0, time.time())), kept)
         self.assert_gone(typed)
+
+
+class ResetLocalDataTest(unittest.TestCase):
+    """`--reset-local-data`: POST /reset's deletion with no agentd running, also when a store will not open."""
+    def setUp(self):
+        self.state = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")))
+
+    def count(self, name, table):
+        with closing(sqlite3.connect(self.state / name)) as db:
+            return db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+
+    def test_a_corrupt_store_is_removed_and_the_others_are_still_cleared(self):
+        attention = AttentionStore(self.state / "attention.sqlite", Blacklist(deny_blacklist(self.state / "blacklist.json")))
+        attention.ingest_events([{"ts": time.time(), "kind": "value", "app": "Xcode", "value": "写一半"}])
+        attention.close()
+        self.assertGreater(self.count("attention.sqlite", "events_raw"), 0)
+        (self.state / "agentd.sqlite").write_bytes(b"not a database " * 512)
+        (self.state / "agentd.sqlite-wal").write_bytes(b"junk")
+        (self.state / "capture.jsonl").write_text('{"ts": 1}\n', encoding="utf-8")
+        code, line = reset_local_data(self.state)
+        self.assertEqual(code, 0, line)
+        self.assertEqual((line["removed_corrupt"], line["logs"], line["rows"]),
+                         (["agentd.sqlite"], ["capture.jsonl"], {"events": 0, "context": 0, "events_raw": 0}))
+        self.assertGreater(line["deleted"]["events_raw"], 0)
+        self.assertFalse((self.state / "agentd.sqlite").exists())
+        self.assertFalse((self.state / "agentd.sqlite-wal").exists())
+        self.assertEqual(self.count("attention.sqlite", "events_raw"), 0)
+        self.assertEqual((self.state / "capture.jsonl").stat().st_size, 0)
+        open_store(self.state / "agentd.sqlite").close()  # agentd starts over on an empty store
+
+    def test_a_corrupt_derived_store_is_removed(self):
+        (self.state / "timeline.sqlite").write_bytes(b"\0garbage" * 256)
+        code, line = reset_local_data(self.state)
+        self.assertEqual((code, line["removed_corrupt"]), (0, ["timeline.sqlite"]))
+        self.assertFalse((self.state / "timeline.sqlite").exists())
+
+    def test_an_unclassified_table_deletes_nothing_and_exits_1(self):
+        db = open_store(self.state / "agentd.sqlite")
+        Commitments(db).add("喝水", time.time() + 600)
+        db.execute("CREATE TABLE future_user_data (text TEXT)")
+        db.commit()
+        db.close()
+        code, line = reset_local_data(self.state)
+        self.assertEqual((code, line), (1, {"error": "reset_schema_unclassified"}))
+        self.assertEqual(self.count("agentd.sqlite", "commitments"), 1)
 
 
 if __name__ == "__main__":

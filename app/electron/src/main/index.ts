@@ -964,6 +964,7 @@ function opsContext(surface: Surface): OpsContext {
     supervisor: supervisor && {
       state: () => supervisor.state, pid: () => supervisor.pid, restart: () => { void supervisor.restart(); restartServices('backend'); }, avatar: () => rendererState,
       restartAvatar: renderer ? restartAfterPackageChange : undefined, avatarPid: () => renderer?.pid,
+      whileStopped: (work) => supervisor.whileStopped(work), resetLocalData: () => supervisor.resetLocalData(),
     },
     services: services && {
       view: (id) => services.get(id)!.view, start: (id) => services.get(id)!.begin(), stop: (id) => services.get(id)!.end(),

@@ -11,10 +11,11 @@ import {
   settingValues, snapshot, validateHotkey, webHotkey, withSettings,
 } from '../../common/settings.ts';
 import { agentdLive } from '../../common/config.ts';
+import { asObject } from '../../common/json.ts';
 import { loadConfig } from '../config.ts';
 import { writeAtomic } from '../files.ts';
 import { logPath, webLogs } from '../log.ts';
-import type { Ops, OpsContext } from './context.ts';
+import type { Ops, OpsContext, ToolResult } from './context.ts';
 import { watch } from './events.ts';
 import { clearPasted } from './adopt.ts';
 import { listed } from './holding.ts';
@@ -84,6 +85,20 @@ export function settingsOps(ctx: OpsContext): Ops {
       throw unreadable();
     }
   };
+  /** The local files cleared after agentd's reset, logged with `agentdLine`. */
+  const wipeLocal = (agentdLine: string): void => {
+    if (ctx.config.supportDir === null) throw new BridgeFailure('failed', '没有数据目录（配置出错）');
+    let files: number;
+    try {
+      files = wipeLocalFiles(ctx.config.supportDir);
+    } catch (e) {
+      throw new BridgeFailure('failed', e instanceof Error ? e.message : String(e));
+    }
+    ctx.log(`settings wipe local data: ${agentdLine} local files=${files}`);
+  };
+  /** The rows a reset body's `deleted` counts. */
+  const rowsOf = (body: Record<string, unknown>): number =>
+    Object.values((body.deleted ?? {}) as Record<string, unknown>).filter(Number.isInteger).reduce((a: number, b) => a + (b as number), 0);
   const status = async (method: string, route: string, body: unknown): Promise<number> => {
     try {
       return (await ctx.agentd!.request(method, route, body)).status;
@@ -274,8 +289,35 @@ export function settingsOps(ctx: OpsContext): Ops {
       const name = await ctx.recordHotkey(allowsRightOption(rowById(id)!), page);
       return name === null ? null : webHotkey(name);
     },
-    /** agentd's `POST /reset`, then, only when it succeeded, the local files; the settings page's confirm card is the only ask. */
+    /** agentd's `POST /reset`, then, only when it succeeded, the local files; the settings page's confirm card is the only ask.
+     *  While agentd does not run, its `--reset-local-data` in place of /reset, with agentd held stopped until the local files
+     *  are cleared. */
     'settings.wipeLocalData': async () => {
+      const supervisor = ctx.supervisor, kind = supervisor?.state().kind;
+      // portInUse: another process holds agentd's port and may be using its state dir; only that one's /reset may clear it.
+      if (supervisor?.whileStopped && supervisor.resetLocalData && kind !== 'running' && kind !== 'portInUse') {
+        const reset = supervisor.resetLocalData;
+        await supervisor.whileStopped(async () => {
+          let result: ToolResult;
+          try {
+            result = await reset();
+          } catch (e) {
+            throw new BridgeFailure('failed', e instanceof Error ? e.message : String(e));
+          }
+          let body: Record<string, unknown> | null = null;
+          try {
+            body = asObject(JSON.parse(result.last));
+          } catch { /* not its result line */ }
+          if (result.status !== 0 || body === null) {
+            const cause = result.stderr.trim().split('\n').at(-1);
+            throw new BridgeFailure(typeof body?.error === 'string' ? body.error : 'failed',
+              `agentd --reset-local-data status ${result.status}${cause ? `: ${cause}` : ''}`);
+          }
+          const removed = Array.isArray(body.removed_corrupt) ? body.removed_corrupt.join(',') : '';
+          wipeLocal(`agentd offline rows=${rowsOf(body)} logs=${Array.isArray(body.logs) ? body.logs.length : 0} removed_corrupt=${removed || 'none'}`);
+        });
+        return null;
+      }
       if (!ctx.agentd) throw new BridgeFailure('failed', 'agentd is unreachable');
       let reply: { status: number; body: Record<string, unknown> | null };
       try {
@@ -289,15 +331,7 @@ export function settingsOps(ctx: OpsContext): Ops {
         throw new BridgeFailure(e.code, e.detail ?? `POST /reset status ${reply.status}`);
       }
       if (body === null) throw new BridgeFailure('failed', 'POST /reset: not an object');
-      if (ctx.config.supportDir === null) throw new BridgeFailure('failed', '没有数据目录（配置出错）');
-      let files: number;
-      try {
-        files = wipeLocalFiles(ctx.config.supportDir);
-      } catch (e) {
-        throw new BridgeFailure('failed', e instanceof Error ? e.message : String(e));
-      }
-      const rows = Object.values((body.deleted ?? {}) as Record<string, unknown>).filter(Number.isInteger).reduce((a: number, b) => a + (b as number), 0);
-      ctx.log(`settings wipe local data: agentd rows=${rows} logs=${Array.isArray(body.logs) ? body.logs.length : 0} local files=${files}`);
+      wipeLocal(`agentd rows=${rowsOf(body)} logs=${Array.isArray(body.logs) ? body.logs.length : 0}`);
       return null;
     },
     'settings.onChange': watch('settings.onChange', ctx.settingsChanges),
