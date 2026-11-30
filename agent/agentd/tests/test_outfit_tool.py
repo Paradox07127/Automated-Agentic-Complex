@@ -314,6 +314,7 @@ class OutfitToolTests(unittest.TestCase):
         [package] = Library(self.library.root).packages()
         self.assertEqual(draws(package), [0, 1, 2, 3])
 
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_an_outfit_import_lists_no_file_finder_dropped_into_the_installed_package(self):
         [package] = self.library.packages()
         for name in (".DS_Store", "runtime/._bundle.json"): (package.root / name).write_bytes(b"\0")

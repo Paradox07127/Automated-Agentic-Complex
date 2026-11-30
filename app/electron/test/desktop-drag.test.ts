@@ -2,7 +2,7 @@
 // 复位浮窗 and the panel window's drag.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -246,9 +246,11 @@ test('OffsetFile caches parsed offsets by mtime and updates the cache on set/cle
     assert.equal(store.get('bubble'), null);
     store.set('bubble', { side: 'right', gap: 12, along: -4 });
     assert.deepEqual(store.get('bubble'), { side: 'right', gap: 12, along: -4 });
-    // Overwrite with an older/distinct mtime only triggers reload when mtime changes; bumping file directly works cleanly.
+    // A later write by someone else: its mtime differs from the store's own, which a write in the same tick may not.
     const next = { 'desktopPanelOffset.v3.dock': { side: 'left', gap: 20, along: 5 } };
+    const before = statSync(file).mtime;
     writeFileSync(file, JSON.stringify(next));
+    utimesSync(file, before, new Date(before.getTime() + 2000));
     assert.deepEqual(store.get('dock'), { side: 'left', gap: 20, along: 5 });
     store.clear('dock');
     assert.equal(store.get('dock'), null);

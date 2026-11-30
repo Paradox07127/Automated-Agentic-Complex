@@ -3711,10 +3711,12 @@ class AttentionServerTest(FeedServerCase):
         now = time.time()
         for i in range(121):
             self.beat(now - 130 + i, "Safari", "某个私密标题")
-        conn, response = self.open_feed()
-        self.say("今天在哪花了多少时间")
-        self.lines_until_final(response)
-        conn.close()
+        # Today starts before the beats even when the test runs just after midnight.
+        with unittest.mock.patch("daemon.context.midnight", return_value=now - 3600):
+            conn, response = self.open_feed()
+            self.say("今天在哪花了多少时间")
+            self.lines_until_final(response)
+            conn.close()
         context = self.server.mouth.calls[0][1]
         self.assertIn("Safari 2 min", context)
         self.assertNotIn("某个私密标题", context)

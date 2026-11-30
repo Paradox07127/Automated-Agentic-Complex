@@ -1093,7 +1093,7 @@ class RuntimeTests(unittest.TestCase):
             memory=self.memory, history=self.history, egress=EgressPolicy(),
             behavior_context=lambda: snapshot, clock=lambda: now[0],
             permitted=lambda source, row: self.permissions.get(source, False))
-        self.runtime.close()
+        self.runtime.close(); self.runtime.store.close()
         self.runtime = self.make_runtime()
         fact_id = self.memory.add('Quiet room', 'asserted_by_user', kind='preference')
         def first(session, prompt, options):

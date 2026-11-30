@@ -124,5 +124,6 @@ test('the pipe serves one efw at a time: kept sends after connected, a ring\'s h
     assert.equal(next.find((g) => g.surface !== null)!.surface!.width, 320);
     t.stop();
     efw2.child.kill();
-    assert.deepEqual(logs, []);
+    const adapter = `character preview adapter luid=${hardware.luid} gpu=${[hardware.vendorId, hardware.deviceId, hardware.subSysId, hardware.revision].join('/')} (the GPU process's and the efw's)`;
+    assert.deepEqual(logs, [adapter, adapter], 'one adapter line for each efw\'s hello, and nothing else');
   });

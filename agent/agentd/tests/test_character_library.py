@@ -386,6 +386,7 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual((rows[1]["name"], rows[-1]["error"]), ("two", "unsupported_package_file"))
         self.assertEqual({p: p.read_bytes() for p in library.root.rglob("*") if p.is_file()}, files)
 
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_install_command_replaces_only_with_replace(self):
         library = Library(self.root / "library")
         src = self.root / "one"; fixture(src, "one"); library.install(src)
