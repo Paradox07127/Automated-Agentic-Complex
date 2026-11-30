@@ -451,17 +451,6 @@ export function characterDefinitionFromObject(def: unknown, entryID: string):
     nativeBundle: typeof bundle === 'string' ? bundle : null };
 }
 
-export function parseCharacterDefinition(text: string, entryID: string):
-  { id: string; name: string; renderEnabled: boolean; nativeBundle: string | null } {
-  let def: unknown;
-  try {
-    def = JSON.parse(text);
-  } catch {
-    throw new ConfigError('JSON 无效');
-  }
-  return characterDefinitionFromObject(def, entryID);
-}
-
 /** A package's single-character native bundle: its entry's `vulkan_frame` file (relative to the bundle), null without one. */
 export function parseVulkanFrame(text: string, entryID: string): string | null {
   let doc: unknown;

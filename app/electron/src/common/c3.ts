@@ -548,7 +548,7 @@ export function presentationStateProblem(m: Fields, character: string | null): s
   const cov = m.coverage;
   if (!isObject(cov) || ![cov.drops, cov.wetness, cov.snow].every((v) => inRange(v, 0, 1))) return 'coverage';
   const play = m.facial_animation;
-  if (play != null && (!isObject(play) || !finite(play.time) || play.time < 0 || typeof play.completed !== 'boolean'
+  if (play !== undefined && (!isObject(play) || !finite(play.time) || play.time < 0 || typeof play.completed !== 'boolean'
     || (play.id !== null && !id64(play.id)))) return 'facial_animation';
   return null;
 }

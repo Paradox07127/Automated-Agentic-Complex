@@ -358,7 +358,8 @@ export function contextTextBodies(w: CaptureWindow, text: string, source: 'ax' |
       window_id: windowId, app: w.window.app ?? '', bundle_id: w.window.bundleId, title, text: page, source,
       secure_input: w.secureInput, incognito: w.incognito === true, url_host: w.window.urlHost,
       request_id: index === 0 ? requestId : null,
-      coverage, nodes: index === 0 ? nodes : [], snapshot_id: observation.snapshotId,
+      // agentd keeps the metadata of the page that completes its snapshot, the last one sent.
+      coverage, nodes: index === pages.length - 1 ? nodes : [], snapshot_id: observation.snapshotId,
       snapshot_page: index, snapshot_pages: pages.length,
     };
     if (w.window.pid !== null) body.pid = w.window.pid;

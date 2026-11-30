@@ -5,13 +5,6 @@ export class BoundedQueue<T> {
   static readonly BATCH = 50;
   private readonly items: T[] = [];
   private droppedCount = 0;
-  private readonly capacity: number;
-  private readonly batchSize: number;
-
-  constructor(capacity = BoundedQueue.CAPACITY, batchSize = BoundedQueue.BATCH) {
-    this.capacity = capacity;
-    this.batchSize = batchSize;
-  }
 
   get count(): number { return this.items.length; }
   get dropped(): number { return this.droppedCount; }
@@ -22,7 +15,7 @@ export class BoundedQueue<T> {
     this.trim();
   }
 
-  drain(max: number = this.batchSize): T[] {
+  drain(max: number = BoundedQueue.BATCH): T[] {
     return this.items.splice(0, max);
   }
 
@@ -33,7 +26,7 @@ export class BoundedQueue<T> {
   }
 
   private trim(): void {
-    const over = this.items.length - this.capacity;
+    const over = this.items.length - BoundedQueue.CAPACITY;
     if (over <= 0) return;
     this.items.splice(0, over);
     this.droppedCount += over;

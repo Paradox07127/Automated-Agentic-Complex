@@ -13,6 +13,7 @@ import { CameraCloseupDriver, watchSessionsShown } from '../src/main/camera/clos
 import { AvatarCamera, type CameraPorts } from '../src/main/camera/gesture.ts';
 import { AvatarPoses, desktopPoses, linkPoses, poseMenu, poseMenuActions, type PosePorts, wheelPose } from '../src/main/camera/pose.ts';
 import type { CommandResult, LinkEvent } from '../src/main/renderer/link.ts';
+import { renderArguments } from '../src/main/renderer/supervisor.ts';
 import { settle } from './wait.ts';
 
 
@@ -129,6 +130,16 @@ test('camera model: savedCamera and liveRenderPayload read config.json as Avatar
     light: { yaw: 15, pitch: -10, strength: 1.25 }, outline: 'subtle', facing: 'side', grounding: { mode: 'off' },
     ambient: { mode: 'screen', light_wrap: true }, dof: { mode: 'closeup' } });
   assert.deepEqual(liveRenderPayload({ render_ground_shadow: 'contact' }).grounding, { mode: 'contact' });
+});
+
+test('camera model: a negative quarter-degree tie rounds as the renderer\'s launch arguments round it', () => {
+  for (const s of [{ framing: 'bust', bust_camera_pitch: -30.25, bust_camera_yaw: -10.25 },
+    { render_camera_pitch: -20.25, render_camera_yaw: -180.25 }, { render_camera_pitch: -3.75, render_camera_yaw: 7.25 }]) {
+    const args = renderArguments(s, '/p'), arg = (flag: string) => Number(args[args.indexOf(flag) + 1]);
+    const { yaw, pitch } = liveRenderPayload(s).camera as { yaw: number; pitch: number };
+    assert.deepEqual([yaw, pitch], [arg('--agentic-complex-camera-yaw'), arg('--agentic-complex-camera-pitch')], JSON.stringify(s));
+    assert.deepEqual([savedCamera(s).yaw, savedCamera(s).pitch], [yaw, pitch], JSON.stringify(s));
+  }
 });
 
 test('camera model: each framing reads its own camera; the old stay_mode bust is no framing', () => {

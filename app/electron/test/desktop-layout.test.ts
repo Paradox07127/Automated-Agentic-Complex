@@ -131,6 +131,18 @@ test('in a bust her face is the reported share of her box and her torso runs fro
   assert.deepEqual(keepOutOf('bubble', body, head, 1, BUST), keepOutOf('bubble', body, head, 1));
 });
 
+test('in a bust whose face is wider than FACE_HALF_WIDTH the bubble and chip keep out of all of it', () => {
+  const bust = { face: [0.5, 0.95] as [number, number] };
+  const body = r(600, 100, 480, 750), head = r(840, 850, 0, 0);
+  const { face } = torsoAndFace(body, head, bust);
+  for (const kind of ['bubble', 'chip'] as const) {
+    const k = keepOutOf(kind, body, head, 1, bust);
+    assert.ok(k.x <= face.x && k.x + k.w >= face.x + face.w, `${kind}: ${JSON.stringify(k)} vs face ${JSON.stringify(face)}`);
+  }
+  const p = place({ body, head, screens: [main], mouse: { x: 840, y: 400 }, requests: [bubble], bust }).placements.bubble!;
+  assert.equal(overlaps(cardIn(bubble.cardInsets, p.frame), face), false);
+});
+
 test('without a bust the layout is the full figure\'s', () => {
   const body = r(600, 100, 200, 400), head = r(700, 500, 0, 0);
   assert.deepEqual(torsoAndFace(body, head, null), torsoAndFace(body, head));

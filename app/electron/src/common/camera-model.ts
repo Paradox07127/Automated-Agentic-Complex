@@ -182,9 +182,9 @@ export function cameraArea(visual: { x: number; y: number; w: number; h: number 
   return { x: x - visible.x, y: visible.y + visible.h - top, width: visual.w + 2 * AREA_OUTSET, height: visual.h + 2 * AREA_OUTSET };
 }
 
-/** config.json's values as `current` resolves them, with yaw and pitch first taken to the nearest 0.5. */
+/** config.json's values as `current` resolves them, with yaw and pitch first taken to the nearest 0.5, ties up as renderArguments. */
 function resolved(s: Record<string, unknown>): Record<string, SettingValue> {
-  const half = (x: unknown) => (typeof x === 'number' ? toHalf(x) : x);
+  const half = (x: unknown) => (typeof x === 'number' ? Math.round(x * 2) / 2 : x);
   const halves = Object.fromEntries(Object.values(KEYS).flatMap((k) => [k.yaw!, k.pitch!]).map((key) => [key, half(s[key])]));
   return current(settingValues({ ...s, ...halves }), null).values;
 }

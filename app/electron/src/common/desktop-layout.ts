@@ -139,8 +139,9 @@ export function torsoAndFace(body: Rect, head: Rect, bust: Bust | null = null): 
     : { torso: box(TORSO.from, TORSO.to, TORSO.half), face: box(FACE.from, FACE.to, FACE.half) };
 }
 
-/** `kind`'s keep-out: the bubble's and the chip's is her face, `FACE_HALF_WIDTH` × `scale` either side of her head top over the
- *  body's; the dock's her torso and face grown by `KEEP_OUT_MARGIN`, so it may cover her arms, skirt and hair. */
+/** `kind`'s keep-out: the bubble's and the chip's is her face, `FACE_HALF_WIDTH` × `scale` either side of her head top, or a
+ *  bust's wider face, over the body's; the dock's her torso and face grown by `KEEP_OUT_MARGIN`, so it may cover her arms,
+ *  skirt and hair. */
 export function keepOutOf(kind: PanelKind, body: Rect, head: Rect, scale: number, bust: Bust | null = null): Rect {
   if (kind === 'dock') {
     const { torso: t, face: f } = torsoAndFace(body, head, bust);
@@ -148,7 +149,7 @@ export function keepOutOf(kind: PanelKind, body: Rect, head: Rect, scale: number
   }
   const k = keepOut(body);
   if (kind !== 'bubble' && kind !== 'chip') return k;
-  const a = FACE_HALF_WIDTH * scale;
+  const a = Math.max(FACE_HALF_WIDTH * scale, bust ? torsoAndFace(body, head, bust).face.w / 2 : 0);
   return { x: midX(head) - a, y: k.y, w: 2 * a, h: k.h };
 }
 

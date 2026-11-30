@@ -248,12 +248,12 @@ test('the default policy sends no text and no counts, redacted', () => {
 test('queue: past 500 the oldest are dropped and counted; drain takes 50; a failed batch goes back to the front', () => {
   const q = new ActivityEventQueue();
   q.append(Array.from({ length: 520 }, (_, i) => event({ ts: i })));
-  assert.deepEqual([q.count, q.dropped, q.events[0]!.ts], [500, 20, 20]);
+  assert.deepEqual([q.count, q.dropped], [500, 20]);
   const batch = q.drain();
   assert.deepEqual([batch.length, batch[0]!.ts, q.count], [50, 20, 450]);
   q.append([event({ ts: 600 })]);
   q.putBack(batch);
-  assert.deepEqual([q.count, q.events[0]!.ts, q.dropped], [500, 21, 21]);
+  assert.deepEqual([q.count, q.dropped, q.drain(1)[0]!.ts], [500, 21, 21]);
 });
 
 test('body: every field in snake case, null as null', () => {

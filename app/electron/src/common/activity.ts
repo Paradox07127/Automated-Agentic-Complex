@@ -245,9 +245,7 @@ export function filterEvent(e: ActivityEvent, window: CaptureWindow, rules: Blac
 // ---- Queue and body (ActivityEventQueue, eventsBody)
 
 /** Events waiting to be posted; past `CAPACITY` the oldest are dropped. */
-export class ActivityEventQueue extends BoundedQueue<ActivityEvent> {
-  get events(): readonly ActivityEvent[] { return this.all; }
-}
+export class ActivityEventQueue extends BoundedQueue<ActivityEvent> {}
 
 /** Body of `POST /context/events`. */
 export function eventsBody(batch: readonly ActivityEvent[]): { events: Record<string, unknown>[] } {
