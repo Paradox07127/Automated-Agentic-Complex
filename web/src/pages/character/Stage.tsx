@@ -120,7 +120,7 @@ export function Stage(p: StageProps) {
               state="unlinked"
               mode="page"
               title="桌面角色"
-              reason={p.backoff != null ? `角色进程未运行，将在 ${p.backoff} 秒后重试` : '角色进程未运行，实时预览与参数设置已暂停'}
+              reason={p.backoff != null ? `角色进程未运行，将在 ${p.backoff} 秒后重试` : '角色进程未运行，实时预览已暂停'}
               action={{ label: '重启角色进程', onClick: p.onRestart }}
             >
               {null}

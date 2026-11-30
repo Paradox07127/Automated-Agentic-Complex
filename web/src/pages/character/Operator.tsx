@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getBridge, type ActionSpeed, type AvatarAction, type CharacterEntry } from '../../bridge';
 import type { CharacterProfile, CharacterState } from '../../domain';
 import { useDevMode } from '../../shell/devMode';
@@ -95,9 +95,13 @@ export function Operator(p: OperatorProps) {
   const [sel, setSel] = useState(p.motionRow ?? '');
   // A new link (`?row=`) while the table stays open selects its motion too.
   const [landed, setLanded] = useState(p.motionRow);
+  const [motionTab, setMotionTab] = useState<MotionTab>('motion');
   if (p.motionRow !== landed) {
     setLanded(p.motionRow);
-    if (p.motionRow) setSel(p.motionRow);
+    if (p.motionRow) {
+      setSel(p.motionRow);
+      setMotionTab('motion');
+    }
   }
   const [speed, setSpeed] = useState('1');
   const canLoop = getBridge().capabilities.actionLoop === true;
@@ -127,10 +131,13 @@ export function Operator(p: OperatorProps) {
   const chains = dev ? p.chains : undefined;
   const pane = p.pane === 'chain' && !chains ? 'motion' : (p.pane ?? 'motion');
   const [lookTab, setLookTab] = useState<LookTab>('look');
-  const [motionTab, setMotionTab] = useState<MotionTab>('motion');
   // The expression on the preview belongs to the character it was picked on.
   const [facial, setFacial] = useState<{ character: string; id: string | null }>({ character: p.current, id: null });
   const playingFacial = facial.character === p.current ? facial.id : null;
+  // The shell holds the face across a hide; the page that showed the rows lit lets it go when it goes.
+  const held = useRef(false);
+  held.current = facial.id != null;
+  useEffect(() => () => void (held.current && getBridge().avatar.preview.facial(null).catch(failed('停止表情', p.toast))), []);
   // 导入 sits under both 外观 (outfit mods) and 动作 (motions); the rail lights the one it was opened from, 动作 for a URL that opens it.
   const [importOf, setImportOf] = useState<'look' | 'motion'>('motion');
   const side = p.side;
@@ -193,9 +200,9 @@ export function Operator(p: OperatorProps) {
   const mods = Object.hasOwn(modTable.looks, lookId) ? modTable.looks[lookId] : undefined;
   const lt = (lookTab === 'mod' && !mods) || (lookTab === 'show' && layers.length === 0) ? 'look' : lookTab;
   const changes = rows.filter((r) => Object.hasOwn(m.changed, r.a.id)).map((r) => ({ label: r.a.label, on: m.changed[r.a.id] === true }));
-  // 动作 always has its action bar; another detail page only while switches wait to be saved (总览 has no room; 编排 has its own commit bar).
+  // 动作表 always has its action bar; another detail page only while switches wait to be saved (总览 has no room; 编排 has its own commit bar).
   // Outside 开发者模式 a switch saves as it flips, so there is no bar.
-  const deck = dev && !side && mode === 'detail' && pane !== 'chain' && (pane === 'motion' || changes.length > 0);
+  const deck = dev && !side && mode === 'detail' && pane !== 'chain' && ((pane === 'motion' && motionTab === 'motion') || changes.length > 0);
   const play = m.play;
   const asked = previewAction?.character === p.current ? previewAction : undefined;
 

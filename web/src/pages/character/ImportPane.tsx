@@ -1,6 +1,6 @@
 // 角色页 动作 →「导入」: the motion import.
 import { useState, type CSSProperties } from 'react';
-import type { ImportedMotionEntry, ImportState } from '../../bridge';
+import { getBridge, type ImportedMotionEntry, type ImportState } from '../../bridge';
 import { ErrBar, Icon } from '../../ui';
 import { DarkRow, TitleBar, WhiteCapsule, YellowKey } from '../../ui/game';
 import { useCompact } from './compact';
@@ -76,7 +76,9 @@ function MotionImportPane(p: ImportPaneProps & { importing: ImportState }) {
             actions={
               <>
                 <WhiteCapsule label="导入角色" icon="upload" disabled={importing.running} onClick={() => p.onImportPackage?.(false)} />
-                <WhiteCapsule label="导入文件夹" icon="folder" disabled={importing.running} onClick={() => p.onImportPackage?.(true)} />
+                {!getBridge().capabilities.filesOrFolderPicker && (
+                  <WhiteCapsule label="导入文件夹" icon="folder" disabled={importing.running} onClick={() => p.onImportPackage?.(true)} />
+                )}
               </>
             }
           />

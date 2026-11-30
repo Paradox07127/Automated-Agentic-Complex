@@ -97,7 +97,7 @@ describe('设定 · 画面 · 大小 (R20-10)', () => {
   it('keeps the newer size when an older size request fails, and rolls back only the newest one', async () => {
     const asks: Array<{ resolve: () => void; reject: (e: unknown) => void }> = [];
     vi.spyOn(bridge.avatar, 'setScale').mockImplementation(() => new Promise<void>((resolve, reject) => asks.push({ resolve, reject })));
-    render(<SizeSection toast={noop} />);
+    render(<SizeSection toast={noop} offline={false} />);
     const range = screen.getByRole('slider', { name: '大小' }) as HTMLInputElement;
     await waitFor(() => expect(range.value).toBe('100'));
     fireEvent.change(range, { target: { value: '120' } });
@@ -166,6 +166,17 @@ describe('设定 · 画面 · 大小 sits on 画面 only', () => {
       </QueryClientProvider>,
     );
     await waitFor(() => expect(screen.queryByRole('slider', { name: '大小' })).toBeNull());
+  });
+});
+
+describe('设定 · 画面 · 大小 while she is not running', () => {
+  it('holds the slider: a size sent then reaches no renderer and is not kept for her restart', async () => {
+    render(
+      <QueryClientProvider client={client()}>
+        <CharacterSettings tab="render" offline onRestart={noop} avatar onTab={noop} toast={noop} />
+      </QueryClientProvider>,
+    );
+    expect((await screen.findByRole('slider', { name: '大小' }) as HTMLInputElement).disabled).toBe(true);
   });
 });
 

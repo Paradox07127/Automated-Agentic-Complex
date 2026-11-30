@@ -185,6 +185,8 @@ export function ChatPage() {
     setRenaming(null);
   };
   const working = topBusy || (tasksQ.data?.frontRunning ?? false);
+  // agentd makes no topic active while she works, and a line needs its topic active.
+  const waiting = topBusy && current != null && !current.active;
   const tabMenuFor = (c: ChatCharacter) =>
     tabMenu(c, present, working, () => {
       pickChar(c.id);
@@ -360,9 +362,8 @@ export function ChatPage() {
             <Composer
               roleName={roleName} modelError={modelError}
               history={history}
-              archived={current?.archived ?? false}
-              busy={topBusy}
-              sideHint={(tasksQ.data?.frontRunning ?? false) && !right}
+              busy={waiting}
+              sideHint={(tasksQ.data?.frontRunning ?? false) && !right && !waiting}
               quietSend={right != null}
               kernel={kernel}
               failed={failed} sending={sending} notice={notice}
@@ -372,7 +373,6 @@ export function ChatPage() {
               onSend={(t, o) => actions.send(t, o)}
               onResend={() => failed && void actions.resend(failed.text, failed.options, { conv: failed.conv, character: failed.character, failed: failed.id })}
               onDiscardFailed={() => failed && dropFailed(failed.id)}
-              onContinue={() => current && void actions.activate(current)}
               onRestore={() => current && void actions.restore(current)}
               onRecheck={() => void actions.recheck()}
               draft={draft}

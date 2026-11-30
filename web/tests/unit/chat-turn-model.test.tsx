@@ -7,7 +7,7 @@ afterEach(cleanup);
 
 const composer: ComposerProps = {
   roleName: '她', history: false, busy: false, kernel: null, failed: null, sending: false,
-  onSend: vi.fn(), onResend: vi.fn(), onDiscardFailed: vi.fn(), onContinue: vi.fn(),
+  onSend: vi.fn(), onResend: vi.fn(), onDiscardFailed: vi.fn(),
   onRecheck: vi.fn(),
 };
 

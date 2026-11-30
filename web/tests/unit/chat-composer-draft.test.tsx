@@ -24,7 +24,6 @@ const props = (over: Partial<ComposerProps> = {}): ComposerProps => ({
   onSend: async () => 'sent' as const,
   onResend: () => {},
   onDiscardFailed: () => {},
-  onContinue: () => {},
   onRecheck: () => {},
   ...over,
 });
@@ -177,14 +176,15 @@ describe('a finished pick, drop or paste goes to the draft that asked for it', (
     expect(screen.getByText('销量.csv')).toBeTruthy();
   });
 
-  it('a file that arrives after 此轮不记录 was turned on can still be combined with it', async () => {
+  it('a file that arrives after 此轮不记录 was turned on stays out, and the note says why', async () => {
     let done: (h: PickedHandle) => void = () => {};
     pickFrom([() => new Promise((r) => (done = r))]);
     render(<Composer {...props({ topicId: 'pick-c' })} />);
     attach();
     flag('此轮不记录');
     await act(async () => done({ handle: 'h-1', displayName: '销量.csv' }));
-    expect(screen.getByText('销量.csv')).toBeTruthy();
+    expect(screen.queryByText('销量.csv')).toBeNull();
+    expect(screen.getByText('开启「此轮不记录」时不可附带文件', { selector: 'p' })).toBeTruthy();
   });
 
   it('a picker that fails says why on the note line', async () => {
@@ -241,15 +241,15 @@ describe('a finished pick, drop or paste goes to the draft that asked for it', (
     expect(await screen.findByText(/未能附加/)).toBeTruthy();
   });
 
-  it('with light_ai and harness_bridge off adding files is disabled; with light_ai on and personal_agent off adding files is enabled', () => {
-    setPlugins({ 'plugins.light_ai': false, 'plugins.harness_bridge': false });
+  it('with personal_agent off adding files is disabled, as agentd makes no scope then; with it on adding files is enabled', () => {
+    setPlugins({ 'plugins.personal_agent': false });
     const { rerender } = render(<Composer {...props({ topicId: 'plugin' })} />);
     fireEvent.click(screen.getByRole('button', { name: '附加' }));
     const item = screen.getByRole('menuitem', { name: /添加文件或图片/ });
     expect(item.getAttribute('aria-disabled')).toBe('true');
-    expect(item.textContent).toMatch(/已关闭：请在设置中开启「AI 对话」/);
+    expect(item.textContent).toMatch(/已关闭：请在设置中开启「派发任务与定时任务」/);
     fireEvent.keyDown(document, { key: 'Escape' });
-    pluginsReset();
+    pluginsOn();
     rerender(<Composer {...props({ topicId: 'plugin' })} />);
     fireEvent.click(screen.getByRole('button', { name: '附加' }));
     expect(screen.getByRole('menuitem', { name: /添加文件或图片/ }).getAttribute('aria-disabled')).toBeNull();

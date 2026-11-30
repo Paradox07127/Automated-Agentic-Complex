@@ -211,6 +211,66 @@ describe('opening topics', () => {
   });
 });
 
+/** agentd's topics with one active at a time: activate checks the revision and bumps it, a line goes only to the active one. */
+function topicServer(active: string, busy = false) {
+  const rows = WIRE_CONVERSATIONS.map((c) => ({ ...c }));
+  let on = active;
+  const routes: MockRoute[] = [
+    { method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: rows.map((c) => ({ ...c, active: c.id === on })), busy } }) },
+    {
+      method: 'POST',
+      path: '/conversations/:id/activate',
+      handler: ({ params, body }) => {
+        const row = rows.find((c) => c.id === params.id)!;
+        if ((body as { expected_version: number }).expected_version !== row.revision) return { status: 409, body: { error: 'version_conflict' } };
+        row.revision += 1;
+        on = row.id;
+        return { status: 200, body: { ...row, active: true } };
+      },
+    },
+    {
+      method: 'POST',
+      path: '/conversations/:id/messages',
+      handler: ({ params }) => (params.id === on ? { status: 202, body: { line_id: `line-${params.id}`, generation: 1, run_id: `run-${params.id}` } } : { status: 409, body: { error: 'conversation_not_active' } }),
+    },
+  ];
+  return { routes, revision: (id: string) => rows.find((c) => c.id === id)!.revision };
+}
+
+describe('a line to a topic that is not active', () => {
+  it('sent right after opening the topic, rides on the opening\'s activation instead of activating again', async () => {
+    const s = topicServer(C1);
+    const b = bridge(s.routes);
+    const thread = await mount();
+    fireEvent.click(within(topics()).getByText('HostLink 断线排查'));
+    type(thread, '继续查一下');
+    press(thread);
+    await waitFor(() => expect(b.of('POST', `/conversations/${C2}/messages`).length).toBeGreaterThan(0));
+    await act(async () => {});
+    expect(within(thread).queryByText(/发送失败/)).toBeNull();
+    expect(b.of('POST', `/conversations/${C2}/activate`)).toHaveLength(1);
+  });
+
+  it('when another client made another topic active, the shown topic is made active again and the line goes', async () => {
+    const s = topicServer(C1);
+    const b = bridge(s.routes);
+    const thread = await mount();
+    await act(async () => void (await window.agenticComplex!.agentd.request('POST', `/conversations/${C2}/activate`, { expected_version: s.revision(C2) })));
+    type(thread, '统计表好了吗？');
+    press(thread);
+    await waitFor(() => expect(b.of('POST', `/conversations/${C1}/messages`)).toHaveLength(2));
+    expect(within(thread).queryByText(/发送失败/)).toBeNull();
+    expect(b.of('POST', `/conversations/${C1}/activate`)).toHaveLength(1);
+  });
+
+  it('while she works, an inactive topic keeps its draft and holds 发送', async () => {
+    bridge(topicServer(C1, true).routes);
+    const thread = await mount(`&conv=${C2}`, /超时阈值是 1.5 s/);
+    type(thread, '继续查一下');
+    expect(within(thread).getByRole('button', { name: '发送' }).getAttribute('aria-disabled')).toBe('true');
+  });
+});
+
 describe('text and files put into the input from the page', () => {
   it('an example sentence goes in once and is not put back after the topic was left and reopened', async () => {
     bridge([
@@ -255,17 +315,13 @@ describe('text and files put into the input from the page', () => {
   });
 
   it('a non-archived non-active topic lets the user type directly and activates on send', async () => {
-    const c2 = WIRE_CONVERSATIONS.find((c) => c.id === C2)!;
-    const b = bridge([
-      idleList,
-      { method: 'POST', path: `/conversations/${C2}/activate`, handler: () => ({ status: 200, body: { ...c2, active: true, revision: c2.revision + 1 } }) },
-      { method: 'POST', path: `/conversations/${C2}/messages`, handler: () => ({ status: 202, body: { line_id: 'line-c2', generation: 1, run_id: 'run-c2' } }) },
-    ]);
+    const b = bridge(topicServer(C1).routes);
     const thread = await mount(`&conv=${C2}`, /超时阈值是 1.5 s/);
     type(thread, '继续查一下');
     press(thread);
     await waitFor(() => expect(b.of('POST', `/conversations/${C2}/activate`)).toHaveLength(1));
-    await waitFor(() => expect(b.of('POST', `/conversations/${C2}/messages`)).toHaveLength(1));
+    // agentd refuses the line until the topic is active, then takes it.
+    await waitFor(() => expect(b.of('POST', `/conversations/${C2}/messages`)).toHaveLength(2));
   });
 });
 

@@ -47,6 +47,15 @@ let localIds = 0;
 const SWAP_WAIT_MS = 10_000;
 const SWAP_POLL_MS = 250;
 
+/** Makes `id` the active topic of `character` from its row as agentd has it now, not as the page cached it. */
+async function activate(id: string, character: string | null) {
+  const row = (await get<{ conversations: WireConversation[] }>(`/conversations?character=${encodeURIComponent(character ?? '')}`)).conversations.find((c) => c.id === id);
+  if (row && !row.active) await post(`/conversations/${seg(id)}/activate`, conversationDelete(fromConversation(row, clock())));
+}
+
+/** Refusals after which the page's list of topics is wrong. */
+const STALE_LIST = new Set(['archived', 'conversation_not_active']);
+
 /** character.switchTo, then /state until it names her: agentd answers only the character on the desktop. */
 export async function bringOut(id: string) {
   const r = await getBridge().character.switchTo(id);
@@ -81,7 +90,6 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
     const local = `local-${++localIds}`;
     d.addReply({ line_id: local, conversation_id: convId, run_id: null, generation: 0, said: text, options: sent, at: clock(), side: d.busy && !away });
     let swapped = false;
-    let activated = false;
     try {
       for (let swap = away; ; swap = true) {
         try {
@@ -99,14 +107,18 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
             d.settleReply(local, { conversation_id: made.id });
             if (d.shown() === null) d.select(made.id);
             d.reload.list();
-          } else if (!activated && d.conv && d.conv.id === convId && !d.conv.active && !d.conv.archived) {
-            await post(`/conversations/${seg(convId)}/activate`, conversationDelete(d.conv));
-            activated = true;
-            d.reload.list();
           }
           // A flag goes out only when on: an explicit look:false would also stop agentd's own 看一下 keyword.
           const body = { text, ...(sent.look ? { look: true } : {}), ...(sent.no_memory ? { no_memory: true } : {}), ...(scope_id ? { scope_id } : {}), ...(sent.quote_turn ? { quote_turn: sent.quote_turn } : {}) };
-          const r = await post<SayReply>(`/conversations/${seg(convId)}/messages${demoQuery(fail, '?fail=1')}`, body);
+          const id = convId;
+          const say = () => post<SayReply>(`/conversations/${seg(id)}/messages${demoQuery(fail, '?fail=1')}`, body);
+          // Whether the topic is active is agentd's to say: the cached row lags an opening's activation and other clients.
+          const r = await say().catch(async (e: unknown) => {
+            if (!(e instanceof AgentdCallError && e.code === 'conversation_not_active')) throw e;
+            await activate(id, who);
+            d.reload.list();
+            return say();
+          });
           if (to.failed) d.dropFailed(to.failed);
           if (r.line_id) d.settleReply(local, { line_id: r.line_id, conversation_id: convId, run_id: r.run_id ?? null, generation: r.generation });
           else d.settleReply(local, { conversation_id: convId, side: false, note: commandNote(r) });
@@ -124,7 +136,7 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
       d.settleReply(local, null);
       d.setFailed({ id: to.failed ?? local, text, reason: reasonOf(e), ...(e instanceof AgentdCallError ? { code: e.code } : {}), options: sent, conv: convId, character: who });
       if (e instanceof AgentdCallError && e.status === 503) void d.reload.runtime();
-      if (e instanceof AgentdCallError && e.status === 409 && isConflict(e)) d.reload.list();
+      if (e instanceof AgentdCallError && ((e.status === 409 && isConflict(e)) || STALE_LIST.has(e.code))) d.reload.list();
       return 'sent';
     }
   } finally {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getBridge, type ActionProgress, type ActionSpeed, type AvatarAction } from '../../bridge';
 import type { Toast } from '../../features/character/feedback';
 import { ADJUSTED, NO_REASON, PLAY_REFUSED, playRefusedSeverity, SECTIONS } from '../../features/character/labels';
@@ -77,7 +77,10 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
     // The switch restarted the avatar, which ended what she played.
     setPlay(null);
   }
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState(0);
+  // Per action, the newest save that sent it: an older answer neither clears its draft nor lands over it.
+  const newest = useRef<Record<string, number>>({});
+  const sends = useRef(0);
   const [previewing, setPreviewing] = useState(false);
   const [, tick] = useState(0);
   const base = (a: AvatarAction) => saved[a.id] ?? a.enabled;
@@ -111,9 +114,12 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
   /** `once`: a single switch saved as it flips; it goes back when the save fails and says nothing when it lands as sent. */
   const send = (sent: Record<string, boolean>, once: boolean) => {
     const n = Object.keys(sent).length;
+    const k = ++sends.current;
+    for (const id of Object.keys(sent)) newest.current[id] = k;
+    const stale = (id: string) => id in sent && newest.current[id] !== k;
     // A switch changed again while the save was out stays a change.
-    const settle = () => setChanged((c) => Object.fromEntries(Object.entries(c).filter(([id, v]) => sent[id] !== v)));
-    setSaving(true);
+    const settle = () => setChanged((c) => Object.fromEntries(Object.entries(c).filter(([id, v]) => sent[id] !== v || stale(id))));
+    setSaving((x) => x + 1);
     getBridge()
       .avatar.setActionSwitches(o.character, sent)
       .then(
@@ -123,7 +129,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
             return o.toast(`保存失败：${SAVE_REFUSED[r.error] ?? NO_REASON}`, { severity: 'danger' });
           }
           // The host's table is the truth: it may keep required, missing or last-in-section actions on.
-          setSaved((x) => ({ ...x, ...r.switches }));
+          setSaved((x) => ({ ...x, ...Object.fromEntries(Object.entries(r.switches).filter(([id]) => !stale(id))) }));
           setSavedOver(o.actions);
           settle();
           const back = r.adjusted.map((a) => `${o.actions.find((m) => m.id === a.id)?.label ?? a.id}（${ADJUSTED[a.reason] ?? NO_REASON}）`);
@@ -135,13 +141,14 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
           o.toast(`保存失败：${SAVE_REFUSED[codeOf(e)] ?? '角色渲染进程无响应'}`, { severity: 'danger' });
         },
       )
-      .finally(() => setSaving(false));
+      .finally(() => setSaving((x) => x - 1));
   };
 
   const save = () => send(changed, false);
 
   const apply = (a: AvatarAction, on: boolean) => {
-    toggle(a, on);
+    // Kept as a change until its own save answers, even when it is back at the saved value.
+    setChanged((c) => ({ ...c, [a.id]: on }));
     send({ [a.id]: on }, true);
   };
 
@@ -180,7 +187,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
     apply,
     undo: () => setChanged({}),
     save,
-    saving,
+    saving: saving > 0,
     preview,
     previewing,
     stop,

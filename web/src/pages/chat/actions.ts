@@ -235,7 +235,7 @@ export function createChatActions(d: ChatDeps) {
         d.push(`已切换「${name}」出场`);
       }),
 
-    /** Opening a topic or 继续此对话: make it its character's active one. */
+    /** Opening a topic: make it its character's active one. */
     activate: (c: Conversation) =>
       attempt('未能切换对话', async () => {
         await post(`/conversations/${seg(c.id)}/activate`, conversationDelete(c));

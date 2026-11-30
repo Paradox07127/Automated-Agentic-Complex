@@ -66,8 +66,9 @@ export function SetPanel(p: SetPanelProps) {
   );
 }
 
-/** 画面's 大小: her size on the desktop, sent as the slider moves; only the newest request rolls back when it fails. */
-export function SizeSection({ toast }: { toast: Toast }) {
+/** 画面's 大小: her size on the desktop, sent as the slider moves; only the newest request rolls back when it fails. Held while she
+ *  is not running: the size goes to the running renderer only, and she comes back at the size she last reported. */
+export function SizeSection({ toast, offline }: { toast: Toast; offline: boolean }) {
   const look = useLook();
   const asked = useRef(0);
   const setSize = (v: number) => {
@@ -90,7 +91,7 @@ export function SizeSection({ toast }: { toast: Toast }) {
         title="缩放"
         className={rowStyles.row}
         data-size-row=""
-        control={<Slider label="大小" min={50} max={200} step={5} value={look.scale} defaultValue={100} unit="%" onChange={setSize} />}
+        control={<Slider label="大小" min={50} max={200} step={5} value={look.scale} defaultValue={100} unit="%" disabled={offline} onChange={setSize} />}
       />
     </section>
   );
@@ -191,7 +192,7 @@ export function CharacterSettings(p: CharacterSettingsProps) {
         </Btn>
       </div>
       <div className={styles.rows} data-theme={theme}>
-        {tab === 'render' && p.avatar && <SizeSection toast={p.toast} />}
+        {tab === 'render' && p.avatar && <SizeSection toast={p.toast} offline={p.offline} />}
         <SettingRows
           n={n}
           tab={tab}

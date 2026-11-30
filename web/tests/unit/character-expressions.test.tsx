@@ -7,16 +7,19 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, ServiceRecord } from '../../src/bridge/protocol';
 import { ExpressionList, expressionLabel } from '../../src/pages/character/ExpressionList';
 import { GenerateTry } from '../../src/pages/character/GenerateTry';
+import { pluginsOn, pluginsReset } from './plugins';
 
 let bridge: AgenticComplexBridge;
 const toast = vi.fn();
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 
 beforeEach(() => {
+  pluginsOn('motion_generation');
   bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
 });
 afterEach(() => {
+  pluginsReset();
   cleanup();
   delete window.agenticComplex;
   window.location.hash = '';
@@ -36,6 +39,22 @@ describe('表情', () => {
   it('names each emotion pose in Chinese with its size and take, and keeps an unknown key as it is', () => {
     expect(['happym', 'surprisedlb', 'seriousa', 'sleepy', 'happysquinta', 'afraids', 'thinkpelicathink01'].map(expressionLabel)).toEqual(
       ['开心·中', '惊讶·强 B', '严肃', '困倦', '眯眼笑', '害怕·轻', 'thinkpelicathink01']);
+  });
+
+  it('an empty key and a key named like an Object member stay as they are', () => {
+    expect(['', 'constructor', 'toString'].map(expressionLabel)).toEqual(['', 'constructor', 'toString']);
+  });
+
+  it('a row with no emotion key is named by its pose, and search ignores case on both', async () => {
+    vi.spyOn(bridge.character, 'expressions').mockResolvedValue([
+      { id: 'data_facialmorph_emotion_', name: '' },
+      { id: 'data_facialmorph_emotion_WinkLeft', name: 'WinkLeft' },
+    ]);
+    render(<Expressions />);
+    await screen.findByRole('list', { name: '表情' });
+    expect(rows().map((r) => r.textContent)).toEqual(['data_facialmorph_emotion_', 'WinkLeft']);
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索表情' }), { target: { value: 'WinkLeft' } });
+    expect(rows().map((r) => r.textContent)).toEqual(['WinkLeft']);
   });
 
   it('lists her expressions by Chinese name and keeps those whose name or key has the search word', async () => {
@@ -72,6 +91,29 @@ const motionOn = () => vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts
 const generateKey = () => screen.getByRole('button', { name: /(^|\s)生成$/ });
 
 describe('生成', () => {
+  it('a clip for the character shown is not replaced by one asked for an earlier character', async () => {
+    motionOn();
+    const answers: Array<(r: { ok: true; id: string; seconds: number }) => void> = [];
+    vi.spyOn(bridge.motion, 'tryGenerate').mockImplementation(() => new Promise((r) => answers.push(r)));
+    const { rerender } = render(<GenerateTry character="si" toast={toast} />);
+    fireEvent.change(await screen.findByRole('textbox', { name: '动作描述' }), { target: { value: '挥手' } });
+    await click(generateKey());
+    rerender(<GenerateTry character="voice_a" toast={toast} />);
+    await click(generateKey());
+    await act(async () => answers[1]!({ ok: true, id: 'gm-b', seconds: 3 }));
+    await act(async () => answers[0]!({ ok: true, id: 'gm-a', seconds: 4 }));
+    expect(screen.getByRole('group', { name: '生成的动作' }).textContent).toContain('3.0 秒');
+  });
+
+  it('with 动作生成 off, leads to its switch rather than to the motion model', async () => {
+    pluginsReset();
+    motionOn();
+    render(<GenerateTry character="si" toast={toast} />);
+    await click(await screen.findByRole('button', { name: /去开启/ }));
+    expect(window.location.hash).toContain('/settings?group=perm&item=plugins.motion_generation');
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
   it('generates a clip from the words, shows its progress, then plays it on the preview', async () => {
     motionOn();
     let answer: (r: { ok: true; id: string; seconds: number }) => void = () => {};

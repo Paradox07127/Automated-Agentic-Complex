@@ -430,10 +430,11 @@ describe('chat writes', () => {
 
   it('deletes with a JSON body and auto-activates a non-archived non-active conversation on send', async () => {
     const c2 = WIRE_CONVERSATIONS.find((c) => c.id === C2)!;
+    let active = false;
     const b = bridge([
       idleList,
-      { method: 'POST', path: `/conversations/${C2}/activate`, handler: () => ({ status: 200, body: { ...c2, active: true } }) },
-      { method: 'POST', path: `/conversations/${C2}/messages`, handler: () => ({ status: 202, body: { line_id: 'line-c2', generation: 1, run_id: 'run-c2' } }) },
+      { method: 'POST', path: `/conversations/${C2}/activate`, handler: () => ((active = true), { status: 200, body: { ...c2, active: true } }) },
+      { method: 'POST', path: `/conversations/${C2}/messages`, handler: () => (active ? { status: 202, body: { line_id: 'line-c2', generation: 1, run_id: 'run-c2' } } : { status: 409, body: { error: 'conversation_not_active' } }) },
     ]);
     await mount(`&demo=history&conv=${C2}`);
     await screen.findByText(/超时阈值是 1.5 s/);
@@ -441,7 +442,8 @@ describe('chat writes', () => {
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(b.of('POST', `/conversations/${C2}/activate`)).toHaveLength(1));
     expect(b.of('POST', `/conversations/${C2}/activate`)[0]!.body).toEqual({ expected_version: c2.revision });
-    await waitFor(() => expect(b.of('POST', `/conversations/${C2}/messages`)).toHaveLength(1));
+    // agentd refuses the line until the topic is active, then takes it.
+    await waitFor(() => expect(b.of('POST', `/conversations/${C2}/messages`)).toHaveLength(2));
     menu('HostLink 断线排查', /删除/);
     fireEvent.click(within(screen.getByRole('dialog', { name: '确认删除「HostLink 断线排查」？' })).getByRole('button', { name: '删除' }));
     await waitFor(() => expect(b.of('DELETE', `/conversations/${C2}`)).toHaveLength(1));

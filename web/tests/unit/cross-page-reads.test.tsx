@@ -120,7 +120,6 @@ describe('看一眼屏幕 needs screenshot sharing', () => {
     onSend: async () => 'sent' as const,
     onResend: () => {},
     onDiscardFailed: () => {},
-    onContinue: () => {},
     onRecheck: () => {},
     ...over,
   });

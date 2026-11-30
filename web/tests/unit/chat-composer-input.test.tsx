@@ -24,7 +24,6 @@ const props = (over: Partial<ComposerProps> = {}): ComposerProps => ({
   onSend: async () => 'sent' as const,
   onResend: () => {},
   onDiscardFailed: () => {},
-  onContinue: () => {},
   onRecheck: () => {},
   ...over,
 });
@@ -119,6 +118,58 @@ describe('chat composer tray', () => {
     type('看下这个');
     fireEvent.keyDown(box(), { key: 'Enter' });
     expect(onSend).toHaveBeenLastCalledWith('看下这个', { look: true, no_memory: false });
+  });
+});
+
+describe('chat composer: files and 此轮不记录', () => {
+  const item = (name: string) => screen.getByRole(name === '此轮不记录' ? 'menuitemcheckbox' : 'menuitem', { name: new RegExp(`^${name}`) });
+
+  it('a file in the tray keeps 此轮不记录 off, and 此轮不记录 on keeps files out', async () => {
+    bridge([{ handle: 'h-1', displayName: '销量.csv' }]);
+    const adoptDropped = vi.fn(async () => [{ handle: 'D0', displayName: '名单.xlsx', size: 1 }]);
+    window.agenticComplex = { ...window.agenticComplex!, files: { ...window.agenticComplex!.files, adoptDropped } };
+    const onSend = vi.fn(async () => 'sent' as const);
+    const { rerender } = render(<Composer {...props({ onSend })} />);
+    await attach();
+    await screen.findByText('销量.csv');
+    fireEvent.click(screen.getByRole('button', { name: '附加' }));
+    expect(item('此轮不记录').getAttribute('aria-disabled')).toBe('true');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: '移除 销量.csv' }));
+    fireEvent.click(screen.getByRole('button', { name: '附加' }));
+    fireEvent.click(item('此轮不记录'));
+    expect(item('添加文件或图片').getAttribute('aria-disabled')).toBe('true');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    rerender(<Composer {...props({ onSend, dropped: { files: [new File(['x'], '名单.xlsx')], topic: null } })} />);
+    await act(async () => {});
+    expect(screen.queryByText('名单.xlsx')).toBeNull();
+    type('别记这句');
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(onSend).toHaveBeenLastCalledWith('别记这句', { look: false, no_memory: true });
+  });
+
+  it('files need 派发任务与定时任务, which owns the scope they become', async () => {
+    pluginsReset();
+    pluginsOn('light_ai');
+    bridge([{ handle: 'h-1', displayName: '销量.csv' }]);
+    render(<Composer {...props()} />);
+    fireEvent.click(screen.getByRole('button', { name: '附加' }));
+    expect(item('添加文件或图片').getAttribute('aria-disabled')).toBe('true');
+    expect(item('添加文件或图片').getAttribute('title')).toContain('派发任务与定时任务');
+  });
+});
+
+describe('chat composer: a topic agentd cannot take a line for yet', () => {
+  it('keeps the draft and holds 发送 until she is done', () => {
+    const onSend = vi.fn(async () => 'sent' as const);
+    render(<Composer {...props({ onSend, busy: true })} />);
+    type('等会儿再说');
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(onSend).not.toHaveBeenCalled();
+    const send = screen.getByRole('button', { name: '发送' });
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+    expect(send.getAttribute('title')).toBe('角色执行结束后可发送');
+    expect(box().value).toBe('等会儿再说');
   });
 });
 
@@ -231,6 +282,23 @@ describe('chat composer prewarm', () => {
       expect(warmed).toBe(0);
       await act(() => vi.advanceTimersByTimeAsync(400));
       expect(warmed).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a warm-up that failed is tried again at the next pause', async () => {
+    vi.useFakeTimers();
+    try {
+      let warmed = 0;
+      const routes: MockRoute[] = [{ method: 'POST', path: '/chat/prewarm', handler: () => (warmed++ === 0 ? { status: 503, body: { error: 'offline' } } : { status: 200, body: { ready: true } }) }];
+      window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
+      render(<Composer {...props()} />);
+      type('早');
+      await act(() => vi.advanceTimersByTimeAsync(700));
+      type('早上好');
+      await act(() => vi.advanceTimersByTimeAsync(700));
+      expect(warmed).toBe(2);
     } finally {
       vi.useRealTimers();
     }

@@ -28,9 +28,9 @@ const SIZES: Readonly<Record<string, string>> = { s: '轻', m: '中', l: '强' }
 /** `happym` 开心·中, `surprisedlb` 惊讶·强 B, `seriousa` 严肃; a key outside the table stays as it is. */
 export function expressionLabel(key: string): string {
   const sized = /^(.+?)([sml])([ab])?$/.exec(key);
-  if (sized && EMOTIONS[sized[1]!]) return `${EMOTIONS[sized[1]!]}·${SIZES[sized[2]!]}${sized[3] === 'b' ? ' B' : ''}`;
-  const take = /^(.+?)([ab])?$/.exec(key)!;
-  return EMOTIONS[take[1]!] ? `${EMOTIONS[take[1]!]}${take[2] === 'b' ? ' B' : ''}` : key;
+  if (sized && Object.hasOwn(EMOTIONS, sized[1]!)) return `${EMOTIONS[sized[1]!]}·${SIZES[sized[2]!]}${sized[3] === 'b' ? ' B' : ''}`;
+  const take = /^(.*?)([ab])?$/.exec(key)!;
+  return Object.hasOwn(EMOTIONS, take[1]!) ? `${EMOTIONS[take[1]!]}${take[2] === 'b' ? ' B' : ''}` : key;
 }
 
 type Read = { character: string; rows: CharacterExpression[] } | { character: string; error: string };
@@ -61,7 +61,7 @@ export function ExpressionList(p: ExpressionListProps) {
 
   const word = q.trim().toLowerCase();
   const rows = mine && 'rows' in mine
-    ? mine.rows.map((r) => ({ ...r, label: expressionLabel(r.name) })).filter((r) => r.label.includes(word) || r.name.includes(word))
+    ? mine.rows.map((r) => ({ ...r, label: expressionLabel(r.name) || r.id })).filter((r) => r.label.toLowerCase().includes(word) || r.name.toLowerCase().includes(word))
     : [];
 
   return (

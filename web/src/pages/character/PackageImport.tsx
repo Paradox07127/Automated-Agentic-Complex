@@ -19,7 +19,7 @@ const CHECK_REASON: Record<string, string> = {
   invalid_character_version: '版本号无效',
   missing_display_name: '缺少角色名',
   character_definition_too_large: 'character.json 过大',
-  duplicate_character_in_selection: '所选位置里有这个角色的更高版本',
+  duplicate_character_in_selection: '所选位置里有多个同一角色的包，只导入其中一个',
   invalid_package: '角色包内容损坏或格式不对',
   file_sha_mismatch: '文件校验不一致，角色包可能已损坏',
   file_length_mismatch: '文件校验不一致，角色包可能已损坏',
@@ -114,7 +114,7 @@ export function PackageDialog({ candidates, onInstall, onCancel }: PackageDialog
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 
 /** The import flow: `start` checks what the picker found; one new package installs at once, anything else asks first. `node` is the dialog. */
-export function usePackageImport(toast: Toast, onInstalled: () => void): { start: (folder?: boolean) => void; node: ReactNode } {
+export function usePackageImport(toast: Toast, onInstalled: (ids: string[]) => void): { start: (folder?: boolean) => void; node: ReactNode } {
   const [check, setCheck] = useState<{ token: string; candidates: PackageCandidate[] } | null>(null);
   const unanswered = (e: unknown) =>
     toast(`导入未完成：${codeOf(e) === 'not_implemented' ? '当前版本暂不支持该功能' : '角色渲染进程无响应'}`, { severity: 'danger' });
@@ -122,7 +122,8 @@ export function usePackageImport(toast: Toast, onInstalled: () => void): { start
     void installPackages(getBridge().character, token, items).then((r) => {
       if (!r.ok) return toast(`导入未完成：${hostReason(r.reason)}`, { severity: 'danger', persistent: true });
       const count = (o: string) => r.results.filter((x) => x.outcome === o).length;
-      if (count('installed') > 0) onInstalled();
+      const installed = r.results.flatMap((x) => (x.outcome === 'installed' && x.id ? [x.id] : []));
+      if (installed.length > 0) onInstalled(installed);
       const failed = r.results.filter((x) => x.outcome === 'failed').map((x) => `；${x.name}：${packageReason(x.reason)}`);
       const sum = `成功 ${count('installed')}、跳过 ${count('skipped')}、失败 ${failed.length}${failed.join('')}`;
       if (failed.length > 0) toast(sum, { severity: 'danger', persistent: true });
@@ -137,6 +138,7 @@ export function usePackageImport(toast: Toast, onInstalled: () => void): { start
     }, unanswered);
   const node = check && (
     <PackageDialog
+      key={check.token}
       candidates={check.candidates}
       onCancel={() => setCheck(null)}
       onInstall={(items) => {

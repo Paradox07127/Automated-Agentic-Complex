@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
 import { formatClock } from '../../domain';
 import { useDemo } from '../../shell/demo';
@@ -113,7 +113,13 @@ export function CharacterPage() {
         () => fb.toast('正在重启角色进程…'),
         () => fb.toast('未能重启角色进程：角色渲染进程无响应', { severity: 'danger' }),
       );
-  const packages = usePackageImport(fb.toast, () => void list.refetch());
+  const qc = useQueryClient();
+  // A package installed over hers keeps her id: what the page read of her is read again, and the operator starts anew.
+  const [replaced, setReplaced] = useState(0);
+  const packages = usePackageImport(fb.toast, (ids) => {
+    void qc.invalidateQueries({ queryKey: ['character'] });
+    if (ids.includes(cur)) setReplaced((n) => n + 1);
+  });
   const importPackage = () => packages.start(false);
   // 设定's tab bar has the tabs CharacterSettings draws rows for, and lights the one it falls back to.
   const setN = useCharSettings(isCharTab(tab)).q.data;
@@ -142,6 +148,7 @@ export function CharacterPage() {
       <div className={styles.sw}>
         {listError && <ErrBar message="读取角色列表失败：角色目录不可用，以下为上次缓存的数据" onRetry={() => void list.refetch()} />}
         <Operator
+          key={replaced}
           roster={roster}
           current={cur}
           sw={{ state: sw.state, request: (c) => sw.request(c, cur, name), retry: sw.retry, dismiss: sw.dismiss }}

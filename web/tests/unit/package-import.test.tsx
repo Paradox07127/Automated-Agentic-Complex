@@ -24,7 +24,8 @@ const CANDIDATES: PackageCandidate[] = [
 
 let bridge: ReturnType<typeof createFakeBridge>;
 beforeEach(() => {
-  bridge = createFakeBridge({ surface: 'main', still: true });
+  // 导入文件夹 is there where the open panel takes files or folders, not both.
+  bridge = createFakeBridge({ surface: 'main', still: true, capabilities: { filesOrFolderPicker: false } });
   window.agenticComplex = bridge;
 });
 afterEach(() => {
@@ -177,6 +178,14 @@ describe('the stage while a package installs', () => {
   });
 });
 
+describe('the stage while she is not running', () => {
+  it('says the live preview waits, and leaves what settings do to the settings', () => {
+    render(<Stage name="示例乙" activity={null} offline backoff={null} onRestart={noop} sw={{ phase: 'idle' }} currentName="示例乙" onRetry={noop} onDismiss={noop} />);
+    expect(document.body.textContent).toContain('角色进程未运行，实时预览已暂停');
+    expect(document.body.textContent).not.toContain('参数设置已暂停');
+  });
+});
+
 describe('the character page', () => {
   it('imports a folder from 导入 → 角色, through the page to the check', async () => {
     const check = vi.spyOn(bridge.character, 'importPackage');
@@ -192,5 +201,50 @@ describe('the character page', () => {
     expect(check).toHaveBeenCalledWith({ step: 'check', folder: true });
     const dialog = await screen.findByRole('dialog', { name: '导入角色包' });
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(5);
+  });
+
+  it('has no separate 导入文件夹 where one panel takes files and folders', async () => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, capabilities: { filesOrFolderPicker: true } });
+    const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&pane=import'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('button', { name: '导入角色' });
+    expect(screen.queryByRole('button', { name: '导入文件夹' })).toBeNull();
+  });
+
+  it('reads her actions again once her own package was replaced under the same id', async () => {
+    const cur = (await bridge.character.list()).find((c) => c.active)!;
+    answer([{ index: 0, ...src(cur.id), id: cur.id, name: cur.name, incomingVersion: '9.0.0', installedVersion: '1.0.0', relation: 'newer' }],
+      [{ index: 0, source: `/picked/${cur.id}`, name: cur.name, id: cur.id, outcome: 'installed' }]);
+    const actions = vi.spyOn(bridge.avatar, 'actions');
+    const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&pane=import'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入文件夹' })));
+    const dialog = await screen.findByRole('dialog', { name: '导入角色包' });
+    const before = actions.mock.calls.length;
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '导入' })));
+    await waitFor(() => expect(actions.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it('a check that answers while another one\'s dialog is open shows its own 覆盖 choices', async () => {
+    const first: PackageCandidate[] = [{ index: 0, ...src('si'), id: 'si', name: '较新', incomingVersion: '1.2.2', installedVersion: '1.2.1', relation: 'newer' }];
+    const second: PackageCandidate[] = [{ index: 0, ...src('voice_a'), id: 'voice_a', name: '较旧', incomingVersion: '1.0.0', installedVersion: '1.1.0', relation: 'older' }];
+    const answers: Array<(r: unknown) => void> = [];
+    vi.spyOn(bridge.character, 'importPackage').mockImplementation((() => new Promise((r) => answers.push(r))) as never);
+    render(<Harness toast={noop} onInstalled={noop} />);
+    fireEvent.click(screen.getByRole('button', { name: '开始' }));
+    fireEvent.click(screen.getByRole('button', { name: '开始' }));
+    await act(async () => answers[0]!({ ok: true, token: 't1', candidates: first }));
+    expect(replace(0)?.getAttribute('aria-checked')).toBe('true');
+    await act(async () => answers[1]!({ ok: true, token: 't2', candidates: second }));
+    expect(row(0).textContent).toContain('较旧');
+    expect(replace(0)?.getAttribute('aria-checked')).toBe('false');
   });
 });

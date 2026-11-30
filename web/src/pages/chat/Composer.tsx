@@ -18,7 +18,7 @@ export interface SendOptions {
   look: boolean;
   /** Keep this turn out of the history and memory. */
   no_memory: boolean;
-  /** The 资料 scope this turn may read. */
+  /** The 资料 scope this turn may read; never with no_memory. */
   scope_id?: string;
   /** Picker handles not yet made into a scope; the page makes it once the user has agreed to the send. */
   files?: PickedHandle[];
@@ -41,11 +41,9 @@ export interface ComposerProps {
   roleName: string;
   /** Stable error code from the latest turn or send refusal. */
   modelError?: string | null;
-  /** History conversations cannot send; they offer 「继续此对话」. */
+  /** Archived conversations cannot send; they offer 「恢复对话」. */
   history: boolean;
-  /** Archived: it can be restored, not continued. */
-  archived?: boolean;
-  /** agentd is busy; a history conversation cannot be continued yet. */
+  /** agentd is busy and this topic is not her active one: agentd cannot make it active until she is done. */
   busy: boolean;
   /** The foreground run works: a new line is answered by the read-only side session. */
   sideHint?: boolean;
@@ -63,7 +61,6 @@ export interface ComposerProps {
   onSend: (text: string, options: SendOptions) => Promise<SendResult>;
   onResend: () => void;
   onDiscardFailed: () => void;
-  onContinue: () => void;
   onRestore?: () => void;
   onRecheck: () => void;
   /** Text for the input of `topic`; used once, then `onDraftUsed`. */
@@ -107,7 +104,8 @@ export const MAX_TEXT = 8000;
 const MAX_FILES = 16;
 const MAX_IMAGE = 5 * 1024 * 1024;
 
-const NO_ATTACH = `${offReason('light_ai')}，不能带文件`;
+const NO_ATTACH = `${offReason('personal_agent')}，不能带文件`;
+const NO_MEM_FILES = '开启「此轮不记录」时不可附带文件';
 
 /** The draft after its line went: the text only if it was not edited since, and not the files the line took. */
 const without = (cur: Draft, sent: Draft): Draft => ({ ...EMPTY, text: cur.text === sent.text ? '' : cur.text, files: cur.files.filter((f) => !sent.files.some((s) => s.handle === f.handle)) });
@@ -122,8 +120,7 @@ export function Composer(p: ComposerProps) {
     setD((key != null && drafts.get(key)) || EMPTY);
   }
   const [note, setNote] = useState<string | null>(null);
-  const plugins = usePlugins();
-  const canAttach = plugins.light_ai || plugins.harness_bridge;
+  const canAttach = usePlugins().personal_agent;
   const noModel = NO_MODEL.has(p.modelError ?? p.kernel?.reason ?? '');
   // The topic and draft on screen now, for work that finishes later.
   const now = useRef({ key, d });
@@ -151,7 +148,7 @@ export function Composer(p: ComposerProps) {
     // A failed warm-up changes nothing: the send that follows reports the same error.
     const t = setTimeout(() => {
       prewarmed.current.add(warmKey);
-      void post('/chat/prewarm', {}).catch(() => undefined);
+      void post('/chat/prewarm', {}).catch(() => prewarmed.current.delete(warmKey));
     }, PREWARM_PAUSE_MS);
     return () => clearTimeout(t);
   }, [p.history, d.text, warmKey]);
@@ -171,18 +168,11 @@ export function Composer(p: ComposerProps) {
     return (
       <div className={styles.root}>
         <div className={styles.hist}>
-          <span>{p.archived ? '已归档对话' : '历史对话'}</span>
+          <span>已归档对话</span>
           <span className={styles.sp} />
-          {p.archived ? (
-            <Btn size="sm" variant="secondary" onClick={p.onRestore}>
-              恢复对话
-            </Btn>
-          ) : (
-            <Btn size="sm" variant="secondary" disabled={p.busy} disabledReason="角色执行结束后可切换" onClick={p.onContinue}>
-              继续此对话
-            </Btn>
-          )}
-          {!p.archived && p.busy && <span className={styles.cap}>角色执行结束后可切换</span>}
+          <Btn size="sm" variant="secondary" onClick={p.onRestore}>
+            恢复对话
+          </Btn>
         </div>
       </div>
     );
@@ -190,7 +180,7 @@ export function Composer(p: ComposerProps) {
   const look = d.look && !p.lookOff;
   const said = d.text.trim();
   const send = async () => {
-    if (said === '' || p.sending || inflight.current) return;
+    if (said === '' || p.sending || p.busy || inflight.current) return;
     if ([...said].length > MAX_TEXT) return setNote(`内容超过 ${MAX_TEXT} 字，请精简后再发送`);
     // A kept scope goes in place of files; files picked since wait in the tray for the next line.
     const from = d.scope ? { ...d, files: [] } : d;
@@ -217,11 +207,11 @@ export function Composer(p: ComposerProps) {
       inflight.current = false;
     }
   };
-  /** Files picked, dropped or pasted join the draft of `k`, unless the tray filled meanwhile. */
+  /** Files picked, dropped or pasted join the draft of `k`, unless 此轮不记录 turned on or the tray filled meanwhile. */
   const take = (k: string | null, got: PickedHandle[], text: string | null) =>
     update(k, (cur) => {
-      tell(k, text);
-      return { ...cur, files: [...cur.files, ...got].slice(0, MAX_FILES) };
+      tell(k, cur.noMem ? NO_MEM_FILES : text);
+      return cur.noMem ? cur : { ...cur, files: [...cur.files, ...got].slice(0, MAX_FILES) };
     });
   const addFile = async () => {
     const k = key;
@@ -236,6 +226,7 @@ export function Composer(p: ComposerProps) {
   const adopt = async (files: File[], pasted: boolean) => {
     const k = key;
     if (!canAttach) return setNote(NO_ATTACH);
+    if (now.current.d.noMem) return setNote(NO_MEM_FILES);
     const f = getBridge().files;
     const asked = files.slice(0, Math.max(MAX_FILES - now.current.d.files.length, 0));
     const images = pasted ? asked.filter((x) => x.type.startsWith('image/')) : [];
@@ -254,9 +245,9 @@ export function Composer(p: ComposerProps) {
     take(k, got, left > 0 ? `${left} 个文件未能附加${reason ? `：${reason}` : ''}` : null);
   };
   const plus: MenuItem[] = [
-    { kind: 'item', label: '添加文件或图片', disabled: !canAttach || d.files.length >= MAX_FILES, ...(!canAttach ? { reason: NO_ATTACH } : d.files.length >= MAX_FILES ? { reason: `最多附带 ${MAX_FILES} 个文件` } : {}), onSelect: () => void addFile() },
+    { kind: 'item', label: '添加文件或图片', disabled: !canAttach || d.noMem || d.files.length >= MAX_FILES, ...(!canAttach ? { reason: NO_ATTACH } : d.noMem ? { reason: NO_MEM_FILES } : d.files.length >= MAX_FILES ? { reason: `最多附带 ${MAX_FILES} 个文件` } : {}), onSelect: () => void addFile() },
     { kind: 'item', label: '附带当前屏幕识读', checked: look, disabled: p.lookOff != null, ...(p.lookOff ? { reason: p.lookOff } : {}), onSelect: () => edit({ look: !d.look }) },
-    { kind: 'item', label: '此轮不记录', checked: d.noMem, onSelect: () => edit({ noMem: !d.noMem }) },
+    { kind: 'item', label: '此轮不记录', checked: d.noMem, disabled: d.files.length > 0 || d.scope != null, ...(d.files.length > 0 || d.scope != null ? { reason: '附带文件时无法开启「此轮不记录」' } : {}), onSelect: () => edit({ noMem: !d.noMem }) },
   ];
   const tray: TrayItem[] = [
     ...d.files.map((f, i) => ({
@@ -278,7 +269,7 @@ export function Composer(p: ComposerProps) {
       void send();
     }
   };
-  const inactive = said === '' || p.sending;
+  const inactive = said === '' || p.sending || p.busy;
   const body = (
     <div className={styles.root}>
       {p.kernel && !noModel && (
@@ -336,7 +327,7 @@ export function Composer(p: ComposerProps) {
             void adopt(files, true);
           }}
         />
-        <Btn variant={p.quietSend ? 'secondary' : 'primary'} tail="g-send" disabled={inactive} {...(said === '' ? { disabledReason: '请先输入消息' } : {})} loading={p.sending} onClick={() => void send()}>
+        <Btn variant={p.quietSend ? 'secondary' : 'primary'} tail="g-send" disabled={inactive} {...(said === '' ? { disabledReason: '请先输入消息' } : p.busy ? { disabledReason: '角色执行结束后可发送' } : {})} loading={p.sending} onClick={() => void send()}>
           发送
         </Btn>
       </div>

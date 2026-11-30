@@ -171,6 +171,20 @@ describe('the action-switch save', () => {
     expect(result.current.value(nod)).toBe(false);
   });
 
+  it('a switch flipped off and on again saves as flipped: it stays on, and saving, until the last save answers', async () => {
+    const answers: Array<(r: { switches: Record<string, boolean>; adjusted: [] }) => void> = [];
+    vi.spyOn(bridge.avatar, 'setActionSwitches').mockImplementation(() => new Promise((r) => answers.push(r)));
+    const { result } = hook();
+    act(() => result.current.apply(nod, false));
+    act(() => result.current.apply(nod, true));
+    await act(async () => answers[0]!({ switches: { nod: false }, adjusted: [] }));
+    expect(result.current.value(nod)).toBe(true);
+    expect(result.current.saving).toBe(true);
+    await act(async () => answers[1]!({ switches: { nod: true }, adjusted: [] }));
+    expect(result.current.value(nod)).toBe(true);
+    expect(result.current.saving).toBe(false);
+  });
+
   it('does not send a draft switch of an action that is gone', async () => {
     const set = vi.spyOn(bridge.avatar, 'setActionSwitches').mockResolvedValue({ switches: {}, adjusted: [] });
     const { result, rerender } = hook();

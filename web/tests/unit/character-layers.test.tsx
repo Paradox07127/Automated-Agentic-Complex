@@ -184,7 +184,7 @@ describe('设定 · 画面 · 大小', () => {
 
   it('sets her size from the slider or a typed number, and reads it out once beside the slider', async () => {
     const set = vi.spyOn(bridge.avatar, 'setScale');
-    render(<SizeSection toast={vi.fn()} />);
+    render(<SizeSection toast={vi.fn()} offline={false} />);
     await waitFor(() => expect(slider().value).toBe('100'));
     fireEvent.change(slider(), { target: { value: '125' } });
     expect(set).toHaveBeenLastCalledWith(1.25);
@@ -201,7 +201,7 @@ describe('设定 · 画面 · 大小', () => {
   it('goes back to the old size and says why when the shell refuses it', async () => {
     vi.spyOn(bridge.avatar, 'setScale').mockRejectedValueOnce({ code: 'failed' });
     const toast = vi.fn();
-    render(<SizeSection toast={toast} />);
+    render(<SizeSection toast={toast} offline={false} />);
     await waitFor(() => expect(slider().value).toBe('100'));
     fireEvent.change(slider(), { target: { value: '150' } });
     expect(slider().value).toBe('150');

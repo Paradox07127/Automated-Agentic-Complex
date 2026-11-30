@@ -5,6 +5,7 @@ import { getBridge } from '../../bridge';
 import { MOTION_PROMPT_MAX } from '../../bridge/character';
 import type { Toast } from '../../features/character/feedback';
 import { navigate } from '../../shell/nav';
+import { usePlugins } from '../../shell/plugins';
 import { TextArea } from '../../ui';
 import { DarkRow, LoadBar, WhiteCapsule, YellowKey } from '../../ui/game';
 import { failed } from './operatorScene';
@@ -37,6 +38,9 @@ export function GenerateTry(p: GenerateTryProps) {
   const [text, setText] = useState('');
   const [run, setRun] = useState<{ character: string; run: Run }>({ character: p.character, run: { phase: 'idle' } });
   const live = useRef(true);
+  // Only the newest request lands: one asked for the character shown before would take her slot.
+  const asked = useRef(0);
+  const enabled = usePlugins().motion_generation;
   useEffect(() => {
     live.current = true;
     getBridge()
@@ -54,20 +58,28 @@ export function GenerateTry(p: GenerateTryProps) {
   const generate = () => {
     const prompt = text.trim();
     const character = p.character;
+    const k = ++asked.current;
+    const mine = () => live.current && k === asked.current;
     setRun({ character, run: { phase: 'busy' } });
     getBridge()
       .motion.tryGenerate(prompt)
       .then(
         (r) => {
-          if (!live.current) return;
+          if (!mine()) return;
           if (!r.ok && r.reason === 'no_service') setOff(true);
           setRun({ character, run: r.ok ? { phase: 'done', id: r.id, seconds: r.seconds, prompt } : { phase: 'failed', reason: tryReason(r.reason) } });
         },
-        (e: unknown) => live.current && setRun({ character, run: { phase: 'failed', reason: tryReason(e instanceof Error ? e.message : String(e)) } }),
+        (e: unknown) => mine() && setRun({ character, run: { phase: 'failed', reason: tryReason(e instanceof Error ? e.message : String(e)) } }),
       );
   };
   const play = (id: string) => void getBridge().avatar.preview.playGenerated(id).catch(failed('播放生成的动作', p.toast));
 
+  if (!enabled)
+    return (
+      <div className={styles.connect} data-generate="plugin-off">
+        <YellowKey label="去开启" icon="sync" micro="Motion generation" onClick={() => navigate({ page: 'settings', group: 'perm', item: 'plugins.motion_generation' })} />
+      </div>
+    );
   if (off === null) return null;
   if (off)
     return (

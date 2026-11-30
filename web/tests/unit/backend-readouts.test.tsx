@@ -246,7 +246,6 @@ describe('chat composer look / no_memory', () => {
     onSend: async () => 'sent' as const,
     onResend: () => {},
     onDiscardFailed: () => {},
-    onContinue: () => {},
     onRecheck: () => {},
     ...over,
   });
