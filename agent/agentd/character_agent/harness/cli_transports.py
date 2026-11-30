@@ -113,6 +113,9 @@ class CodexConfig:
 
 
 class ManagedCodexSession(ManagedClaudeSession):
+    # Native threads are ephemeral. The next runner receives the saved turn history on its first query.
+    IDLE_SECONDS = 120
+
     def __init__(self, config: CodexConfig, tool_definitions=None, tool_handler=None, permission_handler=None, *,
                  runner_path=None):
         super().__init__(config, tool_definitions, tool_handler, permission_handler,

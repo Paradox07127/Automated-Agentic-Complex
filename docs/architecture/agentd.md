@@ -200,7 +200,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 开启窗口文字并授权后，外壳在切 app、焦点变化、停止打字、停止滚动、空闲时按需发 `POST /context/text`。
 - `screen_context_level` 为 `status`（不读正文）、`focused`（默认，只读焦点控件和选区）或 `window`（读可见文字摘要）。OCR 只在 `window`、文字分享和图片分享都开时用，在本机 helper 里跑，agentd 只收结果文字。
 - 外壳发文字或截图前先查黑名单、`secure_input` 和无痕窗口，命中就不发；agentd 的丢弃是第二道检查。一个窗口被判为黑名单、无痕或 `secure_input` 后，agentd 不再给它发请求。
-- judge 两道题：`need_image`（是否要图）和 `next_check`（`30s`、`2min`、`10min`、`never`）。默认规则：AX 和 OCR 的可读文字都少于 200 字时要图，复查 `2min`（拍过图后 `10min`）。同一窗口的文字没变时不再问 judge。
+- 窗口事件触发文本更新，显式识读按需查询。文本变化后由 judge 判断是否需要图像，默认规则在 AX 和 OCR 的可读文字都少于 200 字时升级。
 - 截图上限：间隔 ≥ 30 s，滚动 1 小时 ≤ 20 张，滚动 24 小时 ≤ 200 张。
 - 持续观察把窗口文字、截图和会话 hook 载荷存进共享库，分层保留：完整源保留 48 小时，hook 载荷里超过 4096 字的字符串只留头尾各 2048 字；分析和带引用的工作事件保留 30 天。`capture.jsonl` 记每次请求、拒绝、上传的原因；`capture-judge.jsonl` 记判断，只含 app、来源和字数。
 - `--share-window-text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。`--share-screenshots`：才发图片请求，图交给角色内核的模型描述；关着时 `POST /look` 回 409 `vision_off`。

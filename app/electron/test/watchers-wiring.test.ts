@@ -424,7 +424,7 @@ test('focus visibility: covered 1.2 s in the window viewport hides her; uncovere
   w.stop();
 });
 
-test('focus visibility: a connection lost while it hides her shows her again (HostLink.closeConnection)', async () => {
+test('focus visibility retains the hide across renderer exit and restores after the window clears', async () => {
   const t = setup({ focus: true });
   const w = t.watchers!;
   w.helper(true);
@@ -434,6 +434,10 @@ test('focus visibility: a connection lost while it hides her shows her again (Ho
   await t.step(1800);
   assert.deepEqual(t.focusHides, [true]);
   t.lost();
+  assert.deepEqual(t.focusHides, [true]);
+  w.sampled(sample({ frontBounds: r(0, 0, 20, 20) }));
+  await t.step(3200);
+  w.sampled(sample({ frontBounds: r(0, 0, 20, 20) }));
   assert.deepEqual(t.focusHides, [true, false]);
   w.stop();
 });

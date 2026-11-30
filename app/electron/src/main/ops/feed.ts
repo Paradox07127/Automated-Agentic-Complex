@@ -5,7 +5,7 @@ import type { Ops, OpsContext } from './context.ts';
 import { subscriptionId } from './events.ts';
 
 export function feedOps(ctx: OpsContext): Ops {
-  const source = ctx.store && new FeedSource(ctx.store);
+  const source = ctx.feedSource ?? (ctx.store && new FeedSource(ctx.store));
   return {
     'feed.subscribe': ([id, afterSeq], page) => {
       if (!source) throw new BridgeFailure('not_implemented', 'feed.subscribe');

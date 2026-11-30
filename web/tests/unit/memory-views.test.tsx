@@ -245,7 +245,8 @@ describe('记忆页', () => {
     fireEvent.change(within(c1).getByRole('textbox', { name: '修改内容' }), { target: { value: '周报按项目分组' } });
     fireEvent.click(within(c1).getByRole('button', { name: /保存并记住/ }));
     await screen.findByText(/^未能修改：/);
-    expect((within(c1).getByRole('textbox', { name: '修改内容' }) as HTMLTextAreaElement).value).toBe('周报按项目分组');
+    const editor = await within(c1).findByRole<HTMLTextAreaElement>('textbox', { name: '修改内容' });
+    expect(editor.value).toBe('周报按项目分组');
   });
 
   it('撤销 after the rejection was already sent says so instead of 撤销了', async () => {

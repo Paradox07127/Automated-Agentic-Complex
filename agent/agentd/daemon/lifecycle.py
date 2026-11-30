@@ -215,6 +215,9 @@ class LifecycleMixin:
         with self._closing_lock:
             self.closing = True
         self._stopped.set()
+        wake_spatial = getattr(getattr(self, 'spatial', None), 'wake', None)
+        if wake_spatial is not None:
+            wake_spatial()
         ticker = getattr(self, '_ticker', None)
         if ticker is threading.current_thread():
             # A ticker-originated shutdown cannot join itself or release the

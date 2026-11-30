@@ -62,12 +62,13 @@ function usageOf(ctx: UsagePorts, sampler: CpuSampler, pid: number | undefined):
 /** protocol.ts `ProcessReading`; `at` in ms since the epoch. */
 export interface ProcessReading { at: number; cpuPercent: number | null; memoryMB: number | null }
 
-/** ProcessHistory reads every 10 s and keeps 180 readings per process: the last 30 minutes. */
+/** ProcessHistory keeps up to 180 readings per process, at least 10 s apart on demand. */
 export const HISTORY_EVERY_MS = 10_000;
 export const HISTORY_KEEP = 180;
 
-/** Each supervised process's readings at a fixed interval while the shell runs; past `keep` the oldest is overwritten. */
+/** A ring of readings for each supervised process; past `keep` the oldest is overwritten. */
 export class ProcessHistory {
+  private lastSample = -Infinity;
   private readonly rings = new Map<ProcessChild, { items: ProcessReading[]; next: number }>();
   private readonly samplers = new Map<ProcessChild, CpuSampler>();
   private readonly ctx: UsagePorts;
@@ -80,6 +81,7 @@ export class ProcessHistory {
 
   /** One reading of every supervised process; one not running reads null. */
   sample(at = Date.now()): void {
+    this.lastSample = at;
     for (const [child, , pid] of supervised(this.ctx)) {
       let sampler = this.samplers.get(child);
       if (!sampler) this.samplers.set(child, sampler = new CpuSampler());
@@ -98,6 +100,10 @@ export class ProcessHistory {
     return ring ? [...ring.items.slice(ring.next), ...ring.items.slice(0, ring.next)] : [];
   }
 
+  sampleIfDue(at = Date.now()): void {
+    if (at - this.lastSample >= HISTORY_EVERY_MS) this.sample(at);
+  }
+
   /** Reads every `every` ms until the returned stop; the timer does not keep the process alive. */
   start(every = HISTORY_EVERY_MS): () => void {
     const timer = setInterval(() => this.sample(), every);
@@ -110,8 +116,11 @@ export function supervisorOps(ctx: OpsContext): Ops {
   // One sampler per process across this surface's reads.
   const samplers = { agentd: new CpuSampler(), avatar: new CpuSampler(), tts: new CpuSampler(), motion: new CpuSampler(), llm: new CpuSampler() };
   return {
-    'supervisor.state': () => Object.fromEntries(supervised(ctx).map(([child, state, pid]) =>
-      [child, { ...processState(state, pid, usageOf(ctx, samplers[child], pid)), history: ctx.processHistory?.of(child) ?? [] }])),
+    'supervisor.state': () => {
+      ctx.processHistory?.sampleIfDue?.();
+      return Object.fromEntries(supervised(ctx).map(([child, state, pid]) =>
+        [child, { ...processState(state, pid, usageOf(ctx, samplers[child], pid)), history: ctx.processHistory?.of(child) ?? [] }]));
+    },
     'supervisor.restart': ([target]) => {
       if (target !== 'agentd' && target !== 'avatar' && target !== 'all') throw new BridgeFailure('invalid_args', 'supervisor target');
       if (!ctx.supervisor) throw new BridgeFailure('failed', '没有数据目录（配置出错）');

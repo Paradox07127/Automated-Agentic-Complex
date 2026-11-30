@@ -22,6 +22,7 @@ import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient, health } from '../src/main/agentd/client.ts';
 import { AgentdSupervisor } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
+import { flushLogs } from '../src/main/log.ts';
 import { lastCharacter, readPlacements, readState } from '../src/main/placement/store.ts';
 import { agentdOps } from '../src/main/ops/agentd.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
@@ -525,6 +526,7 @@ e2e('quit: stopping sends C3 quit first and the renderer exits on it, before age
   assert.equal(stack.supervisor.state.kind, 'running');
   const [sent] = stack.transcripts().map((t) => t.filter((m) => m.dir === 'c2a').map((m) => m.msg));
   assert.deepEqual(sent!.at(-1), { v: 1, type: 'quit', reason: 'companion_exit' });
+  await flushLogs();
   assert.match(stack.companionLog, /closed\(quit\) child=avatar reason=companion_exit/);
 }, { windows: MOCK_RENDERER });
 

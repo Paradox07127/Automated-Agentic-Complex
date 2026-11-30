@@ -2,6 +2,7 @@
 // runs, the front window's AX text goes to `POST /context/text` on its own triggers, and the feed's `request`s are answered
 // with a window's text, OCR text or screenshot (`/context/text`, `/context/image`). Logs metadata only, never window text,
 // titles or URLs.
+import { createHash } from 'node:crypto';
 import { type AttentionSample, type BlacklistRules, decodeAttention } from '../../common/attention.ts';
 import { type CaptureWindow, captureBlockReason } from '../../common/capture-rules.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
@@ -27,6 +28,8 @@ export interface ContextPorts {
   policy(): ContextPolicy;
   /** AttentionSampler.user: whether the user is away, and when an absence ends, for the automatic reads. */
   user(): UserAnswer;
+  /** Requests a fresh window snapshot from the shared sampler for capture validation. */
+  refreshAttention?(): void;
   /** This shell's processes (main and helper), never read. */
   ownPids(): readonly number[];
   /** A fresh snapshot id for an OCR read. */
@@ -46,6 +49,7 @@ const SAMPLE_WAIT_MS = 2500;
 /** ContextCapturer.observe's notifications, under the helper's names. */
 const NOTIFICATIONS = ['value', 'title', 'focus'];
 const WATCH_ID = 'context';
+const RECENT_SIGNATURES = 64;
 
 export class ContextCapturer {
   private readonly ports: ContextPorts;
@@ -54,10 +58,16 @@ export class ContextCapturer {
   private triggers = new CaptureTriggers();
   /** The last accepted signature per window, for automatic reads. */
   private lastSent = new Map<number, string>();
+  private active = false;
   private cancelTick: (() => void) | null = null;
+  private cancelRead: (() => void) | null = null;
+  private watchAvailable = false;
+  private observesValue = false;
+  private sampleKey: string | null = null;
   private sample: AttentionSample | null = null;
   private waiters: ((s: AttentionSample | null) => void)[] = [];
   private reading = false;
+  private readAgain = false;
   /** A focused-element read is in flight; a slow helper would otherwise queue one per tick. */
   private sampling = false;
   private sending: Promise<void> = Promise.resolve();
@@ -72,7 +82,7 @@ export class ContextCapturer {
   }
 
   private get running(): boolean {
-    return this.cancelTick !== null;
+    return this.active;
   }
 
   private get policy(): ContextPolicy {
@@ -80,11 +90,24 @@ export class ContextCapturer {
   }
 
   /** Each AttentionSampler sample (`onSample`). */
-  update(sample: AttentionSample): void {
+  update(sample: AttentionSample, freshWorkspace = true): void {
     this.sample = sample;
-    const waiters = this.waiters;
-    this.waiters = [];
-    for (const w of waiters) w(sample);
+    if (freshWorkspace) {
+      const waiters = this.waiters;
+      this.waiters = [];
+      for (const w of waiters) w(sample);
+    }
+    if (!this.active || !this.ports.refreshAttention) return;
+    const previous = this.policy;
+    this.refreshPolicy();
+    const key = JSON.stringify([sample.front?.pid, sample.front?.windowId, sample.front?.title, sample.focusRole,
+      sample.frontIncognito, sample.secureInput, sample.locked, sample.asleep, this.ports.user().absence]);
+    if (key !== this.sampleKey || previous !== this.policy) {
+      this.sampleKey = key;
+      this.tick();
+    } else if (!this.observesValue && sample.input && sample.input.idles.key < 2) {
+      this.textChanged();
+    }
   }
 
   /** agentd is up. A restarted agentd has forgotten every window's text, so the dedup and trigger
@@ -94,12 +117,20 @@ export class ContextCapturer {
     this.consent.invalidate();
     this.triggers = new CaptureTriggers();
     this.lastSent = new Map();
-    this.cancelTick = this.ports.every(TICK_MS, () => this.tick());
+    this.active = true;
+    this.sampleKey = null;
+    if (this.ports.refreshAttention) this.ports.refreshAttention();
+    else this.cancelTick = this.ports.every(TICK_MS, () => this.tick());
   }
 
   /** Reads in flight are dropped and the watch stops. */
   stop(): void {
+    this.active = false;
     this.consent.invalidate();
+    this.cancelRead?.();
+    this.cancelRead = null;
+    this.readAgain = false;
+    for (const notify of this.waiters.splice(0)) notify(null);
     this.cancelTick?.();
     this.cancelTick = null;
     void this.observe(null);
@@ -108,13 +139,30 @@ export class ContextCapturer {
   /** The helper said hello (true) or went (false); a new helper has no watches and no walks. */
   helper(_running: boolean): void {
     this.observedPid = null;
+    this.watchAvailable = this.observesValue = false;
+    this.sampleKey = null;
     this.walk = null;
   }
 
   /** A helper event; only the `context` watch's `ax.notification` is read. */
   event(name: string, data: Record<string, unknown>): void {
     if (name !== 'ax.notification' || data.watch_id !== WATCH_ID || this.observedPid === null || data.pid !== this.observedPid) return;
+    this.textChanged();
+  }
+
+  private textChanged(): void {
     this.triggers.axNotified(this.seconds());
+    this.scheduleRead();
+  }
+
+  private scheduleRead(): void {
+    if (!this.ports.refreshAttention || !this.active || this.cancelRead !== null) return;
+    const due = this.triggers.notificationDue();
+    if (due === null) return;
+    this.cancelRead = this.ports.after(Math.max(1, Math.ceil((due - this.seconds()) * 1000)), () => {
+      this.cancelRead = null;
+      this.tick();
+    });
   }
 
   /** Every `/feed` event; `request`s are handled only between `start()` and `stop()`. */
@@ -190,24 +238,36 @@ export class ContextCapturer {
   private async observe(pid: number | null): Promise<void> {
     if (pid === this.observedPid) return;
     this.observedPid = pid;
+    this.watchAvailable = this.observesValue = false;
     if (this.ports.axWatch) {
       const r = await this.ports.axWatch.set('context', pid === null ? null : {
         pid,
         notifications: NOTIFICATIONS,
-        onNotification: () => { if (this.observedPid === pid) this.triggers.axNotified(this.seconds()); },
+        onNotification: () => { if (this.observedPid === pid) this.textChanged(); },
       });
-      if (r && !r.ok && pid !== null) this.ports.log(`CAPTURE ax.watch failed pid=${pid} code=${r.error.code}`);
+      this.watchResult(pid, r);
       return;
     }
     const r = await this.ports.helper.request('ax.watch', { watch_id: WATCH_ID, pid, notifications: pid === null ? [] : NOTIFICATIONS });
-    if (!r.ok && pid !== null) this.ports.log(`CAPTURE ax.watch failed pid=${pid} code=${r.error.code}`);
+    this.watchResult(pid, r);
+  }
+
+  private watchResult(pid: number | null, r: HelperAnswer | null): void {
+    if (r === null || pid === null || this.observedPid !== pid) return;
+    if (!r.ok) {
+      this.ports.log(`CAPTURE ax.watch failed pid=${pid} code=${r.error.code}`);
+      return;
+    }
+    this.watchAvailable = true;
+    this.observesValue = !Array.isArray(r.result.subscribed) || r.result.subscribed.includes('value');
+    if (this.ports.refreshAttention) this.tick();
   }
 
   /** The window in front now by the helper's `attention.sample`, with the browser state of the attention beat that shows
    *  the same window (the last one, else the next); null when no beat does. A helper that does not answer counts as
    *  secure input. */
   private async frontNow(): Promise<{ secureInput: boolean; front: CaptureWindow | null }> {
-    const r = await this.ports.helper.request('attention.sample', {});
+    const r = await this.ports.helper.request('attention.sample', this.ports.refreshAttention ? { include_media: false } : {});
     if (!r.ok) return { secureInput: true, front: null };
     const raw = decodeAttention(r.result);
     if (raw.secureInput) return { secureInput: true, front: null };
@@ -219,7 +279,7 @@ export class ContextCapturer {
 
   /** IsSecureEventInputEnabled through `attention.sample`; a helper that does not answer counts as secure input. */
   private async secureInputNow(): Promise<boolean> {
-    const r = await this.ports.helper.request('attention.sample', {});
+    const r = await this.ports.helper.request('attention.sample', this.ports.refreshAttention ? { signals_only: true, include_media: false } : {});
     return !r.ok || r.result.secure_input === true;
   }
 
@@ -255,10 +315,13 @@ export class ContextCapturer {
         if (done) return;
         done = true;
         cancel();
+        const index = this.waiters.indexOf(finish);
+        if (index >= 0) this.waiters.splice(index, 1);
         resolve(s);
       };
       cancel = this.ports.after(SAMPLE_WAIT_MS, () => finish(null));
       this.waiters.push(finish);
+      this.ports.refreshAttention?.();
     });
   }
 
@@ -288,6 +351,7 @@ export class ContextCapturer {
   }
 
   private tick(): void {
+    if (!this.active) return;
     this.refreshPolicy();
     const p = this.policy, sample = this.sample, front = sample?.front ?? null;
     if (!p.allowText || p.level === 'status' || !sample || sample.locked || sample.asleep || !front || front.windowId === null) {
@@ -296,8 +360,13 @@ export class ContextCapturer {
     }
     const windowId = front.windowId;
     const window: CaptureWindow = { window: front, incognito: sample.frontIncognito, secureInput: sample.secureInput };
-    void this.observe(captureBlockReason(window, this.ports.blacklist(), this.ports.ownPids()) === null ? front.pid : null);
-    if (this.sampling) return;
+    const allowed = captureBlockReason(window, this.ports.blacklist(), this.ports.ownPids()) === null;
+    void this.observe(allowed ? front.pid : null);
+    if (!allowed || (this.ports.refreshAttention && !this.watchAvailable)) return;
+    if (this.sampling || this.reading) {
+      this.readAgain ||= this.ports.refreshAttention !== undefined;
+      return;
+    }
     this.sampling = true;
     void this.automatic(sample, window, windowId);
   }
@@ -305,14 +374,15 @@ export class ContextCapturer {
   /** One tick's automatic read of the front window `windowId`, when the triggers fire. */
   private async automatic(sample: AttentionSample, window: CaptureWindow, windowId: number): Promise<void> {
     const generation = this.consent.generation, level = this.policy.level;
-    const focused = await this.focusedKey();
+    const focused = this.ports.refreshAttention ? { trusted: this.watchAvailable, key: null } : await this.focusedKey();
     this.sampling = false;
     const current = this.sample;
     if (generation !== this.consent.generation || !allowsAutomaticText(this.policy, focused.trusted) || !current || current.locked
       || current.asleep || current.front?.windowId !== windowId) return;
     const front = window.window;
     const fire = this.triggers.update(this.seconds(), windowId, front.bundleId ?? front.app, focused.key ?? sample.focusRole,
-      this.ports.user());
+      this.ports.user(), !this.ports.refreshAttention);
+    if (!fire && !this.ports.user().absence) this.scheduleRead();
     if (!fire || this.reading || front.pid === null) return;
     if (captureBlockReason(window, this.ports.blacklist(), this.ports.ownPids()) !== null) return;
     this.reading = true;
@@ -329,6 +399,10 @@ export class ContextCapturer {
       });
     } finally {
       this.reading = false;
+      if (this.readAgain) {
+        this.readAgain = false;
+        this.tick();
+      } else this.scheduleRead();
     }
   }
 
@@ -554,13 +628,18 @@ export class ContextCapturer {
     const built = contextTextBodies(w, text, source, requestId, observation, this.policy.redact, this.ports.blacklist(), this.ports.ownPids());
     const windowId = w.window.windowId;
     if (built === null || windowId === null) return null;
-    if (requestId === null && this.lastSent.get(windowId) === built.signature) return null;
+    const signature = createHash('sha256').update(built.signature).digest('hex');
+    if (requestId === null && this.lastSent.get(windowId) === signature) return null;
     let result: ContextResult = { kind: 'accepted' };
     for (const body of built.bodies) {
       result = textResult(await this.ports.post('/context/text', body));
       if (result.kind !== 'accepted') break;
     }
-    if (result.kind === 'accepted') this.lastSent.set(windowId, built.signature);
+    if (result.kind === 'accepted') {
+      this.lastSent.delete(windowId);
+      this.lastSent.set(windowId, signature);
+      if (this.lastSent.size > RECENT_SIGNATURES) this.lastSent.delete(this.lastSent.keys().next().value!);
+    }
     return result;
   }
 

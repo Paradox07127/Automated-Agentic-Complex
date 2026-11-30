@@ -838,3 +838,25 @@ test('host link: uses defaultCharacter instead of aster fallback, skips cursor p
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('hiding reaps the renderer and screens out restarts until shown', async () => {
+  const s = setup(STAY);
+  const renderer = s.supervisor(1);
+  try {
+    renderer.start();
+    assert.ok(await until(3, () => s.count() === 1));
+    const pid = renderer.pid!;
+    renderer.setEnabled(false);
+    await renderer.restart();
+    assert.equal(renderer.state.kind, 'stopped');
+    assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+    renderer.startIfStopped();
+    assert.equal(s.count(), 1);
+    renderer.setEnabled(true);
+    assert.ok(await until(3, () => s.count() === 2));
+    assert.notEqual(renderer.pid, pid);
+  } finally {
+    await renderer.stop();
+    s.done();
+  }
+});

@@ -224,7 +224,14 @@ void CALLBACK foreground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWO
         g_desktop = desktop;
         if (moved) workspace_changed("space", pid);
     }
-    if (g_front_pid.exchange(pid) != pid) workspace_changed("front_app", pid);
+    g_front_pid = pid;
+    workspace_changed("front_app", pid);
+}
+
+void CALLBACK window_moved(HWINEVENTHOOK, DWORD, HWND hwnd, LONG object, LONG child, DWORD, DWORD) {
+    if (g_workspace && hwnd == GetForegroundWindow() && object == OBJID_WINDOW && child == CHILDID_SELF) {
+        workspace_changed("geometry", owner_pid(hwnd));
+    }
 }
 
 LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -265,6 +272,8 @@ void watch_thread(HANDLE started) {
         WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
         RegisterPowerSettingNotification(window, &kConsoleDisplayState, DEVICE_NOTIFY_WINDOW_HANDLE);
         SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, foreground, 0, 0,
+                        WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, nullptr, window_moved, 0, 0,
                         WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         if (SUCCEEDED(com) &&
             FAILED(CoCreateInstance(__uuidof(VirtualDesktopManager), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&g_desktops)))) {
@@ -554,25 +563,32 @@ void start_watches() {
 }
 
 Outcome attention_sample(const json::Value& params) {
+    const bool signals_only = flag(params, "signals_only");
+    const bool media = !params.get("include_media") || flag(params, "include_media");
     bool titles = flag(params, "include_titles");
     FILETIME now{};
     GetSystemTimePreciseAsFileTime(&now);
-    std::vector<Window> windows = screen_windows();
+    std::vector<Window> windows = signals_only ? std::vector<Window>{} : screen_windows();
     HWND front = GetForegroundWindow();
     DWORD pid = front ? owner_pid(front) : 0;
     Apps apps;
     json::Value result = json::object();
     result.set("ts", json::number(unix_seconds(now)));
-    result.set("front", front_json(windows, pid, front, titles, apps));
-    result.set("mouse_window", mouse_window(windows, titles, apps));
+    result.set("front", signals_only ? json::null() : front_json(windows, pid, front, titles, apps));
+    result.set("mouse_window", signals_only ? json::null() : mouse_window(windows, titles, apps));
     result.set("idle_s", json::number(idle_seconds()));
     result.set("locked", json::boolean(session_locked()));
     result.set("secure_input", json::boolean(false));
-    uia::set_focus_roles(result, pid);
-    result.set("camera_active", camera_active());
-    HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    if (signals_only) {
+        for (const char* key : {"focus_role", "focus_native_role", "focus_window_role",
+                                "focus_window_native_role", "focus_window_subrole"}) result.set(key, json::null());
+    } else {
+        uia::set_focus_roles(result, pid);
+    }
+    result.set("camera_active", media ? camera_active() : json::null());
+    HRESULT com = media ? CoInitializeEx(nullptr, COINIT_MULTITHREADED) : E_FAIL;
     IMMDeviceEnumerator* devices = nullptr;
-    bool audio =
+    bool audio = media &&
         SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices)));
     result.set("mic_active", audio ? mic_active(devices) : json::null());
     result.set("audio_clients", audio && flag(params, "include_audio") ? audio_clients(devices, apps) : json::null());
@@ -582,7 +598,7 @@ Outcome attention_sample(const json::Value& params) {
     result.set("input_counters", counted ? input_counters() : json::null());
     result.set("input_idles", counted ? input_idles() : json::null());
     result.set("video_pids", json::null());
-    result.set("front_gpu_busy", pid ? gpu_busy(pid) : json::null());
+    result.set("front_gpu_busy", media && pid ? gpu_busy(pid) : json::null());
     result.set("capture_indicator", json::null());
     return success(std::move(result));
 }

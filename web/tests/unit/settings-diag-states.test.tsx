@@ -73,11 +73,12 @@ describe('settings error state', () => {
   it('names the cause once above the group; rows keep their text and the segmented control its labels', async () => {
     mount(SettingsPage, '&state=error&group=privacy');
     const grain = await screen.findByRole('radiogroup', { name: '屏幕读取粒度' });
+    const radios = await within(grain).findAllByRole('radio');
     // A disabled switch keeps the cause as its hidden description for screen readers.
     expect(screen.getAllByText('读取设置失败，这一组暂不能修改').filter((el) => !el.closest('[hidden]'))).toHaveLength(1);
     expect(document.body.textContent).not.toContain('不可用：');
     expect(document.body.textContent).not.toContain('后台服务没有运行');
-    expect(within(grain).getAllByRole('radio').map((r) => r.textContent)).toEqual(['仅应用状态', '焦点内容', '窗口摘要']);
+    expect(radios.map((r) => r.textContent)).toEqual(['仅应用状态', '焦点内容', '窗口摘要']);
   });
 
   it('has no English decoration tags or group heading', async () => {

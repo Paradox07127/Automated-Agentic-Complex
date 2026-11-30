@@ -362,9 +362,8 @@ const renderer = config && new RendererSupervisor({
   captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => addon?.rendezvous() ?? undefined,
   onStatus: (state) => {
     rendererState = state;
-    // The sampler runs while she does.
-    if (state.kind === 'running') ambient?.start();
-    else ambient?.stop();
+    syncAmbient();
+    syncAttentionDemand();
     runtimeChanged();
   },
   onLoading: (loading) => showAvatarLoading(loading),
@@ -416,7 +415,7 @@ const supervisor = config && new AgentdSupervisor({
     desktop?.agentd(state.kind === 'running');
     // No 按住说话 while the character switches.
     pushToTalk?.agentd(state.kind === 'running' && !switcher?.busy && plan().has('pushToTalk'));
-    attention?.agentd(state.kind === 'running');
+    syncAttentionDemand();
     // The context capture after the attention sampler.
     context?.agentd(state.kind === 'running' && plan().has('context'));
     recorders?.agentd(state.kind === 'running');
@@ -458,7 +457,7 @@ const switcher = config && hostLink && (() => {
   const sw = new CharacterSwitch(linkSwitchPorts({
     link: hostLink, supportDir: config.supportDir, agentd: client,
     agentdRunning: () => agentdState.kind === 'running', restartAvatar: () => { void renderer?.restart(); },
-    renderable: (id) => config!.characters.find((c) => c.id === id)?.renderEnabled !== false,
+    renderable: (id) => !hostLink.hidden && config!.characters.find((c) => c.id === id)?.renderEnabled !== false,
     known: (id) => config!.characters.some((c) => c.id === id),
     log: (line) => appendLog(config!.supportDir, 'companion', line),
   }));
@@ -502,6 +501,7 @@ if (switcher) {
   };
 }
 const store = runtimePath === null ? null : new AgentStore(runtimePath, undefined, (line) => appendLog(config!.supportDir, 'companion', line));
+const feedSource = store && new FeedSource(store);
 /** voice_state events seen; a /diag/state read that one overtook is dropped. */
 let voiceStates = 0;
 store?.subscribe((e) => {
@@ -562,12 +562,12 @@ workspaceWatch = helper && !process.argv.includes('--no-attention') ? new Worksp
 const processUsage = helper ? processUsageReader(helper) : null;
 const cpuSeconds = processUsage ? processUsage.cpuSeconds : cpuSecondsReader(shellPlatform(), null);
 const residentMB = processUsage?.residentMB ?? null;
-/** supervisor.state's `history`: one sampler from launch, read by every surface. */
+/** supervisor.state samples on demand and shares the history across surfaces. */
 const processHistory = new ProcessHistory({
   platform: shellPlatform(), cpuSeconds, residentMB, services: services && { view: (id) => services.get(id)!.view },
   supervisor: supervisor && { state: () => supervisor.state, pid: () => supervisor.pid, avatar: () => rendererState, avatarPid: () => renderer?.pid },
 });
-processHistory.start();
+
 /** A test run's switch: push-to-talk is left out, so the helper registers no key and opens no microphone. */
 const noPushToTalk = process.argv.includes('--no-push-to-talk');
 /** `voice.onTrial`'s values for the guide's voice step. */
@@ -600,8 +600,9 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
 })() : null;
 /** AttentionSampler over the helper; none with `--no-attention`. */
 const attention = config && helper && agentdClient !== null ? shellAttention({
-  argv: process.argv, helper, ...(sharedBlacklist && { blacklist: sharedBlacklist }), agentd: agentdClient, agentdStateDir: config.agentdStateDir,
-  settings: () => readObject(configPath), plan,
+  argv: process.argv, helper, ...(workspaceWatch && { workspace: workspaceWatch }), ...(axWatch && { axWatch }),
+  ...(sharedBlacklist && { blacklist: sharedBlacklist }), agentd: agentdClient, agentdStateDir: config.agentdStateDir,
+  settings: () => readObject(configPath), plan, media: attentionMediaNeeded,
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   userSpeaking: () => pushToTalk?.held ?? null,
   log: (line) => appendLog(config!.supportDir, 'companion', line),
@@ -610,15 +611,25 @@ const attention = config && helper && agentdClient !== null ? shellAttention({
     hostLink?.setSystemPaused(paused);
     desktop?.source.setSystemPaused(paused);
   },
-  onSample: (s) => {
-    watchers?.sampled(s);
+  onSample: (s, freshWorkspace) => {
+    watchers?.sampled(s, freshWorkspace);
     recorders?.sampled(s);
-    context?.sampled(s);
+    context?.sampled(s, freshWorkspace);
   },
   helperY: helperYFor(shellPlatform()),
   ownCaptureRecent: anyOwnCapture((): AmbientSampler | null => ambient, (): ShellContext | null => context),
   nearClicks: (): number | null => watchers?.nearClicks10s() ?? null,
 }) : null;
+function attentionMediaNeeded(): boolean {
+  return plan().has('attention') || rendererState.kind === 'running' || watchers?.fullscreenHidden === true;
+}
+
+function syncAttentionDemand(): void {
+  const recovering = visibility.reason === 'focus_overlap' || visibility.reason === 'fullscreen';
+  const needed = attentionMediaNeeded() || recovering || plan().has('context');
+  attention?.agentd(agentdState.kind === 'running' && needed);
+}
+
 /** Seconds since the last key press from the attention sample; falls back to Electron's system idle time before one arrives or when input sensing is off. */
 const readKeyIdle = () => attention?.lastSample?.input?.idles.key ?? powerMonitor.getSystemIdleTime();
 /** The surfaces and giving way over the helper (src/main/attention/watchers.ts), whatever the plug-ins; none with
@@ -630,13 +641,9 @@ const watchers = config && hostLink && helper ? shellWatchers({
   attention: () => attention,
   keyIdle: readKeyIdle,
   avatarHidden: () => hostLink.hidden, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
-  // FocusVisibility's own hide is not the user's, so it does not go through setAvatarHidden.
+  // FocusVisibility keeps its overlap state through its own renderer shutdown.
   setFocusHidden: (hidden) => {
-    hostLink.setVisible(!hidden);
-    const reason = hidden ? 'focus_overlap' : 'focus_clear';
-    visibility.set(hidden, reason);
-    reports?.visibility(hidden, reason);
-    runtimeChanged();
+    setAvatarHidden(hidden, hidden ? 'focus_overlap' : 'focus_clear');
   },
   log: (line) => appendLog(config!.supportDir, 'companion', line),
   linkLog: (line) => appendLog(config!.supportDir, 'hostlink', line),
@@ -666,11 +673,16 @@ const ambient = config && hostLink && helper ? shellAmbient({
   },
   log: (line) => appendLog(config!.supportDir, 'companion', line),
 }) : null;
+function syncAmbient(): void {
+  const mode = readObject(configPath).render_ambient;
+  if (rendererState.kind === 'running' && !hostLink?.hidden && (mode === 'screen' || mode === 'wallpaper')) ambient?.start();
+  else ambient?.stop();
+}
 /** ContextCapturer over the helper (src/main/context/shell.ts), running while agentd runs with `context` in the plan; none
  *  with `--no-attention`. */
 const context = config && helper && agentdClient !== null ? shellContext({
   argv: process.argv, helper, ...(axWatch && { axWatch }), ...(sharedBlacklist && { blacklist: sharedBlacklist }), agentd: agentdClient, agentdStateDir: config.agentdStateDir,
-  settings: () => readObject(configPath), attention: () => attention,
+  settings: () => readObject(configPath), attention: () => attention, refreshAttention: () => attention?.refresh(),
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   log: (line) => appendLog(config!.supportDir, 'companion', line),
   onLook: lookReceipt(() => desktop?.source ?? null),
@@ -709,6 +721,8 @@ const observation = agentdClient === null ? null : (() => {
   });
 })();
 const diagStream = runtimePath === null ? null : new FeedClient(runtimePath, '/diag/stream');
+const diagSource = diagStream && new SharedSource((emit) => diagStream.start((e) => emit({ event: e.event, id: e.id ?? null, data: e.data })),
+  () => diagStream.stop());
 
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
@@ -732,6 +746,10 @@ let hotkeysInitialized = false;
 let hotkeysReading: boolean | null = null;
 /** `settings.onChange`: config.json keys something other than a settings page changed. */
 const settingsChanges = new SettingsChanges();
+settingsChanges.subscribe(null, () => {
+  syncAmbient();
+  attention?.refresh();
+});
 /** 录热键 for the settings page, from the main window's key events. */
 const hotkeyRecorder = new HotkeyRecorder({ contents: () => mainWindow?.webContents ?? null, helper });
 /** Her visibility reason and the hide that expires after 30 minutes. */
@@ -896,9 +914,8 @@ function opsContext(surface: Surface): OpsContext {
   return {
     surface, routes, platform: shellPlatform(), glassSupported: glassOnSystem,
     config: { path: configPath, supportDir: config?.supportDir ?? null, devResources: config?.devResources ?? null },
-    agentd: agentdClient, store,
-    diag: diagStream && new SharedSource((emit) => diagStream.start((e) => emit({ event: e.event, id: e.id ?? null, data: e.data })),
-      () => diagStream.stop()),
+    agentd: agentdClient, store, feedSource,
+    diag: diagSource,
     supervisor: supervisor && {
       state: () => supervisor.state, pid: () => supervisor.pid, restart: () => { void supervisor.restart(); restartServices('backend'); }, avatar: () => rendererState,
       restartAvatar: renderer ? restartAfterPackageChange : undefined, avatarPid: () => renderer?.pid,
@@ -1101,13 +1118,17 @@ function runtimeChanged(): void {
 
 /** Every way of showing or hiding her comes here. */
 function setAvatarHidden(hidden: boolean, reason = 'user'): boolean {
-  const sent = hostLink?.setVisible(!hidden) ?? false;
+  const wasHidden = hostLink?.hidden === true;
+  const sent = hostLink?.setVisible(!hidden, hidden || !wasHidden) ?? false;
   visibility.set(hidden, reason);
   reports?.visibility(hidden, reason);
-  // A hide or show by the user during fullscreen is theirs.
-  if (reason !== 'fullscreen' && reason !== 'fullscreen_exit') watchers?.userSetHidden();
+  if (!['fullscreen', 'fullscreen_exit', 'focus_overlap', 'focus_clear'].includes(reason)) watchers?.userSetHidden();
+  renderer?.setEnabled(!hidden);
+  syncAmbient();
+  syncAttentionDemand();
+  attention?.refresh();
   runtimeChanged();
-  return sent;
+  return sent || renderer != null;
 }
 
 /** The stack panel's confirmation: an app-modal alert. */
@@ -1195,7 +1216,7 @@ function startDesktop(): void {
     baseOps: surfaceOps('stack'),
     request: client.text.bind(client),
     ...(turnMarks && { marks: turnMarks }),
-    feed: store && new FeedSource(store),
+    feed: feedSource,
     noteLine: () => hostLink?.noteLine(),
     mouseDowns: (listener) => watchers?.onMouseDown(listener) ?? (() => {}),
     // Read on each announcement.

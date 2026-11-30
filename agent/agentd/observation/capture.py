@@ -27,14 +27,10 @@ WINDOW_TEXT_FRESH = 300.0  # seconds that text stays current
 RESULTS_MAX = 32  # observations kept for result() and observation()
 FAILURES = {"capture_failed": "failed", "permission_denied": "declined", "window_gone": "unavailable"}
 TEXT_FAILURES = {**FAILURES, "ax_unavailable": "unavailable", "ax_empty": "unavailable"}  # of a look_window text request
-NEXT_CHECK = {"30s": 30.0, "2min": 120.0, "10min": 600.0, "never": None}
-QUESTIONS = [{"id": "need_image", "type": "yes_no", "text": "The window text does not show what this window is doing; is a screenshot needed?"},
-             {"id": "next_check", "type": "choice", "options": list(NEXT_CHECK),
-              "text": "How long until this window's text should be read again?"}]
+QUESTIONS = [{"id": "need_image", "type": "yes_no", "text": "The window text does not show what this window is doing; is a screenshot needed?"}]
 RULES = {"need_image": lambda state, q: (state.get("visual", False) or state.get("first_empty", False)
              or state.get("ax_chars", state["text_chars"]) < IMAGE_MIN
-             and state.get("ocr_chars", 0) < IMAGE_MIN, 0.6),
-         "next_check": lambda state, q: ("10min" if state.get("image_taken") else "2min", 0.5)}
+             and state.get("ocr_chars", 0) < IMAGE_MIN, 0.6)}
 
 
 def image_size(data):
@@ -168,7 +164,6 @@ class CaptureManager:
         self.budget = Budget(clock, db=budget_db, lock=budget_lock)
         self.windows = {}  # window_id -> {"meta", "hash", "ocr_for", "block": None|"secure_input"|"incognito"}
         self.open = {}  # request_id -> (window_id, reason, deadline)
-        self.due = None  # (window_id, ts) of the next text request
         self._secure = False  # the last attention heartbeat's secure_input: blocks every window
         self._view = None
         self.observations = {}  # request_id -> one request's record (see _request); leaves pending once
@@ -331,8 +326,6 @@ class CaptureManager:
         with self._lock:
             if not valid():
                 return
-            delay = 30 if self.on_image is not None else NEXT_CHECK[answers["next_check"]]
-            self.due = None if delay is None else (window_id, self.clock() + delay)
             repeat_due = self.on_image is not None and self.clock()-self.windows[window_id].get('image_at',0)>=30
             if answers["need_image"] and self.vision is not None and not self._blocked(window_id) \
                     and (not self.windows[window_id]["image_taken"] or repeat_due) \
@@ -452,19 +445,20 @@ class CaptureManager:
         with self._lock:
             self._sync_policy()
             self._expire()
-            pending, focus = self._focus_decision, self.focus()
+            pending = self._focus_decision
+            focus = self.focus() if pending is not None else None
             if pending is not None and focus is not None and focus.get("window_id") == pending[0]:
                 self._focus_decision = None
                 pending[1]()
+            now = self.clock()
             for state in self.windows.values():
+                if "text_ts" in state and now - state["text_ts"] > WINDOW_TEXT_FRESH:
+                    for key in ("text", "text_ts", "text_epoch"):
+                        state.pop(key, None)
                 pending = state.get("ocr_decision")
-                if pending is not None and pending[0] <= self.clock():
+                if pending is not None and pending[0] <= now:
                     state["ocr_decision"] = None
                     pending[1]()
-            if self.due is not None and self.due[1] <= self.clock():
-                window_id, self.due = self.due[0], None
-                if not self._blocked(window_id):
-                    self._request(window_id, "text", "next_check")
 
     def secure_input(self, on):
         """From each /context/attention heartbeat; True holds until a heartbeat says False."""
@@ -692,7 +686,7 @@ class CaptureManager:
     def _bump(self):
         """Nothing seen or asked for under the previous policy is used any more."""
         self.policy_epoch += 1
-        self.due = self._pending_text_decision = self._focus_decision = None
+        self._pending_text_decision = self._focus_decision = None
         self._view = None
         for request_id in self.open:
             self.budget.release(request_id)

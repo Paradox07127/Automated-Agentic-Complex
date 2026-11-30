@@ -35,6 +35,7 @@ export interface SurfacePorts {
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
   /** Shared `workspace.watch` broadcaster; direct `helper.request` used if omitted. */
   workspace?: WorkspaceWatch;
+  eventDriven?: boolean;
   link: SurfaceLink;
   /** The pointer in C3 global points. */
   cursor(): { x: number; y: number };
@@ -99,14 +100,18 @@ export class SurfaceSource {
   private workspaceWatched = false;
   private failed: string | null = null;
   private readonly stops: (() => void)[] = [];
+  private stopTick: (() => void) | null = null;
+  private frontKey: string | null = null;
 
   constructor(ports: SurfacePorts) {
     this.ports = ports;
-    this.stops.push(ports.link.on((e) => this.linkEvent(e)), ports.every(TICK_MS, () => this.tick()));
+    this.stops.push(ports.link.on((e) => this.linkEvent(e)));
     if (ports.workspace) this.stops.push(ports.workspace.subscribe((data) => this.workspaceChanged(data)));
   }
 
   stop(): void {
+    this.stopTick?.();
+    this.stopTick = null;
     for (const s of this.stops.splice(0)) s();
   }
 
@@ -117,8 +122,14 @@ export class SurfaceSource {
 
   /** Each attention sample: without `workspace.watch`'s `front_pid` its front app stands in for the one at start
    *  until the watch speaks. */
-  sampled(s: AttentionSample): void {
+  sampled(s: AttentionSample, freshWorkspace = true): void {
     if (!this.frontWatched) this.frontPid = s.front?.pid ?? null;
+    if (!this.ports.eventDriven || !freshWorkspace) return;
+    const key = JSON.stringify([s.front?.pid, s.front?.windowId, s.frontBounds, s.front?.title]);
+    if (this.frontKey !== key) {
+      this.frontKey = key;
+      this.changed();
+    }
   }
 
   /** The helper said hello (true) or went (false). */
@@ -126,6 +137,8 @@ export class SurfaceSource {
     this.running = running;
     this.screens = null;
     if (!running) {
+      this.frontWatched = false;
+      this.frontKey = null;
       // No reads without the helper: the tracked windows stop and the renderer drops them after 250 ms.
       if (this.conn) this.conn.input = null;
       return;
@@ -203,9 +216,12 @@ export class SurfaceSource {
   private linkEvent(e: LinkEvent): void {
     if (e.kind === 'hello') {
       this.conn = new Connection(e.hello.pid, e.hello.capabilities.includes('surfaces'));
+      this.stopTick ??= this.ports.every(TICK_MS, () => this.tick());
       return;
     }
     if (e.kind === 'lost') {
+      this.stopTick?.();
+      this.stopTick = null;
       this.conn = null;
       return;
     }
@@ -245,10 +261,10 @@ export class SurfaceSource {
     let latest: SurfaceInput | null = null;
     const body = this.body(c);
     const coverPaused = (this.ports.systemPaused?.() ?? false) || c.dragging || link.hidden || c.tracking?.attached != null;
-    let interval = c.tracking === null ? Infinity : TRACKING.snapshotInterval;
+    let interval = this.ports.eventDriven || c.tracking === null ? Infinity : TRACKING.snapshotInterval;
     if (c.tracks.size > 0) interval = TRACKING.trackInterval;
-    if (!coverPaused && body !== null) interval = Math.min(interval, COVER.readInterval);
-    this.read(c, now, interval);
+    if (!this.ports.eventDriven && !coverPaused && body !== null) interval = Math.min(interval, COVER.readInterval);
+    if (!link.hidden && !this.ports.systemPaused?.()) this.read(c, now, interval);
     if (c.input !== null) {
       const snapshot = c.input;
       c.inputFresh = false;
@@ -257,8 +273,8 @@ export class SurfaceSource {
       // judges each read once; tracking reuses the cached read every tick.
       if (fresh) {
         c.coverSurfaces.update(full);
-        if (!coverPaused && body !== null) latest = full;
       }
+      if ((fresh || this.ports.eventDriven) && !coverPaused && body !== null) latest = full;
       for (const m of c.tracking?.tick(now, body, () => (c.inputRevision === c.readRevision ? full : null)) ?? []) {
         if (m.kind === 'surface' && m.update.state === 'gone') c.tracks.delete(m.update.track_id);
         this.send(m);

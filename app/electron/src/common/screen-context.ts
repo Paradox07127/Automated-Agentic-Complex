@@ -106,7 +106,7 @@ export class CaptureTriggers {
   private notifiedAt: number | null = null;
 
   update(now: number, frontWindowId: number | null, frontApp: string | null, focusedElement: string | null,
-    user: { presence: string; absence: unknown }): boolean {
+    user: { presence: string; absence: unknown }, periodic = true): boolean {
     const nowAway = ABSENT.includes(user.presence);
     const returned = this.absent && user.absence === null;
     const changed = !this.started || frontApp !== this.app || frontWindowId !== this.windowId || focusedElement !== this.focus || returned;
@@ -128,13 +128,18 @@ export class CaptureTriggers {
       this.notifiedAt = null;
       return true;
     }
-    if (now - this.lastRead >= BACKOFF[this.step]!) {
+    if (periodic && now - this.lastRead >= BACKOFF[this.step]!) {
       this.lastRead = now;
       this.step = Math.min(this.step + 1, BACKOFF.length - 1);
       this.notifiedAt = null;
       return true;
     }
     return false;
+  }
+
+  /** The deadline for a notification's debounced read. */
+  notificationDue(): number | null {
+    return this.notifiedAt === null ? null : Math.max(this.notifiedAt + NOTIFICATION_DELAY, this.lastRead + BACKOFF[0]!);
   }
 
   /** A re-read found new content. */

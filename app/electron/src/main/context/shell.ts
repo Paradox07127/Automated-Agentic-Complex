@@ -26,6 +26,7 @@ export interface ShellContextOptions {
   settings(): Record<string, unknown>;
   /** The attention sampler, whose `user` the automatic reads follow; null without one. */
   attention(): { readonly user: UserAnswer } | null;
+  refreshAttention?(): void;
   ownPids(): readonly number[];
   log(line: string): void;
   /** Tests drive the timers; Unix milliseconds. */
@@ -40,7 +41,7 @@ export interface ShellContext {
   helper(running: boolean): void;
   event(name: string, data: Record<string, unknown>): void;
   /** Each attention sample (`onSample`). */
-  sampled(s: AttentionSample): void;
+  sampled(s: AttentionSample, freshWorkspace?: boolean): void;
   /** Every `/feed` event. */
   feed(e: { event: string; data: string }): void;
   /** ContextCapturer.lookNow's answer. */
@@ -105,13 +106,14 @@ export function shellContext(o: ShellContextOptions): ShellContext | null {
     // `store.saved()` nil is the default policy, `contextPolicy({})`.
     policy: () => contextPolicy(o.settings()),
     user: () => o.attention()?.user ?? NO_ANSWER,
+    ...(o.refreshAttention && { refreshAttention: o.refreshAttention }),
     ownPids: o.ownPids, newId: () => randomUUID().toUpperCase(), now: clock.now, every: clock.every, after: clock.after, log: o.log,
   });
   return {
     agentd: (running) => { if (running) capturer.start(); else capturer.stop(); },
     helper: (running) => capturer.helper(running),
     event: (name, data) => capturer.event(name, data),
-    sampled: (s) => capturer.update(s),
+    sampled: (s, freshWorkspace) => capturer.update(s, freshWorkspace),
     feed: (e) => capturer.feed(e),
     look: async () => {
       const { title, result } = await capturer.look();

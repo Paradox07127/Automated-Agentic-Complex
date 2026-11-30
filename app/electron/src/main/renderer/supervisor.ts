@@ -268,6 +268,7 @@ export class RendererSupervisor {
   private requests = 0;
   /** Set by stop: the shell is quitting, and nothing starts the renderer again. */
   private ended = false;
+  private enabled = true;
   private _loading: Loading = { kind: 'hidden' };
 
   constructor(options: RendererOptions) {
@@ -291,6 +292,19 @@ export class RendererSupervisor {
     if (this.current.kind === 'stopped') this.startAvatar();
   }
 
+  /** Hidden avatars own no renderer process. Wait for the previous child before starting again. */
+  setEnabled(enabled: boolean): void {
+    if (this.ended || this.enabled === enabled) return;
+    this.enabled = enabled;
+    if (!enabled) {
+      void this.halt('hidden');
+      return;
+    }
+    this.backoff.reset();
+    if (this.stopping) void this.stopping.then(() => this.startAvatar());
+    else this.startAvatar();
+  }
+
   /** Stops it and starts it again with a fresh backoff and `reload`'s config; keeps it running when that throws. */
   restart(): Promise<void> {
     let config: Config;
@@ -300,10 +314,11 @@ export class RendererSupervisor {
       appendLog(this.config.supportDir, 'companion', `restart avatar: config.json unreadable: ${e instanceof Error ? e.message : String(e)}`);
       return Promise.resolve();
     }
+    this.config = config;
+    if (!this.enabled) return this.stopping ?? Promise.resolve();
     const stopped = this.halt('restart'), request = this.requests;
     return stopped.then(() => {
       if (request !== this.requests) return;
-      this.config = config;
       this.backoff.reset();
       this.startAvatar();
     });
@@ -363,7 +378,7 @@ export class RendererSupervisor {
   }
 
   private startAvatar(): void {
-    if (this.ended) return;
+    if (this.ended || !this.enabled || this.stopping || this.child) return;
     const failure = rendererPreflight(this.config);
     if (failure !== null) return this.setState(failure);
     const character = this.options.character();
@@ -498,7 +513,9 @@ export class RendererSupervisor {
     this.clearStartupStatus();
     if (child !== null && live) {
       // After quit it gets the whole timeout; SIGTERM would cut its quit path.
+      const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
       await stopChild(child, () => { if (this.options.link?.sendQuit(reason) !== true) child.kill('SIGTERM'); }, RENDERER_TIMING.stop * 1000);
+      await exited;
     }
     const quit = this.quitReasons.get(gen);
     if (quit !== undefined && !quit.logged) {

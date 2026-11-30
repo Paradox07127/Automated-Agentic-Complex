@@ -18,7 +18,7 @@ import { current } from '../../common/settings.ts';
 import { type Bust, CHEST, type CmdMode, type PanelKind } from '../../common/desktop-layout.ts';
 import { parseSay, say } from '../../common/desktop-say.ts';
 import type { MenuAnnouncement } from '../../common/menus.ts';
-import type { Cancel, EventSource, PageSession } from '../../common/page.ts';
+import type { Cancel, EventSource, PageSession, StreamEvent } from '../../common/page.ts';
 import type { AvatarPlacement, Point, Rect, ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { type Notify, StackDecisions, StackSource, type StackSourceOptions } from '../../common/stack-source.ts';
@@ -132,6 +132,27 @@ export class DesktopAssembly {
     },
   };
   private readonly recent = new PushSource('recent');
+  private bubbleStartup: DesktopCommand[] = [];
+  private bubbleStartupUntil = 0;
+  private readonly bubbleCommands: EventSource = {
+    subscribe: (afterSeq, onEvent) => {
+      const cancel = this.command.subscribe(afterSeq, onEvent);
+      if (Date.now() < this.bubbleStartupUntil) {
+        for (const command of this.bubbleStartup) onEvent({ event: 'command', id: null, data: JSON.stringify(command) });
+      }
+      return cancel;
+    },
+  };
+  private readonly consoleCommands: EventSource = {
+    subscribe: (afterSeq, onEvent) => {
+      const cancel = this.consoleCommand.subscribe(afterSeq, onEvent);
+      if (this.follow.consoleOpen) onEvent({ event: 'command', id: null, data: '{"kind":"openConsole"}' });
+      return cancel;
+    },
+  };
+  private readonly openingFeed: Partial<Record<'bubble' | 'chip', StreamEvent[]>> = {};
+  private presenceInFlight = false;
+  private presenceDirty = false;
   private readonly panels: Record<PanelKind, DesktopPanel>;
   private readonly follow: DesktopFollow;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -161,6 +182,8 @@ export class DesktopAssembly {
   /** The menu bar button the console last opened under (placement space). */
   private statusItem: Rect | null = null;
   private unlisten: Cancel[] = [];
+  private stopOutsideClicks: Cancel | null = null;
+  private presenceWanted = false;
 
   constructor(options: DesktopOptions) {
     this.o = options;
@@ -246,29 +269,37 @@ export class DesktopAssembly {
     this.o.onTypingChanged?.(next);
   }
 
-  /** Loads bubble and chip eagerly; secondary panels (`cmd`, `console`, `dock`) load on first demand. */
+  /** Panel windows start when their model has something to show. */
   start(): void {
-    this.panels.bubble.start();
-    this.panels.chip.start();
     if (this.testCommand) {
-      if (this.testCommand.mode === 'console') this.panels.console.start();
-      else if (this.testCommand.mode !== 'input') this.panels.cmd.start();
+      const { after, mode } = this.testCommand;
+      setTimeout(() => {
+        if (!this.started) return;
+        if (mode === 'input') this.openQuickInput();
+        else if (mode === 'console') this.openConsole(null);
+        else this.open(mode);
+      }, after * 1000);
+      this.testCommand = null;
     }
     this.recentChanged();
     if (this.hotkeyOn) this.hotkey.register(quickInputHotkey(this.o.configPath));
     this.started = true;
-    void this.pollPresence();
-    this.presencePolling();
-    this.hoverTimer ??= setInterval(() => this.hoverTick(), TICK_MS);
+    this.syncPresenceDemand();
+    this.syncHoverTimer();
     if (this.unlisten.length > 0) return;
-    const { noteLine, mouseDowns } = this.o;
+    const { noteLine } = this.o;
     if (this.o.feed) {
       this.unlisten.push(this.o.feed.subscribe(null, (e) => {
-        if (e.event === 'line') noteLine?.();
-        else if (e.event === 'presence') void this.pollPresence();
+        if (e.event === 'line' || e.event === 'turn_accepted') {
+          if (e.event === 'line') noteLine?.();
+          this.wakeForLine(e);
+        } else if (e.event === 'presence') void this.pollPresence();
+        else if (e.event === 'reset' || e.event === 'gap') {
+          delete this.openingFeed.bubble;
+          delete this.openingFeed.chip;
+        }
       }, () => { void this.pollPresence(); }));
     }
-    if (mouseDowns) this.unlisten.push(mouseDowns(() => this.mouseDown()));
   }
 
   /** `hotkey_quick_input` registers its new name; the hot keys in
@@ -280,6 +311,8 @@ export class DesktopAssembly {
 
   /** `desktop.onState` goes out now, not at the next presence poll. */
   pushState(): void {
+    this.syncHoverTimer();
+    this.syncPresenceDemand();
     const dock = this.dockView();
     this.dockSent = JSON.stringify(dock);
     this.state.send({ ...this.o.state(), dock });
@@ -292,6 +325,7 @@ export class DesktopAssembly {
 
   /** A short line in the bubble, such as why a click on her asked nothing. */
   notice(text: string): void {
+    this.wakeBubble([{ kind: 'notice', text }]);
     this.command.send({ kind: 'notice', text });
   }
 
@@ -303,6 +337,7 @@ export class DesktopAssembly {
 
   /** 去处理: the stack expands and leaves 历史 for the cards. */
   bringToFront(): void {
+    this.wakeBubble([{ kind: 'expandStack' }]);
     this.command.send({ kind: 'expandStack' });
     this.source.focusNow();
     this.kick();
@@ -320,7 +355,9 @@ export class DesktopAssembly {
   }
 
   stop(): void {
-    this.started = false;
+    this.started = this.presenceWanted = false;
+    this.stopOutsideClicks?.();
+    this.stopOutsideClicks = null;
     if (this.timer) clearInterval(this.timer);
     if (this.presenceTimer) clearInterval(this.presenceTimer);
     if (this.hoverTimer) clearInterval(this.hoverTimer);
@@ -404,12 +441,14 @@ export class DesktopAssembly {
 
   /** Opens 快速输入 in the bubble, closing the command layer and the console; `first` goes out just before the open. */
   openQuickInput(first?: DesktopCommand, prefill?: string): void {
+    this.wakeBubble([...(first ? [first] : []), { kind: 'open', mode: 'input', ...(prefill === undefined ? {} : { prefill }) }]);
     this.follow.openQuickInput(prefill, first);
     this.kick();
   }
 
   /** The bubble page put 快速输入 away (`window.releaseKey`). */
   closeQuickInput(): void {
+    this.bubbleStartup = [];
     this.follow.closeQuickInput();
     this.kick();
   }
@@ -429,9 +468,44 @@ export class DesktopAssembly {
   /** A hidden bubble that gets an approval shows its card with her snap; once none waits the snap ends. */
   private pushed(ids: string[]): void {
     this.stackCards = ids.length;
+    if (ids.length > 0) this.wakeBubble();
     const presenting = ids.some((id) => this.source.presents(id));
     if (presenting && !this.panels.bubble.isShown) this.follow.present('bubble', randomUUID());
     else if (!presenting) this.follow.dismissPresent('bubble');
+  }
+
+  private wakeBubble(commands: DesktopCommand[] = []): void {
+    if (!this.panels.bubble.loaded) this.bubbleStartup = [];
+    if (commands.length > 0 && !this.panels.bubble.isShown) {
+      this.bubbleStartup = commands;
+      this.bubbleStartupUntil = Date.now() + 4000;
+    }
+    if (!this.panels.bubble.loaded) this.panels.bubble.start();
+    this.syncPresenceDemand();
+  }
+
+  private wakeForLine(event: StreamEvent): void {
+    for (const kind of ['bubble', 'chip'] as const) {
+      if (kind === 'chip' && this.o.avatarHidden()) continue;
+      if (!this.panels[kind].loaded) {
+        this.openingFeed[kind] = [];
+        if (kind === 'bubble') this.wakeBubble();
+        else this.panels[kind].start();
+      }
+      const queued = this.openingFeed[kind];
+      if (!queued) continue;
+      queued.push(event);
+      if (queued.length > 64) queued.shift();
+    }
+  }
+
+  private syncHoverTimer(): void {
+    const want = this.started && !this.o.systemPaused?.() && (!this.o.avatarHidden() || dockOpen(this.dock));
+    if (want && this.hoverTimer === null) this.hoverTimer = setInterval(() => this.hoverTick(), TICK_MS);
+    else if (!want && this.hoverTimer !== null) {
+      clearInterval(this.hoverTimer);
+      this.hoverTimer = null;
+    }
   }
 
   /** One step of the hover buttons' dead zone at the pointer; `desktop.onState` goes out when `dock` changed. */
@@ -443,7 +517,7 @@ export class DesktopAssembly {
     const was = dockOpen(this.dock);
     this.dock = dockStep(this.dock, { p: this.o.mouse(), enter: within(ENTER_GROW), keep: within(KEEP_GROW), body: s.body,
       dock: placed?.card ?? null, blocked, held: this.talking }, performance.now() / 1000);
-    if (dockOpen(this.dock)) this.panels.dock.start();
+    if (!was && dockOpen(this.dock)) this.panels.dock.start();
     if (JSON.stringify(this.dockView()) !== this.dockSent) this.pushState();
     if (this.dockShown !== this.dockHeard) {
       this.dockHeard = this.dockShown;
@@ -457,23 +531,69 @@ export class DesktopAssembly {
     return { open: dockOpen(this.dock), side: side === 'left' || side === 'above' ? side : 'right', compact: !!body && body.h < COMPACT_HEIGHT };
   }
 
+  private syncPresenceDemand(): void {
+    const want = this.started && (!this.o.avatarHidden() || this.follow.consoleOpen || this.follow.cmdMode !== null
+      || this.follow.quickInputOpen || this.panels.bubble.isShown);
+    if (want === this.presenceWanted) return;
+    this.presenceWanted = want;
+    if (want) void this.pollPresence();
+    else this.presencePolling();
+  }
+
   private async pollPresence(): Promise<void> {
+    if (!this.presenceWanted) return;
+    if (this.presenceInFlight) {
+      this.presenceDirty = true;
+      return;
+    }
+    this.presenceInFlight = true;
     try {
       const reply = await this.o.request('GET', '/desktop/presence');
       if (reply.status !== 200) throw new Error(`HTTP ${reply.status}`);
-      this.presence.send(JSON.parse(reply.body));
+      if (!this.presenceWanted) return;
+      const presence = JSON.parse(reply.body);
+      this.presence.send(presence);
+      this.presentPresence(presence);
       this.failingSince = null;
     } catch {
       const now = Date.now();
       this.failingSince ??= now;
-      if (now - this.failingSince >= PRESENCE_OFFLINE_MS) this.presence.send({ offline: true });
+      if (this.started && now - this.failingSince >= PRESENCE_OFFLINE_MS) {
+        this.presence.send({ offline: true });
+        if (!this.o.avatarHidden()) this.panels.chip.start();
+      }
+    } finally {
+      this.presenceInFlight = false;
     }
-    this.presencePolling();
+    if (this.presenceDirty && this.started) {
+      this.presenceDirty = false;
+      void this.pollPresence();
+    } else this.presencePolling();
+  }
+
+  private presentPresence(p: Record<string, unknown>): void {
+    const role = p.role as { state?: string } | undefined;
+    const agent = p.agent as { state?: string; since?: number } | undefined;
+    const now = Number(p.sampled_at ?? Date.now() / 1000);
+    const pending = p.pending as Record<string, unknown> | undefined;
+    const sessions = Array.isArray(p.sessions) ? p.sessions : [];
+    if (p.thought && p.proactive_speech !== false) this.wakeBubble();
+    if (this.o.avatarHidden() || this.panels.chip.loaded) return;
+    const waiting = ['approvals', 'questions'].some((key) => {
+      const rows = pending?.[key];
+      return (Array.isArray(rows) && rows.length > 0) || Number(pending?.[`${key}_more`] ?? 0) > 0;
+    });
+    const recent = (since: unknown) => typeof since === 'number' && now - since < 8;
+    const relevant = (role?.state && ['thinking', 'running_tool', 'subagent', 'compacting', 'background', 'awaiting_approval', 'awaiting_input', 'error'].includes(role.state))
+      || agent?.state === 'failed' || (agent?.state === 'done' && recent(agent.since))
+      || waiting || Number(pending?.observed_waiting ?? 0) > 0
+      || sessions.some((s) => s?.own_app || ['needs_you', 'error'].includes(s?.status) || (s?.status === 'done' && recent(s.updated_at)));
+    if (relevant) this.panels.chip.start();
   }
 
   /** The presence poll timer runs, between start and stop, only while there is no feed or the feed is failing. */
   private presencePolling(): void {
-    const want = this.started && (!this.o.feed || this.failingSince !== null);
+    const want = this.presenceWanted && (!this.o.feed || this.failingSince !== null);
     if (want && !this.presenceTimer) {
       this.presenceTimer = setInterval(() => {
         if (!this.o.systemPaused?.()) void this.pollPresence();
@@ -488,6 +608,12 @@ export class DesktopAssembly {
   private kick(): void {
     this.notifyTyping();
     this.tick();
+    this.syncPresenceDemand();
+    if (this.started && this.follow.closesOnOutsideClick) this.stopOutsideClicks ??= this.o.mouseDowns?.(() => this.mouseDown()) ?? null;
+    else if (this.stopOutsideClicks) {
+      this.stopOutsideClicks();
+      this.stopOutsideClicks = null;
+    }
     if (!this.follow.wantsTicks || this.timer) return;
     this.timer = setInterval(() => this.tick(), TICK_MS);
   }
@@ -514,12 +640,6 @@ export class DesktopAssembly {
     const watch = (op: string, source: EventSource): Handler<PageSession> => ([id], page) => {
       page.subscribe(page.generation, op, subscriptionId(id), source, null);
       p.markAlive(op);
-      const test = this.testCommand;
-      const mode = test?.mode;
-      if (test && mode && op === 'window.onAnchor' && p === this.panels[mode === 'input' ? 'bubble' : mode === 'console' ? 'console' : 'cmd']) {
-        this.testCommand = null;
-        setTimeout(() => (mode === 'input' ? this.openQuickInput() : mode === 'console' ? this.openConsole(null) : this.open(mode)), test.after * 1000);
-      }
       return null;
     };
     const kind = (Object.keys(this.panels) as PanelKind[]).find((k) => this.panels[k] === p);
@@ -543,13 +663,27 @@ export class DesktopAssembly {
     };
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
     const own: [string, Handler<PageSession>][] = [
+      ...(this.o.feed && (kind === 'bubble' || kind === 'chip') ? [['feed.subscribe', ([id, afterSeq], page) => {
+        const feed = this.o.feed!;
+        const source: EventSource = {
+          subscribe: (after, onEvent, onReload) => {
+            if (after === null) {
+              for (const event of this.openingFeed[kind] ?? []) onEvent(event);
+            }
+            delete this.openingFeed[kind];
+            return feed.subscribe(after, onEvent, onReload);
+          },
+        };
+        page.subscribe(page.generation, 'feed', subscriptionId(id), source, typeof afterSeq === 'string' ? afterSeq : null);
+        return null;
+      }] as [string, Handler<PageSession>]] : []),
       ['window.onAnchor', watch('window.onAnchor', p.anchor)],
       ['window.onVisibility', watch('window.onVisibility', p.visibility)],
       ['window.onPointer', watch('window.onPointer', p.pointer)],
       ['stack.onCards', watch('stack.onCards', this.source)],
       ['desktop.onState', watch('desktop.onState', this.state)],
       ['desktop.onPresence', watch('desktop.onPresence', this.presence)],
-      ['desktop.onCommand', watch('desktop.onCommand', kind === 'console' ? this.consoleCommand : kind === 'cmd' ? this.cmdCommands : this.command)],
+      ['desktop.onCommand', watch('desktop.onCommand', kind === 'console' ? this.consoleCommands : kind === 'cmd' ? this.cmdCommands : kind === 'bubble' ? this.bubbleCommands : this.command)],
       ['desktop.onRecent', watch('desktop.onRecent', this.recent)],
       ...this.recentOps(),
       ['window.setInteractiveRegions', ([list, glass]) => {

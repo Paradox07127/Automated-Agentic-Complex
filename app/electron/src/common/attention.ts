@@ -391,12 +391,14 @@ export class AttentionBeats {
   private readonly beat: () => void;
   private readonly poll: () => void;
   private readonly every: (ms: number, fn: () => void) => () => void;
+  private readonly interval: number;
   private cancel: (() => void) | null = null;
 
-  constructor(beat: () => void, poll: () => void, every: (ms: number, fn: () => void) => () => void) {
+  constructor(beat: () => void, poll: () => void, every: (ms: number, fn: () => void) => () => void, interval = AttentionBeats.INTERVAL_MS) {
     this.beat = beat;
     this.poll = poll;
     this.every = every;
+    this.interval = interval;
   }
 
   get running(): boolean {
@@ -405,7 +407,7 @@ export class AttentionBeats {
 
   start(): void {
     if (this.cancel !== null) return;
-    this.cancel = this.every(this.paused ? AttentionBeats.PAUSED_INTERVAL_MS : AttentionBeats.INTERVAL_MS, () => this.tick());
+    this.cancel = this.every(this.paused ? AttentionBeats.PAUSED_INTERVAL_MS : this.interval, () => this.tick());
   }
 
   stop(): void {
@@ -423,7 +425,7 @@ export class AttentionBeats {
     this.paused = value;
     if (this.running) {
       this.cancel?.();
-      this.cancel = this.every(value ? AttentionBeats.PAUSED_INTERVAL_MS : AttentionBeats.INTERVAL_MS, () => this.tick());
+      this.cancel = this.every(value ? AttentionBeats.PAUSED_INTERVAL_MS : this.interval, () => this.tick());
       if (!value) this.beat();
     }
   }

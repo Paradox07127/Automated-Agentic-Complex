@@ -389,8 +389,6 @@ export class HostLink {
   /** Listens (unix) or begins connecting (pipe); a unix start that fails leaves `startError` set. */
   async start(): Promise<void> {
     this.stopped = false;
-    this.tickTimer = setInterval(() => this.tick(), LINK_TIMING.tick * 1000);
-    if (this.options.cursor) this.cursorTimer = setInterval(() => this.sampleCursor(), CURSOR.sample * 1000);
     if (this.options.transport === 'pipe') {
       this._listening = true;
       this.dial();
@@ -758,6 +756,7 @@ export class HostLink {
     this.write(c, companionHello(this.options.pid, this.options.build, capabilities, c.traceEpoch));
     if (this._hidden) this.command(c, { v: 1, type: 'set_visible', visible: false });
     else this.options.onAvatarShown?.();
+    this.syncLinkTimers();
     this.updateFpsTier(c, true);
     // The touch switches after the tier.
     this.sendTouchSettings(c);
@@ -1014,6 +1013,7 @@ export class HostLink {
       if (character) this.emit({ kind: 'character', event: { kind: 'failed', id: character.id, reason: 'connection_lost' } });
       if (appearance) this.emit({ kind: 'appearance', event: { kind: 'failed', id: appearance.id, reason: 'connection_lost' } });
       if (layers) this.emit({ kind: 'layers', event: { kind: 'failed', hidden: layers.hidden, reason: 'connection_lost' } });
+      this.syncLinkTimers();
       this.emit({ kind: 'lost', reason });
     }
     this.redial();
@@ -1170,6 +1170,7 @@ export class HostLink {
    *  the next connection. False without an avatar. */
   setSystemPaused(paused: boolean): boolean {
     this.systemPaused = paused;
+    this.syncLinkTimers();
     const c = this.conn;
     if (c?.hello == null) return false;
     this.updateFpsTier(c, true);
@@ -1179,6 +1180,21 @@ export class HostLink {
   /** `rect` in window points, null without a target window; false without an avatar. */
   sendPointAt(nudgeId: string, rect: Box | null): boolean {
     return this.send({ v: 1, type: 'point_at', nudge_id: nudgeId, kind: 'alert', rect });
+  }
+
+  private syncLinkTimers(): void {
+    const connected = !this.stopped && this.conn?.hello != null;
+    if (connected && this.tickTimer === null) this.tickTimer = setInterval(() => this.tick(), LINK_TIMING.tick * 1000);
+    else if (!connected && this.tickTimer !== null) {
+      clearInterval(this.tickTimer);
+      this.tickTimer = null;
+    }
+    const want = connected && this.options.cursor !== undefined && !this._hidden && !this.systemPaused;
+    if (want && this.cursorTimer === null) this.cursorTimer = setInterval(() => this.sampleCursor(), CURSOR.sample * 1000);
+    else if (!want && this.cursorTimer !== null) {
+      clearInterval(this.cursorTimer);
+      this.cursorTimer = null;
+    }
   }
 
   /** Every CURSOR.sample s; `cursor` when it moved, near her or CURSOR.keepalive
@@ -1261,8 +1277,10 @@ export class HostLink {
   }
 
   /** Kept for the next connection; hidden also sends the `paused` tier. False without an avatar. */
-  setVisible(visible: boolean): boolean {
+  setVisible(visible: boolean, send = true): boolean {
     this._hidden = !visible;
+    this.syncLinkTimers();
+    if (!send) return false;
     const c = this.conn;
     if (c?.hello == null) return false;
     this.command(c, { v: 1, type: 'set_visible', visible }, (r) => { if (visible && r.ok) this.options.onAvatarShown?.(); });

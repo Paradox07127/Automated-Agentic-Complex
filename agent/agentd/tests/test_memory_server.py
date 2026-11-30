@@ -870,6 +870,7 @@ class DerivedFactsTest(MemoryServerCase):
         config.write_text(json.dumps({"share_page_text": False}), encoding="utf-8")
         self.server.sync_privacy()
         self.assertEqual(self.episodes.between(0, self.now), [])
+        self.assertTrue(wait_for(lambda: not self.in_window(CAT)))
         self.assertDerivedGone(facts, other, line_id, count)
 
     def test_a_revocation_a_line_notices_under_the_mouth_lock_does_not_hang(self):
@@ -885,9 +886,7 @@ class DerivedFactsTest(MemoryServerCase):
             noticed.join(2)
             self.assertFalse(noticed.is_alive())
             self.assertEqual(self.deleted(), facts)  # the facts go at once; the turns that said them once it is free
-        deadline = time.monotonic() + 2
-        while self.row(line_id)["state"] != "cancelled" and time.monotonic() < deadline:
-            time.sleep(0.01)
+        self.assertTrue(wait_for(lambda: not self.in_window(CAT)))
         self.assertDerivedGone(facts, other, line_id, count)
 
     def test_cascade_lists_the_facts_a_delete_removes_while_correction_keeps_siblings(self):

@@ -304,7 +304,12 @@ def check_answer(checks, name, request, got, hello, helper, trusted):
             want.update(element=None, window=None)  # the replay has no AX tree
             if params.get('manual_accessibility'):
                 want['manual_accessibility'] = result.get('manual_accessibility')
-        checks.expect(result == want and isinstance(result.get('manual_accessibility', False), bool),
+        subscribed = result.get('subscribed')
+        if params['pid'] is not None:
+            want['subscribed'] = subscribed
+        valid = (subscribed is None if params['pid'] is None
+                 else isinstance(subscribed, list) and set(subscribed) <= set(params['notifications']))
+        checks.expect(result == want and valid and isinstance(result.get('manual_accessibility', False), bool),
                       f'{name} answers watching, the pid, its watch id and nothing read', f'result {shape(result)}')
     elif op == 'input.modifiers':
         checks.expect(set(result) == {'alt', 'shift', 'control', 'meta'} and all(isinstance(v, bool) for v in result.values()),

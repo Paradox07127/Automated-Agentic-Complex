@@ -38,6 +38,7 @@ export interface PanelOptions {
 
 const FREEZE_SLOP = 12;
 const HIDE_DELAY_MS = 1000;
+const IDLE_WINDOW_MS = 12_000;
 const THAW_DELAY_MS = 400;
 const SIZE_STEP = 2;
 /** `releaseKey` hides these routes' panels instead of ordering them front again. */
@@ -81,6 +82,7 @@ export class DesktopPanel implements FollowPanel {
   private pressedInRegion = false;
   private ignoring = true;
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private alive = false;
   /** Command panels only accept regions while their owner has opened a command. */
   private commandRequested = false;
@@ -97,6 +99,7 @@ export class DesktopPanel implements FollowPanel {
     this.o = options;
   }
 
+  get loaded(): boolean { return this.win !== null; }
   get isFrozen(): boolean { return this.frozen; }
   get isKey(): boolean { return !!this.win && !this.win.isDestroyed() && this.win.isFocused(); }
   get isDragging(): boolean { return this.drag !== null; }
@@ -125,8 +128,12 @@ export class DesktopPanel implements FollowPanel {
 
   /** Loads the page hidden; it shows once it has something to show. */
   start(): void {
-    if (this.win) return;
+    if (this.win) {
+      if (!this.isShown) this.reapWhenIdle();
+      return;
+    }
     const win = this.win = this.o.makeWindow();
+    this.reapWhenIdle();
     const contents = win.webContents, id = contents.id;
     const page = pageSessionFor(contents);
     this.o.register(contents, page);
@@ -186,14 +193,34 @@ export class DesktopPanel implements FollowPanel {
       page.end();
       this.o.unregister(id);
       this.win = null;
+      this.resetWindow();
     });
     void win.loadURL(this.o.url);
   }
 
   stop(): void {
-    this.endGlide();
     this.win?.destroy();
+    this.resetWindow();
     this.win = null;
+  }
+
+  private resetWindow(): void {
+    this.endGlide();
+    if (this.hideTimer !== null) clearTimeout(this.hideTimer);
+    if (this.idleTimer !== null) clearTimeout(this.idleTimer);
+    this.hideTimer = this.idleTimer = null;
+    this.isShown = this.awaitingFrame = this.alive = this.keyOnShow = this.commandRequested = false;
+    this.ignoring = true;
+    this.frame = this.preferredSize = null;
+    this.clearRegions();
+  }
+
+  private reapWhenIdle(): void {
+    if (this.idleTimer !== null) clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      if (!this.isShown) this.stop();
+    }, IDLE_WINDOW_MS);
   }
 
   /** The page subscribed to `op`. */
@@ -394,6 +421,8 @@ export class DesktopPanel implements FollowPanel {
   private updateShown(): void {
     const wanted = this.win !== null && this.regions.length > 0;
     if (wanted) {
+      if (this.idleTimer !== null) clearTimeout(this.idleTimer);
+      this.idleTimer = null;
       if (this.hideTimer) clearTimeout(this.hideTimer);
       this.hideTimer = null;
       if (this.isShown) return;
@@ -425,6 +454,7 @@ export class DesktopPanel implements FollowPanel {
     this.frozen = false;
     this.thawFrom = null;
     this.visibility.send(false);
+    this.reapWhenIdle();
     this.onVisibility();
   }
 

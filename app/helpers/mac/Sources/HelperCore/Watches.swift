@@ -364,6 +364,7 @@ enum AXWatch {
         let generation: Int
         let selected: Bool
         let value: Bool
+        let geometry: Bool
     }
 
     private static let lock = NSLock()
@@ -371,6 +372,7 @@ enum AXWatch {
     private static let replacing = NSLock()
     private static var states: [String: WatchState] = [:]
     private static var subscriptions: [String: Subscription] = [:]
+    private static var geometryWindows: [String: AXUIElement] = [:]
     /// Element reads run here, off the main thread that delivers the notifications, in their order.
     private static let reads = DispatchQueue(label: "ac-helper.ax-watch")
     private static let names: [String: [String]] = [
@@ -379,6 +381,7 @@ enum AXWatch {
         "title": [kAXTitleChangedNotification],
         "value": [kAXValueChangedNotification],
         "selection": [kAXSelectedTextChangedNotification],
+        "geometry": [kAXMovedNotification, kAXResizedNotification],
     ]
 
     /// The default subscription is the empty id.
@@ -422,14 +425,18 @@ enum AXWatch {
         let manual = flag(params, "manual_accessibility")
             ? AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success : nil
         let wanted = Set((params["notifications"] as? [String]) ?? [])
-        for (kind, list) in names where wanted.contains(kind) {
-            for name in list { AXObserverAddNotification(created, app, name as CFString, nil) }
+        var subscribed: [String] = []
+        for (kind, list) in names where wanted.contains(kind) && kind != "geometry" {
+            let results = list.map { AXObserverAddNotification(created, app, $0 as CFString, nil) }
+            if results.contains(.success) { subscribed.append(kind) }
         }
         let state = state(id)
         let generation = state.start()
         let subscription = Subscription(id: id, observer: created, pid: pid, generation: generation,
-                                        selected: flag(params, "read_selected_text"), value: flag(params, "read_value"))
+                                        selected: flag(params, "read_selected_text"), value: flag(params, "read_value"),
+                                        geometry: wanted.contains("geometry"))
         lock.withLock { subscriptions[id] = subscription }
+        if subscription.geometry && watchGeometry(subscription) { subscribed.append("geometry") }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(created), .commonModes)
         if WatchState.probe {
             state.send("ax.notification", notificationData(pid: pid, kind: "focus", element: NSNull(), sourceKey: nil, window: nil, watchId: id),
@@ -444,13 +451,18 @@ enum AXWatch {
             stop(id)
             return .cancelled
         }
-        return .success(result(pid: pid, watchId: id, element: JSON.optional(element), window: JSON.optional(window.map(windowJSON)),
-                               manual: manual))
+        var answer = result(pid: pid, watchId: id, element: JSON.optional(element),
+                            window: JSON.optional(window.map(windowJSON)), manual: manual)
+        answer["subscribed"] = subscribed.sorted()
+        return .success(answer)
     }
 
     private static func stop(_ id: String) {
         state(id).stop()
-        let old = lock.withLock { subscriptions.removeValue(forKey: id) }
+        let old = lock.withLock {
+            geometryWindows.removeValue(forKey: id)
+            return subscriptions.removeValue(forKey: id)
+        }
         if let old { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(old.observer), .commonModes) }
     }
 
@@ -464,6 +476,25 @@ enum AXWatch {
         }
         if let manual { answer["manual_accessibility"] = manual }
         return answer
+    }
+
+    /// Window movement notifications are registered on the focused window itself.
+    private static func watchGeometry(_ subscription: Subscription) -> Bool {
+        let reader = AXReader(pid: subscription.pid, limit: AX.probe)
+        let window = reader.element(reader.app(), kAXFocusedWindowAttribute)
+        return lock.withLock {
+            guard subscriptions[subscription.id]?.generation == subscription.generation else { return false }
+            let old = geometryWindows[subscription.id]
+            if let old, let window, CFEqual(old, window) { return true }
+            let events = names["geometry"] ?? []
+            if let old {
+                for name in events { AXObserverRemoveNotification(subscription.observer, old, name as CFString) }
+            }
+            geometryWindows[subscription.id] = window
+            guard let window else { return false }
+            let results = events.map { AXObserverAddNotification(subscription.observer, window, $0 as CFString, nil) }
+            return results.contains(.success)
+        }
     }
 
     /// Window and title notifications carry the focused window.
@@ -489,8 +520,9 @@ enum AXWatch {
         reads.async {
             let state = state(current.id)
             guard state.live(current.generation) else { return }
+            if current.geometry && kind == "window" { _ = watchGeometry(current) }
             let skipped = AX.skipped(current.pid)
-            let element = skipped ? nil : focusedElement(current)
+            let element = skipped || kind == "geometry" ? nil : focusedElement(current)
             let window = readsWindow(kind) ? JSON.optional(skipped ? nil : AXOps.focusedWindow(current.pid).map(windowJSON)) : nil
             state.send("ax.notification", notificationData(pid: current.pid, kind: kind, element: element ?? NSNull(), sourceKey: sourceKey,
                                                            window: window, watchId: current.id), current.generation)

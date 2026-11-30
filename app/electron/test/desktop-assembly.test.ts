@@ -42,10 +42,11 @@ const loaded: string[] = [];
 function fakeWindow(route: string, id: number, shown: (route: string) => void, moved: (route: string, b: Rectangle) => void) {
   const contents = Object.assign(new EventEmitter(), { id, send() {}, isDestroyed: () => false });
   let bounds = { x: 0, y: 0, width: 100, height: 100 };
-  return Object.assign(new EventEmitter(), {
+  const events = new EventEmitter();
+  return Object.assign(events, {
     webContents: contents, setFocusable() {}, loadURL: async (url: string) => { loaded.push(url); }, getBounds: () => bounds, isDestroyed: () => false,
     isFocused: () => false, showInactive() { shown(`show ${route}`); }, hide() { shown(`hide ${route}`); }, setIgnoreMouseEvents() {}, setOpacity() {}, focus() {},
-    destroy() {},
+    destroy() { events.emit('closed'); },
     setBounds(b: typeof bounds) { bounds = b; moved(route, b); },
   });
 }
@@ -113,6 +114,11 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
     entry.ops.get(op)!([7], page);
     return got;
   };
+  const watchState = () => {
+    const got: unknown[] = [];
+    desktop.stateSource.subscribe(null, (e) => got.push(JSON.parse(e.data)), () => {});
+    return got;
+  };
   const call = (route: string, op: string, args: unknown[]) => pages.get(route)!.ops.get(op)!(args, new PageSession(() => {}));
   const done = () => {
     if (!open.delete(done)) return;
@@ -120,7 +126,7 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
     rmSync(dir, { recursive: true, force: true });
   };
   open.add(done);
-  return { desktop, calls, bounds, watch, call, done, dir };
+  return { desktop, calls, bounds, watch, watchState, call, done, dir };
 }
 
 /** The assemblies a failed test left running: their timers would keep the test process alive. */
@@ -169,11 +175,11 @@ test('the 快速输入 hot key and desktop-offsets.json follow the config.json t
 test('pushState sends desktop.onState now; notice and openStack reach desktop.onCommand; openSessions opens the sessions page', async () => {
   const h = setup(['--no-attention']);
   h.desktop.start();
-  const states = h.watch('/bubble', 'desktop.onState');
-  const commands = h.watch('/bubble', 'desktop.onCommand');
+  const states = h.watchState();
   h.desktop.pushState();
   assert.deepEqual(states, [{ n: 1, dock: { open: false, side: 'right', compact: false } }]);
   h.desktop.notice('角色在忙，等这一轮做完');
+  const commands = h.watch('/bubble', 'desktop.onCommand');
   // 去处理 with no card says so in the bubble; with one the stack expands.
   assert.equal(await h.call('/bubble', 'desktop.action', ['openStack']), null);
   h.desktop.agentd(true);
@@ -188,8 +194,8 @@ test('desktop.notice from the wheel page reaches the bubble as a notice command;
   const h = setup(['--no-attention']);
   h.desktop.start();
   h.desktop.open('ring');
-  const commands = h.watch('/bubble', 'desktop.onCommand');
   assert.equal(await h.call('/cmd', 'desktop.notice', ['免打扰已开始 │ 14:30 恢复']), null);
+  const commands = h.watch('/bubble', 'desktop.onCommand');
   assert.deepEqual(commands, [{ kind: 'notice', text: '免打扰已开始 │ 14:30 恢复' }]);
   for (const bad of ['', '  ', 'x'.repeat(201), 3]) await assert.rejects(async () => h.call('/cmd', 'desktop.notice', [bad]), /invalid_args/);
   assert.equal(commands.length, 1);
@@ -230,15 +236,18 @@ test('stateSource replays the last desktop.onState to a page outside the panels 
   h.done();
 });
 
-test('each panel\'s window is made for its own overlay level (primary eager, secondary lazy on demand)', () => {
+test('each panel\'s window is made for its own overlay level (created on demand)', () => {
   const kinds: string[] = [];
   const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind) });
   h.desktop.start();
-  assert.deepEqual(kinds, ['bubble', 'chip']);
+  assert.deepEqual(kinds, []);
   h.desktop.open('ring');
-  assert.deepEqual(kinds, ['bubble', 'chip', 'cmd']);
+  assert.deepEqual(kinds, ['cmd']);
   h.desktop.openConsole(null);
-  assert.deepEqual(kinds, ['bubble', 'chip', 'cmd', 'console']);
+  assert.deepEqual(kinds, ['cmd', 'console']);
+  h.desktop.openQuickInput();
+  assert.deepEqual(kinds, ['cmd', 'console', 'bubble']);
+  assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), [{ kind: 'open', mode: 'input' }]);
   h.done();
 });
 
@@ -252,10 +261,11 @@ test('resetOffsets (复位浮窗 in the menus) clears every panel\'s user offset
   h.done();
 });
 
-test('the chip panel loads #/chip, shows with its circle\'s region beside her head and gets her anchor and desktop.onState', () => {
-  const h = setup(['--no-attention']);
+test('the chip panel loads #/chip, shows with its circle\'s region beside her head and gets her anchor and desktop.onState', async () => {
+  const h = setup(['--no-attention'], { request: async () => ({ status: 200, body: '{"role":{"state":"thinking"}}' }) });
   loaded.length = 0;
   h.desktop.start();
+  await settle();
   assert.equal(loaded.at(-1), 'app://x/stack.html#/chip');
   const anchors = h.watch('/chip', 'window.onAnchor');
   const states = h.watch('/chip', 'desktop.onState');
@@ -271,13 +281,15 @@ test('the chip panel loads #/chip, shows with its circle\'s region beside her he
   h.done();
 });
 
-test('on a 200 % display the page\'s reported size is the window\'s size in DIPs', () => {
+test('on a 200 % display the page\'s reported size is the window\'s size in DIPs', async () => {
   // A placement space of physical pixels, as on Windows; a DIP is two of them.
   const h = setup(['--no-attention'], {
+    request: async () => ({ status: 200, body: '{"role":{"state":"thinking"}}' }),
     toDip: (f) => ({ x: f.x / 2, y: (1964 - f.y - f.h) / 2, width: f.w / 2, height: f.h / 2 }),
     screens: () => [{ id: 1, frame: { x: 0, y: 0, w: 3024, h: 1964 }, visibleFrame: { x: 0, y: 0, w: 3024, h: 1914 } }],
   });
   h.desktop.start();
+  await settle();
   h.call('/chip', 'window.setContentSize', [{ width: 400, height: 36 }]);
   h.call('/chip', 'window.setInteractiveRegions', [[{ x: 182, y: 0, width: 36, height: 36 }]]);
   assert.ok(h.calls.includes('show /chip'));
@@ -332,7 +344,7 @@ test('A bubble left with no approval closes her snap at the push', async () => {
 test('the hover buttons open after a rest on her, go out in desktop.onState, and close with the wheel or a pick', async () => {
   const h = setup(['--no-attention'], { hovered: true });
   h.desktop.start();
-  const states = h.watch('/bubble', 'desktop.onState') as { dock: { open: boolean } }[];
+  const states = h.watchState() as { dock: { open: boolean } }[];
   const open = () => states.at(-1)?.dock.open === true;
   await new Promise((resolve) => setTimeout(resolve, 150));
   assert.equal(open(), false, 'not yet at 150 ms');
@@ -364,7 +376,7 @@ test('The hover buttons do not open while she walks, and do once she stops', asy
   const h = setup(['--no-attention'], { hovered: true });
   h.desktop.setMoving(true);
   h.desktop.start();
-  const states = h.watch('/bubble', 'desktop.onState') as { dock: { open: boolean } }[];
+  const states = h.watchState() as { dock: { open: boolean } }[];
   await new Promise((resolve) => setTimeout(resolve, 450));
   assert.equal(states.at(-1)?.dock.open, false, 'walking');
   h.desktop.setMoving(false);
@@ -416,7 +428,7 @@ test('说话 on the hover buttons runs the push-to-talk port and keeps them whil
   const phases: string[] = [];
   const h = setup(['--no-attention'], { hovered: true, talk: (phase) => phases.push(phase) });
   h.desktop.start();
-  const states = h.watch('/bubble', 'desktop.onState') as { dock: { open: boolean } }[];
+  const states = h.watchState() as { dock: { open: boolean } }[];
   await new Promise((resolve) => setTimeout(resolve, 450));
   assert.equal(states.at(-1)?.dock.open, true);
   assert.equal(await h.call('/dock', 'desktop.action', ['talk', 'start']), null);
@@ -477,8 +489,9 @@ function openCmd(h: ReturnType<typeof pressing>, mode: 'ring' | 'input') {
 test('a mouse down outside the wheel closes it, one in its panel does not; input stays (DesktopCoordinator.mouseDown)', () => {
   const h = pressing();
   h.desktop.start();
-  assert.equal(h.listening(), true);
+  assert.equal(h.listening(), false);
   openCmd(h, 'ring');
+  assert.equal(h.listening(), true);
   assert.ok(h.calls.includes('show /cmd'));
   h.press(h.centre('/cmd'));
   assert.equal(h.desktop.cmdMode, 'ring');
@@ -560,6 +573,7 @@ test('the presence poll timer runs only while there is no feed or /desktop/prese
     const h = setup(['--no-attention'], { feed, request });
     h.desktop.start();
     await settle();
+    h.desktop.openQuickInput();
     const got = h.watch('/bubble', 'desktop.onPresence');
     assert.deepEqual([polls.size, got], [0, [{ n: 1 }]]);
     feedListener!({ event: 'presence', id: null, data: '{}' });
@@ -584,11 +598,49 @@ test('the presence poll timer runs only while there is no feed or /desktop/prese
     assert.equal(polls.size, 1);
     [...polls.values()][0]!();
     await settle();
+    bare.desktop.openQuickInput();
     assert.deepEqual([polls.size, bare.watch('/bubble', 'desktop.onPresence')], [1, [{ n: 7 }]]);
     bare.done();
     assert.equal(polls.size, 0);
   } finally {
     globalThis.setInterval = realSet;
     globalThis.clearInterval = realClear;
+  }
+});
+
+test('the first line that opens a cold bubble arrives when its page subscribes', () => {
+  const listeners = new Set<(e: StreamEvent) => void>();
+  const h = setup(['--no-attention'], { feed: { subscribe: (_after, listener) => {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  } } });
+  try {
+    h.desktop.start();
+    const send = (event: string, data: string) => { for (const listener of listeners) listener({ id: null, event, data }); };
+    send('turn_accepted', '{"line_id":"first","side":false}');
+    send('line', '{"line_id":"first","text_delta":"one"}');
+    const lines = h.watch('/bubble', 'feed.subscribe');
+    assert.deepEqual(lines, [{ line_id: 'first', side: false }, { line_id: 'first', text_delta: 'one' }]);
+    send('line', '{"line_id":"first","text_delta":"two"}');
+    assert.deepEqual(lines.at(-1), { line_id: 'first', text_delta: 'two' });
+  } finally {
+    h.done();
+  }
+});
+
+test('an unused bubble is destroyed and can be opened again', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const kinds: string[] = [];
+  const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind) });
+  try {
+    h.desktop.start();
+    h.desktop.notice('first');
+    assert.deepEqual(kinds, ['bubble']);
+    t.mock.timers.tick(12_001);
+    h.desktop.notice('second');
+    assert.deepEqual(kinds, ['bubble', 'bubble']);
+    assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), [{ kind: 'notice', text: 'second' }]);
+  } finally {
+    h.done();
   }
 });

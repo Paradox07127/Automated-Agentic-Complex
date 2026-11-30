@@ -37,13 +37,12 @@ def text(window, body, source="ax", **extra):
 class CountingRules:
     name = "rules"
 
-    def __init__(self, need_image=False, next_check="2min"):
-        self.calls, self.need_image, self.next_check = [], need_image, next_check
+    def __init__(self, need_image=False):
+        self.calls, self.need_image = [], need_image
 
     def answer(self, state, questions):
         self.calls.append(state)
-        return [{"id": "need_image", "value": self.need_image, "prob": 0.9},
-                {"id": "next_check", "value": self.next_check, "prob": 0.9}]
+        return [{"id": "need_image", "value": self.need_image, "prob": 0.9}]
 
 
 class FakeVision:
@@ -289,24 +288,6 @@ class CaptureTest(unittest.TestCase):
         m.text(text(CODE, "short"))
         self.assertEqual([r["mode"] for r in self.requests()], ["ocr", "ocr"])
         self.assertNotEqual(self.requests()[-1]["request_id"], ocr["request_id"])
-
-    def test_c5_next_check_answers_keep_the_chain_running(self):
-        for source, changed_title in (("ax", False), ("ocr", False), ("ocr", True)):
-            with self.subTest(source=source, changed_title=changed_title):
-                self.feed = Feed()
-                self.focus = dict(CODE)
-                m = self.manager()
-                m.text(text(CODE, LONG))
-                for round in range(2):
-                    self.now += 120
-                    m.tick()
-                    self.assertEqual(len(self.requests()), round + 1)
-                    request = self.requests()[-1]
-                    if changed_title:
-                        self.focus = {**CODE, "title": f"page-{round}"}
-                    result = m.text(text(self.focus, LONG, source=source, request_id=request["request_id"]))
-                    self.assertEqual(result, {"accepted": True})
-                    self.assertEqual(m.due, (2, self.now + 120))
 
     def test_c6_sample_waits_for_focus_without_another_text_sample(self):
         for invalidation in (None, "old_focus", "front", "blocked", "epoch"):
@@ -570,7 +551,6 @@ class CaptureTest(unittest.TestCase):
         queued.pop()()
         self.assertEqual(self.rules.calls,[])
         self.assertEqual(self.requests(),[])
-        self.assertIsNone(m.due)
 
     def test_blacklisted_or_secure_text_is_dropped(self):
         m = self.manager(FakeVision())
@@ -640,22 +620,16 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual(m.image(body["request_id"], 2, b"png"),
                          (409, {"error": "blocked", "reason": "blacklisted", "status": "declined"}))
 
-    def test_next_check_asks_for_text_again(self):
-        m = self.manager()
+    def test_clock_does_not_request_another_text_snapshot(self):
+        m = self.manager(share_text=True)
         m.text(text(CODE, LONG))
-        self.now += 119
-        m.tick()
+        for wait in (30, 120, 3600):
+            self.now += wait
+            m.tick()
         self.assertEqual(self.requests(), [])
-        self.now += 1
-        m.tick()
-        m.tick()
-        self.assertEqual([(r["window_id"], r["mode"], r["reason"]) for r in self.requests()],
-                         [(2, "text", "next_check")])
-        self.rules.next_check = "never"
-        m.text(text(CODE, LONG + "x"))
-        self.now += 3600
-        m.tick()
-        self.assertEqual(len(self.requests()), 1)
+        code, _ = m.look(2)
+        self.assertEqual(code, 202)
+        self.assertEqual([r["reason"] for r in self.requests()], ["look_window"])
 
     def test_without_vision_no_image_is_ever_requested(self):
         m = self.manager()
@@ -925,17 +899,16 @@ class CaptureTest(unittest.TestCase):
         self.assertIsNone(m.observation("nope"))
 
     def test_text_requests_are_settled_by_their_answer_or_expire(self):
-        m = self.manager()
+        m = self.manager(share_text=True)
         m.text(text(CODE, "x" * (AX_MIN - 1)))
         [ocr] = self.requests()
         self.assertEqual(m.observation(ocr["request_id"])["mode"], "ocr")
         self.assertEqual(m.result(ocr["request_id"]), "pending")
         m.text(text(CODE, LONG, source="ocr", request_id=ocr["request_id"]))
         self.assertEqual(m.result(ocr["request_id"]), "ready")
-        self.now += 120
-        m.tick()
-        [_, check] = self.requests()
-        m.text(text(CODE, "x", incognito=True, request_id=check["request_id"]))
+        status, check = m.look(2)
+        self.assertEqual(status, 202)
+        m.text(text(CODE, "x", incognito=True, request_id=check["request_id"]), one_shot=True)
         record = m.observation(check["request_id"])
         self.assertEqual((record["mode"], record["status"], record["reason"]), ("text", "declined", "incognito"))
         m.text(text(CODE, "x" * (AX_MIN - 2)))  # a new OCR request nobody answers
@@ -1119,7 +1092,7 @@ class CaptureServerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        answer = {"need_image": {"value": True, "prob": 0.9}, "next_check": {"value": "2min", "prob": 0.9}}
+        answer = {"need_image": {"value": True, "prob": 0.9}}
         # Model requests in the order they were made: (path, headers, body).
         self.fake = SimpleNamespace(text=json.dumps(answer), chunks=["[intent:explain]好。"], bodies=[])
 

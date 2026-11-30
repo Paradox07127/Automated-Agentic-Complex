@@ -141,6 +141,20 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertEqual(json.loads(b[1]["text"]), {"query": 2, "history": None})
         self.assertEqual(b[-1]["session_id"], "session")
 
+    @unittest.skipIf(sys.platform == "win32", "the fixture uses POSIX paths")
+    def test_idle_runner_retires_and_restores_history_on_next_turn(self):
+        session = self.session()
+        session.IDLE_SECONDS = .05
+        stream = session.stream("first", system_prompt="persona")
+        self.assertEqual(next(stream)["type"], "ready")
+        child = session._proc
+        self.assertIsNone(session._idle_timer)
+        list(stream)
+        child.wait(timeout=5)
+        self.assertIsNone(session.pid)
+        events = list(session.stream("again", system_prompt="persona", history=[["user", "answer"]]))
+        self.assertEqual(json.loads(events[1]["text"]), {"query": 1, "history": [["user", "answer"]]})
+
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_persona_change_and_invalidation_start_new_session(self):
         session = self.session()

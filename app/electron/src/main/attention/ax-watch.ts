@@ -59,7 +59,7 @@ export class AxWatchMux {
       this.lastAnswer = null;
       return this.helperRef.request('ax.watch', { watch_id: WATCH_ID, pid: null, notifications: [] });
     }
-    const pid = active[0]!.pid!;
+    const pid = this.subscribers.get('attention')?.pid ?? active[0]!.pid!;
     const samePid = active.filter((s) => s.pid === pid);
     const notifications = [...new Set(samePid.flatMap((s) => s.notifications))].sort();
     const readSelected = samePid.some((s) => s.readSelectedText === true);

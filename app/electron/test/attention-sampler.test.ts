@@ -9,7 +9,8 @@ import { type AttentionSample, type BlacklistRules, EMPTY_BLACKLIST, parseBlackl
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { type AttentionPorts, NO_ANSWER, startAttention } from '../src/main/attention/sampler.ts';
-import { settle } from './wait.ts';
+import { settle, sleep } from './wait.ts';
+import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 
 // Deny mode with no rules: every window but our own is read.
 const NO_RULES = parseBlacklist({ mode: 'deny' });
@@ -48,7 +49,7 @@ const LOCKED = { presence: 'locked', stage: 'offstage', doing: 'idle', absence: 
 
 /** `postCoarse` gives the status, `answer` the body of a 200 (LOCKED when absent). */
 function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; postCoarse?: () => Promise<number>; answer?: () => unknown;
-  aware?: boolean; sensing?: { input: boolean; redact: boolean }; blacklist?: BlacklistRules } = {}) {
+  eventDriven?: boolean; aware?: boolean; sensing?: { input: boolean; redact: boolean }; blacklist?: BlacklistRules } = {}) {
   let clock = 1_763_539_200_000;
   let fire: (() => void) | null = null;
   let interval = 0;
@@ -87,6 +88,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     onSample: (s) => samples.push(s),
     onSystemPaused: (p) => pauses.push(p),
   };
+  if (o.eventDriven) ports.workspace = new WorkspaceWatch(ports.helper);
   const sampler = startAttention(ports);
   return {
     sampler, helper, requests, posts, coarse, logs, samples, pauses,
@@ -190,7 +192,7 @@ test('without the helper nothing is posted, the failure is logged once, and the 
   assert.equal(t.posts.length, 1);
 });
 
-test('presence.watch is turned on once; a restarted helper gets it from the supervisor, a failed one is asked again', async () => {
+test('presence.watch starts once, and a refused watch is retried on reconnect', async () => {
   const t = setup();
   t.sampler.helper(true);
   await settle(20);
@@ -490,5 +492,28 @@ test('BlacklistFile: none is the empty allow list; reread when the mtime changes
     assert.deepEqual(file.rules(), EMPTY_BLACKLIST);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('workspace events refresh the full window snapshot; quiet beats query signals only', async () => {
+  const t = setup({
+    eventDriven: true,
+    helper: { 'workspace.watch': ok({ watching: true }), 'attention.sample': (p) => ok(p.signals_only ? sampleResult({ front: null }) : sampleResult()) },
+  });
+  const queries = () => t.requests.filter(([op]) => op === 'attention.sample').map(([, p]) => p.signals_only);
+  t.sampler.agentd(true);
+  try {
+    await sleep(180);
+    assert.deepEqual(queries(), [false]);
+    await t.second();
+    await t.second();
+    assert.deepEqual(queries(), [false, true, true]);
+    assert.equal(t.samples.at(-1)?.front?.windowId, 640);
+    t.sampler.event('workspace.changed', { reason: 'front_app', front_pid: 702 });
+    t.sampler.event('workspace.changed', { reason: 'geometry', front_pid: 702 });
+    await sleep(180);
+    assert.deepEqual(queries(), [false, true, true, false]);
+  } finally {
+    t.sampler.agentd(false);
   }
 });

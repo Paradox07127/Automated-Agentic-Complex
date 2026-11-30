@@ -11,6 +11,9 @@ export interface ShellAttentionOptions {
   /** The shell's arguments: `--no-attention` (test and host runs) starts no sampler, so no window title is read. */
   argv: readonly string[];
   helper: AttentionPorts['helper'];
+  workspace?: AttentionPorts['workspace'];
+  axWatch?: AttentionPorts['axWatch'];
+  media?(): boolean;
   agentd: Pick<AgentdApi, 'json'>;
   /** Shared blacklist instance; created if omitted. */
   blacklist?: BlacklistFile;
@@ -26,7 +29,7 @@ export interface ShellAttentionOptions {
   log(line: string): void;
   onSystemPaused(paused: boolean): void;
   /** After each beat's sample. */
-  onSample?(sample: AttentionSample): void;
+  onSample?(sample: AttentionSample, freshWorkspace: boolean): void;
   /** The reflex rect's C3 y on this platform. */
   helperY?: HelperY;
   /** A screen capture of this shell's own is running or just ended. */
@@ -42,6 +45,9 @@ export function shellAttention(o: ShellAttentionOptions): AttentionSampler | nul
   const post = agentdPost(o.agentd);
   return startAttention({
     helper: o.helper,
+    ...(o.workspace && { workspace: o.workspace }),
+    ...(o.axWatch && { axWatch: o.axWatch }),
+    ...(o.media && { media: o.media }),
     post: async (body) => (await post('/context/attention', body)).status,
     postCoarse: (body) => post('/user/coarse', body),
     aware: () => o.plan().has('attention'),

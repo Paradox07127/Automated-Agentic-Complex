@@ -206,6 +206,7 @@ class CharacterSwitchMixin:
         self.avatar = {"visible": visible, "reason": reason, "since": since}
         if getattr(self, "spatial", None) is not None:
             self.spatial._motion_wake.set()
+            self.spatial.wake()
         if self.desk is not None:
             self.desk.span("visible", visible)
         voiced = self._voiced

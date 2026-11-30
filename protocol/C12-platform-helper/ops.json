@@ -124,7 +124,7 @@
     "attention.sample": {
       "group": "attention", "platforms": ["macos", "windows"], "timeout_ms": 2000,
       "params": {},
-      "params_optional": {"include_titles": "bool", "include_input": "bool", "include_audio": "bool"},
+      "params_optional": {"include_titles": "bool", "include_input": "bool", "include_audio": "bool", "signals_only": "bool", "include_media": "bool"},
       "result": {"ts": "num", "front": "front?", "mouse_window": "window?", "idle_s": "num", "locked": "bool",
                  "secure_input": "bool", "focus_role": "str?", "focus_native_role": "str?", "focus_window_role": "str?",
                  "focus_window_native_role": "str?", "focus_window_subrole": "str?",
@@ -224,10 +224,10 @@
     },
     "ax.watch": {
       "group": "ax", "platforms": ["macos", "windows"], "timeout_ms": 2000,
-      "params": {"pid": "int+?", "notifications": "arr<enum(focus|window|title|value|selection)>"},
+      "params": {"pid": "int+?", "notifications": "arr<enum(focus|window|title|value|selection|geometry)>"},
       "params_optional": {"read_selected_text": "bool", "read_value": "bool", "manual_accessibility": "bool", "watch_id": "str+"},
       "result": {"watching": "bool", "pid": "int+?"},
-      "result_optional": {"watch_id": "str+", "element": "ax_element?", "window": "ax_window?", "manual_accessibility": "bool"},
+      "result_optional": {"watch_id": "str+", "element": "ax_element?", "window": "ax_window?", "manual_accessibility": "bool", "subscribed": "arr<str>"},
       "errors": ["permission_denied", "process_gone"],
       "events": ["ax.notification"]
     },
@@ -379,7 +379,7 @@
     }
   },
   "events": {
-    "workspace.changed": {"platforms": ["macos", "windows"], "after": ["workspace.watch"], "data": {"reason": "enum(front_app|space|screens)", "front_pid": "int+?"}},
+    "workspace.changed": {"platforms": ["macos", "windows"], "after": ["workspace.watch"], "data": {"reason": "enum(front_app|space|screens|geometry)", "front_pid": "int+?"}},
     "presence.edge": {"platforms": ["macos", "windows"], "after": ["presence.watch"], "data": {"edge": "enum(lock|unlock|sleep|wake|display_sleep|display_wake)"}},
     "input.activity": {"platforms": ["macos", "windows"], "after": ["input.watch"], "data": {"kind": "enum(key|mouse_down|mouse_up|scroll)"}},
     "input.action": {
@@ -391,7 +391,7 @@
     "ax.notification": {
       "platforms": ["macos", "windows"],
       "after": ["ax.watch"],
-      "data": {"pid": "int+", "notification": "enum(focus|window|title|value|selection)", "element": "ax_element?"},
+      "data": {"pid": "int+", "notification": "enum(focus|window|title|value|selection|geometry)", "element": "ax_element?"},
       "data_optional": {"source_key": "str", "window": "ax_window?", "watch_id": "str+"}
     },
     "mic.level": {"platforms": ["macos", "windows"], "after": ["mic.start"], "data": {"session": "str+", "rms": "num"}},

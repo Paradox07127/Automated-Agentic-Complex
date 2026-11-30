@@ -52,7 +52,7 @@ const ALL_ON: ContextPolicy = { allowText: true, allowImages: true, level: 'wind
 const WINDOW_TEXT: ContextPolicy = { ...TEXT_ON, level: 'window' };
 
 function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; blacklist?: BlacklistRules;
-  post?: (path: string, body: Record<string, unknown>) => AgentdReply } = {}) {
+  refreshAttention?(): void; post?: (path: string, body: Record<string, unknown>) => AgentdReply } = {}) {
   let clock = 1_763_539_200_000;
   let tickFn: (() => void) | null = null;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
@@ -94,6 +94,7 @@ function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; bla
     blacklist: () => o.blacklist ?? NO_RULES,
     policy: () => state.policy,
     user: () => state.user,
+    ...(o.refreshAttention && { refreshAttention: o.refreshAttention }),
     ownPids: () => [4000, 4001],
     newId: () => 'ocr-snap',
     now: () => clock,
@@ -640,4 +641,27 @@ test('selection: the front window is checked again before the clipboard is read'
   await s.beat();
   assert.deepEqual((await s.c.readSelection()).decision, { kind: 'refused', message: '当前处于安全输入状态，未读取内容' });
   assert.ok(!s.ops().includes('clipboard.read'));
+});
+
+test('automatic text in the shell follows focus and debounced AX events without a repeating read timer', async () => {
+  let refreshes = 0;
+  const s = setup({ refreshAttention: () => { refreshes += 1; } });
+  const reads = () => s.ops().filter((name) => name === 'ax.window_text').length;
+  s.c.start();
+  try {
+    await s.beat();
+    await s.beat();
+    assert.equal(reads(), 1);
+    assert.equal(s.ticking(), false);
+    assert.ok(refreshes >= 2, 'initial and post-read focus checks');
+    await s.advance(60_000);
+    await s.beat();
+    assert.equal(reads(), 1, 'an unchanged window is not re-read');
+    s.c.event('ax.notification', { watch_id: 'context', pid: 702, notification: 'value' });
+    await s.advance(2_001);
+    await s.beat();
+    assert.equal(reads(), 2);
+  } finally {
+    s.c.stop();
+  }
 });

@@ -17,6 +17,10 @@ export class MouseDowns {
   private readonly listeners = new Set<(at: { x: number; y: number }, ts: number) => void>();
   /** `input.watch` answered; after a restart the supervisor asks for it again. */
   private watched = false;
+  private wanted = true;
+  private running = false;
+  private requestPending = false;
+  private generation = 0;
   private failed: string | null = null;
   private held = false;
   /** This helper process has sent a `mouse_up`. */
@@ -31,25 +35,43 @@ export class MouseDowns {
 
   /** The helper said hello (true) or went (false). */
   helper(running: boolean): void {
+    this.running = running;
     if (!running) {
-      this.held = false;
-      this.releases = false;
+      this.generation += 1;
+      this.requestPending = this.held = this.releases = false;
+      return;
     }
-    if (!running || this.watched) return;
-    void this.ports.helper.request('input.watch', { enabled: true }).then((r) => {
+    this.sync();
+  }
+
+  setWanted(wanted: boolean): void {
+    if (this.wanted === wanted) return;
+    this.wanted = wanted;
+    if (!wanted) this.held = false;
+    this.sync();
+  }
+
+  private sync(): void {
+    if (!this.running || this.requestPending || this.watched === this.wanted) return;
+    const enabled = this.wanted, generation = this.generation;
+    this.requestPending = true;
+    void this.ports.helper.request('input.watch', { enabled }).then((r) => {
+      if (generation !== this.generation) return;
+      this.requestPending = false;
       if (r.ok) {
-        this.watched = true;
+        this.watched = enabled;
         this.failed = null;
-        return;
+      } else {
+        if (this.failed !== r.error.code) this.ports.log(`MOUSE input.watch failed code=${r.error.code}`);
+        this.failed = r.error.code;
       }
-      if (this.failed !== r.error.code) this.ports.log(`MOUSE input.watch failed code=${r.error.code}`);
-      this.failed = r.error.code;
+      if (enabled !== this.wanted) this.sync();
     });
   }
 
   /** A helper event; only `input.activity`'s `mouse_down` and `mouse_up` are read. */
   event(name: string, data: Record<string, unknown>): void {
-    if (name !== 'input.activity') return;
+    if (!this.wanted || name !== 'input.activity') return;
     if (data.kind === 'mouse_up') {
       this.held = false;
       this.releases = true;

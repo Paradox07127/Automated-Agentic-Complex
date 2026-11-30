@@ -43,6 +43,7 @@ export interface OpsContext {
   agentd: AgentdClient | null;
   /** `GET /feed`, followed while the app runs. */
   store: AgentStore | null;
+  feedSource?: EventSource | null;
   /** `GET /diag/stream`, connected while a page subscribes. */
   diag: EventSource | null;
   /** `avatar` is the renderer's state; `restartAvatar` and `avatarPid` are there once the renderer is supervised. */
@@ -66,7 +67,7 @@ export interface OpsContext {
   /** A process's resident memory in MB, null when unreadable; absent falls back to macOS `ps`. */
   residentMB?: ((pid: number) => number | null) | null;
   /** The shell's ProcessHistory, one for every surface; null or absent leaves supervisor.state's `history` empty. */
-  processHistory?: { of(child: ProcessChild): ProcessReading[] } | null;
+  processHistory?: { of(child: ProcessChild): ProcessReading[]; sampleIfDue?(): void } | null;
   /** Her appearance, layers, action switches and mod settings; null or absent without a renderer link. */
   looks?: LooksHost | null;
   /** The character switch (CharacterSwitch); null or absent without a renderer link. `held` while a motion tool runs. */

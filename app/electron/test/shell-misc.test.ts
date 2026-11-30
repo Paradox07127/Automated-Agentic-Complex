@@ -137,7 +137,10 @@ test('ProcessHistory keeps the last readings of each process, oldest first, and 
   assert.equal(typeof history.of('avatar')[2]!.cpuPercent, 'number');
   const ops = supervisorOps({ ...ports, supervisor: { ...ports.supervisor, restart() {} }, processHistory: history } as unknown as OpsContext);
   const s = ops['supervisor.state']!([], undefined as never) as Record<string, Record<string, unknown>>;
-  assert.deepEqual([s.agentd!.history, s.avatar!.history], [agentd, history.of('avatar')]);
+  const onDemand = history.of('agentd');
+  assert.deepEqual(onDemand.slice(0, -1), agentd.slice(1));
+  assert.ok(onDemand.at(-1)!.at > agentd.at(-1)!.at);
+  assert.deepEqual([s.agentd!.history, s.avatar!.history], [onDemand, history.of('avatar')]);
 });
 
 test('psResidentMB reads a process\'s resident memory in MB; a gone process is null', { skip: PS }, () => {

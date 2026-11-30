@@ -19,21 +19,23 @@ enum Attention {
 
     static func sample(_ params: [String: Any]) -> Outcome {
         let titles = flag(params, "include_titles")
-        let windows = Windows.onScreen().filter { $0.layer == 0 }
+        let signalsOnly = flag(params, "signals_only")
+        let media = params["include_media"] as? Bool != false
+        let windows = signalsOnly ? [] : Windows.onScreen().filter { $0.layer == 0 }
         let ids = Windows.BundleIds()
-        let frontApp = DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication }
+        let frontApp = signalsOnly && !media ? nil : DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication }
         var front: [String: Any]?
-        if let app = frontApp {
+        if !signalsOnly, let app = frontApp {
             let pid = app.processIdentifier
             let window = windows.first { $0.pid == pid }
             front = self.front(pid: pid, name: app.localizedName, appId: app.bundleIdentifier,
                                window: window.map { Windows.json($0, titles: titles, ids: ids) } ?? NSNull(), category: category(app),
                                focusedWindowTitle: titles ? .some(AX.trusted ? AXOps.focusedWindow(pid)?.title : nil) : nil)
         }
-        let mouse = CGEvent(source: nil)?.location
+        let mouse = signalsOnly ? nil : CGEvent(source: nil)?.location
         let under = mouse.flatMap { p in windows.first { $0.bounds.contains(p) } }
         let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-        let focus = focusRoles()
+        let focus = signalsOnly ? (role: nil, windowRole: nil, windowSubrole: nil) : focusRoles()
         var result: [String: Any] = [
             "ts": Date().timeIntervalSince1970, "front": front ?? NSNull(),
             "mouse_window": under.map { Windows.json($0, titles: titles, ids: ids) } ?? NSNull(),
@@ -42,13 +44,13 @@ enum Attention {
             "focus_role": JSON.optional(focus.role), "focus_native_role": JSON.optional(focus.role),
             "focus_window_role": JSON.optional(focus.windowRole), "focus_window_native_role": JSON.optional(focus.windowRole),
             "focus_window_subrole": JSON.optional(focus.windowSubrole),
-            "camera_active": JSON.optional(Devices.cameraActive()), "mic_active": JSON.optional(Devices.micActive()),
+            "camera_active": JSON.optional(media ? Devices.cameraActive() : nil), "mic_active": JSON.optional(media ? Devices.micActive() : nil),
             "audio_clients": NSNull(), "input_counters": NSNull(), "input_idles": NSNull(),
-            "video_pids": JSON.optional(videoPids()?.sorted().map(Int.init)),
-            "front_gpu_busy": JSON.optional(frontApp.flatMap { gpuBusy(pid: $0.processIdentifier) }),
-            "capture_indicator": JSON.optional(captureIndicatorShown()),
+            "video_pids": JSON.optional(media ? videoPids()?.sorted().map(Int.init) : nil),
+            "front_gpu_busy": JSON.optional(media ? frontApp.flatMap { gpuBusy(pid: $0.processIdentifier) } : nil),
+            "capture_indicator": JSON.optional(media ? captureIndicatorShown() : nil),
         ]
-        if flag(params, "include_audio") { result["audio_clients"] = JSON.optional(Devices.audioClients()) }
+        if media && flag(params, "include_audio") { result["audio_clients"] = JSON.optional(Devices.audioClients()) }
         if flag(params, "include_input") {
             func count(_ type: CGEventType) -> Int { Int(CGEventSource.counterForEventType(.combinedSessionState, eventType: type)) }
             func idle(_ type: CGEventType) -> Double { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: type) }

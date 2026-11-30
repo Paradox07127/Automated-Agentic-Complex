@@ -10,6 +10,7 @@ export interface GiveWayPorts {
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
   /** Shared `workspace.watch` broadcaster; direct `helper.request` used if omitted. */
   workspace?: WorkspaceWatch;
+  eventDriven?: boolean;
   /** This shell's processes (main and helper): their focus never counts. */
   ownPids(): readonly number[];
   /** AttentionSampler.reflex. */
@@ -40,6 +41,8 @@ export class GiveWay {
   private mainHeight: number | null = null;
   private rects: KeepClearRect[] = [];
   private feeding = false;
+  private feedAgain = false;
+  private running = false;
   private readonly hider = new FullscreenHider();
   private readonly failed = new Map<string, string>();
   /** `workspace.watch` answered; after a restart the supervisor asks for it again. */
@@ -67,6 +70,7 @@ export class GiveWay {
   /** The helper said hello (true) or went (false). */
   helper(running: boolean): void {
     this.stopTimers();
+    this.running = running;
     if (!running) {
       this.mainHeight = null;
       if (this.rects.length > 0) this.handOn([]);
@@ -81,7 +85,7 @@ export class GiveWay {
       });
     }
     void this.readScreens();
-    this.timers = [this.ports.every(FEED.interval * 1000, () => { void this.feed(); })];
+    if (!this.ports.eventDriven) this.timers = [this.ports.every(FEED.interval * 1000, () => { void this.feed(); })];
   }
 
   /** A helper event; only `workspace.changed` for the displays is read. */
@@ -94,7 +98,8 @@ export class GiveWay {
   }
 
   /** After each attention sample. */
-  sampled(s: AttentionSample): void {
+  sampled(s: AttentionSample, freshWorkspace = true): void {
+    if (this.ports.eventDriven && freshWorkspace) void this.feed();
     const p = this.ports;
     const step = this.hider.sampled(s, p.reflex() !== null, p.avatarHidden(),
       { behavior: () => p.fullscreenBehavior(), hideOnScreenCapture: () => p.hideOnScreenCapture() });
@@ -109,6 +114,7 @@ export class GiveWay {
   }
 
   stop(): void {
+    this.running = false;
     this.stopTimers();
     this.unsubWorkspace?.();
     this.unsubWorkspace = null;
@@ -143,7 +149,11 @@ export class GiveWay {
   }
 
   private async feed(): Promise<void> {
-    if (this.feeding) return;
+    if (!this.running) return;
+    if (this.feeding) {
+      this.feedAgain = this.ports.eventDriven === true;
+      return;
+    }
     if (this.ports.systemPaused?.() || this.ports.avatarHidden()) {
       if (this.rects.length > 0) this.handOn([]);
       return;
@@ -153,13 +163,17 @@ export class GiveWay {
       if (this.mainHeight === null) await this.readScreens();
       const [target, overlays] = await Promise.all([this.focus(), this.ports.helper.request('ax.overlays', {})]);
       const mainHeight = this.mainHeight;
-      if (mainHeight === null || this.timers.length === 0) return;
+      if (mainHeight === null || !this.running || this.ports.avatarHidden()) return;
       const seen = this.answered('ax.overlays', overlays);
       const rects = feedRects({ ...target, banners: seen ? decodeRects(overlays.result.banners) : [],
         ime: seen ? decodeRects(overlays.result.ime) : [], reflex: this.ports.reflex() }, mainHeight, this.ports.helperY);
       if (JSON.stringify(rects) !== JSON.stringify(this.rects)) this.handOn(rects);
     } finally {
       this.feeding = false;
+      if (this.feedAgain) {
+        this.feedAgain = false;
+        void this.feed();
+      }
     }
   }
 

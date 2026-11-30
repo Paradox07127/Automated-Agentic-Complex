@@ -154,15 +154,16 @@ test('WebErrorLog: 60 a minute, the dropped count written with the next minute\'
   assert.equal(clipMessage('short'), 'short');
 });
 
-test('a desktop panel guards its page when it is given the ports', () => {
+test('a desktop panel guards its page when it is given the ports', (t) => {
   const h = harness();
   try {
     const { contents } = fakeContents(`${ORIGIN}/stack.html#/bubble`);
-    const win = Object.assign(new EventEmitter(), { webContents: contents, setFocusable() {}, loadURL: async () => {}, isDestroyed: () => false });
+    const win = Object.assign(new EventEmitter(), { webContents: contents, setFocusable() {}, loadURL: async () => {}, isDestroyed: () => false, destroy() {} });
     const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: `${ORIGIN}/stack.html#/bubble`, aliveOn: 'window.onAnchor',
       makeWindow: () => win as unknown as BrowserWindow, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
       cursor: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }), passAll: () => false, register() {}, unregister() {}, log() {},
       guard: h.ports });
+    t.after(() => p.stop());
     p.start();
     assert.equal(navigate(contents, 'https://example.com/'), true);
     assert.deepEqual(h.opened, ['https://example.com/']);

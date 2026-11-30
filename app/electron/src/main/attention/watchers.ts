@@ -5,7 +5,8 @@
 import { join } from 'node:path';
 import { type ActivityPolicy, DEFAULT_POLICY } from '../../common/activity.ts';
 import { appKitY, type AttentionSample, type HelperY, helperY, type Rect as HelperRect, type ReflexState, toAppKit } from '../../common/attention.ts';
-import { type Box, type Capsule, capsuleHit, capsulesBox, CURSOR, readCapsules } from '../../common/c3.ts';
+import { type Box, boxIntersection, type Capsule, capsuleHit, capsulesBox, CURSOR, readCapsules } from '../../common/c3.ts';
+import { COVER } from '../../common/surfaces.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { FocusSide } from '../../common/focus-side.ts';
 import { FocusVisibility } from '../../common/focus-visibility.ts';
@@ -85,7 +86,7 @@ export interface ShellWatchers {
   helper(running: boolean): void;
   event(name: string, data: Record<string, unknown>): void;
   /** Each attention sample (AttentionSampler.onSample). */
-  sampled(s: AttentionSample): void;
+  sampled(s: AttentionSample, freshWorkspace?: boolean): void;
   /** LinkOptions.onSurfaceTrack. */
   track(e: SurfaceTrackEvent): void;
   /** The user's screen targets as last read, taken into the placement space by `fromC3`. */
@@ -150,13 +151,13 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   };
   const workspace = o.workspace ?? new WorkspaceWatch(o.helper);
   const surfaces = startSurfaces({
-    helper: o.helper, workspace, link: surfaceLink, cursor: o.cursor, ownPids: o.ownPids, keyIdle: o.keyIdle,
+    helper: o.helper, workspace, eventDriven: o.workspace !== undefined, link: surfaceLink, cursor: o.cursor, ownPids: o.ownPids, keyIdle: o.keyIdle,
     systemPaused: () => o.attention()?.systemPaused ?? false, stayInPlace, helperY: y,
     now: clock.now, every: clock.every, log: o.linkLog,
   });
   let rects: KeepClearRect[] = [];
   const giveWay = startGiveWay({
-    helper: o.helper, workspace, ownPids: o.ownPids, reflex: () => o.attention()?.reflex ?? null,
+    helper: o.helper, workspace, eventDriven: o.workspace !== undefined, ownPids: o.ownPids, reflex: () => o.attention()?.reflex ?? null,
     keepClear: (next) => { rects = next; },
     covered: () => surfaces.isCovered,
     // On Windows efw keeps her out of captures itself.
@@ -170,6 +171,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   // came (seconds), `focusBody` her last body in global points.
   let avatar: { capsules: Box | null; list: Capsule[]; at: number | null; global: boolean; frame: Box | null; viewport: unknown;
     dragging: boolean; focusBody: Box | null } | null = null;
+  let cancelTick: (() => void) | null = null;
   const unlisten = link.on((e) => {
     if (e.kind === 'hello') {
       avatar = { capsules: null, list: [], at: null, global: false, frame: null, viewport: null, dragging: false, focusBody: null };
@@ -177,13 +179,13 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
       controls = new ControlTargets();
       cells = new NearClickCells();
       passThrough = [];
+      cancelTick ??= clock.every(TICK_MS, tick);
+      syncMouseDemand();
     } else if (e.kind === 'lost') {
-      avatar = null;
-      // HostLink.closeConnection: her focus hide goes with the connection.
-      if (visibility.hidden) {
-        visibility = new FocusVisibility();
-        o.setFocusHidden?.(false);
-      }
+      cancelTick?.();
+      cancelTick = null;
+      if (!visibility.hidden) avatar = null;
+      syncMouseDemand();
     } else if (e.kind === 'message' && avatar && e.message.type === 'hit_capsules') {
       avatar.list = readCapsules(e.message.capsules);
       avatar.capsules = capsulesBox(avatar.list);
@@ -214,6 +216,11 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   /** A press since the last tick, and `buttonsDown()` with mouse.buttonsDown. */
   let pressed = false;
   const mouse = new MouseDowns({ helper: o.helper, cursor: o.cursor, now: seconds, log: o.log });
+  let outsideListeners = 0;
+  function syncMouseDemand(): void {
+    if (o.workspace) mouse.setWanted(link.hello !== null || outsideListeners > 0);
+  }
+  syncMouseDemand();
   // A press is also a near click.
   mouse.on((at, ts) => {
     pressed = true;
@@ -222,7 +229,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     if (avatar?.frame && link.capabilities.includes('keep_clear') && !link.lastCursorHit && box !== null
       && gap({ ...at, w: 0, h: 0 }, box) <= KEEP_CLEAR.near) cells.record(at, ts);
   });
-  const stopTick = clock.every(TICK_MS, () => {
+  function tick(): void {
     const a = avatar, press = pressed;
     pressed = false;
     if (!a || (o.attention()?.systemPaused ?? false)) return;
@@ -236,8 +243,8 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
         link.cursorMoved();
       }
     }
-    if (a.frame && link.capabilities.includes('keep_clear')) controls.update(o.cursor(), passThrough, press, now);
-  });
+    if (!link.hidden && a.frame && link.capabilities.includes('keep_clear')) controls.update(o.cursor(), passThrough, press, now);
+  }
   const wall = o.wall ?? Date.now;
   /** The focus turn's gate: a manual or detected meeting, or agentd putting her offstage, stops it as a pause does. */
   const observing = () => {
@@ -272,10 +279,18 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
       giveWay.event(name, data);
       mouse.event(name, data);
     },
-    sampled(s) {
-      giveWay.sampled(s);
+    sampled(s, freshWorkspace = true) {
+      giveWay.sampled(s, freshWorkspace);
       focusSampled(s);
-      surfaces.sampled(s);
+      surfaces.sampled(s, freshWorkspace);
+      const b = avatar?.focusBody ?? null;
+      const mainHeight = o.mainHeight?.() ?? null;
+      if (visibility.hidden && b && !s.locked && !s.asleep && mainHeight !== null) {
+        const r = s.frontBounds ? toAppKit(s.frontBounds, mainHeight, y) : null;
+        const overlap = r && boxIntersection(b, { x: r.x, y: r.y, w: r.width, h: r.height });
+        const covered = overlap !== null && overlap.w * overlap.h >= b.w * b.h * COVER.leaveFraction;
+        if (visibility.update(covered, seconds(), false) === true) o.setFocusHidden?.(false);
+      }
     },
     track: (e) => surfaces.track(e),
     // The screen targets, then the controls, then the near click cells.
@@ -287,11 +302,21 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
       visibility.manual(seconds());
       giveWay.userSetHidden();
     },
-    onMouseDown: (listener) => mouse.on((at) => listener(at)),
+    onMouseDown(listener) {
+      outsideListeners += 1;
+      syncMouseDemand();
+      const cancel = mouse.on((at) => listener(at));
+      return () => {
+        cancel();
+        outsideListeners -= 1;
+        syncMouseDemand();
+      };
+    },
     nearClicks10s: () => kinematics.count(seconds()),
     get buttonsDown() { return pressed || mouse.buttonsDown; },
     stop() {
-      stopTick();
+      cancelTick?.();
+      mouse.setWanted(false);
       unlisten();
       giveWay.stop();
       surfaces.stop();

@@ -251,6 +251,7 @@ test('restarting the renderer passes config.json as saved since launch; an unrea
     assert.match(readFileSync(join(support, 'logs/companion.log'), 'utf8'), /companion: restart avatar: config\.json unreadable: \S/);
   } finally {
     await renderer.stop();
+    await flushLogs();
     rmSync(dir, { recursive: true, force: true });
   }
 });

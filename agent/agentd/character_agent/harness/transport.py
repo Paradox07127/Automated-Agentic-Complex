@@ -246,6 +246,7 @@ class ManagedClaudeSession:
     CLOSE_WAIT = 1
     # How long steer() waits for the runner's steer_result.
     STEER_WAIT = 5
+    IDLE_SECONDS = None
 
     def __init__(self, config, tool_definitions=None, tool_handler=None, permission_handler=None, *, runner_path):
         self.config = config
@@ -264,6 +265,7 @@ class ManagedClaudeSession:
         self._system_prompt = None
         self._first_query = True
         self._ready = None
+        self._idle_timer = None
         self._tool_slots = threading.BoundedSemaphore(8)
         self._seen_tools = set()
         self._seen_permissions = set()
@@ -528,7 +530,11 @@ class ManagedClaudeSession:
     def probe(self, system_prompt="You are a personal assistant."):
         """Start and initialize the actual SDK; does not query a model."""
         with self._stream_lock:
-            return dict(self._ensure(system_prompt))
+            self._cancel_idle()
+            try:
+                return dict(self._ensure(system_prompt))
+            finally:
+                self._schedule_idle()
 
     def stream(self, prompt, *, system_prompt, history=None, cancelled=None, run_id=None, tool_handler=None, ask_user_result=None,
                permission_handler=None, timeout=None):
@@ -538,6 +544,7 @@ class ManagedClaudeSession:
             raise ValueError("prompt_must_be_text")
         if not self._stream_lock.acquire(blocking=False):
             raise HarnessError("run_busy")
+        self._cancel_idle()
         run_id = run_id or secrets.token_hex(12)
         started = finished = False
         try:
@@ -610,6 +617,34 @@ class ManagedClaudeSession:
             # response in the receive queue for the next user's input.
             if started and not finished:
                 self.close()
+            self._schedule_idle()
+            self._stream_lock.release()
+
+    def _cancel_idle(self):
+        with self._state_lock:
+            if self._idle_timer is not None:
+                self._idle_timer.cancel()
+                self._idle_timer = None
+
+    def _schedule_idle(self):
+        if self.IDLE_SECONDS is None:
+            return
+        with self._state_lock:
+            if self._proc is None:
+                return
+            timer = threading.Timer(self.IDLE_SECONDS, lambda: self._retire_idle(timer))
+            timer.daemon = True
+            self._idle_timer = timer
+            timer.start()
+
+    def _retire_idle(self, timer):
+        if not self._stream_lock.acquire(blocking=False):
+            return
+        try:
+            with self._state_lock:
+                if self._idle_timer is timer and self._active is None:
+                    self.close()
+        finally:
             self._stream_lock.release()
 
     def steer(self, text, *, run_id=None):
@@ -702,6 +737,7 @@ class ManagedClaudeSession:
     def close(self):
         """Send the runner its close frame and reap it on a separate thread; the caller does not wait."""
         with self._state_lock:
+            self._cancel_idle()
             proc, self._proc = self._proc, None
             lease, self._runner_actor = self._runner_actor, None
             if self._active:

@@ -361,12 +361,12 @@ class Spatial:
         self.begin()
         failures = LoopFailures(LOG)
         while True:
-            self._wake.wait(POLL)
+            self._wake.wait(POLL if self.avatar_visible() else None)
             self._wake.clear()
             if stop.is_set():
                 self._motion_wake.set()  # the motion clock may wait untimed while she is hidden
                 return
-            if skip():
+            if skip() or not self.avatar_visible():
                 continue
             with failures("spatial.poll"):  # a failed poll leaves the running behavior
                 self.poll()

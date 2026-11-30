@@ -235,6 +235,7 @@ test('a crashing service restarts after 1, 2, 4, 8 s and fails at the 5th crash 
     assert.deepEqual(s.seen, ['starting', 'running', 'backoff(1)', 'starting', 'running', 'backoff(2)', 'starting', 'running',
       'backoff(4)', 'starting', 'running', 'backoff(8)', 'starting', 'running', 'failed(300 秒内崩溃 5 次)']);
     assert.equal(s.launches().length, 5);
+    await flushLogs();
     assert.equal(s.log().match(/supervisor: exit child=tts status=255 runtime=\d+\.\d{3}s/g)?.length, 5);
   } finally {
     await tunnel.stop();
