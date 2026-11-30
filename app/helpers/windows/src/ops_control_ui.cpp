@@ -1,8 +1,8 @@
 // control.observe, control.act and control.read: observe, act on and read back one window of another
 // app through UI Automation, as the Mac helper's Control.swift does, without the grants, the blacklist and the
 // redaction, which the main process does. Snapshots live in this process only. Every UIA call runs on uia.cpp's
-// thread; no password control is listed, read or written, and no input is synthesized: click and scroll answer
-// unsupported_action.
+// thread; no password control is listed, read or written. click and scroll are SendInput at a point of the window,
+// which must be in front and uncovered there.
 #define _CRT_RAND_S
 #include <stdlib.h>
 
@@ -11,7 +11,9 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -45,6 +47,7 @@ constexpr ULONGLONG kWalkMs = limits::control_observe_walk_ms;  // the walk's ow
 constexpr DWORD kObserveMs = 2500, kActMs = 1500, kReadMs = 1500;
 constexpr auto kActionGap = std::chrono::milliseconds(limits::control_act_gap_ms);
 constexpr int kOwnerDepth = 32;  // ancestors searched for an element's window
+constexpr int64_t kScrollLimit = 600;  // |delta_y|, as on macOS
 
 std::wstring wide(const std::string& text) {
     if (text.empty()) return {};
@@ -426,6 +429,96 @@ Outcome read_on(IUIAutomation* automation, const Snapshot& snapshot, const std::
     return success(std::move(result));
 }
 
+// (x, y) of the window, from its top left, as a screen pixel; false when it lies outside the window.
+bool screen_point(const RECT& bounds, double x, double y, POINT& out) {
+    if (!(x >= 0 && y >= 0 && x < bounds.right - bounds.left && y < bounds.bottom - bounds.top)) return false;
+    out = {bounds.left + static_cast<LONG>(x), bounds.top + static_cast<LONG>(y)};
+    return true;
+}
+
+INPUT mouse_input(DWORD flags, LONG dx = 0, LONG dy = 0, DWORD data = 0) {
+    INPUT in{};
+    in.type = INPUT_MOUSE;
+    in.mi.dx = dx;
+    in.mi.dy = dy;
+    in.mi.mouseData = data;
+    in.mi.dwFlags = flags;
+    return in;
+}
+
+// An absolute move to p, aimed at the middle of its pixel of desk (the virtual screen), then the primary button's
+// down and up (swapped: the right one is primary) for a click, or a wheel turn of delta_y (120 a notch, positive up),
+// clamped, for a scroll.
+std::vector<INPUT> input_records(bool click, POINT p, const RECT& desk, bool swapped, int64_t delta_y) {
+    int64_t width = std::max<int64_t>(1, desk.right - desk.left), height = std::max<int64_t>(1, desk.bottom - desk.top);
+    LONG dx = static_cast<LONG>(((p.x - desk.left) * 65536LL + 32768) / width);
+    LONG dy = static_cast<LONG>(((p.y - desk.top) * 65536LL + 32768) / height);
+    std::vector<INPUT> records = {
+        mouse_input(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, dx, dy)};
+    if (click) {
+        records.push_back(mouse_input(swapped ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_LEFTDOWN));
+        records.push_back(mouse_input(swapped ? MOUSEEVENTF_RIGHTUP : MOUSEEVENTF_LEFTUP));
+    } else {
+        LONG turn = static_cast<LONG>(std::max(-kScrollLimit, std::min(kScrollLimit, delta_y)));
+        records.push_back(mouse_input(MOUSEEVENTF_WHEEL, 0, 0, static_cast<DWORD>(turn)));
+    }
+    return records;
+}
+
+// The number of records that went out. Under AC_HELPER_INPUT_RECORD, the replay's switch so that no test sends input
+// into the host's session, each record goes to stderr instead and none is sent.
+UINT send_input(std::vector<INPUT>& records, DWORD pid) {
+    if (GetEnvironmentVariableW(L"AC_HELPER_INPUT_RECORD", nullptr, 0) == 0) {
+        return SendInput(static_cast<UINT>(records.size()), records.data(), static_cast<int>(sizeof(INPUT)));
+    }
+    for (const INPUT& in : records) {
+        std::fprintf(stderr, "ac-helper: recorded input flags=0x%lx dx=%ld dy=%ld data=%ld pid=%lu\n", in.mi.dwFlags,
+                     in.mi.dx, in.mi.dy, static_cast<LONG>(in.mi.mouseData), pid);
+    }
+    std::fflush(stderr);
+    return static_cast<UINT>(records.size());
+}
+
+Outcome occluded() { return failure("occluded_target", "another window or element is at that point"); }
+
+// click or scroll at (x, y) of the snapshot's window, as on macOS: the window has not moved or changed, the point is
+// in it, its app is in front, and the top-level window at the point is the snapshot's and the element there no
+// password control. The input goes to whatever is at the point, so its effect is unverifiable.
+Outcome input_on(IUIAutomation* automation, const Snapshot& snapshot, bool click, double x, double y, int64_t delta_y,
+                 Request& request) {
+    const Target& target = snapshot.target;
+    Target now;
+    if (!find_target(target.pid, target.hwnd, now) || !(now == target)) return target_changed();
+    POINT p{};
+    if (!screen_point(target.bounds, x, y, p)) return failure("invalid_point", "the point is outside the window");
+    HWND front = GetForegroundWindow();
+    if (!front || win32::owner_pid(front) != target.pid) {
+        return failure("foreground_required", "the target app is not the front app");
+    }
+    HWND hit = WindowFromPoint(p);
+    if (!hit || GetAncestor(hit, GA_ROOT) != target.hwnd) return occluded();
+    Reads reads;
+    reads.pid = target.pid;
+    IUIAutomationCacheRequest* cache = control_cache(automation);
+    if (!cache) return failure("internal", "cannot make a UIA cache request");
+    ComPtr<IUIAutomationElement> element;
+    if (!reads.ok(automation->ElementFromPointBuildCache(p, cache, &element)) || !element) {
+        return reads.timed_out ? late(true) : occluded();
+    }
+    Info i = uia::info(element.Get());
+    if (i.secure || i.pid != target.pid) return occluded();
+    RECT desk{GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), 0, 0};
+    desk.right = desk.left + GetSystemMetrics(SM_CXVIRTUALSCREEN);
+    desk.bottom = desk.top + GetSystemMetrics(SM_CYVIRTUALSCREEN);
+    std::vector<INPUT> records = input_records(click, p, desk, GetSystemMetrics(SM_SWAPBUTTON) != 0, delta_y);
+    if (!commit(request)) return answered_before();
+    action_out();
+    if (send_input(records, target.pid) != records.size()) {
+        return failure("action_refused", "Windows did not take all of the input");
+    }
+    return effect("unverifiable");
+}
+
 }  // namespace
 
 Outcome control_observe(const json::Value& params) {
@@ -475,19 +568,24 @@ Outcome control_observe(const json::Value& params) {
     return success(std::move(result));
 }
 
-// Click and scroll would need synthetic input, which this helper never makes; they answer
-// unsupported_action before any other check and are no action.
+// press, set_value and type act on an element of the snapshot, click and scroll at a point of its window.
 Outcome control_act(const json::Value& params) {
     const std::string& action = params.get("action")->s;
-    if (action == "click" || action == "scroll") {
-        return failure("unsupported_action", action + " needs synthetic input, which the Windows helper does not send");
-    }
-    const json::Value* element_id = params.get("element_id");
-    if (!element_id) return failure("element_required", action + " needs an element_id from the snapshot");
-    const json::Value* text = params.get("text");
+    bool pointer = action == "click" || action == "scroll";
+    const json::Value *element_id = params.get("element_id"), *text = params.get("text");
+    const json::Value *x = params.get("x"), *y = params.get("y"), *delta_y = params.get("delta_y");
     bool press = action == "press";
-    if (!press && (!text || text->s.size() > kMaxTextBytes)) {
-        return failure("invalid_text", action + " needs a text of at most " + std::to_string(kMaxTextBytes) + " bytes");
+    if (pointer) {
+        if (!x || !y || !std::isfinite(x->n) || !std::isfinite(y->n)) {
+            return failure("invalid_point", action + " needs x and y in the window");
+        }
+        if (action == "scroll" && !delta_y) return failure("invalid_scroll", "scroll needs an integer delta_y");
+    } else {
+        if (!element_id) return failure("element_required", action + " needs an element_id from the snapshot");
+        if (!press && (!text || text->s.size() > kMaxTextBytes)) {
+            return failure("invalid_text",
+                           action + " needs a text of at most " + std::to_string(kMaxTextBytes) + " bytes");
+        }
     }
     std::lock_guard<std::mutex> hold(g_acting);
     // The wait comes before the checks, so that the action goes out on what they saw.
@@ -497,15 +595,22 @@ Outcome control_act(const json::Value& params) {
     std::shared_ptr<Snapshot> snapshot = snapshots().find(params.get("snapshot_id")->s);
     if (!snapshot) return stale();
     if (!uia::available()) return failure("internal", "UI Automation could not start");
-    std::string id = element_id->s;
-    std::wstring value = press ? std::wstring() : wide(text->s);
     auto out = std::make_shared<Outcome>();
     std::shared_ptr<Request> request = this_request();
-    if (!uia::call(kActMs, snapshot->target.pid, [=](IUIAutomation* automation) {
-            *out = act_on(automation, *snapshot, id, press, value, *request);
-        })) {
-        return late(false);
+    std::function<void(IUIAutomation*)> work;
+    if (pointer) {
+        bool click = action == "click";
+        double at_x = x->n, at_y = y->n;
+        int64_t turn = delta_y ? delta_y->i : 0;
+        work = [=](IUIAutomation* automation) {
+            *out = input_on(automation, *snapshot, click, at_x, at_y, turn, *request);
+        };
+    } else {
+        std::string id = element_id->s;
+        std::wstring value = press ? std::wstring() : wide(text->s);
+        work = [=](IUIAutomation* automation) { *out = act_on(automation, *snapshot, id, press, value, *request); };
     }
+    if (!uia::call(kActMs, snapshot->target.pid, work)) return late(false);
     return *out;
 }
 

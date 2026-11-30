@@ -30,8 +30,8 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
   ax.watch replacement cancelled while its focus read waits leaves the old watch sending; ax.focused, which commits as
   it starts, is not stopped by a cancel.
 - control.observe of the fixtures is aimed at the test window: without a desktop it answers window_gone. Their
-  control.act and control.read name snapshot ids no helper gave, which are stale_snapshot; click is unsupported_action
-  and a press without element_id element_required before that.
+  control.act and control.read name snapshot ids no helper gave, which are stale_snapshot, and a press without
+  element_id element_required before that.
 - voice: ptt.register registers Config.parseHotkey's combos and answers
   bad_hotkey for the Windows key and unknown keys, and hotkey_taken for a combo the replay holds with RegisterHotKey
   for that one request; with AC_HELPER_PTT_PROBE the helper feeds its Raw Input path an AltGr hold with a key typed
@@ -72,11 +72,18 @@ the test window's thread asleep ax.overlays leaves it out and answers at once an
 once, and once it wakes ax.focused reads the edit again; no
 line of that session holds the password edit's text. control.observe pins the test window and lists the edit with its
 text and the button with AXPress inside the window, not the password edit, with a whole PNG for include_image;
-control.read reads the edit; click is unsupported_action and voids nothing; with the edit made a password edit
-(ES_PASSWORD) after the snapshot set_value and read are secure_element; set_value is confirmed, a second act right after it
-waits out the 250 ms and finds its snapshot stale, as does a read, and a new snapshot reads the new text back; press
-on the button is confirmed or unverifiable and the window gets its WM_COMMAND; a second helper finds a live snapshot
-id stale; no line holds the password edit's text. The second test window's plain edit (no ES_PASSWORD), which UIA names
+control.read reads the edit; a click outside the window is invalid_point and voids nothing; with the edit made a
+password edit (ES_PASSWORD) after the snapshot set_value and read are secure_element; set_value is confirmed, a second
+act right after it waits out the 250 ms and finds its snapshot stale, as does a read, and a new snapshot reads the new
+text back; press on the button is confirmed or unverifiable and the window gets its WM_COMMAND; a second helper finds a
+live snapshot id stale; no line holds the password edit's text. Every helper that is asked for a click or scroll there
+runs with AC_HELPER_INPUT_RECORD, under which it writes the SendInput records it would send to stderr and sends none:
+a click or scroll without x and y, a scroll without delta_y, a point outside the window and a stale snapshot are
+refused; one on the password edit, under the second window moved over the first, or with a window of another process
+(OTHER_APP) in front is occluded_target or foreground_required; after those refusals the same snapshot's click in the window's middle is
+unverifiable and records an absolute move there (virtual desktop, normalized) and the primary button's down and up, and
+ends the snapshot; a scroll records the move and a wheel turn of delta_y, clamped to 600. The second test window's plain
+edit (no ES_PASSWORD), which UIA names
 after the NAMED_LABEL label before it, is a password control by ops.json's secure_keywords: ax.window_tree gives its
 line with that name and no value and is secure, ax.window_text and control.observe leave it out, and no line of that
 session holds its text. windows.list, as the shell's desktop surfaces read it, gives both test windows front to back
@@ -158,6 +165,20 @@ WM_HANG = 0x8001  # wParam: milliseconds the window's thread sleeps, answering n
 # A combo the replay holds with RegisterHotKey for one ptt.register, and its hot key id.
 TAKEN_COMBO, TAKEN_ID = 'control+option+shift+f9', 0x4321
 VIDEO_TITLE = 'C12 replay video'  # the page of the fullscreen Edge window ax.video_rect reads
+# A child process's window beside the test windows (WS_OVERLAPPEDWINDOW | WS_VISIBLE), which takes the foreground; it
+# prints its pid and lives until its stdin closes.
+OTHER_APP = '''
+import ctypes, os, sys
+user = ctypes.WinDLL('user32')
+user.CreateWindowExW.restype = ctypes.c_void_p
+user.CreateWindowExW.argtypes = [ctypes.c_uint32, ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32] + [ctypes.c_int] * 4 \\
+    + [ctypes.c_void_p] * 4
+user.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+user.SetForegroundWindow(user.CreateWindowExW(0, 'STATIC', 'C12 replay other app', 0x10CF0000, 700, 440, 240, 120, None,
+                                              None, None, None))
+print(os.getpid(), flush=True)
+sys.stdin.read()
+'''
 
 
 def load_validate():
@@ -522,6 +543,14 @@ class TestWindow:
         """The first window above every other non-topmost window, or back among them; never activated."""
         # HWND_TOPMOST or HWND_NOTOPMOST; SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOMOVE
         user32().SetWindowPos(self.hwnd, ctypes.c_void_p(-1 if on else -2), 0, 0, 0, 0, 0x0010 | 0x0001 | 0x0002)
+
+    def cover(self, on):
+        """Puts the second window over the middle of the first, above it and not activated, or back at SECOND_RECT."""
+        r = WINDOW_RECT if on else SECOND_RECT
+        x, y = (r['x'] + r['width'] // 2 - 60, r['y'] + r['height'] // 2 - 40) if on else (r['x'], r['y'])
+        # HWND_TOP and SWP_SHOWWINDOW | SWP_NOACTIVATE, or SWP_NOACTIVATE | SWP_NOZORDER
+        user32().SetWindowPos(self.second, None, x, y, 120 if on else r['width'], 80 if on else r['height'],
+                              0x0040 | 0x0010 if on else 0x0010 | 0x0004)
 
     def shown(self, on):
         """Shows or hides the first window; never activated."""
@@ -928,9 +957,7 @@ def check_control(checks, name, request, got, target):
                       f'answer {got!a:.300}')
         return
     want = 'stale_snapshot'
-    if op == 'control.act' and params['action'] in ('click', 'scroll'):
-        want = 'unsupported_action'
-    elif op == 'control.act' and 'element_id' not in params:
+    if op == 'control.act' and params['action'] in ('press', 'set_value', 'type') and 'element_id' not in params:
         want = 'element_required'
     checks.expect(code == want, f'{name} answers {want}', f'answer {got!r:.300}')
 
@@ -1450,6 +1477,7 @@ def desktop(exe, checks, window, target):
     # While the replay still has the foreground, which the first window then takes from the second.
     desktop_ax(exe, checks, window, target)
     desktop_control(exe, checks, window, target)
+    desktop_input(exe, checks, window, target)
     desktop_named(exe, checks, window)
     desktop_surfaces(exe, checks, window)
     checks.expect(window.close_second(), 'desktop: the second test window closes', '')
@@ -1669,7 +1697,7 @@ def desktop_tree(ask, checks, window, me, bounds):
 
 def desktop_control(exe, checks, window, target):
     """control.observe, control.act and control.read on the test window, in one session (see the module docstring)."""
-    helper = Helper(exe)
+    helper = Helper(exe, env=dict(os.environ, AC_HELPER_INPUT_RECORD='1'))
     ids = iter(range(2, 1000))
     me, bounds = os.getpid(), target['bounds']
     box = {'x': 0, 'y': 0, 'width': bounds['width'], 'height': bounds['height']}
@@ -1714,8 +1742,8 @@ def desktop_control(exe, checks, window, target):
     got = ask('control.read', snapshot_id=snap, element_id=edit_id)
     checks.expect((got.get('result') or {}).get('value') == EDIT_TEXT, 'desktop control.read reads the edit',
                   f'answer {got!a:.300}')
-    got = ask('control.act', snapshot_id=snap, action='click', x=10, y=10)
-    checks.expect(code(got) == 'unsupported_action', 'desktop control.act click is unsupported_action',
+    got = ask('control.act', snapshot_id=snap, action='click', x=-1, y=10)
+    checks.expect(code(got) == 'invalid_point', 'desktop control.act click outside the window is invalid_point',
                   f'answer {got!r:.300}')
     changed = EDIT_TEXT + ' and bread'
     window.secure_edit(True)
@@ -1775,6 +1803,127 @@ def desktop_control(exe, checks, window, target):
                   f'{len(leaked)} lines')
     problem = validate.check(helper.transcript, SPEC)
     checks.expect(problem is None, 'desktop control session validate.check', problem)
+
+
+@contextlib.contextmanager
+def other_app_in_front():
+    """OTHER_APP's window for the block; yields whether it has the foreground within 2 s."""
+    child = subprocess.Popen([sys.executable, '-I', '-c', OTHER_APP], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    try:
+        pid = int(child.stdout.readline() or 0)
+        deadline = time.monotonic() + 2
+        while foreground_pid() != pid and time.monotonic() < deadline:
+            time.sleep(0.05)
+        yield pid != 0 and foreground_pid() == pid
+    finally:
+        child.stdin.close()
+        child.wait(5)
+
+
+def virtual_screen():
+    """The virtual screen's x, y, width and height in physical pixels, read per-monitor aware."""
+    user = user32()
+    old = user.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))  # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+    try:
+        return tuple(user.GetSystemMetrics(n) for n in (76, 77, 78, 79))  # SM_XVIRTUALSCREEN .. SM_CYVIRTUALSCREEN
+    finally:
+        user.SetThreadDpiAwarenessContext(old)
+
+
+def desktop_input(exe, checks, window, target):
+    """control.act click and scroll on the test window, with AC_HELPER_INPUT_RECORD (see the module docstring)."""
+    helper = Helper(exe, env=dict(os.environ, AC_HELPER_INPUT_RECORD='1'))
+    ids = iter(range(2, 1000))
+    me, bounds = os.getpid(), target['bounds']
+    middle = {'x': bounds['width'] // 2, 'y': bounds['height'] // 2}
+    seen = 0  # stderr lines already taken
+
+    def ask(op, **params):
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
+
+    def code(got):
+        return got.get('error', {}).get('code')
+
+    def snapshot():
+        got = ask('control.observe', pid=me, window_id=window.hwnd)
+        return (got.get('result') or {}).get('snapshot_id', 'o-missing')
+
+    def sent(count):
+        """(flags, dx, dy, data) of the records written since the last call, once count of them came or after 2 s."""
+        nonlocal seen
+        deadline = time.monotonic() + 2
+        while len(helper.stderr) < seen + count and time.monotonic() < deadline:
+            time.sleep(0.05)
+        time.sleep(0.1)  # a record more than count would have come by now
+        lines, seen = helper.stderr[seen:], len(helper.stderr)
+        found = [re.fullmatch(rb'ac-helper: recorded input flags=0x([0-9a-f]+) dx=(-?\d+) dy=(-?\d+) data=(-?\d+) '
+                              rb'pid=(\d+)\r?\n', line) for line in lines]
+        return [(int(m[1], 16), int(m[2]), int(m[3]), int(m[4])) if m and int(m[5]) == me else line
+                for m, line in zip(found, lines)]
+
+    vx, vy, vw, vh = virtual_screen()
+    at = (bounds['x'] + middle['x'], bounds['y'] + middle['y'])
+
+    def moved(record):
+        """The record is an absolute move (MOUSEEVENTF_MOVE | ABSOLUTE | VIRTUALDESK) to the window's middle."""
+        return (isinstance(record, tuple) and record[0] == 0x0001 | 0x8000 | 0x4000
+                and (vx + record[1] * vw // 65536, vy + record[2] * vh // 65536) == at)
+
+    helper.request(HELLO)
+    took = window.focus_first()
+    snap = snapshot()
+    refused = [ask('control.act', snapshot_id=snap, action='click', x=middle['x']),
+               ask('control.act', snapshot_id=snap, action='scroll', **middle),
+               ask('control.act', snapshot_id=snap, action='click', x=bounds['width'], y=middle['y']),
+               ask('control.act', snapshot_id=snap, action='scroll', x=middle['x'], y=-1, delta_y=1),
+               ask('control.act', snapshot_id='o-missing', action='click', **middle)]
+    checks.expect([code(g) for g in refused] == ['invalid_point', 'invalid_scroll', 'invalid_point', 'invalid_point',
+                                                 'stale_snapshot'],
+                  'desktop control.act click and scroll need x and y in the window, delta_y and a live snapshot',
+                  f'answers {refused!r:.600}')
+    r = physical_rect(window.password)
+    secret = ask('control.act', snapshot_id=snap, action='click', x=r['x'] - bounds['x'] + r['width'] // 2,
+                 y=r['y'] - bounds['y'] + r['height'] // 2)
+    checks.expect(code(secret) == 'occluded_target', 'desktop control.act click on the password edit is occluded_target',
+                  f'answer {secret!r:.300}')
+    window.cover(True)
+    try:
+        time.sleep(0.2)
+        covered = ask('control.act', snapshot_id=snap, action='click', **middle)
+    finally:
+        window.cover(False)
+    checks.expect(code(covered) == 'occluded_target',
+                  'desktop control.act click under another window is occluded_target', f'answer {covered!r:.300}')
+    with other_app_in_front() as other:
+        behind = ask('control.act', snapshot_id=snap, action='scroll', delta_y=-3, **middle)
+    took = window.focus_first() and took
+    checks.expect(other and took and code(behind) == 'foreground_required',
+                  'desktop control.act scroll with another app in front is foreground_required',
+                  f'other app in front {other}, test window back in front {took}, answer {behind!r:.300}')
+    refusals = sent(0)
+    checks.expect(refusals == [], 'desktop control.act refusals record no input', f'stderr {refusals!r:.300}')
+
+    swapped = user32().GetSystemMetrics(23)  # SM_SWAPBUTTON
+    buttons = [0x0008, 0x0010] if swapped else [0x0002, 0x0004]  # MOUSEEVENTF_RIGHTDOWN, UP or LEFTDOWN, UP
+    got = ask('control.act', snapshot_id=snap, action='click', **middle)
+    click = sent(3)
+    checks.expect(got.get('result') == {'effect': 'unverifiable'} and len(click) == 3 and moved(click[0])
+                  and [c[0] if isinstance(c, tuple) else c for c in click[1:]] == buttons,
+                  'desktop control.act click after the refusals records a move to the point and the primary button',
+                  f'answer {got!r:.300}, records {click!r:.400}, virtual screen {(vx, vy, vw, vh)}, point {at}')
+    got = ask('control.act', snapshot_id=snap, action='click', **middle)
+    checks.expect(code(got) == 'stale_snapshot' and sent(0) == [], 'desktop control.act click ends its snapshot',
+                  f'answer {got!r:.300}')
+    for asked, turned in ((-3, -3), (2000, 600)):
+        got = ask('control.act', snapshot_id=snapshot(), action='scroll', delta_y=asked, **middle)
+        scroll = sent(2)
+        checks.expect(got.get('result') == {'effect': 'unverifiable'} and len(scroll) == 2 and moved(scroll[0])
+                      and scroll[1] == (0x0800, 0, 0, turned),  # MOUSEEVENTF_WHEEL
+                      f'desktop control.act scroll of {asked} records a move to the point and a wheel turn of {turned}',
+                      f'answer {got!r:.300}, records {scroll!r:.400}')
+    checks.expect(helper.exit_code() == 0, 'desktop input session exit', '')
+    problem = validate.check(helper.transcript, SPEC)
+    checks.expect(problem is None, 'desktop input session validate.check', problem)
 
 
 def cancelled_act(helper, ids, params, delay):
