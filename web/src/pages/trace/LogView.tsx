@@ -26,7 +26,7 @@ export const DEFAULT_LEVELS: Record<LogLevel, boolean> = { err: true, warn: true
 const LEVELS: readonly LogLevel[] = ['err', 'warn', 'info', 'dbg'];
 
 /** Sources that hold lines: the ones on by default. */
-export const filledSources = (logs: Logs) => logs.sources.filter((s) => s.exists && s.bytes > 0).map((s) => s.id);
+export const filledSources = ({ sources }: Pick<Logs, 'sources'>) => sources.filter((s) => s.exists && s.bytes > 0).map((s) => s.id);
 
 export function shownLines(logs: Logs, f: LogFilters): Seq[] {
   const on = new Set(f.on ?? filledSources(logs));

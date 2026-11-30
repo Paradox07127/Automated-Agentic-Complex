@@ -280,11 +280,11 @@ class FailOpenTest(unittest.TestCase):
             sock.close()
         return sock, url
 
-    def run_forwarder(self, url, token=None, stdin=PAYLOAD):
+    def run_forwarder(self, url, token=None, stdin=PAYLOAD, *, http_timeout=0.8):
         """The script as a hook runs it: its own process, stdin, stdout and stderr on pipes."""
         start = time.monotonic()
         done = subprocess.run([sys.executable, "-I", codex_hook_forward.__file__, "--url", url, "--token-file",
-                               str(token or self.token), "--endpoint", "/hook/claude", "--timeout", "0.8"],
+                               str(token or self.token), "--endpoint", "/hook/claude", "--timeout", str(http_timeout)],
                               input=stdin, capture_output=True, timeout=10)
         return (done.returncode, done.stdout, done.stderr), time.monotonic() - start
 
@@ -297,7 +297,8 @@ class FailOpenTest(unittest.TestCase):
 
     def test_hung_agentd_returns_within_a_second(self):
         _, url = self.listener()  # the backlog accepts; nothing ever answers
-        result, elapsed = self.run_forwarder(url)
+        # Leave room for process startup and the terminal probe inside the wall-clock assertion.
+        result, elapsed = self.run_forwarder(url, http_timeout=0.4)
         self.assertEqual(result, (0, b"", b""))
         self.assertLess(elapsed, 1.0)
 

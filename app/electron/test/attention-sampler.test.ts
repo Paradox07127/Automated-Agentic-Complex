@@ -517,3 +517,40 @@ test('workspace events refresh the full window snapshot; quiet beats query signa
     t.sampler.agentd(false);
   }
 });
+
+test('window events reuse recent device data and never carry GPU activity across a front process change', async () => {
+  let front = sampleResult().front as Record<string, unknown>;
+  const t = setup({
+    eventDriven: true,
+    helper: { 'attention.sample': (p) => ok(sampleResult({
+      front: p.signals_only ? null : front,
+      camera_active: p.include_media ? true : null,
+      front_gpu_busy: p.include_media ? 0.4 : null,
+    })) },
+  });
+  const probes = () => t.requests.filter(([op]) => op === 'attention.sample').map(([, p]) => p.include_media);
+  t.sampler.agentd(true);
+  try {
+    await sleep(180);
+    assert.deepEqual(probes(), [true]);
+    t.sampler.event('workspace.changed', { reason: 'geometry', front_pid: 702 });
+    await sleep(180);
+    assert.equal(t.samples.at(-1)?.frontGpu, 0.4);
+    front = { ...front, pid: 703, window: { ...(front.window as object), pid: 703 } };
+    t.sampler.event('workspace.changed', { reason: 'front_app', front_pid: 703 });
+    await sleep(180);
+    assert.equal(t.samples.at(-1)?.cameraActive, true);
+    assert.equal(t.samples.at(-1)?.frontGpu, null);
+    assert.deepEqual(probes(), [true, false, false]);
+    await t.second();
+    assert.deepEqual(probes(), [true, false, false, true]);
+    assert.equal(t.samples.at(-1)?.frontGpu, 0.4);
+    t.advance(4001);
+    t.sampler.event('workspace.changed', { reason: 'geometry', front_pid: 703 });
+    await sleep(180);
+    assert.equal(t.samples.at(-1)?.cameraActive, null);
+    assert.deepEqual(probes(), [true, false, false, true, false]);
+  } finally {
+    t.sampler.agentd(false);
+  }
+});

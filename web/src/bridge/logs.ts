@@ -33,6 +33,8 @@ export interface LogRead {
   cursor: Partial<Record<LogSourceId, number>>;
   /** Sources whose read began past where it was asked to (a big tail or a big jump): older lines were left out. */
   truncated: LogSourceId[];
+  /** Metadata from the same file stats, when includeSources was requested. */
+  sources?: LogSourceInfo[];
 }
 
 /** One line of error.jsonl (`shell`) or agentd-error.jsonl (`agentd`), app/electron/src/common/error-record.ts. */
@@ -55,7 +57,7 @@ export interface ErrorRecordRow {
 export interface LogsOps {
   sources(): Promise<{ dirs: { support: string; web: string }; sources: LogSourceInfo[] }>;
   /** Without `after` for a source: its last lines. At most 1000 lines a call. */
-  read(req: { sources: LogSourceId[]; after?: Partial<Record<LogSourceId, number>> }): Promise<LogRead>;
+  read(req: { sources: LogSourceId[]; after?: Partial<Record<LogSourceId, number>>; includeSources?: boolean }): Promise<LogRead>;
   /** The last 500 lines of each error file, newest first. */
   errors(): Promise<{ records: ErrorRecordRow[] }>;
 }

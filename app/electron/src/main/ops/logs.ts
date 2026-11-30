@@ -1,7 +1,7 @@
 // `logs.sources` and `logs.read`: 诊断's 日志 tab. Read-only, the fixed files of common/log-line.ts, and the
 // lines go to that page only; one read returns at most MAX_LINES lines out of at most MAX_BYTES of the files.
 // `logs.errors`: 诊断's 错误 panel, the same way over error.jsonl and agentd-error.jsonl.
-import { closeSync, openSync, readSync, statSync } from 'node:fs';
+import { closeSync, openSync, readSync, type Stats, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { ERROR_FILES, isLogSource, LOG_SOURCES, type LogLine, type LogSourceId, parseLog, type RawLine } from '../../common/log-line.ts';
@@ -12,6 +12,11 @@ export const MAX_LINES = 1000;
 export const MAX_BYTES = 2 * 1024 * 1024;
 /** Lines `logs.errors` reads from the end of each error file. */
 export const MAX_ERROR_RECORDS = 500;
+
+function logInfo(source: (typeof LOG_SOURCES)[number], stat: Stats | undefined) {
+  const file = stat?.isFile() ? stat : null;
+  return { id: source.id, file: source.file, bytes: file?.size ?? 0, mtime: file?.mtimeMs ?? null, exists: file !== null };
+}
 
 /** `start`..`end` of the file as lines that end in a line break; `skipFirst` drops the partial line a mid-file start lands in. */
 function readLines(path: string, start: number, end: number, skipFirst: boolean): { rows: RawLine[]; next: number } {
@@ -53,16 +58,12 @@ export function logsOps(ctx: OpsContext): Ops {
       const support = supportDir();
       return {
         dirs: { support: join(support, 'logs'), web: webLogs(support) },
-        sources: LOG_SOURCES.map((s) => {
-          const st = statSync(logPath(support, s.id), { throwIfNoEntry: false });
-          const file = st?.isFile() ?? false;
-          return { id: s.id, file: s.file, bytes: file ? st!.size : 0, mtime: file ? st!.mtimeMs : null, exists: file };
-        }),
+        sources: LOG_SOURCES.map((s) => logInfo(s, statSync(logPath(support, s.id), { throwIfNoEntry: false }))),
       };
     },
     // `after` holds the cursor a source's last read returned: lines written since; without one, the file's last lines.
     'logs.read': ([req]) => {
-      const r = (typeof req === 'object' && req !== null ? req : {}) as { sources?: unknown; after?: unknown };
+      const r = (typeof req === 'object' && req !== null ? req : {}) as { sources?: unknown; after?: unknown; includeSources?: unknown };
       if (!Array.isArray(r.sources) || r.sources.length === 0 || !r.sources.every(isLogSource)) throw new BridgeFailure('invalid_args', 'sources');
       const after = (typeof r.after === 'object' && r.after !== null ? r.after : {}) as Record<string, unknown>;
       if (Object.entries(after).some(([k, v]) => !isLogSource(k) || !Number.isSafeInteger(v) || (v as number) < 0)) throw new BridgeFailure('invalid_args', 'after');
@@ -71,9 +72,11 @@ export function logsOps(ctx: OpsContext): Ops {
       const budget = Math.floor(MAX_BYTES / ids.length), share = Math.floor(MAX_LINES / ids.length);
       const cursor: Partial<Record<LogSourceId, number>> = {}, truncated: LogSourceId[] = [];
       const lines: LogLine[] = [], read: { id: LogSourceId; lines: LogLine[]; next: number }[] = [];
+      const sources = r.includeSources === true ? [] as ReturnType<typeof logInfo>[] : null;
       for (const id of ids) {
         const path = logPath(support, id);
         const st = statSync(path, { throwIfNoEntry: false });
+        if (sources) sources.push(logInfo(LOG_SOURCES.find((source) => source.id === id)!, st));
         if (!st?.isFile()) {
           cursor[id] = 0;
           continue;
@@ -102,7 +105,7 @@ export function logsOps(ctx: OpsContext): Ops {
         cursor[r.id] = last + 1 < r.lines.length ? r.lines[last + 1]!.off : r.next;
         if (last > 0 && r.lines.slice(0, last).some((l) => !sent.has(l)) && !truncated.includes(r.id)) truncated.push(r.id);
       }
-      return { lines: out, cursor, truncated };
+      return { lines: out, cursor, truncated, ...(sources && { sources }) };
     },
     // 诊断's 错误: the last records of the shell's and agentd's error files (common/error-record.ts), newest first.
     'logs.errors': () => {

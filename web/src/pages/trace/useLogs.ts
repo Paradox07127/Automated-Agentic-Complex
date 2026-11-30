@@ -34,11 +34,23 @@ export function useLogs(enabled: boolean, poll: boolean): Logs {
   const cursor = useRef<Partial<Record<LogSourceId, number>> | null>(null);
   const seq = useRef(0);
   const [round, setRound] = useState(0);
+  const [visible, setVisible] = useState(() => !document.hidden);
+  const loadedRound = useRef<number | null>(null);
+  const polled = useRef(false);
+  const pending = useRef(false);
+  const active = enabled && visible;
 
   const add = useCallback((got: LogLine[]) => got.map((l): Seq => ({ ...l, seq: (seq.current += 1), key: `${l.source}:${l.off}` })), []);
 
   useEffect(() => {
-    if (!enabled) return;
+    const sync = () => setVisible(!document.hidden);
+    document.addEventListener('visibilitychange', sync);
+    sync();
+    return () => document.removeEventListener('visibilitychange', sync);
+  }, []);
+
+  useEffect(() => {
+    if (!active || loadedRound.current === round) return;
     let live = true;
     const bridge = getBridge();
     cursor.current = null;
@@ -46,6 +58,7 @@ export function useLogs(enabled: boolean, poll: boolean): Logs {
     void Promise.all([bridge.logs.sources(), ...LOG_IDS.map((id) => bridge.logs.read({ sources: [id] }))])
       .then(([info, ...reads]) => {
         if (!live) return;
+        loadedRound.current = round;
         cursor.current = Object.assign({}, ...reads.map((r) => r.cursor));
         const lines = reads.flatMap((r) => r.lines).sort((a, b) => (a.at ?? -Infinity) - (b.at ?? -Infinity));
         const tagged = add(lines).slice(-KEEP);
@@ -55,35 +68,45 @@ export function useLogs(enabled: boolean, poll: boolean): Logs {
     return () => {
       live = false;
     };
-  }, [enabled, round, add]);
+  }, [active, round, add]);
 
   useEffect(() => {
-    if (!enabled || !poll || state.status !== 'ok') return;
+    if (!active || !poll || state.status !== 'ok') return;
     let live = true;
     const bridge = getBridge();
-    let pending = false;
     const tick = async () => {
-      if (pending || !cursor.current) return;
-      pending = true;
+      if (document.hidden || pending.current || !cursor.current) return;
+      pending.current = true;
       try {
-        const [sources, read] = await Promise.allSettled([bridge.logs.sources(), bridge.logs.read({ sources: LOG_IDS, after: cursor.current })]);
-        if (!live || sources.status !== 'fulfilled' || read.status !== 'fulfilled') return;
-        const info = sources.value, r = read.value;
+        const r = await bridge.logs.read({ sources: LOG_IDS, after: cursor.current, includeSources: true });
+        if (!live) return;
         cursor.current = { ...cursor.current, ...r.cursor };
         const fresh = add(r.lines);
-        setState((s) => ({ ...s, sources: info.sources, lines: fresh.length ? [...s.lines, ...fresh].slice(-KEEP) : s.lines, last: seq.current }));
+        const lastSeq = seq.current;
+        setState((s) => {
+          const changed = r.sources && (r.sources.length !== s.sources.length || r.sources.some((source, i) => {
+            const last = s.sources[i];
+            return last?.id !== source.id || last.bytes !== source.bytes || last.mtime !== source.mtime || last.exists !== source.exists;
+          }));
+          const sources = changed ? r.sources ?? s.sources : s.sources;
+          if (!fresh.length && sources === s.sources && !r.truncated.length) return s;
+          return { ...s, sources, lines: fresh.length ? [...s.lines, ...fresh].slice(-KEEP) : s.lines, last: lastSeq,
+            truncated: r.truncated.length ? new Set([...s.truncated, ...r.truncated]) : s.truncated };
+        });
       } catch {
         // The next tick asks again; a shell that went away shows in the top bar's lamp.
       } finally {
-        pending = false;
+        pending.current = false;
       }
     };
+    if (polled.current) void tick(); // Re-entering the tab or showing the window catches up immediately.
+    polled.current = true;
     const id = setInterval(() => void tick(), POLL_MS);
     return () => {
       live = false;
       clearInterval(id);
     };
-  }, [enabled, poll, state.status, add]);
+  }, [active, poll, state.status, add]);
 
   const retry = useCallback(() => {
     setState((s) => ({ ...s, status: 'loading' }));

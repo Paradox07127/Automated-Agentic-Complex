@@ -92,6 +92,10 @@ export function fakeLogs(still: boolean): LogsOps {
     const last = files.get(id)!.at(-1);
     return last ? last.off + last.text.length + 1 : 0;
   };
+  const sourceInfo = (id: LogSourceId): LogSourceInfo => {
+    const size = SIZES[id][1] === 0 ? 0 : Math.max(SIZES[id][1], end(id));
+    return { id, file: SIZES[id][0], bytes: size, mtime: size ? (files.get(id)!.at(-1)?.at ?? NOW) : null, exists: true };
+  };
   const answer = async <T>(value: () => T): Promise<T> => {
     const s = state();
     if (s === 'loading') return new Promise<T>(() => {});
@@ -101,11 +105,7 @@ export function fakeLogs(still: boolean): LogsOps {
   return {
     sources: () => answer(() => {
       catchUp();
-      const sources: LogSourceInfo[] = ORDER.map((id) => {
-        const size = SIZES[id][1] === 0 ? 0 : Math.max(SIZES[id][1], end(id));
-        return { id, file: SIZES[id][0], bytes: size, mtime: size ? (files.get(id)!.at(-1)?.at ?? NOW) : null, exists: true };
-      });
-      return { dirs: { support: '~/Library/Application Support/local.agenticcomplex.companion/logs', web: '~/Library/Logs/AgenticComplex' }, sources };
+      return { dirs: { support: '~/Library/Application Support/local.agenticcomplex.companion/logs', web: '~/Library/Logs/AgenticComplex' }, sources: ORDER.map(sourceInfo) };
     }),
     read: (req) => answer(() => {
       catchUp();
@@ -118,7 +118,8 @@ export function fakeLogs(still: boolean): LogsOps {
         cursor[id] = end(id);
       }
       lines.sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
-      return { lines: lines.map((l) => ({ ...l, more: [...l.more] })), cursor, truncated: [] };
+      return { lines: lines.map((l) => ({ ...l, more: [...l.more] })), cursor, truncated: [],
+        ...(req.includeSources && { sources: req.sources.map(sourceInfo) }) };
     }),
     errors: () => answer(() => ({ records: errorRecords() })),
   };

@@ -99,7 +99,8 @@ const logs = join(dir, 'logs');
 mkdirSync(logs, { recursive: true });
 const ctx = { config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null } } as OpsContext;
 const ops = logsOps(ctx);
-type Read = { lines: LogLine[]; cursor: Record<string, number>; truncated: string[] };
+type Read = { lines: LogLine[]; cursor: Record<string, number>; truncated: string[];
+  sources?: Array<{ id: string; file: string; bytes: number; exists: boolean }> };
 const read = (req: unknown) => ops['logs.read']!([req], null as never) as Read;
 const iso = (s: number) => new Date(Date.UTC(2026, 10, 22, 6, 0, s)).toISOString();
 
@@ -121,8 +122,10 @@ test('logs.read: the tail of each source merged by time, then only what was writ
   assert.deepEqual(first.cursor, { agentd: Buffer.byteLength(`${iso(1)} pid=1 agentd: one\n${iso(3)} pid=1 agentd: three\n`), companion: Buffer.byteLength(`${iso(2)} pid=2 supervisor: two\n`), helper: 0 });
   appendFileSync(join(logs, 'agentd.log'), ' done\n');
   appendFileSync(join(logs, 'companion.log'), `${iso(6)} pid=2 supervisor: six\n`);
-  const next = read({ sources: ['agentd', 'companion', 'helper'], after: first.cursor });
+  const next = read({ sources: ['agentd', 'companion', 'helper'], after: first.cursor, includeSources: true });
   assert.deepEqual(next.lines.map((l) => l.text), ['agentd: half done', 'supervisor: six']);
+  assert.deepEqual(next.sources?.map(({ id, bytes, exists }) => [id, bytes, exists]),
+    [['agentd', next.cursor.agentd, true], ['companion', next.cursor.companion, true], ['helper', 0, false]]);
   assert.deepEqual(read({ sources: ['agentd', 'companion'], after: next.cursor }).lines, []);
   // Rotated: the new file is shorter than the cursor, so it is read from its start.
   writeFileSync(join(logs, 'companion.log'), `${iso(7)} pid=2 supervisor: fresh\n`);

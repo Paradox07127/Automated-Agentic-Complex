@@ -56,6 +56,7 @@ class RunStore:
         self.db.execute("UPDATE character_effects SET state='unknown' WHERE state='prepared'")
         self.db.commit()
         self._closed = False
+        self._role_projection = None
         self._redacted_runs = {row[0] for row in self.db.execute('SELECT run_id FROM character_runs WHERE delivery_revoked=1')}
         self._expire_items()
 
@@ -235,5 +236,6 @@ class RunStore:
             if self._closed:
                 return
             self._closed = True
+            self._role_projection = None
             self._item_expiry.cancel()
             self.db.close()

@@ -78,8 +78,6 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const live = !off && state !== 'error';
   const src = demoSource(demo);
   const rows = useTraceRows(live, src);
-  const facts = useTurnFacts(live, src);
-  const convs = useConvTitles(live && src == null);
   const all = useMemo(() => (state === 'empty' ? [] : [...(rows.data?.values() ?? [])].sort(newestFirst)), [rows.data, state]);
   const noOf = useMemo(() => new Map(all.map((r, i) => [r.turn_id, all.length - i])), [all]);
   const turnParam = useParam('turn');
@@ -90,6 +88,9 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const narrow = useNarrow();
   // A link to one turn opens it; under 1200 px that is the drawer.
   const [drawer, setDrawer] = useState(() => turnParam != null);
+  const showsTurnDetail = tab === 'turns' && (!narrow || drawer);
+  const facts = useTurnFacts(live && showsTurnDetail, src);
+  const convs = useConvTitles(live && showsTurnDetail && src == null);
   const [q, setQ] = useState('');
   const [group, setGroup] = useState<SrcGroup>('all');
   const [res, setRes] = useState<ResFilter>('all');
@@ -102,15 +103,15 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const listed = turnParam ? all.find((r) => r.turn_id === turnParam || r.trace_id === turnParam) : undefined;
   const selId = listed?.turn_id ?? turnParam ?? atTurn?.turn_id ?? (all.find((r) => shapeOf(r) !== 'run') ?? all[0])?.turn_id ?? null;
   const recent = selId ? (rows.data?.get(selId) ?? null) : null;
-  const ask = live && src == null && rows.isSuccess && !recent;
+  const ask = showsTurnDetail && live && src == null && rows.isSuccess && !recent;
   const byTurn = useTraceRow(selId, 'turn_id', ask);
   const byTrace = useTraceRow(selId, 'trace_id', ask && byTurn.isSuccess && byTurn.data == null);
   const exact = byTurn.isSuccess && byTurn.data == null ? byTrace : byTurn;
   const selRow = recent ?? exact.data ?? null;
   const selTurn = selRow?.turn_id ?? selId;
   const no = selTurn ? (noOf.get(selTurn) ?? 0) : 0;
-  const ev = useTurnEvents(selRow, src);
-  const items = useTurnItems(selRow, live && src == null);
+  const ev = useTurnEvents(showsTurnDetail ? selRow : null, src);
+  const items = useTurnItems(selRow, live && showsTurnDetail && src == null);
   const turn = useMemo(
     () => (selRow && ev.data ? buildTurn({ row: selRow, events: ev.data.events, skew: ev.data.skew_ms ?? {}, items: items.data ?? [], mems: facts.data?.get(selRow.turn_id) ?? [], learned: learnedOf(src, selRow.turn_id) }) : null),
     [selRow, ev.data, items.data, facts.data, src],
@@ -129,7 +130,8 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
     void qc.invalidateQueries({ queryKey: ['trace-turn-text'] });
   });
 
-  const logs = useLogs(true, tab === 'logs' && !still);
+  const needsLogs = tab === 'logs' || (showsTurnDetail && selRow !== null);
+  const logs = useLogs(needsLogs, tab === 'logs' && !still);
   const app = useQuery({ queryKey: ['diag', 'app'], queryFn: () => getBridge().app.info(), enabled: tab === 'logs' });
   const [f, setF] = useState<LogFilters>(() => ({ on: isLogId(srcParam) ? [srcParam] : null, levels: DEFAULT_LEVELS, q: '', win: null, follow: true, pausedAt: 0 }));
   const onF = useCallback((patch: Partial<LogFilters>) => setF((x) => ({ ...x, ...patch })), []);
@@ -153,10 +155,14 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
 
   const start = selRow ? isoToMs(selRow.started_at) : 0;
   const win = selRow ? { no, t0: start - 2000, t1: start + selRow.duration_ms + 3000 } : null;
-  const related = win && logs.status === 'ok' ? logs.lines.filter((l) => l.at != null && l.at >= win.t0 && l.at <= win.t1 && (l.level === 'err' || l.level === 'warn')).sort((a, b) => (a.level === b.level ? 0 : a.level === 'err' ? -1 : 1)).slice(0, 4) : [];
+  const related = showsTurnDetail && win && logs.status === 'ok'
+    ? logs.lines.filter((l) => l.at != null && l.at >= win.t0 && l.at <= win.t1 && (l.level === 'err' || l.level === 'warn'))
+      .sort((a, b) => (a.level === b.level ? 0 : a.level === 'err' ? -1 : 1)).slice(0, 4)
+    : [];
   const toLogs = () => {
     if (!win) return;
-    setF((x) => ({ ...x, win, levels: { err: true, warn: true, info: true, dbg: true }, on: null, follow: false, pausedAt: logs.last }));
+    setF((x) => ({ ...x, win, levels: { err: true, warn: true, info: true, dbg: true }, on: null, follow: false,
+      pausedAt: logs.status === 'ok' ? logs.last : Number.MAX_SAFE_INTEGER }));
     put({ tab: 'logs' });
   };
   const turnNo = (id: string) => {
@@ -235,8 +241,19 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
 
   const listSt: ChartStatus = state === 'loading' || (live && rows.isPending) ? 'loading' : state === 'error' || rows.isError ? 'error' : 'ok';
   const detailSt: ChartStatus = listSt !== 'ok' ? listSt : !selRow ? (exact.isFetching ? 'loading' : exact.isError ? 'error' : 'empty') : ev.isError ? 'error' : ev.isPending ? 'loading' : 'ok';
-  const onIds = new Set(f.on ?? filledSources(logs));
-  const today = logs.lines.filter((l) => onIds.has(l.source) && l.at != null && dayOf(l.at) === dayOf(now));
+  const logDay = dayOf(now);
+  const { lines: logLines, sources: logSources } = logs;
+  const today = useMemo(() => {
+    if (tab !== 'logs') return { lines: 0, errors: 0 };
+    const ids = new Set(f.on ?? filledSources({ sources: logSources }));
+    let lines = 0, errors = 0;
+    for (const line of logLines) {
+      if (!ids.has(line.source) || line.at === null || dayOf(line.at) !== logDay) continue;
+      lines += 1;
+      if (line.level === 'err') errors += 1;
+    }
+    return { lines, errors };
+  }, [tab, f.on, logLines, logSources, logDay]);
   const lamp: [VisualStateKey, string] = tab === 'logs'
     ? logs.status === 'missing' || logs.status === 'error' ? ['broken', '读取失败'] : !f.follow ? ['stopped', '已暂停'] : ['ok', '实时']
     : tab === 'lanes' && lanes.isError ? ['broken', '读取失败']
@@ -268,7 +285,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
             {tab === 'logs' && logs.status === 'ok' && (
               <>
                 <span className={bs.long}>今天</span>
-                <b>{today.length.toLocaleString('en-US')}</b>行<span className={bs.sl} />错误<b data-bad={today.some((l) => l.level === 'err') || undefined}>{today.filter((l) => l.level === 'err').length}</b>
+                <b>{today.lines.toLocaleString('en-US')}</b>行<span className={bs.sl} />错误<b data-bad={today.errors > 0 || undefined}>{today.errors}</b>
               </>
             )}
             <span role="status">

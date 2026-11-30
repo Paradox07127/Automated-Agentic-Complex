@@ -1,6 +1,8 @@
 """Role execution, product interactions and C1 use the same bounded state view."""
+from contextlib import closing
 import json
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import time
@@ -116,6 +118,8 @@ class EmbodimentTests(unittest.TestCase):
             self.store.db.execute("UPDATE character_interactions SET state='delivered'")
             self.store.db.commit()
         self.assertEqual(self.publish()['state'], 'thinking')
+        self.pending('expired', expires=self.now - 1)
+        self.assertEqual(self.publish()['state'], 'thinking')
 
     def test_background_run_has_its_own_state_and_count(self):
         self.store.begin('bg', 'conversation', 'aster', 7)
@@ -143,8 +147,20 @@ class EmbodimentTests(unittest.TestCase):
             self.store.db.execute("UPDATE character_interactions SET state='answered'")
             self.store.db.commit()
         self.assertEqual(self.publish()['state'], 'thinking')
-        self.pending('expired', expires=self.now - 1)
-        self.assertEqual(self.publish()['state'], 'thinking')
+
+    def test_reuses_projection_until_write_or_question_expiry(self):
+        self.begin()
+        self.pending(expires=self.now + 3)
+        sql = []
+        self.store.db.set_trace_callback(sql.append)
+        self.assertEqual(project(self.store, 'aster', self.now)['state'], 'awaiting_input')
+        sql.clear()
+        self.assertEqual(project(self.store, 'aster', self.now + 1)['state'], 'awaiting_input')
+        self.assertEqual(sql, ['PRAGMA data_version'])
+        self.assertEqual(project(self.store, 'aster', self.now + 3)['state'], 'thinking')
+        with closing(sqlite3.connect(Path(self.tmp.name) / 'runs.sqlite')) as other, other:
+            other.execute("UPDATE character_runs SET state='interrupted' WHERE run_id='work'")
+        self.assertIsNone(project(self.store, 'aster', self.now + 4))
 
     def test_durable_zero_expiry_survives_reconnect_but_cancel_does_not(self):
         self.begin()

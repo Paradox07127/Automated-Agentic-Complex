@@ -60,10 +60,14 @@ test('supervisor.state on Windows: CPU from the helper\'s process.usage, each re
   assert.equal(read().agentd!.cpuPercent, null, 'the first read has nothing to compare');
   await new Promise((r) => setTimeout(r, 100));
   ns += 0.05e9;
+  const beforeSample = performance.now();
   read();
+  const afterSample = performance.now();
   await new Promise((r) => setTimeout(r, 100));
+  const beforeNext = performance.now();
   const share = read().agentd!.cpuPercent as number;
-  assert.ok(share > 10 && share <= 50, `cpu ${share}`);
+  const least = 5000 / (performance.now() - beforeSample), most = 5000 / (beforeNext - afterSample);
+  assert.ok(share >= least && share <= most, `cpu ${share} outside ${least}..${most}`);
   assert.equal(cpuSecondsReader('windows', null), null, 'no helper, no CPU');
   assert.equal(cpuSecondsReader('mac', null), psCpuSeconds);
   const macUsage = processUsageReader({
