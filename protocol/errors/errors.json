@@ -46,6 +46,8 @@
     {"code": "preview_first_frame_timeout", "component": "preview", "user_reason": "实时预览没有按时送来第一帧画面", "user_next": "点击重试", "severity": "error"},
     {"code": "preview_shared_texture_failed", "component": "preview", "user_reason": "实时预览的画面无法交给窗口显示", "user_next": "点击重试；仍失败时查看日志", "severity": "error"},
     {"code": "preview_pack_load_failed", "component": "preview", "user_reason": "实时预览没能载入这个角色包", "user_next": "重新导入这个角色包", "severity": "error"},
+    {"code": "preview_request_invalid", "component": "preview", "user_reason": "实时预览收到了它不能执行的请求", "user_next": "重试；仍失败时查看日志", "severity": "error"},
+    {"code": "preview_render_failed", "component": "preview", "user_reason": "实时预览画这一帧时出错", "user_next": "点击重试；反复出现时查看日志", "severity": "error"},
     {"code": "preview_disconnected", "component": "preview", "user_reason": "实时预览服务断开了", "user_next": "点击重试", "severity": "error"},
 
     {"code": "superseded", "component": "shell", "user_reason": "这次请求已被之后的请求取代", "user_next": "无需处理", "severity": "warning"},

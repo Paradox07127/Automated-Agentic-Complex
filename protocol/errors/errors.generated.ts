@@ -59,6 +59,8 @@ export type FailureCode =
   | 'preview_first_frame_timeout'
   | 'preview_shared_texture_failed'
   | 'preview_pack_load_failed'
+  | 'preview_request_invalid'
+  | 'preview_render_failed'
   | 'preview_disconnected'
   | 'superseded'
   | 'not_connected'
