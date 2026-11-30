@@ -6,7 +6,7 @@ import threading
 import time
 import unittest
 
-from model_residency import GpuAdmission, GpuBudgetUnavailable, ModelResidency, PEAK_MIB, HEADROOM_MIB, MIB
+from model_residency import GpuAdmission, GpuBudgetUnavailable, ModelResidency, MAX_MODELS, PEAK_MIB, RESERVED_MIB, HEADROOM_MIB, MIB
 
 
 class ResidencyTest(unittest.TestCase):
@@ -22,22 +22,31 @@ class ResidencyTest(unittest.TestCase):
         events.append('load:' + name)
         return Model()
 
-    def test_same_model_is_reused_and_switches_never_retain_the_old_one(self):
+    def test_switching_between_resident_models_reloads_none(self):
+        self.assertEqual(MAX_MODELS, 3)
         first = self.cache.load('si', lambda: self.factory('si'))
+        self.cache.load('aster', lambda: self.factory('aster'))
+        for name in ['si', 'aster'] * 10:
+            self.cache.load(name, lambda: self.fail('reloaded'))
         self.assertIs(first, self.cache.load('si', lambda: self.fail('reloaded')))
-        for name in ['aster', 'si'] * 10:
-            self.cache.load(name, lambda: self.factory(name))
-            self.assertEqual(list(self.cache.models), [name])
-        self.assertEqual(self.events[:4], ['load:si', 'close:si', 'collect', 'load:aster'])
+        self.assertEqual(self.events, ['load:si', 'load:aster'])
 
-    def test_load_failure_leaves_no_cached_or_stale_model(self):
+    def test_a_fourth_model_evicts_the_least_recently_used(self):
+        for name in ('si', 'aster', 'birch'):
+            self.cache.load(name, lambda: self.factory(name))
+        self.cache.load('si', lambda: self.fail('reloaded'))
+        self.cache.load('cedar', lambda: self.factory('cedar'))
+        self.assertEqual(list(self.cache.models), ['birch', 'si', 'cedar'])
+        self.assertEqual(self.events[3:], ['close:aster', 'collect', 'load:cedar'])
+
+    def test_load_failure_keeps_the_resident_models_and_caches_nothing_new(self):
         self.cache.load('si', lambda: self.factory('si'))
         def fail():
             raise RuntimeError('synthetic load failure')
         with self.assertRaisesRegex(RuntimeError, 'synthetic'):
             self.cache.load('aster', fail)
-        self.assertEqual(self.cache.models, {})
-        self.assertIn('close:si', self.events)
+        self.assertEqual(list(self.cache.models), ['si'])
+        self.assertNotIn('close:si', self.events)
 
     def test_headroom_is_checked_again_for_every_new_model(self):
         free = [32 * 1024 * MIB]
@@ -46,7 +55,7 @@ class ResidencyTest(unittest.TestCase):
         free[0] = (HEADROOM_MIB + PEAK_MIB - 1) * MIB
         with self.assertRaises(GpuBudgetUnavailable):
             self.cache.load('aster', lambda: self.fail('allocation must not start'))
-        self.assertEqual(self.cache.models, {})
+        self.assertEqual(list(self.cache.models), ['si'])
 
     def test_post_load_violation_closes_the_new_model(self):
         free = [32 * 1024 * MIB]
@@ -66,7 +75,7 @@ class SharedAdmissionTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.job = self.root / 'tts.txt'
-        self.job.write_text(f'pid=101\npeakMiB={PEAK_MIB}\nowner=fixture\n')
+        self.job.write_text(f'pid=101\npeakMiB={RESERVED_MIB}\nowner=fixture\n')
         self.used = {101: 0, 202: 2048}
         self.admission = GpuAdmission(lambda: 24 * 1024 * MIB, self.job, lambda: self.used, pid=101)
 
@@ -82,7 +91,7 @@ class SharedAdmissionTest(unittest.TestCase):
             pass
 
     def test_cannot_borrow_another_process_reservation(self):
-        self.job.write_text(f'pid=999\npeakMiB={PEAK_MIB}\n')
+        self.job.write_text(f'pid=999\npeakMiB={RESERVED_MIB}\n')
         with self.assertRaises(GpuBudgetUnavailable), self.admission.load():
             self.fail('not admitted')
 
@@ -112,13 +121,13 @@ class SharedAdmissionTest(unittest.TestCase):
 
     def test_peak_overshoot_is_rejected_and_lock_is_released(self):
         with self.assertRaises(GpuBudgetUnavailable), self.admission.load():
-            self.used[101] = PEAK_MIB + 1
+            self.used[101] = RESERVED_MIB + 1
         self.used[101] = 0
         with self.admission.load():
             pass
 
     def test_missing_or_malformed_registration_fails_closed(self):
-        for contents in ('pid=bad\npeakMiB=4923\n', 'pid=101\npeakMiB=1\n'):
+        for contents in ('pid=bad\npeakMiB=4923\n', 'pid=101\npeakMiB=1\n', f'pid=101\npeakMiB={PEAK_MIB}\n'):
             self.job.write_text(contents)
             with self.assertRaises(GpuBudgetUnavailable), self.admission.load():
                 self.fail('not admitted')
@@ -147,7 +156,8 @@ class LoadEntryTest(unittest.TestCase):
         class LexiconInstalled(Exception):
             pass
         self.namespace = dict(gc=mock.Mock(), Runtime=Runtime, HTTPException=HTTPException, GpuBudgetUnavailable=GpuBudgetUnavailable, LexiconInstalled=LexiconInstalled,
-                              residency=ModelResidency(GpuAdmission(lambda: 32 * 1024 * MIB), lambda: None), loaded=None, loaded_key=None)
+                              residency=ModelResidency(GpuAdmission(lambda: 32 * 1024 * MIB), lambda: None), loaded=None, loaded_key=None,
+                              remember=lambda key: None)
         exec(compile(ast.Module([node], []), str(path), 'exec'), self.namespace)
 
     def test_entries_sharing_a_run_get_their_own_lexicon_runtime(self):
@@ -156,6 +166,49 @@ class LoadEntryTest(unittest.TestCase):
             self.namespace['load_entry'](entry)
             self.assertEqual(self.namespace['loaded'].identity['frontend_lexicon_sha256'], sha)
         self.assertEqual(self.built, [('X', False), ('X', True)])
+
+
+class PreloadTest(unittest.TestCase):
+    """serve_tts.load_entry, remember and preload, taken from the source as LoadEntryTest does."""
+    def namespace(self, last):
+        import ast, contextlib, json, os, traceback
+        from unittest import mock
+        path = Path(__file__).with_name('serve_tts.py')
+        nodes = [n for n in ast.parse(path.read_text()).body
+                 if isinstance(n, ast.FunctionDef) and n.name in ('load_entry', 'remember', 'preload')]
+        built = []
+        class Runtime:
+            lang = 'ja'
+            def __init__(self, name, variant='v5dev', game_lexicon=False):
+                built.append((name, variant))
+            def synthesize(self, text, output_name, accelerated=False, keep_files=True):
+                built.append(('warm', text, accelerated, keep_files))
+            def close(self):
+                pass
+        namespace = dict(gc=mock.Mock(), Runtime=Runtime, HTTPException=Exception, GpuBudgetUnavailable=GpuBudgetUnavailable,
+                         LexiconInstalled=Exception, residency=ModelResidency(GpuAdmission(lambda: 32 * 1024 * MIB), lambda: None),
+                         loaded=None, loaded_key=None, LAST_LOADED=last, json=json, os=os,
+                         gpu=contextlib.nullcontext, traceback=traceback, built=built)
+        exec(compile(ast.Module(nodes, []), str(path), 'exec'), namespace)
+        return namespace
+
+    def test_a_new_process_preloads_only_the_runtime_the_last_one_used_last(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            last = Path(tmp) / 'tts-last-loaded.json'
+            before = self.namespace(last)
+            for run, variant in (('A', 'v5turbo'), ('B', 'v5dev'), ('A', 'v5turbo'), ('C', 'v5turbo'), ('D', 'v5dev')):
+                before['load_entry']({'run': run, 'variant': variant})
+            after = self.namespace(last)
+            after['preload']()
+            self.assertEqual(after['built'], [('D', 'v5dev'), ('warm', 'こんにちは。', True, False)])
+            after['load_entry']({'run': 'D', 'variant': 'v5dev'})
+            self.assertEqual(len(after['built']), 2)
+
+    def test_without_a_record_nothing_is_preloaded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ns = self.namespace(Path(tmp) / 'tts-last-loaded.json')
+            ns['preload']()
+            self.assertEqual(ns['built'], [])
 
 
 if __name__ == '__main__':

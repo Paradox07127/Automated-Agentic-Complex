@@ -1,5 +1,5 @@
 """HTTP adapter for renderer clients. Audio timing is sample-clock RMS."""
-import argparse,asyncio,collections,contextlib,gc,json,os,pathlib,queue,subprocess,sys,threading,uuid
+import argparse,asyncio,collections,contextlib,gc,json,os,pathlib,queue,subprocess,sys,threading,traceback,uuid
 def parse_args(argv=None):
     parser=argparse.ArgumentParser()
     parser.add_argument('port',type=int,nargs='?',default=9888)
@@ -103,6 +103,21 @@ def resolve(request):
     reference_id=request.reference_id if request.reference_id is not None else entry.get('default_reference_id')
     if reference_id is not None and reference_id not in {r['id'] for r in reference_bank(entry)}:raise HTTPException(409,'Unknown reference for this character and language.')
     return entry
+# Residency key (run, game_lexicon, variant) of the runtime loaded last.
+LAST_LOADED=ROOT/'state/tts-last-loaded.json'
+def remember(key):
+    tmp=LAST_LOADED.with_name(LAST_LOADED.name+'.tmp');tmp.write_text(json.dumps(key));os.replace(tmp,LAST_LOADED)
+def preload():
+    """Loads the runtime the last process used last while the caller is still speaking or thinking. Only that one: preload
+    holds the GPU lock per model, and a request waiting behind more loads would start later than loading its own model."""
+    if not LAST_LOADED.exists():return
+    run,lexicon,variant=json.loads(LAST_LOADED.read_text())
+    try:
+        with gpu():
+            load_entry({'run':run,'game_lexicon':lexicon,'variant':variant})
+            # A runtime's first synthesis costs about a second more than later ones; pay it here.
+            loaded.synthesize({'zh':'你好。','ja':'こんにちは。'}[loaded.lang],'preload-warmup',True,keep_files=False)
+    except Exception:traceback.print_exc()
 def load_entry(entry):
     global loaded,loaded_key
     key=(entry['run'],entry.get('game_lexicon',False),entry.get('variant','v5dev'))
@@ -112,6 +127,7 @@ def load_entry(entry):
     try:
         loaded=residency.load(key,lambda:Runtime(key[0],variant=key[2],game_lexicon=key[1]))
         loaded_key=key
+        remember(key)
     except GpuBudgetUnavailable as error:
         raise HTTPException(503,str(error)) from error
     except LexiconInstalled as error:
@@ -198,4 +214,5 @@ def speech_stream(request:SpeechRequest):
     return ndjson(worker,messages,cancelled)
 if __name__=='__main__':
     import uvicorn
+    threading.Thread(target=preload,daemon=True).start()
     uvicorn.run(app,host=args.listen_address,port=args.port)

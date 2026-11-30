@@ -6,8 +6,9 @@ from pathlib import Path
 import subprocess
 import time
 
-MAX_MODELS = 1
-PEAK_MIB = 4923  # measured single-model peak plus 20%; matches ondemand's reservation
+MAX_MODELS = 3  # resident runtimes: switching profile or language among them loads nothing
+PEAK_MIB = 4923  # measured single-model peak plus 20%
+RESERVED_MIB = MAX_MODELS * PEAK_MIB  # the launcher's job reservation; tts_ondemand.sh writes the same
 HEADROOM_MIB = 8192
 MIB = 1 << 20
 LOCK_WAIT_SECONDS = 2
@@ -41,7 +42,7 @@ class GpuAdmission:
         reserved = 0
         if self.job:
             own = fields(self.job)
-            if int(own.get('pid', 0)) != self.pid or int(own.get('peakMiB', 0)) < PEAK_MIB:
+            if int(own.get('pid', 0)) != self.pid or int(own.get('peakMiB', 0)) < RESERVED_MIB:
                 raise GpuBudgetUnavailable('TTS requires its own registered single-model GPU reservation')
             used = self.usage()
             if not loading and used.get(self.pid, 0) > int(own['peakMiB']):
@@ -81,16 +82,17 @@ class GpuAdmission:
 
 
 class ModelResidency:
-    """Only publish a fully admitted model. A failed load leaves no resident model."""
+    """Up to MAX_MODELS admitted models, the least recently used evicted first. A failed load caches nothing."""
     def __init__(self, admission, cleanup):
         self.admission, self.cleanup = admission, cleanup
         self.models = {}
 
     def load(self, name, factory):
         if name in self.models:
+            self.models[name] = self.models.pop(name)
             return self.models[name]
-        while self.models:
-            _, old = self.models.popitem()
+        while len(self.models) >= MAX_MODELS:
+            old = self.models.pop(next(iter(self.models)))
             try:
                 old.close()
             finally:

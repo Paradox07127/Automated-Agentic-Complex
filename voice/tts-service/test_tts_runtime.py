@@ -102,7 +102,7 @@ class ServeTtsTest(unittest.TestCase):
             def __init__(self,name,variant='v5dev',game_lexicon=False):built.append((name,variant,game_lexicon))
             def close(self):pass
         self.ns={'BaseModel':pydantic.BaseModel,'Field':pydantic.Field,'field_validator':pydantic.field_validator,'HTTPException':HTTPException,'Response':lambda body,media_type:(media_type,body),
-                 'app':App(),'ROOT':root,'json':json,'pathlib':pathlib,'gc':mock.Mock(),'Runtime':Runtime,'loaded':None,'loaded_key':None,'GpuBudgetUnavailable':RuntimeError,'LexiconInstalled':RuntimeError,
+                 'app':App(),'ROOT':root,'json':json,'pathlib':pathlib,'gc':mock.Mock(),'Runtime':Runtime,'loaded':None,'loaded_key':None,'remember':lambda key:None,'GpuBudgetUnavailable':RuntimeError,'LexiconInstalled':RuntimeError,
                  'residency':ModelResidency(GpuAdmission(lambda:1<<40),lambda:None)}
         exec(compile(ast.Module(nodes,[]),str(path),'exec'),self.ns)
         self.HTTPException=HTTPException;self.ValidationError=pydantic.ValidationError
