@@ -14,6 +14,7 @@ export const PLUGINS = [
         "/memory",
         "/model",
         "/character/runtime",
+        "/character/models",
         "/feedback",
         "/proactive"
       ]
@@ -193,6 +194,7 @@ export const PLUGINS = [
       "routes": [
         "/character/acp",
         "/character/runtime",
+        "/character/models",
         "/say",
         "/conversations",
         "/turn/cancel"

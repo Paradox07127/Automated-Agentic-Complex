@@ -383,7 +383,7 @@ class AcpRunnerTest(unittest.TestCase):
 
     def test_effort_falls_back_to_the_nearest_offered_level(self):
         for offered, effort, applied in (("dsh", "medium", "high"), ("dsh", "minimal", "low"), ("dsh", "low", "low"),
-                                         ("levels", "max", "high")):
+                                         ("levels", "max", "high"), ("dsh", "xhigh", "max"), ("levels", "xhigh", "high")):
             with self.subTest(offered=offered, effort=effort):
                 runner = RunnerProcess(self, "echo", agent_env={"FAKE_ACP_SESSION": offered}, model="", effort=effort)
                 ready, _ = runner.next("ready")

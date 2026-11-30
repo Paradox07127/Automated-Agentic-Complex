@@ -258,6 +258,8 @@ REGISTRY = (
     Route("GET", "/character/runtime", UI, "read", ("main", "stack", "onboarding"),
           owner=AGENT_HTTP, summary="Personal agent runtime settings and status",
           response="character-runtime.json"),
+    Route("GET", "/character/models", UI, "read", ("main", "stack", "onboarding"),
+          owner=AGENT_HTTP, summary="Models and reasoning efforts one kernel lists for its saved login; refresh=1 skips the cache"),
     Route("GET", "/character/local-kernels", UI, "read", ("main", "onboarding"),
           owner=AGENT_HTTP, summary="Codex, Claude Code and DeepSeek Harness already signed in on this machine; probes them"),
     Route("GET", "/character/acp/agents", UI, "read", ("main",),

@@ -169,6 +169,34 @@ class SettingsTests(unittest.TestCase):
         for purpose in ROUTES:
             RuntimeSettings.validate({k: v for k, v in RuntimeSettings.route(config, purpose).items() if k != '_turn_effort'})
 
+    def test_main_effort_defaults_to_none_and_takes_the_known_efforts(self):
+        self.assertIsNone(self.settings.snapshot()['effort'])
+        for value in ('inherit', 'low', 'medium', 'high', 'xhigh', 'max', None):
+            self.assertEqual(self.settings.save({'effort': value})['effort'], value)
+            self.assertEqual(RuntimeSettings(self.root).snapshot()['effort'], value)
+        for value in ('ultra', 'minimal', 'off', '', 1, ['low']):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'invalid_runtime_effort'):
+                self.settings.save({'effort': value})
+        route = {'backend': 'codex', 'acp_agent': None, 'model': None}
+        for value in ('xhigh', 'max'):
+            self.assertEqual(self.settings.save({'routes': {'chat': {**route, 'effort': value}}})['routes']['chat']['effort'], value)
+        for value in ('ultra', 'minimal'):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'invalid_route_effort'):
+                self.settings.save({'routes': {'chat': {**route, 'effort': value}}})
+
+    def test_a_purpose_without_an_entry_takes_the_main_effort(self):
+        entry = {'backend': 'codex', 'acp_agent': None, 'model': None}
+        config = RuntimeSettings.validate({'backend': 'codex', 'runtime_source': 'local', 'effort': 'xhigh', 'routes': {
+            'judge': {**entry, 'effort': 'low'}, 'memory': {**entry, 'effort': None},
+            'background': {**entry, 'effort': 'inherit'}}})
+        self.assertEqual({purpose: RuntimeSettings.route(config, purpose)['_turn_effort'] for purpose in ROUTES},
+                         {'chat': 'xhigh', 'background': None, 'judge': 'low', 'understand': 'xhigh', 'memory': None,
+                          'computer': 'xhigh'})
+        for main in ('inherit', None):
+            with self.subTest(main=main):
+                self.assertEqual({RuntimeSettings.route({**config, 'effort': main, 'routes': {}}, purpose)['_turn_effort']
+                                  for purpose in ROUTES}, {None})
+
     def test_every_semantic_purpose_runs_on_one_route(self):
         self.assertEqual(set(SEMANTIC_ROUTES), PURPOSES)
         self.assertEqual({route: sorted(p for p, r in SEMANTIC_ROUTES.items() if r == route) for route in set(SEMANTIC_ROUTES.values())}, {

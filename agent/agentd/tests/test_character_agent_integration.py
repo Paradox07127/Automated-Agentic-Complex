@@ -1957,16 +1957,21 @@ class TurnContextTests(unittest.TestCase):
         self.assertNotIn('早上好', second['prompt'])
 
     def test_her_own_lines_think_at_low_effort_unless_the_chat_route_names_one(self):
+        # (main effort, chat entry effort, '-' for no entry) -> [her line's effort, the typed chat's]
         efforts = {}
-        for effort in (None, 'inherit', 'high'):
-            self.c.settings.save({**self.c.settings.snapshot(), 'routes': {} if effort is None else
-                                  {'chat': {'backend': 'codex', 'acp_agent': None, 'model': None, 'effort': effort}}})
+        for main, chat in ((None, '-'), ('inherit', '-'), ('max', '-'), (None, None), ('high', None), (None, 'inherit'),
+                           (None, 'high'), ('low', 'xhigh')):
+            self.c.settings.save({**self.c.settings.snapshot(), 'effort': main, 'routes': {} if chat == '-' else
+                                  {'chat': {'backend': 'codex', 'acp_agent': None, 'model': None, 'effort': chat}}})
             with patch.object(self.c, '_session_factory', wraps=self.c._session_factory) as factory:
-                self.tap(f'tap-{effort}')
-            efforts[effort] = [call.args[1]['_turn_effort'] for call in factory.call_args_list]
+                self.tap(f'tap-{main}-{chat}')
+            efforts[main, chat] = [call.args[1]['_turn_effort'] for call in factory.call_args_list]
             self.prepare('普通对话')
-            efforts[effort].append(self.c.runtime.effort)
-        self.assertEqual(efforts, {None: ['low', None], 'inherit': [None, None], 'high': ['high', 'high']})
+            efforts[main, chat].append(self.c.runtime.effort)
+        self.assertEqual(efforts, {(None, '-'): ['low', None], ('inherit', '-'): [None, None], ('max', '-'): ['max', 'max'],
+                                   (None, None): ['low', None], ('high', None): [None, None],
+                                   (None, 'inherit'): [None, None], (None, 'high'): ['high', 'high'],
+                                   ('low', 'xhigh'): ['xhigh', 'xhigh']})
 
     def test_a_line_of_hers_while_the_resident_session_is_busy_runs_on_a_passing_one(self):
         started, gate = threading.Event(), threading.Event()

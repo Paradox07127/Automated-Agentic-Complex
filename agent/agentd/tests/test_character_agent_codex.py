@@ -25,6 +25,7 @@ from support import serve_in_thread
 
 # Every bridged harness config names the directory its own tools work in.
 WORK = {"workspace_dir": tempfile.gettempdir(), "native_tools": False}
+CLI = str(Path(tempfile.gettempdir(), "fixture", "cli"))  # absolute on this platform
 
 _spec = importlib.util.spec_from_file_location(
     "c8_validate", Path(__file__).resolve().parents[3] / "protocol/C8-harness-runner/validate.py")
@@ -166,6 +167,26 @@ class CodexPolicyTests(unittest.TestCase):
         self.assertFalse(policy["features"]["hooks"])
         self.assertFalse(config.public()["cost_limit_supported"])
 
+    def test_every_settings_effort_reaches_codex_and_ultra_does_not(self):
+        config = {"model": "m", "native_tools": False, "auth_mode": "existing_login"}
+        for effort in ("low", "medium", "high", "xhigh", "max"):
+            with self.subTest(effort=effort):
+                self.assertEqual(policy_settings(Path("/tmp/s"), Path("/tmp/c"), {**config, "effort": effort})
+                                 ["model_reasoning_effort"], effort)
+                CodexConfig("/tmp/a", "m", cli_path=CLI, auth_mode="existing_login", effort=effort, **WORK).validate()
+        for effort in ("ultra", "minimal"):
+            with self.subTest(effort=effort), self.assertRaisesRegex(RunnerFailure, "invalid_reasoning_effort"):
+                policy_settings(Path("/tmp/s"), Path("/tmp/c"), {**config, "effort": effort})
+            with self.subTest(effort=effort), self.assertRaisesRegex(ValueError, "invalid_reasoning_effort"):
+                CodexConfig("/tmp/a", "m", cli_path=CLI, auth_mode="existing_login", effort=effort, **WORK).validate()
+
+    def test_every_settings_effort_is_a_claude_config_effort(self):
+        from character_agent.harness.cli_transports import ClaudeConfig
+        for effort in ("low", "medium", "high", "xhigh", "max"):
+            ClaudeConfig("/tmp/a", "", cli_path=CLI, effort=effort, **WORK).validate()
+        with self.assertRaisesRegex(ValueError, "invalid_reasoning_effort"):
+            ClaudeConfig("/tmp/a", "", cli_path=CLI, effort="ultra", **WORK).validate()
+
     def test_restricted_sessions_turn_off_each_user_mcp_server(self):
         config = {"model": "m", "native_tools": False, "auth_mode": "existing_login"}
         self.assertEqual(policy_settings(Path("/tmp/s"), Path("/tmp/c"), config)["mcp_servers"], {})
@@ -231,6 +252,32 @@ class CodexNativeConfigTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse([value for value in argv if value.startswith(("mcp_servers", "model_provider"))])
         self.assertEqual([event["type"] for event in ready], ["ready"])
         self.assertIsNone(dict(requests)["thread/start"]["modelProvider"])
+
+    async def test_ready_reports_the_model_and_effort_the_thread_started_with(self):
+        for model, effort, reply, expected in (
+                ("gpt-6.1-sol", "xhigh", {"model": "gpt-6.1-sol", "reasoningEffort": "xhigh"},
+                 {"model": "gpt-6.1-sol", "effort": "xhigh", "model_applied": True, "effort_applied": True}),
+                ("gpt-6.1-sol", "max", {"model": "gpt-6.1-sol", "reasoningEffort": "high"},
+                 {"model": "gpt-6.1-sol", "effort": "high", "model_applied": True, "effort_applied": False}),
+                ("default", None, {"model": "gpt-6.2-sol", "reasoningEffort": None},
+                 {"model": "gpt-6.2-sol", "effort": None}),
+                ("gpt-6.1-sol", None, {}, {"model": "gpt-6.1-sol", "effort": "medium", "model_applied": True})):
+            with self.subTest(model=model, effort=effort), tempfile.TemporaryDirectory() as directory:
+                async def request(method, params, timeout=15):
+                    return {"initialize": {}, "config/read": {"config": {"model_reasoning_effort": "medium"}},
+                            "model/list": {"data": [{"id": "gpt-6.2-sol", "model": "gpt-6.2-sol", "isDefault": True}]},
+                            "thread/start": {"thread": {"id": "thread-1"}, **reply}}[method]
+                client = SimpleNamespace(start=AsyncMock(), write=AsyncMock(), disconnect=AsyncMock(),
+                                         proc=SimpleNamespace(pid=4343), request=AsyncMock(side_effect=request))
+                subject, ready = codex_runner.CodexRunner(), []
+                subject.emit = ready.append
+                with patch.object(codex_runner, "AppServer", return_value=client), \
+                        patch.object(subject, "_command", AsyncMock(side_effect=["codex-cli 0.172.0"])):
+                    await subject.initialize({"tools": [], "config": {"state_dir": directory, "model": model,
+                        "cli_path": sys.executable, "auth_mode": "existing_login", "effort": effort,
+                        "native_tools": True, "workspace_dir": directory}})
+                self.assertEqual({key: ready[0][key] for key in ("model", "effort", "model_applied", "effort_applied")
+                                  if key in ready[0]}, expected)
 
     async def start(self, directory, native_tools, workspace, mcp_list="[]", effective=None):
         requests, ready = [], []

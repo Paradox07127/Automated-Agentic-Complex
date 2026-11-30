@@ -40,7 +40,8 @@ EVENT_METADATA = frozenset(("backend", "model", "tool", "tool_call_id", "task_id
                             "queue_ms", "session_reused", "context_setup_ms", "adapter_ready_ms", "model_wait_ms",
                             "elapsed_ms", "duration_ms", "cli_version", "sdk_version", "work_kind",
                             "knowledge_ms", "memory_open_ms", "tools_offer_ms",
-                            "context_build_ms", "lock_wait_ms", "look_wait_ms", "effort", "reasoning_tokens"))
+                            "context_build_ms", "lock_wait_ms", "look_wait_ms", "effort", "reasoning_tokens",
+                            "model_applied", "effort_applied"))
 
 
 class RunStore:

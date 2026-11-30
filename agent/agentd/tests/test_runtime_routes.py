@@ -262,6 +262,17 @@ class SemanticRouteTests(unittest.TestCase):
                          [('claude', 'local', 'sonnet', 'medium'), ('pi', 'bundled', 'gpt-5.5', 'high'),
                           ('codex', 'local', 'base-model', 'medium')])
 
+    def test_semantic_purposes_keep_their_own_effort_when_the_main_effort_is_set(self):
+        self.c.settings.save({'backend': 'codex', 'runtime_source': 'local', 'model': 'base-model', 'effort': 'xhigh',
+                              'routes': {'understand': route('codex', None, 'max')}})
+        self.c.discovery = SimpleNamespace(scan=lambda refresh=False: {'runtimes': [], 'scanned_at': 0})
+        configs, factory = self.recorded()
+        with factory:
+            for purpose in ('review', 'memory_extract', 'observation_interpret', 'thought'):
+                self.c.semantic.run(purpose, '返回JSON', {})
+        self.assertEqual([(c['_semantic_effort'], c['_turn_effort']) for c in configs],
+                         [('medium', 'xhigh'), ('medium', 'xhigh'), ('max', 'max'), ('low', 'xhigh')])
+
     def test_semantic_run_on_a_route_that_cannot_run_fails_with_its_error_and_never_runs_the_main_kernel(self):
         self.c.settings.save({'backend': 'codex', 'runtime_source': 'local', 'routes': {'judge': route('claude')}})
         self.c.session_factory_override = None

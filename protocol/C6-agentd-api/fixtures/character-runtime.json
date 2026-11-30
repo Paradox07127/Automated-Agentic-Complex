@@ -5,6 +5,7 @@
   "auth_source": "existing_login",
   "provider": "",
   "model": "",
+  "effort": "xhigh",
   "max_budget_usd": 1.0,
   "scope_id": "scope-0123456789abcdef",
   "interactive_tools": true,

@@ -132,6 +132,8 @@ class CharacterAgentController:
         self._pi_prices = {}
         # ACP registry id -> initialize probe of its local command, from the last refresh.
         self._acp_probes = {}
+        # (kernel, ACP agent, auth source, executable) -> (monotonic time, GET /character/models body)
+        self._kernel_models = {}
         # ACP registry id -> whether its last session start got past the agent's authentication.
         self._acp_logins = {}
         from character_agent.services.kernel_login import KernelLogin
@@ -741,6 +743,21 @@ class CharacterAgentController:
                          "native_backend": acp_agents.NATIVE_BACKENDS.get(agent["id"])})
         path = acp_agents.search_path()
         return {"agents": rows, "npx": bool(shutil.which("npx", path=path)), "uvx": bool(shutil.which("uvx", path=path))}
+
+    def kernel_models(self, kernel, acp_agent=None, refresh=False):
+        """{kernel, models, listed_at}: the models and efforts `kernel` lists with the saved settings a session on it runs
+        with; ValueError runtime_unavailable, auth_required or models_unavailable."""
+        from character_agent.harness import model_list
+        config = model_list.kernel_config(self.settings.snapshot(), kernel, acp_agent)
+        key = (kernel, acp_agent, config["auth_source"], config["executable"])
+        with self._lock:
+            cached = self._kernel_models.get(key)
+        if cached and not refresh and time.monotonic() - cached[0] < model_list.CACHE_SECONDS:
+            return cached[1]
+        value = {"kernel": kernel, "models": model_list.listing(self, config), "listed_at": time.time()}
+        with self._lock:
+            self._kernel_models[key] = (time.monotonic(), value)
+        return value
 
     def acp_install(self, agent_id):
         """The user's 安装 click: a global npm/uv install of one registry agent, so it lists as local afterwards."""
@@ -1718,7 +1735,7 @@ class CharacterAgentController:
         self._auto_select()
         snapshot = self.settings.snapshot()
         config = RuntimeSettings.route(snapshot, 'chat')
-        if one_off and (snapshot['routes'].get('chat') or {}).get('effort') is None:
+        if one_off and snapshot['effort'] is None and (snapshot['routes'].get('chat') or {}).get('effort') is None:
             config['_turn_effort'] = 'low'
         native = dict(native_tools=self.tools.registry.native_definitions(desktop=bool(self.server.computer_control),
             desktop_task=self._computer_use_ready(snapshot)), native_handler=self._native) if one_off else {}

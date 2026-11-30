@@ -96,7 +96,7 @@ def mcp_result(result):
     return {"content": content, "isError": bool(result.get("isError"))}
 
 
-EFFORT_LEVELS = ("off", "minimal", "low", "medium", "high", "max")
+EFFORT_LEVELS = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
 
 
 def _selects(options, category):

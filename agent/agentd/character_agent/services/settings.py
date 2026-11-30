@@ -15,13 +15,13 @@ from infra.urls import api_url_problem
 
 DEFAULTS = {"backend": "pi", "runtime_source": "bundled", "executable": None,
             "auth_source": "existing_login", "provider": "",
-            "model": "", "max_budget_usd": 10.0,
+            "model": "", "effort": None, "max_budget_usd": 10.0,
             "scope_id": None, "interactive_tools": True, "history_retention": "keep", "web_access": "off",
             "routes": {}, "acp_agent": None, "acp_launcher": "local", "workspace_dir": None,
             "reply_language": "auto", "pi_tool_approval": True}
 # Purposes `routes` may give their own kernel; a purpose without an entry runs on the main config.
 ROUTES = ("chat", "background", "judge", "understand", "memory", "computer")
-EFFORTS = (None, "inherit", "low", "medium", "high")
+EFFORTS = (None, "inherit", "low", "medium", "high", "xhigh", "max")
 
 
 def _acp_registry_ids():
@@ -106,7 +106,8 @@ class RuntimeSettings:
             model = entry["model"]
             if model is not None and (not isinstance(model, str) or not 1 <= len(model) <= 128 or any(c.isspace() for c in model)):
                 raise ValueError("invalid_route_model")
-            # None: the product default (the purpose's own for semantic work, low for her own lines on chat, else the harness's own);
+            # This purpose's effort in place of the main one. None: the product default (the purpose's own for semantic
+            # work, low for her own lines on chat while the main effort is None too, else the harness's own);
             # 'inherit': always the harness's own.
             if entry["effort"] not in EFFORTS:
                 raise ValueError("invalid_route_effort")
@@ -118,6 +119,10 @@ class RuntimeSettings:
         if workspace is not None and (not isinstance(workspace, str) or not os.path.isabs(workspace)
                                       or len(workspace) > 4096):
             raise ValueError("invalid_workspace_dir")
+        # The effort of the purposes without a routes entry; semantic work keeps its own whatever it is. None: the
+        # product default (low for her own lines, else the harness's own); 'inherit': always the harness's own.
+        if result["effort"] not in EFFORTS:
+            raise ValueError("invalid_runtime_effort")
         if not isinstance(result["model"], str) or \
                 len(result["model"]) > 128 or any(c.isspace() for c in result["model"]):
             raise ValueError("invalid_runtime_model")
@@ -138,9 +143,9 @@ class RuntimeSettings:
     @staticmethod
     def route(config, purpose, *, pi_provider=None):
         """The kernel config `purpose` (one of ROUTES) runs on: the main config with its routes entry applied.
-        `_turn_effort` is the session's reasoning effort; None leaves the harness's own."""
+        `_turn_effort` is the session's reasoning effort, the entry's or else the main one; None leaves the harness's own."""
         entry = config["routes"].get(purpose)
-        value, effort = dict(config), None
+        value, effort = dict(config), config["effort"]
         if entry is not None:
             effort = entry["effort"]
             if entry["backend"] != config["backend"]:

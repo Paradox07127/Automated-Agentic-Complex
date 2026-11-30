@@ -299,7 +299,7 @@ class DesktopTaskTests(unittest.TestCase):
         from character_agent.integration import CharacterAgentController
         from character_agent.services.settings import RuntimeSettings
         bridge = object()
-        config = {'backend': 'codex', 'auth_source': 'existing_login', 'routes': {}}
+        config = {'backend': 'codex', 'auth_source': 'existing_login', 'effort': None, 'routes': {}}
         controller = SimpleNamespace(server=SimpleNamespace(computer_control=bridge), _acp_probes={})
         controller._can_run_desktop_task = lambda c, b: CharacterAgentController._can_run_desktop_task(controller, c, b)
         with patch('tool_gateway.computer_toolset.available', return_value=True) as available:
@@ -311,7 +311,7 @@ class DesktopTaskTests(unittest.TestCase):
     def test_controller_runs_task_on_the_computer_route_config(self):
         from character_agent.integration import CharacterAgentController
         from character_agent.services.settings import RuntimeSettings
-        config = {'backend': 'codex', 'auth_source': 'existing_login', 'routes': {}}
+        config = {'backend': 'codex', 'auth_source': 'existing_login', 'effort': None, 'routes': {}}
         routed = RuntimeSettings.route(config, 'computer')
         tools, bridge = Mock(), object()
         controller = SimpleNamespace(settings=SimpleNamespace(snapshot=lambda: config), tools=tools,

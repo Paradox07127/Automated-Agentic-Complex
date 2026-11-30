@@ -652,7 +652,9 @@ class PersonalAgentRuntime:
                     self._emit(run_id, "capabilities_checked", tool_inventory_verified=event.get("tool_inventory_verified") is True,
                                tool_count=len(event.get("tool_names", [])), revision=_hash(event.get("tool_names", [])),
                                adapter_ready_ms=round((time.monotonic()-requested_at)*1000),
-                               cli_version=event.get('cli_version'), sdk_version=event.get('sdk_version'))
+                               cli_version=event.get('cli_version'), sdk_version=event.get('sdk_version'),
+                               model=actual_model, effort=effort,
+                               **{key: event[key] for key in ('model_applied', 'effort_applied') if isinstance(event.get(key), bool)})
                 elif kind == "text_delta":
                     if not output:
                         self._emit(run_id, "first_token", model_wait_ms=round((time.monotonic()-requested_at)*1000),

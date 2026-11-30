@@ -10,6 +10,8 @@ permission  asks the --permission-prompt-tool about a Bash call and answers with
 hook    sends a PostToolUse hook_callback for the first hook initialize registered (or "hook_0") and answers with the
         reply's additionalContext, or "refused" when the reply is an error.
 FAKE_CLAUDE_LOG names a JSON-lines file that records argv and cwd, the MCP tool replies and each stdin message.
+Without --mcp-config it starts no MCP server. The initialize reply lists MODELS and an account whose tokenSource is
+FAKE_CLAUDE_TOKEN_SOURCE (unset: none given, as a signed-in CLI answers; "none": signed out).
 """
 import json
 import os
@@ -24,6 +26,15 @@ EXTRA_TOOLS = [name for name in os.environ.get("FAKE_CLAUDE_EXTRA_TOOLS", "").sp
 SESSION = "11111111-2222-3333-4444-555555555555"
 write_lock = threading.Lock()
 state = {"mcp": None, "tools": [], "costs": 0.0, "hooks": None, "replies": queue.Queue()}
+EFFORTS = ["low", "medium", "high", "xhigh", "max"]
+MODELS = [{"value": "default", "resolvedModel": "claude-fake-1", "displayName": "Default (recommended)",
+           "supportsEffort": True, "supportedEffortLevels": EFFORTS},
+          {"value": "opus", "resolvedModel": "claude-fake-2", "displayName": "Opus", "supportsEffort": True,
+           "supportedEffortLevels": EFFORTS},
+          {"value": "sonnet", "resolvedModel": "claude-fake-1", "displayName": "Sonnet", "supportsEffort": True,
+           "supportedEffortLevels": ["low", "medium", "high", "max"]},
+          {"value": "claude-fake-1", "resolvedModel": "claude-fake-1", "displayName": "Fake 1", "supportsEffort": None,
+           "supportedEffortLevels": None}]
 
 
 def log(event, **fields):
@@ -139,12 +150,13 @@ def turn(prompt):
 def main():
     argv = state["argv"] = sys.argv[1:]
     log("argv", argv=argv, cwd=os.getcwd())
-    config = json.loads(argv[argv.index("--mcp-config") + 1])
-    server = config["mcpServers"]["agentic_complex"]
-    state["mcp"] = Mcp(server)
-    state["mcp"].call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                                     "clientInfo": {"name": "fake-claude", "version": "0.1.0"}})
-    state["tools"] = state["mcp"].call("tools/list")["result"]["tools"]
+    if "--mcp-config" in argv:
+        config = json.loads(argv[argv.index("--mcp-config") + 1])
+        server = config["mcpServers"]["agentic_complex"]
+        state["mcp"] = Mcp(server)
+        state["mcp"].call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                         "clientInfo": {"name": "fake-claude", "version": "0.1.0"}})
+        state["tools"] = state["mcp"].call("tools/list")["result"]["tools"]
     send({"type": "system", "subtype": "init", "cwd": os.getcwd(), "model": "claude-fake-1", "permissionMode": "dontAsk",
           "tools": ["mcp__agentic_complex__" + t["name"] for t in state["tools"]] + EXTRA_TOOLS,
           "mcp_servers": [{"name": "agentic_complex", "status": "connected"}], "apiKeySource": "none"})
@@ -156,7 +168,9 @@ def main():
         elif message.get("type") == "control_request":
             if message["request"].get("subtype") == "initialize":
                 state["hooks"] = message["request"].get("hooks")
-            response = {"commands": [], "models": [], "pid": os.getpid(), "claude_code_version": "2.1.327-fake"} \
+            account = {"apiProvider": "firstParty", "tokenSource": os.environ.get("FAKE_CLAUDE_TOKEN_SOURCE")}
+            response = {"commands": [], "models": MODELS, "account": account, "pid": os.getpid(),
+                        "claude_code_version": "2.1.327-fake"} \
                 if message["request"].get("subtype") == "initialize" else {}
             send({"type": "control_response", "response": {"subtype": "success", "request_id": message["request_id"],
                                                            "response": response}})

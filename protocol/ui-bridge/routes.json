@@ -62,6 +62,7 @@
   {"method": "GET", "path": "/conversations", "class": "read", "surfaces": ["main"], "plugins": ["light_ai", "harness_bridge"]},
   {"method": "GET", "path": "^/conversations/([a-f0-9]{32})/turns$", "class": "read", "surfaces": ["main"], "plugins": ["light_ai", "harness_bridge"]},
   {"method": "GET", "path": "/character/runtime", "class": "read", "surfaces": ["main", "stack", "onboarding"], "plugins": ["light_ai", "harness_bridge"]},
+  {"method": "GET", "path": "/character/models", "class": "read", "surfaces": ["main", "stack", "onboarding"], "plugins": ["light_ai", "harness_bridge"]},
   {"method": "GET", "path": "/character/local-kernels", "class": "read", "surfaces": ["main", "onboarding"]},
   {"method": "GET", "path": "/character/acp/agents", "class": "read", "surfaces": ["main"], "plugin": "harness_bridge"},
   {"method": "GET", "path": "/agent/scopes", "class": "read", "surfaces": ["main", "stack"], "plugin": "personal_agent"},

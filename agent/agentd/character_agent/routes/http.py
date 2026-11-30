@@ -120,6 +120,25 @@ def route(handler, method, path):
                 return reply(200, controller.local_kernels())
             if path == "/character/acp/agents":
                 return reply(200, controller.acp_agents(refresh=parse_qs(urlparse(h.path).query).get("refresh") == ["1"]))
+            if path == "/character/models":
+                from character_agent.harness import acp_agents, model_list
+                from character_agent.harness.registry import HARNESSES
+                query = parse_qs(urlparse(h.path).query)
+                if set(query) - {"kernel", "acp_agent", "refresh"} or any(len(v) != 1 for v in query.values()) or \
+                        query.get("refresh", ["1"]) != ["1"]:
+                    return reply(400, {"error": "invalid_query"})
+                kernel, agent = query.get("kernel", [None])[0], query.get("acp_agent", [None])[0]
+                if kernel not in HARNESSES:
+                    return reply(400, {"error": "invalid_kernel"})
+                if (agent is not None or kernel == "acp") and (
+                        kernel != "acp" or agent not in {a["id"] for a in acp_agents.registry()["agents"]}):
+                    return reply(400, {"error": "invalid_acp_agent"})
+                try:
+                    return reply(200, controller.kernel_models(kernel, agent, refresh="refresh" in query))
+                except ValueError as error:
+                    if str(error) not in model_list.ERRORS:
+                        raise
+                    return reply(503, {"error": str(error)})
             if path == "/memory/runs" or memory_run:
                 journal = controller.memory_journal
                 if journal is None:

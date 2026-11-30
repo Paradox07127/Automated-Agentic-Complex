@@ -334,7 +334,7 @@ def policy_settings(root, catalog, config, mcp_names=()):
     if config["model"] == "default":
         settings.pop("model", None)
     if config.get('effort') is not None:
-        if config['effort'] not in ('low','medium','high'): raise RunnerFailure('invalid_reasoning_effort')
+        if config['effort'] not in ('low','medium','high','xhigh','max'): raise RunnerFailure('invalid_reasoning_effort')
         settings['model_reasoning_effort'] = config['effort']
     return settings
 
@@ -605,9 +605,14 @@ class CodexRunner(Runner):
         thread = await self.client.request("thread/start", start)
         self.thread_id = thread["thread"]["id"]
         self.token_usage = {}
+        # The thread's own model and effort; an older app-server's reply has neither.
+        model = thread.get("model") or selected_model
+        effort = thread["reasoningEffort"] if "reasoningEffort" in thread else effective.get("model_reasoning_effort")
+        applied = {**({"model_applied": model == config["model"]} if config["model"] != "default" else {}),
+                   **({"effort_applied": effort == config["effort"]} if config.get("effort") and "reasoningEffort" in thread else {})}
         self.emit({"type": "ready", "session_id": self.thread_id, "cli_pid": self.client.proc.pid,
                    "sdk_version": None, "cli_version": version, "protocol": "app-server-stdio",
-                   "experimental": True, "model": selected_model, "effort": effective.get("model_reasoning_effort"),
+                   "experimental": True, "model": model, "effort": effort, **applied,
                    "tool_names": sorted(self.allowed_names),
                    "tool_inventory_verified": not native,
                    "additional_tools": ["codex_builtin"] if native else ["request_user_input"],
