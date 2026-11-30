@@ -37,6 +37,7 @@ from character import character_state  # noqa: E402
 import codex_hook_forward  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from daemon.constants import RECEIPTS_KEPT  # noqa: E402
+from daemon.error_record import ErrorLog  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.main import parse_args  # noqa: E402
@@ -3214,9 +3215,15 @@ class CharacterSwitchTest(FeedServerCase):
 
     def test_a_failed_commit_keeps_the_old_character_and_the_switch(self):
         old = self.server.mouth
+        lines = []
+        self.server.errors = ErrorLog(lines.append)
         switch_id = self.prepare()[1]["switch_id"]
         with unittest.mock.patch.object(characters.Repository, "voice", side_effect=RuntimeError("voice")):
-            self.assertEqual(self.commit(switch_id), (500, {"error": "commit_failed"}))
+            status, body = self.commit(switch_id)
+        self.assertEqual((status, body["error"]), (500, "commit_failed"))
+        self.assertRegex(body["detail"], r"^RuntimeError: voice at .*character_switch\.py:\d+ _swap_held")
+        self.assertIn(("commit_failed", body["detail"]),
+                      [(r["code"], r.get("detail")) for r in map(json.loads, lines)])
         state = self.state()
         self.assertEqual((state["character"], state["character_generation"], state["switching"]["switch_id"]),
                          ("aster", 0, switch_id))

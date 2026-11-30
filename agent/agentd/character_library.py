@@ -16,6 +16,7 @@ import tempfile
 import zipfile
 import fsutil
 from character import pack_rows
+from infra.errors_generated import DETAIL_MAX, ERRORS
 from infra.platform import CLONES_FILES, lock_file, plain_path, sync_directory
 import pool_codec
 from resource_store import ResourceRepository, clone_or_copy, digest
@@ -61,6 +62,16 @@ class PackageError(ValueError):
 def need(value, reason):
     if not value:
         raise PackageError(reason)
+
+
+def package_failure(error):
+    """(code, detail) of a failed package check on one line: the errors.json code its message starts with and what follows
+    it (None for a bare code); else invalid_package with the message, prefixed with its class when it is no PackageError."""
+    message = " ".join(str(error).split())
+    code, _, rest = message.partition(":")
+    if code in ERRORS: detail = rest.strip() or None
+    else: code, detail = "invalid_package", message if isinstance(error, PackageError) else f"{type(error).__name__}: {message}"
+    return code, detail and detail[:DETAIL_MAX]
 
 
 def pack_row(read, *args):
@@ -175,9 +186,9 @@ def contained(root, value):
     for part in value.split("/"):
         path += os.sep + part
         try: mode = os.lstat(path).st_mode
-        except (FileNotFoundError, NotADirectoryError): raise PackageError("missing_or_escaping_file") from None
+        except (FileNotFoundError, NotADirectoryError): raise PackageError("missing_or_escaping_file: " + value) from None
         need(not stat.S_ISLNK(mode), "runtime_symlink")
-    need(stat.S_ISREG(mode), "missing_or_escaping_file")
+    need(stat.S_ISREG(mode), "missing_or_escaping_file: " + value)
     return root / value
 
 
@@ -316,9 +327,9 @@ class Package:
             if file_manager_file(PurePosixPath(key).name):
                 need((self.root / key).is_file(), "file_manager_metadata_in_inventory: " + key)
             path = contained(self.root, key)
-            need(path.stat().st_size == ref["byte_count"], "file_length_mismatch")
-            if digests is not None: need(digests.get(key) == ref["sha256"], "file_sha_mismatch")
-            elif deep: need(digest(path) == ref["sha256"], "file_sha_mismatch")
+            need(path.stat().st_size == ref["byte_count"], "file_length_mismatch: " + key)
+            if digests is not None: need(digests.get(key) == ref["sha256"], "file_sha_mismatch: " + key)
+            elif deep: need(digest(path) == ref["sha256"], "file_sha_mismatch: " + key)
         need(isinstance(d.get("capabilities"), list) and all(isinstance(x, str) for x in d["capabilities"]) and
              len(set(d["capabilities"])) == len(d["capabilities"]) and
              (BASE if self.render_enabled else TEXT_ONLY_BASE).issubset(d["capabilities"]), "missing_base_capability")
@@ -351,7 +362,7 @@ class Package:
             from brain.lorebook import Lorebook
             Lorebook(self.resolve(self.lore_ref))
         except (KeyError, TypeError, ValueError) as error:
-            raise PackageError("invalid_persona_or_lore") from error
+            raise PackageError(f"invalid_persona_or_lore: {type(error).__name__}: {error}") from error
         if game is not None:
             need(isinstance(game.get("fields"), list) and all(isinstance(x, dict) and
                  isinstance(x.get("key"), str) and x["key"] and isinstance(x.get("label"), str) and x["label"] and
@@ -524,9 +535,9 @@ class Library:
     def load_entry(self, entry):
         """Load and verify one definition referenced by a catalog snapshot."""
         ref = entry["definition"]; validate_ref(ref); path = contained(self.root, ref["file"])
-        need(digest(path) == ref["sha256"] and path.stat().st_size == ref["byte_count"], "definition_sha_mismatch")
+        need(digest(path) == ref["sha256"] and path.stat().st_size == ref["byte_count"], "definition_sha_mismatch: " + ref["file"])
         package = Package(path.parent, deep=False)
-        need(package.id == entry["id"], "catalog_character_identity_mismatch")
+        need(package.id == entry["id"], f"catalog_character_identity_mismatch: entry {entry['id']} holds {package.id}")
         return package
 
     def entries(self): return [package.view() for package in self.packages()]
@@ -732,7 +743,8 @@ class Library:
 
 
 def validate_pack(host, package):
-    """The Metal host must load the package's native bundle; its stderr is the failure reason."""
+    """The renderer must load the package's native bundle; the last line of its stderr, `[error: ]<code>: <detail>`, is the
+    failure reason, else load_failed with its exit status and stderr."""
     if not package.render_enabled: return
     try:
         result = subprocess.run([str(host), "--validate-pack", str(package.resolve(package.native_ref))],
@@ -740,8 +752,13 @@ def validate_pack(host, package):
                                 timeout=VALIDATE_TIMEOUT)
     except subprocess.TimeoutExpired:
         # Not a PackageError: a host that cannot answer says nothing about the package.
-        raise TimeoutError("load_failed: host validation timed out") from None
-    need(result.returncode == 0, result.stderr.strip() or "load_failed: host validation exited " + str(result.returncode))
+        raise TimeoutError(f"import_check_timeout: host validation timed out after {VALIDATE_TIMEOUT} s") from None
+    if result.returncode == 0: return
+    lines = result.stderr.strip().splitlines()
+    line = lines[-1].strip().removeprefix("error: ") if lines else ""
+    if line.partition(":")[0] in ERRORS: raise PackageError(line)
+    said = " ".join(result.stderr.split())
+    raise PackageError(f"load_failed: host validation exited {result.returncode}" + (": " + said if said else ""))
 
 
 def export_package(source, output):

@@ -1,8 +1,11 @@
 """Her state, the character switch (prepare, commit, abort) and avatar visibility."""
+import logging
 import secrets
 import uuid
 
 from brain import persona
+from character_library import PackageError, package_failure
+from daemon.error_record import exception_detail
 from character.behavior import system_prompt
 from character.binding import effective
 from motion.chooser import MotionChooser, SEEDS
@@ -10,6 +13,7 @@ from infra.localtime import wall
 
 SWITCH_LEASE = 25.0  # seconds an open character switch waits for commit or abort before it is aborted
 SWITCH_KEPT = 60.0  # seconds a committed switch_id still gets its commit answer
+LOG = logging.getLogger(__name__)
 
 
 class CharacterSwitchMixin:
@@ -129,8 +133,15 @@ class CharacterSwitchMixin:
         """POST /character/prepare:(status, body). Every check passes before anything changes; then the
         switch opens and the turn, speech and behaviors in flight end. The new mouth is built now, for commit."""
         try:
-            card = self.characters.load_card(cid)
-        except ValueError:
+            known = cid in self.characters.ids()
+            card = self.characters.load_card(cid) if known else None
+        except (ValueError, FileNotFoundError) as error:
+            code, detail = package_failure(error)
+            if not isinstance(error, PackageError):  # past the library's own checks, a ValueError is the persona card's
+                code = "missing_or_escaping_file" if isinstance(error, FileNotFoundError) else "invalid_persona_or_lore"
+            LOG.warning("character prepare %s: %s: %s", cid, code, detail)
+            return 400, {"error": code, **({"detail": detail} if detail else {})}
+        if not known:
             return 400, {"error": "unknown_character"}
         with self._switch_lock:
             if self.switch is not None:
@@ -162,8 +173,10 @@ class CharacterSwitchMixin:
                     return (404, {"error": "unknown_switch"}) if done is None else (200, dict(done))
                 try:
                     self._swap_held(switch["to"], switch["card"], switch["mouth"])
-                except Exception:
-                    return 500, {"error": "commit_failed"}
+                except Exception as error:
+                    detail = exception_detail(error)
+                    LOG.error("character commit to %s failed: %s", switch["to"], detail)
+                    return 500, {"error": "commit_failed", "detail": detail}
                 self.character_generation += 1
                 done, now = {"id": switch["to"], "character_generation": self.character_generation}, self.clock()
                 self._committed = {key: kept for key, kept in self._committed.items()

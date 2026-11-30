@@ -176,7 +176,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         if code >= 400 and not self._error_recorded:
             route, reply = self._route_name(), data.get("error") if isinstance(data, dict) else None
             error = reply if isinstance(reply, str) and SLUG.fullmatch(reply) else f"http_{code // 100}xx"
-            self.server.errors.record(error, f"{route} {code}", req=route)
+            detail = data.get("detail") if isinstance(data, dict) else None
+            self.server.errors.record(error, f"{route} {code}", detail=detail if isinstance(detail, str) else None, req=route)
         raw = json.dumps(data, ensure_ascii=False).encode()
         if self._unread_body:
             self.close_connection = True  # leftover body bytes would be parsed as the next request

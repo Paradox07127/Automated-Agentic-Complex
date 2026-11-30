@@ -9,15 +9,17 @@ import zipfile
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder off the path
-from character_library import Library, Package, PackageError, need, package_sources, version_key
+from character_library import Library, Package, PackageError, need, package_failure, package_sources, version_key
 
 # What a malformed package or archive raises: PackageError and ValueError for what the library checks, the rest for a
 # character.json or zip member the checks do not reach.
 BAD_PACKAGE = (PackageError, OSError, ValueError, zipfile.BadZipFile, zlib.error, KeyError, TypeError, AttributeError)
 
 
-def reason(error):
-    return str(error) if isinstance(error, (PackageError, OSError, ValueError)) else f"invalid_package: {type(error).__name__}: {error}"
+def reason(error, where):
+    """`<code>: <detail>` on one line (package_failure); where, the path the command read, is the detail of a bare code."""
+    code, detail = package_failure(error)
+    return f"{code}: {detail or where}"
 import resource_store
 
 
@@ -81,11 +83,11 @@ def main():
             library, result, seen = Library(args.library), [], set()
             for picked in args.sources:
                 try: sources = package_sources([picked])
-                except OSError as error: sources = []; result.append(dict(source=str(picked), error=reason(error)))
+                except OSError as error: sources = []; result.append(dict(source=str(picked), error=reason(error, picked)))
                 for source in [s for s in sources if s not in seen]:
                     seen.add(source)
                     try: result.append(dict(source=str(source), **library.check(source)))
-                    except BAD_PACKAGE as error: result.append(dict(source=str(source), error=reason(error)))
+                    except BAD_PACKAGE as error: result.append(dict(source=str(source), error=reason(error, source)))
             # One install per character: of the versions picked, the highest, a copy of the installed one last; the rest are refused
             # here, not by the install after it.
             highest = {}
@@ -110,7 +112,8 @@ def main():
         print(json.dumps(result, ensure_ascii=False))
         return 0
     except BAD_PACKAGE as error:
-        print(reason(error), file=sys.stderr); return 2
+        where = next(getattr(args, name) for name in ("source", "output", "library") if getattr(args, name, None) is not None)
+        print(reason(error, where), file=sys.stderr); return 2
 
 
 if __name__ == "__main__":

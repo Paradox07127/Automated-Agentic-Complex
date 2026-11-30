@@ -428,7 +428,7 @@ class CharacterLibraryTests(unittest.TestCase):
                          [("one", "newer", "1.0.1", "1.0.0"), ("two", "new", "1.0.0", None), ("one", "older", "0.9.0", "1.0.0"),
                           ("one", "same", "1.0.0", "1.0.0"), ("one", "same_version_different_content", "1.0.0", "1.0.0"),
                           (None, None, None, None)])
-        self.assertEqual((rows[1]["name"], rows[-1]["error"]), ("two", "unsupported_package_file"))
+        self.assertEqual((rows[1]["name"], rows[-1]["error"]), ("two", "unsupported_package_file: " + str(self.root / "notes.txt")))
         self.assertEqual({p: p.read_bytes() for p in library.root.rglob("*") if p.is_file()}, files)
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
@@ -786,7 +786,7 @@ class CharacterLibraryTests(unittest.TestCase):
                 for name in good.namelist():
                     bad.writestr(name, changed.read_bytes() if name == member else good.read(name))
             for path in (src, tampered):
-                with self.subTest(member=member, path=path.name), self.assertRaisesRegex(PackageError, "^file_sha_mismatch$"):
+                with self.subTest(member=member, path=path.name), self.assertRaisesRegex(PackageError, "^file_sha_mismatch: " + member + "$"):
                     library.import_path(path, validate_with=self.host())
             changed.write_bytes(data)
         self.assertEqual(library.entries(), [])
@@ -849,7 +849,7 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         rows = {Path(row["source"]).name: row for row in json.loads(result.stdout)}
         self.assertEqual(rows["good"]["relation"], "new")
-        self.assertEqual(rows["listed-display"]["error"], "missing_display_name")
+        self.assertEqual(rows["listed-display"]["error"], "missing_display_name: " + str(folder / "listed-display"))
         with self.assertRaisesRegex(PackageError, "missing_source_identity"): Package(folder / "listed-identity")
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
@@ -880,7 +880,7 @@ class CharacterLibraryTests(unittest.TestCase):
         rows = {Path(row["source"]).name: row for row in json.loads(result.stdout)}
         self.assertEqual(rows["good"]["relation"], "new")
         self.assertIn("Permission denied", rows["locked"]["error"])
-        self.assertEqual(rows["secret.endfield-character"]["error"], "archive_executable_or_link")
+        self.assertEqual(rows["secret.endfield-character"]["error"], "invalid_package: archive_executable_or_link")
 
     def test_check_offers_the_changed_build_of_the_installed_version_over_the_installed_one(self):
         library = Library(self.root / "library")
@@ -917,6 +917,56 @@ class CharacterLibraryTests(unittest.TestCase):
         library.import_path(src, validate_with=self.host())
         self.assertEqual(len(library.entries()), 1)
 
+    def test_a_package_failure_is_its_errors_json_code_and_what_failed(self):
+        from character_library import contained, package_failure
+        library = Library(self.root / "library")
+        src = self.root / "one"; fixture(src, "one"); library.install(src)
+        installed = library.package("one")
+        card = installed.root / "persona/card.json"; data = card.read_bytes()
+        card.write_bytes(data[:-1] + b" ")
+        with self.assertRaisesRegex(PackageError, "^file_sha_mismatch: persona/card.json$"): Package(installed.root)
+        card.write_bytes(data + b" ")
+        with self.assertRaisesRegex(PackageError, "^file_length_mismatch: persona/card.json$"): Package(installed.root)
+        card.write_bytes(data)
+        with self.assertRaisesRegex(PackageError, "^missing_or_escaping_file: persona/missing.json$"):
+            contained(installed.root, "persona/missing.json")
+        entry = library.snapshot()["characters"][0]
+        with self.assertRaisesRegex(PackageError, "^catalog_character_identity_mismatch: entry other holds one$"):
+            library.load_entry(dict(entry, id="other"))
+        with mock.patch("brain.persona.render_persona", side_effect=KeyError("identity")), \
+                self.assertRaisesRegex(PackageError, "^invalid_persona_or_lore: KeyError: 'identity'$"):
+            Package(installed.root, deep=False)
+        definition = installed.root / "character.json"; definition.write_bytes(definition.read_bytes() + b" ")
+        with self.assertRaisesRegex(PackageError, "^definition_sha_mismatch: packages/one/1.0.0/character.json$"):
+            library.package("one")
+        for error, expected in ((PackageError("file_sha_mismatch: a.json"), ("file_sha_mismatch", "a.json")),
+                                (PackageError("missing_display_name"), ("missing_display_name", None)),
+                                (PackageError("invalid_alias"), ("invalid_package", "invalid_alias")),
+                                (PackageError("invalid_mod_settings:shape"), ("invalid_package", "invalid_mod_settings:shape")),
+                                (PackageError("pack_rejected: two\nlines"), ("pack_rejected", "two lines")),
+                                (PermissionError(13, "Permission denied"), ("invalid_package", "PermissionError: [Errno 13] Permission denied")),
+                                (PackageError("pack_rejected: " + "x" * 600), ("pack_rejected", "x" * 500))):
+            with self.subTest(error=str(error)[:40]):
+                self.assertEqual(package_failure(error), expected)
+
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
+    def test_the_host_error_line_is_the_import_reason_and_a_host_without_one_a_load_failure(self):
+        src = self.root / "source"; fixture(src)
+        host = self.root / "host"
+        for script, reason in (
+                ("print('loader noise', file=sys.stderr)\nprint('error: pack_frame_missing: no vulkan/frame.bin in x', file=sys.stderr)\n"
+                 "sys.exit(78)\n", "^pack_frame_missing: no vulkan/frame.bin in x$"),
+                ("print('Segmentation fault\\n  at 0x0', file=sys.stderr)\nsys.exit(139)\n",
+                 "^load_failed: host validation exited 139: Segmentation fault at 0x0$"),
+                ("sys.exit(3)\n", "^load_failed: host validation exited 3$")):
+            with self.subTest(reason=reason):
+                host.write_text("#!" + sys.executable + "\nimport sys\n" + script, encoding="utf-8"); host.chmod(0o700)
+                with self.assertRaisesRegex(PackageError, reason): Library(self.root / "library").import_path(src, validate_with=host)
+        host.write_text("#!" + sys.executable + "\nimport sys\nprint('error: pack_abi_mismatch: frame v3, app v4', file=sys.stderr)\n"
+                        "sys.exit(78)\n", encoding="utf-8")
+        result = self.install_command(src, Library(self.root / "library"), host)
+        self.assertEqual((result.returncode, result.stderr), (2, "pack_abi_mismatch: frame v3, app v4\n"))
+
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_host_stderr_that_is_not_utf8_is_still_the_failure_reason(self):
         src = self.root / "source"; fixture(src)
@@ -932,7 +982,7 @@ class CharacterLibraryTests(unittest.TestCase):
         host.write_text("#!" + sys.executable + "\nimport time\ntime.sleep(30)\n", encoding="utf-8"); host.chmod(0o700)
         library = Library(self.root / "library")
         with mock.patch("character_library.VALIDATE_TIMEOUT", 0.5), \
-                self.assertRaisesRegex(TimeoutError, "^load_failed: host validation timed out$"):
+                self.assertRaisesRegex(TimeoutError, "^import_check_timeout: host validation timed out after 0.5 s$"):
             library.import_path(src, validate_with=host)
         self.assertEqual(library.entries(), [])
 
