@@ -139,7 +139,7 @@
   color: var(--ef-text-2);
   font: 400 12px/18px var(--ef-font-sans);
   text-align: center;
-  animation: cell-fade 167ms var(--ef-ease-g-fade) 83ms both;
+  animation: cell-fade var(--ef-dur-g-panel-out) var(--ef-ease-g-fade) 83ms both;
 }
 
 .note::before,
@@ -202,7 +202,7 @@
   background: var(--ef-scrim);
   -webkit-backdrop-filter: blur(3px);
   backdrop-filter: blur(3px);
-  animation: cell-fade 0.2s var(--ef-ease-g-fade) both;
+  animation: cell-fade var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
 }
 
 .swap {
@@ -215,7 +215,7 @@
   background: var(--ef-paper);
   box-shadow: var(--ef-shadow-card);
   color: var(--ef-paper-text);
-  animation: swap-in 0.3s var(--ef-ease-g-enter) both;
+  animation: swap-in var(--ef-dur-g-toast-in) var(--ef-ease-g-enter) both;
 }
 
 .swap:focus-visible {
@@ -265,7 +265,7 @@
   padding: 32px;
   background: color-mix(in srgb, var(--ef-popup-text) 78%, transparent);
   cursor: zoom-out;
-  animation: cell-fade 0.2s var(--ef-ease-g-fade) both;
+  animation: cell-fade var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
 }
 
 .lightbox:focus-visible {

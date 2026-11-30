@@ -7,7 +7,7 @@
   place-items: center;
   background: var(--ef-scrim-popup);
   backdrop-filter: blur(3px);
-  animation: fade 0.2s var(--ef-ease-g-fade) both;
+  animation: fade var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
 }
 
 @keyframes fade {
@@ -28,7 +28,7 @@
   background: linear-gradient(180deg, var(--ef-plate-bg), var(--ef-paper));
   box-shadow: var(--ef-shadow-card);
   box-sizing: border-box;
-  animation: pop-up 0.3s var(--ef-ease-g-enter) both;
+  animation: pop-up var(--ef-dur-g-toast-in) var(--ef-ease-g-enter) both;
 }
 
 .warn {
@@ -105,7 +105,7 @@
   outline: none;
   background: linear-gradient(180deg, var(--ef-surface-2), var(--ef-plate));
   box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ef-text-1) 70%, transparent), var(--ef-shadow-popup);
-  animation: pop-up 0.3s var(--ef-ease-g-enter) both;
+  animation: pop-up var(--ef-dur-g-toast-in) var(--ef-ease-g-enter) both;
 }
 
 .pb {

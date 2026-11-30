@@ -9,7 +9,7 @@
   overflow: hidden auto;
   scrollbar-width: thin;
   scrollbar-color: var(--ef-text-3) transparent;
-  animation: in-l 0.417s var(--ef-ease-g-enter) both;
+  animation: in-l var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
 }
 
 .lcol::after {

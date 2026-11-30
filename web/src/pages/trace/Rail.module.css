@@ -35,7 +35,7 @@
   opacity: 1;
   -webkit-mask: linear-gradient(90deg, #000 10%, transparent);
   mask: linear-gradient(90deg, #000 10%, transparent);
-  animation: stripe 1.6s linear infinite;
+  animation: stripe var(--ef-dur-g-hatch) linear infinite;
 }
 
 .srcs > :global([data-stub='Row'][aria-pressed='true']) :is(.miss, .ec[data-z]) {

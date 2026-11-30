@@ -51,7 +51,7 @@
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
-  animation: inL 417ms var(--ef-ease-g-enter) both;
+  animation: inL var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
 }
 
 /* DecoNode: 2px line @0.2 broken by a dotted middle block */

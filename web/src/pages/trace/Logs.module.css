@@ -192,7 +192,7 @@
   width: 8px;
   height: 15px;
   background: var(--ef-accent);
-  animation: blink 1s steps(2) infinite;
+  animation: blink var(--ef-dur-g-pulse) steps(2) infinite;
 }
 
 @keyframes blink {

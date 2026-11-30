@@ -191,7 +191,7 @@
   background: var(--ef-text-2);
   box-shadow: 0 0 0 1px var(--ef-base);
   cursor: pointer;
-  transition: opacity 0.12s, transform 0.12s;
+  transition: opacity var(--ef-dur-g-btn), transform var(--ef-dur-g-btn);
 }
 
 .mark[data-tone='bad'] {

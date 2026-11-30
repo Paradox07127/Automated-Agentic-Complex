@@ -13,7 +13,7 @@
   overflow: hidden auto;
   scrollbar-width: thin;
   scrollbar-color: var(--ef-text-3) transparent;
-  animation: fade-in 0.25s var(--ef-ease-g-fade) both;
+  animation: fade-in var(--ef-dur-g-toast-in) var(--ef-ease-g-fade) both;
 }
 
 @keyframes fade-in {

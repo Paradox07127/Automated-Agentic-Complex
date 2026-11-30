@@ -160,7 +160,7 @@
   display: grid;
   gap: 10px;
   padding: 4px 0 2px 102px;
-  animation: info 0.3s var(--ef-ease-g-enter) both;
+  animation: info var(--ef-dur-g-toast-in) var(--ef-ease-g-enter) both;
 }
 
 @keyframes info {

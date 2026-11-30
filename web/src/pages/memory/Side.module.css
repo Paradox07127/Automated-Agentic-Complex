@@ -4,7 +4,7 @@
   min-width: 0;
   min-height: 0;
   padding: 16px var(--ef-page-pad) 12px 4px;
-  animation: in-r 0.417s var(--ef-ease-g-enter) both;
+  animation: in-r var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
 }
 
 @keyframes in-r {

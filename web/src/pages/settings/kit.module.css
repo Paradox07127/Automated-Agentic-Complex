@@ -96,7 +96,7 @@
 .key[data-rec] {
   box-shadow: inset 0 0 0 2px var(--ef-accent);
   font-size: 12px;
-  animation: breath 1s var(--ef-ease-g-fade) infinite;
+  animation: breath var(--ef-dur-g-pulse) var(--ef-ease-g-fade) infinite;
 }
 
 .key[data-none] {

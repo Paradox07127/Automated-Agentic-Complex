@@ -8,7 +8,7 @@
   background: var(--ef-scrim);
   -webkit-backdrop-filter: blur(3px);
   backdrop-filter: blur(3px);
-  animation: fade 0.2s var(--ef-ease-g-fade) both;
+  animation: fade var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
 }
 
 .card {
@@ -24,7 +24,7 @@
   background: var(--ef-raised);
   box-shadow: var(--ef-shadow-card);
   color: var(--ef-raised-fg);
-  animation: pop 0.3s var(--ef-ease-g-enter) both;
+  animation: pop var(--ef-dur-g-toast-in) var(--ef-ease-g-enter) both;
 }
 
 .card:focus {

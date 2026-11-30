@@ -32,7 +32,7 @@
   color: var(--ef-paper-text);
   background: linear-gradient(180deg, var(--ef-plate-bg), var(--ef-paper));
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ef-text-1) 14%, transparent), 0 0 0 6px color-mix(in srgb, var(--ef-plate-top) 5%, transparent);
-  animation: pop-up 0.3s var(--ef-ease-g-enter) both;
+  animation: pop-up var(--ef-dur-g-toast-in) var(--ef-ease-g-enter) both;
   animation-delay: calc(var(--i, 0) * 60ms);
 }
 

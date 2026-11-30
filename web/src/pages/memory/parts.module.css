@@ -55,7 +55,7 @@
   box-shadow: inset 0 1px 0 var(--ef-contour), 0 0 0 1px var(--ef-rowplate-ic);
   animation: item-in 0.333s var(--ef-ease-g-enter) both;
   animation-delay: calc(var(--i, 0) * 28ms);
-  transition: filter 0.083s var(--ef-ease-g-fade);
+  transition: filter var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
 }
 
 .row:hover {
