@@ -1956,6 +1956,18 @@ class TurnContextTests(unittest.TestCase):
         self.assertIn('我去开会了', second['prompt'])
         self.assertNotIn('早上好', second['prompt'])
 
+    def test_her_own_lines_think_at_low_effort_unless_the_chat_route_names_one(self):
+        efforts = {}
+        for effort in (None, 'inherit', 'high'):
+            self.c.settings.save({**self.c.settings.snapshot(), 'routes': {} if effort is None else
+                                  {'chat': {'backend': 'codex', 'acp_agent': None, 'model': None, 'effort': effort}}})
+            with patch.object(self.c, '_session_factory', wraps=self.c._session_factory) as factory:
+                self.tap(f'tap-{effort}')
+            efforts[effort] = [call.args[1]['_turn_effort'] for call in factory.call_args_list]
+            self.prepare('普通对话')
+            efforts[effort].append(self.c.runtime.effort)
+        self.assertEqual(efforts, {None: ['low', None], 'inherit': [None, None], 'high': ['high', 'high']})
+
     def test_a_line_of_hers_while_the_resident_session_is_busy_runs_on_a_passing_one(self):
         started, gate = threading.Event(), threading.Event()
         self.addCleanup(gate.set)

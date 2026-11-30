@@ -1718,6 +1718,8 @@ class CharacterAgentController:
         self._auto_select()
         snapshot = self.settings.snapshot()
         config = RuntimeSettings.route(snapshot, 'chat')
+        if one_off and (snapshot['routes'].get('chat') or {}).get('effort') is None:
+            config['_turn_effort'] = 'low'
         native = dict(native_tools=self.tools.registry.native_definitions(desktop=bool(self.server.computer_control),
             desktop_task=self._computer_use_ready(snapshot)), native_handler=self._native) if one_off else {}
         with self._lock:

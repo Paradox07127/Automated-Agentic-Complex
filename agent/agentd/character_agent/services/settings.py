@@ -106,7 +106,7 @@ class RuntimeSettings:
             model = entry["model"]
             if model is not None and (not isinstance(model, str) or not 1 <= len(model) <= 128 or any(c.isspace() for c in model)):
                 raise ValueError("invalid_route_model")
-            # None: the product default (the purpose's own for semantic work, else the harness's own);
+            # None: the product default (the purpose's own for semantic work, low for her own lines on chat, else the harness's own);
             # 'inherit': always the harness's own.
             if entry["effort"] not in EFFORTS:
                 raise ValueError("invalid_route_effort")
