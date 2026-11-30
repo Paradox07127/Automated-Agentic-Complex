@@ -2,9 +2,11 @@
 // running, and what 复制诊断信息 adds from avatar.log, ui.log and error.jsonl.
 import assert from 'node:assert/strict';
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { diagnosticsText, errorRecords, logTail } from '../src/common/diagnostics.ts';
 import { ERROR_CODES, ErrorLog, type ErrorRecord, LineLimiter } from '../src/common/error-record.ts';
 import { appendLog, flushErrors, flushLogs, LOG_ROTATE_BYTES, prepareLogs, recordError, rotateLogs } from '../src/main/log.ts';
@@ -91,6 +93,19 @@ test('recordError writes <support>/logs/error.jsonl; flushErrors writes the coun
     await flushLogs();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a line whose write is under way when the process exits is still in the log', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'exit-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const log = pathToFileURL(join(import.meta.dirname, '../src/main/log.ts')).href;
+  // The exit comes in the microtask after the one that starts the write.
+  const script = `import { appendLog } from ${JSON.stringify(log)};
+appendLog(${JSON.stringify(dir)}, 'companion', 'last words');
+queueMicrotask(() => queueMicrotask(() => process.exit(0)));`;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(readFileSync(join(dir, 'logs', 'companion.log'), 'utf8'), /companion: last words\n$/);
 });
 
 test('a log passing 20 MiB while the shell runs moves to .1: companion.log at its next line, a child-held log in place', async () => {

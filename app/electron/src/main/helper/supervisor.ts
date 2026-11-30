@@ -54,7 +54,7 @@ export class HelperSupervisor {
   private helloResult: Record<string, unknown> | null = null;
   // Bumped whenever the current process is abandoned; stale handlers and timers compare against it.
   private generation = 0;
-  private readonly backoff = new Backoff(() => Date.now() / 1000);
+  private readonly backoff = new Backoff(() => performance.now() / 1000);
   private startedAt = 0;
   private stopping: Promise<void> | undefined;
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();

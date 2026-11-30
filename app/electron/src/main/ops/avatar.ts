@@ -173,7 +173,7 @@ export function processUsageReader(
         cpuSeconds: typeof row.cpu_time_ns === 'number' ? row.cpu_time_ns / 1e9 : null,
         residentMB: typeof row.resident_bytes === 'number' ? row.resident_bytes / (1024 * 1024) : null,
       });
-    }, () => {}).finally(() => {
+    }).finally(() => {
       inFlight.delete(pid);
     });
   };

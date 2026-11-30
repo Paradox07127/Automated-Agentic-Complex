@@ -154,6 +154,7 @@ function fakeWindow() {
 
 test('the panel window: an animated move glides there from the timer, never through the blocking native animation', (t) => {
   t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  t.mock.method(performance, 'now', () => Date.now());
   const { win, setBounds, animated } = fakeWindow();
   const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
     makeWindow: () => win as unknown as BrowserWindow, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
@@ -170,6 +171,88 @@ test('the panel window: an animated move glides there from the timer, never thro
   const calls = setBounds.length;
   t.mock.timers.tick(200);
   assert.equal(setBounds.length, calls, 'the glide stops at its target');
+  p.stop();
+});
+
+test('the panel window: while it glides, a hit test and a drag go by where it shows, not where it is going', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  t.mock.method(performance, 'now', () => Date.now());
+  const { win, contents, setBounds } = fakeWindow();
+  let mouse = { x: 50, y: 50 };
+  const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
+    makeWindow: () => win as unknown as BrowserWindow, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
+    cursor: () => ({ x: 5000, y: 5000 }), mouse: () => mouse, passAll: () => false, register() {}, unregister() {}, log() {} });
+  p.start();
+  p.setInteractiveRegions([{ x: 0, y: 0, width: 100, height: 20, drag: true }], []);
+  p.move(r(0, 0, 100, 100), false);
+  p.move(r(800, 0, 100, 100), true);
+  t.mock.timers.tick(200);
+  const shown = setBounds.at(-1)!;
+  assert.ok(shown.x > 0 && shown.x < 800, `under way at ${shown.x}`);
+  assert.equal(p.contains({ x: shown.x + 50, y: 50 }), true);
+  assert.equal(p.contains({ x: 850, y: 50 }), false);
+  const event = (type: string) => contents.emit('before-mouse-event', { preventDefault() {} }, { type, button: 'left', x: 10, y: 10, clickCount: 1 });
+  event('mouseDown');
+  mouse = { x: 51, y: 50 };
+  event('mouseMove');
+  assert.deepEqual(setBounds.at(-1), { ...shown, x: shown.x + 1 });
+  event('mouseUp');
+  p.stop();
+});
+
+test('the panel window: a glide holds while the pointer freezes the panel and goes on after it thaws', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  t.mock.method(performance, 'now', () => Date.now());
+  const { win, setBounds } = fakeWindow();
+  let cursor = { x: 2000, y: 2000 };
+  const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
+    makeWindow: () => win as unknown as BrowserWindow, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
+    cursor: () => cursor, mouse: () => cursor, passAll: () => false, register() {}, unregister() {}, log() {} });
+  p.start();
+  p.setInteractiveRegions([{ x: 0, y: 0, width: 100, height: 100, drag: false }], []);
+  p.move(r(0, 0, 100, 100), false);
+  p.move(r(800, 0, 100, 100), true);
+  t.mock.timers.tick(200);
+  const held = setBounds.at(-1)!;
+  cursor = { x: held.x + 50, y: 50 };
+  p.tick();
+  assert.equal(p.isFrozen, true);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(setBounds.at(-1), held, 'it does not move out from under the pointer');
+  cursor = { x: 2000, y: 2000 };
+  p.tick();
+  t.mock.timers.tick(500);
+  p.tick();
+  assert.equal(p.isFrozen, false);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(setBounds.at(-1), { x: 800, y: 0, width: 100, height: 100 });
+  p.stop();
+});
+
+test('the panel window: a wall clock set back during a glide moves it no further than its target', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let mono = 0, wall = 100_000;
+  t.mock.method(performance, 'now', () => mono);
+  t.mock.method(Date, 'now', () => wall);
+  const tick = (ms: number) => {
+    for (let i = 0; i < ms; i += 1) {
+      mono += 1;
+      wall += 1;
+      t.mock.timers.tick(1);
+    }
+  };
+  const { win, setBounds } = fakeWindow();
+  const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
+    makeWindow: () => win as unknown as BrowserWindow, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
+    cursor: () => ({ x: 5000, y: 5000 }), mouse: () => ({ x: 5000, y: 5000 }), passAll: () => false, register() {}, unregister() {}, log() {} });
+  p.start();
+  p.move(r(0, 0, 100, 100), false);
+  p.move(r(800, 0, 100, 100), true);
+  tick(100);
+  wall -= 60_000;
+  tick(1000);
+  assert.ok(setBounds.every((b) => b.x >= 0 && b.x <= 800), JSON.stringify(setBounds.map((b) => b.x)));
+  assert.equal(setBounds.at(-1)!.x, 800);
   p.stop();
 });
 

@@ -13,10 +13,10 @@ import { basename, extname, join } from 'node:path';
 const IMAGE_SCOPE_TYPES = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp']);
 
 export const SCOPE_FILE_TYPES = [
-  'md', 'mdx', 'txt', 'csv', 'tsv', 'json', 'jsonl', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf', 'env',
-  'xml', 'html', 'htm', 'css', 'scss', 'py', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'vue', 'svelte', 'ipynb',
-  'swift', 'm', 'mm', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'rs', 'go', 'java', 'kt', 'proto', 'graphql',
-  'rb', 'php', 'lua', 'ps1', 'sql', 'r', 'sh', 'zsh', 'bash', 'tex', 'rst', 'rtf', 'log',
+  'md', 'txt', 'csv', 'tsv', 'json', 'jsonl', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf',
+  'xml', 'html', 'htm', 'css', 'scss', 'py', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx',
+  'swift', 'm', 'mm', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'rs', 'go', 'java', 'kt',
+  'rb', 'php', 'lua', 'ps1', 'sql', 'r', 'sh', 'zsh', 'bash', 'tex', 'rst', 'log',
   'diff', 'patch', 'pdf', 'docx', 'xlsx', 'pptx', 'png', 'jpg', 'jpeg', 'gif', 'webp',
 ];
 let pasteGeneration = 0;

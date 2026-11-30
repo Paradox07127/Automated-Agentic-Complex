@@ -74,11 +74,7 @@ export class DropHandover {
   }
 }
 
-/** Imports dropped motion files directly via the motion helper; without her character library, link or
- *  switch it is 角色还没连上. */
+/** Imports dropped motion files as the motion panel does: the audio rides only beside a single motion file. */
 export function opsMotionImport(ctx: OpsContext): DropPorts['importMotion'] {
-  return async (files) => {
-    if (!ctx.library?.catalog || !ctx.avatar || !ctx.switcher) return { ok: false, reason: 'internal', detail: '角色还没连上' };
-    return await importDroppedMotion(ctx, files);
-  };
+  return (files) => importDroppedMotion(ctx, { ...files, bgm: files.extras.length === 0 ? files.bgm : null });
 }

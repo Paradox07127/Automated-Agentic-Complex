@@ -147,7 +147,18 @@ function importContext(o: { linked: boolean }) {
   return { ctx, tools, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-test('opsMotionImport runs character.importMotion on the dropped files without a panel; without her it is 角色还没连上', async () => {
+test('opsMotionImport: a dropped audio file rides only beside a single motion file, as the motion panel asks for one', async () => {
+  const h = importContext({ linked: true });
+  try {
+    await opsMotionImport(h.ctx)({ source: '/m/body.vmd', extras: ['/m/face.vmd'], bgm: '/m/song.mp3' });
+    assert.deepEqual(h.tools[0]!.slice(6, 10), ['--source', '/m/body.vmd', '--extra', '/m/face.vmd']);
+    assert.equal(h.tools[0]!.includes('--bgm'), false);
+  } finally {
+    h.done();
+  }
+});
+
+test('opsMotionImport runs character.importMotion on the dropped files without a panel; without her link it says so', async () => {
   const linked = importContext({ linked: true });
   try {
     const reply = await opsMotionImport(linked.ctx)({ source: '/m/dance.vmd', extras: [], bgm: '/m/song.mp3' });
@@ -162,7 +173,7 @@ test('opsMotionImport runs character.importMotion on the dropped files without a
   const alone = importContext({ linked: false });
   try {
     assert.deepEqual(await opsMotionImport(alone.ctx)({ source: '/m/dance.vmd', extras: [], bgm: null }),
-      { ok: false, reason: 'internal', detail: '角色还没连上' });
+      { ok: false, reason: 'internal', detail: '角色渲染进程未连接（配置异常）' });
     assert.deepEqual(alone.tools, []);
   } finally {
     alone.done();

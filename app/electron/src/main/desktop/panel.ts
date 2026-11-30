@@ -276,10 +276,10 @@ export class DesktopPanel implements FollowPanel {
   move(frame: Rect, animated: boolean): void {
     const win = this.win;
     if (!win || win.isDestroyed()) return;
-    const bounds = this.o.toDip(frame);
-    this.frame = frame;
+    const bounds = this.o.toDip(frame), from = this.frame;
     this.endGlide();
     if (this.awaitingFrame) {
+      this.frame = frame;
       this.awaitingFrame = false;
       win.setBounds(bounds, false);
       this.poll();
@@ -290,21 +290,29 @@ export class DesktopPanel implements FollowPanel {
       }
       return;
     }
-    if (animated) this.glide(win, bounds);
-    else win.setBounds(bounds, false);
+    if (animated && from) this.glide(win, from, frame);
+    else {
+      this.frame = frame;
+      win.setBounds(bounds, false);
+    }
     if (this.isShown) this.poll();
   }
 
-  /** Eases the window to `to`, one setBounds per step. */
-  private glide(win: BrowserWindow, to: Rectangle): void {
-    const from = win.getBounds(), start = Date.now();
-    const ms = GLIDE_MS_PER_DIP * Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y), Math.abs(to.width - from.width),
-      Math.abs(to.height - from.height));
+  /** Eases the window from `from` to `to`, one setBounds per step; `frame` is where it shows, and a frozen panel waits. */
+  private glide(win: BrowserWindow, from: Rect, to: Rect): void {
+    const a = this.o.toDip(from), b = this.o.toDip(to);
+    let start = performance.now(), last = start;
+    const ms = GLIDE_MS_PER_DIP * Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y), Math.abs(b.width - a.width), Math.abs(b.height - a.height));
     this.glideTimer = setInterval(() => {
       if (win.isDestroyed()) return this.endGlide();
-      const t = ms > 0 ? Math.min(1, (Date.now() - start) / ms) : 1, k = t * t * (3 - 2 * t);
-      const at = (a: number, b: number) => Math.round(a + (b - a) * k);
-      win.setBounds({ x: at(from.x, to.x), y: at(from.y, to.y), width: at(from.width, to.width), height: at(from.height, to.height) }, false);
+      const now = performance.now();
+      if (this.frozen) start += now - last;
+      last = now;
+      if (this.frozen) return;
+      const t = ms > 0 ? Math.min(1, (now - start) / ms) : 1, k = t * t * (3 - 2 * t);
+      const at = (p: number, q: number) => Math.round(p + (q - p) * k);
+      this.frame = t === 1 ? to : { x: at(from.x, to.x), y: at(from.y, to.y), w: at(from.w, to.w), h: at(from.h, to.h) };
+      win.setBounds(this.o.toDip(this.frame), false);
       if (t === 1) this.endGlide();
     }, GLIDE_STEP_MS);
   }

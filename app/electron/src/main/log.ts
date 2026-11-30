@@ -96,22 +96,24 @@ function startDrain(path: string, ch: LogChannel): Promise<void> {
         ch.bytes = 0;
       }
       if (ch.pending.length === 0) continue;
-      const batch = ch.pending.splice(0).join('');
+      // Left in `pending` until written, so an exit meanwhile writes it (flushLogsSync).
+      const count = ch.pending.length, batch = ch.pending.join('');
       try {
         if (!ch.handle) {
           ch.handle = await open(path, 'a', 0o600);
           await ch.handle.chmod(0o600);
           ch.bytes = (await ch.handle.stat()).size;
         }
-        const { bytesWritten } = await ch.handle.write(batch);
-        ch.bytes += bytesWritten;
-        if (ch.bytes > LOG_ROTATE_BYTES) {
-          await closeChannelHandle(ch);
-          await rotateFile(path);
-          ch.bytes = 0;
-        }
+        await ch.handle.appendFile(batch);
+        ch.bytes += Buffer.byteLength(batch);
       } catch {
         await closeChannelHandle(ch);
+      }
+      ch.pending.splice(0, count);
+      if (ch.bytes > LOG_ROTATE_BYTES) {
+        await closeChannelHandle(ch);
+        await rotateFile(path);
+        ch.bytes = 0;
       }
     }
   })().finally(() => {
@@ -187,14 +189,11 @@ export function rotateLogs(supportDir: string): Promise<void> {
       return;
     }
     const targets = names.filter((name) => name.endsWith('.log') || Object.values<string>(ERROR_FILES).includes(name));
+    // Through the path's channel, so no shell write lands between the copy and the truncate.
     await Promise.all(targets.map((name) => {
-      const path = join(logs, name);
-      const ch = channels.get(path);
-      if (ch) {
-        ch.rotateRequested = true;
-        return startDrain(path, ch);
-      }
-      return rotateFile(path);
+      const path = join(logs, name), ch = channelFor(path);
+      ch.rotateRequested = true;
+      return startDrain(path, ch);
     }));
   })().finally(() => {
     activeRotations.delete(task);

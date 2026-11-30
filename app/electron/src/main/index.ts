@@ -1376,14 +1376,21 @@ app.on('will-quit', (e) => {
   devReloader?.stop();
   // Windows refuses to delete a file a scan still running has open.
   if (config) void stop('mmd scans', async () => dropMmdScans(mmdScanRoot(config!.supportDir)));
-  if (config) rmSync(generatedClipDir(config.supportDir), { recursive: true, force: true });
-  if (!supervisor && !renderer && !helper && !services) return;
+  // After the renderer and agentd: Windows refuses to delete a clip the renderer still has open.
+  const dropClips = () => stop('generated clips', async () => {
+    if (config) rmSync(generatedClipDir(config.supportDir), { recursive: true, force: true });
+  });
+  if (!supervisor && !renderer && !helper && !services) {
+    void dropClips();
+    return;
+  }
   e.preventDefault();
   stopping = true;
   void (async () => {
     await stop('renderer', () => renderer?.stop());
     hostLink?.stop();
     await stop('agentd', () => supervisor?.stop());
+    await dropClips();
     await Promise.all([...services?.entries() ?? []].map(([id, s]) => stop(`service ${id}`, () => s.stop())));
     await controlStopped;
     await stop('helper', () => helper?.stop());
