@@ -23,6 +23,56 @@ test('a static cycle is found; type-only and dynamic imports are not edges', () 
   }
 });
 
+/** cycles() of a tree of {relative path: text}. */
+function cyclesOf(tree: Record<string, string>): string[][] {
+  const dir = mkdtempSync(join(tmpdir(), 'cycles-'));
+  try {
+    for (const [name, text] of Object.entries(tree)) {
+      mkdirSync(join(dir, name, '..'), { recursive: true });
+      writeFileSync(join(dir, name), text);
+    }
+    return cycles(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('an import is an edge however it is spelled and whatever statement comes before it', () => {
+  for (const a of [
+    "import'./b.ts';\n",
+    "import{b}from'./b.ts';\nexport const a = b;\n",
+    "export type T = string\nimport { b } from './b.ts'\nexport const a = b\n",
+    "export type { T } from './t.ts'\nexport type { U }\nimport { b } from './b.ts'\n",
+    "const re = /\\/*/;\nconst q = /['\"]/;\nimport { b } from './b.ts';\nexport const a = [re, q, b];\n",
+    "import { b } from './b.js';\nexport const a = b;\n",
+    "import { b } from './b';\nexport const a = b;\n",
+  ]) {
+    assert.deepEqual(cyclesOf({ 'a.ts': a, 'b.ts': "import { a } from './a.ts';\nexport const b = 1;\n", 't.ts': 'export type T = 1;\n' }),
+      [['a.ts', 'b.ts']], a);
+  }
+  assert.deepEqual(cyclesOf({ 'a.ts': "import { b } from './b/index.mts';\n", 'b/index.mts': "import { a } from '../a.ts';\n" }),
+    [['a.ts', 'b/index.mts']]);
+  assert.deepEqual(cyclesOf({ 'a.ts': "import { b } from './b.cjs';\n", 'b.cts': "import { a } from './a.ts';\n" }), [['a.ts', 'b.cts']]);
+});
+
+test('import text inside a string or template is no edge, and declaration files are no modules', () => {
+  assert.deepEqual(cyclesOf({
+    'a.ts': "export const s = \"import { b } from './b.ts'\";\nexport const t = `export * from './b.ts'`;\n",
+    'b.ts': "import { s } from './a.ts';\nexport const b = s;\n",
+    'c.d.mts': "import { d } from './d.d.mts';\n", 'd.d.mts': "import { c } from './c.d.mts';\n",
+  }), []);
+});
+
+test('an eager glob with a template pattern is an edge; a glob the graph cannot expand throws', () => {
+  assert.deepEqual(cyclesOf({ 'host.ts': 'export const all = import.meta.glob(`./p/*.ts`, { eager: true });\n',
+    'p/x.ts': "import { all } from '../host.ts';\n" }), [['host.ts', 'p/x.ts']]);
+  for (const glob of ["import.meta.glob('./p/[x].ts', { eager: true })", "import.meta.glob('./*.ts', { eager: true, query: '?raw' })",
+    "import.meta.glob('./*.ts', { eager: true, base: './p' })"]) {
+    assert.throws(() => cyclesOf({ 'host.ts': `export const all = ${glob};\n`, 'p/x.ts': 'export const x = 1;\n' }),
+      /unsupported import\.meta\.glob/, glob);
+  }
+});
+
 test('an eager glob is an edge to each file it matches, and a /* in a string hides no import', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cycles-'));
   try {

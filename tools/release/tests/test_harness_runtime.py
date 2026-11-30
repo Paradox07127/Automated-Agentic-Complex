@@ -1,13 +1,14 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from harness_runtime import (HOST, LAYOUT, ROOT, inventory_tree, lock_hashes, locked, copy_python_site,
+from harness_runtime import (HOST, LAYOUT, LOCKS, ROOT, inventory_tree, lock_hashes, locked, copy_python_site,
                              python_pins, validate_runtime, verify_node)
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
 from character_agent.harness.pi_install_runtime import bundle_runtime
@@ -106,10 +107,21 @@ class HarnessPackagingTests(unittest.TestCase):
             with patch('harness_runtime.lock_hashes', return_value={'new-lock': 'changed'}):
                 with self.assertRaisesRegex(ValueError, 'locks_stale'): validate_runtime(directory)
 
+    def test_pi_bundle_recipe_change_invalidates_cached_runtime(self):
+        recipe = 'agent/agentd/character_agent/harness/pi_install_runtime.py'
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / 'checkout'
+            for name in [*LOCKS, recipe]:
+                (root / name).parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(ROOT / name, root / name)
+            directory = prepared_fixture(Path(temporary) / 'runtime')
+            validate_runtime(directory, root)
+            (root / recipe).write_text((ROOT / recipe).read_text() + "\nENTRIES['new'] = PI + '/dist/new.js'\n")
+            with self.assertRaisesRegex(ValueError, 'locks_stale'): validate_runtime(directory, root)
+
     def test_runtime_always_carries_node_and_pi(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = prepared_fixture(Path(temporary) / 'runtime')
-            self.assertEqual(len(validate_runtime(directory)['locks']), 4)
+            self.assertEqual(len(validate_runtime(directory)['locks']), 5)
             (directory / 'node/LICENSE').unlink(); write_manifest(directory)
             with self.assertRaisesRegex(ValueError, 'harness_runtime_incomplete'): validate_runtime(directory)
 

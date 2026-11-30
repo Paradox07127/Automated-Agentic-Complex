@@ -19,8 +19,10 @@ import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
+# The locks a prepared runtime is installed from, and the recipe that bundles Pi's entries from its npm tree.
 LOCKS = ('agent/agentd/requirements-character-agent.lock', 'app/packaging/requirements-content.lock',
-         'agent/agentd/character_agent/pi-runtime/package-lock.json', 'app/packaging/node-runtime.lock.json')
+         'agent/agentd/character_agent/pi-runtime/package-lock.json', 'app/packaging/node-runtime.lock.json',
+         'agent/agentd/character_agent/harness/pi_install_runtime.py')
 PYTHON_LOCKS = LOCKS[:2]
 EXPECTED = {'numpy': '2.5.4'}
 HOST = 'win32-x64' if sys.platform == 'win32' else 'darwin-arm64'

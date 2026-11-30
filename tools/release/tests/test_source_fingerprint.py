@@ -66,6 +66,21 @@ class SourceFingerprintTests(unittest.TestCase):
                     (root / relative).write_text('changed')
                     self.assertNotEqual(before, source_fingerprint.compute(root)[1])
 
+    def test_every_file_vite_copies_from_web_public_changes_the_fingerprint(self):
+        inputs = ['web/public/build/info.json', 'web/public/tests/sample.txt', 'web/public/licenses/dist/x.txt']
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for relative in inputs + source_fingerprint.EXTRA_FILES:
+                (root / relative).parent.mkdir(parents=True, exist_ok=True)
+                (root / relative).touch()
+            for relative in inputs:
+                with self.subTest(source=relative):
+                    self.assertTrue(source_fingerprint.shipping_path(relative))
+                    before = source_fingerprint.compute(root)[1]
+                    (root / relative).write_text('changed')
+                    self.assertNotEqual(before, source_fingerprint.compute(root)[1])
+        self.assertFalse(source_fingerprint.shipping_path('web/public/.DS_Store'))
+
     def test_renderer_core_and_common_sources_and_the_profiles_art_change_the_fingerprint(self):
         # Each ships: the core and common libraries link into the renderer, the art is copied into the app.
         inputs = ['private/renderer/core/src/deform.cpp', 'private/renderer/core/src/deform.h', 'private/renderer/core/include/core.hpp',

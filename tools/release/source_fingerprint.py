@@ -41,6 +41,8 @@ ELECTRON_TESTS = ('app', 'electron', 'test')
 EXCLUDED_PARTS = ('.build', '__pycache__', '.swiftpm', 'node_modules', 'dist', 'test-results', '.shots', 'playwright-report')
 # Nothing under a build output, a cache or tests ships.
 UNSHIPPED_PARTS = (*EXCLUDED_PARTS, 'build', 'tests', 'Tests')
+# Vite copies this directory whole into the web build, whatever its folders are named.
+WEB_PUBLIC = 'web/public/'
 # What builds, packages, signs and checks the release.
 RELEASE_TOOLS = ['tools/release/' + name for name in (
     'release.py', 'package_app.py', 'package_windows.py', 'windows_exe.py', 'build_components.py',
@@ -93,7 +95,9 @@ def shipping_path(path):
     parts = PurePosixPath(path).parts
     if path in EXTRA_FILES: return True
     # Git ignores .DS_Store, so a copy made from git has none.
-    if any(part in UNSHIPPED_PARTS for part in parts) or parts[:3] == ELECTRON_TESTS or parts[-1] == '.DS_Store': return False
+    if parts[-1] == '.DS_Store': return False
+    if path.startswith(WEB_PUBLIC): return True
+    if any(part in UNSHIPPED_PARTS for part in parts) or parts[:3] == ELECTRON_TESTS: return False
     return path.startswith(tuple(scope + '/' for scope in SCOPES))
 
 
@@ -105,7 +109,8 @@ def source_files(root, profile_dirs=True):
     for scope in SCOPES:
         # followlinks=False matches rglob('*'): symlinked directories are not entered, symlinked files are hashed.
         for directory, dirnames, filenames in os.walk(root / scope):
-            dirnames[:] = sorted(name for name in dirnames if name not in UNSHIPPED_PARTS)
+            public = (Path(directory).relative_to(root).as_posix() + '/').startswith(WEB_PUBLIC)
+            dirnames[:] = sorted(name for name in dirnames if public or name not in UNSHIPPED_PARTS)
             for name in sorted(filenames):
                 path = Path(directory, name)
                 relative = path.relative_to(root).as_posix()
