@@ -38,6 +38,12 @@
       "pid": null,
       "state": null
     },
+    "mocap": {
+      "detail": null,
+      "mode": "off",
+      "pid": null,
+      "state": null
+    },
     "motion": {
       "detail": null,
       "mode": "off",

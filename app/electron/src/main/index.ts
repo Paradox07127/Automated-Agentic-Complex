@@ -967,7 +967,9 @@ function opsContext(surface: Surface): OpsContext {
     dialog: {
       pickFile: (purpose) => purpose === 'scope_file'
         ? pick(['openFile'], '选择角色可以读取的文件（文本、Office 文档、图片）', [{ name: '文件', extensions: SCOPE_FILE_TYPES }])
-        : pick(['openFile'], '选择角色运行时的可执行文件'),
+        : purpose === 'mocap_video'
+          ? pick(['openFile'], '选择用于动作捕捉的视频文件', [{ name: '视频', extensions: ['mp4', 'mov', 'webm', 'mkv', 'avi'] }])
+          : pick(['openFile'], '选择角色运行时的可执行文件'),
       pickFolder: (purpose) => pick(['openDirectory'], FOLDER_PROMPTS[purpose] ?? '选择文件夹'),
       pickPackage: () => pick(packagePickerProperties(), '选择 .endfield-character 角色包、包含 character.json 的目录，或角色目录里的 character.json',
         [{ name: '角色包', extensions: ['endfield-character', 'json'] }]),

@@ -113,6 +113,13 @@ def parse_args(argv=None):
                         help="ssh host that runs --motion-ensure-script to start the motion service on demand")
     parser.add_argument("--motion-ensure-script",
                         help="script on the motion host whose `ensure` starts the service and answers ready or fail")
+    parser.add_argument("--mocap-url", help="video mocap service base URL; no video mocap without it")
+    parser.add_argument("--mocap-ssh-host",
+                        help="ssh host of the mocap service whenever --mocap-url is its tunnel; part of its endpoint")
+    parser.add_argument("--mocap-ensure-host",
+                        help="ssh host that runs --mocap-ensure-script to start the mocap service on demand")
+    parser.add_argument("--mocap-ensure-script",
+                        help="script on the mocap host whose `ensure` starts the service and answers ready or fail")
     parser.add_argument("--llm-url", help="OpenAI-compatible model API base URL, e.g. http://127.0.0.1:11434/v1; "
                         "the compatible provider is off without it")
     parser.add_argument("--llm-ssh-host",
@@ -161,7 +168,7 @@ def parse_args(argv=None):
             parser.error(f"--harness-site: directory does not exist: {directory}")
         harness_sites[component] = directory
     args.harness_sites = harness_sites
-    for flag in ("motion_url", "llm_url"):
+    for flag in ("motion_url", "mocap_url", "llm_url"):
         if getattr(args, flag) is None:
             continue
         problem = api_url_problem(getattr(args, flag))
@@ -170,7 +177,7 @@ def parse_args(argv=None):
         if flag == "llm_url" and problem == "insecure":
             parser.error("--llm-url: http:// only to localhost; use https://")  # a model API key travels in the clear
         setattr(args, flag, getattr(args, flag).rstrip("/"))
-    for service in ("tts", "motion", "llm"):
+    for service in ("tts", "motion", "mocap", "llm"):
         host = getattr(args, f"{service}_ssh_host")
         if host is not None and (not host or any(c.isspace() for c in host) or getattr(args, f"{service}_url") is None):
             parser.error(f"--{service}-ssh-host: expected a host name, given with --{service}-url")
@@ -335,8 +342,13 @@ def main(secret_store=None):
     models = ModelSettings(state_dir, secret_store, llm_url=args.llm_url,
                            llm_ensurer=ensurer("llm", args.llm_ensure_host, args.llm_ensure_script)) if needs_runtime else None
     from motion.settings import MotionSettings
+    from mocap.settings import MocapSettings
     motion_settings = MotionSettings(state_dir, secret_store)
-    moved = {"motion": (service_endpoint(args, "motion"), motion_settings.clear_token)}
+    mocap_settings = MocapSettings(state_dir, secret_store)
+    moved = {
+        "motion": (service_endpoint(args, "motion"), motion_settings.clear_token),
+        "mocap": (service_endpoint(args, "mocap"), mocap_settings.clear_token),
+    }
     if models is not None:
         moved["llm"] = (service_endpoint(args, "llm"), lambda: models.clear_key("compatible"))
     clear_moved_credentials(state_dir, moved)
@@ -407,10 +419,15 @@ def main(secret_store=None):
     server.desk = DeskLog(store_db, lock=store_lock, retention=server.history_retention)
     server.spatial.parked = lambda on: server.desk.span("edge", on)
     from motion.performer import Performer
+    from mocap.service import MocapService
     server.motion = Performer(motion_settings, server.registry.publish_event,
                               lambda: server.characters.package(server.character).root, state_dir / "motion-cache",
                               offer=server.spatial.offer, trace=server._trace, service_url=args.motion_url,
                               ensurer=ensurer("motion", args.motion_ensure_host, args.motion_ensure_script))
+    server.mocap = MocapService(mocap_settings,
+                                lambda: server.characters.package(server.character).root, state_dir / "mocap-cache",
+                                service_url=args.mocap_url,
+                                ensurer=ensurer("mocap", args.mocap_ensure_host, args.mocap_ensure_script))
     server.bindings = Bindings(state_dir, repository, lambda: server.motion.settings.backend)
     server.character_voice_enabled = args.character is not None and server.bindings.voice(args.character) is not None
     if plugins.on("motion_generation"):

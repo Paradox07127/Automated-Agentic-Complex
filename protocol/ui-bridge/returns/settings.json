@@ -45,6 +45,7 @@
         "plugins.computer_use": false,
         "plugins.external_access": false,
         "plugins.motion_generation": false,
+        "plugins.motion_capture": false,
         "beh.sit": false,
         "beh.lean": false,
         "beh.mouse": false,

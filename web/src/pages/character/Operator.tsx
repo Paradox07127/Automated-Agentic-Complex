@@ -12,6 +12,7 @@ import { ImportPane } from './ImportPane';
 import { doing } from '../../features/character/labels';
 import { ExpressionList } from './ExpressionList';
 import { GenerateTry } from './GenerateTry';
+import { MocapTry } from './MocapTry';
 import { LookPane, useModTable, type LookTab } from './LookPane';
 import { MotionTable } from './MotionTable';
 import { useVoiceBinding } from './NameBlock';
@@ -77,7 +78,7 @@ export interface OperatorProps {
 export type Pane = 'overview' | 'motion' | 'chain' | 'look' | 'import';
 
 /** The 动作 pane's own tabs. */
-type MotionTab = 'motion' | 'expression' | 'generate';
+type MotionTab = 'motion' | 'expression' | 'generate' | 'mocap';
 
 const PANES: readonly Pane[] = ['overview', 'motion', 'chain', 'look', 'import'];
 
@@ -220,6 +221,7 @@ export function Operator(p: OperatorProps) {
           ...(chains ? [{ id: 'chain', label: '编排', icon: 'hub' as const, micro: 'CHAIN' }] : []),
           { id: 'expression', label: '表情', icon: 'user', micro: 'FACIAL' },
           { id: 'generate', label: '生成', icon: 'bolt', micro: 'GENERATE' },
+          { id: 'mocap', label: '动捕', icon: 'eye', micro: 'MOCAP' },
           imp,
         ];
   const tab = at === 'look' && pane === 'look' ? lt : pane === 'motion' ? motionTab : pane;
@@ -312,6 +314,10 @@ export function Operator(p: OperatorProps) {
           ) : pane === 'motion' && motionTab === 'generate' ? (
             <section className={styles.motions} aria-label="生成试播">
               {unlinked(noAvatar, <GenerateTry character={p.current} toast={p.toast} />)}
+            </section>
+          ) : pane === 'motion' && motionTab === 'mocap' ? (
+            <section className={styles.motions} aria-label="视频动捕">
+              {unlinked(noAvatar, <MocapTry character={p.current} toast={p.toast} />)}
             </section>
           ) : pane === 'motion' ? (
             <section className={styles.motions} aria-label="动作开关">

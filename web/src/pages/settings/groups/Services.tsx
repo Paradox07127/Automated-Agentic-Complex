@@ -9,7 +9,7 @@ import { useSettings } from '../ctx';
 import { draftOf, problem, recordOf, SERVICE_NAME, serviceRow, type ServiceDraft } from '../servicesDraft';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
-import { LlmSecretRows, MotionTokenRow } from './ServiceSecrets';
+import { LlmSecretRows, MocapTokenRow, MotionTokenRow } from './ServiceSecrets';
 import { VOICE_TONE } from './Speak';
 import { TtsSecretRows } from './SpeakService';
 import rows from '../rows.module.css';
@@ -30,6 +30,7 @@ export interface ServicesGroupProps {
 const SERVICES: Array<[ServiceId, string]> = [
   ['tts', '用于语音播报'],
   ['motion', '用于生成角色动作'],
+  ['mocap', '用于视频动作捕捉'],
   ['llm', 'Pi 选择「兼容 API」时使用'],
 ];
 
@@ -171,6 +172,7 @@ function Service({ id, use, record, runtime, disabled, onStart, onStop, onRestar
           )}
           {id === 'tts' && <TtsSecretRows pending={dirty} />}
           {id === 'motion' && <MotionTokenRow pending={dirty} />}
+          {id === 'mocap' && <MocapTokenRow pending={dirty} />}
           {id === 'llm' && <LlmSecretRows pending={dirty} />}
         </div>
       )}

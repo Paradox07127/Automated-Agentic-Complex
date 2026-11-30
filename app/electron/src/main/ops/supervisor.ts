@@ -116,7 +116,7 @@ export class ProcessHistory {
 
 export function supervisorOps(ctx: OpsContext): Ops {
   // One sampler per process across this surface's reads.
-  const samplers = { agentd: new CpuSampler(), avatar: new CpuSampler(), tts: new CpuSampler(), motion: new CpuSampler(), llm: new CpuSampler() };
+  const samplers = { agentd: new CpuSampler(), avatar: new CpuSampler(), tts: new CpuSampler(), motion: new CpuSampler(), mocap: new CpuSampler(), llm: new CpuSampler() };
   return {
     'supervisor.state': () => {
       ctx.processHistory?.sampleIfDue?.();

@@ -264,6 +264,28 @@
   ],
   [
     "GET",
+    "/mocap/settings",
+    [
+      "ui_token"
+    ]
+  ],
+  [
+    "GET",
+    "/mocap/health",
+    [
+      "ui_token"
+    ]
+  ],
+  [
+    "GET",
+    "^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys|face)$",
+    [
+      "ui_token",
+      "events_token"
+    ]
+  ],
+  [
+    "GET",
     "/tasks",
     [
       "ui_token"
@@ -1215,6 +1237,13 @@
     ]
   ],
   [
+    "POST",
+    "/mocap/capture",
+    [
+      "ui_token"
+    ]
+  ],
+  [
     "PUT",
     "/observation/paused",
     [
@@ -1245,6 +1274,13 @@
   [
     "PUT",
     "/motion/settings",
+    [
+      "ui_token"
+    ]
+  ],
+  [
+    "PUT",
+    "/mocap/settings",
     [
       "ui_token"
     ]

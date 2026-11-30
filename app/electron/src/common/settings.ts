@@ -11,7 +11,7 @@ export type SettingValue = boolean | number | string;
 const PLUGIN_LABELS: Readonly<Record<PluginId, string>> = {
   light_ai: '轻量 AI（对话、语音、记忆）', screen_awareness: '屏幕感知', screen_reading: '屏幕识读', daily_brief: '每日简报',
   coding_sessions: '编码会话', personal_agent: '个人代理', harness_bridge: '外部框架桥接', computer_use: '电脑操作',
-  external_access: '外部接入', motion_generation: '动作生成',
+  external_access: '外部接入', motion_generation: '动作生成', motion_capture: '视频动捕',
 };
 
 /** config.json's top-level scalars, and each entry of its `plugins` object as `plugins.<id>`. */

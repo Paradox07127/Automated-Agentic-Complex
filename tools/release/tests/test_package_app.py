@@ -199,7 +199,7 @@ class SingleAppStageTests(unittest.TestCase):
             content = build_components.stage_content(Path(tmp) / 'runtime/content')
             staged = sorted(p.relative_to(content).as_posix() for p in content.rglob('*') if p.is_file())
             self.assertEqual(staged, sorted(['__init__.py', 'import_vmd.py', 'common.py', 'stance.py', 'native_bundle.py', 'neutral_package.py', 'package_format.py', 'vulkan_outfit.py',
-                'import_generated.py', 'secondary_fit.py', 'keys_v2.py', 'live_motion.py', 'style_retarget.py',
+                'import_generated.py', 'secondary_fit.py', 'keys_v2.py', 'live_motion.py', 'mocap_retarget.py', 'style_retarget.py',
                 'kimodo_stand_reference.json', 'efmi_mod.py', 'eff_mod.py', 'outfit_compose.py', 'import_outfit.py',
                 'motion_graph.py', 'motion_families.py', 'pose_family.py',
                 'mesh_codec.py', 'efmi_geometry.py', 'mod_settings.py', 'texture_mips.py', 'texture_dhash.py', 'package_copy.py', *('mmd/' + p.name for p in mmd.iterdir() if p.suffix in ('.py', '.json')),
@@ -218,7 +218,7 @@ class SingleAppStageTests(unittest.TestCase):
                 'sys.path[:0] = sys.argv[1:4]',
                 'names = ["native_bundle", "content.import_vmd"]',
                 'if importlib.util.find_spec("numpy"): names += ["content.mmd.retarget", "content.mmd.rig_math", "content.mmd.reference",',
-                '    "content.live_motion"]',
+                '    "content.live_motion", "content.mocap_retarget"]',
                 'else: sys.modules["numpy"] = types.ModuleType("numpy")',
                 'for name in names: importlib.import_module(name)',
                 'print(json.dumps({k: m.__file__ for k, m in sys.modules.items() if getattr(m, "__file__", None)}))'])

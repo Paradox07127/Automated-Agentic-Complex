@@ -45,11 +45,11 @@ export function joinCommand(argv: string[]): string {
   return argv.map(quoteArg).join(' ');
 }
 
-export const SERVICE_NAME: Record<ServiceId, string> = { tts: '语音服务', motion: '动作服务', llm: '自建模型接口（兼容 API）' };
+export const SERVICE_NAME: Record<ServiceId, string> = { tts: '语音服务', motion: '动作服务', mocap: '动捕服务', llm: '自建模型接口（兼容 API）' };
 
 /** The card's row id, which is also its draft key. */
 export const serviceRow = (id: ServiceId) => `svc_${id}`;
-const ROW_SERVICE: Readonly<Record<string, ServiceId>> = { svc_tts: 'tts', svc_motion: 'motion', svc_llm: 'llm' };
+const ROW_SERVICE: Readonly<Record<string, ServiceId>> = { svc_tts: 'tts', svc_motion: 'motion', svc_mocap: 'mocap', svc_llm: 'llm' };
 export const serviceOf = (row: string): ServiceId | null => ROW_SERVICE[row] ?? null;
 
 /** A record as the card's fields hold it: the command as typed. */

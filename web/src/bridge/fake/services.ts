@@ -6,6 +6,7 @@ import type { ServiceId, ServiceRecord, ServicesOps } from '../services';
 const DEFAULTS: Record<ServiceId, ServiceRecord> = {
   tts: { mode: 'off', url: 'http://127.0.0.1:9888', ssh_host: '', start_script: '', command: [], cwd: '' },
   motion: { mode: 'off', url: 'http://127.0.0.1:48830', ssh_host: '', start_script: '', command: [], cwd: '' },
+  mocap: { mode: 'off', url: 'http://127.0.0.1:48840', ssh_host: '', start_script: '', command: [], cwd: '' },
   llm: { mode: 'off', url: 'http://127.0.0.1:11434/v1', ssh_host: '', start_script: '', command: [], cwd: '' },
 };
 

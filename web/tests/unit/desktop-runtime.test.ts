@@ -45,6 +45,7 @@ function snapshot(current: string | null, agentd: RuntimeProcess, avatar: Runtim
     services: {
       tts: { mode: 'off', state: null, pid: null, detail: null },
       motion: { mode: 'off', state: null, pid: null, detail: null },
+      mocap: { mode: 'off', state: null, pid: null, detail: null },
       llm: { mode: 'off', state: null, pid: null, detail: null },
     },
     degraded: [],

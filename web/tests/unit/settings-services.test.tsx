@@ -66,15 +66,17 @@ const LLM = '自建模型接口（兼容 API）';
 const MIXED: Record<ServiceId, ServiceRecord> = {
   tts: { ...OFF, mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu-box', start_script: '/srv/tts/ensure.sh' },
   motion: { ...OFF, mode: 'local', url: 'http://127.0.0.1:7860', command: ['python3', '-m', 'motion.serve', '--name', 'my model'], cwd: '/Users/me/motion' },
+  mocap: OFF,
   llm: { ...OFF, mode: 'url', url: 'http://10.0.0.5:8000/v1' },
 };
 const MIXED_RT: Record<ServiceId, RuntimeService | null> = {
   tts: { mode: 'ssh', state: { kind: 'running' }, pid: 4321, detail: null },
   motion: { mode: 'local', state: { kind: 'failed', reason: '进程退出，代码 1' }, pid: null, detail: null },
+  mocap: null,
   llm: { mode: 'url', state: null, pid: null, detail: null },
 };
-const NONE: Record<ServiceId, RuntimeService | null> = { tts: null, motion: null, llm: null };
-const ALL_OFF: Record<ServiceId, ServiceRecord> = { tts: OFF, motion: OFF, llm: OFF };
+const NONE: Record<ServiceId, RuntimeService | null> = { tts: null, motion: null, mocap: null, llm: null };
+const ALL_OFF: Record<ServiceId, ServiceRecord> = { tts: OFF, motion: OFF, mocap: OFF, llm: OFF };
 
 function draw(records: Record<ServiceId, ServiceRecord>, runtimes: Record<ServiceId, RuntimeService | null>) {
   const props: ServicesGroupProps = { records, runtimes, onStart: vi.fn(), onStop: vi.fn(), onRestart: vi.fn(), onLogs: vi.fn(), disabled: false };

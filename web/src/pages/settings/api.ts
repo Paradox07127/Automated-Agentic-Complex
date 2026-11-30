@@ -30,6 +30,28 @@ export interface MotionSource {
 export const readMotion = () => get<MotionSource>('/motion/settings');
 /** A token `''` removes the saved one; no `token` key keeps it. */
 export const saveMotion = (body: { backend: MotionSource['backend']; token?: string }) => put<MotionSource>('/motion/settings', body);
+
+export interface MocapSource {
+  engine: 'auto' | 'instant' | 'gemx_fah';
+  anime_style: boolean;
+  include_hands: boolean;
+  include_face: boolean;
+  token_set: boolean;
+}
+export interface MocapHealth extends MocapSource {
+  ok: boolean;
+  configured: boolean;
+  service_backend?: string;
+  available_backends?: string[];
+  device?: string;
+  weights_ready?: boolean;
+  face_ready?: boolean;
+  busy?: boolean;
+  reason?: string;
+}
+export const readMocap = () => get<MocapSource>('/mocap/settings');
+export const saveMocap = (body: Partial<Omit<MocapSource, 'token_set'>> & { token?: string }) => put<MocapSource>('/mocap/settings', body);
+export const testMocap = () => get<MocapHealth>('/mocap/health');
 export const readCatalog = () => post<WireCatalog>('/model/catalog', {});
 /** config.json's `services`, read through the shell. */
 export const readServices = () => getBridge().services.read();

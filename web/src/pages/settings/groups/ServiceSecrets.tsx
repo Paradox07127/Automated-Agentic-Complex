@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { usePlugins } from '../../../shell/plugins';
 import { Btn, Field } from '../../../ui';
 import { StatusLamp } from '../../../ui/game';
-import { failure, readMotion, saveMotion, testModels, type MotionSource } from '../api';
+import { failure, readMocap, readMotion, saveMocap, saveMotion, testMocap, testModels, type MocapHealth, type MocapSource, type MotionSource } from '../api';
 import { useSettings } from '../ctx';
 import { modelTestText } from '../fields';
 import { Masked } from '../kit';
@@ -60,6 +60,92 @@ export function MotionTokenRow({ pending }: { pending: boolean }) {
         </>
       }
     />
+  );
+}
+
+/** The mocap service card's token (`GET`/`PUT /mocap/settings`) and connection test (`GET /mocap/health`). */
+export function MocapTokenRow({ pending }: { pending: boolean }) {
+  const { model, ro, agentdOff } = useSettings();
+  const mocapOn = usePlugins().motion_capture;
+  const [src, setSrc] = useState<MocapSource | null>(null);
+  const [token, setToken] = useState('');
+  const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
+  const [testing, setTesting] = useState(false);
+
+  useEffect(() => {
+    if (!mocapOn) {
+      setSrc(null);
+      return;
+    }
+    let live = true;
+    readMocap().then(
+      (r) => live && setSrc(r),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [agentdOff, mocapOn]);
+
+  const save = (body: { token: string }, done: string, what: string) =>
+    src &&
+    void saveMocap({ engine: src.engine, ...body }).then(
+      (r) => {
+        setSrc(r);
+        setToken('');
+        model.notify({ message: done, severity: 'success' });
+      },
+      (e) => model.notify({ message: `${what}：${failure(e).text}`, severity: 'danger', persistent: true }),
+    );
+
+  const runTest = async () => {
+    setTesting(true);
+    try {
+      const r: MocapHealth = await testMocap();
+      const suffix = r.service_backend ? ` │ ${r.service_backend}${r.device ? ` (${r.device})` : ''}` : '';
+      setTest({ ok: r.ok, text: r.ok ? `已连通${suffix}` : `未能连通：${r.reason ?? '未知原因'}` });
+    } catch (e) {
+      setTest({ ok: false, text: `未能连通：${failure(e).text}` });
+    }
+    setTesting(false);
+  };
+
+  const off = agentdOff || src == null;
+  return (
+    <>
+      <SetRow
+        id="mocapToken"
+        title="令牌"
+        desc={src == null ? '尚未读取后台服务配置' : '令牌仅保存于后台服务，不予回显；更换地址后须重新保存'}
+        control={
+          <>
+            {src?.token_set && !token ? <Masked>已保存</Masked> : <Field type="password" label="动捕服务令牌" placeholder="粘贴令牌" value={token} disabled={off} onChange={setToken} />}
+            {src?.token_set && !token ? (
+              <Btn disabled={off || pending} disabledReason={pending ? '请先点击底部「应用」保存上方更改' : undefined} onClick={() => save({ token: '' }, '已删除动捕服务令牌', '未能删除令牌')}>
+                移除
+              </Btn>
+            ) : (
+              <Btn disabled={off || !token.trim() || pending} disabledReason={pending ? '请先点击底部「应用」保存上方更改' : undefined} onClick={() => save({ token: token.trim() }, '令牌已保存', '未能保存令牌')}>
+                保存
+              </Btn>
+            )}
+          </>
+        }
+      />
+      <SetRow
+        id="svc_mocap_test"
+        title="测试连接"
+        desc={pending ? '请先点击底部「应用」保存上方更改后再测试' : undefined}
+        control={
+          <>
+            {test && <StatusLamp size="sm" state={test.ok ? 'ok' : 'broken'} label={test.text} />}
+            <Btn loading={testing} disabled={ro || agentdOff || !mocapOn || pending} disabledReason={!mocapOn ? '视频动捕未开启' : '请先点击底部「应用」保存上方更改'} onClick={() => void runTest()}>
+              测试
+            </Btn>
+          </>
+        }
+      />
+    </>
   );
 }
 

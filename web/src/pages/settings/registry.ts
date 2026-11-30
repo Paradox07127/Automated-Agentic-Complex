@@ -50,7 +50,7 @@ export const DRAFT_SECTION: Record<string, string> = {
   ...Object.fromEntries(ROUTES.flatMap((p) => Object.values(routeIds(p)).map((id) => [id, 'kernel']))),
   maxCost: 'kernel', piApproval: 'kernel',
   svc: 'm_acct', piProvider: 'm_acct', apiBase: 'm_acct', chatModel: 'm_chat', ctxWindow: 'm_chat', maxOut: 'm_chat', images: 'm_chat', reasoning: 'm_chat', think: 'm_chat',
-  svc_tts: 'services', svc_motion: 'services', svc_llm: 'services',
+  svc_tts: 'services', svc_motion: 'services', svc_mocap: 'services', svc_llm: 'services',
 };
 
 /** Which group a draft section belongs to (the tab's draft mark). */
@@ -107,6 +107,7 @@ const RAW: Raw[] = [
   ['scope', 'perm', '能力', '授权访问目录', '资料范围 文件夹 授权 撤销授权'],
   ['plugins.external_access', 'perm', '能力', '外部接入', 'MCP CLI 接入 外部智能体'],
   ['plugins.motion_generation', 'perm', '能力', '动作生成', 'Kimodo 动作 生成 GPU'],
+  ['plugins.motion_capture', 'perm', '能力', '视频动捕', '视频 动捕 动作 捕捉 手部 表情 眼神'],
   ['perms', 'perm', '系统权限', '系统权限', '权限 TCC 屏幕录制 辅助功能 麦克风 输入监控 自动化 通知'],
   ['screenRecording', 'perm', '系统权限', '屏幕录制', 'TCC 截图'],
   ['accessibility', 'perm', '系统权限', '辅助功能', 'TCC'],
@@ -171,6 +172,8 @@ const RAW: Raw[] = [
   ['svc_tts', 'services', '自建服务', '语音服务', 'tts 语音 地址 ssh 隧道 本机 命令 启动脚本 日志 令牌 测试'],
   ['svc_motion', 'services', '自建服务', '动作服务', 'Kimodo 动作 地址 ssh 隧道 本机 命令 启动脚本 日志'],
   ['motionToken', 'services', '自建服务', '动作服务令牌', 'Kimodo 动作 令牌 token'],
+  ['svc_mocap', 'services', '自建服务', '动捕服务', '视频 动捕 地址 ssh 隧道 本机 命令 启动脚本 日志'],
+  ['mocapToken', 'services', '自建服务', '动捕服务令牌', '视频 动捕 令牌 token'],
   ['proxy', 'services', '网络', '代理', 'proxy HTTP_PROXY HTTPS_PROXY 代理服务器 网络'],
   ['svc_llm', 'services', '自建服务', '自建模型接口（兼容 API）', 'Ollama vLLM 兼容 API openai 模型服务 地址 ssh 隧道 本机 命令 启动脚本 日志 key 密钥'],
   ['hk_ptt', 'keys', '全局快捷键', '按住语音输入', '语音 快捷键'],
@@ -252,6 +255,7 @@ const DELETES = new Set(['wintext', 'web', 'typing', 'agent_sessions', 'delrecen
 /** Rows a capability owns (most nested in its band) that protocol/plugins/plugins.json does not list by row. */
 const BAND_ROWS: Readonly<Record<string, PluginId>> = {
   motionToken: 'motion_generation',
+  mocapToken: 'motion_capture',
   briefHour: 'daily_brief',
   hk_new: 'personal_agent',
   ...Object.fromEntries(

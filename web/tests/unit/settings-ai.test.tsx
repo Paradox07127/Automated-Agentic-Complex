@@ -384,7 +384,7 @@ describe('settings › AI tab and old links', () => {
 
   it('keeps the row ids: search and 诊断 jumps land in AI or 服务', () => {
     for (const id of ['plugins.light_ai', 'plugins.harness_bridge', 'kernel', 'kcur', 'acct', 'kernelLogin', 'svc', 'apikey', 'chatModel', 'mainModel', 'piApproval']) expect(groupOf(id), id).toBe('kernel');
-    for (const id of ['svc_tts', 'svc_motion', 'svc_llm', 'motionToken']) expect(groupOf(id), id).toBe('services');
+    for (const id of ['svc_tts', 'svc_motion', 'svc_mocap', 'svc_llm', 'motionToken', 'mocapToken']) expect(groupOf(id), id).toBe('services');
     expect(searchSettings('模型提供方').map((r) => r.id)).toContain('svc');
     // The old name still finds the rows; no row or section is called that any more.
     expect(searchSettings('模型服务').map((r) => r.id)).toEqual(['svc', 'svc_llm']);

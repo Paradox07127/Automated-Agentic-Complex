@@ -18,6 +18,7 @@ EPISODE_PATH = re.compile(r"^/episodes/(\d{1,18})$")
 EVIDENCE_PATH = re.compile(r"^/episodes/([^/]{1,64})/evidence$")
 MOTION_FILE_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/(meta|keys)$")
 MOTION_TRACKS_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/tracks$")
+MOCAP_CLIP_PATH = re.compile(r"^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys|face)$")
 CHARACTER_BINDING_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/binding$")
 CHARACTER_MOTION_GRAPH_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motion-graph$")
 CHARACTER_MOTION_GROUPS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motion-groups$")
@@ -62,6 +63,7 @@ WORKLOG_HTTP = "character_agent.routes.worklog_http"
 UNDERSTANDING_HTTP = "character_agent.routes.task_understanding_http"
 CONTROL_PANEL = "control_panel"
 MOTION = "motion.routes"
+MOCAP = "mocap.routes"
 CHARACTER_BINDINGS = "character.binding_routes"
 CHARACTER_MOTION_GRAPH = "character.motion_graph_routes"
 CHARACTER_MOD_SETTINGS = "character.mod_settings_routes"
@@ -194,6 +196,13 @@ REGISTRY = (
           owner=MOTION, summary="A generated motion's clip document or EFKEY001 keys"),
     Route("GET", MOTION_TRACKS_PATH, UI_EVENTS, "host_only", (), templates=("/motions/:motion_id/tracks",),
           owner=MOTION, summary="A host-requested motion's endfield-generated-tracks/v1 document"),
+    Route("GET", "/mocap/settings", UI, "read", ("main",),
+          owner=MOCAP, summary="Video mocap default engine, options and token status without the token"),
+    Route("GET", "/mocap/health", UI, "read", ("main",),
+          owner=MOCAP, summary="Reachability and backend capabilities of the video mocap service"),
+    Route("GET", MOCAP_CLIP_PATH, UI_EVENTS, "host_only", (),
+          templates=("/mocap/clips/:clip_id/meta", "/mocap/clips/:clip_id/keys", "/mocap/clips/:clip_id/face"),
+          owner=MOCAP, summary="A captured mocap clip's metadata, EFKEY001 keys or anime facial track"),
     Route("GET", "/tasks", UI, "read", ("main",),
           owner=SERVER, action="_tasks_get", summary="Dispatched tasks, most recently updated first",
           response="tasks.json"),
@@ -503,6 +512,8 @@ REGISTRY = (
     Route("POST", JOB_ACTION_PATH, UI, "write", ("main", "stack"),
           templates=("/agent/jobs/:job_id/cancel", "/agent/jobs/:job_id/resume"),
           owner=AGENT_HTTP, summary="Cancel or resume a background job"),
+    Route("POST", "/mocap/capture", UI, "write", ("main",),
+          owner=MOCAP, summary="Analyze a local video via the mocap service and retarget onto the active character"),
     Route("PUT", "/observation/paused", UI, "write", ("main",),
           owner=SERVER, action="_observation_mode_put", summary="Pause observation for some minutes"),
     Route("PUT", "/observation/meeting", UI, "write", ("main", "stack"),
@@ -513,6 +524,8 @@ REGISTRY = (
           owner=SERVER, action="_proactive_settings_put", summary="Set companion mode and quiet hours without restarting"),
     Route("PUT", "/motion/settings", UI, "write", ("main",),
           owner=MOTION, summary="Set the motion backend and token"),
+    Route("PUT", "/mocap/settings", UI, "write", ("main",),
+          owner=MOCAP, summary="Set the video mocap default options and token"),
     Route("PUT", "/context/activity", UI, "write", ("main",),
           owner=SERVER, action="_activity_put", summary="Correct the current activity"),
     Route("PUT", "/behavior/capabilities", UI, "host_only", (),

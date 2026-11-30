@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { handle } from '../src/common/bridge.ts';
+import { PageSession } from '../src/common/page.ts';
 import { PushSource } from '../src/common/push.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
@@ -181,8 +182,8 @@ const context = (preview: PreviewHost | null = null) => ({
   agentd: new AgentdClient(join(dir, 'agentd', 'ui-runtime.json')), config: { supportDir: dir }, preview, switcher: null,
   library: { catalog: join(dir, 'library', 'current.json') },
 }) as unknown as OpsContext;
-const call = (ctx: OpsContext, op: string, args: unknown[]) =>
-  handle('main', sender, { op, args }, new Map(Object.entries({ ...previewOps(ctx), ...characterOps(ctx) })));
+const call = (ctx: OpsContext, op: string, args: unknown[], page = new PageSession(() => {})) =>
+  handle('main', sender, { op, args }, new Map(Object.entries({ ...previewOps(ctx), ...characterOps(ctx) })), page);
 
 test('avatar.preview.playGenerated writes the clip agentd has into a folder of its id, the last one kept, and plays those files', async () => {
   const played: GeneratedFiles[] = [];
@@ -283,4 +284,64 @@ test('character.expressions lists the current package\'s adaptable emotion poses
   assert.deepEqual(packageExpressions(catalog, 'nobody'), []);
   write(`${pkg}/runtime/presentation.json`, { animation: { data: [] } });
   assert.deepEqual(packageExpressions(catalog, 'si'), []);
+});
+
+test('mocap.captureVideo sends picked video handle to POST /mocap/capture and playGenerated reads mc-* clips', async () => {
+  const played: GeneratedFiles[] = [];
+  const host = { playGenerated: async (fetch: () => Promise<GeneratedFiles>) => { played.push(await fetch()); return true; } } as unknown as PreviewHost;
+  const ctx = context(host);
+  const clipId = 'mc-0123456789abcdef';
+  const clip = {
+    id: clipId,
+    meta_sha256: 'a',
+    keys_sha256: 'b',
+    rig_sha256: 'c',
+    length_s: 2.5,
+    frames: 75,
+    engine: 'instant',
+    has_hands: true,
+    has_face: true,
+    face_frames: 70,
+    quality: { finger_lateral_max_deg: 2.5, self_collision_frames: 0 },
+    timing_ms: { total_ms: 820 },
+  };
+  answers.set('POST /mocap/capture', { status: 200, body: { clip } });
+  answers.set(`GET /mocap/clips/${clipId}/meta`, { status: 200, body: Buffer.from('{"length":2.5}') });
+  answers.set(`GET /mocap/clips/${clipId}/keys`, { status: 200, body: Buffer.from('EFKEY001MOCAP') });
+
+  const page = new PageSession(() => {});
+  page.picked.set('vid-1', { path: '/tmp/dance.mp4', purpose: 'mocap_video' });
+  const r = await call(ctx, 'mocap.captureVideo', [{ handle: 'vid-1', engine: 'instant', includeHands: true, includeFace: true, animeStyle: true, maxSeconds: 10 }], page);
+  assert.deepEqual(r, {
+    ok: true,
+    value: {
+      ok: true,
+      id: clipId,
+      seconds: 2.5,
+      frames: 75,
+      engine: 'instant',
+      hasHands: true,
+      hasFace: true,
+      faceFrames: 70,
+      quality: { finger_lateral_max_deg: 2.5, self_collision_frames: 0 },
+      timingMs: { total_ms: 820 },
+    },
+  });
+  assert.deepEqual(JSON.parse(asked.at(-1)!.body), {
+    video_path: '/tmp/dance.mp4',
+    engine: 'instant',
+    include_hands: true,
+    include_face: true,
+    anime_style: true,
+    max_seconds: 10,
+  });
+
+  assert.deepEqual(await call(ctx, 'avatar.preview.playGenerated', [clipId]), { ok: true, value: true });
+  assert.equal(readFileSync(join(generatedClipDir(dir), clipId, 'meta.json'), 'utf8'), '{"length":2.5}');
+  assert.equal(readFileSync(join(generatedClipDir(dir), clipId, 'keys.bin'), 'utf8'), 'EFKEY001MOCAP');
+
+  const badHandle = await call(ctx, 'mocap.captureVideo', [{ handle: 'missing' }], page);
+  assert.deepEqual(badHandle, { ok: true, value: { ok: false, reason: 'invalid_handle' } });
+  answers.set('POST /mocap/capture', { status: 409, body: { error: 'plugin_off' } });
+  assert.deepEqual(await call(ctx, 'mocap.captureVideo', [{ handle: 'vid-1' }], page), { ok: true, value: { ok: false, reason: 'plugin_off' } });
 });

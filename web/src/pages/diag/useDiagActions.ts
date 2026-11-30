@@ -16,7 +16,7 @@ export type RowAction = { kind: 'restart'; phase: 'busy' | 'done'; at: number; t
 const NAME: Record<'agentd' | 'avatar', string> = { agentd: '后台服务', avatar: '角色' };
 
 /** The 日志 tab's source of a process row; voice runs inside agentd, the services share one log. */
-const LOG_OF: Record<ProcessKey, string> = { agentd: 'agentd', avatar: 'avatar', voice: 'agentd', tts: 'services', motion: 'services', llm: 'services' };
+const LOG_OF: Record<ProcessKey, string> = { agentd: 'agentd', avatar: 'avatar', voice: 'agentd', tts: 'services', motion: 'services', mocap: 'services', llm: 'services' };
 
 /** 查看日志 opens that process's log on the 日志 tab. */
 export const viewLogs = (key: ProcessKey) => navigate({ page: 'diag', tab: 'logs', src: LOG_OF[key] });

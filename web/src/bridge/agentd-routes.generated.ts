@@ -59,6 +59,9 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/motion/settings', templates: ['/motion/settings'], class: 'read', surfaces: ['main'], plugin: 'motion_generation' },
   { method: 'GET', path: '^/motions/(gm-[0-9a-f]{16})/(meta|keys)$', templates: ['/motions/:motion_id/meta', '/motions/:motion_id/keys'], class: 'host_only', surfaces: [], plugin: 'motion_generation' },
   { method: 'GET', path: '^/motions/(gm-[0-9a-f]{16})/tracks$', templates: ['/motions/:motion_id/tracks'], class: 'host_only', surfaces: [], plugin: 'motion_generation' },
+  { method: 'GET', path: '/mocap/settings', templates: ['/mocap/settings'], class: 'read', surfaces: ['main'], plugin: 'motion_capture' },
+  { method: 'GET', path: '/mocap/health', templates: ['/mocap/health'], class: 'read', surfaces: ['main'], plugin: 'motion_capture' },
+  { method: 'GET', path: '^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys|face)$', templates: ['/mocap/clips/:clip_id/meta', '/mocap/clips/:clip_id/keys', '/mocap/clips/:clip_id/face'], class: 'host_only', surfaces: [], plugin: 'motion_capture' },
   { method: 'GET', path: '/tasks', templates: ['/tasks'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'tasks.json' },
   { method: 'GET', path: '/capabilities', templates: ['/capabilities'], class: 'read', surfaces: ['main'], response: 'capabilities.json' },
   { method: 'GET', path: '/day/segments', templates: ['/day/segments'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'day-segments.json' },
@@ -195,11 +198,13 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '^/agent/goals/([a-f0-9]{32})$', templates: ['/agent/goals/:goal_id'], class: 'write', surfaces: ['main'], plugin: 'personal_agent' },
   { method: 'POST', path: '/agent/jobs', templates: ['/agent/jobs'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent' },
   { method: 'POST', path: '^/agent/jobs/([a-f0-9]{32})/(cancel|resume)$', templates: ['/agent/jobs/:job_id/cancel', '/agent/jobs/:job_id/resume'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent' },
+  { method: 'POST', path: '/mocap/capture', templates: ['/mocap/capture'], class: 'write', surfaces: ['main'], plugin: 'motion_capture' },
   { method: 'PUT', path: '/observation/paused', templates: ['/observation/paused'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness' },
   { method: 'PUT', path: '/observation/meeting', templates: ['/observation/meeting'], class: 'write', surfaces: ['main', 'stack'] },
   { method: 'PUT', path: '/observation/quiet', templates: ['/observation/quiet'], class: 'write', surfaces: ['main', 'stack'] },
   { method: 'PUT', path: '/proactive/settings', templates: ['/proactive/settings'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai' },
   { method: 'PUT', path: '/motion/settings', templates: ['/motion/settings'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
+  { method: 'PUT', path: '/mocap/settings', templates: ['/mocap/settings'], class: 'write', surfaces: ['main'], plugin: 'motion_capture' },
   { method: 'PUT', path: '/context/activity', templates: ['/context/activity'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness' },
   { method: 'PUT', path: '/behavior/capabilities', templates: ['/behavior/capabilities'], class: 'host_only', surfaces: [] },
   { method: 'PUT', path: '/behavior/motion_prefs', templates: ['/behavior/motion_prefs'], class: 'host_only', surfaces: [] },
@@ -238,13 +243,14 @@ export type AgentdRouteKey =
   | `GET /memory/facts/${string}/cascade` | 'GET /diag/state' | 'GET /diag/stream' | 'GET /blacklist'
   | 'GET /desktop/presence' | 'GET /user/now' | 'POST /desktop/sessions/seen' | 'GET /model/settings'
   | 'GET /motion/settings' | `GET /motions/${string}/meta` | `GET /motions/${string}/keys`
-  | `GET /motions/${string}/tracks` | 'GET /tasks' | 'GET /capabilities' | 'GET /day/segments' | 'GET /episodes'
-  | 'GET /commitments' | 'GET /schedules' | 'POST /schedules' | `PUT /schedules/${string}`
-  | `DELETE /schedules/${string}` | `POST /schedules/${string}/run` | 'GET /focus' | 'GET /proactive/settings'
-  | 'GET /proactive/stats' | 'GET /brief/day' | 'GET /summary/runs' | 'GET /trace/turns' | 'GET /trace/decisions'
-  | 'GET /trace/export' | 'GET /trace/events' | `GET /sessions/${string}/lines` | `GET /trace/turns/${string}`
-  | `GET /episodes/${string}/evidence` | `GET /diag/observations/${string}` | 'GET /conversations'
-  | `GET /conversations/${string}/turns` | 'GET /character/runtime' | 'GET /character/models'
+  | `GET /motions/${string}/tracks` | 'GET /mocap/settings' | 'GET /mocap/health' | `GET /mocap/clips/${string}/meta`
+  | `GET /mocap/clips/${string}/keys` | `GET /mocap/clips/${string}/face` | 'GET /tasks' | 'GET /capabilities'
+  | 'GET /day/segments' | 'GET /episodes' | 'GET /commitments' | 'GET /schedules' | 'POST /schedules'
+  | `PUT /schedules/${string}` | `DELETE /schedules/${string}` | `POST /schedules/${string}/run` | 'GET /focus'
+  | 'GET /proactive/settings' | 'GET /proactive/stats' | 'GET /brief/day' | 'GET /summary/runs' | 'GET /trace/turns'
+  | 'GET /trace/decisions' | 'GET /trace/export' | 'GET /trace/events' | `GET /sessions/${string}/lines`
+  | `GET /trace/turns/${string}` | `GET /episodes/${string}/evidence` | `GET /diag/observations/${string}`
+  | 'GET /conversations' | `GET /conversations/${string}/turns` | 'GET /character/runtime' | 'GET /character/models'
   | 'GET /character/local-kernels' | 'GET /character/acp/agents' | 'GET /agent/scopes' | 'GET /agent/runs'
   | `GET /agent/runs/${string}/items` | 'GET /memory/runs' | `GET /memory/runs/${string}` | 'GET /agent/goals'
   | 'GET /agent/jobs' | 'GET /agent/tasks' | `GET /agent/tasks/${string}` | `GET /agent/tasks/${string}/steps`
@@ -281,10 +287,10 @@ export type AgentdRouteKey =
   | 'POST /character/login/cancel' | 'POST /character/login/logout' | `POST /agent/interactions/${string}/answer`
   | `POST /agent/interactions/${string}/dismiss` | `POST /agent/interactions/${string}/continue` | 'POST /agent/goals'
   | `POST /agent/goals/${string}` | 'POST /agent/jobs' | `POST /agent/jobs/${string}/cancel`
-  | `POST /agent/jobs/${string}/resume` | 'PUT /observation/paused' | 'PUT /observation/meeting'
-  | 'PUT /observation/quiet' | 'PUT /proactive/settings' | 'PUT /motion/settings' | 'PUT /context/activity'
-  | 'PUT /behavior/capabilities' | 'PUT /behavior/motion_prefs' | 'PUT /behavior/switches' | 'PUT /settings/live'
-  | 'PUT /avatar/visibility' | 'PUT /character/state/switch' | 'PUT /memory/paused'
+  | `POST /agent/jobs/${string}/resume` | 'POST /mocap/capture' | 'PUT /observation/paused' | 'PUT /observation/meeting'
+  | 'PUT /observation/quiet' | 'PUT /proactive/settings' | 'PUT /motion/settings' | 'PUT /mocap/settings'
+  | 'PUT /context/activity' | 'PUT /behavior/capabilities' | 'PUT /behavior/motion_prefs' | 'PUT /behavior/switches'
+  | 'PUT /settings/live' | 'PUT /avatar/visibility' | 'PUT /character/state/switch' | 'PUT /memory/paused'
   | `PUT /memory/facts/${string}/locked` | `PUT /memory/facts/${string}/quiet` | `PUT /conversations/${string}`
   | `PUT /sessions/${string}` | 'PUT /character/runtime' | `PATCH /memory/facts/${string}` | 'DELETE /attention'
   | 'DELETE /focus' | 'DELETE /memory' | 'DELETE /observation' | 'DELETE /blacklist' | 'DELETE /character/state'
@@ -1102,6 +1108,7 @@ export interface CapabilitiesResponse {
     computer_use: boolean;
     external_access: boolean;
     motion_generation: boolean;
+    motion_capture: boolean;
   };
   items: {
     generation: { state: string; reason: string | null };

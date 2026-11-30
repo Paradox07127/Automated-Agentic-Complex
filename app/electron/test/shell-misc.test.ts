@@ -111,6 +111,7 @@ test('supervisor.state lists the ssh and local services by id, external as exter
   const views: Record<string, ServiceView> = {
     tts: { mode: 'ssh', state: { kind: 'external' }, pid: null, detail: null },
     motion: { mode: 'url', state: null, pid: null, detail: null },
+    mocap: { mode: 'off', state: null, pid: null, detail: null },
     llm: { mode: 'local', state: { kind: 'backoff', seconds: 4 }, pid: null, detail: 'exit 1' },
   };
   const services = { view: (id: string) => views[id]!, start: async () => ({ ok: true, line: null }) as const,

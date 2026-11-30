@@ -29,6 +29,8 @@ export const BAND: Record<PluginId, { does: string; needs: string; cost: string;
     tip: '允许本机其他智能体通过 MCP 或 CLI 接入并与角色交互，每次外部调用均使用当前已配置的模型额度。修改后需重启后台服务生效。' },
   motion_generation: { does: '根据文本描述生成新角色动作', needs: '已配置自建 Kimodo 动作服务', cost: '仅调用自建动作服务',
     tip: '根据文本描述生成角色动画，调用已配置的自建 Kimodo 动作生成服务（通常部署于配备 GPU 的环境）。服务地址与令牌可在「设置 › 服务」中配置。修改后需重启后台服务生效。' },
+  motion_capture: { does: '从视频提取全身、3D 手部与表情眼神动作并套用至角色', needs: '已配置视频动捕服务（本机 CoreML 或远程 GPU）', cost: '仅在主动提取视频时调用动捕服务',
+    tip: '解析视频中的身体姿态、3D 手指与面部眼神，经二次元风格重定向后直接驱动当前角色。可在「设置 › 服务」连接本机极速或高精度 GPU 动捕服务。修改后需重启后台服务生效。' },
   harness_bridge: { does: '切换使用本地安装的 Claude Code、Codex 或 ACP 智能体作为执行内核', needs: '本地已安装并登录对应 CLI 工具', cost: '使用对应工具自身的账号与额度',
     tip: '开启后可将执行内核切换为本机 Codex、Claude Code 或 ACP 智能体；关闭时仅使用内置 Pi 内核。修改后需重启后台服务生效。' },
 };

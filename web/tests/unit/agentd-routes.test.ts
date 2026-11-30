@@ -7,7 +7,7 @@ import { loadRoutes, matchRoute, type RouteEntry } from '../../scripts/route-con
 const routes = loadRoutes();
 const wire = (r: Omit<RouteEntry, 'surfaces'> & { surfaces: readonly string[] }) => JSON.stringify([r.method, r.path, r.class, [...r.surfaces]]);
 // Fillings for `:name` segments; the prefixed ones are for ids the registry patterns require a prefix on.
-const SAMPLES = ['0123456789ab', '0123456789abcdef0123456789abcdef', '01234567-89ab-cdef-0123-456789abcdef', 'job:0123456789ab', 'task:0123456789ab', 'own:0123456789ab', '1', 'x1', '2026-11-04', 'delivery-0123456789abcdef0123456789abcdef', 'obs-0123456789abcdef0123456789abcdef', 'work-0123456789abcdef0123456789abcdef', 'brief-0123456789abcdef0123456789abcdef', 'gm-0123456789abcdef'];
+const SAMPLES = ['0123456789ab', '0123456789abcdef0123456789abcdef', '01234567-89ab-cdef-0123-456789abcdef', 'job:0123456789ab', 'task:0123456789ab', 'own:0123456789ab', '1', 'x1', '2026-11-04', 'delivery-0123456789abcdef0123456789abcdef', 'obs-0123456789abcdef0123456789abcdef', 'work-0123456789abcdef0123456789abcdef', 'brief-0123456789abcdef0123456789abcdef', 'gm-0123456789abcdef', 'mc-0123456789abcdef'];
 
 function* fillings(template: string): Generator<string> {
   const parts = template.split(/:[A-Za-z_]\w*/);

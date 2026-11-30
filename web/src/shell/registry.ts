@@ -33,6 +33,7 @@ export const SWITCH_NAME: Record<PluginId, string> = {
   computer_use: '电脑操作',
   external_access: '外部智能体接入',
   motion_generation: '动作生成',
+  motion_capture: '视频动捕',
 };
 
 /** Why an entry is 已关闭 while its plug-in is off. */

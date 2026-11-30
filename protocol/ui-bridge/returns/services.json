@@ -19,6 +19,14 @@
         "command": [],
         "cwd": ""
       },
+      "mocap": {
+        "mode": "off",
+        "url": "http://127.0.0.1:48840",
+        "ssh_host": "",
+        "start_script": "",
+        "command": [],
+        "cwd": ""
+      },
       "llm": {
         "mode": "off",
         "url": "http://127.0.0.1:11434/v1",

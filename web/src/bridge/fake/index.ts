@@ -389,6 +389,33 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         return { ok: true, id: `gm-${tries.toString(16).padStart(16, '0')}`, seconds: 4 };
       },
     },
+    mocap: {
+      captureVideo: async (options) => {
+        if (!options.handle) return { ok: false, reason: 'invalid_handle' };
+        if (!still) await new Promise((r) => setTimeout(r, 800));
+        tries += 1;
+        return {
+          ok: true,
+          id: `mc-${tries.toString(16).padStart(16, '0')}`,
+          seconds: 2.5,
+          frames: 75,
+          engine: options.engine === 'gemx_fah' ? 'gemx_fah' : 'instant',
+          hasHands: options.includeHands !== false,
+          hasFace: options.includeFace !== false,
+          faceFrames: options.includeFace === false ? 0 : 62,
+          quality: {
+            frames: 75,
+            fps: 30,
+            finger_lateral_max_deg: 0.0,
+            self_collision_frames: 0,
+            stance_hover_mm: 4.5,
+            foot_slide_mm_per_step: 2.1,
+            finite: true,
+          },
+          timingMs: { analyze: 380, retarget: 110, total: 495 },
+        };
+      },
+    },
     mmd: imports.mmd,
     files: {
       pickFile: async () => null,

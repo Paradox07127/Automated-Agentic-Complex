@@ -4,7 +4,7 @@ import type { FileAdopt } from './adopt';
 import type { AppInfo } from './appInfo';
 import type { AvatarOps } from './avatar';
 import type { CameraOps } from './camera';
-import type { CharacterOps, MotionOps } from './character';
+import type { CharacterOps, MocapOps, MotionOps } from './character';
 import type { ComputerUseOps } from './computerUse';
 import type { DesktopOps, DesktopWindowOps, GlassRect, Region } from './desktop';
 import type { LogsOps } from './logs';
@@ -207,9 +207,11 @@ export interface AgenticComplexBridge {
   character: CharacterOps;
   /** 生成试播: the motion model agentd connects to. */
   motion: MotionOps;
+  /** 视频动捕: external mocap service connected through agentd. */
+  mocap: MocapOps;
   mmd: MmdOps;
   files: FileAdopt & {
-    pickFile(o: { purpose: 'runtime_executable' | 'scope_file' }): Promise<PickedHandle | null>;
+    pickFile(o: { purpose: 'runtime_executable' | 'scope_file' | 'mocap_video' }): Promise<PickedHandle | null>;
     pickFolder(o: { purpose: 'scope_root' | 'scope_output' | 'session_cwd' }): Promise<PickedHandle | null>;
     /** `with_text=1` on a trace turn asks natively first; false when declined or the save panel was cancelled. */
     saveAgentdExport(o: {

@@ -52,7 +52,7 @@ const IMPLEMENTED = [
   'settings.recordHotkey',
   'logs.sources', 'logs.read', 'logs.errors',
   'services.read', 'services.save', 'services.start', 'services.stop', 'services.restart',
-  'character.expressions', 'avatar.preview.facial', 'motion.tryGenerate', 'avatar.preview.playGenerated',
+  'character.expressions', 'avatar.preview.facial', 'motion.tryGenerate', 'mocap.captureVideo', 'avatar.preview.playGenerated',
 ];
 
 /** A platform helper that has every grant and activates what it is asked to. */
@@ -113,6 +113,10 @@ const answers = new Map<string, { status: number; body: unknown }>([
   ['GET /diag/state', { status: 200, body: { hooks: { claude: { installed: true, last_at: '2026-11-19T10:00:00.000Z' } } } }],
   ['POST /motions/try', { status: 200, body: { motion: { id: 'gm-0123456789abcdef', meta_sha256: 'a'.repeat(64), keys_sha256: 'b'.repeat(64),
     rig_sha256: 'c'.repeat(64), length_s: 4 } } }],
+  ['POST /mocap/capture', { status: 200, body: { clip: { id: 'mc-0123456789abcdef', length_s: 2.0, frames: 60, engine: 'instant',
+    has_hands: true, has_face: true, face_frames: 42,
+    quality: { frames: 60, fps: 30, finger_lateral_max_deg: 0.0, self_collision_frames: 0, stance_hover_mm: 4.2, foot_slide_mm_per_step: 1.8, finite: true },
+    timing_ms: { analyze: 420.5, retarget: 120.2, total: 545.1 } } } }],
   ['GET /motions/gm-0123456789abcdef/meta', { status: 200, body: { length: 4 } }],
   ['GET /motions/gm-0123456789abcdef/keys', { status: 200, body: [] }],
   ['GET /sessions', { status: 200, body: { sessions: [{ session_id: 'session', own: false, target: 'claude', cwd: null, state: 'idle',
@@ -295,6 +299,7 @@ after(() => {
 /** Runs the case's `before` steps first; one this shell does not implement stands for nothing, except a switch. */
 async function call(c: ReturnCase, ops = registry(context(c.surface))): Promise<Reply> {
   const page = new PageSession(() => {});
+  if (c.op === 'mocap.captureVideo') page.picked.set('HANDLE', { purpose: 'mocap_video', path: join(dir, 'sample.mp4') });
   const sender = { mainFrame: true, origin: ORIGIN };
   character = 'si';
   // The playPlaylist fixture without steps stands for a character with no list.

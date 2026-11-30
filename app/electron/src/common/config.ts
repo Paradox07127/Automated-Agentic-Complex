@@ -13,7 +13,7 @@ export const IDS = {
 } as const;
 
 /** The external services config.json's `services` connects. */
-export const SERVICE_IDS = ['tts', 'motion', 'llm'] as const;
+export const SERVICE_IDS = ['tts', 'motion', 'mocap', 'llm'] as const;
 export type ServiceId = typeof SERVICE_IDS[number];
 export const SERVICE_MODES = ['off', 'url', 'ssh', 'local'] as const;
 export type ServiceMode = typeof SERVICE_MODES[number];
@@ -35,6 +35,7 @@ const service = (url: string): ServiceRecord => ({ mode: 'off', url, ssh_host: '
 export const SERVICE_DEFAULTS: Readonly<Record<ServiceId, ServiceRecord>> = {
   tts: service('http://127.0.0.1:9888'),
   motion: service('http://127.0.0.1:48830'),
+  mocap: service('http://127.0.0.1:48840'),
   llm: service('http://127.0.0.1:11434/v1'),
 };
 

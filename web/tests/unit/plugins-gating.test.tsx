@@ -195,7 +195,7 @@ describe('settings › the plug-in bands', () => {
 
   it('give eight plug-ins a band with a switch each in the group they affect; AI has its one 「AI 对话」 switch instead', async () => {
     const bands: Record<string, string[]> = {
-      perm: ['电脑操作', '派发任务与定时任务', '外部接入', '动作生成'],
+      perm: ['电脑操作', '派发任务与定时任务', '外部接入', '动作生成', '视频动捕'],
       privacy: ['屏幕感知', '屏幕识读', '编码会话', '每日简报功能'],
       kernel: ['轻量 AI（对话、语音、记忆）'],
     };

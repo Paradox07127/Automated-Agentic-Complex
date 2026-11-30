@@ -9,7 +9,8 @@
     "harness_bridge": false,
     "computer_use": false,
     "external_access": false,
-    "motion_generation": false
+    "motion_generation": false,
+    "motion_capture": false
   },
   "items": {
     "generation": {"state": "unavailable", "reason": "missing_api_key"},

@@ -261,6 +261,22 @@ export const PLUGINS = [
       "pages": [],
       "settings": []
     }
+  },
+  {
+    "id": "motion_capture",
+    "default": false,
+    "agentd": {
+      "routes": [
+        "/mocap"
+      ]
+    },
+    "shell": {
+      "subsystems": []
+    },
+    "web": {
+      "pages": [],
+      "settings": []
+    }
   }
 ] as const;
 

@@ -103,6 +103,48 @@ export interface MotionOps {
   tryGenerate(prompt: string): Promise<MotionTryResult>;
 }
 
+export type MocapEngine = 'auto' | 'instant' | 'gemx_fah';
+
+export interface MocapCaptureOptions {
+  handle: string;
+  engine?: MocapEngine;
+  includeHands?: boolean;
+  includeFace?: boolean;
+  animeStyle?: boolean;
+  maxSeconds?: number;
+}
+
+export interface MocapQuality {
+  frames?: number;
+  fps?: number;
+  finger_lateral_max_deg?: number;
+  self_collision_frames?: number;
+  stance_hover_mm?: number | null;
+  foot_slide_mm_per_step?: number | null;
+  finite?: boolean;
+}
+
+export type MocapCaptureResult =
+  | {
+      ok: true;
+      id: string;
+      seconds: number;
+      frames: number;
+      engine: string;
+      hasHands: boolean;
+      hasFace: boolean;
+      faceFrames: number;
+      quality: MocapQuality;
+      timingMs: Record<string, number>;
+    }
+  | { ok: false; reason: string };
+
+/** Main surface only. */
+export interface MocapOps {
+  /** Captures full-body, 3D hands and facial motion from a picked video handle via the mocap service. */
+  captureVideo(options: MocapCaptureOptions): Promise<MocapCaptureResult>;
+}
+
 /** `character.importPackage`'s argument for a batch. */
 export type PackageImportRequest =
   | { step: 'check'; folder: boolean }

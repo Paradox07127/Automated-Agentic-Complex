@@ -6,7 +6,7 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import { agentdError, isExportPath } from '../../common/routes.ts';
 import type { Ops, OpsContext } from './context.ts';
 
-const FILE_PURPOSES = ['runtime_executable', 'scope_file'];
+const FILE_PURPOSES = ['runtime_executable', 'scope_file', 'mocap_video'];
 const FOLDER_PURPOSES = ['scope_root', 'scope_output', 'session_cwd'];
 
 export function filesOps(ctx: OpsContext): Ops {

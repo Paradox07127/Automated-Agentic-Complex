@@ -59,6 +59,19 @@ export function ActGroup() {
             }
           />
         </Band>
+        <Band plugin="motion_capture" fold="动捕服务">
+          <SetRow
+            id="mocapJump"
+            title="动捕服务"
+            desc="视频动捕服务地址与令牌配置位于「设置 › 服务 › 动捕服务」"
+            indent
+            control={
+              <Btn go onClick={() => goRow('svc_mocap', 'services')}>
+                前往配置
+              </Btn>
+            }
+          />
+        </Band>
       </SetSection>
 
       <PermSection open={[item, hl].some((x) => x != null && PERM_KINDS.has(x))} />

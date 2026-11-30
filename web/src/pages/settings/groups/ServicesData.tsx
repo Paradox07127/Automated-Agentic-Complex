@@ -58,7 +58,7 @@ export function ServicesData() {
     [],
   );
   // The bottom bar's 应用 writes what it saved into the model: the record and its state are read again.
-  const applied = [model.vals.svc_tts, model.vals.svc_motion, model.vals.svc_llm].join('\n');
+  const applied = [model.vals.svc_tts, model.vals.svc_motion, model.vals.svc_mocap, model.vals.svc_llm].join('\n');
   useEffect(() => {
     void read();
     rereadRuntimes();
@@ -85,7 +85,7 @@ export function ServicesData() {
         {(data) => (
           <ServicesGroup
             records={data}
-            runtimes={{ tts: runtimes?.tts ?? null, motion: runtimes?.motion ?? null, llm: runtimes?.llm ?? null }}
+            runtimes={{ tts: runtimes?.tts ?? null, motion: runtimes?.motion ?? null, mocap: runtimes?.mocap ?? null, llm: runtimes?.llm ?? null }}
             onStart={(id) => void run('start')(id)}
             onStop={(id) => void run('stop')(id)}
             onRestart={(id) => void run('restart')(id)}

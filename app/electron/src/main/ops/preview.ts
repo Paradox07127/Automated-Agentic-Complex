@@ -39,8 +39,8 @@ export interface PreviewHost {
   packagesChanged(): void;
 }
 
-/** agentd's id of a generated clip (`GET /motions/<id>/meta|keys`). */
-const GENERATED_ID = /^gm-[0-9a-f]{16}$/;
+/** agentd's id of a generated (`GET /motions/<id>/meta|keys`) or mocap (`GET /mocap/clips/<id>/meta|keys`) clip. */
+const GENERATED_ID = /^(?:gm|mc)-[0-9a-f]{16}$/;
 
 /** Where the app instance of `supportDir` keeps the generated clip it plays last, in a folder of its id. */
 export function generatedClipDir(supportDir: string): string {
@@ -108,9 +108,10 @@ export function previewOps(ctx: OpsContext): Ops {
       const agentd = ctx.agentd;
       if (!agentd) throw new BridgeFailure('offline', 'agentd is unreachable');
       return preview.playGenerated(async () => {
+        const prefix = id.startsWith('mc-') ? `/mocap/clips/${id}` : `/motions/${id}`;
         const parts = [];
         for (const part of ['meta', 'keys'] as const) {
-          const reply = await agentd.request('GET', `/motions/${id}/${part}`);
+          const reply = await agentd.request('GET', `${prefix}/${part}`);
           if (reply.status !== 200) throw new BridgeFailure('failed', `生成的动作读不到了（HTTP ${reply.status}）`);
           parts.push(reply.body);
         }

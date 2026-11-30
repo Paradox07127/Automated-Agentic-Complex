@@ -726,6 +726,58 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (status === 400) return { ok: false, reason: 'invalid' };
       return { ok: false, reason: typeof body?.error === 'string' ? body.error : `HTTP ${status}` };
     },
+    'mocap.captureVideo': async ([opts], page) => {
+      if (!isObject(opts) || typeof opts.handle !== 'string') {
+        throw new BridgeFailure('invalid_args', '{handle, engine?, includeHands?, includeFace?, animeStyle?, maxSeconds?}');
+      }
+      const picked = page.picked.get(opts.handle);
+      if (!picked || picked.purpose !== 'mocap_video') {
+        return { ok: false, reason: 'invalid_handle' };
+      }
+      if (opts.engine !== undefined && !['auto', 'instant', 'gemx_fah'].includes(String(opts.engine))) {
+        throw new BridgeFailure('invalid_args', 'engine: auto | instant | gemx_fah');
+      }
+      for (const flag of ['includeHands', 'includeFace', 'animeStyle'] as const) {
+        if (opts[flag] !== undefined && typeof opts[flag] !== 'boolean') {
+          throw new BridgeFailure('invalid_args', `${flag}: boolean`);
+        }
+      }
+      if (opts.maxSeconds !== undefined && (typeof opts.maxSeconds !== 'number' || !Number.isFinite(opts.maxSeconds) || opts.maxSeconds < 0.5 || opts.maxSeconds > 30)) {
+        throw new BridgeFailure('invalid_args', 'maxSeconds: 0.5..30');
+      }
+      if (!ctx.agentd) return { ok: false, reason: 'offline' };
+      const payload: Record<string, unknown> = { video_path: picked.path };
+      if (opts.engine !== undefined) payload.engine = opts.engine;
+      if (opts.includeHands !== undefined) payload.include_hands = opts.includeHands;
+      if (opts.includeFace !== undefined) payload.include_face = opts.includeFace;
+      if (opts.animeStyle !== undefined) payload.anime_style = opts.animeStyle;
+      if (opts.maxSeconds !== undefined) payload.max_seconds = opts.maxSeconds;
+      let reply: { status: number; body: Record<string, unknown> | null };
+      try {
+        reply = await ctx.agentd.json('POST', '/mocap/capture', payload);
+      } catch (e) {
+        return { ok: false, reason: e instanceof NotSentError ? 'offline' : e instanceof Error ? e.message : String(e) };
+      }
+      const { status, body } = reply;
+      const clip = body?.clip;
+      if (status === 200 && isObject(clip) && typeof clip.id === 'string' && typeof clip.length_s === 'number') {
+        return {
+          ok: true,
+          id: clip.id,
+          seconds: clip.length_s,
+          frames: typeof clip.frames === 'number' ? clip.frames : 0,
+          engine: typeof clip.engine === 'string' ? clip.engine : 'auto',
+          hasHands: clip.has_hands === true,
+          hasFace: clip.has_face === true,
+          faceFrames: typeof clip.face_frames === 'number' ? clip.face_frames : 0,
+          quality: isObject(clip.quality) ? clip.quality : {},
+          timingMs: isObject(clip.timing_ms) ? clip.timing_ms : {},
+        };
+      }
+      if (status === 409 && body?.error === 'plugin_off') return { ok: false, reason: 'plugin_off' };
+      if (status === 409 && body?.error === 'no_service') return { ok: false, reason: 'no_service' };
+      return { ok: false, reason: typeof body?.error === 'string' ? body.error : `HTTP ${status}` };
+    },
   };
 }
 

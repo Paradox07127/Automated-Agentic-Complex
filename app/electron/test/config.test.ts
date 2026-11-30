@@ -294,7 +294,7 @@ test('a model service over http is allowed for loopback, RFC1918, Tailscale and 
 test('a service address agentd would refuse is refused: not http or https, with user information, a query or a fragment, or blank around it', () => {
   const urls = ['ws://127.0.0.1:9888', 'wss://127.0.0.1:9888', 'http://me:pw@127.0.0.1:9888', 'http://me@127.0.0.1:9888',
     'http://127.0.0.1:9888/?a=1', 'http://127.0.0.1:9888/#x', ' http://127.0.0.1:9888', 'http://127.0.0.1:9888\n'];
-  for (const id of ['tts', 'motion', 'llm'] as const) {
+  for (const id of ['tts', 'motion', 'mocap', 'llm'] as const) {
     for (const url of urls) {
       assert.throws(() => serviceRecord(id, { ...SERVICE_DEFAULTS[id], mode: 'url', url }), (e) => e instanceof ServiceRecordError && e.field === 'url', `${id} ${url}`);
     }

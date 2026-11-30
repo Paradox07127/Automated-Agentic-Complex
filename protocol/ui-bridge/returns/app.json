@@ -109,6 +109,12 @@
           "pid": null,
           "detail": null
         },
+        "mocap": {
+          "mode": "off",
+          "state": null,
+          "pid": null,
+          "detail": null
+        },
         "llm": {
           "mode": "off",
           "state": null,

@@ -1,0 +1,92 @@
+"""Unit tests for mocap HTTP service (mocap/server.py & backend_mock.py)."""
+import base64
+import io
+import json
+from pathlib import Path
+import sys
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from mocap.server import BackendRouter, Worker, make_handler  # noqa: E402
+
+
+class MocapServerTests(unittest.TestCase):
+    def setUp(self):
+        self.token = 'test-mocap-token'
+        self.router = BackendRouter(mode='mock')
+        self.worker = Worker(self.router)
+        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(self.worker, self.token))
+        self.port = self.srv.server_address[1]
+        self.thread = threading.Thread(target=self.srv.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+    def _req(self, method, path, body=None, headers=None, token=None):
+        hdrs = dict(headers or {})
+        tok = self.token if token is None else token
+        if tok:
+            hdrs['Authorization'] = f'Bearer {tok}'
+        req = urllib.request.Request(f'http://127.0.0.1:{self.port}{path}', data=body, headers=hdrs, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return resp.status, dict(resp.headers), resp.read()
+        except urllib.error.HTTPError as err:
+            return err.code, dict(err.headers), err.read()
+
+    def test_auth_required_and_health(self):
+        code, _, _ = self._req('GET', '/v1/health', token='wrong')
+        self.assertEqual(code, 401)
+        code, _, raw = self._req('GET', '/v1/health')
+        self.assertEqual(code, 200)
+        doc = json.loads(raw.decode('utf-8'))
+        self.assertTrue(doc['ok'])
+        self.assertEqual(doc['backend'], 'mock')
+        self.assertEqual(doc['schema'], 'endfield-mocap-sequence/v1')
+
+    def test_analyze_binary_and_json(self):
+        code, hdrs, raw = self._req(
+            'POST',
+            '/v1/analyze?engine=auto&hands=1&face=1&max_seconds=1.0&ext=.mp4',
+            body=b'fake-mp4-payload',
+            headers={'Content-Type': 'application/octet-stream'},
+        )
+        self.assertEqual(code, 200, raw)
+        self.assertEqual(hdrs.get('X-Mocap-Engine'), 'mock')
+        with np.load(io.BytesIO(raw), allow_pickle=False) as npz:
+            self.assertEqual(str(npz['format'].item()), 'soma77')
+            self.assertEqual(int(npz['fps'].item()), 30)
+            self.assertEqual(npz['joints3d'].shape[1:], (77, 3))
+            self.assertEqual(npz['hands_left'].shape[1:], (21, 3))
+            self.assertIn('face_controls_json', npz)
+
+        b64 = base64.b64encode(b'fake-video-json').decode('ascii')
+        code2, _, raw2 = self._req(
+            'POST',
+            '/v1/analyze',
+            body=json.dumps({'video_b64': b64, 'include_hands': False, 'include_face': False, 'max_seconds': 0.5}).encode('utf-8'),
+            headers={'Content-Type': 'application/json'},
+        )
+        self.assertEqual(code2, 200, raw2)
+        with np.load(io.BytesIO(raw2), allow_pickle=False) as npz2:
+            self.assertNotIn('hands_left', npz2)
+            self.assertNotIn('face_controls_json', npz2)
+
+    def test_rejects_bad_request(self):
+        code, _, _ = self._req('POST', '/v1/analyze?engine=nonexistent', body=b'abc')
+        self.assertEqual(code, 400)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -9,7 +9,7 @@ import unittest
 
 AGENTD = Path(__file__).resolve().parents[1]
 IDS = ("light_ai", "screen_awareness", "screen_reading", "daily_brief", "coding_sessions", "personal_agent",
-       "harness_bridge", "computer_use", "external_access", "motion_generation")
+       "harness_bridge", "computer_use", "external_access", "motion_generation", "motion_capture")
 WORKERS = {"continuous-observation", "worklog", "personal-memory-maintenance", "personal-job-0",
            "personal-job-1", "personal-job-leases", "runtime-discovery-refresh"}
 

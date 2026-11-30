@@ -18,6 +18,7 @@ type Supervised = Partial<Record<ProcKey, ProcessState>>;
 export const SERVICE_ROWS: readonly [ServiceId, string, string][] = [
   ['tts', '语音服务', '连接语音服务'],
   ['motion', '动作服务', '连接动作生成服务'],
+  ['mocap', '动捕服务', '连接视频动捕服务'],
   ['llm', '模型服务', '连接兼容模型服务'],
 ];
 
@@ -118,6 +119,7 @@ export const LIMITS: Readonly<Record<ProcKey, { cpu: [number, number]; mem: [num
   avatar: { cpu: [120, 250], mem: [1536, 3072] },
   tts: { cpu: [20, 50], mem: [64, 128] },
   motion: { cpu: [20, 50], mem: [64, 128] },
+  mocap: { cpu: [20, 50], mem: [64, 128] },
   llm: { cpu: [20, 50], mem: [64, 128] },
 };
 
