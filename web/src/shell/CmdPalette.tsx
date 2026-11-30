@@ -67,6 +67,8 @@ const MISSING_LABEL: Readonly<Record<string, string>> = {
   '/memory': '记忆',
 };
 
+const optionId = (i: number) => `ef-cmd-opt-${i}`;
+
 /** ⌘K: jump to a page, search tasks / memory / deliveries (Enter lands on `sel=`), or run an action. */
 export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: () => void }) {
   const [query, setQuery] = useState('');
@@ -100,7 +102,9 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const step = e.key === 'ArrowDown' ? 1 : -1;
-      setIndex(Math.min(Math.max(sel + step, 0), Math.max(0, hits.length - 1)));
+      const next = Math.min(Math.max(sel + step, 0), Math.max(0, hits.length - 1));
+      setIndex(next);
+      document.getElementById(optionId(next))?.scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const hit = hits[sel];
@@ -143,6 +147,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
           role="combobox"
           aria-expanded="true"
           aria-controls="ef-cmd-list"
+          aria-activedescendant={hits.length ? optionId(sel) : undefined}
           onChange={(e) => {
             setQuery(e.target.value);
             setIndex(0);
@@ -162,6 +167,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
               <button
                 type="button"
                 role="option"
+                id={optionId(i)}
                 aria-selected={i === sel}
                 aria-disabled={h.run.kind === 'off' || undefined}
                 className={i === sel ? `${styles.option} ${styles.on}` : styles.option}

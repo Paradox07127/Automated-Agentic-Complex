@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { PermissionKind } from '../../bridge';
-import { InfoTip } from '../../ui';
+import { Btn, InfoTip } from '../../ui';
 import type { PluginId } from '../../shell/plugins';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { useControls } from './controls';
@@ -46,13 +46,14 @@ export interface BandProps {
 
 /** A capability's parent switch band (TitleNode): name, ⓘ, 做 / 要 / 花, the permissions it needs (✕ when not granted) and the switch; its rows below while on, one folded line while off. */
 export function Band({ plugin, fold, open, children }: BandProps) {
-  const { perms, hl, goRow, native } = useSettings();
+  const { perms, hl, goRow, native, model, agentdOff } = useSettings();
   const c = useControls();
   const id = pluginKey(plugin);
   const b = BAND[plugin];
-  // Rows follow the effective plug-in state, the same one the rest of the app gates on.
-  const plugins = usePlugins();
-  const on = open ?? plugins[plugin];
+  // Rows open once the switch is saved on, before the backend restarts into it; a switch saved off keeps them while it still runs.
+  const running = usePlugins()[plugin];
+  const saved = model.vals[id] === true;
+  const on = open ?? (saved || running);
   const need = perms.filter((p) => b.perms?.includes(p.kind));
   return (
     <>
@@ -68,8 +69,18 @@ export function Band({ plugin, fold, open, children }: BandProps) {
           <h4 className={band.bt}>
             <span id={`set-${id}-title`}>{labelOf(id)}</span>
             <InfoTip>{b.tip}</InfoTip>
+            {saved && !running && (
+              <>
+                <span className={styles.mark} data-k="re">
+                  ⟳ 重启后台后生效
+                </span>
+                <Btn size="sm" loading={model.restarting} disabled={agentdOff} disabledReason="后台服务没有运行" onClick={() => void model.restartBackend()}>
+                  重启后台服务
+                </Btn>
+              </>
+            )}
           </h4>
-          <div className={band.bw} aria-hidden="true">
+          <div className={band.bw}>
             <span>
               <b>做</b>
               {b.does}

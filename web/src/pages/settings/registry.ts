@@ -1,10 +1,11 @@
-import { useCallback } from 'react';
+import { useCallback, useContext, useMemo } from 'react';
+import { SettingsCtx } from './ctx';
 import { ROUTES, routeIds } from './fields';
 import { SETTING_GROUPS } from './groups';
 import type { Capabilities } from '../../bridge';
 import { PLUGINS } from '../../bridge/plugins.generated';
 import { useDevMode } from '../../shell/devMode';
-import { usePlugins, type PluginId, type PluginState } from '../../shell/plugins';
+import { pluginKey, usePlugins, type PluginId, type PluginState } from '../../shell/plugins';
 import type { IconName } from '../../ui';
 
 export type GroupId = 'speak' | 'perm' | 'privacy' | 'display' | 'kernel' | 'services' | 'keys' | 'data' | 'about';
@@ -133,8 +134,8 @@ const RAW: Raw[] = [
   ['brief_daily', 'privacy', '每日简报', '启用每日简报', '简报 日报'],
   ['brief_weekly', 'privacy', '每日简报', '启用每周简报', '简报 周报'],
   ['briefHour', 'privacy', '每日简报', '简报生成时间', '简报 日报 周报 时间'],
-  ['mask', 'privacy', '脱敏与过滤', '发送前脱敏敏感信息', '脱敏 遮蔽 密钥 邮箱'],
-  ['exclude', 'privacy', '脱敏与过滤', '排除名单与允许名单', '排除名单 仅允许名单'],
+  ['mask', 'privacy', '遮蔽与排除', '发送前脱敏敏感信息', '脱敏 遮蔽 密钥 邮箱'],
+  ['exclude', 'privacy', '遮蔽与排除', '排除名单与允许名单', '排除名单 仅允许名单'],
   ['appTheme', 'display', '外观', '界面主题', '深色 浅色 跟随系统 外观 dark light'],
   ['winBg', 'display', '外观', '窗口背景', '磨砂 毛玻璃 透明 不透明 背景 外观 vibrancy'],
   ['glassAlpha', 'display', '外观', '磨砂强度', '磨砂 透明度 浓度 背景 外观'],
@@ -336,8 +337,14 @@ export function rowShown(id: string, plugins: PluginState, devMode: boolean): bo
 }
 
 export function useRowShown(): (id: string) => boolean {
-  const plugins = usePlugins();
+  const running = usePlugins();
   const devMode = useDevMode();
+  // Inside the settings page a switch saved on shows its rows too, as its Band does; outside it, the running switches alone.
+  const vals = useContext(SettingsCtx)?.model.vals;
+  const plugins = useMemo(
+    () => (vals ? (Object.fromEntries(PLUGINS.map((p) => [p.id, running[p.id] || vals[pluginKey(p.id)] === true])) as PluginState) : running),
+    [running, vals],
+  );
   return useCallback((id: string) => rowShown(id, plugins, devMode), [plugins, devMode]);
 }
 

@@ -99,7 +99,7 @@ export function HookRows() {
             key={id}
             id={row}
             title={name}
-            desc={h == null ? '—' : waiting ? '在 Codex 里跑一次任务后再检测' : '新会话会出现在 任务 › 编码会话'}
+            desc={h == null ? '—' : waiting ? '在 Codex 里跑一次任务后再检测' : '新会话会出现在 每日简报 › 进行中'}
             descTone={waiting ? 'attention' : undefined}
             indent
             control={
