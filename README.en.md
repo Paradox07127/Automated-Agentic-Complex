@@ -215,6 +215,13 @@ Join the QQ group "终末地集成智能体系统" to discuss usage and developm
 
 <img src="docs/assets/qq-group.jpg" alt="QR code of the QQ group 终末地集成智能体系统, number 1079677371" width="240">
 
+## Inspired by
+
+- [Pi](https://github.com/earendil-works/pi): the default agent kernel, built into the app.
+- [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS): the basis of the external speech synthesis service, which you deploy yourself; the app ships no model weights.
+- [SenseVoice](https://github.com/FunAudioLLM/SenseVoice): the speech recognition model behind push-to-talk on Windows, downloaded on first use.
+- [HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/resource/) (Huawei): the UI font; its licence is in `web/public/licenses/HarmonyOS-Sans-LICENSE.txt`.
+
 ## Unofficial fan project notice
 
 This is an unofficial, experimental fan project created for development and learning. It is not affiliated with or endorsed by the developer or publisher of *Arknights: Endfield*. All game names, characters, and related assets belong to their respective owners. Release character assets and libraries are not included in this repository; only the text-only sample character `aide` is included in public source.

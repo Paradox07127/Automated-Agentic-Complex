@@ -215,6 +215,13 @@ AGENTD_DEV_CATALOG="$PWD/fixtures/characters/current.json" ../../.venv/bin/pytho
 
 <img src="docs/assets/qq-group.jpg" alt="QQ 群「终末地集成智能体系统」二维码，群号 1079677371" width="240">
 
+## Inspired by
+
+- [Pi](https://github.com/earendil-works/pi)：默认的智能体内核，内置于应用。
+- [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)：外部语音合成服务的基础，由用户自行部署，应用不携带模型权重。
+- [SenseVoice](https://github.com/FunAudioLLM/SenseVoice)：Windows 端按住说话使用的语音识别模型，首次使用时下载。
+- [HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/resource/)（华为）：界面字体，许可证见 `web/public/licenses/HarmonyOS-Sans-LICENSE.txt`。
+
 ## 非官方同人声明
 
 本项目是爱好者制作的非官方实验性同人项目，与《明日方舟：终末地》的开发商和发行商没有关联，也没有得到其认可。游戏名称、角色和相关素材的权利归各自权利人所有。发行用的游戏角色资产与角色库不在本仓库中，公开源码仅随附纯文字示例角色 `aide` 用于开发与学习测试。
