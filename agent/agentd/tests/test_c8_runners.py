@@ -227,7 +227,7 @@ class PiRunnerExampleTests(unittest.TestCase):
             (package / "dist/auth-storage.js").write_text(PI_AUTH_STORAGE, encoding="utf-8")
             frames[0][1]["config"].update(state_dir=directory, runtime_dir=directory,
                 provider="endfield-fixture", auth_source="none", base_url="http://127.0.0.1",
-                max_turns=24, max_budget_usd=1, tool_timeout=2)
+                max_turns=24, max_budget_usd=1, tool_timeout=2, unpriced_usd_per_mtok={"input": 3.0, "output": 15.0})
             proc = subprocess.Popen([node, str(HERE.parent / "character_agent/harness/pi_runner.mjs")],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
                 env=pi_runner_environment(root))
