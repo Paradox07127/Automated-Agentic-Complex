@@ -20,7 +20,7 @@ from voice.credential import TtsCredential
 from api.handler import Handler  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from infra.service_ensure import NEGATIVE, ServiceEnsurer  # noqa: E402
-from voice.voice_provider import NoVoice, RemoteWsVoice  # noqa: E402
+from voice.voice_provider import IDLE, NoVoice, RemoteWsVoice  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 
 TOKENS = {"hook_token": "hook-token", "ui_token": "ui-token", "events_token": "events-token"}
@@ -82,7 +82,7 @@ class DiagTtsTest(unittest.TestCase):
         self.assertEqual([{k:v for k,v in e.items() if k != 'seq'} for e in events], [
             {"provider":"remote-ws", "state":"unreachable", "reason":"unreachable", "retry_after_s":None},
             {"provider":"remote-ws", "state":"ready", "reason":None, "retry_after_s":None}])
-        clock.now += 601
+        clock.now += IDLE + 1
         self.server.voice.state()
         self.server.voice.state()
         states = [e['data']['state'] for e in self.server.feed.since(before) if e['event'] == 'voice_state']
