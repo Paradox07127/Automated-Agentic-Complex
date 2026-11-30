@@ -45,6 +45,7 @@ import { fakeMotion, guardCharacter, fakePreviewSequence, fakePreviewView, motio
 import { createFakeOnboarding } from './onboarding';
 import { fakeOutfit } from './outfit';
 import { fakeServices } from './services';
+import { voiceRoutes } from './voice';
 
 pinClock(NOW);
 // Page demo fillers: each file in ./demos sets up its page's demo data when the fake bridge loads.
@@ -225,7 +226,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   });
   // agentd runs the plug-ins of this fake's config.json, as `settings.read` reports them.
   const capabilities: MockRoute = { method: 'GET', path: '/capabilities', handler: () => ({ status: 200, body: { ...CAPABILITIES, plugins: pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }) } }) };
-  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...chat, ...motionGroupRoutes(() => character), ...traceEventRoutes, capabilities, ...(opts.routes ?? [])], () => character);
+  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...chat, ...motionGroupRoutes(() => character), ...traceEventRoutes, ...voiceRoutes(() => hashQuery().get('demo')), capabilities, ...(opts.routes ?? [])], () => character);
   const avatar: AvatarState = {
     running: true, visible: true, scale: 1, clickThroughAll: false, speaking: false,
     characterId: 'voice_a', appearanceId: 'default',

@@ -2,7 +2,7 @@
 import { AGENTD_ROUTES } from './agentd-routes.generated';
 import { getBridge } from './index';
 import type { AgentdResponse, HttpMethod } from './protocol';
-import type { WireVoice, WireVoiceTest } from '../domain/wire';
+import type { WireCharacterVoice, WireVoice, WireVoicePreview, WireVoiceReference, WireVoiceTest, WireVoiceTuning } from '../domain/wire';
 
 /** 409 codes meaning someone else changed the row first; reload and show CONFLICT_TEXT. agentd's other 409 codes are refusals. */
 const CONFLICT_CODES: ReadonlySet<string> = new Set([
@@ -108,3 +108,16 @@ export const saveVoiceToken = (token: string) => post<{ ok: true }>('/voice/toke
 /** The voice a character speaks with, from her effective binding; null when neither her package nor the user names one (main surface only). */
 export const readVoiceBinding = (character: string) =>
   get<{ voice: { voice_id: string; language: string } | null }>(`/characters/${seg(character)}/binding`).then((b) => (b.voice ? { voiceId: b.voice.voice_id, language: b.voice.language } : null));
+
+/** Her voice tuning, its language and the TTS profiles she can speak with (main surface only). */
+export const readCharacterVoice = (character: string) => get<WireCharacterVoice>(`/characters/${seg(character)}/voice`);
+
+/** Saves her voice tuning (main surface only). */
+export const saveCharacterVoice = (character: string, tuning: WireVoiceTuning) => put<{ tuning: WireVoiceTuning }>(`/characters/${seg(character)}/voice`, { tuning });
+
+/** Synthesizes `text` (1–200 characters) in her voice with `tuning`, returned as PCM without playing it (main surface only). */
+export const previewVoice = (body: { character: string; text: string; tuning: WireVoiceTuning }) => post<WireVoicePreview>('/voice/preview', body);
+
+/** A reference clip of one of her profiles (main surface only). */
+export const readVoiceReference = (character: string, profile: string, id: string) =>
+  get<WireVoiceReference>(`/voice/reference?${new URLSearchParams({ character, profile, id }).toString()}`);

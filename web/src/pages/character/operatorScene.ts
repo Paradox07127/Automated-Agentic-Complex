@@ -17,6 +17,7 @@ export const PANEL: Record<Exclude<Pane, 'overview'> | Side['of'], 'wide'> = {
   chain: 'wide',
   look: 'wide',
   import: 'wide',
+  voice: 'wide',
   set: 'wide',
 };
 

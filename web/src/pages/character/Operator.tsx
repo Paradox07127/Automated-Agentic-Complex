@@ -21,6 +21,7 @@ import { Rail, type RailItem } from './Rail';
 import { failed, firstPick, PANEL, useSceneReport, type SceneReport } from './operatorScene';
 import { GO, go, SidePanel, type Side } from './Side';
 import { Stage, StageSkel, type StageMode } from './Stage';
+import { VoicePane } from './VoicePane';
 import { Transport, useActionTransport } from '../../features/character/Transport';
 import { blockedReason, deckLine, groupMotions, useMotions } from './useMotions';
 import type { MotionImport } from './useMotionImport';
@@ -75,12 +76,12 @@ export interface OperatorProps {
   onScene?: (s: SceneReport) => void;
 }
 
-export type Pane = 'overview' | 'motion' | 'chain' | 'look' | 'import';
+export type Pane = 'overview' | 'motion' | 'chain' | 'look' | 'import' | 'voice';
 
 /** The 动作 pane's own tabs. */
 type MotionTab = 'motion' | 'expression' | 'generate' | 'mocap';
 
-const PANES: readonly Pane[] = ['overview', 'motion', 'chain', 'look', 'import'];
+const PANES: readonly Pane[] = ['overview', 'motion', 'chain', 'look', 'import', 'voice'];
 
 export const isPane = (v: string | null): v is Pane => PANES.some((x) => x === v);
 
@@ -142,7 +143,7 @@ export function Operator(p: OperatorProps) {
   // 导入 sits under both 外观 (outfit mods) and 动作 (motions); the rail lights the one it was opened from, 动作 for a URL that opens it.
   const [importOf, setImportOf] = useState<'look' | 'motion'>('motion');
   const side = p.side;
-  const at: RailItem = side ? side.of : pane === 'overview' ? 'overview' : pane === 'look' ? 'look' : pane === 'import' ? importOf : 'motion';
+  const at: RailItem = side ? side.of : pane === 'overview' ? 'overview' : pane === 'look' ? 'look' : pane === 'voice' ? 'voice' : pane === 'import' ? importOf : 'motion';
   const modTable = useModTable(p.current, at === 'look');
   // An import opens 模组设置 only while the user is still where they started it.
   const place = useRef('');
@@ -303,6 +304,8 @@ export function Operator(p: OperatorProps) {
       ),
       right: overview ? null : side ? (
         <SidePanel side={side} />
+      ) : pane === 'voice' ? (
+        <VoicePane character={p.current} toast={p.toast} />
       ) : (
         <Panel tabs={tabs} value={tab} onTab={onTab} icons={at === 'look'} tail={at === 'look' ? 'Agentic Complex / Appearance' : 'Agentic Complex / Motion'} pane={pane}>
           {pane === 'motion' && motionTab === 'expression' ? (

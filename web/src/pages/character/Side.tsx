@@ -14,6 +14,7 @@ export const GO: Record<RailItem, () => void> = {
   overview: () => go({}),
   look: () => go({ pane: 'look' }),
   motion: () => go({ pane: 'motion' }),
+  voice: () => go({ pane: 'voice' }),
   set: () => go({ tab: 'behavior' }),
 };
 

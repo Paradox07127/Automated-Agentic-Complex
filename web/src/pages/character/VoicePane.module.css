@@ -1,0 +1,179 @@
+/* 角色页「声线」: the tab's body over the save bar; 语音记录 is the ask line, the line list and its footer, 声线 the settings rows. */
+.pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+  min-height: 0;
+}
+
+.log,
+.cfg {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ef-sp-12);
+  min-height: 0;
+}
+
+.ask {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-8);
+}
+
+.ask > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ef-sp-12);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.grp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-4);
+}
+
+/* One line: the dark row, a yellow edge and the progress under it while it plays. */
+.line {
+  position: relative;
+}
+
+.line[data-playing]::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  width: 3px;
+  background: var(--ef-accent);
+}
+
+.prog {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  width: calc(var(--p) * 100%);
+  height: 3px;
+  background: var(--ef-accent);
+}
+
+/* ■ in the lead cell of the line that plays. */
+.stop {
+  display: block;
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+}
+
+/* Situation, the line, its length. */
+.cells {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(64px, 7em) minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: var(--ef-sp-12);
+  min-width: 0;
+}
+
+.lb {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tx {
+  overflow: hidden;
+  font-size: var(--ef-fs-caption);
+  font-weight: 400;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.du {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ef-sp-6);
+  font-family: var(--ef-font-num);
+  font-size: var(--ef-fs-caption);
+  font-weight: 400;
+  color: var(--ef-text-2);
+  white-space: nowrap;
+}
+
+/* A clip in the cache plays at once. */
+.cached {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+}
+
+.foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-16);
+  min-height: 40px;
+  border-top: 1px solid var(--ef-line);
+  padding-top: var(--ef-sp-8);
+}
+
+.stat {
+  display: inline-flex;
+  gap: var(--ef-sp-12);
+  font-size: var(--ef-fs-caption);
+  color: var(--ef-text-2);
+}
+
+.stat b {
+  font-family: var(--ef-font-num);
+  color: var(--ef-text-1);
+}
+
+.rows {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ef-sp-6);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--ef-sp-8) var(--ef-sp-8) 0;
+  background: color-mix(in srgb, var(--ef-canvas) 92%, transparent);
+  color: var(--ef-text-1);
+}
+
+.ref {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+}
+
+/* 撤销 and 应用 of the tuning draft. */
+.save {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-12);
+  min-height: 52px;
+  padding: var(--ef-sp-8) 0 var(--ef-sp-8) var(--ef-sp-2);
+  border-top: 1px solid var(--ef-line);
+  background: var(--ef-bg-base);
+  color: var(--ef-text-1);
+}
+
+.sp {
+  flex: 1;
+}

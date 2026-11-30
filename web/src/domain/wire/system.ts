@@ -246,6 +246,52 @@ export interface WireVoiceTest {
   reason: string | null;
 }
 
+/** A character's voice tuning (GET/PUT /characters/:id/voice); every key is there, null follows the profile's default. */
+export interface WireVoiceTuning {
+  profile: string | null;
+  postprocess: 'fix' | 'none' | null;
+  reference_id: string | null;
+  temperature: number | null;
+  top_k: number | null;
+  sample_steps: number | null;
+  cfg_rate: number | null;
+}
+
+/** One TTS profile of the character's voice; id '' is the voice's own default profile. */
+export interface WireVoiceProfile {
+  id: string;
+  variant: 'v5dev' | 'v5turbo';
+  postprocess: 'fix' | null;
+  defaults: { temperature: number | null; top_k: number | null; sample_steps: number | null; cfg_rate: number | null };
+  default_reference_id: string | null;
+  references: Array<{ id: string; duration_s: number; text: string }>;
+}
+
+/** GET /characters/:id/voice. service.reason: no_voice, no_tts, unreachable, timeout or http_<n>; null when the profiles were read. */
+export interface WireCharacterVoice {
+  tuning: WireVoiceTuning;
+  language: string | null;
+  service: { profiles: WireVoiceProfile[]; reason: string | null };
+}
+
+/** POST /voice/preview: times in ms, pcm_base64 s16le mono at sample_rate, null when it failed. */
+export interface WireVoicePreview {
+  ok: boolean;
+  reason: string | null;
+  first_audio_ms: number | null;
+  total_ms: number | null;
+  audio_ms: number | null;
+  rtf: number | null;
+  sample_rate: number | null;
+  pcm_base64: string | null;
+}
+
+/** GET /voice/reference: the reference clip, s16le mono. */
+export interface WireVoiceReference {
+  sample_rate: number;
+  pcm_base64: string;
+}
+
 /** diagnostics.py _diag_connections: the /diag/state connections block. */
 export interface WireDiagConnections {
   agentd: { started_at: string; epoch: unknown };
