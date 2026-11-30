@@ -32,8 +32,10 @@ def route(h, method, path):
 
 
 def _groups(h, cid):
-    if cid == h.server.character and h.server.spatial.chooser is not None:
-        pack = h.server.spatial.chooser.pack
+    with h.server._switch_lock:  # a commit swaps the character and her chooser under it
+        chooser = h.server.spatial.chooser if cid == h.server.character else None
+    if chooser is not None:
+        pack = chooser.pack
         graph = pack.root / "animation" / "motion-graph.json"
         if not graph.is_file():
             h.json(404, {"error": "motion_graph_missing"})

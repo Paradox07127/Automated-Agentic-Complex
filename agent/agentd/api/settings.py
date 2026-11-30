@@ -123,9 +123,10 @@ class SettingsMixin:
         if not isinstance(character, str) or not character or not isinstance(caps, dict) or not set(caps) <= known \
                 or any(v is not None and (not isinstance(v, str) or not v or len(v.encode()) > 512) for v in caps.values()):
             return self._json(400, {"error": "invalid_capabilities"})
-        if character != self.server.character:
-            return self._json(409, {"error": "character_changed"})
-        self.server.spatial.set_capabilities(character, caps)
+        with self.server._switch_lock:  # a commit clears the capabilities under it
+            if character != self.server.character:
+                return self._json(409, {"error": "character_changed"})
+            self.server.spatial.set_capabilities(character, caps)
         return self._json(200, {"character_id": character, "capabilities": caps})
 
     def _switches_put(self):

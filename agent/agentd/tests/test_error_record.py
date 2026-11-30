@@ -121,6 +121,18 @@ class RouteErrorTest(unittest.TestCase):
         self.server.errors.flush(everything=True)
         self.assertEqual(records(self.lines), [])
 
+    def test_a_plugin_off_reply_does_not_hide_the_next_error_on_its_connection(self):
+        import http.client
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        with unittest.mock.patch.dict(plugins.resolved, {"personal_agent": False}):
+            for path, status in (("/tasks", 409), ("/brief/day?date=x", 400)):
+                conn.request("GET", path, headers={"Authorization": f"Bearer {UI}"})
+                response = conn.getresponse(); response.read()
+                self.assertEqual(response.status, status)
+        conn.close()
+        self.server.errors.flush(everything=True)
+        self.assertEqual([r["code"] for r in records(self.lines)], ["invalid_date"])
+
     def test_an_uncaught_exception_is_one_internal_error_record_with_its_class_and_first_line(self):
         with unittest.mock.patch.object(Handler, "_dispatch", side_effect=RuntimeError("boom\nsecond line")), \
                 unittest.mock.patch("sys.stderr"):

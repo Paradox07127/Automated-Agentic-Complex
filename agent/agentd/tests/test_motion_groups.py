@@ -231,6 +231,12 @@ class MotionGroupsRouteTest(unittest.TestCase):
         (self.pack / "animation" / "motion-graph.json").unlink()
         self.assertEqual(self.request("/characters/hero/motion-groups"), (404, {"error": "motion_graph_missing"}))
 
+    def test_a_switch_that_drops_the_chooser_mid_request_does_not_fail_it(self):
+        from observation.spatial import Spatial
+        chooser = self.server.spatial.chooser
+        with mock.patch.object(Spatial, "chooser", create=True, new_callable=mock.PropertyMock, side_effect=[chooser, None]):
+            self.assertEqual(self.request("/characters/hero/motion-groups"), (200, propose(chooser, self.graph)))
+
     def test_only_the_ui_token_reads_it(self):
         for token in (None, "hook-token", "events-token"):
             self.assertEqual(self.request("/characters/hero/motion-groups", token), (401, {"error": "unauthorized"}))

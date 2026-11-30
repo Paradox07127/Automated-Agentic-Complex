@@ -235,9 +235,7 @@ class Signals:
                 target = row.get('tool_target') or row.get('last_tool_target') or lines['task']
                 if row['effective_state'] == 'awaiting_approval' and now - row['since'] >= 90 \
                         and (own_app_wait(row) or not pending.intersection(row['pending_approvals'])):
-                    minutes = max(1, int((now - row['since']) / 60))
-                    self._emit('approval_wait', row, lines['approval'].format(agent=agent, target=target, minutes=minutes),
-                               now=now)
+                    self._emit('approval_wait', row, self._approval_text(row, now), now=now)
                 elif row['effective_state'] == 'stale' and turn['work'] in ('running_tool', 'thinking') \
                         and now - row['observed_at'] >= 900:
                     minutes = int((now - row['observed_at']) / 60)
@@ -276,11 +274,19 @@ class Signals:
             valid = current is not None and current['effective_state'] == 'awaiting_approval' \
                 and now - current['since'] >= 90 \
                 and not pending.intersection(current['pending_approvals'])
+            if valid:  # the approval waiting now, which may not be the one held, for as long as it has
+                args = (reason, current, self._approval_text(current, now)) + args[3:]
         elif reason == 'run_quiet':
             valid = current is not None and current['effective_state'] == 'stale' \
                 and current['observed_at'] == held_row['observed_at']
         if valid:
             self._emit(*args, now=now)
+
+    def _approval_text(self, row, now):
+        lines = localized(LINES, self._language())
+        target = row.get('tool_target') or row.get('last_tool_target') or lines['task']
+        return lines['approval'].format(agent=APPS.get(row['source'], row['source']), target=target,
+                                        minutes=max(1, int((now - row['since']) / 60)))
 
     def _language(self):
         return None if self.semantic is None else self.semantic.reply()

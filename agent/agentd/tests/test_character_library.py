@@ -347,8 +347,8 @@ class CharacterLibraryTests(unittest.TestCase):
             with self.subTest(version=version, replace=True):
                 snapshot = library.install(source, replace=True)
                 self.assertEqual(snapshot["characters"][0]["definition"]["sha256"], Package(source).sha256)
-                self.assertEqual(sorted(p.name for p in (library.root / "packages/one").iterdir()), [version])
-                Package(library.root / "packages/one" / version)
+                self.assertEqual([p for p in (library.root / "packages/one").iterdir()], [library.package("one").root])
+                Package(library.package("one").root)
         self.assertEqual([p.name for p in library.root.iterdir() if p.name.startswith(".")], [".lock"])
 
     def test_a_directory_left_under_the_version_with_other_content_gives_way_to_the_install(self):
@@ -359,6 +359,37 @@ class CharacterLibraryTests(unittest.TestCase):
         library.install(source, replace=True)
         self.assertEqual(library.package("one").sha256, Package(source).sha256)
         self.assertEqual(sorted(p.name for p in (library.root / "packages/one").iterdir()), ["1.0.0"])
+
+    def test_a_same_version_replace_that_fails_to_publish_leaves_the_installed_package_loadable(self):
+        library = Library(self.root / "library")
+        library.install(self.upgrade_source("installed", "1.1.0")); before = library.snapshot()
+        same = self.upgrade_source("same", "1.1.0", snapshot="fixture-v3")
+        with mock.patch.object(Library, "publish", side_effect=OSError("disk full")):
+            with self.assertRaisesRegex(OSError, "disk full"): library.install(same, replace=True)
+        reread = Library(library.root)
+        self.assertEqual(reread.snapshot(), before)
+        self.assertEqual(reread.package("one").sha256, Package(self.root / "installed").sha256)
+        Package(reread.package("one").root)
+
+    def test_reinstalling_a_retained_version_installs_the_verified_bytes_not_the_retained_ones(self):
+        library = Library(self.root / "library")
+        src = self.root / "one"; fixture(src, "one"); library.install(src)
+        library.upgrade(self.upgrade_source("update", "1.0.1"), library.package("one").sha256)
+        retained = library.root / "packages/one/1.0.0/runtime/lighting.json"; data = retained.read_bytes()
+        retained.unlink(); retained.write_bytes(b"x" * len(data))
+        # A new Library, as each tool process has.
+        library = Library(library.root); library.install(src, replace=True)
+        installed = library.package("one")
+        self.assertEqual((installed.root / "runtime/lighting.json").read_bytes(), data)
+        Package(installed.root)
+
+    def test_one_library_replaces_a_version_in_place_twice(self):
+        library = Library(self.root / "library")
+        first, other = self.upgrade_source("first", "1.1.0"), self.upgrade_source("other", "1.1.0", snapshot="fixture-v3")
+        for source in (first, other, first):
+            library.install(source, replace=True)
+            self.assertEqual(library.package("one").sha256, Package(source).sha256)
+        self.assertEqual([p for p in (library.root / "packages/one").iterdir()], [library.package("one").root])
 
     def test_check_reports_the_relation_to_the_installed_package_and_writes_nothing(self):
         library = Library(self.root / "library")
@@ -691,6 +722,14 @@ class CharacterLibraryTests(unittest.TestCase):
                 self.assertEqual(hashed, [])
                 self.assertEqual([x["id"] for x in Library(self.root / ("library%d" % i)).entries()], ["fixture"])
 
+    @unittest.skipUnless(sys.platform == "darwin", "APFS clones")
+    def test_a_folder_import_on_macos_stages_clones_of_the_source_files(self):
+        import character_library, resource_store
+        src = self.root / "source"; fixture(src)
+        with mock.patch.object(character_library, "clone_or_copy", side_effect=resource_store.clone_or_copy) as clone:
+            Library(self.root / "library").import_path(src, validate_with=self.host())
+        self.assertEqual(clone.call_count, len(Package(src).inventory) + 1)
+
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_windows_installs_an_import_by_linking_its_private_stage_and_an_upgrade_by_copying(self):
         # Copying the stage would read each file just written once more, which is slow on Windows.
@@ -810,6 +849,45 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertNotIn("Traceback", result.stderr)
         self.assertRegex(result.stderr.strip(), "^invalid_package: (BadZipFile|error): ")
+
+    @unittest.skipIf(sys.platform == "win32", "a folder mode cannot deny reading on Windows")
+    def test_check_reports_an_unreadable_folder_and_an_encrypted_archive_for_that_pick_alone(self):
+        good = self.root / "good"; fixture(good, "good")
+        locked = self.root / "locked"; locked.mkdir(); fixture(locked / "inner", "inner"); locked.chmod(0)
+        self.addCleanup(locked.chmod, 0o700)
+        encrypted = self.root / "secret.endfield-character"
+        with zipfile.ZipFile(encrypted, "w") as zip: zip.writestr("character.json", (good / "character.json").read_bytes())
+        # zipfile writes no encrypted member: the encryption flag is set in the local and central headers.
+        data = bytearray(encrypted.read_bytes())
+        for signature, offset in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)): data[data.index(signature) + offset] |= 1
+        encrypted.write_bytes(bytes(data))
+        result = tool_command("character_tool.py", "check", str(good), str(locked), str(encrypted), "--library", str(self.root / "library"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = {Path(row["source"]).name: row for row in json.loads(result.stdout)}
+        self.assertEqual(rows["good"]["relation"], "new")
+        self.assertIn("Permission denied", rows["locked"]["error"])
+        self.assertEqual(rows["secret.endfield-character"]["error"], "archive_executable_or_link")
+
+    def test_check_offers_the_changed_build_of_the_installed_version_over_the_installed_one(self):
+        library = Library(self.root / "library")
+        installed = self.root / "a-installed"; fixture(installed, "one"); library.install(installed)
+        corrected = self.root / "b-corrected"; shutil.copytree(installed, corrected)
+        doc = json.loads((corrected / "character.json").read_bytes()); doc["source_identity"]["snapshot"] = "fixture-v9"
+        write_json(corrected / "character.json", doc)
+        result = tool_command("character_tool.py", "check", str(installed), str(corrected), "--library", str(library.root))
+        rows = {Path(row["source"]).name: row for row in json.loads(result.stdout)}
+        self.assertEqual(rows["b-corrected"]["relation"], "same_version_different_content")
+        self.assertEqual(rows["a-installed"]["error"], "duplicate_character_in_selection: one 1.0.0")
+
+    def test_check_reads_the_definition_header_as_install_does(self):
+        cases = (("schema", lambda raw: raw.replace(b'"schema_version":1', b'"schema_version":2'), "unsupported_character_schema"),
+                 ("duplicate", lambda raw: raw.replace(b'"version":"1.0.0"', b'"version":"1.0.0","version":"9.0.0"'), "duplicate_json_key"))
+        for name, change, reason in cases:
+            with self.subTest(name):
+                src = self.root / name; fixture(src, "one")
+                (src / "character.json").write_bytes(change((src / "character.json").read_bytes()))
+                with self.assertRaisesRegex(PackageError, reason): Package(src)
+                with self.assertRaisesRegex(PackageError, reason): Library(self.root / "library").check(src)
 
     def test_check_refuses_an_archive_definition_larger_than_the_cap(self):
         archive = self.root / "big.endfield-character"

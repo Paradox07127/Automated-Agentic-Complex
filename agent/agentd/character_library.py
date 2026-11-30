@@ -12,13 +12,14 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import zipfile
 import fsutil
 from character import pack_rows
 from infra.platform import lock_file, plain_path, sync_directory
 import pool_codec
-from resource_store import ResourceRepository, digest
+from resource_store import ResourceRepository, clone_or_copy, digest
 
 ID = re.compile(r"^[a-z0-9_]+$")
 VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
@@ -91,15 +92,20 @@ def json_bytes(value):
     return (json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode()
 
 
+def unique_pairs(items):
+    result = {}
+    for key, value in items:
+        need(key not in result, "duplicate_json_key")
+        result[key] = value
+    return result
+
+
+def nonfinite(_): need(False, "nonfinite_json")
+
+
 def read_json(path):
-    def pairs(items):
-        result = {}
-        for key, value in items:
-            need(key not in result, "duplicate_json_key")
-            result[key] = value
-        return result
     try:
-        return fsutil.read_json(path, object_pairs_hook=pairs, parse_constant=lambda _: need(False, "nonfinite_json"))
+        return fsutil.read_json(path, object_pairs_hook=unique_pairs, parse_constant=nonfinite)
     except (OSError, json.JSONDecodeError, TypeError) as error:
         raise PackageError("invalid_json: " + plain_path(path)) from error
 
@@ -272,14 +278,18 @@ def check_mod_settings(table, appearances, source, indexed):
                     ok(all(slot.get(k) == variant["texture"].get(k) for k in TEXTURE_SIZE), "variant_size_mismatch")
 
 
+def definition_schema(d):
+    need(isinstance(d, dict) and d.get("schema") == "endfield-character-definition" and
+         type(d.get("schema_version")) is int and d["schema_version"] == 1, "unsupported_character_schema")
+
+
 class Package:
     def __init__(self, root, deep=True, digests=None):
         # digests: {inventory file: sha256} of the bytes a stage was written with, checked in place of hashing those files.
         need(not Path(root).is_symlink(), "runtime_symlink")
         self.root = Path(root).resolve()
         self.document = d = read_json(contained(self.root, "character.json"))
-        need(isinstance(d, dict) and d.get("schema") == "endfield-character-definition" and
-             type(d.get("schema_version")) is int and d["schema_version"] == 1, "unsupported_character_schema")
+        definition_schema(d)
         self.render_enabled = isinstance(d.get("components"), dict) and "render" in d["components"]
         need((isinstance(d.get("game"), str) or not self.render_enabled) and
              isinstance(d.get("id"), str) and ID.fullmatch(d["id"]), "invalid_character_id")
@@ -533,10 +543,12 @@ class Library:
                 try: info = archive.getinfo("character.json")
                 except KeyError: raise PackageError("missing_character_definition") from None
                 need(info.file_size <= MAX_DEFINITION_BYTES, "character_definition_too_large")
+                need(not info.flag_bits & 1, "archive_executable_or_link")
+                need(info.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED), "unsupported_archive_compression")
                 data = archive.read(info)
-        try: d = json.loads(data)
-        except ValueError: raise PackageError("invalid_json: character.json") from None
-        need(isinstance(d, dict) and d.get("schema") == "endfield-character-definition", "unsupported_character_schema")
+        try: d = json.loads(data, object_pairs_hook=unique_pairs, parse_constant=nonfinite)
+        except (json.JSONDecodeError, UnicodeDecodeError): raise PackageError("invalid_json: character.json") from None
+        definition_schema(d)
         need(isinstance(d.get("id"), str) and ID.fullmatch(d["id"]), "invalid_character_id")
         need(isinstance(d.get("version"), str) and VERSION.fullmatch(d["version"]), "invalid_character_version")
         display = d.get("display")
@@ -585,7 +597,10 @@ class Library:
                     total += sum(os.lstat(os.path.join(walked, name)).st_size for name in files if name not in skipped)
                 def copy(src, dst):
                     if not os.path.isfile(src) or os.path.islink(src): raise ValueError("resource_source_not_regular")
-                    with open(src, "rb") as reader, open(dst, "xb") as writer: sha = copy_hashed(reader, writer)
+                    # An APFS clone writes no bytes, so reading it back costs what hashing the source would.
+                    if sys.platform == "darwin": clone_or_copy(src, dst); sha = digest(dst)
+                    else:
+                        with open(src, "rb") as reader, open(dst, "xb") as writer: sha = copy_hashed(reader, writer)
                     written(Path(dst), sha)
                 shutil.copytree(source, stage, dirs_exist_ok=True, symlinks=True, copy_function=copy,
                                 ignore=skip_file_manager_files)
@@ -621,12 +636,11 @@ class Library:
                 for ref in existing.inventory.values():
                     self.resources.register(contained(existing.root, ref['file']), ref)
             if progress: progress("write", 0.6)
-            packages, displaced = self.materialize(old, package, deep=verified is None, private=verified is not None)
+            packages = self.materialize(old, package, deep=verified is None, private=verified is not None)
             if progress: progress("publish", 0.95)
             snapshot = self.publish(packages)
             # What a running process still holds open stays until the shell prunes the library at the next launch.
-            if current is not None and current.root != packages[-1].root: shutil.rmtree(current.root, ignore_errors=True)
-            if displaced is not None: shutil.rmtree(displaced.parent, ignore_errors=True)
+            if current is not None: shutil.rmtree(current.root, ignore_errors=True)
             return snapshot
 
     def upgrade(self, source, base_sha256):
@@ -646,44 +660,41 @@ class Library:
             for existing in old:
                 for ref in existing.inventory.values():
                     self.resources.register(contained(existing.root, ref['file']), ref)
-            packages, displaced = self.materialize(old, package, deep=False)
-            snapshot = self.publish(packages)
-            if displaced is not None: shutil.rmtree(displaced.parent, ignore_errors=True)
-            return snapshot
+            return self.publish(self.materialize(old, package, deep=False))
 
     def materialize(self, old, package, deep=True, private=False):
-        """Copy package to packages/<id>/<version> under the held lock; returns the catalog's packages with it in place of its ID,
-        and where another package that held that directory was moved (None for none), for the caller to remove once published.
+        """Copy package to a new packages/<id>/<version> under the held lock, or packages/<id>/<version>-<sha256 prefix> while the
+        catalog names the first; returns the catalog's packages with it in place of its ID. No directory the catalog names changes.
         private: package is a stage nothing else writes and its caller removes, so its files may be linked."""
         aliases = set()
         for entry in [x for x in old if x.id != package.id] + [package]:
             names = {entry.id, *entry.aliases}
             need(not aliases.intersection(names), "alias_collision"); aliases.update(names)
-        destination = self.root / "packages" / package.id / package.version
-        definition, displaced = destination / "character.json", None
-        if definition.is_file() and digest(definition) == package.sha256: installed = Package(destination, deep=False)
-        else:
-            stage = Path(tempfile.mkdtemp(prefix=".install-", dir=self.root))
-            try:
-                for ref in package.inventory.values():
-                    target = stage / ref["file"]; target.parent.mkdir(parents=True, exist_ok=True)
-                    self.resources.materialize(contained(package.root, ref["file"]), target, ref, source_verified=True, source_private=private)
-                self.resources.materialize(package.root / "character.json", stage / "character.json",
-                    dict(sha256=package.sha256,byte_count=(package.root/'character.json').stat().st_size), source_verified=True,
-                    source_private=private)
-                installed = Package(stage, deep=deep)
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                if destination.exists():
-                    displaced = Path(tempfile.mkdtemp(prefix=".replaced-", dir=self.root)) / "package"
-                    destination.rename(displaced)
-                stage.rename(destination)
-                installed.root = destination
-                self.resources.relocate(stage, destination)
-            except ValueError as error:
-                raise PackageError(str(error)) from error
-            finally:
-                if stage.exists(): shutil.rmtree(stage)
-        return [x for x in old if x.id != package.id] + [installed], displaced
+        parent = self.root / "packages" / package.id
+        destination = parent / package.version
+        if destination in {x.root for x in old}: destination = parent / (package.version + "-" + package.sha256[:12])
+        stage = Path(tempfile.mkdtemp(prefix=".install-", dir=self.root))
+        try:
+            for ref in package.inventory.values():
+                target = stage / ref["file"]; target.parent.mkdir(parents=True, exist_ok=True)
+                self.resources.materialize(contained(package.root, ref["file"]), target, ref, source_verified=True, source_private=private)
+            self.resources.materialize(package.root / "character.json", stage / "character.json",
+                dict(sha256=package.sha256,byte_count=(package.root/'character.json').stat().st_size), source_verified=True,
+                source_private=private)
+            installed = Package(stage, deep=deep)
+            parent.mkdir(parents=True, exist_ok=True)
+            # No catalog names it: what an earlier install left, unverified.
+            if destination.exists():
+                left = Path(tempfile.mkdtemp(prefix=".replaced-", dir=self.root))
+                destination.rename(left / "package"); shutil.rmtree(left, ignore_errors=True)
+            stage.rename(destination)
+            installed.root = destination
+            self.resources.relocate(stage, destination)
+        except ValueError as error:
+            raise PackageError(str(error)) from error
+        finally:
+            if stage.exists(): shutil.rmtree(stage)
+        return [x for x in old if x.id != package.id] + [installed]
 
     def publish(self, packages, default=None):
         if default is not None: need(default in {p.id for p in packages}, "unknown_default_character")

@@ -134,6 +134,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         super().send_response(code, message)
 
     def parse_request(self):
+        self._error_recorded = False  # one handler serves every request of a keep-alive connection
         if not super().parse_request():
             return False
         hosts = self.headers.get_all("Host", [])
@@ -741,14 +742,15 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             if stream is not None:
                 for event, data in [("stream", state)] + ([problem] if problem else []):
                     self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
-            self._pump(since, wait, seq, None if stream is None else stream.stream_epoch)
+            self._pump(since, wait, seq, stream)
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass
 
-    def _pump(self, since, wait, seq, epoch):
-        """Write since(seq) items and a heartbeat every wait, until the client goes; ids are `<epoch>-<seq>`,
-        or the bare seq when epoch is None."""
-        while True:
+    def _pump(self, since, wait, seq, stream):
+        """Write since(seq) items and a heartbeat every wait, until the client goes or stream resets; ids are
+        `<stream_epoch>-<seq>`, or the bare seq when stream is None. A client reconnecting after a reset is told of it."""
+        epoch = None if stream is None else stream.stream_epoch
+        while stream is None or stream.stream_epoch == epoch:
             for item in since(seq):
                 ident = item["seq"] if epoch is None else f"{epoch}-{item['seq']}"
                 self.wfile.write((f"id: {ident}\nevent: {item['event']}\ndata: "

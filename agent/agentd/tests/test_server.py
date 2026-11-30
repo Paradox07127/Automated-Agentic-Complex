@@ -1206,6 +1206,15 @@ class FeedTest(FeedServerCase):
                          {"stream_epoch": feed.stream_epoch, "oldest_seq": 1, "latest_seq": base})
         self.assertEqual((item["event"], item["id"]), ("announce", f"{feed.stream_epoch}-{base + 1}"))
 
+    def test_a_feed_reset_ends_the_streams_open_on_its_old_epoch(self):
+        feed = self.server.feed
+        conn, response = self.open_feed()
+        feed.publish("announce", {"kind": "before"}); self.next_event(response)
+        feed.reset(); feed.publish("announce", {"kind": "after"})
+        rest = response.fp.read().decode()
+        conn.close()
+        self.assertNotIn('"after"', rest)
+
     def test_reconnect_past_the_buffer_gets_a_gap_then_every_held_item(self):
         feed = self.server.feed
         conn, response = self.open_feed()

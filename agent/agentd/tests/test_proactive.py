@@ -552,11 +552,19 @@ class ProactiveTest(unittest.TestCase):
         self.run_for(5, CODE)
         self.p.said()
         self.assertEqual((self.p.misses, self.p._open), (0, None))
+        self.assertEqual(log.entry("p-a"), ("line", "replied"))
         # A /say after RESPONSE_WINDOW has expired does not undo a miss.
         self.voice("p-b")
         self.run_for(RESPONSE_WINDOW + 2, CODE)
         self.p.said()
         self.assertEqual(self.p.misses, 1)
+
+    def test_a_reply_to_a_thought_leaves_the_open_line_open(self):
+        self.backend.want = False
+        self.voice("p-a")
+        self.run_for(5, CODE)
+        self.p.said({"kind": "thought", "id": "t-1"})
+        self.assertEqual(self.p._open[0], "p-a")
 
     def test_dismissed_settles_the_open_line_as_a_miss(self):
         self.backend.want = False

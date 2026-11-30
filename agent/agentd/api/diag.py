@@ -94,7 +94,7 @@ class DiagMixin:
                 seq = diag.seq
                 self.wfile.write((f"id: {diag.stream_epoch}-{seq}\nevent: state\ndata: "
                                   + json.dumps(server.diag_state(), ensure_ascii=False) + "\n\n").encode())
-            self._pump(diag.since, diag.wait, seq, diag.stream_epoch)
+            self._pump(diag.since, diag.wait, seq, diag)
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass
         finally:

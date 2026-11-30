@@ -189,6 +189,22 @@ class SignalsTest(unittest.TestCase):
         self.signals.tick(self.now)
         self.assertEqual(len(self.posts), 1)
 
+    def test_a_held_approval_names_the_approval_waiting_when_it_goes_out(self):
+        self.gate.typing = True
+        self.hook('UserPromptSubmit')
+        self.hook('PermissionRequest', tool_name='Bash', tool_input={'command': 'swift test'})
+        self.now += 90
+        self.signals.tick(self.now)
+        self.assertEqual(self.posts, [])
+        self.hook('PostToolUse', tool_name='Bash', tool_input={'command': 'swift test'})
+        self.now += 5
+        self.hook('PermissionRequest', tool_name='Bash', tool_input={'command': 'make release'})
+        self.now += 100
+        self.gate.typing = False
+        self.signals.tick(self.now)
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual(self.posts[0]['text'], 'Claude Code 等待批准 make（已等待 1 分钟）')
+
     def test_away_approval_is_dropped_if_stale_on_return(self):
         self.leave()
         self.hook('UserPromptSubmit')

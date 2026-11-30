@@ -172,10 +172,13 @@ class Proactive:
             return False
 
     def said(self, reply_to=None):
-        """A /say arrived while the open line is still within RESPONSE_WINDOW: it answers it."""
+        """A /say arrived while the open line is still within RESPONSE_WINDOW: it answers it, unless reply_to names
+        something else."""
         with self._lock:
             self._close()
-            if self._open is not None:
+            if self._open is not None and reply_to in (None, {"kind": "line", "id": self._open[0]}):
+                if reply_to is None and self.log is not None:  # the caller logs a reply_to
+                    self.log.said(None, {"kind": "line", "id": self._open[0]}, self.clock())
                 self._answered(self._open[0])
 
     def feedback(self, line_id, value, channel="line"):

@@ -78,14 +78,20 @@ def main():
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
         elif args.command == "list": result = Library(args.library).entries()
         elif args.command == "check":
-            library, result = Library(args.library), []
-            for source in package_sources(args.sources):
-                try: result.append(dict(source=str(source), **library.check(source)))
-                except BAD_PACKAGE as error: result.append(dict(source=str(source), error=reason(error)))
-            # One install per character: of the versions picked, the highest; the rest are refused here, not by the install after it.
+            library, result, seen = Library(args.library), [], set()
+            for picked in args.sources:
+                try: sources = package_sources([picked])
+                except OSError as error: sources = []; result.append(dict(source=str(picked), error=reason(error)))
+                for source in [s for s in sources if s not in seen]:
+                    seen.add(source)
+                    try: result.append(dict(source=str(source), **library.check(source)))
+                    except BAD_PACKAGE as error: result.append(dict(source=str(source), error=reason(error)))
+            # One install per character: of the versions picked, the highest, a copy of the installed one last; the rest are refused
+            # here, not by the install after it.
             highest = {}
+            rank = lambda row: (version_key(row["incoming_version"]), row["relation"] != "same")
             for row in result:
-                if "id" in row and (row["id"] not in highest or version_key(row["incoming_version"]) > version_key(highest[row["id"]]["incoming_version"])):
+                if "id" in row and (row["id"] not in highest or rank(row) > rank(highest[row["id"]])):
                     highest[row["id"]] = row
             result = [row if "id" not in row or highest[row["id"]] is row else
                       dict(source=row["source"], error="duplicate_character_in_selection: " + row["id"] + " " + row["incoming_version"]) for row in result]

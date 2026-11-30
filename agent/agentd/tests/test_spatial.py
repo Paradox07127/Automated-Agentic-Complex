@@ -2204,6 +2204,22 @@ class CapabilityServerTest(ServerCase):
         self.assertEqual(self.request('PUT', '/behavior/capabilities', body)[0], 200)
         self.assertEqual(self.server.spatial.diag()['capabilities'], caps)
 
+    def test_a_report_that_races_a_switch_does_not_outlive_it(self):
+        spatial, committed, replies = self.server.spatial, threading.Event(), []
+        body = {'character_id': self.server.character, 'capabilities': {'perform': None, 'perform/chain': None}}
+        real = spatial.set_capabilities
+        def late(character, caps):
+            committed.wait(5)
+            return real(character, caps)
+        with unittest.mock.patch.object(spatial, 'set_capabilities', side_effect=late):
+            with self.server._switch_lock:  # a switch commits under it
+                worker = threading.Thread(target=lambda: replies.append(self.request('PUT', '/behavior/capabilities', body)[0]))
+                worker.start(); worker.join(0.3)
+                self.server.character = 'other'; spatial.cancel_all('character_switch')
+            committed.set(); worker.join(5)
+        self.assertEqual(replies, [409])
+        self.assertIsNone(spatial.diag()['capabilities'])
+
     def test_a_renderer_that_plays_chain_performs_reports_perform_chain(self):
         body = {'character_id': self.server.character, 'capabilities': {'perform': None, 'perform/chain': None}}
         self.assertEqual(self.request('PUT', '/behavior/capabilities', body)[0], 200)
