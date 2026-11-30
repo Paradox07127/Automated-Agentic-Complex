@@ -8,6 +8,7 @@ import os
 import re
 import threading
 
+from daemon.error_record import FILE as ERROR_FILE, ErrorLog, appender
 from fsutil import atomic_write_json
 from infra.paths import COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID
 
@@ -42,11 +43,16 @@ DEFAULTS = {
     "mode": "deny",
     "allow": {"bundle_ids": [], "app_names": [], "domains": []},
 }
+# The rules of a blacklist.json that cannot be read.
+HIDE_ALL = {"mode": "allow", "all": True, "bundles": set(), "names": set(), "domains": [], "titles": [],
+            "allow_bundles": set(), "allow_names": set(), "allow_domains": []}
 
 
 class Blacklist:
     def __init__(self, path):
         self.path = path
+        # An unreadable file or an invalid title pattern is recorded in <state>/logs, agentd's log without a shell.
+        self.errors = ErrorLog(appender(path.parent / "logs" / ERROR_FILE))
         if not path.exists():
             with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as stream:
                 stream.write(json.dumps(DEFAULTS, ensure_ascii=False, indent=2) + "\n")
@@ -65,23 +71,33 @@ class Blacklist:
                 return self._rules
             if stat.st_mode & 0o077:  # it lists what the user hides: private like the other state files
                 self.path.chmod(0o600)
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            allow = data.get("allow", {})
-            titles = []
-            for p in data.get("title_patterns", []):
-                try:
-                    titles.append(re.compile(p))
-                except re.error:
-                    pass
-            rules = {"mode": data.get("mode") if data.get("mode") in MODES else "allow",
-                     "bundles": set(data.get("bundle_ids", [])),
-                     "names": {n.casefold() for n in data.get("app_names", [])},
-                     "domains": [d.casefold() for d in data.get("domains", [])],
-                     "titles": titles,
-                     "allow_bundles": set(allow.get("bundle_ids", [])),
-                     "allow_names": {n.casefold() for n in allow.get("app_names", [])},
-                     "allow_domains": [d.casefold() for d in allow.get("domains", [])]}
-            self.data, self.mode, self._rules = data, rules["mode"], rules
+            try:
+                data = json.loads(self.path.read_text(encoding="utf-8"))
+                if not isinstance(data, dict):
+                    raise TypeError(f"top level is {type(data).__name__}, not an object")
+                allow = data.get("allow", {})
+                titles, invalid = [], []
+                for p in data.get("title_patterns", []):
+                    try:
+                        titles.append(re.compile(p))
+                    except re.error as error:
+                        invalid.append(p)
+                        self.errors.record("blacklist_pattern_invalid", f"blacklist.json title pattern invalid: {error}",
+                                           detail=f"{self.path}: {error}")
+                rules = {"mode": data.get("mode") if data.get("mode") in MODES else "allow",
+                         "bundles": set(data.get("bundle_ids", [])),
+                         "names": {n.casefold() for n in data.get("app_names", [])},
+                         "domains": [d.casefold() for d in data.get("domains", [])],
+                         "titles": titles,
+                         "allow_bundles": set(allow.get("bundle_ids", [])),
+                         "allow_names": {n.casefold() for n in allow.get("app_names", [])},
+                         "allow_domains": [d.casefold() for d in allow.get("domains", [])]}
+            except (ValueError, TypeError, AttributeError) as error:
+                # Fail closed: a file that cannot be read hides every window until it is whole again.
+                self.errors.record("blacklist_unreadable", f"blacklist.json unreadable: {type(error).__name__}",
+                                   detail=f"{self.path}: {error}")
+                data, invalid, rules = {}, [], HIDE_ALL
+            self.data, self.mode, self._rules, self.invalid_patterns = data, rules["mode"], rules, invalid
             self._mtime = mtime
             self.revision += 1
             return rules
@@ -148,6 +164,8 @@ class Blacklist:
             self._write({**self.data, "mode": mode})
 
     def _write(self, data):
+        if self._rules is HIDE_ALL:  # writing would replace the user's unreadable lists with this edit alone
+            raise RuntimeError("blacklist_unreadable")
         atomic_write_json(self.path, {**data, "schema": DEFAULTS["schema"]}, 0o600, newline=True, ensure_ascii=False,
                           indent=2)
         self._mtime = None  # reload even when the new file's mtime equals the old one's
@@ -157,7 +175,7 @@ class Blacklist:
         rules = self._load()
         app = window.get("app")
         # The deny entries win in both modes.
-        if window.get("bundle_id") in CONTROL_PANEL_BUNDLES or window.get("bundle_id") in rules["bundles"] \
+        if rules.get("all") or window.get("bundle_id") in CONTROL_PANEL_BUNDLES or window.get("bundle_id") in rules["bundles"] \
                 or isinstance(app, str) and app and app.casefold() in rules["names"]:
             return True
         host = window.get("url_host")
@@ -201,7 +219,7 @@ def entry_hides(field, value, window):
 
 def _hides_host(rules, name):
     name = normal_host(name)
-    if any(name == d or name.endswith("." + d) for d in rules["domains"]):
+    if rules.get("all") or any(name == d or name.endswith("." + d) for d in rules["domains"]):
         return True
     return rules["mode"] == "allow" and not any(name == d or name.endswith("." + d) for d in rules["allow_domains"])
 

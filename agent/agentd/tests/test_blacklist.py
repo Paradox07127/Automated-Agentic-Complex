@@ -313,11 +313,55 @@ class BlacklistTest(unittest.TestCase):
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(os.listdir(self.tmp.name), ["blacklist.json"])
 
-    def test_invalid_title_regex_pattern_is_skipped(self):
+    def errors(self):
+        """The records Blacklist wrote to <state>/logs/agentd-error.jsonl."""
+        log = Path(self.tmp.name) / "logs" / "agentd-error.jsonl"
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
+
+    def test_invalid_title_regex_pattern_is_skipped_listed_and_recorded(self):
         self.path.write_text(json.dumps({**self.deny, "title_patterns": ["[unclosed", "工资"]}), encoding="utf-8")
         bl = Blacklist(self.path)
         self.assertTrue(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "工资条"}))
         self.assertFalse(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "notes"}))
+        self.assertEqual(bl.invalid_patterns, ["[unclosed"])
+        [record] = self.errors()
+        self.assertEqual((record["component"], record["code"]), ("agentd", "blacklist_pattern_invalid"))
+        self.assertIn(str(self.path), record["detail"])
+        bl.remove("title_patterns", "[unclosed")
+        self.assertEqual(bl.invalid_patterns, [])
+
+    def test_an_unreadable_file_hides_every_window_and_is_recorded(self):
+        for text in ("{not json", "[]", json.dumps({**self.deny, "bundle_ids": 5})):
+            with self.subTest(text=text):
+                self.path.write_text(text, encoding="utf-8")
+                bl = Blacklist(self.path)
+                for window in ({}, {"app": "TextEdit", "bundle_id": "com.apple.TextEdit", "title": "notes"},
+                               {"app": "Safari", "bundle_id": "com.apple.Safari", "url_host": "example.com"}):
+                    self.assertTrue(bl.hides(window))
+                self.assertTrue(bl.hides_domain("example.com"))
+                self.assertEqual(bl.scrub({"app": "TextEdit", "title": "notes"}), HIDDEN)
+                record = self.errors()[-1]
+                self.assertEqual((record["component"], record["code"]), ("agentd", "blacklist_unreadable"))
+                self.assertIn(str(self.path), record["detail"])
+        # Once the file is whole again its lists apply.
+        self.path.write_text(json.dumps(self.deny), encoding="utf-8")
+        os.utime(self.path, ns=(self.path.stat().st_atime_ns, self.path.stat().st_mtime_ns + 10**9))
+        self.assertFalse(bl.hides({"app": "TextEdit", "bundle_id": "com.apple.TextEdit", "title": "notes"}))
+
+    def test_an_unreadable_file_is_not_overwritten_by_an_edit(self):
+        self.path.write_text("{not json", encoding="utf-8")
+        bl = Blacklist(self.path)
+        for edit in (lambda: bl.add("app_names", "Notes"), lambda: bl.allow_add("app_names", "Notes"),
+                     lambda: bl.set_mode("deny"), bl.restore_defaults):
+            with self.assertRaises(RuntimeError):
+                edit()
+        self.assertEqual(self.path.read_text(encoding="utf-8"), "{not json")
+
+    def test_a_json_decode_error_names_where_it_failed(self):
+        self.path.write_text("{not json", encoding="utf-8")
+        Blacklist(self.path)
+        [record] = self.errors()
+        self.assertIn("line 1 column 2", record["detail"])
 
 
 if __name__ == "__main__":

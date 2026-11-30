@@ -34,6 +34,27 @@ _PHONE = re.compile(
     r"(?:86[ -]*)?1[3-9](?:[ -]*[0-9]){9})(?:(?:x|ext)[0-9]+)?(?![0-9A-Za-z_])"
 )
 _HUNK = re.compile(r"^@@ -[0-9]", re.M)
+# A block cut before its END line is masked to the end of the text.
+_PRIVATE_KEY = re.compile(r"-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY-----[\s\S]*?(?:-----END \1PRIVATE KEY-----|\Z)")
+_ID_CARD = re.compile(r"(?<![0-9A-Za-z_])[1-9][0-9]{16}[0-9Xx](?![0-9A-Za-z_])")
+_SSN = re.compile(r"(?<![0-9A-Za-z_-])(?!000|666|9)[0-9]{3}-(?!00)[0-9]{2}-(?!0000)[0-9]{4}(?![0-9A-Za-z_-])")
+# Card numbers start with 2-6, so millisecond timestamps (1…) and mobiles with 86 do not reach the Luhn check.
+_CARD = re.compile(r"(?<![0-9A-Za-z_+-])[2-6](?:[ -]?[0-9]){12,18}(?![0-9A-Za-z_])")
+_ID_WEIGHTS = (7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2)
+KINDS = ("key", "email", "phone", "private_key", "card", "id_card", "ssn")
+
+
+def _luhn(digits):
+    total = 0
+    for i, digit in enumerate(reversed(digits)):
+        value = int(digit) * (2 if i % 2 else 1)
+        total += value - 9 if value > 9 else value
+    return total % 10 == 0
+
+
+def _id_check(value):
+    # GB 11643: the 18th character is the weighted sum of the first 17 digits mod 11, mapped through 10X98765432.
+    return "10X98765432"[sum(int(d) * w for d, w in zip(value, _ID_WEIGHTS)) % 11] == value[17].upper()
 
 
 def _basic_credential(value):
@@ -45,7 +66,19 @@ def _basic_credential(value):
 
 
 def _redact_text(text, contacts=True):
-    counts = {"key": 0, "email": 0, "phone": 0}
+    counts = dict.fromkeys(KINDS, 0)
+
+    def private_key(match):
+        counts["private_key"] += 1
+        return "[已遮蔽:私钥]"
+
+    def checked(kind, label, valid):
+        def mask(match):
+            if not valid(match.group()):
+                return match.group()
+            counts[kind] += 1
+            return f"[已遮蔽:{label}]"
+        return mask
 
     def key(match):
         if match.group('named') is not None:
@@ -76,12 +109,17 @@ def _redact_text(text, contacts=True):
         counts["phone"] += 1
         return "[已遮蔽:电话]"
 
+    if '-----BEGIN ' in text: text = _PRIVATE_KEY.sub(private_key, text)
     text = _KEY.sub(key, text)
     if not contacts:
         return text, counts
     # A local-part run can only start at its boundary. Trying every suffix of
     # a long code/base64 token was quadratic and held the interpreter/GIL.
     if '@' in text: text = _EMAIL.sub(email, text)
+    # Before the phone rule, which would take a run of 11 digits inside a longer number.
+    text = _ID_CARD.sub(checked("id_card", "身份证", _id_check), text)
+    text = _SSN.sub(checked("ssn", "社会安全号", lambda value: True), text)
+    text = _CARD.sub(checked("card", "银行卡", lambda value: _luhn(re.sub(r"[ -]", "", value))), text)
     diff = _HUNK.search(text) is not None
     return _PHONE.sub(phone, text), counts
 
@@ -107,7 +145,7 @@ def redact(text, contacts=True):
         value = json.loads(text, object_pairs_hook=_ObjectPairs)
     except (ValueError, RecursionError):
         return _redact_text(text, contacts)
-    counts = {'key': 0, 'email': 0, 'phone': 0}
+    counts = dict.fromkeys(KINDS, 0)
 
     def string(value):
         # Tool responses can themselves contain serialized JSON.
@@ -145,7 +183,7 @@ def redact(text, contacts=True):
 class EgressPolicy:
     def __init__(self, redact=True):
         self._redact = redact
-        self.redactions = {"key": 0, "email": 0, "phone": 0}
+        self.redactions = dict.fromkeys(KINDS, 0)
         self._lock = threading.Lock()
 
     def set_redact(self, on):
