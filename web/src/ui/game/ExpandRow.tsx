@@ -1,4 +1,5 @@
-import { createContext, useContext, useId, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { createContext, useContext, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useExitFade } from '../overlay';
 import styles from './ExpandRow.module.css';
 
 /**
@@ -69,11 +70,22 @@ export function ExpandRow({ children, body, end, open: openProp, defaultOpen = f
         )}
         <span className={styles.end}>{end}</span>
       </div>
-      {expandable && open && (
-        <div id={bodyId} className={styles.body}>
-          {body}
+      {expandable && open && <Body id={bodyId}>{body}</Body>}
+    </div>
+  );
+}
+
+/** The body opens from 0fr to 1fr; on close a copy shuts back to 0fr before it goes. */
+function Body({ id, children }: { id: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useExitFade(ref);
+  return (
+    <div ref={ref} className={styles.reveal}>
+      <div>
+        <div id={id} className={styles.body}>
+          {children}
         </div>
-      )}
+      </div>
     </div>
   );
 }

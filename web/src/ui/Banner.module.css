@@ -11,6 +11,7 @@
   background: var(--ef-raised);
   color: var(--ef-text-1);
   font: var(--ef-t-text);
+  animation: banner-in var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
 }
 
 .icon {
@@ -57,4 +58,20 @@
   align-items: center;
   gap: var(--ef-sp-8);
   margin-left: auto;
+}
+
+@keyframes banner-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .banner {
+    animation: none;
+  }
+}
+
+:global([data-reduce-motion]) .banner {
+  animation: none;
 }

@@ -10,6 +10,12 @@
   background: var(--ef-raised);
   color: var(--ef-text-1);
   font: var(--ef-t-text);
+  animation: bar-in var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
+}
+
+/* The words flicker on in three frames once the plate is in (the game's entry text flicker). */
+.bar > :is(.msg, .stale, .text) {
+  animation: bar-flicker calc(var(--ef-dur-g-flicker-step) * 3) linear var(--ef-dur-g-cell-in) both;
 }
 
 .glyph {
@@ -67,4 +73,39 @@
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+@keyframes bar-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes bar-flicker {
+  0%,
+  32% {
+    opacity: 0;
+  }
+
+  33%,
+  65% {
+    opacity: 1;
+  }
+
+  66%,
+  99% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .bar > :is(.msg, .stale, .text) {
+    animation: none;
+  }
+}
+
+:global([data-reduce-motion]) .bar,
+:global([data-reduce-motion]) .bar > :is(.msg, .stale, .text) {
+  animation: none;
 }

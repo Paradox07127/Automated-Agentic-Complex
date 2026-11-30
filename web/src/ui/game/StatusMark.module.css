@@ -39,6 +39,7 @@
   box-shadow:
     inset 0 0 0 1.5px var(--sm-ring),
     var(--ef-shadow-btn);
+  transition: color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
 .cap {
@@ -100,7 +101,7 @@
 
 .mark [data-spin] {
   transform-origin: 6px 6px;
-  animation: sm-spin 1s linear infinite;
+  animation: sm-spin var(--ef-dur-g-spin) linear infinite;
 }
 
 @keyframes sm-spin {

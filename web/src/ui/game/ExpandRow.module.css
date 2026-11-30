@@ -89,7 +89,7 @@
   border-right: 1.5px solid var(--ef-text-2);
   border-bottom: 1.5px solid var(--ef-text-2);
   transform: rotate(-45deg);
-  transition: transform 160ms var(--ef-ease-mech);
+  transition: transform var(--ef-dur-base) var(--ef-ease-g-enter);
 }
 
 .chev[data-none] {
@@ -124,13 +124,57 @@
   white-space: normal;
 }
 
+/* Open: the body grows from 0fr to 1fr and fades in; the closing copy shuts back to 0fr. The middle box clips, so the body's padding shrinks too. */
+.reveal {
+  display: grid;
+  grid-template-rows: 1fr;
+  min-width: 0;
+  animation: reveal-open var(--ef-dur-g-cell-in) var(--ef-ease-g-enter) both;
+}
+
+.reveal > * {
+  min-height: 0;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+}
+
+.reveal[data-closing] {
+  animation: reveal-shut var(--ef-dur-g-panel-out) var(--ef-ease-g-exit) both;
+}
+
+@keyframes reveal-open {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+@keyframes reveal-shut {
+  to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .chev {
     transition: none;
+  }
+
+  .reveal,
+  .reveal[data-closing] {
+    animation: none;
   }
 }
 
 :global([data-reduce-motion]) .chev,
 :global(.still) .chev {
   transition: none;
+}
+
+:global([data-reduce-motion]) .reveal,
+:global([data-reduce-motion]) .reveal[data-closing],
+:global(.still) .reveal,
+:global(.still) .reveal[data-closing] {
+  animation: none;
 }

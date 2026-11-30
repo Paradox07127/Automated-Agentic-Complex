@@ -13,6 +13,7 @@
   color: var(--sl-off);
   font: var(--ef-fw-semibold) var(--ef-fs-body) / 1.3 var(--ef-font-sans);
   white-space: nowrap;
+  transition: color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
 /* On a dark name plate the words take the dark theme's colours whatever the page's theme. */
@@ -33,6 +34,9 @@
   box-shadow:
     0 0 0 2px color-mix(in srgb, #111 48%, transparent),
     inset 0 0 0 1px color-mix(in srgb, #fff 25%, transparent);
+  transition:
+    background-color var(--ef-dur-g-btn) var(--ef-ease-g-fade),
+    box-shadow var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
 .light::after {
@@ -67,7 +71,7 @@
 
 /* Waiting for the user: the yellow lamp blinks, a dark diamond inside. */
 .lamp[data-tone='waiting'] .light {
-  animation: sl-blink 1s steps(2) infinite;
+  animation: sl-blink var(--ef-dur-g-pulse) steps(2) infinite;
 }
 
 .lamp[data-tone='waiting'] .light::after {

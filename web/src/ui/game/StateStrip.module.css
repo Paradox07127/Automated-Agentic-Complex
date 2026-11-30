@@ -15,6 +15,7 @@
   color: var(--ef-text-1);
   font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-sans);
   white-space: nowrap;
+  transition: color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
 .strip::before,
@@ -23,6 +24,7 @@
   position: absolute;
   bottom: 0;
   height: 4px;
+  transition: background-color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
 .strip::before {
@@ -86,15 +88,15 @@
   border-top: 4px solid transparent;
   border-bottom: 4px solid transparent;
   border-left: 6px solid currentColor;
-  animation: ss-chev 1.2s steps(1) infinite;
+  animation: ss-chev var(--ef-dur-g-loop) steps(1) infinite;
 }
 
 .chev i:nth-child(2) {
-  animation-delay: 0.2s;
+  animation-delay: calc(var(--ef-dur-g-loop) / 6);
 }
 
 .chev i:nth-child(3) {
-  animation-delay: 0.4s;
+  animation-delay: calc(var(--ef-dur-g-loop) / 3);
 }
 
 @keyframes ss-chev {
@@ -160,7 +162,7 @@
 
 .strip [data-spin] {
   transform-origin: 6px 6px;
-  animation: ss-spin 1s linear infinite;
+  animation: ss-spin var(--ef-dur-g-spin) linear infinite;
 }
 
 @keyframes ss-spin {

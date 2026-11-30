@@ -336,8 +336,17 @@
   cursor: progress;
 }
 
+/* Busy: the hatch slides right. Tile = one stripe period (6.5 px across -45° stripes) laid flat, so it repeats seamlessly. */
 .btn[aria-busy='true']::before {
   background-image: var(--ef-hatch);
+  background-size: 9.192px 9.192px;
+  animation: btn-hatch var(--ef-dur-g-hatch) linear infinite;
+}
+
+@keyframes btn-hatch {
+  to {
+    background-position: 9.192px 0;
+  }
 }
 
 /* Disabled: contour hidden, #121212 ring, #444444 text, #BFBFBB fill. */
@@ -371,6 +380,10 @@
   .btn :is(.contour, .dash, .sfx) {
     transition: none;
   }
+
+  .btn[aria-busy='true']::before {
+    animation: none;
+  }
 }
 
 :global([data-reduce-motion]) .btn,
@@ -378,4 +391,8 @@
 :global([data-reduce-motion]) .btn::after,
 :global([data-reduce-motion]) .btn :is(.contour, .dash, .sfx) {
   transition: none;
+}
+
+:global([data-reduce-motion]) .btn[aria-busy='true']::before {
+  animation: none;
 }
