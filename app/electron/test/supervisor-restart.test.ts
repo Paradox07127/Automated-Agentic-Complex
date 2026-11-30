@@ -54,7 +54,7 @@ test('restarting agentd passes config.json as saved since launch; an unreadable 
     writeFileSync(configPath, JSON.stringify({ ...base, mute: true, share_window_text: true }));
     await supervisor.restart();
     assert.ok(await until(20, () => supervisor.state.kind === 'running' && lines(launches).length === 2), JSON.stringify(supervisor.state));
-    assert.match(lines(launches)[1]!, / --share-window-text .* --mute /);
+    assert.match(lines(launches)[1]!, / --share-window-text --mute /);
     const pid = supervisor.pid;
     writeFileSync(configPath, '{');
     await supervisor.restart();

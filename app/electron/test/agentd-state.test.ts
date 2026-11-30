@@ -109,7 +109,7 @@ test('the agentd command line follows C9 in a fixed order', () => {
     '/r/agentd_launcher.py', '--agentd-dir', '/a/agentd', '--parent-pid', '42', '--',
     '--port', '48810', '--state-dir', '/st', '--interaction-preset', 'balanced', '--character', 'aster',
     '--privacy-config', '/s/config.json', ...PLUGIN_IDS.flatMap((id) => [id === 'light_ai' ? '--plugin-on' : '--plugin-off', id]),
-    '--share-agent-sessions', '--tts-token-file', '/s/tts-token',
+    '--tts-token-file', '/s/tts-token',
   ]);
   const all = agentdArguments(config({
     character_catalog: null, harness_sites: { 'harness.pi': '/pi' }, plugins: { computer_use: true }, share_page_text: true,
