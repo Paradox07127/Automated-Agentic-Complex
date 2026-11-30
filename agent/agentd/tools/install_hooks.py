@@ -35,11 +35,6 @@ class Refused(Exception):
     """A file this tool will not change; then it writes nothing at all."""
 
 
-def default_token_file():
-    """agentd's hook.token in the shell's default state dir."""
-    return str(hook_token(app_state_dir()))
-
-
 def example_events(name):
     """{event: its matcher or None} from the first group of each event in an example file."""
     hooks = json.loads((EXAMPLES / name).read_text(encoding="utf-8"))["hooks"]
@@ -102,8 +97,9 @@ def is_ours(group, url):
         except ValueError:
             return False
         paths, program = words, words[:1]
-    forwards = any(path.rsplit("/", 1)[-1] == "codex_hook_forward.py" for path in paths) or (
-        bool(program) and program[0].rsplit("/", 1)[-1] == hook_script_name())
+    # by path, as the installer writes them: a bare name is some other program's argument
+    forwards = any(path.endswith("/codex_hook_forward.py") for path in paths) or (
+        bool(program) and program[0].endswith("/" + hook_script_name()))
     return (forwards and "--observe" in words
             and ["--url", url] in [words[i:i + 2] for i in range(len(words) - 1)])
 
@@ -214,7 +210,7 @@ def main(argv=None):
     parser.add_argument("--claude-settings", default=CLAUDE_SETTINGS)
     parser.add_argument("--codex-home", default=CODEX_HOME)
     parser.add_argument("--url", default=f"http://127.0.0.1:{AGENTD_PORT}")
-    parser.add_argument("--token-file", default=default_token_file())
+    parser.add_argument("--token-file", default=str(hook_token(app_state_dir())))
     parser.add_argument("--python", default=sys.executable)
     parser.add_argument("--forwarder", default=FORWARDER)
     parser.add_argument("--hook-script", help="the hook runs this agentic-complex-hook (.cmd on Windows) in place of "

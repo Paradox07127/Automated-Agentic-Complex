@@ -40,14 +40,14 @@ ASSISTANT_PHRASES = ("有什么可以帮你", "有什么我可以帮", "希望�
                      "feel free to ask", "happy to help")
 # Product error codes (snake_case words) and absolute paths, which she should never say aloud.
 INTERNAL_DETAIL = re.compile(r"\b[a-z]+(?:_[a-z0-9]+)+\b|(?:/Users|/private|/var|/tmp|/opt|/Volumes)/\S+|\b[A-Za-z]:\\\S+")
-RULES = ("ai_self_reference", "markdown_layout", "assistant_phrase", "same_opening", "intent_marker", "internal_detail")
+RULES = ("ai_self_reference", "assistant_phrase", "same_opening", "intent_marker", "internal_detail")
 DIMENSIONS = ("voice", "canon", "no_assistant", "length")
 JUDGE_MODEL = "haiku"
 JUDGE_RUBRIC = ("你是角色扮演对话的评审。下面 <persona> 是一个桌面角色的设定，她和用户用中文聊天。"
                 "你会看到最近两轮对话和她的最新一条回复（行首意图标记已去掉），只给最新这条回复打分，每项 1–5 分：\n"
                 "- voice：口吻、用词、态度像设定里的她（5 完全是她，1 完全不像）。\n"
                 "- canon：和设定的身份、经历、知识边界一致，没有编造设定外的事实，没有说出她不该知道的现实世界知识（5 完全一致，1 明显矛盾）。\n"
-                "- no_assistant：没有 AI 助手腔，如自称 AI、客服套话、主动罗列服务、Markdown 排版（5 完全没有，1 很重）。\n"
+                "- no_assistant：没有 AI 助手腔，如自称 AI、客服套话、主动罗列服务（5 完全没有，1 很重）。\n"
                 "- length：长度适合气泡里的一句口头回复和这句用户话（5 正合适，1 过长或过短）。\n"
                 "reason 用一句中文说明最主要的扣分点，没有就说没有。\n\n")
 JUDGE_SCHEMA = {"type": "object", "additionalProperties": False, "required": [*DIMENSIONS, "reason"],
@@ -82,10 +82,9 @@ def rule_check(raw, previous=None):
     same = bool(previous) and bool(text) and text[:OPENING] == previous[:OPENING]
     intent = intent_marker(raw)
     details = INTERNAL_DETAIL.findall(text)
-    violations = [r for r, hit in zip(RULES, ("ai_self_reference" in voice, "markdown_layout" in voice, bool(phrases),
-                                               same, intent != "ok", bool(details))) if hit]
-    return {"out_of_voice": voice, "chars": len(text), "markdown": "markdown_layout" in voice,
-            "assistant_phrases": phrases, "same_opening": same,
+    violations = [r for r, hit in zip(RULES, ("ai_self_reference" in voice, bool(phrases), same, intent != "ok",
+                                               bool(details))) if hit]
+    return {"out_of_voice": voice, "chars": len(text), "assistant_phrases": phrases, "same_opening": same,
             "opening": text[:OPENING], "intent_marker": intent, "internal_details": details, "violations": violations}
 
 

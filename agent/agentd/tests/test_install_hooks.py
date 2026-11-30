@@ -541,7 +541,8 @@ class WindowsFormTest(InstallerCase):
                 rf" --observe --timeout 0.8 --url '{URL}' --token-file 'C:\t\hook.token'",
                 rf'"C:\Python 3\python.exe" "D:\Agent D\Codex_Hook_Forward.py" --endpoint /hook/codex --observe --url {URL}']
         others = [ours[0].replace("agentic-complex-hook.cmd", "my-hook.cmd"), ours[1].replace(" --observe", ""),
-                  ours[2].replace(URL, "http://127.0.0.1:48899"), r'cmd /c "C:\bin\agentic-complex-hook.cmd" --observe --url ' + URL]
+                  ours[2].replace(URL, "http://127.0.0.1:48899"), r'cmd /c "C:\bin\agentic-complex-hook.cmd" --observe --url ' + URL,
+                  f"custom-logger codex_hook_forward.py --observe --url {URL}"]
         for command, expected in [*((c, True) for c in ours), *((c, False) for c in others)]:
             with self.subTest(command=command):
                 self.assertEqual(install_hooks.is_ours({"hooks": [{"type": "command", "command": command}]}, URL), expected)
@@ -582,6 +583,13 @@ class MacFormTest(InstallerCase):
         code, _, err = self.run_tool("--hook-script", str(self.root / "bin" / "agentic-complex-hook.cmd"))
         self.assertEqual(code, 2)
         self.assertIn("--hook-script must be an agentic-complex-hook;", err)
+
+    def test_a_user_hook_naming_the_forwarder_without_a_path_stays(self):
+        user = {"hooks": [{"type": "command", "command": "custom-logger codex_hook_forward.py --endpoint /hook/claude"
+                                                         f" --observe --url {URL}"}]}
+        self.write_json(self.settings, {"hooks": {"Stop": [user]}})
+        self.assertEqual(self.run_tool("--uninstall", "--target", "claude")[0], 0)
+        self.assertEqual(json.loads(self.settings.read_text(encoding="utf-8")), {"hooks": {"Stop": [user]}})
 
 
 class DefaultLocationTest(unittest.TestCase):

@@ -22,7 +22,7 @@ from tools import motion_replay  # noqa: E402
 from traces.motion_lane import MotionLane  # noqa: E402
 from traces.trace_format import validate_stream  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
-from test_spatial import HELD_THINK, think_pack  # noqa: E402
+from test_spatial import HELD_THINK, TIMED_THINK, think_pack  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "motion-chooser"  # one runtime character directory per pack
 TOOL = Path(__file__).resolve().parents[1] / "tools" / "motion_replay.py"
@@ -249,41 +249,87 @@ class MotionReplayTest(unittest.TestCase):
 class ChainAnswerTest(unittest.TestCase):
     """The replay's fake renderer answers a chain perform as the renderer does."""
 
-    def test_a_held_chain_released_with_request_end_plays_its_steps_after_the_hold_and_completes(self):
+    def start(self, clips):
+        """A replay whose Spatial plays the think pack of clips, the role thinking from 1 s; the chain's id."""
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root)
-        run = motion_replay.Replay([{"kind": "spatial.began", "producer_epoch": 7, "attrs": {}}], None, root)
+        self.replay = run = motion_replay.Replay([{"kind": "spatial.began", "producer_epoch": 7, "attrs": {}}], None, root)
         self.addCleanup(run.store.db.close)
         run.begin({"seed": 1, "epoch": 7, "preset": "balanced", "stage": "normal", "session_settle": 0,
                    "session_min_hold": 0, "recovery_delay": 0})
-        sp, registry, answers = run.spatial, Registry(epoch=7), []
-        sp.set_capabilities("think", {"perform": None, "perform/chain": None})
-        sp.use_motion(MotionChooser(think_pack(root, HELD_THINK)))
-        registry.on_intent = sp.motion_intent
+        self.sp, self.registry, self.answers = run.spatial, Registry(epoch=7), []
+        self.sp.set_capabilities("think", {"perform": None, "perform/chain": None})
+        self.sp.use_motion(MotionChooser(think_pack(root, clips)))
+        self.registry.on_intent = self.sp.motion_intent
         receipt = run.receipt
-        run.receipt = lambda behavior_id, phase, reason: (answers.append((behavior_id, phase, round(run.now, 1))),
-                                                          receipt(behavior_id, phase, reason))
-
-        def clock(seconds):
-            for _ in range(round(seconds / spatial.MOTION_WAKE)):
-                run.now += spatial.MOTION_WAKE
-                sp.motion_step()
-                run.until(run.now)
-        clock(1)
-        registry.set_role_focus(role("thinking"), generation=3)
-        clock(1)
+        run.receipt = lambda behavior_id, phase, reason: (
+            self.answers.append((behavior_id, phase, round(run.now, 1))), receipt(behavior_id, phase, reason))
+        self.clock(1)
+        self.registry.set_role_focus(role("thinking"), generation=3)
+        self.clock(1)
         [chain] = [m["behavior_id"] for m in run.c1 if m["event"] == "behavior" and "chain" in (m.get("clip") or {})]
-        clock(5)
-        self.assertIn(chain, sp.active)  # the hold has no end of its own
-        registry.set_role_focus(role("done"), generation=3)
-        clock(spatial.MOTION_WAKE)
-        self.assertEqual([(m["reason"], m.get("condition")) for m in run.c1
+        return chain
+
+    def clock(self, seconds):
+        for _ in range(round(seconds / spatial.MOTION_WAKE)):
+            self.replay.now += spatial.MOTION_WAKE
+            self.sp.motion_step()
+            self.replay.until(self.replay.now)
+
+    def ended(self, chain):
+        [(phase, at)] = [(phase, at) for b, phase, at in self.answers if b == chain and phase in c1.ENDED]
+        return phase, at
+
+    def test_a_held_chain_released_with_request_end_plays_its_steps_after_the_hold_and_completes(self):
+        chain = self.start(HELD_THINK)
+        self.clock(5)
+        self.assertIn(chain, self.sp.active)  # the hold has no end of its own
+        self.registry.set_role_focus(role("done"), generation=3)
+        self.clock(spatial.MOTION_WAKE)
+        self.assertEqual([(m["reason"], m.get("condition")) for m in self.replay.c1
                           if m["event"] == "behavior_cancel" and m["behavior_id"] == chain], [("exit", "request_end")])
-        released = run.now
-        clock(3)
-        [(phase, at)] = [(phase, at) for b, phase, at in answers if b == chain and phase in c1.ENDED]
+        released = self.replay.now
+        self.clock(3)
+        phase, at = self.ended(chain)
         self.assertEqual(phase, "completed")
         self.assertAlmostEqual(at, released + 1.0, delta=spatial.MOTION_WAKE + 1e-6)  # think1_end's length
+
+    def test_a_timed_chain_plays_its_loop_for_hold_s_and_tells_spatial_each_step_it_starts(self):
+        chain = self.start(TIMED_THINK)
+        dispatched = next(m["t"] for m in self.replay.c1 if m["event"] == "behavior" and m["behavior_id"] == chain)
+        self.clock(14)
+        phase, at = self.ended(chain)
+        self.assertEqual(phase, "completed")
+        self.assertAlmostEqual(at, dispatched + 12.0, delta=spatial.MOTION_WAKE + 1e-6)  # 1 s, 5 cycles of 2 s, 1 s
+        self.assertEqual([e["attrs"]["clip"] for e in self.replay.store.export() if e["kind"] == "motion.state"
+                          and e["attrs"]["behavior_id"] == chain and e["attrs"]["phase"] == "started"],
+                         ["think1_start", "think1_loop", "think1_end"])
+
+
+class ChainRecordingTest(unittest.TestCase):
+    def test_the_choice_a_chain_s_completed_sends_replays_from_that_receipt(self):
+        """The trace holds the choice that waited for the chain's end before the completed receipt that sent it."""
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        r = Recording(root)
+        self.addCleanup(r.store.db.close)
+        pack = think_pack(root, TIMED_THINK)
+        r.spatial.set_capabilities("think", {"perform": None, "perform/chain": None})
+        r.spatial.use_motion(MotionChooser(pack, SEEDS))
+        r.run(5, {3041: lambda: r.registry.set_role_focus(role("thinking"), generation=3)})
+        [chain] = [b for b, m in r.running.items() if "chain" in (m.get("clip") or {})]
+        r.run(30, {18582: lambda: r.spatial.motion({"kind": "event", "key": "user.greet"}),
+                   19091: lambda: r.receipt(chain, "completed")})  # between two wakes of the motion clock
+        r.export(root / "recorded.ndjson")
+        events = motion_replay.read(root / "recorded.ndjson")
+        at = next(i for i, e in enumerate(events) if e["kind"] == "behavior.receipt" and e["attrs"]["phase"] == "completed"
+                  and e["attrs"]["behavior_id"] == chain)
+        self.assertEqual([(e["kind"], e["t_wall"]) for e in events[at - 2:at]],
+                         [("motion.chosen", events[at]["t_wall"]), ("behavior.dispatched", events[at]["t_wall"])])
+        (root / "packs").mkdir()
+        (root / "packs" / "think").symlink_to(pack)
+        (root / "packs" / "demo").symlink_to(FIXTURES / "demo")
+        self.assertEqual(motion_replay.replay(events, str(root / "packs"))["differences"], [])
 
 
 if __name__ == "__main__":

@@ -39,7 +39,7 @@ GENERATION = 1  # the turn generation is no motion-lane input: every behavior ge
 QUIET_SITUATION = {"fullscreen": False, "user_speaking": False, "speaking": False, "voicing": False, "line_id": None,
                    "typing": False, "absence": None, "session": None, "state": "idle", "related": [],
                    "window_id": None, "activity": None, "idle_s": None}  # observe() before the first situation
-CHOOSER_ENTRIES = {"step", "speech"}  # the calls that can make the chooser's decisions
+CHOOSER_ENTRIES = {"step", "speech", "completed"}  # the calls that can make the chooser's decisions
 BODY_ENTRIES = {"poll", "receipt", "return"}  # the calls that can make the other ones
 
 
@@ -250,20 +250,21 @@ class Replay:
         call()
 
     def wake(self, index, e):
-        """A recorded decision no input of its moment can have made: the motion clock or the poll woke there. A body
-        decision before a blocked receipt of the same moment came from that receipt's retarget."""
-        if _chooser_decision(e):
-            if not self.ran & CHOOSER_ENTRIES:
-                self.entry("step", self.step)
+        """A recorded decision no input of its moment can have made: the motion clock or the poll woke there. One before
+        a receipt of the same moment came from that receipt, which the trace holds after what it made: a body decision
+        from a blocked one's retarget, a chooser decision from a completed one sending the choice that waited for it."""
+        chooser = _chooser_decision(e)
+        if self.ran & (CHOOSER_ENTRIES if chooser else BODY_ENTRIES):
             return
-        if self.ran & BODY_ENTRIES:
-            return
-        blocked = next((i for i in range(index + 1, len(self.events)) if self.events[i]["t_wall"] == e["t_wall"]
-                        and self.events[i]["kind"] == "behavior.receipt" and i not in self.consumed
-                        and self.events[i]["attrs"]["phase"] == "blocked"), None)
-        if blocked is not None:
-            self.ran.add("receipt")
-            self.feed(blocked)
+        phase = "completed" if chooser else "blocked"
+        cause = next((i for i in range(index + 1, len(self.events)) if self.events[i]["t_wall"] == e["t_wall"]
+                      and self.events[i]["kind"] == "behavior.receipt" and i not in self.consumed
+                      and self.events[i]["attrs"]["phase"] == phase), None)
+        if cause is not None:
+            self.ran.add("completed" if chooser else "receipt")
+            self.feed(cause)
+        elif chooser:
+            self.entry("step", self.step)
         else:
             self.entry("poll", self.spatial.poll)
 
@@ -329,8 +330,7 @@ class Replay:
             behavior_id, clip = data["behavior_id"], self.live[data["behavior_id"]].get("clip") or {}
             if data.get("condition") == "request_end" and "hold" in clip:
                 steps = [clip["id"]] + clip["chain"]
-                self.queue.append((self.now + self.played(clip, steps[steps.index(clip["hold"]) + 1:]), len(self.c1),
-                                   lambda: self.ended(behavior_id)))
+                self.play(behavior_id, clip, steps[steps.index(clip["hold"]) + 1:])
             else:
                 self.receipt(behavior_id, "cancelled", None)
         if event != "behavior" or self.recorded(data["behavior_id"]) in self.answered:
@@ -343,19 +343,27 @@ class Replay:
         self.receipt(behavior_id, "running", None)
         clip = data.get("clip") or {}
         if "chain" in clip:
-            if "hold" not in clip:
-                self.queue.append((self.now + self.played(clip, [clip["id"]] + clip["chain"]), len(self.c1),
-                                   lambda: self.ended(behavior_id)))
+            self.play(behavior_id, clip, [clip["id"]] + clip["chain"])
         elif "id" in clip and not data.get("loop") and sp.chooser is not None and clip["id"] in sp.chooser.pack.lengths:
             self.queue.append((self.now + sp.chooser.pack.lengths[clip["id"]], len(self.c1),
                                lambda: self.ended(behavior_id)))
         self.queue.append((data["expires_at_ms"] / 1000, len(self.c1), lambda: self.expired(behavior_id)))
 
-    def played(self, clip, steps):
-        """Seconds a chain perform's steps play: each step's length and a timed loop's hold_s, as Spatial's lifetime of
-        it counts them."""
-        lengths, timed = self.spatial.chooser.pack.lengths, clip.get("hold_s", {})
-        return sum(lengths[c] + timed.get(c, 0.0) for c in steps)
+    def play(self, behavior_id, clip, steps):
+        """A chain perform's steps from now, each one's start told to Spatial: a one-shot for its length, a timed loop
+        to the first cycle end at or past its hold_s; the chain's end after the last, none past a hold."""
+        lengths, timed, at = self.spatial.chooser.pack.lengths, clip.get("hold_s", {}), self.now
+        for step in steps:
+            self.queue.append((at, len(self.c1), lambda step=step: self.started(behavior_id, step)))
+            if step == clip.get("hold"):
+                return
+            at += math.ceil(timed[step] / lengths[step] - 1e-6) * lengths[step] if step in timed else lengths[step]
+        self.queue.append((at, len(self.c1), lambda: self.ended(behavior_id)))
+
+    def started(self, behavior_id, clip):
+        if behavior_id in self.live:
+            self.spatial.motion_state({"behavior_id": behavior_id, "origin": "agent", "phase": "started",
+                                       "resting": False, "busy": False, "clip": clip})
 
     def ended(self, behavior_id):
         data = self.live.get(behavior_id)

@@ -25,9 +25,9 @@ class RuleCheckTest(unittest.TestCase):
         for raw in ("[intent:explain]## 总结\n还好。", "[intent:explain]有这些：\n- 一\n- 二\n- 三",
                     "[intent:explain]有这些：\n- 一\n- 二"):
             with self.subTest(raw=raw):
-                rules = rule_check(raw)
-                self.assertFalse(rules["markdown"])
-                self.assertNotIn("markdown_layout", rules["violations"])
+                self.assertEqual(rule_check(raw)["violations"], [])
+        self.assertNotIn("markdown_layout", persona_eval.RULES)
+        self.assertNotIn("Markdown", persona_eval.JUDGE_RUBRIC)  # the judge does not mark layout down either
 
     def test_assistant_phrases(self):
         rules = rule_check("[intent:offer]好的。希望对你有帮助！如果你还有其他问题请告诉我。")
@@ -72,7 +72,7 @@ def row(scenario, turn, violations, voice=None, kernel=0.01, judge_cost=0.002, s
 class SummaryTest(unittest.TestCase):
     def test_first_ten_and_last_ten_turns_of_each_scenario(self):
         rows = [row("chat", t, ["same_opening"] if t in (2, 5) else [], voice=4) for t in range(1, 21)]
-        rows[17]["rules"]["violations"] = ["assistant_phrase", "markdown_layout"]  # turn 18
+        rows[17]["rules"]["violations"] = ["assistant_phrase", "internal_detail"]  # turn 18
         rows[19]["judge"]["voice"] = 2  # turn 20
         rows += [row("task", t, ["intent_marker"], voice=None) for t in range(1, 5)]
         with tempfile.TemporaryDirectory() as tmp:
@@ -85,8 +85,8 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(chat["first"]["rule_rates"]["same_opening"], 0.2)
         self.assertEqual((chat["last"]["turns"], chat["last"]["violation_rate"]), ([11, 20], 0.1))
         self.assertEqual(chat["last"]["rule_rates"],
-                         {"ai_self_reference": 0, "markdown_layout": 0.1, "assistant_phrase": 0.1, "same_opening": 0,
-                          "intent_marker": 0, "internal_detail": 0})
+                         {"ai_self_reference": 0, "assistant_phrase": 0.1, "same_opening": 0,
+                          "intent_marker": 0, "internal_detail": 0.1})
         self.assertEqual(chat["first"]["judge_mean"], {"voice": 4, "canon": 5, "no_assistant": 4, "length": 3})
         self.assertEqual(chat["last"]["judge_mean"]["voice"], 3.8)
         task = summary["scenarios"]["task"]
