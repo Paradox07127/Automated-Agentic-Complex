@@ -25,12 +25,14 @@ class Runtime:
         if base:
             s1=pre/'s1v3.ckpt';s2=pre/f'gsv-v5-pretrained/s2G{variant}.pth'
         else:
-            assert variant=='v5dev','Only dev has been trained in these runs'
+            assert variant in ('v5dev','v5turbo'),variant
             evidence=json.loads((self.run/'gpt-weight-change.json').read_text())
             assert evidence['changed_tensors']>0,'GPT checkpoint has no verified effective training update'
-            s2vals=[json.loads(x) for x in (self.run/'train/validation.jsonl').read_text().splitlines() if json.loads(x)['epoch']>0]
-            e2=min(s2vals,key=lambda r:r['heldout_cfm_loss'])['epoch']
-            s2=next((self.run/'weights_s2').glob('*_e'+str(e2)+'_*.pth'))
+            if variant=='v5turbo':s2=pre/'gsv-v5-pretrained/s2Gv5turbo.pth'
+            else:
+                s2vals=[json.loads(x) for x in (self.run/'train/validation.jsonl').read_text().splitlines() if json.loads(x)['epoch']>0]
+                e2=min(s2vals,key=lambda r:r['heldout_cfm_loss'])['epoch']
+                s2=next((self.run/'weights_s2').glob('*_e'+str(e2)+'_*.pth'))
             s1cfg=yaml.safe_load((self.run/'s1.yaml').read_text())
             s1vals=[json.loads(x) for x in (pathlib.Path(s1cfg['output_dir'])/'validation.jsonl').read_text().splitlines()]
             e1=min(s1vals,key=lambda r:r['val_total_loss'])['epoch']
@@ -38,19 +40,23 @@ class Runtime:
         assert s1.exists() and s2.exists()
         s1sha=hashlib.sha256(s1.read_bytes()).hexdigest();s2sha=hashlib.sha256(s2.read_bytes()).hexdigest()
         if not base:
-            proofpath=self.output/'selected-checkpoint-verification.json'
+            proofpath=self.output/('selected-checkpoint-verification'+('' if variant=='v5dev' else '-'+variant)+'.json')
             proof=json.loads(proofpath.read_text()) if proofpath.exists() else {}
             if proof.get('gpt_sha256')!=s1sha or proof.get('sovits_sha256')!=s2sha:
                 original=load_weight(pre/'s1v3.ckpt')
                 selected=load_weight(s1)
                 changed=sum(not torch.equal(selected[k],original[k]) for k in selected)
-                from process_ckpt import load_sovits_new
-                adapter=load_sovits_new(str(s2))['weight']
-                lora_b=[v for k,v in adapter.items() if 'lora_B' in k]
-                nonzero_b=sum(bool(v.count_nonzero()) for v in lora_b)
-                assert changed>0 and lora_b and nonzero_b==len(lora_b),'Selected checkpoint has no verified effective update'
-                proof={'gpt_checkpoint':str(s1),'gpt_sha256':s1sha,'gpt_changed_tensors':changed,'gpt_total_tensors':len(selected),'sovits_checkpoint':str(s2),'sovits_sha256':s2sha,'lora_b_nonzero_tensors':nonzero_b,'lora_b_total_tensors':len(lora_b)}
-                proofpath.write_text(json.dumps(proof,indent=2));del original,selected,adapter,lora_b
+                assert changed>0,'Selected GPT checkpoint has no verified effective update'
+                proof={'gpt_checkpoint':str(s1),'gpt_sha256':s1sha,'gpt_changed_tensors':changed,'gpt_total_tensors':len(selected),'sovits_checkpoint':str(s2),'sovits_sha256':s2sha}
+                # v5turbo runs the untrained base SoVITS, so only the GPT update is proven.
+                if variant=='v5dev':
+                    from process_ckpt import load_sovits_new
+                    adapter=load_sovits_new(str(s2))['weight']
+                    lora_b=[v for k,v in adapter.items() if 'lora_B' in k]
+                    nonzero_b=sum(bool(v.count_nonzero()) for v in lora_b)
+                    assert lora_b and nonzero_b==len(lora_b),'Selected checkpoint has no verified effective update'
+                    proof.update(lora_b_nonzero_tensors=nonzero_b,lora_b_total_tensors=len(lora_b));del adapter,lora_b
+                proofpath.write_text(json.dumps(proof,indent=2));del original,selected
         references=[json.loads(x) for x in (self.run/'train/source.jsonl').read_text().splitlines()]
         references=[r for r in references if 3<=r['duration']<=9]
         assert references
@@ -79,9 +85,15 @@ class Runtime:
         if lexicon is not None:
             if self.lang=='zh' and lexicon.installed:self.identity['frontend_lexicon_sha256']=lexicon.LEXICON_SHA256
             if self.lang=='ja' and lexicon.ja_installed:self.identity['frontend_lexicon_sha256']=lexicon.JA_LEXICON_SHA256
+        os.environ['version']=variant
         start=time.perf_counter();self.engine=TTS(TTS_Config(str(configpath)));torch.cuda.synchronize();self.load_seconds=time.perf_counter()-start
         from text import symbols2
         self.segments=SegmentRecorder(self.engine,symbols2.symbols,attention_module=lambda:self.engine.vits_model.enc_p.mrte.cross_attention)
+        # TTS.run splits the whole text before its first segment, so split_texts tells which fragment is the request's last.
+        split=self.engine.text_preprocessor.pre_seg_text;self.split_texts=0
+        def pre_seg_text(*args,**kwargs):
+            texts=split(*args,**kwargs);self.split_texts=len(texts);return texts
+        self.engine.text_preprocessor.pre_seg_text=pre_seg_text
         # Checked before each T2S token's ar_predict_layer (both AR paths call it outside the CUDA graph, and each step waits for the GPU) and before each of the 32 CFM estimator steps. The CPU launches CFM steps ahead of the GPU, so steps already queued still run before the lock frees.
         self.cancel=None;self.cancel_hook=ModuleHook(lambda:self.engine.vits_model.cfm.estimator,self.check_cancel,pre=True)
         self.t2s_hook=ModuleHook(lambda:self.engine.t2s_model.model.ar_predict_layer,self.check_cancel,pre=True)
@@ -113,10 +125,12 @@ class Runtime:
         reference,reference_id,banksha=self.resolve_reference(reference_id)
         steps=(32 if self.variant=='v5dev' else 4) if sample_steps is None else int(sample_steps)
         cfg=(1.30 if self.variant=='v5dev' else 0.) if cfg_rate is None else float(cfg_rate)
-        assert 4<=steps<=64 and 0<=cfg<=2
-        assert .1<=temperature<=1.5 and 1<=top_k<=50 and text_split_method in ['cut3','cut5']
+        assert 1<=steps<=64 and 0<=cfg<=3
+        assert .1<=temperature<=2 and 1<=top_k<=100 and text_split_method in ['cut3','cut5']
         params={'text':text,'text_lang':self.lang,'ref_audio_path':reference['wav'],'prompt_text':reference['text'],'prompt_lang':self.lang,'top_k':15,'top_p':1.,'temperature':1.,'text_split_method':'cut5','batch_size':1,'split_bucket':False,'speed_factor':1.,'fragment_interval':FRAGMENT_INTERVAL,'seed':seed,'parallel_infer':True,'use_cuda_graph':accelerated,'use_flash_attention':accelerated,'sample_steps':32 if self.variant=='v5dev' else 4,'cfg_rate':1.30 if self.variant=='v5dev' else 0.,'return_fragment':segments,'streaming_mode':False}
         params.update(sample_steps=steps,cfg_rate=cfg,temperature=temperature,top_k=top_k,text_split_method=text_split_method)
+        # Upstream text code reads the process-wide version; the engine's own version comes from TTS_Config.
+        os.environ['version']=self.variant
         self.segments.reset();self.cancel=cancel;self.cancel_hook.ensure();self.t2s_hook.ensure()
         if accelerated:
             # Imported here, not at module load: GPT_SoVITS.Accel switches the asyncio event loop policy on import. The module name must match tools/acceleration.py, or this wraps a different class object.

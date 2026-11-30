@@ -137,7 +137,7 @@ class LoadEntryTest(unittest.TestCase):
         self.built = []
         built = self.built
         class Runtime:
-            def __init__(self, name, game_lexicon=False):
+            def __init__(self, name, variant='v5dev', game_lexicon=False):
                 built.append((name, game_lexicon))
                 self.identity = {'run': name, 'frontend_lexicon_sha256': 'lexicon-sha' if game_lexicon else None}
             def close(self):

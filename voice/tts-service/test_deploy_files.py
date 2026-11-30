@@ -15,12 +15,12 @@ class DeployFilesTest(unittest.TestCase):
                     for prefix in ('/mnt/data','/home/'):
                         self.assertNotIn(prefix,text)
 
-    def test_the_service_serves_only_health_and_the_c2_speech_stream(self):
+    def test_the_service_serves_only_health_the_c2_speech_stream_and_reference_clips(self):
         tree=ast.parse((HERE/'serve_tts.py').read_text())
         routes={(d.func.attr,d.args[0].value) for f in ast.walk(tree) if isinstance(f,ast.FunctionDef)
                 for d in f.decorator_list if isinstance(d,ast.Call) and isinstance(d.func,ast.Attribute)
                 and isinstance(d.func.value,ast.Name) and d.func.value.id=='app'}
-        self.assertEqual(routes,{('get','/health'),('post','/speech_stream')})
+        self.assertEqual(routes,{('get','/health'),('post','/speech_stream'),('get','/references'),('get','/reference_audio')})
 
     def test_cuda_image_uses_a_registry_digest(self):
         image=(HERE/'deploy/Dockerfile').read_text().splitlines()[0]

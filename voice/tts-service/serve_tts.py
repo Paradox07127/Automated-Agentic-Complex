@@ -10,14 +10,15 @@ TOKEN_FILE=os.environ.get('AAC_TTS_TOKEN_FILE')
 if not TOKEN_FILE:raise SystemExit('Set AAC_TTS_TOKEN_FILE to the TTS token file (mode 0600)')
 import anyio
 from fastapi import FastAPI,HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response,StreamingResponse
 from pydantic import BaseModel,Field,field_validator
 from gsv_shared import REPO,ROOT
 from tts_runtime import LexiconInstalled,Runtime
 from model_residency import GpuAdmission,GpuBudgetUnavailable,ModelResidency,MAX_MODELS
-from segment_meta import C2Stream,clause_fields
+from segment_meta import TOKEN_HOP_SAMPLES,C2Stream,clause_fields
 from cues import CueStream,MfaClient,load_vowel_map
 from auth import TokenAuth,load_token
+import postprocess
 HERE=pathlib.Path(__file__).resolve().parent
 def gpt_sovits_commit(source):
     """The 8-digit short commit checked out at source, 'unknown' when git cannot tell."""
@@ -51,11 +52,25 @@ class Request(BaseModel):
     accelerated:bool=False
     reference_id:str|None=None
     model_profile:str|None=Field(default=None,pattern=r'^[a-z0-9_-]+$')
+    # Replaces the registry entry's inference_parameters key by key.
+    inference_overrides:dict[str,float]|None=None
+    # None takes the registry entry's postprocess.
+    postprocess:str|None=Field(default=None,pattern=r'^(fix|none)$')
     @field_validator('text')
     @classmethod
     def text_has_speech(cls,text):
         if not text.strip():raise ValueError('text is only whitespace')
         return text
+    @field_validator('inference_overrides')
+    @classmethod
+    def overrides_in_range(cls,values):
+        limits={'temperature':(.1,2.),'top_k':(1,100),'sample_steps':(1,64),'cfg_rate':(0.,3.)}
+        for name,value in (values or {}).items():
+            if name not in limits:raise ValueError(f'unknown inference override {name}')
+            low,high=limits[name]
+            if not low<=value<=high or isinstance(low,int) and value!=int(value):raise ValueError(f'{name} must be {"an integer " if isinstance(low,int) else ""}in [{low}, {high}]')
+            if isinstance(low,int):values[name]=int(value)
+        return values
 class SpeechRequest(Request):
     session_epoch:str
     turn_id:str
@@ -72,26 +87,30 @@ class SpeechRequest(Request):
 def registry():
     path=ROOT/'state/tts-registry.json'
     return json.loads(path.read_text()) if path.exists() else {}
-def resolve(request):
-    key=request.character+':'+request.language+('@'+request.model_profile if request.model_profile else '')
-    entry=registry().get(key)
+def find_entry(character,language,model_profile):
+    entry=registry().get(character+':'+language+('@'+model_profile if model_profile else ''))
     if not entry:raise HTTPException(409,'This character/language run is not ready.')
+    return entry
+def reference_bank(entry):
+    path=ROOT/'data/adaptation-v1'/(entry['run']+'.json')
+    if not path.exists():raise HTTPException(409,'Reference bank is not ready for this character and language.')
+    bank=json.loads(path.read_text())
+    if bank['run']!=entry['run']:raise HTTPException(409,'Reference bank is for another run.')
+    return bank['reference_bank']
+def resolve(request):
+    entry=find_entry(request.character,request.language,request.model_profile)
     if entry['quality_acceptance']!='passed' and not request.allow_unvalidated_pilot:raise HTTPException(409,'Pilot quality acceptance pending; explicitly allow the unvalidated pilot to preview it.')
     reference_id=request.reference_id if request.reference_id is not None else entry.get('default_reference_id')
-    if reference_id is not None:
-        path=ROOT/'data/adaptation-v1'/(entry['run']+'.json')
-        if not path.exists():raise HTTPException(409,'Reference bank is not ready for this character and language.')
-        bank=json.loads(path.read_text())
-        if bank['run']!=entry['run'] or reference_id not in {r['id'] for r in bank['reference_bank']}:raise HTTPException(409,'Unknown reference for this character and language.')
+    if reference_id is not None and reference_id not in {r['id'] for r in reference_bank(entry)}:raise HTTPException(409,'Unknown reference for this character and language.')
     return entry
 def load_entry(entry):
     global loaded,loaded_key
-    key=(entry['run'],entry.get('game_lexicon',False))
+    key=(entry['run'],entry.get('game_lexicon',False),entry.get('variant','v5dev'))
     if loaded_key==key:return
     # Remove the public strong reference before eviction and collection.
     loaded=None;loaded_key=None;gc.unfreeze()
     try:
-        loaded=residency.load(key,lambda:Runtime(key[0],game_lexicon=key[1]))
+        loaded=residency.load(key,lambda:Runtime(key[0],variant=key[2],game_lexicon=key[1]))
         loaded_key=key
     except GpuBudgetUnavailable as error:
         raise HTTPException(503,str(error)) from error
@@ -124,18 +143,37 @@ def ndjson(worker,messages,cancelled):
                 # Hold the request slot until synthesis has actually stopped.
                 with anyio.CancelScope(shield=True):await anyio.to_thread.run_sync(thread.join)
     return Stream(events(),media_type='application/x-ndjson',headers={'Cache-Control':'no-store','X-Accel-Buffering':'no'})
-def parameters(entry):
-    values=entry.get('inference_parameters',{})
+def parameters(entry,request):
+    values={**entry.get('inference_parameters',{}),**(request.inference_overrides or {})}
     assert set(values)<=set(['temperature','top_k','text_split_method','cfg_rate','sample_steps'])
     return values
+def postprocess_mode(entry,request):
+    """'fix' or None; the request's postprocess wins over the registry entry's."""
+    mode=entry.get('postprocess') if request.postprocess is None else request.postprocess
+    assert mode in ('fix','none',None)
+    return None if mode=='none' else mode
+def send_fragment(cues,runtime,post,sr,chunk,elapsed):
+    """TTS.run yields each text segment whole, so fix runs on the whole segment before its audio and cues are sent; tail trim only on the request's last split text."""
+    meta=runtime.segments.take(len(chunk),runtime.tail_samples)
+    if post=='fix':chunk=postprocess.segment(chunk,sr,cues.stream.segments+1==runtime.split_texts)
+    cues.fragment(chunk.astype('<i2',copy=False).tobytes(),len(chunk),meta,max(0,len(chunk)-TOKEN_HOP_SAMPLES*meta['semantic_tokens']),elapsed)
 @app.get('/health')
 def health():return {'status':'running','gpt_sovits_commit':GPT_SOVITS_COMMIT,'registry':registry(),'loaded':loaded_key,'resident_models':list(resident),'cache_max_models':MAX_MODELS,'timing_kind':'20ms_rms_envelope','exact_phoneme_timing':False,'true_token_streaming':False}
+@app.get('/references')
+def references(character:str,language:str,model_profile:str|None=None):
+    entry=find_entry(character,language,model_profile)
+    return {'default_reference_id':entry.get('default_reference_id'),'references':[{'id':r['id'],'duration_s':r['acoustic']['duration_seconds'],'text':r['text']} for r in reference_bank(entry)]}
+@app.get('/reference_audio')
+def reference_audio(character:str,language:str,id:str,model_profile:str|None=None):
+    match=next((r for r in reference_bank(find_entry(character,language,model_profile)) if r['id']==id),None)
+    if match is None:raise HTTPException(404,'Unknown reference for this character and language.')
+    return Response(pathlib.Path(match['wav']).read_bytes(),media_type='audio/wav')
 @app.post('/speech_stream')
 def speech_stream(request:SpeechRequest):
     """C2 speech timeline (protocol/C2-speech-stream): speech.begin, then segment+audio+cues(revision 1) per sentence fragment; cues revision 2 as MFA replies arrive."""
     try:clause=clause_fields(request.model_dump())
     except ValueError as exc:raise HTTPException(422,str(exc))
-    entry=resolve(request);messages=queue.Queue(maxsize=4);cancelled=threading.Event()
+    entry=resolve(request);post=postprocess_mode(entry,request);messages=queue.Queue(maxsize=4);cancelled=threading.Event()
     def put(value):
         while not cancelled.is_set():
             try:messages.put(value,timeout=.2);return
@@ -145,13 +183,11 @@ def speech_stream(request:SpeechRequest):
     cues=CueStream(stream,request.language,VOWEL_MAP,MFA,cancelled)
     def worker():
         try:
-            stream.begin(request.language,{'gpt_sovits_commit':GPT_SOVITS_COMMIT,'variant':'v5dev','run':entry['run']},request.expires_at_ms,clause=clause)
+            stream.begin(request.language,{'gpt_sovits_commit':GPT_SOVITS_COMMIT,'variant':entry.get('variant','v5dev'),'run':entry['run'],'postprocess':post},request.expires_at_ms,clause=clause)
             with gpu():
                 load_entry(entry);artifact_id=uuid.uuid4().hex;runtime=loaded
-                def fragment(sr,chunk,elapsed):
-                    meta=runtime.segments.take(len(chunk),runtime.tail_samples)
-                    cues.fragment(chunk.astype('<i2',copy=False).tobytes(),len(chunk),meta,runtime.tail_samples,elapsed)
-                result=runtime.synthesize(request.text,'api-speech-'+artifact_id,request.accelerated,on_chunk=fragment,cancel=cancelled,keep_files=KEEP_FILES,reference_id=request.reference_id if request.reference_id is not None else entry.get('default_reference_id'),**parameters(entry))
+                fragment=lambda sr,chunk,elapsed:send_fragment(cues,runtime,post,sr,chunk,elapsed)
+                result=runtime.synthesize(request.text,'api-speech-'+artifact_id,request.accelerated,on_chunk=fragment,cancel=cancelled,keep_files=KEEP_FILES,reference_id=request.reference_id if request.reference_id is not None else entry.get('default_reference_id'),**parameters(entry,request))
                 if runtime.segments.ready:raise ValueError('Recorded text segments without audio')
             cues.complete(result)
         except Exception as exc:

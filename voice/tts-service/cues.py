@@ -130,7 +130,7 @@ class CueStream:
     def fragment(self,pcm,samples,meta,tail_samples,generated_after_seconds):
         with self.stream.lock:
             segment,audio=self.stream.fragment(pcm,samples,meta,tail_samples,generated_after_seconds)
-            index=segment['segment_index'];lo=segment['start_sample'];hi=lo+segment['speech_samples']
+            index=segment['segment_index'];lo=segment['start_sample'];hi=lo+min(segment['speech_samples'],samples)
             self.stream.cues(index,1,'mrte-attn',cue_items(mrte_spans(self.lang,meta['phones'],meta['attn'],lo,meta.get('parts')),self.vowel_map,lo,hi))
         if self.mfa is None:return
         done=threading.Event();self.pending.append(done)
