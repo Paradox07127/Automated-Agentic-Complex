@@ -85,7 +85,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/conversations', templates: ['/conversations'], class: 'read', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'], response: 'conversations.json' },
   { method: 'GET', path: '^/conversations/([a-f0-9]{32})/turns$', templates: ['/conversations/:conversation_id/turns'], class: 'read', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'], response: 'conversations-turns.json' },
   { method: 'GET', path: '/character/runtime', templates: ['/character/runtime'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugins: ['light_ai', 'harness_bridge'], response: 'character-runtime.json' },
-  { method: 'GET', path: '/character/models', templates: ['/character/models'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugins: ['light_ai', 'harness_bridge'] },
+  { method: 'GET', path: '/character/models', templates: ['/character/models'], class: 'read', surfaces: ['main', 'onboarding'], plugins: ['light_ai', 'harness_bridge'] },
   { method: 'GET', path: '/character/local-kernels', templates: ['/character/local-kernels'], class: 'read', surfaces: ['main', 'onboarding'] },
   { method: 'GET', path: '/character/acp/agents', templates: ['/character/acp/agents'], class: 'read', surfaces: ['main'], plugin: 'harness_bridge' },
   { method: 'GET', path: '/agent/scopes', templates: ['/agent/scopes'], class: 'read', surfaces: ['main', 'stack'], plugin: 'personal_agent' },

@@ -446,6 +446,13 @@
   ],
   [
     "GET",
+    "/character/models",
+    [
+      "ui_token"
+    ]
+  ],
+  [
+    "GET",
     "/character/local-kernels",
     [
       "ui_token"
