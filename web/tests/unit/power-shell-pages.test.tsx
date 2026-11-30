@@ -161,7 +161,7 @@ describe('每日简报 blocks', () => {
 describe('任务 off', () => {
   it('greys the page under a 已关闭 board leading to 派发任务和定时任务, with no 派发任务 to press', async () => {
     mount(TasksGate);
-    const board = await screen.findByRole('status', { name: '个人代理与自主能力' });
+    const board = await screen.findByRole('status', { name: '派发任务与定时任务' });
     expect(board.textContent).toContain('已关闭');
     expect(document.querySelector('[inert] [data-page="tasks"]')).not.toBeNull();
     expect(slotsEmpty()).toBe(true);

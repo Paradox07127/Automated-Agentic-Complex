@@ -197,7 +197,7 @@ export function OverviewPage() {
               state="off"
               mode="block"
               title="进行中"
-              reason="「个人代理与自主能力」与「编码会话」均已在设置中关闭，此处不展示执行中的角色任务、编码会话与定时任务。"
+              reason="「派发任务与定时任务」与「编码会话」均已在设置中关闭，此处不展示执行中的角色任务、编码会话与定时任务。"
               action={{ label: '前往开启', onClick: () => go({ page: 'settings', group: 'perm', item: 'plugins.personal_agent' }) }}
               more={
                 <Btn variant="ghost" size="sm" onClick={() => go({ page: 'settings', group: 'privacy', item: 'plugins.coding_sessions' })}>

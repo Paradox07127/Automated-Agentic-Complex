@@ -96,7 +96,7 @@ describe('Wave 1D gate placeholders and route gating', () => {
     cleanup();
 
     mountWithRouter(<TasksGate />);
-    expect(await screen.findByRole('status', { name: '个人代理与自主能力' })).toBeTruthy();
+    expect(await screen.findByRole('status', { name: '派发任务与定时任务' })).toBeTruthy();
     await act(async () => new Promise((r) => setTimeout(r, 50)));
     expect(req).not.toHaveBeenCalled();
     expect(sub).not.toHaveBeenCalled();

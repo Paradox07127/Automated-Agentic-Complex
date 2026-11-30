@@ -109,7 +109,7 @@ export const SWITCH_LABEL: Record<BriefSwitch, string> = {
   read: '窗口文字与网页正文',
   shot: '屏幕识读附带截图',
   code: '读取编码会话',
-  agent: '个人代理与自主能力',
+  agent: '派发任务与定时任务',
   voice: '语音播报',
 };
 
