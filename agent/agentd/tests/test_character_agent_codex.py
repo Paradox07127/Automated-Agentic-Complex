@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -258,6 +259,7 @@ class CodexNativeConfigTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(codex_runner, "AppServer", return_value=client) as server, \
                 patch.object(subject, "_command", AsyncMock(side_effect=["codex-cli 0.166.0"])):
+            backfilled(directory)
             await subject.initialize({"tools": [], "config": {"state_dir": directory, "model": "gpt-6.1-sol",
                 "cli_path": sys.executable, "auth_mode": "existing_login", "effort": "medium",
                 "native_tools": True, "workspace_dir": directory}})
@@ -287,6 +289,7 @@ class CodexNativeConfigTests(unittest.IsolatedAsyncioTestCase):
                 subject.emit = ready.append
                 with patch.object(codex_runner, "AppServer", return_value=client), \
                         patch.object(subject, "_command", AsyncMock(side_effect=["codex-cli 0.172.0"])):
+                    backfilled(directory)
                     await subject.initialize({"tools": [], "config": {"state_dir": directory, "model": model,
                         "cli_path": sys.executable, "auth_mode": "existing_login", "effort": effort,
                         "native_tools": True, "workspace_dir": directory}})
@@ -305,6 +308,7 @@ class CodexNativeConfigTests(unittest.IsolatedAsyncioTestCase):
         subject.emit = ready.append
         command = AsyncMock(side_effect=["codex-cli 0.171.0", json.dumps({"models": [{"slug": "gpt-6.1-sol"}]}), mcp_list])
         self.command = command
+        backfilled(directory)
         with patch.object(codex_runner, "AppServer", return_value=client) as server, \
                 patch.object(subject, "_command", command):
             await subject.initialize({"tools": [], "system_prompt": "Persona fixture.", "config": {
@@ -361,6 +365,100 @@ class CodexNativeConfigTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(RunnerFailure, "codex_mcp_list_unavailable"):
                 await self.start(directory, False, directory, json.dumps({"user.tools": {}}))
+
+
+def backfilled(state_dir, status="complete"):
+    """The runner's Codex state database as app-server leaves it once its startup scan of CODEX_HOME has `status`."""
+    sqlite_home = Path(state_dir) / "isolated-state-v1" / "sqlite"
+    sqlite_home.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(sqlite_home / "state_5.sqlite")
+    with db:
+        db.execute("CREATE TABLE IF NOT EXISTS backfill_state (id INTEGER PRIMARY KEY CHECK (id = 1), status TEXT NOT NULL,"
+                   " last_watermark TEXT, last_success_at INTEGER, updated_at INTEGER NOT NULL)")
+        db.execute("INSERT OR REPLACE INTO backfill_state VALUES (1, ?, NULL, 0, 0)", (status,))
+    db.close()
+
+
+# A codex CLI: `--version`, and an app-server that, like Codex's, marks its sqlite_home's state database backfilled before
+# it answers initialize. FAKE_CODEX_RECORD gets each run's argv and CODEX_HOME. An app-server whose CODEX_HOME is not
+# FAKE_CODEX_USER_HOME exits at once when FAKE_CODEX_PRESEED is "exit".
+FAKE_CODEX = r'''
+import json, os, sqlite3, sys
+from pathlib import Path
+args = sys.argv[1:]
+with open(os.environ["FAKE_CODEX_RECORD"], "a") as record:
+    record.write(json.dumps({"argv": args, "home": os.environ.get("CODEX_HOME")}) + "\n")
+if args == ["--version"]:
+    print("codex-cli 0.172.0"); sys.exit()
+if os.environ.get("CODEX_HOME") != os.environ["FAKE_CODEX_USER_HOME"] and os.environ.get("FAKE_CODEX_PRESEED") == "exit":
+    sys.exit(1)
+sqlite_home = Path(json.loads(next(a for a in args if a.startswith("sqlite_home=")).split("=", 1)[1]))
+sqlite_home.mkdir(parents=True, exist_ok=True)
+db = sqlite3.connect(sqlite_home / "state_5.sqlite")
+with db:
+    db.execute("CREATE TABLE IF NOT EXISTS backfill_state (id INTEGER PRIMARY KEY CHECK (id = 1), status TEXT NOT NULL,"
+               " last_watermark TEXT, last_success_at INTEGER, updated_at INTEGER NOT NULL)")
+    db.execute("INSERT OR REPLACE INTO backfill_state VALUES (1, 'complete', NULL, 0, 0)")
+db.close()
+replies = {"initialize": {}, "config/read": {"config": {}}, "thread/start": {"thread": {"id": "thread-1"}}}
+for raw in sys.stdin:
+    m = json.loads(raw)
+    if "id" in m:
+        sys.stdout.write(json.dumps({"id": m["id"], "result": replies[m["method"]]}) + "\n"); sys.stdout.flush()
+'''
+
+
+@unittest.skipIf(sys.platform == "win32", "the fake codex CLI is a script run through its #! line")
+class CodexBackfillPreseedTests(unittest.IsolatedAsyncioTestCase):
+    async def initialize(self, auth_mode="existing_login", preseed="complete", status=None):
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory, True)
+        state, user_home, record = directory / "state", directory / "user-codex-home", directory / "record.jsonl"
+        (state / "workspace").mkdir(parents=True); user_home.mkdir()
+        if status:
+            backfilled(state, status)
+        cli = directory / "codex"
+        cli.write_text("#!" + sys.executable + " -I\n" + FAKE_CODEX, encoding="utf-8")
+        cli.chmod(0o755)
+        subject, ready = codex_runner.CodexRunner(), []
+        subject.emit = ready.append
+        with patch.dict(os.environ, {"CODEX_HOME": str(user_home), "FAKE_CODEX_USER_HOME": str(user_home),
+                                     "FAKE_CODEX_RECORD": str(record), "FAKE_CODEX_PRESEED": preseed}):
+            await subject.initialize({"tools": [], "config": {"state_dir": str(state), "model": "gpt-6.1-sol",
+                "cli_path": str(cli), "auth_mode": auth_mode, "api_key": "synthetic-key", "native_tools": True,
+                "workspace_dir": str(directory)}})
+        await subject.client.disconnect()
+        self.assertEqual([event["type"] for event in ready], ["ready"])
+        runs = [json.loads(line) for line in record.read_text(encoding="utf-8").splitlines()]
+        servers = [(run["home"], next(a for a in run["argv"] if a.startswith("sqlite_home=")))
+                   for run in runs if "app-server" in run["argv"]]
+        return state.resolve(), str(user_home), servers
+
+    async def test_a_new_state_database_is_backfilled_from_an_empty_home_before_the_runner_starts(self):
+        state, user_home, servers = await self.initialize()
+        self.assertEqual(len(servers), 2)
+        (preseed_home, preseed_sqlite), (runner_home, runner_sqlite) = servers
+        self.assertEqual(preseed_sqlite, runner_sqlite)
+        self.assertEqual(runner_home, user_home)
+        self.assertNotEqual(preseed_home, user_home)
+        self.assertTrue(Path(preseed_home).is_relative_to(state))
+        self.assertFalse(Path(preseed_home).exists())
+
+    async def test_an_unfinished_state_database_is_backfilled_first(self):
+        _, user_home, servers = await self.initialize(status="pending")
+        self.assertEqual([home == user_home for home, _ in servers], [False, True])
+
+    async def test_a_backfilled_state_database_starts_only_the_runner(self):
+        _, user_home, servers = await self.initialize(status="complete")
+        self.assertEqual([home for home, _ in servers], [user_home])
+
+    async def test_a_failed_preseed_does_not_stop_the_runner(self):
+        _, user_home, servers = await self.initialize(preseed="exit")
+        self.assertEqual([home == user_home for home, _ in servers], [False, True])
+
+    async def test_a_private_codex_home_is_not_preseeded(self):
+        state, _, servers = await self.initialize(auth_mode="api_key")
+        self.assertEqual([home for home, _ in servers], [str(state / "codex")])
 
 
 # An app server that answers turn/start late ("slow-start"), with 600 notifications behind it ("flood") or with the

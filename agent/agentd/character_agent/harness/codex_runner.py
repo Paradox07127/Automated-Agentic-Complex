@@ -10,6 +10,8 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
+import sqlite3
 import sys
 import threading
 
@@ -350,6 +352,54 @@ def discard_log_db(root):
             entry.unlink(missing_ok=True)
 
 
+# An empty CODEX_HOME has no sessions to scan, so its app-server answers initialize in well under a second; this is
+# the budget of the runner's other codex commands (_command).
+PRESEED_TIMEOUT = 10
+
+
+def backfill_complete(sqlite_home):
+    """Whether Codex's newest state database in sqlite_home (state_<schema>.sqlite) has finished its one-time copy of
+    CODEX_HOME's sessions; until it has, every app-server start scans all of them before answering initialize."""
+    databases = [path for path in Path(sqlite_home).glob("state_*.sqlite") if re.fullmatch(r"state_[0-9]+\.sqlite", path.name)]
+    if not databases:
+        return False
+    newest = max(databases, key=lambda path: int(path.name[6:-7]))
+    try:
+        db = sqlite3.connect(newest.as_uri() + "?mode=ro", uri=True, timeout=1)
+    except sqlite3.Error:
+        return False
+    try:
+        return db.execute("SELECT status FROM backfill_state WHERE id = 1").fetchone() == ("complete",)
+    except sqlite3.Error:
+        return False
+    finally:
+        db.close()
+
+
+async def preseed_backfill(cli, env, settings, home):
+    """Starts app-server once on an empty CODEX_HOME (home, removed afterwards) and the runner's sqlite_home, so its
+    state database is marked backfilled without the user's sessions. None, or why it is still not."""
+    async def refuse(_method, _params):
+        raise RunnerFailure("not_answered")
+    shutil.rmtree(home, ignore_errors=True)
+    home.mkdir(mode=0o700)
+    argv = [cli]
+    for key in ("sqlite_home", "log_dir", "check_for_update_on_startup", "analytics.enabled"):
+        argv.extend(["-c", key + "=" + toml_value(settings[key])])
+    server = AppServer(argv + ["app-server", "--listen", "stdio://"], {**env, "CODEX_HOME": str(home)}, str(home), refuse)
+    try:
+        await server.start()
+        # app-server answers initialize only once its startup backfill has finished.
+        await server.request("initialize", {"clientInfo": {"name": "endfield_personal_agent", "version": "1"},
+                                            "capabilities": {"experimentalApi": True}}, timeout=PRESEED_TIMEOUT)
+    except (OSError, RunnerFailure, asyncio.TimeoutError) as error:
+        return str(error) or type(error).__name__
+    finally:
+        await server.disconnect()
+        shutil.rmtree(home, ignore_errors=True)
+    return None if backfill_complete(settings["sqlite_home"]) else "backfill_not_complete"
+
+
 class AppServer:
     def __init__(self, argv, env, cwd, handler, *, process_group=False):
         self.argv, self.env, self.cwd, self.handler = argv, env, cwd, handler
@@ -551,6 +601,11 @@ class CodexRunner(Runner):
             except (ValueError, TypeError, KeyError, RunnerFailure) as error:
                 raise RunnerFailure("codex_mcp_list_unavailable") from error
         settings = policy_settings(root, catalog, config, mcp_names)
+        # The user's own CODEX_HOME would copy all of its sessions into a new state database first.
+        if config.get("auth_mode") == "existing_login" and not backfill_complete(settings["sqlite_home"]):
+            failure = await preseed_backfill(cli, env, settings, root / "codex-preseed-home")
+            if failure:
+                print(f"codex runner could not preseed its state database: {failure}", file=sys.stderr)
 
         argv = [cli]
         for key, value in settings.items():
