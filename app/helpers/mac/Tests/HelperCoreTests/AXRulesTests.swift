@@ -12,6 +12,8 @@ final class AXRulesTests: XCTestCase {
         XCTAssertTrue(AXRules.isSecure(role: "AXTextField", subrole: nil, title: "Password", description: nil))
         XCTAssertTrue(AXRules.isSecure(role: "AXTextField", subrole: nil, title: nil, description: "请输入密码"))
         XCTAssertTrue(AXRules.isSecure(role: "AXTextField", subrole: nil, title: "交易口令", description: nil))
+        XCTAssertTrue(AXRules.isSecure(role: "AXTextField", subrole: "AXPasswordInput", title: nil, description: nil))
+        XCTAssertTrue(AXRules.isSecure(role: "AXPasscodeView", subrole: nil, title: nil, description: nil))
         XCTAssertFalse(AXRules.isSecure(role: "AXStaticText", subrole: nil, title: "Password", description: "Enter password"))
         XCTAssertFalse(AXRules.isSecure(role: "AXHeading", subrole: nil, title: "Security & Password", description: nil))
         XCTAssertFalse(AXRules.isSecure(role: "AXGroup", subrole: nil, title: "密码设置", description: "secure section"))

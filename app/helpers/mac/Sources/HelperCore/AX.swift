@@ -144,17 +144,16 @@ final class AXReader {
 enum AXRules {
     static let editableRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox"]
     static let editableSubroles: Set<String> = ["AXSearchField", "AXSecureTextField"]
-    static let passwordRoles: Set<String> = ["AXSecureTextField", "IsPassword"]
     static let caretMargin: CGFloat = 40
     static let bannerWidth: ClosedRange<CGFloat> = 200...600
     static let bannerHeight: ClosedRange<CGFloat> = 40...400
     /// Her window level: IME windows at or above it are above her already.
     static let ownLayer = 25
 
-    /// Password roles/subroles, or editable input controls whose title or description names a secret.
+    /// A role or subrole that names a secret, or an editable input control whose title or description names one.
     static func isSecure(role: String?, subrole: String?, title: String?, description: String?) -> Bool {
-        if let role, passwordRoles.contains(role) { return true }
-        if let subrole, passwordRoles.contains(subrole) { return true }
+        let kind = [role ?? "", subrole ?? ""].joined(separator: " ").lowercased()
+        if C12Ops.secureKeywords.contains(where: kind.contains) { return true }
         guard isEditable(role: role, subrole: subrole) else { return false }
         let identity = [title ?? "", description ?? ""].joined(separator: " ").lowercased()
         return C12Ops.secureKeywords.contains(where: identity.contains)

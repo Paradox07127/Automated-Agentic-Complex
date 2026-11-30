@@ -354,6 +354,7 @@ inline HWND front_window(DWORD pid) {
 // The window's thread answers a message within 50 ms. UIA's calls into a window whose thread is busy or hung wait up
 // to its ConnectionTimeout; one this helper may not send messages to (a higher integrity level) counts as answering.
 inline bool answers(HWND hwnd) {
+    SetLastError(ERROR_SUCCESS);
     if (SendMessageTimeoutW(hwnd, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 50, nullptr)) return true;
     return GetLastError() == ERROR_ACCESS_DENIED;
 }

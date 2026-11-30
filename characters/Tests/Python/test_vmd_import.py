@@ -195,7 +195,8 @@ class VmdImportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'already_imported'):append_clip(self.root,path,doc,'authored',q,t,30,dict(vmd_sha256='b'*64))
         self.assertEqual({p.name for p in (self.root/'clips').iterdir()},{'authored.json','authored.keys','authored.oracle'})
         self.assertEqual([c['file'] for c in json.loads(path.read_text())['clips']],['clips/authored.json'])
-        for name,reason in [('Authored','clip_name_collision'),('a/b','unsafe_clip_name'),('','unsafe_clip_name'),('x'*121,'unsafe_clip_name')]:
+        for name,reason in [('Authored','clip_name_collision'),('a/b','unsafe_clip_name'),('','unsafe_clip_name'),('x'*121,'unsafe_clip_name'),
+                            ('NUL','unsafe_clip_name'),('COM1.demo','unsafe_clip_name'),('lpt9','unsafe_clip_name'),('._dance','unsafe_clip_name')]:
             with self.subTest(name=name),self.assertRaisesRegex(ValueError,reason):append_clip(self.root,path,doc,name,q,t,30,dict(vmd_sha256='b'*64))
         self.assertEqual(len(list((self.root/'clips').iterdir())),3)
     def testInteractionClipFilesTakeTheClipName(self):

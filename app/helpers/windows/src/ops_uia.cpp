@@ -99,7 +99,7 @@ Outcome overlays_read(IUIAutomation* automation, const std::vector<Overlay>& win
             ComPtr<IUIAutomationElementArray> found;
             if (reads.timed_out || !reads.ok(automation->ElementFromHandleBuildCache(w.hwnd, cache, &window)) ||
                 !window ||
-                !reads.ok(window->FindAllBuildCache(w.input_host ? TreeScope_Descendants : TreeScope_Element,
+                !reads.ok(window->FindAllBuildCache(w.input_host ? TreeScope_Subtree : TreeScope_Element,
                                                     either.Get(), cache, &found))) {
                 continue;
             }
@@ -1166,6 +1166,8 @@ Outcome ax_dialog_buttons(const json::Value& params) {
 // Banners: the shell experience host's core windows on screen, where toasts show (what else it shows there opens at
 // the user's click). A window whose thread does not answer (uia::answers, once a thread) is left out of the IME read.
 Outcome ax_overlays(const json::Value&) {
+    // The thread probes and the UIA read share one kProbeMs, under the op's timeout.
+    ULONGLONG deadline = GetTickCount64() + uia::kProbeMs;
     json::Value banners = json::array();
     std::vector<Overlay> windows;
     std::map<DWORD, std::wstring> exes;
@@ -1180,10 +1182,14 @@ Outcome ax_overlays(const json::Value&) {
         }
         DWORD thread = GetWindowThreadProcessId(w.hwnd, nullptr);
         auto known = answering.find(thread);
-        if (known == answering.end()) known = answering.emplace(thread, uia::answers(w.hwnd)).first;
+        if (known == answering.end()) {
+            known = answering.emplace(thread, GetTickCount64() < deadline && uia::answers(w.hwnd)).first;
+        }
         if (known->second) windows.push_back({w.hwnd, exe->second == L"textinputhost.exe"});
     }
-    return uia::on_uia(uia::kProbeMs, 0, [windows, banners](IUIAutomation* automation) {
+    ULONGLONG now = GetTickCount64();
+    DWORD left = now < deadline ? static_cast<DWORD>(deadline - now) : 0;
+    return uia::on_uia(left, 0, [windows, banners](IUIAutomation* automation) {
         return overlays_read(automation, windows, banners);
     });
 }

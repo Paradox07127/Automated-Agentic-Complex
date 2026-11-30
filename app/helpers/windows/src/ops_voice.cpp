@@ -728,7 +728,8 @@ bool g_ptt_registered = false, g_ptt_down = false;
 bool g_ptt_typed = false;  // ptt.typed went out for this hold
 Combo g_combo;
 unsigned g_held = 0;  // one bit per physical modifier key, left and right apart
-std::atomic<bool> g_ptt_live{false};
+// The current registration's: each ptt.register replaces it, so an event chosen before then never goes out after.
+std::shared_ptr<std::atomic<bool>> g_ptt_live = std::make_shared<std::atomic<bool>>(false);
 
 unsigned held_modifiers() {
     unsigned out = 0;
@@ -770,10 +771,13 @@ void probe_holds() {
     }
 }
 
-void ptt_answered() { g_ptt_live = true; }
+void ptt_answered() {
+    std::lock_guard<std::mutex> hold(g_ptt_lock);
+    *g_ptt_live = true;
+}
 
 void ptt_probe_answered() {
-    g_ptt_live = true;
+    ptt_answered();
     try {
         std::thread(probe_holds).detach();
     } catch (const std::exception&) {
@@ -869,8 +873,10 @@ Outcome mic_stop(const json::Value& params) {
 void ptt_key(unsigned vkey, unsigned make_code, unsigned flags) {
     bool up = (flags & RI_KEY_BREAK) != 0, extended = (flags & RI_KEY_E0) != 0;
     const char* event = nullptr;
+    std::shared_ptr<std::atomic<bool>> live;
     {
         std::lock_guard<std::mutex> hold(g_ptt_lock);
+        live = g_ptt_live;
         unsigned bit = 0;
         if (vkey == VK_CONTROL) bit = extended ? 0x02 : 0x01;
         else if (vkey == VK_MENU) bit = extended ? 0x08 : 0x04;
@@ -895,7 +901,7 @@ void ptt_key(unsigned vkey, unsigned make_code, unsigned flags) {
             event = "ptt.up";
         }
     }
-    if (event) send_event(event, json::object(), g_ptt_live);
+    if (event) send_event(event, json::object(), *live);
 }
 
 Outcome ptt_register(const json::Value& params) {
@@ -910,7 +916,8 @@ Outcome ptt_register(const json::Value& params) {
     if (g_ptt_registered && g_combo == wanted) return out;
     if (!wanted.right_alt && hotkey_taken(wanted)) return failure("hotkey_taken", "another program holds the combo");
     // No event of the old combo follows, and none of the new one before this answer.
-    g_ptt_live = false;
+    *g_ptt_live = false;
+    g_ptt_live = std::make_shared<std::atomic<bool>>(false);
     g_combo = wanted;
     g_ptt_registered = true;
     g_ptt_down = false;
@@ -921,7 +928,7 @@ Outcome ptt_register(const json::Value& params) {
 Outcome ptt_unregister(const json::Value&) {
     std::lock_guard<std::mutex> hold(g_ptt_lock);
     bool had = g_ptt_registered;
-    g_ptt_live = false;
+    *g_ptt_live = false;
     g_ptt_registered = g_ptt_down = false;
     json::Value result = json::object();
     result.set("unregistered", json::boolean(had));
