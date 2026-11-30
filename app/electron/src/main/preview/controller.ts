@@ -10,16 +10,12 @@ import type { CameraView, PreviewSelection, StageControl } from './session.ts';
 /** A generated clip's files, as `avatar.preview.playGenerated` wrote them. */
 export interface GeneratedFiles { meta: string; keys: string }
 
-/** A selection with a generated clip in place of its clip; `take` tells one play of the files from the next, as they are
- *  rewritten in place. */
-export type PreviewLoad = PreviewSelection & { generated?: GeneratedFiles & { take: number } };
-
 /** The preview in the main window. */
 export interface PreviewView {
   /** Shows the preview over `rect`, CSS px of the page's viewport; nothing without a window. */
   place(rect: PreviewRect): void;
   /** Plays `selection` in the placed preview; true once it is drawn, false without a preview. */
-  load(selection: PreviewLoad): Promise<boolean>;
+  load(selection: PreviewSelection): Promise<boolean>;
   /** Preview `sequence` in the drawn preview; `unavailable` without one. */
   sequence(clips: string[], blendSeconds: number[]): Promise<void>;
   /** Preview `view`; nothing without a preview. */
@@ -47,6 +43,10 @@ export interface PreviewControllerOptions {
 
 const hostError = (text: string) => new BridgeFailure('failed', text);
 
+type Shown = { rect: PreviewRect; action: string | null; loop: boolean; revision: number; stage: boolean };
+/** The same page selection: a resize or a new expression keeps it. */
+const sameSelection = (a: Shown, b: Shown | null) => b !== null && a.action === b.action && a.revision === b.revision && a.stage === b.stage;
+
 /** ms a new stage size has to hold before the view loads at it: the stage's transitions run 300 ms, and each output the
  *  service has not drawn builds its actor again. */
 const SIZE_SETTLE_MS = 150;
@@ -57,8 +57,11 @@ export class PreviewController implements PreviewHost {
   private request = 0;
   /** The rect placed last, null after a hide. */
   private placed: PreviewRect | null = null;
-  /** The page's last show, which a new expression or generated clip shows again. */
-  private shown: { rect: PreviewRect; action: string | null; loop: boolean; revision: number; stage: boolean } | null = null;
+  /** The page's last show, which a new expression or generated clip shows again; a hide keeps it, so the next show can tell a new
+   *  selection from the same one. */
+  private shown: Shown | null = null;
+  /** The newest show's outcome, which a show it superseded answers with; null after a hide. */
+  private latest: Promise<boolean> | null = null;
   /** The expression she plays, for the character it was picked on. */
   private expression: { character: string; id: string } | null = null;
   /** The generated clip playing in place of the action, until the page shows another action or revision. */
@@ -77,12 +80,21 @@ export class PreviewController implements PreviewHost {
     return this.options.view.position;
   }
 
-  async show(rect: PreviewRect, action: string | null, loop: boolean, revision: number, stage = false): Promise<boolean> {
+  /** A show a newer one superseded (the page's, or an expression's or generated clip's) answers with the newer one's outcome. */
+  show(rect: PreviewRect, action: string | null, loop: boolean, revision: number, stage = false): Promise<boolean> {
+    const newer = (): Promise<boolean> | null => (this.latest !== answer ? this.latest : null);
+    const answer: Promise<boolean> = this.load({ rect, action, loop, revision, stage })
+      .then((on) => (on ? true : newer() ?? false), (e: unknown) => newer() ?? Promise.reject(e));
+    this.latest = answer;
+    return answer;
+  }
+
+  private async load(shown: Shown): Promise<boolean> {
+    const { rect, action, loop, revision, stage } = shown;
     this.request += 1;
     const expected = this.request;
-    const last = this.shown;
-    if (last !== null && (last.action !== action || last.revision !== revision || last.stage !== stage)) this.generated = null;
-    this.shown = { rect, action, loop, revision, stage };
+    if (this.shown !== null && !sameSelection(shown, this.shown)) this.generated = null;
+    this.shown = shown;
     const resized = this.placed !== null && (this.placed.w !== rect.w || this.placed.h !== rect.h);
     this.placed = rect;
     this.options.view.place(rect);
@@ -137,10 +149,15 @@ export class PreviewController implements PreviewHost {
     return this.again();
   }
 
-  /** Plays the generated clip in `files` in place of the action of her last show; false before the page has shown her. */
-  playGenerated(files: GeneratedFiles): Promise<boolean> {
+  /** Plays the generated clip `fetch` writes in place of the action of her last show; false while she is not shown, or when her
+   *  character or the page's selection changed while it fetched. */
+  async playGenerated(fetch: () => Promise<GeneratedFiles>): Promise<boolean> {
     const character = this.options.avatar().character;
-    if (character === null) return Promise.reject(hostError('角色还没连上'));
+    if (character === null) throw hostError('角色还没连上');
+    const s = this.shown;
+    if (s === null || this.placed === null) return false;
+    const files = await fetch();
+    if (this.placed === null || !sameSelection(s, this.shown) || this.options.avatar().character !== character) return false;
     this.takes += 1;
     this.generated = { ...files, character, take: this.takes };
     return this.again();
@@ -148,17 +165,17 @@ export class PreviewController implements PreviewHost {
 
   private again(): Promise<boolean> {
     const s = this.shown;
-    return s === null ? Promise.resolve(false) : this.show(s.rect, s.action, s.loop, s.revision, s.stage);
+    return s === null || this.placed === null ? Promise.resolve(false) : this.show(s.rect, s.action, s.loop, s.revision, s.stage);
   }
 
   hide(): void {
     this.request += 1;
     this.placed = null;
-    this.shown = null;
+    this.latest = null;
     this.options.view.hide();
   }
 
-  /** A package was published, removed or baked again (the avatar restarts after each): the next show reads the library anew. */
+  /** A package was published, removed or baked again: the next show reads the library anew. */
   packagesChanged(): void {
     this.libraries.clear();
   }

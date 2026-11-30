@@ -12,7 +12,7 @@ import { type Composition, prepareComponents, setComposition } from './component
 import { readCatalog } from './config.ts';
 import { writeAtomic } from './files.ts';
 import { appendLog } from './log.ts';
-import { configText, writeObject } from './ops/settings.ts';
+import { configText } from './ops/settings.ts';
 import { pythonFlags } from './platform/index.ts';
 
 interface Distribution { id: string; layout: 'portable' | 'split'; port: number; buildVersion: string; defaultCharacter: string | null }
@@ -95,13 +95,18 @@ const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex')
  * Removes what an upgrade or import superseded in `library`: package directories and native bundles its
  * current.json does not name, and the temporary directories of an import that did not finish. Only before agentd and the renderer start, when no reader holds an older catalog.
  */
-function pruneLibrary(library: string): void {
+function pruneLibrary(library: string, log: (line: string) => void): void {
   // Nothing is enumerated or removed through a symlink or junction: a linked library, `packages` or package directory stays.
   const linked = (path: string) => lstatSync(path).isSymbolicLink();
   if (linked(library)) return;
   const root = realpathSync(library);
   const remove = (path: string) => {
-    if (realpathSync(path).startsWith(root + sep)) rmSync(path, { recursive: true });
+    try {
+      if (realpathSync(path).startsWith(root + sep)) rmSync(path, { recursive: true });
+    } catch (e) {
+      // A file another process still holds (an indexer, antivirus): a later launch removes it.
+      log(`library prune left ${path}: ${e instanceof Error ? e.message : String(e)}`);
+    }
   };
   const current = JSON.parse(readFileSync(join(library, 'current.json'), 'utf8')) as
     { native_bundle?: { file?: string }; characters: { definition: { file: string } }[] };
@@ -121,7 +126,7 @@ function pruneLibrary(library: string): void {
     }
   }
   for (const name of readdirSync(library)) {
-    if (/^native-.*\.json$/.test(name) && name !== current.native_bundle?.file) rmSync(join(library, name));
+    if (/^native-.*\.json$/.test(name) && name !== current.native_bundle?.file) remove(join(library, name));
     // character_library.py's temporary directories, left by an import or install that did not finish.
     else if (/^\.(import|install|replaced)-/.test(name) && !linked(join(library, name))) remove(join(library, name));
   }
@@ -279,7 +284,7 @@ export function preparePackaged(options: { resources: string; supportBase: strin
   // Validate the complete prospective config before changing the old one.
   parseConfig(text, { supportDir: support, agentdStateDir, catalog: (path) => readCatalog(path, platform), platform });
   if (original !== text) {
-    writeObject(configPath, config);
+    writeAtomic(configPath, text, 0o600);
     if (migrationLog !== null && typeof config.character_catalog === 'string') {
       // Old generations only pin blocks of replaced app bundles; the new one holds its own clones.
       const current = basename(dirname(config.character_catalog)), libraries = join(support, 'character-libraries');
@@ -297,7 +302,7 @@ export function preparePackaged(options: { resources: string; supportBase: strin
     }
   }
   if (typeof config.character_catalog === 'string' && dirname(dirname(config.character_catalog)) === join(support, 'character-libraries')) {
-    pruneLibrary(dirname(config.character_catalog));
+    pruneLibrary(dirname(config.character_catalog), (line) => appendLog(logDir(), 'companion', line));
   }
   return { configPath, composition: resolved, webRoot: join(webUI, 'ui') };
 }

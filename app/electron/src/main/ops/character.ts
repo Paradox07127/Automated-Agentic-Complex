@@ -433,6 +433,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     const finish = async () => {
       finished = true;
       ctx.library!.rosterChanged();
+      ctx.preview?.packagesChanged();
       const current = await currentCharacter(ctx);
       // A renderer stopped for want of a character starts on the new roster; one showing a replaced package, on its new one.
       if (current === null && ctx.supervisor) {
@@ -452,6 +453,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           const i = todo.indexOf(c), replace = c.relation !== 'new';
           try {
             await imports(ctx).tracker.run('package', `第 ${i + 1}/${todo.length} 个：${c.name}`, async (progress) => {
+              // The user confirmed this check's relation; checked again under the held switch, so no import of ours runs between.
+              const again = await ctx.library!.runTool('character_tool.py', ['check', c.source, '--library', library]);
+              if (again.status !== 0) throw new Error(again.stderr.trim());
+              const now = checkedPackages(again.last)[0];
+              if (now === undefined || 'error' in now || now.id !== c.id || now.incomingVersion !== c.incomingVersion
+                || now.installedVersion !== c.installedVersion || now.relation !== c.relation) throw new Error('识别结果已失效，请重新导入');
               const reply = await ctx.library!.runTool('character_tool.py', ['install', c.source, '--library', library,
                 '--validate-with', ctx.library!.validationHost(), ...(replace ? ['--replace'] : [])], progress);
               if (reply.status !== 0) throw new Error(reply.stderr.trim());
@@ -671,10 +678,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         return { ok: false, reason: e instanceof NotSentError ? 'offline' : e instanceof Error ? e.message : String(e) };
       }
       const { status, body } = reply;
-      if (status === 200 && typeof body?.id === 'string' && typeof body.length_s === 'number') {
-        return { ok: true, id: body.id, seconds: body.length_s };
+      const motion = body?.motion;
+      if (status === 200 && isObject(motion) && typeof motion.id === 'string' && typeof motion.length_s === 'number') {
+        return { ok: true, id: motion.id, seconds: motion.length_s };
       }
-      if (status === 409) return { ok: false, reason: 'no_service' };
+      if (status === 409 && body?.error === 'no_service') return { ok: false, reason: 'no_service' };
       if (status === 400) return { ok: false, reason: 'invalid' };
       return { ok: false, reason: typeof body?.error === 'string' ? body.error : `HTTP ${status}` };
     },

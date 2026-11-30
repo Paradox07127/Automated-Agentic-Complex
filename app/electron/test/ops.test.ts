@@ -659,7 +659,8 @@ test('open.* takes a POSIX absolute path on macOS and drive or UNC paths on Wind
   assert.ok(localPath('d:\\x', 'win32'));
   assert.ok(localPath('\\\\server\\share\\a.md', 'win32'));
   for (const bad of ['/tmp/a.md', '\\\\server', '\\\\server\\', 'C:a.md', 'a.md', 'C:\\a\\..\\b.md', 'C:\\a/../b.md', 'C:\\a\u0007.md',
-    `C:\\${'x'.repeat(4094)}`]) {
+    `C:\\${'x'.repeat(4094)}`, '\\\\.\\pipe\\a.md', '\\\\.\\PhysicalDrive0\\a.md', '\\\\?\\C:\\a.md', '\\\\?\\UNC\\server\\share\\a.md',
+    '\\\\?/C:/a.md']) {
     assert.ok(!localPath(bad, 'win32'), bad);
   }
 });

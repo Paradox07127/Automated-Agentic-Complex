@@ -146,7 +146,8 @@ export function packagePickerProperties(platform: NodeJS.Platform = process.plat
 export function localPath(path: string, platform: NodeJS.Platform = process.platform): boolean {
   if (platform !== 'win32') return isLocalPath(path);
   // eslint-disable-next-line no-control-regex
-  return (/^[A-Za-z]:[\\/]/.test(path) || /^\\\\[^\\/]+[\\/][^\\/]+/.test(path))
+  // `\\.\` and `\\?\` are the device and extended namespaces, not a server.
+  return (/^[A-Za-z]:[\\/]/.test(path) || /^\\\\(?![.?][\\/])[^\\/]+[\\/][^\\/]+/.test(path))
     && new TextEncoder().encode(path).length <= 4096
     && !/[\u0000-\u001f\u007f-\u009f]/.test(path)
     && !path.split(/[\\/]/).includes('..');

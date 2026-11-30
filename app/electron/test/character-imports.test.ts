@@ -17,6 +17,7 @@ import { ORIGIN } from '../src/common/ui.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { characterOps, dropMmdScans, type ImportPicker, mmdOps, mmdScanRoot } from '../src/main/ops/character.ts';
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
+import type { PreviewHost } from '../src/main/ops/preview.ts';
 import { runAgentdTool } from '../src/main/ops/tools.ts';
 
 class Link implements AvatarHost {
@@ -56,7 +57,8 @@ interface Fixture {
   done(): void;
 }
 
-function fixture(o: { catalog?: boolean; link?: boolean; host?: () => string; mmdSync?: OpsContext['mmdSync'] } = {}): Fixture {
+function fixture(o: { catalog?: boolean; link?: boolean; host?: () => string; mmdSync?: OpsContext['mmdSync']; preview?: OpsContext['preview'] } = {}):
+  Fixture {
   const dir = mkdtempSync(join(tmpdir(), 'imports-'));
   writeFileSync(join(dir, 'config.json'), '{}');
   const link = new Link(), calls: string[] = [], tools: string[][] = [];
@@ -85,7 +87,7 @@ function fixture(o: { catalog?: boolean; link?: boolean; host?: () => string; mm
   };
   const ctx: OpsContext = {
     surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null, store: null,
-    diag: null, avatar: o.link === false ? null : link, switcher: o.link === false ? null : switcher, mmdSync: o.mmdSync,
+    diag: null, avatar: o.link === false ? null : link, switcher: o.link === false ? null : switcher, mmdSync: o.mmdSync, preview: o.preview,
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => {}, avatar: () => ({ kind: 'running' }),
       restartAvatar: () => {
         calls.push(`restartAvatar held=${switcher.held}`);
@@ -775,7 +777,8 @@ test('character.importPackage: the folder\'s name, the tool\'s stages, reload, t
 });
 
 /** A picked folder `batch` and two picked files, and character_tool's check of them: the folder's `a.endfield-character`,
- *  package folder `b` and `d.endfield-character`, then `x.endfield-character` and `notes.txt`. */
+ *  package folder `b` and `d.endfield-character`, then `x.endfield-character` and `notes.txt`. `check(args)` answers the check
+ *  of the picked paths, and of one of them again before its install. */
 function batch(f: Fixture) {
   const dir = join(f.dir, 'batch');
   const x = join(f.dir, 'x.endfield-character'), notes = join(f.dir, 'notes.txt');
@@ -784,15 +787,17 @@ function batch(f: Fixture) {
     ({ id, name, incoming_version: incoming, installed_version: installed, relation });
   const rows = [row('aster', '阿斯特', '1.0.0', null, 'new'), row('si', '斯', '1.2.116', '1.2.105', 'newer'),
     row('cedar', '陈', '1.0.0', '1.0.0', 'same'), row('birch', '桦', '0.9.0', '1.0.0', 'older'), { error: 'unsupported_package_file' }];
-  const line = JSON.stringify(rows.map((r, i) => ({ source: sources[i], ...r })));
-  return { dir, x, notes, sources, line };
+  const listed: Record<string, unknown>[] = rows.map((r, i) => ({ source: sources[i], ...r }));
+  const check = (args: string[]): ToolResult => ({ status: 0, stderr: '',
+    last: JSON.stringify(args.length === 4 ? listed.filter((r) => r.source === args[1]) : listed) });
+  return { dir, x, notes, sources, listed, check };
 }
 
 test('character.importPackage check: a folder\'s packages and the picked files, each with its relation to the installed one', async () => {
   const f = fixture();
   try {
     const b = batch(f);
-    f.tool = (_script, args) => (args[0] === 'check' ? { last: b.line, status: 0, stderr: '' } : { last: '', status: 1, stderr: 'unexpected' });
+    f.tool = (_script, args) => (args[0] === 'check' ? b.check(args) : { last: '', status: 1, stderr: 'unexpected' });
     f.picks = [[b.dir, b.x, b.notes]];
     const reply = await f.call('character.importPackage', { step: 'check', folder: false }) as { ok: boolean; token: string; candidates: unknown[] };
     assert.deepEqual(f.asked, [{ title: '导入角色',
@@ -826,7 +831,7 @@ test('character.importPackage install: the chosen candidates in turn as 第 i/N 
   const f = fixture();
   try {
     const b = batch(f);
-    f.tool = (_script, args) => (args[0] === 'check' ? { last: b.line, status: 0, stderr: '' } : args[1] === b.sources[0]
+    f.tool = (_script, args) => (args[0] === 'check' ? b.check(args) : args[1] === b.sources[0]
       ? { last: '', status: 2, stderr: 'pack_rejected\n' } : { last: '{}', status: 0, stderr: '' });
     f.picks = [[b.dir, b.x, b.notes]];
     const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
@@ -842,10 +847,13 @@ test('character.importPackage install: the chosen candidates in turn as 第 i/N 
       { index: 4, source: b.notes, name: 'notes.txt', id: null, outcome: 'failed', reason: 'unsupported_package_file' },
     ] });
     assert.deepEqual(f.tools, [
+      ['character_tool.py', 'check', b.sources[0], '--library', LIBRARY(f)],
       ['character_tool.py', 'install', b.sources[0], '--library', LIBRARY(f), '--validate-with', 'host-bin'],
+      ['character_tool.py', 'check', b.sources[1], '--library', LIBRARY(f)],
       ['character_tool.py', 'install', b.sources[1], '--library', LIBRARY(f), '--validate-with', 'host-bin', '--replace']]);
     assert.equal(f.rosters, 1);
-    assert.deepEqual(f.calls, ['tool held=true', 'tool held=true', 'restartAvatar held=true'], 'she shows the replaced package: one restart');
+    assert.deepEqual(f.calls, ['tool held=true', 'tool held=true', 'tool held=true', 'tool held=true', 'restartAvatar held=true'],
+      'she shows the replaced package: one restart');
     assert.equal(f.switcher.held, false);
     assert.deepEqual(f.pushed, [state('package', '第 1/2 个：阿斯特', null, 0), IDLE, state('package', '第 2/2 个：斯', null, 0),
       state('package', '第 2/2 个：斯', 'reload', 1), IDLE]);
@@ -856,11 +864,12 @@ test('character.importPackage install: the chosen candidates in turn as 第 i/N 
   }
 });
 
-test('character.importPackage install: a failed last package still refreshes the roster once; nothing installed refreshes nothing', async () => {
-  const f = fixture();
+test('character.importPackage install: a failed last package still refreshes the roster and the preview once; nothing installed refreshes nothing', async () => {
+  let previews = 0;
+  const f = fixture({ preview: { packagesChanged: () => { previews += 1; } } as unknown as PreviewHost });
   try {
     const b = batch(f);
-    f.tool = (_script, args) => (args[0] === 'check' ? { last: b.line, status: 0, stderr: '' } : args[1] === b.x
+    f.tool = (_script, args) => (args[0] === 'check' ? b.check(args) : args[1] === b.x
       ? { last: '', status: 2, stderr: 'same_version_different_content' } : { last: '{}', status: 0, stderr: '' });
     f.picks = [[b.dir, b.x, b.notes]];
     let { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
@@ -868,11 +877,54 @@ test('character.importPackage install: a failed last package still refreshes the
       { results: { outcome: string }[] };
     assert.deepEqual(reply.results.map((r) => r.outcome), ['installed', 'skipped', 'skipped', 'failed', 'failed']);
     assert.equal(f.rosters, 1);
+    assert.equal(previews, 1, 'the preview reads the new package of a character it is not showing');
     assert.ok(!f.calls.some((c) => c.startsWith('restartAvatar')), 'no replaced package is shown');
     f.picks = [[b.dir, b.x, b.notes]];
     ({ token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string });
     await f.call('character.importPackage', { step: 'install', token, items: [] });
     assert.equal(f.rosters, 1);
+  } finally {
+    f.done();
+  }
+});
+
+test('character.importPackage install: a package whose check no longer reads as confirmed is not installed', async () => {
+  const f = fixture();
+  try {
+    const b = batch(f);
+    f.tool = (_script, args) => (args[0] === 'check' ? b.check(args) : { last: '{}', status: 0, stderr: '' });
+    f.picks = [[b.dir, b.x, b.notes]];
+    const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
+    // While the dialog is open, folder `b` is rebuilt for another character and the installed birch gains an outfit.
+    Object.assign(b.listed[1]!, { id: 'aster', name: '阿斯特', relation: 'new', installed_version: null });
+    Object.assign(b.listed[3]!, { installed_version: '1.0.1' });
+    f.tools.length = 0;
+    const reply = await f.call('character.importPackage', { step: 'install', token,
+      items: [{ index: 1, replace: true }, { index: 3, replace: true }] }) as { results: { outcome: string; reason?: string }[] };
+    assert.deepEqual(reply.results.filter((r) => r.outcome !== 'skipped'), [
+      { index: 1, source: b.sources[1], name: '斯', id: 'si', outcome: 'failed', reason: '识别结果已失效，请重新导入' },
+      { index: 3, source: b.x, name: '桦', id: 'birch', outcome: 'failed', reason: '识别结果已失效，请重新导入' },
+      { index: 4, source: b.notes, name: 'notes.txt', id: null, outcome: 'failed', reason: 'unsupported_package_file' }]);
+    assert.ok(!f.tools.some((t) => t[1] === 'install'), JSON.stringify(f.tools));
+  } finally {
+    f.done();
+  }
+});
+
+test('character.importPackage install: replacing the current text-only character waits for no renderer', async () => {
+  const f = fixture();
+  try {
+    const b = batch(f);
+    f.tool = (_script, args) => (args[0] === 'check' ? b.check(args) : { last: '{}', status: 0, stderr: '' });
+    f.picks = [[b.dir, b.x, b.notes]];
+    const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
+    // A text-only character runs no renderer, so none is connected and none comes back after a restart.
+    f.link.hello = null;
+    const started = Date.now();
+    await f.call('character.importPackage', { step: 'install', token, items: [{ index: 1, replace: true }] });
+    assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
+    assert.ok(!f.calls.some((c) => c.includes('avatar not back')), JSON.stringify(f.calls));
+    assert.equal(f.switcher.held, false);
   } finally {
     f.done();
   }

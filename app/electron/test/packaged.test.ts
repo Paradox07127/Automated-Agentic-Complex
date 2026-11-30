@@ -349,6 +349,24 @@ test('a launch drops the package directories and native bundles its own library 
   assert.ok(existsSync(join(seeded, 'outfit-imports/a/imports.json')));
 });
 
+test('a leftover the launch cannot remove is logged and left; the launch goes on', { skip: posixModes ? false : 'file modes' }, async (t) => {
+  const app = packagedApp(temp(t)), tools = fakeTools();
+  const configPath = preparePackaged(app.options, tools.ports)!.configPath;
+  const seeded = dirname(String(readJSON(configPath).character_catalog));
+  upgradedLibrary(seeded);
+  // Its entry cannot be unlinked, as a file another process holds open on Windows.
+  chmodSync(join(seeded, '.import-k2'), 0o500);
+  try {
+    preparePackaged(app.options, tools.ports);
+  } finally {
+    chmodSync(join(seeded, '.import-k2'), 0o700);
+  }
+  assert.deepEqual(readdirSync(seeded).sort(),
+    ['.import-k2', 'current.json', 'distribution-seed.json', 'native-cur.json', 'outfit-imports', 'packages']);
+  await flushLogs();
+  assert.match(readFileSync(join(app.support, 'logs/companion.log'), 'utf8'), /library prune left .*\.import-k2/);
+});
+
 test('a launch removes nothing through a linked package directory or a linked library', (t) => {
   const root = temp(t), app = packagedApp(root), tools = fakeTools();
   const configPath = preparePackaged(app.options, tools.ports)!.configPath;

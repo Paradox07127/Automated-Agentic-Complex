@@ -1,6 +1,6 @@
 // `open.*`: URLs, artifacts and Finder; jumping to a session
 // through the platform helper; running a confirmed command in Terminal.
-import { realpathSync, statSync } from 'node:fs';
+import { realpath, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { BridgeFailure } from '../../common/bridge.ts';
 import {
@@ -15,27 +15,20 @@ const ARTIFACT_EXTENSIONS = new Set([
 ]);
 
 /** An absolute deliverable (see ARTIFACT_EXTENSIONS) that is a regular, non-executable file
- *  reached without a trailing symlink on the file itself. */
-function existingArtifact(path: string): string | null {
+ *  reached without a trailing symlink on the file itself. Asynchronous, as a UNC path can wait on the network. */
+async function existingArtifact(path: string): Promise<string | null> {
   if (!localPath(path) || !ARTIFACT_EXTENSIONS.has(extname(path).toLowerCase())) return null;
   try {
-    const real = realpathSync(path);
-    if (real !== join(realpathSync(dirname(path)), basename(path))) return null;
-    const st = statSync(real);
+    const real = await realpath(path);
+    if (real !== join(await realpath(dirname(path)), basename(path))) return null;
+    const st = await stat(real);
     return st.isFile() && (st.mode & 0o111) === 0 ? real : null;
   } catch {
     return null;
   }
 }
 
-const exists = (path: string) => {
-  try {
-    statSync(path);
-    return true;
-  } catch {
-    return false;
-  }
-};
+const exists = (path: string) => stat(path).then(() => true, () => false);
 
 /** Throws when agentd does not answer 200 with sessions that decode. */
 async function sessions(ctx: OpsContext): Promise<SessionInfo[]> {
@@ -67,15 +60,15 @@ export function openOps(ctx: OpsContext): Ops {
     },
     'open.artifact': async ([path]) => {
       if (typeof path !== 'string') throw new BridgeFailure('invalid_args', 'path');
-      const file = existingArtifact(path);
+      const file = await existingArtifact(path);
       if (file === null || (await ctx.shell.openPath(file)) !== '') {
         throw new BridgeFailure('failed', '文件可能已被移动、删除或替换，请让角色重新检查结果。');
       }
       return null;
     },
-    'open.revealInFinder': ([path]) => {
+    'open.revealInFinder': async ([path]) => {
       if (typeof path !== 'string' || !localPath(path)) throw new BridgeFailure('invalid_args', 'an absolute path');
-      if (!exists(path)) throw new BridgeFailure('failed', '找不到该文件或文件夹');
+      if (!(await exists(path))) throw new BridgeFailure('failed', '找不到该文件或文件夹');
       ctx.shell.showItemInFolder(path);
       return null;
     },

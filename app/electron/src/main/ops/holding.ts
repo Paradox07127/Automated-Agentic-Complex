@@ -16,6 +16,8 @@ export async function reloadAvatar(ctx: { switcher?: { readonly busy: boolean } 
   // The new renderer can connect within one poll, so her hello may never read as null.
   const before = link.hello;
   ctx.supervisor?.restartAvatar?.();
+  // No renderer was connected (a text-only character): none comes back to wait for.
+  if (before === null) return;
   const deadline = Date.now() + 60_000;
   let dropped = false;
   while (Date.now() < deadline) {

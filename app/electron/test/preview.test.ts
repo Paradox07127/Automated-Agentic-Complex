@@ -608,7 +608,8 @@ test('a burst of new sizes, as the stage\'s 300 ms transition makes, moves the c
     await new Promise((r) => setTimeout(r, 16));
   }
   assert.equal(view.placed.length, 19, 'the canvas follows each rect');
-  assert.deepEqual(await Promise.all(frames), [...Array(17).fill(false), true]);
+  // A superseded show answers with the newest one's outcome.
+  assert.deepEqual(await Promise.all(frames), Array(18).fill(true));
   assert.equal(view.loads.length, 2);
   // A move that keeps the size loads at once.
   const started = performance.now();
@@ -782,7 +783,7 @@ test('avatar.preview.view takes finite numbers, clamps the zoom to 0.1–2 and t
   const views: CameraView[] = [];
   const host: PreviewHost = { show: async () => true, hide: () => {}, sequence: async () => {}, progress: new PushSource('progress'),
     view: (v) => { views.push(v); }, control: () => {}, position: new PushSource('position'), facial: async () => true,
-    playGenerated: async () => true };
+    playGenerated: async () => true, packagesChanged: () => {} };
   assert.deepEqual(await call(host, 'avatar.preview.view', [{ turn: 725.5, tilt: 12, zoom: 0.6, pan: [0.1, -0.3], frame: [0.28, 0, 0.44, 1] }]),
     { ok: true, value: null });
   await call(host, 'avatar.preview.view', [{ turn: -30, zoom: 0.01, tilt: -95 }]);
@@ -824,6 +825,7 @@ test('the ops check their arguments and reach the preview host', async () => {
     position: new PushSource('position'),
     facial: async () => true,
     playGenerated: async () => true,
+    packagesChanged: () => {},
   };
   const rect = { x: 10, y: 20.5, w: 300, h: 400 };
   assert.deepEqual(await call(host, 'avatar.preview.show', [rect]), { ok: true, value: true });
@@ -865,7 +867,7 @@ test('avatar.preview.show takes stage with an action; avatar.preview.control che
   const position = new PushSource('position');
   const host: PreviewHost = { show: async (...a) => { shown.push(a); return true; }, hide: () => {}, sequence: async () => {},
     progress: new PushSource('progress'), view: () => {}, control: (c) => { controls.push(c); }, position, facial: async () => true,
-    playGenerated: async () => true };
+    playGenerated: async () => true, packagesChanged: () => {} };
   const rect = { x: 0, y: 0, w: 10, h: 10 };
   assert.deepEqual(await call(host, 'avatar.preview.show', [{ ...rect, action: 'mmd_a', stage: true, request: 2 }]), { ok: true, value: true });
   await call(host, 'avatar.preview.show', [{ ...rect, action: 'mmd_a', stage: false }]);

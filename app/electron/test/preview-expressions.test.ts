@@ -2,7 +2,7 @@
 // and `avatar.preview.playGenerated`, `character.expressions` read from the package and `motion.tryGenerate` over agentd.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -14,15 +14,16 @@ import { AgentdClient } from '../src/main/agentd/client.ts';
 import { characterOps, packageExpressions } from '../src/main/ops/character.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { generatedClipDir, type PreviewHost, previewOps } from '../src/main/ops/preview.ts';
-import { type GeneratedFiles, PreviewController, type PreviewLoad, type PreviewView } from '../src/main/preview/controller.ts';
+import { type GeneratedFiles, PreviewController, type PreviewView } from '../src/main/preview/controller.ts';
 import type { MotionLibrary } from '../src/main/preview/library.ts';
+import type { PreviewSelection } from '../src/main/preview/session.ts';
 
 class FakeView implements PreviewView {
-  loads: PreviewLoad[] = [];
+  loads: PreviewSelection[] = [];
   readonly progress = new PushSource('progress');
   readonly position = new PushSource('position');
   place(): void {}
-  async load(s: PreviewLoad): Promise<boolean> { this.loads.push(s); return true; }
+  async load(s: PreviewSelection): Promise<boolean> { this.loads.push(s); return true; }
   async sequence(): Promise<void> {}
   view(): void {}
   hide(): void {}
@@ -55,11 +56,12 @@ test('a generated clip loads in place of the action with its files and a new tak
   const view = new FakeView();
   const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library });
   const files: GeneratedFiles = { meta: '/tmp/g/meta.json', keys: '/tmp/g/keys.bin' };
+  const fetch = async () => files;
   const unshown = new PreviewController({ view: new FakeView(), avatar: () => ({ character: 'si', appearance: null }), library: async () => library });
-  assert.equal(await unshown.playGenerated(files), false, 'nothing is shown yet');
+  assert.equal(await unshown.playGenerated(fetch), false, 'nothing is shown yet');
   await c.show(rect, 'wave', true, 1, true);
-  assert.equal(await c.playGenerated(files), true);
-  await c.playGenerated(files);
+  assert.equal(await c.playGenerated(fetch), true);
+  await c.playGenerated(fetch);
   // A resize of the same show keeps it.
   await c.show({ ...rect, w: 320 }, 'wave', true, 1, true);
   await c.show({ ...rect, w: 320 }, 'wave', true, 2, true);
@@ -72,11 +74,81 @@ test('a generated clip loads in place of the action with its files and a new tak
   ]);
 });
 
+test('a hide keeps the page\'s selection: another action shown after it plays without the generated clip, the same one keeps it', async () => {
+  const view = new FakeView();
+  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library });
+  const files: GeneratedFiles = { meta: '/tmp/g/meta.json', keys: '/tmp/g/keys.bin' };
+  await c.show(rect, 'wave', false, 1);
+  await c.playGenerated(async () => files);
+  c.hide();
+  await c.show(rect, 'wave', false, 1);
+  c.hide();
+  let fetched = false;
+  assert.equal(await c.playGenerated(async () => { fetched = true; return files; }), false, 'nothing is shown after a hide');
+  assert.equal(fetched, false);
+  await c.show(rect, null, true, 2);
+  assert.deepEqual(view.loads.map((s) => [s.clip, s.loop, s.generated?.take]), [['A_wave', false, undefined], [null, false, 1],
+    [null, false, 1], [null, false, undefined]]);
+});
+
+test('a generated clip fetched while her character or the page\'s action changed is not played', async () => {
+  const view = new FakeView();
+  let character = 'si';
+  const c = new PreviewController({ view, avatar: () => ({ character, appearance: null }), library: async () => library });
+  const files: GeneratedFiles = { meta: '/tmp/g/meta.json', keys: '/tmp/g/keys.bin' };
+  let release = () => {};
+  const slow = () => new Promise<GeneratedFiles>((resolve) => { release = () => resolve(files); });
+  await c.show(rect, 'wave', false, 1);
+  const switched = c.playGenerated(slow);
+  character = 'aster';
+  release();
+  assert.equal(await switched, false);
+  character = 'si';
+  const moved = c.playGenerated(slow);
+  await c.show(rect, null, false, 2);
+  release();
+  assert.equal(await moved, false);
+  assert.ok(view.loads.every((s) => s.generated === undefined), JSON.stringify(view.loads));
+});
+
+/** A view whose load waits for `drawn`; a newer load rejects the one before, as PreviewSession does. */
+class SlowView extends FakeView {
+  private waiting: { resolve(on: boolean): void; reject(e: Error): void } | null = null;
+  override load(s: PreviewSelection): Promise<boolean> {
+    this.loads.push(s);
+    this.waiting?.reject(new Error('预览换成了新的请求'));
+    return new Promise((resolve, reject) => { this.waiting = { resolve, reject }; });
+  }
+  drawn(): void { this.waiting?.resolve(true); }
+}
+
+test('the page\'s show that an expression or a generated clip superseded answers with the newer show\'s outcome', async () => {
+  const view = new SlowView();
+  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library });
+  const tick = () => new Promise((r) => setImmediate(r));
+  const before = c.show(rect, 'wave', false, 1);
+  const expression = c.facial('A_facial_smile');
+  await tick();
+  view.drawn();
+  assert.deepEqual([await before, await expression], [true, true], 'superseded before it loaded');
+  const page = c.show(rect, 'wave', false, 1);
+  await tick();
+  assert.equal(view.loads.length, 2);
+  const played = c.playGenerated(async () => ({ meta: '/m', keys: '/k' }));
+  await tick();
+  await tick();
+  assert.equal(view.loads.length, 3);
+  view.drawn();
+  assert.deepEqual([await page, await played], [true, true], 'superseded while it loaded');
+});
+
 const sender = { mainFrame: true, origin: ORIGIN };
 let dir: string, server: Server;
 /** agentd's answers by `METHOD /path`. */
 const answers = new Map<string, { status: number; body: Buffer | object }>();
 const asked: { path: string; body: string }[] = [];
+/** Called with each request's `METHOD /path` as agentd gets it. */
+let onAsk: ((path: string) => void) | null = null;
 
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'expressions-'));
@@ -85,6 +157,7 @@ before(async () => {
     req.on('data', (c: Buffer) => chunks.push(c));
     req.on('end', () => {
       asked.push({ path: `${req.method} ${req.url}`, body: Buffer.concat(chunks).toString('utf8') });
+      onAsk?.(`${req.method} ${req.url}`);
       const answer = req.url === '/state' ? { status: 200, body: { character: 'si' } }
         : answers.get(`${req.method} ${req.url}`) ?? { status: 404, body: { error: 'not_found' } };
       res.writeHead(answer.status, { 'Content-Type': 'application/octet-stream' });
@@ -111,19 +184,20 @@ const context = (preview: PreviewHost | null = null) => ({
 const call = (ctx: OpsContext, op: string, args: unknown[]) =>
   handle('main', sender, { op, args }, new Map(Object.entries({ ...previewOps(ctx), ...characterOps(ctx) })));
 
-test('avatar.preview.playGenerated writes the clip agentd has into the one generated folder and plays those files', async () => {
+test('avatar.preview.playGenerated writes the clip agentd has into a folder of its id, the last one kept, and plays those files', async () => {
   const played: GeneratedFiles[] = [];
-  const host = { playGenerated: async (f: GeneratedFiles) => { played.push(f); return true; } } as unknown as PreviewHost;
+  const host = { playGenerated: async (fetch: () => Promise<GeneratedFiles>) => { played.push(await fetch()); return true; } } as unknown as PreviewHost;
   const ctx = context(host);
   for (const [id, meta, keys] of [['gm-0123456789abcdef', '{"length":2}', 'KEYS1'], ['gm-fedcba9876543210', '{"length":3}', 'KEYS22']]) {
     answers.set(`GET /motions/${id}/meta`, { status: 200, body: Buffer.from(meta!) });
     answers.set(`GET /motions/${id}/keys`, { status: 200, body: Buffer.from(keys!) });
     assert.deepEqual(await call(ctx, 'avatar.preview.playGenerated', [id]), { ok: true, value: true });
-    assert.equal(readFileSync(join(generatedClipDir(dir), 'meta.json'), 'utf8'), meta);
-    assert.equal(readFileSync(join(generatedClipDir(dir), 'keys.bin'), 'utf8'), keys);
+    assert.equal(readFileSync(join(generatedClipDir(dir), id!, 'meta.json'), 'utf8'), meta);
+    assert.equal(readFileSync(join(generatedClipDir(dir), id!, 'keys.bin'), 'utf8'), keys);
   }
-  const files = { meta: join(generatedClipDir(dir), 'meta.json'), keys: join(generatedClipDir(dir), 'keys.bin') };
-  assert.deepEqual(played, [files, files]);
+  const files = (id: string) => ({ meta: join(generatedClipDir(dir), id, 'meta.json'), keys: join(generatedClipDir(dir), id, 'keys.bin') });
+  assert.deepEqual(played, [files('gm-0123456789abcdef'), files('gm-fedcba9876543210')]);
+  assert.ok(!existsSync(join(generatedClipDir(dir), 'gm-0123456789abcdef')), 'only the clip played last is kept');
   const gone = await call(ctx, 'avatar.preview.playGenerated', ['gm-1111111111111111']) as { ok: boolean; error?: { code: string } };
   assert.equal(gone.error?.code, 'failed');
   for (const bad of ['gm-123', 'x', null, 3, '../gm-0123456789abcdef']) {
@@ -131,6 +205,23 @@ test('avatar.preview.playGenerated writes the clip agentd has into the one gener
     assert.equal(r.error?.code, 'invalid_args', JSON.stringify(bad));
   }
   assert.equal(played.length, 2);
+});
+
+test('avatar.preview.playGenerated does not play a clip whose files arrived after her character changed', async () => {
+  const view = new FakeView();
+  let character = 'si';
+  const c = new PreviewController({ view, avatar: () => ({ character, appearance: null }), library: async () => library });
+  await c.show(rect, 'wave', false, 1);
+  const id = 'gm-0123456789abcdef';
+  answers.set(`GET /motions/${id}/meta`, { status: 200, body: Buffer.from('{"length":2}') });
+  answers.set(`GET /motions/${id}/keys`, { status: 200, body: Buffer.from('KEYS') });
+  onAsk = (path) => { if (path.endsWith('/keys')) character = 'aster'; };
+  try {
+    assert.deepEqual(await call(context(c), 'avatar.preview.playGenerated', [id]), { ok: true, value: false });
+  } finally {
+    onAsk = null;
+  }
+  assert.ok(view.loads.every((s) => s.generated === undefined), JSON.stringify(view.loads));
 });
 
 test('avatar.preview.facial takes an id or null and reaches the host', async () => {
@@ -151,10 +242,13 @@ test('motion.tryGenerate sends the prompt to POST /motions/try and maps 409 to n
     answers.set('POST /motions/try', { status, body });
     return ((await call(ctx, 'motion.tryGenerate', [prompt])) as { value: unknown }).value;
   };
-  assert.deepEqual(await tryWith(200, { id: 'gm-0123456789abcdef', meta_sha256: 'a', keys_sha256: 'b', rig_sha256: 'c', length_s: 4 }),
-    { ok: true, id: 'gm-0123456789abcdef', seconds: 4 });
+  // agentd's own answer shape (agent/agentd/tests/test_motion_try.py)
+  const motion = { id: 'gm-0123456789abcdef', meta_sha256: 'a', keys_sha256: 'b', rig_sha256: 'c', length_s: 4 };
+  assert.deepEqual(await tryWith(200, { motion }), { ok: true, id: 'gm-0123456789abcdef', seconds: 4 });
   assert.deepEqual(JSON.parse(asked.at(-1)!.body), { prompt: '挥挥手' });
+  assert.deepEqual(await tryWith(200, motion), { ok: false, reason: 'HTTP 200' });
   assert.deepEqual(await tryWith(409, { error: 'no_service' }), { ok: false, reason: 'no_service' });
+  assert.deepEqual(await tryWith(409, { error: 'plugin_off', plugin: 'motion_generation' }), { ok: false, reason: 'plugin_off' });
   assert.deepEqual(await tryWith(400, { error: 'invalid_motion_try' }), { ok: false, reason: 'invalid' });
   assert.deepEqual(await tryWith(502, { error: 'retarget_failed' }), { ok: false, reason: 'retarget_failed' });
   assert.deepEqual(await tryWith(200, {}, '字'.repeat(300)), { ok: false, reason: 'HTTP 200' });
