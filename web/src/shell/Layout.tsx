@@ -42,10 +42,13 @@ export function Layout() {
   useEffect(() => {
     const bridge = getBridge();
     let live = true;
+    // Only the newest read counts: a reply from before a restart can land after the new agentd's.
+    let latest = 0;
     const refresh = () => {
+      const mine = ++latest;
       void bridge.agentd.request<WireCapabilities>('GET', '/capabilities').then(
         (r) => {
-          if (live && r.status >= 200 && r.status < 300 && r.body?.plugins) setRunningPlugins(r.body.plugins);
+          if (live && mine === latest && r.status >= 200 && r.status < 300 && r.body?.plugins) setRunningPlugins(r.body.plugins);
         },
         () => {},
       );

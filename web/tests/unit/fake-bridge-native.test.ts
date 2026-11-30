@@ -26,6 +26,16 @@ describe('fake bridge: native ops of pass 1', () => {
     await expect(bridge.settings.schema()).rejects.toMatchObject({ code: 'config_unreadable' });
   });
 
+  it('runs the plug-ins its config.json holds: the launch URL’s after navigating away, and the saved ones', async () => {
+    window.location.hash = '#/tasks?plugins=personal_agent';
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    window.location.hash = '#/settings';
+    const running = async () => (await bridge.agentd.request<{ plugins: Record<string, boolean> }>('GET', '/capabilities')).body!.plugins;
+    expect((await running()).personal_agent).toBe(true);
+    await bridge.settings.save({ 'plugins.daily_brief': true });
+    expect(await running()).toMatchObject({ personal_agent: true, daily_brief: true });
+  });
+
   it('answers look, quick input, deletion preview and supervisor backoff', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     expect(await bridge.app.look()).toEqual({ requestId: 'fake-look' });

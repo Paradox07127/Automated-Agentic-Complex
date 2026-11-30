@@ -111,5 +111,25 @@ describe('window attachment', () => {
       await recheck();
       expect(say.mock.calls[1]![0]).toMatchObject({ text: '这是什么', noMemory: true, lookWindow: { windowId: 77, pid: 123 } });
     });
+
+    it('not at all when ✕ took the window off while its runtime probe ran, and once for two clicks', async () => {
+      const say = await failOnce();
+      const bridge = window.agenticComplex!;
+      const request = bridge.agentd.request.bind(bridge.agentd);
+      const probes: Array<() => void> = [];
+      vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path, body) =>
+        path.startsWith('/character/runtime?refresh=1')
+          ? new Promise((resolve) => probes.push(() => resolve(request(method, path, body))))
+          : request(method, path, body));
+      await recheck();
+      fireEvent.click(screen.getByRole('button', { name: '不读这个窗口' }));
+      await flush(async () => probes.shift()!());
+      expect(say).toHaveBeenCalledTimes(1);
+      await recheck();
+      await recheck();
+      for (const go of probes) await flush(async () => go());
+      expect(say).toHaveBeenCalledTimes(2);
+      expect(say.mock.calls[1]![0]).not.toHaveProperty('lookWindow');
+    });
   });
 });

@@ -42,6 +42,7 @@ describe('agentd connection', () => {
     answer('connected');
     await new Promise((r) => setTimeout(r, 0));
     expect(client.getQueryData(AGENTD_CONNECTION_KEY)).toBe('offline');
+    expect(client.getQueryState(AGENTD_CONNECTION_KEY)).toMatchObject({ status: 'success', error: null });
     off();
   });
 

@@ -38,4 +38,27 @@ describe('refetchFailedWhenAgentdUp', () => {
     expect(observer.getCurrentResult().data).toBe('brief');
     off();
   });
+
+  it('re-reads a page query still on its way to the stopped agentd when the new one runs', async () => {
+    const client = createQueryClient();
+    let push: (s: RuntimeSnapshot) => void = () => {};
+    refetchFailedWhenAgentdUp(client, (cb) => {
+      push = cb;
+      return () => {};
+    });
+    const answers: Array<(ok: boolean) => void> = [];
+    const observer = new QueryObserver(client, {
+      queryKey: ['brief', 'day'],
+      queryFn: () => new Promise<string>((resolve, reject) => answers.push((ok) => (ok ? resolve('brief') : reject(new Error('agentd is unreachable'))))),
+    });
+    push(snap('backoff'));
+    const off = observer.subscribe(() => {});
+    push(snap('running'));
+    answers[0]!(false);
+    await settle();
+    answers.at(-1)!(true);
+    await settle();
+    expect(observer.getCurrentResult()).toMatchObject({ status: 'success', data: 'brief' });
+    off();
+  });
 });

@@ -15,5 +15,7 @@ export function useDiagState<T = WireDiagState>(opts: Omit<UseQueryOptions<WireD
 export function pushDiagState(qc: QueryClient, data: string): void {
   // feed.py Feed.publish adds the stream's `seq` beside the blocks; every other key is a block.
   const { seq: _seq, ...state } = JSON.parse(data) as WireDiagState & { seq?: number };
+  // A read still on its way would land after this and put back an older state.
+  void qc.cancelQueries({ queryKey: DIAG_STATE_KEY });
   qc.setQueryData<WireDiagState>(DIAG_STATE_KEY, state);
 }

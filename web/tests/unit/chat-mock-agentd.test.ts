@@ -57,6 +57,12 @@ describe('chat mock › messages', () => {
     expect((await call('POST', `/conversations/${C1}/messages`, { text: '为什么？', quote_turn: { turn_id: known, part: 'reply' } })).status).toBe(202);
   });
 
+  it('refuses a file scope on a line that is not recorded with 400 temporary_scope_not_allowed', async () => {
+    const { call } = setup();
+    const r = await call('POST', `/conversations/${C1}/messages`, { text: '只说一次', no_memory: true, scope_id: 'scope-1' });
+    expect([r.status, err(r)]).toEqual([400, 'temporary_scope_not_allowed']);
+  });
+
   it('stops the scripted reply on cancel of its run, and refuses another run or conversation', async () => {
     const stop = vi.fn(() => true);
     const { call, turns } = setup(() => stop);

@@ -14,11 +14,14 @@ export function refetchFailedWhenAgentdUp(client: QueryClient, onRuntime: (cb: (
     const now = s.processes.agentd.state === 'running' || s.processes.agentd.state === 'external';
     if (!now) {
       // A read still on its way would land after this and put back what it saw before agentd stopped.
-      void client.cancelQueries({ queryKey: AGENTD_CONNECTION_KEY }, { revert: false });
+      void client.cancelQueries({ queryKey: AGENTD_CONNECTION_KEY });
       client.setQueryData<AgentdConnection>(AGENTD_CONNECTION_KEY, 'offline');
     }
     if (now && !up) {
-      void client.refetchQueries({ predicate: (q) => q.state.status === 'error' });
+      // A read still on its way went to the agentd that stopped and may yet fail; a refetch alone would join it.
+      const onTheirWay = client.getQueryCache().findAll({ fetchStatus: 'fetching' });
+      void client.cancelQueries({ fetchStatus: 'fetching' }).then(() =>
+        client.refetchQueries({ predicate: (q) => q.state.status === 'error' || onTheirWay.includes(q) }));
       void client.invalidateQueries({ queryKey: AGENTD_CONNECTION_KEY });
     }
     up = now;

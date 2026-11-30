@@ -3,8 +3,6 @@ import { formatClock } from '../domain';
 import { niceTicks } from './scale';
 
 export const INK = ['var(--v3-ink-1)', 'var(--v3-ink-2)', 'var(--v3-ink-3)'] as const;
-/** Fill levels of areas and bars: ink, secondary ink, chip, hatch. */
-export const FILL = ['var(--v3-ink-1)', 'var(--v3-ink-2)', 'var(--v3-chip)', 'var(--v3-hatch)'] as const;
 export const EMPH = 'var(--v3-emph)';
 
 /** Maps the documented colour tokens (`var(--ef-cat-1)`, `var(--ef-ink-s2)`, `var(--ef-emph)`) onto the palette; a failure never paints red. */
@@ -15,32 +13,18 @@ export function paint(c: string | undefined) {
 }
 
 /**
- * Series without a colour take the ink ramp in order (`fill` for areas and bars); the `emph` one takes the emphasis colour.
+ * Series without a colour take the ink ramp in order; the `emph` one takes the emphasis colour.
  * The emphasis is ink on paper, so while something is emphasised (`lighter`) the ramp starts one step lighter.
  */
-export function seriesColors(list: ReadonlyArray<{ id?: string | number; color?: string }>, emph?: string | number | null, fill = false, lighter = list.some((s) => s.id != null && s.id === emph)): string[] {
-  const ramp: readonly string[] = fill ? FILL : INK;
+export function seriesColors(list: ReadonlyArray<{ id?: string | number; color?: string }>, emph?: string | number | null, lighter = list.some((s) => s.id != null && s.id === emph)): string[] {
   let k = lighter ? 1 : 0;
-  return list.map((s) => (s.id != null && s.id === emph ? EMPH : paint(s.color) ?? ramp[Math.min(k++, ramp.length - 1)]!));
+  return list.map((s) => (s.id != null && s.id === emph ? EMPH : paint(s.color) ?? INK[Math.min(k++, INK.length - 1)]!));
 }
 
 export const cx = (...a: Array<string | false | null | undefined>) => a.filter(Boolean).join(' ');
-export const sum = (a: ReadonlyArray<number | null | undefined>) => a.reduce<number>((x, y) => x + (y ?? 0), 0);
 export const pad2 = (n: number) => String(n).padStart(2, '0');
 export const fmtN = (v: number | null | undefined) => (v == null ? '—' : Math.abs(v) >= 100 || Number.isInteger(v) ? String(Math.round(v)) : v.toFixed(2));
 export const clampN = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-/** Props that make a drawn mark a keyboard button: focusable, named, pressed by click, Enter or Space. */
-export const pressable = (label: string, press: () => void) => ({
-  role: 'button' as const,
-  tabIndex: 0,
-  'aria-label': label,
-  onClick: press,
-  onKeyDown: (e: { key: string; preventDefault: () => void }) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    e.preventDefault();
-    press();
-  },
-});
 /** Chinese SVG text is set at 12 px, numbers at 11 px. */
 export const isZh = (s: unknown) => /[^\x00-\x7F]/.test(String(s));
 

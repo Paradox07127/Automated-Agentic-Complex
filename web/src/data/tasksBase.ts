@@ -144,7 +144,7 @@ export async function loadPending(on: PendingReads = { approvals: true, interact
     on.approvals ? part<{ approvals: WireApproval[] }, Approval>('/approvals', (b, now) => b.approvals.map((a) => fromApproval(a, now))) : emptyPart<Approval>(),
     on.interactions ? part<{ requests: WireInteraction[] }, Question>('/agent/interactions', (b, now) => b.requests.map((q) => fromInteraction(q, now))) : emptyPart<Question>(),
   ]);
-  const fails = [approvals, questions].map(({ res }) => {
+  const fails = [on.approvals && approvals, on.interactions && questions].filter((p) => p !== false).map(({ res }) => {
     try {
       check([res], conn, '待处理');
       return null;
@@ -152,9 +152,9 @@ export async function loadPending(on: PendingReads = { approvals: true, interact
       return e as TasksLoadError;
     }
   });
-  const fatal = fails.find((f) => f?.kind === 'disconnected') ?? (fails[0] && fails[1]);
+  const fatal = fails.find((f) => f?.kind === 'disconnected') ?? (fails.every(Boolean) ? fails[0] : undefined);
   if (fatal) throw fatal;
-  const failed = fails[0] ?? fails[1];
+  const failed = fails.find(Boolean);
   return { approvals: approvals.rows, questions: questions.rows, offline: conn === 'offline', ...(failed ? { failed } : {}) };
 }
 

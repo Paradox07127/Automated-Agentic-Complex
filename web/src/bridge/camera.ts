@@ -6,7 +6,8 @@ import type { Unsubscribe } from './protocol';
 export interface CameraValue {
   yaw: number;
   pitch: number;
-  zoom: number;
+  /** Only in full. */
+  zoom?: number;
   /** 半身's vertical field of view in degrees, 20 to 60; only in bust. */
   fov?: number;
 }

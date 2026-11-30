@@ -87,6 +87,8 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
   /** The last request sent, which 重新检测 sends again. */
   const last = useRef<SayRequest | null>(null);
   const inFlight = useRef(false);
+  /** Bumped by an edit, a send and closing: a 重新检测 whose probe returns after one sends nothing. */
+  const turn = useRef(0);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const offline = readPresence(usePresence()).offline;
@@ -110,6 +112,7 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
   // A removed attachment or a changed toggle makes the last request stale: 重新检测 then builds one from the box.
   useEffect(() => {
     last.current = null;
+    return () => void turn.current++;
   }, [attachment, attach, noMemory]);
 
   const typed = (r: SayRequest): SayRequest => dropSay(r, attachment);
@@ -117,6 +120,7 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
   const send = async (sent: SayRequest) => {
     if (inFlight.current) return;
     inFlight.current = true;
+    turn.current++;
     const r = { ...sent, surface, ...(replyTo && { replyTo }) };
     last.current = r;
     setSending(true);
@@ -165,6 +169,7 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
       text={text}
       onText={(t) => {
         draft = t;
+        turn.current++;
         setText(t);
         setError(null);
       }}
@@ -191,9 +196,12 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
       onSend={(r) => void send(typed(r))}
       onClose={() => onClose(false)}
       onRestartBackend={restartBackend}
-      onRecheck={() =>
-        void recheckRuntime().then(() => send(last.current ?? typed({ text: text.trim(), attachWindow: attach, noMemory })))
-      }
+      onRecheck={() => {
+        const t = ++turn.current;
+        void recheckRuntime().then(() => {
+          if (t === turn.current) void send(last.current ?? typed({ text: text.trim(), attachWindow: attach, noMemory }));
+        });
+      }}
       onOpenChat={() => {
         bridge.window.openMain(navRoute({ page: 'chat' }));
         onClose(false);

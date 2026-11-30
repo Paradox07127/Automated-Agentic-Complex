@@ -271,7 +271,8 @@ export const routes: MockRoute[] = [
   { method: 'POST', path: '/model/chatgpt/cancel', handler: () => ok(MODELS.chatgpt) },
   { method: 'POST', path: '/model/chatgpt/select', handler: ({ body }) => account(body, (p) => void (CHATGPT.active = p.id)) },
   { method: 'POST', path: '/model/chatgpt/logout', handler: ({ body }) => account(body, (p) => Object.assign(p, { connected: false, sharing: false }), { revoked: true }) },
-  { method: 'GET', path: '/blacklist', handler: () => ok(BLACKLIST) },
+  // A copy, as agentd's reply is: the list is mutated in place below.
+  { method: 'GET', path: '/blacklist', handler: () => ok(structuredClone(BLACKLIST)) },
   {
     method: 'POST',
     path: '/blacklist',

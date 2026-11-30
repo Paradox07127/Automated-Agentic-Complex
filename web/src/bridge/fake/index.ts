@@ -28,8 +28,10 @@ import { CAMERA_DEMO, COMPUTER_DEMO, PHOTO_DEMO, RESIZE_DEMO } from './overlays'
 import { mockRoutes } from '../../mock';
 import { MOTIONS } from '../../mock/character';
 import { CHARACTER_LAYERS, CHARACTER_LOOKS, CHARACTERS, NO_VOICE, NOW, PIPELINE, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
+import { CAPABILITIES } from '../../mock/diag';
 import { demoNative, demoPlugins } from '../../mock/settings';
 import { stackPush } from '../../mock/stack';
+import { pluginState } from '../../shell/plugins';
 import { pinClock } from '../clock';
 import { BRIDGE_OPS, SURFACE_CAPABILITIES, SURFACE_OPS, SYNC_OPS } from '../surfaces.generated';
 import { createDispatcher } from './agentd';
@@ -221,7 +223,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     present: () => character,
     said: (line) => playOnce(replyScript(line), still, (e) => listeners.forEach((l) => l(e))),
   });
-  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...chat, ...motionGroupRoutes(() => character), ...traceEventRoutes, ...(opts.routes ?? [])], () => character);
+  // agentd runs the plug-ins of this fake's config.json, as `settings.read` reports them.
+  const capabilities: MockRoute = { method: 'GET', path: '/capabilities', handler: () => ({ status: 200, body: { ...CAPABILITIES, plugins: pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }) } }) };
+  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...chat, ...motionGroupRoutes(() => character), ...traceEventRoutes, capabilities, ...(opts.routes ?? [])], () => character);
   const avatar: AvatarState = {
     running: true, visible: true, scale: 1, clickThroughAll: false, speaking: false,
     characterId: 'voice_a', appearanceId: 'default',

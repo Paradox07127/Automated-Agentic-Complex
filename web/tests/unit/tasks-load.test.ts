@@ -88,6 +88,12 @@ describe('task page reads split', () => {
     expect(e.reason).toBe('后台服务处理出错');
   });
 
+  it('a failed /approvals is the pending read failing when it is the only one read', async () => {
+    install('connected', (path) => (path === '/approvals' ? { status: 500, body: null, error: { code: 'internal' } } : null));
+    const e = await failure(loadPending({ approvals: true, interactions: false }));
+    expect(e.message).toBe('读取待处理失败：后台服务处理出错');
+  });
+
   it('a failed /agent/interactions keeps the approvals and carries its error', async () => {
     install('connected', (path) => (path === '/agent/interactions' ? { status: 500, body: null, error: { code: 'internal' } } : null));
     const p = await loadPending();
