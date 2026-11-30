@@ -1,4 +1,5 @@
 import { Btn } from '../../../ui';
+import { LoadBar } from '../../../ui/game/LoadBar';
 import type { Act } from '../actions';
 import { CardFrame } from '../CardFrame';
 import { HudCard } from '../HudCard';
@@ -47,9 +48,7 @@ export function VoiceHintStackCard({ card, top, highlight, act }: VoiceHintStack
         {card.phase === 'downloading' ? (
           <>
             <p className={body.line}>下载将在后台继续，可松开按键 │ {Math.round(fraction * 100)}%</p>
-            <div className={styles.prog} role="progressbar" aria-label="下载进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)}>
-              <i style={{ width: `${fraction * 100}%` }} />
-            </div>
+            <LoadBar fraction={fraction} variant="port" label="下载进度" tone="dark" />
           </>
         ) : (
           <p className={body.t}>{card.text || '正在录音…'}</p>
