@@ -397,6 +397,17 @@ test('A wheel opened before its page listens reaches each of the page\'s command
   h.done();
 });
 
+test('A console opened before its page listens reaches the page\'s command subscription; a closed one does not', () => {
+  const h = setup(['--no-attention']);
+  h.desktop.start();
+  h.desktop.openConsole(null);
+  const got = h.watch('/console', 'desktop.onCommand') as Record<string, unknown>[];
+  assert.deepEqual(got.map((c) => c.kind), ['openConsole']);
+  h.desktop.closeConsole();
+  assert.deepEqual(h.watch('/console', 'desktop.onCommand'), []);
+  h.done();
+});
+
 test('The wheel a held right press opened gets its moves and release in its page\'s CSS px; one a click opened gets none', () => {
   const h = setup(['--no-attention']);
   h.desktop.start();
