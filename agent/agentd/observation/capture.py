@@ -174,8 +174,8 @@ class CaptureManager:
         self.observations = {}  # request_id -> one request's record (see _request); leaves pending once
         # +1 when secure input turns on, the blacklist file is reloaded or DELETE /attention runs.
         self.policy_epoch = 0
-        self._revision = blacklist.revision
-        self._rules = self._rules_snapshot(blacklist._load())
+        self._loaded = blacklist._load()  # each reload builds a new rules dict: its identity is the revision examined
+        self._rules = self._rules_snapshot(self._loaded)
         self.latest = {}  # window_id -> request_id of its newest image request
         self._lock = threading.RLock()
         self.log = PrunedLog(log_path, clock)
@@ -422,7 +422,7 @@ class CaptureManager:
             if mode=='image':
                 denied,request=self._image_request(ident,'observation_refresh')
                 return {'state':'resource_limited' if denied else 'pending','reason':denied,'request_id':request}
-            if not self._allowed('window_text'):
+            if not self._allowed('window_text') or mode=='ocr' and not self._allowed('screenshots'):
                 return {'state':'unavailable','reason':'permission_unavailable'}
             return {'state':'pending','request_id':self._request(ident,mode,'observation_refresh')}
 
@@ -665,12 +665,11 @@ class CaptureManager:
         rules = self.blacklist._load()
         scope = self.consent() if self.consent is not None else None
         bump = False
-        if self.blacklist.revision != self._revision:
+        if rules is not self._loaded:
             snap = self._rules_snapshot(rules)
             if not self._blacklist_broadened(self._rules, snap):
                 bump = True
-            self._revision = self.blacklist.revision
-            self._rules = snap
+            self._loaded, self._rules = rules, snap
         if scope != self._consent_scope:
             prev = self._consent_scope
             self._consent_scope = scope
@@ -694,7 +693,6 @@ class CaptureManager:
         """Nothing seen or asked for under the previous policy is used any more."""
         self.policy_epoch += 1
         self.due = self._pending_text_decision = self._focus_decision = None
-        self._revision = self.blacklist.revision
         self._view = None
         for request_id in self.open:
             self.budget.release(request_id)

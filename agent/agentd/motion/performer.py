@@ -249,13 +249,13 @@ class Performer:
         """With driver (the current character's effective motion driver) generated, builds the current character's
         LiveRetarget on a thread so the first motion meets the budget. A failure here is reported by the first motion
         that hits it."""
-        url, token = self.service_url, self.settings.token()
+        url = self.service_url
         if driver != "generated" or url is None:
             return
         def run():
             try:
                 self._ensure(service_ensure.TIMEOUT)
-                self._retarget_for(Path(self.package_root()), url, token)
+                self._retarget_for(Path(self.package_root()), url, self.settings.token())
             except Exception:
                 pass
         threading.Thread(target=run, name="motion-prewarm", daemon=True).start()
@@ -266,15 +266,19 @@ class Performer:
         generate_failed / retarget_failed."""
         stage = "generate"
         try:
-            url, token = self.service_url, self.settings.token()
+            url = self.service_url
             if url is None:
                 raise ServiceError("no_service")
+            token = self.settings.token()
             self._ensure(service_ensure.TIMEOUT)
             npz = self.client.generate(url, token, prompt, seconds, timeout=TRY_BUDGET)
             stage = "retarget"
             retarget = self._retarget_for(Path(self.package_root()), url, token)
             motion_id = "gm-" + secrets.token_hex(8)
             meta, keys, _ = retarget.clip(npz, motion_id)
+            length = meta.get("length")
+            if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
+                raise ServiceError("retarget_failed")
         except ServiceError:
             raise
         except Exception as error:
@@ -282,14 +286,15 @@ class Performer:
         meta_bytes = json.dumps(meta).encode()
         self.store.put(motion_id, meta_bytes, keys)
         return {"id": motion_id, "meta_sha256": hashlib.sha256(meta_bytes).hexdigest(),
-                "keys_sha256": hashlib.sha256(keys).hexdigest(), "rig_sha256": retarget.rig_sha256, "length_s": meta["length"]}
+                "keys_sha256": hashlib.sha256(keys).hexdigest(), "rig_sha256": retarget.rig_sha256, "length_s": length}
 
     def _perform(self, prompt, seconds, generation, trace_id, began, texts):
         stage = "retarget"
         try:
-            url, token = self.service_url, self.settings.token()
+            url = self.service_url
             if url is None:
                 raise ServiceError("no_service")
+            token = self.settings.token()
             self._ensure(self._generate_timeout(began, self.perform_budget))
             retarget = self._retarget_for(Path(self.package_root()), url, token)
             self._in_time(began, self.perform_budget)
@@ -325,11 +330,8 @@ class Performer:
                                "keys_sha256": hashlib.sha256(keys).hexdigest(),
                                "rig_sha256": retarget.rig_sha256, "length_s": length}}
             self.store.put(motion_id, meta_bytes, keys)
-            try:
-                admitted, refused = self.offer(spec)  # stale when the turn moved while it generated
-            except Exception:
-                self.store.delete(motion_id)
-                raise
+            # an offer that raises may have published already: its files stay until the store evicts them
+            admitted, refused = self.offer(spec)  # stale when the turn moved while it generated
             if not admitted:
                 self.store.delete(motion_id)
         except Exception as error:  # the pack's gesture stands in for any failure
@@ -350,9 +352,10 @@ class Performer:
         stage, trace_id, checked = "retarget", request_trace(body["request_id"]), {}
         try:
             self._in_time(began, self.request_budget)
-            url, token = self.service_url, self.settings.token()
+            url = self.service_url
             if url is None:
                 raise ServiceError("no_service")
+            token = self.settings.token()
             self._ensure(self._generate_timeout(began, self.request_budget))
             retarget = self._retarget_for(Path(self.package_root()), url, token)
             prompt, constraints = build(body["kind"], body["seconds"], body["geometry"], retarget.to_kimodo)
@@ -368,7 +371,6 @@ class Performer:
             # Once, with the service's own seed, when the budget left fits another generate as slow as this one.
             if problems and self.request_budget - (self.clock() - began) - RETARGET_RESERVE >= 1.2 * (generated - called):
                 checked["retried"] = True
-                called = self.clock()
                 npz = self.client.generate(url, token, prompt, body["seconds"], constraints=constraints,
                                            timeout=self._generate_timeout(began, self.request_budget))
                 generated = self.clock()
@@ -519,7 +521,8 @@ SEAT_AT = 2.5  # s: sit_enter has the hips on the seat by then
 
 
 def _number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    # an int never goes through float: one past its range would raise
+    return isinstance(value, int) and not isinstance(value, bool) or isinstance(value, float) and math.isfinite(value)
 
 
 def _point(value, size):

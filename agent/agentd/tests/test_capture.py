@@ -507,6 +507,25 @@ class CaptureTest(unittest.TestCase):
         self.assertNotIn("_meta", m.observations[request_id], "policy changes also purge original window metadata")
         self.assertIsNone(m.diagnostic_observation("missing"))
 
+    def test_deny_rule_added_while_a_sync_reads_the_old_rules_still_drops_results(self):
+        m = self.manager(FakeVision())
+        status, request = m.look()
+        request_id = request["request_id"]
+        self.assertEqual(m.image(request_id, 2, b"png")[0], 202)
+        settle(lambda: m.result(request_id) == "ready")
+        self.assertEqual(m.observation(request_id)["text"], "用户在看代码")
+        bl, real, fired = m.blacklist, m.blacklist._load, []
+
+        def load():
+            rules = real()
+            if not fired:  # another thread's POST /blacklist lands after this read returned
+                fired.append(True)
+                bl.add("bundle_ids", CODE["bundle_id"])
+            return rules
+        bl._load = load
+        m.observation(request_id)
+        self.assertIsNone(m.observation(request_id)["text"])
+
     def test_control_panel_cannot_be_captured(self):
         m = self.manager(FakeVision())
         panel = {"window_id": 7, "app": "Endfield", "bundle_id": "local.agenticcomplex.companion", "title": "状态监控"}
@@ -1045,13 +1064,14 @@ class CaptureTest(unittest.TestCase):
             self.assertNotIn("用户在看代码", self.mouth_context(m))
             self.focus = dict(CODE)
 
-    def test_ocr_refresh_is_allowed_without_screenshots_and_broadening_policy_keeps_cache(self):
+    def test_ocr_refresh_needs_screenshots_and_broadening_policy_keeps_cache(self):
         perms, epoch = {"window_text": True, "screenshots": False}, [1]
         m = self.manager(vision=None, share_text=True)
         m.consent = lambda: (dict(perms), epoch[0])
-        ocr = m.refresh(mode="ocr")
-        self.assertEqual(self.requests()[-1]["mode"], "ocr")
-        self.assertEqual(m.text(text(CODE, "x" * 300, source="ocr", request_id=ocr["request_id"])), {"accepted": True})
+        # the shell runs OCR only with screenshot consent (allowsOCR): a request it drops would wait out OCR_TTL
+        self.assertEqual(m.refresh(mode="ocr"), {"state": "unavailable", "reason": "permission_unavailable"})
+        self.assertEqual(self.requests(), [])
+        self.assertEqual(m.text(text(CODE, "x" * 300)), {"accepted": True})
         self.assertEqual(m.window_text()["text"], "x" * 300)
         # Broadening permissions (enabling screenshots / vision) does not wipe cached window text
         m.vision = FakeVision()

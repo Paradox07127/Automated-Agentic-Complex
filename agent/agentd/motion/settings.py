@@ -19,12 +19,12 @@ class MotionSettings:
         self._lock = threading.RLock()
         try:
             saved = json.loads(self.path.read_text(encoding="utf-8"))
-            if not isinstance(saved, dict) or saved.get("backend") not in BACKENDS:
-                raise ValueError("invalid_settings")
-        except (FileNotFoundError, ValueError, KeyError):
+        except (FileNotFoundError, ValueError):
             saved = DEFAULT
+        saved = saved if isinstance(saved, dict) else DEFAULT
+        # a bad backend keeps the token reference: the next save must still be able to delete that secret
         self.token_ref = saved.get("token_ref") if isinstance(saved.get("token_ref"), str) else None
-        self.backend = saved["backend"]
+        self.backend = saved.get("backend") if saved.get("backend") in BACKENDS else DEFAULT["backend"]
 
     def token(self):
         """The service token, or None when none is saved."""

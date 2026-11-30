@@ -38,7 +38,8 @@ class TryRouteTest(base.MotionCase):
     def test_a_bad_body_is_refused_before_the_service(self):
         self.performer()
         for body in ({}, {"prompt": ""}, {"prompt": "   "}, {"prompt": "x" * (PROMPT_MAX + 1)}, {"prompt": 3},
-                     {"prompt": "jump", "seconds": 0.5}, {"prompt": "jump", "seconds": True}, {"prompt": "jump", "seed": 1}, []):
+                     {"prompt": "jump", "seconds": 0.5}, {"prompt": "jump", "seconds": True}, {"prompt": "jump", "seconds": 10 ** 400},
+                     {"prompt": "jump", "seed": 1}, []):
             self.assertEqual(self.request("POST", "/motions/try", body), (400, {"error": "invalid_motion_try"}), body)
         self.assertEqual(self.request("POST", "/motions/try", {"prompt": "x" * PROMPT_MAX})[0], 200)
         self.assertEqual(len(self.client.calls), 1)
@@ -58,6 +59,22 @@ class TryRouteTest(base.MotionCase):
                 raise ValueError("no hips")
         self.server.motion._retarget = Broken
         self.assertEqual(self.request("POST", "/motions/try", {"prompt": "jump"}), (502, {"error": "retarget_failed"}))
+
+    def test_a_retarget_without_a_playable_length_is_502_and_keeps_nothing(self):
+        self.performer()
+        for length in (None, 12.0):
+            class Unplayable(base.FakeRetarget):
+                def clip(self, npz_bytes, motion_id, kind="perform", geometry=None):
+                    meta, keys, tracks = super().clip(npz_bytes, motion_id, kind, geometry)
+                    if length is None:
+                        del meta["length"]
+                    else:
+                        meta["length"] = length
+                    return meta, keys, tracks
+            self.server.motion._retarget, self.server.motion._retargets = Unplayable, {}
+            self.assertEqual(self.request("POST", "/motions/try", {"prompt": "jump"}), (502, {"error": "retarget_failed"}),
+                             length)
+            self.assertEqual(len(self.server.motion.store._motions), 0, length)
 
     def test_the_generated_backend_switch_is_not_needed_to_try(self):
         self.performer()

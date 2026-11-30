@@ -701,7 +701,8 @@ def _raw_window(event):
 
 # Strict numeric browser telemetry. UI-only; no page strings or media URLs are accepted.
 def number(value, maximum, nullable=True):
-    return (nullable and value is None) or (type(value) in (int, float) and math.isfinite(value) and 0 <= value <= maximum)
+    return (nullable and value is None) or ((type(value) is int or type(value) is float and math.isfinite(value))
+                                            and 0 <= value <= maximum)
 
 
 def valid_metrics(value):

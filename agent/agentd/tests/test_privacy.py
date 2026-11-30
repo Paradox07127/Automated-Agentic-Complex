@@ -397,14 +397,15 @@ class ConsentPolicyTest(unittest.TestCase):
                 path.unlink()
                 self.assertIs(saved_switch(path,'cloud_summary'),False)
 
-    def test_changing_policy_retries_and_falls_back_to_cached_entry(self):
+    def test_changing_policy_denies_until_a_stable_read_not_the_earlier_grant(self):
         import os
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'config.json'
             path.write_text(json.dumps({'cloud_summary': True}), encoding='utf-8')
             self.assertIs(saved_switch(path, 'cloud_summary'), True)
-            path.write_text(json.dumps({'cloud_summary': False}), encoding='utf-8')
+            path.write_text(json.dumps({'cloud_summary': True, 'share_screenshots': False}), encoding='utf-8')
             real_fstat = os.fstat
             with patch('observation.privacy.os.fstat',
                        side_effect=lambda fd: NS(st_ino=-1, st_mtime_ns=-1, st_size=real_fstat(fd).st_size)):
-                self.assertIs(saved_switch(path, 'cloud_summary'), True)
+                self.assertIs(saved_switch(path, 'cloud_summary'), False)
+            self.assertIs(saved_switch(path, 'cloud_summary'), True)

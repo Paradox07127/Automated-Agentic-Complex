@@ -3305,6 +3305,14 @@ class LocalMotionsTest(SpatialCase):
         self.assertValid()
 
     def test_the_quiet_stage_keeps_her_seated_activity_on_its_loop(self):
+        self.assertNotIn("lounge_end", self.lounge_through_quiet("idle"))
+        self.assertValid()
+
+    def test_the_quiet_stage_ends_a_task_owned_activity_through_its_exit(self):
+        self.assertIn("lounge_end", self.lounge_through_quiet("think"))
+        self.assertValid()
+
+    def lounge_through_quiet(self, intent):
         def edit(name, change):
             path = self.pack / name
             doc = json.loads(path.read_text(encoding="utf-8"))
@@ -3323,15 +3331,14 @@ class LocalMotionsTest(SpatialCase):
         edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
             {n: {"stance_start": r[2], "stance_end": r[3]} for n, r in clips.items()}))
         self.start(enter=False)
-        self.spatial.motion({"kind": "intent", "intent": "idle", "state": None, "activity": "lounge", "mood": None,
+        self.spatial.motion({"kind": "intent", "intent": intent, "state": None, "activity": "lounge", "mood": None,
                              "display_session": None})
         self.run_clock(3)
         chosen = lambda: [c["clip"] for c in self.spatial.chooser.choices]  # noqa: E731
         self.assertEqual(chosen()[-1], "lounge_loop")
         self.spatial.stage_event("stage.quiet")
         self.run_clock(6)  # three of her loop's cycles
-        self.assertNotIn("lounge_end", chosen())
-        self.assertValid()
+        return chosen()
 
     def test_offstage_drops_a_refused_tier_chain_and_her_return_does_not_play_it(self):
         def edit(name, change):

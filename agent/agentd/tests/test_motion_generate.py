@@ -422,6 +422,7 @@ class GenerateRouteTest(base.MotionCase):
         status, _, keys = self.fetch(f"/motions/{event['motion']['id']}/keys")
         self.assertEqual((status, keys), (200, b"EFKEY001" + retarget.headed[1]))
         self.assertEqual((kind, attrs["retried"]), ("motion.published", True))
+        self.assertEqual(attrs["generate_ms"], 800)  # both 0.4 s generates
         self.assertNotEqual(attrs["problems"], [])
 
     def test_no_time_for_a_second_generate_fails_an_off_heading_walk_at_once(self):

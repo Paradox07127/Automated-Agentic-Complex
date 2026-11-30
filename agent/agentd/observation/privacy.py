@@ -36,10 +36,6 @@ def _saved(path):
             return body
         if attempt < 3:
             time.sleep(0.01)
-    with _PARSED_LOCK:
-        cached = _PARSED.get(key_path)
-    if cached is not None:
-        return cached[1]
     raise ValueError("changing policy")
 
 

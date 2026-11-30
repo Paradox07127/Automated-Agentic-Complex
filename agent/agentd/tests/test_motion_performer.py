@@ -250,6 +250,18 @@ class PerformerTest(MotionCase):
         self.assertEqual(self.traced[0][:2], ("motion.fallback", "trace-1"))
         self.assertEqual(self.traced[0][2]["reason"], "stale")
 
+    def test_an_offer_that_fails_after_it_published_keeps_the_files_the_renderer_fetches(self):
+        performer = self.performer()
+
+        def offer(spec):
+            self.server.spatial.offer(spec)
+            raise OSError("state store write failed")  # as Spatial._send's steps after its publish may
+        performer.offer = offer
+        performer.start("waves her right hand happily", 3.0, 4, "trace-1")
+        self.assertTrue(wait_for(lambda: self.traced))
+        [behavior] = self.behaviors()
+        self.assertEqual(self.fetch(f"/motions/{behavior['motion']['id']}/keys")[0], 200)
+
     def test_an_offer_from_the_motion_thread_waits_out_the_snapshot_locks(self):
         spatial, registry = self.server.spatial, self.server.registry
         with spatial._lock, registry.cv:  # as GET /events takes them for its snapshot
@@ -417,6 +429,17 @@ class PrewarmTest(MotionCase):
         self.assertTrue(wait_for(lambda: self.traced))
         self.assertEqual(len(performer._retargets), 1)
 
+    def test_without_a_service_to_call_the_secret_store_is_not_opened(self):
+        self.settings.update(SERVICE)
+
+        class Locked:
+            def get(self, name):
+                raise OSError("keychain locked")
+        self.settings.secrets = Locked()
+        self.performer().prewarm("game")
+        self.performer(service_url=None).prewarm("generated")
+        self.assertEqual(self.request("POST", "/motions/try", {"prompt": "jump"}), (409, {"error": "no_service"}))
+
     def test_prewarm_starts_the_service_first(self):
         ensurer = FakeEnsurer(self.clock)
         performer = self.performer(ensurer=ensurer)
@@ -458,6 +481,16 @@ class SettingsRouteTest(MotionCase):
         status, saved = self.request("PUT", "/motion/settings", {"backend": "game", "token": ""})
         self.assertEqual((status, saved["token_set"]), (200, False))
         self.assertEqual(MotionSettings(self.state, MemorySecrets()).backend, "game")
+
+    def test_a_bad_backend_in_the_file_keeps_its_token_reference(self):
+        self.settings.update(SERVICE)
+        ref = self.settings.token_ref
+        path = self.state / "motion-settings.json"
+        path.write_text(json.dumps({"backend": "kimodo", "token_ref": ref}), encoding="utf-8")
+        reloaded = MotionSettings(self.state, self.settings.secrets)
+        self.assertEqual((reloaded.backend, reloaded.token()), ("game", "service-secret"))
+        reloaded.clear_token()
+        self.assertIsNone(self.settings.secrets.get(ref))
 
     def test_a_moved_endpoint_clears_the_saved_token(self):
         from daemon.main import clear_moved_credentials

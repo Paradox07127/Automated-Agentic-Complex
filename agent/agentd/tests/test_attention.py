@@ -894,6 +894,14 @@ class SecureDeleteTest(unittest.TestCase):
         self.assertNotIn(self.MARKER.encode(), self.on_disk())
 
 
+class MetricsTest(unittest.TestCase):
+    def test_an_integer_past_the_float_range_is_refused_not_raised(self):
+        from observation.attention import valid_metrics
+        metrics = {"scroll_percent": 10 ** 400, "max_scroll_percent": 50, "media": None, "tab_count": 1,
+                   "audible_tab_count": 0}
+        self.assertFalse(valid_metrics(metrics))
+        self.assertTrue(valid_metrics({**metrics, "scroll_percent": 40}))
+
 
 if __name__ == "__main__":
     unittest.main()

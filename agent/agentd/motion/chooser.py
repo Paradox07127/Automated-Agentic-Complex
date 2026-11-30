@@ -662,14 +662,6 @@ class MotionChooser:
         self.disabled = disabled
         self._recheck = True
 
-    def _pool_posture(self, key):
-        """The posture of the event pool `key` agentd knows or of the idle tier pool `key`; None for neither."""
-        return self.pack._pool_posture(key)
-
-    def _pool_rejection(self, clips, posture):
-        """The reason the first clip a pool in `posture` may not draw fails, None when it may draw them all."""
-        return self.pack._pool_rejection(clips, posture)
-
     def _leave_disabled(self):
         """A loop the settings turned off while it plays gives way, at its safe exit, to the chooser's next pick."""
         clip, r = self.current, self.requested
@@ -1893,7 +1885,7 @@ class MotionChooser:
         if self.waiting_event and self.waiting_event.startswith("session."):
             self._clear_waiting()
         r = self.requested
-        if r and r.owner[0] == "activity" and not r.stopping and not self.exact_owned:
+        if r and r.owner[0] == "activity" and r.owner[2] == "idle" and not r.stopping and not self.exact_owned:
             self.session_key = self.session_intent = None
             return  # her own idle activity is no task's presentation: it plays on
         self.session_key = self.session_intent = self.activity_start = None
