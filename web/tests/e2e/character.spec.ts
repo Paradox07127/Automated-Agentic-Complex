@@ -37,7 +37,7 @@ test('ok: roster, stage and the motion table with two unsaved switches; no state
 
 test('loading: the header and an empty stage show before the catalog', async ({ page }) => {
   await page.goto('main.html#/character?still=1&state=loading');
-  await expect(page.getByRole('status').filter({ hasText: '读取中' }).first()).toBeVisible();
+  await expect(page.getByRole('status').getByRole('progressbar', { name: '读取中' })).toBeVisible();
   await expect(page.locator('[data-stage][aria-busy="true"]')).toBeVisible();
 });
 
