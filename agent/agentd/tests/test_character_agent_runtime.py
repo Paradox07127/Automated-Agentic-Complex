@@ -233,7 +233,7 @@ class RuntimeTests(unittest.TestCase):
 
     def test_a_question_and_its_resume_run_without_a_workspace(self):
         from character_agent.services.interactions import InteractionService
-        self.runtime.close()
+        self.runtime.close(); self.runtime.store.close()
         self.runtime = PersonalAgentRuntime(self.root / 'runtime', self.factory, self.knowledge, None,
                                             backend='test-adapter', model='test-model', event_sink=self.events.append)
         service = InteractionService(self.runtime.store, wait_seconds=0)
@@ -1178,7 +1178,7 @@ class RuntimeTests(unittest.TestCase):
         self.permissions['commitments'] = True
         self.knowledge = lambda: KnowledgeService(memory=self.memory, history=self.history, commitments=commitments,
             egress=EgressPolicy(), permitted=lambda source, row: self.permissions.get(source, False))
-        self.runtime.close()
+        self.runtime.close(); self.runtime.store.close()
         self.runtime = self.make_runtime()
         def read(session, prompt, options):
             yield from session.use(options, 'knowledge_read', {'source': 'commitments', 'id': reminder['id']})

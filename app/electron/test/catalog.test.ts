@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { join, parse, relative } from 'node:path';
 import { after, test } from 'node:test';
 import { CatalogError, ConfigError } from '../src/common/config.ts';
 import {
@@ -21,7 +21,8 @@ test('containedPath rejects escaping paths and accepts paths inside base', () =>
 });
 
 test('containedPath and containedRealPath accept a child of a filesystem root', () => {
-  const root = resolve('/');
+  // The root of the temporary directory's own drive: on Windows the working directory may be on another one.
+  const root = parse(realpathSync(tmp)).root;
   assert.equal(containedPath(root, 'a/character.json'), join(root, 'a', 'character.json'));
   const file = join(tmp, 'at-root.json');
   writeFileSync(file, '{}');
