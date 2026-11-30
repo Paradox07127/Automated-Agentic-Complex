@@ -86,12 +86,12 @@ const waits = (r: Record_) => r.kind === 'approval' || r.kind === 'question' || 
 const isApproval = (r: Record_) => r.kind === 'approval' || (r.kind === 'question' && r.question.kind === 'approval');
 const deliveryOf = (r: Record_ | undefined) => (r?.kind === 'review' || r?.kind === 'delivery' ? r.delivery : null);
 
-/** StackSource.AvatarLoading; `title` is the stage's, e.g. 正在加载角色. */
+/** StackSource.AvatarLoading; `title` is the stage's, e.g. 正在加载角色; a failure's `code` and `detail` where known. */
 export type AvatarLoading =
   | { kind: 'hidden' }
   | { kind: 'loading'; character: string; title: string }
   | { kind: 'recovering'; character: string; seconds: number }
-  | { kind: 'failed'; message: string };
+  | { kind: 'failed'; message: string; code?: string; detail?: string };
 
 /** The loading card's title by the startup status's `stage`. */
 export const AVATAR_STAGE_TITLES: Readonly<Record<string, string>> = { starting: '正在启动角色', loading_character: '正在加载角色',
@@ -759,7 +759,10 @@ export class StackSource implements EventSource {
     if (state.kind === 'loading') Object.assign(card, { phase: 'loading', title: state.title, character: state.character });
     else if (state.kind === 'recovering') {
       Object.assign(card, { phase: 'recovering', title: '角色恢复中', character: state.character, retry_at: this.clock() + state.seconds * 1000 });
-    } else Object.assign(card, { phase: 'failed', title: state.message });
+    } else {
+      Object.assign(card, { phase: 'failed', title: state.message, ...(state.code !== undefined && { code: state.code }),
+        ...(state.detail !== undefined && { detail: state.detail }) });
+    }
     this.put(id, { kind: 'notice' }, card, card.title as string);
   }
 

@@ -1,5 +1,6 @@
 import { act as flush, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import errors from '../../../protocol/errors/errors.json';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, StackPayload } from '../../src/bridge/protocol';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
@@ -46,6 +47,7 @@ const voice = (extra: Partial<Extract<Card, { variant: 'voice' }>> = {}): Card =
 });
 const DENIED = voice({ phase: 'mic_denied', title: '麦克风被拒', text: 'Agentic Complex 没有麦克风权限，按住说话用不了' });
 const FAILED: Card = { id: 'avatar-loading', kind: 'notice', variant: 'loading', at: NOW, phase: 'failed', title: '角色进程没能启动' };
+const ROW = Object.fromEntries(errors.errors.map((e) => [e.code, e]));
 const REMINDER: Card = { id: 'rem-c1', kind: 'notice', variant: 'reminder', at: NOW - 60_000, title: 'c1 组会', commitment_id: 'c1' };
 
 const bubbleCard = () => document.querySelector<HTMLElement>('[data-bubble]');
@@ -83,6 +85,19 @@ describe('the bubble draws native voice and loading cards', () => {
     within(card).getByText('角色加载失败');
     await flush(async () => fireEvent.click(within(card).getByRole('button', { name: '重新启动' })));
     expect(restart).toHaveBeenCalledWith('avatar');
+  });
+
+  it('shows a failed start with the table reason and next step, the code and detail folded', async () => {
+    const b = mountBubble();
+    await b.cards([{ ...FAILED, title: ROW.pack_clip_missing!.user_reason, code: 'pack_clip_missing', detail: 'Step(si): missing clip idle_01' }]);
+    const card = screen.getByRole('status', { name: `角色：${ROW.pack_clip_missing!.user_reason}` });
+    within(card).getByText(ROW.pack_clip_missing!.user_reason);
+    within(card).getByText(ROW.pack_clip_missing!.user_next);
+    expect(card.textContent).toContain('代码 pack_clip_missing');
+    expect(card.textContent).not.toContain('missing clip');
+    fireEvent.click(within(card).getByRole('button', { name: /详情/ }));
+    expect(card.querySelector('[data-part="raw"]')?.textContent).toBe('Step(si): missing clip idle_01');
+    within(card).getByRole('button', { name: '重新启动' });
   });
 
   it('a due reminder takes the place before the voice card', async () => {

@@ -44,6 +44,9 @@ export type DesktopStackCard =
       character?: string;
       /** `recovering`: when the supervisor tries again (epoch ms). */
       retry_at?: number;
+      /** `failed`: the failure's code in protocol/errors/errors.json and its raw detail, where known. */
+      code?: string;
+      detail?: string;
     })
   | (DesktopCardBase & {
       variant: 'drop';
