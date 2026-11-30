@@ -509,8 +509,8 @@ e2e('a renderer that exits 78 at startup fails without a restart; agentd runs', 
   assert.ok(await until(15, () => stack.renderer.kind === 'failed'), `${stack.avatarStates}`);
   assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
   await sleep(3000);
-  assert.deepEqual(stack.avatarStates, ['starting', 'running', 'failed(角色包与程序版本不符)']);
-  assert.deepEqual(stack.stateTexts(), ['failed(角色包与程序版本不符)', 'running']);
+  assert.deepEqual(stack.avatarStates, ['starting', 'running', 'failed(角色渲染程序没能载入这个角色)']);
+  assert.deepEqual(stack.stateTexts(), ['failed(角色渲染程序没能载入这个角色)', 'running']);
   assert.equal(stack.hostLaunches, 1);
 }, { windows: MOCK_RENDERER });
 

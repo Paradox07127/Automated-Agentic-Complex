@@ -41,7 +41,7 @@
   "browser": ["agent/browser", "native_host.py"],
   "tts": ["voice/tts-service", "serve_tts.py"]
  },
- "ignore": {"hooks.json": "Codex's own hook file in its home directory: agentd installs our hooks into it", "settings.json": "Claude Code's own user settings file: agentd installs our hooks into it", "local.agenticcomplex.agentd.json": "Chrome's native messaging host manifest: agent/browser/install.sh writes it and the host's first-launch migration writes it in place of the old one", 
+ "ignore": {"errors.json": "protocol/errors/errors.json, the one failure table every component imports directly (protocol/errors/README.md)", "hooks.json": "Codex's own hook file in its home directory: agentd installs our hooks into it", "settings.json": "Claude Code's own user settings file: agentd installs our hooks into it", "local.agenticcomplex.agentd.json": "Chrome's native messaging host manifest: agent/browser/install.sh writes it and the host's first-launch migration writes it in place of the old one", 
   "scene.json": "a scene pack's descriptor (app/electron/src/main/renderer/supervisor.ts) and a character's neutral scene (characters/packaging/native_bundle.py) are different files",
   "state.json": "host window state (app/electron/src/main/placement/store.ts) and a C6 fixture name (agent/agentd/route_registry.py) are different files",
   "manifest.json": "a fit manifest (characters/agentic_complex_build/secondary_fit.py) and a TTS model manifest (voice/tts-service/tts_runtime.py) are different files",
@@ -72,7 +72,6 @@
   {"row": "C10", "token": "native_host.py", "files": ["app/electron/src/main/index.ts"]},
   {"row": "C10", "token": "tts-token", "files": ["voice/tts-service/deploy/Dockerfile", "voice/tts-service/deploy/compose.yaml", "voice/tts-service/deploy/deploy.sh"]},
   {"row": "C10", "token": "config.json", "files": ["web/src/pages/settings/Page.tsx"], "note": "display text"},
-  {"row": "C9", "token": "character.json", "files": ["web/src/pages/character/PackageImport.tsx"], "note": "display text"},
   {"row": "C9", "token": "character.json", "files": ["app/electron/src/main/ops/character.ts"], "note": "a picked package's character.json stands for its folder"},
   {"row": "character-library", "token": "current.json", "files": ["agent/agentd/brain/characters.py", "agent/agentd/tools/persona_eval.py", "agent/agentd/character_library.py", "agent/agentd/daemon/main.py",
    "characters/agentic_complex_build/import_generated.py",
