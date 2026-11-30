@@ -103,6 +103,9 @@ export interface ProcessState {
   pid: number | null;
   /** Seconds before the restart while `state` is `backoff(N)`, else null. */
   backoff?: number | null;
+  /** While backing off or failed: the cause's protocol/errors code and its text; null when none was named. */
+  code?: string | null;
+  detail?: string | null;
   /** Share of one core since the previous read, in percent; null on the first read or when unreadable. */
   cpuPercent?: number | null;
   /** Physical memory footprint in MB; null while not running or unreadable. */

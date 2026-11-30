@@ -76,9 +76,7 @@ export const PART_OF: Readonly<Partial<Record<ProcKey, FailureComponent>>> = { a
 
 /** The shell's cause of a restart or failure (protocol/errors/README.md): `code` and `detail` beside the state, or a code as
  *  the `failed(…)` reason. */
-type CausedState = ProcessState & { code?: string; detail?: string };
-
-function causeOf(s: CausedState | undefined, c: Child): Failure | undefined {
+function causeOf(s: ProcessState | undefined, c: Child): Failure | undefined {
   if (c.kind !== 'backoff' && c.kind !== 'failed') return undefined;
   if (s?.code) return { code: s.code, ...(s.detail ? { detail: s.detail } : {}) };
   return c.kind === 'failed' && failureEntry(c.reason) ? { code: c.reason!, ...(s?.detail ? { detail: s.detail } : {}) } : undefined;

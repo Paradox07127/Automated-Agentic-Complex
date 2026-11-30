@@ -15,6 +15,9 @@ export interface RuntimeProcess {
   reason: string | null;
   /** agentd's /health stage or the avatar's loading stage. */
   stage: string | null;
+  /** In `backoff` and `failed`: the cause's protocol/errors code and its text; null when none was named. */
+  code: string | null;
+  detail: string | null;
 }
 
 /** The process the shell runs for an `ssh` (the tunnel) or `local` service. */
@@ -48,7 +51,7 @@ export interface RuntimeSnapshot {
     agentd: string | null;
     pending: string | null;
     switching: boolean;
-    failure: { target: string; stage: 'prepare' | 'avatar' | 'commit'; reason: string } | null;
+    failure: { target: string; stage: 'prepare' | 'avatar' | 'commit'; reason: string; detail: string | null } | null;
   };
   visibility: { hidden: boolean; reason: string | null; fullscreen_hidden: boolean; click_through_all: boolean };
   tts: {

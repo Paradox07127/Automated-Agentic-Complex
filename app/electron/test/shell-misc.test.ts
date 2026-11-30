@@ -117,7 +117,7 @@ test('supervisor.state lists the ssh and local services by id, external as exter
     stop: async () => ({ ok: true, line: null }) as const, restart: async () => ({ ok: true, line: null }) as const, saved() {} };
   const listed = state({ services })();
   assert.deepEqual(Object.keys(listed), ['agentd', 'avatar', 'tts', 'llm']);
-  assert.deepEqual(listed.tts, { state: 'external', pid: null, backoff: null, cpuPercent: null, memoryMB: null, history: [] });
+  assert.deepEqual(listed.tts, { state: 'external', pid: null, backoff: null, code: null, detail: null, cpuPercent: null, memoryMB: null, history: [] });
   assert.deepEqual([listed.llm!.state, listed.llm!.backoff], ['backoff(4)', 4]);
 });
 

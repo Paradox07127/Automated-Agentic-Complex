@@ -30,7 +30,7 @@ const STATE: DesktopState = {
 };
 
 const proc = (state: RuntimeProcess['state'], extra: Partial<RuntimeProcess> = {}): RuntimeProcess => ({
-  state, pid: null, backoff: null, reason: null, stage: null, ...extra,
+  state, pid: null, backoff: null, reason: null, stage: null, code: null, detail: null, ...extra,
 });
 
 function snapshot(current: string | null, agentd: RuntimeProcess, avatar: RuntimeProcess): RuntimeSnapshot {

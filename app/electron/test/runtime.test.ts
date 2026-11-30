@@ -40,12 +40,12 @@ test('the golden JSON', () => {
   s.tts = { provider: 'remote-ws', phase: 'unreachable', reason: 'http_502', retryAfterS: 2.5 };
   s.degraded = [{ source: 'agentd', code: 'observations', detail: null }];
   s.agentdReady = true;
-  const golden = '{"character":{"agentd":"aster","current":"aster","failure":{"reason":"timeout","stage":"commit","target":"birch"},"pending":null,"shown":"aster","switching":false},"config_error":null,"degraded":[{"code":"observations","detail":null,"source":"agentd"}],"phase":"degraded","processes":{"agentd":{"backoff":null,"pid":123,"reason":null,"stage":"ready","state":"running"},"avatar":{"backoff":null,"pid":456,"reason":null,"stage":null,"state":"running"}},"revision":12,"services":{"llm":{"detail":null,"mode":"url","pid":null,"state":null},"motion":{"detail":null,"mode":"off","pid":null,"state":null},"tts":{"detail":"ssh 255","mode":"ssh","pid":null,"state":{"kind":"backoff","seconds":4}}},"tts":{"provider":"remote-ws","reason":"http_502","retry_after_s":2.5,"state":"unreachable"},"visibility":{"click_through_all":false,"fullscreen_hidden":true,"hidden":true,"reason":"fullscreen"}}';
+  const golden = '{"character":{"agentd":"aster","current":"aster","failure":{"detail":null,"reason":"timeout","stage":"commit","target":"birch"},"pending":null,"shown":"aster","switching":false},"config_error":null,"degraded":[{"code":"observations","detail":null,"source":"agentd"}],"phase":"degraded","processes":{"agentd":{"backoff":null,"code":null,"detail":null,"pid":123,"reason":null,"stage":"ready","state":"running"},"avatar":{"backoff":null,"code":null,"detail":null,"pid":456,"reason":null,"stage":null,"state":"running"}},"revision":12,"services":{"llm":{"detail":null,"mode":"url","pid":null,"state":null},"motion":{"detail":null,"mode":"off","pid":null,"state":null},"tts":{"detail":"ssh 255","mode":"ssh","pid":null,"state":{"kind":"backoff","seconds":4}}},"tts":{"provider":"remote-ws","reason":"http_502","retry_after_s":2.5,"state":"unreachable"},"visibility":{"click_through_all":false,"fullscreen_hidden":true,"hidden":true,"reason":"fullscreen"}}';
   assert.equal(wire(s), golden);
 });
 
 test('the initial JSON has every process and the nulls', () => {
-  const golden = '{"character":{"agentd":null,"current":null,"failure":null,"pending":null,"shown":null,"switching":false},"config_error":null,"degraded":[],"phase":"starting","processes":{"agentd":{"backoff":null,"pid":null,"reason":null,"stage":null,"state":"stopped"},"avatar":{"backoff":null,"pid":null,"reason":null,"stage":null,"state":"stopped"}},"revision":0,"services":{"llm":{"detail":null,"mode":"off","pid":null,"state":null},"motion":{"detail":null,"mode":"off","pid":null,"state":null},"tts":{"detail":null,"mode":"off","pid":null,"state":null}},"tts":{"provider":"none","reason":null,"retry_after_s":null,"state":"unknown"},"visibility":{"click_through_all":false,"fullscreen_hidden":false,"hidden":false,"reason":null}}';
+  const golden = '{"character":{"agentd":null,"current":null,"failure":null,"pending":null,"shown":null,"switching":false},"config_error":null,"degraded":[],"phase":"starting","processes":{"agentd":{"backoff":null,"code":null,"detail":null,"pid":null,"reason":null,"stage":null,"state":"stopped"},"avatar":{"backoff":null,"code":null,"detail":null,"pid":null,"reason":null,"stage":null,"state":"stopped"}},"revision":0,"services":{"llm":{"detail":null,"mode":"off","pid":null,"state":null},"motion":{"detail":null,"mode":"off","pid":null,"state":null},"tts":{"detail":null,"mode":"off","pid":null,"state":null}},"tts":{"provider":"none","reason":null,"retry_after_s":null,"state":"unknown"},"visibility":{"click_through_all":false,"fullscreen_hidden":false,"hidden":false,"reason":null}}';
   assert.equal(wire(initialRuntime(t0)), golden);
 });
 
@@ -61,7 +61,7 @@ test('the child states\' wire names', () => {
   assert.equal(failed.processes.avatar.state, 'failed');
   assert.equal(failed.processes.avatar.reason, 'exit 3');
   const backoff = runtimeJson(reduced(initialRuntime(t0), { kind: 'child', name: 'agentd', state: { kind: 'backoff', seconds: 8 }, pid: null }, t1));
-  assert.deepEqual(backoff.processes.agentd, { state: 'backoff', pid: null, backoff: 8, reason: null, stage: null });
+  assert.deepEqual(backoff.processes.agentd, { state: 'backoff', pid: null, backoff: 8, reason: null, stage: null, code: null, detail: null });
 });
 
 test('the phase table', () => {

@@ -151,7 +151,7 @@ function runtimeSnapshot(
   services: RuntimeSnapshot['services'],
 ): RuntimeSnapshot {
   const process = (p: ProcessState | null) => ({
-    state: p ? 'running' as const : 'stopped' as const, pid: p?.pid ?? null, backoff: null, reason: null, stage: null,
+    state: p ? 'running' as const : 'stopped' as const, pid: p?.pid ?? null, backoff: null, reason: null, stage: null, code: null, detail: null,
   });
   return {
     revision: 1,
@@ -233,8 +233,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   // Kept beside `avatar`: `avatar.state()` returns AvatarState, which has no such field.
   const computerUse: ComputerUseState = { granted: ['observation'], active: false };
   const processes: Record<SupervisorTarget, ProcessState> = {
-    agentd: { state: 'running', pid: 4242, backoff: null, cpuPercent: 3.4, memoryMB: 168, history: fakeHistory(3.4, 168) },
-    avatar: { state: 'running', pid: 4343, backoff: null, cpuPercent: 21.6, memoryMB: 1210, history: fakeHistory(21.6, 1210) },
+    agentd: { state: 'running', pid: 4242, backoff: null, code: null, detail: null, cpuPercent: 3.4, memoryMB: 168, history: fakeHistory(3.4, 168) },
+    avatar: { state: 'running', pid: 4343, backoff: null, code: null, detail: null, cpuPercent: 21.6, memoryMB: 1210, history: fakeHistory(21.6, 1210) },
   };
   const desktop = createFakeDesktop(hashQuery, processes, () => computerUse.active);
   let character = CHARACTERS.find((c) => c.active)?.id ?? '';
