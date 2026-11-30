@@ -252,6 +252,20 @@ class DistributionSeedTests(unittest.TestCase):
             self.assertEqual(digest(old.root/'current.json'),before);self.assertEqual(run(),result)
             self.assertEqual(read_json(out/'distribution-seed.json')['seed_build'],BUILD)
 
+    def test_the_command_prints_a_progress_line_per_character_and_none_when_the_generation_exists(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); old = Library(root/'old'); seed = Library(root/'seed')
+            source = root/'custom'; fixture(source, 'custom'); old.install(source)
+            for cid in ('one', 'two'): source = root/cid; fixture(source, cid); seed.install(source)
+            args = ('--seed-catalog', str(seed.root/'current.json'), '--seed-build', BUILD, '--existing-catalog', str(old.root/'current.json'),
+                    '--existing-sha256', digest(old.root/'current.json'), '--output', str(root/'next'))
+            first = tool_command('distribution_seed.py', *args)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            self.assertEqual(first.stdout.splitlines()[:-1], ['progress 0 3', 'progress 1 3', 'progress 2 3', 'progress 3 3'])
+            again = tool_command('distribution_seed.py', *args)
+            self.assertEqual(again.returncode, 0, again.stderr)
+            self.assertEqual(len(again.stdout.splitlines()), 1)
+
     def test_import_records_are_copied_without_a_shell_copy(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); old = Library(root/'old'); seed = Library(root/'seed')

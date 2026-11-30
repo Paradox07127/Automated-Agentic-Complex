@@ -89,8 +89,10 @@ def reapply(target, base, previous, host, work):
     return failures
 
 
-def merge_seed(seed_catalog, seed_build, existing_catalog, existing_sha256, output, validate_with=None):
-    """seed_build: the build number of the app whose seed this is. validate_with: the host executable that must load each rebuilt package; None skips that check."""
+def merge_seed(seed_catalog, seed_build, existing_catalog, existing_sha256, output, validate_with=None, progress=None):
+    """seed_build: the build number of the app whose seed this is. validate_with: the host executable that must load each rebuilt package; None skips that check.
+    progress(done, total): called before the first character is installed and after each one; not called when output exists."""
+    progress = progress or (lambda done, total: None)
     seed_catalog, existing_catalog, output = map(lambda p: Path(p).resolve(), (seed_catalog, existing_catalog, output))
     host = None if validate_with is None else Path(validate_with).resolve()
     need(host is None or (host.is_file() and os.access(host, os.X_OK)), "load_failed: host executable is missing or not executable: " + str(host))
@@ -112,7 +114,9 @@ def merge_seed(seed_catalog, seed_build, existing_catalog, existing_sha256, outp
     try:
         # Install the default first: Library's atomic publisher preserves it.
         target = Library(stage)
-        for cid in [default] + sorted(set(selected) - {default}): target.install(selected[cid].root)
+        progress(0, len(selected))
+        for done, cid in enumerate([default] + sorted(set(selected) - {default}), 1):
+            target.install(selected[cid].root); progress(done, len(selected))
         for name in RECORDS:
             if (existing.root / name).is_dir(): shutil.copytree(existing.root / name, stage / name, symlinks=True, copy_function=clone_or_copy)
         work = stage / '.reapply'; failed = {}
@@ -140,8 +144,9 @@ if __name__ == '__main__':
     parser.add_argument('--validate-with', type=Path)
     args = parser.parse_args()
     try:
+        # packaged.ts `PROGRESS` reads these lines while the merge runs.
         result = merge_seed(args.seed_catalog, args.seed_build, args.existing_catalog, args.existing_sha256, args.output,
-                            args.validate_with)
+                            args.validate_with, lambda done, total: print('progress %d %d' % (done, total), flush=True))
         print(json.dumps(dict(revision=result['revision'], ids=[x['id'] for x in result['characters']])))
     except (OSError, ValueError) as error:
         print(str(error), file=sys.stderr); raise SystemExit(2)

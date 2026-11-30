@@ -1,9 +1,10 @@
 // A launch from the app bundle: the app's `Resources/distribution.json`, its components (components.ts `prepareComponents`), config.json in the support dir and
 // the seed character library. An app without distribution.json (Electron from the repo) prepares nothing.
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   appendFileSync, chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
+  writeSync,
 } from 'node:fs';
 import { basename, dirname, join, sep } from 'node:path';
 import { CatalogError, ConfigError, IDS, parseConfig, type ShellPlatform } from '../common/config.ts';
@@ -53,23 +54,62 @@ export function packagedConfigPath(resources: string, supportBase: string): stri
   return manifest === null ? null : join(supportBase, manifest.id, 'config.json');
 }
 
+/** The line distribution_seed.py prints on stdout as the merge goes: characters done, characters in all. */
+const PROGRESS = /^progress (\d+) (\d+)$/;
+
 export interface PackagedPorts {
-  /** Runs `file` to its exit, stdin closed: stdout and stderr appended to `log` when given, else stdout dropped and stderr returned. */
-  run(file: string, args: string[], log?: string): { status: number | null; stderr: string };
+  /**
+   * Runs `file` to its exit, stdin closed: stdout and stderr appended to `log` when given, else stdout dropped and stderr returned.
+   * Each `PROGRESS` line of stdout goes to `progress`.
+   */
+  run(file: string, args: string[], log?: string, progress?: (done: number, total: number) => void): Promise<{ status: number | null; stderr: string }>;
 }
 
 export const nodePorts: PackagedPorts = {
-  run(file, args, log) {
-    const fd = log === undefined ? null : openSync(log, 'a');
-    try {
-      const r = spawnSync(file, args, { windowsHide: true, stdio: ['ignore', fd ?? 'ignore', fd ?? 'pipe'], encoding: 'utf8' });
-      if (r.error) throw r.error;
-      return { status: r.status, stderr: r.stderr ?? '' };
-    } finally {
-      if (fd !== null) closeSync(fd);
-    }
+  run(file, args, log, progress) {
+    return new Promise((resolve, reject) => {
+      const fd = log === undefined ? null : openSync(log, 'a');
+      let settled = false;
+      const settle = (done: () => void) => {
+        if (settled) return;
+        settled = true;
+        if (fd !== null) closeSync(fd);
+        done();
+      };
+      let child;
+      try {
+        child = spawn(file, args, { windowsHide: true, stdio: ['ignore', 'pipe', fd ?? 'pipe'] });
+      } catch (e) {
+        settle(() => reject(e));
+        return;
+      }
+      // latin1 keeps each byte: the log gets stdout as written, and the progress lines are ASCII.
+      let stderr = '', line = '';
+      child.stdout!.on('data', (chunk: Buffer) => {
+        if (fd !== null) writeSync(fd, chunk);
+        const lines = (line + chunk.toString('latin1')).split('\n');
+        line = lines.pop()!;
+        for (const l of lines) {
+          const m = PROGRESS.exec(l.replace(/\r$/, ''));
+          if (m) progress?.(Number(m[1]), Number(m[2]));
+        }
+      });
+      child.stderr?.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk; });
+      child.on('error', (e) => settle(() => reject(e)));
+      child.on('close', (status) => settle(() => resolve({ status, stderr })));
+    });
   },
 };
+
+/** The window a launch shows while it prepares (index.ts). */
+export interface PreparingView {
+  open(): void;
+  progress(done: number, total: number): void;
+  close(): void;
+}
+
+/** How long a launch prepares before its PreparingView opens without a progress line. */
+export const PREPARING_DELAY_MS = 400;
 
 export interface PackagedLaunch {
   /** `<supportBase>/<id>/config.json`, written with the composition's paths. */
@@ -132,14 +172,36 @@ function pruneLibrary(library: string, log: (line: string) => void): void {
   }
 }
 
+type PackagedOptions = { resources: string; supportBase: string; agentdStateDir: string; platform: ShellPlatform };
+
 /**
  * After the instance lock: imports and resolves the components, seeds or migrates the character library,
  * and writes config.json: managed paths recomputed on every launch, user settings and a user's catalog kept, the old file
  * backed up first. Throws ConfigError when the components, the seed or the prospective config are unusable; config.json is
  * unchanged then. Null without distribution.json. `agentdStateDir` is the app's own id's; another id's is `agentd-<id>` beside it.
+ * `view` opens at the migration's first progress line or once `delayMs` has passed, and is closed before this settles.
  */
-export function preparePackaged(options: { resources: string; supportBase: string; agentdStateDir: string; platform: ShellPlatform },
-  ports: PackagedPorts = nodePorts): PackagedLaunch | null {
+export async function preparePackaged(options: PackagedOptions, ports: PackagedPorts = nodePorts, view: PreparingView | null = null,
+  delayMs = PREPARING_DELAY_MS): Promise<PackagedLaunch | null> {
+  let shown = false;
+  const show = () => {
+    if (shown || view === null) return;
+    shown = true;
+    view.open();
+  };
+  const timer = setTimeout(show, delayMs);
+  try {
+    return await prepare(options, ports, (done, total) => {
+      show();
+      view?.progress(done, total);
+    });
+  } finally {
+    clearTimeout(timer);
+    if (shown) view!.close();
+  }
+}
+
+async function prepare(options: PackagedOptions, ports: PackagedPorts, progress: (done: number, total: number) => void): Promise<PackagedLaunch | null> {
   const { resources, platform } = options;
   const manifest = distribution(resources);
   if (manifest === null) return null;
@@ -177,9 +239,9 @@ export function preparePackaged(options: { resources: string; supportBase: strin
     if (catalog === null) throw new ConfigError(`角色目录不存在：${path}`);
   };
   // Composes the `characters.` payloads into a new library at `output`; returns its `current.json`.
-  const compose = (output: string): string => {
+  const compose = async (output: string): Promise<string> => {
     const { agentd, python } = seedTools();
-    const r = ports.run(python, [...flags, join(agentd, 'character_tool.py'), 'compose', ...resolved.characters.flatMap((p) => ['--package', p]),
+    const r = await ports.run(python, [...flags, join(agentd, 'character_tool.py'), 'compose', ...resolved.characters.flatMap((p) => ['--package', p]),
       ...(manifest.defaultCharacter === null ? [] : ['--default', manifest.defaultCharacter]), '--output', output]);
     if (r.status !== 0) throw new ConfigError(`发行角色库合成失败：${r.stderr}`);
     return join(output, 'current.json');
@@ -225,7 +287,7 @@ export function preparePackaged(options: { resources: string; supportBase: strin
     if (!existsSync(library)) {
       const stage = join(support, `.characters-${randomUUID()}`);
       try {
-        checkCatalog(compose(stage));
+        checkCatalog(await compose(stage));
         writeAtomic(join(stage, 'distribution-seed.json'), JSON.stringify({ schema: 'endfield-distribution-seed/v1', seed_build: build }));
         mkdirSync(dirname(library), { recursive: true });
         try {
@@ -261,10 +323,10 @@ export function preparePackaged(options: { resources: string; supportBase: strin
       chmodSync(log, 0o600);
       const seed = join(support, `.characters-${randomUUID()}`);
       try {
-        const seedCatalog = compose(seed);
-        const r = ports.run(python, [...flags, join(agentd, 'distribution_seed.py'), '--seed-catalog', seedCatalog, '--seed-build', build,
+        const seedCatalog = await compose(seed);
+        const r = await ports.run(python, [...flags, join(agentd, 'distribution_seed.py'), '--seed-catalog', seedCatalog, '--seed-build', build,
           '--existing-catalog', previous, '--existing-sha256', priorHash, '--output', next,
-          ...(resolved.renderer === null ? [] : ['--validate-with', resolved.renderer])], log);
+          ...(resolved.renderer === null ? [] : ['--validate-with', resolved.renderer])], log, progress);
         if (r.status !== 0) throw new ConfigError(`角色库迁移失败，原目录未替换；见 ${log}`);
       } finally {
         rmSync(seed, { recursive: true, force: true });

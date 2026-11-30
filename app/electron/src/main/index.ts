@@ -97,7 +97,9 @@ import { ProcessHistory, processState } from './ops/supervisor.ts';
 import { runAgentdTool, validationHost } from './ops/tools.ts';
 import { HelperSupervisor } from './helper/supervisor.ts';
 import { WorkspaceWatch } from './helper/workspace.ts';
-import { type PackagedLaunch, packagedConfigPath, packagedContents, preparePackaged, webRoot } from './packaged.ts';
+import {
+  nodePorts, type PackagedLaunch, packagedConfigPath, packagedContents, preparePackaged, type PreparingView, webRoot,
+} from './packaged.ts';
 import { AvatarPlacer } from './placement/controller.ts';
 import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
 import { lastCharacter, nextTraceEpoch } from './placement/store.ts';
@@ -184,12 +186,51 @@ if (!singleInstance({ requestLock: () => app.requestSingleInstanceLock(),
   ready: shellStarted, showMain: () => openMain(), pid: process.pid, appPath: app.getAppPath(),
   log: (line) => appendLog(supportDir, 'companion', line) })) process.exit(0);
 appendLog(supportDir, 'companion', `STARTED pid=${process.pid} app=${app.getAppPath()} config=${configPath}`);
+protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+/** The GPU process has reported its device: the Windows preview checks the renderer's adapter against it. */
+const gpuReported = new Promise<void>((resolve) => app.once('gpu-info-update', () => resolve()));
+// The tray keeps the app running with no window open.
+app.on('window-all-closed', () => {});
+
+/** 正在准备角色资源 while a packaged launch prepares: one line in a small frameless window, without the bridge. */
+function preparingWindow(): PreparingView {
+  let win: BrowserWindow | null = null;
+  return {
+    open() {
+      win = new BrowserWindow({ width: 360, height: 96, frame: false, resizable: false, minimizable: false, maximizable: false,
+        fullscreenable: false, title: 'Agentic Complex', webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+      const html = `<!doctype html><meta charset="utf-8"><title>Agentic Complex</title>
+<body style="font: 15px system-ui; margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center; color: #222; background: #fff">
+<p id="line">正在准备角色资源…</p></body>`;
+      // Rejected when the window closes before the page loads.
+      win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`).catch(() => {});
+    },
+    progress(done, total) {
+      if (!win || win.isDestroyed()) return;
+      const text = `正在准备角色资源（${done}/${total}）…`;
+      win.webContents.executeJavaScript(`document.getElementById('line').textContent = ${JSON.stringify(text)}`).catch(() => {});
+    },
+    close() {
+      if (win && !win.isDestroyed()) win.destroy();
+      win = null;
+    },
+  };
+}
+
+// The packaged launch prepares with the app ready, for its progress window; everything below runs after it.
+await app.whenReady();
 let packaged: PackagedLaunch | null = null;
 if (!explicitConfig && bootstrapError === null) {
+  // The seed tools write the library under the instance lock: no quit until they are done.
+  const holdQuit = (e: { preventDefault(): void }) => e.preventDefault();
+  app.on('before-quit', holdQuit);
   try {
-    packaged = preparePackaged({ resources: RESOURCES, supportBase: SUPPORT_BASE, agentdStateDir: DEFAULT_AGENTD_STATE_DIR, platform: shellPlatform() });
+    packaged = await preparePackaged({ resources: RESOURCES, supportBase: SUPPORT_BASE, agentdStateDir: DEFAULT_AGENTD_STATE_DIR, platform: shellPlatform() },
+      nodePorts, preparingWindow());
   } catch (e) {
     bootstrapError = e;
+  } finally {
+    app.off('before-quit', holdQuit);
   }
 }
 /** `app.runtime`; `runtimeChanged` sends it what this shell reads of its parts. */
@@ -428,8 +469,6 @@ const plan = (): ReadonlySet<Subsystem> => shellPlan(supervisor?.plugins ?? DEFA
  *  on Windows the preview's named pipe. */
 const nativeAddon = config ? previewAddon(join(import.meta.dirname, 'native/preview.node')) : null;
 const macAddon = nativeAddon && 'mac' in nativeAddon ? nativeAddon.mac : null;
-/** The GPU process has reported its device: the Windows preview checks the renderer's adapter against it. */
-const gpuReported = new Promise<void>((resolve) => app.once('gpu-info-update', () => resolve()));
 /** The preview's transport to the renderer. */
 const addon: PreviewAddon | null = nativeAddon === null ? null : 'mac' in nativeAddon ? nativeAddon.mac : new PipeTransport({
   addon: nativeAddon.pipe, name: previewPipePath(config!.supportDir, process.pid), log: (line) => log(line),
@@ -726,8 +765,6 @@ const observation = agentdClient === null ? null : (() => {
 const diagStream = runtimePath === null ? null : new FeedClient(runtimePath, '/diag/stream');
 const diagSource = diagStream && new SharedSource((emit) => diagStream.start((e) => emit({ event: e.event, id: e.id ?? null, data: e.data })),
   () => diagStream.stop());
-
-protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 /** The surface, document state and, for a desktop panel, its own ops of each web contents that has the bridge, by id. */
 const pages = new Map<number, { surface: Surface; page: PageSession; ops?: ReadonlyMap<string, Handler<PageSession>> }>();
@@ -1389,9 +1426,6 @@ function syncHotkeys(): void {
     log: (line) => appendLog(config!.supportDir, 'companion', line),
   });
 }
-
-// The tray keeps the app running with no window open.
-app.on('window-all-closed', () => {});
 
 let childrenStopped = false;
 /** The first `will-quit` stops the children; a later one waits for that. */
