@@ -1088,7 +1088,6 @@
   },
   "src/ui/game/LoadBar.module.css": {
     "fontPx": 2,
-    "color": 4,
     "space": 5
   },
   "src/ui/game/Marks.module.css": {
