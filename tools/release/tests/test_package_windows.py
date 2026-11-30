@@ -69,9 +69,6 @@ class PackageWindowsTests(unittest.TestCase):
         for name in ('efw.exe', 'depth_copy.spv', 'premultiply_alpha.spv', 'main.obj', 'product.txt'):
             (self.renderer / name).write_text('renderer ' + name)
         self.fbx_tool = self.root / 'fbx-motion.exe'; self.fbx_tool.write_text('fbx')
-        self.envelopes = self.root / 'window-envelopes.json'
-        self.envelopes.write_text(json.dumps(dict(schema='endfield-window-envelopes/v1', guard_pt=16, characters=dict(
-            fixture=dict(extents_pt=dict(left=1, right=1, top=1, bottom=1), clips_pt={})))))
         self.output = self.root / 'pack out'
         self.profile = self.root / 'release.json'
         self.profile.write_text(json.dumps(dict(schema='endfield-release-config/v1')))
@@ -79,7 +76,7 @@ class PackageWindowsTests(unittest.TestCase):
     def stage(self, **changes):
         args = dict(library=LIBRARY, python=self.python, harness_runtime=self.prepared,
                     web_dist=self.web, electron_runtime=self.electron_runtime, electron_dir=self.electron_dir,
-                    helper=self.helper, renderer=self.renderer, window_envelopes=self.envelopes, fbx_tool=self.fbx_tool, output=self.output,
+                    helper=self.helper, renderer=self.renderer, fbx_tool=self.fbx_tool, output=self.output,
                     build_version='20261121.1', vpk=self.root / 'vpk/vpk.exe', profile=self.profile, port=None, id=None,
                     product_name=None, app_version=None)
         args.update(changes)
@@ -128,8 +125,7 @@ class PackageWindowsTests(unittest.TestCase):
         self.assertEqual(top, {'Agentic Complex.exe', 'ffmpeg.dll', 'icudtl.dat', 'LICENSE'})
         self.assertEqual({f for f in files if f.startswith('bin/')},
                          {'bin/' + name for name in ('ac-helper.exe', 'sherpa-onnx-c-api.dll', 'onnxruntime.dll', 'efw.exe',
-                                                     'depth_copy.spv', 'premultiply_alpha.spv', 'window-envelopes.json')})
-        self.assertEqual((package / 'bin/window-envelopes.json').read_bytes(), self.envelopes.read_bytes())
+                                                     'depth_copy.spv', 'premultiply_alpha.spv')})
         for name in ('sherpa-onnx-c-api.dll', 'onnxruntime.dll'): self.assertEqual((package / 'bin' / name).read_text(), 'dll ' + name)
         self.assertEqual(sorted(p.name for p in (package / 'licenses').iterdir()),
                          ['onnxruntime-LICENSE.txt', 'onnxruntime-ThirdPartyNotices.txt', 'sherpa-onnx-LICENSE.txt'])
@@ -207,7 +203,7 @@ class PackageWindowsTests(unittest.TestCase):
         self.assertEqual(entries['host'], {'executable': 'Agentic Complex.exe'})
         self.assertEqual(entries['renderer'], {'executable': 'efw.exe'})
         self.assertEqual(manifests['agentd']['requires'], {'runtime.python': '3.12.10'})
-        self.assertEqual(manifests['renderer']['placed'], {name: 'bin/' + name for name in ('efw.exe', 'depth_copy.spv', 'premultiply_alpha.spv', 'window-envelopes.json')})
+        self.assertEqual(manifests['renderer']['placed'], {name: 'bin/' + name for name in ('efw.exe', 'depth_copy.spv', 'premultiply_alpha.spv')})
         placed = manifests['host']['placed']
         self.assertEqual(list(placed)[:2], ['Agentic Complex.exe', 'bin/ac-helper.exe'])
         self.assertTrue({'resources/app', 'resources/parent_watch.py', 'locales', 'ffmpeg.dll'} <= set(placed))
@@ -267,15 +263,14 @@ class PackageWindowsTests(unittest.TestCase):
     def test_the_profiles_guard_override_ships_its_exact_bytes(self):
         guard = self.root / 'canon-windows.json'
         guard.write_text(json.dumps(dict(n=7, hashes=['0123456789abcdef', 'fedcba9876543210', '00000000000000ff'])))
-        # The macOS renderer payload's path; efw.exe reads the envelopes window_envelopes names.
-        mac_envelopes = self.root / 'mac-envelopes.json'; mac_envelopes.write_text('{}')
+        # A renderer override names the macOS renderer payload's path; the Windows package leaves it out.
+        mac_only = self.root / 'mac-only.json'; mac_only.write_text('{}')
         self.profile.write_text(json.dumps(dict(schema='endfield-release-config/v1', content_overrides={
-            'agentd/agentd/brain/canon-windows.json': str(guard), 'renderer/Resources/window-envelopes.json': str(mac_envelopes)})))
+            'agentd/agentd/brain/canon-windows.json': str(guard), 'renderer/Resources/mac-only.json': str(mac_only)})))
         self.stage()
         package = self.output / 'Agentic Complex'
         self.assertEqual((package / 'resources/components/agentd/payload/agentd/brain/canon-windows.json').read_bytes(), guard.read_bytes())
-        self.assertEqual((package / 'bin/window-envelopes.json').read_bytes(), self.envelopes.read_bytes())
-        self.assertFalse([f for f in self.files(package) if f.lower().endswith('resources/window-envelopes.json')])
+        self.assertFalse([f for f in self.files(package) if f.lower().endswith('mac-only.json')])
         shutil.rmtree(self.output)
         self.profile.write_text(json.dumps(dict(schema='endfield-release-config/v0')))
         with self.assertRaisesRegex(ValueError, 'Unsupported release profile'): self.stage()
@@ -376,7 +371,7 @@ class PackageWindowsTests(unittest.TestCase):
         host += [f for f in files if f.startswith(('bin/ac-helper.exe', 'bin/sherpa-onnx-c-api.dll', 'bin/onnxruntime.dll', 'locales/',
                                                    'licenses/', 'resources/app/', 'resources/components/host/'))]
         self.assertEqual(components['host']['files'], len(host + ['resources/parent_watch.py']))
-        self.assertEqual(components['renderer']['files'], 5)
+        self.assertEqual(components['renderer']['files'], 4)
         self.assertEqual(sorted(row['path'] for row in found['large']),
                          ['big copy.bin', 'resources/components/harness.pi/payload/pi-runtime/node_modules/a/big.bin'])
         removable = {row['what']: row for row in found['removable']}

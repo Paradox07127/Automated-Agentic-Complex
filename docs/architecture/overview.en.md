@@ -67,7 +67,6 @@ See the [tool gateway](tool-gateway.en.md) for authorization by tool path, relea
 |---|---|
 | `Contents/MacOS/` | `AgenticComplex` (host component, the Electron main executable), `ac-helper` (host component, the platform helper) and `AgenticComplexMetalAvatar` (renderer component, built as `metal-avatar-host`). |
 | `Contents/Frameworks/`, `Contents/Resources/app/` (the shell's `package.json` and `dist/`), `parent_watch.py`, `AppIcon.icns` | Host component. The icon is present on builds that include UI art. |
-| `Contents/Resources/window-envelopes.json` | Renderer component. |
 | `Contents/Resources/components/<ID>/` | `component.json` manifest, with a `payload/` directory for components other than host and renderer. Portable builds include all components here. Split builds include host, renderer, and web-ui here. |
 | `Contents/Resources/composition.lock.json` | Composition lock in portable builds. Split builds write this lock in the support directory after importing components. |
 | `Contents/Resources/distribution.json` | Distribution identity, layout, default character, character catalog SHA, and port. |

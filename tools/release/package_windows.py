@@ -35,7 +35,6 @@ HELPER_DLLS = ('sherpa-onnx-c-api.dll', 'onnxruntime.dll')
 # Their licence texts (sherpa-onnx v2.0.2; ONNX Runtime 1.28.2, the build that release carries), copied into licenses\.
 HELPER_LICENSES = ROOT / 'app/helpers/windows/licenses'
 RENDERER = 'efw.exe'
-WINDOW_ENVELOPES = 'window-envelopes.json'
 # The built main process and the preview addon as app/electron/build.mjs writes them on Windows; source maps stay out.
 ELECTRON_APP_FILES = ('dist/main.mjs', 'dist/preload.cjs', 'dist/native/preview.node')
 # What main/velopack.ts imports from app/electron's node_modules at run time: the velopack package with its win-x64 module
@@ -92,15 +91,13 @@ def stage_host(host, electron_runtime, electron_dir, helper, product_name, app_v
     return first + sorted(path for path in rest if path not in first)
 
 
-def stage_renderer(renderer, build, window_envelopes):
-    """Copy efw.exe, the product .spv and window-envelopes.json it loads from its own directory. Return their names, efw.exe
-    first."""
+def stage_renderer(renderer, build):
+    """Copy efw.exe and the product .spv it loads from its own directory. Return their names, efw.exe first."""
     shaders = sorted(path.name for path in Path(build).glob('*.spv'))
     if not shaders: raise ValueError('renderer_shaders_missing: ' + str(build))
     renderer.mkdir(parents=True)
     for name in [RENDERER, *shaders]: shutil.copy2(Path(build) / name, renderer / name)
-    shutil.copy2(window_envelopes, renderer / WINDOW_ENVELOPES)
-    return [RENDERER, *shaders, WINDOW_ENVELOPES]
+    return [RENDERER, *shaders]
 
 
 def brand(executable, ui_art, product_name, app_version, build_version):
@@ -191,7 +188,7 @@ def check_runtime_python(python):
 
 
 def stage(*, library, python, harness_runtime, web_dist, electron_runtime, electron_dir, helper, renderer,
-          window_envelopes, fbx_tool, output, build_version, vpk, profile, port=None, id=None, product_name=None, app_version=None,
+          fbx_tool, output, build_version, vpk, profile, port=None, id=None, product_name=None, app_version=None,
           ui_art=None):
     """Write output/Agentic Complex/ with the release profile's content overrides, vpk pack it into output/releases/ and
     return the receipt: its path, file count, bytes, the fuses and the exe's resources read back per exe, the UI art shipped,
@@ -202,7 +199,7 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
     version = release_version(app_version, build_version)
     settings = json.loads(Path(profile).read_text(encoding='utf-8'))
     if settings['schema'] != 'endfield-release-config/v1': raise ValueError('Unsupported release profile')
-    # Host and renderer overrides name macOS payload paths; efw.exe's window envelopes are window_envelopes.
+    # Host and renderer overrides name macOS payload paths.
     overrides = {relative: ROOT / source for relative, source in settings.get('content_overrides', {}).items()
                  if relative.partition('/')[0] not in ('host', 'renderer')}
     identity = id or build_components.DEFAULT_ID
@@ -220,7 +217,7 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
                                                overrides, library)
         host = component_stage / 'host/payload'
         host_paths = stage_host(host, electron_runtime, electron_dir, helper, product_name, app_version)
-        renderer_paths = stage_renderer(component_stage / 'renderer/payload', renderer, window_envelopes)
+        renderer_paths = stage_renderer(component_stage / 'renderer/payload', renderer)
         # Before the fuses: the resource update rewrites the exe.
         branding = {path.name: brand(path, ui_art, product_name, app_version, build_version)
                     for path in (host / EXECUTABLE, host / BIN / HELPER, component_stage / 'renderer/payload' / RENDERER)}
@@ -284,7 +281,7 @@ if __name__ == '__main__':
                       ('electron-runtime', 'electron_runtime.py: the unpacked root holding electron.exe'),
                       ('electron-dir', 'app/electron after npm run build'), ('helper', 'ac-helper.exe, the DLLs of HELPER_DLLS beside it'),
                       ('renderer', 'private\\renderer\\windows\\build: efw.exe and its .spv'),
-                      ('window-envelopes', "The release profile's renderer/Resources/window-envelopes.json"), ('fbx-tool', 'fbx-motion.exe'),
+                      ('fbx-tool', 'fbx-motion.exe'),
                       ('vpk', "vpk.exe, Velopack's packer, at app/packaging/velopack.lock.json's version"),
                       ('output', 'A new directory; Agentic Complex\\ is written in it'),
                       ('profile', "The release config whose content_overrides apply, as release.py's --profile")]:

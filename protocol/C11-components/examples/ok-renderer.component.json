@@ -7,8 +7,7 @@
   "bytes": 2048,
   "entrypoints": {"executable": "MacOS/AgenticComplexMetalAvatar"},
   "placed": {
-    "MacOS/AgenticComplexMetalAvatar": "MacOS/AgenticComplexMetalAvatar",
-    "Resources/window-envelopes.json": "Resources/window-envelopes.json"
+    "MacOS/AgenticComplexMetalAvatar": "MacOS/AgenticComplexMetalAvatar"
   },
   "provides": {},
   "requires": {},

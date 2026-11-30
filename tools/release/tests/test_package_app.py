@@ -581,19 +581,19 @@ console.log(JSON.stringify(prepareComponents({resources, support, layout:'split'
 
     def test_content_overrides_land_in_their_components_before_signing_and_placement(self):
         local = self.root / 'local'; local.mkdir()
-        envelopes = local / 'window-envelopes.json'; envelopes.write_text('{"schema": "endfield-window-envelopes/v1"}')
+        resource = local / 'local-override.json'; resource.write_text('{"schema": "local"}')
         hints = local / 'efmi-slot-hints.json'; hints.write_text('{}')
         self.args.content_override = ['agentd/content/efmi-slot-hints.json=' + str(hints),
-                                      'renderer/Resources/window-envelopes.json=' + str(envelopes)]
+                                      'renderer/Resources/local-override.json=' + str(resource)]
         signed = []
         self.sign.side_effect = lambda payload: signed.append({p.name: p.read_bytes() for p in payload.rglob('*.json')})
         stage(self.args)
         service = self.components / 'agentd/payload'
         self.assertEqual((service / 'content/efmi-slot-hints.json').read_bytes(), b'{}')
         self.assertTrue(any(files.get('efmi-slot-hints.json') == b'{}' for files in signed))
-        self.assertEqual((self.resources / 'window-envelopes.json').read_bytes(), envelopes.read_bytes())
+        self.assertEqual((self.resources / 'local-override.json').read_bytes(), resource.read_bytes())
         placed = list(json.loads((self.components / 'renderer/component.json').read_text())['placed'])
-        self.assertEqual(placed[:2], ['MacOS/AgenticComplexMetalAvatar', 'Resources/window-envelopes.json'])
+        self.assertEqual(placed[:2], ['MacOS/AgenticComplexMetalAvatar', 'Resources/local-override.json'])
         self.args.output = self.root / 'escaping'
         self.args.content_override = ['renderer/../host/payload/x.json=' + str(hints)]
         with self.assertRaisesRegex(ValueError, 'content_override_outside_component'):

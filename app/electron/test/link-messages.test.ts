@@ -415,6 +415,24 @@ test('cursor: hit leaves out the above and pass-through rects of setHitExclusion
   });
 });
 
+test('avatarBodyBox: her capsules\' box in global points, from window ones through window_frame; never the window without them', { skip: UNIX_LINK }, async () => {
+  await withLink({}, async (link) => {
+    const a = await attach(link, { pid: 99, capabilities: [] });
+    a.send(FRAME);
+    assert.ok(await until(1, () => link.avatarFrame !== null));
+    assert.equal(link.avatarBodyBox, null);
+    a.send({ type: 'hit_capsules', space: 'window', capsules: [{ a: [150, 100], b: [150, 300], r: 40 }] });
+    assert.ok(await until(1, () => link.avatarBodyBox?.y === 1060), JSON.stringify(link.avatarBodyBox));
+    assert.deepEqual(link.avatarBodyBox, { x: 1110, y: 1060, w: 80, h: 280 });
+    a.send({ ...CAPSULES, capsules: [{ a: [2150, 2100], b: [2150, 2300], r: 40 }] });
+    assert.ok(await until(1, () => link.avatarBodyBox?.y === 2060), JSON.stringify(link.avatarBodyBox));
+    assert.deepEqual(link.avatarBodyBox, { x: 2110, y: 2060, w: 80, h: 280 });
+    a.send({ ...CAPSULES, capsules: [] });
+    assert.ok(await until(1, () => link.avatarBodyBox === null), JSON.stringify(link.avatarBodyBox));
+    a.socket.destroy();
+  });
+});
+
 test('Right_drag and moving reach their callbacks once both hellos list them; a held right press keeps the hit', { skip: UNIX_LINK }, async () => {
   const drags: unknown[] = [], moving: boolean[] = [];
   await withLink({ cursor: () => ({ x: 1150, y: 1200 }), onRightDrag: (e) => drags.push(e), onMoving: (on) => moving.push(on) }, async (link, log) => {

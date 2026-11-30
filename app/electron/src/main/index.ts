@@ -358,10 +358,10 @@ let cameraOverlay: CameraOverlayWindow | null = null;
 const camera = config && hostLink && shellCamera({ link: hostLink, configPath, avatarPid: () => renderer?.pid,
   save: (values) => saveSettings(configPath, values), settingsChanged: (keys) => settingsChanges.changed(keys),
   restartAvatar: () => { void renderer?.restart(); },
-  // HostLink.avatarFigureFrame: her visual rect, else her body's, else her window's.
+  // HostLink.avatarFigureFrame: her visual rect, else her body's, else her hit capsules' box; none without them.
   figure: () => {
     const s = placer?.anchorSample(), r = c3Rect(s?.visual ?? s?.body ?? null);
-    return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : hostLink.avatarFrame;
+    return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : hostLink.avatarBodyBox;
   },
   // Made now, used at the first 调整镜头: what it reads is defined further down.
   overlay: (target) => cameraOverlay = new CameraOverlayWindow({
@@ -707,10 +707,10 @@ const ambient = config && hostLink && helper ? shellAmbient({
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   excludePids: () => (renderer?.pid === undefined ? [process.pid] : [process.pid, renderer.pid]),
   visual: () => c3Rect(placer?.anchorSample().visual ?? null),
-  // HostLink.avatarFigureFrame: her visual rect, else her body's, else her window's.
+  // HostLink.avatarFigureFrame: her visual rect, else her body's, else her hit capsules' box; none without them.
   figure: () => {
     const s = placer?.anchorSample();
-    const f = hostLink.avatarFrame;
+    const f = hostLink.avatarBodyBox;
     return c3Rect(s?.visual ?? s?.body ?? null) ?? (f && { x: f.x, y: f.y, width: f.w, height: f.h });
   },
   log: (line) => appendLog(config!.supportDir, 'companion', line),
@@ -1569,10 +1569,10 @@ void app.whenReady().then(async () => {
       register: (contents, page, panelOps) => pages.set(contents.id, { surface: 'stack', page, ops: panelOps }),
       unregister: (id) => pages.delete(id),
       get baseOps() { return overlayOps('photo'); },
-      // As 调整镜头's: her visual rect, else her body's, else her window's.
+      // As 调整镜头's: her visual rect, else her body's, else her hit capsules' box; none without them.
       figure: () => {
         const s = p.anchorSample(), r = c3Rect(s.visual ?? s.body ?? null);
-        return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : hostLink.avatarFrame;
+        return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : hostLink.avatarBodyBox;
       },
       link: linkAvatarHost(hostLink, (hidden) => setAvatarHidden(hidden), { captureDir: CAPTURE_DIR, captureSaved: notifyCaptureSaved }),
     });

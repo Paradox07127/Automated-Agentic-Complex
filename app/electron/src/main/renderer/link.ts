@@ -267,6 +267,11 @@ class Connection {
 const now = () => performance.now() / 1000;
 const sameTable = (a: Record<string, boolean>, b: Record<string, boolean>) =>
   Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k] === v);
+/** `c`'s capsules' bounding box in global points; null without capsules, or for window ones without a `window_frame`. */
+function capsulesGlobalBox(c: Connection): Box | null {
+  const origin = c.capsulesGlobal ? { x: 0, y: 0 } : c.frame, box = capsulesBox(c.capsules);
+  return box && origin && { ...box, x: box.x + origin.x, y: box.y + origin.y };
+}
 
 export class HostLink {
   private readonly options: LinkOptions;
@@ -356,6 +361,8 @@ export class HostLink {
   get lastPlacement(): C3Message | null { return this.conn?.hello != null ? this.conn.placement : null; }
   /** Her window's last `window_frame` in global points; null without one. */
   get avatarFrame(): Box | null { return this.conn?.hello != null ? this.conn.frame : null; }
+  /** Her hit capsules' bounding box in global points; null without capsules. */
+  get avatarBodyBox(): Box | null { return this.conn?.hello != null ? capsulesGlobalBox(this.conn) : null; }
   /** What this link lists in its hello: COMPANION_CAPABILITIES, then each of these only with what it needs, a receiver of
    *  the lines for `trace`, `behavior_receipt` and `motion_requests` and a cursor for `pointer`; then, in this
    *  order, the ones of the other receivers, `touchSettings` and `offers`. */
@@ -1229,8 +1236,7 @@ export class HostLink {
     const t = now(), g = this.options.cursor!();
     const fresh = t - c.capsulesAt <= CURSOR.fresh;
     const origin = c.capsulesGlobal ? { x: 0, y: 0 } : f;
-    const box = capsulesBox(c.capsules);
-    const globalBox = box && { ...box, x: box.x + origin.x, y: box.y + origin.y };
+    const box = capsulesBox(c.capsules), globalBox = capsulesGlobalBox(c);
     const onBody = capsuleHit({ x: g.x - origin.x, y: g.y - origin.y }, c.capsules);
     c.kinematics.sample(t, g, globalBox, onBody);
     if (c.capabilities.includes('pointer') && t - c.pointerAt >= CURSOR.pointerInterval) {

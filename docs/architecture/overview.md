@@ -67,7 +67,6 @@ agentd 每条工具路径由谁把关、桌面授权何时释放、效果账本�
 |---|---|
 | `Contents/MacOS/` | `AgenticComplex`（host 组件，Electron 主程序）、`ac-helper`（host 组件，平台 helper）、`AgenticComplexMetalAvatar`（renderer 组件，即 `metal-avatar-host`） |
 | `Contents/Frameworks/`、`Contents/Resources/app/`（外壳的 `package.json`、`dist/`）、`parent_watch.py`、`AppIcon.icns` | host 组件。包含 UI 美术的构建提供图标 |
-| `Contents/Resources/window-envelopes.json` | renderer 组件 |
 | `Contents/Resources/components/<ID>/` | 组件清单 `component.json`；host、renderer 以外的组件还有 `payload/`。portable 版有全部组件，拆分版只有 host、renderer、web-ui |
 | `Contents/Resources/composition.lock.json` | 组合锁，只在 portable 版里；拆分版首次启动导入组件后写在支持目录 |
 | `Contents/Resources/distribution.json` | 发行身份、layout、默认角色、角色库 SHA、端口 |

@@ -39,7 +39,6 @@ echo "$child $py ${launcher%/*}/agentd/server.py --port $port --state-dir $state
 trap '@REAP@ exit 0' TERM
 @READY@
 say "supervisor: STATUS agentd=running"
-echo "AAC_WINDOW envelope=bundle character=voice_a" > "$support/logs/avatar.log"
 @HELLO@
 mv "$log" "$support/logs/companion.log"; log=$support/logs/companion.log
 while :; do sleep 0.1; done
@@ -190,22 +189,6 @@ class ArtifactSmokeTests(unittest.TestCase):
             '--port', str(free_port()), '--output', str(output)], capture_output=True, text=True, timeout=120)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertEqual(json.loads(output.read_text())['result'], 'PASS')
-
-    def test_window_envelope_logs(self):
-        cases = [
-            ('AAC_WINDOW envelope=bundle character=voice_a', 'PASS', None),
-            ('AAC_WINDOW envelope=missing reason=file_missing source=none character=voice_a', 'FAIL', 'envelope=missing'),
-            ('', 'FAIL', 'no AAC_WINDOW'),
-            ('AAC_WINDOW envelope=argument character=voice_a', 'FAIL', 'envelope=argument'),
-            ('AAC_WINDOW envelope=bundle character=voice_a_other', 'FAIL', 'no AAC_WINDOW'),
-        ]
-        log = self.root / 'avatar.log'
-        for envelope, expected, error in cases:
-            with self.subTest(envelope=envelope):
-                log.write_text(envelope + '\n')
-                reason = artifact_smoke.window_envelope_error(log, 'voice_a')
-                if expected == 'PASS': self.assertIsNone(reason)
-                else: self.assertIn(error, reason)
 
     def test_missing_hello_fails(self):
         result = self.smoke(stub_app(self.root, hello=False), hello_s=3)

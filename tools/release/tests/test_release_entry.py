@@ -400,13 +400,13 @@ class CanonicalReleaseTests(unittest.TestCase):
     def test_profile_content_overrides_reach_the_packager_with_sources_in_the_checkout(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root)
-            overrides={'agentd/agentd/brain/canon-windows.json':'local/canon-windows.json','renderer/Resources/window-envelopes.json':'local/envelopes.json'}
+            overrides={'agentd/agentd/brain/canon-windows.json':'local/canon-windows.json','renderer/Resources/local-override.json':'local/override.json'}
             (root/'local').mkdir()
             for source in overrides.values():(root/source).write_text('{}')
             command=self.profile_release(root,'.local/art',content_overrides=overrides)
             self.assertEqual([command[i+1] for i,x in enumerate(command) if x=='--content-override'],
                 ['agentd/agentd/brain/canon-windows.json='+str(root/'local/canon-windows.json'),
-                 'renderer/Resources/window-envelopes.json='+str(root/'local/envelopes.json')])
+                 'renderer/Resources/local-override.json='+str(root/'local/override.json')])
     def test_failed_artifact_smoke_stops_the_release(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root);output=root/'out/release'

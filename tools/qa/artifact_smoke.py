@@ -189,18 +189,6 @@ def default_has_renderer(catalog, character):
     return 'render' in json.loads((catalog.parent / row['definition']['file']).read_text())['components']
 
 
-def window_envelope_error(log, character):
-    """None when the started character uses bundled window envelopes, else the reason."""
-    lines = log.read_text(errors='replace').splitlines() if log.is_file() else []
-    lines = [line for line in lines if 'AAC_WINDOW ' in line
-        and re.search(r'\bcharacter=' + re.escape(character) + r'(?:\s|$)', line)]
-    if not lines: return 'avatar.log has no AAC_WINDOW line for character=' + character
-    for line in lines:
-        if not re.search(r'AAC_WINDOW envelope=bundle(?:\s|$)', line):
-            return 'avatar.log needs AAC_WINDOW envelope=bundle for character=%s: %s' % (character, line)
-    return None
-
-
 def quit_and_reap(pid, proc, support, seconds):
     """SIGTERMs Companion, waits up to seconds for every process of the run to end, SIGKILLs the rest and returns them."""
     if pid is not None:
@@ -261,9 +249,6 @@ def smoke(app, fingerprint, port=PORT, label=None, status_s=90, hello_s=180, qui
             if not health_ok(settings['agentd_port']): raise SmokeFailure('GET /health on port %d is not status ok' % settings['agentd_port'])
             error = agentd_from_bundle(processes(support), settings['agentd_dir'])
             if error: raise SmokeFailure(error)
-            if has_renderer:
-                error = window_envelope_error(support / 'logs/avatar.log', hello.group(1))
-                if error: raise SmokeFailure(error)
             result['result'] = 'PASS'
         except (SmokeFailure, OSError, ValueError, KeyError) as e:
             result['result'], result['error'] = 'FAIL', str(e)
