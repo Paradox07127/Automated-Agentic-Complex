@@ -141,7 +141,7 @@ export function Fold({ id, label, count, open: given, onToggle, rule = true, sum
 }
 
 /** The body opens from 0fr to 1fr; on close a copy shuts back to 0fr before it goes. */
-function Body({ id, className, children }: { id: string; className: string; children: ReactNode }) {
+function Body({ id, className, children }: { id: string; className: string | undefined; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useExitFade(ref);
   return (
