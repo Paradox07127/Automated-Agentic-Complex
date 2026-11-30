@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { KV } from './KV';
 import { IconBtn } from './IconBtn';
 import { OverlayPortal, useOverlayFocus } from './Dialog';
+import { useExitFade } from './overlay';
 import styles from './Sheet.module.css';
 
 /** 右侧抽屉：补充信息，宽 360、420、480、560 或 640（宽两档不超过窗口减 48）；焦点陷阱，Esc 关闭，关闭后焦点回到触发处。给了 dockFrom 时，窗口够宽就在页面里常驻成右栏。 */
@@ -93,9 +94,11 @@ function Head({ title, head = 'title', onClose, titleId, closeLabel = '关闭' }
 
 function SheetBody(props: SheetProps & { take: (el: HTMLDivElement | null) => void }) {
   const { title, width = 360, take, onClose, head = 'title' } = props;
+  const scrim = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const titleId = useId();
   const trap = useOverlayFocus(panel, onClose);
+  useExitFade(scrim);
   // A native listener: the children's keys reach the panel in the DOM, not through it in the React tree.
   useEffect(() => {
     const el = panel.current;
@@ -105,6 +108,7 @@ function SheetBody(props: SheetProps & { take: (el: HTMLDivElement | null) => vo
   const { label, hidden } = head === 'title' ? { label: { 'aria-labelledby': titleId }, hidden: null } : named(title, titleId, false);
   return (
     <div
+      ref={scrim}
       className={styles.scrim}
       data-stub="Sheet"
       onMouseDown={(e) => {

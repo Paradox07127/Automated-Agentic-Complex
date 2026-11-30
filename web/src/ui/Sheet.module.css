@@ -13,6 +13,11 @@
   background: rgb(0 0 0 / 0.63);
 }
 
+.scrim[data-closing] {
+  pointer-events: none;
+  animation: fade-out var(--ef-dur-g-panel-out) var(--ef-ease-g-fade) forwards;
+}
+
 .panel {
   position: relative;
   display: flex;
@@ -57,7 +62,7 @@
 
 .panel[data-closing],
 .scrim[data-closing] .panel {
-  animation: slide-out 240ms var(--ef-ease-mech) forwards;
+  animation: slide-out var(--ef-dur-g-panel-out) var(--ef-ease-g-exit) forwards;
 }
 
 .panel[data-width='420'] {
@@ -125,6 +130,12 @@
 
 @keyframes fade {
   from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
     opacity: 0;
   }
 }

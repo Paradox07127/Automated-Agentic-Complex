@@ -74,8 +74,19 @@
   animation: menu-in 120ms var(--ef-ease-snap);
 }
 
+.menu[data-closing] {
+  pointer-events: none;
+  animation: menu-out var(--ef-dur-g-sns-out) var(--ef-ease-g-exit) forwards;
+}
+
 @keyframes menu-in {
   from {
+    opacity: 0;
+  }
+}
+
+@keyframes menu-out {
+  to {
     opacity: 0;
   }
 }

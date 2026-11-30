@@ -1,7 +1,14 @@
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
+import { useExitFade } from './overlay';
 import styles from './InfoTip.module.css';
+
+/** The open tip in <body>; it mounts per opening, so its exit plays once it closes. */
+function OpenTip({ tip, children }: { tip: RefObject<HTMLElement | null>; children: ReactNode }) {
+  useExitFade(tip);
+  return createPortal(children, document.body);
+}
 
 /** ⓘ 说明：悬停或聚焦时显示，Esc 关闭；承接从页面上移走的说明句。说明框是深色提示面板。 */
 export interface InfoTipProps {
@@ -67,7 +74,7 @@ export function InfoTip({ children, label = '说明', defaultOpen = false }: Inf
       </button>
       {/* The tips panel is dark in both themes, so its text reads dark-theme tokens. Open, it goes to <body>: a row's own stacking
           context would otherwise paint the rows after it over the tip. */}
-      {open ? createPortal(tipEl, document.body) : tipEl}
+      {open ? <OpenTip tip={tip}>{tipEl}</OpenTip> : tipEl}
     </span>
   );
 }

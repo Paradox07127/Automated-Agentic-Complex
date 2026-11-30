@@ -1,10 +1,17 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Btn } from './Btn';
 import { Icon, type IconName } from './Icon';
 import { IconBtn } from './IconBtn';
+import { useExitFade } from './overlay';
 import { placePopup, usePopupLayer } from './popup';
 import styles from './Menu.module.css';
+
+/** Mounted after the open popup so `useExitFade` sees it from its first frame; the menu itself stays mounted closed. */
+function ExitFade({ of }: { of: RefObject<HTMLElement | null> }) {
+  useExitFade(of);
+  return null;
+}
 
 /** Modifier keys held when an item was chosen (⌥ for an item's alternate action). */
 export interface MenuMods {
@@ -235,6 +242,7 @@ export function Menu({ label, items, icon, open: forced, align = 'left', narrowe
           })}
         </div>,
       )}
+      {open && inline !== undefined && <ExitFade of={pop} />}
     </div>
   );
 }
@@ -358,7 +366,7 @@ export function ContextMenu({ label, items, at, onClose }: ContextMenuProps) {
       onClose();
     }
   };
-  return createPortal(
+  const menu = createPortal(
     <div ref={pop} role="menu" aria-label={label} className={styles.menu} data-context="" style={place ?? { left: at.x, top: at.y, visibility: 'hidden' }} onKeyDown={onKey}>
       {items.map((it, i) => {
         if (it.kind === 'sep') return <div key={i} role="separator" className={styles.sep} />;
@@ -393,5 +401,11 @@ export function ContextMenu({ label, items, at, onClose }: ContextMenuProps) {
       })}
     </div>,
     document.body,
+  );
+  return (
+    <>
+      {menu}
+      <ExitFade of={pop} />
+    </>
   );
 }

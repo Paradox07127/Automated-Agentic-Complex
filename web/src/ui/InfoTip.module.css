@@ -52,6 +52,11 @@
   display: none;
 }
 
+.tip[data-closing] {
+  pointer-events: none;
+  animation: tip-out var(--ef-dur-g-sns-out) var(--ef-ease-g-exit) forwards;
+}
+
 :global([data-demo='InfoTip-open']) .wrap {
   flex-direction: column;
   align-items: flex-start;
@@ -64,6 +69,12 @@
 
 @keyframes tip-in {
   from {
+    opacity: 0;
+  }
+}
+
+@keyframes tip-out {
+  to {
     opacity: 0;
   }
 }

@@ -20,12 +20,18 @@
   background: var(--ef-scrim-popup);
   -webkit-backdrop-filter: blur(var(--popup-blur));
   backdrop-filter: blur(var(--popup-blur));
-  animation: fade 167ms var(--ef-ease-g-fade) both;
+  animation: fade calc(var(--ef-dur-g-panel-in) * 0.4) var(--ef-ease-g-fade) both;
 }
 
 .scrim[data-closing] {
   pointer-events: none;
   animation: fade-out var(--ef-dur-g-panel-out) var(--ef-ease-g-fade) forwards;
+}
+
+/* The exit copy is a fresh subtree: without this its parts replay their entrance while the scrim fades. */
+.scrim[data-closing] :is(.band, .tri, .foot, .head, .body),
+.scrim[data-closing] .band::after {
+  animation: none;
 }
 
 .panel {
@@ -51,7 +57,7 @@
   background: var(--ef-popup-band);
   transform-origin: right;
   pointer-events: none;
-  animation: band-open 200ms var(--ef-ease-g-exit) both;
+  animation: band-open calc(var(--ef-dur-g-panel-in) * 0.48) var(--ef-ease-g-exit) both;
 }
 
 /* Left ornament with art, over the halo layer (which reaches 28 px above and 24 px below the band): logo 196x170
@@ -91,7 +97,7 @@
   z-index: -1;
   height: 74px;
   background: linear-gradient(var(--popup-shadow), transparent);
-  animation: fade 83ms var(--ef-ease-g-fade) 167ms both;
+  animation: fade calc(var(--ef-dur-g-panel-in) * 0.2) var(--ef-ease-g-fade) calc(var(--ef-dur-g-panel-in) * 0.4) both;
 }
 
 /* Tri-colour strip 213.5 px from the left edge at the top of the band, with a down arrow under the yellow part. */
@@ -102,7 +108,7 @@
   width: 184.5px;
   height: 1.5px;
   background: linear-gradient(90deg, var(--ef-tri-yellow) 0 94px, var(--ef-tri-cyan) 94px 141px, var(--ef-tri-magenta) 141px);
-  animation: nudge-fade 217ms var(--ef-ease-g-enter) 200ms both;
+  animation: nudge-fade calc(var(--ef-dur-g-panel-in) * 0.52) var(--ef-ease-g-enter) calc(var(--ef-dur-g-panel-in) * 0.48) both;
 }
 
 .tri::after {
@@ -152,7 +158,7 @@
   justify-content: center;
   gap: 13.5px;
   padding: 5px var(--ef-sp-24) 0;
-  animation: nudge 217ms var(--ef-ease-g-enter) 200ms both;
+  animation: nudge calc(var(--ef-dur-g-panel-in) * 0.52) var(--ef-ease-g-enter) calc(var(--ef-dur-g-panel-in) * 0.48) both;
 }
 
 @keyframes fade {
@@ -236,7 +242,7 @@
   align-items: center;
   justify-content: center;
   padding: 0 calc(var(--ef-sp-24) + var(--ef-h-sm));
-  animation: flicker 50ms steps(1, end) 233ms both;
+  animation: flicker calc(var(--ef-dur-g-flicker-step) * 3) steps(1, end) calc(var(--ef-dur-g-panel-in) * 0.56) both;
 }
 
 .title {
@@ -260,7 +266,7 @@
   padding: 0 var(--ef-space-page);
   overflow-y: auto;
   color: var(--ef-text-1);
-  animation: flicker 50ms steps(1, end) 233ms both;
+  animation: flicker calc(var(--ef-dur-g-flicker-step) * 3) steps(1, end) calc(var(--ef-dur-g-panel-in) * 0.56) both;
 }
 
 .body > :first-child {
