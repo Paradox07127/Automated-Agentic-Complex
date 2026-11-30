@@ -55,3 +55,17 @@
   outline: var(--ef-lw-focus) solid var(--ef-focus);
   outline-offset: 2px;
 }
+
+/* 退出: the face in danger red, the glyph in its ink. */
+.close[data-danger] {
+  color: var(--ef-on-danger-vivid);
+}
+
+.close[data-danger]::before,
+.close[data-danger]:hover::before {
+  background: var(--ef-danger-vivid);
+}
+
+.close[data-danger]:hover {
+  color: var(--ef-g-btn-face);
+}

@@ -135,6 +135,12 @@ describe('控制台 card parts', () => {
     expect(screen.getByRole('button', { name: '退出' }).closest('[data-stub="ExitKey"]')).not.toBeNull();
   });
 
+  it('puts 退出 in the head row beside 设置, with no row of its own', () => {
+    open(820);
+    expect(screen.getByRole('button', { name: '退出' }).closest('header')).not.toBeNull();
+    expect(document.querySelector('[data-slot="console"] footer')).toBeNull();
+  });
+
   it('the error bars carry their buttons and the second line themselves', () => {
     open(820, 'console-offline');
     const down = screen.getByRole('status', { name: '后台服务无响应' });

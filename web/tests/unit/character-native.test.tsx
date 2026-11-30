@@ -156,7 +156,7 @@ describe('offline note', () => {
 });
 
 describe('import receipts', () => {
-  it('has 导入角色 on the 导入 pane opened from 动作, not on the 外观 导入 tab nor in the header', async () => {
+  it('has 导入角色 on 总览 only, not on either 导入 pane nor in the header', async () => {
     await mount('&pane=look');
     expect(screen.queryByRole('button', { name: '导入角色' })).toBeNull();
     // The 外观 导入 tab imports outfit mods only.
@@ -164,8 +164,14 @@ describe('import receipts', () => {
     await screen.findByRole('heading', { name: '导入外观模组' });
     expect(screen.queryByRole('button', { name: '导入角色' })).toBeNull();
     cleanup();
+    // The 动作 导入 tab imports motions only.
     await mount('&pane=import');
-    expect(within(await screen.findByRole('region', { name: '角色' })).getByRole('button', { name: '导入角色' })).toBeTruthy();
+    await screen.findByRole('region', { name: '动作' });
+    expect(screen.queryByRole('region', { name: '角色' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '导入角色' })).toBeNull();
+    cleanup();
+    await mount();
+    expect(await screen.findByRole('button', { name: '导入角色包' })).toBeTruthy();
   });
 
   it('says each import outcome in Chinese; cancelling is not an error', async () => {
@@ -175,8 +181,8 @@ describe('import receipts', () => {
     const installed = { ok: true, results: [{ index: 0, source: '/p/a', name: '甲', id: 'a', outcome: 'installed' }] };
     imp.mockResolvedValueOnce(found as never).mockResolvedValueOnce(installed as never).mockResolvedValueOnce({ ok: false, reason: 'cancelled' })
       .mockResolvedValueOnce({ ok: false, reason: '未配置 Metal 宿主可执行文件' }).mockResolvedValueOnce({ ok: false, reason: 'bundle hash mismatch' });
-    await mount('&pane=import');
-    for (let i = 0; i < 4; i++) await click(await screen.findByRole('button', { name: '导入角色' }));
+    await mount();
+    for (let i = 0; i < 4; i++) await click(await screen.findByRole('button', { name: '导入角色包' }));
     expect(toasts()).toEqual(['成功 1、跳过 0、失败 0', '已取消导入', '导入未完成：未配置 Metal 宿主可执行文件', '导入未完成：导入流程没有完成这项操作，查看日志里的详情']);
     expect(vi.mocked(pushToast).mock.calls[1]?.[1]?.severity).toBeUndefined();
   });

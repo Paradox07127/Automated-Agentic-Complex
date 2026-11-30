@@ -162,9 +162,18 @@
   white-space: nowrap;
 }
 
+/* A package import's progress where the roster opens, above the keys. */
+.run {
+  position: absolute;
+  bottom: 42px;
+  left: 0;
+  width: 320px;
+}
+
 /* Hidden UI: only the key that brings it back. */
 .strip[data-bare] .heads,
 .strip[data-bare] .list,
+.strip[data-bare] .run,
 .strip[data-bare] .lbl {
   visibility: hidden;
 }

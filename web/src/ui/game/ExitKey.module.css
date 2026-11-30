@@ -1,14 +1,14 @@
-/* 退出: quit_icon on quit_icon_bg, a small capsule key; its stripes show on hover. */
+/* 退出: quit_icon on quit_icon_bg, a small danger-red capsule key; its stripes show on hover. */
 .key {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   height: 24px;
   padding: 0 10px;
-  border: var(--ef-lw-hair) solid color-mix(in srgb, var(--ef-text-1) 30%, transparent);
+  border: 0;
   border-radius: 999px;
-  background: var(--ef-raised);
-  color: var(--ef-text-2);
+  background: var(--ef-danger-vivid);
+  color: var(--ef-on-danger-vivid);
   font: var(--ef-fw-semibold) 12px / 1 var(--ef-font-ui);
   white-space: nowrap;
   cursor: pointer;
@@ -17,9 +17,8 @@
 
 .key:hover {
   background:
-    repeating-linear-gradient(-45deg, transparent 0 3px, color-mix(in srgb, var(--ef-text-1) 14%, transparent) 3px 4.5px),
-    var(--ef-raised);
-  color: var(--ef-text-1);
+    repeating-linear-gradient(-45deg, transparent 0 3px, color-mix(in srgb, var(--ef-on-danger-vivid) 14%, transparent) 3px 4.5px),
+    var(--ef-danger-vivid);
 }
 
 /* Pressed: down onto its shadow. */

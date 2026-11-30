@@ -187,16 +187,17 @@ describe('the stage while she is not running', () => {
 });
 
 describe('the character page', () => {
-  it('imports a folder from 导入 → 角色, through the page to the check', async () => {
+  it('imports a folder from the roster of 总览, through the page to the check', async () => {
     const check = vi.spyOn(bridge.character, 'importPackage');
-    window.location.hash = '#/character?still=1&pane=import';
-    const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&pane=import'] }) });
+    window.location.hash = '#/character?still=1';
+    const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
     render(
       <QueryClientProvider client={createQueryClient()}>
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    const folder = await screen.findByRole('button', { name: '导入文件夹' });
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: /^切换角色/ })));
+    const folder = within(screen.getByRole('dialog', { name: '全部角色' })).getByRole('button', { name: '导入文件夹' });
     await act(async () => void fireEvent.click(folder));
     expect(check).toHaveBeenCalledWith({ step: 'check', folder: true });
     const dialog = await screen.findByRole('dialog', { name: '导入角色包' });
@@ -205,13 +206,14 @@ describe('the character page', () => {
 
   it('has no separate 导入文件夹 where one panel takes files and folders', async () => {
     window.agenticComplex = createFakeBridge({ surface: 'main', still: true, capabilities: { filesOrFolderPicker: true } });
-    const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&pane=import'] }) });
+    const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
     render(
       <QueryClientProvider client={createQueryClient()}>
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    await screen.findByRole('button', { name: '导入角色' });
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: /^切换角色/ })));
+    within(screen.getByRole('dialog', { name: '全部角色' })).getByRole('button', { name: '导入角色' });
     expect(screen.queryByRole('button', { name: '导入文件夹' })).toBeNull();
   });
 
@@ -220,13 +222,13 @@ describe('the character page', () => {
     answer([{ index: 0, ...src(cur.id), id: cur.id, name: cur.name, incomingVersion: '9.0.0', installedVersion: '1.0.0', relation: 'newer' }],
       [{ index: 0, source: `/picked/${cur.id}`, name: cur.name, id: cur.id, outcome: 'installed' }]);
     const actions = vi.spyOn(bridge.avatar, 'actions');
-    const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&pane=import'] }) });
+    const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
     render(
       <QueryClientProvider client={createQueryClient()}>
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入文件夹' })));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入角色包' })));
     const dialog = await screen.findByRole('dialog', { name: '导入角色包' });
     const before = actions.mock.calls.length;
     await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '导入' })));

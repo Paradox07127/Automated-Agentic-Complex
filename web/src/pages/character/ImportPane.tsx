@@ -1,10 +1,9 @@
 // 角色页 动作 →「导入」: the motion import.
 import { useState, type CSSProperties } from 'react';
-import { getBridge, type ImportedMotionEntry, type ImportState } from '../../bridge';
+import type { ImportedMotionEntry, ImportState } from '../../bridge';
 import { ErrBar, Icon } from '../../ui';
 import { DarkRow, TitleBar, WhiteCapsule, YellowKey } from '../../ui/game';
 import { useCompact } from './compact';
-import { ImportRun } from '../../features/character/ImportRun';
 import { motionFormatLabel } from '../../features/character/labels';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
 import { importStageLabel, useImportState } from '../../features/character/useImportState';
@@ -13,8 +12,6 @@ import type { MotionLibrary } from '../../features/character/useMotionLibrary';
 import styles from './ImportPane.module.css';
 
 export interface ImportPaneProps {
-  /** The package import (PackageImport.tsx); `folder` picks a folder of packages where the picker cannot take both. Absent without an avatar. */
-  onImportPackage?: (folder?: boolean) => void;
   /** Absent without an avatar. */
   motionImport?: MotionImport;
   library?: MotionLibrary;
@@ -68,23 +65,6 @@ function MotionImportPane(p: ImportPaneProps & { importing: ImportState }) {
 
   return (
     <div className={styles.imp} data-import-pane="" data-of="motion">
-      {p.onImportPackage && (
-        <section className={styles.mgrp} aria-label="角色">
-          <TitleBar
-            title="角色"
-            micro="Character package"
-            actions={
-              <>
-                <WhiteCapsule label="导入角色" icon="upload" disabled={importing.running} onClick={() => p.onImportPackage?.(false)} />
-                {!getBridge().capabilities.filesOrFolderPicker && (
-                  <WhiteCapsule label="导入文件夹" icon="folder" disabled={importing.running} onClick={() => p.onImportPackage?.(true)} />
-                )}
-              </>
-            }
-          />
-          {importing.running && importing.kind === 'package' && <ImportRun state={importing} />}
-        </section>
-      )}
       {motionImport && (
         <section className={styles.mgrp} aria-label="动作">
           <TitleBar title="动作" micro="Motion import" actions={<span className={styles.fm}>{FORMATS}</span>} />

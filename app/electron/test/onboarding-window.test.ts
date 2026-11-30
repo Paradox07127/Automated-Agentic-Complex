@@ -545,6 +545,20 @@ test('push-to-talk hands every hint change its trial readout: the last 40 levels
   assert.deepEqual(trials.at(-1), listening, 'the sent hint keeps the readout of the try');
 });
 
+test('app.action quit quits the app through its port', async () => {
+  const dir = tempDir();
+  try {
+    let quits = 0;
+    const ops = registry(context(dir, { surface: 'main', quit: () => { quits += 1; } }));
+    assert.deepEqual(await call(ops, 'app.action', ['quit'], undefined, 'main'), { ok: true, value: null });
+    assert.equal(quits, 1);
+    assert.deepEqual(await call(registry(context(dir, { surface: 'main' })), 'app.action', ['quit'], undefined, 'main'),
+      { ok: false, error: { code: 'not_implemented', detail: 'quit' } });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('app.action adjust_camera opens the camera overlay through its port', async () => {
   const dir = tempDir();
   try {

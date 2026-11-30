@@ -790,7 +790,7 @@
   },
   "src/surfaces/desktop/cmd/console/ConsoleSlot.module.css": {
     "fontPx": 4,
-    "space": 20
+    "space": 18
   },
   "src/surfaces/desktop/cmd/input/QuickInput.module.css": {
     "space": 1

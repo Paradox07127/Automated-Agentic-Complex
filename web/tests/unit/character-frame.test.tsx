@@ -123,12 +123,12 @@ describe('总览', () => {
 });
 
 describe('detail pages', () => {
-  it('have no head strip, name block or brand block, and take their panel width tier from the page', async () => {
+  it('have no head strip, name block or brand block, and all take the same panel width', async () => {
     const cases: Array<[Partial<OperatorProps>, string]> = [
       [{ pane: 'motion' }, 'wide'],
       [{ pane: 'look' }, 'wide'],
       [{ pane: 'import' }, 'wide'],
-      [{ side: { of: 'set', tab: 'behavior', tabs: ['behavior'], node: <div /> } }, 'narrow'],
+      [{ side: { of: 'set', tab: 'behavior', tabs: ['behavior'], node: <div /> } }, 'wide'],
     ];
     for (const [over, tier] of cases) {
       // 设定's tab bar reads the settings for its change dots.

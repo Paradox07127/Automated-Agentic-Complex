@@ -11,13 +11,13 @@ export interface SceneReport {
   compact: boolean;
 }
 
-/** Detail panel width per view (BRIEF 11-22 C): wide for 外观, 动作 and 编排 (and 导入 under them), narrow for 设定. */
-export const PANEL: Record<Exclude<Pane, 'overview'> | Side['of'], 'wide' | 'narrow'> = {
+/** Detail panel width per view: one width for every section. */
+export const PANEL: Record<Exclude<Pane, 'overview'> | Side['of'], 'wide'> = {
   motion: 'wide',
   chain: 'wide',
   look: 'wide',
   import: 'wide',
-  set: 'narrow',
+  set: 'wide',
 };
 
 /** First motion worth showing: not required, playable, present. */

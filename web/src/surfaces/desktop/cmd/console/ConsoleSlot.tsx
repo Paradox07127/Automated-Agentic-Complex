@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getBridge, type DesktopState } from '../../../../bridge';
 import { keyText } from '../../../../bridge/platformText';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { ErrBar } from '../../../../ui/ErrBar';
 import { Icon } from '../../../../ui/Icon';
-import { CharCard, CloseKey, DarkRow, MicroLabel, NewsBanner, PowerMark, PowerState, StatusLamp, StatusRow, TopIcon, WhiteCapsule, YellowKey } from '../../../../ui/game';
+import { CharCard, CloseKey, DarkRow, ExitKey, MicroLabel, NewsBanner, PowerMark, PowerState, StatusLamp, StatusRow, TopIcon, WhiteCapsule, YellowKey } from '../../../../ui/game';
 import { consoleDemo } from './demos';
 import { doingOf, statusCells, useRecent, useRuntime, waitingOf } from './model';
-import { Foot, Plate } from './Parts';
+import { Plate, QuitAsk } from './Parts';
 import { Keys } from './Tiles';
 import styles from './ConsoleSlot.module.css';
 
@@ -29,6 +29,8 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const bridge = getBridge();
   const [note, setNote] = useState<string | null>(null);
   const [working, setWorking] = useState<'input' | 'restart' | null>(null);
+  const [asking, setAsking] = useState(false);
+  const cancelQuit = useCallback(() => setAsking(false), []);
   const [demo] = useState(consoleDemo);
   const runtime = useRuntime();
   const recent = useRecent();
@@ -99,12 +101,19 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
       <Plate />
       <header className={styles.head}>
         <span className={styles.slash} aria-hidden="true" />
-        <span className={styles.ttl}>
-          <MicroLabel>{getBridge().platform === 'windows' ? 'System Tray' : 'Menu Bar'}</MicroLabel>
-          <b>Agentic Complex</b>
-        </span>
-        <TopIcon box={{ width: 44, height: 44 }} icon="settings" label="设置" named onClick={() => go({ page: 'settings' })} />
-        <CloseKey box={{ width: 26, height: 26 }} label="关闭菜单" onClick={close} />
+        {asking ? (
+          <QuitAsk cancel={cancelQuit} quit={() => void bridge.desktop.action('quit')} />
+        ) : (
+          <>
+            <span className={styles.ttl}>
+              <MicroLabel>{getBridge().platform === 'windows' ? 'System Tray' : 'Menu Bar'}</MicroLabel>
+              <b>Agentic Complex</b>
+            </span>
+            <ExitKey onClick={() => setAsking(true)} />
+            <TopIcon box={{ width: 44, height: 44 }} icon="settings" label="设置" named onClick={() => go({ page: 'settings' })} />
+            <CloseKey box={{ width: 26, height: 26 }} label="关闭菜单" onClick={close} />
+          </>
+        )}
       </header>
       <div className={styles.body}>
         {cells.length > 0 && (
@@ -159,7 +168,6 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
         )}
         {note && <p className={styles.note} role="status">{note}</p>}
       </div>
-      <Foot quit={() => void bridge.desktop.action('quit')} />
     </section>
   );
 }

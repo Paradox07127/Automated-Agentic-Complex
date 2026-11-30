@@ -14,7 +14,7 @@ import { watch } from './events.ts';
 import { slotText } from './supervisor.ts';
 
 const ACTIONS = new Set(['restart_backend', 'reveal_logs', 'copy_diagnostics', 'open_onboarding', 'adjust_camera', 'open_data_folder', 'open_config',
-  'test_approval_card', 'test_announcement']);
+  'test_approval_card', 'test_announcement', 'quit']);
 
 const readText = (path: string) => {
   try {
@@ -145,6 +145,10 @@ export function appOps(ctx: OpsContext): Ops {
           if (!ctx.testCard(name === 'test_approval_card' ? 'approval' : 'announcement')) {
             throw new BridgeFailure('failed', '桌面卡片无法显示，请先显示角色');
           }
+          return null;
+        case 'quit':
+          if (!ctx.quit) throw new BridgeFailure('not_implemented', name);
+          ctx.quit();
           return null;
         case 'adjust_camera':
           if (!ctx.adjustCamera) throw new BridgeFailure('not_implemented', name);

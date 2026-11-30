@@ -53,7 +53,7 @@ export interface OperatorProps {
   motionImport?: MotionImport;
   /** Imported motions: the format tag in the motion table, 改名 and 删除 on the 导入 pane. */
   library?: MotionLibrary;
-  /** `character.importPackage` on the 导入 pane and in the roster. */
+  /** `character.importPackage` in the head strip and the roster; `folder` picks a folder where the picker cannot take both. */
   onImportPackage?: (folder?: boolean) => void;
   /** 编排; its tab is there in 开发者模式 only. */
   chains?: ReactNode;
@@ -295,6 +295,7 @@ export function Operator(p: OperatorProps) {
           importing={importing}
           onPick={p.sw.request}
           onImport={p.onImportPackage}
+          run={importState.running && importState.kind === 'package' ? importState : null}
           bare={bare}
           onBare={setBare}
           listRef={listRef}
@@ -352,7 +353,6 @@ export function Operator(p: OperatorProps) {
             unlinked(
               noAvatar ?? (p.offline ? '角色进程未运行，导入功能已暂停' : null),
               <ImportPane
-                {...(p.onImportPackage ? { onImportPackage: p.onImportPackage } : {})}
                 offline={p.offline}
                 lock={switching}
                 {...(p.motionImport ? { motionImport: p.motionImport } : {})}

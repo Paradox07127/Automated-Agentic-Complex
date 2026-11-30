@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Btn } from '../../../../ui';
-import { ExitKey } from '../../../../ui/game';
 import styles from './ConsoleSlot.module.css';
 
 /** The card's ground: the watch map's contour lines in the top right corner and the brief cards' corner ticks. */
@@ -21,35 +20,27 @@ export function Plate() {
   );
 }
 
-/** 退出 with one step of confirmation in place; Escape or 取消 puts it back. */
-export function Foot({ quit }: { quit: () => void }) {
-  const [asking, setAsking] = useState(false);
+/** 退出's one step of confirmation, in place of the head row's title and keys; Escape or 取消 puts the row back. */
+export function QuitAsk({ cancel, quit }: { cancel: () => void; quit: () => void }) {
   useEffect(() => {
-    if (!asking) return;
     // Ahead of the panel's own Escape, which would close it.
     const escape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
-      setAsking(false);
+      cancel();
     };
     window.addEventListener('keydown', escape, true);
     return () => window.removeEventListener('keydown', escape, true);
-  }, [asking]);
-  if (asking)
-    return (
-      <footer className={styles.foot} data-confirm="" role="alertdialog" aria-label="退出确认">
-        <span className={styles.ask}>退出后后台服务与桌面角色将一并停止</span>
-        <Btn size="sm" variant="ghost" onClick={() => setAsking(false)}>
-          取消
-        </Btn>
-        <Btn size="sm" variant="danger" onClick={quit}>
-          退出
-        </Btn>
-      </footer>
-    );
+  }, [cancel]);
   return (
-    <footer className={styles.foot}>
-      <ExitKey onClick={() => setAsking(true)} />
-    </footer>
+    <div className={styles.confirm} role="alertdialog" aria-label="退出确认">
+      <span className={styles.ask}>后台服务与桌面角色将一并停止</span>
+      <Btn size="sm" variant="ghost" onClick={cancel}>
+        取消
+      </Btn>
+      <Btn size="sm" variant="danger" onClick={quit}>
+        退出
+      </Btn>
+    </div>
   );
 }

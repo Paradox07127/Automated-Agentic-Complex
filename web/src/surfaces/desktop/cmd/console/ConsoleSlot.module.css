@@ -1,5 +1,5 @@
 /* The menu bar popover: the watch panel in miniature, a glass plate with the map's dot grid, contour lines top right and
-   corner ticks; head and foot stay put while the middle scrolls. */
+   corner ticks; the head stays put while the middle scrolls. */
 .card {
   position: relative;
   display: flex;
@@ -154,16 +154,13 @@
   font-size: 12px;
 }
 
-/* Foot: the exit key; asked, the line and its two buttons. */
-.foot {
+/* 退出 asked: the line and its two buttons across the head row. */
+.confirm {
   display: flex;
-  flex: none;
+  flex: 1;
   align-items: center;
-  justify-content: flex-end;
   gap: 8px;
-  height: 34px;
-  padding: 0 10px 0 14px;
-  border-top: 1px solid color-mix(in srgb, var(--ef-text-1) 14%, transparent);
+  min-width: 0;
   font-size: 12px;
 }
 
@@ -192,10 +189,6 @@
 
 .card[data-tight] .body {
   gap: 8px;
-}
-
-.card[data-tight] .foot {
-  height: 30px;
 }
 
 @keyframes console-in {

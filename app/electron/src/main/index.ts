@@ -1032,6 +1032,7 @@ function opsContext(surface: Surface): OpsContext {
     },
     settingsChanges, settingsChanged: (keys) => settingsChanges.changed(keys),
     openOnboarding: () => guide.begin(),
+    quit: () => app.quit(),
     adjustCamera: camera ? () => camera.camera.begin() : null,
     endOnboarding: (destination) => guide.end(destination),
     openQuickInput: config && (() => { desktop?.openQuickInput(); }),

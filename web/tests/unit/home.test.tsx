@@ -10,7 +10,7 @@ import { APPROVALS, pick } from '../../src/mock/fixtures';
 import { A2, A3, S_9A41 } from '../../src/mock/fixtures/ids';
 import { demos } from '../../src/pages/home/demos';
 import { Disc } from '../../src/pages/home/Disc';
-import { BANNER, BAR_SLOTS, CARD, COUNTERS, leftTiles, listKey, STAGE, TOP_ICONS, type Box } from '../../src/pages/home/geometry';
+import { BANNER, BAR_SLOTS, CARD, CLOSE, COUNTERS, leftTiles, listKey, QUIT, STAGE, TOP_ICONS, type Box } from '../../src/pages/home/geometry';
 import { HomePage } from '../../src/pages/home/Page';
 import { setDevMode } from '../../src/shell/devMode';
 import { OPEN_PALETTE } from '../../src/shell/Layout';
@@ -381,6 +381,22 @@ describe('home banner turning', () => {
   });
 });
 
+describe('home quit', () => {
+  it('quits only after 退出 in its confirm, and 取消 keeps the app', async () => {
+    mount();
+    const action = vi.spyOn(getBridge().app, 'action');
+    const key = await screen.findByRole('button', { name: '退出 Agentic Complex' });
+    await act(async () => void fireEvent.click(key));
+    const dialog = screen.getByRole('dialog', { name: '退出 Agentic Complex' });
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '取消' })));
+    expect(screen.queryByRole('dialog', { name: '退出 Agentic Complex' })).toBeNull();
+    expect(action).not.toHaveBeenCalled();
+    await act(async () => void fireEvent.click(key));
+    await act(async () => void fireEvent.click(within(screen.getByRole('dialog', { name: '退出 Agentic Complex' })).getByRole('button', { name: '退出' })));
+    expect(action).toHaveBeenCalledWith('quit');
+  });
+});
+
 describe('home geometry', () => {
   const boxes = (): Array<[string, Box]> => [
     ...leftTiles(4).map((k, i): [string, Box] => [`left ${i}`, k.box]),
@@ -389,6 +405,8 @@ describe('home geometry', () => {
     ['card', CARD],
     ...BAR_SLOTS.map((k, i): [string, Box] => [`slot ${i}`, k.box]),
     ['counters', COUNTERS],
+    ['quit', QUIT],
+    ['close', CLOSE],
     ['banner', BANNER],
   ];
 

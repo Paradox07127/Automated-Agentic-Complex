@@ -155,6 +155,8 @@ export interface OpsContext {
   computerUse?: ComputerUseHost | null;
   /** Opens the first-run guide's window or brings it front; null or absent leaves `open_onboarding` unimplemented. */
   openOnboarding?: (() => void) | null;
+  /** Quits the app (`app.action('quit')`); null or absent leaves it unimplemented. */
+  quit?: (() => void) | null;
   /** Opens the 调整镜头 overlay on the desktop character, false when she is not shown or has no free camera; null or absent leaves `adjust_camera` unimplemented. */
   adjustCamera?: (() => boolean) | null;
   /** Closes the guide's window and opens the main window at `destination`'s route, when it has one (onboarding/window.ts). */

@@ -1006,22 +1006,32 @@ test('the window logs each page show and hide and each change of on screen with 
   events.get('closed')!();
 });
 
-test('the preload drops the drawn frame on preview:hide, so the next place does not show the character before', async () => {
+test('the preload sizes its canvas to the frame, keeps the drawn frame across a new place, and drops it on preview:hide', async () => {
   const handlers = new Map<string, (...args: unknown[]) => void>();
   const clears: number[][] = [];
-  const canvas = { id: '', hidden: true, width: 0, height: 0, style: { cssText: '' }, parentElement: null as unknown,
-    getContext: () => ({ clearRect: (...a: number[]) => clears.push(a) }) };
+  const draws: number[][] = [];
+  let receive: (e: unknown) => Promise<void> = async () => {};
+  const canvas = { id: '', hidden: true, width: 300, height: 150, style: { cssText: '' }, parentElement: null as unknown,
+    getContext: () => ({ clearRect: (...a: number[]) => clears.push(a), drawImage: (_f: unknown, ...a: number[]) => draws.push(a) }) };
   const root = { appendChild: (c: { parentElement: unknown }) => { c.parentElement = root; } };
   Object.assign(globalThis, { devicePixelRatio: 2, document: { createElement: () => canvas, querySelector: () => null, documentElement: root } });
   await withElectron({
     ipcRenderer: { sendSync: () => ({ surface: 'main' }), on: (channel: string, fn: (...args: unknown[]) => void) => handlers.set(channel, fn) },
-    contextBridge: { executeInMainWorld() {} }, sharedTexture: { setSharedTextureReceiver() {} }, webUtils: {},
+    contextBridge: { executeInMainWorld() {} }, sharedTexture: { setSharedTextureReceiver(fn: typeof receive) { receive = fn; } }, webUtils: {},
   }, '../src/preload/index.ts');
+  const frame = (w: number, h: number) => receive({ importedSharedTexture: { release() {},
+    getVideoFrame: () => ({ displayWidth: w, displayHeight: h, close() {} }) } });
   handlers.get(PREVIEW_PLACE)!({}, { x: 0, y: 0, w: 300, h: 400 });
   assert.equal(canvas.hidden, false);
+  await frame(480, 576);
+  assert.deepEqual([canvas.width, canvas.height, draws], [480, 576, [[0, 0, 480, 576]]]);
+  // A resize places again: setting the canvas's size would clear her until the next frame.
+  handlers.get(PREVIEW_PLACE)!({}, { x: 0, y: 0, w: 320, h: 400 });
+  assert.deepEqual([canvas.width, canvas.height, clears], [480, 576, []]);
+  assert.match(canvas.style.cssText, /object-fit:contain/);
   handlers.get(PREVIEW_HIDE)!({});
   assert.equal(canvas.hidden, true);
-  assert.deepEqual(clears, [[0, 0, 600, 800]]);
+  assert.deepEqual(clears, [[0, 0, 480, 576]]);
 });
 
 test('a load with a generated clip sends its meta and keys files, without the take', () => {

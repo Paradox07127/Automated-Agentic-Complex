@@ -6,6 +6,7 @@ export type IconName =
   | 'search'
   | 'plus'
   | 'close'
+  | 'power'
   | 'chev'
   | 'chevd'
   | 'chevl'

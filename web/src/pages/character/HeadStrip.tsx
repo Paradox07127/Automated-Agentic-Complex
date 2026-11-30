@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
-import type { CharacterEntry } from '../../bridge';
+import { getBridge, type CharacterEntry, type ImportState } from '../../bridge';
+import { ImportRun } from '../../features/character/ImportRun';
 import type { CharacterProfile } from '../../domain';
 import { CharacterArt, Icon, IconBtn } from '../../ui';
 import { HeadPick } from './charMotion';
@@ -16,8 +17,10 @@ export interface HeadStripProps {
   offline: boolean;
   importing: boolean;
   onPick: (c: CharacterProfile) => void;
-  /** Absent when the shell cannot import packages. */
-  onImport?: (() => void) | undefined;
+  /** Absent when the shell cannot import packages; `folder` picks a folder where the picker cannot take both. */
+  onImport?: ((folder?: boolean) => void) | undefined;
+  /** A character package import running now. */
+  run?: ImportState | null;
   bare: boolean;
   onBare: (bare: boolean) => void;
   /** The heads, for charlistnode_in. */
@@ -106,7 +109,13 @@ export function HeadStrip(p: HeadStripProps) {
               importing={p.importing}
               onPick={(c) => (setOpen(false), c.id !== p.current && p.onPick(c))}
               {...(p.onImport ? { onImport: () => (setOpen(false), p.onImport?.()) } : {})}
+              {...(p.onImport && !getBridge().capabilities.filesOrFolderPicker ? { onImportFolder: () => (setOpen(false), p.onImport?.(true)) } : {})}
             />
+          </div>
+        )}
+        {!open && p.run && (
+          <div className={styles.run}>
+            <ImportRun state={p.run} />
           </div>
         )}
       </div>

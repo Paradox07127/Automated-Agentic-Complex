@@ -125,6 +125,9 @@ export const BANNER: Box = box(318, -182, 236, 60);
 /** The player card's place, bottom left under the large keys. */
 export const CARD: Box = box(-272, 180, 224, 76);
 
+/** 退出, left of the player card at its middle. */
+export const QUIT: Box = box(-406, 180, 32, 32);
+
 /** TechtreeNode and ReportNode: watchfactory_bg and its mirror at 1.078 × half size, either side of straight down, 4 px
  *  below the game's place and still clear of the bottom triangle. The content sits in the tall yellow part by the inner
  *  edge, above the white strip. */

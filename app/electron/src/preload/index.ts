@@ -11,7 +11,9 @@ import {
 import { installBridge, type Push } from '../common/shim.ts';
 
 /** Frames from the main process, fitted inside the rect the page reported; clicks pass through to the page. The canvas fills the
- *  page's `[data-preview-layer]` when it has one (the page's UI stands over it), else it stands over the rect above everything. */
+ *  page's `[data-preview-layer]` when it has one (the page's UI stands over it), else it stands over the rect above everything.
+ *  Its pixels are the frame's and CSS fits them: setting a canvas's size clears it, so a resize that set it would blank her until
+ *  the next frame. */
 function installPreview(): void {
   let canvas: HTMLCanvasElement | null = null;
   ipcRenderer.on(PREVIEW_PLACE, (_e, r: { x: number; y: number; w: number; h: number }) => {
@@ -21,11 +23,10 @@ function installPreview(): void {
     }
     const layer = document.querySelector('[data-preview-layer]');
     if (canvas.parentElement !== (layer ?? document.documentElement)) (layer ?? document.documentElement).appendChild(canvas);
-    canvas.style.cssText = layer
-      ? 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;background:transparent'
-      : `position:fixed;pointer-events:none;z-index:2147483647;background:transparent;left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`;
-    const w = Math.round(r.w * devicePixelRatio), h = Math.round(r.h * devicePixelRatio);
-    if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
+    canvas.style.cssText = (layer
+      ? 'position:absolute;inset:0;width:100%;height:100%;'
+      : `position:fixed;z-index:2147483647;left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;`)
+      + 'pointer-events:none;background:transparent;object-fit:contain';
     canvas.hidden = false;
   });
   // The next place may be another character's (a switch): her last frame must not show until a new one draws.
@@ -44,10 +45,10 @@ function installPreview(): void {
       if (!canvas || !context) return;
       const frame = texture.getVideoFrame();
       try {
-        const scale = Math.min(canvas.width / frame.displayWidth, canvas.height / frame.displayHeight);
-        const w = frame.displayWidth * scale, h = frame.displayHeight * scale;
-        context.clearRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(frame, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+        const w = frame.displayWidth, h = frame.displayHeight;
+        if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
+        else context.clearRect(0, 0, w, h);
+        context.drawImage(frame, 0, 0, w, h);
       } finally {
         frame.close();
       }

@@ -14,7 +14,7 @@ import { OPEN_PALETTE } from '../../shell/Layout';
 import { useGo, type PageId } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason, routeOff, useVisibleRoutes } from '../../shell/registry';
-import { fxCalm, Stage3D, useGameClip } from '../../ui';
+import { Btn, Dialog, fxCalm, Stage3D, useGameClip } from '../../ui';
 import { CharCard, CloseKey, NewsBanner, PowerMark, PowerState, TopIcon, WatchKey, type NewsItem } from '../../ui/game';
 import { nextReminder, reminderTime, runRows } from '../overview/briefModel';
 import { useNow } from '../overview/nav';
@@ -28,7 +28,7 @@ import { draftFor, type CreateDraft } from '../tasks/CreateForm';
 import { useToast } from '../../shell/toast';
 import { BottomBar, Counters, LiveCharMeta } from './Cards';
 import { Disc, type RunItem } from './Disc';
-import { BANNER, CARD, CLOSE, COUNTERS, leftTiles, STAGE, STATUS, TOP_ICONS } from './geometry';
+import { BANNER, CARD, CLOSE, COUNTERS, leftTiles, QUIT, STAGE, STATUS, TOP_ICONS } from './geometry';
 import { RightList, type ListKey } from './RightList';
 import { RIGHT, type ActId } from './rightKeys';
 import { Contours, Floor } from './Terrain';
@@ -106,6 +106,7 @@ export function HomePage() {
   const toast = useToast();
   const act = useOverviewActions(snap, now, go, toast, () => void q.refetch());
   const [draft, setDraft] = useState<CreateDraft | null>(null);
+  const [quitting, setQuitting] = useState(false);
   // 档案's 待确认 count: the memory page's own read, so either page fills the other's cache.
   const facts = useMemory({ enabled: plugins.light_ai && state !== 'loading' });
   const goals = useQuery({
@@ -289,6 +290,7 @@ export function HomePage() {
             />
             </div>
             <Counters box={COUNTERS} now={now} />
+            <CloseKey box={QUIT} icon="power" danger label="退出 Agentic Complex" onClick={() => setQuitting(true)} />
             <CloseKey box={CLOSE} />
             <Status box={STATUS} conn={conn} />
             {entered && !still && <Sway root={hud} on={attended} />}
@@ -296,6 +298,23 @@ export function HomePage() {
           </div>
         </Stage3D>
       </div>
+      <Dialog
+        open={quitting}
+        title="退出 Agentic Complex"
+        onClose={() => setQuitting(false)}
+        footer={
+          <>
+            <Btn variant="secondary" onClick={() => setQuitting(false)}>
+              取消
+            </Btn>
+            <Btn variant="danger" onClick={() => void getBridge().app.action('quit')}>
+              退出
+            </Btn>
+          </>
+        }
+      >
+        退出后后台服务与桌面角色将一并停止
+      </Dialog>
       <CreateDialog
         draft={draft}
         setDraft={setDraft}

@@ -94,7 +94,8 @@ export type AppActionName =
   | 'open_config'
   | 'copy_diagnostics'
   | 'test_approval_card'
-  | 'test_announcement';
+  | 'test_announcement'
+  | 'quit';
 
 export type SupervisorTarget = 'agentd' | 'avatar';
 
