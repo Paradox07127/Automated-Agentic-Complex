@@ -10,7 +10,6 @@ import uuid
 
 from brain.egress import redact
 from brain.voice_check import for_replay, out_of_voice
-from character_agent.services.knowledge import VOLATILE
 from character_agent.services.store import RunStore
 from character_agent.services.workspace import WorkspaceError
 from tool_gateway.gateway import ToolGateway
@@ -322,7 +321,7 @@ class PersonalAgentRuntime:
                 return self.store.checkpoint(run_id, task_id, {"task_id": task_id, "goal": original_goal,
                     "scope_id": scope_id, "dependencies": knowledge.dependencies() if knowledge else [],
                     "expected_outputs": expected_outputs, "planned_outputs": planned_outputs,
-                    "artifacts": self.workspace.run_artifacts(run_id), "backend": self.backend,
+                    "artifacts": self.workspace.run_artifacts(run_id) if self.workspace is not None else [], "backend": self.backend,
                     "source_run_id": resume_run_id, "pending_tool": pending_tool})
 
         try:
@@ -344,9 +343,11 @@ class PersonalAgentRuntime:
                     raise ValueError("effect_unknown")
                 if previous.get("scope_id") != scope_id:
                     raise ValueError("scope_changed")
-                if any(effect["state"] != "committed" for effect in self.tools.ledger.reconcile(resume_run_id, self.workspace)):
-                    raise ValueError("effect_unknown")
-                previous["artifacts"] = self.workspace.run_artifacts(resume_run_id)
+                # Without a workspace (personal_agent off) a checkpoint holds only a question.
+                if self.workspace is not None:
+                    if any(effect["state"] != "committed" for effect in self.tools.ledger.reconcile(resume_run_id, self.workspace)):
+                        raise ValueError("effect_unknown")
+                    previous["artifacts"] = self.workspace.run_artifacts(resume_run_id)
                 if not knowledge.valid(previous.get("dependencies", []), strict=False):
                     raise ValueError("checkpoint_context_changed")
                 original_goal = previous["goal"]
@@ -742,10 +743,7 @@ class PersonalAgentRuntime:
                         key = "trusted" if fact["source"] in ("asserted_by_user", "confirmed_by_user") else "low_trust"
                         facts[key].append(fact)
             self._previous_knowledge = knowledge
-            self._previous_dependencies += [
-                d for d in dependencies
-                if d.get("source") not in VOLATILE and d not in self._previous_dependencies
-            ]
+            self._previous_dependencies += [d for d in dependencies if d not in self._previous_dependencies]
             # Delivery updates the projection; caller supplies it using delivered().
             self._last_projection = None
             limit = SESSION_CONTEXT_TOKENS if context_window is None else context_window * 3 // 4

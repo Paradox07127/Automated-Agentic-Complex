@@ -31,11 +31,7 @@ from character_agent.runtime import PersonalAgentRuntime
 from character_agent.services.settings import RETENTION, ROUTES, RuntimeSettings
 from character_agent.services.store import RunStore
 from character_agent import turn_context
-from character_agent.turn_context import (
-    FOREGROUND_INSTRUCTIONS, LORE_LABELS, PROFILE_CHARS, PROFILE_LIMIT,
-    RELATED_FACTS, RELATED_FACTS_CHARS, SIDE_INSTRUCTIONS, STEER_NOTE, SURFACE_NAMES,
-    _TELEMETRY_KEYS, _egressed, _strip_telemetry,
-)
+from character_agent.turn_context import STEER_NOTE, _egressed
 from character_agent.harness import deepseek
 from character_agent.harness.discovery import DiscoveryService
 from character_agent.harness.registry import DISCOVERED, HARNESSES, acp_agent, harness, pi_catalog
@@ -155,8 +151,8 @@ class CharacterAgentController:
         self.worklog = WorkLogService(self) if plugins.on("daily_brief") and server.memory is not None else None
         self._background_runtimes = {}
         self._side_runtimes = {}  # line_id of a side line or one she starts herself -> (cancel event, the runtime it runs on)
-        # The runtime her own lines share (runner actor 'embodied'), and the route config it was built for.
-        self._embodied, self._embodied_config = None, None
+        # The runtime her own lines share (runner actor 'embodied-…'), and the route config and conversation it was built for.
+        self._embodied, self._embodied_config, self._embodied_conversation = None, None, None
         # As _main_line, _main_heard and _main_seen, for the lines on self._embodied.
         self._embodied_line, self._embodied_heard, self._embodied_seen = None, [], ([], [])
         self._main_line, self._main_heard = None, []  # the latest line on self.runtime, and the turns its delivery left
@@ -832,10 +828,10 @@ class CharacterAgentController:
     def delivered(self, history, line_id):
         # A run compares the history as the harness gets it.
         projected = _egressed(copy.deepcopy(history), self.server.egress or self.server.mouth.egress)
-        if self.runtime:
-            self.runtime.delivered(projected)
-        if self._embodied:
-            self._embodied.delivered(projected)
+        # Each read once: configure and shutdown replace them without the mouth lock.
+        for runtime in (self.runtime, self._embodied):
+            if runtime:
+                runtime.delivered(projected)
         if line_id == self._main_line:
             # What the line saw and its own turn; a side line's turn added meanwhile stays unheard.
             seen, replies = self._main_seen
@@ -1178,7 +1174,11 @@ class CharacterAgentController:
         if provider != "compatible":
             if config["auth_source"] == "local_no_auth":
                 raise ValueError("local_no_auth_requires_compatible")
-            return {"provider": provider, "auth_source": config["auth_source"]}
+            value = {"provider": provider, "auth_source": config["auth_source"]}
+            if config["auth_source"] == "api_key":
+                # The saved key belongs to the saved endpoint; the runner reroutes the catalog provider to it.
+                value["base_url"] = self.server.models.snapshot()["backends"].get(provider, {}).get("base_url", "").rstrip("/")
+            return value
         from infra.urls import is_loopback
         compatible = self.server.models.snapshot()["backends"]["compatible"]
         endpoint = self.server.models.llm_url
@@ -1739,8 +1739,9 @@ class CharacterAgentController:
             config['_turn_effort'] = 'low'
         native = dict(native_tools=self.tools.registry.native_definitions(desktop=bool(self.server.computer_control),
             desktop_task=self._computer_use_ready(snapshot)), native_handler=self._native) if one_off else {}
+        conversation = self.server.history.conversations.active if self.server.history else None
         with self._lock:
-            runtime = self._embodied_runtime(config, native) if one_off else None
+            runtime = self._embodied_runtime(config, native, conversation) if one_off else None
             if runtime is None:
                 runtime = self._line_runtime(config, ('line-' if one_off else 'side-') + line_id, native)
             self._side_runtimes[line_id] = (cancel, runtime)
@@ -1759,17 +1760,19 @@ class CharacterAgentController:
             self.knowledge, self.workspace, tasks=self.server.tasks, backend=config['backend'], model=self._model(config),
             event_sink=self._event, run_store=self.store, tools=self.tools, effort=config['_turn_effort'], **native)
 
-    def _embodied_runtime(self, config, native):
-        """Under self._lock: the runtime her own lines share, rebuilt when the route or the native tools changed; None
-        while a line runs on it, and after shutdown, when nothing would close it."""
+    def _embodied_runtime(self, config, native, conversation):
+        """Under self._lock: the runtime her own lines share, rebuilt when the route, the native tools or the active
+        conversation changed; None while a line runs on it, and after shutdown, when nothing would close it."""
         runtime = self._embodied
         if self._closing or runtime is not None and any(held is runtime for _, held in self._side_runtimes.values()):
             return None
-        if runtime is None or config != self._embodied_config or native['native_tools'] != runtime.native_tools:
+        if runtime is None or config != self._embodied_config or native['native_tools'] != runtime.native_tools \
+                or conversation != self._embodied_conversation:
             if runtime:
                 runtime.close()
-            runtime = self._line_runtime(config, 'embodied', native)
-            self._embodied, self._embodied_config = runtime, config
+            # An actor of its own: a replaced runtime whose line still runs keeps its actor's lock until it ends.
+            runtime = self._line_runtime(config, 'embodied-' + uuid.uuid4().hex, native)
+            self._embodied, self._embodied_config, self._embodied_conversation = runtime, config, conversation
             self._embodied_line, self._embodied_heard, self._embodied_seen = None, [], ([], [])
         return runtime
 
@@ -1777,6 +1780,7 @@ class CharacterAgentController:
         """Close the runtime her own lines share; a line still running on it closes it as it ends."""
         with self._lock:
             runtime, self._embodied, self._embodied_config = self._embodied, None, None
+            self._embodied_line, self._embodied_heard, self._embodied_seen = None, [], ([], [])
             held = any(held is runtime for _, held in self._side_runtimes.values())
         if runtime is not None and not held:
             runtime.close()

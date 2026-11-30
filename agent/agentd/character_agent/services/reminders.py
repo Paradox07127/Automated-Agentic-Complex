@@ -13,9 +13,8 @@ def tool(name, description, properties, required=()):
 
 
 class ReminderTurn:
-    def __init__(self, controller, text, source_run_id, *, character_id=None, scope_id=None):
+    def __init__(self, controller, text, source_run_id):
         self.controller, self.text, self.run_id = controller, text, source_run_id
-        self.character_id, self.scope_id = character_id, scope_id
         self.current = lambda: False
 
     def open(self, current):
@@ -97,7 +96,6 @@ class ReminderTurn:
             store = getattr(getattr(self.controller, 'server', None), 'commitments', None)
             if store is None:
                 raise ValueError('reminders_unavailable')
-            authority = 'model_proposed'
             with store.lock:
                 if not self.current():
                     raise ValueError('run_cancelled')
@@ -144,6 +142,6 @@ class ReminderTurn:
                 if latest['revision'] == receipt_revision:
                     self.controller.server.feed.publish('commitment', {'action': action, 'commitment': latest})
             return {'reminder': self._public(latest), 'write_receipt_revision': receipt_revision,
-                    'authority': authority, 'saved': True}
+                    'authority': 'model_proposed', 'saved': True}
         except (ValueError, OverflowError, OSError) as exc:
             return {'error': {'code': str(exc)}}

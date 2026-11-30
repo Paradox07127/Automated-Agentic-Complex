@@ -2,11 +2,9 @@
 (NATIVE_HOME_VAR); an ACP agent signs in to its own login; DeepSeek Harness's account signs in through the DeepSeek
 desktop client. The kernels store the credentials: nothing here reads them."""
 import json
-import os
 from pathlib import Path
 import queue
 import subprocess
-import sys
 import threading
 import time
 import webbrowser

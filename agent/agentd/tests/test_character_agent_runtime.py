@@ -231,6 +231,28 @@ class RuntimeTests(unittest.TestCase):
         for table in ('character_checkpoints', 'character_interactions'):
             self.assertEqual(self.runtime.store.db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0], 0)
 
+    def test_a_question_and_its_resume_run_without_a_workspace(self):
+        from character_agent.services.interactions import InteractionService
+        self.runtime.close()
+        self.runtime = PersonalAgentRuntime(self.root / 'runtime', self.factory, self.knowledge, None,
+                                            backend='test-adapter', model='test-model', event_sink=self.events.append)
+        service = InteractionService(self.runtime.store, wait_seconds=0)
+        self.addCleanup(service.close)
+        def ask(session, prompt, options):
+            options['tool_handler'].call_with_context('ask_user', {'questions': [{'id': 'q', 'question': 'Which date?'}]},
+                                                      {'tool_call_id': 'call-1', 'remaining_seconds': 20.})
+            yield
+        self.script = ask
+        self.run_agent(scope_id=None, question_session=Questions(service, 'run-1'))
+        self.assertEqual(self.runtime.store.get('run-1')['state'], 'waiting_user')
+        checkpoint = self.runtime.store.load_checkpoint(run_id='run-1')
+        self.assertEqual(checkpoint['artifacts'], [])
+        checkpoint['pending_tool']['result'] = {'answers': {'q': ['Friday']}}
+        self.runtime.store.checkpoint('run-1', None, checkpoint)
+        self.script = chat
+        reply = self.run_agent('run-2', scope_id=None, resume_run_id='run-1')
+        self.assertIsNone(reply.error)
+
     def test_k03_reply_retains_turn_accounting_on_success_and_failure(self):
         for success in (True, False):
             with self.subTest(success=success):
@@ -1146,6 +1168,27 @@ class RuntimeTests(unittest.TestCase):
         self.sessions[-1].script = self.script = revoke
         r4 = self.run_agent('run-volatile-4', scope_id=None)
         self.assertEqual(r4.error, 'cancelled')
+
+    def test_a_reminder_deleted_after_the_turn_that_read_it_rebuilds_the_session(self):
+        from character_agent.services.knowledge import KnowledgeService
+        from personal.commitments import Commitments
+        import time
+        commitments = Commitments(self.db)
+        reminder = commitments.add('带读书会资料', time.time() + 3600)
+        self.permissions['commitments'] = True
+        self.knowledge = lambda: KnowledgeService(memory=self.memory, history=self.history, commitments=commitments,
+            egress=EgressPolicy(), permitted=lambda source, row: self.permissions.get(source, False))
+        self.runtime.close()
+        self.runtime = self.make_runtime()
+        def read(session, prompt, options):
+            yield from session.use(options, 'knowledge_read', {'source': 'commitments', 'id': reminder['id']})
+            yield from chat(session, prompt, options)
+        self.script = read
+        self.assertIsNone(self.run_agent('run-reminder-1', scope_id=None).error)
+        self.script = chat
+        commitments.delete(reminder['id'])
+        self.assertIsNone(self.run_agent('run-reminder-2', scope_id=None).error)
+        self.assertEqual(len(self.sessions), 2)
 
 
 class PreparedReplyTests(unittest.TestCase):

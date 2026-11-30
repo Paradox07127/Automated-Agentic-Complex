@@ -486,6 +486,15 @@ class BriefTests(unittest.TestCase):
             with self.assertRaises(sqlite3.OperationalError): self.service.request('daily','2026-10-30')
         self.assertFalse(self.service.worker_lock.locked())
 
+    def test_without_a_character_nothing_is_requested_or_scheduled(self):
+        self.ready()
+        self.server.character = None
+        with patch('character_agent.services.observation_briefs.threading.Thread') as thread:
+            with self.assertRaisesRegex(ValueError, 'no_character'): self.service.request('daily','2026-10-30')
+            self.service.tick()
+            thread.assert_not_called()
+        self.assertFalse(self.service.worker_lock.locked())
+
     def test_a_date_past_the_calendar_is_an_invalid_window(self):
         with self.assertRaisesRegex(ValueError,'invalid_brief_window'): window('daily','9999-12-31','UTC')
 

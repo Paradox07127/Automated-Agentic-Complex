@@ -272,7 +272,7 @@ class DispatchToolTests(unittest.TestCase):
                 self.assertEqual((spec.family, spec.effect, spec.grant, spec.receipt), ('orchestration', effect, grant, False))
                 self.assertEqual(spec.callers, frozenset(('character',)))
                 self.assertEqual(spec.modes, frozenset(('actions',)))
-                self.assertEqual(REGISTRY.offer('background', OrchestrationTurn.tool_definitions()).refusal(name)['error']['code'],
+                self.assertEqual(REGISTRY.offer('background', OrchestrationTurn.catalog()).refusal(name)['error']['code'],
                                  'tool_not_allowed_in_mode')
 
     def test_side_and_temporary_turns_do_not_offer_dispatch_and_a_proactive_turn_cannot_dispatch(self):

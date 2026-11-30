@@ -158,11 +158,11 @@ class MachineWordTests(unittest.TestCase):
     def test_prompts_name_this_platforms_machine(self):
         import infra.platform as platform
         from brain import persona
-        from character_agent import integration
+        from character_agent import turn_context
         from tool_gateway import computer_toolset
         expected = ("这台电脑", "the user's computer") if sys.platform == "win32" else ("这台 Mac", "the user's Mac")
         self.assertEqual((platform.THIS_MACHINE, platform.USER_MACHINE), expected)
-        self.assertIn(platform.USER_MACHINE, integration.LORE_LABELS["fanon"])
+        self.assertIn(platform.USER_MACHINE, turn_context.LORE_LABELS["fanon"])
         self.assertIn(platform.USER_MACHINE, computer_toolset.SYSTEM.splitlines()[0])
         source = Path(persona.__file__).read_text(encoding="utf-8")
         self.assertNotIn("这台 Mac", source)

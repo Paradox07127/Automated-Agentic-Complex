@@ -406,7 +406,8 @@ class KnowledgeService:
             if not strict and source in VOLATILE:
                 if not self._allowed(source):
                     return False
-                if source == "commitments":
+                # Rows (not expiring snapshots) must still exist and pass their own permission.
+                if source in ("commitments", "tasks", "days"):
                     try:
                         if self._raw_read(source, dep["id"]) is None:
                             return False

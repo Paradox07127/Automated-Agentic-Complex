@@ -455,6 +455,14 @@ class ObservationTests(unittest.TestCase):
         hook_chars=sum(len(dump(v)) for v in packet['observations'] if v['metadata'].get('kind')=='live_hook')
         self.assertLessEqual(hook_chars,HOOK_BATCH_CHARS)
 
+    def test_a_first_hook_frame_larger_than_the_hook_share_still_makes_a_batch(self):
+        self.ready()
+        ident=self.o.ingest('input_event',dump({'tool_response':'"\\'*12000}),source_key='hook',at=time.time()-100,
+            metadata={'kind':'live_hook','app':'claude','label':'s1','role':'tool_end','subrole':'Bash'})
+        rows,packet=self.o._evidence()
+        self.assertEqual([r['id'] for r in rows],[ident])
+        self.assertGreater(len(dump(packet['observations'][0])),HOOK_BATCH_CHARS)
+
     def test_hook_frames_alone_still_fill_a_batch(self):
         self.ready();hooks=self.hooks(300,time.time())
         rows,packet=self.o._evidence()

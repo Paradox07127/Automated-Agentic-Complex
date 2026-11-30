@@ -964,7 +964,7 @@ class ObservationService:
             candidate_bodies=dict(bodies)
             view=self._view(row,maximum=16000 if not selected else 2000,seen=seen,bodies=candidate_bodies)
             cost=len(dump(view))
-            if selected and size+cost>BATCH_CHARS or hook(row) and hook_size+cost>HOOK_BATCH_CHARS: break
+            if selected and (size+cost>BATCH_CHARS or hook(row) and hook_size+cost>HOOK_BATCH_CHARS): break
             selected.append(row);views.append(view);bodies=candidate_bodies;size+=cost;images+=int(unread_image);hook_size+=cost*hook(row)
         # Keep body_ref targets before their users, but make actual event times
         # explicit; input list order itself never establishes task recency.

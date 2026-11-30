@@ -168,6 +168,14 @@ class MappingTests(PiConnectionCase):
                 self.assertEqual(self.controller._pi_connection(config),
                                  {"provider": provider, "auth_source": "api_key", "base_url": url})
 
+    def test_an_explicit_provider_sends_its_key_only_to_its_saved_endpoint(self):
+        for provider, url in (("openai", "https://gateway.example/openai/v1"), ("anthropic", "https://gateway.example/anthropic")):
+            with self.subTest(provider=provider):
+                self.use(provider, api_key="fake-" + provider + "-key", base_url=url)
+                config = self.config(provider=provider, model="m", auth_source="api_key")
+                self.assertEqual(self.controller._pi_connection(config),
+                                 {"provider": provider, "auth_source": "api_key", "base_url": url})
+
     def test_compatible_keeps_the_compatible_rules(self):
         self.use("compatible", api_key="fake-compatible-key", model="local-model")
         config = self.config()

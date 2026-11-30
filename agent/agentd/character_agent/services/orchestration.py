@@ -13,27 +13,11 @@ SCHEDULE_ACTIONS = {
 }
 
 
-SETTINGS_CARD = {
-    'zh-Hans': {'title': '修改设置：{}', 'on': '开', 'off': '关', 'none': '无', 'minutes': '{} 分钟',
-                'companion_mode': '主动陪伴', 'quiet_enabled': '免打扰时段', 'quiet_ranges': '免打扰时间',
-                'muted': '不主动说的类型', 'observation_pause_minutes': '暂停观察', 'reply_language': '回复语言'},
-    'en': {'title': 'Change settings: {}', 'on': 'on', 'off': 'off', 'none': 'none', 'minutes': '{} min',
-           'companion_mode': 'Companion mode', 'quiet_enabled': 'Quiet hours', 'quiet_ranges': 'Quiet hours ranges',
-           'muted': 'Muted line kinds', 'observation_pause_minutes': 'Pause observation', 'reply_language': 'Reply language'},
-    'ja': {'title': '設定を変更：{}', 'on': 'オン', 'off': 'オフ', 'none': 'なし', 'minutes': '{} 分',
-           'companion_mode': 'コンパニオンモード', 'quiet_enabled': 'おやすみ時間', 'quiet_ranges': 'おやすみ時間の範囲',
-           'muted': '話さない種類', 'observation_pause_minutes': '観察を一時停止', 'reply_language': '返信の言語'},
-}
-
-
 # Single-use approval card titles for changes to the user's own work, by reply language code.
 WORK_CARD = {
-    'zh-Hans': {'cancel_job': '取消后台任务：{}', 'continue': '继续任务：{}（{}）', 'completed': '完成目标：{}',
-                'cancelled': '取消目标：{}', 'paused': '暂停目标：{}'},
-    'en': {'cancel_job': 'Cancel background job: {}', 'continue': 'Continue task: {} ({})', 'completed': 'Complete goal: {}',
-           'cancelled': 'Cancel goal: {}', 'paused': 'Pause goal: {}'},
-    'ja': {'cancel_job': 'バックグラウンドタスクを取り消す：{}', 'continue': 'タスクを続ける：{}（{}）', 'completed': '目標を完了する：{}',
-           'cancelled': '目標を取り消す：{}', 'paused': '目標を一時停止する：{}'},
+    'zh-Hans': {'continue': '继续任务：{}（{}）', 'completed': '完成目标：{}', 'cancelled': '取消目标：{}'},
+    'en': {'continue': 'Continue task: {} ({})', 'completed': 'Complete goal: {}', 'cancelled': 'Cancel goal: {}'},
+    'ja': {'continue': 'タスクを続ける：{}（{}）', 'completed': '目標を完了する：{}', 'cancelled': '目標を取り消す：{}'},
 }
 # The schedule fields a card's action relies on; a change to any while it waits voids the approval.
 SCHEDULE_SHOWN = ('title', 'instruction', 'trigger', 'enabled', 'conversation_id', 'scope_id')
@@ -51,14 +35,6 @@ def tool(name, description, properties=None, required=()):
         'required': list(required), 'additionalProperties': False}}
 
 
-class _ToolDefinitions:
-    """Allows OrchestrationTurn.tool_definitions() on the class and instance-scoped filtering on an instance."""
-
-    def __get__(self, instance, owner=None):
-        include_jobs = True if instance is None else getattr(instance.controller, 'jobs', None) is not None
-        return lambda: owner._tool_definitions(include_jobs=include_jobs)
-
-
 class OrchestrationTurn:
     def __init__(self, controller, text, config, character_id, scope_id, source_run_id, *, utterance=None):
         self.controller, self.text, self.config = controller, text, dict(config)
@@ -66,8 +42,7 @@ class OrchestrationTurn:
         self.current = lambda: False
         self.spawned = []
         from character_agent.services.reminders import ReminderTurn
-        self.reminders = ReminderTurn(controller, text, source_run_id, character_id=character_id,
-                                      scope_id=scope_id)
+        self.reminders = ReminderTurn(controller, text, source_run_id)
         from character_agent.services.dispatch_tool import DispatchTurn
         self.dispatch = DispatchTurn(controller, text if utterance is None else utterance, source_run_id, character_id)
 
@@ -76,10 +51,13 @@ class OrchestrationTurn:
         self.reminders.open(current)
         self.dispatch.open(current)
 
-    tool_definitions = _ToolDefinitions()
+    def tool_definitions(self):
+        """The tools this controller can carry out: job tools need its job store, dispatch the task ledger."""
+        c = self.controller
+        return self.catalog(jobs=c.jobs is not None, dispatch=c.server.tasks is not None)
 
     @staticmethod
-    def _tool_definitions(*, include_jobs=True):
+    def catalog(*, jobs=True, dispatch=True):
         text = {'type': 'string', 'minLength': 1, 'maxLength': 2000}
         ident = {'type': 'string', 'minLength': 1, 'maxLength': 128}
         page = {'offset': {'type': 'integer', 'minimum': 0, 'maximum': 90}, 'limit': {'type': 'integer', 'minimum': 1, 'maximum': 10}}
@@ -112,15 +90,16 @@ class OrchestrationTurn:
                       'weekday': {'type': 'integer', 'minimum': 1, 'maximum': 7, 'description': 'weekly: the one day it runs, Monday=1.'},
                       'target': {'type': 'string', 'enum': ['claude', 'codex'], 'description': 'session_done: which agent; omit for either.'},
                       'project': {'type': 'string', 'description': 'session_done: project folder name; omit for any.'}}}}
-        base = [*ReminderTurn.tool_definitions(), *DispatchTurn.tool_definitions(),
+        settings_tools = [
             tool('settings_read', 'Read the settings you may change with settings_update: companion mode (speaking up on your own), '
                  'quiet hours, muted line kinds with the kinds allowed, the observation pause and quiet ends, and the reply language '
                  'with the values allowed. Other settings are not readable or changeable here.'),
             tool('settings_update', 'Change one or more of the settings settings_read returns when the user asks; give only those to change. '
                  'Applies directly and returns the new settings.', settings)]
-        if not include_jobs:
-            return base
-        return [*ReminderTurn.tool_definitions(), *DispatchTurn.tool_definitions(),
+        base = [*ReminderTurn.tool_definitions(), *(DispatchTurn.tool_definitions() if dispatch else [])]
+        if not jobs:
+            return [*base, *settings_tools]
+        return [*base,
             tool('schedule_propose', 'Propose a recurring background task that you will run on your own at a set local time (daily or weekly) '
                  'or each time a Claude/Codex session finishes, e.g. "every weekday at 9:00 summarise yesterday\'s commits". '
                  'To notify the user at a time use reminder_create, and for a long-term objective without a timetable use goal_create. '
@@ -137,7 +116,7 @@ class OrchestrationTurn:
                  {'schedule_id': {**ident, 'description': 'The schedule\'s schedule_id.'},
                   'action': {'type': 'string', 'enum': ['enable', 'disable', 'edit', 'delete', 'run_now']}, **schedule},
                  ('schedule_id', 'action')),
-            *base[-2:],
+            *settings_tools,
             tool('goals_list', 'Read a bounded page of the user\'s durable goals with goal_id, title, current version and status '
                  '(active, paused, completed, cancelled). Use it when the user asks about their goals, and before goal_update, '
                  'which needs the goal_id and current version. Follow next_offset for more.', page),
@@ -189,7 +168,7 @@ class OrchestrationTurn:
     def _dispatch(self, name, args):
         c = self.controller
         if not self.current(): return {'error': {'code': 'run_cancelled'}}
-        definitions = {d['name']: d['input_schema'] for d in self.tool_definitions()}
+        definitions = {d['name']: d['input_schema'] for d in self.catalog()}
         from character_agent.services.workspace import _validate_arguments
         try:
             if name not in definitions: raise ValueError('unknown_orchestration_tool')

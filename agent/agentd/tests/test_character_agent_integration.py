@@ -1964,7 +1964,7 @@ class TurnContextTests(unittest.TestCase):
             self.server.mouth.history.append([{'role': 'user', 'content': '我去开会了'}, {'role': 'assistant', 'content': '去吧'}])
             self.c.delivered(self.server.mouth.history, 'turn-x')
             self.tap('tap-2')
-        self.assertEqual([call.args[2] for call in factory.call_args_list], ['embodied'])
+        self.assertEqual([call.args[2][:9] for call in factory.call_args_list], ['embodied-'])
         [session] = self.sessions
         first, second = session.calls
         self.assertNotIn('Turns this session has not seen', first['prompt'])
@@ -2008,7 +2008,7 @@ class TurnContextTests(unittest.TestCase):
             worker.join(5)
             self.tap('tap-3')
         self.assertEqual([answer.error for answer in answers], [None])
-        self.assertEqual([call.args[2] for call in factory.call_args_list], ['embodied', 'line-tap-2'])
+        self.assertEqual([call.args[2][:9] for call in factory.call_args_list], ['embodied-', 'line-tap-'])
         resident, passing = self.sessions
         self.assertEqual((len(resident.calls), resident.closed, len(passing.calls), passing.closed), (2, 0, 1, 1))
 
@@ -2025,6 +2025,32 @@ class TurnContextTests(unittest.TestCase):
 
     def test_cleared_history_ends_the_resident_session(self):
         self.assert_a_new_resident_session_after(self.c.forget)
+
+    def test_a_resident_session_replaced_while_its_line_runs_does_not_share_its_actor(self):
+        started, gate = threading.Event(), threading.Event()
+        self.addCleanup(gate.set)
+        def script(session, prompt, options):
+            if not started.is_set():
+                started.set()
+                gate.wait(5)
+            yield from chat(session, prompt, options)
+        self.fixture.script = script
+        with patch.object(self.c, '_session_factory', wraps=self.c._session_factory) as factory:
+            worker = threading.Thread(target=lambda: self.tap('tap-1'))
+            worker.start()
+            self.assertTrue(started.wait(5))
+            self.c._drop_embodied()
+            self.tap('tap-2')
+            gate.set()
+            worker.join(5)
+        first, second = [call.args[2] for call in factory.call_args_list]
+        self.assertNotEqual(first, second)
+
+    def test_another_conversation_ends_the_resident_session(self):
+        def switch():
+            self.server.history.conversations.create()
+            self.c.delivered(self.server.mouth.history, 'turn-in-b')
+        self.assert_a_new_resident_session_after(switch)
 
     def test_the_cards_reply_style_comes_last_before_the_tag_and_leaves_the_system(self):
         style = self.server.characters.load_card(self.server.character)['post_history_instructions']

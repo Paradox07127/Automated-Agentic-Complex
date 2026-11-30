@@ -219,6 +219,21 @@ class KnowledgeTests(unittest.TestCase):
         self.commitments.delete(reminder["id"])
         self.assertFalse(self.service.valid())
 
+    def test_a_refreshed_task_card_stays_valid_but_a_deleted_one_does_not(self):
+        card = {'id': 'task-1', 'title': '修复渲染测试', 'goal': '帧率达标', 'progress': '定位中', 'next_step': '复测',
+                'edited': False, 'revision': 1, 'last_at': self.now, 'status': 'active', 'project': 'renderer',
+                'goal_authority': 'inferred', 'status_authority': 'inferred', 'blockers': [], 'first_at': self.now,
+                'sessions': []}
+        cards = [card]
+        self.permissions['tasks'] = True
+        service = self.make_service(worklog=type('WorkLog', (), {'tasks': staticmethod(lambda: list(cards))})())
+        service.call("knowledge_read", {"source": "tasks", "id": "task-1"})
+        deps = service.dependencies()
+        cards[0] = {**card, 'progress': '已复现', 'revision': 2}
+        self.assertTrue(service.valid(deps, strict=False))
+        cards.clear()
+        self.assertFalse(service.valid(deps, strict=False))
+
     def test_sensitive_material_and_metadata_pass_egress_and_policy_changes_invalidate(self):
         secret = "sk-" + "a" * 28
         ident = self.fact("请用 private@example.com，测试 " + secret, evidence=["contact private@example.com"])

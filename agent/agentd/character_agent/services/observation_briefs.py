@@ -355,6 +355,8 @@ class ObservationBriefs:
         if end>self.clock(): raise ValueError('brief_period_incomplete')
         if start<self.clock()-RETENTION: raise ValueError('brief_period_expired')
         if not self.allowed() or self.memory.paused() or not config['enabled']: raise ValueError('brief_disabled')
+        # A brief row belongs to a character; with an empty library none is current.
+        if self.server.character is None: raise ValueError('no_character')
         if not self.worker_lock.acquire(False): raise ValueError('brief_busy')
         character, epoch = self.server.character, self.epoch
         ident = 'brief-'+digest([character,period,date,config['timezone']])[:32]
@@ -467,7 +469,8 @@ class ObservationBriefs:
         self.last_tick = now
         self.prune()
         config = self.settings()
-        if not self.allowed() or self.memory.paused() or not config['enabled'] or self.controller.busy(): return
+        if not self.allowed() or self.memory.paused() or not config['enabled'] or self.controller.busy() \
+                or self.server.character is None: return
         local = dt.datetime.fromtimestamp(now,ZoneInfo(config['timezone']))
         character, epoch = self.server.character, self.epoch
         if local.hour<config['hour']: return

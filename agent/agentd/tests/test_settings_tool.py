@@ -135,6 +135,13 @@ class SettingsToolTests(unittest.TestCase):
         self.assertNotIn('goal_create', [d['name'] for d in turn.tool_definitions()])
         self.assertIn('settings_update', [d['name'] for d in turn.tool_definitions()])
 
+    def test_dispatch_is_offered_only_where_a_task_ledger_takes_it(self):
+        self.controller.jobs = None
+        offered = lambda: {d['name'] for d in self.turn().tool_definitions()}  # noqa: E731
+        self.assertFalse({'dispatch_session', 'dispatch_status'} & offered())
+        self.server.tasks = SimpleNamespace()
+        self.assertLessEqual({'dispatch_session', 'dispatch_status'}, offered())
+
 
 class ReplyLanguageChangeTests(integration.IntegrationFixture):
     test_startup_discards_the_codex_log_database_an_unclean_exit_left = None  # runs in its own module

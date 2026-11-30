@@ -42,7 +42,7 @@ class AuditDomainTests(unittest.TestCase):
         return turn
 
     def test_the_goal_create_example_typed_verbatim_creates_the_goal(self):
-        description = next(t['description'] for t in OrchestrationTurn.tool_definitions() if t['name'] == 'goal_create')
+        description = next(t['description'] for t in OrchestrationTurn.catalog() if t['name'] == 'goal_create')
         example = description.split('e.g. "', 1)[1].split('"', 1)[0]
         reply = self.orchestration(example).call('goal_create', {'title': 'Running', 'objective_quote': example})
         self.assertNotIn('error', reply)
