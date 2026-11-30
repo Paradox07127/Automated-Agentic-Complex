@@ -116,17 +116,17 @@ class CharacterStateTest(unittest.TestCase):
         lines = [c for c in state.snapshot()["causes"] if c["cause"] == "line"]
         self.assertEqual(len(lines), 8)  # only the latest 8 causes are kept
         self.assertAlmostEqual(state.snapshot()["energy"], 0.8 - 0.05 - 0.05)
-        for kind in ("session_done", "session_error", "dispatch_failed", "feedback_useful"):
+        for kind in ("session_done", "task_failed", "dispatch_failed", "feedback_useful"):
             state.on_event(kind)
         self.assertEqual([c["cause"] for c in state.snapshot()["causes"][-4:]],
-                         ["session_done", "session_error", "dispatch_failed", "feedback_useful"])
+                         ["session_done", "task_failed", "dispatch_failed", "feedback_useful"])
         self.assertEqual(len(state.snapshot()["causes"]), 8)
         state.flush()
         self.assertEqual(json.loads(self.row("aster")[2]), state.snapshot()["causes"])
 
     def test_the_state_line_names_no_cause(self):
         state = self.make()
-        for kind in ("session_done", "dispatch_done", "dispatch_done", "session_error"):
+        for kind in ("session_done", "dispatch_done", "dispatch_done", "dispatch_failed"):
             state.on_event(kind)
         self.assertAlmostEqual(state.snapshot()["valence"] - DEFAULT_PROFILE["mood_baseline"], 0.3)
         summary = state.summary(PROMPT_USER)

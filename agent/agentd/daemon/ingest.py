@@ -3,6 +3,7 @@ import itertools
 import json
 import threading
 
+from character.character_state import VALENCE
 from character.thoughts import transition
 from infra import plugins
 from daemon.constants import RECEIPTS_KEPT, RAW_TEXT, RAW_PAST
@@ -53,7 +54,8 @@ class IngestMixin:
                 self.commitments.fire("session_done", {"agent": outcome["source"], "session_id": outcome["session_id"]})
         if self.state is not None:
             for kind in ended:
-                self.state.on_event(kind)
+                if kind in VALENCE:  # another agent's failed session is not hers to feel
+                    self.state.on_event(kind)
         if self.behavior is not None:
             for kind in ended:
                 self.behavior.event(kind)

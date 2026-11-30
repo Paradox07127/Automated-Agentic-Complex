@@ -465,12 +465,12 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.hook("codex", "UserPromptSubmit", session="B", prompt="hi"), (200, {}))
         self.assertEqual(causes(), ["session_done"])  # a session that starts thinking is no result
 
-    def test_the_focus_session_failing_is_a_session_error_for_her(self):
+    def test_the_focus_session_failing_leaves_her_mood_alone(self):
         state = self.server.state = SayTest.her_state(self, 12)
-        causes = lambda: [c["cause"] for c in state.snapshot()["causes"]]  # noqa: E731
+        valence = state.snapshot()["valence"]
         self.assertEqual(self.hook("claude", "UserPromptSubmit", prompt="hi"), (200, {}))
         self.assertEqual(self.hook("claude", "StopFailure"), (200, {}))
-        self.assertEqual(causes(), ["session_error"])
+        self.assertEqual((state.snapshot()["causes"], state.snapshot()["valence"]), ([], valence))
 
     def test_the_focus_session_ending_reaches_her_react(self):
         events = []

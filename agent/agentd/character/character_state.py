@@ -17,7 +17,7 @@ EXERTION = {"short_walk": -0.05, "climb_window_top": -0.08}
 # a running behavior or behavior-tick activity -> energy it gives back per second
 RESTING = {"sit": 0.01 / 60, "idle": 0.01 / 60, "sleep": 0.1 / 600}
 LINE_COST, LINES_PER_HOUR = -0.005, 10  # at most 0.05 an hour
-VALENCE = {"session_done": 0.1, "dispatch_done": 0.15, "dispatch_failed": -0.1, "session_error": -0.1,
+VALENCE = {"session_done": 0.1, "dispatch_done": 0.15, "dispatch_failed": -0.1,
            "task_verified": 0.1, "task_failed": -0.1, "user_spoke": 0.05, "feedback_useful": 0.1}
 VALENCE_STEP, VALENCE_SPAN = 0.15, 0.6  # most one change and the whole offset from the baseline may move it
 SPOKE_ONCE_PER = 600.0
