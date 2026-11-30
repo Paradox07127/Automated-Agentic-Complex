@@ -14,7 +14,12 @@ MAX_LINE = 65536
 TIERS = {"interactive": 60, "working": 30, "idle": 15, "sleep": 5, "paused": 0}
 MAX_CAPSULES = 64
 SPEECH_CANCEL_REASONS = {"client_cancel", "playback_failed"}
-CHARACTER_CHANGE_FAILED_REASONS = {"switching", "unknown_character", "pack_rejected", "load_failed"}
+ERRORS = json.loads((Path(__file__).resolve().parents[1] / "errors" / "errors.json").read_text(encoding="utf-8"))
+# What a renderer reports for a character it did not load (character_change_failed.reason, hello.fallback.code).
+CHARACTER_CHANGE_FAILED_REASONS = {e["code"] for e in ERRORS["errors"] if e["component"] in ("renderer", "library")}
+MAX_DETAIL = ERRORS["detail_max"]
+# A failure's detail is bounded by MAX_DETAIL characters, not MAX_STRING.
+DETAIL_PATHS = {"character_change_failed.detail", "hello.fallback.detail"}
 APPEARANCE_CHANGE_FAILED_REASONS = {"superseded", "switching", "unknown_appearance", "load_failed"}
 ACK_ERRORS = {"invalid", "busy", "unsupported", "failed"}
 PLACEMENT_REASONS = {"start", "drag", "behavior", "set_placement"}
@@ -133,6 +138,8 @@ def check_limits(m):
     errors = []
 
     def walk(v, path):
+        if path in DETAIL_PATHS:
+            return
         if isinstance(v, str) and len(v.encode("utf-8")) > MAX_STRING:
             errors.append(f"{path}: string longer than {MAX_STRING} bytes")
         elif isinstance(v, dict):
@@ -229,6 +236,23 @@ def check_layer_fields(m):
     return errors
 
 
+def check_detail(m, label):
+    """A failure's optional detail (protocol/errors/README.md)."""
+    if "detail" in m and not (is_str(m["detail"]) and len(m["detail"]) <= MAX_DETAIL):
+        return [f"{label}.detail must be a string of 1-{MAX_DETAIL} characters"]
+    return []
+
+
+def check_fallback(f):
+    """hello.fallback: the character the renderer was launched with and did not load, and why."""
+    if not (isinstance(f, dict) and set(f) <= {"requested", "code", "detail"} and is_str(f.get("requested"))
+            and len(f["requested"].encode("utf-8")) <= MAX_ID):
+        return [f"hello.fallback must be {{requested, code, detail?}}, requested a non-empty id of at most {MAX_ID} bytes"]
+    errors = [] if f.get("code") in CHARACTER_CHANGE_FAILED_REASONS else [
+        "hello.fallback.code must be a renderer or library code of protocol/errors/errors.json"]
+    return errors + check_detail(f, "hello.fallback")
+
+
 def check_hello(m, direction):
     role = "avatar" if direction == "a2c" else "companion"
     errors = [] if m.get("role") == role else [f"hello.role must be {role!r}"]
@@ -240,6 +264,8 @@ def check_hello(m, direction):
         errors.append("hello.character must be a non-empty string")
     if direction == "a2c":
         errors += check_appearances(m, "hello") + check_layer_fields(m)
+    if direction == "a2c" and "fallback" in m:
+        errors += check_fallback(m["fallback"])
     if direction == "c2a":
         caps = m.get("capabilities") if isinstance(m.get("capabilities"), list) else []
         if "trace_epoch" in m and not is_pos_int(m["trace_epoch"]):
@@ -1229,8 +1255,8 @@ def check_character_changed(m, _):
 def check_character_change_failed(m, _):
     errors = [] if isinstance(m.get("id"), str) and m["id"] else ["character_change_failed.id must be a non-empty string"]
     if m.get("reason") not in CHARACTER_CHANGE_FAILED_REASONS:
-        errors.append(f"character_change_failed.reason must be one of {sorted(CHARACTER_CHANGE_FAILED_REASONS)}")
-    return errors
+        errors.append("character_change_failed.reason must be a renderer or library code of protocol/errors/errors.json")
+    return errors + check_detail(m, "character_change_failed")
 
 
 def check_set_appearance(m, _):

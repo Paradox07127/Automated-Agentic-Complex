@@ -18,7 +18,7 @@ import { flushLogs } from '../src/main/log.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/index.ts';
 import { HostLink, hostPipePath, hostSocketPath, type LinkEvent } from '../src/main/renderer/link.ts';
-import { rendererArguments, RendererSupervisor } from '../src/main/renderer/supervisor.ts';
+import { readStartupStatus, rendererArguments, RendererSupervisor } from '../src/main/renderer/supervisor.ts';
 import { FakeAvatar } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 
@@ -317,6 +317,23 @@ test('a renderer that writes no ready status within the startup deadline is kill
     assert.equal(s.count(), 1);
   } finally {
     s.done();
+  }
+});
+
+test("readStartupStatus: a failed status's code and detail come with it, a bad detail is left out", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'startup-')), path = join(dir, 'startup.json');
+  const read = (fields: Record<string, unknown>) => {
+    writeFileSync(path, JSON.stringify({ character: 'aster', pid: 7, schema: 'endfield-startup/v1', stage: 'failed', ...fields }));
+    return readStartupStatus(path, 7);
+  };
+  try {
+    assert.deepEqual(read({}), { character: 'aster', stage: 'failed' });
+    assert.deepEqual(read({ code: 'pack_frame_missing', detail: 'no vulkan\\frame.bin in C:\\a' }),
+      { character: 'aster', stage: 'failed', code: 'pack_frame_missing', detail: 'no vulkan\\frame.bin in C:\\a' });
+    assert.deepEqual(read({ code: 'load_failed', detail: 'x'.repeat(501) }), { character: 'aster', stage: 'failed', code: 'load_failed' });
+    assert.deepEqual(read({ code: '', detail: 'x' }), { character: 'aster', stage: 'failed' });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

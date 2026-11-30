@@ -191,6 +191,11 @@ TTS（`tts`）、动作服务 Kimodo（`motion`）和兼容 OpenAI 的模型 API
 | `host_message_rejected` | renderer-link：渲染器发来不合 C3 的消息 | `type=<类型> why=<字段或原因>` |
 | `permission_denied` | helper：缺系统权限 | `<权限> <op>`，权限是 `accessibility`、`screenRecording`、`inputMonitoring`、`microphone`，`req` 是 op |
 | `page_exception` | page：页面抛出的异常（错误边界接到的和未捕获的） | `[<路由>: ]<类型: 消息>`，`detail` 是组件栈第一帧或来源 |
+| `agentd_exit` | agentd：agentd 自己退出 | `status=<n>` 或 `signal=<名字>`，`detail` 是它最后一段 traceback 或 `error:` 行 |
+| `helper_exit` | helper：平台 helper 自己退出 | `status=<n>` 或 `signal=<名字>`，`detail` 是它 stderr 的末尾 |
+| `switch_failed` | shell：角色切换失败 | `<原角色> -> <目标角色> <code>`，`code` 取自 `protocol/errors/errors.json`，`detail` 是它的细节 |
+| `preview_failed` | shell：角色页实时预览失败 | `<角色> <code>`，`code` 同上 |
+| `import_failed` | shell：角色包没导入 | `<code>`，`code` 同上 |
 
 - 降噪：同一连接上的 `rejected type=… why=…` 和 `heartbeat stale` 每种每分钟至多一行，跳过的条数记在下一行的 `(+N more)`；只有记下的 stale 才记它的 `heartbeat resumed`。`desk: <面板> frame` 每个面板每分钟至多一行（最新的位置），角色页预览的帧率行每次加载第一条之后每分钟至多一行。
 - 复制诊断信息在 companion.log、agentd.log 的错误行之后附上最近 50 条错误记录、`avatar.log` 最后 40 行（不含退出时的 JSON 运行报告）和 `ui.log` 最后 40 行。

@@ -1,0 +1,5 @@
+{"v":1,"type":"hello","role":"avatar","pid":51234,"protocol":1,"capabilities":[],"character":"birch","fallback":{"requested":"aster","code":"pack_frame_missing","detail":"no vulkan\\frame.bin in C:\\Users\\me\\AppData\\Roaming\\Agentic Complex\\characters\\aster"}}
+{"v":1,"type":"character_change_failed","id":"aster","reason":"load_failed","detail":"Step(LoadBundle): Invalid(reason: \"unexpected_keys\")"}
+{"v":1,"type":"character_change_failed","id":"aster","reason":"expression_mapping_unadaptable","detail":"player core: Unadaptable original expression mapping"}
+{"v":1,"type":"character_change_failed","id":"aster","reason":"pack_clip_missing","detail":"角色包 birch 的动作文件缺失：动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作动作"}
+{"v":1,"type":"character_change_failed","id":"aster","reason":"pack_rejected"}

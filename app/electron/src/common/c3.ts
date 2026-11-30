@@ -1,5 +1,6 @@
 // C3 as the Companion speaks it: the NDJSON framing, the messages this shell reads
 // and sends, the Companion's hello and the heartbeat watchdog. Sockets and processes are src/main's.
+import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
 import { isObject } from './json.ts';
 import { current } from './settings.ts';
 
@@ -20,6 +21,35 @@ export interface AvatarHello extends C3Message {
   appearances?: { id: string; name: string }[];
   capabilities: string[];
   build?: Record<string, unknown>;
+  /** The character it was launched with and did not load, `character` being the one it loaded instead. */
+  fallback?: { requested: string; code: string; detail?: string };
+}
+
+/** A failure as every layer passes it (protocol/errors/README.md): `code` from protocol/errors/errors.json, `detail` the
+ *  original text for diagnosis. */
+export interface Failure { code: string; detail?: string }
+
+/** The longest `detail` in characters. */
+export const MAX_DETAIL: number = errors.detail_max;
+
+/** `v` as a `detail`: a string of 1 to MAX_DETAIL characters, else undefined. */
+export const detailOf = (v: unknown): string | undefined =>
+  typeof v === 'string' && v !== '' && [...v].length <= MAX_DETAIL ? v : undefined;
+
+/** The failure of a message whose `reason` is its code (`character_change_failed`, the preview's `error` event); null without
+ *  a reason. A `detail` that is not one is left out. */
+export function failureOf(m: Record<string, unknown>): Failure | null {
+  if (typeof m.reason !== 'string' || m.reason === '') return null;
+  const detail = detailOf(m.detail);
+  return { code: m.reason, ...(detail !== undefined && { detail }) };
+}
+
+/** The hello's `fallback`, null when it has none or it is not `{requested, code, detail?}`. */
+export function helloFallback(hello: AvatarHello): (Failure & { requested: string }) | null {
+  const f: unknown = hello.fallback;
+  if (!isObject(f) || typeof f.requested !== 'string' || f.requested === '') return null;
+  const failure = failureOf({ reason: f.code, detail: f.detail });
+  return failure && { requested: f.requested, ...failure };
 }
 
 export interface Heartbeat extends C3Message { type: 'heartbeat'; seq: number; click_through: boolean; frames?: number; render?: string }

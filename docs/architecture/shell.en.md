@@ -191,6 +191,11 @@ TTS (`tts`), the motion service Kimodo (`motion`) and the OpenAI-compatible mode
 | `host_message_rejected` | renderer-link: the renderer sent a message against C3 | `type=<type> why=<field or reason>` |
 | `permission_denied` | helper: a system grant is missing | `<grant> <op>`, the grant `accessibility`, `screenRecording`, `inputMonitoring` or `microphone`, `req` the op |
 | `page_exception` | page: an exception of a page (caught by an error boundary, or uncaught) | `[<route>: ]<Type: message>`, `detail` the first component frame or the source |
+| `agentd_exit` | agentd: agentd exited on its own | `status=<n>` or `signal=<name>`, `detail` its last traceback or `error:` line |
+| `helper_exit` | helper: the platform helper exited on its own | `status=<n>` or `signal=<name>`, `detail` the tail of its stderr |
+| `switch_failed` | shell: a character switch failed | `<from> -> <to> <code>`, the `code` from `protocol/errors/errors.json`, `detail` its detail |
+| `preview_failed` | shell: the character page's live preview failed | `<character> <code>`, the `code` as above |
+| `import_failed` | shell: a character package was not imported | `<code>`, the `code` as above |
 
 - Noise: on one connection, `rejected type=… why=…` and `heartbeat stale` go out at most once a minute each, the skipped count riding on the next one as `(+N more)`; a `heartbeat resumed` only follows a logged stale. `desk: <panel> frame` at most once a minute per panel (the latest frame); the character page preview's frame-rate line after each load's first at most once a minute.
 - 复制诊断信息 adds, after the error lines of companion.log and agentd.log, the last 50 error records, the last 40 lines of `avatar.log` (without the JSON run report of an exit) and the last 40 lines of `ui.log`.

@@ -10,6 +10,11 @@ export const ERROR_CODES = {
   host_message_rejected: 'the host link dropped a C3 message against the contract: `type=<type> why=<field or reason>`',
   permission_denied: 'the helper lacks a system grant: `<grant> <op>`, `req` the op',
   page_exception: 'a page threw: `[<route>: ]<error>`, `detail` its first component frame or its source',
+  agentd_exit: 'agentd exited on its own: `status=<n>` or `signal=<name>`, `detail` its last traceback or `error:` line',
+  helper_exit: 'the platform helper exited on its own: `status=<n>` or `signal=<name>`, `detail` the tail of its stderr',
+  switch_failed: 'a character switch failed: `<from> -> <to> <code>`, `<code>` from protocol/errors/errors.json, `detail` its detail',
+  preview_failed: 'the live preview failed: `<character> <code>`, `<code>` from protocol/errors/errors.json, `detail` its detail',
+  import_failed: 'a character package was not imported: `<code>` from protocol/errors/errors.json, `detail` its detail',
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

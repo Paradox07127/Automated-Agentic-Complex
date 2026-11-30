@@ -3,8 +3,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import {
-  behaviorCapabilities, type C3Message, companionHello, decodeLine, dropProblem, encodeLine, fpsTier, fpsTierFor, type Heartbeat, LineFramer,
-  LineTooLong, MAX_LINE, outboundProblem, presentationStateProblem, touchSettings, Watchdog,
+  type AvatarHello, avatarHello, behaviorCapabilities, type C3Message, companionHello, decodeLine, dropProblem, encodeLine, failureOf, fpsTier, fpsTierFor,
+  type Heartbeat, helloFallback, LineFramer, LineTooLong, MAX_DETAIL, MAX_LINE, outboundProblem, presentationStateProblem, touchSettings,
+  Watchdog,
 } from '../src/common/c3.ts';
 
 const EXAMPLES = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples');
@@ -55,6 +56,26 @@ test('lines that are not a v1 object with a type are dropped', () => {
     assert.equal(decodeLine(line), null, line);
   }
   assert.deepEqual(decodeLine('{"v":1,"type":"future","x":1}'), { v: 1, type: 'future', x: 1 });
+});
+
+test('failureOf and helloFallback: the reason is the code, a detail of 1-500 characters kept, any other left out', () => {
+  const [hello, ...failed] = readFileSync(join(EXAMPLES, 'avatar-to-companion-errors.ndjson'), 'utf8').split('\n').filter((l) => l !== '')
+    .map((l) => decodeLine(l)!);
+  assert.deepEqual(helloFallback(avatarHello(hello!)!), { requested: 'aster', code: 'pack_frame_missing',
+    detail: 'no vulkan\\frame.bin in C:\\Users\\me\\AppData\\Roaming\\Agentic Complex\\characters\\aster' });
+  assert.deepEqual(failed.map((m) => failureOf(m)?.code), ['load_failed', 'expression_mapping_unadaptable', 'pack_clip_missing', 'pack_rejected']);
+  assert.equal(failureOf(failed[2]!)!.detail, failed[2]!.detail);
+  assert.deepEqual(failureOf(failed[3]!), { code: 'pack_rejected' });
+  assert.equal(MAX_DETAIL, 500);
+  for (const detail of ['', 'x'.repeat(501), 3]) assert.deepEqual(failureOf({ reason: 'load_failed', detail }), { code: 'load_failed' });
+  assert.deepEqual(failureOf({ reason: 'load_failed', detail: '错'.repeat(500) }), { code: 'load_failed', detail: '错'.repeat(500) });
+  assert.equal(failureOf({ detail: 'x' }), null);
+  const plain = avatarHello({ v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 1, capabilities: [] })!;
+  assert.equal(helloFallback(plain), null);
+  // Lines as a renderer may send them, not as the type has them.
+  const malformed = (fallback: unknown) => ({ ...plain, fallback: fallback as AvatarHello['fallback'] });
+  assert.equal(helloFallback(malformed({ code: 'load_failed' })), null);
+  assert.equal(helloFallback(malformed({ requested: 'aster' })), null);
 });
 
 test("the Companion's hello and fps_tier", () => {

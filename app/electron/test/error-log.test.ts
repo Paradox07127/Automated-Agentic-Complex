@@ -61,7 +61,8 @@ test('ErrorLog: message and detail are cut, absent fields left out; flush(true) 
   assert.equal(a!.detail!.length, 500);
   assert.deepEqual(Object.keys(a!), ['t', 'component', 'code', 'message', 'detail', 'count']);
   assert.deepEqual([b!.detail, b!.count], ['y', 1]);
-  assert.deepEqual(Object.keys(ERROR_CODES).sort(), ['host_exit', 'host_message_rejected', 'op_failed', 'page_exception', 'permission_denied']);
+  assert.deepEqual(Object.keys(ERROR_CODES).sort(), ['agentd_exit', 'helper_exit', 'host_exit', 'host_message_rejected', 'import_failed',
+    'op_failed', 'page_exception', 'permission_denied', 'preview_failed', 'switch_failed']);
 });
 
 test('LineLimiter: the first line of a key at once, the repeats within its minute counted onto the next line that goes out', () => {

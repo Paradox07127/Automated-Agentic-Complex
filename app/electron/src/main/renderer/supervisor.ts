@@ -8,6 +8,7 @@ import { constants } from 'node:os';
 import { join, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { Backoff, type ChildState, launchFailure, sameState, stateText } from '../../common/agentd.ts';
+import { type Failure, failureOf } from '../../common/c3.ts';
 import { rendererExit, rendererPreflight } from '../../common/components.ts';
 import type { Config, ShellPlatform } from '../../common/config.ts';
 import { modArgument, storedModSettings } from '../../common/looks.ts';
@@ -28,8 +29,9 @@ export type Loading =
   | { kind: 'recovering'; character: string; seconds: number }
   | { kind: 'failed'; message: string };
 
-/** Null when the file is missing, over 4096 bytes, not the schema or another pid's. */
-export function readStartupStatus(path: string, pid: number): { character: string; stage: LoadingStage } | null {
+/** Null when the file is missing, over 4096 bytes, not the schema or another pid's; `code` and `detail` the failure's
+ *  (protocol/errors/README.md) when the file has them. */
+export function readStartupStatus(path: string, pid: number): ({ character: string; stage: LoadingStage } & Partial<Failure>) | null {
   let text: string;
   try {
     const data = readFileSync(path);
@@ -42,7 +44,8 @@ export function readStartupStatus(path: string, pid: number): { character: strin
     const v = JSON.parse(text) as Record<string, unknown>;
     const stages = ['starting', 'loading_character', 'loading_animations', 'preparing_graphics', 'connecting', 'ready', 'failed'];
     if (v.schema !== 'endfield-startup/v1' || v.pid !== pid || typeof v.character !== 'string' || !stages.includes(v.stage as string)) return null;
-    return { character: v.character, stage: v.stage as LoadingStage };
+    const failure = failureOf({ reason: v.code, detail: v.detail });
+    return { character: v.character, stage: v.stage as LoadingStage, ...failure };
   } catch {
     return null;
   }
