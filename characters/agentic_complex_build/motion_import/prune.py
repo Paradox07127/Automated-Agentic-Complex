@@ -1,8 +1,8 @@
 """Rebuild a character package without the clips nothing plays, as edit.py rebuilds one; the source package keeps them all.
 
 A clip stays when a pool draws it (a reviewed motion_library row's contexts, an event, idle tier, activity, fidget, speech
-gesture or click reaction list, an intent, point_clip), when an action row that is neither default_enabled false nor
-unavailable names it, when a document outside ENTRIES names it (bases, references, bridges, bindings, seats, pose scenes,
+gesture or click reaction list, an intent, point_clip), when an action row that is neither default_enabled false (unless
+required) nor unavailable names it, or the first available row of a section with no other such row, when a document outside ENTRIES names it (bases, references, bridges, bindings, seats, pose scenes,
 composite entities, walks, turns, interactions, the bundle's default clip), or when a clip that stays names it (next, exit,
 prepare_clips, idle_variants, auto_return_clip, family, source_clip_name, its visibility alias, any field of its entry). A
 default-off or unavailable action row with a clip that stays keeps every clip it names; one whose clips all go is removed.
@@ -119,9 +119,14 @@ def named(names, docs):
     return out.union(*(clips for _, clips in rows(names, docs)))
 
 
+def default_on(row):
+    """As agentd's chooser switches a row the user has not set: a required row is on whatever its default."""
+    return row.get('required_reason') is not None or row.get('default_enabled') is not False
+
+
 def off(row):
-    """A default-off or unavailable row that plays clips of its own; it goes when they all do."""
-    return (row.get('default_enabled') is False or row.get('unavailable_reason') is not None) and bool(row.get('clips'))
+    """An unavailable or not default_on row that plays clips of its own; it goes when they all do."""
+    return (row.get('unavailable_reason') is not None or not default_on(row)) and bool(row.get('clips'))
 
 
 def kept_clips(names, docs, clip_docs, default_clip):
@@ -130,6 +135,12 @@ def kept_clips(names, docs, clip_docs, default_clip):
     actions = rows(names, docs)
     for row, named in actions:
         if not off(row): roots |= named
+    # The chooser keeps the first available row of a section on when none is default_on.
+    available = [(row, named) for row, named in actions if row.get('unavailable_reason') is None
+                 and set(row.get('clips') or []) | set(row.get('required_clips') or []) <= names]
+    for section in {row['section'] for row, _ in available}:
+        own = [(row, named) for row, named in available if row['section'] == section]
+        if not any(default_on(row) for row, _ in own): roots |= own[0][1]
     kept, todo = set(), list(roots)
     while True:
         while todo:
@@ -143,6 +154,7 @@ def prune_documents(docs, pruned):
     """Removes every entry of a clip in pruned from docs and each off() action row whose clips are all in pruned.
     Returns (keys of the documents changed, ids of the rows removed)."""
     changed, removed = set(), []
+    names = {c['name'] for c in docs[ARCHIVE]['clips']}
     for key, paths in ENTRIES.items():
         if key not in docs: continue
         for path in paths:
@@ -154,7 +166,8 @@ def prune_documents(docs, pruned):
                 del parent[at[-1]]; changed.add(key)
     for key in ACTIONS:
         if key not in docs: continue
-        gone = [r for r in docs[key]['actions'] if off(r) and set(r['clips']) <= pruned]
+        # A row may name a clip the archive lacks; only its archived clips decide.
+        gone = [r for r in docs[key]['actions'] if off(r) and (own := set(r['clips']) & names) and own <= pruned]
         if gone:
             docs[key]['actions'] = [r for r in docs[key]['actions'] if r not in gone]
             removed += [r['id'] for r in gone]; changed.add(key)
@@ -193,7 +206,8 @@ def prune_package(package_root, output):
         pack_path = runtime/relative(entry['presentation']['file']); pack = read_json(pack_path); presentation_dir = pack_path.parent
         palette = pack_rows.single(pack, 'animation', 'palette_contract')
         paths = {f'{s}/{n}': pack_rows.resolve(presentation_dir/s, n) for s in ('animation', 'interaction') for n in pack_rows.names(pack, s)}
-        paths['animation/' + palette] = pack_rows.resolve(presentation_dir/'animation', palette); paths[ARCHIVE] = archive_path
+        # ENTRIES knows the palette contract by this key whatever its file name.
+        paths['animation/palette-contract.json'] = pack_rows.resolve(presentation_dir/'animation', palette); paths[ARCHIVE] = archive_path
         docs = {k: read_json(p) for k, p in paths.items()}
         archive = docs[ARCHIVE]; files = {c['name']: c['file'] for c in archive['clips']}
         clip_docs = {c['name']: read_json(base/relative(c['file'])) for c in archive['clips']}

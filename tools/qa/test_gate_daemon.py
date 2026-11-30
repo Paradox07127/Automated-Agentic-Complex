@@ -23,7 +23,8 @@ RELEASE = Path(__file__).resolve().parents[1] / 'release'
 FIFO = Path(__file__).resolve().parents[1] / 'platform/fifo_lock.py'
 
 # Fails every suite named in <checkout>/broken, <checkout>/broken-also or $GATE_STUB_CTL/red, those named in
-# <checkout>/broken-mac under --profile mac, and once the suite 'web' while $GATE_STUB_CTL/flaky exists.
+# <checkout>/broken-mac under --profile mac, and once the suite 'web' while $GATE_STUB_CTL/flaky exists. A *-unit suite logs
+# to a directory of module logs. With $GATE_STUB_CTL/empty the profile has no suite.
 STUB = '''import json, os, subprocess, sys
 from pathlib import Path
 a = sys.argv[1:]
@@ -49,8 +50,10 @@ if opt('--profile') == 'mac' and (checkout / 'broken-mac').exists():
 if opt('--only'):
     red = [s for s in red if s in opt('--only').split(',')]
 logs.mkdir(parents=True, exist_ok=True)
+suites = [dict(id=s, status='FAIL', log=s + ('/' if s.endswith('-unit') else '.log')) for s in red]
 (logs / 'gate-receipt.json').write_text(json.dumps(dict(
-    profile=opt('--profile'), suites=[dict(id=s, status='FAIL') for s in red] + [dict(id='swift', status='PASS')])))
+    profile=opt('--profile'), suites=[] if (ctl / 'empty').exists() else suites + [dict(id='swift', status='PASS', log='swift.log')],
+    skipped_suites=[])))
 print('receipt: ' + str(logs / 'gate-receipt.json'))
 print('GATE FAIL' if red else 'GATE PASS')
 sys.exit(1 if red else 0)
@@ -540,6 +543,81 @@ class GateDaemonTest(unittest.TestCase):
         code, report = self.verdict(c3)
         self.assertEqual(code, 1)
         self.assertTrue(report.startswith(f'RUNNER RED {c3[:12]}: web red'), report)
+
+    def test_a_suite_that_turned_green_and_red_again_with_these_commits_is_new(self):
+        self.daemon.tick()
+        self.commit_file('broken', 'agentd web', 'Break agentd and web')
+        self.daemon.tick()
+        self.commit_file('broken', 'agentd', 'Fix web')
+        self.daemon.tick()
+        c3 = self.commit_file('broken-also', 'web', 'Break web again')
+        self.daemon.tick()
+        code, report = self.verdict(c3)
+        self.assertEqual(code, 1, report)
+        self.assertTrue(report.startswith(f'RUNNER RED {c3[:12]}: web red'), report)
+
+    def test_a_red_names_the_log_the_receipt_gives_its_suite(self):
+        self.daemon.tick()
+        c1 = self.commit_file('broken', 'agentd-unit', 'Break agentd-unit')
+        self.daemon.tick()
+        self.assertEqual(self.status()['last_red']['logs'],
+                         {'agentd-unit': str(self.repo / f'.local/gate-daemon/logs/{c1[:12]}-rerun/agentd-unit')})
+
+    def test_a_red_counts_every_commit_since_green(self):
+        self.daemon.tick()
+        for n in range(24):
+            self.commit_file('one', str(n), f'step {n}')
+        self.commit_file('broken', 'agentd', 'Break agentd')
+        self.daemon.tick()
+        self.assertTrue(self.notes[-1][1].startswith(f'{self.git("rev-parse", "main")[:8]} 红: agentd，自 green 起 25 个提交'),
+                        self.notes[-1][1])
+
+    def test_a_mac_profile_without_suites_moves_no_green_mac(self):
+        (self.ctl / 'empty').touch()
+        with mock.patch.object(gate_daemon, 'idle_seconds', lambda: 600):
+            self.daemon.tick()
+            self.daemon.tick()
+        self.assertEqual(self.calls()[-1]['argv'][:2], ['--profile', 'mac'])
+        self.assertIsNone(gate_daemon.rev(self.repo, gate_daemon.GREEN_MAC))
+
+    def test_wait_takes_no_red_of_a_commit_merged_in_beside_its_own(self):
+        self.daemon.tick()
+        self.git('checkout', '-q', '-b', 'topic')
+        tip = self.commit_file('topic', 'x', 'topic')
+        self.git('checkout', '-q', 'main')
+        self.commit_file('broken', 'agentd', 'Break agentd')
+        self.daemon.tick()
+        self.git('merge', '-q', '--no-ff', '-m', 'Merge topic', 'topic')
+        self.assertIsNone(self.verdict(tip))
+
+    def test_wait_refuses_a_base_that_is_not_an_ancestor_of_its_tip(self):
+        self.daemon.tick()
+        self.git('checkout', '-q', '-b', 'other')
+        other = self.commit_file('other', 'x', 'other')
+        self.git('checkout', '-q', 'main')
+        tip = self.commit_file('one', 'x', 'one')
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(gate_daemon.wait(self.daemon, f'{other}..{tip}'), 2)
+        self.assertIn('is not an ancestor of', err.getvalue())
+
+    def test_ensure_keeps_a_hook_it_did_not_install(self):
+        hook = self.repo / '.git/hooks/reference-transaction'
+        hook.write_text('#!/bin/sh\necho mine\n')
+        with mock.patch.object(gate_daemon, 'lock_pid', lambda lock: os.getpid()), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(gate_daemon.ensure(self.daemon), 1)
+        self.assertEqual(hook.read_text(), '#!/bin/sh\necho mine\n')
+        self.assertIn(str(hook), err.getvalue())
+
+    def test_ensure_installs_the_hook_where_core_hooks_path_points_and_makes_it_executable(self):
+        self.git('config', 'core.hooksPath', 'githooks')
+        hook = self.repo / 'githooks/reference-transaction'
+        with mock.patch.object(gate_daemon, 'lock_pid', lambda lock: os.getpid()):
+            self.assertEqual(gate_daemon.ensure(self.daemon), 0)
+            self.assertEqual(hook.read_text(), gate_daemon.main_moved.HOOK)
+            hook.chmod(0o644)
+            gate_daemon.ensure(self.daemon)
+        self.assertTrue(os.access(hook, os.X_OK))
 
     def test_ensure_installs_a_git_hook_that_records_who_moved_main_and_red_names_them(self):
         self.daemon.tick()

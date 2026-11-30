@@ -23,6 +23,7 @@ import time
 SLOTS = {'gate': 2}
 POLL_S = 1
 STOP_S = 30
+TICKET = re.compile(r'\d{20}-\d+')
 
 
 def lock_dir(directory=None):
@@ -60,13 +61,15 @@ def queue(name, directory=None):
     folder = lock_dir(directory) / f'{name}.queue'
     found = []
     for path in sorted(folder.iterdir()) if folder.is_dir() else []:
+        if not TICKET.fullmatch(path.name):
+            continue
         if not alive(int(path.name.rsplit('-', 1)[1])):
             path.unlink(missing_ok=True)
             continue
         try:
             ticket = json.loads(path.read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            # Being written, or already gone; enter() puts a ticket that shows up late behind the others.
+        except FileNotFoundError:
+            # Its holder left since iterdir.
             continue
         found.append(dict(ticket, ticket=path.name))
     for position, ticket in enumerate(found, 1):
@@ -80,18 +83,18 @@ def holders(name, directory=None):
 
 def enter(folder, label, yields):
     """Writes this process's ticket at the end of the queue in folder and returns its path."""
+    # POSIX only: on Windows the gate and the dev console import this module but queue no ticket.
+    import fcntl
     folder.mkdir(parents=True, exist_ok=True)
-
-    def write():
-        path = folder / f'{time.time_ns():020d}-{os.getpid()}'
-        with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644), 'w', encoding='utf-8') as stream:
-            json.dump({'pid': os.getpid(), 'label': label, 'since': utc(), 'yield': yields}, stream)
-        return path
-    path = write()
-    # A later-named ticket that is already there did not see this one and may hold the lock: go behind it.
-    if any(other.name > path.name for other in folder.iterdir()):
-        path.unlink()
-        path = write()
+    with open(folder / '.lock', 'w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        # Under the lock no other ticket comes in, so this one sorts after all that are there, whatever the clock does.
+        last = max((int(p.name.split('-')[0]) for p in folder.iterdir() if TICKET.fullmatch(p.name)), default=0)
+        path = folder / f'{max(time.time_ns(), last + 1):020d}-{os.getpid()}'
+        partial = folder / f'.{path.name}'
+        partial.write_text(json.dumps({'pid': os.getpid(), 'label': label, 'since': utc(), 'yield': yields}),
+                           encoding='utf-8')
+        os.replace(partial, path)
     return path
 
 
@@ -140,17 +143,26 @@ def run(name, label, argv, yields):
     state = {'child': None, 'path': None, 'stopping': None}
 
     def on_signal(signum, _frame):
+        # The loop below stops a running command.
         state['stopping'] = signum
         child = state['child']
         if child is None or child.returncode is not None:
             raise SystemExit(128 + signum)
-        os.kill(child.pid, signum)
     def reap(child):
         # A --yield command runs in a group of its own so that yielding stops it alone; nothing it left there may
         # outlive its turn. Without --yield it stays in the caller's group, which a caller's killpg reaches.
         if yields:
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(child.pid, signal.SIGKILL)
+    def stop(child, signum):
+        child.send_signal(signum)
+        try:
+            child.wait(STOP_S)
+        except subprocess.TimeoutExpired:
+            pass
+        reap(child)
+        child.wait()
+        state['child'] = None
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
     try:
@@ -159,7 +171,7 @@ def run(name, label, argv, yields):
         while True:
             child = state['child'] = subprocess.Popen(argv, env=env, start_new_session=yields)
             other = None
-            while other is None:
+            while other is None and state['stopping'] is None:
                 try:
                     code = child.wait(POLL_S)
                     reap(child)
@@ -170,15 +182,9 @@ def run(name, label, argv, yields):
                     tickets = queue(name, folder.parent)
                     mine = next(t['position'] for t in tickets if t['ticket'] == state['path'].name)
                     other = next((t for t in tickets if t['position'] > mine and not t.get('yield')), None)
-            tell(f'lock {name}: {label} yields to {other["label"]}')
-            child.send_signal(signal.SIGTERM)
-            try:
-                child.wait(STOP_S)
-            except subprocess.TimeoutExpired:
-                pass
-            reap(child)
-            child.wait()
-            state['child'] = None
+            if other is not None:
+                tell(f'lock {name}: {label} yields to {other["label"]}')
+            stop(child, state['stopping'] or signal.SIGTERM)
             if state['stopping'] is not None:
                 return 128 + state['stopping']
             state['path'].unlink(missing_ok=True)
@@ -186,6 +192,9 @@ def run(name, label, argv, yields):
             wait(name, folder.parent, state['path'], label, tell)
             tell(f'lock {name}: {label} resumes')
     finally:
+        # The ticket goes only once its command is gone.
+        if state['child'] is not None and state['child'].poll() is None:
+            stop(state['child'], signal.SIGTERM)
         if state['path'] is not None:
             state['path'].unlink(missing_ok=True)
 

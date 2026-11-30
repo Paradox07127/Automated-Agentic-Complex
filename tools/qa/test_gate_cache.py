@@ -12,7 +12,7 @@ import time
 import unittest
 from unittest import mock
 
-from test_gate_runner import gate_receipt, source_fingerprint, tree, write
+from test_gate_runner import gate, gate_receipt, source_fingerprint, tree, write
 
 
 def stub_suite(sid, **extra):
@@ -271,6 +271,40 @@ class Cache(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         marked = {line.split(':')[0].strip() for line in result.stdout.splitlines() if '(cached)' in line}
         self.assertEqual(marked, STORED)
+
+
+class SharedFolder(unittest.TestCase):
+    """Two runs share the cache folder: an entry the other run deletes between two steps here is a miss."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.folder = Path(self.tmp.name)
+
+    def test_an_entry_deleted_after_it_was_found_is_a_miss(self):
+        write(self.folder / 'a/k.json', '{}')
+        read_text = Path.read_text
+
+        def gone_before_read(path, *args, **kw):
+            path.unlink(missing_ok=True)
+            return read_text(path, *args, **kw)
+        with mock.patch.object(Path, 'read_text', gone_before_read):
+            self.assertEqual(gate.cache_hits([[[('suite', {'id': 'a'})]]], {'a': 'k'}, self.folder), {})
+
+    def test_an_old_entry_another_run_removed_is_skipped(self):
+        write(self.folder / 'a/old.json', '{}')
+        glob = Path.glob
+
+        def listed_then_gone(path, pattern):
+            found = list(glob(path, pattern))
+            for p in found:
+                if p.name == 'old.json':
+                    p.unlink()
+            return found
+        result = gate.SuiteResult('a', [], 'PASS', 0)
+        with mock.patch.object(Path, 'glob', listed_then_gone):
+            gate.store_results([result], {'a': 'new'}, self.folder, {})
+        self.assertTrue((self.folder / 'a/new.json').is_file())
 
 
 if __name__ == '__main__':

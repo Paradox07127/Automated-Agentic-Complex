@@ -379,7 +379,8 @@ class Component:
                     os.kill(proc.pid, signal.SIGTERM)
                 else:
                     os.killpg(proc.pid, signal.SIGTERM)
-                proc.wait(timeout=30)
+                # Past fifo_lock's own deadline: killed sooner, it would leave the launcher's group running.
+                proc.wait(timeout=fifo_lock.STOP_S + 2 * fifo_lock.POLL_S)
             except (ProcessLookupError, subprocess.TimeoutExpired):
                 pass
             # What is left of the group.

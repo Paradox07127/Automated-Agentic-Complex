@@ -272,7 +272,7 @@ class CheckoutLock(unittest.TestCase):
         write(self.root / gate.PRIVATE_CWD / 'b/.keep', '')
         write(self.root / '.gitignore', '/.local/\n/.claude/\n/runs\n/release\n/marks\n__pycache__/\n')
         for args in (['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'suites'],
-                     ['worktree', 'add', '-q', '--detach', '.claude/worktrees/x']):
+                     *(['worktree', 'add', '-q', '--detach', f'.claude/worktrees/{name}'] for name in 'xyz')):
             subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True)
         self.worktree = self.root / '.claude/worktrees/x'
         self.queue = self.root / '.local/cache/gate.queue'
@@ -284,12 +284,13 @@ class CheckoutLock(unittest.TestCase):
         path.write_text(json.dumps(dict(pid=pid, label=label, since='2026-11-17T07:00:00Z')))
         return path
 
-    def start(self, profile='dev', logs=None, **extra):
+    def start(self, profile='dev', logs=None, tree='x', **extra):
         # A command fifo_lock.py run starts has LOCK_HELD_<name>; the executor's old variable is ignored.
         env = {k: v for k, v in os.environ.items() if k != 'GATE_CHECKOUT_LOCK_HELD' and not k.startswith('LOCK_HELD_')}
         env.update(AGENTD_PYTHON=sys.executable, GATE_CHECKOUT_LOCK_HELD='1', **extra)
-        run = subprocess.Popen([sys.executable, '-I', str(self.worktree / 'tools/qa/gate.py'), '--checkout',
-                                str(self.worktree), '--profile', profile, *(['--logs', str(logs)] if logs else [])],
+        worktree = self.root / '.claude/worktrees' / tree
+        run = subprocess.Popen([sys.executable, '-I', str(worktree / 'tools/qa/gate.py'), '--checkout',
+                                str(worktree), '--profile', profile, *(['--logs', str(logs)] if logs else [])],
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
         self.addCleanup(lambda: (run.kill(), run.communicate()))
         return run
@@ -304,13 +305,13 @@ class CheckoutLock(unittest.TestCase):
         return len(self.runs.read_text().splitlines()) if self.runs.exists() else 0
 
     def test_two_runs_hold_the_gate_at_once_and_a_third_queues_with_one_line(self):
-        first, second = self.start(), self.start()
+        first, second = self.start(), self.start(tree='y')
         self.until(lambda: self.count() == 2)
         logs = Path(self.tmp.name, 'third')
-        third = self.start(logs=logs)
+        third = self.start(logs=logs, tree='z')
         self.assertTrue(select.select([third.stdout], [], [], 60)[0])
         self.assertEqual(third.stdout.readline(),
-                         'GATE QUEUE: waiting for gate dev .claude/worktrees/x, gate dev .claude/worktrees/x\n')
+                         'GATE QUEUE: waiting for gate dev .claude/worktrees/x, gate dev .claude/worktrees/y\n')
         held = time.monotonic()
         self.until(lambda: third.poll() is not None or time.monotonic() - held > 2)
         self.assertIsNone(third.poll())
@@ -325,7 +326,22 @@ class CheckoutLock(unittest.TestCase):
         timing = json.loads((logs / 'gate-receipt.json').read_text())['timing']
         self.assertGreaterEqual(timing['queue_s'], round(held, 1))
         self.assertLess(timing['setup_s'], held)
-        self.assertEqual(list(self.queue.iterdir()), [])
+        self.assertEqual([p.name for p in self.queue.iterdir()], ['.lock'])
+
+    def test_a_second_run_of_one_checkout_waits_for_the_first_with_a_gate_slot_free(self):
+        first = self.start()
+        self.until(lambda: self.count() == 1)
+        second = self.start()
+        self.assertTrue(select.select([second.stdout], [], [], 60)[0])
+        self.assertEqual(second.stdout.readline(), 'GATE QUEUE: waiting for gate dev .claude/worktrees/x\n')
+        began = time.monotonic()
+        self.until(lambda: second.poll() is not None or time.monotonic() - began > 2)
+        self.assertEqual(self.count(), 1)
+        (self.root / 'release').touch()
+        for run in (first, second):
+            out = run.communicate(timeout=120)[0]
+            self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
+        self.assertEqual(self.count(), 2)
 
     def test_a_run_that_holds_the_gate_lock_does_not_wait(self):
         tickets = [self.ticket(os.getpid(), 'gate-daemon verify abc') for _ in range(2)]
@@ -344,10 +360,10 @@ class CheckoutLock(unittest.TestCase):
         out = self.start().communicate(timeout=120)[0]
         self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
         self.assertNotIn('GATE QUEUE', out)
-        self.assertEqual(list(self.queue.iterdir()), [])
+        self.assertEqual([p.name for p in self.queue.iterdir()], ['.lock'])
 
     def test_suites_under_private_of_two_runs_do_not_overlap(self):
-        runs = [self.start('build'), self.start('build')]
+        runs = [self.start('build'), self.start('build', tree='y')]
         for run in runs:
             out = run.communicate(timeout=120)[0]
             self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)

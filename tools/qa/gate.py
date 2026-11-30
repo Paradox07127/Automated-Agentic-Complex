@@ -609,8 +609,8 @@ def cache_dir(repo):
 
 @contextlib.contextmanager
 def checkout_lock(repo, profile):
-    """Holds one of the gate slots of fifo_lock in repo's main checkout and prints GATE QUEUE once when it has to wait.
-    Yields the seconds it queued."""
+    """Holds repo's own one-slot lock, then one of the gate slots of fifo_lock in repo's main checkout, and prints
+    GATE QUEUE once when it has to wait. Yields the seconds it queued."""
     if os.name == 'nt':
         # fifo_lock.alive's os.kill(pid, 0) would terminate the holder there.
         yield 0.0
@@ -618,15 +618,20 @@ def checkout_lock(repo, profile):
     directory = cache_dir(repo).parent
     root = directory.parents[1]
     label = f'gate {profile} {repo.relative_to(root) if repo.is_relative_to(root) else repo}'
+    # Two runs of one checkout would share its node_modules and build outputs.
+    own = 'checkout-' + hashlib.sha256(str(repo).encode()).hexdigest()[:16]
     told = []
 
-    def tell(_text):
-        if not told:
-            told.append(True)
-            print(f'GATE QUEUE: waiting for {", ".join(h["label"] for h in fifo_lock.holders("gate", directory))}',
-                  flush=True)
-    with fifo_lock.held('gate', label, directory, tell) as queued:
-        yield queued
+    def tell(name):
+        def told_once(_text):
+            if not told:
+                told.append(True)
+                print(f'GATE QUEUE: waiting for {", ".join(h["label"] for h in fifo_lock.holders(name, directory))}',
+                      flush=True)
+        return told_once
+    with fifo_lock.held(own, label, directory, tell(own)) as mine, \
+            fifo_lock.held('gate', label, directory, tell('gate')) as queued:
+        yield mine + queued
 
 
 def blobs(repo, entries):
@@ -701,8 +706,13 @@ def cache_keys(doc, phases, repo, ctx, tools):
 
 def cache_hits(phases, keys, folder):
     """{suite id: SuiteResult} of the stored results to reuse; a suite that another suite to run requires runs too."""
-    stored = {sid: json.loads(path.read_text()) for sid, key in keys.items()
-              if (path := folder / sid / f'{key}.json').exists()}
+    def stored_at(path):
+        # Another run's store_results may delete it at any moment.
+        try:
+            return json.loads(path.read_text())
+        except FileNotFoundError:
+            return None
+    stored = {sid: entry for sid, key in keys.items() if (entry := stored_at(folder / sid / f'{key}.json')) is not None}
     planned = [s for lanes in phases for items in lanes for e in items if e[0] != 'skip'
                for s in ([e[1]] if e[0] == 'suite' else e[2])]
     while needed := {need for s in planned if s['id'] not in stored for need in s.get('requires', [])} & set(stored):
@@ -729,8 +739,10 @@ def store_results(results, keys, folder, origin, store=True):
             partial.write_text(json.dumps(dict(dataclasses.asdict(result), **origin), indent=1) + '\n')
             os.replace(partial, path)
             for old in path.parent.glob('*.json'):
-                if time.time() - old.stat().st_mtime > CACHE_DAYS * 86400:
-                    old.unlink(missing_ok=True)
+                # Another run may have removed it since the glob.
+                with contextlib.suppress(FileNotFoundError):
+                    if time.time() - old.stat().st_mtime > CACHE_DAYS * 86400:
+                        old.unlink()
 
 
 def print_plan(phases, ctx, hits):

@@ -288,12 +288,6 @@ class Daemon:
         prune(self.logs)
         return done.returncode == 0 and lines[-1:] == ['GATE PASS'], red, receipt
 
-    def commit_info(self, sha):
-        when, subject = git(self.root, 'log', '-1', '--format=%aI%x00%s', sha).split('\0', 1)
-        landed = next((r for r in reversed(read_jsonl(self.state / 'landed.jsonl')) if sha in r['commits']), None)
-        by = landed and {key: landed[key] for key in ('session', 'cwd', 'processes')}
-        return dict(sha=sha, author_time=when, subject=subject, landed_by=by)
-
     def suspects(self, since, sha):
         """The commits after since up to sha, newest first, each with who moved main to it (landed.jsonl)."""
         landed = read_jsonl(self.state / 'landed.jsonl')
@@ -307,16 +301,19 @@ class Daemon:
 
     def red(self, kind, sha, red, receipt, since):
         """Records and announces sha red on red: the suites' log paths and the commits since `since`."""
-        logs = {suite: str(Path(receipt).parent / f'{suite}.log') for suite in red} if receipt else {}
+        # A suite of modules logs to a directory; one its lock block did not run has no log but the block's, beside the receipt.
+        suites = json.loads(Path(receipt).read_text())['suites'] if receipt else []
+        logs = {s['id']: str(Path(receipt).parent / (s['log'] or '')) for s in suites if s['id'] in red}
         commits = self.suspects(since, sha)
-        fields = dict(sha=sha, suites=red, receipt=receipt, logs=logs, commits=commits)
+        count = int(git(self.root, 'rev-list', '--count', f'{since}..{sha}' if since else sha))
+        fields = dict(sha=sha, suites=red, receipt=receipt, logs=logs, commits=commits, commit_count=count)
         if kind == 'red' and since:
             fields['private_changed'] = self.private_changed(since)[:20]
         self.update(**{'last_red' if kind == 'red' else 'last_mac_red': dict(fields, at=utc())})
         self.event(kind, **fields)
         private = f'，private 自 green 起改了 {len(fields["private_changed"])} 个文件' if fields.get('private_changed') else ''
         notify('Endfield GPU 门禁红' if kind == 'red-mac' else 'Endfield 门禁红',
-               f'{sha[:8]} 红: {", ".join(red) or "见日志"}，自 green 起 {len(commits)} 个提交{private}')
+               f'{sha[:8]} 红: {", ".join(red) or "见日志"}，自 green 起 {count} 个提交{private}')
 
     def private_changed(self, green):
         """The files under the suites' git-ignored paths modified since green's commit time, sorted."""
@@ -367,11 +364,12 @@ class Daemon:
         try:
             passed, red, receipt, _ = self.judge(sha, 'mac', 'mac', ['--changed', base] if base else [],
                                                  self.load().get('last_mac') or {})
-            if passed:
+            if not passed:
+                self.red('red-mac', sha, red, receipt, base)
+            # Without private/suites.json the mac profile has no suite: it verified nothing a later run may diff from.
+            elif (done := json.loads(Path(receipt).read_text()))['suites'] or done['skipped_suites']:
                 git(self.root, 'update-ref', GREEN_MAC, sha)
                 self.event('green-mac', sha=sha, receipt=receipt)
-            else:
-                self.red('red-mac', sha, red, receipt, base)
             self.update(mac_verified=sha, last_mac=dict(sha=sha, result='PASS' if passed else 'FAIL', red=red,
                                                         finished_at=utc()))
         finally:
@@ -433,10 +431,14 @@ def serve(daemon):
 
 
 def ensure(daemon):
-    hook = Path(git(daemon.root, 'rev-parse', '--path-format=absolute', '--git-common-dir')) / 'hooks/reference-transaction'
-    if not hook.is_file() or hook.read_text() != main_moved.HOOK:
-        hook.write_text(main_moved.HOOK)
-        hook.chmod(0o755)
+    # --git-path follows core.hooksPath.
+    hook = Path(git(daemon.root, 'rev-parse', '--path-format=absolute', '--git-path', 'hooks/reference-transaction'))
+    if hook.is_file() and main_moved.HOOK.splitlines()[1] not in hook.read_text():
+        print(f'gate-daemon: {hook} is not the one ensure installs; move it away, then run ensure again', file=sys.stderr)
+        return 1
+    hook.parent.mkdir(parents=True, exist_ok=True)
+    hook.write_text(main_moved.HOOK)
+    hook.chmod(0o755)
     pid = lock_pid(daemon.daemon_lock)
     if pid is not None and alive(pid):
         print(f'gate-daemon: running, pid {pid}')
@@ -521,15 +523,15 @@ def verdict(daemon, tip, mine):
         return 0, f'RUNNER PASS {tip[:12]}: green is {green[:12]}.'
     events = read_jsonl(daemon.state / 'events.jsonl')
     # The main commits the runner can have judged with tip in them.
-    after = set(git(daemon.root, 'rev-list', f'{tip}..{MAIN}').split()) | {tip}
+    after = set(git(daemon.root, 'rev-list', '--ancestry-path', f'{tip}..{MAIN}').split()) | {tip}
     reds = [e for e in events if e['event'] == 'red' and e['sha'] in after]
     if not reds:
         return None
     red = reds[-1]
-    # Suites already red on a main commit before these commits landed.
-    earlier = {suite for e in events if e['event'] == 'red' and e['sha'] not in after and e['sha'] not in mine
-               and git_ok('merge-base', '--is-ancestor', e['sha'], tip) and (not green or e['sha'] != green and
-               git_ok('merge-base', '--is-ancestor', green, e['sha'])) for suite in e['suites']}
+    # Suites red on the last verdict before these commits landed; a suite that passed since then and fails now is new.
+    before = [e for e in events if e['event'] in ('green', 'red') and e['sha'] not in after and e['sha'] not in mine
+              and git_ok('merge-base', '--is-ancestor', e['sha'], tip)]
+    earlier = set(before[-1]['suites']) if before and before[-1]['event'] == 'red' else set()
     new = [suite for suite in red['suites'] if suite not in earlier]
     lines = [f'  {suite}: {red.get("logs", {}).get(suite, "see gate_daemon.py status")}' for suite in red['suites']]
     lines += [f'  {c["sha"][:12]} {c["subject"]} ({"yours, " if c["sha"] in mine else ""}{landed_by(c)})'
@@ -545,6 +547,9 @@ def verdict(daemon, tip, mine):
 def wait(daemon, commits):
     base, tip = commits.split('..', 1) if '..' in commits else (f'{commits}^', commits)
     tip = git(daemon.root, 'rev-parse', '--verify', f'{tip}^{{commit}}')
+    if subprocess.run(['git', '-C', str(daemon.root), 'merge-base', '--is-ancestor', base, tip]).returncode:
+        print(f'gate-daemon wait: {base} is not an ancestor of {tip[:12]}', file=sys.stderr)
+        return 2
     mine = git(daemon.root, 'rev-list', '--reverse', f'{base}..{tip}').split()
     if not mine or subprocess.run(['git', '-C', str(daemon.root), 'merge-base', '--is-ancestor', tip, MAIN]).returncode:
         print(f'gate-daemon wait: {commits} names no commit on main', file=sys.stderr)

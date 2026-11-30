@@ -534,7 +534,7 @@ class CleanupTest(unittest.TestCase):
             component.stop()
             self.assertEqual((marks / 'child').read_text(), 'term')
             self.assertEqual((marks / 'starts').read_text(), 'start\n')
-            self.assertEqual(list((marks / 'locks/gpu.queue').iterdir()), [])
+            self.assertEqual([p.name for p in (marks / 'locks/gpu.queue').iterdir()], ['.lock'])
 
 
 class WindowsTest(Paths):

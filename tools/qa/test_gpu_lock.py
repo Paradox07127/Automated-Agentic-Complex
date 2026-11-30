@@ -2,11 +2,13 @@
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 PLATFORM = Path(__file__).resolve().parents[2] / 'tools/platform'
 SCRIPT = PLATFORM / 'gpu-lock.sh'
@@ -137,6 +139,36 @@ class FifoLock(unittest.TestCase):
         self.assertEqual(self.order(), ['y', 'x', 'y'])
         self.assertIn('lock gpu: devconsole:tree yields to gate:x', err.read_text())
         self.assertIn('lock gpu: devconsole:tree resumes', err.read_text())
+        self.assertEqual(self.labels(), [])
+
+    def test_a_ticket_written_after_the_clock_went_back_queues_behind_the_holder(self):
+        folder = self.dir / 'gpu.queue'
+        with mock.patch.object(fifo_lock.time, 'time_ns', return_value=2_000_000):
+            fifo_lock.enter(folder, 'first', False)
+        with mock.patch.object(fifo_lock.time, 'time_ns', return_value=1_000_000):
+            fifo_lock.enter(folder, 'second', False)
+        self.assertEqual(self.labels(), [('first', True), ('second', False)])
+
+    def test_a_file_in_the_queue_that_is_no_ticket_is_left_out(self):
+        folder = self.dir / 'gpu.queue'
+        folder.mkdir()
+        (folder / '.DS_Store').write_bytes(b'')
+        fifo_lock.enter(folder, 'mine', False)
+        self.assertEqual(self.labels(), [('mine', True)])
+
+    def test_a_stopped_yielding_run_kills_a_command_that_ignores_sigterm_and_then_leaves(self):
+        command = ['bash', '-c', 'trap "" TERM; echo $$ > "$0/child"; while :; do sleep 0.05; done', self.tmp.name]
+        quick = f'import sys; sys.path.insert(0, {str(PLATFORM)!r}); import fifo_lock; fifo_lock.STOP_S = 1; ' \
+                'sys.exit(fifo_lock.main(sys.argv[1:]))'
+        wrapper = subprocess.Popen([sys.executable, '-I', '-c', quick, 'run', '--yield', 'gpu', 'devconsole:x', *command],
+                                   env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(lambda: (wrapper.kill(), wrapper.wait()))
+        until(lambda: (self.dir / 'child').is_file() and (self.dir / 'child').read_text().strip())
+        child = int((self.dir / 'child').read_text())
+        self.addCleanup(lambda: subprocess.run(['kill', '-KILL', f'-{child}'], stderr=subprocess.DEVNULL))
+        wrapper.send_signal(signal.SIGTERM)
+        self.assertEqual(wrapper.wait(20), 128 + signal.SIGTERM)
+        self.assertRaises(ProcessLookupError, os.kill, child, 0)
         self.assertEqual(self.labels(), [])
 
     def test_status_lists_holders_and_waiters(self):

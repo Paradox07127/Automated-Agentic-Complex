@@ -4,6 +4,7 @@ A caller keeps what differs between derivations: the roles of new bundle files, 
 whether a file still as cloned keeps the package inventory's hash (cloned_ref) or is hashed again (common.reference).
 """
 from contextlib import contextmanager
+import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -28,6 +29,8 @@ def staged(package, output, prefix):
     stage = Path(tempfile.mkdtemp(prefix=prefix, dir=output.parent)); shutil.rmtree(stage)
     try:
         shutil.copytree(package.root, stage, symlinks=True, copy_function=clone_or_copy, ignore=skip_file_manager_files)
+        # Package checks only the files it lists; a write or delete through an unlisted link would leave the stage.
+        need(not any(p.is_symlink() for p in stage.rglob('*')), 'runtime_symlink')
         yield stage
     finally:
         if stage.exists(): shutil.rmtree(stage)
@@ -38,13 +41,13 @@ def cloned_ref(package, stage, p, root, kept=None):
     hash of the package's inventory, which the library checks in the copy it publishes, and is put in kept ({file under root:
     sha256}) when given; a file the caller rewrote was read from a package file that must match it."""
     # String slices: p lies under root and root under stage, and relative_to is slow over every file of a package.
-    key = str(p)[len(str(stage))+1:]; known = package.inventory.get(key)
+    key = str(p)[len(str(stage))+1:].replace(os.sep, '/'); known = package.inventory.get(key)
     if known is None: return ref(p, root)
     a, b = p.stat(), (package.root/key).stat()
     if (a.st_size, a.st_mtime_ns) != (b.st_size, b.st_mtime_ns):
         need(digest(package.root/key) == known['sha256'], 'file_sha_mismatch')
         return ref(p, root)
-    file = str(p)[len(str(root))+1:]
+    file = str(p)[len(str(root))+1:].replace(os.sep, '/')
     if kept is not None: kept[file] = known['sha256']
     return dict(file=file, sha256=known['sha256'], byte_count=known['byte_count'])
 
@@ -71,11 +74,14 @@ def publish_generation(source, root, replaced):
     the one of an id it names, and source's default character; returns the new catalog snapshot."""
     library = Library(root); library.root.mkdir()
     built = []
+    # One snapshot for the packages and the default: source may change while the callers built their replacements.
+    snapshot = source.snapshot()
+    need(set(replaced) <= {e['id'] for e in snapshot['characters']}, 'replaced_character_not_in_library')
     # A new offline generation owns real APFS clones, never write-through
     # symlinks/hardlinks or a replacement underneath a live character-switch transaction.
-    for original in source.packages():
+    for original in map(source.load_entry, snapshot['characters']):
         package = Package(replaced.get(original.id, original.root))
         destination = library.root/'packages'/package.id/package.version; destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(package.root, destination, symlinks=True, copy_function=clone_or_copy)
         built.append(Package(destination, deep=False))
-    return library.publish(built, default=source.snapshot()['default_character'])
+    return library.publish(built, default=snapshot['default_character'])
