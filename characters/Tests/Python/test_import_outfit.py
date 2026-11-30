@@ -44,7 +44,7 @@ def dds(width, height, dxgi=None, fourcc=b'DX10', fill=None):
     return b'DDS '+bytes(header)+dx10+bytes([fill if fill is not None else dxgi or 7])*16*((width+3)//4)*((height+3)//4)
 
 
-def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, skinned=False, tables={}, receipts=False, vulkan=False, texcoord5=False, outline=False):
+def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, skinned=False, tables={}, receipts=False, vulkan=False, texcoord5=False, outline=False, queues=None):
     """test_character_library's package with a runtime of three meshes: O1, its same-IB vfxpart twin O3, and two-submesh O2.
 
     `cloth_extra` adds (name, format, srgb, binding, size) textures to O1; `second_material` a draw of O1's submesh in material
@@ -52,7 +52,8 @@ def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, sk
     rig ids 11-13 for the three bones and O1's weights and bone indices (channels 12 and 13); `tables` ({file: document}) files
     of interaction/ that the pack lists; `receipts` a coverage receipt and the neutral package beside the graph, as older builds wrote; `vulkan` a
     Windows frame table (vulkan_frame_fixture); `texcoord5` O1's channel 9 holding its positions, as the weather step writes it; `outline` an outline pass of O1
-    that samples _BaseMap and an _OutlineMask."""
+    that samples _BaseMap and an _OutlineMask; `queues` each draw's queue, the pre-gbuffer pass then in (queue, index) order as the
+    character build schedules it."""
     doc = fixture(root, 'fixture')
     runtime = root/'runtime'
     for p in sorted(runtime.rglob('*'), reverse=True):p.unlink() if p.is_file() else p.rmdir()
@@ -90,6 +91,7 @@ def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, sk
     if second_material:
         draws.append(draw(CLOTH, 'M_cloth_b', [0, 1, 2, 2, 1, 3], O1_POSITIONS))
         draws[-1]['resources'][0] = texture('_BaseMap', 'BC7_SRGB_BLOCK', True, 7, 8)
+    for d, queue in zip(draws, queues or ()):d['queue'] = queue
     source = put('source/source.json',{'schema': 'endfield-native-character-manifest-v1', 'draws': draws})
     clip = put('clips/idle.json', {'schema': 'metal-actor-clip-v1', 'name': 'idle',
         'keys': put('clips/idle.keys', b'EFKEY001'), 'oracle': put('clips/idle.oracle', b'EFPOSE01')})
@@ -103,7 +105,7 @@ def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, sk
         'animation': {'palette_contract': put('animation/palette.json', palette, 'animation/'), 'data': []},
         'interaction': {'data': [put('interaction/'+name, document, 'interaction/') for name, document in tables.items()]}})
     graph = {'schema': 'metal-frame-graph-v1', 'manifest_sha256': source['sha256'], 'sampler_overrides': {}, 'targets': [], 'textures': [],
-             'passes': [dict(id='pre-gbuffer', phase='pre-gbuffer', kind='render', colors=[], reads=[], draws=list(range(len(draws))), texture_bindings={})],
+             'passes': [dict(id='pre-gbuffer', phase='pre-gbuffer', kind='render', colors=[], reads=[], draws=sorted(range(len(draws)), key=lambda i: (draws[i]['queue'], i)), texture_bindings={})],
              'frame_inputs': dict(visible_draws=list(range(len(draws))), state_overrides=[], overrides=[]),
              'output': 'l1', 'source_coordinate_policy': 'unity-reversed-z-msl-boundary'}
     if atlas:
@@ -557,6 +559,13 @@ class ImportOutfitTests(unittest.TestCase):
         coverage = native_bundle.character_coverage(runtime, package.native_entry)
         self.assertEqual((coverage['appearances'], coverage['blocked']), (['default', 'top', aid], {}))
         self.assertTrue((self.root/'out/provenance'/('outfit-'+aid+'.json')).is_file())
+
+    def test_the_clone_takes_its_queue_place_in_a_pre_gbuffer_pass_ordered_by_queue(self):
+        # Pass order [cloth, face, fx, body]: the body's draw has the higher queue though it comes before the face's by index.
+        self.package = package_fixture(self.root/'queues', queues=(2000, 2450, 2000, 2000))
+        self.si_import(textures={'1': '_MetallicGlossMap'})
+        graph = self.staged(self.root/'out')[-1]
+        self.assertEqual(graph['passes'][0]['draws'], [0, 2, 3, 4, 1])
 
     def test_the_import_drops_the_receipts_of_older_builds_and_writes_the_graph_in_emit_form(self):
         self.package = package_fixture(self.root/'old', receipts=True)

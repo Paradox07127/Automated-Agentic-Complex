@@ -105,9 +105,10 @@ def copy_draw_keys(table, t, n, skip=()):
 
 
 def frame_order(source, i):
-    """Sort key of draw `i` in the order FrameGraph.validate requires of a full frame: PreGBuffer by index, then queue, outlines last, index."""
+    """Sort key of draw `i` in the full-frame order the character build schedules: PreGBuffer by queue, then the rest by queue,
+    outlines last; index breaks ties."""
     d = source['draws'][i]
-    if d['pass_name'] == 'PreGBuffer':return (0, 0, False, i)
+    if d['pass_name'] == 'PreGBuffer':return (0, d['queue'], False, i)
     return (1, d['queue'], d['pass_name'] == 'CharacterOutline', i)
 
 
