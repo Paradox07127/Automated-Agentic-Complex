@@ -9,6 +9,7 @@ import time
 
 from infra.platform import command_line, new_group_options, release_group, signal_group, track_group
 from sessions import git_state
+from sessions.own import child_env
 from tool_gateway.policy import POLICY, READ_ONLY_PRESETS
 
 log = logging.getLogger(__name__)
@@ -68,7 +69,7 @@ def run_verify(argv, cwd, timeout):
         if done is None:  # git is unavailable
             raise FileNotFoundError("git_unavailable")
         return done.returncode, (done.stdout + done.stderr)[-TAIL_BYTES:]
-    proc = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+    proc = subprocess.Popen(argv, cwd=cwd, env=child_env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, **new_group_options())
     try:
         try:
@@ -185,7 +186,9 @@ class TaskLedger:
         task = self.transition(task_id, "verifying", now=now)
         delivery = {"delivery_id": delivery_id(task_id)}
         if task["verify_cmd"] is None:
-            result = {"exit_code": None, "output_tail": None, "reason": "no_verify_cmd", **delivery}
+            # verify_rejected when the mode allowed on the card stripped the proposed verifier
+            result = {"exit_code": None, "output_tail": None, **delivery,
+                      "reason": (task["result"] or {}).get("reason", "no_verify_cmd")}
             return self.transition(task_id, "needs_review", now=now, result=result)
         try:
             check_verify(task["mode"], task["verify_cmd"])

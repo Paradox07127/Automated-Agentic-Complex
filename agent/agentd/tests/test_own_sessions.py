@@ -18,6 +18,7 @@ from sessions.lifecycle import SessionRun  # noqa: E402
 from sessions.own import DETAIL_MAX, MODES, ClaudeProcess, CodexProcess, OwnSession, SessionManager  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
+from tool_gateway.computer_use import SERVER_NAME  # noqa: E402
 
 HOOK = "hook-token"
 
@@ -347,6 +348,17 @@ class CodexApprovalTest(OwnSessionTestCase):
             "requestedSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}})
         self.assertEqual(reply["result"], {"action": "decline", "content": None})
         self.assertEqual(self.broker.pending(), [])
+
+    def test_an_unbound_desktop_server_request_is_declined_without_a_card(self):
+        for params in ({"threadId": "thr-other", "mode": "form", "requestedSchema": {"type": "object", "properties": {}},
+                        "_meta": {"codex_approval_kind": "mcp_tool_call", "tool_params": {"action": "click"}}},
+                       {"threadId": "thr-1", "mode": "url", "url": "https://example.com"}):
+            with self.subTest(params["mode"]):
+                self.written.clear()
+                _, reply = self.answer("mcpServer/elicitation/request", {"serverName": SERVER_NAME, "message": "act",
+                                                                         **params})
+                self.assertEqual(reply["result"], {"action": "decline", "content": None})
+                self.assertEqual(self.broker.pending(), [])
 
     def test_a_file_change_without_its_kind_is_declined(self):
         self.backend.changes["f1"] = [{"path": "/repo/a.txt", "diff": "+a"}]

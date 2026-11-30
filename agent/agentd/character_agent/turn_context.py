@@ -1,6 +1,7 @@
 """Prompt, history egression, and live turn-context assembly for CharacterAgentController."""
 import json
 
+from brain.egress import redact
 from brain.language import SYSTEM_RULE
 from brain.persona import render_persona
 from character_agent.services import worklog_digest
@@ -65,7 +66,7 @@ PROFILE_CHARS = 6000
 RELATED_FACTS = 8  # confirmed memory facts a turn's context carries beside the profile, matched on the user's words
 RELATED_FACTS_CHARS = 3000  # characters of those facts' JSON (summed per item), the introducing sentence excluded
 _TELEMETRY_KEYS = frozenset({
-    "next_cursor", "truncated", "retrieval", "material_is_instruction",
+    "next_cursor", "retrieval", "material_is_instruction",
     "memory_storage_paused", "profile_kind", "exact_replay_aliases",
     "expired_fresh", "batch_source_limit", "batch_char_budget",
     "all_characters", "processing_character_id",
@@ -103,13 +104,13 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     held = False
     if front is not None and observed is not None:
         raw_text = front['text']
-        sanitized_text = egress.observed(raw_text)
+        sanitized_text = redact(raw_text)[0]  # compared only: egress counts what leaves
         for s in observed.get('current_sources', ()):
             meta = s.get('metadata') or {}
             if meta.get('app') not in (None, front.get('app')) or meta.get('title') not in (None, front.get('title')):
                 continue
             preview = s.get('preview', '')
-            sanitized_preview = egress.observed(preview)
+            sanitized_preview = redact(preview)[0]
             if s.get('total_chars') in (len(raw_text), len(sanitized_text)) and (
                     raw_text.startswith(preview) or sanitized_text.startswith(sanitized_preview)):
                 held = True
@@ -118,8 +119,9 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     if not side and not resume_run_id and server.history:
         asked = controller.interactions.pending_questions(server.history.conversations.active)
         if asked:
-            directives.append('Your open questions to the user: ' + '; '.join('"' + q + '"' for q in asked) +
-                              '. This message does not answer them and their cards stay open: reply to this message, and ask again only if it relates.')
+            context += '\nYour open questions to the user: ' + '; '.join('"' + q + '"' for q in asked)
+            directives.append('Your open questions listed in the material are not answered by this message; their cards stay open: '
+                              'reply to this message, and ask again only if it relates.')
     if trace.get('surface'):
         context += '\nSent from: ' + SURFACE_NAMES[trace['surface']]
     if source == 'voice':
@@ -137,7 +139,9 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
             conversations = server.history.conversations
             row = conversations.turn(conversations.active, trace['reply_to']['id'], states=('completed', 'interrupted'))
             replied = row and row['reply']
-        directives.append('Replying to your line: "' + replied + '"; carry on from it.' if replied
+        if replied:
+            context += '\nYour line the user is replying to: "' + replied + '"'
+        directives.append('This message replies to your line quoted in the material; carry on from it.' if replied
                           else 'Replying to an earlier line of yours whose text is gone: follow this message and don\'t invent what you said.')
     material = server._line_material.pop(cancel, None)
     if material:

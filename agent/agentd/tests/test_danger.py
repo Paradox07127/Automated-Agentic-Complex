@@ -72,6 +72,33 @@ class DangerTest(unittest.TestCase):
         self.assertEqual(classify("Bash", "cat << 'EOF'\nrm -rf / # not executed\nEOF\necho done"),
                          {"dangerous": False, "rule": None})
 
+    def test_a_heredoc_or_here_string_a_shell_reads_is_judged_as_its_script(self):
+        for command in ("bash <<'EOF'\nrm -rf ~\nEOF", "sh <<-EOF\n\trm -rf ~\n\tEOF", "bash <<< 'rm -rf ~'",
+                        "cat <<A; bash <<B\nrm -rf ~\nA\nrm -rf ~\nB"):
+            with self.subTest(command):
+                self.assertEqual(classify("Bash", command), {"dangerous": True, "rule": "rm_recursive"})
+        # controls: the same body as data, and a harmless script
+        for command in ("cat <<'EOF'\nrm -rf ~\nEOF", "bash <<EOF\nls\nEOF", "bash <<A; cat <<B\nls\nA\nrm -rf ~\nB"):
+            with self.subTest(command):
+                self.assertEqual(classify("Bash", command), {"dangerous": False, "rule": None})
+
+    def test_a_here_string_is_one_operator(self):
+        for command in ("cat <<< hello", "grep x <<<'a b'"):
+            with self.subTest(command):
+                self.assertEqual(classify("Bash", command), {"dangerous": False, "rule": None})
+
+    def test_a_relative_file_target_is_judged_in_its_cwd(self):
+        for path, cwd in ((".ssh/config", "/Users/me"), ("../.aws/credentials", "/Users/me/repo"),
+                          ("..\\.ssh\\id_rsa", "C:\\Users\\me\\repo")):
+            with self.subTest(path):
+                self.assertEqual(classify("fileChange", path, cwd), {"dangerous": True, "rule": "sensitive_path"})
+        self.assertFalse(classify("fileChange", "tests/.ssh/config", "/Users/me/repo")["dangerous"])
+        self.assertFalse(classify("fileChange", "C:\\repo\\a.txt", "/Users/me/.ssh")["dangerous"])
+        broker = ApprovalBroker(hook_timeout=10, margin=1)
+        card = broker.open("codex", "A", "fileChange", tool_summary="update .ssh/config", targets=[".ssh/config"],
+                           cwd="/Users/me")
+        self.assertEqual(card.danger, {"dangerous": True, "rule": "sensitive_path"})
+
     def test_project_dot_ssh_is_not_treated_as_secret_path(self):
         self.assertFalse(classify("Write", "/Users/a/project/.ssh/known_hosts")["dangerous"])
         self.assertFalse(classify("Write", "/Users/a/project/.docker/Dockerfile")["dangerous"])

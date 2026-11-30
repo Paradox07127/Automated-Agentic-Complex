@@ -53,6 +53,21 @@ class TaskLedgerTest(unittest.TestCase):
                          ["proposed", "approved", "running", "returned", "verifying", "needs_review"])
         self.assertEqual([seq for seq, _ in self.events("d-1")], [1, 2, 3, 4, 5, 6])
 
+    def test_a_verifier_the_chosen_mode_rejected_keeps_that_reason(self):
+        self.ledger.create("d-1", "claude", self.tmp.name, "x", "read_only", "pytest", now=1.0, verify_mode="workspace_write")
+        self.ledger.transition("d-1", "approved", now=2.0, mode="read_only", verify_cmd=None,
+                               result={"reason": "verify_rejected"})
+        self.ledger.transition("d-1", "running", now=3.0, session_id="s-1")
+        self.ledger.transition("d-1", "returned", now=4.0)
+        row = self.ledger.verify("d-1", now=5.0)
+        self.assertEqual((row["state"], row["result"]["reason"]), ("needs_review", "verify_rejected"))
+
+    def test_a_verifier_does_not_inherit_agentds_own_variables(self):
+        with unittest.mock.patch.dict(os.environ, {"AGENTD_HOOK_TOKEN": "hook-secret", "AAC_CODEX_API_KEY": "k"}):
+            code, output = run_verify([sys.executable, "-c", "import os; print(sorted(k for k in os.environ"
+                                       " if k.startswith(('AGENTD_', 'AAC_'))))"], self.tmp.name, 10)
+        self.assertEqual((code, output.strip()), (0, b"[]"))
+
     def test_a_failing_verify_cmd_fails_the_task_with_the_output_tail(self):
         self.returned(verify_cmd="python3 -m pytest")
         calls = []

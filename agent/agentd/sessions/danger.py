@@ -27,9 +27,7 @@ FETCHERS = {"curl", "wget"}
 GIT_VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix"}
 SYSTEM_DIRS = ("/etc/", "/system/", "/usr/", "/bin/", "/sbin/", "/library/", "/private/etc/")  # casefolded
 RC_FILES = {".zshrc", ".zprofile", ".zshenv", ".bashrc", ".bash_profile", ".profile"}
-# Protected path components shared by approval classification and extension roots.
-SECRET_PARTS = {".ssh", ".gnupg", "LaunchAgents", "LaunchDaemons", ".aws", ".kube", ".azure", ".docker",
-                ".config/gcloud", "Keychains"}
+HEREDOC = "\x00"  # stands for a heredoc in the stripped command; its body is kept apart
 _HOME_SECRETS = (".ssh", ".gnupg", ".aws", ".kube", ".azure", ".docker", ".config/gcloud",
                  "library/keychains", "library/launchagents", "library/launchdaemons",
                  "appdata/roaming/gcloud", "appdata/roaming/gnupg")
@@ -58,22 +56,21 @@ def secret_path(path):
     return False
 
 
-def classify(tool_name, summary):
-    """{"dangerous", "rule"}; rule names the first rule that matched, None when none did."""
+def classify(tool_name, summary, cwd=None):
+    """{"dangerous", "rule"}; rule names the first rule that matched, None when none did.
+    cwd: where the tool runs; a relative file path is judged there."""
     rule = None
     if isinstance(summary, str) and summary:
         if tool_name in COMMAND_TOOLS:
             rule = _command(summary)
         elif tool_name in FILE_TOOLS:
-            rule = _path(summary)
+            rule = _path(summary, cwd)
     return {"dangerous": rule is not None, "rule": rule}
 
 
 def _parse_heredoc_delim(command, pos):
     """Parse <<[-] [spaces] delim starting after '<<'; return (delim, strip_tabs, end_pos) or None."""
     n = len(command)
-    if pos < n and command[pos] == "<":  # here-string <<<
-        return None
     strip_tabs = False
     if pos < n and command[pos] == "-":
         strip_tabs = True
@@ -109,8 +106,11 @@ def _parse_heredoc_delim(command, pos):
 
 
 def _strip_comments_and_heredocs(command):
-    """Strip shell comments (# at word start) and heredoc bodies outside quotes; None on unclosed heredoc."""
-    out = []
+    """(command without shell comments (# at word start), each heredoc outside quotes as HEREDOC; the heredoc bodies
+    in order); None on an unclosed heredoc or a NUL."""
+    if HEREDOC in command:
+        return None
+    out, bodies = [], []
     i, n = 0, len(command)
     quote = None
     escape = False
@@ -152,13 +152,16 @@ def _strip_comments_and_heredocs(command):
         elif ch == "#" and at_word_start:
             while i < n and command[i] != "\n":
                 i += 1
+        elif command.startswith("<<<", i):
+            out.append("<<<")
+            i += 3
+            at_word_start = True
         elif ch == "<" and i + 1 < n and command[i + 1] == "<":
             parsed = _parse_heredoc_delim(command, i + 2)
             if parsed is not None:
                 delim, strip_tabs, end_pos = parsed
                 heredocs.append((delim, strip_tabs))
-                out.append("<<")
-                out.append(command[i + 2:end_pos])
+                out.append("<<" + HEREDOC)
                 i = end_pos
                 at_word_start = False
             else:
@@ -171,7 +174,7 @@ def _strip_comments_and_heredocs(command):
             at_word_start = True
             if heredocs:
                 for delim, strip_tabs in heredocs:
-                    closed = False
+                    closed, body = False, []
                     while i < n:
                         nl = command.find("\n", i)
                         line_end = n if nl == -1 else nl
@@ -182,8 +185,10 @@ def _strip_comments_and_heredocs(command):
                         if line == delim:
                             closed = True
                             break
+                        body.append(line)
                     if not closed:
                         return None
+                    bodies.append("\n".join(body))
                 heredocs.clear()
         else:
             out.append(ch)
@@ -191,14 +196,17 @@ def _strip_comments_and_heredocs(command):
             i += 1
     if heredocs:
         return None
-    return "".join(out)
+    return "".join(out), bodies
 
 
 def _segments(command):
-    """(separator before it, words) for each simple command; None when shlex cannot split it."""
-    cleaned = _strip_comments_and_heredocs(command)
-    if cleaned is None:
+    """(separator before it, words, the heredoc and here-string bodies it reads) for each simple command; None when
+    shlex cannot split it."""
+    stripped = _strip_comments_and_heredocs(command)
+    if stripped is None:
         return None
+    cleaned, bodies = stripped
+    bodies = iter(bodies)
     try:
         lexer = shlex.shlex(cleaned, posix=True, punctuation_chars=PUNCTUATION)
         lexer.whitespace = " \t\r"  # an unquoted newline ends a command, like ;
@@ -207,18 +215,23 @@ def _segments(command):
         tokens = list(lexer)
     except ValueError:  # unbalanced quotes
         return None
-    segments, words, before = [], [], None
+    segments, words, stdin, before = [], [], [], None
     for token in tokens:
         if set(token) <= set(PUNCTUATION) and set(token) & SEPARATING:
             if before is not None and not words:  # `| \n` is one separator, as bash reads it
                 before += token
                 continue
-            segments.append((before, words))
-            words, before = [], token
+            segments.append((before, words, stdin))
+            words, stdin, before = [], [], token
+        elif token == HEREDOC:
+            stdin.append(next(bodies))
+        elif words[-1:] == ["<<<"]:
+            words.pop()
+            stdin.append(token)
         else:
             words.append(token)
-    segments.append((before, words))
-    return [(sep, words) for sep, words in segments if words]
+    segments.append((before, words, stdin))
+    return [segment for segment in segments if segment[1]]
 
 
 def _command(command):
@@ -226,7 +239,7 @@ def _command(command):
     if segments is None:
         return "unparsable"
     fetched = False  # a fetcher ran earlier in this pipeline
-    for separator, words in segments:
+    for separator, words, stdin in segments:
         piped = separator is not None and separator.replace("\n", "") in ("|", "|&")
         fetched = fetched and piped
         words = _unwrap(words)
@@ -234,6 +247,8 @@ def _command(command):
             continue
         program = os.path.basename(words[0])
         inner = _inner(program, words[1:])
+        if inner is None and program in SHELLS and stdin:
+            inner = "\n".join(stdin)  # a shell without -c runs what it reads
         rule = "sudo" if program in ("sudo", "doas") else _command(inner) if inner is not None \
             else _program(program, words[1:])
         if rule is None and piped and program in SHELLS and fetched:
@@ -324,9 +339,12 @@ def _git(sub, args):
     return None
 
 
-def _path(path):
+def _path(path, cwd):
+    path = os.path.expanduser(path).replace("\\", "/")
+    if cwd and not path.startswith("/") and not re.match(r"[A-Za-z]:/", path):
+        path = cwd.replace("\\", "/") + "/" + path
     # both separators, no repeated slashes or dot segments, casefolded as on the default macOS and Windows volumes
-    path = posixpath.normpath(re.sub(r"/+", "/", os.path.expanduser(path).replace("\\", "/"))).casefold()
+    path = posixpath.normpath(re.sub(r"/+", "/", path)).casefold()
     if path.startswith(SYSTEM_DIRS) or secret_path(path) \
             or posixpath.basename(path) in RC_FILES or "/.git/hooks/" in path or path.endswith("/.git/config"):
         return "sensitive_path"

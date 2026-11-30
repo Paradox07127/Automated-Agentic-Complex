@@ -76,7 +76,7 @@ class PolicyTest(unittest.TestCase):
             if relative.parts[0] == "tests" or relative == Path("tool_gateway/policy.py"):
                 continue
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-                # Constants such as danger.SECRET_PARTS may be shared; the judgement may not.
+                # Helpers such as danger.secret_path may be shared; the judgement may not.
                 judges = isinstance(node, ast.ImportFrom) and node.module == "danger" \
                     and {"classify", "*"} & {a.name for a in node.names}
                 if judges or isinstance(node, ast.Import) and any(a.name == "danger" for a in node.names):

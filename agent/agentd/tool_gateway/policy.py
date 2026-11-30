@@ -45,17 +45,17 @@ class ApprovalPolicy:
             return Verdict('observe_only', reason='external_observation')
         return Verdict('card', reason='permission_request')
 
-    def danger(self, tool, targets):
+    def danger(self, tool, targets, cwd=None):
         """(dangerous, rule) for the first target that is dangerous; (False, None) when none is."""
         for target in targets:
-            judged = classify(tool, target)
+            judged = classify(tool, target, cwd)
             if judged["dangerous"]:
                 return True, judged["rule"]
         return False, None
 
-    def card(self, kind, tool, targets, *, window):
+    def card(self, kind, tool, targets, *, window, cwd=None):
         """A broker card. A dispatch prompt is text for a model, not a command to run, so it is never judged."""
-        dangerous, rule = self.danger(tool, targets) if kind == "tool" else (False, None)
+        dangerous, rule = self.danger(tool, targets, cwd) if kind == "tool" else (False, None)
         return Verdict("card", dangerous, rule, window_s=window,
                        reason="dispatch" if kind != "tool" else "dangerous" if dangerous else "ordinary")
 

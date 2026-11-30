@@ -274,6 +274,14 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(prompt.count('团子的照片用表格整理'), 1)
         self.assertNotIn('share words with this message', prompt)
 
+    def test_a_clipped_profile_item_keeps_its_truncated_mark(self):
+        self.server.memory.add('周报用表格，' * 1200 + '但周五除外', 'asserted_by_user', kind='preference')
+        self.line('你好')
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        line = next(l for l in prompt.splitlines() if l.startswith("The user's stated preferences and agreements: "))
+        profile = json.loads(line.split(': ', 1)[1])
+        self.assertIs(profile['items'][0].get('truncated'), True)
+
     def test_turn_context_keeps_one_copy_of_the_front_window_text(self):
         from observation.attention import AttentionStore
         from observation.blacklist import Blacklist
@@ -1655,8 +1663,9 @@ class TurnContextTests(unittest.TestCase):
         self.prepare('整理费用，先询问用途')
         self.assertEqual([row['state'] for row in self.c.interactions.list()], ['pending'])
         self.prepare('今天天气怎么样')
-        self.assertIn('Your open questions to the user: "报告用途？"; "截止哪天？". This message does not answer them',
-                      self.sessions[-1].calls[-1]['prompt'])
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        self.assertIn('Your open questions to the user: "报告用途？"; "截止哪天？"', prompt)
+        self.assertIn('Your open questions listed in the material are not answered by this message', prompt)
 
     def test_runtime_directives_stay_outside_observed_context_and_telemetry_is_stripped(self):
         from character.proactive_log import ProactiveLog
@@ -1688,9 +1697,13 @@ class TurnContextTests(unittest.TestCase):
         prompt = self.sessions[-1].calls[-1]['prompt']
         material, after = prompt.split('</observed_context>')
         for directive in ('The user cut off your last line', 'The user is relaxing',
-                          'Your open questions to the user', 'Sent by voice', 'Replying to your line'):
+                          'Your open questions listed in the material', 'Sent by voice',
+                          'This message replies to your line'):
             self.assertNotIn(directive, material)
             self.assertIn(directive, after)
+        for quoted in ('"报告用途？"', '要我把周报发给你吗'):  # stored text is material, never a directive
+            self.assertIn(quoted, material)
+            self.assertNotIn(quoted, after)
         for telemetry in ('next_cursor', 'material_is_instruction', 'memory_storage_paused', 'profile_kind',
                           'exact_replay_aliases', 'expired_fresh', 'batch_source_limit', 'batch_char_budget',
                           'all_characters', 'processing_character_id'):
@@ -1725,11 +1738,13 @@ class TurnContextTests(unittest.TestCase):
         s.capture.text({**front, 'text': raw_text, 'source': 'ax', 'secure_input': False})
         sources = [{'id': 'frame-9', 'preview': sanitized_text, 'total_chars': len(sanitized_text),
                     'metadata': {'app': 'Mail', 'title': 'Inbox'}}]
+        before = s.egress.redactions['email']
         with patch.object(self.c.observations, 'context', lambda: {'available': True, 'current_sources': sources}):
             self.prepare('你好')
         prompt = self.sessions[-1].calls[-1]['prompt']
         self.assertNotIn("Text in the user's front window", prompt)
         self.assertEqual(prompt.count('[已遮蔽:邮箱]'), 5)
+        self.assertEqual(s.egress.redactions['email'], before)  # the comparison masks nothing that leaves
 
     def test_no_pending_question_leaves_context_unchanged(self):
         self.prepare('今天天气怎么样')
@@ -1768,10 +1783,10 @@ class TurnContextTests(unittest.TestCase):
         self.server.proactive_log.shown('t1', 'thought', 'finished', None, '那个测试好像一直红着', '帮我看看', '好，帮我看看', 1.0)
         self.prepare('好啊', reply_to={'kind': 'line', 'id': 'l1'})
         prompt = self.sessions[-1].calls[-1]['prompt']
-        self.assertIn('\nReplying to your line: "要我把周报发给 [已遮蔽:邮箱] 吗"', prompt)
+        self.assertIn('\nYour line the user is replying to: "要我把周报发给 [已遮蔽:邮箱] 吗"', prompt)
         self.assertNotIn('alice@example.com', prompt)
         self.prepare('好，帮我看看', reply_to={'kind': 'thought', 'id': 't1'})
-        self.assertIn('\nReplying to your line: "那个测试好像一直红着"', self.sessions[-1].calls[-1]['prompt'])
+        self.assertIn('\nYour line the user is replying to: "那个测试好像一直红着"', self.sessions[-1].calls[-1]['prompt'])
         self.prepare('嗯', reply_to={'kind': 'thought', 'id': 'l1'})
         self.assertIn('\nReplying to an earlier line of yours whose text is gone', self.sessions[-1].calls[-1]['prompt'])
         self.server.proactive_log = None
@@ -1779,6 +1794,7 @@ class TurnContextTests(unittest.TestCase):
         self.assertIn('\nReplying to an earlier line of yours whose text is gone', self.sessions[-1].calls[-1]['prompt'])
         self.prepare('今天天气怎么样')
         self.assertNotIn('Replying to', self.sessions[-1].calls[-1]['prompt'])
+        self.assertNotIn('replying to:', self.sessions[-1].calls[-1]['prompt'])
 
     def test_reply_to_her_answer_quotes_it_from_this_conversations_history(self):
         from character.proactive_log import ProactiveLog
@@ -1788,7 +1804,7 @@ class TurnContextTests(unittest.TestCase):
                                    started_at=1.0)
         self.prepare('谢谢', reply_to={'kind': 'line', 'id': 'a1'})
         prompt = self.sessions[-1].calls[-1]['prompt']
-        self.assertIn('\nReplying to your line: "周报我发给 [已遮蔽:邮箱] 了"', prompt)
+        self.assertIn('\nYour line the user is replying to: "周报我发给 [已遮蔽:邮箱] 了"', prompt)
         self.assertNotIn('alice@example.com', prompt)
         self.server.history.conversations.create()  # the new one is active
         self.prepare('嗯', reply_to={'kind': 'line', 'id': 'a1'})

@@ -463,6 +463,8 @@ class CodexProcess(_Process):
                 return
         if method == "mcpServer/elicitation/request":
             schema = params.get("requestedSchema")
+            if params.get("serverName") == SERVER_NAME:
+                return self._decline(message)  # only the bound desktop form above is answered for this server
             if params.get("mode") != "url" and isinstance(schema, dict) and schema.get("properties"):
                 return self._decline(message)  # a card cannot fill in a form's fields
             summary = "\n".join(str(params[key]) for key in ("serverName", "message", "url") if params.get(key))
