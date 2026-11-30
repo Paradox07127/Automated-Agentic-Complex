@@ -1,5 +1,5 @@
 // agentd and bridge error codes as one Chinese sentence for the user; a code no table has words for is shown beside neutral words.
-import errors from '../../../protocol/errors/errors.json';
+import errors from '../../../protocol/errors/errors.json' with { type: 'json' };
 import type { FailureComponent, FailureEntry, FailureSeverity, FailureTable } from '../../../protocol/errors/errors.generated.ts';
 
 /** A failure as every layer passes it (protocol/errors/README.md): `code` from the shared table, `detail` the raw cause. */
