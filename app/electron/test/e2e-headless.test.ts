@@ -747,7 +747,7 @@ const SRC = (path: string) => JSON.stringify(pathToFileURL(join(REPO, 'app/elect
  *  with a sleeper that writes its pid to argv[3] for ssh; writes the pids it has to argv[4]. */
 const SHELL = `
 import { spawn } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { renameSync, writeFileSync } from 'node:fs';
 const { AgentdSupervisor } = await import(${SRC('main/agentd/supervisor.ts')});
 const { launchCharacter } = await import(${SRC('common/config.ts')});
 const { loadConfig } = await import(${SRC('main/config.ts')});
@@ -766,7 +766,10 @@ agentd.start();
 const sleeper = 'import os, sys, time; open(sys.argv[1], "w").write(str(os.getpid())); time.sleep(600)';
 const watcher = spawn(config.python, [watcherScript, '--parent-pid', String(process.pid), '--', config.python, '-I', '-c', sleeper, sleeperPid],
   { stdio: 'ignore' });
-setInterval(() => writeFileSync(pidsPath, JSON.stringify({ agentd: agentd.pid, renderer: renderer.pid, watcher: watcher.pid })), 100);
+setInterval(() => {
+  writeFileSync(pidsPath + '.tmp', JSON.stringify({ agentd: agentd.pid, renderer: renderer.pid, watcher: watcher.pid }));
+  renameSync(pidsPath + '.tmp', pidsPath); // the test reads it while this runs; a plain overwrite can be read empty
+}, 100);
 `;
 
 e2e('cascade: after the shell is killed with SIGKILL its agentd, renderer and parent_watch.py (with its command) all exit', 120, async (stack) => {
