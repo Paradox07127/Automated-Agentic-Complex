@@ -254,10 +254,6 @@ class SpeechControlMixin:
                                                   **ended})
         self.spatial.motion({"kind": "text_line", "on": not ended})
 
-    def _abort_model(self):
-        if self.character_agent is not None:
-            self.character_agent.cancel("turn_cancelled")
-
     def _new_turn(self):
         with self._turn_lock:
             self.turn_generation += 1
@@ -319,8 +315,8 @@ class SpeechControlMixin:
             if row["line"]:
                 cut = line in self._live_lines and not line.is_set()
                 line.set()
-                if line in self._live_lines:
-                    self._abort_model()
+                if line in self._live_lines and self.character_agent is not None:
+                    self.character_agent.cancel("turn_cancelled")
             if sides:
                 cut = self._end_sides(reason) or cut
             voiced = self._voiced

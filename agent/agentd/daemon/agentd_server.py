@@ -281,6 +281,8 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         # version, text as used) of each fact it used) of a line the user cut, cancelled until a receipt says some of
         # it was heard
         self._cut_lines = OrderedDict()
+        # line_id -> whether its words went too, of each line a memory change took back; guarded by _write_lock
+        self._erased = OrderedDict()
         # ("keep", turn, the user messages of the window's turns before it, oldest first), ("heard", turn, None): its
         # assistant message is now turn[1], and ("drop", turn, None) changes to mouth.history that only a holder of
         # _mouth_lock makes (see _apply_window_ops); guarded by _write_lock
@@ -315,7 +317,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         # Guards short mouth.history reads/mutations and character swaps; not held during streaming.
         self._mouth_lock = threading.Lock()
         self._mouth_cv = threading.Condition()
-        self._streaming_lines = 0
+        self._streaming_lines = 0  # 1 while a line delivers (_run_line); the next one waits for 0
         self._slot_lock = threading.Lock()  # claim_line's check and start are one step
         self._receipts = OrderedDict()  # Idempotency-Key -> {"request", "done", "answer"}
         self._receipts_lock = threading.Lock()

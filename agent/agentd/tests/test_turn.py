@@ -323,6 +323,44 @@ class TurnTest(test_server.FeedServerCase):
         hook.join(5)
         self.assertEqual((status, body["command"]), (200, "deny"))
 
+    def test_deny_with_two_pending_approvals_asks_which_one(self):
+        self.server.broker.pending = lambda: [{"request_id": "a", "generation": 1}, {"request_id": "b", "generation": 1}]
+        self.assertEqual(self.say("拒绝"), (409, {"error": "ambiguous_approval"}))
+
+    def test_a_side_line_delivers_only_after_the_line_delivering_before_it(self):
+        entered, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+
+        class HeldMouth(test_server.FakeMouth):
+            def stream(self, text, context):
+                if text == "前台":
+                    entered.set()
+                    release.wait(3)
+                yield from super().stream(text, context)
+
+        self.server.mouth = HeldMouth(["[intent:greet]好。"])
+        status, foreground = self.say("前台")
+        self.assertEqual(status, 202)
+        self.assertTrue(entered.wait(2))
+        self.server.character_agent.busy = lambda: True  # the foreground run works: new input is a side line
+        status, side = self.say("顺便问一下")
+        self.assertEqual(status, 202)
+        finals = lambda: [i["data"]["line_id"] for i in self.server.feed.since(0)  # noqa: E731
+                          if i["event"] == "line" and i["data"]["final"]]
+        time.sleep(0.3)
+        self.assertEqual(finals(), [])
+        release.set()
+        self.assertTrue(wait_for(lambda: len(finals()) == 2))
+        self.assertEqual(finals(), [foreground["line_id"], side["line_id"]])
+
+    def test_a_line_whose_cleanup_fails_still_frees_the_mouth(self):
+        def failing():
+            raise RuntimeError("window")
+        self.server._window_changed = failing
+        self.assertEqual(self.say("你好")[0], 202)
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual(self.server._streaming_lines, 0)
+
     def test_turn_cancel_payload_and_auth(self):
         self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "boom"}),
                          (400, {"error": "invalid_payload"}))
@@ -543,7 +581,8 @@ class TurnTest(test_server.FeedServerCase):
 
             def stream(self, text, context):
                 yield from super().stream(text, context)
-                self.history.append([{"role": "user", "content": text}, {"role": "assistant", "content": "好久没动了。"}])
+                self.turn = [{"role": "user", "content": text}, {"role": "assistant", "content": "好久没动了。"}]
+                self.history.append(self.turn)
 
         self.server.mouth = WindowMouth(["好久没动了。"])
         self.assertTrue(self.server.claim_line("p-window", "（主动搭话）", lambda: False))
@@ -571,7 +610,8 @@ class TurnTest(test_server.FeedServerCase):
 
             def stream(self, text, context):
                 yield from super().stream(text, context)
-                self.history.append([{"role": "user", "content": text}, {"role": "assistant", "content": "好。"}])
+                self.turn = [{"role": "user", "content": text}, {"role": "assistant", "content": "好。"}]
+                self.history.append(self.turn)
 
         mouth = self.server.mouth = FactMouth(["[intent:greet]好。"])
         for text in ("你好", "我的猫"):
@@ -730,6 +770,13 @@ class ClauseEmotionTest(test_server.FeedServerCase):
         self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
         self.assertEqual(self.cues(["[intent:greet][emotion:shy]你好，管理员。[emotion:happy]今天先看构建。"]),
                          [(None, "greet", "shy")])
+
+    def test_a_line_shown_only_as_text_gets_the_same_cue_however_its_text_arrives(self):
+        self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
+        self.assertEqual(self.cues(["[intent:greet]你好，管理员。[emotion:happy]今天先看构建。"]),
+                         [(None, "greet", None)])
+        self.assertEqual(self.cues(["[intent:greet]你好，管理员。", "[emotion:happy]今天先看构建。"]),
+                         [(None, "greet", None)] * 2)
 
 
 class LateSpeechTest(unittest.TestCase):

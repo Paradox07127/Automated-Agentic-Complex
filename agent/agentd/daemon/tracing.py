@@ -110,13 +110,13 @@ class TracingMixin:
 
     def _step(self, trace, kind, span, **fields):
         """One agentd event of this turn, caused by the turn's previous one; spans hang under the root."""
-        if not trace["remember"] and fields.get("texts"):
-            # Only the lengths: TraceStore would keep the text and its head.
-            fields["attrs"] = {**(fields.get("attrs") or {}),
-                               **{key: {"len": len(full), "head": ""} for key, full in fields.pop("texts").items()}}
         with self._write_lock:
             if not self._traced(trace):
                 return None
+            if (not trace["remember"] or self._erased.get(trace["turn_id"])) and fields.get("texts"):
+                # Only the lengths: TraceStore would keep the text and its head; an erased line's words went with a fact.
+                fields["attrs"] = {**(fields.get("attrs") or {}),
+                                   **{key: {"len": len(full), "head": ""} for key, full in fields.pop("texts").items()}}
             event_id = self._trace(kind, trace["trace_id"], turn_id=trace["turn_id"],
                                    turn_generation=trace["generation"], span_id=span,
                                    parent_span_id=None if span == trace["span"] else trace["span"],

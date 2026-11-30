@@ -66,6 +66,8 @@ class CharacterSwitchMixin:
             with self._switch_lock:
                 if self.switch is not None:  # a character switch opened while the cut line let go of the mouth
                     return None
+                for line in tuple(self._live_lines):  # a line taken in since the cut was made for the old character
+                    line.set()
                 self._swap_held(cid, card, mouth)
         return True
 

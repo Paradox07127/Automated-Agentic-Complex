@@ -1309,6 +1309,7 @@ class MouthReply:
         setattr(self._mouth, name, value)
 
     def stream(self, text, _context):
+        self._mouth.turn = None  # as each PreparedReply: a stream that adds no turn to the window names none
         return self._mouth.stream(text, self._material)
 
 
@@ -1400,7 +1401,8 @@ class ScriptedMouth(Mouth):
         if self.script.stop_reason != "end_turn":
             raise RuntimeError(f"stop_reason={self.script.stop_reason}")
         self.usage = self.script.usage
-        self.history.append([{"role": "user", "content": text}, {"role": "assistant", "content": "".join(reply)}])
+        self.turn = [{"role": "user", "content": text}, {"role": "assistant", "content": "".join(reply)}]
+        self.history.append(self.turn)
         del self.history[:-self.max_turns]
 
 
@@ -3287,6 +3289,28 @@ class CharacterSwitchTest(FeedServerCase):
         setter.join(3)
         self.assertEqual(results, [None])  # the switch opened meanwhile: nothing changes
         self.assertEqual(self.state()["character"], "aster")
+
+    def test_a_line_admitted_while_set_character_cuts_is_not_delivered_after_the_swap(self):
+        self.server.mouth = FakeMouth(["[intent:greet]旧角色的话。"])
+        prepare, go, said = self.server.character_agent.prepare, threading.Event(), []
+        self.addCleanup(go.set)
+
+        def held(*args, **kwargs):
+            reply = prepare(*args, **kwargs)
+            go.wait(3)  # made from the old character; it delivers once the swap is done
+            return reply
+
+        self.server.character_agent.prepare = held
+        cut = self.server._switch_cut
+        self.server._switch_cut = lambda: (cut(), said.append(self.server.say("你好")))[0]
+        self.assertTrue(self.server.set_character("birch"))
+        go.set()
+        [(status, body)] = said
+        self.assertEqual(status, 202)
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=3.0))
+        lines = [i["data"] for i in self.server.feed.since(0)
+                 if i["event"] == "line" and i["data"]["line_id"] == body["line_id"]]
+        self.assertEqual(("".join(line["text_delta"] for line in lines), lines[-1]["cancelled"]), ("", True))
 
     def test_a_character_switch_moves_to_the_new_characters_state(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")

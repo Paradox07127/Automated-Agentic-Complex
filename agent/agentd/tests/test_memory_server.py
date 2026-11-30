@@ -426,6 +426,25 @@ class ChangedSourceTest(MemoryServerCase):
         self.assertIn(("input.received", '{"text": "你好"}'),
                       [(kind, text) for kind, _, text in self.traced(other["line_id"])])
 
+    def test_a_fact_deleted_just_before_the_row_is_written_leaves_none_of_its_words(self):
+        self.use_trace()
+        fact_id = self.memory.add("我养了一只猫", "asserted_by_user")
+        self.use_mouth(["[intent:greet]你养了一只猫", "啊。"])
+        record, deleted = self.server._record, []
+
+        def delete_first(*args, **kwargs):
+            if not deleted:  # the line has settled; its row does not exist yet
+                deleted.append(self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade="))
+            return record(*args, **kwargs)
+
+        self.server._record = delete_first
+        said, _ = self.line(CAT)
+        self.assertEqual(deleted, [(200, {"deleted": True})])
+        row = self.row(said["line_id"])
+        self.assertEqual((row["state"], row["user_text"], row["reply"], row["raw_reply"]), ("cancelled", "", "", None))
+        self.assertFalse(self.in_window(CAT))
+        self.assertFalse([event for _, event, text in self.traced(said["line_id"]) if "猫" in event + (text or "")])
+
     def test_a_failed_retract_is_logged_and_every_other_turn_still_goes(self):
         fact_id = self.memory.add("我养了一只猫", "asserted_by_user")
         self.use_mouth(["[intent:greet]你养了一只猫", "啊。"])

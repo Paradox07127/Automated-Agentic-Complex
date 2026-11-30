@@ -75,7 +75,7 @@ class TurnsMixin:
             self.state.on_event("user_spoke")  # that she was spoken to, never what was said
         command = None if resume_run_id or reply_to and reply_to["kind"] == "turn" else parse_command(text, names=self.characters.names())
         if command is not None:
-            if command["action"] == "deny" and len(self.broker.pending()) != 1:
+            if command["action"] == "deny" and not self.broker.pending():
                 command = None
             elif command["action"] == "stop" and not (self.busy() or self._live_lines):
                 command = None
@@ -418,7 +418,8 @@ class TurnsMixin:
         state = "failed"  # until the line settles
         error = None
         shown = None  # once a text-only line's text_line started went out: the hold_ms its ended carries
-        with self._mouth_cv:
+        with self._mouth_cv:  # one line delivers at a time: its fact record, utterance and text_line are its own
+            self._mouth_cv.wait_for(lambda: self._streaming_lines == 0)
             self._streaming_lines += 1
         try:
             with self._mouth_lock:
@@ -433,9 +434,8 @@ class TurnsMixin:
                     return
                 mouth = prepared
                 past = getattr(mouth, "history", [])
-                before_users = {id(turn[0]) for turn in past}
                 earlier = [turn[0] for turn in past]
-            markers, error, spoken, raw, intents, emotions = MarkerStream(), None, [], [], [], []
+            markers, error, spoken, raw, intents = MarkerStream(), None, [], [], []
             said, utterance = [], None  # clauses cut from the reply; the utterance voicing them, once begun
             marks = []  # (offset in the spoken text, intent) of each marker, in order
             felt = []  # (offset in the spoken text, emotion) of each emotion marker, in order
@@ -511,9 +511,16 @@ class TurnsMixin:
                             self._clause_intent(line_id, intent, emotion, generation, trace["trace_id"],
                                                 self.speech.clause_ref(speech_id))
 
+            def shown_cue(last):
+                """(intent, emotion) of a text-only line's one clause_intent: its first intent marker, with the latest
+                emotion marker before the end of the clause it is in; None while that clause is still coming."""
+                at, intent = marks[0] if marks else (float("inf"), intents[0])
+                end = next((clause.end for clause in said if clause.end > at), float("inf") if last else None)
+                return None if end is None else (intent, next((emotion for o, emotion in reversed(felt) if o < end), None))
+
             def show(text):
-                """A line shown only as text: text_line started at its first visible text, then its first marker
-                as its clause_intent with the first emotion, so the host's body talks with the words."""
+                """A line shown only as text: text_line started at its first visible text, then its shown_cue as its
+                clause_intent, so the host's body talks with the words."""
                 nonlocal shown, shown_intent
                 if utterance is not None or not (self.speech is None or self._text_only(source)) \
                         or self._stale(cancel, generation):
@@ -521,10 +528,10 @@ class TurnsMixin:
                 if shown is None and text.strip():
                     shown = 0
                     self._text_line(line_id, generation, trace["trace_id"])
-                if shown is not None and intents and not shown_intent:
+                cued = shown_cue(False) if shown is not None and intents and not shown_intent else None
+                if cued is not None:
                     shown_intent = True
-                    self._clause_intent(line_id, intents[0], next(iter(emotions), None), generation, trace["trace_id"],
-                                        None)
+                    self._clause_intent(line_id, *cued, generation, trace["trace_id"], None)
 
             _, consent_epoch = self.sync_privacy()
             self._line_consent[cancel] = consent_epoch
@@ -574,10 +581,9 @@ class TurnsMixin:
                     felt += [(sum(map(len, spoken)) + offset, emotion) for offset, emotion in at_felt]
                     spoken.append(piece[0])
                     intents += piece[1]
-                    emotions += piece[3]
                     self._line(trace, *piece[:3], cancel, generation, source, reason=reason)
+                    voice(splitter.feed(piece[0]))  # first: show's cue reads the clauses it cut
                     show(piece[0])
-                    voice(splitter.feed(piece[0]))
             except Exception as e:  # the line ends either way; the error name goes to the client
                 error = str(e) if isinstance(e, ModelError) else getattr(e, "code", None) or type(e).__name__
             finally:
@@ -602,17 +608,11 @@ class TurnsMixin:
                     state = "cancelled"
                     if changed:
                         error = "memory_changed"
-            added = None
             with self._mouth_lock:
                 past = getattr(mouth, "history", [])
-                if past:
-                    reply_turn = getattr(mouth, "turn", None)
-                    if reply_turn is not None:
-                        added = reply_turn if any(t is reply_turn for t in past) else None
-                    else:
-                        added = next((t for t in reversed(past) if id(t[0]) not in before_users
-                                      and not any(t is e for e in self._line_entries.values())), None)
-                if added is not None and (not self._current(trace) or state == "cancelled"):
+                reply_turn = getattr(mouth, "turn", None)  # the turn its stream put in the window; a scripted line has none
+                added = reply_turn if any(t is reply_turn for t in past) else None
+                if added is not None and (not self._current(trace) or state == "cancelled" or line_id in self._erased):
                     past[:] = [t for t in past if t is not added]
                     added = None
                 elif turn is not None and state == "completed" and added is not None:
@@ -648,8 +648,7 @@ class TurnsMixin:
                     self.language_mismatched += mismatch(reply_language, words)
             if utterance is None and intents and state == "completed" and not shown_intent \
                     and not self._stale(cancel, generation):
-                self._clause_intent(line_id, intents[0], next(iter(emotions), None), generation, trace["trace_id"],
-                                    None)  # shown only
+                self._clause_intent(line_id, *shown_cue(True), generation, trace["trace_id"], None)  # shown only
             self._line(trace, *tail[:3], cancel, generation, source, final=True, error=error, reason=reason)
             if shown is not None and state == "completed":
                 shown = min(TEXT_HOLD_MAX_MS, TEXT_HOLD_MS * len(words))
@@ -669,7 +668,7 @@ class TurnsMixin:
                 self._cancel_acked(trace)
                 if cut:
                     with self._write_lock:
-                        if self._current(trace):
+                        if self._current(trace) and line_id not in self._erased:
                             user = {"role": "user", "content": _kept(source, text)}
                             if kept:
                                 self._keep_turn(line_id, user, earlier, kept)
@@ -690,15 +689,17 @@ class TurnsMixin:
                     self._settle(line_id, self._heard[line_id])
                 self._apply_window_ops()
         finally:
-            trace["line_state"], trace["line_error"] = state, error
-            if not trace.get("agent_line"):
-                self._turn_settled(trace, state, started, error)
-            if shown is not None:  # a started text_line ends even when its line went stale
-                self._text_line(line_id, generation, trace["trace_id"], shown)
-            self._window_changed()  # a receipt queued after the last apply, or on a path that never applied
-            with self._mouth_cv:
-                self._streaming_lines -= 1
-                self._mouth_cv.notify_all()
+            try:
+                trace["line_state"], trace["line_error"] = state, error
+                if not trace.get("agent_line"):
+                    self._turn_settled(trace, state, started, error)
+                if shown is not None:  # a started text_line ends even when its line went stale
+                    self._text_line(line_id, generation, trace["trace_id"], shown)
+                self._window_changed()  # a receipt queued after the last apply, or on a path that never applied
+            finally:
+                with self._mouth_cv:
+                    self._streaming_lines -= 1
+                    self._mouth_cv.notify_all()
             if source == "ritual" and self.rituals is not None:
                 try:  # while still live: a tap after it sees what it changed
                     self.rituals.settled(line_id, state)
@@ -726,6 +727,8 @@ class TurnsMixin:
                                     persona_revision=self.characters.revision(character), user_text=_kept(source, text),
                                     reply=reply, state=state, started_at=started_at, raw_reply=raw_reply,
                                     conversation_id=trace.get("conversation_id"), resume_run_id=trace.get("resume_run_id"))
+                if trace["turn_id"] in self._erased:  # a memory change took the line back before its row existed
+                    self.history.retract(trace["turn_id"], blank=self._erased[trace["turn_id"]])
             except sqlite3.Error:
                 LOG.exception("history_write_failed")  # a lost row must not end the line
 

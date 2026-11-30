@@ -565,7 +565,8 @@ class ResetTest(unittest.TestCase):
 
             def stream(self, text, context):
                 yield "晚到的回复。"
-                self.history.append([{"role": "user", "content": text}, {"role": "assistant", "content": "晚到的回复。"}])
+                self.turn = [{"role": "user", "content": text}, {"role": "assistant", "content": "晚到的回复。"}]
+                self.history.append(self.turn)
 
         self.server.mouth = Mouth()
         self.server.speech = relay_for(self)[1]  # a voiced line keeps its window turn in _line_entries
