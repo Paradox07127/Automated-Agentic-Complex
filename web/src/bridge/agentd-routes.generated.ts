@@ -865,7 +865,15 @@ export interface DiagStateResponse {
         pricing_unverified: number;
       }>;
     } | null;
-    redactions: { key: number; email: number; phone: number } | null;
+    redactions: {
+      key: number;
+      email: number;
+      phone: number;
+      private_key: number;
+      card: number;
+      id_card: number;
+      ssn: number;
+    } | null;
     updated_at: string;
   };
   connections: {

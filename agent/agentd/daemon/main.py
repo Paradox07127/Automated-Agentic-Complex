@@ -372,7 +372,11 @@ def main(secret_store=None):
     chat = light or plugins.on("harness_bridge")
     mouth = factory(args.character) if chat and args.character is not None else None
     mouth_off = "no_character" if args.character is None else "plugin_off"
-    attention = AttentionStore(paths.attention_db(state_dir), Blacklist(paths.blacklist(state_dir))) if awareness else None
+    # The shell passes <support>/tts-token, so its logs folder is beside it (C9, C10).
+    logs = Path(args.tts_token_file).parent / "logs" if args.tts_token_file else state_dir / "logs"
+    errors = ErrorLog(appender(logs / ERROR_FILE))
+    attention = AttentionStore(paths.attention_db(state_dir), Blacklist(paths.blacklist(state_dir), errors)) \
+        if awareness else None
     server = AgentdServer(("127.0.0.1", args.port), hook_token, ui_token,
                           broker=ApprovalBroker(args.hook_timeout, args.margin),
                           gate=Gate(enabled=args.proactive, interaction_preset=interaction.name, state_scale=lambda: server.state_view.comment_scale(), db=store_db, db_lock=store_lock),
@@ -381,9 +385,7 @@ def main(secret_store=None):
                           interaction_preset=interaction.name, repository=repository)
     # The socket is bound: /health answers from here while the rest starts; daemon, so a fatal init error still exits.
     server.state_dir = state_dir
-    # The shell passes <support>/tts-token, so its logs folder is beside it (C9, C10).
-    logs = Path(args.tts_token_file).parent / "logs" if args.tts_token_file else state_dir / "logs"
-    server.errors = ErrorLog(appender(logs / ERROR_FILE))
+    server.errors = errors
     threading.Thread(target=flush_errors, args=(server,), daemon=True).start()
     server.startup_stage, server.degraded = "init", []
     serving = threading.Thread(target=server.serve_forever, daemon=True)

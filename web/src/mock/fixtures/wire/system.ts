@@ -133,7 +133,7 @@ const sum = (rows: WireUsage[]): WireUsage =>
 export const WIRE_DIAG_BUDGET: WireDiagBudget = {
   screenshots: { used: 37, reserved: 1, released: 3, limit: 200 },
   model: { ...sum(Object.values(BY_CALL)), cost_usd: 0.42, by_call: BY_CALL, by_channel: {} },
-  redactions: { key: 2, email: 5, phone: 0 },
+  redactions: { key: 2, email: 5, phone: 0, private_key: 0, card: 0, id_card: 0, ssn: 0 },
   updated_at: isoAt(14, 32),
 };
 

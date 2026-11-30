@@ -155,10 +155,10 @@ class LifecycleMixin:
                     from observation.timeline import Timeline
                     if attention is None and paths.attention_db(self.state_dir).is_file():
                         attention = dormant.enter_context(closing(AttentionStore(paths.attention_db(self.state_dir),
-                            Blacklist(paths.blacklist(self.state_dir)))))
+                            Blacklist(paths.blacklist(self.state_dir), self.errors))))
                     if timeline is None and paths.timeline_db(self.state_dir).is_file():
                         timeline = dormant.enter_context(closing(Timeline(paths.timeline_db(self.state_dir),
-                            Blacklist(paths.blacklist(self.state_dir)))))
+                            Blacklist(paths.blacklist(self.state_dir), self.errors))))
                 if attention is not None:
                     cleared = attention.clear_tables()
                     self.forget_user_state()

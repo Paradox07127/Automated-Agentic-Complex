@@ -8,7 +8,6 @@ import os
 import re
 import threading
 
-from daemon.error_record import FILE as ERROR_FILE, ErrorLog, appender
 from fsutil import atomic_write_json
 from infra.paths import COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID
 
@@ -49,10 +48,11 @@ HIDE_ALL = {"mode": "allow", "all": True, "bundles": set(), "names": set(), "dom
 
 
 class Blacklist:
-    def __init__(self, path):
+    def __init__(self, path, errors=None):
+        """errors: agentd's ErrorLog, where an unreadable file or an invalid title pattern is recorded; None records
+        nothing."""
         self.path = path
-        # An unreadable file or an invalid title pattern is recorded in <state>/logs, agentd's log without a shell.
-        self.errors = ErrorLog(appender(path.parent / "logs" / ERROR_FILE))
+        self.errors = errors
         if not path.exists():
             with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as stream:
                 stream.write(json.dumps(DEFAULTS, ensure_ascii=False, indent=2) + "\n")
@@ -82,8 +82,10 @@ class Blacklist:
                         titles.append(re.compile(p))
                     except re.error as error:
                         invalid.append(p)
-                        self.errors.record("blacklist_pattern_invalid", f"blacklist.json title pattern invalid: {error}",
-                                           detail=f"{self.path}: {error}")
+                        if self.errors is not None:
+                            self.errors.record("blacklist_pattern_invalid",
+                                               f"blacklist.json title pattern invalid: {error}",
+                                               detail=f"{self.path}: {error}")
                 rules = {"mode": data.get("mode") if data.get("mode") in MODES else "allow",
                          "bundles": set(data.get("bundle_ids", [])),
                          "names": {n.casefold() for n in data.get("app_names", [])},
@@ -94,8 +96,9 @@ class Blacklist:
                          "allow_domains": [d.casefold() for d in allow.get("domains", [])]}
             except (ValueError, TypeError, AttributeError) as error:
                 # Fail closed: a file that cannot be read hides every window until it is whole again.
-                self.errors.record("blacklist_unreadable", f"blacklist.json unreadable: {type(error).__name__}",
-                                   detail=f"{self.path}: {error}")
+                if self.errors is not None:
+                    self.errors.record("blacklist_unreadable", f"blacklist.json unreadable: {type(error).__name__}",
+                                       detail=f"{self.path}: {error}")
                 data, invalid, rules = {}, [], HIDE_ALL
             self.data, self.mode, self._rules, self.invalid_patterns = data, rules["mode"], rules, invalid
             self._mtime = mtime

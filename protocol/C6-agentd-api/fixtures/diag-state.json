@@ -232,7 +232,11 @@
     "redactions": {
       "key": 0,
       "email": 2,
-      "phone": 0
+      "phone": 0,
+      "private_key": 0,
+      "card": 0,
+      "id_card": 0,
+      "ssn": 0
     },
     "updated_at": "2026-11-03T04:32:36.399-05:00"
   },

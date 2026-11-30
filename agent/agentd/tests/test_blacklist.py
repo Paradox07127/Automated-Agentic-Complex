@@ -9,6 +9,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from daemon.error_record import ErrorLog  # noqa: E402
 from observation.blacklist import DEFAULTS, HIDDEN, Blacklist, bare_host, entry_hides  # noqa: E402
 
 
@@ -314,13 +315,17 @@ class BlacklistTest(unittest.TestCase):
         self.assertEqual(os.listdir(self.tmp.name), ["blacklist.json"])
 
     def errors(self):
-        """The records Blacklist wrote to <state>/logs/agentd-error.jsonl."""
-        log = Path(self.tmp.name) / "logs" / "agentd-error.jsonl"
-        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
+        """The records the Blacklists made by recording() wrote."""
+        return getattr(self, "records", [])
+
+    def recording(self):
+        """A Blacklist on self.path that records into self.records."""
+        self.records = getattr(self, "records", [])
+        return Blacklist(self.path, ErrorLog(lambda line: self.records.append(json.loads(line))))
 
     def test_invalid_title_regex_pattern_is_skipped_listed_and_recorded(self):
         self.path.write_text(json.dumps({**self.deny, "title_patterns": ["[unclosed", "工资"]}), encoding="utf-8")
-        bl = Blacklist(self.path)
+        bl = self.recording()
         self.assertTrue(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "工资条"}))
         self.assertFalse(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "notes"}))
         self.assertEqual(bl.invalid_patterns, ["[unclosed"])
@@ -334,7 +339,7 @@ class BlacklistTest(unittest.TestCase):
         for text in ("{not json", "[]", json.dumps({**self.deny, "bundle_ids": 5})):
             with self.subTest(text=text):
                 self.path.write_text(text, encoding="utf-8")
-                bl = Blacklist(self.path)
+                bl = self.recording()
                 for window in ({}, {"app": "TextEdit", "bundle_id": "com.apple.TextEdit", "title": "notes"},
                                {"app": "Safari", "bundle_id": "com.apple.Safari", "url_host": "example.com"}):
                     self.assertTrue(bl.hides(window))
@@ -350,7 +355,7 @@ class BlacklistTest(unittest.TestCase):
 
     def test_an_unreadable_file_is_not_overwritten_by_an_edit(self):
         self.path.write_text("{not json", encoding="utf-8")
-        bl = Blacklist(self.path)
+        bl = self.recording()
         for edit in (lambda: bl.add("app_names", "Notes"), lambda: bl.allow_add("app_names", "Notes"),
                      lambda: bl.set_mode("deny"), bl.restore_defaults):
             with self.assertRaises(RuntimeError):
@@ -359,7 +364,7 @@ class BlacklistTest(unittest.TestCase):
 
     def test_a_json_decode_error_names_where_it_failed(self):
         self.path.write_text("{not json", encoding="utf-8")
-        Blacklist(self.path)
+        self.recording()
         [record] = self.errors()
         self.assertIn("line 1 column 2", record["detail"])
 
