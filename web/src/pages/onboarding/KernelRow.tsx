@@ -13,7 +13,6 @@ export function KernelRow({ g }: { g: GuideSettings }) {
     <SetRow
       id="kernel"
       title={labelOf('kernel')}
-      alwaysShow
       control={<Select label={labelOf('kernel')} value={kernel} options={options} disabled={agentdOff || restarting} onChange={pickKernel} />}
     />
   );

@@ -10,7 +10,7 @@ import { navigate, useLandingFocus, type PageId } from './nav';
 import { PageExit } from './pageExit';
 import { getBridge } from '../bridge';
 import type { WireCapabilities } from '../pages/diag/wire';
-import { getPlugins, PLUGINS_REFRESH_EVENT, setRunningPlugins } from './plugins';
+import { getPlugins, setRunningPlugins } from './plugins';
 import { findRoute, useVisibleRoutes } from './registry';
 import { ToastHost } from './toast';
 import { useSystemTheme } from './useSystemTheme';
@@ -63,11 +63,9 @@ export function Layout() {
       wasUp = up;
       lastPid = pid;
     });
-    window.addEventListener(PLUGINS_REFRESH_EVENT, refresh);
     return () => {
       live = false;
       offRuntime();
-      window.removeEventListener(PLUGINS_REFRESH_EVENT, refresh);
     };
   }, []);
 

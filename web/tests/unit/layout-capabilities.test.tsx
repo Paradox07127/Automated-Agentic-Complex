@@ -7,7 +7,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { Layout } from '../../src/shell/Layout';
-import { getPlugins, requestPluginsRefresh } from '../../src/shell/plugins';
+import { getPlugins } from '../../src/shell/plugins';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsReset } from './plugins';
 
@@ -47,8 +47,10 @@ async function mount() {
 
 it('keeps the newest read when an older reply lands after it', async () => {
   const reads = heldCapabilities();
+  let runtime: (s: unknown) => void = () => {};
+  vi.spyOn(window.agenticComplex!.app, 'onRuntime').mockImplementation((f) => ((runtime = f as typeof runtime), () => {}));
   await mount();
-  act(() => requestPluginsRefresh());
+  act(() => runtime({ processes: { agentd: { state: 'running', pid: 2 } } }));
   const older = reads.slice(0, -1);
   await act(async () => reads.at(-1)!(running(true)));
   await act(async () => older.forEach((answer) => answer(running(false))));

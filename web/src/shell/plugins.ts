@@ -23,13 +23,6 @@ export function pluginState(saved: Readonly<Record<string, SettingValue | undefi
 let state: PluginState = DEFAULT_PLUGINS;
 const listeners = new Set<() => void>();
 
-/** Window event dispatched when a backend restart finishes so `main` re-reads `/capabilities`. */
-export const PLUGINS_REFRESH_EVENT = 'ac:plugins-refresh';
-
-export function requestPluginsRefresh(): void {
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event(PLUGINS_REFRESH_EVENT));
-}
-
 function apply(next: PluginState): void {
   if (PLUGINS.every((p) => next[p.id] === state[p.id])) return;
   state = next;
