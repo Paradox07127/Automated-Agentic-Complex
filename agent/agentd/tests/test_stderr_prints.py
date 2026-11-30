@@ -12,6 +12,8 @@ ALLOWED = {
     ("character_agent/integration.py", "idle runner cleanup: "): "owned by another change",
     ("character_agent/harness/acp_runner.py", "acp runner could not remove its workspace: "):
         "runs in the runner subprocess, which configures no logging",
+    ("character_agent/harness/codex_runner.py", "codex runner could not preseed its state database: "):
+        "runs in the runner subprocess, which configures no logging",
     ("character_agent/harness/tool_bridge.py", "MCP bridge refused: "):
         "the MCP bridge script the agent CLI runs by path; stdout is JSON-RPC and no logging is configured",
 }
