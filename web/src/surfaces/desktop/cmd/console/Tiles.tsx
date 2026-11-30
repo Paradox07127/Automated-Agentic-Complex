@@ -3,6 +3,7 @@ import { getBridge, type DesktopState } from '../../../../bridge';
 import { formatClock } from '../../../../domain';
 import { WatchKey, type Box } from '../../../../ui/game';
 import { runCmdAction, type RunItem } from '../ring/run';
+import { ROUND, rounded } from './Parts';
 import styles from './ConsoleSlot.module.css';
 
 /** The switches' actions, named as their failures say. */
@@ -51,19 +52,21 @@ export function Keys({ state, offline, noAvatar, tight, quickInput, quickBusy, s
   const hiddenUntil = state?.hiddenUntil ?? null;
   const pass = state?.clickThroughAll ?? false;
   const box: Box = { width: 72, height: tight ? 58 : 66 };
+  // Within the square key's own bounds (SQUARE), so the plate shows as before.
+  const pts = rounded(box.width * 0.034, box.height * 0.061, box.width * 0.946, box.height * 0.966, ROUND);
   const off = (reason: string | null) => (reason ?? (state ? undefined : '桌面悬浮层尚未连接'));
   const agentdOff = offline ? '未接入：无法连接后台服务' : null;
   const avatarOff = noAvatar ? '未接入：角色渲染进程未运行' : null;
   const unlinked = (reason: string | null) => (reason ? '未接入' : null);
   return (
     <div className={styles.keys} role="group" aria-label="快捷开关">
-      <WatchKey box={box} compact icon="send" title="快速输入" sub={unlinked(agentdOff) ?? state?.hotkeys.hk_quick} off={off(agentdOff) ?? (quickBusy ? '正在打开' : undefined)}
+      <WatchKey box={box} pts={pts} compact icon="send" title="快速输入" sub={unlinked(agentdOff) ?? state?.hotkeys.hk_quick} off={off(agentdOff) ?? (quickBusy ? '正在打开' : undefined)}
         onClick={quickInput} />
-      <WatchKey box={box} compact icon="moonz" title="免打扰" pressed={quiet != null} sub={unlinked(agentdOff) ?? (quiet != null ? `至 ${formatClock(quiet)}` : '30 分钟')}
+      <WatchKey box={box} pts={pts} compact icon="moonz" title="免打扰" pressed={quiet != null} sub={unlinked(agentdOff) ?? (quiet != null ? `至 ${formatClock(quiet)}` : '30 分钟')}
         off={off(agentdOff) ?? (working ? '正在切换' : undefined)} onClick={() => void run(quiet == null ? 'quiet' : 'quietEnd')} />
-      <WatchKey box={box} compact icon="eye" title="隐藏角色" pressed={hidden} sub={unlinked(avatarOff) ?? (hidden ? (hiddenUntil != null ? `至 ${formatClock(hiddenUntil)}` : '已隐藏') : '30 分钟')}
+      <WatchKey box={box} pts={pts} compact icon="eye" title="隐藏角色" pressed={hidden} sub={unlinked(avatarOff) ?? (hidden ? (hiddenUntil != null ? `至 ${formatClock(hiddenUntil)}` : '已隐藏') : '30 分钟')}
         off={off(avatarOff) ?? (working ? '正在切换' : undefined)} onClick={() => void run(hidden ? 'show' : 'hide')} />
-      <WatchKey box={box} compact icon="hand" title="鼠标穿透" pressed={pass} sub={unlinked(avatarOff) ?? (pass ? '穿透中' : state?.hotkeys.hk_pass)}
+      <WatchKey box={box} pts={pts} compact icon="hand" title="鼠标穿透" pressed={pass} sub={unlinked(avatarOff) ?? (pass ? '穿透中' : state?.hotkeys.hk_pass)}
         off={off(avatarOff) ?? (working ? '正在切换' : undefined)} onClick={() => void run('pass')} />
     </div>
   );

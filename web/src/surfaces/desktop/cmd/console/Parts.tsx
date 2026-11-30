@@ -1,24 +1,24 @@
 import { useEffect } from 'react';
 import { Btn } from '../../../../ui';
+import type { Pt } from '../../../../ui/game';
 import styles from './ConsoleSlot.module.css';
 
-/** The card's ground: the watch map's contour lines in the top right corner and the brief cards' corner ticks. */
-export function Plate() {
-  return (
-    <>
-      <svg className={styles.topo} viewBox="0 0 200 150" aria-hidden="true">
-        <path d="M40 0c20 30 70 40 90 70s50 50 70 60" />
-        <path d="M70 0c18 24 62 34 80 60s40 40 50 46" />
-        <path d="M100 0c14 18 50 26 64 46s28 30 36 34" />
-        <path d="M130 0c10 12 34 18 44 32s18 20 26 22" />
-        <path d="M160 0c6 8 20 12 26 20s10 12 14 14" />
-      </svg>
-      {(['tl', 'tr', 'bl', 'br'] as const).map((k) => (
-        <i key={k} className={styles.tick} data-at={k} aria-hidden="true" />
-      ))}
-    </>
+/** Corner radius of the popover's rounded shapes, in px. */
+export const ROUND = 8;
+
+/** The rectangle `l`,`t` to `r`,`b` with corners of radius `rad`, each corner traced in short steps. */
+export function rounded(l: number, t: number, r: number, b: number, rad: number): Pt[] {
+  const corners = [[r - rad, t + rad, -90], [r - rad, b - rad, 0], [l + rad, b - rad, 90], [l + rad, t + rad, 180]] as const;
+  return corners.flatMap(([cx, cy, from]) =>
+    Array.from({ length: 7 }, (_, i): Pt => {
+      const a = ((from + i * 15) * Math.PI) / 180;
+      return [cx + rad * Math.cos(a), cy + rad * Math.sin(a)];
+    }),
   );
 }
+
+/** `pts` as a CSS `d` value, to reshape a shared slab from the popover's stylesheet. */
+export const pathOf = (pts: readonly Pt[]) => `path("M${pts.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L')}Z")`;
 
 /** 退出's one step of confirmation, in place of the head row's title and keys; Escape or 取消 puts the row back. */
 export function QuitAsk({ cancel, quit }: { cancel: () => void; quit: () => void }) {

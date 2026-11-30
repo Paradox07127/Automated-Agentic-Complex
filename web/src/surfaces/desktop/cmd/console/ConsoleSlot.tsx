@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { getBridge, type DesktopState } from '../../../../bridge';
 import { keyText } from '../../../../bridge/platformText';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
@@ -6,10 +6,10 @@ import { usePlugins } from '../../../../shell/plugins';
 import { resolveWorkRoute } from '../../../../shell/resolveWorkRoute';
 import { ErrBar } from '../../../../ui/ErrBar';
 import { Icon } from '../../../../ui/Icon';
-import { CharCard, CloseKey, DarkRow, ExitKey, MicroLabel, NewsBanner, PowerMark, PowerState, StatusLamp, StatusRow, TopIcon, WhiteCapsule, YellowKey } from '../../../../ui/game';
+import { CharCard, CloseKey, DarkRow, ExitKey, NewsBanner, PowerMark, PowerState, StatusLamp, StatusRow, TopIcon, WhiteCapsule, YellowKey } from '../../../../ui/game';
 import { consoleDemo } from './demos';
 import { doingOf, statusCells, useRecent, useRuntime, waitingOf } from './model';
-import { Plate, QuitAsk } from './Parts';
+import { pathOf, QuitAsk, ROUND, rounded } from './Parts';
 import { Keys } from './Tiles';
 import styles from './ConsoleSlot.module.css';
 
@@ -22,6 +22,8 @@ interface ConsoleSlotProps {
 
 /** The card's content width: 344 less its 1.5 px rims and the body's 12 px sides. */
 const INNER = 317;
+/** Her card's height. */
+const CARD_H = 66;
 /** Below this much room under the menu bar the card takes its short form before its middle scrolls. */
 const TIGHT_BELOW = 540;
 
@@ -55,6 +57,13 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const unread = recent.filter((r) => r.unread);
   const character = state?.character ?? null;
   const head = roster?.find((c) => c.active)?.head ?? null;
+  const newsHeight = tight ? 62 : 70;
+  // The shared card and banner slabs, reshaped by the stylesheet; the banner keeps its sprite's margins.
+  const shapes = {
+    '--console-r': `${ROUND}px`,
+    '--char-d': pathOf(rounded(0, 0, INNER, CARD_H, ROUND)),
+    '--news-d': pathOf(rounded(INNER * 0.008, newsHeight * 0.029, INNER * 0.992, newsHeight * 0.983, ROUND)),
+  } as CSSProperties;
 
   const go = (target: NavTarget) => {
     bridge.window.openMain(navRoute(target));
@@ -95,21 +104,18 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const cells = statusCells(runtime, state?.pips.helper, offline);
   // Its name, Operator and doing lines need the full height in the short form too.
   const card = (
-    <CharCard box={{ width: INNER, height: 66 }} compact name={character?.name ?? '角色'} head={head}
+    <CharCard box={{ width: INNER, height: CARD_H }} compact name={character?.name ?? '角色'} head={head}
       doing={offline ? '—' : (doingOf(presence) ?? '—')} onClick={() => go({ page: 'character' })} />
   );
   return (
-    <section className={styles.card} style={maxHeight === undefined ? undefined : { maxHeight }} data-slot="console" data-region="" data-tight={tight || undefined}
+    <section className={styles.card} style={maxHeight === undefined ? shapes : { ...shapes, maxHeight }} data-slot="console" data-region="" data-tight={tight || undefined}
       role="dialog" aria-label="Agentic Complex 菜单">
-      <Plate />
       <header className={styles.head}>
-        <span className={styles.slash} aria-hidden="true" />
         {asking ? (
           <QuitAsk cancel={cancelQuit} quit={() => void bridge.desktop.action('quit')} />
         ) : (
           <>
             <span className={styles.ttl}>
-              <MicroLabel>{getBridge().platform === 'windows' ? 'System Tray' : 'Menu Bar'}</MicroLabel>
               <b>Agentic Complex</b>
             </span>
             <ExitKey onClick={() => setAsking(true)} />
@@ -161,7 +167,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
               </div>
             )}
             {unread.length > 0 && (
-              <NewsBanner box={{ width: INNER, height: tight ? 62 : 70 }} still={document.documentElement.classList.contains('still')}
+              <NewsBanner box={{ width: INNER, height: newsHeight }} still={document.documentElement.classList.contains('still')}
                 items={unread.map((r) => ({ kind: '播报', title: r.text, at: r.time, go: () => openAnnouncement(r.id) }))}
                 count={unread.length} onReadAll={markAllRead} />
             )}

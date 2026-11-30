@@ -1,5 +1,5 @@
-/* The menu bar popover: the watch panel in miniature, a glass plate with the map's dot grid, contour lines top right and
-   corner ticks; the head stays put while the middle scrolls. */
+/* The menu bar popover: the watch panel in miniature on a glass plate with the map's dot grid, its cards and keys
+   rounded; the head stays put while the middle scrolls. */
 .card {
   position: relative;
   display: flex;
@@ -16,37 +16,7 @@
   animation: console-in var(--ef-dur-g-panel-in) var(--ef-ease-g-enter);
 }
 
-.topo {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 200px;
-  height: 150px;
-  opacity: 0.09;
-  pointer-events: none;
-}
-
-.topo path {
-  fill: none;
-  stroke: var(--ef-text-1);
-  stroke-width: 0.8;
-}
-
-.tick {
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  border: 0 solid var(--ef-text-1);
-  opacity: 0.55;
-  pointer-events: none;
-}
-
-.tick[data-at='tl'] { top: 3px; left: 3px; border-top-width: 1.5px; border-left-width: 1.5px; }
-.tick[data-at='tr'] { top: 3px; right: 3px; border-top-width: 1.5px; border-right-width: 1.5px; }
-.tick[data-at='bl'] { bottom: 3px; left: 3px; border-bottom-width: 1.5px; border-left-width: 1.5px; }
-.tick[data-at='br'] { bottom: 3px; right: 3px; border-bottom-width: 1.5px; border-right-width: 1.5px; }
-
-/* Head: the clock strip's yellow slash, the name, 设置 and the close key. */
+/* Head: the name, 退出, 设置 and the close key. */
 .head {
   position: relative;
   display: flex;
@@ -54,17 +24,7 @@
   align-items: center;
   gap: 10px;
   height: 52px;
-  padding: 0 10px 0 22px;
-}
-
-.slash {
-  position: absolute;
-  top: 13px;
-  left: 9px;
-  width: 5px;
-  height: 26px;
-  background: var(--ef-g-yellow);
-  transform: skewX(-20deg);
+  padding: 0 10px 0 12px;
 }
 
 .ttl {
@@ -133,6 +93,29 @@
   margin-left: 32px;
 }
 
+/* The shared card and banner slabs take the rounded outlines ConsoleSlot sets (--char-d, --news-d). */
+.body [data-stub='CharCard'] [data-tone] > svg path {
+  d: var(--char-d);
+}
+
+.body [data-stub='NewsBanner'] [data-tone] > svg path {
+  d: var(--news-d);
+}
+
+.body [data-sec='waiting'] [data-stub='DarkRow'] {
+  border-radius: var(--console-r);
+  overflow: hidden;
+}
+
+/* 打开主窗口 as a capsule, its icon block a disc at the round end. */
+.body [data-stub='YellowKey'] > span {
+  clip-path: inset(0 round 999px);
+}
+
+.body [data-stub='YellowKey'] > span > span:first-child {
+  clip-path: circle(50%);
+}
+
 .more {
   display: inline-flex;
   align-items: center;
@@ -146,6 +129,11 @@
   display: flex;
   justify-content: space-between;
   padding: 2px 4px 4px 0;
+}
+
+/* An on key's yellow band follows the rounded foot. */
+.keys [aria-pressed='true'] [data-tone] > span > span:first-child {
+  border-radius: 0 0 var(--console-r) var(--console-r);
 }
 
 .note {
@@ -180,11 +168,6 @@
 /* Short screens: the room under the menu bar is less than the full card. */
 .card[data-tight] .head {
   height: 44px;
-}
-
-.card[data-tight] .slash {
-  top: 10px;
-  height: 24px;
 }
 
 .card[data-tight] .body {
