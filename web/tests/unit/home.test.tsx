@@ -565,6 +565,32 @@ describe('home with the plug-ins at their defaults', () => {
     expect((await screen.findByRole('button', { name: /^今日任务/ }, { timeout: 3000 })).textContent).toContain('进行中 0');
   });
 
+  it('with AI 对话 alone 提醒 and 待处理 lead to the 每日简报 switch, not its 已关闭 page', async () => {
+    mount();
+    for (const name of ['提醒', '待处理 已关闭']) {
+      window.location.hash = '';
+      fireEvent.click(await screen.findByRole('button', { name }));
+      expect(window.location.hash).toBe('#/settings?group=privacy&item=plugins.daily_brief&focus=set-plugins.daily_brief');
+    }
+  });
+
+  it('with 个人代理 on and 每日简报 off the disc lands on /tasks, and reminders on the 每日简报 switch', async () => {
+    pluginsOn('personal_agent');
+    mount();
+    const disc = await screen.findByRole('region', { name: '待处理' });
+    const first = await within(disc).findByRole('group', { name: /^(审批|提问|复核)：/ }, { timeout: 3000 });
+    fireEvent.click(within(first).getAllByRole('button')[0]!);
+    expect(window.location.hash).toMatch(/^#\/tasks\??$/);
+    window.location.hash = '';
+    fireEvent.click(within(disc).getByRole('button', { name: /^另有 \d+ 件待处理$/ }));
+    expect(window.location.hash).toMatch(/^#\/tasks\??$/);
+    for (const name of ['提醒', /^提醒：.+ \S+$/]) {
+      window.location.hash = '';
+      fireEvent.click(await screen.findByRole('button', { name }, { timeout: 3000 }));
+      expect(window.location.hash).toBe('#/settings?group=privacy&item=plugins.daily_brief&focus=set-plugins.daily_brief');
+    }
+  });
+
   it('shows pending approvals and running items when 个人代理 is on and 每日简报 is off, linking to /tasks', async () => {
     pluginsOn('personal_agent');
     mount();

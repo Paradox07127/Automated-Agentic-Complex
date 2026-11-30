@@ -14,6 +14,7 @@ import { OPEN_PALETTE } from '../../shell/Layout';
 import { useGo, type PageId } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason, routeOff, useVisibleRoutes } from '../../shell/registry';
+import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn, Dialog, fxCalm, Stage3D, useGameClip } from '../../ui';
 import { CharCard, CloseKey, NewsBanner, PowerMark, PowerState, TopIcon, WatchKey, type NewsItem } from '../../ui/game';
 import { nextReminder, reminderTime, runRows } from '../overview/briefModel';
@@ -165,7 +166,7 @@ export function HomePage() {
   const t0 = localMidnight(now);
   const delivered = deliveriesOn && q.data ? snap.deliveries.filter((d) => !d.redacted && d.produced_at >= t0).sort((a, b) => b.produced_at - a.produced_at)[0] : undefined;
   const news: NewsItem[] = [
-    ...(next ? [{ kind: '提醒', title: next.title, at: reminderTime(next.due_at, now), go: () => go({ page: 'overview', focus: 'reminders' }) }] : []),
+    ...(next ? [{ kind: '提醒', title: next.title, at: reminderTime(next.due_at, now), go: () => go(resolveWorkRoute(plugins, { kind: 'reminders' })) }] : []),
     ...(delivered ? [{ kind: '交付', title: delivered.title, at: formatClock(delivered.produced_at), go: () => go({ page: 'tasks', sel: delivered.task_id }) }] : []),
   ];
   // A key taking focus out of the window would scroll the page itself; the list scrolls it in.
@@ -228,7 +229,7 @@ export function HomePage() {
             {settings && <TopIcon box={TOP_ICONS[0]} icon="settings" label={settings.title} named g="topBtn1" onClick={() => go({ page: 'settings' })} />}
             {today && (
               <>
-                <TopIcon box={TOP_ICONS[1]} icon="bell" label="提醒" named g="topBtn3" onClick={() => go({ page: 'overview', focus: 'reminders' })} />
+                <TopIcon box={TOP_ICONS[1]} icon="bell" label="提醒" named g="topBtn3" onClick={() => go(resolveWorkRoute(plugins, { kind: 'reminders' }))} />
                 <TopIcon
                   box={TOP_ICONS[2]}
                   icon="warn"
@@ -236,7 +237,7 @@ export function HomePage() {
                   named
                   dot={waiting ? (attended ? 'live' : 'still') : undefined}
                   g="topBtn4"
-                  onClick={() => go(todayOn ? { page: 'overview', focus: 'pending' } : { page: 'tasks' })}
+                  onClick={() => go(resolveWorkRoute(plugins, { kind: 'pending' }))}
                 />
               </>
             )}

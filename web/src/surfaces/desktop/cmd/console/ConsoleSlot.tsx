@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { getBridge, type DesktopState } from '../../../../bridge';
 import { keyText } from '../../../../bridge/platformText';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
+import { usePlugins } from '../../../../shell/plugins';
+import { resolveWorkRoute } from '../../../../shell/resolveWorkRoute';
 import { ErrBar } from '../../../../ui/ErrBar';
 import { Icon } from '../../../../ui/Icon';
 import { CharCard, CloseKey, DarkRow, ExitKey, MicroLabel, NewsBanner, PowerMark, PowerState, StatusLamp, StatusRow, TopIcon, WhiteCapsule, YellowKey } from '../../../../ui/game';
@@ -33,6 +35,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const cancelQuit = useCallback(() => setAsking(false), []);
   const [demo] = useState(consoleDemo);
   const runtime = useRuntime();
+  const plugins = usePlugins();
   const recent = useRecent();
   const [roster, setRoster] = useState<Awaited<ReturnType<typeof bridge.character.list>>>();
   useEffect(() => {
@@ -153,7 +156,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
             <YellowKey label="打开主窗口" icon="side" micro="Home" block hint={keyText('⌘0')} autoFocus onClick={() => go({ page: 'home' })} />
             {waiting && (
               <div data-sec="waiting">
-                <DarkRow title={waiting.title} sub={waiting.kind} mark="new" compact onPress={() => go({ page: 'overview', focus: 'pending' })}
+                <DarkRow title={waiting.title} sub={waiting.kind} mark="new" compact onPress={() => go(resolveWorkRoute(plugins, { kind: 'pending' }))}
                   end={<span className={styles.more}>{waiting.total > 1 && `还有 ${waiting.total - 1} 项`}<Icon name="chev" size={16} /></span>} />
               </div>
             )}

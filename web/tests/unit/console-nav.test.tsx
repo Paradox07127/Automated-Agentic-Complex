@@ -6,6 +6,7 @@ import type { DesktopAnchor, DesktopCommand, AgenticComplexBridge } from '../../
 import { createQueryClient } from '../../src/data/queryClient';
 import { ConsoleRoot } from '../../src/surfaces/desktop/ConsoleRoot';
 import { stubMatchMedia } from './mediaStub';
+import { pluginsReset } from './plugins';
 
 // 控制台 on `stack.html#/console`, its own panel under the menu bar item.
 
@@ -15,6 +16,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   delete window.agenticComplex;
   window.location.hash = '';
+  pluginsReset();
 });
 
 function stackBridge(): AgenticComplexBridge {
@@ -23,8 +25,8 @@ function stackBridge(): AgenticComplexBridge {
   return bridge;
 }
 
-function mount() {
-  window.location.hash = '#/console?still=1';
+function mount(plugins = '') {
+  window.location.hash = `#/console?still=1${plugins ? `&plugins=${plugins}` : ''}`;
   return render(
     <QueryClientProvider client={createQueryClient()}>
       <ConsoleRoot />
@@ -164,6 +166,24 @@ describe('控制台 page links', () => {
     expect(openMain).toHaveBeenCalledExactlyOnceWith('/home?still=1');
     expect(screen.queryByRole('dialog', { name: 'Agentic Complex 菜单' })).toBeNull();
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('the waiting row opens the 每日简报 switch with AI 对话 alone, and the tasks page with 个人代理 on', async () => {
+    for (const [plugins, want] of [['', '/settings?group=privacy&item=plugins.daily_brief&focus=set-plugins.daily_brief&still=1'], ['light_ai,personal_agent', '/tasks?still=1']]) {
+      const bridge = stackBridge();
+      const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
+      mount(plugins);
+      await screen.findByRole('dialog', { name: 'Agentic Complex 菜单' });
+      const row = await vi.waitFor(() => {
+        const b = document.querySelector<HTMLElement>('[data-sec="waiting"] [role="button"], [data-sec="waiting"] button');
+        if (!b) throw new Error('no waiting row');
+        return b;
+      });
+      fireEvent.click(row);
+      expect(openMain).toHaveBeenCalledExactlyOnceWith(want);
+      cleanup();
+      vi.restoreAllMocks();
+    }
   });
 
   it('keeps the menu open on a failed quick input handoff and retries', async () => {

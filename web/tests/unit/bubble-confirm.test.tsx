@@ -7,8 +7,9 @@ import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { bubbleCards } from '../../src/surfaces/desktop/bubble/demo';
 import { DECLINED_TOAST } from '../../src/surfaces/stack/useStackActions';
 import { stubMatchMedia } from './mediaStub';
+import { pluginsReset } from './plugins';
 
-// 要你批准 on the white paper card beside her head: 详情 lands on its row on 每日简报, and a dangerous one wears the red tape.
+// 要你批准 on the white paper card beside her head: 详情 lands where an open plug-in shows it, and a dangerous one wears the red tape.
 
 stubMatchMedia();
 afterEach(() => {
@@ -16,14 +17,15 @@ afterEach(() => {
   vi.restoreAllMocks();
   delete window.agenticComplex;
   window.location.hash = '';
+  pluginsReset();
 });
 
 type Card = StackPayload['cards'][number];
 
-function mountBubble() {
+function mountBubble(plugins = '') {
   const bridge: AgenticComplexBridge = createFakeBridge({ surface: 'stack', still: true });
   window.agenticComplex = bridge;
-  window.location.hash = '#/bubble';
+  window.location.hash = plugins ? `#/bubble?plugins=${plugins}` : '#/bubble';
   let cards: ((p: StackPayload) => void) | null = null;
   vi.spyOn(bridge.stack, 'onCards').mockImplementation((cb) => {
     cards = cb;
@@ -37,15 +39,33 @@ function mountBubble() {
 const demoCard = (demo: string): Card => bubbleCards(demo)!.cards[0]!;
 
 describe('the bubble approval card', () => {
-  it('详情 opens 每日简报 on the approval itself, so the page stays there instead of forwarding to 任务', async () => {
+  async function details(plugins: string) {
     const approval = demoCard('confirm');
-    const b = mountBubble();
+    const b = mountBubble(plugins);
     const open = vi.spyOn(b.bridge.window, 'openMain').mockImplementation(() => {});
     await b.cards([approval]);
     const card = screen.getByRole('alertdialog', { name: /^待批准：/ });
     fireEvent.click(within(card).getByRole('button', { name: '详情' }));
     expect(open).toHaveBeenCalledTimes(1);
-    const route = open.mock.calls[0]![0];
+    return open.mock.calls[0]![0];
+  }
+
+  it('详情 with AI 对话 alone opens the 每日简报 switch, not its 已关闭 page', async () => {
+    const route = await details('');
+    expect(route.startsWith('/settings?')).toBe(true);
+    const q = new URLSearchParams(route.slice(route.indexOf('?') + 1));
+    expect(q.get('item')).toBe('plugins.daily_brief');
+    expect(q.get('focus')).toBe('set-plugins.daily_brief');
+  });
+
+  it('详情 with 个人代理 on and 每日简报 off opens the tasks page', async () => {
+    const route = await details('light_ai,personal_agent');
+    expect(route).toMatch(/^\/tasks\?(still=1)?$/);
+  });
+
+  it('详情 with 每日简报 on opens it on the approval itself', async () => {
+    const approval = demoCard('confirm');
+    const route = await details('light_ai,daily_brief');
     expect(route.startsWith('/overview?')).toBe(true);
     const q = new URLSearchParams(route.slice(route.indexOf('?') + 1));
     expect(q.get('focus')).toBe(`item-${approval.id}`);

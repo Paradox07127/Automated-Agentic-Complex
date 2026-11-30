@@ -2,6 +2,8 @@ import { useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, t
 import type { PendingItem, Question } from '../../domain';
 import { dangerRuleText } from '../../features/approval';
 import type { Go } from '../../shell/nav';
+import { usePlugins } from '../../shell/plugins';
+import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn, Icon } from '../../ui';
 import { KIND_LABEL, requestKey } from '../overview/pending';
 import { Slab, unit } from '../../ui/game/Slab';
@@ -34,7 +36,8 @@ const QUICK = 3;
 
 /** The first waiting item, decided here: an approval by 批准 / 拒绝, a one-question choice by its options. */
 function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go: Go }) {
-  const open = () => go({ page: 'overview', sel: item.id, focus: `item-${item.id}` });
+  const plugins = usePlugins();
+  const open = () => go(resolveWorkRoute(plugins, { kind: 'item', id: item.id }));
   // A call that hit a danger rule is not approved from here in one click: its card on 每日简报 shows the whole command.
   const danger = item.kind !== 'review' && item.dangerous ? dangerRuleText(item.danger_rule ?? '') : null;
   const one = item.kind === 'question' && item.interaction_kind === 'question' && item.questions.length === 1 ? item.questions[0] : undefined;
@@ -164,6 +167,7 @@ const GESTURE_GAP_MS = 150;
 
 /** The centre disc over the map: tabs for what waits on the user and what runs, over today's report. */
 export function Disc({ title, urgent, report, running, act, go, off }: DiscProps) {
+  const plugins = usePlugins();
   const tabs: Tab[] = ['pending', ...(running ? (['running'] as const) : [])];
   const [picked, setPicked] = useState<Tab | null>(null);
   const tab = picked && tabs.includes(picked) ? picked : urgent.length > 0 || !running?.length ? 'pending' : 'running';
@@ -248,7 +252,7 @@ export function Disc({ title, urgent, report, running, act, go, off }: DiscProps
           <>
             <Focus key={requestKey(first)} item={first} act={act} go={go} />
             {rest.length > 0 && (
-              <button type="button" className={styles.row} aria-label={`另有 ${rest.length} 件待处理`} onClick={() => go({ page: 'overview', focus: 'pending' })}>
+              <button type="button" className={styles.row} aria-label={`另有 ${rest.length} 件待处理`} onClick={() => go(resolveWorkRoute(plugins, { kind: 'pending' }))}>
                 <Icon name="hand" size={14} />
                 <span className={styles.rowT}>另有 {rest.length} 件</span>
                 <Icon name="chev" size={12} />

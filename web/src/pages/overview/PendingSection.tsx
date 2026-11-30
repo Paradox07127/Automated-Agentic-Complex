@@ -2,6 +2,8 @@ import { useRef, useState, type ReactNode } from 'react';
 import type { PendingItem, Question, Session, VisualStateKey } from '../../domain';
 import { ApprovalCard, approvalView, QuestionBox } from '../../features/approval';
 import { useDevMode } from '../../shell/devMode';
+import { usePlugins } from '../../shell/plugins';
+import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn, Empty, Fold, Paper, Receipt, Region, StatusTag, type RegionSource } from '../../ui';
 import { ExpandRow } from '../../ui/game';
 import { CompleteFx, GroupHead, useCellIn } from './MissionFx';
@@ -139,6 +141,7 @@ function openSession(p: PendingSectionProps, item: PendingItem) {
 function Focus(p: PendingSectionProps & { item: PendingItem }) {
   const { item, now, at, go } = p;
   const dev = useDevMode();
+  const plugins = usePlugins();
   const [busy, setBusy] = useState(false);
   const send = (decide: Promise<void>) => {
     setBusy(true);
@@ -182,7 +185,7 @@ function Focus(p: PendingSectionProps & { item: PendingItem }) {
       <h4 className={styles.cardT}>{item.title}</h4>
       {item.verification_source === 'unverified' && <p className={styles.warnText}>▲ 未经验证</p>}
       <div className={styles.btnRow}>
-        <Btn variant="secondary" size="sm" tail="chev" onClick={() => go({ page: 'overview', sel: item.id, focus: `item-${item.id}` })}>
+        <Btn variant="secondary" size="sm" tail="chev" onClick={() => go(resolveWorkRoute(plugins, { kind: 'item', id: item.id }))}>
           前往复核
         </Btn>
       </div>

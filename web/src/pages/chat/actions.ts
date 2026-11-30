@@ -20,6 +20,8 @@ import {
   type WireInteraction,
 } from '../../domain';
 import type { TaskAction } from '../../features/task';
+import { getPlugins } from '../../shell/plugins';
+import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import type { PushToast } from '../../shell/toast';
 import { sendOpened } from '../tasks/deliveryCalls';
 import type { TasksLocal, TasksView } from '../tasks/model';
@@ -173,7 +175,7 @@ export function createChatActions(d: ChatDeps) {
         if (d.character != null && d.present != null && d.character !== d.present) throw { code: 'character_not_present' };
         const title = ellipsize(text, 16);
         await post('/agent/jobs', { title, text });
-        d.push(`已派发任务：${title}`, { action: { label: '查看任务', onClick: () => navigate({ page: 'overview' }) } });
+        d.push(`已派发任务：${title}`, { action: { label: '查看任务', onClick: () => navigate(resolveWorkRoute(getPlugins(), { kind: 'jobs' })) } });
         d.reload.tasks();
       }),
 

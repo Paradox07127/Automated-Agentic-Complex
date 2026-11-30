@@ -3,6 +3,8 @@ import { getBridge, type DesktopAnchor, type DesktopState, type DockReason, type
 import { formatClock } from '../../domain';
 import { useSystemTheme } from '../../shell/useSystemTheme';
 import { navRoute, type NavTarget } from '../../shell/nav';
+import { usePlugins } from '../../shell/plugins';
+import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn } from '../../ui/Btn';
 import { AvatarLoadingStackCard } from '../stack/cards/AvatarLoadingStackCard';
 import { VoiceHintStackCard } from '../stack/cards/VoiceHintStackCard';
@@ -88,6 +90,7 @@ export function BubbleRoot() {
 
   const anchor = useAnchor();
   const state = useDesktopState();
+  const plugins = usePlugins();
   const [demo] = useState(fakeDemo);
   const [demoCards] = useState(() => bubbleCards(demo));
   const [demoLine] = useState(() => bubbleLine(demo));
@@ -309,7 +312,7 @@ export function BubbleRoot() {
       <ConfirmCard key={confirm.id} card={confirm} more={waiting} tail={tail} note={decideNote?.text ?? null} act={(a) => {
         if (a.type === 'collapse') setUnfolded(0);
         act(a);
-      }} onDetails={() => bridge.window.openMain(navRoute({ page: 'overview', sel: confirm.id, focus: `item-${confirm.id}` }))} />
+      }} onDetails={() => bridge.window.openMain(navRoute(resolveWorkRoute(plugins, { kind: 'item', id: confirm.id })))} />
     );
   } else if (!docked && (said || extra)) {
     body = (
