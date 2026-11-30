@@ -38,7 +38,7 @@ FOCUS_SETTLE = 10.0  # seconds the focus stays on another window before a walk t
 FOCUS_WALK_P = 0.5  # chance of that walk, drawn once per focus run
 FOCUS_WALK_GAP = 60.0  # seconds from the last short walk sent to a focus walk
 STILL = ("typing", "meeting", "gaming", "switching")  # ActivityContext activities with no focus walk
-KEPT = 64  # behaviors whose state a receipt can still find
+KEPT = 64  # behaviors that ended, latest last, whose state a receipt can still find, besides every one that runs
 DEFAULT_SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True}
 ATTEND = ("awaiting_approval", "awaiting_input", "error", "done")
 ACCOMPANY = ("thinking", "running_tool", "compacting", "subagent", "background")
@@ -472,10 +472,13 @@ class Spatial:
 
     def running(self):
         """Every behavior that runs, oldest first (the C1 snapshot's `behaviors`), but an expired sit the renderer stands
-        her up from and what plays within it; [] when none does."""
+        her up from and what plays within it or within a sit that ended; [] when none does."""
         with self._lock:
-            return [dict(record["behavior"]) for record in self.active.values() if not record.get("exiting")
-                    and not (self.active.get(record["spec"].get("within")) or {}).get("exiting")]
+            def shown(record):
+                sit = record["spec"].get("within")
+                return not record.get("exiting") and (sit is None or sit in self.active
+                                                      and not self.active[sit].get("exiting"))
+            return [dict(record["behavior"]) for record in self.active.values() if shown(record)]
 
     def facing_available(self):
         with self._lock:
@@ -537,19 +540,17 @@ class Spatial:
             self.capabilities = dict(capabilities)
             self._unsupported.clear()
             self._event_key = self._posture_key = None
-            for record in list(self.active.values()):
-                b = record["behavior"]
-                if not self._capable(b["type"], b["target"]):
-                    self._end(record, "switch_off")
-                    self.publish("behavior_cancel", {"behavior_id": b["behavior_id"], "reason": "switch_off",
-                                                     "turn_generation": self.generation()})
             # a renderer that no longer plays chain performs would renew none: the chooser goes on clip by clip
-            chains = [] if self._chains() else [r for r in self.active.values() if self._steps(r) is not None]
-            for record in chains:
+            chains = not self._chains()
+            ended = [r for r in self.active.values()
+                     if not self._capable(r["behavior"]["type"], r["behavior"]["target"])
+                     or chains and self._steps(r) is not None]
+            for record in ended:
                 self._end(record, "switch_off")
                 self.publish("behavior_cancel", {"behavior_id": record["behavior"]["behavior_id"],
                                                  "reason": "switch_off", "turn_generation": self.generation()})
-            if self.chooser is not None and any(r["behavior"]["behavior_id"] == self._base_id for r in chains):
+            if self.chooser is not None and any(r["behavior"]["behavior_id"] == self._base_id
+                                                and self._steps(r) is not None for r in ended):
                 self._trace_clock()
                 self.chooser.interrupt(*self._played())
             return dict(self.capabilities)
@@ -619,8 +620,7 @@ class Spatial:
         with self._lock:
             if s is not None:
                 self._trace_observed(s, "receipt")
-            # the history keeps KEPT records, which may leave out one that still runs
-            record = self.active.get(body["behavior_id"]) or self.records.get(body["behavior_id"])
+            record = self.records.get(body["behavior_id"])
             if record is None:
                 return False, "unknown_behavior"
             if record["phase"] in c1.ENDED:
@@ -637,6 +637,7 @@ class Spatial:
                 # only `completed` makes an arrival or a release a fact; a lost Avatar is neither done nor cut.
                 record["outcome"] = "lost" if body.get("reason") == "connection_lost" else OUTCOMES[phase]
                 self.active.pop(body["behavior_id"], None)
+                self.records.move_to_end(body["behavior_id"])
                 if record["behavior"]["priority"] == 0 and set(record["behavior"]["channels"]) & {"full_body", "contact"} \
                         and not record["spec"].get("chosen"):
                     self._recovery_at = max(self._recovery_at, now + self.recovery_delay)
@@ -650,21 +651,15 @@ class Spatial:
                 self._restore(record["behavior"]["replaces"], now)
                 if body["behavior_id"] == self._base_id and not record["spec"].get("loop"):
                     self._unchoose(record)
-            if phase == "rejected" and body.get("reason") == "unsupported":
+            # what another character's renderer could not run says nothing of the one loaded now
+            if phase == "rejected" and body.get("reason") == "unsupported" \
+                    and record["character"] == self.capability_character:
                 behavior = record["behavior"]
                 if self._steps(record) is not None:  # the renderer may still play one clip per perform
                     self._chains_off = True
                 else:
                     self._unsupported[_unsupported_key(behavior["type"], behavior["target"],
                                                        behavior.get("variant"))] = now + UNSUPPORTED_FOR
-            if phase in ("completed", "cancelled", "expired") and record["ended"] is None \
-                    and body["behavior_id"] == self._base_id and self._steps(record) is not None:
-                self._chain_over(record, phase)
-            # a sitting loop the renderer refused or left on its own: the chooser goes on from what the base layer plays
-            if phase in ("cancelled", "rejected", "expired") and record["ended"] is None \
-                    and body["behavior_id"] == self._base_id and record["spec"].get("loop") \
-                    and self.chooser.pack.posture(record["spec"]["clip"]["id"]) != "stand":
-                self._unchoose(record)
             spec = record["spec"]
             # the Performer's asked-for motion or action is not proposed again
             if phase == "rejected" and body.get("reason") == "busy" \
@@ -673,7 +668,15 @@ class Spatial:
                     del self._busy[key]
                 self._busy[_key(spec)] = now + BUSY_FOR
             elif phase in c1.ENDED and phase != "rejected":
-                self._busy.clear()
+                self._busy.clear()  # before the choice that waited for this end goes out
+            if phase in ("completed", "cancelled", "expired") and record["ended"] is None \
+                    and body["behavior_id"] == self._base_id and self._steps(record) is not None:
+                self._chain_over(record, phase)
+            # a sitting loop the renderer refused or left on its own: the chooser goes on from what the base layer plays
+            if phase in ("cancelled", "rejected", "expired") and record["ended"] is None \
+                    and body["behavior_id"] == self._base_id and record["spec"].get("loop") \
+                    and self.chooser.pack.posture(record["spec"]["clip"]["id"]) != "stand":
+                self._unchoose(record)
             if phase == "cancelled" and body.get("reason") == "user_play":
                 self._user_play = True  # its started may come after this receipt
             if body.get("reason") == "connection_lost":
@@ -1060,7 +1063,7 @@ class Spatial:
                 else (self.trace_id(), None)
             freed = body["origin"] == "local" and self._local_busy and not body["busy"]
             steps = None if record is None or body["origin"] != "agent" else self._steps(record)
-            if body["origin"] == "user" and body["phase"] != "started" and self._user_play \
+            if body["origin"] == "user" and body["phase"] != "started" and not body["busy"] and self._user_play \
                     or record is not None and record["spec"].get("chosen") and body["phase"] in ("cycle_end", "ended") \
                     or steps is not None and body["phase"] == "started" or freed:
                 self._trace_clock()
@@ -1081,7 +1084,7 @@ class Spatial:
             if body["origin"] == "user":
                 if body["phase"] == "started":
                     self._user_play = True
-                else:
+                elif not body["busy"]:  # a busy end of one clip: the user's next one follows
                     self._busy.clear()
                     self._user_play_over()
                 return
@@ -1368,15 +1371,17 @@ class Spatial:
         """Renews the chosen base loop, or the chain perform that holds a loop, before its ttl_s runs out, and proposes
         the chooser's loop when the base layer does not play it (at the start, after another owner or the stage took the
         body), with the playhead's blend. Nothing while her local reaction or the renderer's exit from a sit holds the
-        body, and no proposal while a chain perform holds the base layer or, but for a rest loop, while the fullscreen
-        give-way holds."""
+        body, and no proposal while a chain perform the chooser plays or released holds the base layer or, but for a
+        rest loop, while the fullscreen give-way holds."""
         if self._user_play or self._local_busy or any(r.get("exiting") for r in self.active.values()):
             return
         base = self.active.get(self._base_id)
         steps = self._steps(base)
+        if steps is not None and not base.get("ending") and self.chooser.playhead()[0] not in steps:
+            steps = None  # the chooser left it while its choice could not go out: its loop takes the base layer
         # a released chain perform is not renewed: at least LOOP_RENEW of its ttl_s is left for the steps after its hold
-        renewed = base is not None and (base["spec"].get("loop")
-                                        or "hold" in base["spec"]["clip"] and not base.get("ending"))
+        renewed = base is not None and (base["spec"].get("loop") or steps is not None
+                                        and "hold" in base["spec"]["clip"] and not base.get("ending"))
         if renewed and base["behavior"]["expires_at_ms"] <= (now + LOOP_RENEW) * 1000:
             # a return loop the chooser still plays after the return is renewed as her own
             spec = {k: v for k, v in base["spec"].items() if k != "start"}
@@ -1533,15 +1538,16 @@ class Spatial:
             return
         pack, steps = self.chooser.pack, self._steps(record)
         current = self.chooser.playhead()[0]
-        if current in steps:
-            last = steps[-1]
-            self.chooser.report_playhead(last, max(pack.lengths[last], record["spec"]["clip"].get("hold_s", {})
-                                                   .get(last, 0.0)))
-        elif waiting is not None and waiting[0] == record["behavior"]["behavior_id"] and self._seen is not None \
+        # the waiting choice first: it may start the chain that just ended again
+        if waiting is not None and waiting[0] == record["behavior"]["behavior_id"] and self._seen is not None \
                 and current in pack.chain(waiting[1][0]["clip"]):
             choice, source, kind, blend, cause = waiting[1]
             self.chooser.report_playhead(choice["clip"], 0.0)
             self._choose(choice, source, kind, blend, self._seen, self.clock(), cause)
+        elif current in steps:
+            last = steps[-1]
+            self.chooser.report_playhead(last, max(pack.lengths[last], record["spec"]["clip"].get("hold_s", {})
+                                                   .get(last, 0.0)))
 
     def _played(self):
         """The clip the base layer plays and its time on the chooser's clock, for a chain perform the step the renderer
@@ -1676,7 +1682,11 @@ class Spatial:
         for kind, variant in answers:
             target = {"kind": "window", "window_id": s["window_id"], "side": None} if kind == "observe" else None
             channels, exits, intensity, lifetime = REACTION[kind]
+            spec = _spec(kind, target, "user", "activity:" + run["activity"], 1, channels, exits, intensity, lifetime,
+                         variant=variant)
+            # one the renderer rejected busy gives way to the next without a try
             if kind == "observe" and s["window_id"] is None or kind == "sit" and s["typing"] \
+                    or self._waits_busy(spec, now) \
                     or not self._capable(kind, target, variant) or self._forbidden(kind, target, s["typing"]) \
                     or self._blocked.get(_target_key(kind, target), 0) > now \
                     or any(self._unsupported.get(key, 0) > now for key in
@@ -1687,8 +1697,7 @@ class Spatial:
                            for r in self.active.values()):
                 continue
             run["tries"] += 1
-            if self._send(_spec(kind, target, "user", "activity:" + run["activity"], 1, channels, exits, intensity,
-                                lifetime, variant=variant), s, now)[0]:
+            if self._send(spec, s, now)[0]:
                 run["sent"] = next(reversed(self.records))
             return
 
@@ -2016,8 +2025,8 @@ class Spatial:
         if renewal and "running_at" in named:  # a renewed sit is still the same sit down
             record["running_at"] = named["running_at"]
         self.active[behavior_id] = self.records[behavior_id] = record
-        while len(self.records) > KEPT:
-            self.records.popitem(last=False)
+        while len(self.records) > KEPT + len(self.active):  # the one that ended first goes
+            del self.records[next(i for i in self.records if i not in self.active)]
         if chosen is not None:
             cause = self._trace_chosen(chosen, spec["layer"], behavior_id)
         if "trace_turn_id" not in spec:  # a turn's own trace takes only the turn's steps and its receipts
@@ -2094,4 +2103,5 @@ class Spatial:
         """agentd stops counting it as running: expired, replaced, switch_off, exit, fullscreen or character_switch."""
         record["ended"] = why
         self.active.pop(record["behavior"]["behavior_id"], None)
+        self.records.move_to_end(record["behavior"]["behavior_id"])
         self._rows.discard(record["behavior"]["behavior_id"])

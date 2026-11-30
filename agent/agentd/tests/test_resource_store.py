@@ -77,6 +77,19 @@ class ResourceStoreTests(unittest.TestCase):
             self.assertEqual((root/'one').stat().st_ino,(root/'two').stat().st_ino)
             self.assertEqual(repo.stats['linked'],1)
 
+    def test_a_stage_relocated_over_a_displaced_package_drops_what_the_displaced_one_held(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);repo=ResourceRepository();old,new=b'old',b'new'
+            installed=root/'packages'/'a';installed.mkdir(parents=True);(installed/'x').write_bytes(old)
+            repo.register(installed/'x',ref(old))
+            source=root/'import';source.write_bytes(new)
+            repo.materialize(source,root/'stage'/'x',ref(new))
+            installed.rename(root/'displaced');(root/'stage').rename(installed);repo.relocate(root/'stage',installed)
+            (root/'displaced'/'x').unlink()
+            again=root/'again';again.write_bytes(old)
+            self.assertIn(repo.materialize(again,root/'b'/'x',ref(old)),['cloned','copied'])
+            self.assertEqual((root/'b'/'x').read_bytes(),old)
+
     def test_readonly_archived_input_produces_independently_writable_build_view(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=root/'original';source.write_bytes(b'json');source.chmod(0o444)

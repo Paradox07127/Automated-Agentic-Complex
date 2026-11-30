@@ -1195,6 +1195,12 @@ class UserActivityTest(SpatialCase):
         self.assertEqual(self.reactions(), [("observe", window(101), None, 1)])
         self.assertValid()
 
+    def test_an_answer_the_renderer_rejects_busy_gives_way_to_the_next(self):
+        self.busy = {"sit"}  # something the renderer does on its own holds her body
+        self.hold("reading", spatial.USER_SETTLE + 2)
+        self.assertEqual(self.reactions(), [("sit", None, "read", 1), ("observe", window(101), None, 1)])
+        self.assertValid()
+
     def test_a_variant_the_host_reports_missing_is_skipped_up_front(self):
         self.spatial.set_capabilities("aster", {"sit": None, "sit/read": "no read variant", "observe": None})
         self.hold("reading", spatial.USER_SETTLE + 2)
@@ -1532,13 +1538,35 @@ class ReceiptTest(SpatialCase):
         self.assertEqual(self.spatial.last_receipt["phase"], "cancelled")
         self.assertValid()
 
-    def test_only_the_last_64_behaviors_are_kept(self):
+    def test_only_the_last_64_behaviors_that_ended_are_kept(self):
         self.use(Prefer("idle"))
         for _ in range(70):
             self.step(spatial.TICK[1])
-        self.assertEqual(len(self.spatial.records), spatial.KEPT)
+        self.assertEqual(len(self.spatial.records) - len(self.spatial.active), spatial.KEPT)
         self.assertEqual(self.spatial.receipt({"behavior_id": "b-7-1", "phase": "running", "reason": None,
                                                "at_ms": 1, "turn_generation": 3}), (False, "unknown_behavior"))
+
+    def observes(self, count):
+        for _ in range(count):
+            with self.spatial._lock:
+                self.assertTrue(self.spatial._send(spatial._spec("observe", window(101), "tick", None, 0, spatial.EYES,
+                                                                 (), 0.5, 600.0), self.s, self.now)[0])
+            self.flush()
+
+    def test_a_behavior_that_runs_past_kept_other_dispatches_keeps_its_trace_and_is_restored_after_a_rejection(self):
+        sit = spatial._spec("sit", None, "tick", "routine:tea", 0, spatial.POSTURE, ("user_drag",), 0.3, 600.0)
+        self.assertEqual(self.spatial.offer(sit), (True, None))
+        self.flush()
+        sit = self.sent[-1]["behavior_id"]
+        self.observes(spatial.KEPT + 2)
+        self.assertIsNotNone(self.spatial.receipt_trace(sit))
+        self.busy = {"short_walk"}  # the renderer does not let the walk take her out of the sit
+        walk = spatial._spec("short_walk", None, "user", "test", 0, ("full_body",), ("user_drag",), 0.5, 60.0)
+        self.assertEqual(self.spatial.offer(walk), (True, None))
+        self.flush()
+        self.assertEqual(self.receipts(self.sent[-1]["behavior_id"]), [("rejected", "busy")])
+        self.assertIn(sit, self.spatial.active)
+        self.assertValid()
 
 
 def perform(generation):
@@ -2374,11 +2402,30 @@ class ChooserTest(SpatialCase):
 
     USER = {"behavior_id": None, "origin": "user", "resting": False, "busy": True, "clip": "wave"}
 
-    def user_play(self, phase):
-        self.spatial.motion_state({**self.USER, "phase": phase})
+    def user_play(self, phase, busy=None):
+        """A user-play motion_state; busy by default only when it starts, as its last clip's end is free."""
+        self.spatial.motion_state({**self.USER, "phase": phase, "busy": phase == "started" if busy is None else busy})
 
     def base_performs(self):
         return [m for m in self.performs() if m["layer"] == "base"]
+
+    def test_the_busy_end_of_one_clip_of_a_user_play_holds_her_base_clips_until_its_free_end(self):
+        self.run_clock(1)
+        [loop] = self.performs()
+        self.receipt(loop["behavior_id"], "cancelled", "user_play")
+        self.user_play("started")
+        with self.spatial._lock:
+            self.spatial._busy["x"] = self.now + 5
+        self.user_play("ended", busy=True)  # its next clip follows
+        self.assertIn("x", self.spatial._busy)
+        self.sent.clear()
+        self.run_clock(2)
+        self.assertEqual(self.base_performs(), [])
+        self.user_play("started")
+        self.user_play("ended")
+        self.run_clock(spatial.MOTION_WAKE)
+        self.assertEqual([m["clip"] for m in self.base_performs()], [{"id": "base_loop"}])
+        self.assertValid()
 
     def test_a_user_play_holds_her_base_clips_and_she_goes_on_from_her_rest_loop_after_it(self):
         self.run_clock(1)
@@ -3493,6 +3540,25 @@ class HandoverTest(SpatialCase):
         self.assertEqual([m["clip"] for m in self.after(renewal)], [{"id": "relax_loop"}, {"id": "cheer"}])
         self.assertValid()
 
+    def test_a_chain_held_on_its_last_step_that_the_chooser_left_while_her_local_reaction_held_her_is_not_renewed(self):
+        start = self.think(THINK)
+        chain = start["behavior_id"]
+        self.assertEqual((start["clip"]["chain"], start["clip"]["hold"]), (["think1_loop"], "think1_loop"))
+        self.run_clock(2)
+        self.local("started", True)  # on the overlay: the chain plays on
+        self.registry.set_role_focus(role("done"), generation=self.generation)
+        self.run_clock(3)
+        self.assertEqual(self.after(start), [])
+        self.local("ended", False)
+        self.flush()
+        self.run_clock(30)
+        after = self.after(start)
+        self.assertEqual([m for m in after if "chain" in m["clip"]], [])
+        self.assertNotIn(chain, self.spatial.active)
+        self.assertEqual(self.spatial.chooser.playhead()[0], after[-1]["clip"]["id"])
+        self.assertIn(after[-1]["behavior_id"], self.spatial.active)
+        self.assertValid()
+
     def test_a_chain_perform_rejected_unsupported_falls_back_to_one_perform_per_clip(self):
         start = self.think(TIMED_THINK, unsupported={"perform"})
         self.assertIn("chain", start["clip"])
@@ -3506,6 +3572,16 @@ class HandoverTest(SpatialCase):
         self.assertNotIn("chain", self.performs()[-1]["clip"])
         self.spatial.set_capabilities("think", {**self.CHAINS, "face": None})  # a new report: chains again
         self.assertTrue(self.spatial._chains())
+
+    def test_a_rejected_unsupported_of_the_last_character_s_perform_leaves_the_new_character_s_report(self):
+        start = self.think(TIMED_THINK)
+        self.unity.pop(start["behavior_id"])  # the old renderer answers it later
+        self.spatial.cancel_all("character_switch")
+        self.flush()
+        self.spatial.set_capabilities("next", {**self.CHAINS, "observe": None})
+        self.assertEqual(self.receipt(start["behavior_id"], "rejected", "unsupported"), (True, None))
+        self.assertTrue(self.spatial._chains())
+        self.assertEqual(self.spatial.diag()["unsupported"], {})
 
     def test_a_chain_perform_the_renderer_cancels_leaves_the_chooser_on_what_the_base_layer_plays(self):
         start = self.think(TIMED_THINK)
@@ -3652,6 +3728,38 @@ class HandoverTest(SpatialCase):
         self.assertIn(wave["behavior_id"], self.spatial.active)
         self.assertValid()
 
+    def test_a_waiting_choice_rejected_busy_before_goes_out_at_the_chain_s_end_that_frees_her_body(self):
+        start = self.play_timed_think_to_its_end()
+        self.run_clock(2)
+        self.spatial.motion({"kind": "event", "key": "user.greet"})
+        self.flush()
+        with self.spatial._lock:
+            choice, source, _, blend, _ = self.spatial._waiting[1]
+            spec = self.spatial._chosen_spec(choice["clip"], "base", source, choice["why"], blend)
+            self.spatial._busy[spatial._key(spec)] = self.now + 5
+        self.receipt(start["behavior_id"], "completed")  # the motion_state of its end step got dropped
+        [wave] = self.after(start)
+        self.assertEqual(wave["clip"], {"id": "wave"})
+        self.assertIn(wave["behavior_id"], self.spatial.active)
+        self.assertValid()
+
+    def test_a_choice_of_the_ending_chain_s_own_start_that_waits_goes_out_at_its_end(self):
+        start = self.play_timed_think_to_its_end()
+        chain, chooser = start["behavior_id"], self.spatial.chooser
+        self.run_clock(0.3)
+        chooser.report_playhead("think1_start", 0.0)  # the chooser starts the same chain again
+        self.choose("think1_start", "session.thinking")
+        self.run_clock(spatial.MOTION_WAKE)
+        self.assertEqual(self.spatial._waiting[0], chain)
+        self.assertEqual(self.after(start), [])
+        self.state(chain, "think1_end", "ended", busy=False)
+        self.receipt(chain, "completed")
+        [again] = self.after(start)
+        self.assertEqual((again["clip"]["id"], again["replaces"]), ("think1_start", None))
+        self.assertIn(again["behavior_id"], self.spatial.active)
+        self.assertEqual(chooser.playhead()[0], "think1_start")
+        self.assertValid()
+
     def test_a_chain_perform_that_runs_out_before_its_receipt_leaves_the_chooser_on_what_the_base_layer_plays(self):
         start = self.play_timed_think_to_its_end()
         chain, chooser = start["behavior_id"], self.spatial.chooser
@@ -3685,6 +3793,15 @@ class HandoverTest(SpatialCase):
         self.assertFalse([m for m in after if "chain" in m["clip"]])
         self.assertIn(after[-1]["behavior_id"], self.spatial.active)
         self.assertValid()
+
+    def test_a_report_without_perform_ends_the_chain_perform_and_the_chooser_goes_on_from_the_rest_loop(self):
+        start = self.think(HELD_THINK)
+        self.run_clock(2)
+        self.assertEqual(self.spatial.chooser.playhead()[0], "think1_loop")
+        self.spatial.set_capabilities("think", {"perform": "no clips"})
+        self.flush()
+        self.assertEqual(self.cancels(), [(start["behavior_id"], "switch_off", None)])
+        self.assertEqual(self.spatial.chooser.playhead()[0], "base_loop")
 
     def test_a_chain_whose_lease_or_timed_loop_it_cannot_carry_goes_out_one_clip_per_perform(self):
         long_loop = {**HELD_THINK, "think1_loop": (9.0, True, HELD_THINK["think1_loop"][2]),
@@ -4177,12 +4294,14 @@ class ExitingSitTest(SpatialCase):
                 self.assertTrue(self.spatial._send(spatial._spec("observe", window(101), "tick", None, 0, spatial.EYES,
                                                                  (), 0.5, 600.0), self.s, self.now)[0])
             self.flush()
-        self.assertNotIn(sit["behavior_id"], self.spatial.records)
+        self.assertIn(sit["behavior_id"], self.spatial.records)
         self.assertEqual(self.receipt(sit["behavior_id"], "expired"), (True, None))
         self.assertNotIn(sit["behavior_id"], self.spatial.active)
 
     def test_what_plays_within_an_exiting_sit_is_not_running(self):
-        self.exiting(within=True)
+        sit = self.exiting(within=True)
+        self.assertEqual(self.spatial.running(), [])
+        self.receipt(sit["behavior_id"], "expired")  # before the motion clock ends what played within it
         self.assertEqual(self.spatial.running(), [])
 
     def test_an_exiting_sit_without_a_terminal_receipt_ends_after_exit_wait(self):

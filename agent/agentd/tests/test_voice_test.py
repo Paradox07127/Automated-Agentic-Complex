@@ -26,9 +26,10 @@ def stream():
 
 
 class FakeTTS(ThreadingHTTPServer):
-    def __init__(self, lines=None, status=200, health_status=200, blocked=False):
+    def __init__(self, lines=None, status=200, health_status=200, blocked=False, health_stalls=False):
         self.lines = stream() if lines is None else lines
         self.status, self.health_status, self.blocked = status, health_status, blocked
+        self.health_stalls = health_stalls  # its health body never comes
         self.requests = []
         self.release = threading.Event()
         super().__init__(("127.0.0.1", 0), _TTSHandler)
@@ -42,6 +43,12 @@ class _TTSHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.server.requests.append(("GET", self.path, self.headers.get("Authorization"), None))
         self.send_response(self.server.health_status)
+        if self.server.health_stalls:
+            self.send_header("Content-Length", "1000000")
+            self.end_headers()
+            self.wfile.flush()
+            self.server.release.wait(2)
+            return
         self.end_headers()
         self.wfile.write(b'{"status":"running"}')
 
@@ -143,6 +150,10 @@ class VoiceCheckTest(unittest.TestCase):
                 self.assertEqual(self.check(tts.url, "token", "voice_a", "zh")["reason"], "http_503")
                 if "health_status" in options:
                     self.assertEqual(len(tts.requests), 1)
+
+    def test_a_health_error_is_its_status_without_waiting_for_its_body(self):
+        tts = self.tts(health_status=502, health_stalls=True)
+        self.assertEqual(self.check(tts.url, "token", "voice_a", "zh", timeout=.5)["reason"], "http_502")
 
     def test_audio_gap(self):
         lines = stream()

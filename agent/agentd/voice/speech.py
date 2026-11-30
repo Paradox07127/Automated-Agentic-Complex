@@ -113,10 +113,12 @@ def auth_headers(token):
 
 
 def health(conn, base, token):
-    """GET <base>/health on conn: its status, the body read so conn can carry the next request."""
+    """GET <base>/health on conn: its status; a 200's body read so conn can carry the next request, an error's left
+    unread, as the caller closes conn on it."""
     conn.request("GET", f"{base}/health", headers=auth_headers(token))
     response = conn.getresponse()
-    response.read()
+    if response.status == 200:
+        response.read()
     return response.status
 
 

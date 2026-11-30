@@ -112,6 +112,7 @@ class ResourceRepository:
     def relocate(self, old, new):
         old, new = Path(old), Path(new)
         for key, path in list(self.content.items()):
-            if path.is_relative_to(old): self.content[key] = new / path.relative_to(old)
+            if path.is_relative_to(new): del self.content[key]  # what new held before was displaced
+            elif path.is_relative_to(old): self.content[key] = new / path.relative_to(old)
         # Signatures name old paths; no stale proof survives a namespace change.
         self.verified.clear()

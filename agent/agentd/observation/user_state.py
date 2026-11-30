@@ -67,7 +67,7 @@ def derive(events, inputs, scene, now):
     evidence = [code] if code else []
     repeats = {line: seen for line, seen in _errors(events, now).items() if len(seen) >= REPEAT_MIN}
     state, blocker = "unknown", None
-    clues = _clues(events, inputs, focus, kind, typed, marks, repeats, now) if mode == "coding" else []
+    clues = _clues(typed, marks, repeats) if mode == "coding" else []
     if len(clues) >= STUCK_CLUES or "repeat_error" in clues and max(map(len, repeats.values())) >= REPEAT_ALONE:
         state = "stuck"
         evidence += clues
@@ -176,7 +176,7 @@ def _settled(marks, since):
     return not any(recent) or not recent[-1]
 
 
-def _clues(events, inputs, focus, kind, typed, marks, repeats, now):
+def _clues(typed, marks, repeats):
     clues = []
     if repeats:
         clues.append("repeat_error")

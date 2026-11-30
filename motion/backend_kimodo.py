@@ -46,17 +46,16 @@ class NoText:
 
 
 def swing(a, b):
-    """Shortest rotation taking direction a to direction b (gen_geom.py)."""
-    a = a/torch.linalg.norm(a); b = b/torch.linalg.norm(b); v = torch.linalg.cross(a, b); c = torch.dot(a, b); z = v[0]*0
-    if c < -1.0 + 1e-6:
-        axis = torch.tensor([1.0, 0.0, 0.0], device=a.device, dtype=a.dtype)
-        if torch.abs(a[0]) >= 0.9:
-            axis = torch.tensor([0.0, 1.0, 0.0], device=a.device, dtype=a.dtype)
-        u = torch.linalg.cross(a, axis)
-        u = u / torch.linalg.norm(u)
-        return 2.0 * torch.outer(u, u) - torch.eye(3, device=a.device, dtype=a.dtype)
-    K = torch.stack([torch.stack([z, -v[2], v[1]]), torch.stack([v[2], z, -v[0]]), torch.stack([-v[1], v[0], z])])
-    return torch.eye(3, device=a.device) + K + K @ K/(1+c).clamp_min(1e-7)
+    """Shortest rotation taking direction a to direction b (gen_geom.py), as sin and 1 - cos about a unit axis across a,
+    which keeps it exact near opposite directions; exactly opposite ones turn about any axis across a."""
+    a = a/torch.linalg.norm(a); b = b/torch.linalg.norm(b); v = torch.linalg.cross(a, b); c = torch.dot(a, b)
+    u = v - a*torch.dot(a, v)  # a's part of the rounded cross product would tilt a half turn's axis
+    if torch.linalg.norm(u) <= 1e-12:
+        u = torch.linalg.cross(a, torch.tensor([0.0, 1.0, 0.0] if torch.abs(a[0]) >= 0.9 else [1.0, 0.0, 0.0],
+                                               device=a.device, dtype=a.dtype))
+    u = u/torch.linalg.norm(u); z = u[0]*0
+    K = torch.stack([torch.stack([z, -u[2], u[1]]), torch.stack([u[2], z, -u[0]]), torch.stack([-u[1], u[0], z])])
+    return torch.eye(3, device=a.device, dtype=a.dtype) + torch.linalg.norm(v)*K + (1-c)*K @ K
 
 
 def yaw_rotation(angle, device):

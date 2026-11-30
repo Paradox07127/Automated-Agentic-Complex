@@ -37,6 +37,10 @@ class ClauseSplitterTest(unittest.TestCase):
             self.assertEqual(splitter.close(), [])
         self.assertEqual(whole("嗯，我们先看看报错吧。然后再说。"), ["嗯，我们先看看报错吧。", "然后再说。"])
 
+    def test_a_cjk_symbol_in_english_keeps_the_english_minimum(self):
+        self.assertEqual(ClauseSplitter("en").feed("Fine㊙! And then"), [])
+        self.assertEqual(ClauseSplitter("en").feed("Fine 李! And then"), ["Fine 李!"])
+
     def test_sentence_and_comma_boundaries(self):
         splitter = ClauseSplitter("zh")
         self.assertEqual(splitter.feed("我们先看看报错，然后再修代码。好"), ["我们先看看报错，", "然后再修代码。"])

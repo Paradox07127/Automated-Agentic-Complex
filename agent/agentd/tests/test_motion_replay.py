@@ -130,9 +130,9 @@ class Recording:
     def base(self):
         return next(b for b, m in self.running.items() if m["type"] == "perform" and m["layer"] == "base")
 
-    def state(self, origin, phase, clip, behavior_id=None):
+    def state(self, origin, phase, clip, behavior_id=None, busy=True):
         self.spatial.motion_state({"behavior_id": behavior_id, "origin": origin, "phase": phase, "resting": False,
-                                   "busy": True, "clip": clip})
+                                   "busy": busy, "clip": clip})
 
     def voice(self, on):
         self.s["voicing"] = on
@@ -177,7 +177,7 @@ class MotionReplayTest(unittest.TestCase):
             16041: r.play,  # the user's play refuses her base clips
             18041: lambda: r.registry.set_role_focus(role("thinking"), generation=3),
             20041: lambda: r.spatial.set_interaction("active"),  # PUT /settings/live
-            24041: lambda: r.state("user", "ended", "wave"),
+            24041: lambda: r.state("user", "ended", "wave", busy=False),  # the user's play gives her body back
             24541: lambda: r.registry.set_role_focus(role("done"), generation=3),
             25500: r.mic_on(True),  # a meeting: the quiet stage walks her to the edge
             29041: lambda: r.receipt(next(b for b, m in r.running.items() if m["type"] == "short_walk"), "completed"),

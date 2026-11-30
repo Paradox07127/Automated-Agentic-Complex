@@ -252,7 +252,9 @@ class UserNow:
         kind = self._content[1] if self._content is not None and ts - self._content[0] <= GAP else None
         signals = {"sharing": flag("screen_captured"),
                    "meeting": self._meeting_manual or flag("camera_active") or flag("mic_active"),
-                   "gaming": kind == "game" or flag("fullscreen") and sum(self._gpu) >= GPU_MIN,
+                   # a video decode loads the GPU as well: front_video outweighs the load alone
+                   "gaming": kind == "game" or flag("fullscreen") and not flag("front_video")
+                   and sum(self._gpu) >= GPU_MIN,
                    "watching": flag("front_video"), "reading": kind == "reading", "browsing": kind == "browsing"}
         target = next((name for name in DOING if signals.get(name)), "idle")
         doing = state["doing"] = self._move("doing", DOING, state["doing"], target, ts)

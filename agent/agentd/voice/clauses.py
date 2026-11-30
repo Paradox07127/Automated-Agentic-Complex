@@ -147,7 +147,7 @@ class ClauseSplitter:
         self._ends += range(self._fed + start + 1, self._fed + stop + 1)
 
     def _min_for(self, candidate):
-        if any("\u3040" <= c <= "\u9fff" for c in candidate):
+        if any("\u3040" <= c <= "\u9fff" and c.isalpha() for c in candidate):  # kana or Han, not a CJK symbol
             return min(self.shortest, MIN_CLAUSE["zh"])
         return self.shortest
 

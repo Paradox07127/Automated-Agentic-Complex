@@ -124,6 +124,10 @@ class UserNowTest(unittest.TestCase):
         self.assertEqual(self.beat(1, front_gpu=.6)["doing"], "idle")
         self.assertEqual(self.beats(10, front_gpu=.1, fullscreen=True)["doing"], "idle")
 
+    def test_a_fullscreen_video_that_loads_the_gpu_is_watching(self):
+        state = self.beats(10, front_gpu=.3, fullscreen=True, front_video=True)
+        self.assertEqual(state["doing"], "watching")
+
     def test_content_kinds_with_hold(self):
         self.beat()
         for kind in ("reading", "browsing", "game"):
