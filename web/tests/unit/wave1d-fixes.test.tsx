@@ -24,6 +24,8 @@ import { diagView } from '../../src/pages/settings/diag';
 import { AboutGroup } from '../../src/pages/settings/groups/About';
 import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { DataGroup } from '../../src/pages/settings/groups/Data';
+import { KeysGroup } from '../../src/pages/settings/groups/Keys';
+import { setDevMode } from '../../src/shell/devMode';
 import { MotionTokenRow } from '../../src/pages/settings/groups/ServiceSecrets';
 import { useSettingsModel } from '../../src/pages/settings/model';
 import { REGISTRY } from '../../src/pages/settings/registry';
@@ -171,7 +173,7 @@ describe('Wave 1D tasksBase, recovery locks, and settings', () => {
     expect(req).not.toHaveBeenCalled();
   });
 
-  it('DataGroup keeps wipeLocalData enabled while agentdOff is true', async () => {
+  it('DataGroup turns wipeLocalData off while agentdOff is true: the shell wipes only after agentd took POST /reset', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     window.agenticComplex = bridge;
     const native = await demoNative(null);
@@ -192,7 +194,7 @@ describe('Wave 1D tasksBase, recovery locks, and settings', () => {
     }
     render(<Host />);
     const delAll = within(document.querySelector('[data-row="delall"]') as HTMLElement).getByRole('button', { name: '删除全部…' });
-    expect((delAll as HTMLButtonElement).disabled).toBe(false);
+    expect(delAll.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('CharacterSettings allows editing config rows while offline and keeps 调整镜头 disabled', async () => {
@@ -207,7 +209,7 @@ describe('Wave 1D tasksBase, recovery locks, and settings', () => {
     expect(save).toHaveBeenCalled();
   });
 
-  it('applyAll saves native before agentd and preserves notApplied warning toast', async () => {
+  it('applyAll saves agentd before native and preserves notApplied warning toast', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     const order: string[] = [];
     vi.spyOn(bridge.settings, 'save').mockImplementation(async () => {
@@ -229,12 +231,32 @@ describe('Wave 1D tasksBase, recovery locks, and settings', () => {
     }
     render(<Grab />);
     await act(async () => void (await modelRef.applyAll()));
-    expect(order).toEqual(['native', 'agentd']);
+    expect(order).toEqual(['agentd', 'native']);
     expect(screen.getByTestId('toast').textContent).toContain('重启 Agentic Complex 后生效');
   });
 
-  it('parses dotless web.settings entry kernel in REGISTRY', () => {
-    expect(REGISTRY.find((r) => r.id === 'kernel')?.plugin).toBe('harness_bridge');
+  it('applyAll leaves the plug-in drafted with a kernel unsaved when agentd refuses the kernel', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    const save = vi.spyOn(bridge.settings, 'save');
+    const realReq = bridge.agentd.request.bind(bridge.agentd);
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(async (m, p, b) =>
+      m === 'PUT' && p === '/character/runtime' ? ({ status: 409, body: { error: 'character_busy' }, error: { code: 'character_busy' } } as never) : realReq(m, p, b));
+    window.agenticComplex = bridge;
+    const native = await demoNative(null);
+    const runtime = (await realReq('GET', '/character/runtime')).body as never;
+    let modelRef!: ReturnType<typeof useSettingsModel>;
+    function Grab() {
+      modelRef = useSettingsModel({ draft: { kernel: 'codex', 'plugins.harness_bridge': true } }, { native, runtime });
+      return null;
+    }
+    render(<Grab />);
+    await act(async () => void (await modelRef.applyAll()));
+    expect(save).not.toHaveBeenCalled();
+    expect(modelRef.draft).toEqual({ kernel: 'codex', 'plugins.harness_bridge': true });
+  });
+
+  it('leaves the dotless web.settings entry kernel (a group) off the rows a plug-in owns', () => {
+    expect(REGISTRY.find((r) => r.id === 'kernel')?.plugin).toBeUndefined();
   });
 
   it('AboutGroup keeps 重启后台服务 visible when running; ActGroup links to svc_motion; MotionTokenRow guards on motion_generation', async () => {
@@ -326,5 +348,48 @@ describe('Wave 1D domain, approval, quickInput, and agentd bridge fixes', () => 
 
   it('BRIDGE_REFUSED includes invalid_files', () => {
     expect(BRIDGE_REFUSED.has('invalid_files')).toBe(true);
+  });
+});
+
+describe('settings rows that follow live state', () => {
+  async function host(children: ReactNode, setup: (b: ReturnType<typeof createFakeBridge>) => void = () => {}) {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    setup(bridge);
+    window.agenticComplex = bridge;
+    const native = await demoNative(null);
+    function Host({ children: c }: { children: ReactNode }) {
+      const model = useSettingsModel({}, { native });
+      const ctx: SettingsCtxValue = {
+        model, ro: false, agentdOff: false, hl: null, demo: null, item: null,
+        caps: bridge.capabilities, native, runtime: null, runtimeChecking: false,
+        recheckRuntime: async () => null, models: null, diag: diagView({}),
+        blacklist: null, scopes: [], reload: () => {}, perms: PERMISSIONS,
+        recheckPerms: async () => 'granted', goRow: () => {}, goPage: () => {},
+      };
+      return <SettingsCtx.Provider value={ctx}>{c}</SettingsCtx.Provider>;
+    }
+    render(<Host>{children}</Host>);
+  }
+
+  it('lists ⌘N 派发任务 only while personal_agent is on', async () => {
+    await host(<KeysGroup />);
+    expect(document.querySelector('[data-row="hk_new"]')).toBeNull();
+    cleanup();
+    pluginsOn('personal_agent');
+    await host(<KeysGroup />);
+    expect(document.querySelector('[data-row="hk_new"]')).not.toBeNull();
+  });
+
+  it("About shows the restarted agentd's PID", async () => {
+    setDevMode(true);
+    let tell!: (s: RuntimeSnapshot) => void;
+    await host(<AboutGroup />, (b) => {
+      vi.spyOn(b.app, 'onRuntime').mockImplementation((cb) => ((tell = cb), () => {}));
+      vi.spyOn(b.supervisor, 'state').mockResolvedValue({ agentd: { state: 'running', pid: 101 } } as never);
+    });
+    expect(await screen.findByText(/PID 101/)).toBeTruthy();
+    act(() => tell({ processes: { agentd: { state: 'running', pid: 202 } } } as never));
+    expect(screen.getByText(/PID 202/)).toBeTruthy();
+    setDevMode(false);
   });
 });

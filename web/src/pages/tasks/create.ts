@@ -3,8 +3,8 @@ import { post } from '../../bridge/agentd';
 import { ellipsize } from '../../domain';
 import type { CreateDraft, CreateKind } from './CreateForm';
 
-/** workspace.py ARTIFACT_SUFFIXES: a relative path, no `..`. */
-const ARTIFACT = /^(?![/~])(?!.*(?:^|\/)\.\.(?:\/|$)).+\.(md|txt|csv|json)$/i;
+/** workspace.py _relative: a relative POSIX path, no backslash and no empty, `.` or `..` part; the form takes four text formats. */
+const artifactOk = (p: string) => !/^[/~]|\\/.test(p) && p.split('/').every((s) => s !== '' && s !== '.' && s !== '..') && /\.(md|txt|csv|json)$/i.test(p);
 
 const sectionsOf = (s: string) => s.split(/[、,，;；\n]+/).map((x) => x.trim()).filter(Boolean);
 
@@ -18,7 +18,7 @@ export function draftProblem(d: CreateDraft, canPick: boolean): string | null {
   if (!d.title.trim()) return '请填写任务标题';
   if (!d.brief.trim()) return '请填写任务要求';
   const artifact = d.artifact.trim();
-  if (artifact && !ARTIFACT.test(artifact)) return '预期产物须为相对路径，支持 .md、.txt、.csv 或 .json';
+  if (artifact && !artifactOk(artifact)) return '预期产物须为相对路径，支持 .md、.txt、.csv 或 .json';
   if (!artifact && sectionsOf(d.sections).length > 0) return '请先填写预期产物路径';
   return null;
 }

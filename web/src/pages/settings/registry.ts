@@ -29,7 +29,7 @@ export const GROUP_ICON: Record<GroupId, IconName> = {
 export const GROUP_LABEL: Record<string, string> = Object.fromEntries(SETTING_GROUPS.map((g) => [g.id, g.label]));
 
 /** Rows that exist only while the kernel is Pi; search leaves them out for other kernels. */
-export const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'piApproval', 'piTools', 'maxCost', 'svc', 'piProvider', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'maxOut', 'images', 'reasoning']);
+export const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'piApproval', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'maxOut', 'images', 'reasoning']);
 
 /** Rows of the other kernels' account and model; search leaves them out for Pi. */
 export const NOT_PI_ROWS: ReadonlySet<string> = new Set(['acct', 'kernelLogin', 'mainModel', 'mainEffort']);
@@ -145,10 +145,8 @@ const RAW: Raw[] = [
   ['plugins.harness_bridge', 'kernel', '选择内核', '外部执行内核接入', '执行内核桥接 Claude Code Codex ACP 内核'],
   ['kcur', 'kernel', '选择内核', '当前执行内核 │ 重新检测', '运行时 codex claude 登录 内核 pi 能力'],
   ['kernel', 'kernel', '选择内核', '执行内核', 'codex claude pi acp 内核 选择内核'],
-  ['acpAgent', 'kernel', '选择内核', 'ACP 智能体', 'acp claude gemini npx uvx agent'],
-  ['acpLauncher', 'kernel', '选择内核', 'ACP 启动方式', 'acp npx uvx local launcher'],
-  ['svc', 'kernel', '账号', '模型提供方', 'pi anthropic deepseek grok xai openai 兼容 chatgpt 订阅 服务提供方 模型服务 openrouter groq mistral moonshot qwen zai'],
-  ['piProvider', 'kernel', '账号', 'Pi 目录提供方', 'pi catalog'],
+  ['acpAgent', 'kernel', '选择内核', 'ACP 智能体', 'acp claude gemini npx uvx agent 启动方式 local launcher'],
+  ['svc', 'kernel', '账号', '模型提供方', 'pi anthropic deepseek grok xai openai 兼容 chatgpt 订阅 服务提供方 模型服务 openrouter groq mistral moonshot qwen zai 目录提供方 catalog'],
   ['apiBase', 'kernel', '账号', 'API 地址', 'pi url'],
   ['apikey', 'kernel', '账号', 'API Key', 'pi 密钥 凭据'],
   ['acct', 'kernel', '账号', '账号来源', '登录 凭据'],
@@ -251,19 +249,20 @@ const RAW: Raw[] = [
 
 const DELETES = new Set(['wintext', 'web', 'typing', 'agent_sessions', 'delrecent', 'delact', 'delall']);
 
-/** Rows nested in a capability's band that protocol/plugins/plugins.json does not list by row. */
+/** Rows a capability owns (most nested in its band) that protocol/plugins/plugins.json does not list by row. */
 const BAND_ROWS: Readonly<Record<string, PluginId>> = {
   motionToken: 'motion_generation',
   briefHour: 'daily_brief',
+  hk_new: 'personal_agent',
   ...Object.fromEntries(
-    ['acpAgent', 'acpLauncher', 'acct', 'kernelLogin', 'provider', 'mainModel', 'mainEffort', 'routes', ...ROUTES.flatMap((p) => Object.values(routeIds(p)))].map((id) => [id, 'harness_bridge' as const]),
+    ['acpAgent', 'acct', 'kernelLogin', 'provider', 'mainModel', 'mainEffort', 'routes', ...ROUTES.flatMap((p) => Object.values(routeIds(p)))].map((id) => [id, 'harness_bridge' as const]),
   ),
 };
 
-/** Rows a plug-in owns: the `<group>.<row>` or dotless row entries of its `web.settings` in protocol/plugins/plugins.json, and the band rows above. */
+/** Rows a plug-in owns: the `<group>.<row>` entries of its `web.settings` in protocol/plugins/plugins.json (a dotless entry names a group), and the band rows above. */
 const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
   ...BAND_ROWS,
-  ...Object.fromEntries(PLUGINS.flatMap((p) => (p.web.settings as readonly string[]).map((s) => [s.includes('.') ? s.slice(s.indexOf('.') + 1) : s, p.id]))),
+  ...Object.fromEntries(PLUGINS.flatMap((p) => (p.web.settings as readonly string[]).flatMap((s) => (s.includes('.') ? [[s.slice(s.indexOf('.') + 1), p.id]] : [])))),
 };
 
 /** Rows only a developer needs. */
@@ -295,9 +294,12 @@ function onShell(r: RegEntry): RegEntry {
   return text && window.agenticComplex?.platform === 'windows' ? { ...r, ...text } : r;
 }
 
+/** Drafts another row's control sets (acpAgent's, svc's): a name in the draft lists, no search result of their own. */
+const DRAFT_LABEL: Readonly<Record<string, string>> = { acpLauncher: 'ACP 启动方式', piProvider: 'Pi 目录提供方' };
+
 export function labelOf(id: string): string {
   const r = REGISTRY.find((x) => x.id === id);
-  return r ? onShell(r).label : id;
+  return r ? onShell(r).label : (DRAFT_LABEL[id] ?? id);
 }
 
 export function groupOf(id: string): GroupId | null {

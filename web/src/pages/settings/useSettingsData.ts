@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get } from '../../bridge/agentd';
 import { getBridge } from '../../bridge';
 import { useBlacklist } from '../../data/blacklist';
-import { pushDiagState, useDiagState } from '../../data/diag';
+import { DIAG_STATE_KEY, pushDiagState, useDiagState } from '../../data/diag';
 import { useRuntimePublic } from '../../data/runtime';
 import { readModels, readScopes } from './api';
 import { demoDiag } from './demoInit';
@@ -36,7 +36,7 @@ export function useSettingsData(demo: string | null) {
   const runtime = useRuntimePublic({ demo });
   const models = useQuery({ queryKey: ['settings', 'models'], queryFn: () => (fake && demo ? get<WireModelSettings>(`/model/settings?demo=${demo}`) : readModels()), enabled: plugins.light_ai, ...once });
   const diag = useDiagState(once);
-  const blacklist = useBlacklist({ ...once, enabled: plugins.screen_awareness });
+  const blacklist = useBlacklist(once);
   const scopes = useQuery({ queryKey: ['settings', 'scopes'], queryFn: async () => (await readScopes()).scopes, enabled: plugins.personal_agent, ...once });
   useEffect(
     () =>
@@ -44,6 +44,8 @@ export function useSettingsData(demo: string | null) {
         (e) => {
           if (e.event !== 'state') return;
           try {
+            // A GET still out read an older state; cancelled, it does not land over this one.
+            void qc.cancelQueries({ queryKey: DIAG_STATE_KEY, exact: true });
             pushDiagState(qc, e.data);
           } catch {
             void diag.refetch();

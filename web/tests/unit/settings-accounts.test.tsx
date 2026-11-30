@@ -232,6 +232,15 @@ describe('restart notice', () => {
     expect(screen.queryByText(/重启后台服务后生效/)).toBeNull();
   });
 
+  it('keeps the notice after the shell took the restart, until a newer agentd is seen', async () => {
+    const view = render(<Harness d={d} o={{ init: { pending: ['mute'] } }}><ApplyBar /></Harness>);
+    await click(screen.getByRole('button', { name: '立即重启后台' }));
+    expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('1 项重启后台服务后生效');
+    const later = { ...DIAG, connections: { ...WIRE_DIAG_CONNECTIONS, agentd: { ...WIRE_DIAG_CONNECTIONS.agentd, started_at: '2099-01-01T00:00:00Z' } } };
+    view.rerender(<Harness d={{ ...d, diag: later }} o={{ init: { pending: ['mute'] } }}><ApplyBar /></Harness>);
+    expect(screen.queryByText(/重启后台服务后生效/)).toBeNull();
+  });
+
   it('reports a failed restart and keeps the notice', async () => {
     vi.spyOn(window.agenticComplex!.supervisor, 'restart').mockRejectedValue({ code: 'not_implemented' });
     render(<Harness d={d} o={{ init: { pending: ['mute'] } }}><ApplyBar /></Harness>);

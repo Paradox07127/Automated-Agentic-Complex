@@ -24,8 +24,11 @@ export function AboutGroup() {
     let live = true;
     void bridge.app.info().then((i) => live && setInfo(i));
     void bridge.supervisor.state().then((s) => live && setAgentd(s.agentd));
+    // A restart from this page changes the PID.
+    const off = bridge.app.onRuntime((s) => setAgentd(s.processes.agentd));
     return () => {
       live = false;
+      off();
     };
   }, [bridge]);
   const running = !agentdOff && agentd?.state === 'running';

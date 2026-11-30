@@ -13,7 +13,8 @@ import type { ModelProvider, WireCatalog } from '../wire';
 import { ApiKeyControl, keyNote } from './ApiKey';
 import { ChatgptRow } from './ModelChatgpt';
 
-const MODEL_DRAFTS = ['svc', 'piProvider', 'apiBase', 'chatModel', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'think', 'acct'];
+const CONNECTION_DRAFTS = ['apiBase', 'chatModel', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'think'];
+const MODEL_DRAFTS = ['svc', 'piProvider', ...CONNECTION_DRAFTS, 'acct'];
 
 /** A Pi catalog provider in the one 模型提供方 list. */
 const PI = 'pi:';
@@ -103,6 +104,9 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
   ];
   const svcValue = svc === 'pi_catalog' && piProvider ? PI + piProvider : svc;
   const pickSvc = (v: string) => {
+    if (v === svcValue) return;
+    // A connection draft was made for the provider picked before.
+    model.setDraft((d) => Object.fromEntries(Object.entries(d).filter(([id]) => !CONNECTION_DRAFTS.includes(id))));
     if (v.startsWith(PI)) {
       model.set('svc', 'pi_catalog');
       model.set('piProvider', v.slice(PI.length));
@@ -163,7 +167,7 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
             {(
               [
                 ['ctxWindow', 4096, 2_000_000, 4096],
-                ['maxOut', 1024, 131_072, 1024],
+                ['maxOut', 1024, 32_768, 1024],
               ] as const
             ).map(([id, min, max, step]) => (
               <SetRow

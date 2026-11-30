@@ -62,7 +62,7 @@ const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** Short reasons for codes the task page's writes return; others show their code. */
 const REASON: Readonly<Record<string, string>> = {
-  invalid_state: '当前任务状态不支持停止操作',
+  invalid_state: '任务当前状态不支持此操作',
   task_not_active: '任务已结束，不在运行中',
   unknown_character_task: '未找到该角色任务',
   unknown_session: '未找到该会话',
@@ -227,6 +227,8 @@ export function createTasksActions(d: ActionDeps) {
       await (verdict === 'accept' ? post(`/tasks/${seg(task.task_id)}/accept`) : post(`/tasks/${seg(task.task_id)}/reject`));
     } catch (e) {
       fail(e);
+      // A refusal can mean another client settled the review: the task is read again.
+      if (!isConflict(e)) d.reload();
       return;
     }
     resolve([`c-${task.task_id}`]);

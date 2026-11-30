@@ -49,7 +49,8 @@ export function Band({ plugin, fold, open, children }: BandProps) {
   const id = pluginKey(plugin);
   const b = BAND[plugin];
   // Rows follow the effective plug-in state, the same one the rest of the app gates on.
-  const on = open ?? usePlugins()[plugin];
+  const plugins = usePlugins();
+  const on = open ?? plugins[plugin];
   const need = perms.filter((p) => b.perms?.includes(p.kind));
   return (
     <>

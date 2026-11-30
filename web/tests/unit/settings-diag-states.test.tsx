@@ -1,9 +1,10 @@
 // Settings error state, the gate chart's proactive-only count, no 浮层背景 row, diag offline and process rows, empty flow counts, onboarding error.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, afterEach, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { DIAG_STATE_KEY } from '../../src/data/diag';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CharacterSettings } from '../../src/pages/character/CharacterSettings';
 import { DgFlow } from '../../src/pages/diag/DgFlow';
@@ -14,6 +15,7 @@ import { processesOf } from '../../src/pages/diag/status';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { searchSettings } from '../../src/pages/settings/registry';
+import { useSettingsData } from '../../src/pages/settings/useSettingsData';
 import { pluginsOn, pluginsReset } from './plugins';
 
 // Every plug-in on, so each group shows all its rows.
@@ -35,6 +37,28 @@ function mount(component: () => React.ReactNode, search: string) {
 afterEach(() => {
   cleanup();
   delete window.agenticComplex;
+});
+
+describe("the settings page's diag stream", () => {
+  it('keeps a pushed state over an older GET /diag/state that lands after it', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    let push!: (e: { event: string; data: string }) => void;
+    vi.spyOn(bridge.diag, 'subscribe').mockImplementation((onEvent) => {
+      push = onEvent as typeof push;
+      return () => {};
+    });
+    let land!: () => void;
+    const real = bridge.agentd.request.bind(bridge.agentd);
+    vi.spyOn(bridge.agentd, 'request').mockImplementation((m, p, b) =>
+      m === 'GET' && p === '/diag/state' ? new Promise((res) => (land = () => res({ status: 200, body: { rev: 'old' } } as never))) : real(m, p, b));
+    window.agenticComplex = bridge;
+    const qc = client();
+    renderHook(() => useSettingsData(null), { wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider> });
+    await waitFor(() => expect(land).toBeTypeOf('function'));
+    act(() => push({ event: 'state', data: JSON.stringify({ rev: 'new', seq: 7 }) }));
+    await act(async () => land());
+    expect(qc.getQueryData(DIAG_STATE_KEY)).toEqual({ rev: 'new' });
+  });
 });
 
 describe('今天发出的截图 counts the screenshots the user asked for too', () => {

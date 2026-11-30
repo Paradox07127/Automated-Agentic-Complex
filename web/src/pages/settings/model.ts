@@ -3,7 +3,6 @@ import { getBridge, type PickedHandle, type SettingValue } from '../../bridge';
 import { saveRefused } from '../../bridge/settings';
 import type { Severity } from '../../domain';
 import type { WireRuntimePublic } from '../../domain/wire';
-import { requestPluginsRefresh } from '../../shell/plugins';
 import { clock, failure, saveModels, saveRuntime } from './api';
 import { modelsBody, modelVals, runtimeBody, runtimeVals, targetOf, type Handles, type Target, type Vals } from './fields';
 import type { Native } from './native';
@@ -262,7 +261,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     [set],
   );
 
-  /** Saves every draft at once (the bottom「未应用 N 项」bar): config.json first, then agentd's, then each service card's;
+  /** Saves every draft at once (the bottom「未应用 N 项」bar): agentd's first, then config.json, then each service card's;
    *  a failed target keeps its drafts. Edits made while it runs stay drafts; a second call meanwhile does nothing. True when none of the sent is left. */
   const applyAll = useCallback(async (): Promise<boolean> => {
     const sent = draft;
@@ -272,7 +271,9 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     applyingNow.current = true;
     setApplying(true);
     try {
-      // A config.json row drafted with them (e.g. plugins.harness_bridge) saves before agentd writes.
+      const agentd = Object.fromEntries(Object.entries(sent).filter(([id]) => targetOf(id)));
+      if (Object.keys(agentd).length && !(await saveAgentd(agentd, `${n} 项改动`))) return false;
+      // A config.json row drafted with them (e.g. plugins.harness_bridge) is saved only once agentd took the kernel it serves.
       const native = Object.fromEntries(Object.entries(sent).filter(([id]) => !targetOf(id) && !serviceOf(id)));
       let nativeNotApplied = false;
       if (Object.keys(native).length) {
@@ -281,8 +282,6 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
         nativeNotApplied = res.notApplied;
         settle(native, {});
       }
-      const agentd = Object.fromEntries(Object.entries(sent).filter(([id]) => targetOf(id)));
-      if (Object.keys(agentd).length && !(await saveAgentd(agentd, `${n} 项改动`))) return false;
       let left = 0;
       const refused: Record<string, ServiceRejected> = {};
       let note: ToastSpec | null = null;
@@ -320,7 +319,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     setRejected({});
   }, []);
 
-  /** True once the shell restarts it. */
+  /** True once the shell took the restart; the waiting rows go when a newer agentd's start time arrives (`agentdStartedAt`). */
   const restartBackend = useCallback(async (): Promise<boolean> => {
     setRestarting(true);
     try {
@@ -331,8 +330,6 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     } finally {
       setRestarting(false);
     }
-    setPending({});
-    requestPluginsRefresh();
     setToast({ message: '后台服务正在重启，完成后改动生效', severity: 'success' });
     return true;
   }, [bridge]);

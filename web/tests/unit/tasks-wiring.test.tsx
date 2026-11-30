@@ -338,6 +338,12 @@ describe('tasks: create', () => {
     expect(draftProblem({ ...draftFor('role'), title: '测试', brief: '测试要求', acceptanceOpen: true, artifact: '/abs/a.md' }, true)).toContain('相对路径');
     expect(draftProblem({ ...draftFor('role'), title: '测试', brief: '测试要求', acceptanceOpen: true, artifact: 'a.docx' }, true)).toContain('相对路径');
   });
+
+  it("refuses the artifact paths workspace.py _relative refuses: a backslash, an empty or '.' part", () => {
+    const problem = (artifact: string) => draftProblem({ ...draftFor('role'), title: '测试', brief: '测试要求', acceptanceOpen: true, artifact }, true);
+    for (const p of ['notes\\report.md', 'notes//report.md', './report.md', 'notes/./report.md', 'a/../b.md']) expect(problem(p), p).toContain('相对路径');
+    for (const p of ['report.md', 'notes/report.md', 'notes/.report.md', '..a.md']) expect(problem(p), p).toBeNull();
+  });
 });
 
 describe('tasks: reads', () => {
@@ -473,6 +479,14 @@ describe('tasks: failure reasons and native entries', () => {
     const d = deps();
     await createTasksActions(d).onTask(pick(TASKS, T1))({ kind: 'accept', deliveryId: DLV_T1_V2 });
     expect(d.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a review another client already settled (409 invalid_state) reads the task again and names no stop', async () => {
+    install((_method, path) => (path.endsWith('/accept') ? { status: 409, body: { error: 'invalid_state' }, error: { code: 'invalid_state' } } : null));
+    const d = deps();
+    await createTasksActions(d).review({ ...pick(TASKS, T1), task_id: 'code-1' }, 'accept');
+    expect(d.reload).toHaveBeenCalledTimes(1);
+    expect(String(d.push.mock.calls[0]?.[0])).toBe('任务当前状态不支持此操作');
   });
 
   it('op_not_allowed on open, copy or jump marks the entry off once', async () => {

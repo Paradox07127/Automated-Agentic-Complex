@@ -57,8 +57,6 @@ const RUN_REASON_CODES: Readonly<Record<string, string>> = {
   no_memory: '后台服务未开启记忆功能',
 };
 
-const reasonOf = (e: unknown): string => readReasonText(e, RUN_REASON_CODES);
-
 function rawOf(r: WireRunDetail): string {
   const parts = [`【操作回执】\n${r.events.map((e) => JSON.stringify(e)).join('\n')}`];
   if (r.detail?.output) parts.push(`【可见生成结果】\n${r.detail.output}`);
@@ -84,7 +82,7 @@ export function RunSheet({ id, onClose }: { id: string | null; onClose: () => vo
   return (
     <Sheet open={id != null} title="生成记录" width={480} onClose={onClose}>
       {q.isError ? (
-        <ErrBar message={reasonOf(q.error)} onRetry={() => void q.refetch()} />
+        <ErrBar message={readReasonText(q.error, RUN_REASON_CODES)} onRetry={() => void q.refetch()} />
       ) : !r ? (
         <Skel rows={5} />
       ) : (

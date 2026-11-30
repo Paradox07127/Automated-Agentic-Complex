@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
 import { SettingsPage } from '../../src/pages/settings/Page';
+import { labelOf, searchSettings } from '../../src/pages/settings/registry';
 import { setDevMode } from '../../src/shell/devMode';
 
 const client = () => createQueryClient();
@@ -64,6 +65,33 @@ describe('settings search · 角色 rows', () => {
       expect(away?.querySelectorAll('li').length ?? 0, q).toBeGreaterThan(0);
       cleanup();
     }
+  });
+});
+
+describe('settings search · rows the destination draws', () => {
+  const titles = () => screen.queryAllByRole('button').map((b) => b.querySelector('span span span')?.textContent ?? '');
+
+  it('leaves the bust camera out while the saved framing is the full body', async () => {
+    await search('视场角');
+    expect(await screen.findByText(/^未找到「视场角」，/)).toBeTruthy();
+    cleanup();
+    await search('水平旋转');
+    await screen.findByRole('list', { name: '在别的页' });
+    expect(titles().filter((t) => t === '水平旋转')).toHaveLength(1);
+  });
+
+  it('finds the kernel picker while 外部执行内核接入 is off, as 内核 draws it', async () => {
+    await search('选择内核');
+    await screen.findByRole('list', { name: /搜索结果/ });
+    expect(titles()).toContain('执行内核');
+  });
+
+  it('has no result of its own for a draft set by another row, which its words find instead', () => {
+    const ids = (q: string) => searchSettings(q).map((r) => r.id);
+    expect(ids('启动方式')).toEqual(['acpAgent']);
+    expect(ids('catalog')).toEqual(['svc']);
+    expect(labelOf('acpLauncher')).toBe('ACP 启动方式');
+    expect(labelOf('piProvider')).toBe('Pi 目录提供方');
   });
 });
 

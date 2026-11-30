@@ -205,6 +205,36 @@ describe('the model of a compatible API', () => {
     expect(await options('思考强度')).toEqual(['模型默认', '关闭', '最低', '低', '中', '高']);
   });
 
+  it("caps 最大输出 at agentd's 32768", async () => {
+    render(
+      <Harness d={caps({})}>
+        <PiSections />
+        <ApplyBar />
+      </Harness>,
+    );
+    const input = row('maxOut')!.querySelector('input') as HTMLInputElement;
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '65536' } });
+    fireEvent.blur(input);
+    await click(screen.getByRole('button', { name: '应用' }));
+    expect(sent('POST', '/model/settings')).toEqual({ provider: 'compatible', max_output_tokens: 32768 });
+  });
+
+  it("drops the compatible connection's drafts when another provider is picked", async () => {
+    render(
+      <Harness d={caps({})}>
+        <PiSections />
+        <ApplyBar />
+      </Harness>,
+    );
+    await click(screen.getByRole('button', { name: '最大输出：增加' }));
+    await click(screen.getByRole('switch', { name: '图像输入' }));
+    await click(screen.getByRole('button', { name: '模型提供方' }));
+    await click(screen.getByRole('option', { name: 'OpenAI API' }));
+    await click(screen.getByRole('button', { name: '应用' }));
+    expect(sent('POST', '/model/settings')).toEqual({ provider: 'openai' });
+  });
+
   it('waits for the service choice before writing a capability', () => {
     render(<Harness d={caps({})} init={{ draft: { svc: 'compatible' } }}><PiSections /></Harness>);
     expect(screen.getByRole('switch', { name: '图像输入' }).getAttribute('aria-disabled')).toBe('true');

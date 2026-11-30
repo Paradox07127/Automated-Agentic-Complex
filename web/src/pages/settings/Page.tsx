@@ -36,7 +36,7 @@ import { SetNav, SetSearch } from './SetNav';
 import { SettingsOverlays } from './SettingsOverlays';
 import { LeaveGuard } from './LeaveGuard';
 import { useSettingsData } from './useSettingsData';
-import { DEV_ONLY_ROWS, tabOf } from '../character/sections';
+import { DEV_ONLY_ROWS, SHOWN_WHEN, tabOf } from '../character/sections';
 import styles from './Page.module.css';
 
 const GROUPS: Record<GroupId, ComponentType> = {
@@ -216,7 +216,7 @@ function SettingsBody() {
   };
   const pi = model.value('kernel') === 'pi';
   const results = q.trim()
-    ? searchSettings(q).filter((r) => !(r.group === '@character' && DEV_ONLY_ROWS.has(r.id) && !isDevMode()) && !(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && shownRow(r.id)
+    ? searchSettings(q).filter((r) => !(r.group === '@character' && ((DEV_ONLY_ROWS.has(r.id) && !isDevMode()) || SHOWN_WHEN[r.id]?.(model.vals) === false)) && !(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && shownRow(r.id)
       && (r.section !== '系统权限' || r.id === 'perms' || perms.some((p) => p.kind === r.id)))
     : null;
   const view = results ? 'search' : group;
