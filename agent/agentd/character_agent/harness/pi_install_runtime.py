@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 PRUNED_SCOPES = ('@aws-sdk', '@smithy', '@google')
@@ -39,6 +40,7 @@ PHOTON = 'node_modules/@silvia-odwyer/photon-node'
 KEPT = ('node_modules/quickjs-wasi/package.json', 'node_modules/quickjs-wasi/quickjs.wasm',
         *(PHOTON + '/' + name for name in ('package.json', 'photon_rs.js', 'photon_rs_bg.wasm')))
 ESBUILD = {'darwin-arm64': 'node_modules/@esbuild/darwin-arm64/bin/esbuild', 'win32-x64': 'node_modules/@esbuild/win32-x64/esbuild.exe'}
+HOSTS = {'darwin': 'darwin-arm64', 'win32': 'win32-x64'}  # sys.platform -> the ESBUILD key of a build on that host
 # CommonJS dependencies call require() inside the ESM bundle.
 BANNER = 'import { createRequire as __endfieldRequire } from "node:module"; const require = __endfieldRequire(import.meta.url);'
 LICENSES = 'THIRD-PARTY-LICENSES.txt'
@@ -83,17 +85,18 @@ def install_runtime(destination, npm, *, platform, source=None, node=None):
             raise ValueError('installed_dependency_version_mismatch')
         # The bundler does not ship.
         if info.get('dev'): continue
-        # The original notice files, whole, under each package's name and version; the inventory keeps their hashes.
+        # The original notice files, byte for byte, under each package's name and version; the inventory keeps their hashes.
         licenses = []
-        notices.append(f"{'=' * 79}\n{actual.get('name')} {actual['version']} (license: {actual.get('license')})\n")
+        notices.append(f"{'=' * 79}\n{actual.get('name')} {actual['version']} (license: {actual.get('license')})\n".encode())
         for candidate in sorted(directory.iterdir()):
             if candidate.is_file() and candidate.name.lower().startswith(('license', 'licence', 'copying', 'notice')):
-                licenses.append({'name': candidate.name, 'sha256': hashlib.sha256(candidate.read_bytes()).hexdigest()})
-                notices.append(f"\n--- {candidate.name}\n\n{candidate.read_text(encoding='utf-8').strip()}\n")
-        notices.append('\n')
+                data = candidate.read_bytes()
+                licenses.append({'name': candidate.name, 'sha256': hashlib.sha256(data).hexdigest()})
+                notices.append(f"\n--- {candidate.name}\n\n".encode() + data + b"\n")
+        notices.append(b'\n')
         packages.append({'name': actual.get('name'), 'version': actual['version'], 'path': relative,
                          'license': actual.get('license'), 'license_files': licenses})
-    (destination / LICENSES).write_text(''.join(notices), encoding='utf-8')
+    (destination / LICENSES).write_bytes(b''.join(notices))
     bundle_runtime(destination, platform)
     manifest = {'pi_version': '1.4.0', 'entry_kind': 'node_sdk', 'node_minimum': '22.19.0',
                 'lock_sha256': hashlib.sha256((source / 'package-lock.json').read_bytes()).hexdigest(),
@@ -105,7 +108,11 @@ def install_runtime(destination, npm, *, platform, source=None, node=None):
 def bundle_runtime(destination, platform):
     """Bundle the installed tree into Pi's package directory's dist/ and remove the rest of node_modules."""
     modules = destination / 'node_modules'
-    out = destination / '.bundle'
+    out, kept = destination / '.bundle', destination / '.kept'
+    # What an interrupted run left: esbuild adds to an existing outdir, and copytree refuses one.
+    for scratch in (out, kept):
+        if scratch.exists():
+            shutil.rmtree(scratch)
     esbuild = str(destination / ESBUILD[platform])
     common = ['--bundle', '--format=esm', '--platform=node', '--target=node22', '--log-level=warning', '--outdir=' + str(out),
               # The pruned SDKs fail on import, as they do unbundled.
@@ -119,11 +126,9 @@ def bundle_runtime(destination, platform):
     tui = modules / '@earendil-works/pi-tui'
     for prebuilt in tui.glob('native/*/prebuilds/' + platform):
         shutil.copytree(prebuilt, out / prebuilt.relative_to(tui))
-    kept = destination / '.kept'
     for relative in [*(PI + '/' + name for name in PI_OWN), *KEPT]:
-        if (destination / relative).exists():
-            (kept / relative).parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(destination / relative, kept / relative)
+        (kept / relative).parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(destination / relative, kept / relative)
     shutil.rmtree(modules)
     shutil.move(kept / 'node_modules', modules)
     kept.rmdir()
@@ -135,7 +140,8 @@ if __name__ == '__main__':
     parser.add_argument('--destination', required=True)
     parser.add_argument('--npm', required=True)
     parser.add_argument('--node')
-    parser.add_argument('--platform', required=True, choices=sorted(ESBUILD))
+    parser.add_argument('--platform', choices=sorted(ESBUILD), default=HOSTS.get(sys.platform),
+                        required=sys.platform not in HOSTS)
     args = parser.parse_args()
     result = install_runtime(args.destination, args.npm, platform=args.platform, node=args.node)
     print(json.dumps({'pi_version': result['pi_version'], 'package_count': len(result['packages']), 'lock_sha256': result['lock_sha256']}))

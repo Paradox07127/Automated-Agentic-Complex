@@ -312,6 +312,20 @@ class CharacterLibraryTests(unittest.TestCase):
             self.assertEqual(repository.names(), ["one", "OneEN", "OneJA", "two"])
             self.assertEqual(parser.parse_command("two，停下"), {"action": "stop"})
 
+    def test_names_follow_a_card_that_changed_after_they_were_read(self):
+        from brain.characters import Repository
+        library = Library(self.root / "library")
+        src = self.root / "one"; fixture(src, "one"); library.install(src)
+        repository = Repository(library.root / "current.json")
+        self.assertEqual(repository.names(), ["one"])
+        path = repository.card_path("one")
+        # The same length, which is all Package.resolve checks.
+        before = path.read_bytes(); after = before.replace(b'"name": "one"', b'"name": "uno"', 1)
+        self.assertNotEqual(after, before)
+        path.write_bytes(after)
+        os.utime(path, ns=(path.stat().st_atime_ns, path.stat().st_mtime_ns + 1_000_000))
+        self.assertEqual(repository.names(), ["uno"])
+
     def test_live_import_cannot_change_an_existing_character_generation(self):
         library = Library(self.root / "library")
         src = self.root / "one"; fixture(src, "one"); first = library.install(src)

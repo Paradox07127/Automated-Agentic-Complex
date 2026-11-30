@@ -240,18 +240,35 @@ print('complete long body and email redaction verified')
             with self.subTest(value=value):
                 self.assertEqual(redact(value), (value, {"key": 0, "email": 0, "phone": 0}))
 
+    def test_a_count_name_keeps_only_a_count(self):
+        from brain.egress import redact
+        masked, counts = redact(json.dumps({"input_token": "opaque-credential", "secret_max_tokens": "abc", "max_tokens": 9}))
+        self.assertEqual(json.loads(masked), {"input_token": "[已遮蔽:密钥]", "secret_max_tokens": "[已遮蔽:密钥]",
+                                              "max_tokens": 9})
+        self.assertEqual(counts, {"key": 2, "email": 0, "phone": 0})
+
+    def test_a_number_on_its_own_line_outside_a_diff_is_a_phone(self):
+        from brain.egress import redact
+        for value in ("Alice\n+12025550100", "Alice\n+1 202 555 0100", "Call +12025550100x23", "Call +12025550100ext23"):
+            with self.subTest(value=value):
+                masked, counts = redact(value)
+                self.assertNotIn("555", masked)
+                self.assertEqual(counts, {"key": 0, "email": 0, "phone": 1})
+
 
 class EgressPolicyTest(unittest.TestCase):
-    def test_secret_member_masks_non_empty_strings_only(self):
+    def test_secret_member_masks_every_value_that_can_hold_one(self):
         from brain.egress import EgressPolicy
         client = RecordingClient()
         policy = EgressPolicy()
-        for value in (1234, True, None, ["marker"], {"nested": "marker"}, ""):
+        for value in (True, None, ""):
             with self.subTest(value=value):
                 client.create(text=policy.user_text(json.dumps({"password": value, "other": 1234})))
                 self.assertEqual(json.loads(client.bodies[-1][2]["text"]), {"password": value, "other": 1234})
-        client.create(text=policy.user_text(json.dumps({"password": "hunter2", "other": 1234})))
-        self.assertEqual(json.loads(client.bodies[-1][2]["text"]), {"password": "[已遮蔽:密钥]", "other": 1234})
+        for value in ("hunter2", 1234, ["hunter2"], {"nested": "hunter2"}):
+            with self.subTest(value=value):
+                client.create(text=policy.user_text(json.dumps({"password": value, "other": 1234})))
+                self.assertEqual(json.loads(client.bodies[-1][2]["text"]), {"password": "[已遮蔽:密钥]", "other": 1234})
 
     def test_thought_evidence_is_redacted(self):
         from brain.egress import EgressPolicy

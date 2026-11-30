@@ -1,7 +1,8 @@
 """Keyword lorebook:setting entries in our own words, injected for the turns that mention them.
 
 Each entry: id, kind (KINDS), keys, text, tier, source_ref, game_version and optional aliases,
-priority (higher first), sticky (turns it stays) and cooldown (turns it cannot trigger after that).
+priority (higher first), sticky (turns it stays after a match) and cooldown (turns after a sticky stay before a match
+starts another; a match itself always injects the entry, and without sticky cooldown does nothing).
 Keys and aliases with ASCII letters or digits require ASCII word boundaries; others match substrings."""
 import json
 from pathlib import Path
@@ -28,7 +29,7 @@ class Lorebook:
         self.entries = sorted(data["entries"], key=lambda e: -e.get("priority", 0))
         self.turn = -1
         self._active_until = {}  # id -> last turn a trigger keeps it in
-        self._blocked_until = {}  # id -> first turn it may trigger again
+        self._blocked_until = {}  # id -> first turn a match may start another sticky stay
         self.last_hits = []
 
     def select(self, text):

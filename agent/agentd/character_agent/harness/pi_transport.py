@@ -12,7 +12,8 @@ from infra.platform import new_group_options, release_group, signal_group, track
 
 from .pi_config import PiConfig, pi_runner_environment
 from .profile_cleanup import lock_runner_actor, release_runner_actor
-from .transport import MAX_FRAME, HarnessError, ManagedClaudeSession, _reaping, _reaping_lock, cancelled_now, classify_failure
+from .transport import (MAX_FRAME, HarnessError, ManagedClaudeSession, _reaping, _reaping_lock, cancelled_now, classify_failure,
+                        end_untracked)
 
 RUNNER = Path(__file__).with_name("pi_runner.mjs")
 # pi_runner's result subtype when a run stops at config max_budget_usd or max_turns -> its failure code.
@@ -149,6 +150,7 @@ class ManagedPiSession(ManagedClaudeSession):
             generation = self._generation
             self._events = queue.Queue(maxsize=512)
             self._seen_tools = set()
+            proc = None
             try:
                 env = pi_runner_environment(self.config.state_dir)
                 self._runner_actor = lock_runner_actor(self.config.state_dir)
@@ -156,20 +158,22 @@ class ManagedPiSession(ManagedClaudeSession):
                 if self._runner_actor and self._runner_actor.dir_fds:
                     options["pass_fds"] = (self._runner_actor.lock,)
                 # The runtime directory lets the runner import the SDK before its init arrives.
-                self._proc = subprocess.Popen([self.config.node, str(self.runner_path), str(self.config.runtime_dir)],
+                proc = subprocess.Popen([self.config.node, str(self.runner_path), str(self.config.runtime_dir)],
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                     cwd=str(Path(self.config.state_dir).resolve() / "workspace"), env=env,
                     bufsize=0, close_fds=True, **options)
-                track_group(self._proc)
+                track_group(proc)
             except OSError as error:
+                end_untracked(proc)
                 release_runner_actor(self._runner_actor)
                 self._runner_actor = None
                 raise HarnessError("pi_runtime_unavailable") from error
+            self._proc = proc
             self._system_prompt = system_prompt
             self._first_query = True
-            threading.Thread(target=self._read, args=(self._proc, generation), name="pi-runner-reader",
+            threading.Thread(target=self._read, args=(proc, generation), name="pi-runner-reader",
                              daemon=True).start()
-            return self._proc
+            return proc
 
     def _ensure(self, system_prompt, cancelled=None):
         self.config.validate(require_key=False)

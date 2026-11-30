@@ -58,6 +58,13 @@ class OwnedCleanupTests(unittest.TestCase):
         result=purge_runner_indexes(runner,apply=True);self.assertEqual((result['databases'],result['thread_rows']),(2,5))
         self.assertFalse(own.exists());self.assertFalse(job.exists())
         self.assertEqual(purge_runner_indexes(runner,apply=True)['databases'],0)
+    def test_an_unreadable_index_does_not_stop_startup_cleanup(self):
+        runner=self.root/'product/character-agent/runner'
+        damaged=runner/'codex/isolated-state-v1/sqlite/state_5.sqlite';damaged.parent.mkdir(parents=True)
+        damaged.write_bytes(b'not a database, after an unclean exit'*100)
+        job=runner/'codex/jobs/embodied/isolated-state-v1/sqlite/state_5.sqlite';index(job,3);(job.parents[2]/'.session.lock').touch()
+        self.assertEqual(purge_runner_indexes(runner,apply=True)['databases'],1)
+        self.assertTrue(damaged.exists());self.assertFalse(job.exists())
     def test_native_root_arbitrary_files_and_links_cannot_be_cleanup_targets(self):
         original=self.root/'native/state_5.sqlite';index(original);before=sha(original)
         with self.assertRaisesRegex(ValueError,'unowned'):purge_runner_indexes(original.parent,apply=True)

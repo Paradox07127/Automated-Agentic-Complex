@@ -76,9 +76,13 @@ def _codex_session(integration, config, common, definitions):
     _cli_common(integration, config, common)
     from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
     if config["auth_source"] == "api_key" and integration.server.models:
-        base_url = (integration.server.models.snapshot().get("backends", {}).get("openai") or {}).get("base_url")
-        if base_url:
-            common = {**common, "base_url": base_url.rstrip("/")}
+        # The key and its host from one snapshot: saving another host clears the key saved for the last one.
+        saved = integration.server.models.snapshot().get("backends", {}).get("openai") or {}
+        if not saved.get("api_key"):
+            raise ValueError("missing_provider_api_key")
+        common = {**common, "api_key": saved["api_key"]}
+        if saved.get("base_url"):
+            common["base_url"] = saved["base_url"].rstrip("/")
     return ManagedCodexSession(CodexConfig(**common), definitions,
         permission_handler=lambda request: integration._harness_permission(request, "codex", HARNESSES["codex"].title))
 
@@ -99,8 +103,6 @@ def acp_agent(config):
 
 
 from . import deepseek
-
-deepseek_account_command = deepseek.account_command
 
 
 def _acp_session(integration, config, common, definitions):

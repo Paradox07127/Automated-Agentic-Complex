@@ -12,7 +12,8 @@ _INLINE = re.compile(r"`[^`\n]*`")
 _URL = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://\S+|\bwww\.\S+")
 _KANA = re.compile(r"[぀-ヿ]")
 _HAN = re.compile(r"[㐀-䶿一-鿿豈-﫿]")
-_WORD = re.compile(r"\b[A-Za-z]+\b")
+# A word of a file name, path or identifier (`main.py`, `config_file`) is not English.
+_WORD = re.compile(r"(?<![\w./\\-])[A-Za-z]+(?![\w/\\-]|\.\w)")
 
 
 def _clean(text):
@@ -20,7 +21,13 @@ def _clean(text):
 
 
 def _short_kanji(text):
-    return len(_HAN.findall(_clean(text))) <= 4
+    # Shift_JIS has no simplified-only character such as 开, so such text is Chinese however short.
+    han = "".join(_HAN.findall(_clean(text)))
+    try:
+        han.encode("shift_jis")
+    except UnicodeEncodeError:
+        return False
+    return len(han) <= 4
 
 
 def localized(table, code):
@@ -34,9 +41,12 @@ def detect(text):
     kana, han = len(_KANA.findall(text)), len(_HAN.findall(text))
     if kana >= 2 and (han == 0 or kana * 3 >= han):
         return "ja"
+    # Han with a stray kana is Japanese written in kanji as often as Chinese with a borrowed の.
+    if kana:
+        return None
     if han >= 2:
         return "zh-Hans"
-    if not kana and not han and len(_WORD.findall(text)) >= 1:
+    if not han and _WORD.search(text):
         return "en"
     return None
 

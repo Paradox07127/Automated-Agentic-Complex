@@ -104,6 +104,15 @@ def history_prompt(prompt, history):
             f"{serialized}\n</product_history>\n\nCurrent user message:\n{prompt}")
 
 
+def end_untracked(proc):
+    """End a runner that started but whose process tree could not be tracked (a Windows job object)."""
+    if proc is not None:
+        proc.kill()
+        proc.wait()
+        proc.stdin.close()
+        proc.stdout.close()
+
+
 def join_reapers():
     """Wait until every closed runner has exited and its directory is gone."""
     with _reaping_lock:
@@ -468,21 +477,23 @@ class ManagedClaudeSession:
             env = runner_environment(self.config.state_dir, auth_mode=getattr(self.config, "auth_mode", "api_key"))
             if getattr(self.config, "native_home", None):
                 env[NATIVE_HOME_VAR[self.config.backend]] = self.config.native_home
+            proc = None
             try:
                 self._runner_actor = lock_runner_actor(self.config.state_dir)
                 options = new_group_options()
                 if self._runner_actor and self._runner_actor.dir_fds:
                     options["pass_fds"] = (self._runner_actor.lock,)
-                self._proc = subprocess.Popen([self.config.python, "-I", "-B", "-X", "utf8", str(self.runner_path)],
-                                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                              stderr=subprocess.DEVNULL, env=env, bufsize=0,
-                                              close_fds=True, **options)
-                track_group(self._proc)
+                proc = subprocess.Popen([self.config.python, "-I", "-B", "-X", "utf8", str(self.runner_path)],
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        stderr=subprocess.DEVNULL, env=env, bufsize=0,
+                                        close_fds=True, **options)
+                track_group(proc)
             except OSError as error:
+                end_untracked(proc)
                 release_runner_actor(self._runner_actor)
                 self._runner_actor = None
                 raise HarnessError("sdk_unavailable") from error
-            proc = self._proc
+            self._proc = proc
             self._system_prompt = system_prompt
             self._first_query = True
             threading.Thread(target=self._read, args=(proc, generation), name="character-runner-reader", daemon=True).start()
@@ -700,11 +711,12 @@ class ManagedClaudeSession:
             if proc is not None:
                 actor = Path(self.config.state_dir).absolute()
                 reaper = threading.Thread(target=self._reap, args=(proc, lease, actor), name="character-runner-reaper")
+                # Started before the lock lets anyone find it: Thread.join refuses a thread not yet started.
                 with _reaping_lock:
                     _reapers.add(reaper)
                     if lease is not None:
                         _reaping[actor] = reaper
-                reaper.start()
+                    reaper.start()
                 self._send_control({"type": "close"}, proc)
 
     def __enter__(self):

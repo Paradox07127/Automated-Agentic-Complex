@@ -284,6 +284,8 @@ async function init(message) {
   const actual = session.getActiveToolNames().sort();
   if (JSON.stringify(actual) !== JSON.stringify([...expected].sort())) throw new Error("tool_inventory_mismatch");
   if (config.native_tools) await session.bindExtensions({});
+  // PiConfig.wire sends both limits, validated.
+  const maxTurns = config.max_turns, maxBudget = config.max_budget_usd;
   session.subscribe(event => {
     const run = active;
     // Pi starts a queued steer as the same message object it was queued as.
@@ -296,8 +298,6 @@ async function init(message) {
       run.text.push(event.assistantMessageEvent.delta);
       emit("text_delta", { run_id: run.id, ...item, status: "delta", text: event.assistantMessageEvent.delta });
     }
-    const maxTurns = Number.isInteger(config.max_turns) && config.max_turns > 0 ? config.max_turns : 80;
-    const maxBudget = typeof config.max_budget_usd === "number" && config.max_budget_usd > 0 ? config.max_budget_usd : 10.0;
     if (event.type === "turn_start") {
       run.turns++;
       if (run.turns > maxTurns) { run.limit = "max_turns"; void session.abort(); }

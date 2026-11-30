@@ -14,9 +14,6 @@ from .transport import without_own_env
 REGISTRY = Path(__file__).resolve().with_name("acp_registry.json")
 SEARCH_DIRS = ("/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin", "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin",
                deepseek.SEARCH_DIR)
-DSH_PATCH = deepseek.DSH_PATCH
-DSH_LOCKED_PATCH = deepseek.DSH_LOCKED_PATCH
-DSH_ACCOUNT_PATCH = deepseek.DSH_ACCOUNT_PATCH
 
 # Registry id -> (command name after a global install, ACP arguments). Binary entries use the
 # registry's darwin-aarch64 cmd file name and args; npm and uv entries use the package's `bin` or
@@ -39,7 +36,7 @@ LOCAL_COMMANDS = {
     "cursor": ("cursor-agent", ["acp"]),
     "deepagents": ("deepagents-acp", []),
     # Local only: the registry entry has no distribution, so it is never launched through npx.
-    "deepseek-harness": ("dsh", ["--profile", "acp", "--patch", str(DSH_PATCH)]),
+    "deepseek-harness": ("dsh", ["--profile", "acp", "--patch", str(deepseek.DSH_PATCH)]),
     "devin": ("devin", ["acp"]),
     "dimcode": ("dimcode", ["acp"]),
     "dirac": ("dirac", ["--acp"]),
@@ -79,8 +76,6 @@ NATIVE_BACKENDS = {"claude-acp": "claude", "codex-acp": "codex"}
 INSTALLERS = {"npx": ("npm", ["install", "-g"]), "uvx": ("uv", ["tool", "install"])}
 INSTALL_TIMEOUT = 300
 
-def _claude_executable():
-    return shutil.which("claude")
 # What keeps a background semantic task from the agent's own tools and the user's own configuration.
 LOCKS = {
     # tools []: none of Claude Code's own tools; default mode runs its read-only ones without a permission request.
@@ -266,4 +261,4 @@ def logout(command, env):
 
 def deepseek_signed_in(command, timeout=20):
     """Whether dsh `command` (DSH_ACCOUNT_PATCH applied) has a DeepSeek account signed in."""
-    return deepseek.signed_in(command, timeout=timeout, agent_cls=AcpAgent, env_fn=acp_child_env)
+    return deepseek.signed_in(command, AcpAgent, acp_child_env(), timeout=timeout)

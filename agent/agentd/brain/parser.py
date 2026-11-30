@@ -23,8 +23,9 @@ def prefix_names():
 @functools.lru_cache(maxsize=32)
 def _prefix(names):
     names = sorted(names, key=len, reverse=True)  # a longer name wins over a name it starts with
-    name_part = rf"(?:{'|'.join(map(re.escape, names))})[，,\s]*" if names else ""
-    return re.compile(rf"^{name_part}(?:请|\bplease\b)?[，,\s]*", re.IGNORECASE)
+    # A name ending in a Latin letter is not one when a Latin letter follows: `Un` does not open `unmute`.
+    name = rf"(?:{'|'.join(map(re.escape, names))})(?!(?<=[A-Za-z])[A-Za-z])"
+    return re.compile(rf"^(?:{name}[，,\s]*)?(?:请|\bplease\b)?[，,\s]*", re.IGNORECASE)
 
 
 _TAIL = re.compile(r"[\s。！!？?，,~～.]*(?:吧|\bplease|ください)?[\s。！!？?，,~～.]*$", re.IGNORECASE)

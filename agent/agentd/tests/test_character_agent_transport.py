@@ -372,6 +372,51 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertIn(lease, released)
 
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
+    def test_a_reaper_is_running_before_another_thread_can_join_it(self):
+        session = self.session()
+        list(session.stream("hello", system_prompt="persona"))
+        errors, joiners, start = [], [], threading.Thread.start
+
+        def join():
+            try:
+                join_reapers()
+            except RuntimeError as error:
+                errors.append(error)
+
+        def late_start(thread):
+            if thread.name == "character-runner-reaper":
+                joiners.append(threading.Thread(target=join))
+                start(joiners[-1])
+                joiners[-1].join(.2)
+            start(thread)
+        with patch.object(threading.Thread, "start", late_start):
+            session.close()
+        for joiner in joiners:
+            joiner.join(10)
+        self.assertEqual((len(joiners), errors), (1, []))
+
+    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
+    def test_a_runner_its_process_tree_cannot_track_is_ended(self):
+        config = PiConfig(str(self.root / "pi"), "anthropic", "fixture-model", api_key="fixture-key",
+                          node=sys.executable, runtime_dir=str(self.root))
+        pi = ManagedPiSession(config, runner_path=self.runner)
+        self.sessions.append(pi)
+        for session, module, code in ((self.session(), "transport", "sdk_unavailable"),
+                                      (pi, "pi_transport", "pi_runtime_unavailable")):
+            with self.subTest(module=module):
+                spawned = []
+
+                def refuse(proc):
+                    spawned.append(proc)
+                    raise OSError("job assignment refused")
+                with patch(f"character_agent.harness.{module}.track_group", refuse), \
+                        self.assertRaisesRegex(HarnessError, code):
+                    session.probe("persona")
+                self.assertIsNotNone(spawned[0].poll())
+                self.assertTrue(spawned[0].stdin.closed and spawned[0].stdout.closed)
+                self.assertIsNone(session._proc)
+
+    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_an_interrupt_before_the_query_is_written_cancels_it_in_the_same_runner(self):
         def credential():
             # The interrupt reaches the runner before the query does.

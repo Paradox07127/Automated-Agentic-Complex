@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.harness import acp_agents
+from character_agent.harness import acp_agents, deepseek
 from character_agent.harness.acp_runner import CLIENT_CAPABILITIES, RunnerFailure
 
 FAKE = Path(__file__).resolve().parent / "fixtures/fake_acp_agent.py"
@@ -69,11 +69,11 @@ class AcpAgentsTest(unittest.TestCase):
         self.assertEqual(json.loads(patch.read_text(encoding="utf-8")), [{"id": "session-log-deepseek", "disabled": True}])
 
     def test_semantic_launch_locks_the_agent_to_endfields_tools(self):
-        dsh = {"id": "deepseek-harness", "command": ["/bin/dsh", "--patch", str(acp_agents.DSH_PATCH)]}
+        dsh = {"id": "deepseek-harness", "command": ["/bin/dsh", "--patch", str(deepseek.DSH_PATCH)]}
         self.assertEqual(acp_agents.launch(dsh, True), (dsh["command"], {}, None, None))
         command, _, _, _ = acp_agents.launch(dsh, False)
-        self.assertEqual(command, ["/bin/dsh", "--patch", str(acp_agents.DSH_LOCKED_PATCH)])
-        disabled = {entry["id"] for entry in json.loads(acp_agents.DSH_LOCKED_PATCH.read_text(encoding="utf-8"))
+        self.assertEqual(command, ["/bin/dsh", "--patch", str(deepseek.DSH_LOCKED_PATCH)])
+        disabled = {entry["id"] for entry in json.loads(deepseek.DSH_LOCKED_PATCH.read_text(encoding="utf-8"))
                     if entry.get("disabled") is True}
         self.assertLessEqual({"session-log-deepseek", "tool-bash", "tool-fs", "tool-web", "mcp-resources"}, disabled)
         opencode = {"id": "opencode", "command": ["/bin/opencode", "acp"], "env": {"A": "1"}}

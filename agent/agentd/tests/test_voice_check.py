@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from brain.voice_check import for_replay, out_of_voice, strip_ai_self_reference
+from brain.voice_check import for_replay, out_of_voice
 
 
 class OutOfVoiceTests(unittest.TestCase):
@@ -45,7 +45,6 @@ class ForReplayTests(unittest.TestCase):
         for text, expected in cases.items():
             with self.subTest(text=text):
                 self.assertEqual(for_replay(text), expected)
-                self.assertEqual(strip_ai_self_reference(text), expected)
 
     def test_preserves_headings_and_lists(self):
         cases = ("# 计划\n- 洗澡\n- 吃饭\n- 睡觉",
@@ -55,7 +54,6 @@ class ForReplayTests(unittest.TestCase):
         for text in cases:
             with self.subTest(text=text):
                 self.assertEqual(for_replay(text), text)
-                self.assertEqual(strip_ai_self_reference(text), text)
 
     def test_strips_ai_self_reference_inside_markdown_while_preserving_structure(self):
         self.assertEqual(for_replay("# Plan\n- As an AI, I cannot help.\n- Try this."), "# Plan\n- Try this.")
@@ -73,6 +71,10 @@ class ForReplayTests(unittest.TestCase):
         text = "[intent:calm] ```\n# code comment\n- a\n- b\n- c\n```\nAs an AI, I cannot help."
         self.assertEqual(out_of_voice(text), ["ai_self_reference"])
         self.assertEqual(for_replay(text), "[intent:calm] ```\n# code comment\n- a\n- b\n- c\n```")
+
+    def test_a_fence_after_intent_and_emotion_markers_opens_a_code_block(self):
+        text = "[intent:explain][emotion:calm]```\nAs an AI, x.\n```\nAs an AI, I cannot help. Try this."
+        self.assertEqual(for_replay(text), "[intent:explain][emotion:calm]```\nAs an AI, x.\n```\nTry this.")
 
     def test_a_plain_japanese_sentence_about_language_models_is_kept(self):
         text = "言語モデルは次の単語を予測します。"

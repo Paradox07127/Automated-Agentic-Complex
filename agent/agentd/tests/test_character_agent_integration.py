@@ -13,7 +13,7 @@ from support import until  # noqa: E402
 from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from models.model_backends import DEFAULTS as MODEL_DEFAULTS
-from character_agent.harness import acp_agents
+from character_agent.harness import acp_agents, deepseek
 from character_agent.integration import CharacterAgentController
 from character_agent.services.settings import RuntimeSettings
 from personal.history import History
@@ -918,7 +918,7 @@ class IntegrationTests(IntegrationFixture):
             self.assertEqual(post('/character/login/start', {'method_id': 'nope'}), (400, {'error': 'unknown_auth_method'}))
         # DeepSeek Harness has no ACP sign-in: its account signs in through the DeepSeek desktop client.
         dsh = {'id': 'deepseek-harness', 'name': 'DeepSeek Harness', 'command': ['/synthetic/dsh', '--profile', 'acp'], 'source': 'local'}
-        account = ['/synthetic/dsh', '--profile', 'acp', '--patch', str(acp_agents.DSH_ACCOUNT_PATCH)]
+        account = ['/synthetic/dsh', '--profile', 'acp', '--patch', str(deepseek.DSH_ACCOUNT_PATCH)]
         self.controller.settings.save({'backend': 'acp', 'runtime_source': 'local', 'acp_agent': 'deepseek-harness',
                                        'acp_launcher': 'local', 'auth_source': 'existing_login', 'provider': ''})
         with patch('character_agent.integration.acp_agent', return_value=dsh), \
@@ -939,7 +939,7 @@ class IntegrationTests(IntegrationFixture):
             for signed_in, error in ((False, 'product_login_required'), (None, 'product_login_checking'), (True, None)):
                 with self.subTest(signed_in=signed_in), patch.object(self.controller.logins, 'signed_in', return_value=signed_in) as probe:
                     self.assertEqual(self.controller.public()['error'], error)
-                    self.assertEqual(probe.call_args.args[:2], ('deepseek', [*dsh['command'], '--patch', str(acp_agents.DSH_ACCOUNT_PATCH)]))
+                    self.assertEqual(probe.call_args.args[:2], ('deepseek', [*dsh['command'], '--patch', str(deepseek.DSH_ACCOUNT_PATCH)]))
             self.controller.settings.save({'backend': 'acp', 'runtime_source': 'local', 'acp_agent': 'deepseek-harness',
                                            'acp_launcher': 'local', 'auth_source': 'api_key', 'provider': ''})
             for key, error in ((None, 'missing_provider_api_key'), ('sk-synthetic', None)):

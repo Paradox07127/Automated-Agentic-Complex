@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.harness import acp_agents
+from character_agent.harness import acp_agents, deepseek
 from character_agent.harness.transport import classify_failure
 from character_agent.harness.registry import HARNESSES
 from character_agent.harness.transport import HarnessError
@@ -163,14 +163,14 @@ class AcpSessionTest(AcpHarnessCase):
         dsh = self.bin / "dsh"
         dsh.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
         dsh.chmod(0o755)
-        base = [str(dsh), "--profile", "acp", "--patch", str(acp_agents.DSH_PATCH)]
+        base = [str(dsh), "--profile", "acp", "--patch", str(deepseek.DSH_PATCH)]
         own = self.root / "kernel-login" / "deepseek" / "patch.json"
         self.controller.logins = SimpleNamespace(deepseek_patch=lambda: own)
         common = dict(state_dir=self.root / "runner" / "acp", api_key="", model="", runtime_source="local",
                       workspace_dir=str(self.root), native_tools=True)
         for auth, key, command, env_key in (
                 ("api_key", "sk-synthetic", [*base, "--patch", str(own)], "sk-synthetic"),
-                ("existing_login", "sk-synthetic", [*base, "--patch", str(acp_agents.DSH_ACCOUNT_PATCH)], None)):
+                ("existing_login", "sk-synthetic", [*base, "--patch", str(deepseek.DSH_ACCOUNT_PATCH)], None)):
             with self.subTest(auth=auth):
                 self.controller.deepseek_key = lambda: key
                 config = {**DEFAULTS, **ACP, "acp_agent": "deepseek-harness", "auth_source": auth, "_turn_effort": None}

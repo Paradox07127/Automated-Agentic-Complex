@@ -10,7 +10,7 @@ _AI = re.compile("|".join((
     r"(?:私|わたし|僕|ぼく)は\s*(?:ai|人工知能|(?:大規模)?言語モデル)(?:です|だ|な|で)",
 )), re.IGNORECASE)
 # Inline markers (brain/markers.py) lead a reply's first line.
-_MARKERS = re.compile(r"(?:\[(?:intent|point|motion):[^\]\n]*\][ \t]*)*")
+_MARKERS = re.compile(r"(?:\[(?:intent|emotion|point|motion):[^\]\n]*\][ \t]*)*")
 _HEADING = re.compile(r" {0,3}#{1,6}[ \t]+(?=\S)")
 _LIST = re.compile(r"[ \t]*(?:[-*•][ \t]+|\d+\.[ \t]+|\d+、[ \t]*)(?=\S)")
 _SENTENCE = re.compile(r".*?(?:[。！？!?…]+[」』）)\"']*|\.+(?=\s|$)|$)[ \t]*")
@@ -34,7 +34,7 @@ def out_of_voice(text):
     return []
 
 
-def strip_ai_self_reference(text):
+def for_replay(text):
     """Strip AI self-reference sentences from non-code lines while preserving Markdown headings and lists."""
     out = []
     for line, code in _prose(text):
@@ -56,7 +56,3 @@ def strip_ai_self_reference(text):
             continue
         out.append(lead + prefix + content)
     return "\n".join(out)
-
-
-def for_replay(text):
-    return strip_ai_self_reference(text)

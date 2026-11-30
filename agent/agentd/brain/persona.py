@@ -83,8 +83,9 @@ def validate_i18n(card):
                 raise ValueError("persona card i18n catchphrases must map phrase and when")
         if "examples" in entry:
             items = entry["examples"]
-            if not isinstance(items, list) or not all(isinstance(e, dict) and "user" in e and "reply" in e for e in items):
-                raise ValueError("persona card i18n examples must map user and reply")
+            if not isinstance(items, list) or not all(isinstance(e, dict) and "user" in e and "reply" in e
+                                                      and isinstance(e.get("live", ""), str) for e in items):
+                raise ValueError("persona card i18n examples must map user and reply, and live to a string")
 
 
 def render_persona(card, motion=False, motion_phrases=None, language=None, embodied=False):

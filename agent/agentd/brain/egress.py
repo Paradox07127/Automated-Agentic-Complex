@@ -30,10 +30,10 @@ _EMAIL = re.compile(r"(?<![A-Za-z0-9.!#$%&'*+/=?^_`{|}~-])[A-Za-z0-9.!#$%&'*+/=?
 _PHONE = re.compile(
     r"(?P<uuid>[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})|"
     r"(?P<hex32>(?<![0-9A-Za-z_])[0-9A-Fa-f]{32}(?![0-9A-Za-z_]))|"
-    r"(?P<diff>(?<=\n)\+[0-9]+(?![0-9A-Za-z_]))|"
     r"(?<![0-9A-Za-z_+])(?:\+[0-9](?:[ -]*[0-9]){7,14}|"
-    r"(?:86[ -]*)?1[3-9](?:[ -]*[0-9]){9})(?![0-9A-Za-z_])"
+    r"(?:86[ -]*)?1[3-9](?:[ -]*[0-9]){9})(?:(?:x|ext)[0-9]+)?(?![0-9A-Za-z_])"
 )
+_HUNK = re.compile(r"^@@ -[0-9]", re.M)
 
 
 def _basic_credential(value):
@@ -68,7 +68,10 @@ def _redact_text(text, contacts=True):
 
     def phone(match):
         value = match.group()
-        if match.group('uuid') or match.group('hex32') or match.group('diff'):
+        if match.group('uuid') or match.group('hex32'):
+            return value
+        # In a unified diff a line of `+digits` is an added line, not a phone number.
+        if diff and value[0] == '+' and value[1:].isdigit() and match.string[match.start() - 1:match.start()] == '\n':
             return value
         counts["phone"] += 1
         return "[已遮蔽:电话]"
@@ -79,6 +82,7 @@ def _redact_text(text, contacts=True):
     # A local-part run can only start at its boundary. Trying every suffix of
     # a long code/base64 token was quadratic and held the interpreter/GIL.
     if '@' in text: text = _EMAIL.sub(email, text)
+    diff = _HUNK.search(text) is not None
     return _PHONE.sub(phone, text), counts
 
 
@@ -112,8 +116,9 @@ def redact(text, contacts=True):
         return json.dumps(masked, ensure_ascii=False)
 
     def member(name, value):
-        if isinstance(value, str) and value and _SECRET_MEMBER.search(name) and not _COUNT_KEY.search(name) \
-                and value != '[已遮蔽:密钥]':
+        # Only None, a flag or an empty string holds no secret; a count name keeps only a count.
+        if _SECRET_MEMBER.search(name) and value not in (None, '', '[已遮蔽:密钥]') and not isinstance(value, bool) \
+                and not (_COUNT_KEY.search(name) and re.fullmatch(r'[0-9]+', str(value))):
             counts['key'] += 1
             return json.dumps('[已遮蔽:密钥]', ensure_ascii=False)
         return encode(value)

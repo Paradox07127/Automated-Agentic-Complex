@@ -68,7 +68,6 @@ class Repository:
         self._packages = {}
         self._verified = None  # (paths, stamps): the catalog, native bundle and definitions the last refresh hashed
         self._cards = {}  # card path -> (st_mtime_ns, parsed card)
-        self._names = None  # cached tuple of base + i18n names, invalidated on _reload() or card change
 
     def _refresh(self):
         verified = self._verified
@@ -101,7 +100,6 @@ class Repository:
         self._default = snapshot.get("default_character")
         self._revision = snapshot["revision"]
         self._verified = (paths, stamps)
-        self._names = None
 
     def ids(self):
         self._refresh(); return sorted(self._packages)
@@ -143,7 +141,6 @@ class Repository:
                         raise ValueError(f"persona card lines.{event}[{index}] must map reply languages to non-empty text")
             validate_i18n(card)
             cached = self._cards[path] = (stamp, card)
-            self._names = None
         return cached[1]
 
     def load_card(self, cid):
@@ -151,18 +148,10 @@ class Repository:
         return copy.deepcopy(self._read_card(cid))
 
     def names(self):
-        """All base and i18n character names, cached without deepcopy until the catalog or a card changes."""
-        self._refresh()
-        if self._names is None:
-            seen, ordered = set(), []
-            for cid in self.ids():
-                card = self._read_card(cid)
-                for name in [card["name"], *(entry["name"] for entry in card.get("i18n", {}).values() if "name" in entry)]:
-                    if name not in seen:
-                        seen.add(name)
-                        ordered.append(name)
-            self._names = tuple(ordered)
-        return list(self._names)
+        """All base and i18n character names, from the parsed cards without a copy."""
+        cards = [self._read_card(cid) for cid in self.ids()]
+        return list(dict.fromkeys(name for card in cards for name in
+                                  [card["name"], *(entry["name"] for entry in card.get("i18n", {}).values() if "name" in entry)]))
     def revision(self, cid): return hashlib.sha256(self.card_path(cid).read_bytes()).hexdigest()[:12]
     def voice(self, cid):
         voice = self.package(cid).components.get("voice")

@@ -450,8 +450,10 @@ class ClaudeRunner(Runner):
         run = self.active
         if not run or run["id"] != message.get("run_id") or run["cancelled"]:
             return self.steer_result(message, "no_active_run")
-        done = run.get("done")
-        if done is None or done.done():
+        # The CLI hands a user message to the model once the running tool call ends; with none running it would start
+        # a turn of its own, whose output would reach the next run.
+        if not any(owner == run["id"] and not future.done()
+                   for owner, future in [*self.pending.values(), *self.permissions.values()]):
             return self.steer_result(message, "not_steerable_now")
         try:
             await self.client.write({"type": "user", "message": {"role": "user", "content": message.get("text")},

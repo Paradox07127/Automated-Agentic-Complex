@@ -1,7 +1,6 @@
 """DeepSeek Harness (dsh) discovery, patch, readiness, and desktop sign-in helpers."""
 import asyncio
 import json
-import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -10,8 +9,7 @@ import time
 from fsutil import atomic_write_json
 from infra.platform import launch_desktop_app
 
-from .acp_runner import CLIENT_CAPABILITIES, AcpAgent, AcpError, RunnerFailure
-from .transport import without_own_env
+from .acp_runner import CLIENT_CAPABILITIES, AcpError, RunnerFailure
 
 AGENT_ID = "deepseek-harness"
 # The dsh that the DeepSeek desktop client ships, for when the CLI is not installed.
@@ -78,19 +76,10 @@ def local_kernel_row(local_agents, *, signed_in_fn):
     return None
 
 
-def _default_env():
-    search = os.pathsep.join(
-        os.path.expanduser(p) for p in [x for x in os.environ.get("PATH", "").split(os.pathsep) if x]
-        + ["/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin", "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin",
-           SEARCH_DIR])
-    return {**without_own_env(), "PATH": search}
-
-
-async def _account_models(command, timeout, *, agent_cls=AcpAgent, env_fn=None):
+async def _account_models(command, timeout, agent_cls, env):
     async def no_requests(_method, _params):
         return None
 
-    env = env_fn() if env_fn is not None else _default_env()
     with tempfile.TemporaryDirectory(prefix="efacp-probe-") as cwd:
         agent = agent_cls(command, env, cwd, no_requests, lambda *_: None, lambda _code: None)
         try:
@@ -107,12 +96,12 @@ async def _account_models(command, timeout, *, agent_cls=AcpAgent, env_fn=None):
             await agent.disconnect()
 
 
-def signed_in(command, timeout=20, *, agent_cls=AcpAgent, env_fn=None):
-    """Whether dsh `command` (DSH_ACCOUNT_PATCH applied) has a DeepSeek account signed in. Signed out, the account route
-    lists only the model the patch selects; signed in, it lists the account's own models besides it."""
+def signed_in(command, agent_cls, env, timeout=20):
+    """Whether dsh `command` (DSH_ACCOUNT_PATCH applied), started as agent_cls with env, has a DeepSeek account signed
+    in. Signed out, the account route lists only the model the patch selects; signed in, the account's own models too."""
     selected = json.dumps(["deepseek-account", json.loads(DSH_ACCOUNT_PATCH.read_text(encoding="utf-8"))[0]["config"]["model"]],
                           separators=(",", ":"))
-    return any(value != selected for value in asyncio.run(_account_models(list(command), timeout, agent_cls=agent_cls, env_fn=env_fn)))
+    return any(value != selected for value in asyncio.run(_account_models(list(command), timeout, agent_cls, env)))
 
 
 def open_desktop_client(login_failed_cls, *, run=subprocess.run):

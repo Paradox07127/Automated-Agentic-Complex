@@ -391,3 +391,22 @@ class ContextTokensTest(unittest.IsolatedAsyncioTestCase):
         await task
         result = [f for f in frames if f["type"] == "result"][-1]
         self.assertEqual(result["context_tokens"], 27)
+
+
+class SteerTest(unittest.IsolatedAsyncioTestCase):
+    async def test_a_steer_with_no_tool_call_running_is_refused(self):
+        sys.path.insert(0, str(AGENTD))
+        from character_agent.harness.claude_runner import ClaudeRunner
+        from types import SimpleNamespace
+        written = []
+
+        async def write(message):
+            written.append(message)
+        runner = ClaudeRunner()
+        runner.client = SimpleNamespace(write=write)
+        runner.active = {"id": "run-1", "cancelled": False, "done": asyncio.get_running_loop().create_future()}
+        frames = []
+        runner.emit = frames.append
+        await runner.steer({"run_id": "run-1", "steer_id": "steer-1", "text": "change of plan"})
+        self.assertEqual((frames[-1]["accepted"], frames[-1]["code"]), (False, "not_steerable_now"))
+        self.assertEqual(written, [])

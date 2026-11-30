@@ -84,7 +84,8 @@ class RenderTest(unittest.TestCase):
         self.assertNotIn("管理员", text)
 
     def test_a_malformed_i18n_entry_is_rejected(self):
-        for i18n in ([], {"fr": {}}, {"zh-Hans": {}}, {"en": {"canon": "x"}}, {"en": {"examples": [{"user": "Hi"}]}}):
+        for i18n in ([], {"fr": {}}, {"zh-Hans": {}}, {"en": {"canon": "x"}}, {"en": {"examples": [{"user": "Hi"}]}},
+                     {"en": {"examples": [{"user": "Hi", "reply": "Hm.", "live": 5}]}}):
             with self.subTest(i18n=i18n), self.assertRaises((KeyError, ValueError)):  # as character_library refuses them
                 render_persona(card(i18n=i18n))
 

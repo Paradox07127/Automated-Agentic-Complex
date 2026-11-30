@@ -94,6 +94,17 @@ class ParseCommandTest(unittest.TestCase):
     def test_a_longer_name_is_not_shadowed_by_its_prefix(self):
         self.assertEqual(parse_command("艾米，停下", names=("艾", "艾米")), {"action": "stop"})
 
+    def test_a_polite_command_needs_no_name(self):
+        for names in ((), ("Alice",)):
+            with self.subTest(names=names):
+                self.assertEqual(parse_command("please stop", names=names), {"action": "stop"})
+                self.assertEqual(parse_command("请静音", names=names), {"action": "mute"})
+        self.assertEqual(parse_command("Alice, please stop", names=("Alice",)), {"action": "stop"})
+
+    def test_a_latin_name_does_not_eat_the_start_of_a_word(self):
+        self.assertEqual(parse_command("unmute", names=("Un",)), {"action": "unmute"})
+        self.assertEqual(parse_command("Un, mute", names=("Un",)), {"action": "mute"})
+
 
 if __name__ == "__main__":
     unittest.main()

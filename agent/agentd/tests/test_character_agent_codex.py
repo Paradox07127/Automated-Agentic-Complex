@@ -225,6 +225,20 @@ class CodexPolicyTests(unittest.TestCase):
                 _cli_common(integration, {'backend': 'codex', 'auth_source': 'existing_login', **extra}, common)
                 self.assertEqual(common['effort'], effort)
 
+    def test_a_saved_key_never_reaches_a_host_saved_after_it(self):
+        from character_agent.harness.registry import _codex_session
+        # The key was read before the user saved another host, which cleared it.
+        saved = {'backends': {'openai': {'base_url': 'https://new.example/v1/'}}}
+        integration = SimpleNamespace(_selected_runtime=lambda config: {'entry_supported': True, 'path': '/fixture/codex'},
+                                      python='/fixture/python', server=SimpleNamespace(models=SimpleNamespace(
+                                          snapshot=lambda: saved)))
+        common = dict(state_dir='/tmp/codex', api_key='old-key', model='m', runtime_source='local', **WORK)
+        with self.assertRaisesRegex(ValueError, 'missing_provider_api_key'):
+            _codex_session(integration, {'backend': 'codex', 'auth_source': 'api_key'}, common, [])
+        saved['backends']['openai']['api_key'] = 'new-key'
+        session = _codex_session(integration, {'backend': 'codex', 'auth_source': 'api_key'}, dict(common), [])
+        self.assertEqual((session.config.api_key, session.config.base_url), ('new-key', 'https://new.example/v1'))
+
 
 class CodexNativeConfigTests(unittest.IsolatedAsyncioTestCase):
     async def test_user_provider_endpoint_and_mcp_reach_ready_with_one_app_server(self):

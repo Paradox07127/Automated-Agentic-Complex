@@ -132,6 +132,8 @@ def runner_indexes(runner):
                     if not {'id', 'rollout_path', 'cwd', 'source'} <= fields: continue
                     count = db.execute('SELECT COUNT(*) FROM threads').fetchone()[0]
                     result.append({'path': str(path), 'thread_rows': count, 'bytes': path.stat().st_size})
+                # Not known to be Codex's index, so it stays; startup goes on without it.
+                except sqlite3.DatabaseError: continue
                 finally: db.close()
         finally: release_runner_actor(lease)
     return result
