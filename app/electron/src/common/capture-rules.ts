@@ -12,6 +12,8 @@ export function captureBlockReason(w: CaptureWindow, rules: BlacklistRules, ownP
   if (hides(rules, w.window, ownPids)) return 'blacklisted';
   if (rules.titles.length > 0 && w.window.title === null) return 'blacklisted';
   if (w.incognito === true && rules.incognito) return 'incognito';
+  // Unknown means the URL host is unknown too, so the domain blacklist can't be checked either.
+  if (w.incognito === null) return 'browser_unknown';
   if (w.secureInput) return 'secure_input';
   return null;
 }

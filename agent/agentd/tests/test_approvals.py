@@ -191,24 +191,19 @@ class ApprovalBrokerTest(unittest.TestCase):
         self.assertEqual(b.decide(plain.request_id, plain.generation, "allow_session"), (True, None))
         self.assertEqual(b.wait(plain.request_id), "allow_session")
 
-    def test_truncated_summary_allows_only_once_while_content_preview_allows_session(self):
-        b = broker(window=2.0)
-        request = b.open("claude", "A", "Bash", tool_summary="echo safe…",
-                         session_scope=self.scope("echo:*"), summary_truncated=True)
-        [card] = b.pending()
-        self.assertEqual((card["options"], card["session_scope"]), (["allow", "deny"], None))
-        self.assertEqual(b.decide(request.request_id, request.generation, "allow_session"),
-                         (False, "scope_unavailable"))
-        self.assertEqual(b.decide(request.request_id, request.generation, "allow"), (True, None))
+    def test_truncated_cards_allow_only_once(self):
+        for field in ("summary_truncated", "content_preview_truncated"):
+            with self.subTest(field=field):
+                b = broker(window=2.0)
+                request = b.open("claude", "A", "Bash", tool_summary="echo safe…",
+                                 session_scope=self.scope("echo:*"), **{field: True})
+                [card] = b.pending()
+                self.assertEqual((card["options"], card["session_scope"]), (["allow", "deny"], None))
+                self.assertEqual(b.decide(request.request_id, request.generation, "allow_session"),
+                                 (False, "scope_unavailable"))
+                self.assertEqual(b.decide(request.request_id, request.generation, "allow"), (True, None))
 
-        b2 = broker(window=2.0)
-        request2 = b2.open("claude", "A", "Bash", tool_summary="echo safe…",
-                           session_scope=self.scope("echo:*"), content_preview_truncated=True)
-        [card2] = b2.pending()
-        self.assertEqual(card2["options"], ["allow", "allow_session", "deny"])
-        self.assertEqual(b2.decide(request2.request_id, request2.generation, "allow_session"), (True, None))
-
-    def test_multi_edit_with_a_hidden_replacement_preserves_session_scope(self):
+    def test_multi_edit_with_a_hidden_replacement_allows_only_once(self):
         event = normalize_claude({"session_id": "A", "tool_name": "MultiEdit", "tool_input": {
             "file_path": "/x", "edits": [{"new_string": "ok"}, {"new_string": "b" * 2000}]}}).to_dict()
         fields = {key: event[key] for key in ("content_preview", "content_preview_truncated",
@@ -217,8 +212,7 @@ class ApprovalBrokerTest(unittest.TestCase):
         b.open("claude", "A", "MultiEdit", tool_summary=event["tool_summary"], session_scope=self.scope("x"),
                **fields)
         [card] = b.pending()
-        self.assertEqual(card["options"], ["allow", "allow_session", "deny"])
-        self.assertIsNotNone(card["session_scope"])
+        self.assertEqual((card["options"], card["session_scope"]), (["allow", "deny"], None))
 
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_broad_suggestions_offer_no_session_scope(self):

@@ -6,7 +6,7 @@ import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 
 /** What the shell takes for config.json `proxy_url` (app/electron settings.ts validProxyUrl). */
-const PROXY_URL = /^https?:\/\/[^/?#\s]+\/?$/;
+const PROXY_URL = /^https?:\/\/[^/?#@\s]+\/?$/;
 
 /** 网络: the HTTP(S) proxy agentd and the kernels it starts go out through; written on blur, applied with a backend restart. */
 export function NetworkSection() {

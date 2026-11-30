@@ -124,13 +124,12 @@ const window = (over: Partial<AttentionWindow> = {}, incognito: boolean | null =
 // Deny mode with no rules: every window but our own is read.
 const NO_RULES = parseBlacklist({ mode: 'deny' });
 
-test('block reason order: blacklisted, incognito, secure_input; incognito=null is allowed', () => {
+test('block reason order: blacklisted, incognito, browser_unknown, secure_input', () => {
   const rules = parseBlacklist({ mode: 'deny', incognito: true, bundle_ids: ['com.secret'] });
   assert.equal(captureBlockReason(window({ bundleId: 'com.secret' }, null, true), rules, []), 'blacklisted');
   assert.equal(captureBlockReason(window({}, true, true), rules, []), 'incognito');
   assert.equal(captureBlockReason(window({}, true, false), NO_RULES, []), null);
-  assert.equal(captureBlockReason(window({}, null, false), rules, []), null);
-  assert.equal(captureBlockReason(window({}, null, true), rules, []), 'secure_input');
+  assert.equal(captureBlockReason(window({}, null, true), rules, []), 'browser_unknown');
   assert.equal(captureBlockReason(window({}, false, true), rules, []), 'secure_input');
   assert.equal(captureBlockReason(window({ pid: 4000 }), rules, [4000]), 'blacklisted');
 });
@@ -170,9 +169,9 @@ test('captureWindow trusts the front sample only for the same pid and title', ()
   assert.equal(captureWindow(event(), null, null, false).incognito, false);
 });
 
-test('captureWindow: a Windows packaged app without a matching front sample is not treated as an incognito browser', () => {
-  const e = event({ app: 'Terminal', bundleId: 'Microsoft.WindowsTerminal_8wekyb3d8bbwe!App', pid: 9, window: 'x' });
-  assert.equal(captureWindow(e, front(), false, false).incognito, false);
+test('captureWindow: a Windows packaged app without a matching front sample is not known to be non-private', () => {
+  const e = event({ app: 'Browser', bundleId: 'Vendor.Browser_abc123!App', pid: 9, window: 'x' });
+  assert.equal(captureWindow(e, front(), false, false).incognito, null);
 });
 
 test('filter: a blacklisted event is dropped', () => {
@@ -182,12 +181,12 @@ test('filter: a blacklisted event is dropped', () => {
   assert.equal(filterEvent(event({ pid: 4000 }), open(event({ pid: 4000 })), NO_RULES, [4000], ALL), null);
 });
 
-test('filter: an incognito browser window keeps only ts, kind, app, bundle and pid; incognito=null stays readable', () => {
+test('filter: an incognito or unknown browser window keeps only ts, kind, app, bundle and pid', () => {
   const only = { ts: 100, kind: 'value', app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, window: null, urlHost: null, doc: null,
     role: null, subrole: null, label: null, value: null, valueLen: null, shrink: null, edits: null };
   const rules = parseBlacklist({ mode: 'deny', incognito: true });
   assert.deepEqual(filterEvent(event(), window({}, true), rules, [], ALL), only);
-  assert.equal(filterEvent(event(), window({}, null), rules, [], ALL)?.value, 'hello');
+  assert.deepEqual(filterEvent(event(), window({}, null), NO_RULES, [], ALL), only);
 });
 
 test('filter: the url host comes from the capture window', () => {

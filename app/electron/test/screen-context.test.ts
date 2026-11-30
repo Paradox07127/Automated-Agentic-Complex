@@ -155,7 +155,7 @@ test('captureWindowNow: the listed window with the front sample’s browser stat
   assert.equal(chrome?.window.secureInput, true);
   assert.equal(windowNow(windows, 640, sample({ front: null }), false)?.window.incognito, false, 'not a browser');
   const packaged = decodeWindows({ windows: [{ ...listed.windows[0], app_id: 'Vendor.Browser_abc123!App' }] });
-  assert.equal(windowNow(packaged, 640, sample({ front: null }), false)?.window.incognito, false, 'a Windows packaged app');
+  assert.equal(windowNow(packaged, 640, sample({ front: null }), false)?.window.incognito, null, 'a Windows packaged app');
   assert.equal(windowNow(windows, 5, sample(), false), null);
 });
 
@@ -297,8 +297,7 @@ test('ContextSender.sendText: body fields, redacted title cut to 512, null incog
   });
   assert.deepEqual(body.nodes, [{ id: 0, parent: -1, role: 'AXStaticText' }]);
   const unknown = contextTextBodies({ ...cw(), incognito: null }, 't', 'ocr', null, observation(), false, NO_RULES, []);
-  assert.ok(unknown, 'incognito null is allowed');
-  assert.equal(unknown.bodies[0]!.incognito, false);
+  assert.equal(unknown, null, 'browser_unknown is blocked');
 });
 
 test('ContextSender.sendText: a long text in pages, the request id on the first, the nodes on the last, whose metadata agentd keeps', () => {
@@ -307,14 +306,14 @@ test('ContextSender.sendText: a long text in pages, the request id on the first,
     [[0, 2, 'r1', 64_000, 0], [1, 2, null, 1, 1]]);
 });
 
-test('ContextSender: nothing of a blocked window is sent (blacklist, incognito, secure input, our own pid)', () => {
+test('ContextSender: nothing of a blocked window is sent (blacklist, incognito, browser unknown, secure input, our own pid)', () => {
   const send = (w: CaptureWindow, own: number[] = []) => contextTextBodies(w, 't', 'ax', null, observation(), true, rules, own);
   assert.equal(send(cw({ bundleId: 'com.secret' })), null);
   assert.equal(send(cw({ app: 'vault' })), null);
   assert.equal(send(cw({ urlHost: 'www.bank.com' })), null);
   assert.equal(send(cw({ title: 'Private chat' })), null);
   assert.equal(send(cw({}, true)), null);
-  assert.ok(send(cw({}, null)), 'unknown incognito state is allowed');
+  assert.equal(send(cw({}, null)), null);
   assert.equal(send(cw({}, false, true)), null);
   assert.equal(send(cw(), [702]), null);
   assert.equal(send(cw({ bundleId: 'local.agenticcomplex.companion' })), null);
@@ -363,12 +362,11 @@ test('lookNow: the front title, else its app', () => {
 
 const pass = async () => null;
 
-test('SelectionReadPolicy.blockReason: respects rules.incognito and allows incognito=null', () => {
+test('SelectionReadPolicy.blockReason: no window, blocked, and incognito whatever the blacklist says', () => {
   assert.equal(selectionBlockReason(null, NO_RULES, []), 'no_window');
   assert.equal(selectionBlockReason(cw({ bundleId: 'com.secret' }), rules, []), 'blacklisted');
-  assert.equal(selectionBlockReason(cw({}, true), NO_RULES, []), null);
-  assert.equal(selectionBlockReason(cw({}, true), rules, []), 'incognito');
-  assert.equal(selectionBlockReason(cw({}, null), NO_RULES, []), null);
+  assert.equal(selectionBlockReason(cw({}, true), NO_RULES, []), 'incognito');
+  assert.equal(selectionBlockReason(cw({}, null), NO_RULES, []), 'browser_unknown');
   assert.equal(selectionBlockReason(cw(), NO_RULES, []), null);
 });
 

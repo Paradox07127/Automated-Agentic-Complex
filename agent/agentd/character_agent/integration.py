@@ -50,7 +50,6 @@ from traces.trace_store import TURN_TRACE, new_span_id, new_trace_id
 JOB_FAILURE_REASONS = frozenset({'auth_expired', 'rate_limited', 'quota_exhausted', 'native_login_required'})
 # A model span's model while the harness runs its own default: the trace format refuses an empty one.
 DEFAULT_MODEL = "default"
-LOCKED_ROUTES = ("judge", "understand", "memory", "computer")  # their runs keep the harness's own tools off
 _INFER_CONVERSATION = object()
 
 
@@ -561,13 +560,10 @@ class CharacterAgentController:
         for purpose in ROUTES:
             entry = config["routes"].get(purpose)
             if entry is None:
-                failure = (self._readiness(config, available, pending, wait, self.settings.error, locked=True)[0]
-                           if purpose in LOCKED_ROUTES and config["backend"] == "acp" else error)
                 routes[purpose] = {"backend": config["backend"], "acp_agent": config["acp_agent"] if config["backend"] == "acp" else None,
-                                   "model": None, "effort": None, "follows_main": True, "ready": failure is None, "error": failure}
+                                   "model": None, "effort": None, "follows_main": True, "ready": error is None, "error": error}
             else:
-                failure = self._readiness(RuntimeSettings.route(config, purpose), available, pending, wait,
-                                          locked=purpose in LOCKED_ROUTES)[0]
+                failure = self._readiness(RuntimeSettings.route(config, purpose), available, pending, wait)[0]
                 routes[purpose] = {**entry, "follows_main": False, "ready": failure is None, "error": failure}
         value = {**config, "routes": routes, "ready": error is None, "error": error, "auto_selected": auto_selected, "available_backends": available,
                 "installed_runtimes": self.installed_runtimes() if discover else [],
@@ -588,11 +584,10 @@ class CharacterAgentController:
         """The readiness error of a routed kernel config (RuntimeSettings.route) for a run that keeps the harness's own
         tools off; None when it can run."""
         available = [self._pi_backend()] if config["backend"] == "pi" else self.available_backends()
-        return self._readiness(config, available, False, True, locked=True)[0]
+        return self._readiness(config, available, False, True)[0]
 
-    def _readiness(self, config, available, pending, wait, error=None, locked=False):
-        """(error, selected runtime) of a kernel config as /character/runtime reports them; error None is ready.
-        locked: its runs keep the harness's own tools off."""
+    def _readiness(self, config, available, pending, wait, error=None):
+        """(error, selected runtime) of a kernel config as /character/runtime reports them; error None is ready."""
         selected = None
         h = harness(config["backend"])
         if h:
@@ -616,7 +611,7 @@ class CharacterAgentController:
                         signed_in = self.logins.signed_in(config["backend"], selected["path"], wait)
                         error = "product_login_checking" if signed_in is None else None if signed_in else "product_login_required"
                 elif config["backend"] == "acp":
-                    error = self._acp_error(config, wait, locked)
+                    error = self._acp_error(config, wait)
                 elif h.provider is None:
                     if config["runtime_source"] == "local" and (not config["executable"] or
                             not os.access(config["executable"], os.X_OK)):
@@ -637,7 +632,7 @@ class CharacterAgentController:
                         error = str(failure)
         return error, selected
 
-    def _acp_error(self, config, wait, locked):
+    def _acp_error(self, config, wait):
         agent = acp_agent(config)
         if agent is None:
             return "acp_agent_missing"
@@ -1026,8 +1021,8 @@ class CharacterAgentController:
 
     def _can_run_desktop_task(self, config, bridge):
         from tool_gateway.computer_toolset import available
-        # The computer route's own readiness (locked: the sub-run keeps the agent's tools off); never waits on a login.
-        if config['backend'] == 'acp' and self._acp_error(config, False, True):
+        # The computer route's own readiness; never waits on a login.
+        if config['backend'] == 'acp' and self._acp_error(config, False):
             return False
         probe = self._acp_probes.get(config['acp_agent']) if config['backend'] == 'acp' else None
         return available(config, bridge, probe and probe['capabilities'])

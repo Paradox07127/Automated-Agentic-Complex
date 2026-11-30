@@ -474,6 +474,8 @@ class CodexProcess(_Process):
         if method == "item/permissions/requestApproval":
             permissions = params.get("permissions") or {}
             shown = json.dumps(permissions, ensure_ascii=False)
+            if len(shown) > DETAIL_MAX:
+                return self._decline(message)  # allowing it would grant what the card cannot show
             summary = "\n".join(filter(None, (shown, params.get("reason"))))
             return self._card(message, run, "permissions", summary,
                               lambda allowed: {"permissions": permissions if allowed else {}, "scope": "turn"})

@@ -325,13 +325,11 @@ class CodexApprovalTest(OwnSessionTestCase):
         self.assertEqual(reply["id"], 7)
         return card, reply
 
-    def test_a_long_permissions_request_opens_a_truncated_card(self):
+    def test_a_permissions_request_too_long_to_show_is_declined(self):
         permissions = {"fileSystem": {"write": [f"/repo/dir{i}" for i in range(1000)]}}
-        card, reply = self.answer("item/permissions/requestApproval", {"reason": "needs write", "permissions": permissions},
-                                  decision="allow")
-        self.assertTrue(card["summary_truncated"])
-        self.assertEqual(len(card["tool_summary"]), DETAIL_MAX)
-        self.assertEqual(reply["result"], {"permissions": permissions, "scope": "turn"})
+        _, reply = self.answer("item/permissions/requestApproval", {"reason": "needs write", "permissions": permissions})
+        self.assertEqual(reply["result"], {"permissions": {}, "scope": "turn"})
+        self.assertEqual(self.broker.pending(), [])
 
     def test_a_clipped_permissions_card_says_so_and_shows_every_permission(self):
         permissions = {"fileSystem": {"write": ["/repo"]}}
