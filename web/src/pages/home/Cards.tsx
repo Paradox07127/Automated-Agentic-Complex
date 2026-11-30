@@ -18,8 +18,8 @@ export interface BarAction {
 }
 
 /** The bottom bar (HudBgShdow): its glow and two yellow slots cut from the ring, the game's TechtreeNode (icon first)
- *  and ReportNode (icon last). Without the right one the glow lies under the left alone. */
-export function BottomBar({ left, right }: { left: BarAction; right: BarAction | undefined }) {
+ *  and ReportNode (icon last). With one slot the glow lies under it alone. */
+export function BottomBar({ left, right }: { left: BarAction | undefined; right: BarAction | undefined }) {
   const slot = (k: KeyShape, a: BarAction, end: boolean) => (
     <button type="button" className={styles.slot} style={at(k.box)} onClick={a.onClick}>
       <Slab pts={k.pts} w={k.box.width} h={k.box.height} depth={8} tone="yellow" band={0.64}>
@@ -34,8 +34,8 @@ export function BottomBar({ left, right }: { left: BarAction; right: BarAction |
   );
   return (
     <div className={styles.barNode} data-g="hudBar">
-      <span className={styles.band} style={at(right ? BAR : BAR_SLOTS[0].box)} aria-hidden="true" />
-      {slot(BAR_SLOTS[0], left, false)}
+      <span className={styles.band} style={at(left && right ? BAR : BAR_SLOTS[left ? 0 : 1].box)} aria-hidden="true" />
+      {left && slot(BAR_SLOTS[0], left, false)}
       {right && slot(BAR_SLOTS[1], right, true)}
     </div>
   );
@@ -51,7 +51,7 @@ export function LiveCharMeta({ outfit }: { outfit: string | null }) {
 }
 
 const WEEK = '日一二三四五六';
-const dateZh = (t: number) => {
+export const dateZh = (t: number) => {
   const d = new Date(t);
   return `${d.getMonth() + 1}月${d.getDate()}日 周${WEEK[d.getDay()]}`;
 };

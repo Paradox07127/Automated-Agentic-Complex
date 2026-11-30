@@ -122,7 +122,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   else
     body = (
       <section className={styles.step}>
-        <GuideCard n={step} en={C.en} title={C.title} lead={C.lead} tag={step === 1 && roster === 0 ? 'must' : 'skip'} />
+        <GuideCard n={step} en={C.en} title={C.title} lead={C.lead} tag="skip" />
         {step === 1 ? <StepChar o={o} /> : step === 2 ? <StepChat g={g} /> : <StepVoice g={g} her={o.current} />}
       </section>
     );

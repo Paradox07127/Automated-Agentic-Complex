@@ -10,11 +10,11 @@ export interface GuideCardProps {
   en?: string;
   title: string;
   lead?: string;
-  /** must: 必做; skip: 可跳过; none while the guide reads. */
-  tag?: 'must' | 'skip';
+  /** skip: 可跳过; none while the guide reads. */
+  tag?: 'skip';
 }
 
-/** The step card beside the media frame: the guide's IndexTxt / TitleTxt / DecoLine01 + 02 / ContentTxt, and 必做 or 可跳过. */
+/** The step card beside the media frame: the guide's IndexTxt / TitleTxt / DecoLine01 + 02 / ContentTxt, and 可跳过. */
 export function GuideCard({ n, en, title, lead, tag }: GuideCardProps) {
   return (
     <aside className={styles.card} data-g="text">
@@ -37,8 +37,8 @@ export function GuideCard({ n, en, title, lead, tag }: GuideCardProps) {
       {lead && <p className={styles.lead}>{lead}</p>}
       {tag && (
         <span className={styles.tag}>
-          <Pill tone={tag === 'must' ? 'success' : 'paper'} size="lg">
-            {tag === 'must' ? '必做' : '可跳过'}
+          <Pill tone="paper" size="lg">
+            可跳过
           </Pill>
         </span>
       )}

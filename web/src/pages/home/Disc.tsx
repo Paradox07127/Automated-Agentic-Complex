@@ -1,5 +1,5 @@
 import { useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type WheelEvent } from 'react';
-import type { PendingItem, Question } from '../../domain';
+import { formatClock, type PendingItem, type Question } from '../../domain';
 import { dangerRuleText } from '../../features/approval';
 import type { Go } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -7,6 +7,7 @@ import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn, Icon } from '../../ui';
 import { KIND_LABEL, requestKey } from '../overview/pending';
 import { Slab, unit } from '../../ui/game/Slab';
+import { dateZh } from './Cards';
 import styles from './Disc.module.css';
 
 type Approval = PendingItem & { kind: 'approval' };
@@ -27,8 +28,8 @@ export interface DiscProps {
     onReply: (item: Question, answers: Record<string, string[]>) => Promise<void>;
   };
   go: Go;
-  /** 每日简报 off: its 已关闭 block takes the place of 待批准, 在做 and the report. */
-  off?: ReactNode;
+  /** Nothing it lists is on: this takes the place of 待批准, 在做 and the report. */
+  idle?: ReactNode;
 }
 
 /** Options one click can answer; a question with more, or several questions, is answered on 每日简报. */
@@ -166,7 +167,7 @@ const SWIPE_MS = 450;
 const GESTURE_GAP_MS = 150;
 
 /** The centre disc over the map: tabs for what waits on the user and what runs, over today's report. */
-export function Disc({ title, urgent, report, running, act, go, off }: DiscProps) {
+export function Disc({ title, urgent, report, running, act, go, idle }: DiscProps) {
   const plugins = usePlugins();
   const tabs: Tab[] = ['pending', ...(running ? (['running'] as const) : [])];
   const [picked, setPicked] = useState<Tab | null>(null);
@@ -218,10 +219,10 @@ export function Disc({ title, urgent, report, running, act, go, off }: DiscProps
     wheel.current = { dx: 0, last: e.timeStamp, at: e.timeStamp };
   };
   const [first, ...rest] = urgent;
-  if (off)
+  if (idle)
     return (
       <section className={styles.disc} aria-label={title} data-g="map">
-        <div className={styles.panel}>{off}</div>
+        <div className={styles.panel}>{idle}</div>
       </section>
     );
   return (
@@ -265,5 +266,18 @@ export function Disc({ title, urgent, report, running, act, go, off }: DiscProps
       </div>
       {report && <ReportPlate {...report} onClick={() => go({ page: 'overview' })} />}
     </section>
+  );
+}
+
+/** The disc's idle face: the time, the date and what she is doing now. */
+export function Now({ now, her }: { now: number; her: string | null }) {
+  return (
+    <>
+      <time className={`${styles.nowT} num`} dateTime={new Date(now).toISOString()}>
+        {formatClock(now)}
+      </time>
+      <span className={styles.nowD}>{dateZh(now)}</span>
+      {her && <span className={styles.nowS}>{her}</span>}
+    </>
   );
 }

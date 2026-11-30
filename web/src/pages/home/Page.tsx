@@ -7,6 +7,7 @@ import { get } from '../../bridge/agentd';
 import { useMemory } from '../../data/memory';
 import { gameClips } from '../../design/gameClips.generated';
 import { formatClock, fromGoal, localMidnight, sortPending, type WireGoal } from '../../domain';
+import { doing as doingWord, stateWord } from '../../features/character/labels';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from '../../shell/desktopOps';
@@ -16,19 +17,20 @@ import { usePlugins } from '../../shell/plugins';
 import { offReason, routeOff, useVisibleRoutes } from '../../shell/registry';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn, Dialog, fxCalm, Stage3D, useGameClip } from '../../ui';
-import { CharCard, CloseKey, NewsBanner, PowerMark, PowerState, TopIcon, WatchKey, type NewsItem } from '../../ui/game';
+import { CharCard, CloseKey, NewsBanner, PowerMark, TopIcon, WatchKey, type NewsItem } from '../../ui/game';
 import { nextReminder, reminderTime, runRows } from '../overview/briefModel';
 import { useNow } from '../overview/nav';
 import { isExpired } from '../overview/pending';
 import { useOverview } from '../overview/useOverview';
 import { useOverviewActions } from '../overview/useOverviewActions';
+import { readState } from '../character/api';
 import { useLook } from '../character/useLook';
 import { isCandidate } from '../memory/model';
 import { CreateDialog } from '../tasks/CreateDialog';
 import { draftFor, type CreateDraft } from '../tasks/CreateForm';
 import { useToast } from '../../shell/toast';
 import { BottomBar, Counters, LiveCharMeta } from './Cards';
-import { Disc, type RunItem } from './Disc';
+import { Disc, Now, type RunItem } from './Disc';
 import { BANNER, CARD, CLOSE, COUNTERS, leftTiles, QUIT, STAGE, STATUS, TOP_ICONS } from './geometry';
 import { RightList, type ListKey } from './RightList';
 import { RIGHT, type ActId } from './rightKeys';
@@ -101,6 +103,8 @@ export function HomePage() {
   const remindersOn = plugins.personal_agent || plugins.external_access || todayOn;
   const deliveriesOn = plugins.personal_agent;
   const snapshotOn = pendingOn || runningOn || todayOn;
+  // With 每日简报 off, what a switched-off plug-in would fill is left out rather than shown 已关闭.
+  const hideOff = !todayOn;
   const { q, reads, data: snap, brief } = useOverview(demo, state, { snapshot: snapshotOn, running: runningOn, brief: todayOn });
   const health = useQuery({ queryKey: ['home', 'health'], queryFn: readHealth, enabled: !snapshotOn && state !== 'loading', refetchInterval: 60_000 });
   const now = useNow(snap.now, still);
@@ -142,7 +146,7 @@ export function HomePage() {
     keys.flatMap((id) => {
       const r = listed(id);
       const closed = r && routeOff(r, plugins);
-      return r?.icon ? [{ id, icon: r.icon, title: r.title, hotkey: r.hotkey, off: undefined, mark: closed ? <PowerMark state="off" compact reason={closed} /> : undefined, onClick: () => go({ page: id as PageId }) }] : [];
+      return r?.icon && !(closed && hideOff) ? [{ id, icon: r.icon, title: r.title, hotkey: r.hotkey, off: undefined, mark: closed ? <PowerMark state="off" compact reason={closed} /> : undefined, onClick: () => go({ page: id as PageId }) }] : [];
     });
   const acts: Record<ActId, () => void> = {
     dispatch: () => setDraft(draftFor('role')),
@@ -211,6 +215,10 @@ export function HomePage() {
         )
       : null;
   const doing = [snap.role?.app ? `当前应用：${snap.role.app}` : null, snap.role?.doing].filter(Boolean).join(' │ ');
+  // The disc's lists all off: it shows the time and her state from /character/state, which no plug-in owns.
+  const her = useQuery({ queryKey: ['character', 'state'], queryFn: readState, enabled: !snapshotOn && state !== 'loading', refetchInterval: 60_000 }).data;
+  const herNow = her ? [doingWord(her.activity), her.labels.mood ? `心情${stateWord('mood', her.labels.mood)}` : null].filter(Boolean).join(' │ ') || null : null;
+  const talk = { icon: 'send', title: '打开对话', onClick: () => go({ page: 'chat' }) } as const;
 
   return (
     <div ref={fit} className={styles.page} data-page="home" onPointerMove={onMove} onPointerLeave={onLeave} onScroll={keepPut}>
@@ -229,34 +237,30 @@ export function HomePage() {
             {settings && <TopIcon box={TOP_ICONS[0]} icon="settings" label={settings.title} named g="topBtn1" onClick={() => go({ page: 'settings' })} />}
             {today && (
               <>
-                <TopIcon box={TOP_ICONS[1]} icon="bell" label="提醒" named g="topBtn3" onClick={() => go(resolveWorkRoute(plugins, { kind: 'reminders' }))} />
-                <TopIcon
-                  box={TOP_ICONS[2]}
-                  icon="warn"
-                  label={pendingOn ? `待处理 ${counts.pending ?? '—'}` : '待处理 已关闭'}
-                  named
-                  dot={waiting ? (attended ? 'live' : 'still') : undefined}
-                  g="topBtn4"
-                  onClick={() => go(resolveWorkRoute(plugins, { kind: 'pending' }))}
-                />
+                {!hideOff && <TopIcon box={TOP_ICONS[1]} icon="bell" label="提醒" named g="topBtn3" onClick={() => go(resolveWorkRoute(plugins, { kind: 'reminders' }))} />}
+                {(pendingOn || !hideOff) && (
+                  <TopIcon
+                    box={TOP_ICONS[2]}
+                    icon="warn"
+                    label={pendingOn ? `待处理 ${counts.pending ?? '—'}` : '待处理 已关闭'}
+                    named
+                    dot={waiting ? (attended ? 'live' : 'still') : undefined}
+                    g="topBtn4"
+                    onClick={() => go(resolveWorkRoute(plugins, { kind: 'pending' }))}
+                  />
+                )}
               </>
             )}
             </div>
             <div className={styles.layer} style={z(12)}>
             <Disc
-              title="待处理"
+              title={snapshotOn ? '待处理' : '现在'}
               urgent={pendingOn && q.data ? pending : []}
               report={report}
               running={runItems}
               act={act}
               go={go}
-              off={
-                !pendingOn && !runningOn && !todayOn && (
-                  <PowerState state="off" mode="block" title="任务与简报" reason="开启「派发任务与定时任务」、「编码会话」、「外部接入」或「每日简报」后，此处将显示待处理、进行中与今日任务。" action={{ label: '前往开启', onClick: () => go({ page: 'settings', group: 'perm', item: 'plugins.personal_agent' }) }}>
-                    {null}
-                  </PowerState>
-                )
-              }
+              idle={!snapshotOn && <Now now={now} her={herNow} />}
             />
             </div>
             <div className={styles.layer} style={z(40)} role="group" aria-label="主要页面">
@@ -285,10 +289,7 @@ export function HomePage() {
               </div>
             )}
             <div className={styles.layer} style={z(12)}>
-            <BottomBar
-              left={{ icon: 'send', title: '打开对话', onClick: () => go({ page: 'chat' }) }}
-              right={today && { icon: 'grid', title: today.title, onClick: () => go({ page: 'overview' }) }}
-            />
+            <BottomBar left={hideOff ? undefined : talk} right={hideOff ? talk : today && { icon: 'grid', title: today.title, onClick: () => go({ page: 'overview' }) }} />
             </div>
             <Counters box={COUNTERS} now={now} />
             <CloseKey box={QUIT} icon="power" danger label="退出 Agentic Complex" onClick={() => setQuitting(true)} />

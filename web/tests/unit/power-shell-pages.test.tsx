@@ -202,14 +202,11 @@ describe('主页 with the plug-ins at their defaults', () => {
     }
   });
 
-  it('shows 待处理 and the disc as 已关闭, the disc leading to the 个人代理 switch', async () => {
+  it('leaves 待处理 out and puts no 已关闭 block on the disc', async () => {
     mount(HomePage);
-    expect(await screen.findByRole('button', { name: '待处理 已关闭' })).toBeTruthy();
-    const strip = await screen.findByRole('status', { name: '任务与简报' });
-    expect(strip.textContent).toContain('已关闭');
-    fireEvent.click(within(strip).getByRole('button', { name: /前往开启/ }));
-    expect(hashQuery().get('group')).toBe('perm');
-    expect(hashQuery().get('item')).toBe('plugins.personal_agent');
+    await screen.findByRole('region', { name: '现在' });
+    expect(screen.queryByRole('button', { name: /^待处理/ })).toBeNull();
+    expect(screen.queryByRole('status', { name: '任务与简报' })).toBeNull();
   });
 
   it('says 后台 未接入 when the read finds agentd lost', async () => {

@@ -462,17 +462,32 @@ describe('home with the plug-ins at their defaults', () => {
     setDevMode(false);
   });
 
-  it('keeps every page and action key, 派发任务 and 屏幕识读 off; 待处理 says 已关闭, no banner or report', async () => {
+  it('keeps every action key, 派发任务 and 屏幕识读 off, and leaves out the 任务 key, 待处理, the banner, the report and the 每日简报 slot', async () => {
     mount();
     const main = await screen.findByRole('group', { name: '主要页面' });
-    expect(names(main)).toEqual(LEFT('character', 'chat', 'memory', 'tasks'));
+    expect(names(main)).toEqual(LEFT('character', 'chat', 'memory'));
     expect(names(screen.getByRole('group', { name: '工具' }))).toEqual(noTime);
     for (const name of ['派发任务', '屏幕识读']) expect(screen.getByRole('button', { name }).hasAttribute('disabled')).toBe(true);
     expect(screen.getByRole('button', { name: title('settings') })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '待处理 已关闭' })).toBeTruthy();
-    for (const gone of [/^提醒：/, /^交付：/, '没有新消息', /^今日任务/]) expect(screen.queryByRole('button', { name: gone })).toBeNull();
+    for (const gone of [/^待处理/, /^提醒：/, /^交付：/, '没有新消息', /^今日任务/, title('overview')]) expect(screen.queryByRole('button', { name: gone })).toBeNull();
     expect(screen.getByRole('button', { name: '打开对话' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: title('overview') })).toBeTruthy();
+  });
+
+  it('with 每日简报 off opens on no 已关闭 block or mark: the disc shows the time, the date and her state, and the one bar key opens 对话', async () => {
+    mount();
+    const main = await screen.findByRole('group', { name: '主要页面' });
+    expect(document.querySelector('[data-page="home"] [data-stub="PowerState"]')).toBeNull();
+    expect(main.querySelector('[data-stub="PowerMark"]')).toBeNull();
+    for (const gone of ['提醒', '待处理 已关闭', title('overview')]) expect(screen.queryByRole('button', { name: gone })).toBeNull();
+    const bar = document.querySelector('[data-page="home"] [data-g="hudBar"]') as HTMLElement;
+    expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['打开对话']);
+    fireEvent.click(within(bar).getByRole('button'));
+    expect(window.location.hash).toMatch(/^#\/chat\?/);
+    const disc = screen.getByRole('region', { name: '现在' });
+    await vi.waitFor(() => expect(disc.textContent).toContain('坐姿待机 │ 心情低落'));
+    const clock = screen.getByRole('group', { name: '时钟' });
+    expect(disc.textContent).toContain(within(clock).getByText(/月\d+日/).textContent);
+    expect(disc.querySelector('time')).toBeTruthy();
   });
 
   it('sends none of the today reads with 日报与简报 off, and 后台 reads /health, not them', async () => {
@@ -505,7 +520,11 @@ describe('home with the plug-ins at their defaults', () => {
     for (const word of ['已连接', '读取中', '读取失败']) expect(within(clock).queryByText(word)).toBeNull();
   });
 
-  it('marks the 任务 key 已关闭 by its icon alone while 个人代理 is off, and still opens it; on, the mark goes', async () => {
+  it('leaves the 任务 key out while 个人代理 and 每日简报 are off; with 每日简报 on it is marked 已关闭 by its icon alone and still opens; with 个人代理 on the mark goes', async () => {
+    mount();
+    expect(names(await screen.findByRole('group', { name: '主要页面' }))).toEqual(LEFT('character', 'chat', 'memory'));
+    cleanup();
+    pluginsOn('daily_brief');
     mount();
     const main = await screen.findByRole('group', { name: '主要页面' });
     const key = within(main).getByRole('button', { name: title('tasks') });
@@ -548,7 +567,7 @@ describe('home with the plug-ins at their defaults', () => {
   });
 
   it('writes 待处理 with its count and 提醒 under their icons', async () => {
-    pluginsOn('personal_agent');
+    pluginsOn('daily_brief', 'personal_agent');
     mount('&state=empty');
     for (const b of [await screen.findByRole('button', { name: '待处理 0' }, { timeout: 3000 }), screen.getByRole('button', { name: '提醒' })]) {
       expect(b.textContent).toBe(b.getAttribute('aria-label'));
@@ -565,16 +584,7 @@ describe('home with the plug-ins at their defaults', () => {
     expect((await screen.findByRole('button', { name: /^今日任务/ }, { timeout: 3000 })).textContent).toContain('进行中 0');
   });
 
-  it('with AI 对话 alone 提醒 and 待处理 lead to the 每日简报 switch, not its 已关闭 page', async () => {
-    mount();
-    for (const name of ['提醒', '待处理 已关闭']) {
-      window.location.hash = '';
-      fireEvent.click(await screen.findByRole('button', { name }));
-      expect(window.location.hash).toBe('#/settings?group=privacy&item=plugins.daily_brief&focus=set-plugins.daily_brief');
-    }
-  });
-
-  it('with 个人代理 on and 每日简报 off the disc lands on /tasks, and reminders on the 每日简报 switch', async () => {
+  it('with 个人代理 on and 每日简报 off the disc lands on /tasks, a banner reminder on the 每日简报 switch, and the 提醒 key is left out', async () => {
     pluginsOn('personal_agent');
     mount();
     const disc = await screen.findByRole('region', { name: '待处理' });
@@ -584,11 +594,10 @@ describe('home with the plug-ins at their defaults', () => {
     window.location.hash = '';
     fireEvent.click(within(disc).getByRole('button', { name: /^另有 \d+ 件待处理$/ }));
     expect(window.location.hash).toMatch(/^#\/tasks\??$/);
-    for (const name of ['提醒', /^提醒：.+ \S+$/]) {
-      window.location.hash = '';
-      fireEvent.click(await screen.findByRole('button', { name }, { timeout: 3000 }));
-      expect(window.location.hash).toBe('#/settings?group=privacy&item=plugins.daily_brief&focus=set-plugins.daily_brief');
-    }
+    window.location.hash = '';
+    fireEvent.click(await screen.findByRole('button', { name: /^提醒：.+ \S+$/ }, { timeout: 3000 }));
+    expect(window.location.hash).toBe('#/settings?group=privacy&item=plugins.daily_brief&focus=set-plugins.daily_brief');
+    expect(screen.queryByRole('button', { name: '提醒' })).toBeNull();
   });
 
   it('shows pending approvals and running items when 个人代理 is on and 每日简报 is off, linking to /tasks', async () => {
