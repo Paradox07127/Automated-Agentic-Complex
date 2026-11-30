@@ -119,6 +119,8 @@ class MessageTest(unittest.TestCase):
         self.assertTrue(self.broken(lambda m: m.pop("emotion"), clause))
         self.assertTrue(self.broken(lambda m: m.update(emotion="bored"), clause))
         self.assertTrue(self.broken(lambda m: m.update(emotion=1), clause))
+        self.assertTrue(self.broken(lambda m: m.update(emotion=["calm"]), clause))
+        self.assertTrue(self.broken(lambda m: m.update(intent={}), clause))
         self.assertTrue(self.broken(lambda m: m.update(utterance_id=None), clause))  # clause_id without utterance
         # The renderer matches (utterance_id, clause_id, spoken_text_revision): a rewrite keeps the clause_ids.
         self.assertTrue(self.broken(lambda m: m.pop("spoken_text_revision"), clause))

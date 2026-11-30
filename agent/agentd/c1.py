@@ -316,9 +316,9 @@ def _cancel(m):
 def _clause_intent(m):
     from brain.markers import EMOTIONS, INTENTS
     problems = []
-    if m.get("intent") not in INTENTS:
+    if not isinstance(m.get("intent"), str) or m["intent"] not in INTENTS:
         problems.append(f"unknown intent {m.get('intent')!r}")
-    if "emotion" not in m or m["emotion"] is not None and m["emotion"] not in EMOTIONS:
+    if "emotion" not in m or m["emotion"] is not None and (not isinstance(m["emotion"], str) or m["emotion"] not in EMOTIONS):
         problems.append(f"emotion is null or one of {sorted(EMOTIONS)}")
     if not isinstance(m.get("line_id"), str) or not isinstance(m.get("trace_id"), str):
         problems.append("line_id and trace_id")
