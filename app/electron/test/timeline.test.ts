@@ -44,11 +44,11 @@ test('filter: a blacklisted window in deny mode, or one off the allow list, is d
   assert.deepEqual(filterRecord(record(), open(), allowed, [], ALL), record());
 });
 
-test('filter: our own pid and an incognito window are dropped; incognito=null is allowed', () => {
+test('filter: our own pid, an incognito window and a browser of unknown state are dropped', () => {
   assert.equal(filterRecord(record(), open(), NO_RULES, [702], ALL), null);
   const safari = front({ app: 'Safari', bundleId: 'com.apple.Safari', urlHost: 'example.com' });
   assert.equal(filterRecord(record(), open({ window: safari, incognito: true }), parseBlacklist({ mode: 'deny', incognito: true }), [], ALL), null);
-  assert.ok(filterRecord(record(), open({ window: safari, incognito: null }), NO_RULES, [], ALL));
+  assert.equal(filterRecord(record(), open({ window: safari, incognito: null }), NO_RULES, [], ALL), null);
 });
 
 test('filter: the url host is the window\'s', () => {

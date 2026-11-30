@@ -130,10 +130,8 @@ test('a proxy goes to agentd as HTTP_PROXY and HTTPS_PROXY in place of any case 
   assert.deepEqual(agentdEnv(config({ proxy_url: 'http://proxy:7890' }), base), {
     PATH: '/bin', HTTP_PROXY: 'http://proxy:7890', HTTPS_PROXY: 'http://proxy:7890', NO_PROXY: '.corp,localhost,127.0.0.1,::1',
   });
-  // A proxy address with credentials or socks5 is passed through.
-  assert.deepEqual(agentdEnv(config({ proxy_url: 'http://u:p@proxy:7890' }), base), {
-    PATH: '/bin', HTTP_PROXY: 'http://u:p@proxy:7890', HTTPS_PROXY: 'http://u:p@proxy:7890', NO_PROXY: '.corp,localhost,127.0.0.1,::1',
-  });
+  // A proxy address with credentials is no proxy: they never reach agentd's environment.
+  assert.equal(agentdEnv(config({ proxy_url: 'http://u:p@proxy:7890' }), base), base);
   assert.deepEqual(agentdEnv(config({ proxy_url: 'socks5://127.0.0.1:1080' }), base), {
     PATH: '/bin', HTTP_PROXY: 'socks5://127.0.0.1:1080', HTTPS_PROXY: 'socks5://127.0.0.1:1080', NO_PROXY: '.corp,localhost,127.0.0.1,::1',
   });
