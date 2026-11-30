@@ -8,7 +8,7 @@ import { stubMatchMedia } from './mediaStub';
 
 // Her hover buttons (`#/dock`): the rows with the user's hot keys, 说话 held or tapped, a pick through desktop.action.
 
-stubMatchMedia();
+const media = stubMatchMedia();
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -25,10 +25,10 @@ const STATE: DesktopState = {
   computerUseActive: false, plugins: ['light_ai', 'screen_reading'],
 };
 
-function mount(state: DesktopState = STATE) {
-  const bridge: AgenticComplexBridge = createFakeBridge({ surface: 'stack', still: true });
+function mount(state: DesktopState = STATE, still = true) {
+  const bridge: AgenticComplexBridge = createFakeBridge({ surface: 'stack', still });
   window.agenticComplex = bridge;
-  window.location.hash = '#/dock?still=1';
+  window.location.hash = still ? '#/dock?still=1' : '#/dock';
   let push: ((s: DesktopState) => void) | null = null;
   vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => ((push = cb), queueMicrotask(() => cb(state)), () => {}));
   const action = vi.spyOn(bridge.desktop, 'action').mockResolvedValue(undefined);
@@ -51,6 +51,42 @@ describe('her hover buttons', () => {
     await d.state({ ...STATE, dock: { open: false, side: 'right', compact: false } });
     expect(screen.queryByRole('group', { name: '角色的按钮' })).toBeNull();
     expect(document.querySelector('[data-surface-root="dock"] [data-region]')).toBeNull();
+  });
+
+  it('closed, the rows leave bottom first and the column goes once they have', async () => {
+    const d = mount(STATE, false);
+    await flush(async () => {});
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await d.state({ ...STATE, dock: { open: false, side: 'right', compact: false } });
+    expect(group().hasAttribute('data-leaving')).toBe(true);
+    expect(within(group()).getAllByRole('button').map((b) => (b as HTMLElement).style.getPropertyValue('--o'))).toEqual(['3', '2', '1', '0']);
+    await flush(async () => vi.advanceTimersByTime(1));
+    expect(screen.queryByRole('group', { name: '角色的按钮' })).not.toBeNull();
+    await flush(async () => vi.advanceTimersByTime(1000));
+    expect(screen.queryByRole('group', { name: '角色的按钮' })).toBeNull();
+    expect(document.querySelector('[data-surface-root="dock"] [data-region]')).toBeNull();
+  });
+
+  it('reopened while leaving, the rows come back and stay', async () => {
+    const d = mount(STATE, false);
+    await flush(async () => {});
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await d.state({ ...STATE, dock: { open: false, side: 'right', compact: false } });
+    await d.state(STATE);
+    await flush(async () => vi.advanceTimersByTime(1000));
+    expect(group().hasAttribute('data-leaving')).toBe(false);
+  });
+
+  it('with reduced motion, closed goes at once', async () => {
+    media.set('(prefers-reduced-motion: reduce)', true);
+    try {
+      const d = mount(STATE, false);
+      await flush(async () => {});
+      await d.state({ ...STATE, dock: { open: false, side: 'right', compact: false } });
+      expect(screen.queryByRole('group', { name: '角色的按钮' })).toBeNull();
+    } finally {
+      media.set('(prefers-reduced-motion: reduce)', false);
+    }
   });
 
   it('mirror on her left, and keep only the key blocks while she is small', async () => {

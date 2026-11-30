@@ -186,10 +186,41 @@
   justify-self: end;
 }
 
+/* Closing: the rows leave bottom first, then the bracket with the last of them. */
+.stack[data-leaving] {
+  pointer-events: none;
+}
+
+.stack[data-leaving] .opt {
+  animation: os-out var(--ef-dur-g-sns-out) var(--ef-ease-g-exit) both;
+  animation-delay: calc(var(--o) * 33ms);
+}
+
+.stack[data-leaving] :is(.rail, .note) {
+  animation: os-fade var(--ef-dur-g-sns-out) var(--ef-ease-g-exit) both;
+}
+
+.stack[data-leaving] .rail {
+  animation-delay: calc((var(--n) - 1) * 33ms);
+}
+
 @keyframes os-in {
   from {
     opacity: 0;
     transform: translateX(calc(var(--os-nudge) * -2.7));
+  }
+}
+
+@keyframes os-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--os-nudge) * -2.7));
+  }
+}
+
+@keyframes os-fade {
+  to {
+    opacity: 0;
   }
 }
 

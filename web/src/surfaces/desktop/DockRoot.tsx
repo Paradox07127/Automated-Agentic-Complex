@@ -121,10 +121,14 @@ export function DockRoot() {
 
   const dock = state?.dock;
   const shown = !!dock?.open && state?.showHoverHints !== false && !state?.hidden;
+  const open = shown || !!talk;
+  // Closed, the column stays up until its rows have left.
+  const [up, setUp] = useState(open);
+  if (open && !up) setUp(true);
   const quietUntil = state?.quietUntil != null && state.quietUntil > Date.now() ? state.quietUntil : null;
   return (
     <div ref={rootRef} className={styles.root} data-surface-root="dock" data-side={dock?.side}>
-      {(shown || talk) && (
+      {up && (
         <div className={styles.stack} data-region="">
           <OptionStack
             items={dockItems(state, presence, talk)}
@@ -136,6 +140,8 @@ export function DockRoot() {
             onPickOff={pickOff}
             onPressStart={onPressStart}
             onPressEnd={onPressEnd}
+            leaving={!open}
+            onLeft={() => setUp(false)}
           />
         </div>
       )}

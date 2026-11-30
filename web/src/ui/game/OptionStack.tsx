@@ -1,4 +1,5 @@
-import { useRef, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { fxCalm, tokenMs } from '../fx/motion';
 import { Icon, type IconName } from '../Icon';
 import styles from './OptionStack.module.css';
 
@@ -33,10 +34,27 @@ export interface OptionStackProps {
   onPressStart?: (id: string) => void;
   /** 按下的那行松开（up）或被打断（cancel：之后没有 click） */
   onPressEnd?: (id: string, end: 'up' | 'cancel') => void;
+  /** 收起中：各行自下而上退场，播完调一次 onLeft，父组件据此卸载；减少动效和 `.still` 下立即调 */
+  leaving?: boolean;
+  onLeft?: () => void;
 }
 
-export function OptionStack({ items, side = 'right', compact, hot, note, label, onPick, onPickOff, onPressStart, onPressEnd }: OptionStackProps) {
+export function OptionStack({ items, side = 'right', compact, hot, note, label, onPick, onPickOff, onPressStart, onPressEnd, leaving, onLeft }: OptionStackProps) {
   const pressed = useRef<string | null>(null);
+  const stackRef = useRef<HTMLDivElement>(null);
+  const leftRef = useRef(onLeft);
+  leftRef.current = onLeft;
+  useEffect(() => {
+    const el = stackRef.current;
+    if (!leaving || !el) return;
+    if (fxCalm()) {
+      leftRef.current?.();
+      return;
+    }
+    const t = setTimeout(() => leftRef.current?.(), tokenMs(el, 'dur-g-sns-out', 133) + (items.length - 1) * 33);
+    return () => clearTimeout(t);
+    // The row count is fixed once the column starts to leave.
+  }, [leaving]);
   const down = (it: OptionStackItem, e: PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0 || it.off) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -49,14 +67,15 @@ export function OptionStack({ items, side = 'right', compact, hot, note, label, 
     if (id != null) onPressEnd?.(id, how);
   };
   return (
-    <div className={styles.stack} data-stub="OptionStack" data-side={side} data-compact={compact || undefined} role="group" aria-label={label}>
+    <div ref={stackRef} className={styles.stack} data-stub="OptionStack" data-side={side} data-compact={compact || undefined} data-leaving={leaving || undefined} role="group" aria-label={label}
+      style={{ '--n': items.length } as CSSProperties}>
       <i className={styles.rail} aria-hidden="true" />
       {items.map((it, i) => (
         <button
           key={it.id}
           type="button"
           className={styles.opt}
-          style={{ '--i': i } as CSSProperties}
+          style={{ '--i': i, '--o': items.length - 1 - i } as CSSProperties}
           data-hot={hot === it.id || undefined}
           data-off={it.off ? (onPickOff ? 'go' : '') : undefined}
           data-live={it.live || undefined}
