@@ -8,6 +8,7 @@ import threading
 from brain import language
 from fsutil import atomic_write_json
 from models.model_auth import read_json, ModelError
+from models.usage import NO_LIMITS
 from infra.paths import character_runtime
 from infra.tokens import ensure_state_dir
 from infra.urls import api_url_problem
@@ -18,7 +19,9 @@ DEFAULTS = {"backend": "pi", "runtime_source": "bundled", "executable": None,
             "model": "", "effort": None, "max_budget_usd": 10.0,
             "scope_id": None, "interactive_tools": True, "history_retention": "keep", "web_access": "off",
             "routes": {}, "acp_agent": None, "acp_launcher": "local", "workspace_dir": None,
-            "reply_language": "auto", "pi_tool_approval": True}
+            "reply_language": "auto", "pi_tool_approval": True,
+            # Daily caps over every kernel's calls (None: none) and the USD per million tokens of an unpriced call.
+            **NO_LIMITS}
 # Purposes `routes` may give their own kernel; a purpose without an entry runs on the main config.
 ROUTES = ("chat", "background", "judge", "understand", "memory", "computer")
 EFFORTS = (None, "inherit", "low", "medium", "high", "xhigh", "max")
@@ -138,6 +141,16 @@ class RuntimeSettings:
         budget = result["max_budget_usd"]
         if type(budget) not in (int, float) or not math.isfinite(budget) or not 0 < budget <= 100:
             raise ValueError("invalid_max_budget_usd")
+        budget = result["daily_budget_usd"]
+        if budget is not None and (type(budget) not in (int, float) or not math.isfinite(budget) or not 0 < budget <= 10000):
+            raise ValueError("invalid_daily_budget_usd")
+        tokens = result["daily_token_cap"]
+        if tokens is not None and (type(tokens) is not int or not 0 < tokens <= 10**12):
+            raise ValueError("invalid_daily_token_cap")
+        rate = result["unpriced_usd_per_mtok"]
+        if not isinstance(rate, dict) or set(rate) != {"input", "output"} or any(
+                type(v) not in (int, float) or not math.isfinite(v) or not 0 <= v <= 1000 for v in rate.values()):
+            raise ValueError("invalid_unpriced_usd_per_mtok")
         return result
 
     @staticmethod

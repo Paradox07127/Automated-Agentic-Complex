@@ -88,7 +88,7 @@ export interface WireRouteStatus extends WireRoute {
   error: string | null;
 }
 
-/** settings.py DEFAULTS: the 19 keys PUT /character/runtime takes. */
+/** settings.py DEFAULTS: the 21 keys PUT /character/runtime takes. */
 export interface WireRuntimeSettings {
   backend: 'codex' | 'pi' | 'acp' | 'claude';
   runtime_source: 'local' | 'bundled';
@@ -116,6 +116,11 @@ export interface WireRuntimeSettings {
   reply_language: 'auto' | 'zh-Hans' | 'en' | 'ja' | 'harness';
   /** Pi only: an approval card before Pi's own bash, powershell, write and edit calls. */
   pi_tool_approval: boolean;
+  /** Every kernel's cost (USD, unpriced calls estimated) or tokens a day before background calls stop; null is no cap. */
+  daily_budget_usd: number | null;
+  daily_token_cap: number | null;
+  /** USD per million tokens an unpriced call is estimated at. */
+  unpriced_usd_per_mtok: { input: number; output: number };
 }
 
 /** integration.py _pi_ready: the last Pi session with Pi's own tools, from its runner's ready frame. */
@@ -177,6 +182,8 @@ export interface WireUsage {
   local?: number;
   usage_missing?: number;
   pricing_unverified?: number;
+  /** Unpriced calls at the unpriced_usd_per_mtok rate; apart from cost_usd. */
+  estimated_usd?: number;
 }
 
 /** server.py:2810-2815 /diag/state budget block. */
@@ -191,6 +198,8 @@ export interface WireDiagBudget {
     | (WireUsage & {
         by_call: Record<string, WireUsage>;
         by_channel: Record<string, WireUsage>;
+        /** The day reached daily_budget_usd or daily_token_cap: background calls stop, the foreground runs on. */
+        over_daily_cap?: boolean;
       })
     | null;
   redactions: { key: number; email: number; phone: number; private_key: number; card: number; id_card: number; ssn: number } | null;

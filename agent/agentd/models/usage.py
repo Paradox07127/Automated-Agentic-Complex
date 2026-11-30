@@ -29,6 +29,11 @@ BACKGROUND_DAY_CAP = max(DAY_CAP, sum(PURPOSE_CAPS.get(purpose, DAY_CAP) for pur
 # Daily and weekly briefs share one purpose; measured runs on 11-02/03 used 12-23k
 # tokens each, so this admits about seven a day with a weekly brief among them.
 PURPOSE_TOKEN_CAPS = {'observation_brief': 160_000}
+# USD per million tokens for a call without a price (custom endpoints, proxies, unknown models): Sonnet-class list
+# prices, above most compatible APIs, so an unknown endpoint reaches a daily cap early rather than late.
+UNPRICED_USD_PER_MTOK = {"input": 3.0, "output": 15.0}
+# The settings UsageMeter reads (character_agent/services/settings.py): no daily cap, the rate above.
+NO_LIMITS = {"daily_budget_usd": None, "daily_token_cap": None, "unpriced_usd_per_mtok": UNPRICED_USD_PER_MTOK}
 
 
 def _count(usage, name):
@@ -70,8 +75,9 @@ def cost(model, usage, at=None):
 
 
 class UsageMeter:
-    def __init__(self, db, lock=None, clock=time.time):
-        self.db, self.clock = db, clock
+    def __init__(self, db, lock=None, clock=time.time, limits=lambda: NO_LIMITS):
+        """limits() -> the daily caps and the unpriced rate, as in NO_LIMITS."""
+        self.db, self.clock, self.limits = db, clock, limits
         self.lock = threading.Lock() if lock is None else lock
 
     def record(self, model, call, usage, status="completed", local=False, *, provider=None, channel=None, attempt_id=None,
@@ -113,6 +119,8 @@ class UsageMeter:
         if cost_source == "sdk_estimate" and cost_usd is not None:
             price = cost_usd
         unpriced = int(not local and price is None)
+        rate = self.limits()["unpriced_usd_per_mtok"]
+        estimate = (sum(tokens[:3]) * rate["input"] + tokens[3] * rate["output"]) / 1e6 if unpriced else 0.0
         day = self._day()
         with self.lock:
             self.db.execute("BEGIN IMMEDIATE")
@@ -127,9 +135,12 @@ class UsageMeter:
                 if cost_source == "sdk_estimate" and cost_usd is not None:
                     item["cost_source"] = cost_source
                 item["calls"] += 1
-                for name, value in zip((*TOKENS, "cost_usd", *UNFINISHED, "usage_missing", "unpriced", "pricing_unverified"),
-                                       (*tokens, price if price is not None else 0.0, *ended, int(missing), unpriced, pricing_unverified)):
-                    item[name] += value
+                for name, value in zip((*TOKENS, "cost_usd", *UNFINISHED, "usage_missing", "unpriced", "pricing_unverified",
+                                        "estimated_usd"),
+                                       (*tokens, price if price is not None else 0.0, *ended, int(missing), unpriced, pricing_unverified,
+                                        estimate)):
+                    # Details written before estimated_usd existed lack it.
+                    item[name] = item.get(name, 0) + value
                 item["local"] += int(local)
                 self.db.execute(
                     f"INSERT INTO model_usage (day, model, call, calls, {', '.join(TOKENS)}, cost_usd, {', '.join(UNFINISHED)},"
@@ -159,6 +170,8 @@ class UsageMeter:
     def _admit(self, call, conversation):
         if call not in BACKGROUND:
             return True
+        if self._over(self._total()[0]):
+            return False
         if PURPOSE_CAPS.get(call) == 0:
             return False
         if call in PURPOSE_TOKEN_CAPS:
@@ -202,18 +215,30 @@ class UsageMeter:
             self.db.commit()
 
     def today(self):
-        """Today's calls in total, by call and by channel."""
+        """Today's calls in total, by call and by channel; over_daily_cap: the day's cost or tokens reached a daily cap,
+        so background calls are refused while the foreground still runs."""
         with self.lock:
-            rows = self.db.execute("SELECT call, channel_json FROM model_usage WHERE day = ? ORDER BY id",
-                                   (self._day(),)).fetchall()
+            total, by_call, by_channel = self._total()
+        return {**total, "by_call": by_call, "by_channel": by_channel, "over_daily_cap": self._over(total)}
+
+    def _total(self):
+        """Today's total, by call and by channel; the caller holds the lock."""
+        rows = self.db.execute("SELECT call, channel_json FROM model_usage WHERE day = ? ORDER BY id",
+                               (self._day(),)).fetchall()
         total, by_call, by_channel = self._zero(), {}, {}
         for call, raw_json in rows:
             for key, item in self._details(raw_json).items():
                 channel = json.loads(key)[1]
                 for row in (total, by_call.setdefault(call, self._zero()), by_channel.setdefault(channel, self._zero())):
                     for name in row:
-                        row[name] += item[name]
-        return {**total, "by_call": by_call, "by_channel": by_channel}
+                        row[name] += item.get(name, 0)
+        return total, by_call, by_channel
+
+    def _over(self, total):
+        limits = self.limits()
+        budget, tokens = limits["daily_budget_usd"], limits["daily_token_cap"]
+        return (budget is not None and total["cost_usd"] + total["estimated_usd"] >= budget
+                or tokens is not None and sum(total[name] for name in TOKENS) >= tokens)
 
     def _day(self):
         return time.strftime("%Y-%m-%d", time.localtime(self.clock()))
@@ -221,4 +246,4 @@ class UsageMeter:
     @staticmethod
     def _zero():
         return {"calls": 0, **{name: 0 for name in TOKENS}, "cost_usd": 0, "unpriced": 0,
-                **{name: 0 for name in UNFINISHED}, "local": 0, "usage_missing": 0, "pricing_unverified": 0}
+                **{name: 0 for name in UNFINISHED}, "local": 0, "usage_missing": 0, "pricing_unverified": 0, "estimated_usd": 0}

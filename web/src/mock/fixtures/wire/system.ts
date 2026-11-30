@@ -48,7 +48,7 @@ const installed = (backend: 'codex', path: string, version: string) => ({
   login_command: `${path} login`,
 });
 
-/** `GET /character/runtime` (integration.py public()): the 19 settings keys, each purpose's route and discovery. */
+/** `GET /character/runtime` (integration.py public()): the 21 settings keys, each purpose's route and discovery. */
 export const WIRE_RUNTIME: WireRuntimePublic = {
   backend: 'codex',
   runtime_source: 'local',
@@ -72,6 +72,9 @@ export const WIRE_RUNTIME: WireRuntimePublic = {
   workspace_dir: null,
   reply_language: 'auto',
   pi_tool_approval: true,
+  daily_budget_usd: null,
+  daily_token_cap: null,
+  unpriced_usd_per_mtok: { input: 3, output: 15 },
   ready: true,
   error: null,
   auto_selected: false,
@@ -107,6 +110,7 @@ const usage = (calls: number, input: number, cacheWrite: number, cacheRead: numb
   local: 0,
   usage_missing: 0,
   pricing_unverified: 0,
+  estimated_usd: 0,
 });
 
 const BY_CALL = {
@@ -132,7 +136,7 @@ const sum = (rows: WireUsage[]): WireUsage =>
 /** `/diag/state` budget block. by_call tokens sum to 1.24 M; character runs (Codex) are unpriced. */
 export const WIRE_DIAG_BUDGET: WireDiagBudget = {
   screenshots: { used: 37, reserved: 1, released: 3, limit: 200 },
-  model: { ...sum(Object.values(BY_CALL)), cost_usd: 0.42, by_call: BY_CALL, by_channel: {} },
+  model: { ...sum(Object.values(BY_CALL)), cost_usd: 0.42, by_call: BY_CALL, by_channel: {}, over_daily_cap: false },
   redactions: { key: 2, email: 5, phone: 0, private_key: 0, card: 0, id_card: 0, ssn: 0 },
   updated_at: isoAt(14, 32),
 };

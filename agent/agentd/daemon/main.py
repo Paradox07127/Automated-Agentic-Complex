@@ -461,6 +461,7 @@ def main(secret_store=None):
     server.startup_stage = "character_agent"
     if needs_runtime:
         server.character_agent = CharacterAgentController(server, state_dir, harness_sites=args.harness_sites)
+        usage.limits = server.character_agent.settings.snapshot  # the daily caps and the unpriced rate
     if plugins.on("harness_bridge"):
         server.character_agent.discovery.warm()  # the runtime probes take seconds; the main window reads them first
     if awareness:

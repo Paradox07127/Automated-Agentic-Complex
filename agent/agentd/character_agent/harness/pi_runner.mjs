@@ -285,7 +285,11 @@ async function init(message) {
   if (JSON.stringify(actual) !== JSON.stringify([...expected].sort())) throw new Error("tool_inventory_mismatch");
   if (config.native_tools) await session.bindExtensions({});
   // PiConfig.wire sends both limits, validated.
-  const maxTurns = config.max_turns, maxBudget = config.max_budget_usd;
+  const maxTurns = config.max_turns, maxBudget = config.max_budget_usd, rate = config.unpriced_usd_per_mtok;
+  // An unpriced model's cost is 0; agentd's estimate rate stands in so max_budget still stops it.
+  const spent = usage => priced ? Number(usage?.cost?.total || 0) :
+    (["input", "cacheRead", "cacheWrite"].reduce((sum, key) => sum + Number(usage?.[key] || 0), 0) * rate.input
+      + Number(usage?.output || 0) * rate.output) / 1e6;
   session.subscribe(event => {
     const run = active;
     // Pi starts a queued steer as the same message object it was queued as.
@@ -310,7 +314,7 @@ async function init(message) {
       }
       run.last = msg;
       for (const key of ["input", "output", "cacheRead", "cacheWrite", "totalTokens"]) run.usage[key] += Number(msg.usage?.[key] || 0);
-      run.cost += Number(msg.usage?.cost?.total || 0);
+      run.cost += spent(msg.usage);
       if (run.cost >= maxBudget) { run.limit = "max_budget"; void session.abort(); }
       if (run.turns >= maxTurns && msg.content?.some(c => c.type === "toolCall")) {
         run.limit = "max_turns"; void session.abort();

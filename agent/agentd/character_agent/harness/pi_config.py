@@ -1,5 +1,6 @@
 """Pi SDK configuration. Provider credentials only cross the private pipe."""
 from dataclasses import dataclass, field
+import math
 import os
 from pathlib import Path
 import re
@@ -8,6 +9,7 @@ import sys
 
 from infra.platform import child_environment
 from infra.urls import api_url_problem, is_loopback
+from models.usage import UNPRICED_USD_PER_MTOK
 from tool_gateway.policy import POLICY
 
 from .transport import STARTUP_TIMEOUT, TOOL_TIMEOUT, check_budget, check_budget_cap
@@ -55,6 +57,8 @@ class PiConfig:
     reasoning: bool = False
     max_turns: int = 80
     max_budget_usd: float = 10.0
+    # USD per million {input, output} tokens a model without catalog prices spends toward max_budget_usd.
+    unpriced_usd_per_mtok: dict = field(default_factory=lambda: dict(UNPRICED_USD_PER_MTOK))
     startup_timeout: float = STARTUP_TIMEOUT
     tool_timeout: float = TOOL_TIMEOUT
     runtime_source: str = "bundled"
@@ -101,6 +105,10 @@ class PiConfig:
             raise ValueError("invalid_native_tools")
         check_budget(self.max_budget_usd, self.startup_timeout, self.tool_timeout, self.permission_timeout)
         check_budget_cap(self.max_budget_usd, 100.0)
+        rate = self.unpriced_usd_per_mtok
+        if not isinstance(rate, dict) or set(rate) != {"input", "output"} or any(
+                type(v) not in (int, float) or not math.isfinite(v) or v < 0 for v in rate.values()):
+            raise ValueError("invalid_unpriced_usd_per_mtok")
         for path in (self.node, self.runtime_dir, self.workspace_dir, self.user_agent_dir, *self.skill_dirs):
             if path is not None and not Path(path).is_absolute():
                 raise ValueError("pi_path_must_be_absolute")
@@ -117,6 +125,7 @@ class PiConfig:
                 "thinking_level": self.effort or "off", "max_output_tokens": self.max_output_tokens,
                 "context_window": self.context_window, "reasoning": self.reasoning,
                 "max_turns": self.max_turns, "max_budget_usd": self.max_budget_usd,
+                "unpriced_usd_per_mtok": dict(self.unpriced_usd_per_mtok),
                 "tool_timeout": self.tool_timeout,
                 "workspace_dir": str(self.workspace_dir) if self.workspace_dir else None,
                 "native_tools": self.native_tools, "tool_approval": self.tool_approval,

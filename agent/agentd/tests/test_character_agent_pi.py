@@ -76,7 +76,8 @@ class PiConfigTests(unittest.TestCase):
         for changes in ({'base_url': 'http://remote.example/v1'}, {'base_url': 'https://user:password@example.com'},
                         {'base_url': 'https://example.com?token=bad'}, {'node': 'node'}, {'max_turns': True},
                         {'max_budget_usd': float('nan')}, {'provider': '../openai'}, {'api': 'arbitrary-code'},
-                        {'effort': 'turbo'}, {'max_output_tokens': 64}, {'max_output_tokens': True}):
+                        {'effort': 'turbo'}, {'max_output_tokens': 64}, {'max_output_tokens': True},
+                        {'unpriced_usd_per_mtok': {'input': -1, 'output': 1}}, {'unpriced_usd_per_mtok': {'input': 1}}):
             with self.subTest(changes=changes), self.assertRaises(ValueError): self.config(**changes).validate()
 
     def test_effort_and_output_budget_reach_the_runner(self):
@@ -782,6 +783,13 @@ class PiSDKTests(unittest.TestCase):
     def test_catalog_prices_reach_the_budget_limit(self):
         result = self.run_session(self.catalog_session(self.model(), max_budget_usd=1e-9))[-1]
         self.assertEqual((result['success'], result['subtype']), (False, 'max_budget'))
+
+    def test_unpriced_endpoint_reaches_the_budget_limit_at_the_configured_rate(self):
+        result = self.run_session(self.session(self.model(), max_budget_usd=1e-9))[-1]
+        self.assertEqual((result['success'], result['subtype'], result['cost_usd']), (False, 'max_budget', None))
+        free = self.session(self.model(), max_budget_usd=1e-9, unpriced_usd_per_mtok={'input': 0, 'output': 0})
+        result = self.run_session(free)[-1]
+        self.assertTrue(result['success'], result)
 
     def test_model_error_is_retried_with_the_sdk_defaults(self):
         model = self.model([{'status': 503}, 'Recovered.'])

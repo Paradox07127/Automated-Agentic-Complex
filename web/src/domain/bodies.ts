@@ -92,6 +92,9 @@ const RUNTIME_KEYS = [
   'workspace_dir',
   'reply_language',
   'pi_tool_approval',
+  'daily_budget_usd',
+  'daily_token_cap',
+  'unpriced_usd_per_mtok',
 ] as const satisfies ReadonlyArray<keyof WireRuntimeSettings>;
 
 /** PUT /character/runtime merges a patch. Omitted settings stay server-owned, including picked executable paths. */

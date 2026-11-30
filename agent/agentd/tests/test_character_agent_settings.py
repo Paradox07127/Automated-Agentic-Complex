@@ -71,6 +71,28 @@ class SettingsTests(unittest.TestCase):
             with self.subTest(values=values), self.assertRaises(ValueError): self.settings.save(values)
         self.assertEqual(self.settings.snapshot(), before)
 
+    def test_daily_caps_default_to_none_and_the_unpriced_rate_to_the_meters(self):
+        from models.usage import NO_LIMITS
+        snapshot = self.settings.snapshot()
+        self.assertEqual({key: snapshot[key] for key in NO_LIMITS}, NO_LIMITS)
+        saved = self.settings.save({'daily_budget_usd': 2.5, 'daily_token_cap': 3_000_000,
+                                    'unpriced_usd_per_mtok': {'input': 0, 'output': 0.5}})
+        self.assertEqual(RuntimeSettings(self.root).snapshot(), saved)
+        self.assertEqual((saved['daily_budget_usd'], saved['daily_token_cap']), (2.5, 3_000_000))
+        for values, code in (({'daily_budget_usd': 0}, 'invalid_daily_budget_usd'),
+                             ({'daily_budget_usd': True}, 'invalid_daily_budget_usd'),
+                             ({'daily_budget_usd': float('inf')}, 'invalid_daily_budget_usd'),
+                             ({'daily_budget_usd': 10001}, 'invalid_daily_budget_usd'),
+                             ({'daily_token_cap': 0}, 'invalid_daily_token_cap'),
+                             ({'daily_token_cap': 1.5}, 'invalid_daily_token_cap'),
+                             ({'daily_token_cap': False}, 'invalid_daily_token_cap'),
+                             ({'unpriced_usd_per_mtok': {'input': 1}}, 'invalid_unpriced_usd_per_mtok'),
+                             ({'unpriced_usd_per_mtok': {'input': -1, 'output': 1}}, 'invalid_unpriced_usd_per_mtok'),
+                             ({'unpriced_usd_per_mtok': {'input': float('nan'), 'output': 1}}, 'invalid_unpriced_usd_per_mtok'),
+                             ({'unpriced_usd_per_mtok': [3, 15]}, 'invalid_unpriced_usd_per_mtok')):
+            with self.subTest(values=values), self.assertRaisesRegex(ValueError, code):
+                RuntimeSettings.validate(values)
+
     def test_history_retention_defaults_to_keep_and_takes_only_7d_or_30d(self):
         self.assertEqual(self.settings.snapshot()['history_retention'], 'keep')
         self.assertEqual(RETENTION, {'keep': None, '7d': 7 * 86400, '30d': 30 * 86400})

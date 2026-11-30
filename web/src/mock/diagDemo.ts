@@ -21,6 +21,7 @@ export const use = (calls: number, input: number, cache: number, out: number, co
   local: 0,
   usage_missing: 0,
   pricing_unverified: 0,
+  estimated_usd: 0,
 });
 
 /** Today's tokens by billing channel (usage.py by_channel). */

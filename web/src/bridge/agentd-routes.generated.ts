@@ -834,6 +834,7 @@ export interface DiagStateResponse {
       local: number;
       usage_missing: number;
       pricing_unverified: number;
+      estimated_usd: number;
       by_call: Record<string, {
         calls: number;
         input_tokens: number;
@@ -848,6 +849,7 @@ export interface DiagStateResponse {
         local: number;
         usage_missing: number;
         pricing_unverified: number;
+        estimated_usd: number;
       }>;
       by_channel: Record<string, {
         calls: number;
@@ -863,7 +865,9 @@ export interface DiagStateResponse {
         local: number;
         usage_missing: number;
         pricing_unverified: number;
+        estimated_usd: number;
       }>;
+      over_daily_cap: boolean;
     } | null;
     redactions: {
       key: number;
@@ -1438,6 +1442,9 @@ export interface CharacterRuntimeResponse {
   workspace_dir: string | null;
   reply_language: string;
   pi_tool_approval: boolean;
+  daily_budget_usd: number | null;
+  daily_token_cap: number | null;
+  unpriced_usd_per_mtok: { input: number; output: number };
   ready: boolean;
   error: unknown;
   auto_selected: boolean;

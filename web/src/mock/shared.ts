@@ -31,6 +31,9 @@ const RUNTIME_KEYS: ReadonlyArray<keyof WireRuntimeSettings> = [
   'workspace_dir',
   'reply_language',
   'pi_tool_approval',
+  'daily_budget_usd',
+  'daily_token_cap',
+  'unpriced_usd_per_mtok',
 ];
 
 export const routes: MockRoute[] = [

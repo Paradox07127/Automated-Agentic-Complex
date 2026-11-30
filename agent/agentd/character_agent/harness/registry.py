@@ -43,6 +43,7 @@ def _pi_session(integration, config, common, definitions):
         user_agent_dir, skill_dirs = user_pi_dirs()
         common = {**common, "user_agent_dir": user_agent_dir, "skill_dirs": skill_dirs}
     options = PiConfig(**common, **connection, max_budget_usd=config["max_budget_usd"],
+        unpriced_usd_per_mtok=config["unpriced_usd_per_mtok"],
         effort=config.get('_semantic_effort') or config.get('_turn_effort') or backend.get("reasoning_effort") or None,
         node=config["executable"] if config["runtime_source"] == "local" else node, runtime_dir=runtime_dir,
         tool_approval=config["pi_tool_approval"])
