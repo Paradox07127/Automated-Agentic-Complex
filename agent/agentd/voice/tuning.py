@@ -1,0 +1,135 @@
+"""Per-character TTS voice tuning (model profile, postprocess, reference clip, inference parameters) and the TTS reads
+the character page's voice tab lists them from."""
+import base64
+import http.client
+import io
+import json
+from pathlib import Path
+import re
+import threading
+from urllib.parse import urlencode
+import wave
+
+from fsutil import atomic_write_json
+from voice.speech import auth_headers, connect
+
+PROFILE = re.compile(r"^[a-z0-9_-]{1,32}$")
+INFERENCE = {"temperature": (False, 0.1, 2.0), "top_k": (True, 1, 100), "sample_steps": (True, 1, 64),
+             "cfg_rate": (False, 0, 3)}  # name: (integer only, lowest, highest)
+EMPTY = {"profile": None, "postprocess": None, "reference_id": None, **dict.fromkeys(INFERENCE)}
+READ_S = 10
+
+
+def valid(tuning):
+    """True for a Tuning object: every key, no other, each value null or of its type and range."""
+    if not isinstance(tuning, dict) or set(tuning) != set(EMPTY):
+        return False
+    if tuning["profile"] is not None and not (isinstance(tuning["profile"], str) and PROFILE.fullmatch(tuning["profile"])):
+        return False
+    if tuning["postprocess"] not in (None, "fix", "none") \
+            or not (tuning["reference_id"] is None or isinstance(tuning["reference_id"], str)):
+        return False
+    for name, (integer, low, high) in INFERENCE.items():
+        value = tuning[name]
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, int if integer else (int, float)) or not low <= value <= high:
+            return False
+    return True
+
+
+def request_fields(tuning):
+    """The speech_stream body fields of tuning's set values."""
+    fields = {}
+    if tuning["profile"] is not None:
+        fields["model_profile"] = tuning["profile"]
+    for name in ("postprocess", "reference_id"):
+        if tuning[name] is not None:
+            fields[name] = tuning[name]
+    overrides = {name: tuning[name] for name in INFERENCE if tuning[name] is not None}
+    if overrides:
+        fields["inference_overrides"] = overrides
+    return fields
+
+
+class VoiceTuning:
+    def __init__(self, state_dir):
+        self.path = Path(state_dir) / "voice-tuning.json"
+        self._lock = threading.Lock()
+        try:
+            self._characters = json.loads(self.path.read_text(encoding="utf-8"))["characters"]
+        except FileNotFoundError:
+            self._characters = {}
+
+    def get(self, cid):
+        return dict(self._characters.get(cid, EMPTY))
+
+    def put(self, cid, tuning):
+        with self._lock:
+            characters = {**self._characters, cid: dict(tuning)}
+            atomic_write_json(self.path, {"characters": characters})
+            self._characters = characters
+
+
+def _get(conn, base, token, path, query=None):
+    """GET <base><path>?query on conn: (status, body bytes); the body is read for a 200 only."""
+    conn.request("GET", f"{base}{path}" + (f"?{urlencode(query)}" if query else ""), headers=auth_headers(token))
+    response = conn.getresponse()
+    return response.status, response.read() if response.status == 200 else None
+
+
+def profiles(relay, character, language):
+    """(profiles, reason) of the TTS registry entries of character:language, each with its reference clips; reason
+    None when listed, else unreachable | timeout | http_<n> | bad_response with no profiles."""
+    conn = connect(relay.scheme, relay.host, relay.port, READ_S)
+    try:
+        status, raw = _get(conn, relay.base, relay.token, "/health")
+        if status != 200:
+            return [], f"http_{status}"
+        registry = json.loads(raw)["registry"]
+        key = f"{character}:{language}"
+        found = []
+        for name in sorted(k for k in registry if k == key or k.startswith(key + "@")):
+            entry, profile = registry[name], name[len(key) + 1:]
+            parameters = entry.get("inference_parameters") or {}
+            query = {"character": character, "language": language, **({"model_profile": profile} if profile else {})}
+            status, raw = _get(conn, relay.base, relay.token, "/references", query)
+            if status != 200:
+                return [], f"http_{status}"
+            listed = json.loads(raw)
+            found.append({"id": profile, "variant": entry.get("variant") or "v5dev", "postprocess": entry.get("postprocess"),
+                          "defaults": {field: parameters.get(field) for field in INFERENCE},
+                          "default_reference_id": listed["default_reference_id"], "references": listed["references"]})
+        return found, None
+    except TimeoutError:
+        return [], "timeout"
+    except OSError:
+        return [], "unreachable"
+    except (ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):
+        return [], "bad_response"
+    finally:
+        conn.close()
+
+
+def reference_audio(relay, character, language, profile, reference_id):
+    """(error, reply): reply {"sample_rate", "pcm_base64"} of one reference clip as s16le mono, else error
+    http_<n> | unreachable | bad_audio."""
+    conn = connect(relay.scheme, relay.host, relay.port, READ_S)
+    query = {"character": character, "language": language, **({"model_profile": profile} if profile else {}),
+             "id": reference_id}
+    try:
+        status, raw = _get(conn, relay.base, relay.token, "/reference_audio", query)
+    except (OSError, http.client.HTTPException):
+        return "unreachable", None
+    finally:
+        conn.close()
+    if status != 200:
+        return f"http_{status}", None
+    try:
+        with wave.open(io.BytesIO(raw)) as clip:
+            if clip.getsampwidth() != 2 or clip.getnchannels() != 1:
+                return "bad_audio", None
+            rate, pcm = clip.getframerate(), clip.readframes(clip.getnframes())
+    except (wave.Error, EOFError):
+        return "bad_audio", None
+    return None, {"sample_rate": rate, "pcm_base64": base64.b64encode(pcm).decode()}

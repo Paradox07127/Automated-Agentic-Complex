@@ -30,6 +30,8 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/character/state', templates: ['/character/state'], class: 'read', surfaces: ['main'], response: 'character-state.json' },
   { method: 'GET', path: '/character/state/history', templates: ['/character/state/history'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/binding$', templates: ['/characters/:character_id/binding'], class: 'read', surfaces: ['main'] },
+  { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/voice$', templates: ['/characters/:character_id/voice'], class: 'read', surfaces: ['main'] },
+  { method: 'GET', path: '/voice/reference', templates: ['/voice/reference'], class: 'read', surfaces: ['main'], plugin: 'light_ai' },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-graph$', templates: ['/characters/:character_id/motion-graph'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-groups$', templates: ['/characters/:character_id/motion-groups'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/mod-settings$', templates: ['/characters/:character_id/mod-settings'], class: 'read', surfaces: ['main'] },
@@ -135,6 +137,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/speech/playback', templates: ['/speech/playback'], class: 'host_only', surfaces: [], plugin: 'light_ai' },
   { method: 'POST', path: '/voice/reset', templates: ['/voice/reset'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai', noBody: ['/voice/reset'] },
   { method: 'POST', path: '/voice/test', templates: ['/voice/test'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai' },
+  { method: 'POST', path: '/voice/preview', templates: ['/voice/preview'], class: 'write', surfaces: ['main'], plugin: 'light_ai' },
   { method: 'POST', path: '/voice/token', templates: ['/voice/token'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai' },
   { method: 'POST', path: '/turn/cancel', templates: ['/turn/cancel'], class: 'write', surfaces: ['main', 'stack'], plugins: ['light_ai', 'harness_bridge'] },
   { method: 'POST', path: '/character', templates: ['/character'], class: 'host_only', surfaces: [] },
@@ -219,6 +222,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'PUT', path: '^/conversations/([a-f0-9]{32})$', templates: ['/conversations/:conversation_id'], class: 'write', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'] },
   { method: 'PUT', path: '^/sessions/(own:[a-f0-9]{12})$', templates: ['/sessions/:session_id'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions' },
   { method: 'PUT', path: '/character/runtime', templates: ['/character/runtime'], class: 'write', surfaces: ['main', 'onboarding'], plugins: ['light_ai', 'harness_bridge'] },
+  { method: 'PUT', path: '^/characters/([a-z0-9_-]{1,64})/voice$', templates: ['/characters/:character_id/voice'], class: 'write', surfaces: ['main'] },
   { method: 'PATCH', path: '^/memory/facts/([^/]{1,64})$', templates: ['/memory/facts/:fact_id'], class: 'write', surfaces: ['main'], plugin: 'light_ai' },
   { method: 'DELETE', path: '/attention', templates: ['/attention'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness' },
   { method: 'DELETE', path: '/focus', templates: ['/focus'], class: 'write', surfaces: ['main', 'stack'] },
@@ -237,11 +241,11 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
 export type AgentdRouteKey =
   | 'GET /health' | 'GET /context/browser/policy' | 'GET /state' | 'GET /events' | 'GET /speech'
   | 'GET /character/state' | 'GET /character/state/history' | `GET /characters/${string}/binding`
-  | `GET /characters/${string}/motion-graph` | `GET /characters/${string}/motion-groups`
-  | `GET /characters/${string}/mod-settings` | 'GET /approvals' | 'GET /feed' | 'GET /agent/snapshot'
-  | 'GET /attention/summary' | 'GET /attention/browser' | 'GET /sessions' | 'GET /history' | 'GET /memory'
-  | 'GET /memory/sessions' | 'GET /memory/tasks' | `GET /memory/tasks/${string}` | `PATCH /memory/tasks/${string}`
-  | 'GET /memory/days' | 'GET /memory/export' | `GET /memory/facts/${string}/versions`
+  | `GET /characters/${string}/voice` | 'GET /voice/reference' | `GET /characters/${string}/motion-graph`
+  | `GET /characters/${string}/motion-groups` | `GET /characters/${string}/mod-settings` | 'GET /approvals'
+  | 'GET /feed' | 'GET /agent/snapshot' | 'GET /attention/summary' | 'GET /attention/browser' | 'GET /sessions'
+  | 'GET /history' | 'GET /memory' | 'GET /memory/sessions' | 'GET /memory/tasks' | `GET /memory/tasks/${string}`
+  | `PATCH /memory/tasks/${string}` | 'GET /memory/days' | 'GET /memory/export' | `GET /memory/facts/${string}/versions`
   | `GET /memory/facts/${string}/cascade` | 'GET /diag/state' | 'GET /diag/stream' | 'GET /blacklist'
   | 'GET /desktop/presence' | 'GET /user/now' | 'POST /desktop/sessions/seen' | 'GET /model/settings'
   | 'GET /motion/settings' | `GET /motions/${string}/meta` | `GET /motions/${string}/keys`
@@ -268,15 +272,15 @@ export type AgentdRouteKey =
   | 'POST /integration/reminders' | `GET /integration/reminders/${string}` | 'GET /integration/memory'
   | 'POST /integration/memory' | 'GET /integration/timeline' | 'POST /integrations/hooks/disconnect'
   | 'POST /context/privacy/sync' | 'POST /chat/prewarm' | 'POST /say' | 'POST /speech/cancel' | 'POST /speech/playback'
-  | 'POST /voice/reset' | 'POST /voice/test' | 'POST /voice/token' | 'POST /turn/cancel' | 'POST /character'
-  | 'POST /user/coarse' | 'POST /context/attention' | 'POST /context/events' | 'POST /context/timeline'
-  | 'GET /context/timeline/summaries' | 'POST /sessions' | 'POST /context/text' | 'POST /context/image' | 'POST /look'
-  | 'POST /trace/events' | 'POST /memory/facts' | 'POST /feedback' | 'POST /blacklist' | 'POST /blacklist/defaults'
-  | 'POST /blacklist/mode' | 'POST /reset' | 'POST /behavior/receipts' | 'POST /behavior/motion_state'
-  | 'POST /behavior/user_play' | 'POST /avatar/looks/receipts' | 'POST /motions/generate' | 'POST /motions/try'
-  | 'POST /focus' | 'POST /interaction/tap' | 'POST /interaction/gift' | 'POST /interaction/record'
-  | 'POST /character/greeting' | 'POST /model/settings' | 'POST /model/catalog' | 'POST /model/test'
-  | 'POST /model/chatgpt/start' | 'POST /model/chatgpt/cancel' | 'POST /model/chatgpt/select'
+  | 'POST /voice/reset' | 'POST /voice/test' | 'POST /voice/preview' | 'POST /voice/token' | 'POST /turn/cancel'
+  | 'POST /character' | 'POST /user/coarse' | 'POST /context/attention' | 'POST /context/events'
+  | 'POST /context/timeline' | 'GET /context/timeline/summaries' | 'POST /sessions' | 'POST /context/text'
+  | 'POST /context/image' | 'POST /look' | 'POST /trace/events' | 'POST /memory/facts' | 'POST /feedback'
+  | 'POST /blacklist' | 'POST /blacklist/defaults' | 'POST /blacklist/mode' | 'POST /reset' | 'POST /behavior/receipts'
+  | 'POST /behavior/motion_state' | 'POST /behavior/user_play' | 'POST /avatar/looks/receipts'
+  | 'POST /motions/generate' | 'POST /motions/try' | 'POST /focus' | 'POST /interaction/tap' | 'POST /interaction/gift'
+  | 'POST /interaction/record' | 'POST /character/greeting' | 'POST /model/settings' | 'POST /model/catalog'
+  | 'POST /model/test' | 'POST /model/chatgpt/start' | 'POST /model/chatgpt/cancel' | 'POST /model/chatgpt/select'
   | 'POST /model/chatgpt/logout' | 'POST /character/prepare' | 'POST /character/commit' | 'POST /character/abort'
   | `POST /approvals/${string}/decision` | `POST /sessions/${string}/messages` | `POST /sessions/${string}/interrupt`
   | `POST /memory/facts/${string}/confirm` | `POST /memory/facts/${string}/reject` | `POST /tasks/${string}/accept`
@@ -295,8 +299,8 @@ export type AgentdRouteKey =
   | 'PUT /behavior/motion_prefs' | 'PUT /behavior/switches' | 'PUT /settings/live' | 'PUT /avatar/visibility'
   | 'PUT /character/state/switch' | 'PUT /memory/paused' | `PUT /memory/facts/${string}/locked`
   | `PUT /memory/facts/${string}/quiet` | `PUT /conversations/${string}` | `PUT /sessions/${string}`
-  | 'PUT /character/runtime' | `PATCH /memory/facts/${string}` | 'DELETE /attention' | 'DELETE /focus'
-  | 'DELETE /memory' | 'DELETE /observation' | 'DELETE /blacklist' | 'DELETE /character/state'
+  | 'PUT /character/runtime' | `PUT /characters/${string}/voice` | `PATCH /memory/facts/${string}` | 'DELETE /attention'
+  | 'DELETE /focus' | 'DELETE /memory' | 'DELETE /observation' | 'DELETE /blacklist' | 'DELETE /character/state'
   | `DELETE /memory/facts/${string}` | `DELETE /context/items/${string}` | `DELETE /episodes/${string}`
   | `DELETE /conversations/${string}` | `DELETE /sessions/${string}`;
 

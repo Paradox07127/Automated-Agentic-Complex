@@ -1,4 +1,4 @@
-"""Synthesize one silent test clause and check the service's C2 stream."""
+"""Synthesize one silent test clause, or a voice tuning preview, and check the service's C2 stream."""
 import base64
 import http.client
 import json
@@ -10,7 +10,9 @@ from voice.speech import (C2_CHANNELS, C2_FORMAT, C2_SCHEMAS, SAMPLE_RATE, conne
                           request_stream)
 
 
-def check(url, token, character, language, timeout=30):
+def check(url, token, character, language, timeout=30, text=None, fields=None, chunks=None):
+    """text: what to say, a short test sentence by default; fields: more speech_stream body fields; chunks: a list
+    each audio line's PCM bytes go into."""
     result = {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": None}
     try:
         parts = endpoint(url)
@@ -20,8 +22,8 @@ def check(url, token, character, language, timeout=30):
         return result
     base = parts.path.rstrip("/")
     utterance_id = secrets.token_hex(6)
-    test_text = {"en": "Hello.", "ja": "こんにちは。"}.get(language, "你好。")
-    body = json.dumps({"character": character, "language": language, "text": test_text,
+    text = text or {"en": "Hello.", "ja": "こんにちは。"}.get(language, "你好。")
+    body = json.dumps({"character": character, "language": language, "text": text, **(fields or {}),
                        "allow_unvalidated_pilot": True, "accelerated": True,
                        "session_epoch": str(int(time.time())), "turn_id": secrets.token_hex(6),
                        "speech_id": secrets.token_hex(6), "expires_at_ms": int(time.time() * 1000) + 120_000,
@@ -57,8 +59,13 @@ def check(url, token, character, language, timeout=30):
                         or type(line.get("samples")) is not int or line["samples"] < 0:
                     raise ValueError
                 pcm = line.get("pcm_base64")
-                if not isinstance(pcm, str) or not pcm or len(base64.b64decode(pcm, validate=True)) != 2 * line["samples"]:
+                if not isinstance(pcm, str) or not pcm:
                     raise ValueError
+                pcm = base64.b64decode(pcm, validate=True)
+                if len(pcm) != 2 * line["samples"]:
+                    raise ValueError
+                if chunks is not None:
+                    chunks.append(pcm)
                 if result["first_audio_ms"] is None:
                     result["first_audio_ms"] = int((time.monotonic() - started) * 1000)
                 samples += line["samples"]
@@ -79,3 +86,14 @@ def check(url, token, character, language, timeout=30):
     finally:
         conn.close()
     return result
+
+
+def preview(url, token, character, language, text, fields):
+    """check() of text with the tuning's request fields, plus the whole PCM, its length, rate and real-time factor."""
+    chunks = []
+    result = check(url, token, character, language, text=text, fields=fields, chunks=chunks)
+    pcm = b"".join(chunks) if result["ok"] else None
+    audio_ms = None if pcm is None else len(pcm) * 1000 // (2 * SAMPLE_RATE)
+    return {**result, "audio_ms": audio_ms, "rtf": round(result["total_ms"] / audio_ms, 2) if audio_ms else None,
+            "sample_rate": None if pcm is None else SAMPLE_RATE,
+            "pcm_base64": None if pcm is None else base64.b64encode(pcm).decode()}

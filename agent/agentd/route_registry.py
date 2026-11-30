@@ -20,6 +20,7 @@ MOTION_FILE_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/(meta|keys)$")
 MOTION_TRACKS_PATH = re.compile(r"^/motions/(gm-[0-9a-f]{16})/tracks$")
 MOCAP_CLIP_PATH = re.compile(r"^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys|face)$")
 CHARACTER_BINDING_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/binding$")
+CHARACTER_VOICE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice$")
 CHARACTER_MOTION_GRAPH_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motion-graph$")
 CHARACTER_MOTION_GROUPS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motion-groups$")
 CHARACTER_MOD_SETTINGS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/mod-settings$")
@@ -128,6 +129,11 @@ REGISTRY = (
           owner=SERVER, action="_state_history", summary="Recorded history of the character's state"),
     Route("GET", CHARACTER_BINDING_PATH, UI, "read", ("main",), templates=("/characters/:character_id/binding",),
           owner=CHARACTER_BINDINGS, summary="Effective voice, motion and persona binding for one character"),
+    Route("GET", CHARACTER_VOICE_PATH, UI, "read", ("main",), templates=("/characters/:character_id/voice",),
+          owner=SERVER, action="_character_voice_get",
+          summary="One character's saved voice tuning and the TTS profiles and reference clips it can use"),
+    Route("GET", "/voice/reference", UI, "read", ("main",),
+          owner=SERVER, action="_voice_reference", summary="One TTS reference clip of a character's voice as s16le PCM"),
     Route("GET", CHARACTER_MOTION_GRAPH_PATH, UI, "read", ("main",), templates=("/characters/:character_id/motion-graph",),
           owner=CHARACTER_MOTION_GRAPH, summary="The installed pack's motion graph of one character"),
     Route("GET", CHARACTER_MOTION_GROUPS_PATH, UI, "read", ("main",), templates=("/characters/:character_id/motion-groups",),
@@ -374,6 +380,8 @@ REGISTRY = (
           owner=SERVER, action="_voice_reset", summary="Reset the voice service", no_body=("/voice/reset",)),
     Route("POST", "/voice/test", UI, "write", ("main", "onboarding"),
           owner=SERVER, action="_voice_test", summary="Synthesize one test clause on a TTS service and check its C2 stream"),
+    Route("POST", "/voice/preview", UI, "write", ("main",),
+          owner=SERVER, action="_voice_preview", summary="Synthesize a line in one character's voice under a tuning; its PCM"),
     Route("POST", "/voice/token", UI, "write", ("main", "onboarding"),
           owner=SERVER, action="_voice_token", summary="Save the TTS service token"),
     Route("POST", "/turn/cancel", UI, "write", ("main", "stack"),
@@ -556,6 +564,8 @@ REGISTRY = (
           owner=CONTROL_PANEL, summary="Update an own session"),
     Route("PUT", "/character/runtime", UI, "write", ("main", "onboarding"),
           owner=AGENT_HTTP, summary="Change personal agent runtime settings"),
+    Route("PUT", CHARACTER_VOICE_PATH, UI, "write", ("main",), templates=("/characters/:character_id/voice",),
+          owner=SERVER, action="_character_voice_put", summary="Save one character's voice tuning for its speech"),
     Route("PATCH", FACT_PATH, UI, "write", ("main",), templates=("/memory/facts/:fact_id",),
           owner=SERVER, action="_fact_patch", summary="Correct a memory fact"),
     Route("DELETE", "/attention", UI, "write", ("main",),

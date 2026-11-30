@@ -151,6 +151,7 @@ class SpeechRelay:
         self.clock = clock
         self.generation = None  # agentd's current turn_generation; None compares nothing
         self.on_event = None  # T1 trace: callable(kind, speech_id, attrs); whatever it raises is dropped
+        self.tuning = None  # callable: the on-screen character's voice tuning request fields; None sends none
 
     def speak(self, turn_id, text, generation=None):
         """Start a new speech for a finished line; a running one ends as superseded first."""
@@ -482,7 +483,8 @@ class SpeechRelay:
         ids = {"session_epoch": self.epoch, "turn_id": speech.turn_id, "speech_id": speech.speech_id}
         expires_at_ms = int(time.time() * 1000) + EXPIRES_MS
         body = json.dumps({"character": self.character, "language": self.language, "text": text,
-                           "allow_unvalidated_pilot": True, "accelerated": True, **ids, **(speech.v2 or {}),
+                           "allow_unvalidated_pilot": True, "accelerated": True,
+                           **(self.tuning() if self.tuning else {}), **ids, **(speech.v2 or {}),
                            "expires_at_ms": expires_at_ms}).encode()
         last_seq, sent, ended, first_audio, failure = None, 0, False, None, "empty_stream"
         conn = None

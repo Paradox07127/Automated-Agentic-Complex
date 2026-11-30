@@ -1,4 +1,5 @@
-"""POST /say, /speech/cancel, /speech/playback, /turn/cancel, /feedback and /voice/reset, and GET /speech."""
+"""POST /say, /speech/cancel, /speech/playback, /turn/cancel, /feedback, /voice/reset and /voice/preview, GET /speech
+and /voice/reference, and GET and PUT /characters/<id>/voice."""
 import json
 import os
 from urllib.parse import parse_qs, urlparse
@@ -6,11 +7,31 @@ from urllib.parse import parse_qs, urlparse
 from daemon.constants import FEEDBACK, MAX_SAY, say_text
 from voice.speech import REASONS, endpoint, port
 from api.views import _is_dir
+from voice.tuning import PROFILE, profiles, reference_audio, request_fields, valid
 from voice.voice_provider import RemoteWsVoice
-from voice.voice_test import check
+from voice.voice_test import check, preview
 
 PLAYBACK_STATES = ("started", "buffering", "resumed", "ended", "interrupted", "failed", "degraded")
 SURFACES = ("quick_input", "bubble_reply", "thought_offer", "chat")
+ENSURE_S = 60.0  # seconds a voice tab read waits for an on-demand TTS start, as SpeechRelay._run does
+PREVIEW = ("ok", "reason", "first_audio_ms", "total_ms", "audio_ms", "rtf", "sample_rate", "pcm_base64")
+
+
+def started(relay, call, down):
+    """call(); when down(its result) and an ensurer can start the TTS, start it (the ws TTS stops when idle) and call
+    once more."""
+    result = call()
+    if down(result) and relay.ensurer is not None:
+        relay.ensurer.request()
+        if relay.ensurer.wait_ready(ENSURE_S):
+            result = call()
+    return result
+
+
+def relay_url(relay):
+    """The TTS address the relay speaks to."""
+    host = f"[{relay.host}]" if ":" in relay.host else relay.host
+    return f"{relay.scheme}://{host}:{relay.port}{relay.base}"
 
 
 class SpeechMixin:
@@ -219,8 +240,7 @@ class SpeechMixin:
             return self._json(503, {"error": "no_tts"})
         if not self.server.character_voice_enabled:
             return self._json(200, {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": "no_voice"})
-        host = f"[{relay.host}]" if ":" in relay.host else relay.host
-        url = body.get("url", f"{relay.scheme}://{host}:{relay.port}{relay.base}")
+        url = body.get("url", relay_url(relay))
         try:
             parts = endpoint(url)
             own = (parts.scheme, parts.hostname, port(parts)) == \
@@ -239,3 +259,87 @@ class SpeechMixin:
         if self.server.speech is not None:
             self.server.speech.token = token
         self._json(200, {"ok": True})
+
+    def _voice_stores(self):
+        """(bindings, voice tuning), or None once a 503 is sent: agentd answers HTTP before main() builds them."""
+        bindings, tuning = getattr(self.server, "bindings", None), getattr(self.server, "voice_tuning", None)
+        if bindings is None or tuning is None:
+            self._json(503, {"error": "no_bindings"})
+            return None
+        return bindings, tuning
+
+    def _character_voice_get(self, cid):
+        stores = self._voice_stores()
+        if stores is None:
+            return
+        try:
+            voice = stores[0].voice(cid)
+        except ValueError:
+            return self._json(404, {"error": "unknown_character"})
+        relay = self.server.speech
+        if voice is None:
+            found, reason = [], "no_voice"
+        elif relay is None:
+            found, reason = [], "no_tts"
+        else:
+            found, reason = started(relay, lambda: profiles(relay, *voice), lambda r: r[1] in ("unreachable", "timeout"))
+        self._json(200, {"tuning": stores[1].get(cid), "language": None if voice is None else voice[1],
+                         "service": {"profiles": found, "reason": reason}})
+
+    def _character_voice_put(self, cid):
+        stores = self._voice_stores()
+        if stores is None:
+            return
+        body = self._body_or_none()
+        if not isinstance(body, dict) or set(body) != {"tuning"} or not valid(body["tuning"]):
+            return self._json(400, {"error": "invalid_payload"})
+        try:
+            stores[0].voice(cid)
+        except ValueError:
+            return self._json(404, {"error": "unknown_character"})
+        stores[1].put(cid, body["tuning"])
+        self._json(200, {"tuning": stores[1].get(cid)})
+
+    def _voice_preview(self, body):
+        text = body.get("text") if isinstance(body, dict) else None
+        if not isinstance(body, dict) or not isinstance(body.get("character"), str) or not isinstance(text, str) \
+                or not 1 <= len(text) <= 200 or not text.strip() or not valid(body.get("tuning")):
+            return self._json(400, {"error": "invalid_payload"})
+        relay = self.server.speech
+        if relay is None:
+            return self._json(503, {"error": "no_tts"})
+        stores = self._voice_stores()
+        if stores is None:
+            return
+        try:
+            voice = stores[0].voice(body["character"])
+        except ValueError:
+            return self._json(404, {"error": "unknown_character"})
+        if voice is None:
+            return self._json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": "no_voice"})
+        fields = request_fields(body["tuning"])
+        self._json(200, started(relay, lambda: preview(relay_url(relay), relay.token, *voice, text, fields),
+                                lambda r: r["reason"] in ("unreachable", "timeout")))
+
+    def _voice_reference(self):
+        query = {name: values[0] for name, values in parse_qs(urlparse(self.path).query).items()}
+        profile = query.get("profile", "")
+        if not query.get("character") or not query.get("id") or profile and not PROFILE.fullmatch(profile):
+            return self._json(400, {"error": "invalid_payload"})
+        relay = self.server.speech
+        if relay is None:
+            return self._json(503, {"error": "no_tts"})
+        stores = self._voice_stores()
+        if stores is None:
+            return
+        try:
+            voice = stores[0].voice(query["character"])
+        except ValueError:
+            return self._json(404, {"error": "unknown_character"})
+        if voice is None:
+            return self._json(409, {"error": "no_voice"})
+        error, reply = started(relay, lambda: reference_audio(relay, *voice, profile, query["id"]),
+                               lambda r: r[0] == "unreachable")
+        if error is not None:
+            return self._json(502, {"error": error})
+        self._json(200, reply)

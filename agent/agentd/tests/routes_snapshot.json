@@ -59,6 +59,20 @@
   ],
   [
     "GET",
+    "^/characters/([a-z0-9_-]{1,64})/voice$",
+    [
+      "ui_token"
+    ]
+  ],
+  [
+    "GET",
+    "/voice/reference",
+    [
+      "ui_token"
+    ]
+  ],
+  [
+    "GET",
     "^/characters/([a-z0-9_-]{1,64})/motion-graph$",
     [
       "ui_token"
@@ -797,6 +811,13 @@
   ],
   [
     "POST",
+    "/voice/preview",
+    [
+      "ui_token"
+    ]
+  ],
+  [
+    "POST",
     "/voice/token",
     [
       "ui_token"
@@ -1379,6 +1400,13 @@
   [
     "PUT",
     "/character/runtime",
+    [
+      "ui_token"
+    ]
+  ],
+  [
+    "PUT",
+    "^/characters/([a-z0-9_-]{1,64})/voice$",
     [
       "ui_token"
     ]

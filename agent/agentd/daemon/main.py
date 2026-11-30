@@ -54,6 +54,7 @@ from infra.store import checkpoint, open_store
 from sessions.tasks import TaskLedger
 from infra.tokens import ensure_state_dir, read_token, write_secret
 from traces.trace_store import TraceStore
+from voice.tuning import VoiceTuning, request_fields
 from voice.voice_provider import NoVoice, RemoteWsVoice, make_provider
 
 LOG = logging.getLogger(__name__)
@@ -429,6 +430,7 @@ def main(secret_store=None):
                                 service_url=args.mocap_url,
                                 ensurer=ensurer("mocap", args.mocap_ensure_host, args.mocap_ensure_script))
     server.bindings = Bindings(state_dir, repository, lambda: server.motion.settings.backend)
+    server.voice_tuning = VoiceTuning(state_dir)
     server.character_voice_enabled = args.character is not None and server.bindings.voice(args.character) is not None
     if plugins.on("motion_generation"):
         server.motion.prewarm(server.motion.settings.backend if args.character is None else effective(server)["motion"]["driver"])
@@ -504,6 +506,7 @@ def main(secret_store=None):
         server.voice = make_provider(args, server.bindings, server.registry.epoch, token)
         if server.voice.relay() is not None:
             server.voice.relay().on_event = server.on_speech_event
+            server.voice.relay().tuning = lambda: request_fields(server.voice_tuning.get(server.character))
     if light and not start_optional(server, "speech", start_voice):
         server.voice = NoVoice("start_failed")  # text-only, as without --tts-url
     server.speech, server.tts_ensurer = server.voice.relay(), server.voice.ensurer
