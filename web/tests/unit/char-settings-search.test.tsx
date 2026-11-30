@@ -100,7 +100,7 @@ describe('settings search · Pi-only rows', () => {
     await search('执行命令');
     expect(await screen.findByText(/^未找到「执行命令」，/)).toBeTruthy();
     cleanup();
-    await search('费用上限');
-    expect(await screen.findByText(/^未找到「费用上限」，/)).toBeTruthy();
+    await search('单次费用上限');
+    expect(await screen.findByText(/^未找到「单次费用上限」，/)).toBeTruthy();
   });
 });

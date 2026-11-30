@@ -3,7 +3,7 @@ import { getBridge } from '../../../bridge';
 import { type RuntimeInfo } from '../../../domain';
 import { KernelChain, kernelBreak } from '../../../features/kernel';
 import { usePlugins } from '../../../shell/plugins';
-import { Btn, Missing, RadioDot, Select, Skel, Switch, Table, TableCell, TableHead, TableRow } from '../../../ui';
+import { Btn, Fold, Missing, RadioDot, Select, Skel, Switch, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { StatusLamp } from '../../../ui/game';
 import { BAND } from '../Band';
 import { useControls } from '../controls';
@@ -64,6 +64,7 @@ export function KernelGroup() {
       </SetSection>
       {on && runtime && (pi ? <PiSections provider={<ProviderRow />} routes={routes} /> : <OtherSections acp={acp} routes={routes} mainKey={mainKey} models={models} />)}
       {on && runtime && <RunSection />}
+      {on && runtime && <CapsSection />}
     </>
   );
 }
@@ -254,6 +255,22 @@ function ProviderRow() {
       title={labelOf('provider')}
       control={<Select label={labelOf('provider')} value={String(model.value('provider') ?? '')} options={providerOptions(String(model.value('kernel')), profiles)} disabled={ro || agentdOff} onChange={pick} />}
     />
+  );
+}
+
+/** 「用量上限」: agentd's daily caps over every kernel's calls (models/usage.py), saved at once; the unpriced rate folded. */
+function CapsSection() {
+  const c = useControls();
+  const rate = '每百万 Token';
+  return (
+    <SetSection title="用量上限">
+      <SetRow id="capUsd" title={labelOf('capUsd')} control={c.num('capUsd', true, '$')} />
+      <SetRow id="capTokens" title={labelOf('capTokens')} control={c.num('capTokens', true, undefined, undefined, true)} />
+      <Fold label="未计价模型估价">
+        <SetRow id="unpricedIn" title={labelOf('unpricedIn')} control={c.num('unpricedIn', false, '$', rate)} />
+        <SetRow id="unpricedOut" title={labelOf('unpricedOut')} control={c.num('unpricedOut', false, '$', rate)} />
+      </Fold>
+    </SetSection>
   );
 }
 

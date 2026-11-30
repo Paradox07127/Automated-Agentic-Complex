@@ -35,7 +35,14 @@ export const RUNTIME_FIELD: Readonly<Record<string, keyof WireRuntimeSettings>> 
   workspace: 'workspace_dir',
   replyLang: 'reply_language',
   piApproval: 'pi_tool_approval',
+  capUsd: 'daily_budget_usd',
+  capTokens: 'daily_token_cap',
+  unpricedIn: 'unpriced_usd_per_mtok',
+  unpricedOut: 'unpriced_usd_per_mtok',
 };
+
+/** The rows of `unpriced_usd_per_mtok`, which is written whole. */
+const UNPRICED = { unpricedIn: 'input', unpricedOut: 'output' } as const;
 
 /** POST /model/settings keys of the chosen provider's connection; `svc` is the provider, and its `model` is pi's default. */
 const MODEL_FIELD: Readonly<Record<string, keyof WireBackendConfig>> = {
@@ -217,7 +224,13 @@ export function runtimeVals(w: WireRuntimePublic): Vals {
       return [[id.kernel, kernel], [id.model, r.follows_main ? '' : (r.model ?? '')], [id.effort, r.follows_main ? '' : (r.effort ?? '')]];
     }),
   );
-  return { ...Object.fromEntries(Object.entries(RUNTIME_FIELD).filter(([, key]) => key !== 'routes').map(([id, key]) => [id, w[key]])), mainEffort: w.effort ?? '', ...routes } as Vals;
+  const unpriced = Object.fromEntries(Object.entries(UNPRICED).map(([id, half]) => [id, w.unpriced_usd_per_mtok[half]]));
+  return {
+    ...Object.fromEntries(Object.entries(RUNTIME_FIELD).filter(([, key]) => key !== 'routes' && key !== 'unpriced_usd_per_mtok').map(([id, key]) => [id, w[key]])),
+    mainEffort: w.effort ?? '',
+    ...routes,
+    ...unpriced,
+  } as Vals;
 }
 
 /** The saved `routes` of the route cells: a row on 跟随主内核 has no entry, and an empty model or effort is null. */
@@ -262,10 +275,14 @@ export function runtimeBody(w: WireRuntimePublic, changes: Vals, handles: Handle
   for (const [id, v] of Object.entries(changes)) {
     const key = RUNTIME_FIELD[id];
     // The effort select's '' is 应用默认, which agentd stores as null.
-    if (key && key !== 'routes') patch[key] = key === 'effort' ? v || null : (handles[id] ?? v);
+    if (key && key !== 'routes' && key !== 'unpriced_usd_per_mtok') patch[key] = key === 'effort' ? v || null : (handles[id] ?? v);
   }
   // `routes` is written whole: the changed cells over the saved rows.
   if (Object.keys(changes).some((id) => RUNTIME_FIELD[id] === 'routes')) patch.routes = routesBody({ ...runtimeVals(w), ...changes });
+  if (Object.keys(changes).some((id) => id in UNPRICED)) {
+    const v = { ...runtimeVals(w), ...changes };
+    patch.unpriced_usd_per_mtok = { input: Number(v.unpricedIn), output: Number(v.unpricedOut) };
+  }
   // agentd refuses Codex, ACP and Claude Code with the bundled source, and an app has no local Pi; an ACP agent and Claude Code sign in by themselves.
   // Codex takes no provider but OpenAI and no 本机无需密钥, so Pi's others are dropped.
   const implied: Record<string, unknown> =

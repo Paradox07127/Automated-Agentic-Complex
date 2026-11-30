@@ -71,5 +71,26 @@ export function useControls() {
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
     ),
+    /** A number of at least 0 written on blur or Enter; `nullable`: empty is null (不限). Anything else typed goes back to the saved value. */
+    num: (id: string, nullable: boolean, prefix?: string, suffix?: string, int?: boolean) => (
+      <Field
+        key={`${id}:${String(v(id) ?? '')}`}
+        label={labelOf(id)}
+        placeholder={nullable ? '不限' : undefined}
+        defaultValue={String(v(id) ?? '')}
+        inputMode={int ? 'numeric' : 'decimal'}
+        prefix={prefix}
+        suffix={suffix}
+        disabled={lock(id)}
+        disabledReason={why(id)}
+        onBlur={(e) => {
+          const t = e.currentTarget.value.trim();
+          const n = t === '' && nullable ? null : Number(t);
+          if (n !== null && (t === '' || !Number.isFinite(n) || n < 0 || (int && !Number.isInteger(n)))) e.currentTarget.value = String(v(id) ?? '');
+          else if (n !== (v(id) ?? null)) model.set(id, n);
+        }}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      />
+    ),
   };
 }
