@@ -199,6 +199,8 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/agent/jobs', templates: ['/agent/jobs'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent' },
   { method: 'POST', path: '^/agent/jobs/([a-f0-9]{32})/(cancel|resume)$', templates: ['/agent/jobs/:job_id/cancel', '/agent/jobs/:job_id/resume'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent' },
   { method: 'POST', path: '/mocap/capture', templates: ['/mocap/capture'], class: 'write', surfaces: ['main'], plugin: 'motion_capture' },
+  { method: 'POST', path: '/mocap/live/frame', templates: ['/mocap/live/frame'], class: 'write', surfaces: ['main'], plugin: 'motion_capture' },
+  { method: 'POST', path: '/mocap/live/stop', templates: ['/mocap/live/stop'], class: 'write', surfaces: ['main'], plugin: 'motion_capture' },
   { method: 'PUT', path: '/observation/paused', templates: ['/observation/paused'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness' },
   { method: 'PUT', path: '/observation/meeting', templates: ['/observation/meeting'], class: 'write', surfaces: ['main', 'stack'] },
   { method: 'PUT', path: '/observation/quiet', templates: ['/observation/quiet'], class: 'write', surfaces: ['main', 'stack'] },
@@ -287,13 +289,14 @@ export type AgentdRouteKey =
   | 'POST /character/login/cancel' | 'POST /character/login/logout' | `POST /agent/interactions/${string}/answer`
   | `POST /agent/interactions/${string}/dismiss` | `POST /agent/interactions/${string}/continue` | 'POST /agent/goals'
   | `POST /agent/goals/${string}` | 'POST /agent/jobs' | `POST /agent/jobs/${string}/cancel`
-  | `POST /agent/jobs/${string}/resume` | 'POST /mocap/capture' | 'PUT /observation/paused' | 'PUT /observation/meeting'
-  | 'PUT /observation/quiet' | 'PUT /proactive/settings' | 'PUT /motion/settings' | 'PUT /mocap/settings'
-  | 'PUT /context/activity' | 'PUT /behavior/capabilities' | 'PUT /behavior/motion_prefs' | 'PUT /behavior/switches'
-  | 'PUT /settings/live' | 'PUT /avatar/visibility' | 'PUT /character/state/switch' | 'PUT /memory/paused'
-  | `PUT /memory/facts/${string}/locked` | `PUT /memory/facts/${string}/quiet` | `PUT /conversations/${string}`
-  | `PUT /sessions/${string}` | 'PUT /character/runtime' | `PATCH /memory/facts/${string}` | 'DELETE /attention'
-  | 'DELETE /focus' | 'DELETE /memory' | 'DELETE /observation' | 'DELETE /blacklist' | 'DELETE /character/state'
+  | `POST /agent/jobs/${string}/resume` | 'POST /mocap/capture' | 'POST /mocap/live/frame' | 'POST /mocap/live/stop'
+  | 'PUT /observation/paused' | 'PUT /observation/meeting' | 'PUT /observation/quiet' | 'PUT /proactive/settings'
+  | 'PUT /motion/settings' | 'PUT /mocap/settings' | 'PUT /context/activity' | 'PUT /behavior/capabilities'
+  | 'PUT /behavior/motion_prefs' | 'PUT /behavior/switches' | 'PUT /settings/live' | 'PUT /avatar/visibility'
+  | 'PUT /character/state/switch' | 'PUT /memory/paused' | `PUT /memory/facts/${string}/locked`
+  | `PUT /memory/facts/${string}/quiet` | `PUT /conversations/${string}` | `PUT /sessions/${string}`
+  | 'PUT /character/runtime' | `PATCH /memory/facts/${string}` | 'DELETE /attention' | 'DELETE /focus'
+  | 'DELETE /memory' | 'DELETE /observation' | 'DELETE /blacklist' | 'DELETE /character/state'
   | `DELETE /memory/facts/${string}` | `DELETE /context/items/${string}` | `DELETE /episodes/${string}`
   | `DELETE /conversations/${string}` | `DELETE /sessions/${string}`;
 

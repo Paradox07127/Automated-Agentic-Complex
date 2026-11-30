@@ -127,7 +127,14 @@ export interface MotionOverrides { chains: Record<string, boolean>; pools: Recor
   blend_in: Record<string, number> }
 /** The capabilities this shell lists only when its caller says it sends their messages. */
 export type OfferedCapability = 'pass_through' | 'render_live' | 'ambient' | 'camera_free' | 'camera_track' | 'capture'
-  | 'motion_overrides' | 'play_chain' | 'photo' | 'camera_bust' | 'camera_lens' | 'action_transport';
+  | 'motion_overrides' | 'play_chain' | 'photo' | 'camera_bust' | 'camera_lens' | 'action_transport' | 'live_pose';
+export interface LivePosePayload {
+  active: boolean;
+  hips_node?: number;
+  hips_pos?: [number, number, number];
+  bones?: [number, number, number, number, number][];
+  face?: [string, number][];
+}
 /** Queued output past this closes the connection; `trace` and `behavior_receipt` with `motion_state` lines a second. */
 export const LINK_LIMITS = { outputBytes: 256 * 1024, traceRate: 20, receiptRate: 20, traceEvents: 50 } as const;
 
@@ -358,7 +365,7 @@ export class HostLink {
       poses: o.onPoseState, camera_gesture: o.onCameraGesture, surfaces: o.onSurfaceTrack, opacity: o.onSurfaceTrack, layering: o.onSurfaceTrack,
       right_drag: o.onRightDrag, moving: o.onMoving };
     const later = ['presentation', 'drop', 'reactions', 'pass_through', 'render_live', 'ambient', 'touch', 'poses', 'camera_free', 'camera_track',
-      'camera_gesture', 'capture', 'motion_overrides', 'play_chain', 'action_transport', 'photo', 'camera_bust', 'camera_lens',
+      'camera_gesture', 'capture', 'motion_overrides', 'play_chain', 'action_transport', 'live_pose', 'photo', 'camera_bust', 'camera_lens',
       'surfaces', 'opacity',
       'layering',
       'right_drag', 'moving'];
@@ -1641,6 +1648,12 @@ export class HostLink {
   sendAmbientSample(source: string, colors: AmbientColors): boolean {
     const c = this.listing('ambient');
     return c !== null && this.checked(c, { v: 1, type: 'ambient_sample', source, colors }, 'write');
+  }
+
+  /** Streams a real-time retargeted skeletal/face pose frame over C3 without `req`. */
+  sendLivePose(pose: LivePosePayload): boolean {
+    const c = this.listing('live_pose');
+    return c !== null && this.checked(c, { v: 1, type: 'live_pose', ...pose }, 'write');
   }
 
   private sendTouchSettings(c: Connection): boolean {

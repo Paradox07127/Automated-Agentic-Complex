@@ -40,7 +40,8 @@
     "right_drag": {"mac": "yes", "windows": "yes"},
     "moving": {"mac": "yes", "windows": "yes"},
     "action_transport": {"mac": "yes", "windows": "yes"},
-    "presentation": {"mac": "yes", "windows": "yes"}
+    "presentation": {"mac": "yes", "windows": "yes"},
+    "live_pose": {"mac": "yes", "windows": "no"}
   },
   "render_settings": {
     "--agentic-complex-ssaa": {"mac": "applied", "windows": "fixed"},

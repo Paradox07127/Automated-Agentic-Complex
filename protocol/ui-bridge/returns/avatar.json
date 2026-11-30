@@ -1146,5 +1146,60 @@
         "total": 545.1
       }
     }
+  },
+  {
+    "op": "mocap.listSources",
+    "surface": "main",
+    "args": [],
+    "value": [
+      {
+        "id": "screen:1:0",
+        "name": "主屏幕",
+        "kind": "screen",
+        "thumbnailDataUrl": "data:image/png;base64,AA=="
+      }
+    ]
+  },
+  {
+    "op": "mocap.pushFrame",
+    "surface": "main",
+    "args": [
+      {
+        "imageBase64": "AAAA",
+        "streamId": "live-1",
+        "dt": 0.04,
+        "includeHands": true,
+        "includeFace": true,
+        "animeStyle": true
+      }
+    ],
+    "value": {
+      "ok": true,
+      "streamId": "live-1",
+      "detected": true,
+      "detectedFace": true,
+      "hasHands": true,
+      "hasFace": true,
+      "faceControls": 24,
+      "delivered": true,
+      "timingMs": {
+        "analyze": 38.2,
+        "retarget": 2.4,
+        "total": 41.0
+      }
+    }
+  },
+  {
+    "op": "mocap.stopLive",
+    "surface": "main",
+    "args": [
+      {
+        "streamId": "live-1"
+      }
+    ],
+    "value": {
+      "ok": true,
+      "streamId": "live-1"
+    }
   }
 ]

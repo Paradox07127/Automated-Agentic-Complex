@@ -1244,6 +1244,20 @@
     ]
   ],
   [
+    "POST",
+    "/mocap/live/frame",
+    [
+      "ui_token"
+    ]
+  ],
+  [
+    "POST",
+    "/mocap/live/stop",
+    [
+      "ui_token"
+    ]
+  ],
+  [
     "PUT",
     "/observation/paused",
     [

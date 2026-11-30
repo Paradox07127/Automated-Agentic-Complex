@@ -342,6 +342,78 @@ test('mocap.captureVideo sends picked video handle to POST /mocap/capture and pl
 
   const badHandle = await call(ctx, 'mocap.captureVideo', [{ handle: 'missing' }], page);
   assert.deepEqual(badHandle, { ok: true, value: { ok: false, reason: 'invalid_handle' } });
+  const badUrl = await call(ctx, 'mocap.captureVideo', [{ url: 'ftp://example.com/v.mp4' }], page);
+  assert.deepEqual(badUrl, { ok: true, value: { ok: false, reason: 'invalid_url' } });
+  const urlOk = await call(ctx, 'mocap.captureVideo', [{ url: 'https://example.com/dance.mp4', engine: 'auto' }], page);
+  assert.equal((urlOk as { value: { ok: boolean } }).value.ok, true);
+  assert.deepEqual(JSON.parse(asked.at(-1)!.body), { video_url: 'https://example.com/dance.mp4', engine: 'auto' });
   answers.set('POST /mocap/capture', { status: 409, body: { error: 'plugin_off' } });
   assert.deepEqual(await call(ctx, 'mocap.captureVideo', [{ handle: 'vid-1' }], page), { ok: true, value: { ok: false, reason: 'plugin_off' } });
+});
+
+test('mocap live streaming lists sources, pushes frames to agentd + C3 live_pose, and stops cleanly', async () => {
+  const sentPoses: Record<string, unknown>[] = [];
+  const activeEvents: boolean[] = [];
+  const ctx: OpsContext = {
+    ...context(),
+    mocapLive: {
+      listSources: async () => [{ id: 'window:42:0', name: 'Browser Video', kind: 'window', thumbnailDataUrl: 'data:image/png;base64,AA==' }],
+      sendLivePose: (pose) => { sentPoses.push(pose as unknown as Record<string, unknown>); return true; },
+      setActive: (active) => { activeEvents.push(active); },
+    },
+  };
+  assert.deepEqual(await call(ctx, 'mocap.listSources', []), {
+    ok: true,
+    value: [{ id: 'window:42:0', name: 'Browser Video', kind: 'window', thumbnailDataUrl: 'data:image/png;base64,AA==' }],
+  });
+  const livePose = { active: true, hips_node: 5, hips_pos: [0, 0.9, 0], bones: [[5, 0, 0, 0, 1]], face: [['eye_open_l', 0.2]] };
+  answers.set('POST /mocap/live/frame', {
+    status: 200,
+    body: {
+      ok: true,
+      detected_person: true,
+      detected_face: true,
+      engine: 'instant',
+      timing_ms: { analyze: 28.4, retarget: 1.9, total: 30.8 },
+      pose: livePose,
+    },
+  });
+  answers.set('POST /mocap/live/stop', { status: 200, body: { ok: true, pose: { active: false } } });
+  const push = await call(ctx, 'mocap.pushFrame', [{
+    imageBase64: 'AAAA',
+    streamId: 'live-1',
+    dt: 0.04,
+    includeHands: true,
+    includeFace: true,
+    animeStyle: true,
+  }]);
+  assert.deepEqual(JSON.parse(asked.findLast((a) => a.path === 'POST /mocap/live/frame')!.body), {
+    jpeg_b64: 'AAAA',
+    stream_id: 'live-1',
+    dt: 0.04,
+    include_hands: true,
+    include_face: true,
+    anime_style: true,
+  });
+  assert.deepEqual(push, {
+    ok: true,
+    value: {
+      ok: true,
+      streamId: 'live-1',
+      detected: true,
+      detectedFace: true,
+      hasHands: true,
+      hasFace: true,
+      faceControls: 1,
+      delivered: true,
+      timingMs: { analyze: 28.4, retarget: 1.9, total: 30.8 },
+    },
+  });
+  assert.deepEqual(sentPoses.at(-1), livePose);
+  assert.deepEqual(activeEvents, [true]);
+
+  const stopped = await call(ctx, 'mocap.stopLive', [{ streamId: 'live-1' }]);
+  assert.deepEqual(stopped, { ok: true, value: { ok: true, streamId: 'live-1' } });
+  assert.deepEqual(sentPoses.at(-1), { active: false });
+  assert.deepEqual(activeEvents, [true, false]);
 });

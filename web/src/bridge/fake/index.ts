@@ -391,7 +391,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     },
     mocap: {
       captureVideo: async (options) => {
-        if (!options.handle) return { ok: false, reason: 'invalid_handle' };
+        if (!options.handle && !options.url) return { ok: false, reason: 'invalid_handle' };
+        if (options.url && !/^https?:\/\//i.test(options.url)) return { ok: false, reason: 'invalid_url' };
         if (!still) await new Promise((r) => setTimeout(r, 800));
         tries += 1;
         return {
@@ -415,6 +416,22 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
           timingMs: { analyze: 380, retarget: 110, total: 495 },
         };
       },
+      listSources: async () => [
+        { id: 'screen:1:0', name: '主屏幕', kind: 'screen', thumbnailDataUrl: '' },
+        { id: 'window:2:0', name: '浏览器视频窗口', kind: 'window', thumbnailDataUrl: '' },
+      ],
+      pushFrame: async (options) => ({
+        ok: true,
+        streamId: options.streamId ?? 'live-1',
+        detected: true,
+        detectedFace: options.includeFace !== false,
+        hasHands: options.includeHands !== false,
+        hasFace: options.includeFace !== false,
+        faceControls: options.includeFace === false ? 0 : 18,
+        delivered: true,
+        timingMs: { analyze: 36, retarget: 2.1, total: 38.5 },
+      }),
+      stopLive: async (options) => ({ ok: true, streamId: options?.streamId ?? 'live-1' }),
     },
     mmd: imports.mmd,
     files: {

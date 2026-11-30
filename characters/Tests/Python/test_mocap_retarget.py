@@ -13,7 +13,7 @@ sys.path[:0] = [str(CHARACTERS), str(Path(__file__).resolve().parent), str(CHARA
                  str(CHARACTERS.parent / 'agent/agentd/tests')]
 
 from agentic_complex_build import keys_v2  # noqa: E402
-from agentic_complex_build.mocap_retarget import MocapRetarget, SCHEMA  # noqa: E402
+from agentic_complex_build.mocap_retarget import LiveRetargetState, MocapRetarget, SCHEMA  # noqa: E402
 from test_import_generated import twisted_rig  # noqa: E402
 from test_motion_tool import motion_fixture  # noqa: E402
 
@@ -145,6 +145,71 @@ class MocapRetargetTests(unittest.TestCase):
         self.assertTrue(quality['finite'])
         self.assertEqual(quality['self_collision_frames'], 0)
         self.assertIsNone(face)
+
+    def test_noisy_contacts_and_knee_flip_stabilized(self):
+        F = 24
+        joints = np.zeros((F, 70, 3), dtype=np.float32)
+        joints[:, 0] = [0.0, 1.60, 0.03]
+        joints[:, 5] = [0.18, 1.38, 0.0]
+        joints[:, 6] = [-0.18, 1.38, 0.0]
+        joints[:, 7] = [0.28, 1.12, 0.06]
+        joints[:, 8] = [-0.28, 1.12, 0.06]
+        joints[:, 9] = [0.09, 0.88, 0.0]
+        joints[:, 10] = [-0.09, 0.88, 0.0]
+        # Nearly straight legs with a 1-frame monocular backward knee noise flip at f=12
+        joints[:, 11] = [0.09, 0.48, 0.01]
+        joints[:, 12] = [-0.09, 0.48, 0.01]
+        joints[12, 11, 2] = -0.02
+        joints[12, 12, 2] = -0.02
+        joints[:, 13] = [0.09, 0.08, 0.0]
+        joints[:, 14] = [-0.09, 0.08, 0.0]
+        joints[:, 15:17] = [0.09, 0.02, 0.14]
+        joints[:, 17] = [0.09, 0.01, -0.04]
+        joints[:, 18:20] = [-0.09, 0.02, 0.14]
+        joints[:, 20] = [-0.09, 0.01, -0.04]
+        joints[:, 41] = [-0.32, 0.90, 0.12]
+        joints[:, 62] = [0.32, 0.90, 0.12]
+        # Rapid 1-frame contact chatter: [1,0,1,0,...] on L, [0,1,0,1,...] on R
+        contacts = np.zeros((F, 4), dtype=np.float32)
+        for f in range(F):
+            cl = 1.0 if f % 2 == 0 else 0.0
+            cr = 1.0 - cl
+            contacts[f] = [cl, cl, cr, cr]
+        buf = io.BytesIO()
+        np.savez(buf, fps=np.int32(30), format=np.asarray('mhr70'), joints3d=joints, foot_contacts=contacts)
+        _, _, _, quality = self.rt.retarget_npz(buf.getvalue(), 'mc-1122334455667788', anime_style=True)
+        self.assertTrue(quality['finite'])
+        self.assertLessEqual(quality['contact_transitions'], 4)
+        self.assertLess(quality['leg_max_step_deg'], 25.0)
+
+    def test_step_live_causal_smoothing_and_face(self):
+        state = LiveRetargetState()
+        with np.load(io.BytesIO(_synthetic_soma77(10)), allow_pickle=False) as d:
+            j = d['joints3d']
+            c = d['foot_contacts']
+            hl = d['hands_left']
+            hr = d['hands_right']
+        poses = []
+        for f in range(10):
+            frame_doc = {
+                'format': 'soma77',
+                'joints3d': j[f].tolist(),
+                'foot_contacts': c[f].tolist(),
+                'hands_left': hl[f].tolist(),
+                'hands_right': hr[f].tolist(),
+                'face_semantic': {'gaze_x': 0.2, 'blink_l': 0.5, 'happy': 0.4},
+            }
+            pose = self.rt.step_live(frame_doc, state, anime_style=True, include_hands=True, include_face=True)
+            self.assertTrue(pose['active'])
+            self.assertIsInstance(pose['hips_node'], int)
+            self.assertEqual(len(pose['hips_pos']), 3)
+            self.assertGreater(len(pose['bones']), 15)
+            for row in pose['bones']:
+                self.assertEqual(len(row), 5)
+                self.assertTrue(np.isfinite(row[1:]).all())
+                self.assertAlmostEqual(float(np.linalg.norm(row[1:])), 1.0, places=2)
+            poses.append(pose)
+        self.assertEqual(len(poses), 10)
 
 
 if __name__ == '__main__':

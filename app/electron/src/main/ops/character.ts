@@ -24,6 +24,7 @@ import {
 import { PushSource } from '../../common/push.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
 import { NotSentError } from '../agentd/client.ts';
+import type { LivePosePayload } from '../renderer/link.ts';
 import { saveLastAppearance } from '../placement/store.ts';
 import { filesOrFolderProperties } from '../platform/index.ts';
 import { lastAppearance } from '../renderer/looks.ts';
@@ -727,12 +728,24 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       return { ok: false, reason: typeof body?.error === 'string' ? body.error : `HTTP ${status}` };
     },
     'mocap.captureVideo': async ([opts], page) => {
-      if (!isObject(opts) || typeof opts.handle !== 'string') {
-        throw new BridgeFailure('invalid_args', '{handle, engine?, includeHands?, includeFace?, animeStyle?, maxSeconds?}');
+      if (!isObject(opts) || (opts.handle === undefined && opts.url === undefined) || (opts.handle !== undefined && opts.url !== undefined)) {
+        throw new BridgeFailure('invalid_args', '{handle | url, engine?, includeHands?, includeFace?, animeStyle?, maxSeconds?}');
       }
-      const picked = page.picked.get(opts.handle);
-      if (!picked || picked.purpose !== 'mocap_video') {
-        return { ok: false, reason: 'invalid_handle' };
+      const payload: Record<string, unknown> = {};
+      if (opts.handle !== undefined) {
+        if (typeof opts.handle !== 'string') throw new BridgeFailure('invalid_args', 'handle: string');
+        const picked = page.picked.get(opts.handle);
+        if (!picked || picked.purpose !== 'mocap_video') {
+          return { ok: false, reason: 'invalid_handle' };
+        }
+        payload.video_path = picked.path;
+      } else {
+        if (typeof opts.url !== 'string') throw new BridgeFailure('invalid_args', 'url: string');
+        const trimmed = opts.url.trim();
+        if (!/^https?:\/\/\S+$/i.test(trimmed) || trimmed.length > 2048) {
+          return { ok: false, reason: 'invalid_url' };
+        }
+        payload.video_url = trimmed;
       }
       if (opts.engine !== undefined && !['auto', 'instant', 'gemx_fah'].includes(String(opts.engine))) {
         throw new BridgeFailure('invalid_args', 'engine: auto | instant | gemx_fah');
@@ -746,7 +759,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         throw new BridgeFailure('invalid_args', 'maxSeconds: 0.5..30');
       }
       if (!ctx.agentd) return { ok: false, reason: 'offline' };
-      const payload: Record<string, unknown> = { video_path: picked.path };
       if (opts.engine !== undefined) payload.engine = opts.engine;
       if (opts.includeHands !== undefined) payload.include_hands = opts.includeHands;
       if (opts.includeFace !== undefined) payload.include_face = opts.includeFace;
@@ -777,6 +789,86 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (status === 409 && body?.error === 'plugin_off') return { ok: false, reason: 'plugin_off' };
       if (status === 409 && body?.error === 'no_service') return { ok: false, reason: 'no_service' };
       return { ok: false, reason: typeof body?.error === 'string' ? body.error : `HTTP ${status}` };
+    },
+    'mocap.listSources': async () => {
+      if (!ctx.mocapLive) throw new BridgeFailure('not_implemented', 'mocap.listSources');
+      return ctx.mocapLive.listSources();
+    },
+    'mocap.pushFrame': async ([opts]) => {
+      if (!isObject(opts) || typeof opts.imageBase64 !== 'string' || !opts.imageBase64 || opts.imageBase64.length > 3_000_000) {
+        throw new BridgeFailure('invalid_args', '{imageBase64: string, streamId?, dt?, includeHands?, includeFace?, animeStyle?}');
+      }
+      const streamId = opts.streamId === undefined ? 'live-1' : String(opts.streamId);
+      if (opts.streamId !== undefined && (typeof opts.streamId !== 'string' || !streamId || streamId.length > 64)) {
+        throw new BridgeFailure('invalid_args', 'streamId: non-empty string (<= 64)');
+      }
+      if (opts.dt !== undefined && (typeof opts.dt !== 'number' || !Number.isFinite(opts.dt) || opts.dt < 0.005 || opts.dt > 0.5)) {
+        throw new BridgeFailure('invalid_args', 'dt: 0.005..0.5');
+      }
+      for (const flag of ['includeHands', 'includeFace', 'animeStyle'] as const) {
+        if (opts[flag] !== undefined && typeof opts[flag] !== 'boolean') {
+          throw new BridgeFailure('invalid_args', `${flag}: boolean`);
+        }
+      }
+      if (!ctx.agentd) return { ok: false, streamId, reason: 'offline' };
+      const payload: Record<string, unknown> = { jpeg_b64: opts.imageBase64, stream_id: streamId };
+      if (opts.dt !== undefined) payload.dt = opts.dt;
+      if (opts.includeHands !== undefined) payload.include_hands = opts.includeHands;
+      if (opts.includeFace !== undefined) payload.include_face = opts.includeFace;
+      if (opts.animeStyle !== undefined) payload.anime_style = opts.animeStyle;
+      ctx.mocapLive?.setActive(true);
+      let reply: { status: number; body: Record<string, unknown> | null };
+      try {
+        reply = await ctx.agentd.json('POST', '/mocap/live/frame', payload);
+      } catch (e) {
+        return { ok: false, streamId, reason: e instanceof NotSentError ? 'offline' : e instanceof Error ? e.message : String(e) };
+      }
+      const { status, body } = reply;
+      if (status === 200 && body) {
+        const pose = isObject(body.pose) ? (body.pose as unknown as LivePosePayload) : null;
+        const delivered = pose ? (ctx.mocapLive?.sendLivePose(pose) ?? false) : false;
+        const faceCount = pose && Array.isArray(pose.face) ? pose.face.length : 0;
+        return {
+          ok: true,
+          streamId,
+          detected: body.detected_person === true || body.detected === true,
+          detectedFace: body.detected_face === true,
+          hasHands: opts.includeHands !== false,
+          hasFace: opts.includeFace !== false && body.detected_face === true,
+          faceControls: faceCount,
+          delivered,
+          timingMs: isObject(body.timing_ms) ? body.timing_ms : {},
+        };
+      }
+      if (status === 409 && body?.error === 'plugin_off') {
+        ctx.mocapLive?.setActive(false);
+        return { ok: false, streamId, reason: 'plugin_off' };
+      }
+      if (status === 409 && body?.error === 'no_service') {
+        ctx.mocapLive?.setActive(false);
+        return { ok: false, streamId, reason: 'no_service' };
+      }
+      return { ok: false, streamId, reason: typeof body?.error === 'string' ? body.error : `HTTP ${status}` };
+    },
+    'mocap.stopLive': async (args) => {
+      const opts = args[0];
+      if (opts !== undefined && !isObject(opts)) {
+        throw new BridgeFailure('invalid_args', '{streamId?}');
+      }
+      const streamId = opts?.streamId === undefined ? 'live-1' : String(opts.streamId);
+      if (opts?.streamId !== undefined && (typeof opts.streamId !== 'string' || !streamId || streamId.length > 64)) {
+        throw new BridgeFailure('invalid_args', 'streamId: non-empty string (<= 64)');
+      }
+      ctx.mocapLive?.sendLivePose({ active: false });
+      ctx.mocapLive?.setActive(false);
+      if (ctx.agentd) {
+        try {
+          await ctx.agentd.json('POST', '/mocap/live/stop', { stream_id: streamId });
+        } catch {
+          // Best-effort cleanup when agentd is offline or restarting.
+        }
+      }
+      return { ok: true, streamId };
     },
   };
 }

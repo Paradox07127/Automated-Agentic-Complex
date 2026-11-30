@@ -87,6 +87,31 @@ class MocapServerTests(unittest.TestCase):
         code, _, _ = self._req('POST', '/v1/analyze?engine=nonexistent', body=b'abc')
         self.assertEqual(code, 400)
 
+    def test_live_frame_and_stream_reset(self):
+        code, _, raw = self._req(
+            'POST',
+            '/v1/frame?engine=auto&hands=1&face=1&stream=tab1&dt=0.04',
+            body=b'\xff\xd8\xff\xe0fake-jpeg',
+            headers={'Content-Type': 'application/octet-stream'},
+        )
+        self.assertEqual(code, 200, raw)
+        doc = json.loads(raw.decode('utf-8'))
+        self.assertTrue(doc['ok'])
+        self.assertEqual(doc['engine'], 'mock')
+        self.assertEqual(doc['format'], 'soma77')
+        self.assertEqual(len(doc['joints3d']), 77)
+        self.assertEqual(len(doc['hands_left']), 21)
+        self.assertIn('gaze_x', doc['face_semantic'])
+
+        rcode, _, rraw = self._req(
+            'POST',
+            '/v1/stream/reset',
+            body=json.dumps({'stream_id': 'tab1'}).encode('utf-8'),
+            headers={'Content-Type': 'application/json'},
+        )
+        self.assertEqual(rcode, 200)
+        self.assertTrue(json.loads(rraw.decode('utf-8'))['ok'])
+
 
 if __name__ == '__main__':
     unittest.main()

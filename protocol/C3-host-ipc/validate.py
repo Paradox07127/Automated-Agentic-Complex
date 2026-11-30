@@ -1002,6 +1002,36 @@ def check_ambient_sample(m, _):
     return errors
 
 
+def check_live_pose(m, _):
+    """No req; live pose frame streamed over C3 during real-time imitation."""
+    errors = [] if isinstance(m.get("active"), bool) else ["live_pose.active must be a boolean"]
+    if "req" in m:
+        errors.append("live_pose takes no req")
+    if "hips_node" in m and not (is_int(m["hips_node"]) and m["hips_node"] >= 0):
+        errors.append("live_pose.hips_node must be a non-negative integer")
+    if "hips_pos" in m:
+        hp = m["hips_pos"]
+        if not (isinstance(hp, list) and len(hp) == 3 and all(is_num(x) and abs(x) <= 20 for x in hp)):
+            errors.append("live_pose.hips_pos must be [x, y, z] finite numbers")
+    if "bones" in m:
+        bones = m["bones"]
+        if not isinstance(bones, list) or len(bones) > 128 or not all(
+            isinstance(row, list) and len(row) == 5
+            and is_int(row[0]) and row[0] >= 0
+            and all(is_num(q) and abs(q) <= 1.05 for q in row[1:])
+            for row in bones
+        ):
+            errors.append("live_pose.bones must be rows of [node_index, qx, qy, qz, qw]")
+    if "face" in m:
+        face = m["face"]
+        if not isinstance(face, list) or len(face) > 128 or not all(
+            isinstance(row, list) and len(row) == 2 and is_str(row[0]) and within(0, 1)(row[1])
+            for row in face
+        ):
+            errors.append("live_pose.face must be rows of [control_name, weight in 0-1]")
+    return errors
+
+
 def check_capture(m, _):
     """Req is required; only the transparent background is defined."""
     errors = [] if m.get("background") in CAPTURE_BACKGROUNDS else [f"capture.background must be one of {list(CAPTURE_BACKGROUNDS)}"]
@@ -1182,7 +1212,8 @@ CAPABILITY_OF = {("a2c", "attach"): "layering", ("a2c", "drop"): "drop", ("c2a",
                  ("c2a", "set_motion_overrides"): "motion_overrides", ("a2c", "motion_overrides"): "motion_overrides",
                  ("c2a", "play_chain"): "play_chain", ("c2a", "set_mod_settings"): "mod_settings",
                  ("a2c", "mod_settings"): "mod_settings", ("a2c", "right_drag"): "right_drag", ("a2c", "moving"): "moving",
-                 ("c2a", "control_action"): "action_transport", ("a2c", "action_progress"): "action_transport"}
+                 ("c2a", "control_action"): "action_transport", ("a2c", "action_progress"): "action_transport",
+                 ("c2a", "live_pose"): "live_pose"}
 
 
 def check_capability(m, direction, caps):
@@ -1387,7 +1418,7 @@ CHECKS = {
             "set_opacity": check_set_opacity, "covered": check_covered, "pointer": check_pointer,
             "get_presentation": check_presentation_request, "set_presentation": check_presentation_request,
             "attention_side": check_attention_side, "present": check_present, "pass_through": check_pass_through,
-            "keep_clear": check_keep_clear, "set_render": check_set_render, "ambient_sample": check_ambient_sample,
+            "keep_clear": check_keep_clear, "set_render": check_set_render, "ambient_sample": check_ambient_sample, "live_pose": check_live_pose,
             "touch_settings": check_touch_settings, "stop_action": check_stop_action, "set_layers": check_set_layers,
             "set_pose": check_set_pose, "capture": check_capture, "set_motion_overrides": check_set_motion_overrides,
             "play_chain": check_play_chain, "set_mod_settings": check_set_mod_settings, "control_action": check_control_action},

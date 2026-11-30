@@ -2,6 +2,7 @@
 from collections import OrderedDict
 from functools import cached_property
 import hashlib
+import http.client
 import importlib
 import json
 import math
@@ -19,7 +20,9 @@ from mocap.settings import ENGINES
 KEPT = 8
 HEALTH_TIMEOUT = 3.0
 ANALYZE_TIMEOUT = 120.0
+LIVE_TIMEOUT = 10.0
 MAX_VIDEO_BYTES = 256 * 1024 * 1024
+MAX_LIVE_IMAGE_BYTES = 2 * 1024 * 1024
 ALLOWED_VIDEO_EXTS = {".mp4", ".mov", ".webm", ".mkv", ".avi"}
 MIN_SECONDS = 0.5
 MAX_SECONDS = 30.0
@@ -108,6 +111,79 @@ class MocapClient:
         except urllib.error.URLError as err:
             raise ServiceError("timeout" if isinstance(err.reason, TimeoutError) else "unreachable") from err
 
+    def _post_keepalive(self, url, token, path_with_query, body_bytes, content_type, timeout=LIVE_TIMEOUT):
+        parsed = urlsplit(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            raise ValueError("unsupported url scheme")
+        lock = getattr(self, "_conn_lock", None)
+        if lock is None:
+            lock = threading.Lock()
+            self._conn_lock = lock
+            self._conn = None
+            self._conn_key = None
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        key = (parsed.scheme, parsed.hostname, port)
+        prefix = parsed.path.rstrip("/")
+        full_path = f"{prefix}{path_with_query}"
+        headers = {"Content-Type": content_type, "Content-Length": str(len(body_bytes))}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+
+        with lock:
+            for attempt in range(2):
+                if self._conn is None or self._conn_key != key:
+                    if self._conn is not None:
+                        try:
+                            self._conn.close()
+                        except Exception:
+                            pass
+                    cls = http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
+                    self._conn = cls(parsed.hostname, port, timeout=timeout)
+                    self._conn_key = key
+                else:
+                    self._conn.timeout = timeout
+                try:
+                    self._conn.request("POST", full_path, body=body_bytes, headers=headers)
+                    resp = self._conn.getresponse()
+                    raw = resp.read()
+                    if resp.status >= 400:
+                        raise ServiceError(f"http_{resp.status}")
+                    return json.loads(raw.decode("utf-8"))
+                except (ConnectionError, http.client.HTTPException, OSError) as err:
+                    try:
+                        self._conn.close()
+                    except Exception:
+                        pass
+                    self._conn = None
+                    if attempt == 0:
+                        continue
+                    raise ServiceError("timeout" if isinstance(err, TimeoutError) else "unreachable") from err
+                except TimeoutError as err:
+                    try:
+                        self._conn.close()
+                    except Exception:
+                        pass
+                    self._conn = None
+                    raise ServiceError("timeout") from err
+
+    def analyze_frame(self, url, token, jpeg_bytes, *, stream_id="default", engine="auto",
+                      include_hands=True, include_face=True, dt=1.0 / 24.0, timeout=LIVE_TIMEOUT):
+        query = urlencode({
+            "engine": engine,
+            "hands": "1" if include_hands else "0",
+            "face": "1" if include_face else "0",
+            "stream": stream_id,
+            "dt": f"{float(dt):.4f}",
+        })
+        return self._post_keepalive(url, token, f"/v1/frame?{query}", jpeg_bytes, "application/octet-stream", timeout=timeout)
+
+    def reset_stream(self, url, token, stream_id="default", timeout=HEALTH_TIMEOUT):
+        body = json.dumps({"stream_id": stream_id}).encode("utf-8")
+        try:
+            return self._post_keepalive(url, token, "/v1/stream/reset", body, "application/json", timeout=timeout)
+        except ServiceError:
+            return {"ok": False}
+
 
 def _is_finite_number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
@@ -117,8 +193,16 @@ def check_capture_body(body):
     """Validate POST /mocap/capture JSON payload; returns None if valid else an error string."""
     if not isinstance(body, dict):
         return "invalid_mocap_request"
-    allowed = {"video_path", "engine", "include_hands", "include_face", "anime_style", "max_seconds"}
-    if set(body) - allowed or not isinstance(body.get("video_path"), str) or not body["video_path"].strip():
+    allowed = {"video_path", "video_url", "engine", "include_hands", "include_face", "anime_style", "max_seconds"}
+    if set(body) - allowed:
+        return "invalid_mocap_request"
+    has_path = isinstance(body.get("video_path"), str) and bool(body["video_path"].strip())
+    has_url = isinstance(body.get("video_url"), str) and bool(body["video_url"].strip())
+    if has_path == has_url:
+        return "invalid_mocap_request"
+    if "video_path" in body and not has_path:
+        return "invalid_mocap_request"
+    if "video_url" in body and not has_url:
         return "invalid_mocap_request"
     if "engine" in body and body["engine"] not in ENGINES:
         return "invalid_engine"
@@ -186,19 +270,26 @@ class MocapService:
             **pub,
         }
 
-    def capture_video(self, video_path, *, engine=None, include_hands=None, include_face=None,
+    def capture_video(self, video_path=None, *, video_url=None, engine=None, include_hands=None, include_face=None,
                       anime_style=None, max_seconds=15.0):
-        path = Path(video_path).expanduser()
-        if not path.is_file():
-            raise ServiceError("video_not_found")
-        ext = path.suffix.lower() or ".mp4"
-        if ext not in ALLOWED_VIDEO_EXTS:
-            raise ServiceError("unsupported_video_format")
-        size = path.stat().st_size
-        if size <= 0 or size > MAX_VIDEO_BYTES:
-            raise ServiceError("invalid_video_size")
-        if self.service_url is None:
-            raise ServiceError("no_service")
+        if video_url:
+            if self.service_url is None:
+                raise ServiceError("no_service")
+            from mocap.media import fetch_video_url
+            video_bytes, ext = fetch_video_url(video_url, max_seconds=max_seconds, max_bytes=MAX_VIDEO_BYTES)
+        else:
+            path = Path(video_path).expanduser()
+            if not path.is_file():
+                raise ServiceError("video_not_found")
+            ext = path.suffix.lower() or ".mp4"
+            if ext not in ALLOWED_VIDEO_EXTS:
+                raise ServiceError("unsupported_video_format")
+            size = path.stat().st_size
+            if size <= 0 or size > MAX_VIDEO_BYTES:
+                raise ServiceError("invalid_video_size")
+            if self.service_url is None:
+                raise ServiceError("no_service")
+            video_bytes = path.read_bytes()
 
         cfg = self.settings.public()
         eff_engine = engine if engine in ENGINES else cfg["engine"]
@@ -208,7 +299,6 @@ class MocapService:
 
         t0 = time.perf_counter()
         self._ensure(service_ensure.TIMEOUT)
-        video_bytes = path.read_bytes()
         t_analyze0 = time.perf_counter()
         npz_bytes, hdrs = self.client.analyze(
             self.service_url,
@@ -258,3 +348,86 @@ class MocapService:
                 "total": round((time.perf_counter() - t0) * 1000.0, 2),
             },
         }
+
+    def _live_state(self, key):
+        lock = getattr(self, "_live_lock", None)
+        if lock is None:
+            lock = threading.Lock()
+            self._live_lock = lock
+            self._live_states = {}
+        return lock, self._live_states
+
+    def live_frame(self, jpeg_bytes, *, stream_id="default", engine=None, include_hands=None,
+                   include_face=None, anime_style=None, dt=1.0 / 24.0):
+        if self.service_url is None:
+            raise ServiceError("no_service")
+        cfg = self.settings.public()
+        eff_engine = engine if engine in ENGINES else cfg["engine"]
+        eff_hands = cfg["include_hands"] if include_hands is None else bool(include_hands)
+        eff_face = cfg["include_face"] if include_face is None else bool(include_face)
+        eff_anime = cfg["anime_style"] if anime_style is None else bool(anime_style)
+
+        t0 = time.perf_counter()
+        self._ensure(service_ensure.TIMEOUT)
+        pkg_root = Path(self.package_root())
+        t_analyze0 = time.perf_counter()
+        frame_doc = self.client.analyze_frame(
+            self.service_url,
+            self.settings.token(),
+            jpeg_bytes,
+            stream_id=stream_id,
+            engine=eff_engine,
+            include_hands=eff_hands,
+            include_face=eff_face,
+            dt=dt,
+        )
+        analyze_ms = (time.perf_counter() - t_analyze0) * 1000.0
+
+        t_retarget0 = time.perf_counter()
+        rt = self._retarget_for(pkg_root)
+        key = (str(pkg_root), stream_id)
+        lock, states = self._live_state(key)
+        try:
+            with lock:
+                state = states.get(key)
+                if state is None:
+                    while len(states) >= 4:
+                        oldest = next(iter(states))
+                        states.pop(oldest, None)
+                    mod = importlib.import_module(rt.__class__.__module__)
+                    state = mod.LiveRetargetState()
+                    states[key] = state
+                pose = rt.step_live(
+                    frame_doc,
+                    state,
+                    anime_style=eff_anime,
+                    include_hands=eff_hands,
+                    include_face=eff_face,
+                )
+        except Exception as err:
+            raise ServiceError("retarget_failed") from err
+        retarget_ms = (time.perf_counter() - t_retarget0) * 1000.0
+
+        return {
+            "ok": True,
+            "pose": pose,
+            "detected_person": bool(frame_doc.get("detected_person", False)),
+            "detected_face": bool(frame_doc.get("detected_face", False)),
+            "engine": str(frame_doc.get("engine", eff_engine)),
+            "timing_ms": {
+                "analyze": round(analyze_ms, 2),
+                "retarget": round(retarget_ms, 2),
+                "total": round((time.perf_counter() - t0) * 1000.0, 2),
+            },
+        }
+
+    def stop_live(self, *, stream_id="default"):
+        states = getattr(self, "_live_states", None)
+        lock = getattr(self, "_live_lock", None)
+        if lock is not None and states is not None:
+            with lock:
+                for k in [k for k in states if k[1] == stream_id]:
+                    states.pop(k, None)
+        if self.service_url is not None:
+            self.client.reset_stream(self.service_url, self.settings.token(), stream_id=stream_id)
+        return {"ok": True, "pose": {"active": False}}

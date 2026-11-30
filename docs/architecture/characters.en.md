@@ -66,6 +66,23 @@ python3 -I -u motion/server.py --token-file <token> --host 127.0.0.1 --port 4883
 
 The backend needs the environment variables `CHECKPOINT_DIR`, `CHECKPOINTS_DIR`, `MOTION_QWEN`, `MOTION_QWEN_PROJECTION` and `HF_HUB_OFFLINE=1`, described at the top of `motion/backend_kimodo.py`. The `server.py` arguments are in the usage text at the top of that file.
 
+## Video motion capture service (optional add-on)
+
+`mocap/` is an external video motion capture HTTP service that is not bundled inside `Agentic Complex.app`. Both the `motion_capture` plugin and `services.mocap` default to `off`, and are enabled and connected under Settings → Services using the same direct URL / SSH / local-command interface as `tts` and `motion`. The Character Motion tab exposes live screen/window share imitation, local video capture, and URL capture under this add-on.
+
+| File | Contents |
+|---|---|
+| `server.py` | HTTP service: `GET /health`, `POST /v1/analyze` (clip analysis), `POST /v1/frame` (causal single-frame streaming), `POST /v1/stream/reset`; all require `Authorization: Bearer <token>` |
+| `backend_instant.py` | Causal streaming and clip InstantHMR (CoreML/MPS/CPU) plus MediaPipe face blendshapes and 3D hands |
+| `backend_gemx_fah.py` | High-accuracy GPU backend adapter |
+| `face_mapper.py` | Facial expression and gaze mapping onto `original-face-controls.json` |
+
+Start the service (`instant` example):
+
+```sh
+python3 -I -u mocap/server.py --backend instant --host 127.0.0.1 --port 48840 --token-file <token>
+```
+
 ## Tests
 
 The Python tests of `characters/` need NumPy; use the pipeline environment from [Importing external motion](../guides/motion-import.en.md#tool-environment):

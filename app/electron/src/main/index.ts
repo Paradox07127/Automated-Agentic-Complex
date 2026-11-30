@@ -1,7 +1,7 @@
 // Electron main process: serves web/dist (from the repo with `--dev-web-server`, the vite dev server's pages) at
 // agentic-complex-ui://app/, opens the main window, keeps a tray icon.
 import {
-  app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, screen,
+  app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, screen,
   shell, Tray, webContents,
   type NativeImage, type Rectangle, type WebContents,
 } from 'electron';
@@ -291,7 +291,7 @@ const hostLink = config && new HostLink({
   log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
   remembered: config ? rememberedLooks(config.supportDir, configPath) : undefined,
   ...surfaceOptions,
-  offers: [...(surfaceOptions.offers ?? []), ...ambientOffers(process.argv), ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS],
+  offers: [...(surfaceOptions.offers ?? []), ...ambientOffers(process.argv), ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS, 'live_pose'],
 });
 if (reports) hostLink?.on(reports.linkEvent);
 // The stored motion overrides again on each list she sends.
@@ -598,6 +598,9 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
     log: (line) => appendLog(config!.supportDir, 'companion', line),
   });
 })() : null;
+const baseOwnCapture = anyOwnCapture((): AmbientSampler | null => ambient, (): ShellContext | null => context);
+let mocapLiveActive = false;
+let mocapLiveEndedAt = 0;
 /** AttentionSampler over the helper; none with `--no-attention`. */
 const attention = config && helper && agentdClient !== null ? shellAttention({
   argv: process.argv, helper, ...(workspaceWatch && { workspace: workspaceWatch }), ...(axWatch && { axWatch }),
@@ -617,7 +620,7 @@ const attention = config && helper && agentdClient !== null ? shellAttention({
     context?.sampled(s, freshWorkspace);
   },
   helperY: helperYFor(shellPlatform()),
-  ownCaptureRecent: anyOwnCapture((): AmbientSampler | null => ambient, (): ShellContext | null => context),
+  ownCaptureRecent: () => baseOwnCapture() || mocapLiveActive || (Date.now() - mocapLiveEndedAt < 3000),
   nearClicks: (): number | null => watchers?.nearClicks10s() ?? null,
 }) : null;
 function attentionMediaNeeded(): boolean {
@@ -860,6 +863,11 @@ function openMain(activate = true): void {
   contents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) page.end(); });
   contents.on('render-process-gone', () => page.end());
   win.on('closed', () => {
+    if (mocapLiveActive) {
+      mocapLiveActive = false;
+      mocapLiveEndedAt = Date.now();
+      hostLink?.sendLivePose({ active: false });
+    }
     page.end();
     pages.delete(id);
     mainWindow = null;
@@ -936,6 +944,28 @@ function opsContext(surface: Surface): OpsContext {
     looks, switcher, mmdSync,
     placement: placer,
     preview,
+    mocapLive: {
+      listSources: async () => {
+        const sources = await desktopCapturer.getSources({
+          types: ['window', 'screen'],
+          thumbnailSize: { width: 240, height: 150 },
+          fetchWindowIcons: false,
+        });
+        return sources
+          .filter((s) => !s.id.startsWith('window:') || s.name !== 'Agentic Complex')
+          .map((s) => ({
+            id: s.id,
+            name: s.name || s.id,
+            kind: s.id.startsWith('screen:') ? 'screen' as const : 'window' as const,
+            thumbnailDataUrl: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL(),
+          }));
+      },
+      sendLivePose: (pose) => hostLink?.sendLivePose(pose) ?? false,
+      setActive: (active) => {
+        if (!active && mocapLiveActive) mocapLiveEndedAt = Date.now();
+        mocapLiveActive = active;
+      },
+    },
     helper,
     dropped: drops && drops.dropped,
     // Only the main window's messages are marked.
@@ -1398,6 +1428,11 @@ app.on('will-quit', (e) => {
   recorders?.stop();
   ambient?.stop();
   context?.stop();
+  if (mocapLiveActive) {
+    mocapLiveActive = false;
+    mocapLiveEndedAt = Date.now();
+    hostLink?.sendLivePose({ active: false });
+  }
   // Its grant ends now; the helper stops after it.
   const controlStopped = stop('computer control', () => control?.stop());
   controlPanel?.stop();

@@ -1,4 +1,5 @@
 """Tests for the agentd mocap domain package and live HTTP roundtrip against mocap/server.py mock backend."""
+import base64
 import hashlib
 import io
 import json
@@ -23,7 +24,8 @@ from api.handler import Handler  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
-from mocap.service import MocapService  # noqa: E402
+from mocap.media import extract_video_url_from_html, validate_video_url  # noqa: E402
+from mocap.service import MocapService, ServiceError, check_capture_body  # noqa: E402
 from mocap.settings import MocapSettings  # noqa: E402
 from test_motion_tool import motion_fixture  # noqa: E402
 
@@ -169,6 +171,49 @@ class MocapRoutesTests(unittest.TestCase):
 
             bcode, _ = _req(self.server, "POST", "/mocap/capture", {"video_path": "/nonexistent/file.mp4"})
             self.assertEqual(bcode, 400)
+
+    def test_video_url_validation_html_extract_and_route(self):
+        self.assertIsNotNone(check_capture_body({"video_path": "/a.mp4", "video_url": "https://example.com/a.mp4"}))
+        self.assertIsNone(check_capture_body({"video_url": "https://example.com/a.mp4"}))
+        for bad in ("ftp://example.com/a.mp4", "http://127.0.0.1/a.mp4", "http://localhost/a.mp4", "http://169.254.169.254/a.mp4"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ServiceError):
+                    validate_video_url(bad)
+        with patch("mocap.media.socket.getaddrinfo", return_value=[(2, 1, 6, "", ("93.184.216.34", 443))]):
+            self.assertEqual(validate_video_url("https://example.com/dance.mp4"), "https://example.com/dance.mp4")
+        html_doc = '<html><head><meta property="og:video" content="/stream/clip.mp4"></head></html>'
+        self.assertEqual(extract_video_url_from_html(html_doc, "https://example.com/watch"), "https://example.com/stream/clip.mp4")
+        with patch.dict(plugins.resolved, motion_capture=True):
+            _req(self.server, "PUT", "/mocap/settings", {"token": self.token})
+            with patch("mocap.media.fetch_video_url", return_value=(b"\x00\x00\x00\x18ftypmp42web-video", ".mp4")):
+                code, raw = _req(self.server, "POST", "/mocap/capture", {"video_url": "https://example.com/watch"})
+                self.assertEqual(code, 200, raw)
+                self.assertRegex(json.loads(raw)["clip"]["id"], r"^mc-[0-9a-f]{16}$")
+
+    def test_live_frame_and_stop_roundtrip(self):
+        with patch.dict(plugins.resolved, motion_capture=True):
+            _req(self.server, "PUT", "/mocap/settings", {"token": self.token, "include_hands": True, "include_face": True})
+            b64 = base64.b64encode(b"\xff\xd8\xff\xe0fake-jpeg-frame").decode("ascii")
+            code, raw = _req(self.server, "POST", "/mocap/live/frame", {
+                "jpeg_b64": b64,
+                "stream_id": "screen-1",
+                "engine": "auto",
+                "include_hands": True,
+                "include_face": True,
+                "anime_style": True,
+                "dt": 0.04,
+            })
+            self.assertEqual(code, 200, raw)
+            doc = json.loads(raw)
+            self.assertTrue(doc["ok"])
+            self.assertTrue(doc["detected_face"])
+            self.assertTrue(doc["pose"]["active"])
+            self.assertGreater(len(doc["pose"]["bones"]), 15)
+            self.assertIsInstance(doc["pose"]["face"], list)
+
+            scode, sraw = _req(self.server, "POST", "/mocap/live/stop", {"stream_id": "screen-1"})
+            self.assertEqual(scode, 200, sraw)
+            self.assertEqual(json.loads(sraw), {"ok": True, "pose": {"active": False}})
 
 
 if __name__ == "__main__":

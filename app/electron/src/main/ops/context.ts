@@ -15,6 +15,7 @@ import type { HelperReply } from '../helper/client.ts';
 import type { SwitchOutcome } from '../../common/switch.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
 import type { AvatarHost, AvatarPlacement, LooksHost } from './avatar.ts';
+import type { LivePosePayload } from '../renderer/link.ts';
 import type { ComputerUseHost } from './computer-use.ts';
 import type { Commands } from './jump.ts';
 import type { PreviewHost } from './preview.ts';
@@ -78,6 +79,12 @@ export interface OpsContext {
   placement?: AvatarPlacement | null;
   /** The character page's live preview; null or absent where there is none (Windows). */
   preview?: PreviewHost | null;
+  /** Real-time screen/window capture sources and C3 `live_pose` streaming for live mocap imitation. */
+  mocapLive?: {
+    listSources(): Promise<{ id: string; name: string; kind: 'screen' | 'window'; thumbnailDataUrl: string }[]>;
+    sendLivePose(pose: LivePosePayload): boolean;
+    setActive(active: boolean): void;
+  } | null;
   /** The C12 platform helper (`HelperSupervisor.request`): `helper_exited` while none runs; null or absent without one. */
   helper?: { request(op: string, params?: Record<string, unknown>): Promise<HelperReply> } | null;
   /** The files dropped on her by their card handles (DropHandover.dropped); null or absent for none. */

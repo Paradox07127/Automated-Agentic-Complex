@@ -176,6 +176,8 @@
   {"method": "POST", "path": "/agent/jobs", "class": "write", "surfaces": ["main", "stack"], "plugin": "personal_agent"},
   {"method": "POST", "path": "^/agent/jobs/([a-f0-9]{32})/(cancel|resume)$", "class": "write", "surfaces": ["main", "stack"], "plugin": "personal_agent"},
   {"method": "POST", "path": "/mocap/capture", "class": "write", "surfaces": ["main"], "plugin": "motion_capture"},
+  {"method": "POST", "path": "/mocap/live/frame", "class": "write", "surfaces": ["main"], "plugin": "motion_capture"},
+  {"method": "POST", "path": "/mocap/live/stop", "class": "write", "surfaces": ["main"], "plugin": "motion_capture"},
   {"method": "PUT", "path": "/observation/paused", "class": "write", "surfaces": ["main"], "plugin": "screen_awareness"},
   {"method": "PUT", "path": "/observation/meeting", "class": "write", "surfaces": ["main", "stack"]},
   {"method": "PUT", "path": "/observation/quiet", "class": "write", "surfaces": ["main", "stack"]},

@@ -199,6 +199,8 @@ def make_handler(worker, token):
     expected = f'Bearer {token}'.encode('utf-8')
 
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = 'HTTP/1.1'
+
         def log_message(self, format, *args):
             pass
 
@@ -231,24 +233,98 @@ def make_handler(worker, token):
                 return
             self._json(404, {'error': 'not_found'})
 
-        def do_POST(self):
-            if not self._authorized():
-                return
-            parsed = urlsplit(self.path)
-            if parsed.path != '/v1/analyze':
-                self._json(404, {'error': 'not_found'})
-                return
+        def _read_body(self, limit):
             try:
                 length = int(self.headers.get('Content-Length', '0'))
             except ValueError:
                 self._json(400, {'error': 'invalid_content_length'})
-                return
-            if length <= 0 or length > MAX_BODY:
+                return None
+            if length <= 0 or length > limit:
                 self._json(400 if length <= 0 else 413, {'error': 'invalid_body_size'})
-                return
+                return None
             raw = self.rfile.read(length)
             if len(raw) != length:
                 self._json(400, {'error': 'truncated_body'})
+                return None
+            return raw
+
+        def _handle_frame(self, parsed):
+            raw = self._read_body(4 * 1024 * 1024)
+            if raw is None:
+                return
+            qs = parse_qs(parsed.query)
+            try:
+                engine = qs.get('engine', ['auto'])[0]
+                include_hands = _parse_bool(qs.get('hands', [None])[0], True)
+                include_face = _parse_bool(qs.get('face', [None])[0], True)
+                stream_id = (qs.get('stream', ['default'])[0] or 'default')[:64]
+                dt_raw = qs.get('dt', [None])[0]
+                dt = 1.0 / 24.0 if dt_raw is None else min(max(float(dt_raw), 1.0 / 60.0), 0.25)
+                if engine not in ENGINES:
+                    raise BadRequest(f'unknown engine: {engine}')
+                backend = worker.router.pick(engine)
+                if not hasattr(backend, 'step_frame'):
+                    raise BadRequest(f'streaming_unsupported:{backend.name}')
+            except (ValueError, BadRequest) as exc:
+                self._json(400, {'error': str(exc)})
+                return
+
+            if not worker.reserve():
+                self._json(503, {'error': 'busy'})
+                return
+
+            def run():
+                if backend.name == 'mock':
+                    img = raw
+                else:
+                    import cv2
+                    import numpy as np
+                    arr = np.frombuffer(raw, dtype=np.uint8)
+                    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+                    if img is None:
+                        raise ValueError('invalid_image')
+                return backend.step_frame(img, stream_id=stream_id, include_hands=include_hands, include_face=include_face, dt=dt)
+
+            job = worker.submit(run)
+            if not job.done.wait(timeout=15.0):
+                self._json(504, {'error': 'timeout'})
+                return
+            if job.error is not None:
+                code = 400 if isinstance(job.error, ValueError) else 500
+                self._json(code, {'error': str(job.error)})
+                return
+            self._json(200, job.result)
+
+        def _handle_stream_reset(self):
+            raw = self._read_body(4096)
+            if raw is None:
+                return
+            try:
+                doc = json.loads(raw.decode('utf-8'))
+                stream_id = str(doc.get('stream_id', 'default'))[:64]
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                self._json(400, {'error': str(exc)})
+                return
+            for b in worker.router.backends.values():
+                if hasattr(b, 'reset_stream'):
+                    b.reset_stream(stream_id)
+            self._json(200, {'ok': True, 'stream_id': stream_id})
+
+        def do_POST(self):
+            if not self._authorized():
+                return
+            parsed = urlsplit(self.path)
+            if parsed.path == '/v1/frame':
+                self._handle_frame(parsed)
+                return
+            if parsed.path == '/v1/stream/reset':
+                self._handle_stream_reset()
+                return
+            if parsed.path != '/v1/analyze':
+                self._json(404, {'error': 'not_found'})
+                return
+            raw = self._read_body(MAX_BODY)
+            if raw is None:
                 return
 
             qs = parse_qs(parsed.query)

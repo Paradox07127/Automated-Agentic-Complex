@@ -106,7 +106,8 @@ export interface MotionOps {
 export type MocapEngine = 'auto' | 'instant' | 'gemx_fah';
 
 export interface MocapCaptureOptions {
-  handle: string;
+  handle?: string;
+  url?: string;
   engine?: MocapEngine;
   includeHands?: boolean;
   includeFace?: boolean;
@@ -121,6 +122,8 @@ export interface MocapQuality {
   self_collision_frames?: number;
   stance_hover_mm?: number | null;
   foot_slide_mm_per_step?: number | null;
+  contact_transitions?: number;
+  leg_max_step_deg?: number;
   finite?: boolean;
 }
 
@@ -139,10 +142,51 @@ export type MocapCaptureResult =
     }
   | { ok: false; reason: string };
 
+export interface MocapScreenSource {
+  id: string;
+  name: string;
+  kind: 'screen' | 'window';
+  thumbnailDataUrl: string;
+}
+
+export interface MocapLiveFrameOptions {
+  imageBase64: string;
+  streamId?: string;
+  dt?: number;
+  includeHands?: boolean;
+  includeFace?: boolean;
+  animeStyle?: boolean;
+}
+
+export type MocapLiveFrameResult =
+  | {
+      ok: true;
+      streamId: string;
+      detected: boolean;
+      detectedFace: boolean;
+      hasHands: boolean;
+      hasFace: boolean;
+      faceControls: number;
+      delivered: boolean;
+      timingMs: Record<string, number>;
+    }
+  | { ok: false; streamId: string; reason: string };
+
+export interface MocapLiveStopResult {
+  ok: boolean;
+  streamId: string;
+}
+
 /** Main surface only. */
 export interface MocapOps {
   /** Captures full-body, 3D hands and facial motion from a picked video handle via the mocap service. */
   captureVideo(options: MocapCaptureOptions): Promise<MocapCaptureResult>;
+  /** Lists capturable desktop screens and windows for live real-time imitation. */
+  listSources(): Promise<MocapScreenSource[]>;
+  /** Streams a single captured video frame through the mocap service and onto the desktop host. */
+  pushFrame(options: MocapLiveFrameOptions): Promise<MocapLiveFrameResult>;
+  /** Ends the active live imitation stream and releases host pose override. */
+  stopLive(options?: { streamId?: string }): Promise<MocapLiveStopResult>;
 }
 
 /** `character.importPackage`'s argument for a batch. */

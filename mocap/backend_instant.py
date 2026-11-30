@@ -208,6 +208,62 @@ class InstantHmrBackend:
         bbox[1::2] = np.clip(bbox[1::2], 0, h)
         return bbox
 
+    @staticmethod
+    def _bbox_iou(a, b):
+        x0 = max(float(a[0]), float(b[0]))
+        y0 = max(float(a[1]), float(b[1]))
+        x1 = min(float(a[2]), float(b[2]))
+        y1 = min(float(a[3]), float(b[3]))
+        inter = max(0.0, x1 - x0) * max(0.0, y1 - y0)
+        area = max(1e-6, (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter)
+        return inter / area
+
+    @staticmethod
+    def _gaussian_smooth_2d(arr, passes=2):
+        out = np.asarray(arr, dtype=np.float32).copy()
+        if len(out) < 3:
+            return out
+        w = np.array([0.10, 0.22, 0.36, 0.22, 0.10], dtype=np.float32)
+        for _ in range(passes):
+            pad = np.pad(out, ((2, 2), (0, 0)), mode='edge')
+            out = (
+                w[0] * pad[:-4]
+                + w[1] * pad[1:-3]
+                + w[2] * pad[2:-2]
+                + w[3] * pad[3:-1]
+                + w[4] * pad[4:]
+            )
+        return out
+
+    @staticmethod
+    def _hysteresis_contacts(speeds, ys, floor_y, v_enter=0.26, v_exit=0.45, y_enter=0.12, y_exit=0.18, min_on=4, min_off=3):
+        F = len(speeds)
+        mask = np.zeros(F, dtype=bool)
+        active = False
+        for i in range(F):
+            if active:
+                if float(speeds[i]) > v_exit or float(ys[i]) > floor_y + y_exit:
+                    active = False
+            else:
+                if float(speeds[i]) < v_enter and float(ys[i]) <= floor_y + y_enter:
+                    active = True
+            mask[i] = active
+        # Morphological fill of brief swing dropouts (< min_off) then drop brief spikes (< min_on)
+        out = mask.copy()
+        for val, min_len in ((False, min_off), (True, min_on)):
+            i = 0
+            while i < F:
+                if out[i] == val:
+                    j = i + 1
+                    while j < F and out[j] == val:
+                        j += 1
+                    if (j - i) < min_len and (val or (i > 0 and j < F)):
+                        out[i:j] = not val
+                    i = j
+                else:
+                    i += 1
+        return out.astype(np.float32)
+
     def analyze(self, video_path, *, include_hands=True, include_face=True, max_seconds=15.0, fps=DEFAULT_FPS):
         del include_hands  # MHR-70 already includes body + finger keypoints
         self._ensure_loaded()
@@ -216,42 +272,52 @@ class InstantHmrBackend:
         pose_filter = self._pose_filter_cls('one-euro')
         self._face_tracker.reset()
 
-        seq_joints = []
+        seq_xyz = []
+        cam_trans_xy = []
         face_frames = []
         last_bbox = np.array([0.0, 0.0, float(frames[0].shape[1]), float(frames[0].shape[0])], dtype=float)
+        smooth_bbox = None
         dt = 1.0 / max(1, fps)
 
         for i, bgr in enumerate(frames):
             h, w = bgr.shape[:2]
             rgb = bgr[..., ::-1]
-            bbox = self._detect_person(bgr)
-            if bbox is None:
-                bbox = last_bbox
+            raw_bbox = self._detect_person(bgr)
+            if raw_bbox is None:
+                bbox = smooth_bbox if smooth_bbox is not None else last_bbox
             else:
-                last_bbox = bbox
+                last_bbox = raw_bbox
+                if smooth_bbox is None or self._bbox_iou(smooth_bbox, raw_bbox) < 0.30:
+                    smooth_bbox = raw_bbox.astype(float).copy()
+                else:
+                    smooth_bbox = 0.45 * raw_bbox.astype(float) + 0.55 * smooth_bbox
+                bbox = smooth_bbox
             focal = self._hmr.focal_px(h, w)
             est = self._hmr._estimate_fit(rgb, [bbox], focal)
             params = pose_filter([bbox], est['mhr_params'], i * dt)
             xyz = self._hmr.body.run(['joints_3d'], {'mhr_params': params, 'shape_params': est['shape_params']}, self._joints_only)[0][0]
-            # InstantHMR MHR-70 uses camera space (y down, z away) -> convert to RH Y-up meters centered vertically
+            # InstantHMR MHR-70 uses camera space (y down, z away) -> convert to RH Y-up meters
             xyz_rh = np.asarray(xyz, dtype=np.float32).copy()
             xyz_rh[:, 1] *= -1.0
             xyz_rh[:, 2] *= -1.0
-            xyz_rh += np.array([est['cam_trans'][0][0], -est['cam_trans'][0][1], 0.0], dtype=np.float32)
-            seq_joints.append(xyz_rh)
+            seq_xyz.append(xyz_rh)
+            cam_trans_xy.append([float(est['cam_trans'][0][0]), -float(est['cam_trans'][0][1])])
 
             if include_face:
                 face_frames.append(self._face_tracker.step_bgr(bgr, person_bbox=bbox, dt=dt, t=i * dt))
 
-        joints3d = np.stack(seq_joints, axis=0)
-        # Estimate L/R stance contact from ankle speed + height above floor
+        trans_smooth = self._gaussian_smooth_2d(np.asarray(cam_trans_xy, dtype=np.float32), passes=2)
+        joints3d = np.stack(seq_xyz, axis=0)
+        joints3d[:, :, 0] += trans_smooth[:, 0:1]
+        joints3d[:, :, 1] += trans_smooth[:, 1:2]
+        # Estimate L/R stance contact with hysteresis + morphological de-glitching
         F = len(joints3d)
         contacts = np.zeros((F, 4), dtype=np.float32)
         min_foot_y = float(np.percentile(np.minimum(joints3d[:, 13, 1], joints3d[:, 14, 1]), 15))
         vl = np.linalg.norm(np.diff(joints3d[:, 13], axis=0, prepend=joints3d[:1, 13]), axis=-1) * fps
         vr = np.linalg.norm(np.diff(joints3d[:, 14], axis=0, prepend=joints3d[:1, 14]), axis=-1) * fps
-        cl = ((vl < 0.30) & (joints3d[:, 13, 1] <= min_foot_y + 0.14)).astype(np.float32)
-        cr = ((vr < 0.30) & (joints3d[:, 14, 1] <= min_foot_y + 0.14)).astype(np.float32)
+        cl = self._hysteresis_contacts(vl, joints3d[:, 13, 1], min_foot_y)
+        cr = self._hysteresis_contacts(vr, joints3d[:, 14, 1], min_foot_y)
         contacts[:, 0] = cl
         contacts[:, 1] = cl
         contacts[:, 2] = cr
@@ -277,5 +343,140 @@ class InstantHmrBackend:
             'engine': 'instant',
             'frames': F,
             'face_frames': face_count,
+            'analyze_ms': round((time.perf_counter() - t0) * 1000.0, 2),
+        }
+
+    def _get_stream(self, stream_id, now_mono):
+        streams = getattr(self, '_streams', None)
+        if streams is None:
+            streams = {}
+            self._streams = streams
+        st = streams.get(stream_id)
+        if st is not None and (now_mono - st['last_mono']) > 10.0:
+            streams.pop(stream_id, None)
+            st = None
+        if st is None:
+            while len(streams) >= 4:
+                oldest = min(streams, key=lambda k: streams[k]['last_mono'])
+                streams.pop(oldest, None)
+            st = {
+                'last_mono': now_mono,
+                't_sim': 0.0,
+                'smooth_bbox': None,
+                'pose_filter': self._pose_filter_cls('one-euro'),
+                'cam_trans_xy': None,
+                'prev_ankles': None,
+                'floor_y': None,
+                'contact_l': False,
+                'contact_r': False,
+                'hold_l': 0,
+                'hold_r': 0,
+                'face': HeadRoiFaceTracker(self.face_task_path, self.face_controls),
+            }
+            streams[stream_id] = st
+        st['last_mono'] = now_mono
+        return st
+
+    def reset_stream(self, stream_id='default'):
+        streams = getattr(self, '_streams', None)
+        if streams is not None:
+            streams.pop(stream_id, None)
+
+    def step_frame(self, bgr, *, stream_id='default', include_hands=True, include_face=True, dt=1.0 / 24.0):
+        del include_hands
+        self._ensure_loaded()
+        t0 = time.perf_counter()
+        if bgr is None or bgr.size == 0:
+            raise ValueError('empty_frame')
+        h0, w0 = bgr.shape[:2]
+        if max(h0, w0) > 640:
+            sc = 640.0 / max(h0, w0)
+            bgr = self._cv2.resize(bgr, (max(1, round(w0 * sc)), max(1, round(h0 * sc))))
+        h, w = bgr.shape[:2]
+        rgb = bgr[..., ::-1]
+
+        st = self._get_stream(stream_id or 'default', t0)
+        dt = float(min(max(dt, 1.0 / 60.0), 0.25))
+        st['t_sim'] += dt
+
+        raw_bbox = self._detect_person(bgr)
+        detected_person = raw_bbox is not None
+        if raw_bbox is None:
+            bbox = st['smooth_bbox'] if st['smooth_bbox'] is not None else np.array([0.0, 0.0, float(w), float(h)], dtype=float)
+        else:
+            sb = st['smooth_bbox']
+            if sb is None or self._bbox_iou(sb, raw_bbox) < 0.30:
+                st['smooth_bbox'] = raw_bbox.astype(float).copy()
+            else:
+                st['smooth_bbox'] = 0.45 * raw_bbox.astype(float) + 0.55 * sb
+            bbox = st['smooth_bbox']
+
+        focal = self._hmr.focal_px(h, w)
+        est = self._hmr._estimate_fit(rgb, [bbox], focal)
+        params = st['pose_filter']([bbox], est['mhr_params'], st['t_sim'])
+        xyz = self._hmr.body.run(['joints_3d'], {'mhr_params': params, 'shape_params': est['shape_params']}, self._joints_only)[0][0]
+        xyz_rh = np.asarray(xyz, dtype=np.float32).copy()
+        xyz_rh[:, 1] *= -1.0
+        xyz_rh[:, 2] *= -1.0
+
+        cur_xy = np.array([float(est['cam_trans'][0][0]), -float(est['cam_trans'][0][1])], dtype=np.float32)
+        if st['cam_trans_xy'] is None:
+            st['cam_trans_xy'] = cur_xy
+        else:
+            st['cam_trans_xy'] = 0.35 * cur_xy + 0.65 * st['cam_trans_xy']
+        xyz_rh[:, 0] += st['cam_trans_xy'][0]
+        xyz_rh[:, 1] += st['cam_trans_xy'][1]
+
+        # Causal hysteresis contact detector
+        ank_l, ank_r = xyz_rh[13], xyz_rh[14]
+        min_y = float(min(ank_l[1], ank_r[1]))
+        if st['floor_y'] is None:
+            st['floor_y'] = min_y
+        elif min_y < st['floor_y']:
+            st['floor_y'] = 0.35 * min_y + 0.65 * st['floor_y']
+        else:
+            st['floor_y'] = 0.03 * min_y + 0.97 * st['floor_y']
+
+        if st['prev_ankles'] is None:
+            vl, vr = 0.0, 0.0
+        else:
+            vl = float(np.linalg.norm(ank_l - st['prev_ankles'][0])) / dt
+            vr = float(np.linalg.norm(ank_r - st['prev_ankles'][1])) / dt
+        st['prev_ankles'] = (ank_l.copy(), ank_r.copy())
+
+        for key_c, key_h, v, y in (
+            ('contact_l', 'hold_l', vl, float(ank_l[1])),
+            ('contact_r', 'hold_r', vr, float(ank_r[1])),
+        ):
+            active = st[key_c]
+            hold = st[key_h]
+            if hold > 0:
+                st[key_h] = hold - 1
+            else:
+                if active and (v > 0.45 or y > st['floor_y'] + 0.18):
+                    st[key_c] = False
+                    st[key_h] = 2
+                elif (not active) and v < 0.26 and y <= st['floor_y'] + 0.12:
+                    st[key_c] = True
+                    st[key_h] = 2
+        cl = 1.0 if st['contact_l'] else 0.0
+        cr = 1.0 if st['contact_r'] else 0.0
+
+        face_sem = {}
+        detected_face = False
+        if include_face:
+            f_row = st['face'].step_bgr(bgr, person_bbox=bbox, dt=dt, t=st['t_sim'])
+            detected_face = bool(f_row.get('detected', False))
+            face_sem = f_row.get('semantic') or {}
+
+        return {
+            'ok': True,
+            'engine': 'instant',
+            'format': 'mhr70',
+            'joints3d': np.round(xyz_rh, 4).tolist(),
+            'foot_contacts': [cl, cl, cr, cr],
+            'face_semantic': face_sem,
+            'detected_person': detected_person,
+            'detected_face': detected_face,
             'analyze_ms': round((time.perf_counter() - t0) * 1000.0, 2),
         }

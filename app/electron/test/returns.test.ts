@@ -52,7 +52,8 @@ const IMPLEMENTED = [
   'settings.recordHotkey',
   'logs.sources', 'logs.read', 'logs.errors',
   'services.read', 'services.save', 'services.start', 'services.stop', 'services.restart',
-  'character.expressions', 'avatar.preview.facial', 'motion.tryGenerate', 'mocap.captureVideo', 'avatar.preview.playGenerated',
+  'character.expressions', 'avatar.preview.facial', 'motion.tryGenerate', 'mocap.captureVideo',
+  'mocap.listSources', 'mocap.pushFrame', 'mocap.stopLive', 'avatar.preview.playGenerated',
 ];
 
 /** A platform helper that has every grant and activates what it is asked to. */
@@ -117,6 +118,10 @@ const answers = new Map<string, { status: number; body: unknown }>([
     has_hands: true, has_face: true, face_frames: 42,
     quality: { frames: 60, fps: 30, finger_lateral_max_deg: 0.0, self_collision_frames: 0, stance_hover_mm: 4.2, foot_slide_mm_per_step: 1.8, finite: true },
     timing_ms: { analyze: 420.5, retarget: 120.2, total: 545.1 } } } }],
+  ['POST /mocap/live/frame', { status: 200, body: { ok: true, detected_person: true, detected_face: true, engine: 'instant',
+    timing_ms: { analyze: 38.2, retarget: 2.4, total: 41.0 },
+    pose: { active: true, hips_node: 5, hips_pos: [0, 0.9, 0], bones: [[5, 0, 0, 0, 1]], face: [['eye_open_l', 0.2]] } } }],
+  ['POST /mocap/live/stop', { status: 200, body: { ok: true, pose: { active: false } } }],
   ['GET /motions/gm-0123456789abcdef/meta', { status: 200, body: { length: 4 } }],
   ['GET /motions/gm-0123456789abcdef/keys', { status: 200, body: [] }],
   ['GET /sessions', { status: 200, body: { sessions: [{ session_id: 'session', own: false, target: 'claude', cwd: null, state: 'idle',
@@ -213,6 +218,11 @@ function context(surface: Surface): OpsContext {
     preview: { show: async () => false, hide: () => {}, sequence: async () => {}, progress: new PushSource('progress'), view: () => {},
       control: () => {}, position: new PushSource('position'), facial: async () => false, playGenerated: async () => false,
       packagesChanged: () => {} },
+    mocapLive: {
+      listSources: async () => [{ id: 'screen:1:0', name: '主屏幕', kind: 'screen', thumbnailDataUrl: 'data:image/png;base64,AA==' }],
+      sendLivePose: () => true,
+      setActive: () => {},
+    },
     // The renderer answers each request; one setting it does not take falls back to its default.
     looks: {
       setAppearance: async () => {}, setLayers: async () => {},

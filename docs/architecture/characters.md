@@ -66,6 +66,23 @@ python3 -I -u motion/server.py --token-file <token> --host 127.0.0.1 --port 4883
 
 后端需要环境变量 `CHECKPOINT_DIR`、`CHECKPOINTS_DIR`、`MOTION_QWEN`、`MOTION_QWEN_PROJECTION` 和 `HF_HUB_OFFLINE=1`，含义见 `motion/backend_kimodo.py` 开头；`server.py` 的参数见它开头的 usage。
 
+## 视频动捕服务（可选扩展）
+
+`mocap/` 是外置视频动作捕捉服务，不随 `Agentic Complex.app` 打包；默认插件 `motion_capture` 为关闭、默认配置 `services.mocap` 为 `off`，按需在设置中像 `tts` 与 `motion` 一样启用并配置直连地址、SSH 或本机命令。角色页「动作 → 动捕」支持实时屏幕/窗口共享跟跳、本地视频与网页链接抓取。
+
+| 文件 | 内容 |
+|---|---|
+| `server.py` | HTTP 服务：`GET /health`、`POST /v1/analyze`（整段视频/URL 分析）、`POST /v1/frame`（单帧实时因果推理）、`POST /v1/stream/reset`，均校验 `Authorization: Bearer <token>` |
+| `backend_instant.py` | 因果单帧与整段 InstantHMR（CoreML/MPS/CPU）+ MediaPipe 面部表情与 3D 手部追踪 |
+| `backend_gemx_fah.py` | 高精度 GPU 后端接口适配 |
+| `face_mapper.py` | 混合表情与视线到角色原生 `original-face-controls.json` 映射 |
+
+起服务（本机 `instant` 示例）：
+
+```sh
+python3 -I -u mocap/server.py --backend instant --host 127.0.0.1 --port 48840 --token-file <token>
+```
+
 ## 测试
 
 `characters/` 的 Python 测试需要 NumPy，用[导入外部动作](../guides/motion-import.md#工具环境)里建的 pipeline 环境：

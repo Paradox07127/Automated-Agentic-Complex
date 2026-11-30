@@ -268,14 +268,98 @@ def _build_bone_meta(rig):
     r_foot_id = rig.humanoid['rightFoot']
     if l_toe_id is not None and r_toe_id is not None:
         rest_toe_y = 0.5 * float(rig.rest[l_toe_id, 1, 3] + rig.rest[r_toe_id, 1, 3])
-        foot_fwd_len = float(np.linalg.norm((rig.rest[l_toe_id, :3, 3] - rig.rest[l_foot_id, :3, 3])[[0, 2]]))
+        fwd_vec = (rig.rest[l_toe_id, :3, 3] - rig.rest[l_foot_id, :3, 3]) + (rig.rest[r_toe_id, :3, 3] - rig.rest[r_foot_id, :3, 3])
+        foot_fwd_len = 0.5 * float(np.linalg.norm(fwd_vec[[0, 2]]))
+        fwd_xz = np.array([fwd_vec[0], 0.0, fwd_vec[2]], dtype=float)
+        rig_fwd = unit(fwd_xz) if float(np.linalg.norm(fwd_xz)) > 1e-4 else np.array([0.0, 0.0, 1.0])
     else:
         rest_toe_y = 0.0
         foot_fwd_len = 0.10
+        rig_fwd = np.array([0.0, 0.0, 1.0])
     rest_ankle_y = 0.5 * float(rig.rest[l_foot_id, 1, 3] + rig.rest[r_foot_id, 1, 3])
     rest_heel_pitch = float(np.arctan2(rest_ankle_y - rest_toe_y, max(foot_fwd_len, 1e-4)))
 
-    return child_of, finger_chains, sorted(set(finger_nodes)), rest_toe_y, rest_ankle_y, rest_heel_pitch
+    return child_of, finger_chains, sorted(set(finger_nodes)), rest_toe_y, rest_ankle_y, rest_heel_pitch, rig_fwd
+
+
+def _smooth_gaussian_1d(arr, passes=1):
+    """Zero-phase edge-padded 5-tap Gaussian filter along axis 0."""
+    out = np.asarray(arr, dtype=float).copy()
+    if len(out) < 3 or passes <= 0:
+        return out
+    w = np.array([0.10, 0.22, 0.36, 0.22, 0.10], dtype=float)
+    extra = (1,) * (out.ndim - 1)
+    pad_spec = ((2, 2),) + ((0, 0),) * (out.ndim - 1)
+    for _ in range(passes):
+        p = np.pad(out, pad_spec, mode='edge')
+        out = (
+            w[0].reshape((1,) + extra) * p[:-4]
+            + w[1].reshape((1,) + extra) * p[1:-3]
+            + w[2].reshape((1,) + extra) * p[2:-2]
+            + w[3].reshape((1,) + extra) * p[3:-1]
+            + w[4].reshape((1,) + extra) * p[4:]
+        )
+    return out
+
+
+def _clean_contacts(mask, min_on=4, min_off=3):
+    """Remove isolated contact chatter (< min_on frames) and short swing dropouts (< min_off frames)."""
+    out = np.asarray(mask, dtype=bool).copy()
+    F = len(out)
+    if F < 3:
+        return out
+    for val, min_len in ((False, min_off), (True, min_on)):
+        i = 0
+        while i < F:
+            if out[i] == val:
+                j = i + 1
+                while j < F and out[j] == val:
+                    j += 1
+                if (j - i) < min_len and (val or (i > 0 and j < F)):
+                    out[i:j] = not val
+                i = j
+            else:
+                i += 1
+    return out
+
+
+def _contact_weights(clean_mask, ramp=5):
+    """Smooth continuous [0, 1] contact weight from boolean contact runs to avoid 1-frame snap teleports."""
+    m = np.asarray(clean_mask, dtype=float)
+    F = len(m)
+    if F < 3 or ramp <= 1:
+        return m
+    half = ramp // 2
+    padded = np.pad(m, (half, half), mode='edge')
+    kernel = np.ones(ramp, dtype=float) / float(ramp)
+    return np.clip(np.convolve(padded, kernel, mode='valid')[:F], 0.0, 1.0)
+
+
+def _smooth_quats(Q_seq, node_indices, passes=1):
+    """Hemisphere-aligned zero-phase Gaussian quaternion smoothing on selected nodes."""
+    out = Q_seq.copy()
+    F = len(out)
+    if F < 3 or passes <= 0:
+        return out
+    w = np.array([0.10, 0.22, 0.36, 0.22, 0.10], dtype=float)
+    for nidx in node_indices:
+        q_arr = out[:, nidx, :].copy()
+        for f in range(1, F):
+            if float(np.dot(q_arr[f - 1], q_arr[f])) < 0.0:
+                q_arr[f] *= -1.0
+        for _ in range(passes):
+            p = np.pad(q_arr, ((2, 2), (0, 0)), mode='edge')
+            blended = (
+                w[0] * p[:-4]
+                + w[1] * p[1:-3]
+                + w[2] * p[2:-2]
+                + w[3] * p[3:-1]
+                + w[4] * p[4:]
+            )
+            norms = np.linalg.norm(blended, axis=-1, keepdims=True)
+            q_arr = np.where(norms > 1e-8, blended / np.maximum(norms, 1e-8), q_arr)
+        out[:, nidx, :] = q_arr
+    return out
 
 
 class MocapRetarget:
@@ -316,19 +400,9 @@ class MocapRetarget:
         self.face_profile = _package_face_profile(package)
         self.allowed_face_controls = self.face_profile[0] if self.face_profile is not None else None
 
-    def _solve_frame(self, pts, raw_j, fmt, hand_left, hand_right, contacts_lr, anime_style, flip_yz, ankle_anchor):
+    def _solve_frame(self, pts, raw_j, fmt, hand_left, hand_right, contact_weights_lr, anime_style, flip_yz, ankle_anchor, scale, hip_height):
         rig = self.rig
-        child_of, finger_chains, _, rest_toe_y, rest_ankle_y, rest_heel_pitch = self.meta
-
-        src_leg = float(
-            np.linalg.norm(pts['leftLowerLeg'] - pts['leftUpperLeg'])
-            + np.linalg.norm(pts['leftFoot'] - pts['leftLowerLeg'])
-        )
-        rig_leg = float(
-            np.linalg.norm(rig.rest[rig.humanoid['leftLowerLeg'], :3, 3] - rig.rest[rig.humanoid['leftUpperLeg'], :3, 3])
-            + np.linalg.norm(rig.rest[rig.humanoid['leftFoot'], :3, 3] - rig.rest[rig.humanoid['leftLowerLeg'], :3, 3])
-        )
-        scale = rig_leg / max(src_leg, 0.2)
+        child_of, finger_chains, _, rest_toe_y, rest_ankle_y, rest_heel_pitch, rig_fwd = self.meta
 
         q = rig.q0.copy()
         t = rig.t0.copy()
@@ -348,16 +422,9 @@ class MocapRetarget:
             target_hip_R = hip_delta @ rig.restR[rig.hips]
         rig.set_world_rotation(q, t, rig.hips, target_hip_R)
 
-        # Pelvis horizontal XZ motion (root centered at frame 0) + vertical height from lower leg reach
+        # Pelvis horizontal XZ motion (root centered at frame 0) + smoothed continuous floor-supported hip height
         t[rig.hips, 0] = float(np.clip(pts['hips'][0] * scale, -1.5, 1.5))
         t[rig.hips, 2] = float(np.clip(pts['hips'][2] * scale, -1.5, 1.5))
-        if pts['leftFoot'][1] <= pts['rightFoot'][1]:
-            src_hip_ankle = float(np.linalg.norm(pts['leftUpperLeg'] - pts['leftFoot']))
-            rig_hip_y_off = float(rig.rest[rig.hips, 1, 3] - rig.rest[rig.humanoid['leftUpperLeg'], 1, 3])
-        else:
-            src_hip_ankle = float(np.linalg.norm(pts['rightUpperLeg'] - pts['rightFoot']))
-            rig_hip_y_off = float(rig.rest[rig.hips, 1, 3] - rig.rest[rig.humanoid['rightUpperLeg'], 1, 3])
-        hip_height = src_hip_ankle * scale + rest_ankle_y + rig_hip_y_off * 0.1
         t[rig.hips, 1] = float(np.clip(hip_height, 0.35, 1.35))
 
         for hname, child_key in (('spine', 'chest'), ('chest', 'upperChest'), ('upperChest', 'neck'), ('neck', 'head')):
@@ -428,10 +495,26 @@ class MocapRetarget:
             des_dir = unit(pts[tkey] - pts[fkey])
             rig.set_world_rotation(q, t, foot, swing(cur_dir, des_dir) @ rig.rotations(w[foot]))
 
-        # V2/V3: Contact-driven high-heel dual-pivot leg IK + world XZ contact anchor
+        # V2/V3: Contact-driven high-heel dual-pivot leg IK + anatomical knee pole + world XZ contact anchor
         if anime_style:
             world_now = rig.fk(q, t)
-            for side, fkey, tkey, is_contact in (('L', 'leftFoot', 'leftToes', contacts_lr[0]), ('R', 'rightFoot', 'rightToes', contacts_lr[1])):
+            knee_fwd_raw = hip_delta @ rig_fwd
+            knee_fwd = unit(np.array([knee_fwd_raw[0], 0.0, knee_fwd_raw[2]], dtype=float))
+            if float(np.linalg.norm(knee_fwd)) < 1e-4:
+                knee_fwd = rig_fwd
+
+            def _leg_hint(th_pos, ca_pos, desired_pos):
+                d = unit(desired_pos - th_pos)
+                k_vec = ca_pos - th_pos
+                k_perp = k_vec - float(np.dot(k_vec, d)) * d
+                if float(np.dot(k_perp, knee_fwd)) < 0.0:
+                    k_perp = k_perp - float(np.dot(k_perp, knee_fwd)) * knee_fwd
+                comb = k_perp + 0.35 * knee_fwd
+                return unit(comb) if float(np.linalg.norm(comb)) > 1e-4 else knee_fwd
+
+            leg_targets = {}
+            max_overshoot = 0.0
+            for side, fkey, tkey, w_c in (('L', 'leftFoot', 'leftToes', float(contact_weights_lr[0])), ('R', 'rightFoot', 'rightToes', float(contact_weights_lr[1]))):
                 th = rig.humanoid[bone(side, 'UpperLeg')]
                 ca = rig.humanoid[bone(side, 'LowerLeg')]
                 fo = rig.humanoid[bone(side, 'Foot')]
@@ -439,39 +522,57 @@ class MocapRetarget:
                 ankle_pos = world_now[fo, :3, 3].copy()
                 toe_pos = world_now[to, :3, 3].copy() if to is not None else ankle_pos.copy()
 
-                if is_contact:
+                if w_c > 0.02:
                     if ankle_anchor[side] is None:
                         ankle_anchor[side] = ankle_pos[[0, 2]].copy()
                     else:
-                        ankle_anchor[side] = 0.85 * ankle_anchor[side] + 0.15 * ankle_pos[[0, 2]]
+                        # Tighter hold when firmly planted; gently relax during transition ramp
+                        hold = 0.90 if w_c > 0.8 else 0.70
+                        ankle_anchor[side] = hold * ankle_anchor[side] + (1.0 - hold) * ankle_pos[[0, 2]]
                     src_fwd = pts[tkey] - pts[fkey]
                     src_pitch = float(np.arctan2(pts[fkey][1] - pts[tkey][1], max(np.linalg.norm(src_fwd[[0, 2]]), 1e-4)))
                     toe_target = toe_pos.copy()
                     toe_target[1] = rest_toe_y
-                    if src_pitch > rest_heel_pitch + 0.12 and to is not None:
+                    alpha_tip = float(np.clip((src_pitch - (rest_heel_pitch + 0.06)) / 0.16, 0.0, 1.0)) if to is not None else 0.0
+                    flat_ankle = np.array([ankle_anchor[side][0], rest_ankle_y, ankle_anchor[side][1]])
+                    if alpha_tip > 1e-3 and to is not None:
                         fwd_xz = unit(np.array([toe_pos[0] - ankle_pos[0], 0.0, toe_pos[2] - ankle_pos[2]]))
                         foot_len = float(np.linalg.norm(rig.rest[to, :3, 3] - rig.rest[fo, :3, 3]))
-                        desired_ankle = toe_target - fwd_xz * (foot_len * np.cos(src_pitch))
-                        desired_ankle[1] = rest_toe_y + foot_len * np.sin(src_pitch)
+                        tip_ankle = toe_target - fwd_xz * (foot_len * np.cos(src_pitch))
+                        tip_ankle[1] = rest_toe_y + foot_len * np.sin(src_pitch)
+                        stance_ankle = (1.0 - alpha_tip) * flat_ankle + alpha_tip * tip_ankle
                     else:
-                        desired_ankle = np.array([ankle_anchor[side][0], rest_ankle_y, ankle_anchor[side][1]])
-                    hint = world_now[ca, :3, 3] - world_now[th, :3, 3]
-                    overshoot = rig.solve_limb(q, t, (th, ca, fo), desired_ankle, hint=hint)
-                    if overshoot > 0.002:
-                        t[rig.hips, 1] = max(0.30, t[rig.hips, 1] - overshoot - 0.002)
-                        rig.solve_limb(q, t, (th, ca, fo), desired_ankle, hint=hint)
-                    if to is not None:
-                        w_ft = rig.fk(q, t, [fo, to])
-                        t_fwd = w_ft[to, :3, 3] - w_ft[fo, :3, 3]
-                        flat_fwd = np.array([t_fwd[0], 0.0, t_fwd[2]])
-                        if np.linalg.norm(flat_fwd) > 1e-4:
-                            rig.set_world_rotation(q, t, to, swing(unit(t_fwd), unit(flat_fwd)) @ rig.rotations(w_ft[to]))
+                        stance_ankle = flat_ankle
+                    fk_safe = ankle_pos.copy()
+                    fk_safe[1] = max(fk_safe[1], rest_ankle_y)
+                    desired_ankle = (1.0 - w_c) * fk_safe + w_c * stance_ankle
+                    clamp_toe = True
                 else:
                     ankle_anchor[side] = None
+                    desired_ankle = ankle_pos.copy()
                     if toe_pos[1] < rest_toe_y:
-                        lift = rest_toe_y - toe_pos[1]
-                        desired_ankle = ankle_pos + np.array([0.0, lift, 0.0])
-                        rig.solve_limb(q, t, (th, ca, fo), desired_ankle, hint=world_now[ca, :3, 3] - world_now[th, :3, 3])
+                        desired_ankle[1] += rest_toe_y - toe_pos[1]
+                    desired_ankle[1] = max(desired_ankle[1], rest_ankle_y)
+                    clamp_toe = False
+
+                hint = _leg_hint(world_now[th, :3, 3], world_now[ca, :3, 3], desired_ankle)
+                overshoot = rig.solve_limb(q, t, (th, ca, fo), desired_ankle, hint=hint)
+                max_overshoot = max(max_overshoot, float(overshoot))
+                leg_targets[side] = (th, ca, fo, to, desired_ankle, clamp_toe)
+
+            if max_overshoot > 0.002:
+                t[rig.hips, 1] = max(0.30, t[rig.hips, 1] - max_overshoot - 0.002)
+            world_adj = rig.fk(q, t)
+            for side in ('L', 'R'):
+                th, ca, fo, to, desired_ankle, clamp_toe = leg_targets[side]
+                hint = _leg_hint(world_adj[th, :3, 3], world_adj[ca, :3, 3], desired_ankle)
+                rig.solve_limb(q, t, (th, ca, fo), desired_ankle, hint=hint)
+                if clamp_toe and to is not None:
+                    w_ft = rig.fk(q, t, [fo, to])
+                    t_fwd = w_ft[to, :3, 3] - w_ft[fo, :3, 3]
+                    flat_fwd = np.array([t_fwd[0], 0.0, t_fwd[2]])
+                    if np.linalg.norm(flat_fwd) > 1e-4:
+                        rig.set_world_rotation(q, t, to, swing(unit(t_fwd), unit(flat_fwd)) @ rig.rotations(w_ft[to]))
 
             # V3 Self-collision capsules: torso vs forearms/hands + left vs right hand
             world_v3 = rig.fk(q, t)
@@ -567,7 +668,7 @@ class MocapRetarget:
 
     def _compute_quality(self, Q, T, contacts_used):
         rig = self.rig
-        _, finger_chains, _, rest_toe_y, _, _ = self.meta
+        _, finger_chains, _, rest_toe_y, _, _, _ = self.meta
         F = len(Q)
         world = rig.fk(Q, T)
 
@@ -584,6 +685,17 @@ class MocapRetarget:
             if both.any():
                 dxz = np.linalg.norm(pos[1:, [0, 2]] - pos[:-1, [0, 2]], axis=-1) * 1000.0
                 slides_mm.extend(dxz[both].tolist())
+
+        leg_step_degs = []
+        if F > 1:
+            for lname in ('leftUpperLeg', 'leftLowerLeg', 'rightUpperLeg', 'rightLowerLeg', 'leftFoot', 'rightFoot'):
+                if lname in rig.humanoid:
+                    nidx = rig.humanoid[lname]
+                    dots = np.clip(np.abs(np.sum(Q[1:, nidx] * Q[:-1, nidx], axis=-1)), 0.0, 1.0)
+                    angs = np.degrees(2.0 * np.arccos(dots))
+                    leg_step_degs.append(float(np.max(angs)))
+
+        transitions = int(np.sum(np.abs(np.diff(contacts_used.astype(int), axis=0)))) if F > 1 else 0
 
         lat_angles = []
         for side in ('L', 'R'):
@@ -623,6 +735,8 @@ class MocapRetarget:
             'self_collision_frames': int(col_frames),
             'stance_hover_mm': round(float(np.mean(hover_mm)), 2) if hover_mm else None,
             'foot_slide_mm_per_step': round(float(np.mean(slides_mm)), 2) if slides_mm else None,
+            'contact_transitions': transitions,
+            'leg_max_step_deg': round(float(max(leg_step_degs)), 2) if leg_step_degs else 0.0,
             'finite': bool(np.isfinite(Q).all() and np.isfinite(T).all()),
         }
 
@@ -664,18 +778,55 @@ class MocapRetarget:
             p['hips'][0] -= root0_xz[0]
             p['hips'][2] -= root0_xz[1]
 
-        # Derive per-frame L/R stance contacts
+        # Sequence-constant median leg scale and zero-phase pre-smoothing of lower-body landmarks
+        rig = self.rig
+        rig_leg = float(
+            np.linalg.norm(rig.rest[rig.humanoid['leftLowerLeg'], :3, 3] - rig.rest[rig.humanoid['leftUpperLeg'], :3, 3])
+            + np.linalg.norm(rig.rest[rig.humanoid['leftFoot'], :3, 3] - rig.rest[rig.humanoid['leftLowerLeg'], :3, 3])
+        )
+        src_legs = np.array([
+            0.5 * (
+                float(np.linalg.norm(p['leftLowerLeg'] - p['leftUpperLeg']) + np.linalg.norm(p['leftFoot'] - p['leftLowerLeg']))
+                + float(np.linalg.norm(p['rightLowerLeg'] - p['rightUpperLeg']) + np.linalg.norm(p['rightFoot'] - p['rightLowerLeg']))
+            )
+            for p, _ in body_seq
+        ], dtype=float)
+        scale = rig_leg / max(float(np.median(src_legs)), 0.2)
+
+        for key in ('hips', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'leftToes', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'rightToes'):
+            smoothed = _smooth_gaussian_1d(np.array([p[key] for p, _ in body_seq], dtype=float), passes=1)
+            for f in range(F):
+                body_seq[f][0][key] = smoothed[f]
+
+        # Smooth pelvis height via softmin across L/R hip-to-ankle extension instead of hard left<=right switches
+        _, _, finger_nodes, _, rest_ankle_y, _, _ = self.meta
+        rig_hip_y_off = 0.5 * float(
+            (rig.rest[rig.hips, 1, 3] - rig.rest[rig.humanoid['leftUpperLeg'], 1, 3])
+            + (rig.rest[rig.hips, 1, 3] - rig.rest[rig.humanoid['rightUpperLeg'], 1, 3])
+        )
+        raw_heights = np.empty(F, dtype=float)
+        for f, (p, _) in enumerate(body_seq):
+            d_l = float(np.linalg.norm(p['leftUpperLeg'] - p['leftFoot']))
+            d_r = float(np.linalg.norm(p['rightUpperLeg'] - p['rightFoot']))
+            y_diff = (p['leftFoot'][1] - p['rightFoot'][1]) / 0.04
+            w_l = 1.0 / (1.0 + float(np.exp(np.clip(y_diff, -20.0, 20.0))))
+            src_hip_ankle = w_l * d_l + (1.0 - w_l) * d_r
+            raw_heights[f] = src_hip_ankle * scale + rest_ankle_y + rig_hip_y_off * 0.1
+        hip_heights = _smooth_gaussian_1d(raw_heights, passes=2)
+
+        # Derive clean de-glitched L/R stance contacts + smooth continuous blend weights
         if foot_contacts is not None and foot_contacts.shape == (F, 4):
-            contacts_used = np.column_stack([
-                (foot_contacts[:, 0] > 0.5) | (foot_contacts[:, 1] > 0.5),
-                (foot_contacts[:, 2] > 0.5) | (foot_contacts[:, 3] > 0.5),
-            ])
+            raw_l = (foot_contacts[:, 0] > 0.5) | (foot_contacts[:, 1] > 0.5)
+            raw_r = (foot_contacts[:, 2] > 0.5) | (foot_contacts[:, 3] > 0.5)
         else:
             la = np.array([p['leftFoot'] for p, _ in body_seq])
             ra = np.array([p['rightFoot'] for p, _ in body_seq])
             vl = np.linalg.norm(np.diff(la, axis=0, prepend=la[:1]), axis=-1) * FPS
             vr = np.linalg.norm(np.diff(ra, axis=0, prepend=ra[:1]), axis=-1) * FPS
-            contacts_used = np.column_stack([vl < 0.25, vr < 0.25])
+            raw_l = vl < 0.28
+            raw_r = vr < 0.28
+        contacts_used = np.column_stack([_clean_contacts(raw_l), _clean_contacts(raw_r)])
+        weights_lr = np.column_stack([_contact_weights(contacts_used[:, 0]), _contact_weights(contacts_used[:, 1])])
 
         Q = np.zeros((F, self.rig.N, 4), dtype=float)
         T = np.zeros((F, self.rig.N, 3), dtype=float)
@@ -683,14 +834,22 @@ class MocapRetarget:
         for f in range(F):
             hl = hands_left[f] if hands_left is not None and (hands_valid is None or bool(hands_valid[f, 0])) else None
             hr = hands_right[f] if hands_right is not None and (hands_valid is None or bool(hands_valid[f, 1])) else None
+            c_pair = (float(weights_lr[f, 0]), float(weights_lr[f, 1])) if anime_style else (0.0, 0.0)
             Q[f], T[f] = self._solve_frame(
                 body_seq[f][0], body_seq[f][1], fmt, hl, hr,
-                (bool(contacts_used[f, 0]), bool(contacts_used[f, 1])),
-                anime_style, flip_yz, ankle_anchor,
+                c_pair, anime_style, flip_yz, ankle_anchor, scale, float(hip_heights[f]),
             )
 
+        if anime_style:
+            leg_nodes = [
+                rig.humanoid[k]
+                for k in ('hips', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'leftToes', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'rightToes')
+                if k in rig.humanoid
+            ]
+            Q = _smooth_quats(Q, leg_nodes, passes=1)
+            T[:, rig.hips, :] = _smooth_gaussian_1d(T[:, rig.hips, :], passes=1)
+
         quality = self._compute_quality(Q, T, contacts_used)
-        _, _, finger_nodes, _, _, _ = self.meta
         q, t = self.rig.unity_pose(Q, T)
         if self.secondary is not None:
             saved_fingers = q[:, finger_nodes].copy() if finger_nodes else None
@@ -806,3 +965,162 @@ class MocapRetarget:
             'detected_frames': detected_count,
             'frames': frames_out,
         }
+
+    def step_live(self, frame_doc, state, *, anime_style=True, include_hands=True, include_face=True):
+        """Causally retarget one streamed frame_doc to a compact Unity-space live pose dict."""
+        fmt = frame_doc.get('format')
+        need(fmt in ('soma77', 'mhr70'), 'unsupported_mocap_format')
+        raw_j = np.asarray(frame_doc.get('joints3d'), dtype=float)
+        if fmt == 'soma77':
+            need(raw_j.shape == (77, 3), 'invalid_soma77_shape')
+        else:
+            need(raw_j.ndim == 2 and raw_j.shape[0] >= 65 and raw_j.shape[1] == 3, 'invalid_mhr70_shape')
+        need(bool(np.isfinite(raw_j).all()), 'nonfinite_motion')
+
+        if state.flip_yz is None:
+            state.flip_yz = bool(_torso_dy(raw_j, fmt) < 0)
+        p, norm_j = _body_points(raw_j, fmt)
+        if state.root0_xz is None:
+            state.root0_xz = p['hips'][[0, 2]].copy()
+        p['hips'] = p['hips'].copy()
+        p['hips'][0] -= state.root0_xz[0]
+        p['hips'][2] -= state.root0_xz[1]
+
+        # Running causal leg scale: adapt fast over first 15 frames, then very slow EMA
+        src_leg = 0.5 * (
+            float(np.linalg.norm(p['leftLowerLeg'] - p['leftUpperLeg']) + np.linalg.norm(p['leftFoot'] - p['leftLowerLeg']))
+            + float(np.linalg.norm(p['rightLowerLeg'] - p['rightUpperLeg']) + np.linalg.norm(p['rightFoot'] - p['rightLowerLeg']))
+        )
+        state.src_leg_samples.append(max(src_leg, 0.2))
+        if len(state.src_leg_samples) > 15:
+            state.src_leg_samples.pop(0)
+        med_leg = float(np.median(state.src_leg_samples))
+        rig = self.rig
+        rig_leg = float(
+            np.linalg.norm(rig.rest[rig.humanoid['leftLowerLeg'], :3, 3] - rig.rest[rig.humanoid['leftUpperLeg'], :3, 3])
+            + np.linalg.norm(rig.rest[rig.humanoid['leftFoot'], :3, 3] - rig.rest[rig.humanoid['leftLowerLeg'], :3, 3])
+        )
+        scale_obs = rig_leg / max(med_leg, 0.2)
+        if state.scale is None:
+            state.scale = scale_obs
+        elif state.frame_idx < 15:
+            state.scale = 0.25 * scale_obs + 0.75 * state.scale
+        else:
+            state.scale = 0.02 * scale_obs + 0.98 * state.scale
+        scale = state.scale
+
+        # Causal EMA on lower-body landmarks
+        for key in ('hips', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'leftToes', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'rightToes'):
+            if key in state.lower_pts:
+                p[key] = 0.55 * p[key] + 0.45 * state.lower_pts[key]
+            state.lower_pts[key] = p[key].copy()
+
+        # Softmin hip height + causal EMA
+        _, _, finger_nodes, _, rest_ankle_y, _, _ = self.meta
+        rig_hip_y_off = 0.5 * float(
+            (rig.rest[rig.hips, 1, 3] - rig.rest[rig.humanoid['leftUpperLeg'], 1, 3])
+            + (rig.rest[rig.hips, 1, 3] - rig.rest[rig.humanoid['rightUpperLeg'], 1, 3])
+        )
+        d_l = float(np.linalg.norm(p['leftUpperLeg'] - p['leftFoot']))
+        d_r = float(np.linalg.norm(p['rightUpperLeg'] - p['rightFoot']))
+        y_diff = (p['leftFoot'][1] - p['rightFoot'][1]) / 0.04
+        w_l = 1.0 / (1.0 + float(np.exp(np.clip(y_diff, -20.0, 20.0))))
+        raw_h = (w_l * d_l + (1.0 - w_l) * d_r) * scale + rest_ankle_y + rig_hip_y_off * 0.1
+        if state.hip_height is None:
+            state.hip_height = raw_h
+        else:
+            state.hip_height = 0.35 * raw_h + 0.65 * state.hip_height
+
+        # Causal contact ramp (+-0.22 per frame)
+        fc = frame_doc.get('foot_contacts') or [0.0, 0.0, 0.0, 0.0]
+        tgt_l = 1.0 if (fc[0] > 0.5 or fc[1] > 0.5) else 0.0
+        tgt_r = 1.0 if (fc[2] > 0.5 or fc[3] > 0.5) else 0.0
+        for idx, tgt in ((0, tgt_l), (1, tgt_r)):
+            diff = tgt - state.contact_w[idx]
+            step = min(0.22, max(-0.22, diff))
+            state.contact_w[idx] = float(np.clip(state.contact_w[idx] + step, 0.0, 1.0))
+        c_pair = (state.contact_w[0], state.contact_w[1]) if anime_style else (0.0, 0.0)
+
+        hl = None
+        hr = None
+        if include_hands and isinstance(frame_doc.get('hands_left'), list):
+            arr = np.asarray(frame_doc['hands_left'], dtype=float)
+            if arr.ndim == 2 and arr.shape[0] in (21, 25) and arr.shape[1] == 3:
+                hl = arr
+        if include_hands and isinstance(frame_doc.get('hands_right'), list):
+            arr = np.asarray(frame_doc['hands_right'], dtype=float)
+            if arr.ndim == 2 and arr.shape[0] in (21, 25) and arr.shape[1] == 3:
+                hr = arr
+
+        q_raw, t_raw = self._solve_frame(
+            p, norm_j, fmt, hl, hr, c_pair,
+            bool(anime_style), state.flip_yz, state.ankle_anchor, scale, state.hip_height,
+        )
+
+        # Causal hemisphere-aligned SLERP smoothing across consecutive frames
+        driven_nodes = getattr(self, '_live_nodes', None)
+        if driven_nodes is None:
+            driven_nodes = sorted(set(rig.humanoid.values()) | set(finger_nodes))
+            self._live_nodes = driven_nodes
+            self._live_lower_set = {
+                rig.humanoid[k]
+                for k in ('hips', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'leftToes', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'rightToes')
+                if k in rig.humanoid
+            }
+        if state.prev_q is not None:
+            lower_set = self._live_lower_set
+            for nidx in driven_nodes:
+                alpha = 0.55 if nidx in lower_set else 0.70
+                prev_q = state.prev_q[nidx]
+                cur_q = q_raw[nidx]
+                if float(np.dot(prev_q, cur_q)) < 0.0:
+                    cur_q = -cur_q
+                blended = (1.0 - alpha) * prev_q + alpha * cur_q
+                nm = float(np.linalg.norm(blended))
+                if nm > 1e-8:
+                    q_raw[nidx] = blended / nm
+            t_raw[rig.hips] = 0.50 * t_raw[rig.hips] + 0.50 * state.prev_hips_t
+        state.prev_q = q_raw.copy()
+        state.prev_hips_t = t_raw[rig.hips].copy()
+        state.frame_idx += 1
+
+        q_u, t_u = self.rig.unity_pose(q_raw, t_raw)
+        face_items = []
+        if include_face and isinstance(frame_doc.get('face_semantic'), dict):
+            mapped = self._semantic_to_controls(frame_doc['face_semantic'])
+            allowed = self.allowed_face_controls
+            for name, val in mapped.items():
+                if allowed is not None and name not in allowed:
+                    continue
+                if isinstance(val, (int, float)) and np.isfinite(val):
+                    w = float(np.clip(val, 0.0, 1.0))
+                    if w > 0.01:
+                        face_items.append([str(name), round(w, 3)])
+
+        return {
+            'active': True,
+            'hips_node': int(rig.hips),
+            'hips_pos': [round(float(x), 4) for x in t_u[rig.hips]],
+            'bones': [
+                [int(nidx), round(float(q_u[nidx, 0]), 4), round(float(q_u[nidx, 1]), 4), round(float(q_u[nidx, 2]), 4), round(float(q_u[nidx, 3]), 4)]
+                for nidx in driven_nodes
+            ],
+            'face': face_items,
+        }
+
+
+class LiveRetargetState:
+    """Mutable per-stream causal state for MocapRetarget.step_live."""
+
+    def __init__(self):
+        self.frame_idx = 0
+        self.flip_yz = None
+        self.root0_xz = None
+        self.src_leg_samples = []
+        self.scale = None
+        self.lower_pts = {}
+        self.hip_height = None
+        self.contact_w = [1.0, 1.0]
+        self.ankle_anchor = {'L': None, 'R': None}
+        self.prev_q = None
+        self.prev_hips_t = None
