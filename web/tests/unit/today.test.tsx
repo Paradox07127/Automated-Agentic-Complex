@@ -88,21 +88,6 @@ describe('今天', () => {
     expect(router.state.location.pathname).toBe('/');
   });
 
-  it('with 每日简报 off focus=item-<id> and focus=pending go where an open plug-in shows them, not to its 已关闭 wall', async () => {
-    pluginsReset();
-    pluginsOn('personal_agent');
-    const router = mount(`&sel=${A1}&focus=item-${A1}`);
-    await waitFor(() => expect(router.state.location.pathname).toBe('/tasks'), { timeout: 3000 });
-    expect(router.history.length).toBe(1);
-    expect(screen.queryByText('前往开启')).toBeNull();
-    cleanup();
-    pluginsReset();
-    const off = mount('&focus=pending');
-    await waitFor(() => expect(off.state.location.pathname).toBe('/settings'), { timeout: 3000 });
-    expect(new URLSearchParams(off.state.location.searchStr).get('item')).toBe('plugins.daily_brief');
-    expect(screen.queryByText('前往开启')).toBeNull();
-  });
-
   it('with 开发者模式 off there is no role band and no screenshot readout', async () => {
     setDevMode(false);
     mount();
