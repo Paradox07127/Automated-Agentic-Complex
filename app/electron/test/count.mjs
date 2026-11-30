@@ -12,10 +12,11 @@ process.stdout.write(out);
 const count = (key) => Number(new RegExp(`^# ${key} (\\d+)\\r?$`, 'm').exec(out)?.[1] ?? 0);
 const [pass, fail, skipped] = [count('pass'), count('fail'), count('skipped')];
 console.log(`${label} ${pass} passed ${fail} failed ${skipped} skipped`);
-// AAC_REQUIRE_PASS: a pattern at least one passed (not skipped) test name must match, so a host missing what those tests
-// need fails instead of skipping them all.
+// AAC_REQUIRE_PASS: a pattern of test names; at least one test must match it and every one that does must pass, not
+// skip, so a host missing what some of those tests need fails instead of skipping them.
 const required = process.env.AAC_REQUIRE_PASS ? new RegExp(process.env.AAC_REQUIRE_PASS) : null;
-const requiredPassed = !required || out.split(/\r?\n/).some((l) => /^ok \d+ - /.test(l) && !/# SKIP/.test(l) && required.test(l));
-if (!requiredPassed) console.log(`${label} no passed test matches AAC_REQUIRE_PASS ${required}`);
+const matching = required ? out.split(/\r?\n/).filter((l) => /^(not )?ok \d+ - /.test(l) && required.test(l)) : [];
+const requiredPassed = !required || (matching.length > 0 && matching.every((l) => /^ok /.test(l) && !/# SKIP/.test(l)));
+if (!requiredPassed) console.log(`${label} not every test matching AAC_REQUIRE_PASS ${required} passed (${matching.length} matched)`);
 // Not process.exit: on macOS it drops what a pipe has not taken yet.
 process.exitCode = run.status === 0 && fail === 0 && pass > 0 && requiredPassed ? 0 : 1;

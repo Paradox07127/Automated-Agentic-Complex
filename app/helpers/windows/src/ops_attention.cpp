@@ -156,7 +156,7 @@ void key_action(const RAWKEYBOARD& key, bool synthetic) {
 }
 
 // Counts only whether a key went down, never which one; the push-to-talk key is ops_voice.cpp's and the actions are
-// key_action's. Windows sends no mouse_up.
+// key_action's.
 void raw_input(HRAWINPUT handle) {
     RAWINPUT raw{};
     UINT size = sizeof raw;
@@ -187,6 +187,10 @@ void raw_input(HRAWINPUT handle) {
                    RI_MOUSE_BUTTON_4_DOWN | RI_MOUSE_BUTTON_5_DOWN)) {
         g_last_click = now;
         activity("mouse_down", nullptr, now);
+    }
+    if (buttons & (RI_MOUSE_LEFT_BUTTON_UP | RI_MOUSE_RIGHT_BUTTON_UP | RI_MOUSE_MIDDLE_BUTTON_UP |
+                   RI_MOUSE_BUTTON_4_UP | RI_MOUSE_BUTTON_5_UP)) {
+        activity("mouse_up", nullptr, now);
     }
     if (buttons & (RI_MOUSE_WHEEL | RI_MOUSE_HWHEEL)) {
         ++g_scrolls;

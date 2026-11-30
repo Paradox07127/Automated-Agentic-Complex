@@ -1,5 +1,5 @@
 // The C12 ops this helper implements with plain Win32 and COM: screens, windows, permissions, clipboard.read
-// (text only), apps.running, apps.activate, ax.video_rect and process.usage.
+// (files, URL, text), apps.running, apps.activate, ax.video_rect and process.usage.
 #define NOMINMAX
 #include <windows.h>
 #include <appmodel.h>
@@ -8,6 +8,7 @@
 #include <mmdeviceapi.h>
 #include <objbase.h>
 #include <psapi.h>
+#include <shellapi.h>
 #include <shellscalingapi.h>
 #include <tlhelp32.h>
 #include <winver.h>
@@ -202,8 +203,19 @@ bool clipboard_concealed() {
     return refused;
 }
 
-// The Windows clipboard holds one item; it carries text when CF_UNICODETEXT is on it.
-Outcome clipboard_read(const json::Value&) {
+// A wide-string clipboard format up to its first NUL; empty when the format is absent.
+std::string clipboard_wide(UINT format) {
+    HANDLE data = format && IsClipboardFormatAvailable(format) ? GetClipboardData(format) : nullptr;
+    const wchar_t* chars = data ? static_cast<const wchar_t*>(GlobalLock(data)) : nullptr;
+    if (!chars) return {};
+    std::string text = utf8(chars, wcsnlen(chars, GlobalSize(data) / sizeof(wchar_t)));
+    GlobalUnlock(data);
+    return text;
+}
+
+// The Windows clipboard holds one item, or one per file of its CF_HDROP. As on macOS an item carries its file's
+// full path, else the URL of UniformResourceLocatorW, else CF_UNICODETEXT's text.
+Outcome clipboard_read(const json::Value& params) {
     bool open = false;
     for (int attempt = 0; attempt < 10 && !(open = OpenClipboard(nullptr) != 0); ++attempt) Sleep(20);
     if (!open) return failure("internal", "another program holds the clipboard open", true);
@@ -214,16 +226,26 @@ Outcome clipboard_read(const json::Value&) {
         for (UINT format = EnumClipboardFormats(0); format; format = EnumClipboardFormats(format)) {
             types.push(json::str(format_name(format)));
         }
-        if (!types.values.empty()) {
+        HDROP drop = IsClipboardFormatAvailable(CF_HDROP) ? static_cast<HDROP>(GetClipboardData(CF_HDROP)) : nullptr;
+        UINT files = drop ? DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0) : 0;
+        if (files > 1 && flag(params, "first_only")) files = 1;
+        for (UINT index = 0; index < files; ++index) {
+            UINT length = DragQueryFileW(drop, index, nullptr, 0);
+            std::wstring path(length + 1, L'\0');
+            json::Value item = json::object();
+            item.set("types", types);
+            if (length && DragQueryFileW(drop, index, path.data(), length + 1) == length) {
+                item.set("file", json::str(utf8(path.data(), length)));
+            }
+            items.push(std::move(item));
+        }
+        if (!files && !types.values.empty()) {
             json::Value item = json::object();
             item.set("types", std::move(types));
-            HANDLE data = IsClipboardFormatAvailable(CF_UNICODETEXT) ? GetClipboardData(CF_UNICODETEXT) : nullptr;
-            const wchar_t* chars = data ? static_cast<const wchar_t*>(GlobalLock(data)) : nullptr;
-            if (chars) {
-                std::string text = utf8(chars, wcsnlen(chars, GlobalSize(data) / sizeof(wchar_t)));
-                GlobalUnlock(data);
-                item.set("text", json::str(std::move(text)));
-            }
+            std::string url = clipboard_wide(RegisterClipboardFormatW(L"UniformResourceLocatorW"));
+            std::string text = url.empty() ? clipboard_wide(CF_UNICODETEXT) : std::string();
+            if (!url.empty()) item.set("url", json::str(std::move(url)));
+            else if (!text.empty()) item.set("text", json::str(std::move(text)));
             items.push(std::move(item));
         }
     }

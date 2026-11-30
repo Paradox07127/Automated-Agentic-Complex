@@ -1,7 +1,7 @@
 {
  "schema": "endfield-cross-paths/v1",
  "roots": {
-  "host": ["app/electron/src/", "app/helpers/mac/Sources/", "app/Resources/parent_watch.py"],
+  "host": ["app/electron/src/", "app/helpers/mac/Sources/", "app/helpers/windows/src/", "app/Resources/parent_watch.py"],
   "renderer": [],
   "web-ui": ["web/src/", "web/main.html", "web/stack.html", "protocol/ui-bridge/routes.json"],
   "agentd": ["agent/agentd/", "app/Resources/agentd_launcher.py",
