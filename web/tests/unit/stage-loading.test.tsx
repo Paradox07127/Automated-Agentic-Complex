@@ -55,14 +55,52 @@ for (const [page, props] of [['character', stageProps], ['MMD', mmdProps]] as co
       expect(screen.queryByText(/正在载入预览/)).toBeNull();
       act(() => push(null));
       await act(async () => draw(true));
-      expect(bar()).toBeNull();
+      // The ended load stays at 100 % for the bar's done sweep, then goes.
+      expect(bar()?.getAttribute('aria-valuenow')).toBe('100');
+      expect(bar()?.hasAttribute('data-done')).toBe(true);
+      await waitFor(() => expect(bar()).toBeNull());
       expect(portrait()).toBeNull();
+    });
+
+    it('drops the bar at once when the load fails', async () => {
+      render(view());
+      await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
+      act(() => push({ fraction: 0.56 }));
+      await act(async () => draw(false));
+      expect(bar()).toBeNull();
+    });
+
+    it('drops the bar at once when the load ends after its own 100 % sweep', async () => {
+      render(view());
+      await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
+      act(() => push({ fraction: 1 }));
+      await waitFor(() => expect(bar()?.hasAttribute('data-done')).toBe(true));
+      await new Promise((r) => setTimeout(r, 500));
+      expect(bar()).not.toBeNull();
+      act(() => push(null));
+      await act(async () => draw(true));
+      expect(bar()).toBeNull();
+    });
+
+    it('skips the done sweep with reduced motion', async () => {
+      document.documentElement.setAttribute('data-reduce-motion', '');
+      try {
+        render(view());
+        await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
+        act(() => push(null));
+        await act(async () => draw(true));
+        await act(async () => new Promise((r) => setTimeout(r, 0)));
+        expect(bar()).toBeNull();
+      } finally {
+        document.documentElement.removeAttribute('data-reduce-motion');
+      }
     });
 
     it('keeps the old frame for a clip-only reload: no bar, no portrait', async () => {
       const { rerender } = render(view());
       await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
       await act(async () => draw(true));
+      await waitFor(() => expect(bar()).toBeNull());
       rerender(<Stage {...props} previewAction="wave" previewRequest={2} />);
       await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
       expect(bar()).toBeNull();

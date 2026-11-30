@@ -38,42 +38,6 @@
 }
 
 .bar {
-  position: relative;
-  display: block;
-  height: 6px;
   margin-top: 12px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--ef-hud-ink) 12%, transparent);
 }
 
-.bar i {
-  position: absolute;
-  inset: 0 auto 0 0;
-  overflow: hidden;
-  background: var(--ef-accent);
-  transition: width 0.4s ease;
-}
-
-.bar i::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ef-hud-ink) 70%, transparent), transparent);
-  animation: sweep 1.2s linear infinite;
-}
-
-@keyframes sweep {
-  from {
-    transform: translateX(-100%);
-  }
-
-  to {
-    transform: translateX(100%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bar i::after {
-    animation: none;
-  }
-}

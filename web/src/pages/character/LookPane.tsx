@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getBridge, type CharacterAppearance, type CharacterLayer, type ImportState } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
 import { Btn, Dialog, Fold, Icon, SecHead, SRow, Switch } from '../../ui';
-import { DarkRow, MicroLabel, TitleBar } from '../../ui/game';
+import { DarkRow, LoadBar, MicroLabel, TitleBar } from '../../ui/game';
 import { useAppTheme } from './CharacterSettings';
 import { useCompact } from './compact';
 import type { Toast } from '../../features/character/feedback';
@@ -283,9 +283,7 @@ export function LookPane(p: LookPaneProps) {
                   </li>
                 ))}
               </ol>
-              <div className={imp.pbar} role="progressbar" aria-label={importStageLabel(importing.stage)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-                <b style={{ width: `${pct}%` }} />
-              </div>
+              <LoadBar fraction={importing.fraction} name={importStageLabel(importing.stage)} tone="dark" bare />
               <div className={imp.ft}>
                 <span>导入期间将暂停动作预览</span>
                 <span>完成后角色将重新加载</span>

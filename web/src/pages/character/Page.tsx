@@ -195,7 +195,6 @@ export function CharacterPage() {
             {loading && (
               <span className={styles.loading} role="status">
                 <Spinner label="读取中" />
-                读取中
               </span>
             )}
             {!noCatalog && (

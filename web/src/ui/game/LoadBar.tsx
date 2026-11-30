@@ -20,9 +20,11 @@ export interface LoadBarProps {
   tone?: 'light' | 'dark';
   /** load 款到 100% 后（带 `data-done`），黄色扫过一次（`--ef-dur-g-complete`，减少动效时不等）后调用一次；父组件在这之后卸载载入条。份额在扫完前回落则不调用。 */
   onDone?: () => void;
+  /** load 款只画线：不写角色名、「正在载入」和百分比（卡片里已有自己的标题和读数时用） */
+  bare?: boolean;
 }
 
-export function LoadBar({ fraction, name, variant = 'load', label, thresholds = [], indeterminate, tone, onDone }: LoadBarProps) {
+export function LoadBar({ fraction, name, variant = 'load', label, thresholds = [], indeterminate, tone, onDone, bare }: LoadBarProps) {
   const dark = tone === 'dark' || undefined;
   const pct = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
   const done = variant === 'load' && !indeterminate && pct >= 100;
@@ -48,11 +50,13 @@ export function LoadBar({ fraction, name, variant = 'load', label, thresholds = 
   return (
     <div ref={barRef} className={styles.bar} data-stub="LoadBar" data-tone={tone} data-indeterminate={indeterminate || undefined} data-done={done || undefined} role="progressbar" aria-label={name ? `正在载入 ${name}` : '正在载入'}
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={indeterminate ? undefined : pct}>
-      <div className={styles.text}>
-        {name && <b className={styles.name}>{name}</b>}
-        <span className={styles.state}>正在载入</span>
-        {!indeterminate && <span className={styles.pct}>{pct}%</span>}
-      </div>
+      {!bare && (
+        <div className={styles.text}>
+          {name && <b className={styles.name}>{name}</b>}
+          <span className={styles.state}>正在载入</span>
+          {!indeterminate && <span className={styles.pct}>{pct}%</span>}
+        </div>
+      )}
       <span className={styles.track}>
         <span className={styles.fill} data-fill="" style={indeterminate ? undefined : { width: `${pct}%` }} />
         {ticks}

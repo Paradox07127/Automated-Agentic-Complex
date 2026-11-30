@@ -1,8 +1,9 @@
 import type { ImportState } from '../../bridge';
+import { LoadBar } from '../../ui/game';
 import { importStageLabel } from './useImportState';
 import styles from './ImportRun.module.css';
 
-/** The package import running now: the folder's name, its stage, the percent and a bar; the bar's stripe moves while the stage runs. */
+/** The package import running now: the folder's name, its stage, the percent and the shared loading line. */
 export function ImportRun({ state }: { state: ImportState }) {
   const pct = Math.round(Math.min(1, Math.max(0, state.fraction)) * 100);
   return (
@@ -15,9 +16,9 @@ export function ImportRun({ state }: { state: ImportState }) {
           <small>%</small>
         </span>
       </div>
-      <span className={styles.bar} aria-hidden="true">
-        <i style={{ width: `${pct}%` }} />
-      </span>
+      <div className={styles.bar}>
+        <LoadBar fraction={state.fraction} name={importStageLabel(state.stage)} tone="dark" bare />
+      </div>
     </div>
   );
 }

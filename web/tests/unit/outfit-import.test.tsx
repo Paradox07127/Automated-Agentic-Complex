@@ -203,7 +203,7 @@ describe('角色页 · 导入进度', () => {
     const bridge = use(true);
     vi.spyOn(bridge.character, 'importState').mockResolvedValue({ running: true, kind: 'outfit', title: 'FieldWear_v2', stage: 'write', fraction: 0.58 });
     await mount();
-    const bar = await screen.findByRole('progressbar', { name: '写入角色包' });
+    const bar = await screen.findByRole('progressbar', { name: '正在载入 写入角色包' });
     expect(bar.getAttribute('aria-valuenow')).toBe('58');
     const card = bar.closest('[data-import-progress]') as HTMLElement;
     expect(card.textContent).toContain('FieldWear_v2');

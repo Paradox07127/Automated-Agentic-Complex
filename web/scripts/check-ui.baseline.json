@@ -110,7 +110,7 @@
   },
   "src/pages/character/LookImport.module.css": {
     "fontPx": 12,
-    "color": 25,
+    "color": 23,
     "space": 22
   },
   "src/pages/character/LookPane.module.css": {

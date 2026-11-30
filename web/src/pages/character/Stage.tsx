@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { NodeChain, type ChainNode } from '../../charts';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from '../../features/character/tables';
 import { importStageLabel, useImportState } from '../../features/character/useImportState';
 import { Btn, IconBtn } from '../../ui';
+import { useExitFade } from '../../ui/overlay';
 import { Diamond, LoadBar, PowerState, WhiteCapsule } from '../../ui/game';
 import { NameBlock, OfflineRow, SwitchRow, type VoiceBinding } from './NameBlock';
 import { useInspect } from './useInspect';
@@ -80,6 +81,7 @@ export function Stage(p: StageProps) {
     blocked,
   });
   const inspect = useInspect(p.characterId ? grip : null, el, p.characterId ?? '');
+  const load = useHeldLoad(preview.progress, preview.phase === 'failed');
   const importing = useImportState();
   const mode = p.mode ?? 'detail';
   const overview = mode === 'overview';
@@ -109,9 +111,9 @@ export function Stage(p: StageProps) {
       {p.characterId && <div ref={setGrip} className={styles.grip} data-inspect="" />}
       <div ref={setEl} className={styles.stage} data-off={p.offline || undefined} data-preview-stage="" data-live={preview.phase === 'live' || undefined}>
         {overview && <span className={styles.ticks} aria-hidden="true"><i /><i /><i /><i /></span>}
-        {preview.progress != null && (
+        {load && (
           <div className={styles.load}>
-            <LoadBar fraction={preview.progress} name={p.name} />
+            <LoadBar fraction={load.fraction} name={p.name} onDone={load.onDone} />
           </div>
         )}
         {!overview && p.offline && (
@@ -160,6 +162,26 @@ export function Stage(p: StageProps) {
   );
 }
 
+/**
+ * The preview loading bar's share: the load's own while it runs, then 1 after a load that ended without failing, until the bar's done sweep has run (onDone); null draws no bar.
+ * A load that reaches 100 % and sweeps before it ends drops the bar as soon as it ends.
+ */
+function useHeldLoad(progress: number | null, failed: boolean): { fraction: number; onDone: () => void } | null {
+  const [prev, setPrev] = useState(progress);
+  const [held, setHeld] = useState(false);
+  const [swept, setSwept] = useState(false);
+  if (progress !== prev) {
+    setPrev(progress);
+    if (progress == null) setHeld(prev != null && !failed && !swept);
+    else {
+      setHeld(false);
+      if (progress < 1) setSwept(false);
+    }
+  }
+  if (progress == null && !(held && !failed)) return null;
+  return { fraction: progress ?? 1, onDone: () => (progress == null ? setHeld(false) : setSwept(true)) };
+}
+
 /** 镜头回正: back to the default view, only while the view is off it. */
 function ResetKey({ onClick }: { onClick: () => void }) {
   return (
@@ -182,10 +204,13 @@ function SwitchOverlay({ sw, currentName, onRetry, onDismiss }: { sw: Exclude<Sw
           sub: i === at ? '停在这里' : i < at ? '完成' : '',
         }));
   const failed = sw.phase === 'failed';
+  const ref = useRef<HTMLDivElement>(null);
+  useExitFade(ref);
   return (
-    <div className={styles.ovl} data-theme="dark" role={failed ? 'alert' : 'status'}>
+    <div ref={ref} className={styles.ovl} data-theme="dark" role={failed ? 'alert' : 'status'}>
       <b>{failed ? `切换至 ${sw.target.name} 未完成` : `正在切换至 ${sw.target.name}`}</b>
       <span className={styles.cap}>{failed ? `当前仍为 ${currentName}` : '输入暂停'}</span>
+      {!failed && <LoadBar fraction={0} indeterminate tone="dark" bare />}
       {nodes.length > 0 && (
         <div className={styles.chain}>
           <NodeChain label={`切换到 ${sw.target.name}`} nodes={nodes} size="compact" />

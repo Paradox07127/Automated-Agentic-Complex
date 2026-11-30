@@ -29,11 +29,26 @@
   .stage {
     transition: none;
   }
+
+  .load,
+  .ovl,
+  .ovl[data-closing] {
+    animation: none;
+  }
 }
 
 :global([data-reduce-motion]) .stage,
 :global(.still) .stage {
   transition: none;
+}
+
+:global([data-reduce-motion]) .load,
+:global([data-reduce-motion]) .ovl,
+:global([data-reduce-motion]) .ovl[data-closing],
+:global(.still) .load,
+:global(.still) .ovl,
+:global(.still) .ovl[data-closing] {
+  animation: none;
 }
 
 .frame[data-deck] {
@@ -86,6 +101,13 @@
   left: 50%;
   width: min(78%, 760px);
   transform: translate(-50%, -50%);
+  animation: cell-fade var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
+}
+
+@keyframes cell-fade {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Name block: the left column on 总览, low beside the 拍照 panel. */
@@ -185,7 +207,32 @@
   background: color-mix(in srgb, var(--ef-on-accent) 88%, transparent);
   color: var(--ef-text-1);
   pointer-events: auto;
+  animation: ovl-in var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
 }
+
+/* The switch veil fades out after the switch ends (useExitFade). */
+.ovl[data-closing] {
+  pointer-events: none;
+  animation: ovl-out var(--ef-dur-g-panel-out) var(--ef-ease-g-exit) forwards;
+}
+
+@keyframes ovl-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ovl-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* The running switch: the loading line alone under its two lines, without the bar's own words. */
+.ovl > [data-stub='LoadBar'] {
+  width: min(60%, 420px);
+}
+
 
 /* A package import over the stage: the running package and its stage on a dim veil. */
 .importing {
