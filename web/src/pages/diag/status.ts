@@ -1,7 +1,9 @@
 // Diag view model: supervisor state, /diag/state blocks and /capabilities → process rows, link health and issues.
+import type { FailureComponent } from '../../../../protocol/errors/errors.generated.ts';
 import type { AgentdConnection, ProcessState, ServiceId, SupervisorTarget } from '../../bridge/protocol';
 import type { Health, VisualStateKey, WireRuntimePublic } from '../../domain';
 import { composeHealth } from '../../domain/adapt';
+import { failureEntry, failureWords, type Failure } from '../../domain/errorText';
 import type { NavTarget } from '../overview/nav';
 import type { WireDiagState } from '../../domain/wire';
 import type { WireCapabilities } from './wire';
@@ -53,7 +55,12 @@ export interface DiagProcess {
   name: string;
   sub: string;
   tone: VisualStateKey;
+  /** The state, and the cause's reason after it when there is one. */
   status_text: string;
+  /** The state alone (重启中, 启动失败), for a row that shows `cause` beside it. */
+  state_text: string;
+  /** Why it is restarting or failed, as the shell reports it; absent when it reports none. */
+  cause?: Failure;
   healthy: boolean;
   pid: number | null;
   /** Share of one core in percent, from supervisor.state; null when not read. */
@@ -64,12 +71,28 @@ export interface DiagProcess {
   restartable: boolean;
 }
 
+/** The failure table's part for a row's process; a service's cause names none. */
+export const PART_OF: Readonly<Partial<Record<ProcKey, FailureComponent>>> = { agentd: 'agentd', avatar: 'renderer' };
+
+/** The shell's cause of a restart or failure (protocol/errors/README.md): `code` and `detail` beside the state, or a code as
+ *  the `failed(…)` reason. */
+type CausedState = ProcessState & { code?: string; detail?: string };
+
+function causeOf(s: CausedState | undefined, c: Child): Failure | undefined {
+  if (c.kind !== 'backoff' && c.kind !== 'failed') return undefined;
+  if (s?.code) return { code: s.code, ...(s.detail ? { detail: s.detail } : {}) };
+  return c.kind === 'failed' && failureEntry(c.reason) ? { code: c.reason!, ...(s?.detail ? { detail: s.detail } : {}) } : undefined;
+}
+
 /** 后台服务, 角色 and the `ssh` and `local` services from supervisor.state; agentd also from the bridge connection. */
 export function processesOf(sup: Supervised | null, connection: AgentdConnection | null): DiagProcess[] {
   const row = (key: ProcKey, name: string, sub: string): DiagProcess => {
     const c = parseChild(sup?.[key]?.state);
+    const cause = causeOf(sup?.[key], c);
     let [tone, text] = CHILD_TEXT[c.kind];
-    if (c.kind === 'failed' && c.reason) text = `${text}：${c.reason}`;
+    const state = text;
+    if (cause) text = `${text}：${failureWords(cause, PART_OF[key]).reason}`;
+    else if (c.kind === 'failed' && c.reason) text = `${text}：${c.reason}`;
     if (key === 'agentd' && connection != null && connection !== 'connected' && c.kind === 'running') [tone, text] = ['failed', connection === 'unauthorized' ? '拒绝连接' : '无响应'];
     return {
       key,
@@ -77,6 +100,8 @@ export function processesOf(sup: Supervised | null, connection: AgentdConnection
       sub,
       tone,
       status_text: text,
+      state_text: cause ? state : text,
+      ...(cause ? { cause } : {}),
       healthy: tone === 'running',
       pid: sup?.[key]?.pid ?? null,
       cpu_percent: sup?.[key]?.cpuPercent ?? null,

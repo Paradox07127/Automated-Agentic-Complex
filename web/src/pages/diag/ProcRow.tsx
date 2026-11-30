@@ -1,9 +1,10 @@
 import { formatClock } from '../../domain';
 import { LineChart, type Pt } from '../../charts';
 import { Btn, Icon, type IconName } from '../../ui';
+import { ErrorNotice } from '../../ui/ErrorNotice';
 import { LoadBar, ReadTick, StatusLamp } from '../../ui/game';
 import { cpuParts, cpuText, memParts, memText } from './procText';
-import { LIMITS, lampOf, levelOf, type DiagProcess, type ProcKey } from './status';
+import { LIMITS, lampOf, levelOf, PART_OF, type DiagProcess, type ProcKey } from './status';
 import type { RowAction } from './useDiagActions';
 import type { ProcSample } from './useProcSamples';
 import styles from './Proc.module.css';
@@ -56,8 +57,9 @@ export function ProcRow({ p, metric, samples, now, uptime, stale, action, highli
         <b className={styles.name}>{p.name}</b>
         <small className={styles.sub}>{p.pid != null ? `${p.sub} │ pid ${p.pid}` : p.sub}</small>
         <span className={styles.state}>
-          {busy ? <span className={styles.busy}>◌ 正在重启…</span> : <StatusLamp state={state} label={stale ? '无响应' : p.status_text} onDark />}
+          {busy ? <span className={styles.busy}>◌ 正在重启…</span> : <StatusLamp state={state} label={stale ? '无响应' : p.state_text} onDark />}
           <small>{p.backoff_s != null && !busy ? `退避 ${p.backoff_s} 秒后重试` : `运行 ${uptime ?? '—'}`}</small>
+          {p.cause && !busy && !stale && <ErrorNotice inline onDark failure={p.cause} component={PART_OF[p.key]} onLogs={null} />}
         </span>
         <i className={styles.bar} aria-hidden="true" />
       </div>

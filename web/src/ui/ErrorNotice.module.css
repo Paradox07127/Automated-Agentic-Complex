@@ -1,0 +1,73 @@
+/* Failure notice: ErrBar's plate with the next step and a 详情 fold under the reason; inline, the same lines without a plate. */
+.notice {
+  display: grid;
+  min-width: 0;
+}
+
+.inline {
+  display: grid;
+  width: 100%;
+  align-content: start;
+  gap: var(--ef-sp-2);
+  min-width: 0;
+  color: var(--ef-text-1);
+  font: var(--ef-t-meta);
+  animation: cell-fade var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
+}
+
+.reason {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.next {
+  color: var(--ef-text-2);
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-8);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--ef-sp-2) var(--ef-sp-8);
+  margin: 0;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.facts dd {
+  margin: 0;
+  color: var(--ef-text-1);
+  font: var(--ef-t-mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+@keyframes cell-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inline {
+    animation: none;
+  }
+}
+
+:global([data-reduce-motion]) .inline {
+  animation: none;
+}

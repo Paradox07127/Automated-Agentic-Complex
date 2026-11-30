@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBridge, type BridgeError, type CharacterEntry, type DesktopState, type OnboardingOps, type OnboardingState } from '../../bridge';
-import { failureText } from '../../domain/errorText';
+import { failureLine, failureText, parseFailure, type Failure } from '../../domain/errorText';
 import { useDemo } from '../../shell/demo';
 import { setRunningPlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
-import { hostReason } from '../../features/character/labels';
 import { demoOps, demoRoster } from './demo';
 
 export type OpName = 'advance' | 'back' | 'goto' | 'skip' | 'complete';
@@ -14,6 +13,15 @@ const OP_TEXT: Record<string, string> = {
   invalid_state: '当前步骤无法执行该操作，请重新打开首次设置',
   offline: '未能连接应用主进程，请重试',
 };
+
+/** A rejected op's `{code, detail}`. */
+const rejected = (e: unknown): Failure => {
+  const err = (e ?? {}) as Partial<BridgeError>;
+  return { code: err.code ?? '', detail: err.detail };
+};
+
+/** prepare and commit are agentd's steps, avatar the renderer's. */
+const SWITCH_PART = { prepare: 'agentd', avatar: 'renderer', commit: 'agentd' } as const;
 
 export function opErrorText(e: unknown): string {
   const err = (e ?? {}) as Partial<BridgeError>;
@@ -100,9 +108,11 @@ export function useOnboarding(): Onboarding {
         .character.switchTo(id)
         .then(
           (r) => {
-            if (!r.ok) toast(`切换角色失败：${hostReason(r.reason)}`, { severity: 'danger', persistent: true });
+            if (r.ok) return;
+            const failure = { ...parseFailure(r.reason), ...(r.detail ? { detail: r.detail } : {}) };
+            toast(`切换角色失败：${failureLine(failure, SWITCH_PART[r.stage] ?? 'renderer')}`, { severity: 'danger', persistent: true });
           },
-          () => toast('切换角色失败：角色渲染进程无响应', { severity: 'danger' }),
+          (e: unknown) => toast(`切换角色失败：${failureLine(rejected(e), 'shell')}`, { severity: 'danger' }),
         )
         .finally(() => {
           setSwitching(null);
@@ -122,10 +132,10 @@ export function useOnboarding(): Onboarding {
               toast('已导入角色');
               readCharacters();
             } else if (r.reason === 'cancelled') toast('已取消导入');
-            else toast(`导入失败：${hostReason(r.reason)}`, { severity: 'danger', persistent: true });
+            else toast(`导入失败：${failureLine(parseFailure(r.reason), 'import')}`, { severity: 'danger', persistent: true });
           },
           (e: unknown) =>
-            toast(`导入失败：${(e as { code?: string } | null)?.code === 'not_implemented' ? '当前版本暂不支持导入' : '角色包处理服务无响应'}`, { severity: 'danger' }),
+            toast(`导入失败：${(e as { code?: string } | null)?.code === 'not_implemented' ? '当前版本暂不支持导入' : failureLine(rejected(e), 'import')}`, { severity: 'danger' }),
         ),
     [readCharacters],
   );

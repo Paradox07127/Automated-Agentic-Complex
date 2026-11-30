@@ -2,7 +2,8 @@
 // the stage on top of everything, so anything the page draws over the stage has to make it hide.
 import { QueryClientContext } from '@tanstack/react-query';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { getBridge, type PreviewPlacement } from '../../bridge';
+import { getBridge, type BridgeError, type PreviewPlacement } from '../../bridge';
+import { failureLine, type Failure } from '../../domain/errorText';
 import { MODAL_ROOT_ID } from '../../ui';
 
 /** The page's full-size layer the shell draws the preview into (src/preload/index.ts in the shell). */
@@ -99,7 +100,13 @@ export interface LivePreviewWant {
  * character and action, and on unmount. True while the shell draws the character there, so the stage can drop its art.
  * `progress` is the share done of a load that builds her anew, null while none runs (live, or only the clip changes).
  */
-type PreviewPhase = { phase: 'idle' | 'loading' | 'live' } | { phase: 'failed'; message: string };
+type PreviewPhase = { phase: 'idle' | 'loading' | 'live' } | { phase: 'failed'; message: string; failure: Failure };
+
+/** A rejected show's failure; a show answered false (a newer one took over, no live preview) has no code. */
+const previewFailure = (e: unknown): Failure => {
+  const err = (e ?? {}) as Partial<BridgeError>;
+  return { code: typeof err.code === 'string' ? err.code : '', ...(typeof err.detail === 'string' && err.detail ? { detail: err.detail } : {}) };
+};
 
 /** The shell's last `avatar.preview.onProgress`, and whether the current show has had one. */
 interface LoadReport { fraction: number | null; seen: boolean }
@@ -142,10 +149,10 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
     let failed = '';
     let active = '';
     let seq = 0;
-    const hide = (error?: string) => {
+    const hide = (failure?: Failure) => {
       seq++;
       active = '';
-      setStatus(error ? { phase: 'failed', message: error } : { phase: 'idle' });
+      setStatus(failure ? { phase: 'failed', message: failureLine(failure, 'preview'), failure } : { phase: 'idle' });
       if (!sent) return;
       sent = '';
       void preview.hide().catch(() => {});
@@ -185,10 +192,10 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
         setReport((r) => ({ ...r, seen: false }));
       }
       const n = ++seq;
-      const reject = () => {
+      const reject = (e?: unknown) => {
         if (n !== seq) return;
         failed = drawing;
-        hide('实时预览加载失败，可点击重试');
+        hide(previewFailure(e));
       };
       preview.show(at).then(
         (on) => {

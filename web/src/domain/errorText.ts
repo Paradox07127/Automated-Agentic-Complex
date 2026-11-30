@@ -1,4 +1,58 @@
-// agentd and bridge error codes as one Chinese sentence for the user; pages never show the raw code.
+// agentd and bridge error codes as one Chinese sentence for the user; a code no table has words for is shown beside neutral words.
+import errors from '../../../protocol/errors/errors.json';
+import type { FailureComponent, FailureEntry, FailureSeverity, FailureTable } from '../../../protocol/errors/errors.generated.ts';
+
+/** A failure as every layer passes it (protocol/errors/README.md): `code` from the shared table, `detail` the raw cause. */
+export interface Failure {
+  code: string;
+  detail?: string | undefined;
+}
+
+const FAILURES: ReadonlyMap<string, FailureEntry> = new Map((errors as FailureTable).errors.map((e) => [e.code, e]));
+
+/** The shared table's row for `code`; null for a code it lacks. */
+export const failureEntry = (code: string | null | undefined): FailureEntry | null => (code ? (FAILURES.get(code) ?? null) : null);
+
+/** Who did not finish, for a code the table lacks: the part the caller knows it came from. */
+const PART: Readonly<Record<FailureComponent, string>> = {
+  renderer: '角色渲染程序',
+  preview: '实时预览',
+  agentd: '后台服务',
+  shell: 'app',
+  helper: '系统助手',
+  import: '导入流程',
+  library: '角色库',
+};
+
+const CJK = /[一-鿿]/;
+
+/** What the user reads for a failure: the table's reason and next step; for a code it lacks, neutral words naming `component`
+ *  (or the layer's own Chinese detail, for a layer that still sends one). `code` is set only when the page should show it. */
+export function failureWords(f: Failure, component?: FailureComponent): { reason: string; next: string; severity: FailureSeverity; code: string | null } {
+  const entry = failureEntry(f.code);
+  if (entry) return { reason: entry.user_reason, next: entry.user_next, severity: entry.severity, code: null };
+  // A layer that still sends a Chinese sentence in place of a code.
+  if (f.detail && CJK.test(f.detail)) return { reason: f.detail, next: '', severity: 'error', code: null };
+  // A Latin name (app) keeps a space before the Chinese, as the table writes it.
+  const reason = component ? `${PART[component]}${/[a-z]$/i.test(PART[component]) ? ' ' : ''}没有完成这项操作` : '这项操作没有完成';
+  return { reason, next: '查看日志里的详情', severity: 'error', code: f.code || null };
+}
+
+/** A failure as one line, for a toast or a status line: reason, next step, and the code when the table lacks it. */
+export function failureLine(f: Failure, component?: FailureComponent): string {
+  const w = failureWords(f, component);
+  return `${w.reason}${w.code ? `（代码 ${w.code}）` : ''}${w.next ? `，${w.next}` : ''}`;
+}
+
+/** `<code>: <detail>`, as character_tool and the renderer's `error:` line write it, or a bare code; other text is all detail. */
+export function parseFailure(text: string | null | undefined): Failure {
+  const s = (text ?? '').trim();
+  const at = s.indexOf(':');
+  const code = at < 0 ? s : s.slice(0, at).trim();
+  const detail = at < 0 ? '' : s.slice(at + 1).trim();
+  if (/^[a-z0-9_]+$/.test(code)) return { code, ...(detail ? { detail } : {}) };
+  return { code: '', ...(s ? { detail: s } : {}) };
+}
 
 /** What a page says for a conflict code (isConflict in bridge/agentd.ts). */
 export const CONFLICT_TEXT = '已在其他位置更新';
@@ -79,8 +133,6 @@ const CODE_TEXT: Readonly<Record<string, string>> = {
   invalid_body: '请求未获应用批准',
   handle_required: '请求未获应用批准',
   not_implemented: '当前平台暂不支持此操作',
-  // 409 from /say, /feedback and the tap while a character switch runs: nothing changed, unlike a conflict.
-  switching: '正在切换角色，请稍后再试',
   // /say's commands and dispatch (daemon/turns.py)
   no_cwd: '未指定工作目录，无法派发任务',
   no_memory_dispatch: '当前处于无痕对话模式，无法派发任务：对话内容会保留在外部内核记录中',
@@ -94,12 +146,13 @@ const CODE_TEXT: Readonly<Record<string, string>> = {
   op_not_allowed: '当前平台暂不支持此操作',
 };
 
-/** The sentence for a known code; null for any other. */
+/** The sentence for a known code (this page's table, then the shared failure table); null for any other. */
 export function codeText(code: string | null | undefined): string | null {
-  return (code && CODE_TEXT[code]) || null;
+  if (!code) return null;
+  const entry = failureEntry(code);
+  return CODE_TEXT[code] ?? (entry && `${entry.user_reason}，${entry.user_next}`);
 }
 
-const CJK = /[一-鿿]/;
 
 /** A sentence by status alone, for a code nobody mapped. */
 function statusText(status: number): string {

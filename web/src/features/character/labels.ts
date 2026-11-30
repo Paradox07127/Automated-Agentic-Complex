@@ -1,4 +1,5 @@
 // Words for the backend keys this page shows.
+import { failureEntry, failureLine, parseFailure } from '../../domain/errorText';
 import { CAUSE_LABELS } from './tables';
 
 /** character_state.py VALENCE keys, plus the causes of her own behaviors. */
@@ -76,30 +77,12 @@ export const BEHAVIOR: Record<string, string> = {
 /** Who settled a behavior tick, in lane order. */
 export const BEAT_SOURCE = { model: '模型', rules: '规则', hard: '硬规则' } as const;
 
-/** Said for a host code this page has no words for. */
+/** Said for a code of the host's motion and action answers this page has no words for. */
 export const NO_REASON = '角色渲染进程未返回原因';
 
-/** CharacterSwitch failure reasons: the shell's own codes and agentd's switch errors. */
-const SWITCH_REASON: Record<string, string> = {
-  superseded: '已被后续切换请求替代',
-  not_connected: '角色渲染进程未连接',
-  connection_lost: '与角色渲染进程的连接中断',
-  timeout: '角色渲染进程响应超时',
-  switching: '另一项角色切换仍在进行中',
-  unknown_character: '后台服务未找到该角色',
-  same_character: '当前已是该角色',
-  character_changed: '角色状态已变更',
-  unknown_switch: '后台服务未找到该切换记录',
-  wrong_character: '桌面当前加载的是其他角色',
-  load_failed: '角色资源加载失败',
-  pack_rejected: '角色资源包未通过校验',
-  no_state: '后台服务尚未就绪',
-  commit_failed: '后台服务未能完成角色切换',
-};
-
-/** A host reason in words: a known code, the host's own Chinese text, else NO_REASON (never an English detail). */
-export const hostReason = (reason: string | undefined): string =>
-  reason == null ? NO_REASON : (SWITCH_REASON[reason] ?? (/[\u4e00-\u9fff]/.test(reason) ? reason : NO_REASON));
+/** A host reason (`<code>` or `<code>: <detail>`) in words from the shared failure table; a code it lacks reads as the
+ *  renderer not finishing, with the code. */
+export const hostReason = (reason: string | undefined): string => failureLine(parseFailure(reason), 'renderer');
 
 /** motion_tool's reason codes for a VMD it did not import. */
 const MOTION_IMPORT_REASON: Record<string, string> = {
@@ -208,8 +191,8 @@ export const outfitImportReason = (reason: string, detail: string | undefined): 
   const name = geometry || reason === 'texture_mismatch' ? second : first;
   if (named && name) return named(name);
   if (reason === 'unsupported_mod' && first === 'nothing_to_import') return OUTFIT_IMPORT_REASON.nothing_to_import!;
-  const own = OUTFIT_IMPORT_REASON[reason] ?? (reason === 'internal' && detail ? detail : hostReason(reason));
-  return own === NO_REASON ? OUTFIT_IMPORT_UNKNOWN : own;
+  const own = OUTFIT_IMPORT_REASON[reason] ?? (reason === 'internal' && detail ? detail : null);
+  return own ?? (failureEntry(reason) ? hostReason(reason) : OUTFIT_IMPORT_UNKNOWN);
 };
 
 /** The import report's warnings by code (import_outfit, efmi_mod, efmi_geometry): `n` is the file, section or shader after the code. */

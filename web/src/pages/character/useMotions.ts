@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type ActionProgress, type ActionSpeed, type AvatarAction } from '../../bridge';
 import type { Toast } from '../../features/character/feedback';
-import { ADJUSTED, NO_REASON, PLAY_REFUSED, playRefusedSeverity, SECTIONS } from '../../features/character/labels';
+import { failureLine } from '../../domain/errorText';
+import { ADJUSTED, PLAY_REFUSED, playRefusedSeverity, SECTIONS } from '../../features/character/labels';
 import type { MotionGroup } from './MotionTable';
 import type { StageStatus } from './Stage';
 
@@ -126,13 +127,13 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
         (r) => {
           if (r.error) {
             if (once) settle();
-            return o.toast(`保存失败：${SAVE_REFUSED[r.error] ?? NO_REASON}`, { severity: 'danger' });
+            return o.toast(`保存失败：${SAVE_REFUSED[r.error] ?? failureLine({ code: r.error }, 'renderer')}`, { severity: 'danger' });
           }
           // The host's table is the truth: it may keep required, missing or last-in-section actions on.
           setSaved((x) => ({ ...x, ...Object.fromEntries(Object.entries(r.switches).filter(([id]) => !stale(id))) }));
           setSavedOver(o.actions);
           settle();
-          const back = r.adjusted.map((a) => `${o.actions.find((m) => m.id === a.id)?.label ?? a.id}（${ADJUSTED[a.reason] ?? NO_REASON}）`);
+          const back = r.adjusted.map((a) => `${o.actions.find((m) => m.id === a.id)?.label ?? a.id}（${ADJUSTED[a.reason] ?? failureLine({ code: a.reason }, 'renderer')}）`);
           if (back.length) o.toast(`动作开关已保存 │ 以下项目已自动恢复：${back.join('、')}`);
           else if (!once) o.toast(`动作开关已保存 │ ${n} 项`);
         },

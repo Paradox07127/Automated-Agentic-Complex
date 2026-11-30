@@ -59,9 +59,9 @@ describe('a character switch in progress', () => {
   const switching = () => new AgentdCallError(409, 'switching', undefined, { error: 'switching' }, 'switching');
 
   it('says so on every page instead of 已在别处更新', () => {
-    expect(failureText({ status: 409, code: 'switching' }).text).toBe('正在切换角色，请稍后再试');
+    expect(failureText({ status: 409, code: 'switching' }).text).toBe('另一次角色切换还没有完成，等当前切换结束后再试');
     const texts = [memoryText(switching()), overviewText(switching()), settingsFailure(switching()).text, tasksText(switching())];
-    for (const text of texts) expect(text).toBe('正在切换角色，请稍后再试');
+    for (const text of texts) expect(text).toBe('另一次角色切换还没有完成，等当前切换结束后再试');
   });
 });
 

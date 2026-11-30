@@ -14,7 +14,6 @@ import { mockRoutes, type MockRoute } from '../../src/mock';
 import { MOTIONS } from '../../src/mock/character';
 import { WIRE_INTERACTIONS, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
 import { T1 } from '../../src/mock/fixtures/ids';
-import { NO_REASON } from '../../src/features/character/labels';
 import { MotionTable } from '../../src/pages/character/MotionTable';
 import { groupMotions, useMotions } from '../../src/pages/character/useMotions';
 import { useOverview } from '../../src/pages/overview/useOverview';
@@ -133,7 +132,7 @@ function Motions({ toast }: { toast: (m: string) => void }) {
 }
 
 describe('small fixes', () => {
-  it('motions: an adjusted reason the page does not know says NO_REASON, not the code', async () => {
+  it('motions: an adjusted reason the page does not know names the renderer and keeps the code', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     window.agenticComplex = bridge;
     const toast = vi.fn();
@@ -144,8 +143,7 @@ describe('small fixes', () => {
     fireEvent.click(nod);
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(toast).toHaveBeenCalled());
-    expect(String(toast.mock.calls[0]?.[0])).toContain(NO_REASON);
-    expect(String(toast.mock.calls[0]?.[0])).not.toContain('host_policy_x');
+    expect(String(toast.mock.calls[0]?.[0])).toContain('角色渲染程序没有完成这项操作（代码 host_policy_x）');
   });
 
   it('motions: a name cut by the column keeps its full text as the tooltip', () => {

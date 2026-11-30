@@ -209,7 +209,7 @@ describe('motions (avatar.actions shape)', () => {
     expect(String(toast.mock.calls.at(-1)?.[0])).toContain('当前无法切换动作，请稍后再试');
   });
 
-  it('says the host gave no reason, in Chinese, for codes it does not know', async () => {
+  it('says an unconfirmed play in Chinese, and a save refused with a code it does not know with that code', async () => {
     const toast = vi.fn();
     vi.spyOn(bridge.avatar, 'playAction').mockRejectedValue({ code: 'queue_full' });
     vi.spyOn(bridge.avatar, 'setActionSwitches').mockResolvedValue({ switches: {}, adjusted: [], error: 'table_locked' });
@@ -221,8 +221,8 @@ describe('motions (avatar.actions shape)', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
     const said = toast.mock.calls.map((c) => String(c[0]));
     expect(said[0]).toContain('角色渲染进程未确认播放');
-    expect(said[1]).toContain('角色渲染进程未返回原因');
-    expect(said.join()).not.toMatch(/queue_full|table_locked/);
+    expect(said[1]).toContain('角色渲染程序没有完成这项操作（代码 table_locked）');
+    expect(said[0]).not.toContain('queue_full');
   });
 });
 
@@ -286,8 +286,8 @@ describe('switching', () => {
     render(<Harness />);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'go' })));
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('已被后续切换请求替代');
-    expect(alert.textContent).not.toContain('superseded');
+    expect(alert.textContent).toContain('这次请求已被之后的请求取代');
+    expect(alert.textContent).not.toMatch(/(?<!代码 )superseded/);
     expect(alert.textContent).toContain('停在这里');
   });
 
@@ -307,13 +307,14 @@ describe('switching', () => {
     expect(status.textContent).not.toContain('完成');
   });
 
-  it('says the host gave no reason instead of its English detail or code', async () => {
+  it('says the app did not finish, with the code, for a refusal the table lacks; the English detail stays out of the line', async () => {
     vi.spyOn(bridge.character, 'switchTo').mockRejectedValue({ code: 'bundle_mismatch', detail: 'Bundle hash does not match' });
     render(<Harness />);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'go' })));
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('角色渲染进程未返回原因');
-    expect(alert.textContent).not.toMatch(/bundle_mismatch|Bundle hash/);
+    expect(alert.textContent).toContain('app 没有完成这项操作');
+    expect(alert.textContent).toContain('代码 bundle_mismatch');
+    expect(alert.textContent).not.toMatch(/角色渲染|Bundle hash/);
   });
 });
 

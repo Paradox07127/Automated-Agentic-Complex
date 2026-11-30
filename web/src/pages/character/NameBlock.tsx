@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { readVoiceBinding } from '../../bridge/agentd';
-import { Btn } from '../../ui';
+import { Btn, ErrorNotice } from '../../ui';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from '../../features/character/tables';
 import type { SwitchState } from './useSwitch';
 import styles from './NameBlock.module.css';
@@ -141,7 +141,8 @@ export function SwitchRow({ sw, currentName, onRetry, onDismiss }: { sw: Exclude
   const at = sw.stage;
   return (
     <div className={rows.state} role="alert">
-      <StateRow title={`未能切换至 ${sw.target.name}`} sub={`当前仍为 ${currentName} │ ■ ${sw.reason}`}>
+      <StateRow title={`未能切换至 ${sw.target.name}`} sub={sw.failure ? `当前仍为 ${currentName}` : `当前仍为 ${currentName} │ ■ ${sw.reason}`}>
+        {sw.failure && <ErrorNotice inline failure={sw.failure} component={sw.component} />}
         {at != null && (
           <span className={rows.chain}>
             {SWITCH_STAGES.map((stage, i) => (

@@ -177,7 +177,7 @@ describe('import receipts', () => {
       .mockResolvedValueOnce({ ok: false, reason: '未配置 Metal 宿主可执行文件' }).mockResolvedValueOnce({ ok: false, reason: 'bundle hash mismatch' });
     await mount('&pane=import');
     for (let i = 0; i < 4; i++) await click(await screen.findByRole('button', { name: '导入角色' }));
-    expect(toasts()).toEqual(['成功 1、跳过 0、失败 0', '已取消导入', '导入未完成：未配置 Metal 宿主可执行文件', '导入未完成：角色渲染进程未返回原因']);
+    expect(toasts()).toEqual(['成功 1、跳过 0、失败 0', '已取消导入', '导入未完成：未配置 Metal 宿主可执行文件', '导入未完成：导入流程没有完成这项操作，查看日志里的详情']);
     expect(vi.mocked(pushToast).mock.calls[1]?.[1]?.severity).toBeUndefined();
   });
 });

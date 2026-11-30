@@ -229,7 +229,8 @@
 }
 
 /* The running switch: the loading line alone under its two lines, without the bar's own words. */
-.ovl > [data-stub='LoadBar'] {
+.ovl > [data-stub='LoadBar'],
+.ovlNotice {
   width: min(60%, 420px);
 }
 

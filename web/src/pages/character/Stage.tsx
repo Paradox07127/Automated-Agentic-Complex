@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { NodeChain, type ChainNode } from '../../charts';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from '../../features/character/tables';
 import { importStageLabel, useImportState } from '../../features/character/useImportState';
-import { Btn, IconBtn } from '../../ui';
+import { Btn, ErrorNotice, IconBtn } from '../../ui';
 import { useExitFade } from '../../ui/overlay';
 import { Diamond, LoadBar, PowerState, WhiteCapsule } from '../../ui/game';
 import { NameBlock, OfflineRow, SwitchRow, type VoiceBinding } from './NameBlock';
@@ -85,10 +85,10 @@ export function Stage(p: StageProps) {
   const importing = useImportState();
   const mode = p.mode ?? 'detail';
   const overview = mode === 'overview';
-  const previewNote = preview.phase === 'failed' && (
+  const previewFailed = preview.phase === 'failed' && <ErrorNotice inline failure={preview.failure} component="preview" onRetry={preview.retry} />;
+  const previewNote = previewFailed && (
     <div className={styles.ovlRow} role="status">
-      <span className={styles.cap}>{preview.message}</span>
-      <Btn size="sm" variant="text" onClick={preview.retry}>重试预览</Btn>
+      {previewFailed}
     </div>
   );
   const warn = p.status?.tone === 'warn' ? p.status : null;
@@ -96,6 +96,7 @@ export function Stage(p: StageProps) {
     warn ??
     (preview.phase === 'failed'
       ? {
+          // One line under the stage: the table's reason and step, its retry beside them; the full notice is the overview's.
           text: (
             <>
               {preview.message}
@@ -218,7 +219,13 @@ function SwitchOverlay({ sw, currentName, onRetry, onDismiss }: { sw: Exclude<Sw
       )}
       {failed && (
         <>
-          <span className={styles.fail}>■ {sw.reason}</span>
+          {sw.failure ? (
+            <div className={styles.ovlNotice}>
+              <ErrorNotice inline onDark failure={sw.failure} component={sw.component} />
+            </div>
+          ) : (
+            <span className={styles.fail}>■ {sw.reason}</span>
+          )}
           <div className={styles.ovlRow}>
             <Btn size="sm" variant="ghost" onClick={onDismiss}>
               关闭

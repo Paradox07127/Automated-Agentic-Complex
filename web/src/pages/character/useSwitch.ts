@@ -1,14 +1,16 @@
 import { useRef, useState } from 'react';
-import { getBridge, type BridgeError } from '../../bridge';
+import type { FailureComponent } from '../../../../protocol/errors/errors.generated.ts';
+import { getBridge, type BridgeError, type CharacterSwitchResult } from '../../bridge';
 import type { CharacterProfile } from '../../domain';
+import { failureLine, parseFailure, type Failure } from '../../domain/errorText';
 import { SWITCH_STAGES } from '../../features/character/tables';
-import { hostReason, NO_REASON } from '../../features/character/labels';
 
 export type SwitchState =
   | { phase: 'idle' }
   | { phase: 'running'; target: CharacterProfile }
-  /** `stage` indexes SWITCH_STAGES; null when the shell did not get as far as a stage. */
-  | { phase: 'failed'; target: CharacterProfile; stage: number | null; reason: string };
+  /** `stage` indexes SWITCH_STAGES; null when the shell did not get as far as a stage. `reason` is `failure` in one line;
+   *  `component` is the part a code the table lacks is put down to; both are absent in a state a demo opens. */
+  | { phase: 'failed'; target: CharacterProfile; stage: number | null; reason: string; failure?: Failure; component?: FailureComponent };
 
 export interface SwitchOptions {
   initial: SwitchState;
@@ -18,8 +20,11 @@ export interface SwitchOptions {
   onDone: (target: CharacterProfile) => void;
 }
 
+/** Bridge refusals the failure table has no code for. */
 const REFUSED: Record<string, string> = { not_implemented: '这个版本还不能从这里切换角色', unavailable: '角色还没连上' };
-const refused = (e: unknown): string => REFUSED[(e as Partial<BridgeError> | null)?.code ?? ''] ?? NO_REASON;
+
+/** prepare and commit are agentd's steps, avatar the renderer's. */
+const STAGE_PART: Record<Extract<CharacterSwitchResult, { ok: false }>['stage'], FailureComponent> = { prepare: 'agentd', avatar: 'renderer', commit: 'agentd' };
 
 /** Switch flow: confirm, call the shell's switch, stop at the stage it names, retry the same target. */
 export function useSwitch(o: SwitchOptions) {
@@ -34,13 +39,20 @@ export function useSwitch(o: SwitchOptions) {
     getBridge()
       .character.switchTo(target.id)
       .then((r) => {
-        if (!r.ok) setState({ phase: 'failed', target, stage: SWITCH_STAGES.indexOf(r.stage), reason: hostReason(r.reason) });
-        else {
+        if (r.ok) {
           setState({ phase: 'idle' });
-          o.onDone(target);
+          return o.onDone(target);
         }
+        const failure = { ...parseFailure(r.reason), ...(r.detail ? { detail: r.detail } : {}) };
+        const component = STAGE_PART[r.stage] ?? 'renderer';
+        setState({ phase: 'failed', target, stage: SWITCH_STAGES.indexOf(r.stage), reason: failureLine(failure, component), failure, component });
       })
-      .catch((e: unknown) => setState({ phase: 'failed', target, stage: null, reason: refused(e) }));
+      .catch((e: unknown) => {
+        const err = (e ?? {}) as Partial<BridgeError>;
+        const failure = { code: err.code ?? '', ...(err.detail ? { detail: err.detail } : {}) };
+        const reason = REFUSED[failure.code] ?? failureLine(failure, 'shell');
+        setState({ phase: 'failed', target, stage: null, reason, failure, component: 'shell' });
+      });
   };
 
   const confirm = (target: CharacterProfile, note: string) =>

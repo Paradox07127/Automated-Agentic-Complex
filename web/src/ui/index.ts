@@ -15,6 +15,7 @@ export * from './DevMark';
 export * from './EffectTag';
 export * from './Empty';
 export * from './ErrBar';
+export * from './ErrorNotice';
 export * from './Field';
 export * from './Fold';
 export * from './Fraction';
