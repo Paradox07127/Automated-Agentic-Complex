@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { after, test } from 'node:test';
 import { CatalogError, ConfigError } from '../src/common/config.ts';
 import {
@@ -18,6 +18,15 @@ test('containedPath rejects escaping paths and accepts paths inside base', () =>
   assert.throws(() => containedPath(base, '../secret.json'), CatalogError);
   assert.throws(() => containedPath(base, '/etc/passwd'), CatalogError);
   assert.throws(() => containedPath(base, '.'), CatalogError);
+});
+
+test('containedPath and containedRealPath accept a child of a filesystem root', () => {
+  const root = resolve('/');
+  assert.equal(containedPath(root, 'a/character.json'), join(root, 'a', 'character.json'));
+  const file = join(tmp, 'at-root.json');
+  writeFileSync(file, '{}');
+  const real = realpathSync(file);
+  assert.equal(containedRealPath(root, relative(realpathSync(root), real)), real);
 });
 
 test('parseJsonObject distinguishes syntax errors from non-object JSON', () => {
@@ -43,7 +52,6 @@ test('readCatalogDocument, readCatalogEntry and loadCatalogCharacter read valid 
   assert.equal(doc.entries.length, 3);
   assert.equal(loadCatalogCharacter(catalog, 'unknown'), null);
   const loaded = loadCatalogCharacter(catalog, 'a')!;
-  assert.equal(loaded.id, 'a');
   assert.equal(loaded.pkgDir, join(dir, 'a'));
   assert.deepEqual(loaded.json.id, 'a');
   assert.throws(() => readCatalogEntry(doc.root, doc.entries[1]!), { message: 'missing_or_escaping_file' });

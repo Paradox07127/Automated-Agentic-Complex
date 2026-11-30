@@ -72,7 +72,7 @@ export class AvatarCamera {
     const start = open.value, value = gestured(start, g.dx, g.dy, g.zoom, open.framing);
     if (g.phase === 'ended') {
       this.gestureValue = null;
-      this.commit(committed(value, open.framing));
+      this.commit(committed(value, open.framing), open.framing);
       return;
     }
     this.gestureValue = { value, framing: open.framing };
@@ -90,15 +90,15 @@ export class AvatarCamera {
     this.sendSaved([], this.ports.settings());
   }
 
-  /** 完成: writes the camera keys of the saved framing to config.json, tells open settings pages and sends the saved settings live. */
-  commit(v: CameraValue): void {
+  /** 完成: writes the camera keys of `framing`, the one the edit began in, to config.json, tells open settings pages and sends
+   *  the saved settings live. */
+  commit(v: CameraValue, framing: Framing): void {
     let old: Record<string, unknown>;
     try {
       old = this.ports.load();
     } catch {
       return this.ports.log('camera: config.json unreadable, not saved');
     }
-    const framing = savedFraming(old);
     const changes = Object.fromEntries(Object.entries(cameraSettings(v, framing)).filter(([key, value]) => old[key] !== value));
     if (Object.keys(changes).length > 0) {
       try {

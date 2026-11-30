@@ -86,6 +86,4 @@ export function filterRecord(record: TimelineRecord, window: CaptureWindow, rule
 }
 
 /** Records waiting to be posted; past `CAPACITY` the oldest are dropped. */
-export class TimelineQueue extends BoundedQueue<TimelineRecord> {
-  get records(): readonly TimelineRecord[] { return this.all; }
-}
+export class TimelineQueue extends BoundedQueue<TimelineRecord> {}

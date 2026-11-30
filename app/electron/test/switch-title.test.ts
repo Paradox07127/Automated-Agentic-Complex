@@ -136,7 +136,7 @@ test('the title shows once its page has loaded, without taking the front app, an
   assert.equal(t.windows.length, 1);
 }));
 
-test('once it has shown 4 s, the title closes as soon as she appears', () => clocked(async () => {
+test('once it has shown TITLE_MIN_MS, the title closes as soon as she appears', () => clocked(async () => {
   const t = setup();
   t.sw.avatar({ kind: 'current', id: 'b' });
   t.sw.select('a');
@@ -148,7 +148,7 @@ test('once it has shown 4 s, the title closes as soon as she appears', () => clo
   assert.equal(t.windows[0]!.calls.at(-1), 'destroy');
 }));
 
-test('a page that loads after she appeared still shows 4 s; a failed switch closes the title after its 4 s', () => clocked(async () => {
+test('a page that loads after she appeared still shows TITLE_MIN_MS; a failed switch closes the title after its TITLE_MIN_MS', () => clocked(async () => {
   const t = setup();
   t.sw.avatar({ kind: 'current', id: 'b' });
   await t.to('a');
@@ -201,7 +201,7 @@ test('a new switch picked while the title shows replaces it; with the setting of
   t.commit.open();
   await settle(20);
   assert.equal(t.windows.length, 2, 'the kept choice opens its own title');
-  assert.equal(t.windows[0]!.calls.at(-1), 'destroy', 'the showing one goes at once, its 4 s or not');
+  assert.equal(t.windows[0]!.calls.at(-1), 'destroy', 'the showing one goes at once, its TITLE_MIN_MS or not');
   assert.match(t.windows[1]!.calls[1]!, /name=%E7%AE%A1%E7%90%86%E5%91%98$/);
   t.windows[1]!.load();
   t.commit.held = false;

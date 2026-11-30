@@ -295,8 +295,9 @@ export class SurfaceSource {
     if (at.kind !== 'listed') return;
     const w = at.window;
     const was = c.coveredWindow;
+    const sides = (f: typeof w.frame) => [f.x, f.y, f.x + f.w, f.y + f.h];
     if (was !== null && w.window_id === was.window_id && w.generation === was.generation
-      && (['x', 'y', 'w', 'h'] as const).every((k) => Math.abs(w.frame[k] - was.frame[k]) < COVER.moved)) return;
+      && sides(w.frame).every((v, i) => Math.abs(v - sides(was.frame)[i]!) < COVER.moved)) return;
     c.coveredWindow = w;
     this.ports.link.sendCovered({ window_id: w.window_id, generation: w.generation, frame: w.frame });
   }

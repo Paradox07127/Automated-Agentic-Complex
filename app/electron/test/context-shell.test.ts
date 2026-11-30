@@ -32,7 +32,8 @@ const TEXTEDIT = { window_id: 640, pid: 702, bounds: { x: 0, y: 25, width: 800, 
   app_name: 'TextEdit', app_id: 'com.apple.TextEdit' };
 
 function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?: Record<string, Answer>;
-  agentd?: (path: string, body: Record<string, unknown>) => { status: number; body: Record<string, unknown> } } = {}) {
+  agentd?: (path: string, body: Record<string, unknown>) => { status: number; body: Record<string, unknown> }
+    | Promise<{ status: number; body: Record<string, unknown> }> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ctx-'));
   writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
   let clock = 1_763_539_200_000;
@@ -70,7 +71,7 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
         assert.equal(method, 'POST');
         const body = json as Record<string, unknown>;
         posts.push([path, body]);
-        const r = o.agentd?.(path, body) ?? (path === '/context/image' ? { status: 'error' in body ? 200 : 202, body: {} }
+        const r = (await o.agentd?.(path, body)) ?? (path === '/context/image' ? { status: 'error' in body ? 200 : 202, body: {} }
           : path === '/context/text' ? { status: 202, body: { accepted: true } } : { status: 200, body: {} });
         return { status: r.status, body: r.body };
       },
@@ -294,6 +295,39 @@ test('the attention sampler does not count a screenshot of the context capturer 
     assert.equal(await beat(recent), undefined);
     assert.equal(await beat(anyOwnCapture(() => ({ ownCaptureRecent: true }), () => null)), undefined, 'the ambient sampler\'s still counts');
     assert.equal(await beat(anyOwnCapture(() => null, () => null)), true);
+  } finally {
+    release();
+    s.context!.stop();
+    s.done();
+  }
+});
+
+test('a text read queued behind a slow POST is not sent once the screen locks while it waits', async () => {
+  let release = () => {};
+  let first = true;
+  const s = setup({
+    agentd: (path) => {
+      if (path !== '/context/text' || !first) return { status: 202, body: { accepted: true } };
+      first = false;
+      return new Promise((resolve) => { release = () => resolve({ status: 202, body: { accepted: true } }); });
+    },
+  });
+  const texts = () => s.posts.filter(([p]) => p === '/context/text').map(([, b]) => b.request_id);
+  try {
+    s.context!.agentd(true);
+    await s.beat();
+    await s.request('text', 'r1');
+    await s.beat();
+    assert.deepEqual(texts(), ['r1']);
+    await s.request('text', 'r2');
+    await s.beat();
+    s.context!.sampled({ ...sample(), locked: true });
+    await settle(30);
+    release();
+    await settle(30);
+    s.context!.sampled({ ...sample(), locked: true });
+    await settle(30);
+    assert.deepEqual(texts(), ['r1']);
   } finally {
     release();
     s.context!.stop();

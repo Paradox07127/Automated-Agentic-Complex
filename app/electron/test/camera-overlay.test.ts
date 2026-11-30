@@ -279,6 +279,30 @@ test('半身 视场角 through shellCamera: a set_render with the clamped fov li
   }
 });
 
+test('调整镜头 begun in 半身 saves the bust camera on 完成 though the framing turned 全身 meanwhile', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'camera-framing-'));
+  try {
+    const configPath = join(dir, 'config.json');
+    const saved: Record<string, string | number>[] = [];
+    let o!: ReturnType<typeof overlayWith>;
+    const shell = shellCamera({
+      link: { connected: true, capabilities: ['camera_free', 'camera_lens'], lastPipeline: null,
+        sendCameraLive: () => true, sendSetRender: () => true, sendCloseup: () => true, sendSetPose: () => true, on: () => () => {} },
+      configPath, avatarPid: () => null, save: (v) => { saved.push(v); }, restartAvatar: () => {},
+      figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), log: () => {},
+      overlay: (camera) => (o = overlayWith(camera)).overlay,
+    });
+    writeFileSync(configPath, JSON.stringify({ framing: 'bust', bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 40 }));
+    assert.equal(shell.camera.begin(), true);
+    o.call('camera.fov', 50);
+    writeFileSync(configPath, JSON.stringify({ framing: 'full' }));
+    o.call('camera.act', 'commit');
+    assert.deepEqual(saved, [{ bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 50 }]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('Esc cancels and Return finishes once the overlay is key; a press outside the area and the bar cancels, one inside does not', () => {
   const o = overlayWith();
   o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');

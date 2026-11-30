@@ -48,6 +48,9 @@ function fakeWindow() {
   const calls: string[] = [];
   const handlers = new Map<string, () => void>();
   const win = {
+    focused: false,
+    isDestroyed: () => false,
+    isFocused: () => win.focused,
     webContents: { id: 31, isDestroyed: () => false, send: () => {}, on: () => {} },
     on: (name: string, fn: () => void) => handlers.set(name, fn),
     loadURL: async (url: string) => { calls.push(`load ${url}`); },
@@ -56,11 +59,12 @@ function fakeWindow() {
     setBounds: (b: { x: number; y: number; width: number; height: number }) => calls.push(`bounds ${b.x},${b.y} ${b.width}x${b.height}`),
     destroy: () => calls.push('destroy'),
   };
-  return { win: win as unknown as BrowserWindow, calls };
+  return { win: win as unknown as BrowserWindow, calls, focus: (on: boolean) => { win.focused = on; } };
 }
 
 function panelWith(o: { webDesktop?: boolean; screens?: ScreenInfo[]; toDip?: ControlPanelOptions['toDip']; body?: Rect } = {}) {
-  const { win, calls } = fakeWindow();
+  const { win, calls, focus } = fakeWindow();
+  let mouse = { x: 0, y: 0 };
   const clicks: string[] = [];
   let state = initialPanelState();
   const host = {
@@ -74,7 +78,7 @@ function panelWith(o: { webDesktop?: boolean; screens?: ScreenInfo[]; toDip?: Co
   const panel = new ControlPanel({
     host, url: 'agentic-complex-ui://app/stack.html#/computer', makeWindow: () => win,
     toDip: o.toDip ?? ((r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h })),
-    body: () => o.body ?? { x: 600, y: 100, w: 200, h: 400 }, screens: () => o.screens ?? SCREENS, mouse: () => ({ x: 0, y: 0 }),
+    body: () => o.body ?? { x: 600, y: 100, w: 200, h: 400 }, screens: () => o.screens ?? SCREENS, mouse: () => mouse,
     webDesktop: () => o.webDesktop ?? false,
     register: (_c, _p, m) => { ops = m; }, unregister: () => {},
     baseOps: new Map([['computerUse.stop', () => { clicks.push('stop'); return null; }]]),
@@ -82,7 +86,7 @@ function panelWith(o: { webDesktop?: boolean; screens?: ScreenInfo[]; toDip?: Co
   const pushed: unknown[] = [];
   const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
   const call = (op: string, ...args: unknown[]) => ops.get(op)!(args, page);
-  return { panel, host, calls, clicks, call, pushed };
+  return { panel, host, calls, clicks, call, pushed, focus, pointAt: (p: { x: number; y: number }) => { mouse = p; } };
 }
 
 const waiting = (): ComputerUsePanelState => ({ ...initialPanelState(), phase: 'waitingPermission', targetApp: 'TextEdit',
@@ -102,6 +106,17 @@ test('the panel shows on a raised state over her head, updates in place without 
   assert.deepEqual(p.calls.slice(3), ['bounds 532,168 336x260']);
   p.call('computerUse.onPanel', 4);
   assert.deepEqual(p.pushed, [waiting()]);
+});
+
+test('a focused panel owns the keys only; a press or scroll is the panel\'s only under the pointer', () => {
+  const p = panelWith();
+  p.panel.present(waiting(), true);
+  p.focus(true);
+  p.pointAt({ x: 100, y: 100 });
+  assert.deepEqual(['key', 'mouse_down', 'scroll'].map((k) => p.panel.ownsInput(k)), [true, false, false]);
+  p.focus(false);
+  p.pointAt({ x: 600, y: 600 });
+  assert.deepEqual(['key', 'mouse_down', 'scroll'].map((k) => p.panel.ownsInput(k)), [false, true, true]);
 });
 
 test('on a 200 % display the panel window is the page\'s CSS size, placed as on a 100 % one', () => {

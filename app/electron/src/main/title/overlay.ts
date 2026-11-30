@@ -1,6 +1,6 @@
 // 雷霆大字: the new character's name in big white text over the middle of the screen she stands on while a character switch
-// runs, in the game's white big area-title layout, from the switch's start until the avatar shows her: shown at least 4 s, gone
-// 12 s after it opened at the latest. `stack.html#/title` shows it in a transparent overlay that clicks pass through and that never
+// runs, in the game's white big area-title layout, from the switch's start until the avatar shows her: shown at least TITLE_MIN_MS,
+// gone TITLE_MAX_MS after it opened at the latest. `stack.html#/title` shows it in a transparent overlay that clicks pass through and that never
 // activates the app; the page has no bridge, its name and English name come in its URL. Frames are in the placement space.
 import type { BrowserWindow, Rectangle } from 'electron';
 import { characterEntry } from '../../common/character.ts';

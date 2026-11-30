@@ -328,7 +328,7 @@ test('AvatarCamera.gesture: ignored while camera mode is open; a failed or unsen
   assert.deepEqual(unsent.calls, ['set_render', 'log camera render live fallback keys= why=not_sent', 'restart']);
   const broken = cameraSetup();
   broken.state.file = null;
-  broken.camera.commit({ yaw: 5, pitch: 0, zoom: 1 });
+  broken.camera.commit({ yaw: 5, pitch: 0, zoom: 1 }, 'full');
   assert.deepEqual(broken.calls, ['log camera: config.json unreadable, not saved']);
 });
 
@@ -338,7 +338,7 @@ test('AvatarCamera: camera mode begins on her figure at the saved camera with th
   assert.deepEqual(s.begun, [{ visual: { x: 100, y: 50, w: 200, h: 400 }, value: { yaw: 10, pitch: 0, zoom: 1 }, closeupZoom: 2.2, framing: 'full' }]);
   s.camera.live({ yaw: 20, pitch: 1, zoom: 2 });
   s.camera.cancelled();
-  s.camera.commit({ yaw: 20, pitch: 1, zoom: 2 });
+  s.camera.commit({ yaw: 20, pitch: 1, zoom: 2 }, 'full');
   assert.deepEqual(s.calls, ['live 20 1 2', 'set_render',
     'save {"render_camera_yaw":20,"render_camera_pitch":1,"render_camera_zoom":2}',
     'changed render_camera_pitch,render_camera_yaw,render_camera_zoom', 'set_render']);
@@ -366,8 +366,19 @@ test('AvatarCamera in 半身: a gesture moves and saves bust_camera_* only; came
   assert.deepEqual(s.begun.at(-1), { visual: { x: 100, y: 50, w: 200, h: 400 }, value: { yaw: 2, pitch: 30, distance: 2, fov: 40 }, closeupZoom: 2.2,
     framing: 'bust' });
   s.camera.live({ yaw: 2, pitch: 30, distance: 1.2, fov: 40 });
-  s.camera.commit({ yaw: 2, pitch: 30, distance: 1.2, fov: 40 });
+  s.camera.commit({ yaw: 2, pitch: 30, distance: 1.2, fov: 40 }, 'bust');
   assert.deepEqual(s.calls, ['live 2 30 lens 1.2 40', 'save {"bust_camera_distance":1.2}', 'changed bust_camera_distance', 'set_render']);
+});
+
+test('AvatarCamera: a gesture begun in 半身 saves the bust camera even when the framing turned 全身 before it ended', () => {
+  const s = cameraSetup({ ack: { ok: true } });
+  s.state.file = { ...s.state.file, framing: 'bust', bust_camera_yaw: 40, bust_camera_pitch: 25, bust_camera_distance: 2, bust_camera_fov: 40 };
+  s.camera.gesture({ phase: 'began', dx: 0, dy: 0, zoom: 1 });
+  s.camera.gesture({ phase: 'changed', dx: 5, dy: 0, zoom: 1 });
+  s.state.file = { ...s.state.file, framing: 'full' };
+  s.camera.gesture({ phase: 'ended', dx: 0, dy: 0, zoom: 1 });
+  assert.deepEqual(s.calls.filter((c) => c.startsWith('save')), ['save {"bust_camera_yaw":42}']);
+  assert.deepEqual([s.state.file!.render_camera_yaw, s.state.file!.render_camera_pitch], [10, 0]);
 });
 
 const row = (id: string, pose: string | undefined, missing: string | null = null): ActionRow =>

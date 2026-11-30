@@ -530,8 +530,6 @@ export interface SavePlan {
   error?: string;
 }
 
-const resolveViewport = (raw: SettingValue | undefined) => (raw === 'window' || raw === 'fullscreen' ? raw : 'fullscreen');
-
 /** Merges `changes` into the current values of `saved`. A broken stored hot key stays the old value, so saving the default
  *  writes over it. */
 export function planSave(saved: Record<string, SettingValue>, login: boolean | null, changes: Record<string, SettingValue>,
@@ -586,8 +584,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
     });
     effects.push({ kind: 'hotkeys', saved: [...hotkeysChanged, ...retries].map((k) => [k, next[k] as string]) });
   }
-  const restartAvatar = changed.some((k) => k !== 'viewport' && rowByKey(k)?.item.restart === 'avatar')
-    || resolveViewport(old.viewport) !== resolveViewport(next.viewport)
+  const restartAvatar = changed.some((k) => rowByKey(k)?.item.restart === 'avatar')
     || (platform === 'windows' && changed.includes('hide_on_screen_capture'));
   if (restartAvatar) effects.push({ kind: 'restartAvatar' });
   const live = LIVE_RENDER_KEYS.filter((k) => changed.includes(k));

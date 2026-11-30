@@ -45,6 +45,8 @@ export class AmbientSampler {
   private screenAt = -Infinity;
   private wallpaperAt = -Infinity;
   private cachedScreens: HelperScreen[] | null = null;
+  /** Bumped when the cache is cleared, so a `screens.list` asked before that is not cached. */
+  private screensGeneration = 0;
   private sampling = false;
   /** The last failure logged, so a lasting one is logged once. */
   private failed: string | null = null;
@@ -74,6 +76,7 @@ export class AmbientSampler {
     this.screenAt = -Infinity;
     this.wallpaperAt = -Infinity;
     this.cachedScreens = null;
+    this.screensGeneration += 1;
   }
 
   /** A helper event; screen changes clear cached displays, and space changes re-sample wallpaper at once. */
@@ -81,6 +84,7 @@ export class AmbientSampler {
     if (name !== 'workspace.changed') return;
     if (data.reason === 'screens') {
       this.cachedScreens = null;
+      this.screensGeneration += 1;
       return;
     }
     if (this.stopTimer === null || data.reason !== 'space') return;
@@ -134,13 +138,15 @@ export class AmbientSampler {
   /** `screens.list` with the display ids, cached until screen change; null when the helper did not answer. */
   private async screens(): Promise<HelperScreen[] | null> {
     if (this.cachedScreens !== null) return this.cachedScreens;
+    const generation = this.screensGeneration;
     const r = await this.ports.helper.request('screens.list', {});
     if (!r.ok || !Array.isArray(r.result.screens)) return null;
-    this.cachedScreens = (r.result.screens as Record<string, unknown>[]).flatMap((s) => {
+    const screens = (r.result.screens as Record<string, unknown>[]).flatMap((s) => {
       const frame = decodeRect(s?.frame);
       return frame !== null && Number.isInteger(s.display_id) ? [{ id: s.display_id as number, frame, primary: s.primary === true }] : [];
     });
-    return this.cachedScreens;
+    if (generation === this.screensGeneration) this.cachedScreens = screens;
+    return screens;
   }
 
   private deliver(r: HelperAnswer, source: string): void {

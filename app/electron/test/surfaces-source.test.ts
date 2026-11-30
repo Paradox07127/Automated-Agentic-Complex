@@ -335,6 +335,14 @@ test('The covering window moved or resized over her sends `covered` again with i
   assert.deepEqual(frames, [{ x: 0, y: 300, w: 600, h: 600 }, { x: 40, y: 300, w: 600, h: 600 }, { x: 40, y: 300, w: 900, h: 600 }]);
 });
 
+test('The covering window\'s far side moving 16 pt sends `covered` again though its origin and size each moved less', async () => {
+  const s = setup();
+  await coveredBy(s, [{ id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 }]);
+  s.setWindows([{ id: 6, pid: 702, x: 10, y: 0, w: 610, h: 600 }]);
+  for (let i = 0; i < 10; i += 1) await s.step(20);
+  assert.deepEqual(s.covered(), [6, 6]);
+});
+
 test("The avatar's own window in front is never a cover", async () => {
   const s = setup();
   await coveredBy(s, [{ id: 6, pid: 4100, x: 0, y: 0, w: 600, h: 600 }],

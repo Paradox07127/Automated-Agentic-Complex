@@ -52,6 +52,7 @@ function setup(o: Setup = {}) {
     screen: 128, wallpaper: 64,
     denied: false, accept: true,
     hold: null as Promise<HelperAnswer> | null,
+    holdScreens: null as Promise<void> | null,
   };
   const options: ShellAmbientOptions = {
     argv: o.argv ?? [], platform: o.platform ?? 'mac',
@@ -59,6 +60,7 @@ function setup(o: Setup = {}) {
       request: async (op, params = {}) => {
         requests.push([op, params]);
         if (op === 'screens.list') {
+          if (env.holdScreens) await env.holdScreens;
           return ok({ screens: [{ display_id: 1, frame: r(0, 0, 1440, 900), visible: r(0, 25, 1440, 875), scale: 2, primary: true },
             { display_id: 2, frame: r(1440, 0, 1920, 1080), visible: r(1440, 0, 1920, 1080), scale: 1, primary: false }] });
         }
@@ -139,6 +141,19 @@ test('screen: every 5 s the screen under her visual rect without our windows, se
   t.ambient!.event('workspace.changed', { reason: 'screens' });
   await t.step(5000);
   assert.equal(t.requests.filter(([op]) => op === 'screens.list').length, 2, 'screens.list refreshed after screen change');
+});
+
+test('a screens.list answered after a screen change is not cached', async () => {
+  const t = setup();
+  let release = () => {};
+  t.env.holdScreens = new Promise((resolve) => { release = resolve; });
+  t.ambient!.start();
+  await t.step(1000);
+  t.ambient!.event('workspace.changed', { reason: 'screens' });
+  t.env.holdScreens = null;
+  release();
+  await t.step(5000);
+  assert.equal(t.requests.filter(([op]) => op === 'screens.list').length, 2);
 });
 
 test('Windows: the visual rect goes to the helper as it is', async () => {

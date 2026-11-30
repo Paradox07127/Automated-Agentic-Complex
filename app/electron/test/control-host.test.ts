@@ -715,6 +715,25 @@ test('a helper timeout in an act is native_error and the action is not retried',
   } finally { h.cleanup(); }
 });
 
+test('an act that timed out at the helper may have acted: its snapshot is stale and it spends one of 20', { skip: UNIX_SOCKET }, async () => {
+  const h = await setup({ helper: { 'control.act': err('helper_timeout') } });
+  try {
+    await h.granted(['observation', 'control']);
+    let id = (await h.ask('desktop_observe', TARGET)).result!.snapshot_id as string;
+    assert.equal((await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e1' })).error?.code, 'native_error');
+    await h.advance(300);
+    assert.equal((await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e1' })).error?.code, 'stale_snapshot');
+    h.helper['control.act'] = () => ok({ effect: 'unverifiable' });
+    for (let i = 0; i < 19; i += 1) {
+      id = (await h.ask('desktop_observe', TARGET)).result!.snapshot_id as string;
+      assert.ok((await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e1' })).result);
+      await h.advance(300);
+    }
+    id = (await h.ask('desktop_observe', TARGET)).result!.snapshot_id as string;
+    assert.equal((await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e1' })).error?.code, 'permission_required');
+  } finally { h.cleanup(); }
+});
+
 test('helper failures come back as the control error codes', { skip: UNIX_SOCKET }, async () => {
   const h = await setup({ helper: { 'control.observe': err('permission_denied') } });
   try {

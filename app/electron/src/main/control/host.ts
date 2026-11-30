@@ -512,7 +512,11 @@ export class ControlHost {
       throw action === 'click' || action === 'scroll' ? new ControlError('stopped', '操作已停止') : new ControlError('action_refused', '控件未响应此操作，请重新观察后再决定下一步');
     }
     const acting = this.acting = new AbortController();
-    const r = await this.call('control.act', helperParams, acting.signal).finally(() => { this.acting = null; });
+    const r = await this.call('control.act', helperParams, acting.signal).catch((e: unknown) => {
+      // Only the helper's own refusal says nothing was done; after a timeout, an exit or a stop the action may have run.
+      if (e instanceof ControlError && (e.code === 'native_error' || e.code === 'stopped')) this.consumeSnapshot(text);
+      throw e;
+    }).finally(() => { this.acting = null; });
     this.consumeSnapshot(text);
     this.lastActionAt = this.now();
     const effect = r.effect === 'confirmed' ? 'confirmed' : 'unverifiable';

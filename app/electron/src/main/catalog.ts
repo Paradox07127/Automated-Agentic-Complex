@@ -1,6 +1,6 @@
 // Shared character library catalog and package definition loader with path-containment helpers.
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { isPackagePath } from '../common/character.ts';
 import { CatalogError, ConfigError, parseCatalogDocument } from '../common/config.ts';
 import { isObject } from '../common/json.ts';
@@ -17,11 +17,7 @@ export interface CatalogDocument {
 }
 
 export interface CharacterDefinition {
-  id: string;
-  definition: string;
-  file: string;
   pkgDir: string;
-  text: string;
   json: Record<string, unknown>;
 }
 
@@ -32,7 +28,6 @@ export interface LoadDefinitionOptions {
   strictSymlinks?: boolean;
   onEscape?: () => Error;
   onNonObject?: () => Error;
-  onSyntaxError?: () => Error;
 }
 
 /** `base`/`file` when it resolves lexically inside `base`; throws `onEscape()` otherwise. */
@@ -43,8 +38,14 @@ export function containedPath(
 ): string {
   const root = resolve(base);
   const path = resolve(root, file);
-  if (!path.startsWith(root + sep)) throw onEscape();
+  if (!inside(root, path)) throw onEscape();
   return path;
+}
+
+/** `path` is below `root`, not `root` itself. */
+function inside(root: string, path: string): boolean {
+  const rel = relative(root, path);
+  return rel !== '' && !isAbsolute(rel) && rel.split(sep)[0] !== '..';
 }
 
 /** `base`/`file` resolved through `realpathSync` when it stays under `realpathSync(base)`; throws `onEscape()` otherwise. */
@@ -55,7 +56,7 @@ export function containedRealPath(
 ): string {
   const root = realpathSync(base);
   const real = realpathSync(resolve(root, file));
-  if (!real.startsWith(root + sep)) throw onEscape();
+  if (!inside(root, real)) throw onEscape();
   return real;
 }
 
@@ -70,25 +71,24 @@ export function containedPackagePath(root: string, file: string): string {
   return path;
 }
 
-/** Parses `text` as a JSON object; throws `onSyntaxError()` on invalid JSON and `onNonObject()` when not an object. */
+/** Parses `text` as a JSON object; throws ConfigError on invalid JSON and `onNonObject()` when not an object. */
 export function parseJsonObject(
   text: string,
   onNonObject: () => Error = () => new ConfigError('JSON 无效'),
-  onSyntaxError: () => Error = () => new ConfigError('JSON 无效'),
 ): Record<string, unknown> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw onSyntaxError();
+    throw new ConfigError('JSON 无效');
   }
   if (!isObject(parsed)) throw onNonObject();
   return parsed;
 }
 
 /** Reads and parses `file` as a JSON object. */
-export function readJsonObject(file: string, onNonObject?: () => Error, onSyntaxError?: () => Error): Record<string, unknown> {
-  return parseJsonObject(readFileSync(file, 'utf8'), onNonObject, onSyntaxError);
+export function readJsonObject(file: string, onNonObject?: () => Error): Record<string, unknown> {
+  return parseJsonObject(readFileSync(file, 'utf8'), onNonObject);
 }
 
 /** Reads and validates a library catalog document and its resolved root directory. */
@@ -113,9 +113,7 @@ export function readCatalogEntry(
     file = containedPath(root, entry.definition, onEscape);
     if (!existsSync(file)) throw onEscape();
   }
-  const text = readFileSync(file, 'utf8');
-  const json = parseJsonObject(text, options.onNonObject, options.onSyntaxError);
-  return { id: entry.id, definition: entry.definition, file, pkgDir: dirname(file), text, json };
+  return { pkgDir: dirname(file), json: readJsonObject(file, options.onNonObject) };
 }
 
 /** Finds `id` in `catalogPath` and reads its definition; returns null when the id is not in the catalog. */

@@ -319,10 +319,10 @@ export class ContextCapturer {
     try {
       const observation = await this.axText(front.pid, level);
       if (generation !== this.consent.generation || !allowsAutomaticText(this.policy, true) || !observation) return;
-      const target = await this.frontAfterRead(window, '-');
-      if (!target) return;
       this.serially(async () => {
         if (generation !== this.consent.generation || !allowsAutomaticText(this.policy, true)) return;
+        const target = await this.frontAfterRead(window, '-');
+        if (!target) return;
         const result = await this.sendText(target, observation.text, 'ax', null, observation);
         if (result?.kind === 'accepted') this.triggers.contentChanged();
         this.ports.log(`CAPTURE text window=${windowId} source=ax chars=${scalarCount(observation.text)} result=${resultText(result)}`);
@@ -422,10 +422,10 @@ export class ContextCapturer {
         this.ports.log(`CAPTURE request_blocked id=${request.requestId} reason=ax_empty`);
         return;
       }
-      const target = await this.frontAfterRead(window, request.requestId);
-      if (!target) return;
       this.serially(async () => {
         if (!allowsAutomaticText(this.policy, true)) return;
+        const target = await this.frontAfterRead(window, request.requestId);
+        if (!target) return;
         this.logRequest(request, await this.sendText(target, observation.text, 'ax', request.requestId, observation));
       });
     } finally {

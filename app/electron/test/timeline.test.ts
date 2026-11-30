@@ -117,5 +117,5 @@ test('queue: 50 a batch, 500 at most dropping the oldest, a failed batch goes ba
   const batch = q.drain();
   assert.deepEqual([batch.length, batch[0]!.ts, q.count], [50, 20, 450]);
   q.putBack(batch);
-  assert.deepEqual([q.count, q.records[0]!.ts], [500, 20]);
+  assert.deepEqual([q.count, q.drain(1)[0]!.ts], [500, 20]);
 });
