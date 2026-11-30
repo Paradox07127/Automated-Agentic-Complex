@@ -27,7 +27,7 @@ export interface CharacterSettingsProps {
   toast: Toast;
 }
 
-const SET_ICON: Record<CharTab, IconName> = { behavior: 'hand', render: 'sun', scene: 'loc' };
+const SET_ICON: Record<CharTab, IconName> = { behavior: 'hand', render: 'sun' };
 
 const watchTheme = (cb: () => void) => {
   const mo = new MutationObserver(cb);

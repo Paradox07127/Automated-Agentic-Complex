@@ -6,7 +6,8 @@ import type { Toast } from '../../features/character/feedback';
 import { Btn, DevMark, EffectTag, IconBtn, OrbitPad, SRow, type OrbitAxis } from '../../ui';
 import type { Native, SchemaRow } from '../settings/native';
 import { SetSection } from '../settings/SetSection';
-import { CHAR_SECTIONS, CHAR_TABS, LIGHT_PAD, OFF_WHEN, OPTION_SLIDERS, OTHER_TITLE, placedTab, ROW_DESC, SHOWN_WHEN, tabOf, DEV_ONLY_ROWS, type CharTab } from './sections';
+import { CHAR_SECTIONS, CHAR_TABS, HIDDEN_ROWS, LIGHT_PAD, OFF_WHEN, OPTION_SLIDERS, OTHER_TITLE, placedTab, ROW_DESC, SHOWN_WHEN, SWITCH_ROWS, tabOf, DEV_ONLY_ROWS,
+  type CharTab } from './sections';
 import { useCompact } from './compact';
 import { gameControl, valueText } from './settings';
 import styles from './SettingRows.module.css';
@@ -27,7 +28,13 @@ export interface SettingRowsProps {
 }
 
 const visible = (n: Native, id: string) =>
-  n.rows[id]?.group === '@character' && (!DEV_ONLY_ROWS.has(id) || isDevMode()) && (SHOWN_WHEN[id]?.(n.saved) ?? true);
+  n.rows[id]?.group === '@character' && !HIDDEN_ROWS.has(id) && (!DEV_ONLY_ROWS.has(id) || isDevMode()) && (SHOWN_WHEN[id]?.(n.saved) ?? true);
+
+/** A SWITCH_ROWS row as the switch it is drawn as. */
+function asSwitch(r: SchemaRow, sw: { on: string; off: string }): SchemaRow {
+  const { options, ...rest } = r;
+  return { ...rest, kind: 'toggle', label: options?.find((o) => o.value === sw.on)?.label ?? r.label, default: r.default === sw.on };
+}
 
 const others = (n: Native, tab: CharTab) =>
   Object.values(n.rows)
@@ -74,7 +81,10 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
   // Re-renders when 开发者模式 flips; visible() reads it.
   useDevMode();
   const row = (id: string) => {
-    const r = n.rows[id]!;
+    const sw = SWITCH_ROWS[id];
+    const r = sw ? asSwitch(n.rows[id]!, sw) : n.rows[id]!;
+    const value = sw ? n.saved[id] === sw.on : n.saved[id];
+    const save = (v: SettingValue, quiet?: boolean) => set(id, sw ? (v === true ? sw.on : sw.off) : v, quiet);
     const changed = isChanged(n, id);
     const held = OFF_WHEN[id]?.(n.saved) ?? false;
     const off = held;
@@ -99,8 +109,8 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
           modified={changed}
           control={
             <>
-              {changed && <IconBtn icon="refresh" size="sm" label={`恢复「${r.label}」默认值`} disabled={off} onClick={() => set(id, r.default)} />}
-              {gameControl(r, n.saved[id], off, (v, quiet) => set(id, v, quiet), OPTION_SLIDERS[id], compact)}
+              {changed && <IconBtn icon="refresh" size="sm" label={`恢复「${r.label}」默认值`} disabled={off} onClick={() => set(id, n.rows[id]!.default)} />}
+              {gameControl(r, value, off, save, OPTION_SLIDERS[id], compact)}
             </>
           }
         />

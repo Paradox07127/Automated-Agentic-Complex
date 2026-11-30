@@ -114,10 +114,10 @@ describe('a switch on the character page', () => {
 describe('设定 tab bar', () => {
   it('lists only the tabs the settings schema has rows for, and lights the one the body shows', async () => {
     const schema = bridge.settings.schema.bind(bridge.settings);
-    vi.spyOn(bridge.settings, 'schema').mockImplementation(async () => (await schema()).filter((r) => !(r as { id: string }).id.startsWith('scn.')));
-    await mount('&tab=scene');
+    vi.spyOn(bridge.settings, 'schema').mockImplementation(async () => (await schema()).filter((r) => !/^(rnd|scn)\./.test((r as { id: string }).id)));
+    await mount('&tab=render');
     const bar = screen.getByRole('tablist', { name: '角色页签' });
-    await waitFor(() => expect(within(bar).getAllByRole('tab').map((t) => t.getAttribute('data-tab'))).toEqual(['behavior', 'render']));
+    await waitFor(() => expect(within(bar).getAllByRole('tab').map((t) => t.getAttribute('data-tab'))).toEqual(['behavior']));
     expect(within(bar).getByRole('tab', { selected: true }).getAttribute('data-tab')).toBe('behavior');
     expect(screen.getByRole('tabpanel').getAttribute('aria-label')).toBe('行为');
   });

@@ -1,11 +1,10 @@
 // 行的位置表。加一行设置的完整步骤见 notes/design/app-depth-20261115/settings/DESIGN.md §5.1；不在 schema 里的 id 不显示；没排位的 @character 行按 id 前缀落到该页的「其他」。
 
-export type CharTab = 'behavior' | 'render' | 'scene';
+export type CharTab = 'behavior' | 'render';
 
 export const CHAR_TABS: ReadonlyArray<{ id: CharTab; title: string; en: string }> = [
   { id: 'behavior', title: '行为', en: 'Behavior' },
   { id: 'render', title: '画面', en: 'Render' },
-  { id: 'scene', title: '场景', en: 'Scene' },
 ];
 
 export interface CharSection {
@@ -17,30 +16,35 @@ export interface CharSection {
   desktopOnly?: true;
 }
 
-// 画面: the sections the preview follows first, then the desktop-only ones.
 export const CHAR_SECTIONS: readonly CharSection[] = [
-  { tab: 'behavior', id: 'behavior/move', title: '活动', rows: ['beh.stay', 'beh.range', 'beh.sit', 'beh.lean', 'beh.inertia', 'beh.physics', 'beh.watch'] },
-  { tab: 'behavior', id: 'behavior/touch', title: '触碰与注视', rows: ['avatar_click', 'beh.touch', 'beh.pat', 'beh.pinch', 'beh.greet', 'beh.mouse'] },
-  { tab: 'behavior', id: 'behavior/state', title: '状态与表情', rows: ['beh.mood', 'beh.face'] },
+  { tab: 'behavior', id: 'behavior/common', title: '常用', rows: ['beh.stay', 'beh.framing', 'beh.range', 'avatar_click'] },
+  { tab: 'behavior', id: 'behavior/window', title: '窗口互动', rows: ['beh.sit', 'beh.lean', 'beh.inertia'] },
+  { tab: 'behavior', id: 'behavior/touch', title: '触碰与注视', rows: ['beh.touch', 'beh.pat', 'beh.pinch', 'beh.greet', 'beh.mouse'] },
+  { tab: 'behavior', id: 'behavior/show', title: '表现', rows: ['beh.watch', 'beh.physics', 'beh.face', 'beh.mood'] },
   { tab: 'behavior', id: 'behavior/overlay', title: '桌面浮层', rows: ['beh.rail', 'beh.hint'] },
+  // The preview takes rnd.aa and rnd.shadow but not the frame rate rows or rnd.size: no 「仅桌面」 on the mixed section.
+  { tab: 'render', id: 'render/quality', title: '画质与性能', rows: ['rnd.fps', 'rnd.idle', 'rnd.batt', 'rnd.aa', 'rnd.shadow', 'rnd.size'] },
   { tab: 'render', id: 'render/light', title: '主光与轮廓', rows: ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline'] },
-  { tab: 'render', id: 'render/ground', title: '落地与景深', rows: ['rnd.ground', 'rnd.dof'] },
-  { tab: 'render', id: 'render/quality', title: '画质', rows: ['rnd.aa', 'rnd.shadow'] },
+  { tab: 'render', id: 'render/ground', title: '阴影与景深', rows: ['rnd.ground', 'rnd.dof'] },
   { tab: 'render', id: 'render/ambient', title: '环境光', rows: ['rnd.ambient', 'rnd.wrap'], desktopOnly: true },
-  // Not launch arguments: renderer/weather.ts sends them to the desktop renderer only.
-  { tab: 'render', id: 'render/weather', title: '天气', rows: ['rnd.weather', 'rnd.weatherLevel'], desktopOnly: true },
-  // rnd.closeup is not a launch argument either: camera/closeup.ts pushes it to the desktop renderer only. SHOWN_WHEN keeps one framing's camera.
+  // rnd.closeup is not a launch argument: camera/closeup.ts pushes it to the desktop renderer only. SHOWN_WHEN keeps one framing's camera.
   {
     tab: 'render',
     id: 'render/camera',
     title: '镜头',
-    rows: ['beh.framing', 'rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov',
-      'rnd.track'],
+    rows: ['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov', 'rnd.track'],
     desktopOnly: true,
   },
-  { tab: 'render', id: 'render/perf', title: '性能', rows: ['rnd.fps', 'rnd.idle', 'rnd.batt', 'rnd.size'], desktopOnly: true },
-  { tab: 'scene', id: 'scene/scene', title: '场景', rows: ['scn.mode', 'scn.parallax'] },
+  // Not launch arguments: renderer/weather.ts sends them to the desktop renderer only.
+  { tab: 'render', id: 'render/weather', title: '天气', rows: ['rnd.weather', 'rnd.weatherLevel'], desktopOnly: true },
+  { tab: 'render', id: 'render/scene', title: '场景', rows: ['scn.mode'], desktopOnly: true },
 ];
+
+/** Kept in the schema, the bridge and the renderer, but drawn nowhere and left out of the search. */
+export const HIDDEN_ROWS: ReadonlySet<string> = new Set(['scn.parallax']);
+
+/** Option rows drawn as one switch titled by the `on` option's label: 场景模式 with 舞台盒 hidden is the 展示台 switch. */
+export const SWITCH_ROWS: Readonly<Record<string, { on: string; off: string }>> = { 'scn.mode': { on: 'stage', off: 'off' } };
 
 /** 主光方向: one direction ball for these two rows. */
 export const LIGHT_PAD = { yaw: 'rnd.lightYaw', pitch: 'rnd.lightPitch' } as const;
@@ -94,5 +98,5 @@ export function placedTab(id: string): CharTab | null {
 }
 
 export function tabOf(id: string): CharTab {
-  return placedTab(id) ?? (id.startsWith('rnd.') ? 'render' : id.startsWith('scn.') ? 'scene' : 'behavior');
+  return placedTab(id) ?? (id.startsWith('rnd.') || id.startsWith('scn.') ? 'render' : 'behavior');
 }

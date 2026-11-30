@@ -28,10 +28,11 @@ describe('fake bridge', () => {
 });
 
 describe('demo settings', () => {
-  it('lists scn.mode and scn.parallax on the 场景 tab', async () => {
+  it('keeps scn.mode and scn.parallax in the schema; 画面 draws 展示台 only, without 舞台盒 or 背景视差', async () => {
     expect(DEMO_SCHEMA.map((r) => r.id)).toEqual(expect.arrayContaining(['scn.mode', 'scn.parallax']));
-    render(createElement(SettingRows, { n: await demoNative(null), tab: 'scene', set: vi.fn(), setMany: vi.fn(), pending: new Set<string>(), failed: {}, offline: false, toast: vi.fn() }));
-    expect(screen.queryAllByText('舞台盒').length).toBeGreaterThan(0);
-    expect(screen.queryAllByText('背景视差').length).toBeGreaterThan(0);
+    render(createElement(SettingRows, { n: await demoNative(null), tab: 'render', set: vi.fn(), setMany: vi.fn(), pending: new Set<string>(), failed: {}, offline: false, toast: vi.fn() }));
+    expect(screen.queryAllByText('展示台').length).toBeGreaterThan(0);
+    expect(screen.queryAllByText('舞台盒')).toHaveLength(0);
+    expect(screen.queryAllByText('背景视差')).toHaveLength(0);
   });
 });

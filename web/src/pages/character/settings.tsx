@@ -19,11 +19,20 @@ export const readFail = (e: unknown): string => {
 export function useCharSettings(enabled = true) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: KEY, queryFn: () => loadNative(getBridge()), enabled });
+  const list = useQuery({ queryKey: ['character', 'list'], queryFn: () => getBridge().character.list(), enabled });
   // A menu changed config.json (e.g. 自由活动 flips beh.stay): read it again.
   useEffect(() => getBridge().settings.onChange(() => void qc.invalidateQueries({ queryKey: KEY })), [qc]);
   /** After a save: the written values become the read. */
   const merge = (changes: Record<string, SettingValue>) => qc.setQueryData<Native>(KEY, (n) => n && { ...n, saved: { ...n.saved, ...changes } });
-  return { q, merge };
+  // 展示台 only for a character whose package has showcase data.
+  const stage = list.data?.find((c) => c.active)?.stage === true;
+  const data = q.data && !stage && q.data.rows['scn.mode'] ? { ...q.data, rows: omit(q.data.rows, 'scn.mode') } : q.data;
+  return { q: { ...q, data }, merge };
+}
+
+function omit<T>(rows: Record<string, T>, id: string): Record<string, T> {
+  const { [id]: _, ...rest } = rows;
+  return rest;
 }
 
 const RESTART: Record<string, string> = { none: '立即生效', avatar: '正在重载角色进程', backend: '重启后台服务后生效' };

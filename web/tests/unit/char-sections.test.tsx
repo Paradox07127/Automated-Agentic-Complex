@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEMO_SCHEMA, demoNative } from '../../src/mock/settings';
-import { CHAR_SECTIONS, isCharTab, placedTab, tabOf } from '../../src/pages/character/sections';
+import { CHAR_SECTIONS, HIDDEN_ROWS, isCharTab, placedTab, tabOf } from '../../src/pages/character/sections';
 import { presentTabs, SettingRows } from '../../src/pages/character/SettingRows';
 import type { CharTab } from '../../src/pages/character/sections';
 import type { Native } from '../../src/pages/settings/native';
@@ -33,15 +33,25 @@ describe('sections', () => {
     expect(new Set(CHAR_SECTIONS.map((s) => s.id)).size).toBe(CHAR_SECTIONS.length);
   });
 
-  it('places every @character row of the demo schema on a 设定 page or on 调参 › 画面', () => {
-    for (const r of DEMO_SCHEMA.filter((r) => r.group === '@character')) expect(placedTab(r.id) !== null, r.id).toBe(true);
+  it('places every @character row of the demo schema on a 设定 page, except the hidden ones', () => {
+    for (const r of DEMO_SCHEMA.filter((r) => r.group === '@character' && !HIDDEN_ROWS.has(r.id))) expect(placedTab(r.id) !== null, r.id).toBe(true);
+    for (const id of HIDDEN_ROWS) expect(placedTab(id), id).toBeNull();
   });
 
-  it('marks 仅桌面 exactly the 画面 sections the preview does not take (rnd.closeup goes to the desktop by host link)', () => {
+  it('marks 仅桌面 exactly the 画面 sections none of whose rows the preview takes (rnd.closeup goes to the desktop by host link)', () => {
     const look = previewIds();
     expect(look.has('rnd.lightYaw') && look.has('rnd.dof')).toBe(true);
-    for (const s of CHAR_SECTIONS.filter((x) => x.tab === 'render'))
-      for (const id of s.rows) expect([id, look.has(id)], s.title).toEqual([id, !s.desktopOnly]);
+    for (const s of CHAR_SECTIONS.filter((x) => x.tab === 'render')) expect(s.desktopOnly === true, s.title).toBe(s.rows.every((id) => !look.has(id)));
+  });
+
+  it('groups 行为 and orders 画面 as approved', () => {
+    const titles = (tab: CharTab) => CHAR_SECTIONS.filter((s) => s.tab === tab).map((s) => s.title);
+    expect(titles('behavior')).toEqual(['常用', '窗口互动', '触碰与注视', '表现', '桌面浮层']);
+    expect(CHAR_SECTIONS.find((s) => s.title === '常用')?.rows).toEqual(['beh.stay', 'beh.framing', 'beh.range', 'avatar_click']);
+    expect(CHAR_SECTIONS.find((s) => s.title === '窗口互动')?.rows).toEqual(['beh.sit', 'beh.lean', 'beh.inertia']);
+    expect(CHAR_SECTIONS.find((s) => s.title === '表现')?.rows).toEqual(['beh.watch', 'beh.physics', 'beh.face', 'beh.mood']);
+    expect(titles('render')).toEqual(['画质与性能', '主光与轮廓', '阴影与景深', '环境光', '镜头', '天气', '场景']);
+    expect(CHAR_SECTIONS.find((s) => s.title === '画质与性能')?.rows).toEqual(['rnd.fps', 'rnd.idle', 'rnd.batt', 'rnd.aa', 'rnd.shadow', 'rnd.size']);
   });
 
   it('falls back on the id prefix', () => {
@@ -49,7 +59,7 @@ describe('sections', () => {
     expect(tabOf('beh.sit')).toBe('behavior');
     expect(tabOf('avatar_click')).toBe('behavior');
     expect(tabOf('rnd.newThing')).toBe('render');
-    expect(tabOf('scn.x')).toBe('scene');
+    expect(tabOf('scn.x')).toBe('render');
     expect(tabOf('zzz')).toBe('behavior');
     expect(placedTab('rnd.newThing')).toBeNull();
     expect(isCharTab('render')).toBe(true);
@@ -203,15 +213,19 @@ describe('SettingRows', () => {
     }
   });
 
-  it('heads 镜头 with 展示方式 and draws only the shown framing\'s camera rows', async () => {
+  it('puts 展示方式 under 行为 › 常用 and draws only the shown framing\'s camera rows under 镜头', async () => {
     const n = await demoNative(null);
     const ids = () => [...screen.getByRole('region', { name: '镜头' }).querySelectorAll('[data-stub="SRow"]')].map((r) => r.id.slice(4));
+    draw(n, 'behavior');
+    const common = screen.getByRole('region', { name: '常用' });
+    expect(within(within(common).getByRole('radiogroup', { name: '展示方式' })).getAllByRole('radio').map((r) => r.textContent)).toEqual(['全身', '半身']);
+    cleanup();
     draw(n, 'render');
-    expect(within(screen.getByRole('radiogroup', { name: '展示方式' })).getAllByRole('radio').map((r) => r.textContent)).toEqual(['全身', '半身']);
-    expect(ids()).toEqual(['beh.framing', 'rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.track']);
+    expect(shown('展示方式')).toBe(false);
+    expect(ids()).toEqual(['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.track']);
     cleanup();
     draw({ ...n, saved: { ...n.saved, 'beh.framing': 'bust' } }, 'render');
-    expect(ids()).toEqual(['beh.framing', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov', 'rnd.track']);
+    expect(ids()).toEqual(['rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov', 'rnd.track']);
     expect(screen.getAllByRole('slider', { name: '水平旋转' })).toHaveLength(1);
     expect(shown('呼吸微动')).toBe(false);
     expect(shown('自动近景切换')).toBe(false);
@@ -233,11 +247,31 @@ describe('SettingRows', () => {
 
   it('writes the shell\'s status on 展示方式 for a character without 半身', async () => {
     const n = await demoNative(null);
-    draw({ ...n, statuses: { 'beh.framing': '当前版本角色暂不支持半身固定模式' } }, 'render');
+    draw({ ...n, statuses: { 'beh.framing': '当前版本角色暂不支持半身固定模式' } }, 'behavior');
     expect(within(document.getElementById('set-beh.framing')!).getByText('当前版本角色暂不支持半身固定模式')).toBeTruthy();
   });
 
   it('lists the pages that have a row', async () => {
-    expect(presentTabs(await demoNative(null))).toEqual(['behavior', 'render', 'scene']);
+    expect(presentTabs(await demoNative(null))).toEqual(['behavior', 'render']);
+  });
+
+  it('draws 场景模式 as the 展示台 switch at the end of 画面, saving 展示台 or 关闭', async () => {
+    const n = await demoNative(null);
+    const set = vi.fn(async () => true);
+    draw(n, 'render', { set });
+    const regions = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
+    expect(regions.at(-1)).toBe('场景');
+    const stage = document.getElementById('set-scn.mode')!;
+    expect(within(stage).queryAllByRole('radio')).toHaveLength(0);
+    fireEvent.click(within(stage).getByRole('switch', { name: '展示台' }));
+    expect(set).toHaveBeenLastCalledWith('scn.mode', 'stage', undefined);
+    cleanup();
+    draw({ ...n, saved: { ...n.saved, 'scn.mode': 'stage' } }, 'render', { set });
+    const on = document.getElementById('set-scn.mode')!;
+    expect(within(on).getByRole('switch', { name: '展示台' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(within(on).getByRole('switch', { name: '展示台' }));
+    expect(set).toHaveBeenLastCalledWith('scn.mode', 'off', undefined);
+    fireEvent.click(within(on).getByRole('button', { name: '恢复「展示台」默认值' }));
+    expect(set).toHaveBeenLastCalledWith('scn.mode', 'off');
   });
 });

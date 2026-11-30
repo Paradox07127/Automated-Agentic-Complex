@@ -23,6 +23,8 @@ export interface CharacterEntry {
   active: boolean;
   /** The package has a voice profile; without one she only shows text and never speaks (agentd `voice_enabled`). */
   voice: boolean;
+  /** The package has showcase data (`interaction/stage.json`); the 展示台 row shows only then. */
+  stage?: boolean;
   /** `agentic-complex-ui://app/characters/<id>/head.png`; absent when the package has no head. */
   head?: string;
   /** `agentic-complex-ui://app/characters/<id>/portrait.png` (≤1024 px); absent when the package has no portrait. */

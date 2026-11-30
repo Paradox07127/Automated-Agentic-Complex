@@ -286,6 +286,29 @@ test('character.expressions lists the current package\'s adaptable emotion poses
   assert.deepEqual(packageExpressions(catalog, 'si'), []);
 });
 
+test('character.list marks a package whose presentation lists interaction/stage.json; others, and a text-only one, have none', async () => {
+  const write = (path: string, value: unknown) => {
+    mkdirSync(dirname(join(dir, 'library', path)), { recursive: true });
+    const text = JSON.stringify(value);
+    writeFileSync(join(dir, 'library', path), text);
+    return { file: path.split('/').at(-1)!, sha256: sha(text), byte_count: Buffer.byteLength(text) };
+  };
+  const pkg = 'packages/si/1';
+  const pack = write(`${pkg}/runtime/presentation.json`, { interaction: { data: [{ file: 'stage.json' }] } });
+  const bundle = write(`${pkg}/runtime/bundle.json`, { characters: [{ id: 'si', presentation: { ...pack, file: 'presentation.json' } }] });
+  write(`${pkg}/character.json`, { id: 'si', components: { render: { native_bundle: { ...bundle, file: 'runtime/bundle.json' } } } });
+  write('text/character.json', { id: 'text' });
+  write('current.json', { schema: 'endfield-character-library/v1', characters: [{ id: 'si', definition: { file: `${pkg}/character.json` } },
+    { id: 'text', definition: { file: 'text/character.json' } }] });
+  const stages = async () => {
+    const r = await call(context(), 'character.list', []) as { ok: true; value: { id: string; stage: boolean }[] };
+    return Object.fromEntries(r.value.map((c) => [c.id, c.stage]));
+  };
+  assert.deepEqual(await stages(), { si: true, text: false });
+  write(`${pkg}/runtime/presentation.json`, { interaction: { data: [{ file: 'hit-capsules.json' }] } });
+  assert.deepEqual(await stages(), { si: false, text: false });
+});
+
 test('mocap.captureVideo sends picked video handle to POST /mocap/capture and playGenerated reads mc-* clips', async () => {
   const played: GeneratedFiles[] = [];
   const host = { playGenerated: async (fetch: () => Promise<GeneratedFiles>) => { played.push(await fetch()); return true; } } as unknown as PreviewHost;

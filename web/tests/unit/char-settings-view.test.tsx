@@ -49,22 +49,22 @@ async function character(search: string) {
 }
 
 describe('CharacterSettings', () => {
-  it('lists the pages that have rows in its tab bar and draws the render sections, the preview-following ones first', async () => {
+  it('lists the pages that have rows in its tab bar and draws the render sections, 画质与性能 first and 场景 last', async () => {
     setDevMode(true);
     view('render');
     const menu = await screen.findByRole('tablist', { name: '设定' });
     expect(within(menu).getByRole('tab', { name: '行为' })).toBeTruthy();
     expect(within(menu).getByRole('tab', { name: '画面' }).getAttribute('aria-selected')).toBe('true');
-    expect(within(menu).getByRole('tab', { name: '场景' })).toBeTruthy();
+    expect(within(menu).queryByRole('tab', { name: '场景' })).toBeNull();
     const secs = screen.getAllByRole('region').map((r) => [r.getAttribute('aria-label'), within(r).queryByText('仅桌面') !== null]);
     expect(secs).toEqual([
+      ['画质与性能', false],
       ['主光与轮廓', false],
-      ['落地与景深', false],
-      ['画质', false],
+      ['阴影与景深', false],
       ['环境光', true],
-      ['天气', true],
       ['镜头', true],
-      ['性能', true],
+      ['天气', true],
+      ['场景', true],
     ]);
     expect(screen.getAllByText('舞蹈播放').length).toBeGreaterThan(0);
     expect(screen.queryByText('镜头、帧率、环境光和光线包裹只作用在桌面上的角色，预览不跟随')).toBeNull();
@@ -271,7 +271,7 @@ describe('角色 page 设定 view', () => {
   it('/character?tab=render names the 设定 pages in the panel tab bar, without its own menu', async () => {
     await character('&tab=render');
     const bar = await screen.findByRole('tablist', { name: '角色页签' });
-    expect(within(bar).getAllByRole('tab').map((t) => t.getAttribute('data-tab'))).toEqual(['behavior', 'render', 'scene']);
+    expect(within(bar).getAllByRole('tab').map((t) => t.getAttribute('data-tab'))).toEqual(['behavior', 'render']);
     expect(within(bar).getByRole('tab', { name: /^画面/ }).getAttribute('aria-selected')).toBe('true');
     await screen.findByRole('slider', { name: '水平旋转' });
     expect(screen.queryByRole('tablist', { name: '设定' })).toBeNull();
@@ -281,5 +281,21 @@ describe('角色 page 设定 view', () => {
   it('/character has no 设定 menu', async () => {
     await character('');
     expect(screen.queryByRole('tablist', { name: '设定' })).toBeNull();
+  });
+});
+
+describe('展示台 follows the character', () => {
+  it('shows only for a character whose package has showcase data', async () => {
+    view('render');
+    await waitFor(() => expect(screen.getByRole('switch', { name: '展示台' })).toBeTruthy());
+    cleanup();
+    await getBridge().character.switchTo('voice_a');
+    try {
+      view('render');
+      await waitFor(() => expect(screen.getAllByRole('switch').length).toBeGreaterThan(0));
+      expect(screen.queryByRole('switch', { name: '展示台' })).toBeNull();
+    } finally {
+      await getBridge().character.switchTo('si');
+    }
   });
 });

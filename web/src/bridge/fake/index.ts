@@ -361,7 +361,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     },
     character: {
       list: async () => CHARACTERS.map((c) => ({
-        ...c, version: FAKE_VERSIONS[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id), appearances: [...(CHARACTER_LOOKS[c.id] ?? []), ...outfit.looks(c.id)],
+        ...c, version: FAKE_VERSIONS[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id), stage: c.id === 'si', appearances: [...(CHARACTER_LOOKS[c.id] ?? []), ...outfit.looks(c.id)],
         ...(c.id === character ? { layers: CHARACTER_LAYERS.map((l) => ({ ...l, visible: !hiddenLayers.includes(l.id) })) } : {}),
       })),
       switchTo: async (id) => {

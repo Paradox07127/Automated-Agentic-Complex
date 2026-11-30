@@ -241,26 +241,41 @@ export function characterArt(catalog: string, id: string, kind: ArtKind): string
   }
 }
 
+/** The package's presentation document for id (from its native bundle) and the document's path in the package; null for a package
+ *  without a native bundle or one that does not list id. */
+function presentationOf(root: string, def: Record<string, unknown>, id: string): { file: string; doc: Record<string, unknown> } | null {
+  const read = (file: string) => readJsonObject(containedRealPath(root, file));
+  const render = isObject(def.components) ? def.components.render : undefined;
+  const bundleFile = isObject(render) ? fileOf(render.native_bundle) : null;
+  if (bundleFile === null) return null;
+  const roles = read(bundleFile).characters;
+  const packRef = fileOf((Array.isArray(roles) ? roles : []).find((c: unknown) => isObject(c) && c.id === id)?.presentation);
+  if (packRef === null) return null;
+  const file = posix.join(posix.dirname(bundleFile), packRef);
+  return { file, doc: read(file) };
+}
+
+const fileOf = (ref: unknown) => (isObject(ref) && typeof ref.file === 'string' ? ref.file : null);
+
+/** Whether the presentation document lists `interaction/stage.json` (the showcase the renderer draws in fullscreen). */
+function hasStage(root: string, def: Record<string, unknown>, id: string): boolean {
+  const interaction = presentationOf(root, def, id)?.doc.interaction;
+  return isObject(interaction) && Array.isArray(interaction.data) && interaction.data.some((d: unknown) => fileOf(d) === 'stage.json');
+}
+
 /** The emotion poses of the package's `animation/expression-availability.json` (beside its presentation document) that her face can show, as
  *  `{id: pose name, name: its emotion key}` in its order; none for a package without a native bundle or the file, or an id the catalog does not list. */
 export function packageExpressions(catalog: string, id: string): { id: string; name: string }[] {
   const character = loadCatalogCharacter(catalog, id, { realpath: true });
   if (character === null) return [];
   const { pkgDir: root, json: def } = character;
-  const read = (file: string) => readJsonObject(containedRealPath(root, file));
-  const fileOf = (ref: unknown) => (isObject(ref) && typeof ref.file === 'string' ? ref.file : null);
-  const render = isObject(def.components) ? def.components.render : undefined;
-  const bundleFile = isObject(render) ? fileOf(render.native_bundle) : null;
-  if (bundleFile === null) return [];
-  const roles = read(bundleFile).characters;
-  const packRef = fileOf((Array.isArray(roles) ? roles : []).find((c: unknown) => isObject(c) && c.id === id)?.presentation);
-  if (packRef === null) return [];
-  const packFile = posix.join(posix.dirname(bundleFile), packRef);
-  const animation = read(packFile).animation;
+  const presentation = presentationOf(root, def, id);
+  if (presentation === null) return [];
+  const animation = presentation.doc.animation;
   const data = isObject(animation) && Array.isArray(animation.data) ? animation.data : [];
   const ref = fileOf(data.find((d: unknown) => fileOf(d) === 'expression-availability.json'));
   if (ref === null) return [];
-  const poses = read(posix.join(posix.dirname(packFile), 'animation', ref)).poses;
+  const poses = readJsonObject(containedRealPath(root, posix.join(posix.dirname(presentation.file), 'animation', ref))).poses;
   return (Array.isArray(poses) ? poses : []).flatMap((p: unknown) => {
     if (!isObject(p) || p.adaptable !== true || typeof p.name !== 'string') return [];
     const at = p.name.indexOf(EMOTION);
@@ -539,7 +554,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
               .map((kind) => [kind, `${SCHEME}://${HOST}/characters/${entry.id}/${kind}.png`]));
           // character_library.py `view()`'s version: the package's character.json `version`.
           const { version } = parsed as { version?: unknown };
-          const listed = { ...characterEntry(parsed, entry.id, active), version: typeof version === 'string' ? version : '', ...art };
+          let stage = false;
+          try {
+            stage = pkgDir !== null && hasStage(pkgDir, parsed, entry.id);
+          } catch { /* an unreadable bundle or presentation document: no showcase */ }
+          const listed = { ...characterEntry(parsed, entry.id, active), version: typeof version === 'string' ? version : '', stage, ...art };
           return active ? { ...listed, ...looksOf(ctx, entry.id, defDir) } : listed;
         });
       } catch (e) {
