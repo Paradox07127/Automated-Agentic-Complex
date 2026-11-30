@@ -360,9 +360,9 @@ export function scrollDelta(v: unknown): number {
   return Math.max(-600, Math.min(600, n));
 }
 
-/** `desktop_act`'s actions per platform: the Windows helper sends no synthetic input, so it has no click or scroll. */
+/** `desktop_act`'s actions per platform: both helpers click and scroll with input tagged so their input watch skips it. */
 export const ACTIONS: Readonly<Record<ShellPlatform, readonly string[]>> = {
-  mac: ['press', 'set_value', 'type', 'click', 'scroll'], windows: ['press', 'set_value', 'type'],
+  mac: ['press', 'set_value', 'type', 'click', 'scroll'], windows: ['press', 'set_value', 'type', 'click', 'scroll'],
 };
 export const ACTION_GAP_SECONDS = 0.25;
 export const WAIT_SECONDS = 180;

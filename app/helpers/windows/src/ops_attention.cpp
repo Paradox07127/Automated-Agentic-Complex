@@ -38,11 +38,13 @@ using namespace win32;
 // GUID_CONSOLE_DISPLAY_STATE, spelled out so that no library has to define it.
 constexpr GUID kConsoleDisplayState = {0x6fe69556, 0x704a, 0x47a0, {0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47}};
 constexpr uint64_t kActivityMs = 100;  // one key or scroll input.activity per 100 ms
+constexpr UINT kProbeMessage = WM_APP;  // input_probe's input, fed on the watch thread
 
 std::atomic<bool> g_workspace{false}, g_presence{false}, g_input{false};  // each watch is on
 std::atomic<bool> g_started{false};   // the watch window exists
 std::atomic<bool> g_counting{false};  // Raw Input is registered to it
 std::atomic<DWORD> g_front_pid{0};    // the front app workspace.changed last reported
+HWND g_window = nullptr;              // the watch window, set before g_started
 
 // Counts since the helper started and the tick of the last input of each kind; never which key.
 std::atomic<uint64_t> g_keys{0}, g_left_clicks{0}, g_right_clicks{0}, g_scrolls{0}, g_moves{0};
@@ -157,10 +159,7 @@ void key_action(const RAWKEYBOARD& key, bool synthetic) {
 
 // Counts only whether a key went down, never which one; the push-to-talk key is ops_voice.cpp's and the actions are
 // key_action's.
-void raw_input(HRAWINPUT handle) {
-    RAWINPUT raw{};
-    UINT size = sizeof raw;
-    if (GetRawInputData(handle, RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1)) return;
+void count_input(const RAWINPUT& raw) {
     uint64_t now = GetTickCount64();
     bool synthetic = raw.header.hDevice == nullptr;
     if (raw.header.dwType == RIM_TYPEKEYBOARD) {
@@ -174,6 +173,8 @@ void raw_input(HRAWINPUT handle) {
     }
     if (raw.header.dwType != RIM_TYPEMOUSE) return;
     const RAWMOUSE& mouse = raw.data.mouse;
+    // control.act's own input (SendInput's dwExtraInfo) is no user's.
+    if (mouse.ulExtraInformation == kInputMarker) return;
     USHORT buttons = mouse.usButtonFlags;
     // An absolute device (a pen, a remote session) repeats its position with every button change.
     bool moved = (mouse.usFlags & MOUSE_MOVE_ABSOLUTE) ? buttons == 0 : (mouse.lLastX != 0 || mouse.lLastY != 0);
@@ -203,6 +204,35 @@ void raw_input(HRAWINPUT handle) {
         GetCursorPos(&at)) {
         if (buttons & RI_MOUSE_LEFT_BUTTON_UP) uia::click_action(at, false);
         if (buttons & RI_MOUSE_RIGHT_BUTTON_DOWN) uia::click_action(at, true);
+    }
+}
+
+void raw_input(HRAWINPUT handle) {
+    RAWINPUT raw{};
+    UINT size = sizeof raw;
+    if (GetRawInputData(handle, RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1)) return;
+    count_input(raw);
+}
+
+// The replay's switch: input.watch then feeds count_input control.act's click and wheel turn as Raw Input reports
+// them, tagged kInputMarker, and then the same untagged, as another program's SendInput comes; no input is sent.
+bool input_probe() { return GetEnvironmentVariableW(L"AC_HELPER_INPUT_PROBE", nullptr, 0) > 0; }
+
+void probe_input() {
+    for (ULONG extra : {kInputMarker, 0UL}) {
+        for (USHORT buttons : {0, RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_LEFT_BUTTON_UP, RI_MOUSE_WHEEL}) {
+            RAWINPUT raw{};
+            raw.header.dwType = RIM_TYPEMOUSE;
+            RAWMOUSE& mouse = raw.data.mouse;
+            if (!buttons) {
+                mouse.usFlags = MOUSE_MOVE_ABSOLUTE | MOUSE_VIRTUAL_DESKTOP;
+                mouse.lLastX = mouse.lLastY = 32768;
+            }
+            mouse.usButtonFlags = buttons;
+            mouse.usButtonData = buttons == RI_MOUSE_WHEEL ? WHEEL_DELTA : 0;
+            mouse.ulExtraInformation = extra;
+            count_input(raw);
+        }
     }
 }
 
@@ -243,6 +273,9 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpar
     case WM_INPUT:
         raw_input(reinterpret_cast<HRAWINPUT>(lparam));
         break;  // DefWindowProc frees the input
+    case kProbeMessage:
+        probe_input();
+        return 0;
     case WM_WTSSESSION_CHANGE:
         if (wparam == WTS_SESSION_LOCK) edge("lock");
         if (wparam == WTS_SESSION_UNLOCK) edge("unlock");
@@ -285,6 +318,7 @@ void watch_thread(HANDLE started) {
         }
         RAWINPUTDEVICE devices[2] = {{0x01, 0x06, RIDEV_INPUTSINK, window}, {0x01, 0x02, RIDEV_INPUTSINK, window}};
         g_counting = RegisterRawInputDevices(devices, 2, static_cast<UINT>(sizeof(RAWINPUTDEVICE))) != 0;
+        g_window = window;
         g_started = true;
     }
     SetEvent(started);
@@ -613,7 +647,10 @@ Outcome presence_watch(const json::Value& params) {
 
 Outcome input_watch(const json::Value& params) {
     if (!g_counting && flag(params, "enabled")) return failure("internal", "Raw Input could not be registered");
-    return watch(params, g_input, [] { g_input = true; });
+    return watch(params, g_input, [] {
+        g_input = true;
+        if (input_probe()) PostMessageW(g_window, kProbeMessage, 0, 0);
+    });
 }
 
 // workspace.watch's answer has no front_pid on Windows.

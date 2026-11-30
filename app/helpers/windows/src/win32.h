@@ -18,6 +18,10 @@
 
 namespace win32 {
 
+// The dwExtraInfo of the input control.act sends, which input.watch skips: the Mac helper's marker cut to 32 bits, as
+// Raw Input reports it in a ULONG.
+constexpr ULONG kInputMarker = 0x44464355;
+
 inline std::string utf8(const wchar_t* text, size_t length) {
     if (length == 0) return {};
     int bytes = WideCharToMultiByte(CP_UTF8, 0, text, static_cast<int>(length), nullptr, 0, nullptr, nullptr);

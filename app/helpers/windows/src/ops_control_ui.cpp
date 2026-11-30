@@ -443,6 +443,7 @@ INPUT mouse_input(DWORD flags, LONG dx = 0, LONG dy = 0, DWORD data = 0) {
     in.mi.dy = dy;
     in.mi.mouseData = data;
     in.mi.dwFlags = flags;
+    in.mi.dwExtraInfo = win32::kInputMarker;
     return in;
 }
 
@@ -472,8 +473,9 @@ UINT send_input(std::vector<INPUT>& records, DWORD pid) {
         return SendInput(static_cast<UINT>(records.size()), records.data(), static_cast<int>(sizeof(INPUT)));
     }
     for (const INPUT& in : records) {
-        std::fprintf(stderr, "ac-helper: recorded input flags=0x%lx dx=%ld dy=%ld data=%ld pid=%lu\n", in.mi.dwFlags,
-                     in.mi.dx, in.mi.dy, static_cast<LONG>(in.mi.mouseData), pid);
+        std::fprintf(stderr, "ac-helper: recorded input flags=0x%lx dx=%ld dy=%ld data=%ld extra=0x%llx pid=%lu\n",
+                     in.mi.dwFlags, in.mi.dx, in.mi.dy, static_cast<LONG>(in.mi.mouseData),
+                     static_cast<unsigned long long>(in.mi.dwExtraInfo), pid);
     }
     std::fflush(stderr);
     return static_cast<UINT>(records.size());

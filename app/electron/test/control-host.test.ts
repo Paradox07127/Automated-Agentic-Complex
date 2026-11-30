@@ -426,22 +426,17 @@ test('act: bad points and elements are refused before the helper', { skip: UNIX_
   } finally { h.cleanup(); }
 });
 
-test('Windows: no click or scroll is advertised, and one is refused before it spends the snapshot or the budget', { skip: UNIX_SOCKET }, async () => {
+test('Windows: click and scroll are advertised and go to the helper as control.act', { skip: UNIX_SOCKET }, async () => {
   const h = await setup({ platform: 'windows' });
   try {
-    assert.deepEqual((await h.ask('desktop_status')).result?.actions, ['press', 'set_value', 'type']);
+    assert.deepEqual((await h.ask('desktop_status')).result?.actions, ['press', 'set_value', 'type', 'click', 'scroll']);
     await h.granted(['observation', 'control']);
-    const id = (await h.ask('desktop_observe', TARGET)).result!.snapshot_id as string;
     for (const action of ['click', 'scroll']) {
-      assert.equal((await h.ask('desktop_act', { snapshot_id: id, action, x: 10, y: 10, delta_y: 5 })).error?.code, 'unsupported');
-    }
-    assert.deepEqual(h.sent('control.act'), []);
-    assert.ok((await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: 'e1' })).result);
-    for (let i = 0; i < 4; i += 1) {
+      const id = (await h.ask('desktop_observe', TARGET)).result!.snapshot_id as string;
+      assert.ok((await h.ask('desktop_act', { snapshot_id: id, action, x: 10, y: 10, delta_y: 5 })).result);
       await h.advance(300);
-      const next = (await h.ask('desktop_observe', TARGET)).result!.snapshot_id as string;
-      assert.ok((await h.ask('desktop_act', { snapshot_id: next, action: 'press', element_id: 'e1' })).result);
     }
+    assert.deepEqual(h.sent('control.act').map((s) => s[1].action), ['click', 'scroll']);
   } finally { h.cleanup(); }
 });
 

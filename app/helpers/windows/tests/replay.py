@@ -42,6 +42,8 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
   go through the recognizer (ac-helper.exe --transcribe) and must come back with their words; the Chinese one played
   as the microphone (AC_HELPER_MIC_WAV) must give mic.level, speech.partial and mic.stop's text. Every helper of the
   replay keeps the model in MODELS (AC_HELPER_MODELS_DIR), under the checkout, so the first run downloads it.
+- input.watch with AC_HELPER_INPUT_PROBE: the helper feeds its Raw Input path control.act's click and wheel turn tagged
+  INPUT_MARKER, then the same untagged; only the untagged ones give input.activity and count in input_counters.
 Requests that would act on or read other programs' windows are aimed at a window this script opens itself. A
 microphone permissions.request is never sent (not_sent): it opens the microphone, which may show a system prompt.
 capture.window and capture.ambient are aimed at
@@ -82,7 +84,8 @@ a click or scroll without x and y, a scroll without delta_y, a point outside the
 refused; one on the password edit, under the second window moved over the first, or with a window of another process
 (OTHER_APP) in front is occluded_target or foreground_required; after those refusals the same snapshot's click in the window's middle is
 unverifiable and records an absolute move there (virtual desktop, normalized) and the primary button's down and up, and
-ends the snapshot; a scroll records the move and a wheel turn of delta_y, clamped to 600. The second test window's plain
+ends the snapshot; a scroll records the move and a wheel turn of delta_y, clamped to 600; every record carries
+INPUT_MARKER. The second test window's plain
 edit (no ES_PASSWORD), which UIA names
 after the NAMED_LABEL label before it, is a password control by ops.json's secure_keywords: ax.window_tree gives its
 line with that name and no value and is secure, ax.window_text and control.observe leave it out, and no line of that
@@ -164,6 +167,7 @@ WM_FOCUS_CONTROL = 0x8000  # WM_APP; wParam is EDIT_ID or PASSWORD_ID
 WM_HANG = 0x8001  # wParam: milliseconds the window's thread sleeps, answering no message meanwhile
 # A combo the replay holds with RegisterHotKey for one ptt.register, and its hot key id.
 TAKEN_COMBO, TAKEN_ID = 'control+option+shift+f9', 0x4321
+INPUT_MARKER = 0x44464355  # win32.h's kInputMarker, the dwExtraInfo of control.act's input
 VIDEO_TITLE = 'C12 replay video'  # the page of the fullscreen Edge window ax.video_rect reads
 # A child process's window beside the test windows (WS_OVERLAPPEDWINDOW | WS_VISIBLE), which takes the foreground; it
 # prints its pid and lives until its stdin closes.
@@ -1120,6 +1124,37 @@ def voice_typed(exe, checks):
     checks.expect(problem is None, 'voice probe session validate.check', problem)
 
 
+def input_probe(exe, checks):
+    """input.watch with AC_HELPER_INPUT_PROBE, whose helper feeds its Raw Input path a move, a left click and a wheel
+    turn tagged INPUT_MARKER, as control.act sends them, then the same untagged, as another program's SendInput comes
+    (no input is sent to this host): only the untagged ones are input.activity and count in input_counters."""
+    helper = Helper(exe, env=dict(os.environ, AC_HELPER_INPUT_PROBE='1'))
+    ids = iter(range(2, 100))
+
+    def counters():
+        got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'attention.sample',
+                              'params': {'signals_only': True, 'include_media': False, 'include_input': True}}) or {}
+        return (got.get('result') or {}).get('input_counters') or {}
+
+    helper.request(HELLO)
+    before = counters()
+    got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': {'enabled': True}}) or {}
+    checks.expect(got.get('result') == {'watching': True}, 'input probe input.watch', f'answer {got!r:.300}')
+    helper.wait_event(lambda e: len([x for x in helper.events if x['event'] == 'input.activity']) >= 3, 3)
+    time.sleep(0.3)  # an input.activity more than 3 would have come by now
+    after = counters()
+    kinds = sorted(e['data']['kind'] for e in helper.events if e['event'] == 'input.activity')
+    counted = {k: after.get(k, 0) - before.get(k, 0) for k in ('left_clicks', 'scrolls', 'moves')} if before else {}
+    checks.expect(kinds == ['mouse_down', 'mouse_up', 'scroll'] and counted == {'left_clicks': 1, 'scrolls': 1, 'moves': 1},
+                  'input probe: input tagged INPUT_MARKER is no input.activity and no count, untagged input is both',
+                  f'input.activity kinds {kinds}, counted {counted}, counters before {before}, after {after}')
+    got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': {'enabled': False}}) or {}
+    checks.expect(got.get('result') == {'watching': False}, 'input probe input.watch off', f'answer {got!r:.300}')
+    checks.expect(helper.exit_code() == 0, 'input probe session exit', '')
+    problem = validate.check(helper.transcript, SPEC)
+    checks.expect(problem is None, 'input probe session validate.check', problem)
+
+
 TTS = r'''
 Add-Type -AssemblyName System.Speech
 $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
@@ -1849,7 +1884,8 @@ def desktop_input(exe, checks, window, target):
         return (got.get('result') or {}).get('snapshot_id', 'o-missing')
 
     def sent(count):
-        """(flags, dx, dy, data) of the records written since the last call, once count of them came or after 2 s."""
+        """(flags, dx, dy, data) of the records written since the last call, once count of them came or after 2 s; a
+        record without INPUT_MARKER stays its line."""
         nonlocal seen
         deadline = time.monotonic() + 2
         while len(helper.stderr) < seen + count and time.monotonic() < deadline:
@@ -1857,8 +1893,9 @@ def desktop_input(exe, checks, window, target):
         time.sleep(0.1)  # a record more than count would have come by now
         lines, seen = helper.stderr[seen:], len(helper.stderr)
         found = [re.fullmatch(rb'ac-helper: recorded input flags=0x([0-9a-f]+) dx=(-?\d+) dy=(-?\d+) data=(-?\d+) '
-                              rb'pid=(\d+)\r?\n', line) for line in lines]
-        return [(int(m[1], 16), int(m[2]), int(m[3]), int(m[4])) if m and int(m[5]) == me else line
+                              rb'extra=0x([0-9a-f]+) pid=(\d+)\r?\n', line) for line in lines]
+        return [(int(m[1], 16), int(m[2]), int(m[3]), int(m[4]))
+                if m and int(m[5], 16) == INPUT_MARKER and int(m[6]) == me else line
                 for m, line in zip(found, lines)]
 
     vx, vy, vw, vh = virtual_screen()
@@ -2577,6 +2614,7 @@ def main(argv=None):
         browser_tab(args.exe, checks, target)
         voice(args.exe, checks)
         voice_typed(args.exe, checks)
+        input_probe(args.exe, checks)
         # Before replay_ok and voice_spoken, which then find the model in MODELS.
         recognizer(args.exe, checks, wavs)
         voice_spoken(args.exe, checks, wavs)
