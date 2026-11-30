@@ -22,20 +22,10 @@ export type Cat = 1 | 2 | 3 | 'other';
 /** Apps by today's foreground time: the first three get category colours 1–3, the rest are 其他. */
 export interface AppRank {
   order: string[];
-  minutes: Record<string, number>;
-  /** Minutes the server already lumped into 其他. */
-  rest: number;
 }
 
 export function rankFromSummary(apps: ReadonlyArray<AppTime>): AppRank {
-  const named = apps.filter((a) => a.app !== REST_KEY);
-  const minutes = Object.fromEntries(named.map((a) => [a.app, Math.round(a.seconds / 60)]));
-  const rest = Math.round(apps.filter((a) => a.app === REST_KEY).reduce((n, a) => n + a.seconds, 0) / 60);
-  return {
-    order: [...named].sort((a, b) => b.seconds - a.seconds).map((a) => a.app),
-    minutes,
-    rest,
-  };
+  return { order: apps.filter((a) => a.app !== REST_KEY).sort((a, b) => b.seconds - a.seconds).map((a) => a.app) };
 }
 
 /** Minutes of `s` inside [a, b]. */

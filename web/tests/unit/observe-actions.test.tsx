@@ -6,6 +6,8 @@ import { del, post, put } from '../../src/bridge/agentd';
 import { createQueryClient } from '../../src/data/queryClient';
 import { toast } from '../../src/shell/toast';
 import { FACTS_KEY, type MemoryView } from '../../src/data/memory';
+import { DIAG_STATE_KEY } from '../../src/data/diag';
+import { DIAG_STATE } from '../../src/mock/diag';
 import { useActions, type ObserveActions } from '../../src/pages/observe/useActions';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
@@ -45,6 +47,21 @@ describe('observe actions', () => {
     act(() => actions().resume());
     await waitFor(() => expect(toast).toHaveBeenCalledWith('已恢复观察', {}));
     expect(put).toHaveBeenCalledWith('/observation/paused', expect.anything());
+  });
+
+  it('resume\'s reply outlives a /diag/state read under way and keeps the snapshot\'s read time', async () => {
+    const qc = createQueryClient();
+    const paused = { ...DIAG_STATE, observation: { ...DIAG_STATE.observation, paused_until: '2026-11-30T15:00:00+08:00' } };
+    qc.setQueryData(DIAG_STATE_KEY, paused, { updatedAt: 1000 });
+    let answer = () => {};
+    void qc.fetchQuery({ queryKey: DIAG_STATE_KEY, queryFn: () => new Promise<typeof paused>((r) => (answer = () => r(paused))) });
+    const actions = mount(qc);
+    vi.mocked(put).mockResolvedValueOnce({ paused_until: null });
+    act(() => actions().resume());
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('已恢复观察', {}));
+    await act(async () => answer());
+    expect(qc.getQueryData<typeof paused>(DIAG_STATE_KEY)?.observation.paused_until).toBeNull();
+    expect(qc.getQueryState(DIAG_STATE_KEY)?.dataUpdatedAt).toBe(1000);
   });
 
   it('offers 撤销 for an exclusion only when the rule was added now', async () => {

@@ -66,10 +66,13 @@ export function useActions(setPausedDemo: (v: number | null | undefined) => void
   const setPause = async (minutes: number) => {
     const r = await put<{ paused_until: string | null }>('/observation/paused', paused(minutes));
     setPausedDemo(undefined);
+    // Only paused_until changes: the snapshot keeps its read time, and a read under way would bring the old value back.
+    // With no snapshot yet nothing is patched, and cancelling would drop the first read.
+    if (qc.getQueryData(DIAG_STATE_KEY)) void qc.cancelQueries({ queryKey: DIAG_STATE_KEY });
     qc.setQueryData<WireDiagState>(DIAG_STATE_KEY, (d) => d && {
       ...d,
       observation: { ...d.observation, paused_until: r.paused_until },
-    });
+    }, { updatedAt: qc.getQueryState(DIAG_STATE_KEY)?.dataUpdatedAt });
   };
   const resume = () => void run('恢复', () => setPause(0), '已恢复观察', []);
 

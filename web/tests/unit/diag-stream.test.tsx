@@ -1,15 +1,18 @@
 // Diag: a streamed `state` carries the feed's `seq` beside the blocks (feed.py Feed.publish).
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, StreamEvent } from '../../src/bridge/protocol';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
+import { DIAG_STATE_KEY } from '../../src/data/diag';
 import { createQueryClient } from '../../src/data/queryClient';
 import { DIAG_STATE } from '../../src/mock/diag';
 import { NOW } from '../../src/mock/fixtures';
 import { DiagPage } from '../../src/pages/diag/Page';
+import { useDiagSnap, useDiagStream } from '../../src/pages/diag/useDiag';
 import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
 
 afterEach(() => {
@@ -39,6 +42,23 @@ it('a streamed state with seq keeps the diag page up', async () => {
   expect(screen.queryByText(/Something went wrong/)).toBeNull();
   expect(screen.queryByText(/"seq"/)).toBeNull();
   spy.mockRestore();
+});
+
+it('a streamed state outlives a /diag/state read that was under way when it came', async () => {
+  let push: (e: StreamEvent) => void = () => {};
+  let answer = () => {};
+  const fake = createFakeBridge({ surface: 'main' });
+  const request = ((method, path, body) =>
+    path === '/diag/state' ? new Promise<unknown>((r) => (answer = () => r({ status: 200, body: DIAG_STATE }))) : fake.agentd.request(method, path, body)) as AgenticComplexBridge['agentd']['request'];
+  window.agenticComplex = { ...fake, agentd: { ...fake.agentd, request }, diag: { subscribe: (on) => ((push = on), () => {}) } };
+  const client = createQueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const { result } = renderHook(() => (useDiagStream(true, () => {}), useDiagSnap(true)), { wrapper });
+  await waitFor(() => expect(result.current.fetchStatus).toBe('fetching'));
+  const newer = { ...DIAG_STATE, observation: { ...DIAG_STATE.observation, paused_until: '2026-11-30T15:00:00+08:00' } };
+  act(() => push({ event: 'state', id: 'b-1', data: JSON.stringify(newer) } as StreamEvent));
+  await act(async () => answer());
+  expect(client.getQueryData(DIAG_STATE_KEY)).toEqual(newer);
 });
 
 it('agentd leaving running in the shell\'s runtime push turns the header off 实时 and shows the offline banner; its return re-reads', async () => {

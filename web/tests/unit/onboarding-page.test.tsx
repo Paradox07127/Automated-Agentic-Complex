@@ -35,8 +35,13 @@ let runtimePuts: unknown[];
 
 /** `chatgpt`: agentd's settings are a signed-in ChatGPT subscription with no model saved, as agentd starts. */
 /** `local`: GET /character/local-kernels finds a signed-in Codex and DeepSeek Harness. */
-function install(over: Partial<OnboardingOps> = {}, opts: { testOk?: boolean; tokenSet?: boolean; chatgpt?: boolean; local?: boolean } = {}) {
+/** `bridge`: harness_bridge is saved on, so the runtime's kernel (Codex) runs; `testGate`: POST /model/test answers once it resolves. */
+function install(
+  over: Partial<OnboardingOps> = {},
+  opts: { testOk?: boolean; tokenSet?: boolean; chatgpt?: boolean; local?: boolean; bridge?: boolean; testGate?: Promise<void> } = {},
+) {
   const fake = createFakeBridge({ surface: 'onboarding', still: true });
+  if (opts.bridge) void fake.settings.save({ 'plugins.harness_bridge': true });
   const log = <K extends keyof OnboardingOps>(k: K) =>
     ((...a: unknown[]) => {
       calls.push(`${k}${a.length && a[0] !== undefined ? ` ${JSON.stringify(a[0])}` : ''}`);
@@ -54,6 +59,7 @@ function install(over: Partial<OnboardingOps> = {}, opts: { testOk?: boolean; to
     request: ((method, path, body) => {
       if (method === 'POST' && path === '/model/settings') modelPosts.push(body);
       if (path === '/model/test') modelTests += 1;
+      if (path === '/model/test' && opts.testGate) return opts.testGate.then(() => fake.agentd.request(method, path, body));
       if (method === 'PUT' && path === '/character/runtime') runtimePuts.push(body);
       if (opts.local && path === '/character/local-kernels') return Promise.resolve({ status: 200, body: { kernels: LOCAL_KERNELS } });
       if (opts.chatgpt && path === '/model/settings') {
@@ -231,6 +237,66 @@ describe('onboarding page', () => {
     const before = diagReads;
     fireEvent.click(within(row).getByRole('button', { name: '保存' }));
     await waitFor(() => expect(diagReads).toBeGreaterThan(before));
+  });
+
+  it('a failed 测试 holds 下一步 on 对话 even with an account and a model saved', async () => {
+    install({}, { testOk: false });
+    mount();
+    await roster();
+    await toStep(2);
+    await within(guide()).findByText('尚未测试');
+    expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', false);
+    fireEvent.click(within(guide()).getByRole('button', { name: '测试' }));
+    await within(guide()).findByText('连接失败：模型未响应');
+    expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', true);
+  });
+
+  it('a 测试 result belongs to the model it ran on: picking another model reads 尚未测试 again', async () => {
+    install({}, { chatgpt: true });
+    mount();
+    await roster();
+    await toStep(2);
+    const row = () => document.querySelector('[data-row="chatModel"]') as HTMLElement;
+    const pick = async (name: string) => {
+      await waitFor(() => expect(within(row()).getByRole('button', { name: '模型' })).toBeTruthy());
+      fireEvent.click(within(row()).getByRole('button', { name: '模型' }));
+      fireEvent.click(within(await screen.findByRole('listbox', { name: '模型' })).getByRole('option', { name }));
+    };
+    await pick('GPT-6.2 Sol');
+    await waitFor(() => expect(modelPosts).toContainEqual(expect.objectContaining({ model: 'gpt-6.2-sol' })));
+    await within(guide()).findByText('尚未测试');
+    fireEvent.click(within(guide()).getByRole('button', { name: '测试' }));
+    await within(guide()).findByText(/^已连接 │ 耗时/);
+    await pick('GPT-6 Luna');
+    await waitFor(() => expect(modelPosts).toContainEqual(expect.objectContaining({ model: 'gpt-6-luna' })));
+    await within(guide()).findByText('尚未测试');
+  });
+
+  it('drops a 测试 answer that comes back after the service changed', async () => {
+    let open = () => {};
+    install({}, { testGate: new Promise<void>((r) => (open = r)) });
+    mount();
+    await roster();
+    await toStep(2);
+    await within(guide()).findByText('尚未测试');
+    fireEvent.click(within(guide()).getByRole('button', { name: '测试' }));
+    await within(guide()).findByText('连接测试中…');
+    fireEvent.click(screen.getByRole('button', { name: '模型提供方' }));
+    fireEvent.click(within(screen.getByRole('listbox', { name: '模型提供方' })).getByRole('option', { name: 'OpenAI API' }));
+    await waitFor(() => expect(modelPosts).toEqual([{ provider: 'openai' }]));
+    await act(async () => open());
+    await act(async () => {});
+    expect(within(guide()).queryByText(/^已连接 │ 耗时/)).toBeNull();
+  });
+
+  it('a saved local kernel that is not signed in on this machine leaves 对话 unconfigured', async () => {
+    install({}, { bridge: true });
+    mount();
+    await roster();
+    await toStep(2);
+    await waitFor(() => expect(document.querySelector('[data-row="svc"]')).toBeNull());
+    await act(async () => {});
+    expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', true);
   });
 
   it('a signed-in ChatGPT account with no model lists its models; picking one saves it without auto-testing, and 测试 runs /model/test', async () => {

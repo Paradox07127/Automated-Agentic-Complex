@@ -7,6 +7,7 @@ import { useEpisodes } from '../../data/episodes';
 import { useMemory } from '../../data/memory';
 import { dayKey, fromAttention, fromBrowser, fromEpisode, type AttentionSummary, type AppTime, type BrowserNow, type Episode, type Fact, type WireAttention, type WireBrowser } from '../../domain';
 import type { DemoFlags } from '../../shell/demo';
+import { usePlugins } from '../../shell/plugins';
 import type { RegionSource } from '../../ui';
 import {
   dayStart,
@@ -119,7 +120,9 @@ export function useObserve(flags: DemoFlags, day: string, pausedOverride: number
     enabled: on,
   });
   const black = useBlacklist({ enabled: on });
-  const mem = useMemory({ enabled: on });
+  // A disabled read still returns what it cached while 记忆 was on.
+  const memOn = usePlugins().light_ai;
+  const mem = useMemory({ enabled: on && memOn });
 
   const empty = state === 'empty';
   const offline = new AgentdCallError(0, 'offline', undefined, null, 'offline');
@@ -188,7 +191,7 @@ export function useObserve(flags: DemoFlags, day: string, pausedOverride: number
     summary: empty ? null : (att.data?.summary ?? null),
     browser: browserNow,
     rules: empty ? [] : rulesOf(black.data),
-    facts: mem.data?.facts ?? [],
+    facts: memOn ? (mem.data?.facts ?? []) : [],
     spans,
     sparse,
   };

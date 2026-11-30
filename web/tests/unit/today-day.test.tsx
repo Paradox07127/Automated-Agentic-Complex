@@ -4,6 +4,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
+import { FACTS_KEY, readMemory } from '../../src/data/memory';
 import { createQueryClient } from '../../src/data/queryClient';
 import { at } from '../../src/mock/fixtures';
 import { E1, E3 } from '../../src/mock/fixtures/ids';
@@ -34,7 +35,7 @@ afterEach(() => {
   pluginsReset();
 });
 
-function mount(search = '', Page = OverviewPage) {
+function mount(search = '', Page = OverviewPage, client = createQueryClient()) {
   const root = createRootRoute({
     component: () => (
       <>
@@ -44,7 +45,6 @@ function mount(search = '', Page = OverviewPage) {
     ),
   });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
-  const client = createQueryClient();
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
@@ -120,6 +120,16 @@ describe('今天: timeline', () => {
     const sheet = await screen.findByRole('dialog', undefined, { timeout: 3000 });
     await within(sheet).findByText(e.title, undefined, { timeout: 3000 });
     expect(within(sheet).getByText('删除片段')).toBeTruthy();
+  });
+
+  it('the episode detail lists no memories from a cached read once AI 对话 is off', async () => {
+    const client = createQueryClient();
+    client.setQueryData(FACTS_KEY, await readMemory(Date.now()));
+    setPlugins({ 'plugins.light_ai': false });
+    mount(`&ep=${E3}`, OverviewPage, client);
+    const sheet = await screen.findByRole('dialog', undefined, { timeout: 3000 });
+    await within(sheet).findByText('删除片段', undefined, { timeout: 3000 });
+    expect(within(sheet).getByText('未生成记忆')).toBeTruthy();
   });
 
   it('the episode detail deletes after a confirm and excludes its main app through /blacklist', async () => {

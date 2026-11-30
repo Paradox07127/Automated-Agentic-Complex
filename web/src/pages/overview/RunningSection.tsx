@@ -156,9 +156,10 @@ function Row({ r, p }: { r: RunRow; p: RunningSectionProps }) {
       metaTitle={`${s.agent} │ ${dirOf(s.cwd)}${s.last_line ? ` │ 「${s.last_line}」` : ''}`}
       state={<Mark state={state} label={text} />}
       cap={<span className="num">{elapsed(now - (r.started ?? s.since))}</span>}
-      label={`${s.agent} │ ${s.title}，${text}，${s.task_id ? '打开任务详情' : '前往编码会话'}`}
+      label={`${s.agent} │ ${s.title}，${text}，${s.own && s.task_id ? '打开任务详情' : '前往编码会话'}`}
       onClick={() => {
-        if (s.task_id) go({ page: 'tasks', sel: s.task_id });
+        // The tasks page lists no external session; its row switches to its terminal.
+        if (s.own && s.task_id) go({ page: 'tasks', sel: s.task_id });
         else p.onJumpSession(s);
       }}
     />

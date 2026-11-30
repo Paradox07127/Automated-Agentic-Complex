@@ -4,15 +4,13 @@ import { taskGuessOf } from '../../src/pages/observe/data';
 import { rankFromSummary } from '../../src/pages/observe/model';
 
 describe('observe model', () => {
-  it('ranks apps by minutes and keeps the server rest bucket apart', () => {
+  it('ranks apps by time and leaves the server rest bucket out', () => {
     const rank = rankFromSummary([
       { app: 'Xcode', seconds: 80 * 60 },
       { app: 'Terminal', seconds: 85 * 60 },
       { app: '其他', seconds: 22 * 60 },
     ]);
     expect(rank.order).toEqual(['Terminal', 'Xcode']);
-    expect(rank.minutes).toEqual({ Terminal: 85, Xcode: 80 });
-    expect(rank.rest).toBe(22);
   });
 
   it('shows corrected and continuously observed hypotheses with their state and expiry', () => {

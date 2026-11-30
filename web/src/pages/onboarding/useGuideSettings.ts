@@ -46,7 +46,7 @@ export interface GuideSettings {
   talks: boolean;
   /** The account the service on screen uses is there (a ChatGPT sign-in, or a saved key). */
   connected: boolean;
-  /** Connected and, for Pi, has a model chosen. */
+  /** Connected, for Pi has a model chosen, and its last 测试 did not fail. */
   configured: boolean;
   test: ModelTest;
   runTest: () => void;
@@ -64,6 +64,7 @@ export interface GuideSettings {
 /** The kinds the guide asks for (按住说话), and what a grant unlocks. */
 export const GUIDE_PERMS: readonly PermissionKind[] = ['microphone', 'inputMonitoring'];
 
+const IDLE: ModelTest = { state: 'idle', text: '' };
 const RESTART_POLL_MS = 1000;
 const RESTART_LIMIT_MS = 60_000;
 const PENDING_POLL_MS = 2000;
@@ -78,7 +79,8 @@ export function useGuideSettings(): GuideSettings {
   const [diag, setDiag] = useState<WireDiagSlice | null>(null);
   const [agentdOff, setAgentdOff] = useState(false);
   const [restarting, setRestarting] = useState(false);
-  const [test, setTest] = useState<ModelTest>({ state: 'idle', text: '' });
+  // A result holds for the account read and the kernel it ran on; a change to either reads it as untested.
+  const [tested, setTested] = useState<{ models: WireModelSettings | null; kernel: string; test: ModelTest } | null>(null);
   const [kernels, setKernels] = useState<LocalKernel[]>([]);
   const [savedKernel, setKernel] = useState('pi');
 
@@ -188,7 +190,7 @@ export function useGuideSettings(): GuideSettings {
   const set = useCallback(
     (id: string, v: SettingValue) => {
       if (targetOf(id)) {
-        void save({ [id]: v }, labelOf(id)).then((ok) => ok && id === 'svc' && setTest({ state: 'idle', text: '' }));
+        void save({ [id]: v }, labelOf(id));
         return;
       }
       void bridge.settings.save({ [id]: v }).then(
@@ -214,9 +216,10 @@ export function useGuideSettings(): GuideSettings {
   // Another kernel runs only with the bridge on; with it off agentd answers plugin_off and the guide stays on Pi.
   const kernel = model.value(BRIDGE) === true ? savedKernel : 'pi';
   const local = kernel !== 'pi';
-  // A local kernel holds its own login.
+  // A local kernel holds its own login, there while discovery lists it.
   const connected =
-    local || (svc === 'chatgpt' ? !!gpt?.profiles.some((p) => p.id === gpt.active && p.connected) : !!models?.backends[svc as keyof WireModelSettings['backends']]?.has_key);
+    local ? kernels.some((k) => kernelId(k) === kernel) : (svc === 'chatgpt' ? !!gpt?.profiles.some((p) => p.id === gpt.active && p.connected) : !!models?.backends[svc as keyof WireModelSettings['backends']]?.has_key);
+  const test = tested && tested.models === models && tested.kernel === kernel ? tested.test : IDLE;
 
   useEffect(() => {
     if (!talks || agentdOff || restarting) return;
@@ -251,7 +254,6 @@ export function useGuideSettings(): GuideSettings {
       saveRuntime(body).then(
         () => {
           setKernel(id);
-          setTest({ state: 'idle', text: '' });
           if ((model.value(BRIDGE) === true) !== !!k) set(BRIDGE, !!k);
         },
         (e: unknown) => notify({ message: `未能切换内核：${failure(e).text}`, severity: 'danger', persistent: true }),
@@ -261,15 +263,16 @@ export function useGuideSettings(): GuideSettings {
   );
 
   const runTest = useCallback(() => {
-    setTest({ state: 'testing', text: '' });
+    const on = (t: ModelTest) => setTested({ models, kernel, test: t });
+    on({ state: 'testing', text: '' });
     testModels().then(
-      (r) => setTest(r.ok ? { state: 'ok', text: `已连接 │ 耗时 ${(r.elapsed_ms / 1000).toFixed(1)} s` } : { state: 'bad', text: '连接失败：模型未响应' }),
-      (e: unknown) => setTest({ state: 'bad', text: `连接失败：${failure(e).text}` }),
+      (r) => on(r.ok ? { state: 'ok', text: `已连接 │ 耗时 ${(r.elapsed_ms / 1000).toFixed(1)} s` } : { state: 'bad', text: '连接失败：模型未响应' }),
+      (e: unknown) => on({ state: 'bad', text: `连接失败：${failure(e).text}` }),
     );
-  }, []);
+  }, [models, kernel]);
 
   const chosen = models?.backends[svc as keyof WireModelSettings['backends']]?.model;
-  const configured = connected && (local || Boolean(chosen));
+  const configured = connected && (local || Boolean(chosen)) && test.state !== 'bad';
 
   // While the browser sign-in is open, read the account until it comes back.
   useEffect(() => {

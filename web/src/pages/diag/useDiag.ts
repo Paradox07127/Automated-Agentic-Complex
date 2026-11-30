@@ -3,7 +3,7 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import { get, seg } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
-import { pushDiagState, useDiagState } from '../../data/diag';
+import { DIAG_STATE_KEY, pushDiagState, useDiagState } from '../../data/diag';
 import { useRuntimePublic } from '../../data/runtime';
 import type { RenderSample, WireRuntimePublic, WireTraceTurn } from '../../domain';
 import { DAY, isoWithOffset } from '../../domain/units';
@@ -68,6 +68,8 @@ export function useDiagStream(live: boolean, onItem: (kind: 'trace' | 'decision'
     return getBridge().diag.subscribe(
       (e) => {
         if (e.event === 'state') {
+          // A read under way may hold an older state; cancelling drops its answer.
+          void qc.cancelQueries({ queryKey: DIAG_STATE_KEY });
           pushDiagState(qc, e.data);
           void qc.invalidateQueries({ queryKey: ['diag', 'supervisor'] });
           void qc.invalidateQueries({ queryKey: AGENTD_CONNECTION_KEY });

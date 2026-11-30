@@ -85,6 +85,16 @@ describe('the overview run row lands on the run waterfall', () => {
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`${own.title}，`) }));
     expect(go).toHaveBeenLastCalledWith({ page: 'tasks', sel: own.task_id });
   });
+
+  it('an external coding session row goes to its terminal, as the tasks page lists no external session', () => {
+    const go = vi.fn();
+    const jump = vi.fn();
+    const ext = SESSIONS.find((x) => !x.own)!;
+    render(<RunningSection q={{ status: 'success', data: true }} rows={[{ k: 'code', id: ext.id, session: ext, started: null }]} convs={0} code={1} activeRuns={{}} now={NOW} lost={false} go={go} onJumpSession={jump} />);
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`${ext.title}，.*前往编码会话$`) }));
+    expect(jump).toHaveBeenCalledWith(ext);
+    expect(go).not.toHaveBeenCalled();
+  });
 });
 
 describe('the task drawer version chain switches versions', () => {

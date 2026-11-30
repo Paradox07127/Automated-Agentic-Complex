@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { ProcessState, StreamEvent } from '../../src/bridge/protocol';
+import { DIAG_STATE_KEY } from '../../src/data/diag';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { Turn } from '../../src/domain';
 import { isoWithOffset } from '../../src/domain/units';
@@ -27,6 +28,7 @@ function mount(hash: string) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 const node = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label^="${label} │ "]`);
@@ -54,6 +56,16 @@ describe('diag page', () => {
     expect(within(row('voice')!).getByText('无法连接')).toBeTruthy();
     expect(within(row('voice')!).getByRole('button', { name: '重新连接' })).toBeTruthy();
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['总览', '进程', '帧与负载', '链路', '内部状态', '对话轮次', '事件线', '行为决策', '日志']);
+  });
+
+  it('重新连接 on the voice row keeps the snapshot\'s read time', async () => {
+    const client = mount('');
+    await waitFor(() => expect(within(row('voice')!).getByRole('button', { name: '重新连接' })).toBeTruthy());
+    const read = client.getQueryState(DIAG_STATE_KEY)!.dataUpdatedAt;
+    vi.setSystemTime(NOW + 60_000);
+    fireEvent.click(within(row('voice')!).getByRole('button', { name: '重新连接' }));
+    await waitFor(() => expect(within(row('voice')!).getByText('就绪')).toBeTruthy());
+    expect(client.getQueryState(DIAG_STATE_KEY)!.dataUpdatedAt).toBe(read);
   });
 
   it('a row\'s › opens its tab', async () => {

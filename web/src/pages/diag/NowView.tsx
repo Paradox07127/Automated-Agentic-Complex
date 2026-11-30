@@ -99,8 +99,13 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
 
   // 检测中 while the reset runs, then the state it answers; a failure rereads /diag/state.
   const reconnectVoice = useCallback(() => {
-    const setTts = (v: Partial<WireVoice>) =>
-      qc.setQueryData<WireDiagState>(DIAG_STATE_KEY, (s) => s && { ...s, connections: { ...s.connections, tts: { ...s.connections.tts, ...v } } });
+    // Only the voice block changes: the snapshot keeps its read time, and a read under way would bring the old block back.
+    const setTts = (v: Partial<WireVoice>) => {
+      void qc.cancelQueries({ queryKey: DIAG_STATE_KEY });
+      qc.setQueryData<WireDiagState>(DIAG_STATE_KEY, (s) => s && { ...s, connections: { ...s.connections, tts: { ...s.connections.tts, ...v } } }, {
+        updatedAt: qc.getQueryState(DIAG_STATE_KEY)?.dataUpdatedAt,
+      });
+    };
     setTts({ state: 'probing', retry_after_s: null });
     resetVoice().then(
       (r) => setTts(r.tts),
