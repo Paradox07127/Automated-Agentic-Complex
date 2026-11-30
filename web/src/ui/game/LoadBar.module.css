@@ -4,9 +4,9 @@
 :global([data-theme='dark'] [data-theme='light']) .bar:not([data-tone]) {
   --lb-ink: var(--ef-g-label);
   --lb-state: var(--ef-g-lock);
-  --lb-track: rgb(50 50 50 / 12%);
+  --lb-track: color-mix(in srgb, var(--ef-g-label) 12%, transparent);
   --lb-tick: var(--ef-g-lock);
-  --lb-hatch: rgb(255 255 255 / 22%);
+  --lb-hatch: color-mix(in srgb, var(--ef-g-tick) 26%, transparent);
 }
 
 .bar[data-tone='dark'],
@@ -82,11 +82,12 @@
 
 /* The done share: dark grey with lighter diagonal hatching that scrolls while it loads. */
 .fill {
+  position: relative;
   display: block;
   height: 100%;
   background: repeating-linear-gradient(-45deg, var(--lb-hatch) 0 2px, transparent 2px 5px) 0 0 / 7px 100%, var(--lb-ink);
-  transition: width 300ms var(--ef-ease-g-fade);
-  animation: lb-hatch 0.9s linear infinite;
+  transition: width var(--ef-dur-g-progress) var(--ef-ease-g-progress);
+  animation: lb-hatch var(--ef-dur-g-hatch) linear infinite;
 }
 
 @keyframes lb-hatch {
@@ -95,18 +96,49 @@
   }
 }
 
-/* Indeterminate: a third of the line sweeps back and forth; standing still, the whole line shows faint. */
+/* Done: yellow sweeps over the fill from the left once, then the parent unmounts the bar (onDone). */
+.bar[data-done] .fill::after {
+  position: absolute;
+  inset: 0;
+  background: var(--ef-accent);
+  transform-origin: left;
+  animation: lb-done var(--ef-dur-g-complete) var(--ef-ease-g-enter) both;
+  content: '';
+}
+
+@keyframes lb-done {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Indeterminate: a 30% band enters at the left, crosses and leaves at the right, one way; standing still, the whole
+   line shows faint. The band is the full-width fill scaled, so it never leaves the line. */
 .bar[data-indeterminate] .fill {
   position: absolute;
   top: 0;
   left: 0;
-  width: 30%;
-  animation: lb-hatch 0.9s linear infinite, lb-sweep 1.4s var(--ef-ease-standard) infinite alternate;
+  width: 100%;
+  transform-origin: left;
+  animation: lb-hatch var(--ef-dur-g-hatch) linear infinite, lb-sweep var(--ef-dur-g-loop) linear infinite;
 }
 
+/* Offsets: the band's leading edge reaches the right end at 10/13 of the loop, its trailing edge leaves the left end at 3/13. */
 @keyframes lb-sweep {
-  to {
-    left: 70%;
+  0% {
+    transform: translateX(0) scaleX(0);
+  }
+
+  23.08% {
+    transform: translateX(0) scaleX(0.3);
+  }
+
+  76.92% {
+    transform: translateX(70%) scaleX(0.3);
+  }
+
+  100% {
+    transform: translateX(100%) scaleX(0);
   }
 }
 
@@ -180,7 +212,11 @@
 .portFill {
   display: block;
   height: 100%;
-  background: repeating-linear-gradient(-45deg, rgb(255 255 255 / 30%) 0 2px, transparent 2px 5px) 0 0 / 7px 100%, var(--ef-text-1);
+  background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ef-g-tick) 35%, transparent) 0 2px, transparent 2px 5px) 0 0 / 7px 100%;
+  background-color: var(--ef-text-1);
+  transition:
+    width var(--ef-dur-g-progress) var(--ef-ease-g-progress),
+    background-color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
 .port .threshold {
@@ -188,7 +224,7 @@
 }
 
 .port[data-full] .portFill {
-  background: repeating-linear-gradient(-45deg, rgb(255 255 255 / 30%) 0 2px, transparent 2px 5px) 0 0 / 7px 100%, var(--ef-danger-g-power-save);
+  background-color: var(--ef-danger-g-power-save);
 }
 
 .port[data-tone='dark'] {
@@ -201,7 +237,8 @@
 }
 
 .port[data-tone='dark']:not([data-full]) .portFill {
-  background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ef-g-label) 24%, transparent) 0 2px, transparent 2px 5px) 0 0 / 7px 100%, var(--ef-g-tick);
+  background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ef-g-label) 24%, transparent) 0 2px, transparent 2px 5px);
+  background-color: var(--ef-g-tick);
 }
 
 .port[data-tone='dark'] .threshold {

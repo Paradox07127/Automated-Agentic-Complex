@@ -454,4 +454,63 @@ describe('LoadBar', () => {
     expect(screen.getByRole('progressbar', { name: '正在载入' }).getAttribute('aria-valuenow')).toBe('0');
     expect(screen.queryByText('示例乙')).toBeNull();
   });
+
+  describe('done', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      document.documentElement.removeAttribute('data-reduce-motion');
+    });
+
+    it('marks data-done at 100% and calls onDone once the complete sweep has played', () => {
+      vi.useFakeTimers();
+      const onDone = vi.fn();
+      const { rerender } = render(<LoadBar fraction={0.6} onDone={onDone} />);
+      const bar = screen.getByRole('progressbar');
+      expect(bar.hasAttribute('data-done')).toBe(false);
+      rerender(<LoadBar fraction={1} onDone={onDone} />);
+      expect(bar.hasAttribute('data-done')).toBe(true);
+      act(() => vi.advanceTimersByTime(416));
+      expect(onDone).not.toHaveBeenCalled();
+      // A new callback each render does not restart the sweep.
+      rerender(<LoadBar fraction={1} onDone={() => onDone()} />);
+      act(() => vi.advanceTimersByTime(1));
+      expect(onDone).toHaveBeenCalledTimes(1);
+      act(() => vi.advanceTimersByTime(2000));
+      expect(onDone).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops the sweep when the share falls back before it ends', () => {
+      vi.useFakeTimers();
+      const onDone = vi.fn();
+      const { rerender } = render(<LoadBar fraction={1} onDone={onDone} />);
+      act(() => vi.advanceTimersByTime(200));
+      rerender(<LoadBar fraction={0.4} onDone={onDone} />);
+      expect(screen.getByRole('progressbar').hasAttribute('data-done')).toBe(false);
+      act(() => vi.advanceTimersByTime(2000));
+      expect(onDone).not.toHaveBeenCalled();
+    });
+
+    it('calls onDone without waiting under reduced motion', () => {
+      vi.useFakeTimers();
+      document.documentElement.setAttribute('data-reduce-motion', '');
+      const onDone = vi.fn();
+      render(<LoadBar fraction={1} onDone={onDone} />);
+      act(() => vi.advanceTimersByTime(0));
+      expect(onDone).toHaveBeenCalledTimes(1);
+    });
+
+    it('has no done state when indeterminate or a port meter', () => {
+      vi.useFakeTimers();
+      const onDone = vi.fn();
+      const { container } = render(
+        <>
+          <LoadBar fraction={1} indeterminate onDone={onDone} />
+          <LoadBar fraction={1} variant="port" label="截图额度" onDone={onDone} />
+        </>,
+      );
+      expect(container.querySelector('[data-done]')).toBeNull();
+      act(() => vi.advanceTimersByTime(2000));
+      expect(onDone).not.toHaveBeenCalled();
+    });
+  });
 });

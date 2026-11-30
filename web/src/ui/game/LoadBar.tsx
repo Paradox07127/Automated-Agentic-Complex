@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+import { fxCalm, tokenMs } from '../fx/motion';
 import styles from './LoadBar.module.css';
 
 /** 载入条：一条细长的灰色进度线，上方左端写角色名，右端「正在载入」和百分比；两端各一道细竖刻度。port 款是额度计量条：4 px 底线、两端 6 px 端口圆点、斜纹填充，满额变缺电橙，不写字。只是读数，不接点击。 */
@@ -16,11 +18,23 @@ export interface LoadBarProps {
   indeterminate?: boolean;
   /** 不给时随主题（深色主题和深色画框里用浅色）；dark：固定浅色字线，放在深色画框上；light：固定深色字线 */
   tone?: 'light' | 'dark';
+  /** load 款到 100% 后（带 `data-done`），黄色扫过一次（`--ef-dur-g-complete`，减少动效时不等）后调用一次；父组件在这之后卸载载入条。份额在扫完前回落则不调用。 */
+  onDone?: () => void;
 }
 
-export function LoadBar({ fraction, name, variant = 'load', label, thresholds = [], indeterminate, tone }: LoadBarProps) {
+export function LoadBar({ fraction, name, variant = 'load', label, thresholds = [], indeterminate, tone, onDone }: LoadBarProps) {
   const dark = tone === 'dark' || undefined;
   const pct = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
+  const done = variant === 'load' && !indeterminate && pct >= 100;
+  const barRef = useRef<HTMLDivElement>(null);
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+  useEffect(() => {
+    const el = barRef.current;
+    if (!done || !el) return;
+    const t = setTimeout(() => doneRef.current?.(), fxCalm() ? 0 : tokenMs(el, 'dur-g-complete', 417));
+    return () => clearTimeout(t);
+  }, [done]);
   const ticks = thresholds.map((t) => (
     <i key={t} className={styles.threshold} data-threshold="" style={{ left: `${Math.round(Math.min(1, Math.max(0, t)) * 100)}%` }} />
   ));
@@ -32,7 +46,7 @@ export function LoadBar({ fraction, name, variant = 'load', label, thresholds = 
       </span>
     );
   return (
-    <div className={styles.bar} data-stub="LoadBar" data-tone={tone} data-indeterminate={indeterminate || undefined} role="progressbar" aria-label={name ? `正在载入 ${name}` : '正在载入'}
+    <div ref={barRef} className={styles.bar} data-stub="LoadBar" data-tone={tone} data-indeterminate={indeterminate || undefined} data-done={done || undefined} role="progressbar" aria-label={name ? `正在载入 ${name}` : '正在载入'}
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={indeterminate ? undefined : pct}>
       <div className={styles.text}>
         {name && <b className={styles.name}>{name}</b>}

@@ -24,7 +24,7 @@
 .block,
 .face {
   background: linear-gradient(90deg, var(--ef-chip) 0 40%, var(--ef-surface-3) 50%, var(--ef-chip) 60%) 0 0 / 300% 100%;
-  animation: sk-sweep 1.2s linear infinite;
+  animation: sk-sweep var(--ef-dur-g-loop) linear infinite;
 }
 
 @keyframes sk-sweep {

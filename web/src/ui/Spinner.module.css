@@ -11,7 +11,32 @@
   vertical-align: middle;
   -webkit-mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
   mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
-  animation: run 1.2s steps(10) infinite;
+  transform-origin: left;
+  animation:
+    spin-in var(--ef-dur-g-toast-in) var(--ef-ease-g-exit) both,
+    spin-fade var(--ef-dur-g-toast-in) var(--ef-ease-g-fade) both,
+    run var(--ef-dur-g-loop) steps(10) infinite;
+}
+
+/* Opening, after the game's loading plate (snsLoadingIn): it widens from 37% at the left end and fades in. */
+@keyframes spin-in {
+  from {
+    transform: scaleX(0.374);
+  }
+
+  67% {
+    transform: none;
+  }
+}
+
+@keyframes spin-fade {
+  from {
+    opacity: 0;
+  }
+
+  53% {
+    opacity: 1;
+  }
 }
 
 @keyframes run {

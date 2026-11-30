@@ -7,6 +7,17 @@
   min-width: 0;
 }
 
+/* Data, the empty line and the failed line fade in where the skeleton was. */
+.region:not([data-state='wait'], [data-state='loading'], [data-state='slow']) {
+  animation: cell-fade var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
+}
+
+@keyframes cell-fade {
+  from {
+    opacity: 0;
+  }
+}
+
 .num {
   font-family: var(--ef-font-ui);
   font-stretch: var(--ef-wide);
