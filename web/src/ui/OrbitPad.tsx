@@ -46,8 +46,13 @@ const posOf = (a: OrbitAxis, v: number) => (a.max > a.min ? clamp(((v - a.min) /
 
 /** One step from `v` toward `dir` (±1). */
 function stepFrom(a: OrbitAxis, v: number, dir: number): number {
-  if (a.stops?.length) return a.stops[clamp(nearest(a.stops, v) + dir, 0, a.stops.length - 1)]!;
-  return Number(clamp(v + dir * (a.step ?? 1), a.min, a.max).toFixed(6));
+  if (a.stops?.length) {
+    const ahead = a.stops.filter((s) => (s - v) * dir > 0);
+    return ahead.length ? (dir > 0 ? Math.min(...ahead) : Math.max(...ahead)) : v;
+  }
+  const step = a.step ?? 1;
+  const i = Number(((v - a.min) / step).toFixed(6));
+  return Number(clamp(a.min + (dir > 0 ? Math.floor(i) + 1 : Math.ceil(i) - 1) * step, a.min, a.max).toFixed(6));
 }
 
 // The axes span a square; the disc shows it squeezed round (elliptical grid mapping) so each corner sits on the rim.

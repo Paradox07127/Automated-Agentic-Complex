@@ -42,6 +42,15 @@ describe('OrbitPad', () => {
     expect(onChange).toHaveBeenLastCalledWith(0, 0);
   });
 
+  it('steps the arrow keys on the grid the pointer uses and to the next stop by value', () => {
+    const onChange = vi.fn();
+    const { ball } = draw({ x: { ...yaw, value: 10, min: 0, max: 10, step: 3 }, y: { ...pitch, stops: [0, -15, 15] }, onChange });
+    fireEvent.keyDown(ball, { key: 'ArrowLeft' });
+    expect(onChange).toHaveBeenLastCalledWith(9, 0);
+    fireEvent.keyDown(ball, { key: 'ArrowUp' });
+    expect(onChange).toHaveBeenLastCalledWith(10, 15);
+  });
+
   it('takes nothing while disabled', () => {
     const { ball, onChange } = draw({ disabled: true });
     fireEvent.keyDown(ball, { key: 'ArrowRight' });

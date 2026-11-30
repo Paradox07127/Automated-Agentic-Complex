@@ -72,7 +72,7 @@ function NumberStepper({ label, value, min, max, step, big = step, digits, chang
   const [text, setText] = useState<string | null>(null);
   const put = (v: number, snap = true) => {
     const raw = snap ? Math.round(v / step) * step : v;
-    const next = Number(Math.min(max, Math.max(min, raw)).toFixed(digits ?? 0));
+    const next = Math.min(max, Math.max(min, Number(raw.toFixed(digits ?? 0))));
     if (next !== value) onChange?.(next);
   };
   const commit = () => {
@@ -83,7 +83,11 @@ function NumberStepper({ label, value, min, max, step, big = step, digits, chang
     const n = Number(text);
     if (text.trim() !== '' && Number.isFinite(n)) put(n, !freeInput);
   };
-  const by = (dir: number) => (e: PressEvent | KeyboardEvent) => put(value + dir * (e.shiftKey ? big : step));
+  // A typed value can sit off the grid: round toward `dir` so the first step lands on the next grid point that way.
+  const by = (dir: number) => (e: PressEvent | KeyboardEvent) => {
+    const k = Number(((value + dir * (e.shiftKey ? big : step)) / step).toFixed(6));
+    put((dir > 0 ? Math.floor(k) : Math.ceil(k)) * step);
+  };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') commit();
     else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {

@@ -414,6 +414,24 @@ describe('variants the pages asked for', () => {
     key(box, 'Enter');
     expect(onChange).toHaveBeenLastCalledWith(256000);
   });
+
+  it('Stepper with numbers: from an off-grid value the arrows go to the next grid point that way', () => {
+    const onChange = vi.fn();
+    render(<Stepper label="上下文长度" value={130000} min={16000} max={2000000} step={4096} format={String} freeInput onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: '上下文长度：增加' }));
+    expect(onChange).toHaveBeenLastCalledWith(131072);
+    fireEvent.click(screen.getByRole('button', { name: '上下文长度：减少' }));
+    expect(onChange).toHaveBeenLastCalledWith(126976);
+  });
+
+  it('Stepper with numbers: a typed value rounded to its digits still stays in range', () => {
+    const onChange = vi.fn();
+    render(<Stepper label="比例" value={0.1} min={0} max={0.25} step={0.05} digits={1} onChange={onChange} />);
+    const box = screen.getByRole('spinbutton', { name: '比例' });
+    fireEvent.change(box, { target: { value: '0.3' } });
+    key(box, 'Enter');
+    expect(onChange).toHaveBeenLastCalledWith(0.25);
+  });
 });
 
 describe('LoadBar', () => {

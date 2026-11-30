@@ -104,9 +104,9 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
     if (!keys) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
-      if (pageKeysOff(e)) return;
       const k = e.key.toLowerCase();
       if (k !== 'q' && k !== 'e') return;
+      if (pageKeysOff(e)) return;
       e.preventDefault();
       const { index: at, go: to, loop: wrap, n } = latest.current;
       const next = at + (k === 'q' ? -1 : 1);

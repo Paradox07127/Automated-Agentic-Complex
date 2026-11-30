@@ -67,4 +67,9 @@ describe('page hotkey guard', () => {
     document.body.innerHTML = '<div role="listbox"></div>';
     expect(overlayOpen()).toBe(false);
   });
+
+  it('does not count the copy a closed overlay leaves while its exit plays', () => {
+    document.body.innerHTML = '<div data-closing="" aria-hidden="true" inert=""><div role="dialog" aria-modal="true"></div></div>';
+    expect(overlayOpen()).toBe(false);
+  });
 });

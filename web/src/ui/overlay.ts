@@ -13,8 +13,8 @@ export function isTyping(t: EventTarget | null): boolean {
   return t instanceof Element && (t.closest(FIELD) != null || (t as HTMLElement).isContentEditable === true);
 }
 
-/** Whether a dialog, sheet, menu or dropdown list is open; it owns the keys meanwhile. */
-export const overlayOpen = (): boolean => document.querySelector(OVERLAY) != null;
+/** Whether a dialog, sheet, menu or dropdown list is open; it owns the keys meanwhile. The copy left playing an exit does not count. */
+export const overlayOpen = (): boolean => [...document.querySelectorAll(OVERLAY)].some((el) => !el.closest('[data-closing]'));
 
 /** Page hotkeys stay off while the key is typed into a field or an overlay is open. */
 export const pageKeysOff = (e: KeyboardEvent): boolean => isTyping(e.target) || overlayOpen();
