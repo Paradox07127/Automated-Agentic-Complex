@@ -10,7 +10,7 @@ from voice.speech import SpeechRelay, connect, health
 from infra.service_ensure import ServiceEnsurer
 
 STATES = ("unknown", "probing", "ready", "cold", "unreachable", "off")
-IDLE = 600.0  # seconds; ws stops the TTS after TTS_IDLE_S (local tool `tts_ondemand.sh`, not in the public repo), so an older success predicts `cold`
+IDLE = 3600.0  # seconds; ws stops the TTS after TTS_IDLE_S (local tool `tts_ondemand.sh`, not in the public repo), so an older success predicts `cold`
 _READY = ("ensure_ready", "speech_complete", "speech_cancelled", "probe_ready")
 PROBE_TIMEOUT = 3.0  # seconds for the startup GET <tts_url>/health
 

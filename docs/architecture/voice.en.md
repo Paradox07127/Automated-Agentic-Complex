@@ -12,7 +12,8 @@
 |---|---|
 | `serve_tts.py` | FastAPI service. `python serve_tts.py [port] [--listen-address ADDR]`; default port 9888, default address `127.0.0.1` |
 | `auth.py` | Reads the token file; the ASGI middleware `TokenAuth` checks `Host` and the Bearer token |
-| `model_residency.py` | Keeps one model resident at a time; checks free GPU memory before a load and answers HTTP 503 when it is short |
+| `model_residency.py` | Keeps up to 3 models resident and evicts the least recently used one when full; checks free GPU memory before a load and answers HTTP 503 when it is short, keeping the resident models |
+| `postprocess.py` | The `fix` post-processing (numpy only): suppresses 5–12 kHz tonal lines, and trims the tail on the last fragment |
 | `tts_runtime.py` | Loads the selected weights in `<TTS root>/runs/<run>/` and synthesizes; installs `SegmentRecorder` |
 | `segment_meta.py` | Segment metadata recording (`SegmentRecorder`, including MRTE attention capture) and C2 event generation (`C2Stream`) |
 | `cues.py` | `cues` events: MRTE Viterbi (revision 1), phone→vowel mapping, the MFA subprocess client (`MfaClient`) and per-stream cue handling (`CueStream`). Standard library and numpy only |
@@ -28,6 +29,20 @@
 |---|---|
 | `POST /speech_stream` | C2 speech stream; the response is `application/x-ndjson`, one C2 event per line |
 | `GET /health` | Service status; without a valid token it holds only `status` |
+| `GET /references?character=&language=[&model_profile=]` | The `id`, duration and text of each clip in that voice's reference bank, and `default_reference_id` |
+| `GET /reference_audio?character=&language=&id=[&model_profile=]` | The WAV of one reference clip |
+
+## Voices, profiles and post-processing
+
+The registry `<TTS root>/state/tts-registry.json` is keyed `<character>:<language>`, or `<character>:<language>@<profile>` for a profile; a request's `model_profile` selects the profile. In an entry:
+
+- `variant`: `v5dev` (the default, 32 steps, cfg 1.3) or `v5turbo` (4 steps, cfg 0; SoVITS is the base `s2Gv5turbo.pth`, the AR is the run's trained s1).
+- `inference_parameters`: `temperature`, `top_k`, `sample_steps`, `cfg_rate`, `text_split_method`. A request's `inference_overrides` replaces the first four key by key; a value out of range gets HTTP 422.
+- `postprocess`: `fix` or absent. A request's `postprocess` (`fix` or `none`) wins.
+
+The `engine` of `speech.begin` carries the `variant`, `run` and `postprocess` actually used.
+
+The service records the model it loaded last (`state/tts-last-loaded.json`). At the next start it loads that one in the background and synthesizes one short warm-up line, so the first request does not wait for a load. It preloads only one: a preload holds the GPU lock, and more loads would make a waiting request start later.
 
 ## Connection and token
 

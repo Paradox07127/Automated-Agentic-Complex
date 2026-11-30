@@ -12,7 +12,8 @@
 |---|---|
 | `serve_tts.py` | FastAPI 服务。`python serve_tts.py [port] [--listen-address ADDR]`，默认端口 9888、地址 `127.0.0.1` |
 | `auth.py` | 读令牌文件；ASGI 中间件 `TokenAuth` 检查 `Host` 和 Bearer 令牌 |
-| `model_residency.py` | 同时只驻留一个模型；载入前检查 GPU 剩余显存，不够时请求回 HTTP 503 |
+| `model_residency.py` | 最多驻留 3 个模型，满了换出最久没用的；载入前检查 GPU 剩余显存，不够时请求回 HTTP 503，已驻留的模型保留 |
+| `postprocess.py` | `fix` 后处理（只用 numpy）：压 5–12 kHz 的电音谱线，最后一个片段再裁尾音 |
 | `tts_runtime.py` | 载入 `<TTS 根目录>/runs/<run>/` 里已选的权重并合成；装上 `SegmentRecorder` |
 | `segment_meta.py` | 片段元数据记录（`SegmentRecorder`，含 MRTE 注意力抓取）和 C2 事件生成（`C2Stream`） |
 | `cues.py` | `cues` 事件：MRTE Viterbi（revision 1）、phone→元音映射、MFA 子进程客户端（`MfaClient`）和每条流的 cue 收发（`CueStream`）。只依赖标准库和 numpy |
@@ -28,6 +29,20 @@
 |---|---|
 | `POST /speech_stream` | C2 语音流，响应 `application/x-ndjson`，每行一个 C2 事件 |
 | `GET /health` | 服务状态；无有效令牌时只含 `status` |
+| `GET /references?character=&language=[&model_profile=]` | 该声音参考音库的 `id`、时长和文本，以及 `default_reference_id` |
+| `GET /reference_audio?character=&language=&id=[&model_profile=]` | 一条参考音的 WAV |
+
+## 声音、档位和后处理
+
+注册表 `<TTS 根目录>/state/tts-registry.json` 的键是 `<character>:<language>`，带档位时是 `<character>:<language>@<profile>`；请求的 `model_profile` 选档位。条目里：
+
+- `variant`：`v5dev`（默认，32 步，cfg 1.3）或 `v5turbo`（4 步，cfg 0，SoVITS 用底模 `s2Gv5turbo.pth`，AR 用该 run 训好的 s1）。
+- `inference_parameters`：`temperature`、`top_k`、`sample_steps`、`cfg_rate`、`text_split_method`。请求的 `inference_overrides` 按键替换前四个，越界回 HTTP 422。
+- `postprocess`：`fix` 或不设。请求的 `postprocess`（`fix` 或 `none`）优先。
+
+`speech.begin` 的 `engine` 带实际用的 `variant`、`run` 和 `postprocess`。
+
+服务记下最后载入的模型（`state/tts-last-loaded.json`）。下次启动时后台载入这一个并合成一句短句热身，之后第一个请求不再等载入。只预载一个：预载持 GPU 锁，多载几个会让排在后面的请求更晚开始。
 
 ## 连接与令牌
 
