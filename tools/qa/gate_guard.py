@@ -35,6 +35,8 @@ RULES = [
      f'打包只取最近一次全绿的提交：用 `{DAEMON} pack`'),
     (re.compile(RUNS.format(script=r'release/release\.py')), None,
      f'打包只取最近一次全绿的提交：用 `{DAEMON} pack`'),
+    (re.compile(r'(?:^|[;&|(\n])\s*(?:\S*/)?ln\s+-\w*s[^;&|\n]*node_modules'), None,
+     '不软链 node_modules：web-ci 的 npm ci 会顺着软链清空被链的那份；工作树里让它缺着，门禁会 npm ci，自己要用就 `npm --prefix web ci --ignore-scripts --prefer-offline`'),
 ]
 QUEUE_MESSAGE = '门禁和 GPU 锁要排队：用 Bash 的 run_in_background: true 跑，跑完会通知你；不要轮询，也不要前台等'
 # (runs, unless): a foreground run queues unless `unless` matches.

@@ -27,6 +27,12 @@ BLOCKED = [
     '(cd app && bash build_app.sh)',
 ]
 
+# A link to another checkout's node_modules: web-ci's npm ci empties the target through it.
+LINKED = [
+    'ln -s /Users/x/Endfield/web/node_modules node_modules',
+    'cd .claude/worktrees/w/web && ln -sf ../../../../web/node_modules .',
+]
+
 ALLOWED = [
     'python3 -I tools/qa/gate.py --list',
     'python3 -I tools/qa/gate.py --profile dev --dry-run',
@@ -36,6 +42,9 @@ ALLOWED = [
     'cat app/build_app.sh',
     'grep -n profile tools/qa/gate.py',
     'git status',
+    'ls -la web | grep node_modules',
+    '[ -L node_modules ] && rm node_modules',
+    'ln -s ../shared/out out',
     "cat > t.py <<'EOF'\nself.write('app/build_app.sh', 'echo')\n(bash app/build_app.sh)\nEOF\npython3 t.py",
     "git commit -q -F - <<'EOF'\nRun bash app/build_app.sh only through the runner\nEOF",
     "python3 - <<'EOF'\nBLOCKED = [\n    'echo start; python3 \"tools/qa/gate.py\" --profile commit',\n]\nEOF",
@@ -81,6 +90,14 @@ class GateGuardTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertEqual(len(result.stderr.strip().splitlines()), 1)
                 self.assertIn('tools/qa/gate_daemon.py', result.stderr)
+
+    def test_a_node_modules_link_exits_2_naming_npm_ci(self):
+        for command in LINKED:
+            with self.subTest(command=command):
+                result = guard(command)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(len(result.stderr.strip().splitlines()), 1)
+                self.assertIn('npm ci', result.stderr)
 
     def test_allowed_commands_exit_0_silently(self):
         for command in ALLOWED:
