@@ -2,7 +2,7 @@
 import type { PickedHandle, SettingValue } from '../../bridge';
 import { runtimeSettings } from '../../domain/bodies';
 import { formatTokens } from '../../domain';
-import type { WireRoute, WireRoutePurpose, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
+import type { WireEffortLevel, WireKernelModel, WireRoute, WireRoutePurpose, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
 import type { ModelProvider, ThinkingLevel, WireBackendConfig, WireCatalogModel, WireModelSettings, WireModelTest } from './wire';
 
 export type Vals = Record<string, SettingValue>;
@@ -24,6 +24,7 @@ export const RUNTIME_FIELD: Readonly<Record<string, keyof WireRuntimeSettings>> 
   acct: 'auth_source',
   provider: 'provider',
   mainModel: 'model',
+  mainEffort: 'effort',
   ...Object.fromEntries(ROUTES.flatMap((p) => Object.values(routeIds(p)).map((id) => [id, 'routes' as const]))),
   maxCost: 'max_budget_usd',
   scope: 'scope_id',
@@ -121,7 +122,26 @@ export const RUNTIME_EFFORT: Opt[] = [
   { value: 'low', label: '低' },
   { value: 'medium', label: '中' },
   { value: 'high', label: '高' },
+  { value: 'xhigh', label: '很高' },
+  { value: 'max', label: '最高' },
 ];
+
+/** A kernel's model select: '' named after its default model, then each listed model; a saved id the list lacks stays as itself. */
+export function modelOptions(models: readonly WireKernelModel[], saved: string): Opt[] {
+  const def = models.find((m) => m.default);
+  return [
+    { value: '', label: def ? `内核默认（${def.name || def.id}）` : '内核默认' },
+    ...models.map((m) => ({ value: m.id, label: m.name || m.id })),
+    ...(saved && !models.some((m) => m.id === saved) ? [{ value: saved, label: saved }] : []),
+  ];
+}
+
+/** 强度 for `model` ('' is the kernel's default one): 应用默认, 沿用内核配置 and the efforts it takes, plus a saved one; every effort while its efforts are unknown. */
+export function effortOptions(models: readonly WireKernelModel[] | null, model: string, saved: string): Opt[] {
+  const m = models?.find((x) => (model ? x.id === model : x.default));
+  if (!m) return RUNTIME_EFFORT;
+  return RUNTIME_EFFORT.filter((o) => o.value === '' || o.value === 'inherit' || o.value === saved || m.efforts.includes(o.value as WireEffortLevel));
+}
 
 export const SVC: Opt[] = [
   { value: 'anthropic', label: 'Anthropic API' },
@@ -197,7 +217,7 @@ export function runtimeVals(w: WireRuntimePublic): Vals {
       return [[id.kernel, kernel], [id.model, r.follows_main ? '' : (r.model ?? '')], [id.effort, r.follows_main ? '' : (r.effort ?? '')]];
     }),
   );
-  return { ...Object.fromEntries(Object.entries(RUNTIME_FIELD).filter(([, key]) => key !== 'routes').map(([id, key]) => [id, w[key]])), ...routes } as Vals;
+  return { ...Object.fromEntries(Object.entries(RUNTIME_FIELD).filter(([, key]) => key !== 'routes').map(([id, key]) => [id, w[key]])), mainEffort: w.effort ?? '', ...routes } as Vals;
 }
 
 /** The saved `routes` of the route cells: a row on 跟随主内核 has no entry, and an empty model or effort is null. */
@@ -241,7 +261,8 @@ export function runtimeBody(w: WireRuntimePublic, changes: Vals, handles: Handle
   const patch: Record<string, unknown> = {};
   for (const [id, v] of Object.entries(changes)) {
     const key = RUNTIME_FIELD[id];
-    if (key && key !== 'routes') patch[key] = handles[id] ?? v;
+    // The effort select's '' is 应用默认, which agentd stores as null.
+    if (key && key !== 'routes') patch[key] = key === 'effort' ? v || null : (handles[id] ?? v);
   }
   // `routes` is written whole: the changed cells over the saved rows.
   if (Object.keys(changes).some((id) => RUNTIME_FIELD[id] === 'routes')) patch.routes = routesBody({ ...runtimeVals(w), ...changes });

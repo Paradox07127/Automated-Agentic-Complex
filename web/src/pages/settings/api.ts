@@ -4,7 +4,7 @@ import { appNow } from '../../bridge/clock';
 import { CONFLICT_TEXT, codeText, serverFaultText } from '../../domain/errorText';
 import { getBridge, type PickedHandle } from '../../bridge';
 import type { ObservationBriefsSettingsResponse } from '../../bridge/agentd-routes.generated';
-import type { AllowField, BlacklistField, WireBlacklist, WireProductLogin, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
+import type { AllowField, BlacklistField, WireBlacklist, WireKernelModels, WireProductLogin, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
 import type {
   WireCatalog,
   WireChatgpt,
@@ -44,6 +44,10 @@ export const chatgptLogout = (profile_id: string) => post<{ revoked: boolean }>(
 export const loginStart = (method_id?: string) => post<WireProductLogin>('/character/login/start', method_id ? { method_id } : {});
 export const loginCancel = () => post<WireProductLogin>('/character/login/cancel', {});
 export const loginLogout = () => post<WireProductLogin>('/character/login/logout', {});
+
+/** The models a kernel runs, with each one's efforts; `refresh` asks the kernel again instead of agentd's last answer. */
+export const readKernelModels = (kernel: string, acp_agent: string | null, refresh = false) =>
+  get<WireKernelModels>(`/character/models?${new URLSearchParams({ kernel, ...(acp_agent ? { acp_agent } : {}), ...(refresh ? { refresh: '1' } : {}) })}`);
 
 /** integration.py acp_agents(): `probe` is set on local agents after a refresh only. */
 export interface AcpAgent {
@@ -139,6 +143,9 @@ const REASON: Record<string, string> = {
   no_attention: '后台的观察模块没有运行',
   acp_install_unsupported: '这个 agent 没有可安装的包',
   acp_installer_missing: '本机没有 npm 或 uv',
+  runtime_unavailable: '内核暂不可用',
+  auth_required: '内核尚未登录',
+  models_unavailable: '内核没有提供模型列表',
 };
 
 /** One short Chinese reason for a failed call: offline, a conflict, or the backend's reason. */

@@ -50,13 +50,35 @@ export interface WireBackend {
 /** settings.py ROUTES: the purposes that can run on their own kernel. */
 export type WireRoutePurpose = 'chat' | 'background' | 'judge' | 'understand' | 'memory' | 'computer';
 
+/** A reasoning effort a kernel's model takes. */
+export type WireEffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+
+/** A saved effort: null is the product default, 'inherit' the harness's own configuration. */
+export type WireEffort = 'inherit' | WireEffortLevel;
+
 /** One `routes` entry. null model: the main model on the main kernel, else the kernel's own; null effort: the product default, 'inherit' the harness's own. */
 export interface WireRoute {
   backend: 'codex' | 'pi' | 'acp' | 'claude';
   /** ACP registry id of a local agent; set only when `backend` is acp. */
   acp_agent: string | null;
   model: string | null;
-  effort: 'inherit' | 'low' | 'medium' | 'high' | null;
+  effort: WireEffort | null;
+}
+
+/** One model of GET /character/models; `default` marks the one the kernel runs when the saved model is ''. */
+export interface WireKernelModel {
+  id: string;
+  name: string;
+  efforts: WireEffortLevel[];
+  default_effort: WireEffortLevel | null;
+  default: boolean;
+}
+
+/** GET /character/models?kernel=…[&acp_agent=…][&refresh=1]. */
+export interface WireKernelModels {
+  kernel: 'codex' | 'pi' | 'acp' | 'claude';
+  models: WireKernelModel[];
+  listed_at: number;
 }
 
 /** integration.py public() `routes` row; a row that follows the main kernel carries its backend and readiness. */
@@ -74,6 +96,8 @@ export interface WireRuntimeSettings {
   auth_source: 'existing_login' | 'api_key' | 'product_login' | 'local_no_auth';
   provider: string;
   model: string;
+  /** The main session's effort, which chat, background and computer routes on the main kernel take too. */
+  effort: WireEffort | null;
   /** Pi only. */
   max_budget_usd: number;
   scope_id: string | null;

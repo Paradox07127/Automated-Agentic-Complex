@@ -32,7 +32,7 @@ export const GROUP_LABEL: Record<string, string> = Object.fromEntries(SETTING_GR
 export const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'piApproval', 'piTools', 'maxCost', 'svc', 'piProvider', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'maxOut', 'images', 'reasoning']);
 
 /** Rows of the other kernels' account and model; search leaves them out for Pi. */
-export const NOT_PI_ROWS: ReadonlySet<string> = new Set(['acct', 'kernelLogin', 'mainModel']);
+export const NOT_PI_ROWS: ReadonlySet<string> = new Set(['acct', 'kernelLogin', 'mainModel', 'mainEffort']);
 
 /** Groups whose values all come from agentd; they turn read-only when the backend is down. */
 export const NEEDS_AGENTD: GroupId[] = ['kernel'];
@@ -46,7 +46,7 @@ export function isGroup(v: string | null | undefined): v is GroupId {
 
 /** Rows edited as a draft and applied per section. */
 export const DRAFT_SECTION: Record<string, string> = {
-  kernel: 'kernel', runsrc: 'kernel', exe: 'kernel', workspace: 'kernel', acpAgent: 'kernel', acpLauncher: 'kernel', acct: 'kernel', provider: 'kernel', mainModel: 'kernel',
+  kernel: 'kernel', runsrc: 'kernel', exe: 'kernel', workspace: 'kernel', acpAgent: 'kernel', acpLauncher: 'kernel', acct: 'kernel', provider: 'kernel', mainModel: 'kernel', mainEffort: 'kernel',
   ...Object.fromEntries(ROUTES.flatMap((p) => Object.values(routeIds(p)).map((id) => [id, 'kernel']))),
   maxCost: 'kernel', piApproval: 'kernel',
   svc: 'm_acct', piProvider: 'm_acct', apiBase: 'm_acct', chatModel: 'm_chat', ctxWindow: 'm_chat', maxOut: 'm_chat', images: 'm_chat', reasoning: 'm_chat', think: 'm_chat',
@@ -162,6 +162,7 @@ const RAW: Raw[] = [
   ['images', 'kernel', '模型', '图像输入', 'pi 兼容 图片 视觉'],
   ['reasoning', 'kernel', '模型', '思考', 'pi 兼容 推理 reasoning'],
   ['mainModel', 'kernel', '模型', '主会话模型', '模型 默认模型'],
+  ['mainEffort', 'kernel', '模型', '主会话强度', '强度 推理 思考 effort'],
   ['routes', 'kernel', '模型', '按用途分配执行内核', '用途 对话 后台 判断 理解 记忆 电脑操作 模型'],
   ['piApproval', 'kernel', 'Pi 运行', '写文件或运行命令前请求批准', '工具审批 批准 确认 审批卡 bash powershell write edit pi_tool_approval'],
   ['maxCost', 'kernel', 'Pi 运行', '单次运行费用上限', '预算 限额 费用 max_budget_usd'],
@@ -255,7 +256,7 @@ const BAND_ROWS: Readonly<Record<string, PluginId>> = {
   motionToken: 'motion_generation',
   briefHour: 'daily_brief',
   ...Object.fromEntries(
-    ['acpAgent', 'acpLauncher', 'acct', 'kernelLogin', 'provider', 'mainModel', 'routes', ...ROUTES.flatMap((p) => Object.values(routeIds(p)))].map((id) => [id, 'harness_bridge' as const]),
+    ['acpAgent', 'acpLauncher', 'acct', 'kernelLogin', 'provider', 'mainModel', 'mainEffort', 'routes', ...ROUTES.flatMap((p) => Object.values(routeIds(p)))].map((id) => [id, 'harness_bridge' as const]),
   ),
 };
 

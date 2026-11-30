@@ -8,7 +8,7 @@ import { StatusLamp } from '../../../ui/game';
 import { BAND } from '../Band';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
-import { acctOptions, KERNEL_LABEL, providerOptions, RUNSRC, type ProviderProfile, type Vals } from '../fields';
+import { acctOptions, effortOptions, KERNEL_LABEL, modelOptions, providerOptions, ROUTES, routeIds, RUNSRC, type ProviderProfile, type Vals } from '../fields';
 import { labelOf, useRowShown } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
@@ -19,7 +19,7 @@ import { AcpAgentSlab, useAcpAgents, type AcpState } from './KernelAcp';
 import { BREAK_LABEL, KernelCard, readyOf, usable } from './KernelCard';
 import { KernelLoginRow } from './KernelLogin';
 import { KernelPi, WorkspaceRow } from './KernelPi';
-import { KernelRoutes } from './KernelRoutes';
+import { KernelRoutes, useKernelModels, type KernelModels } from './KernelRoutes';
 import { PiSections } from './Model';
 import band from '../band.module.css';
 import styles from '../groups.module.css';
@@ -41,7 +41,12 @@ export function KernelGroup() {
   // Pi runs on light_ai alone; every other kernel needs harness_bridge too (agentd integration.py available_backends). A gated
   // pick drafts harness_bridge on.
   const on = plugins.light_ai && (pi || plugins.harness_bridge || model.value(OTHERS) === true);
-  const routes = shown('routes') && <KernelRoutes agents={acp.list?.agents ?? []} />;
+  const mainKey = pi ? '' : selected === 'acp' ? `acp:${String(model.value('acpAgent') ?? '')}` : selected;
+  const routeKeys = shown('routes') ? ROUTES.map((p) => String(model.value(routeIds(p).kernel) ?? '')) : [];
+  const w = runtime?.wire;
+  // agentd lists with the saved kernel's settings, so applying them reads the lists again.
+  const models = useKernelModels(on && runtime ? [mainKey, ...routeKeys] : [], [w?.backend, w?.acp_agent, w?.auth_source, w?.executable].join('\n'));
+  const routes = shown('routes') && <KernelRoutes agents={acp.list?.agents ?? []} models={models} />;
   return (
     <>
       <SetSection title="选择内核" info="执行内核负责处理对话推理与任务执行，由所有角色共用；角色设定由各自角色档案决定。Pi 随应用内置；Codex、Claude Code 与 ACP 智能体需在本机预先安装。">
@@ -57,7 +62,7 @@ export function KernelGroup() {
           <Skel rows={6} label="正在读取内核状态…" />
         )}
       </SetSection>
-      {on && runtime && (pi ? <PiSections provider={<ProviderRow />} routes={routes} /> : <OtherSections acp={acp} routes={routes} />)}
+      {on && runtime && (pi ? <PiSections provider={<ProviderRow />} routes={routes} /> : <OtherSections acp={acp} routes={routes} mainKey={mainKey} models={models} />)}
       {on && runtime && <RunSection />}
     </>
   );
@@ -160,8 +165,8 @@ function KernelPick({ acp }: { acp: AcpState }) {
 }
 
 /** Codex, Claude Code or ACP: 账号 (its account source, key or sign-in), then 模型, its main model. */
-function OtherSections({ acp, routes }: { acp: AcpState; routes: ReactNode }) {
-  const { model, runtime, models } = useSettings();
+function OtherSections({ acp, routes, mainKey, models: kernelModels }: { acp: AcpState; routes: ReactNode; mainKey: string; models: KernelModels }) {
+  const { model, ro, agentdOff, runtime, models } = useSettings();
   const c = useControls();
   const selected = String(model.value('kernel'));
   const isAcp = selected === 'acp';
@@ -181,6 +186,8 @@ function OtherSections({ acp, routes }: { acp: AcpState; routes: ReactNode }) {
   const keyed = acctShown && model.value('acct') === 'api_key';
   const keyProvider = dsh ? 'deepseek' : 'openai';
   const label = KERNEL_LABEL[selected] ?? selected;
+  const list = kernelModels.lists[mainKey] ?? null;
+  const mainModel = String(model.value('mainModel') ?? '');
   return (
     <>
       <SetSection title={`账号 │ ${label}`}>
@@ -212,7 +219,20 @@ function OtherSections({ acp, routes }: { acp: AcpState; routes: ReactNode }) {
         {!acctShown && !loginShown && <p className={styles.note}>使用 ACP 智能体自身登录方式；选定智能体并应用后，可在此完成登录</p>}
       </SetSection>
       <SetSection title="模型">
-        <SetRow id="mainModel" title={labelOf('mainModel')} desc="留空时使用执行内核默认模型" control={c.text('mainModel', labelOf('mainModel'), '模型 ID')} />
+        <SetRow
+          id="mainModel"
+          title={labelOf('mainModel')}
+          desc={list ? undefined : '留空时使用执行内核默认模型'}
+          control={
+            <>
+              {list ? c.select('mainModel', modelOptions(list, mainModel)) : c.text('mainModel', labelOf('mainModel'), '模型 ID')}
+              <Btn disabled={ro || agentdOff || mainKey === 'acp:'} disabledReason={mainKey === 'acp:' ? '请先选择 ACP 智能体' : undefined} onClick={() => kernelModels.refresh(mainKey)}>
+                刷新列表
+              </Btn>
+            </>
+          }
+        />
+        <SetRow id="mainEffort" title={labelOf('mainEffort')} control={c.select('mainEffort', effortOptions(list, mainModel, String(model.value('mainEffort') ?? '')))} />
         {routes}
       </SetSection>
     </>

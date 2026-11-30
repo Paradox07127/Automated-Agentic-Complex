@@ -8,7 +8,7 @@ import type { Native, SchemaRow } from '../pages/settings/native';
 import { labelOf } from '../pages/settings/registry';
 import { pluginKey } from '../shell/plugins';
 import type { WireChatgpt, WireModelSettings, WireModelTest, WireScope } from '../pages/settings/wire';
-import { at, atS, NOW } from './fixtures';
+import { at, atS, KERNEL_MODELS, NOW } from './fixtures';
 import { ACP_AGENTS, ACP_INSTALL } from './fixtures/acpAgents';
 import { CATALOG, CHATGPT, MODELS } from './fixtures/modelSettings';
 import { runtime } from './runtime';
@@ -226,6 +226,14 @@ export const routes: MockRoute[] = [
   { method: 'GET', path: '/character/runtime', handler: ({ query }) => ok(runtime(query.get('demo'))) },
   { method: 'GET', path: '/character/local-kernels', handler: () => ok({ kernels: [] }) },
   { method: 'GET', path: '/character/acp/agents', handler: () => ok(ACP_AGENTS) },
+  {
+    method: 'GET',
+    path: '/character/models',
+    handler: ({ query }) => {
+      const r = KERNEL_MODELS[query.get('kernel') ?? ''];
+      return r ? ok(r) : { status: 503, body: { error: 'models_unavailable' } };
+    },
+  },
   {
     method: 'POST',
     path: '/character/acp/install',

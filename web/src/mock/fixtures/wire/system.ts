@@ -56,6 +56,7 @@ export const WIRE_RUNTIME: WireRuntimePublic = {
   auth_source: 'existing_login',
   provider: '',
   model: '',
+  effort: null,
   max_budget_usd: 1,
   scope_id: null,
   interactive_tools: true,

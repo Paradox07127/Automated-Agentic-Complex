@@ -80,6 +80,7 @@ const RUNTIME_KEYS = [
   'auth_source',
   'provider',
   'model',
+  'effort',
   'max_budget_usd',
   'scope_id',
   'interactive_tools',
