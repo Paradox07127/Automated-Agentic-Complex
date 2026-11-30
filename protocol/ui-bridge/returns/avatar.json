@@ -123,6 +123,7 @@
         "version": "1.2.116",
         "active": true,
         "voice": true,
+        "stage": true,
         "appearances": [
           {
             "id": "default",
