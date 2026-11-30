@@ -106,6 +106,24 @@ describe('chat page', () => {
   });
 });
 
+describe('chat: 停止朗读', () => {
+  it('shows 停止朗读 beside 停止 only while she speaks, and it stops her voice', async () => {
+    const base = createFakeBridge({ surface: 'main', still: true });
+    const subs = new Set<Parameters<typeof base.avatar.onState>[0]>();
+    const push = (speaking: boolean) => void base.avatar.state().then((s) => subs.forEach((cb) => cb({ ...s, characterId: null, speaking })));
+    const stopSpeech = vi.fn(async () => push(false));
+    window.agenticComplex = { ...base, avatar: { ...base.avatar, stopSpeech, onState: (cb) => (subs.add(cb), () => void subs.delete(cb)) } };
+    await mount();
+    await screen.findByText(/^执行中/);
+    expect(screen.queryByRole('button', { name: '停止朗读' })).toBeNull();
+    push(true);
+    fireEvent.click(await screen.findByRole('button', { name: '停止朗读' }));
+    expect(stopSpeech).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole('button', { name: '停止朗读' })).toBeNull());
+    expect(screen.getByRole('button', { name: '停止' })).toBeTruthy();
+  });
+});
+
 describe('chat: 停止', () => {
   /** A bridge over the mock routes plus `routes` that records each agentd POST. */
   function recording(routes: MockRoute[] = []) {
@@ -148,12 +166,25 @@ describe('chat: 停止', () => {
     fireEvent.change(await within(thread).findByRole('textbox', { name: '消息' }), { target: { value: '在吗' } });
     fireEvent.click(within(thread).getByRole('button', { name: '发送' }));
     await stop();
-    confirm();
+    expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(posts.filter((p) => p.path === `/conversations/${C1}/cancel`).map((p) => p.body)).toEqual([{ run_id: 'line-x', generation: 2 }]));
   });
 
-  it('stops the topic the dialog was opened in, though another one is shown by the time it is confirmed', async () => {
+  it('stops the reply being generated at once, without the 停止任务 dialog', async () => {
     const posts = recording([idleList]);
+    await mount();
+    await stop();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(posts.filter((p) => p.path === `/conversations/${C1}/cancel`).map((p) => p.body)).toEqual([{ run_id: 'run-8d03', generation: 1 }]));
+  });
+
+  it('stops the topic the dialog was opened in, though another one is shown by the time it is confirmed', async () => {
+    const bg = (r: { run_id: string | null }) => (r.run_id === 'run-8d03' ? { ...r, run_id: 'bg-8d03' } : r);
+    const posts = recording([
+      idleList,
+      { method: 'GET', path: '/agent/runs', handler: () => ({ status: 200, body: { runs: WIRE_RUNS.map(bg) } }) },
+      { method: 'GET', path: '/agent/tasks', handler: () => ({ status: 200, body: { tasks: WIRE_TASK_ROWS.map(bg).map((r) => ({ ...r, job_id: null })), next_cursor: null } }) },
+    ]);
     await mount();
     await stop();
     fireEvent.click(within(screen.getByRole('navigation', { name: '话题' })).getByText('HostLink 断线排查'));

@@ -31,10 +31,12 @@ function bridge(routes: MockRoute[] = []) {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   const base = createFakeBridge({ surface: 'main', still: true, routes });
-  const pushed: { state: ((s: AvatarState) => void) | null } = { state: null };
+  // Every subscriber hears a push, as from the shell: the page listens for her character and for her voice.
+  const subs = new Set<(s: AvatarState) => void>();
+  const pushed: { state: ((s: AvatarState) => void) | null } = { state: (s) => subs.forEach((cb) => cb(s)) };
   window.agenticComplex = {
     ...base,
-    avatar: { ...base.avatar, onState: (cb) => ((pushed.state = cb), () => {}) },
+    avatar: { ...base.avatar, onState: (cb) => (subs.add(cb), () => void subs.delete(cb)) },
     feed: { subscribe: () => () => {} },
   };
   return pushed;

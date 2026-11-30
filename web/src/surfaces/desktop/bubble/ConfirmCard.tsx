@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { approvalView, CONFIRM_MS, type ApprovalStackItem } from '../../../features/approval';
+import { ConfirmLeft } from '../../../features/approval/ApprovalCard';
+import { useCountdown } from '../../../features/approval/useCountdown';
 import { Btn } from '../../../ui/Btn';
 import { Icon } from '../../../ui/Icon';
 import type { CardAction } from '../../stack/actions';
@@ -19,13 +21,15 @@ export interface ConfirmCardProps {
 
 /**
  * 要你批准 on the white paper card (the chat page's `.swap`): the striped top edge, the tag with the time left, the title,
- * where it came from, the command, the time-left line, 详情 and 拒绝 / 批准. It does not go by itself; ✕ folds it into the
+ * where it came from, the command, the time-left line, 详情 and 拒绝 / 本对话都允许 / 批准. It does not go by itself; ✕ folds it into the
  * status mark's 待批准 n.
  */
 export function ConfirmCard({ card, more, tail = null, act, onDetails, note = null }: ConfirmCardProps) {
   const v = approvalView(card);
   const allow = v.action('allow');
   const deny = v.action('deny');
+  const session = v.allowSession ? v.action('allow_session') : null;
+  const secondsLeft = useCountdown(v.secondsLeft);
   // A dangerous 批准 turns into 确认批准; only a second click within CONFIRM_MS decides.
   const [confirming, setConfirming] = useState(false);
   const confirmTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -41,7 +45,7 @@ export function ConfirmCard({ card, more, tail = null, act, onDetails, note = nu
     setConfirming(false);
     act({ ...a, confirmed: true } as CardAction);
   };
-  const left = v.secondsLeft != null && v.windowS ? Math.max(0, Math.min(1, v.secondsLeft / v.windowS)) : null;
+  const left = secondsLeft != null && v.windowS ? Math.max(0, Math.min(1, secondsLeft / v.windowS)) : null;
   const shown = v.cmd ?? v.previewText;
   return (
     <div
@@ -57,7 +61,7 @@ export function ConfirmCard({ card, more, tail = null, act, onDetails, note = nu
       <span className={styles.drag} data-drag="" aria-hidden="true" />
       <p className={styles.tag}>
         <span aria-hidden="true">◆</span> 待批准{more > 0 && ` │ 另有 ${more} 项`}
-        {v.secondsLeft != null && <span className={styles.time}>剩余 {Math.ceil(v.secondsLeft)} 秒</span>}
+        {secondsLeft != null && <span className={styles.time}>剩余 {Math.ceil(secondsLeft)} 秒</span>}
         <button type="button" className={styles.fold} aria-label="折起" title="折起" onClick={() => act({ type: 'collapse', id: card.id })}>
           <Icon name="close" size={14} />
         </button>
@@ -82,9 +86,15 @@ export function ConfirmCard({ card, more, tail = null, act, onDetails, note = nu
             拒绝
           </Btn>
         )}
+        {session && (
+          <Btn variant="secondary" size="sm" onClick={() => act(session)}>
+            本对话都允许
+          </Btn>
+        )}
         {allow && (
           <Btn variant="primary" size="sm" mouseOnly={v.dangerous} onClick={() => approve(allow)}>
             {v.dangerous && confirming ? '确认批准' : '批准'}
+            {v.dangerous && confirming && <ConfirmLeft />}
           </Btn>
         )}
       </div>

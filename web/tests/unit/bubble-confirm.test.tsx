@@ -72,6 +72,39 @@ describe('the bubble approval card', () => {
     expect(q.get('sel')).toBe(approval.id);
   });
 
+  it('offers 本对话都允许 between 拒绝 and 批准 where the main window does, and decides allow_session with it', async () => {
+    const plain = demoCard('confirm') as Extract<Card, { kind: 'approval' }>;
+    const scoped = { ...plain, item: { ...plain.item, scope_ok: true } } as Card;
+    const danger = demoCard('confirm-danger') as Extract<Card, { kind: 'approval' }>;
+    const b = mountBubble();
+    const decide = vi.spyOn(b.bridge.stack, 'decide').mockResolvedValue(undefined);
+    await b.cards([scoped]);
+    const card = screen.getByRole('alertdialog', { name: /^待批准：/ });
+    expect(within(card).getAllByRole('button').map((x) => x.textContent).slice(-3)).toEqual(['拒绝', '本对话都允许', '批准']);
+    fireEvent.click(within(card).getByRole('button', { name: '本对话都允许' }));
+    expect(decide).toHaveBeenCalledTimes(1);
+    expect(decide.mock.calls[0]![1]).toMatchObject({ verdict: 'allow_session' });
+    await b.cards([plain]);
+    expect(within(screen.getByRole('alertdialog', { name: /^待批准：/ })).queryByRole('button', { name: '本对话都允许' })).toBeNull();
+    await b.cards([{ ...danger, item: { ...danger.item, scope_ok: true } } as Card]);
+    expect(within(screen.getByRole('alertdialog', { name: /^待批准：/ })).queryByRole('button', { name: '本对话都允许' })).toBeNull();
+  });
+
+  it('counts the time left down by itself between the host’s pushes', async () => {
+    vi.useFakeTimers();
+    try {
+      const plain = demoCard('confirm');
+      const b = mountBubble();
+      await b.cards([plain]);
+      const card = screen.getByRole('alertdialog', { name: /^待批准：/ });
+      expect(card.textContent).toContain('剩余 48 秒');
+      flush(() => void vi.advanceTimersByTime(3000));
+      expect(card.textContent).toContain('剩余 45 秒');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a dangerous approval wears the red tape; a plain one does not', async () => {
     const danger = demoCard('confirm-danger');
     const plain = demoCard('confirm');
@@ -109,6 +142,28 @@ describe('the bubble approval card: a dangerous 批准', () => {
     expect(within(card).getByRole('alert').textContent).toBe(DECLINED_TOAST);
     expect(within(card).getByRole('button', { name: '拒绝' })).toBeTruthy();
     expect(allowButton()).toBeTruthy();
+  });
+
+  it('keeps 确认批准 for 3.5 s and shows the seconds left of it on the button', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      expect(CONFIRM_MS).toBe(3500);
+      const danger = demoCard('confirm-danger');
+      const b = mountBubble();
+      const decide = vi.spyOn(b.bridge.stack, 'decide').mockResolvedValue(undefined);
+      await b.cards([danger]);
+      fireEvent.click(allowButton());
+      expect(allowButton().textContent).toBe('确认批准（4 秒）');
+      flush(() => void vi.advanceTimersByTime(1000));
+      expect(allowButton().textContent).toBe('确认批准（3 秒）');
+      flush(() => void vi.advanceTimersByTime(CONFIRM_MS - 1100));
+      expect(allowButton().textContent).toBe('确认批准（1 秒）');
+      fireEvent.click(allowButton());
+      expect(decide).toHaveBeenCalledTimes(1);
+      expect(decide.mock.calls[0]![2]).toEqual({ confirmed: true });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('starts over after CONFIRM_MS, and a plain one decides on one click without confirmed', async () => {

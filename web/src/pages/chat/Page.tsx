@@ -3,6 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
 import type { Conversation, Question, Task, WireTurn } from '../../domain';
 import { resumeOf, StopConfirm } from '../../features/task';
+import { getBridge } from '../../bridge';
+import { stopSpeech } from '../../shell/desktopOps';
 import { useToast } from '../../shell/toast';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
@@ -90,6 +92,8 @@ export function ChatPage() {
   const push = useToast();
   const scroller = useRef<HTMLDivElement>(null);
   const motion = useChatMotion(conv, still);
+  const [speaking, setSpeaking] = useState(false);
+  useEffect(() => getBridge().avatar.onState((s) => setSpeaking(s.speaking)), []);
 
   const feed = useChatFeed(conv, {
     turns: () => {
@@ -126,7 +130,8 @@ export function ChatPage() {
   const replies = feed.replies.filter((r) => r.conversation_id === conv && !turns.turnIds.has(r.line_id));
   // The foreground line's run from its send reply: with 个人代理 off there is no /agent/runs to name it.
   const liveTurn = replies.find((r) => r.run_id != null && !r.final && !r.side);
-  const stopRun = activeTurn ?? (liveTurn?.run_id != null ? { run_id: liveTurn.run_id, generation: liveTurn.generation } : null) ?? headerRun;
+  const turnRun = activeTurn ?? (liveTurn?.run_id != null ? { run_id: liveTurn.run_id, generation: liveTurn.generation } : null);
+  const stopRun = turnRun ?? headerRun;
   const stopTask = stopRun?.run_id === headerRun?.run_id ? defaultTask : null;
   const { selected, kernel } = kernelState(runtime.data);
   const findRequest = (id: string) => requests.find((r) => r.id === id);
@@ -313,7 +318,14 @@ export function ChatPage() {
         canStop={stopRun != null && conv != null}
         doneSteps={headerRun?.plan?.steps.filter((s) => s.status === 'completed').length ?? 0}
         totalSteps={headerRun?.plan?.steps.length ?? 0}
-        onStop={() => stopRun && conv && setStopAsk({ target: { conv, run_id: stopRun.run_id, generation: stopRun.generation, job_id: stopRun.run_id.startsWith('bg-') ? (stopTask?.job_id ?? null) : null }, task: stopTask, title: stopTask?.title ?? current?.title ?? '当前对话' })}
+        onStop={() => {
+          if (!stopRun || !conv) return;
+          const ask = { target: { conv, run_id: stopRun.run_id, generation: stopRun.generation, job_id: stopRun.run_id.startsWith('bg-') ? (stopTask?.job_id ?? null) : null }, task: stopTask, title: stopTask?.title ?? current?.title ?? '当前对话' };
+          // The reply being generated stops at once; a task or background job asks first.
+          if (stopRun === turnRun && !stopRun.run_id.startsWith('bg-')) void actions.stop(ask.target, ask.title);
+          else setStopAsk(ask);
+        }}
+        {...(speaking ? { onStopSpeech: () => void stopSpeech() } : {})}
       />
       <aside className={styles.list} data-g="list">
         {/* A failed list read shows once, in the message area. */}

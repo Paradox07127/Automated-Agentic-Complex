@@ -17,10 +17,12 @@ export interface ChatBarProps {
   doneSteps: number;
   totalSteps: number;
   onStop: () => void;
+  /** 停止朗读 beside 停止: absent while she is not speaking. */
+  onStopSpeech?: () => void;
 }
 
-/** The page header: character tabs, and at the right the run state with 停止. */
-export function ChatBar({ tabs, status, elsewhere, run, canStop, doneSteps, totalSteps, onStop }: ChatBarProps) {
+/** The page header: character tabs, and at the right the run state with 停止 (and 停止朗读 while she speaks). */
+export function ChatBar({ tabs, status, elsewhere, run, canStop, doneSteps, totalSteps, onStop, onStopSpeech }: ChatBarProps) {
   const cur = Math.min(totalSteps, doneSteps + 1);
   const right = status ? (
     <span className={styles.head}>
@@ -41,6 +43,11 @@ export function ChatBar({ tabs, status, elsewhere, run, canStop, doneSteps, tota
           <span className={styles.idle}>{elsewhere ? '角色在其他对话中执行' : '空闲'}</span>
         )}
       </span>
+      {onStopSpeech && (
+        <Btn size="sm" variant="ghost" icon="stop" onClick={onStopSpeech}>
+          停止朗读
+        </Btn>
+      )}
       <Btn size="sm" variant="ghost" icon="stop" disabled={!canStop} disabledReason="没有执行中的任务" onClick={onStop}>
         停止
       </Btn>

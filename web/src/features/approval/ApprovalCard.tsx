@@ -61,7 +61,18 @@ export interface ApprovalCardProps {
 }
 
 /** How long a dangerous 批准 stays 确认批准 waiting for the second click. */
-export const CONFIRM_MS = 1000;
+export const CONFIRM_MS = 3500;
+
+/** 「（n 秒）」 after 确认批准: whole seconds left of CONFIRM_MS since it mounted; hidden from the button's name. */
+export function ConfirmLeft() {
+  const [end] = useState(() => Date.now() + CONFIRM_MS);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, []);
+  return <span aria-hidden="true">（{Math.max(1, Math.ceil((end - now) / 1000))} 秒）</span>;
+}
 
 export function ApprovalCard({ approval: given, view, onExtra, surface = 'main', position, previewOpen, outcome = null, timelineReason, sessionReason, onDecide, onOpenSession, onOpenTimeline, paper, compact, confirmDanger = paper != null, details = 'inline', busy = false }: ApprovalCardProps) {
   const approval: Fields = given ?? fieldsOf(view!);
@@ -294,6 +305,7 @@ export function ApprovalCard({ approval: given, view, onExtra, surface = 'main',
               <span data-approve="" className={styles.approve}>
                 <Btn variant={danger ? 'danger' : paper.top ? 'primary' : 'secondary'} size="lg" tail="check" mouseOnly={danger} loading={busy} onClick={allow}>
                   {approveLabel}
+                  {twice && confirming && <ConfirmLeft />}
                 </Btn>
               </span>
             </div>

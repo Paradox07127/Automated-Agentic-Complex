@@ -382,7 +382,6 @@ describe('chat writes', () => {
     await mount();
     await screen.findByText(/^执行中/);
     fireEvent.click(screen.getByRole('button', { name: '停止' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '停止任务' }));
     await waitFor(() => expect(b.of('POST', `/conversations/${C1}/cancel`)).toHaveLength(1));
     expect(b.of('POST', `/conversations/${C1}/cancel`)[0]!.body).toEqual({ run_id: 'run-8d03', generation: 1 });
   });
