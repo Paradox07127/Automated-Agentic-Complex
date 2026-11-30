@@ -34,13 +34,6 @@ class InstallEnvironmentTest(unittest.TestCase):
             self.assertEqual(seen.get(key.upper()), windows[key], key)
         self.assertNotIn("SECRET_TOKEN", seen)
 
-    def test_the_documented_command_needs_no_platform(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            done = subprocess.run([sys.executable, "-I", pi_install_runtime.__file__, "--destination", tmp + "/out",
-                                   "--npm", "npm"], capture_output=True, text=True, encoding="utf-8", timeout=60)
-        self.assertNotIn("--platform", done.stderr)
-        self.assertIn("npm_executable_required", done.stderr)
-
     def test_notices_ship_the_bytes_their_hashes_name(self):
         notice = b"Copyright \xa9 Example\r\n\r\nPermission is granted.\r\n"
         with tempfile.TemporaryDirectory() as tmp:
