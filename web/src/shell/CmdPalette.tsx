@@ -9,7 +9,7 @@ import { useHotkeyLabels } from '../domain/hotkeys';
 import { notStopped, resumeOf, StopConfirm } from '../features/task';
 import { errText } from '../pages/overview/errors';
 import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN } from '../pages/settings/fields';
-import { Icon, Kbd } from '../ui';
+import { Icon, Kbd, Spinner } from '../ui';
 import { paletteItems, usePaletteIndex, type PaletteItem } from './CmdPalette.data';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from './desktopOps';
 import { navigate } from './nav';
@@ -150,7 +150,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
           onKeyDown={onKey}
         />
         <div className={styles.list} role="listbox" id="ef-cmd-list">
-          {hits.length === 0 && <p className={styles.empty}>{searching && data.isPending ? '正在加载任务、记忆与交付记录…' : '未找到匹配结果'}</p>}
+          {hits.length === 0 && <p className={styles.empty}>{searching && data.isPending ? <><Spinner label="正在加载" /> 正在加载任务、记忆与交付记录…</> : '未找到匹配结果'}</p>}
           {hits.map((h, i) => (
             <Fragment key={h.key}>
               {h.group !== hits[i - 1]?.group && (

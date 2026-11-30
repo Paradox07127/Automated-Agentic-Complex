@@ -9,7 +9,7 @@ import { stateVisual } from '../../domain/status';
 import { useDemo } from '../../shell/demo';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { useGo } from '../../shell/nav';
-import { Btn, ErrBar, Kbd, type KbdItem, pageKeysOff, Skel } from '../../ui';
+import { Btn, ErrBar, Kbd, type KbdItem, pageKeysOff, Skel, SkelShapes } from '../../ui';
 import { GameFrame, LoadBar, StatusLamp } from '../../ui/game';
 import { StateGlyph } from '../../ui/game/StateGlyph';
 import { added14, isCandidate, SRC_ORDER, sum } from '../memory/model';
@@ -40,7 +40,7 @@ const KEYS: KbdItem[] = [
 ];
 
 /** The big number while a read is on its way. */
-const SKEL = <span className={styles.skel} aria-label="读取中" />;
+const SKEL = <span className={styles.skel} role="img" aria-label="读取中"><SkelShapes shape="block" /></span>;
 
 /** 最近 6 次观察的结果：实心成功、红失败、空心被挡。 */
 function ObsDots({ recent }: { recent: ReadonlyArray<{ request_id: string; state: string }> }) {

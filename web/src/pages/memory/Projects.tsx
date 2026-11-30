@@ -9,7 +9,7 @@ import { toast } from '../../shell/toast';
 import { keyText } from '../../bridge/platformText';
 import { Btn, Empty, ErrBar, SearchField, SecHead, Skel, TextArea } from '../../ui';
 import { IndexCell } from '../../ui/game';
-import { Frame, Line, Lines, Note, Spacer, Text } from './Detail';
+import { Frame, Line, Lines, Note, Spacer } from './Detail';
 import detail from './Detail.module.css';
 import { errorText } from './errors';
 import { LeftCol } from './Index';
@@ -238,7 +238,7 @@ function ProjectDetail({ task, onSession, onClose }: { task: WorkTask; onSession
         {q.isError ? (
           <ErrBar message={`未能读取会话：${errorText(q.error)}`} onRetry={() => void q.refetch()} />
         ) : !q.data ? (
-          <Text>读取中…</Text>
+          <Skel rows={3} />
         ) : q.data.sessions.length === 0 ? (
           <Note>尚无关联会话</Note>
         ) : (

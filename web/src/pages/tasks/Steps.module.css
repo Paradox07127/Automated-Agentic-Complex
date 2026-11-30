@@ -78,7 +78,7 @@
   border: 1.5px solid transparent;
   border-top-color: var(--ef-mission-accent);
   border-radius: 50%;
-  animation: spin 1s linear infinite;
+  animation: spin var(--ef-dur-g-spin) linear infinite;
 }
 
 .dia {

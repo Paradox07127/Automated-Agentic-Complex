@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { ChartStatus } from '../../charts';
 import { isoToMs } from '../../domain';
-import { Empty, isTyping, Menu, type MenuItem, overlayOpen, Pill, Row, SecHead } from '../../ui';
+import { Empty, isTyping, Menu, type MenuItem, overlayOpen, Pill, Row, SecHead, Skel } from '../../ui';
 import { GameFrame, GameSeg, StatusLamp } from '../../ui/game';
 import { clockOf, LAMP, type Shape } from './data';
 import { causesOf, effectsOf, inWindow, labelOf, LANE_NAME, laneOf, lanesOf, type LaneEvent, type LaneId, pack, type Range, RANGES, toneOf, walkOf } from './lanes';
@@ -137,7 +137,7 @@ export function LaneView({ events, st, now }: LaneViewProps) {
       />
     </li>
   );
-  const msg = st === 'error' ? '无法读取该时段的事件' : st === 'loading' ? '正在读取…' : events == null ? '后台服务暂不提供历史时段事件' : all.length === 0 ? `近 ${range} 分钟无动作事件` : null;
+  const msg = st === 'error' ? '无法读取该时段的事件' : st === 'loading' ? null : events == null ? '后台服务暂不提供历史时段事件' : all.length === 0 ? `近 ${range} 分钟无动作事件` : null;
   const status = picked ? (STATUS[picked.status] ?? (['unk', picked.status] as [Shape, string])) : null;
 
   return (
@@ -152,7 +152,9 @@ export function LaneView({ events, st, now }: LaneViewProps) {
           {hidden.size > 0 && <span className={l.count}>已隐藏 {hidden.size} 条线</span>}
           <Menu label="筛选事件线" icon="tune" align="right" narrowed={hidden.size > 0} items={[{ kind: 'head', label: '可见事件线' }, ...lanes.map((id): MenuItem => ({ kind: 'item', label: LANE_NAME[id], checked: !hidden.has(id), onSelect: () => toggle(id) }))]} />
         </div>
-        {msg != null ? (
+        {st === 'loading' ? (
+          <Skel rows={3} />
+        ) : msg != null ? (
           <Empty size="compact" title={msg} />
         ) : (
           <div className={l.scroll}>

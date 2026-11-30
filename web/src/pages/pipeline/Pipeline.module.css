@@ -46,11 +46,10 @@
 
 /* The big number while it is read. */
 .skel {
-  display: inline-block;
+  display: inline-flex;
   width: 56px;
   height: 22px;
   vertical-align: middle;
-  background: var(--ef-chip);
 }
 
 .subValue {

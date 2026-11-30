@@ -7,14 +7,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Skeleton: a still chip plate, no shimmer. */
+/* The skeleton fills the height the chart will take. */
 .skel {
   display: flex;
-  align-items: center;
-  padding: 0 var(--ef-sp-12);
-  background: var(--ef-chip);
-  color: var(--ef-text-2);
-  font: var(--ef-t-meta);
 }
 
 .empty {

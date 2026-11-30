@@ -4,7 +4,7 @@ import { getBridge } from '../../bridge';
 import { keyText } from '../../bridge/platformText';
 import { get, seg } from '../../bridge/agentd';
 import { BottomBarSlot } from '../../shell/headerSlot';
-import { Btn, Empty, ErrBar, InfoTip, Pill, SearchField, SecHead, Skel } from '../../ui';
+import { Btn, Empty, ErrBar, InfoTip, Pill, SearchField, SecHead, Skel, Spinner } from '../../ui';
 import { IndexCell } from '../../ui/game';
 import { useGo } from './api';
 import { Frame, Note, Spacer, Text } from './Detail';
@@ -297,7 +297,7 @@ function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: (
         </Kv>
         <Kv k="类型">{original ? kindOf(item) : source.image ? '原始截图' : source.part === 'tree' ? '原始窗口控件' : '原始观察文字'}</Kv>
       </div>
-      {(source.image ? image.isPending : read.isPending) && <Text>正在读取出处…</Text>}
+      {(source.image ? image.isPending : read.isPending) && <Text><Spinner label="正在读取出处" /> 正在读取出处…</Text>}
       {error && <ErrBar message={errorText(error)} onRetry={() => void (source.image ? image.refetch() : read.refetch())} />}
       {source.image ? (
         image.data && <img className={detail.image} src={image.data} alt="该片段引用的原始截图" />

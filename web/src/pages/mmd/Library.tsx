@@ -1,7 +1,7 @@
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import type { MmdEntry, MmdListResult } from '../../bridge';
 import { gameClips } from '../../design/gameClips.generated';
-import { Empty, IconBtn, SearchField, Skel, Tabs } from '../../ui';
+import { Empty, IconBtn, SearchField, Skel, Spinner, Tabs } from '../../ui';
 import { useGameClip } from '../../ui/fx/useGameClip';
 import { Barcode, MicroLabel, StatusLamp, WhiteCapsule } from '../../ui/game';
 import { motionImportReason } from '../../features/character/labels';
@@ -61,7 +61,7 @@ function Breath() {
 }
 
 function Lead({ state }: { state: MmdState['state'] }) {
-  if (state === 'pending') return <i className={styles.ring} />;
+  if (state === 'pending') return <Spinner />;
   if (state === 'failed')
     return (
       <i className={styles.fail}>

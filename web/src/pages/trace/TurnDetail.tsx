@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { ChartStatus } from '../../charts';
 import { formatMs, isoToMs } from '../../domain';
 import type { WireTraceTurn } from '../../domain/wire';
-import { Btn, Empty, Fold, SecHead } from '../../ui';
+import { Btn, Empty, Fold, SecHead, Skel } from '../../ui';
 import { GameFrame, StatusLamp } from '../../ui/game';
 import { clockOf, dayOf, fmtK, LAMP, SHAPE_LABEL, shapeOf, srcLabel } from './data';
 import { StepRows } from './StepRows';
@@ -107,23 +107,27 @@ function Head({ row, no, shape, title, sub }: { row: WireTraceTurn | null; no: n
 export function TurnDetail({ row, no, turn, st, emptyText, convTitle, related, onRetry, onOpenChat, onLogs, onCopy }: TurnDetailProps) {
   const shape = row ? shapeOf(row) : null;
   if (!row || !turn || st !== 'ok') {
-    const msg = st === 'error' ? '无法读取该轮次' : st === 'loading' ? '正在读取…' : emptyText;
+    const msg = st === 'error' ? '无法读取该轮次' : emptyText;
     return (
       <GameFrame label="本轮详情">
         <div className={d.dt}>
           <Head row={row} no={no} title={row?.head ?? ''} />
           <div className={d.scroll}>
-            <Empty
-              size="compact"
-              title={msg}
-              action={
-                st === 'error' ? (
-                  <Btn variant="secondary" size="sm" icon="refresh" onClick={onRetry}>重试</Btn>
-                ) : st !== 'loading' && row && onOpenChat ? (
-                  <Btn variant="secondary" size="sm" icon="ext" onClick={onOpenChat}>在对话中打开</Btn>
-                ) : undefined
-              }
-            />
+            {st === 'loading' ? (
+              <Skel rows={3} />
+            ) : (
+              <Empty
+                size="compact"
+                title={msg}
+                action={
+                  st === 'error' ? (
+                    <Btn variant="secondary" size="sm" icon="refresh" onClick={onRetry}>重试</Btn>
+                  ) : row && onOpenChat ? (
+                    <Btn variant="secondary" size="sm" icon="ext" onClick={onOpenChat}>在对话中打开</Btn>
+                  ) : undefined
+                }
+              />
+            )}
           </div>
         </div>
       </GameFrame>

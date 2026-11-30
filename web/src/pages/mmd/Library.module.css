@@ -116,23 +116,7 @@
   border: 1px solid color-mix(in srgb, var(--ef-on-accent) 40%, transparent);
 }
 
-/* Waiting for the sync: a turning ring; failed: an orange diamond with !. */
-.ring {
-  width: 18px;
-  height: 18px;
-  box-sizing: border-box;
-  border: 2px solid color-mix(in srgb, var(--ef-text-1) 30%, transparent);
-  border-top-color: var(--ef-accent);
-  border-radius: 50%;
-  animation: turn 1s linear infinite;
-}
-
-@keyframes turn {
-  to {
-    rotate: 1turn;
-  }
-}
-
+/* Failed: an orange diamond with !. */
 .fail {
   display: grid;
   place-items: center;
@@ -318,11 +302,6 @@
     width: 38px;
   }
 
-  .ring {
-    width: 14px;
-    height: 14px;
-  }
-
   .fail {
     width: 12px;
     height: 12px;
@@ -332,9 +311,5 @@
 @media (prefers-reduced-motion: reduce) {
   .row {
     transition: none;
-  }
-
-  .ring {
-    animation: none;
   }
 }

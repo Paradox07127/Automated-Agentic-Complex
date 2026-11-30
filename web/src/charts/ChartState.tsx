@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { formatClock } from '../domain';
-import { InfoTip } from '../ui';
+import { InfoTip, SkelShapes } from '../ui';
 import { ShapeGlyph } from './StateMark';
 import styles from './ChartState.module.css';
 
@@ -49,7 +49,7 @@ export function ChartState({ state, emptyText, stoppedAt, onRetry, height, need,
     <div data-stub="ChartState" data-state={state} className={styles.root} aria-busy={state === 'loading' || undefined}>
       {state === 'loading' && (
         <div className={styles.skel} style={{ minHeight: height ?? 32 }}>
-          <span>正在读取…</span>
+          <SkelShapes shape="chart" />
         </div>
       )}
       {state === 'empty' && (
