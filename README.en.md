@@ -118,7 +118,7 @@ uv pip install --python agent/.venv/bin/python -r agent/agentd/requirements.txt
 
 # 2) Install the Pi SDK runtime to .local/pi-runtime (required: Pi is the default kernel, and the agentd unit tests use it)
 python3 -I agent/agentd/character_agent/harness/pi_install_runtime.py \
-  --destination .local/pi-runtime --npm "$(which npm)"
+  --destination .local/pi-runtime --npm "$(which npm)" --platform darwin-arm64
 ```
 
 > Note: `--npm` requires an absolute path to `npm`; see [Pi runtime notes](agent/agentd/character_agent/pi-runtime/RUNTIME.md). For offline motion/character package pipelines, also create `.local/venvs/pipeline` per [Development and releases](docs/development.en.md).

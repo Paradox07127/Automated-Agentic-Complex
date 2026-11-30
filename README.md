@@ -118,7 +118,7 @@ uv pip install --python agent/.venv/bin/python -r agent/agentd/requirements.txt
 
 # 2) 安装 Pi SDK 运行时到 .local/pi-runtime（必装：Pi 是默认内核，agentd 单测也要用它）
 python3 -I agent/agentd/character_agent/harness/pi_install_runtime.py \
-  --destination .local/pi-runtime --npm "$(which npm)"
+  --destination .local/pi-runtime --npm "$(which npm)" --platform darwin-arm64
 ```
 
 > 说明：`pi_install_runtime.py` 的 `--npm` 需要传入 `npm` 的绝对路径，详情见 [Pi 运行时说明](agent/agentd/character_agent/pi-runtime/RUNTIME.md)。若需离线导入 VMD/外部动作或构建角色包，另需按[开发与发行](docs/development.md)准备 `.local/venvs/pipeline`。

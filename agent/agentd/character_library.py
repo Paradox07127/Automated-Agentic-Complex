@@ -12,12 +12,11 @@ import re
 import shutil
 import stat
 import subprocess
-import sys
 import tempfile
 import zipfile
 import fsutil
 from character import pack_rows
-from infra.platform import lock_file, plain_path, sync_directory
+from infra.platform import CLONES_FILES, lock_file, plain_path, sync_directory
 import pool_codec
 from resource_store import ResourceRepository, clone_or_copy, digest
 
@@ -598,7 +597,7 @@ class Library:
                 def copy(src, dst):
                     if not os.path.isfile(src) or os.path.islink(src): raise ValueError("resource_source_not_regular")
                     # An APFS clone writes no bytes, so reading it back costs what hashing the source would.
-                    if sys.platform == "darwin": clone_or_copy(src, dst); sha = digest(dst)
+                    if CLONES_FILES: clone_or_copy(src, dst); sha = digest(dst)
                     else:
                         with open(src, "rb") as reader, open(dst, "xb") as writer: sha = copy_hashed(reader, writer)
                     written(Path(dst), sha)

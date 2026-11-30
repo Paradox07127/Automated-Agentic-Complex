@@ -850,8 +850,8 @@ def window_checks(exe, checks, trusted):
             result, got = observe(include_image=True)
             image = result.get('image', {})
             data = base64.b64decode(image.get('data', ''))
-            checks.expect(data[:3] == b'\xff\xd8\xff' and image.get('format') == 'jpeg' and image.get('width', 0) >= 220,
-                          'control.observe with include_image adds the window as JPEG', f'answer {shape(got)!r:.200}')
+            checks.expect(data[:8] == b'\x89PNG\r\n\x1a\n' and image.get('format') == 'png' and image.get('width', 0) >= 220,
+                          'control.observe with include_image adds the window as PNG', f'answer {shape(got)!r:.200}')
             del data, image
         other = Helper(exe)
         other.request(win.HELLO)

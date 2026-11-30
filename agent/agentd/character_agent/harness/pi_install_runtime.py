@@ -14,7 +14,6 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import tempfile
 
 PRUNED_SCOPES = ('@aws-sdk', '@smithy', '@google')
@@ -40,7 +39,6 @@ PHOTON = 'node_modules/@silvia-odwyer/photon-node'
 KEPT = ('node_modules/quickjs-wasi/package.json', 'node_modules/quickjs-wasi/quickjs.wasm',
         *(PHOTON + '/' + name for name in ('package.json', 'photon_rs.js', 'photon_rs_bg.wasm')))
 ESBUILD = {'darwin-arm64': 'node_modules/@esbuild/darwin-arm64/bin/esbuild', 'win32-x64': 'node_modules/@esbuild/win32-x64/esbuild.exe'}
-HOSTS = {'darwin': 'darwin-arm64', 'win32': 'win32-x64'}  # sys.platform -> the ESBUILD key of a build on that host
 # CommonJS dependencies call require() inside the ESM bundle.
 BANNER = 'import { createRequire as __endfieldRequire } from "node:module"; const require = __endfieldRequire(import.meta.url);'
 LICENSES = 'THIRD-PARTY-LICENSES.txt'
@@ -140,8 +138,7 @@ if __name__ == '__main__':
     parser.add_argument('--destination', required=True)
     parser.add_argument('--npm', required=True)
     parser.add_argument('--node')
-    parser.add_argument('--platform', choices=sorted(ESBUILD), default=HOSTS.get(sys.platform),
-                        required=sys.platform not in HOSTS)
+    parser.add_argument('--platform', required=True, choices=sorted(ESBUILD))
     args = parser.parse_args()
     result = install_runtime(args.destination, args.npm, platform=args.platform, node=args.node)
     print(json.dumps({'pi_version': result['pi_version'], 'package_count': len(result['packages']), 'lock_sha256': result['lock_sha256']}))
