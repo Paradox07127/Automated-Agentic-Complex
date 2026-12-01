@@ -280,9 +280,11 @@ class TurnsMixin:
         trace["agent_line"] = True
         trace["run_id"] = None if side else line_id  # a side session answers read-only, outside the foreground run
         self._live_lines.add(cancel)
-        _, epoch = self.sync_privacy()
-        self._line_consent[cancel] = epoch
+        privacy_ready = False
         try:
+            _, epoch = self.sync_privacy()
+            self._line_consent[cancel] = epoch
+            privacy_ready = True
             if recheck is not None and not recheck():
                 cancel.set()
                 return
@@ -326,7 +328,7 @@ class TurnsMixin:
             trace["line_state"], trace["line_error"] = "failed", code
             trace['final_item_id'] = None
             self._record(trace, source, text, "", "failed", time.time())
-            self._line(trace, "", [], [], cancel, generation, source, final=True, error=code)
+            self._line(trace, "", [], [], cancel, generation, source, final=True, error=code, privacy_failed=not privacy_ready)
         finally:
             try:
                 state = trace.get("line_state") or ("cancelled" if cancel.is_set() else "failed")
@@ -339,6 +341,10 @@ class TurnsMixin:
             finally:
                 self._live_lines.discard(cancel)
                 self._line_consent.pop(cancel, None)
+                if not privacy_ready:
+                    self._line_material.pop(cancel, None)
+                    self._context_cut.discard(cancel)
+                    self._user_cut.discard(cancel)
                 if side:
                     self._line_context.pop(cancel, None)
                     self._side_lines.discard(cancel)
@@ -751,10 +757,12 @@ class TurnsMixin:
             (cancel in self._line_consent and self._line_consent[cancel] != epoch)
 
     def _line(self, trace, text, intents, points, cancel, generation, source, final=False, error=None,
-              reason=None):
+              reason=None, *, privacy_failed=False):
         if text or intents or points or final:
+            # A failed admission can finish with an empty error frame while revocation still fails.
+            empty_failure = privacy_failed and final and error is not None and not (text or intents or points)
             # Applying revocation may emit cancellation traces, which also take _write_lock.
-            stale = self._stale(cancel, generation)
+            stale = self.closing if empty_failure else self._stale(cancel, generation)
             with self._write_lock:
                 if trace["reset"] != self.reset_generation:
                     return

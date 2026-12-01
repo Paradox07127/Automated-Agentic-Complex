@@ -11,6 +11,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from brain import characters  # noqa: E402
+from observation.blacklist import Blacklist  # noqa: E402
+from observation.timeline import Timeline  # noqa: E402
 from personal.history import History  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
@@ -21,7 +23,7 @@ from test_server import EVENTS, HOOK, UI  # noqa: E402
 import test_speech  # noqa: E402
 from test_turn import relay_for, wait_for  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
-from support import serve_in_thread  # noqa: E402
+from support import deny_blacklist, serve_in_thread  # noqa: E402
 
 REPLY = ["[intent:greet]你来了", "，管理员。"]
 SHOWN = "你来了，管理员。"
@@ -140,6 +142,109 @@ class TurnFinalizationTest(HistoryServerCase):
             return "fixture-scripted"
 
         self.assert_failed_settlement_releases_the_line(start, "欢迎回来。")
+
+
+class TurnPrivacyAdmissionTest(HistoryServerCase):
+    def setUp(self):
+        # Only the turn worker should attempt the test's queued revocation.
+        with patch.object(AgentdServer, "_tick_loop", lambda *_: None):
+            super().setUp()
+        self.enterContext(patch.object(self.server.character_agent, "cancel_sides", create=True))
+
+    def check_privacy_write_failure(self, *, side=False, terminal_raises=False):
+        server = self.server
+        folder = Path(self.data.name)
+        timeline = Timeline(folder / "timeline.sqlite", Blacklist(deny_blacklist(folder / "blacklist.json")))
+        self.addCleanup(timeline.close)
+        server.timeline = timeline
+        with timeline.db:
+            timeline.db.execute("INSERT INTO timeline (ts, segment, kind, text) VALUES (?, ?, ?, ?)",
+                                (time.time(), 0, "key", "fabricated value"))
+        started, release = threading.Event(), threading.Event()
+        workers = []
+        run = server._run_character_line
+        publish = server.feed.publish
+        failed_delivery = []
+
+        def delayed(*args, **kwargs):
+            workers.append(threading.current_thread())
+            started.set()
+            if release.wait(2):
+                run(*args, **kwargs)
+
+        def delivered(line_id):
+            return [entry["data"] for entry in server.feed.since(0)
+                    if entry["event"] == "line" and entry["data"].get("line_id") == line_id]
+
+        def publish_line(event, data):
+            if terminal_raises and event == "line":
+                failed_delivery.append(data)
+                raise RuntimeError("terminal write refused")
+            return publish(event, data)
+
+        source = "voice" if side else "text"
+        try:
+            with (patch.object(server, "_run_character_line", delayed),
+                  patch.object(server.character_agent, "busy", return_value=side),
+                  patch.object(server.character_agent, "prepare", wraps=server.character_agent.prepare) as prepare,
+                  patch.object(timeline, "clear_typed_text", wraps=timeline.clear_typed_text) as clear,
+                  patch.object(server.feed, "publish", side_effect=publish_line),
+                  patch.object(threading, "excepthook") as escaped):
+                status, accepted = self.request("POST", "/say", {"text": "Synthetic turn setup", "source": source})
+                self.assertEqual(status, 202)
+                self.assertTrue(started.wait(2))
+                [cancel] = server._live_lines
+                self.assertEqual(cancel in server._side_lines, side)
+                if terminal_raises:
+                    status, response = self.request("POST", "/turn/cancel", {"reason": "client_cancel"})
+                    self.assertEqual(status, 202)
+                    self.assertTrue(response["cancelled"]["line"])
+                timeline.db.execute("PRAGMA query_only=ON")
+                server.consent.revoke(("typed_text",))
+                release.set()
+                workers[0].join(2)
+                self.assertFalse(workers[0].is_alive())
+                prepare.assert_not_called()
+                clear.assert_called_once_with()
+                self.assertEqual(timeline.db.execute("SELECT text FROM timeline").fetchone()[0], "fabricated value")
+                self.assertFalse(server._live_lines)
+                self.assertFalse(server._side_lines)
+                self.assertNotIn(cancel, server._line_consent)
+                self.assertNotIn(cancel, server._line_context)
+                self.assertNotIn(cancel, server._user_cut)
+                self.assertTrue(server._turn_trace["done"])
+                self.assertEqual(server._streaming_lines, 0)
+                line_id = accepted["line_id"]
+                events = delivered(line_id)
+                if terminal_raises:
+                    self.assertFalse(events)
+                    escaped.assert_called_once()
+                    self.assertEqual(str(escaped.call_args.args[0].exc_value), "terminal write refused")
+                else:
+                    escaped.assert_not_called()
+                self.assertEqual([(e["final"], e["error"], e["text_delta"], e["intents"], e["points"], e["cancelled"], e["generation"])
+                                  for e in events + failed_delivery], [(True, "unknown", "", [], [], terminal_raises, accepted["generation"])])
+                self.assertEqual([(row["state"], row["reply"]) for row in server.history.export() if row["turn_id"] == line_id],
+                                 [("failed", "")])
+            timeline.db.execute("PRAGMA query_only=OFF")
+            server.sync_privacy()
+            self.assertIsNone(timeline.db.execute("SELECT text FROM timeline").fetchone()[0])
+            self.assertTrue(server.claim_line("privacy-recovered", "Synthetic proactive follow-up"))
+            wait_for(lambda: not server._live_lines and server._turn_trace["done"])
+            self.assertEqual(sum(line["final"] for line in delivered("privacy-recovered")), 1)
+        finally:
+            release.set()
+            timeline.db.execute("PRAGMA query_only=OFF")
+            server.timeline = None
+
+    def test_persistent_privacy_failure_releases_the_main_turn_and_reports_failure(self):
+        self.check_privacy_write_failure()
+
+    def test_persistent_privacy_failure_releases_the_voice_side_turn_and_reports_failure(self):
+        self.check_privacy_write_failure(side=True)
+
+    def test_privacy_failure_releases_a_cancelled_turn_even_if_terminal_delivery_throws(self):
+        self.check_privacy_write_failure(terminal_raises=True)
 
 
 class CharacterSwitchTest(HistoryServerCase):
