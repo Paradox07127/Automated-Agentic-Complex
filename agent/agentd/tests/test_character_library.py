@@ -828,6 +828,125 @@ class CharacterLibraryTests(unittest.TestCase):
                     recover()
                 self.assertEqual(library.snapshot(), published)
 
+    def test_import_confirmation_binds_the_staged_definition_for_folders_and_archives(self):
+        for archive in (False, True):
+            with self.subTest(archive=archive):
+                root = self.root / str(archive)
+                library, folder = Library(root / "library"), root / "source"
+                definition = text_fixture(folder, "alpha")
+                incoming = root / "selected.endfield-character" if archive else folder
+                if archive:
+                    export_package(folder, incoming)
+                token = library.check(incoming, include_confirmation=True)["confirmation"]
+                definition["source_identity"]["snapshot"] = "a different definition with the same version"
+                write_json(folder / "character.json", definition)
+                if archive:
+                    replacement = root / "replacement.endfield-character"
+                    export_package(folder, replacement)
+                    replacement.replace(incoming)
+                with mock.patch.object(character_library, "validate_pack") as validate:
+                    with self.assertRaisesRegex(PackageError, "character_changed: staged package"):
+                        library.import_path(incoming, validate_with=sys.executable, confirmation=token)
+                validate.assert_not_called()
+                self.assertEqual(library.snapshot()["characters"], [])
+                self.assertEqual(list(library.root.glob(".importing-*")), [])
+
+    def test_import_confirmation_keeps_existing_payload_checks_and_rejects_bad_confirmation(self):
+        library, source = Library(self.root / "library"), self.root / "incoming"
+        text_fixture(source, "alpha")
+        token = library.check(source, include_confirmation=True)["confirmation"]
+        for invalid in ("", token[:64], token.upper()):
+            with self.subTest(invalid=invalid):
+                with self.assertRaisesRegex(PackageError, "invalid_payload"):
+                    library.import_path(source, confirmation=invalid)
+        lore = source / "persona/lore.json"
+        data = lore.read_bytes()
+        lore.write_bytes(data.replace(b"500", b"501"))
+        self.assertEqual(library.check(source, include_confirmation=True)["confirmation"], token)
+        with self.assertRaisesRegex(PackageError, "file_sha_mismatch: persona/lore.json"):
+            library.import_path(source, confirmation=token)
+        self.assertEqual(library.snapshot()["characters"], [])
+
+    def test_import_confirmation_refuses_a_role_installed_after_a_new_candidate_check(self):
+        library, source = Library(self.root / "library"), self.root / "incoming"
+        text_fixture(source, "alpha")
+        token = library.check(source, include_confirmation=True)["confirmation"]
+        def install_during_host_validation(_host, _package):
+            Library(library.root).install(source)
+        with mock.patch.object(character_library, "validate_pack", side_effect=install_during_host_validation):
+            with self.assertRaisesRegex(PackageError, "character_changed: installed generation"):
+                library.import_path(source, validate_with=sys.executable, confirmation=token)
+        final = library.snapshot()
+        self.assertEqual([row["id"] for row in final["characters"]], ["alpha"])
+        self.assertEqual(library.import_path(source), final, "standalone same-package retry is still idempotent")
+
+    def test_import_confirmation_rejects_the_same_definition_in_a_recreated_target_generation(self):
+        library, source = Library(self.root / "library"), self.root / "incoming"
+        text_fixture(source, "alpha")
+        initial = library.install(source)
+        token = library.check(source, include_confirmation=True)["confirmation"]
+        role = library.package("alpha").root
+        previous = self.root / "previous"
+        role.rename(previous)
+        shutil.copytree(previous, role)
+        self.assertEqual(library.snapshot(), initial)
+        with self.assertRaisesRegex(PackageError, "character_changed: installed generation"):
+            library.import_path(source, confirmation=token)
+        self.assertEqual(library.snapshot(), initial)
+        fresh = library.check(source, include_confirmation=True)["confirmation"]
+        self.assertEqual(library.import_path(source, confirmation=fresh), initial)
+
+    def test_import_confirmation_permits_unrelated_publications_and_keeps_legacy_check_shape(self):
+        library = Library(self.root / "library")
+        for cid in ("alpha", "bravo"):
+            text_fixture(self.root / cid, cid)
+        library.install(self.root / "alpha")
+        incoming = self.root / "incoming"
+        definition = text_fixture(incoming, "alpha")
+        definition["version"] = "1.1.0"
+        write_json(incoming / "character.json", definition)
+        unchecked = tool_command("character_tool.py", "check", str(incoming), "--library", str(library.root))
+        self.assertEqual(unchecked.returncode, 0, unchecked.stderr)
+        [old] = json.loads(unchecked.stdout)
+        self.assertNotIn("confirmation", old)
+        token = library.check(incoming, include_confirmation=True)["confirmation"]
+        sibling_revision = Library(library.root).install(self.root / "bravo")
+        self.assertEqual(library.check(incoming, include_confirmation=True)["confirmation"], token)
+        final = library.import_path(incoming, replace=True, confirmation=token)
+        self.assertNotEqual(final["revision"], sibling_revision["revision"])
+        self.assertEqual(final["characters"][1], sibling_revision["characters"][1])
+        self.assertEqual(library.package("alpha").version, "1.1.0")
+        with self.assertRaisesRegex(PackageError, "character_changed: installed generation"):
+            library.import_path(incoming, replace=True, confirmation=token)
+
+    def test_import_confirmation_preserves_damage_selection_and_sibling_admission(self):
+        for modification in ("none", "restored", "recreated", "unknown_sibling"):
+            with self.subTest(modification=modification):
+                root = self.root / modification
+                library, before, packages, _ = self.two_damaged_packages(root)
+                source = root / "alpha"
+                token = library.check(source, include_confirmation=True)["confirmation"]
+                target = packages["alpha"].root
+                sibling = packages["bravo"].root / "persona/card.json"
+                sibling_bytes = sibling.read_bytes()
+                if modification == "restored":
+                    (target / "persona/card.json").write_bytes((source / "persona/card.json").read_bytes())
+                elif modification == "recreated":
+                    target.rename(root / "previous")
+                    shutil.copytree(root / "previous", target)
+                elif modification == "unknown_sibling":
+                    (packages["bravo"].root / "character.json").write_bytes(b"{")
+                if modification == "none":
+                    after = library.import_path(source, replace=True, repair=True, confirmation=token)
+                    self.assertEqual(after["characters"][1:], before["characters"][1:])
+                    self.assertEqual(library.package("alpha").version, "1.0.0")
+                else:
+                    code = "character_changed" if modification != "unknown_sibling" else "definition_sha_mismatch"
+                    with self.assertRaisesRegex(PackageError, code):
+                        library.import_path(source, replace=True, repair=True, confirmation=token)
+                    self.assertEqual(library.snapshot(), before)
+                self.assertEqual(sibling.read_bytes(), sibling_bytes)
+
     def publication_case(self, root, operation):
         if operation in ("repair", "damaged_remove"):
             library, before, packages, selection = self.two_damaged_packages(root)

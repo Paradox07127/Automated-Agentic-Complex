@@ -817,9 +817,14 @@ function batch(f: Fixture) {
   const rows = [row('aster', '阿斯特', '1.0.0', null, 'new'), row('si', '斯', '1.2.116', '1.2.105', 'newer'),
     row('cedar', '陈', '1.0.0', '1.0.0', 'same'), row('birch', '桦', '0.9.0', '1.0.0', 'older'), { error: 'unsupported_package_file' }];
   const listed: Record<string, unknown>[] = rows.map((r, i) => ({ source: sources[i], ...r }));
-  const check = (args: string[]): ToolResult => ({ status: 0, stderr: '',
-    last: JSON.stringify(args.length === 4 ? listed.filter((r) => r.source === args[1]) : listed) });
-  return { dir, x, notes, sources, listed, check };
+  const sha = (values: unknown[]) => createHash('sha256').update(JSON.stringify(values)).digest('hex');
+  const confirmation = (r: Record<string, unknown>) =>
+    `${sha([r.id, r.name, r.incoming_version])}.${sha([r.id, r.installed_version, r.relation])}`;
+  const check = (args: string[]): ToolResult => {
+    const selected = args.indexOf('--library') === 2 ? listed.filter((r) => r.source === args[1]) : listed;
+    return { status: 0, stderr: '', last: JSON.stringify(selected.map((r) => 'error' in r ? r : { ...r, confirmation: confirmation(r) })) };
+  };
+  return { dir, x, notes, sources, listed, check, confirmation };
 }
 
 test('character.importPackage check: a folder\'s packages and the picked files, each with its relation to the installed one', async () => {
@@ -832,7 +837,7 @@ test('character.importPackage check: a folder\'s packages and the picked files, 
     assert.deepEqual(f.asked, [{ title: '导入角色',
       message: '选择 .endfield-character 角色包、角色目录里的 character.json、包含 character.json 的目录，或存放多个角色的文件夹；支持多选',
       extensions: ['endfield-character', 'json'], folder: false }]);
-    assert.deepEqual(f.tools, [['character_tool.py', 'check', b.dir, b.x, b.notes, '--library', LIBRARY(f)]]);
+    assert.deepEqual(f.tools, [['character_tool.py', 'check', b.dir, b.x, b.notes, '--library', LIBRARY(f), '--include-confirmation']]);
     assert.equal(reply.ok, true);
     assert.equal(typeof reply.token, 'string');
     assert.deepEqual(reply.candidates, [
@@ -877,10 +882,10 @@ test('character.importPackage install: the chosen candidates in turn as 第 i/N 
       { index: 4, source: b.notes, name: 'notes.txt', id: null, outcome: 'failed', reason: 'unsupported_package_file' },
     ] });
     assert.deepEqual(f.tools, [
-      ['character_tool.py', 'check', b.sources[0], '--library', LIBRARY(f)],
-      ['character_tool.py', 'install', b.sources[0], '--library', LIBRARY(f), '--validate-with', 'host-bin'],
-      ['character_tool.py', 'check', b.sources[1], '--library', LIBRARY(f)],
-      ['character_tool.py', 'install', b.sources[1], '--library', LIBRARY(f), '--validate-with', 'host-bin', '--replace']]);
+      ['character_tool.py', 'check', b.sources[0], '--library', LIBRARY(f), '--include-confirmation'],
+      ['character_tool.py', 'install', b.sources[0], '--library', LIBRARY(f), '--validate-with', 'host-bin', '--confirmation', b.confirmation(b.listed[0]!)],
+      ['character_tool.py', 'check', b.sources[1], '--library', LIBRARY(f), '--include-confirmation'],
+      ['character_tool.py', 'install', b.sources[1], '--library', LIBRARY(f), '--validate-with', 'host-bin', '--confirmation', b.confirmation(b.listed[1]!), '--replace']]);
     assert.equal(f.rosters, 1);
     assert.deepEqual(f.calls, ['tool held=true', 'tool held=true', `log character import ${b.sources[0]} failed: pack_rejected: host: FAIL exit 78`,
       'tool held=true', 'tool held=true', 'restartAvatar held=true'],
@@ -937,6 +942,26 @@ test('character.importPackage install: a package whose check no longer reads as 
       { index: 3, source: b.x, name: '桦', id: 'birch', outcome: 'failed', reason: '识别结果已失效，请重新导入' },
       { index: 4, source: b.notes, name: 'notes.txt', id: null, outcome: 'failed', reason: 'unsupported_package_file' }]);
     assert.ok(!f.tools.some((t) => t[1] === 'install'), JSON.stringify(f.tools));
+  } finally {
+    await f.done();
+  }
+});
+
+test('character.importPackage check refuses a tool that provides no valid confirmation', async () => {
+  const f = fixture();
+  try {
+    const b = batch(f);
+    const known = b.confirmation(b.listed[1]!);
+    for (const confirmation of [undefined, '0'.repeat(64), b.confirmation(b.listed[0]!) + '\n']) {
+      f.picks = [[b.dir, b.x, b.notes]];
+      f.tool = () => ({ last: JSON.stringify([{ ...b.listed[0], confirmation }, { ...b.listed[1], confirmation: known }]), status: 0, stderr: '' });
+      const result = await f.call('character.importPackage', { step: 'check', folder: false }) as Record<string, unknown>;
+      assert.equal(result.ok, false);
+      assert.equal(result.reason, 'internal_error');
+      assert.equal(Object.hasOwn(result, 'token'), false);
+      assert.ok(!JSON.stringify(result).includes(known));
+    }
+    assert.deepEqual(f.tools.map((args) => args[1]), ['check', 'check', 'check']);
   } finally {
     await f.done();
   }
@@ -1328,7 +1353,7 @@ test('character.importPackage shares the repairing import reservation with start
     assert.ok(hold);
     const writes = f.tools.filter((call) => call[1] !== 'check');
     assert.deepEqual(writes, [['character_tool.py', 'install', b.sources[1], '--library', LIBRARY(f),
-      '--validate-with', 'host-bin', '--replace', '--repair']]);
+      '--validate-with', 'host-bin', '--confirmation', b.confirmation(b.listed[1]!), '--replace', '--repair']]);
     assert.equal(f.switcher.held, false);
   } finally {
     await f.done();

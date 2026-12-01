@@ -28,6 +28,7 @@ ID = re.compile(r"^[a-z0-9_]+$")
 UNINSTALL_INTENT = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 SHA = re.compile(r"^[0-9a-f]{64}$")
+IMPORT_CONFIRMATION = re.compile(r"[0-9a-f]{64}\.[0-9a-f]{64}")
 CURRENT_CATALOG = "current.json"
 IMPORT_STAGE = re.compile(r"\.importing-[0-9a-f]{32}")
 NATIVE_CATALOG = re.compile(r"native-[0-9a-f]{64}\.json")
@@ -600,6 +601,14 @@ def _file_lock(path, blocking=True, *, create=False):
         yield
 
 
+def _directory_identity(root):
+    try:
+        st = root.lstat()
+    except FileNotFoundError:
+        return None
+    return [st.st_dev, st.st_ino, st.st_ctime_ns]
+
+
 class Library:
     def __init__(self, root, catalog_name=CURRENT_CATALOG):
         self.root = Path(root).resolve()
@@ -804,12 +813,7 @@ class Library:
 
     def damage_selection(self, entry, root):
         """Bind removal to the catalog reference and directory at the time the user saw the damage."""
-        try:
-            st = root.lstat()
-            directory = [st.st_dev, st.st_ino, st.st_ctime_ns]
-        except FileNotFoundError:
-            directory = None
-        return hashlib.sha256(json_bytes([entry['definition'], directory])).hexdigest()
+        return hashlib.sha256(json_bytes([entry['definition'], _directory_identity(root)])).hexdigest()
 
     def _repair_selection(self, cid):
         target = next((entry for entry in self.snapshot()["characters"] if entry["id"] == cid), None)
@@ -955,7 +959,19 @@ class Library:
 
     def entries(self): return [package.view() for package in self.packages()]
 
-    def check(self, source):
+    def _import_target_identity(self, cid, entry, installed, damage_selection):
+        # Only the selected generation is confirmed. Other roles can be published meanwhile.
+        if damage_selection is not None:
+            identity = ["damaged", damage_selection]
+        elif installed is not None:
+            ref = entry["definition"]
+            identity = ["installed", [ref[key] for key in ("file", "sha256", "byte_count")],
+                        _directory_identity(installed.root)]
+        else:
+            identity = ["absent"]
+        return hashlib.sha256(json_bytes(["import-confirmation/v1", os.path.normcase(plain_path(self.root)), cid, identity])).hexdigest()
+
+    def check(self, source, *, include_confirmation=False):
         """What installing the package folder or archive at source would do, read from its character.json alone; nothing is
         extracted or written. relation is new, newer, older, same or same_version_different_content to the installed package."""
         source = Path(source)
@@ -980,16 +996,22 @@ class Library:
         entry = next((e for e in self.snapshot()['characters'] if e['id'] == d['id']), None)
         installed, damaged = self.load_or_damage(entry) if entry is not None else (None, None)
         incoming = d["version"]
+        definition_sha = hashlib.sha256(data).hexdigest() if installed is not None or include_confirmation else None
         if damaged is not None: relation = "damaged"
         elif installed is None: relation = "new"
-        elif installed.sha256 == hashlib.sha256(data).hexdigest(): relation = "same"
+        elif installed.sha256 == definition_sha: relation = "same"
         elif installed.version == incoming: relation = "same_version_different_content"
         else: relation = "newer" if version_key(incoming) > version_key(installed.version) else "older"
         installed_version = damaged.name.split('-', 1)[0] if damaged is not None else installed.version if installed else None
-        return dict(id=d["id"], name=names.get("zh-Hans") or names[sorted(names)[0]], incoming_version=incoming,
-                    installed_version=installed_version, relation=relation)
+        result = dict(id=d["id"], name=names.get("zh-Hans") or names[sorted(names)[0]], incoming_version=incoming,
+                      installed_version=installed_version, relation=relation)
+        if include_confirmation:
+            selection = self.damage_selection(entry, damaged) if damaged is not None else None
+            baseline = self._import_target_identity(d["id"], entry, installed, selection)
+            result["confirmation"] = f"{definition_sha}.{baseline}"
+        return result
 
-    def import_path(self, source, validate_with=None, progress=None, replace=False, repair=False):
+    def import_path(self, source, validate_with=None, progress=None, replace=False, repair=False, *, confirmation=None):
         # validate_with: the host executable that must load the staged native bundle; None skips that check.
         # progress(stage, fraction): called as each stage begins; fraction is its share of the whole import, by measured time.
         progress = progress or (lambda stage, fraction: None)
@@ -997,9 +1019,14 @@ class Library:
         need(host is None or (host.is_file() and os.access(host, os.X_OK)), "load_failed: host executable is missing or not executable: " + str(host))
         source = Path(source)
         directory = source.is_dir()
-        if directory and host is None: return self.install(source, progress, replace=replace, repair=repair)
+        definition_sha, confirmed_target = None, None
+        if confirmation is not None:
+            need(isinstance(confirmation, str) and IMPORT_CONFIRMATION.fullmatch(confirmation), "invalid_payload")
+            definition_sha, confirmed_target = confirmation.split(".")
+        elif directory and host is None:
+            return self.install(source, progress, replace=replace, repair=repair)
         need(directory or (source.is_file() and source.suffix.lower() == ".endfield-character"), "unsupported_package_file")
-        selection = self._repair_selection(self.check(source)["id"]) if repair else None
+        selection = self._repair_selection(self.check(source)["id"]) if repair and confirmation is None else None
         # Extract under a private staging directory; no entry may supply executable code,
         # links, absolute paths, duplicate names or unbounded decompressed output.
         # In the library's own directory: the install links the stage's files there, which needs one volume.
@@ -1039,16 +1066,21 @@ class Library:
             expected = set(package.inventory) | {"character.json"}
             actual = {p.relative_to(stage).as_posix() for p in stage.rglob("*") if p.is_file()}
             need(actual == expected, "archive_unindexed_payload")
+            if definition_sha is not None:
+                need(package.sha256 == definition_sha, "character_changed: staged package differs from confirmation")
             if host is not None:
                 progress("validate", read_share)
                 validate_pack(host, package)
-            return self.install(stage, progress, verified=package, replace=replace, repair=repair, _selection=selection)
+            return self.install(stage, progress, verified=package, replace=replace, repair=repair, _selection=selection,
+                                _confirmed_target=confirmed_target)
 
-    def install(self, source, progress=None, verified=None, replace=False, repair=False, *, _selection=None):
+    def install(self, source, progress=None, verified=None, replace=False, repair=False, *,
+                _selection=None, _confirmed_target=None):
         # verified: source's Package, deep-checked in a private stage nothing else writes; its copies are not hashed again.
         # replace: the installed package of the same ID gives way to this one, whatever its version; without it that ID is refused.
+        need(_confirmed_target is None or verified is not None, "invalid_payload")
         package = verified or Package(source)
-        selection = (_selection or self._repair_selection(package.id)) if repair else None
+        selection = (_selection or self._repair_selection(package.id)) if repair and _confirmed_target is None else None
         self.root.mkdir(parents=True, exist_ok=True)
         with (self.root / ".lock").open("a", encoding="utf-8") as lock:
             lock_file(lock)
@@ -1056,11 +1088,16 @@ class Library:
             entries = before['characters']
             target = next((entry for entry in entries if entry['id'] == package.id), None)
             current, damaged = self.load_or_damage(target) if target is not None else (None, None)
+            damage_selection = self.damage_selection(target, damaged) if damaged is not None and (repair or _confirmed_target is not None) else None
+            if _confirmed_target is not None:
+                baseline = self._import_target_identity(package.id, target, current, damage_selection)
+                need(baseline == _confirmed_target, "character_changed: installed generation differs from confirmation")
+                selection = damage_selection
             unavailable, recovery = set(), None
             if repair:
                 need(damaged is not None, 'invalid_package: the selected package is no longer damaged')
                 need(replace, 'character_installed_requires_replace')
-                need(self.damage_selection(target, damaged) == selection, 'invalid_package: the selected package has changed')
+                need(damage_selection == selection, 'invalid_package: the selected package has changed')
                 old, unavailable, recovery = self._recovery_survivors(before, target, selection)
             else:
                 old = [current if entry is target else self.load_entry(entry)
