@@ -182,6 +182,28 @@
     }
   },
   {
+    "op": "voice.importPack",
+    "surface": "main",
+    "args": [
+      {
+        "character": "si"
+      }
+    ],
+    "value": {
+      "ok": true,
+      "voiceId": "si",
+      "version": "20261130.1",
+      "languages": [
+        "ja",
+        "zh"
+      ],
+      "bound": {
+        "voiceId": "si",
+        "language": "zh"
+      }
+    }
+  },
+  {
     "op": "character.importMotion",
     "surface": "main",
     "value": {

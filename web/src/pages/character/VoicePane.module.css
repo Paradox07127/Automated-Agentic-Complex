@@ -161,6 +161,14 @@
   min-width: 0;
 }
 
+/* 声线包's `voice_id │ version`. */
+.pack {
+  font-family: var(--ef-font-num);
+  font-size: var(--ef-fs-caption);
+  color: var(--ef-text-2);
+  white-space: nowrap;
+}
+
 /* 撤销 and 应用 of the tuning draft. */
 .save {
   display: flex;

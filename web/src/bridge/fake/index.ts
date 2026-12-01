@@ -390,6 +390,12 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         return { ok: true, id: `gm-${tries.toString(16).padStart(16, '0')}`, seconds: 4 };
       },
     },
+    voice: {
+      // As if the user picked si-20261130.1.endfield-voice and the service took it.
+      importPack: () => imports.progressed('voice', 'si-20261130.1', still ? 0 : 4000, () => ({
+        ok: true as const, voiceId: 'si', version: '20261130.1', languages: ['ja', 'zh'], bound: { voiceId: 'si', language: 'zh' },
+      })),
+    },
     mocap: {
       captureVideo: async (options) => {
         if (!options.handle && !options.url) return { ok: false, reason: 'invalid_handle' };

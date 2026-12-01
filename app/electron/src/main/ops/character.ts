@@ -1,6 +1,6 @@
 // `character.*` and `mmd.*`: the roster with its art, switching, the imported motions, the playlist in
 // config.json, package import, motion, MMD and outfit import, the shared MMD library's list and its bake into the current
-// character, her expressions; `motion.tryGenerate`. The previews are not here.
+// character, her expressions; `motion.tryGenerate`; `voice.importPack`. The previews are not here.
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -23,7 +23,7 @@ import {
 } from '../../common/imports.ts';
 import { PushSource } from '../../common/push.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
-import { NotSentError } from '../agentd/client.ts';
+import { type AgentdClient, NotSentError } from '../agentd/client.ts';
 import type { LivePosePayload } from '../renderer/link.ts';
 import { saveLastAppearance } from '../placement/store.ts';
 import { filesOrFolderProperties } from '../platform/index.ts';
@@ -336,6 +336,46 @@ function checkedPackages(line: string): PackageCandidate[] {
       || typeof relation !== 'string' || !RELATIONS.includes(relation)) throw bad();
     return { index, source, file, id, name, incomingVersion: incoming, installedVersion: installed, relation: relation as PackageRelation };
   });
+}
+
+/** agentd refused a voice pack, or its result line says it failed: `reason` is the line's `error` or agentd's error code. */
+class VoicePackFailure extends Error {
+  readonly reason: string;
+  readonly detail: string | undefined;
+  constructor(reason: string, detail: unknown) {
+    super(reason);
+    this.reason = reason;
+    this.detail = typeof detail === 'string' ? detail : undefined;
+  }
+}
+
+/** Seconds `POST /voice/packs` may send nothing: agentd waits up to 60 s for the voice service to start and up to 600 s for it
+ *  to check and install the pack. */
+const VOICE_PACK_IDLE_TIMEOUT = 720;
+
+/** `POST /voice/packs` of `path` for `character`, its upload shown as 0–0.9 and its install as 0.9–1, never going back; the
+ *  result line's pack and binding, else throws VoicePackFailure. */
+async function uploadVoicePack(agentd: AgentdClient, path: string, character: string, progress: (p: ImportProgress) => void):
+  Promise<{ voiceId: string; version: string; languages: string[]; bound: { voiceId: string; language: string } }> {
+  let shown = 0;
+  let result: Record<string, unknown> | null = null;
+  const { status, body } = await agentd.ndjson('/voice/packs', { path, character }, (line) => {
+    if (line.event === 'result') result = line;
+    if (line.event !== 'progress' || typeof line.fraction !== 'number') return;
+    const f = Math.min(Math.max(line.fraction, 0), 1);
+    shown = Math.max(shown, line.stage === 'install' ? 0.9 + 0.1 * f : line.stage === 'upload' ? 0.9 * f : 0);
+    progress({ stage: typeof line.stage === 'string' ? line.stage : null, fraction: shown });
+  }, VOICE_PACK_IDLE_TIMEOUT);
+  if (status !== 200) throw new VoicePackFailure(typeof body?.error === 'string' ? body.error : `HTTP ${status}`, body?.detail);
+  const r = result as Record<string, unknown> | null;
+  if (r === null) throw new VoicePackFailure('internal_error', 'agentd ended the reply without a result line');
+  if (r.ok !== true) throw new VoicePackFailure(typeof r.error === 'string' ? r.error : 'internal_error', r.detail);
+  const { voice_id: voiceId, version, languages, bound } = r;
+  if (typeof voiceId !== 'string' || typeof version !== 'string' || !Array.isArray(languages) || !languages.every((l) => typeof l === 'string')
+    || !isObject(bound) || typeof bound.voice_id !== 'string' || typeof bound.language !== 'string') {
+    throw new VoicePackFailure('internal_error', `agentd sent no pack: ${JSON.stringify(r)}`);
+  }
+  return { voiceId, version, languages, bound: { voiceId: bound.voice_id, language: bound.language } };
 }
 
 /** The `{index, replace}` items of an install request; null when it is not a list of them. */
@@ -745,6 +785,24 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (status === 409 && body?.error === 'no_service') return { ok: false, reason: 'no_service' };
       if (status === 400) return { ok: false, reason: 'invalid' };
       return { ok: false, reason: typeof body?.error === 'string' ? body.error : `HTTP ${status}` };
+    },
+    /** One picked `.endfield-voice` pack, uploaded through agentd to the voice service and bound to `character`. */
+    'voice.importPack': async ([request]) => {
+      const character = isObject(request) ? characterArg(request.character) : null;
+      if (character === null) throw new BridgeFailure('bad_args', 'voice.importPack');
+      const agentd = ctx.agentd;
+      if (!agentd) return { ok: false, reason: 'offline' };
+      const [path] = await picker.files({ title: '导入声线包', message: '选择 .endfield-voice 声线包', extensions: ['endfield-voice'], multiple: false });
+      if (path === undefined) return { ok: false, reason: 'cancelled' };
+      try {
+        const pack = await imports(ctx).tracker.run('voice', basename(path, '.endfield-voice'),
+          (progress) => uploadVoicePack(agentd, path, character, progress), async () => {});
+        return { ok: true, ...pack };
+      } catch (e) {
+        if (e instanceof VoicePackFailure) return { ok: false, reason: e.reason, ...detailField(e) };
+        if (e instanceof NotSentError) return { ok: false, reason: 'offline' };
+        return { ok: false, reason: 'internal_error', detail: e instanceof Error ? e.message : String(e) };
+      }
     },
     'mocap.captureVideo': async ([opts], page) => {
       if (!isObject(opts) || (opts.handle === undefined && opts.url === undefined) || (opts.handle !== undefined && opts.url !== undefined)) {

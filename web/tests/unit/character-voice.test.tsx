@@ -1,11 +1,13 @@
-// 角色页「声线」: the rail item, its two tabs, a line synthesized with the draft tuning, a profile switch, 应用's PUT and the blocked pane.
+// 角色页「声线」: the rail item, its two tabs, a line synthesized with the draft tuning, a profile switch, 应用's PUT, the blocked pane
+// and the voice pack import.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
-import type { WireVoiceTuning } from '../../src/domain/wire';
+import type { WireVoiceProfile, WireVoiceTuning } from '../../src/domain/wire';
 import { MOTIONS } from '../../src/mock/character';
 import type { MockRoute } from '../../src/mock/types';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
@@ -44,9 +46,10 @@ class FakeAudio {
 const sent = (method: string, path: string) =>
   vi.mocked(window.agenticComplex!.agentd.request).mock.calls.filter(([m, p]) => m === method && String(p).startsWith(path)).map(([, , body]) => body);
 
-async function open(over: Partial<OperatorProps> = {}, routes: MockRoute[] = []) {
+async function open(over: Partial<OperatorProps> = {}, routes: MockRoute[] = [], setup?: (b: AgenticComplexBridge) => void) {
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
   vi.spyOn(window.agenticComplex.agentd, 'request');
+  setup?.(window.agenticComplex);
   render(
     <StrictMode>
       <QueryClientProvider client={createQueryClient()}>
@@ -55,6 +58,9 @@ async function open(over: Partial<OperatorProps> = {}, routes: MockRoute[] = [])
     </StrictMode>,
   );
 }
+
+/** One profile of a pack installed without a version. */
+const PROFILE: WireVoiceProfile = { id: '', variant: 'v5turbo', postprocess: 'fix', defaults: { temperature: 0.7, top_k: 5, sample_steps: 4, cfg_rate: 0 }, default_reference_id: null, references: [], version: null };
 
 const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(name) });
 const line = (label: string) => within(screen.getByRole('list', { name: '语音记录' })).getByRole('button', { name: new RegExp(label) });
@@ -173,7 +179,7 @@ describe('声线 draft', () => {
       path: '/characters/:character_id/voice',
       handler: () => ({
         status: 200,
-        body: { tuning: { profile: 'dev', postprocess: 'none', reference_id: null, temperature: 0.9, top_k: null, sample_steps: null, cfg_rate: null }, language: 'ja', service: { profiles: [], reason: null } },
+        body: { tuning: { profile: 'dev', postprocess: 'none', reference_id: null, temperature: 0.9, top_k: null, sample_steps: null, cfg_rate: null }, language: 'ja', service: { profiles: [PROFILE], reason: null } },
       }),
     };
     await open({}, [saved]);
@@ -205,6 +211,86 @@ describe('声线 without a service', () => {
     await open({ current: 'voice_a' });
     expect(await screen.findByText('当前角色没有声线')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '前往配置' })).toBeNull();
+    expect(screen.queryByRole('list', { name: '语音记录' })).toBeNull();
+  });
+});
+
+describe('声线包', () => {
+  const packRow = () => screen.getByRole('group', { name: '声线包' });
+  const voiceOf = (profiles: WireVoiceProfile[]): MockRoute => ({
+    method: 'GET',
+    path: '/characters/:character_id/voice',
+    handler: () => ({ status: 200, body: { tuning: { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null }, language: 'zh', service: { profiles, reason: null } } }),
+  });
+
+  it('heads 声线 with the pack of the default profile, its version left out when it has none', async () => {
+    await open();
+    await toCfg();
+    await waitFor(() => expect(packRow().textContent).toContain('si │ 20261130.1'));
+    expect(within(packRow()).getByRole('button', { name: '导入' })).toBeTruthy();
+    cleanup();
+    await open({}, [voiceOf([PROFILE])]);
+    await toCfg();
+    await waitFor(() => expect(packRow().textContent).toContain('si'));
+    expect(packRow().textContent).not.toContain('│');
+  });
+
+  it('导入 imports a pack for her, then reads her voice again and names the version', async () => {
+    const toast = vi.fn();
+    await open({ toast });
+    await toCfg();
+    const importPack = vi.spyOn(window.agenticComplex!.voice, 'importPack');
+    const reads = sent('GET', '/characters/si/voice').length;
+    await act(async () => void fireEvent.click(within(packRow()).getByRole('button', { name: '导入' })));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入声线包 20261130.1'));
+    expect(importPack).toHaveBeenCalledWith({ character: 'si' });
+    await waitFor(() => expect(sent('GET', '/characters/si/voice').length).toBeGreaterThan(reads));
+  });
+
+  it('shows the upload while it runs', async () => {
+    await open({}, [], (b) => {
+      vi.spyOn(b.character, 'importState').mockResolvedValue({ running: true, kind: 'voice', title: 'si-20261130.1', stage: 'upload', fraction: 0.5 });
+    });
+    await toCfg();
+    const bar = await within(packRow()).findByRole('progressbar');
+    expect(bar.getAttribute('aria-valuenow')).toBe('50');
+    expect(within(packRow()).getByRole('button', { name: '导入' }).getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('says why an import failed, and nothing for a cancelled panel', async () => {
+    const toast = vi.fn();
+    await open({ toast });
+    await toCfg();
+    const importPack = vi.spyOn(window.agenticComplex!.voice, 'importPack');
+    const press = () => act(async () => void fireEvent.click(within(packRow()).getByRole('button', { name: '导入' })));
+    for (const [reason, text] of [
+      ['invalid_pack', '声线包无效'],
+      ['base_mismatch', '语音服务缺少这个声线需要的底模'],
+      ['voice_id_mismatch', '声线包与上传目标不符'],
+      ['disk_full', '语音服务磁盘空间不足'],
+      ['unreachable', '无法连接'],
+    ]) {
+      importPack.mockResolvedValueOnce({ ok: false, reason: reason! });
+      await press();
+      await waitFor(() => expect(toast).toHaveBeenLastCalledWith(`导入声线包失败：${text}`, { severity: 'danger' }));
+    }
+    toast.mockClear();
+    importPack.mockResolvedValueOnce({ ok: false, reason: 'cancelled' });
+    await press();
+    await waitFor(() => expect(importPack).toHaveBeenCalledTimes(6));
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('offers 导入声线包 when she has no voice, or the service has none for her', async () => {
+    await open({ current: 'voice_a' });
+    await screen.findByText('当前角色没有声线');
+    const importPack = vi.spyOn(window.agenticComplex!.voice, 'importPack');
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '导入声线包' })));
+    expect(importPack).toHaveBeenCalledWith({ character: 'voice_a' });
+    cleanup();
+    await open({}, [voiceOf([])]);
+    await screen.findByText('语音服务上没有这个声线');
+    expect(screen.getByRole('button', { name: '导入声线包' })).toBeTruthy();
     expect(screen.queryByRole('list', { name: '语音记录' })).toBeNull();
   });
 });

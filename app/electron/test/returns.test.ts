@@ -122,6 +122,9 @@ const answers = new Map<string, { status: number; body: unknown }>([
     timing_ms: { analyze: 38.2, retarget: 2.4, total: 41.0 },
     pose: { active: true, hips_node: 5, hips_pos: [0, 0.9, 0], bones: [[5, 0, 0, 0, 1]], face: [['eye_open_l', 0.2]] } } }],
   ['POST /mocap/live/stop', { status: 200, body: { ok: true, pose: { active: false } } }],
+  // An ndjson reply goes as its text.
+  ['POST /voice/packs', { status: 200, body: `${JSON.stringify({ event: 'progress', stage: 'upload', fraction: 0.5 })}\n${JSON.stringify({ event: 'result',
+    ok: true, voice_id: 'si', version: '20261130.1', languages: ['ja', 'zh'], bound: { voice_id: 'si', language: 'zh' } })}\n` }],
   ['GET /motions/gm-0123456789abcdef/meta', { status: 200, body: { length: 4 } }],
   ['GET /motions/gm-0123456789abcdef/keys', { status: 200, body: [] }],
   ['GET /sessions', { status: 200, body: { sessions: [{ session_id: 'session', own: false, target: 'claude', cwd: null, state: 'idle',
@@ -196,8 +199,9 @@ async function outfitTool(args: string[]): Promise<{ last: string; status: numbe
 
 /** The import ops ask with open panels, which the registry's ops would open for real; these tests pick with a fake. */
 const IMPORTS = ['character.importMotion', 'character.importOutfit', 'character.removeOutfit', 'mmd.scan', 'mmd.importScan', 'mmd.pickScanAudio', 'mmd.setMedia',
-  'mmd.detail'];
-const picker: ImportPicker = { files: async (o) => (o.multiple ? [join(dir, 'dance.vmd')] : o.title === '选择配套音频' ? [join(dir, 'off vocal.wav')] : []), folder: async () => join(dir, 'Mod'),
+  'mmd.detail', 'voice.importPack'];
+const picker: ImportPicker = { files: async (o) => (o.multiple ? [join(dir, 'dance.vmd')] : o.title === '选择配套音频' ? [join(dir, 'off vocal.wav')]
+  : o.title === '导入声线包' ? [join(dir, 'si-20261130.1.endfield-voice')] : []), folder: async () => join(dir, 'Mod'),
   filesOrFolder: async () => [join(dir, 'pack')] };
 
 function context(surface: Surface): OpsContext {
@@ -280,7 +284,7 @@ before(async () => {
     const answer = req.url === '/state' ? { status: 200, body: { character } }
       : answers.get(`${req.method} ${req.url}`) ?? { status: 404, body: { error: 'not_found' } };
     res.writeHead(answer.status, { 'Content-Type': 'application/json' });
-    res.end(answer.body === null ? '' : JSON.stringify(answer.body));
+    res.end(answer.body === null ? '' : typeof answer.body === 'string' ? answer.body : JSON.stringify(answer.body));
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = (server.address() as { port: number }).port;

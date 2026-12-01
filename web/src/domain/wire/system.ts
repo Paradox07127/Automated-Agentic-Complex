@@ -274,6 +274,8 @@ export interface WireVoiceProfile {
   defaults: { temperature: number | null; top_k: number | null; sample_steps: number | null; cfg_rate: number | null };
   default_reference_id: string | null;
   references: Array<{ id: string; duration_s: number; text: string }>;
+  /** The installed voice pack's version; null for a voice installed without one. */
+  version: string | null;
 }
 
 /** GET /characters/:id/voice. service.reason: no_voice, no_tts, unreachable, timeout or http_<n>; null when the profiles were read. */

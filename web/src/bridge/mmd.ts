@@ -89,13 +89,14 @@ export interface MmdSyncState {
   fraction: number;
 }
 
-/** A tool's stages (`read` … `publish`), then `reload` while the avatar restarts after the tool exited. */
-export type ImportStage = 'read' | 'sample' | 'retarget' | 'compose' | 'write' | 'validate' | 'publish' | 'reload';
+/** A tool's stages (`read` … `publish`), then `reload` while the avatar restarts after the tool exited; a voice pack's are
+ *  `upload` and `install`. */
+export type ImportStage = 'read' | 'sample' | 'retarget' | 'compose' | 'write' | 'validate' | 'publish' | 'upload' | 'install' | 'reload';
 
-/** The motion, MMD or outfit import running now; `stage` is null before the tool's first stage and while idle. */
+/** The motion, MMD, outfit, package or voice pack import running now; `stage` is null before the tool's first stage and while idle. */
 export interface ImportState {
   running: boolean;
-  kind: 'motion' | 'mmd' | 'outfit' | 'package' | null;
+  kind: 'motion' | 'mmd' | 'outfit' | 'package' | 'voice' | null;
   /** The chosen file's name without its extension. */
   title: string | null;
   stage: ImportStage | null;

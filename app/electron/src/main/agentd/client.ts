@@ -77,6 +77,67 @@ function send(url: URL, method: string, headers: Record<string, string>, idleTim
   });
 }
 
+/** `send`, except that a 200 reply's body goes to `onLine` line by line as it comes and is not returned. A throw of `onLine`
+ *  ends the request with that error. */
+function sendLines(url: URL, method: string, headers: Record<string, string>, idleTimeout: number, body: Buffer | undefined,
+  onLine: (line: string) => void): Promise<Reply> {
+  return new Promise((resolve, reject) => {
+    let opened = false;
+    const req = httpRequest(url, { method, headers, timeout: idleTimeout * 1000 }, (res) => {
+      const chunks: Buffer[] = [];
+      const streamed = res.statusCode === 200;
+      const emit = (line: Buffer): boolean => {
+        try {
+          // TextDecoder drops a leading BOM, which JSON.parse refuses.
+          onLine(new TextDecoder().decode(line.at(-1) === 0x0d ? line.subarray(0, -1) : line));
+          return true;
+        } catch (e) {
+          reject(e);
+          req.destroy();
+          return false;
+        }
+      };
+      res.on('data', (chunk: Buffer) => {
+        if (!streamed) {
+          chunks.push(chunk);
+          return;
+        }
+        let start = 0;
+        for (let i = chunk.indexOf(0x0a); i >= 0; i = chunk.indexOf(0x0a, start)) {
+          chunks.push(chunk.subarray(start, i));
+          const line = Buffer.concat(chunks);
+          chunks.length = 0;
+          start = i + 1;
+          if (!emit(line)) return;
+        }
+        if (start < chunk.length) chunks.push(chunk.subarray(start));
+      });
+      res.on('end', () => {
+        if (!streamed) resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) });
+        else if (chunks.length === 0 || emit(Buffer.concat(chunks))) resolve({ status: 200, body: Buffer.alloc(0) });
+      });
+      res.on('error', reject);
+    });
+    req.on('socket', (socket) => {
+      if (socket.connecting) socket.once('connect', () => { opened = true; });
+      else opened = true;
+    });
+    req.on('timeout', () => req.destroy(new Error(`agentd ${method} ${url.pathname}: timed out after ${idleTimeout} s without a byte`)));
+    req.on('error', (e) => reject(opened ? e : new NotSentError(e.message, { cause: e })));
+    req.end(body);
+  });
+}
+
+/** A reply body as `json` reads it: the JSON object, else null. */
+function objectOf(body: Buffer): Record<string, unknown> | null {
+  try {
+    // TextDecoder drops a leading BOM, which JSON.parse refuses.
+    return asObject(JSON.parse(new TextDecoder().decode(body)));
+  } catch {
+    return null;
+  }
+}
+
 /** ui-runtime.json's `base_url` as the origin every request goes to: http on 127.0.0.1 or [::1] with a port, and nothing
  *  else, so the token never leaves this machine's agentd. */
 function loopbackOrigin(baseUrl: string): string {
@@ -154,6 +215,28 @@ export class AgentdClient implements AgentdApi {
       body = JSON.parse(new TextDecoder().decode(reply.body));
     } catch { /* not JSON: null */ }
     return { status: reply.status, body: asObject(body) };
+  }
+
+  /** POSTs `json` and gives `onLine` each object line of a 200 `application/x-ndjson` reply as it comes (a line that is not JSON
+   *  fails the call); resolves with a null body once that reply ends. Another status, the idle timeout, `NotSentError` and the
+   *  one resend on 401 are `json`'s; `idleTimeout` in seconds is this request's own. */
+  async ndjson(path: string, json: unknown, onLine: (line: Record<string, unknown>) => void, idleTimeout = this.idleTimeout):
+    Promise<{ status: number; body: Record<string, unknown> | null }> {
+    const body = Buffer.from(JSON.stringify(json));
+    const headers = (auth: string): Record<string, string> =>
+      ({ Authorization: auth, 'Content-Type': 'application/json', 'Content-Length': String(body.length) });
+    const line = (text: string) => {
+      if (text.trim() === '') return;
+      const parsed = asObject(JSON.parse(text));
+      if (parsed !== null) onLine(parsed);
+    };
+    const first = this.target(path, false);
+    let reply = await sendLines(first.url, 'POST', headers(first.auth), idleTimeout, body, line);
+    if (reply.status === 401) {
+      const retry = this.target(path, true);
+      reply = await sendLines(retry.url, 'POST', headers(retry.auth), idleTimeout, body, line);
+    }
+    return { status: reply.status, body: reply.status === 200 ? null : objectOf(reply.body) };
   }
 
   async state(): Promise<AgentdState> {

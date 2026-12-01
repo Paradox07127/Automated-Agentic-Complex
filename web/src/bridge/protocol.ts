@@ -4,7 +4,7 @@ import type { FileAdopt } from './adopt';
 import type { AppInfo } from './appInfo';
 import type { AvatarOps } from './avatar';
 import type { CameraOps } from './camera';
-import type { CharacterOps, MocapOps, MotionOps } from './character';
+import type { CharacterOps, MocapOps, MotionOps, VoiceOps } from './character';
 import type { ComputerUseOps } from './computerUse';
 import type { DesktopOps, DesktopWindowOps, GlassRect, Region } from './desktop';
 import type { LogsOps } from './logs';
@@ -210,6 +210,8 @@ export interface AgenticComplexBridge {
   motion: MotionOps;
   /** 视频动捕: external mocap service connected through agentd. */
   mocap: MocapOps;
+  /** 声线包: the voice service's voices, uploaded through agentd. */
+  voice: VoiceOps;
   mmd: MmdOps;
   files: FileAdopt & {
     pickFile(o: { purpose: 'runtime_executable' | 'scope_file' | 'mocap_video' }): Promise<PickedHandle | null>;

@@ -1,12 +1,15 @@
 // 角色页「声线」: 语音记录 plays fixed lines or the user's own in her voice, 声线 tunes the TTS profile; the tuning is a draft until 应用.
+// A voice pack is imported from 声线 or from the empty pane of a character the service has no voice for.
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { previewVoice, readCharacterVoice, readVoiceReference, saveCharacterVoice } from '../../bridge/agentd';
+import { getBridge, type ImportState } from '../../bridge';
+import { previewVoice, readCharacterVoice, readVoiceBinding, readVoiceReference, saveCharacterVoice } from '../../bridge/agentd';
 import type { WireCharacterVoice, WireVoiceProfile, WireVoiceTuning } from '../../domain/wire';
 import type { Toast } from '../../features/character/feedback';
+import { useImportState } from '../../features/character/useImportState';
 import { navigate } from '../../shell/nav';
 import { Btn, Empty, ErrBar, Field, Fold, IconBtn, Select, Skel, Slider, SRow, Switch } from '../../ui';
-import { DarkRow, GameSeg, PowerState, TitleBar, type GameTab } from '../../ui/game';
+import { DarkRow, GameSeg, LoadBar, PowerState, TitleBar, type GameTab } from '../../ui/game';
 import { SaveNote } from './Commit';
 import { useAppTheme } from './CharacterSettings';
 import { Panel } from './Panel';
@@ -49,6 +52,49 @@ export function voiceFailure(reason: string | null): string {
 }
 
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code ?? null;
+
+const PACK_FAILURE: Record<string, string> = {
+  invalid_pack: '声线包无效',
+  base_mismatch: '语音服务缺少这个声线需要的底模',
+  voice_id_mismatch: '声线包与上传目标不符',
+  disk_full: '语音服务磁盘空间不足',
+  offline: '后台服务未运行',
+  internal_error: '后台服务回复异常',
+};
+
+/** `voice.importPack` for `character`: `busy` from the panel until it ends, `progress` while the shell reports the upload. */
+function usePackImport(character: string, toast: Toast) {
+  const qc = useQueryClient();
+  const state = useImportState();
+  const [asking, setAsking] = useState(false);
+  const fail = (reason: string) => toast(`导入声线包失败：${PACK_FAILURE[reason] ?? voiceFailure(reason)}`, { severity: 'danger' });
+  const run = () => {
+    setAsking(true);
+    getBridge()
+      .voice.importPack({ character })
+      .then(
+        (r) => {
+          setAsking(false);
+          if (r.ok) {
+            void qc.invalidateQueries({ queryKey: ['character', 'voice', character] });
+            toast(`已导入声线包 ${r.version}`);
+          } else if (r.reason !== 'cancelled') fail(r.reason);
+        },
+        (e: unknown) => {
+          setAsking(false);
+          fail(codeOf(e) ?? String(e));
+        },
+      );
+  };
+  const progress: ImportState | null = state.running && state.kind === 'voice' ? state : null;
+  return { run, busy: asking || progress !== null, progress };
+}
+
+type PackImport = ReturnType<typeof usePackImport>;
+
+/** The upload's bar; `tone` for the dark or light rows of 声线, else it follows the app theme. */
+const packBar = (pack: PackImport, tone?: 'light' | 'dark') =>
+  pack.progress && <LoadBar fraction={pack.progress.fraction} name={pack.progress.title ?? undefined} {...(tone ? { tone } : {})} />;
 
 /** Base64 s16le mono as a float AudioBuffer. */
 function toBuffer(audio: BaseAudioContext, pcm: string, rate: number): AudioBuffer {
@@ -123,12 +169,29 @@ export function VoicePane({ character, toast }: VoicePaneProps) {
   const key = ['character', 'voice', character];
   const q = useQuery({ queryKey: key, queryFn: () => readCharacterVoice(character), enabled: character !== '' });
   const qc = useQueryClient();
+  const pack = usePackImport(character, toast);
+  const empty = (title: string) => (
+    <>
+      <Empty
+        size="compact"
+        title={title}
+        action={
+          <Btn variant="primary" loading={pack.busy} onClick={pack.run}>
+            导入声线包
+          </Btn>
+        }
+      />
+      {packBar(pack)}
+    </>
+  );
   const body = q.isError ? (
     <ErrBar message={`读取声线失败：${q.error instanceof Error ? q.error.message : String(q.error)}`} onRetry={() => void q.refetch()} />
   ) : !q.data ? (
     <Skel rows={8} />
   ) : q.data.service.reason === 'no_voice' ? (
-    <Empty size="compact" title="当前角色没有声线" />
+    empty('当前角色没有声线')
+  ) : q.data.service.reason == null && q.data.service.profiles.length === 0 ? (
+    empty('语音服务上没有这个声线')
   ) : (
     <VoiceBody
       key={character}
@@ -136,6 +199,7 @@ export function VoicePane({ character, toast }: VoicePaneProps) {
       voice={q.data}
       tab={tab}
       toast={toast}
+      pack={pack}
       onSaved={(tuning) => qc.setQueryData<WireCharacterVoice>(key, (old) => old && { ...old, tuning })}
     />
   );
@@ -151,13 +215,16 @@ interface VoiceBodyProps {
   voice: WireCharacterVoice;
   tab: VoiceTab;
   toast: Toast;
+  pack: PackImport;
   onSaved: (t: WireVoiceTuning) => void;
 }
 
 type Clip = { pcm: string; rate: number; seconds: number };
 
-function VoiceBody({ character, voice, tab, toast, onSaved }: VoiceBodyProps) {
+function VoiceBody({ character, voice, tab, toast, pack, onSaved }: VoiceBodyProps) {
   const theme = useAppTheme();
+  // Under the voice key, so an import's refresh reads it again.
+  const binding = useQuery({ queryKey: ['character', 'voice', character, 'binding'], queryFn: () => readVoiceBinding(character) });
   const player = usePcmPlayer();
   const [draft, setDraft] = useState<WireVoiceTuning | null>(null);
   const [against, setAgainst] = useState<'saved' | 'draft'>('draft');
@@ -333,9 +400,26 @@ function VoiceBody({ character, voice, tab, toast, onSaved }: VoiceBodyProps) {
 
   const refs = prof?.references ?? [];
   const ref = cur.reference_id ?? prof?.default_reference_id ?? refs[0]?.id ?? '';
+  const voiceId = binding.data?.voiceId;
+  const version = (profiles.find((x) => x.id === '') ?? profiles[0])?.version;
   const cfg = (
     <div className={styles.cfg} data-voice-cfg="">
       <div className={styles.rows} data-theme={theme ?? 'dark'}>
+        <SRow
+          id="voice_pack"
+          title="声线包"
+          className={rowStyles.row}
+          control={
+            <span className={styles.ref}>
+              <span className={styles.pack}>{voiceId ? (version ? `${voiceId} │ ${version}` : voiceId) : '—'}</span>
+              <Btn loading={pack.busy} onClick={pack.run}>
+                导入
+              </Btn>
+            </span>
+          }
+        >
+          {packBar(pack, theme === 'light' ? 'light' : 'dark')}
+        </SRow>
         <SRow
           id="voice_profile"
           title="档位"

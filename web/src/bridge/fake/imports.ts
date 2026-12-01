@@ -34,6 +34,8 @@ const TOOL_STAGES: Record<NonNullable<ImportState['kind']>, ImportStage[]> = {
   mmd: ['read', 'sample', 'retarget', 'write', 'validate', 'publish'],
   outfit: ['read', 'compose', 'write', 'validate', 'publish'],
   package: ['read', 'validate', 'write', 'publish'],
+  // A voice pack's upload in four steps, then its install.
+  voice: ['upload', 'upload', 'upload', 'upload', 'install'],
 };
 
 export function fakeImports(character: () => string) {
