@@ -16,6 +16,14 @@ Pushing real windows is off by default. When enabled, drop the character at an e
 
 For character-specific performances, share semantic torso, head, arm and leg slots across rigs. Keep each character's idle and seated poses. Mark preparation, contact, exertion, hold and recovery in an authored take. Check the contact frames against actual height and reach, then preview on characters with short arms, long sleeves and bulky equipment. An existing clip with an entry, loop and exit can supply a character-specific version. Imported or generated takes can fill gaps after review. Window geometry and pointer ownership are resolved at runtime.
 
+### Giving characters distinct window interactions
+
+For a peek, establish which side of the window is exposed and how much of the body should appear. Yvonne's catalog has start, loop and end clips for `dialog_state_peek`. They provide a reference for her individual performance. The shared procedural pose leans the spine and head toward the exposed side while the feet stay planted. A character can glance first or hesitate before pulling back. The timing of the shoulders, neck and hold gives each performance a different feel.
+
+For climbing and pushing, block the rhythm on a reference humanoid, then retarget to each character. Mark which hand touches the rim, which foot bears weight and when each contact releases. Check a short-armed character and characters with long sleeves or weapons against the same rim. External clips can supply reference for weight transfer and exertion. Check their terms before distributing them in a product.
+
+The existing Kimodo service accepts timed ground-plane root paths and end-effector targets. It can generate offline variants for reaching, exertion and release. The actual rise during a climb follows the desktop window geometry at runtime. Precise palm and finger contact requires authored grips, wrist constraints and a check on each character. [Kimodo motion constraints](https://research.nvidia.com/labs/sil/projects/kimodo/docs/key_concepts/constraints.html)
+
 ## MMD project import in the app
 
 The whole package of an MMD song (a folder, a ZIP or several selected files) can be imported into the shared dance library at once; it may hold several body motions, lip-sync VMDs, several cameras and several audio tracks:

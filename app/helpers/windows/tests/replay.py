@@ -2092,6 +2092,7 @@ def desktop_surfaces(exe, checks, window):
         return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'windows.nudge', 'params':
             {'pid': os.getpid(), 'window_id': window.hwnd, 'direction': direction, 'expected': bounds, 'contact_y': bounds['y']+48}}) or {}
 
+    original = physical_rect(window.hwnd)
     before = frame()
     if before:
         reply = push(before, 1)
@@ -2101,7 +2102,16 @@ def desktop_surfaces(exe, checks, window):
                       'desktop push moves the replay window horizontally', str((reply, before, after)))
         if after and after != before:
             checks.expect(push(before, 1).get('error', {}).get('code') == 'window_gone', 'desktop push refuses stale bounds')
-            checks.expect(push(after, -1).get('result', {}).get('moved'), 'desktop push returns the replay window')
+            back = push(after, -1)
+            returned = frame()
+            checks.expect(back.get('result', {}).get('moved') and returned and abs(returned['x']-before['x']) <= 2,
+                          'desktop push returns the replay window', str((back, returned, before)))
+        # Restore the exact Win32 position for the pointer-based tests that follow, including DPI rounding.
+        old = user.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+        try:
+            user.SetWindowPos(window.hwnd, None, original['x'], original['y'], 0, 0, 0x0010 | 0x0004 | 0x0001)
+        finally:
+            user.SetThreadDpiAwarenessContext(old)
 
     second_first, first_first = raised(window.second), raised(window.hwnd)
     checks.expect(at(second_first, window.second) is not None and at(second_first, window.hwnd) is not None

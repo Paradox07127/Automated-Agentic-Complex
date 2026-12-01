@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <cwchar>
 #include <map>
 #include <set>
@@ -178,16 +179,29 @@ Outcome windows_nudge(const json::Value& params) {
             return moved(false);
         MONITORINFO info{sizeof(info)};
         RECT r{};
-        if (!GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &info) || !GetWindowRect(hwnd, &r)) break;
+        const HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if (!GetMonitorInfoW(monitor, &info) || !GetWindowRect(hwnd, &r)) break;
         LONG room = direction > 0 ? info.rcWork.right-b.right : b.left-info.rcWork.left;
         if (room <= 0 || b.right-b.left >= info.rcWork.right-info.rcWork.left) return moved(false);
-        const LONG shift = static_cast<LONG>(direction) * std::min<LONG>(room, MulDiv(24, GetDpiForWindow(hwnd), 96));
+        UINT dpi_x = 96, dpi_y = 96;
+        if (FAILED(GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi_x, &dpi_y))) dpi_x = GetDpiForWindow(hwnd);
+        const LONG shift = static_cast<LONG>(direction) * std::min<LONG>(room, MulDiv(24, dpi_x, 96));
         if (!shift || owner_pid(hwnd) != w.pid) break;
         if (!commit(*this_request())) return failure("cancelled", "push cancelled");
         if (!SetWindowPos(hwnd, nullptr, r.left+shift, r.top, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER))
             return GetLastError() == ERROR_ACCESS_DENIED ? failure("permission_denied", "window refused movement") : moved(false);
-        RECT after{};
-        return moved(GetWindowRect(hwnd, &after) && after.left == r.left + shift);
+        // Read the same DWM bounds used to choose the target. A DPI transition can round either border by a pixel.
+        for (int sample = 0; sample < 12 && owner_pid(hwnd) == w.pid; ++sample) {
+            RECT after{};
+            if (SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &after, sizeof after))) {
+                const LONG actual = after.left - b.left;
+                if (actual * direction > 0 && std::abs(actual - shift) <= 2) return moved(true);
+            } else if (GetWindowRect(hwnd, &after) && (after.left-r.left)*direction > 0 && std::abs(after.left-r.left-shift) <= 2) {
+                return moved(true);
+            }
+            Sleep(8);
+        }
+        return moved(false);
     }
     return failure("window_gone", "window changed before contact");
 }
