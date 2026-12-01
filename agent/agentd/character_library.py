@@ -14,6 +14,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+from types import SimpleNamespace
 import zipfile
 import fsutil
 from character import pack_rows
@@ -181,7 +182,7 @@ def safe_extract_zip(source: Path, stage: Path, *, max_files: int, max_bytes: in
         return files
 
 
-def contained(root, value):
+def contained(root, value, *, reject_junctions=False):
     # relative() refuses "..", so with no link below root the file cannot resolve outside it.
     relative(value)
     path = str(root)
@@ -189,7 +190,7 @@ def contained(root, value):
         path += os.sep + part
         try: mode = os.lstat(path).st_mode
         except (FileNotFoundError, NotADirectoryError): raise PackageError("missing_or_escaping_file: " + value) from None
-        need(not stat.S_ISLNK(mode), "runtime_symlink")
+        need(not stat.S_ISLNK(mode) and not (reject_junctions and os.path.isjunction(path)), "runtime_symlink")
     need(stat.S_ISREG(mode), "missing_or_escaping_file: " + value)
     return root / value
 
@@ -199,6 +200,33 @@ def validate_ref(ref):
     relative(ref.get("file"))
     need(isinstance(ref.get("sha256"), str) and SHA.fullmatch(ref["sha256"]), "invalid_sha256")
     need(type(ref.get("byte_count")) is int and ref["byte_count"] >= 0, "invalid_byte_count")
+
+
+def _matches_ref(indexed, ref):
+    return all(indexed.get(key) == ref[key] for key in ("file", "sha256", "byte_count"))
+
+
+def _indexed_path(root, inventory, ref, *, reject_junctions=False):
+    validate_ref(ref)
+    expected = inventory.get(ref["file"], {})
+    need(_matches_ref(expected, ref), "unindexed_component")
+    path = contained(root, ref["file"], reject_junctions=reject_junctions)
+    need(path.stat().st_size == ref["byte_count"], "component_length_mismatch")
+    return path
+
+
+def _pinned_metadata(root, ref, mismatch):
+    """Read one existing manifest against its published reference, within a write transaction."""
+    validate_ref(ref)
+    path = contained(root, ref["file"], reject_junctions=True)
+    need(path.stat().st_size == ref["byte_count"], mismatch)
+    with path.open("rb") as stream:
+        raw = stream.read(ref["byte_count"] + 1)
+    need(len(raw) == ref["byte_count"] and hashlib.sha256(raw).hexdigest() == ref["sha256"], mismatch)
+    try:
+        return json.loads(raw, object_pairs_hook=unique_pairs, parse_constant=nonfinite)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise PackageError("invalid_json: " + ref["file"]) from error
 
 
 SETTING_ID = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
@@ -295,6 +323,50 @@ def definition_schema(d):
          type(d.get("schema_version")) is int and d["schema_version"] == 1, "unsupported_character_schema")
 
 
+def _aliases(doc, cid):
+    aliases = doc.get("aliases", [])
+    need(isinstance(aliases, list) and all(isinstance(x, str) and ID.fullmatch(x) and x != cid for x in aliases)
+         and len(set(aliases)) == len(aliases), "invalid_alias")
+    return aliases
+
+
+def _check_aliases(packages):
+    used = set()
+    for package in packages:
+        names = {package.id, *package.aliases}
+        need(not used.intersection(names), "alias_collision")
+        used.update(names)
+
+
+def _native_inventory(native, cid, manifest, resolve):
+    entries = native.get("characters") if isinstance(native, dict) else None
+    need(isinstance(entries, list) and len(entries) == 1 and isinstance(entries[0], dict) and entries[0].get("id") == cid
+         and native.get("schema") == "metal-native-character-bundle/v1", "native_character_identity_mismatch")
+    entry = entries[0]
+    prefix = PurePosixPath(manifest["file"]).parent
+    need(isinstance(native.get("files"), list) and native["files"], "empty_native_inventory")
+    index, folded = {}, set()
+    for ref in native["files"]:
+        validate_ref(ref)
+        name = ref["file"]
+        need(name.casefold() not in folded, "duplicate_native_inventory")
+        folded.add(name.casefold())
+        index[name] = ref
+        resolve(dict(ref, file=str(prefix / name)))
+    for field in NATIVE_FIELDS + VULKAN_FIELDS:
+        if field in ("library_ssaa1", *VULKAN_FIELDS) and field not in entry:
+            continue
+        ref = entry.get(field)
+        validate_ref(ref)
+        need(_matches_ref(index.get(ref["file"], {}), ref), "native_reference_not_indexed")
+    if "scene" in native:
+        need(isinstance(native["scene"], dict) and isinstance(native["scene"].get("objects"), dict), "invalid_native_scene")
+        ref = native["scene"]["objects"]
+        validate_ref(ref)
+        need(_matches_ref(index.get(ref["file"], {}), ref), "native_reference_not_indexed")
+    return entry, index, prefix
+
+
 class Package:
     def __init__(self, root, deep=True, digests=None):
         # digests: {inventory file: sha256} of the bytes a stage was written with, checked in place of hashing those files.
@@ -315,9 +387,7 @@ class Package:
         names = display.get("name") if isinstance(display, dict) else None
         need(isinstance(names, dict) and all(isinstance(v, str) and v.strip() for v in names.values()) and names, "missing_display_name")
         self.name = names.get("zh-Hans") or names[sorted(names)[0]]
-        self.aliases = d.get("aliases", [])
-        need(isinstance(self.aliases, list) and all(isinstance(x, str) and ID.fullmatch(x) and x != self.id for x in self.aliases)
-             and len(set(self.aliases)) == len(self.aliases), "invalid_alias")
+        self.aliases = _aliases(d, self.id)
         self.inventory = {}
         folded = set()
         need(isinstance(d.get("inventory"), list) and d["inventory"], "empty_inventory")
@@ -378,33 +448,7 @@ class Package:
         self.native = self.native_entry = None
         if not self.render_enabled: return
         self.native = n = read_json(self.resolve(self.native_ref))
-        need(n.get("schema") == "metal-native-character-bundle/v1" and
-             len(n.get("characters", [])) == 1 and n["characters"][0].get("id") == self.id, "native_character_identity_mismatch")
-        self.native_entry = n["characters"][0]
-        native_prefix = PurePosixPath(self.native_ref["file"]).parent
-        need(isinstance(n.get("files"), list) and n["files"], "empty_native_inventory")
-        native_paths=set()
-        for ref in n["files"]:
-            need(ref['file'].casefold() not in native_paths, "duplicate_native_inventory")
-            native_paths.add(ref['file'].casefold())
-            self.resolve(dict(ref, file=str(native_prefix / relative(ref["file"]))))
-        native_index = {ref["file"]: ref for ref in n["files"]}
-        for field in NATIVE_FIELDS:
-            if field == "library_ssaa1" and field not in self.native_entry: continue
-            ref = self.native_entry.get(field)
-            validate_ref(ref)
-            need(native_index.get(ref["file"]) == ref or all(native_index.get(ref["file"], {}).get(k) == ref[k]
-                 for k in ("file", "sha256", "byte_count")), "native_reference_not_indexed")
-        for field in [field for field in VULKAN_FIELDS if field in self.native_entry]:
-            ref = self.native_entry[field]; validate_ref(ref)
-            need(all(native_index.get(ref["file"], {}).get(k) == ref[k] for k in ("file", "sha256", "byte_count")), "native_reference_not_indexed")
-            self.resolve(dict(ref, file=str(native_prefix / ref["file"])))
-        # The scene is shared by every character; publish copies its path into the library bundle.
-        if "scene" in n:
-            need(isinstance(n["scene"], dict) and isinstance(n["scene"].get("objects"), dict), "invalid_native_scene")
-            ref = n["scene"]["objects"]; validate_ref(ref)
-            need(all(native_index.get(ref["file"], {}).get(k) == ref[k] for k in ("file", "sha256", "byte_count")), "native_reference_not_indexed")
-            self.resolve(dict(ref, file=str(native_prefix / ref["file"])))
+        self.native_entry, native_index, native_prefix = _native_inventory(n, self.id, self.native_ref, self.resolve)
         archive = read_json(self.resolve(dict(self.native_entry["actor_archive"], file=str(native_prefix / self.native_entry["actor_archive"]["file"]))))
         need(self.native_entry.get("default_clip") in [x.get("name") for x in archive.get("clips", [])], "missing_default_clip")
         pack = read_json(self.resolve(dict(self.native_entry["presentation"], file=str(native_prefix / self.native_entry["presentation"]["file"]))))
@@ -484,12 +528,7 @@ class Package:
             check_mod_settings(table,appearance_ids,source,indexed)
 
     def resolve(self, ref):
-        validate_ref(ref)
-        expected = self.inventory.get(ref["file"], {})
-        need(all(expected.get(k) == ref[k] for k in ("file", "sha256", "byte_count")), "unindexed_component")
-        path = contained(self.root, ref["file"])
-        need(path.stat().st_size == ref["byte_count"], "component_length_mismatch")
-        return path
+        return _indexed_path(self.root, self.inventory, ref)
 
     def named(self, folder, name):
         """The path of the package file name in folder, the name a pack row gives; its inventory row holds its sha256."""
@@ -596,6 +635,136 @@ class Library:
             directory = None
         return hashlib.sha256(json_bytes([entry['definition'], directory])).hexdigest()
 
+    def _repair_selection(self, cid):
+        target = next((entry for entry in self.snapshot()["characters"] if entry["id"] == cid), None)
+        _, damaged = self.load_or_damage(target) if target is not None else (None, None)
+        need(damaged is not None, "invalid_package: the selected package is no longer damaged")
+        return self.damage_selection(target, damaged)
+
+    def _retained_publication(self, entry, root):
+        """The part of an untouched package needed to republish, verified against the existing catalog."""
+        cid, ref = entry["id"], entry["definition"]
+        doc = _pinned_metadata(self.root, ref, "definition_sha_mismatch: " + ref["file"])
+        definition_schema(doc)
+        need(doc.get("id") == cid, "catalog_character_identity_mismatch")
+        components = doc.get("components")
+        need(isinstance(components, dict), "missing_components")
+        aliases = _aliases(doc, cid)
+        native_ref = native = native_entry = None
+        if "render" in components:
+            render = components["render"]
+            need(isinstance(render, dict) and "native_bundle" in render, "missing_base_component")
+            native_ref = render["native_bundle"]
+            inventory, folded = {}, set()
+            need(isinstance(doc.get("inventory"), list) and doc["inventory"], "empty_inventory")
+            for item in doc["inventory"]:
+                validate_ref(item)
+                file = item["file"]
+                need(file.casefold() not in folded, "duplicate_inventory")
+                inventory[file] = item
+                folded.add(file.casefold())
+
+            def resolve(component):
+                return _indexed_path(root, inventory, component, reject_junctions=True)
+
+            # Check that the local manifest itself is indexed. Its digest pins the declared scene and all native refs.
+            validate_ref(native_ref)
+            resolve(native_ref)
+            native = _pinned_metadata(root, native_ref, "native_manifest_sha_mismatch: " + native_ref["file"])
+            native_entry, _, _ = _native_inventory(native, cid, native_ref, resolve)
+        return SimpleNamespace(root=root, id=cid, aliases=aliases, render_enabled=native_ref is not None,
+                               native_ref=native_ref, native=native, native_entry=native_entry)
+
+    def _recovery_survivors(self, before, target, selection):
+        entries = [entry for entry in before["characters"] if entry is not target]
+        survivors, unavailable = [], set()
+        for entry in entries:
+            try:
+                survivors.append(self.load_entry(entry))
+            except (ValueError, FileNotFoundError, NotADirectoryError, KeyError, TypeError, AttributeError, IndexError) as error:
+                code = str(error).partition(":")[0]
+                if code in {"runtime_symlink", "escaping_path", "invalid_path", "executable_payload", "invalid_reference",
+                            "catalog_character_identity_mismatch"} or (
+                        isinstance(error.__cause__, OSError) and not isinstance(error.__cause__, (FileNotFoundError, NotADirectoryError))):
+                    raise
+                root = self.damaged_root(entry)
+                survivors.append(self._retained_publication(entry, root))
+                unavailable.add(entry["id"])
+        recovery = None
+        if unavailable:
+            recovery = SimpleNamespace(before=before, entries=entries, target=target, selection=selection, survivors=survivors)
+            self._check_recovery(recovery)
+        return survivors, unavailable, recovery
+
+    def _check_recovery(self, recovery):
+        before = recovery.before
+        need(self.snapshot() == before, "invalid_package: catalog changed during recovery")
+        _, root = self.load_or_damage(recovery.target)
+        need(root is not None, "invalid_package: the selected package is no longer damaged")
+        need(self.damage_selection(recovery.target, root) == recovery.selection, "invalid_package: the selected package has changed")
+        _check_aliases(recovery.survivors)
+        aggregate = _pinned_metadata(self.root, before["native_bundle"], "native_catalog_sha_mismatch")
+        need(isinstance(aggregate, dict) and aggregate.get("schema") == "metal-native-character-bundle/v1"
+             and set(aggregate).issubset({"schema", "characters", "files", "scene"})
+             and isinstance(aggregate.get("characters"), list) and isinstance(aggregate.get("files"), list),
+             "invalid_native_catalog")
+        roots = {entry["id"]: PurePosixPath(entry["definition"]["file"]).parent for entry in before["characters"]}
+
+        def owner(file):
+            path = PurePosixPath(file)
+            matches = [cid for cid, root in roots.items() if path.is_relative_to(root)]
+            need(len(matches) == 1, "invalid_package: native file owner cannot be verified")
+            return matches[0]
+
+        files, folded, by_role = {}, set(), {}
+        for ref in aggregate["files"]:
+            validate_ref(ref)
+            file = ref["file"]
+            need(file.casefold() not in folded, "duplicate_native_inventory")
+            folded.add(file.casefold())
+            files[file] = ref
+            by_role.setdefault(owner(file), {})[file] = ref
+        entries = {}
+        for entry in aggregate["characters"]:
+            cid = entry.get("id") if isinstance(entry, dict) else None
+            need(isinstance(cid, str) and cid in roots and cid not in entries, "native_character_identity_mismatch")
+            entries[cid] = entry
+            for field in NATIVE_FIELDS + VULKAN_FIELDS:
+                if field in entry:
+                    ref = entry[field]
+                    validate_ref(ref)
+                    need(_matches_ref(files.get(ref["file"], {}), ref) and owner(ref["file"]) == cid, "native_reference_not_indexed")
+        scene_owner, scene = None, None
+        if "scene" in aggregate:
+            descriptor = aggregate["scene"]
+            need(isinstance(descriptor, dict) and set(descriptor) == {"objects"}, "invalid_native_scene")
+            scene = descriptor["objects"]
+            validate_ref(scene)
+            need(_matches_ref(files.get(scene["file"], {}), scene), "native_reference_not_indexed")
+            scene_owner = owner(scene["file"])
+            need(scene_owner in entries, "invalid_native_scene")
+        for catalog_entry, survivor in zip(recovery.entries, recovery.survivors, strict=True):
+            kept = self._retained_publication(catalog_entry, survivor.root)
+            need(kept.aliases == survivor.aliases, "invalid_package: retained aliases changed during recovery")
+            entry, owned_files, declared_scene = self._native_projection(kept)
+            need(entry == entries.get(kept.id) and owned_files == by_role.get(kept.id, {}),
+                 "invalid_package: retained native manifest disagrees with the published catalog")
+            if declared_scene is not None:
+                need(scene is not None and scene["sha256"] == declared_scene["sha256"], "shared_scene_identity_mismatch")
+            if scene_owner == kept.id:
+                need(declared_scene == scene, "invalid_native_scene")
+            # Compare against what will be published, including a contribution whose file was not chosen in the aggregate.
+            need(self._native_projection(survivor) == (entry, owned_files, declared_scene),
+                 "invalid_package: retained native manifest changed during recovery")
+
+    def _recovery_still_owns_old_generation(self, recovery, snapshot):
+        need(self.snapshot() == snapshot, "invalid_package: catalog changed after recovery publication")
+        try:
+            root = self.damaged_root(recovery.target)
+            return self.damage_selection(recovery.target, root) == recovery.selection
+        except (PackageError, OSError):
+            return False
+
     def damaged_entries(self):
         """The entries that the recovery UI can offer to replace or remove."""
         result = []
@@ -654,6 +823,7 @@ class Library:
         directory = source.is_dir()
         if directory and host is None: return self.install(source, progress, replace=replace, repair=repair)
         need(directory or (source.is_file() and source.suffix.lower() == ".endfield-character"), "unsupported_package_file")
+        selection = self._repair_selection(self.check(source)["id"]) if repair else None
         # Extract under a private staging directory; no entry may supply executable code,
         # links, absolute paths, duplicate names or unbounded decompressed output.
         # In the library's own directory: the install links the stage's files there, which needs one volume.
@@ -699,12 +869,13 @@ class Library:
             if host is not None:
                 progress("validate", read_share)
                 validate_pack(host, package)
-            return self.install(stage, progress, verified=package, replace=replace, repair=repair)
+            return self.install(stage, progress, verified=package, replace=replace, repair=repair, _selection=selection)
 
-    def install(self, source, progress=None, verified=None, replace=False, repair=False):
+    def install(self, source, progress=None, verified=None, replace=False, repair=False, *, _selection=None):
         # verified: source's Package, deep-checked in a private stage nothing else writes; its copies are not hashed again.
         # replace: the installed package of the same ID gives way to this one, whatever its version; without it that ID is refused.
         package = verified or Package(source)
+        selection = (_selection or self._repair_selection(package.id)) if repair else None
         self.root.mkdir(parents=True, exist_ok=True)
         with (self.root / ".lock").open("a", encoding="utf-8") as lock:
             lock_file(lock)
@@ -712,9 +883,15 @@ class Library:
             entries = before['characters']
             target = next((entry for entry in entries if entry['id'] == package.id), None)
             current, damaged = self.load_or_damage(target) if target is not None else (None, None)
-            old = [current if entry is target else self.load_entry(entry)
-                   for entry in entries if entry is not target or current is not None]
-            if repair: need(damaged is not None, 'invalid_package: the selected package is no longer damaged')
+            unavailable, recovery = set(), None
+            if repair:
+                need(damaged is not None, 'invalid_package: the selected package is no longer damaged')
+                need(replace, 'character_installed_requires_replace')
+                need(self.damage_selection(target, damaged) == selection, 'invalid_package: the selected package has changed')
+                old, unavailable, recovery = self._recovery_survivors(before, target, selection)
+            else:
+                old = [current if entry is target else self.load_entry(entry)
+                       for entry in entries if entry is not target or current is not None]
             if current is not None:
                 if current.sha256 == package.sha256: return before
                 need(replace or current.version != package.version, "same_version_different_content")
@@ -724,26 +901,30 @@ class Library:
                 # Nothing in the damaged generation can serve as canonical bytes for its replacement.
                 self.resources = ResourceRepository()
             for existing in old:
+                if existing.id in unavailable:
+                    continue
                 for ref in existing.inventory.values():
                     self.resources.register(contained(existing.root, ref['file']), ref)
             if progress: progress("write", 0.6)
             packages = self.materialize(old, package, deep=verified is None, private=verified is not None,
                                         damaged=damaged)
             if progress: progress("publish", 0.95)
-            snapshot = self.publish(packages)
+            snapshot = self.publish(packages, recovery=recovery) if recovery is not None else self.publish(packages)
+            may_remove_old = recovery is None or self._recovery_still_owns_old_generation(recovery, snapshot)
             # The installed entry fences off old cleanup even if its receipt cannot be discarded here.
             with suppress(OSError):
                 self.discard_uninstall(package.id)
             # What a running process still holds open stays until the shell prunes the library at the next launch.
             previous = damaged if damaged is not None else current.root if current is not None else None
-            if previous is not None: shutil.rmtree(previous, ignore_errors=True)
+            if previous is not None and may_remove_old: shutil.rmtree(previous, ignore_errors=True)
             return snapshot
 
     def remove(self, character, cleanup=None, *, damaged_selection=None):
         """Publish the catalog without character and delete its package; the default moves to another character."""
         with (self.root / ".lock").open("a", encoding="utf-8") as lock:
             lock_file(lock)
-            entries = self.snapshot()['characters']
+            before = self.snapshot()
+            entries = before['characters']
             target = next((entry for entry in entries if entry['id'] == character), None)
             need(target is not None, 'unknown_character: ' + character)
             if damaged_selection is not None:
@@ -752,10 +933,12 @@ class Library:
                 need(root is not None, 'invalid_package: the selected package is no longer damaged')
                 need(self.damage_selection(target, root) == damaged_selection,
                      'invalid_package: the selected package has changed')
+                remaining, _, recovery = self._recovery_survivors(before, target, damaged_selection)
             else:
                 self.load_entry(target)
                 root = self.root / 'packages' / character
-            remaining = [self.load_entry(entry) for entry in entries if entry is not target]
+                remaining = [self.load_entry(entry) for entry in entries if entry is not target]
+                recovery = None
             # Authorization must survive the catalog publication. A still-installed ID is never eligible for cleanup.
             # Every later removal replaces or discards this record before making the ID absent again.
             if cleanup is None:
@@ -765,11 +948,12 @@ class Library:
                 need(UNINSTALL_INTENT.fullmatch(intent) is not None, "invalid_payload")
                 write_json(self.uninstall_path(character), {"intent": intent, "stage": "facts",
                            "state_dir": os.path.normcase(str(Path(state_dir).resolve()))})
-            snapshot = self.publish(remaining)
+            snapshot = self.publish(remaining, recovery=recovery) if recovery is not None else self.publish(remaining)
             # What a running process still holds open stays until the shell prunes the library at the next launch.
-            shutil.rmtree(root, ignore_errors=True)
-            if damaged_selection is not None:
-                with suppress(OSError): root.parent.rmdir()
+            if recovery is None or self._recovery_still_owns_old_generation(recovery, snapshot):
+                shutil.rmtree(root, ignore_errors=True)
+                if damaged_selection is not None:
+                    with suppress(OSError): root.parent.rmdir()
             return snapshot
 
     def upgrade(self, source, base_sha256):
@@ -795,10 +979,7 @@ class Library:
         """Copy package to a new packages/<id>/<version> under the held lock, or packages/<id>/<version>-<sha256 prefix> while the
         catalog names the first; returns the catalog's packages with it in place of its ID. No directory the catalog names changes.
         private: package is a stage nothing else writes and its caller removes, so its files may be linked."""
-        aliases = set()
-        for entry in [x for x in old if x.id != package.id] + [package]:
-            names = {entry.id, *entry.aliases}
-            need(not aliases.intersection(names), "alias_collision"); aliases.update(names)
+        _check_aliases([x for x in old if x.id != package.id] + [package])
         parent = self.root / "packages" / package.id
         destination = parent / package.version
         referenced = {x.root for x in old} | {damaged}
@@ -826,38 +1007,61 @@ class Library:
             if stage.exists(): shutil.rmtree(stage)
         return [x for x in old if x.id != package.id] + [installed]
 
-    def publish(self, packages, default=None):
+    def _native_projection(self, package):
+        if not package.render_enabled:
+            return None, {}, None
+        root = PurePosixPath(package.root.relative_to(self.root).as_posix())
+        prefix = root / PurePosixPath(package.native_ref["file"]).parent
+        entry = copy.deepcopy(package.native_entry)
+        for field in NATIVE_FIELDS + VULKAN_FIELDS:
+            if field in entry:
+                entry[field]["file"] = str(prefix / entry[field]["file"])
+        files = {str(prefix / ref["file"]): dict(ref, file=str(prefix / ref["file"])) for ref in package.native["files"]}
+        scene = package.native.get("scene")
+        if scene is not None:
+            scene = dict(scene["objects"], file=str(prefix / scene["objects"]["file"]))
+        return entry, files, scene
+
+    def publish(self, packages, default=None, *, recovery=None):
         if default is not None: need(default in {p.id for p in packages}, "unknown_default_character")
+        retained = {entry["id"]: entry for entry in recovery.entries} if recovery is not None else {}
         entries, native_entries, native_files, scene = [], [], {}, None
         for package in sorted(packages, key=lambda x: x.id):
             prefix = package.root.relative_to(self.root).as_posix()
             definition = package.root / "character.json"
-            entries.append(dict(id=package.id, definition=dict(file=prefix + "/character.json", sha256=package.sha256,
-                                                               byte_count=definition.stat().st_size)))
-            if not package.render_enabled: continue
-            native_prefix = str(PurePosixPath(prefix) / PurePosixPath(package.native_ref["file"]).parent)
-            entry = copy.deepcopy(package.native_entry)
-            for field in NATIVE_FIELDS + VULKAN_FIELDS:
-                if field in entry: entry[field]["file"] = native_prefix + "/" + entry[field]["file"]
-            native_entries.append(entry)
-            for ref in package.native["files"]:
-                ref = dict(ref, file=native_prefix + "/" + ref["file"]); native_files[ref["file"]] = ref
-            if package.native.get("scene"):
-                original = package.native["scene"]["objects"]
-                if scene: need(scene["objects"]["sha256"] == original["sha256"], "shared_scene_identity_mismatch")
-                else: scene = dict(objects=dict(original, file=native_prefix + "/" + original["file"]))
+            row = retained.get(package.id)
+            if row is None:
+                row = dict(id=package.id, definition=dict(file=prefix + "/character.json", sha256=package.sha256,
+                                                           byte_count=definition.stat().st_size))
+            entries.append(row)
+            entry, files, shared = self._native_projection(package)
+            if entry is not None:
+                native_entries.append(entry)
+                native_files.update(files)
+            if shared is not None:
+                if scene: need(scene["objects"]["sha256"] == shared["sha256"], "shared_scene_identity_mismatch")
+                else: scene = dict(objects=shared)
         native = dict(schema="metal-native-character-bundle/v1", characters=native_entries,
                       files=[native_files[k] for k in sorted(native_files)], **(dict(scene=scene) if scene else {}))
         native_bytes = json_bytes(native); sha = hashlib.sha256(native_bytes).hexdigest()
         native_file = "native-" + sha + ".json"; write_json(self.root / native_file, native)
+        if recovery is not None:
+            # A prepared replacement must still exist when the pointer is swapped.
+            for row in entries:
+                if row["id"] not in retained:
+                    self.load_entry(row)
+            _pinned_metadata(self.root, dict(file=native_file, sha256=sha, byte_count=len(native_bytes)), "native_catalog_sha_mismatch")
+            self._check_recovery(recovery)
         if default is None and packages:
-            previous_default=self.snapshot().get('default_character')
+            previous_default = (recovery.before if recovery is not None else self.snapshot()).get('default_character')
             default=previous_default if previous_default in {p.id for p in packages} else packages[0].id
         # An empty library has no default_character.
         payload = dict(schema="endfield-character-library/v1", characters=entries,
                        native_bundle=dict(file=native_file, sha256=sha, byte_count=len(native_bytes)),
                        **(dict(default_character=default) if default is not None else {}))
         snapshot = dict(payload, revision=hashlib.sha256(json_bytes(payload)).hexdigest())
+        if recovery is not None:
+            need(self.snapshot() == recovery.before, "invalid_package: catalog changed during recovery")
         write_json(self.root / "current.json", snapshot)
         return snapshot
 

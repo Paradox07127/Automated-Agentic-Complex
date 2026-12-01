@@ -13,10 +13,12 @@ from unittest import mock
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import character_library
 from character_library import Library, Package, PackageError, write_json, export_package, relative
 
 
-def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, background=False, vulkan=False, pool=(), metallib=False):
+def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, background=False, vulkan=False, pool=(), metallib=False,
+            scene=None, inventory_roles=False):
     """pool: the bytes of each file of the source manifest's Files/ pool; metallib: the program library names a Metal artifact."""
     root.mkdir(parents=True)
     inventory = []
@@ -54,15 +56,18 @@ def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, back
     lighting = component("lighting.json", {"schema": "metal-product-lighting/v1"})
     frame = {"vulkan_frame": component("vulkan/frame.bin", {"schema": "vulkan_frame"})} if vulkan else {}
     for data in pool: component("Files/" + hashlib.sha256(data).hexdigest() + ".bytes", data)
+    shared_scene = {} if scene is None else {"scene": {"objects": component("scene/objects.json", scene)}}
+    if inventory_roles:
+        runtime_files = [dict(ref, roles=["declared_resource"]) for ref in runtime_files]
     native = blob("runtime/bundle.json", {"schema": "metal-native-character-bundle/v1", "characters": [dict(
         id=cid, default_clip="idle", default_appearance="default", presentation=pack, actor_archive=archive,
-        source=source, library=library, graph=graph, lighting=lighting, **frame)], "files": runtime_files})
+        source=source, library=library, graph=graph, lighting=lighting, **frame)], "files": runtime_files, **shared_scene})
     doc = dict(schema="endfield-character-definition", schema_version=1, game="arknights_endfield",
         id=cid, version="1.0.0", source_identity=dict(character_id="chr_9999_" + cid, snapshot="fixture-v1"),
         display=dict(name={"zh-Hans": cid}), aliases=[], components=dict(
             render=dict(native_bundle=native), persona=dict(card=card, lore=lore), game_data=game, ui=dict(head=head)),
         capabilities=["render.default", "motion.idle", "motion.preview", "persona.dialogue", "game_data.basic", "ui.assets"],
-        inventory=inventory)
+        inventory=[dict(ref, roles=["package_resource"]) for ref in inventory] if inventory_roles else inventory)
     if voice: doc["components"]["voice"] = dict(character=cid, language="zh")
     if portrait:
         doc['components']['ui']['portrait']=art
@@ -514,6 +519,215 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(library.package('two').id, 'two')
         self.assertTrue(other_intent.exists())
         self.assertFalse(library.uninstall_path('one').exists())
+
+    def two_damaged_packages(self, root):
+        library = Library(root / 'library')
+        for cid in ('alpha', 'bravo', 'cedar'):
+            source = root / cid
+            if cid == 'cedar':
+                text_fixture(source, cid)
+            else:
+                definition = fixture(source, cid, vulkan=True, scene={'objects': []}, inventory_roles=True)
+                definition['aliases'] = [f'{cid}_alias']
+                write_json(source / 'character.json', definition)
+            library.install(source)
+        packages = {cid: library.package(cid) for cid in ('alpha', 'bravo', 'cedar')}
+        for cid in ('alpha', 'bravo'):
+            card = packages[cid].resolve(packages[cid].card_ref)
+            card.unlink()
+            card.write_bytes(b'{')
+        selection = next(row['selection'] for row in library.damaged_entries() if row['id'] == 'alpha')
+        return Library(library.root), library.snapshot(), packages, selection
+
+    def test_single_repair_or_removal_preserves_a_damaged_sibling_and_scene(self):
+        for remove in (False, True):
+            with self.subTest(remove=remove):
+                root = self.root / str(remove)
+                library, old, packages, selection = self.two_damaged_packages(root)
+                preserved = {file: file.read_bytes() for cid in ('bravo', 'cedar')
+                             for file in packages[cid].root.rglob('*') if file.is_file()}
+                intent = library.uninstall_path('bravo')
+                write_json(intent, {'intent': 'unrelated'})
+                if remove:
+                    removed = tool_command('character_tool.py', 'remove', 'alpha', '--library', str(library.root),
+                                           '--damaged-selection', selection)
+                    self.assertEqual(removed.returncode, 0, removed.stderr)
+                    new = library.snapshot()
+                else:
+                    new = library.install(root / 'alpha', replace=True, repair=True)
+                    self.assertEqual(library.package('alpha').sha256, packages['alpha'].sha256)
+                self.assertEqual(new['characters'][-2:], old['characters'][-2:])
+                self.assertEqual({file: file.read_bytes() for file in preserved}, preserved)
+                self.assertFalse(packages['alpha'].root.exists())
+                self.assertEqual([row['id'] for row in library.damaged_entries()], ['bravo'])
+                self.assertEqual(new['default_character'], 'bravo' if remove else 'alpha')
+                if not remove:
+                    with self.assertRaisesRegex(PackageError, 'selected package is no longer damaged'):
+                        library.remove('alpha', damaged_selection=selection)
+                self.assertEqual(json.loads(intent.read_bytes())['intent'], 'unrelated')
+                self.assertFalse(library.uninstall_path('alpha').exists())
+                native = json.loads((library.root / new['native_bundle']['file']).read_bytes())
+                self.assertEqual([row['id'] for row in native['characters']], ['bravo'] if remove else ['alpha', 'bravo'])
+                scene = native['scene']['objects']
+                indexed_scene = next(ref for ref in native['files'] if ref['file'] == scene['file'])
+                self.assertEqual(indexed_scene, dict(scene, roles=['declared_resource']))
+                self.assertTrue(all(ref['roles'] == ['declared_resource'] for ref in native['files']))
+                self.assertEqual(scene['file'].split('/')[1], 'bravo' if remove else 'alpha')
+                self.assertEqual(hashlib.sha256((library.root / scene['file']).read_bytes()).hexdigest(), scene['sha256'])
+
+    def test_repair_with_a_damaged_sibling_preserves_alias_and_normal_import_rules(self):
+        library, before, _, _ = self.two_damaged_packages(self.root)
+        source = self.root / 'alpha'
+        path = source / 'character.json'
+        definition = json.loads(path.read_bytes())
+        definition['aliases'] = ['bravo_alias']
+        write_json(path, definition)
+        with self.assertRaisesRegex(PackageError, 'alias_collision'):
+            library.install(source, replace=True, repair=True)
+        other = self.root / 'another'
+        text_fixture(other, 'another')
+        with self.assertRaisesRegex(PackageError, 'file_length_mismatch'):
+            library.install(other)
+        self.assertEqual(library.snapshot(), before)
+
+    def test_damage_recovery_rejects_unknown_definition_or_native_scene(self):
+        for component in ('definition', 'native', 'aggregate', 'scene_asset'):
+            with self.subTest(component=component):
+                root = self.root / component
+                library, before, packages, selection = self.two_damaged_packages(root)
+                if component == 'definition':
+                    path = packages['bravo'].root / 'character.json'
+                elif component == 'native':
+                    path = packages['bravo'].resolve(packages['bravo'].native_ref)
+                elif component == 'scene_asset':
+                    path = packages['bravo'].root / 'runtime/scene/objects.json'
+                else:
+                    path = library.root / before['native_bundle']['file']
+                original = path.read_bytes()
+                path.unlink()
+                if component != 'scene_asset':
+                    path.write_bytes(b'x' + original[1:])  # same length; keep the reference unchanged
+                for operation in (lambda: library.install(root / 'alpha', replace=True, repair=True),
+                                  lambda: library.remove('alpha', damaged_selection=selection)):
+                    with self.assertRaisesRegex(PackageError, 'missing_or_escaping_file' if component == 'scene_asset' else 'sha_mismatch'):
+                        operation()
+                self.assertEqual(library.snapshot(), before)
+                self.assertTrue(packages['alpha'].root.exists())
+
+    def test_damage_recovery_refuses_a_pinned_aggregate_that_disagrees_with_the_survivor(self):
+        library, before, packages, selection = self.two_damaged_packages(self.root)
+        native_path = library.root / before['native_bundle']['file']
+        native = json.loads(native_path.read_bytes())
+        native['characters'][1]['default_clip'] = 'disagrees'
+        data = character_library.json_bytes(native)
+        digest = hashlib.sha256(data).hexdigest()
+        new_ref = {'file': f'native-{digest}.json', 'sha256': digest, 'byte_count': len(data)}
+        write_json(library.root / new_ref["file"], native)
+        payload = dict(before, native_bundle=new_ref)
+        payload.pop('revision')
+        changed = dict(payload, revision=hashlib.sha256(character_library.json_bytes(payload)).hexdigest())
+        write_json(library.root / 'current.json', changed)
+        with self.assertRaisesRegex(PackageError, 'retained native manifest disagrees'):
+            library.remove('alpha', damaged_selection=selection)
+        self.assertEqual(library.snapshot(), changed)
+        self.assertTrue(packages['alpha'].root.exists())
+
+    def test_damage_recovery_pointer_failures_and_retry_preserve_other_entries(self):
+        for remove in (False, True):
+            with self.subTest(remove=remove):
+                root = self.root / str(remove)
+                library, before, packages, selection = self.two_damaged_packages(root)
+                def recover():
+                    if remove:
+                        return library.remove('alpha', damaged_selection=selection)
+                    return library.install(root / 'alpha', replace=True, repair=True)
+                def fail_before_pointer(path, value):
+                    if path.name == 'current.json':
+                        raise OSError('before pointer write')
+                    write_json(path, value)
+                with mock.patch.object(character_library, 'write_json', side_effect=fail_before_pointer):
+                    with self.assertRaisesRegex(OSError, 'before pointer write'):
+                        recover()
+                self.assertEqual(library.snapshot(), before)
+                self.assertTrue(packages['alpha'].root.exists())
+
+                synchronize = character_library.sync_directory
+                def fail_after_pointer(path):
+                    if library.snapshot() != before:
+                        raise OSError('after pointer replacement')
+                    synchronize(path)
+                with mock.patch.object(character_library, 'sync_directory', side_effect=fail_after_pointer):
+                    with self.assertRaisesRegex(OSError, 'after pointer replacement'):
+                        recover()
+                published = library.snapshot()
+                self.assertEqual(published['characters'][-2:], before['characters'][-2:])
+                self.assertTrue(packages['alpha'].root.exists())
+                with self.assertRaisesRegex(PackageError, 'unknown_character|selected package is no longer damaged'):
+                    recover()
+                self.assertEqual(library.snapshot(), published)
+
+    def test_damage_recovery_does_not_overwrite_a_republished_catalog(self):
+        library, before, packages, selection = self.two_damaged_packages(self.root)
+        newer = dict(before, default_character='cedar')
+        def republish(path, value):
+            if path.name.startswith('native-'):
+                write_json(library.root / 'current.json', newer)
+            write_json(path, value)
+        with mock.patch.object(character_library, 'write_json', side_effect=republish):
+            with self.assertRaisesRegex(PackageError, 'catalog changed during recovery'):
+                library.remove('alpha', damaged_selection=selection)
+        self.assertEqual(library.snapshot(), newer)
+        self.assertTrue(packages['alpha'].root.exists())
+
+    def test_damage_recovery_does_not_remove_a_generation_replaced_after_publication(self):
+        for remove in (False, True):
+            with self.subTest(remove=remove):
+                root = self.root / str(remove)
+                library, _, packages, selection = self.two_damaged_packages(root)
+                previous = packages['alpha'].root
+                marker = previous / 'outside-writer'
+                def reuse_after_commit(path, value):
+                    write_json(path, value)
+                    if path.name == 'current.json':
+                        previous.rename(root / 'old')
+                        previous.mkdir()
+                        marker.write_bytes(b'bystander')
+                with mock.patch.object(character_library, 'write_json', side_effect=reuse_after_commit):
+                    if remove:
+                        final = library.remove('alpha', damaged_selection=selection)
+                    else:
+                        final = library.install(root / 'alpha', replace=True, repair=True)
+                self.assertEqual(library.snapshot(), final)
+                self.assertEqual(marker.read_bytes(), b'bystander')
+
+    def test_damage_recovery_rejects_a_selected_generation_reused_while_staging(self):
+        library, before, packages, _ = self.two_damaged_packages(self.root)
+        archive = self.root / 'alpha.endfield-character'
+        export_package(self.root / 'alpha', archive)
+        previous = packages['alpha'].root
+        moved = self.root / 'replaced'
+        def replace_while_staging(stage, _):
+            if stage == 'read' and not moved.exists():
+                previous.rename(moved)
+                shutil.copytree(moved, previous)
+        with self.assertRaisesRegex(PackageError, 'the selected package has changed'):
+            library.import_path(archive, progress=replace_while_staging, replace=True, repair=True)
+        self.assertEqual(library.snapshot(), before)
+        self.assertEqual((previous / 'persona/card.json').read_bytes(), b'{')
+
+    def test_damage_recovery_refuses_publication_if_the_prepared_replacement_disappears(self):
+        library, before, packages, _ = self.two_damaged_packages(self.root)
+        original = packages['alpha'].root
+        def prune_prepared(path, value):
+            write_json(path, value)
+            if path.name.startswith('native-'):
+                new, = (candidate for candidate in original.parent.iterdir() if candidate != original)
+                shutil.rmtree(new)
+        with mock.patch.object(character_library, 'write_json', side_effect=prune_prepared):
+            with self.assertRaisesRegex(PackageError, 'missing_or_escaping_file'):
+                library.install(self.root / 'alpha', replace=True, repair=True)
+        self.assertEqual(library.snapshot(), before)
+        self.assertTrue(original.exists())
 
     def test_locked_remove_rejects_an_older_damage_selection_after_repair(self):
         for in_place in (False, True):
