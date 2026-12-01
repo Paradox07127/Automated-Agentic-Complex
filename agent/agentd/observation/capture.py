@@ -6,6 +6,7 @@ Capture judgment is local; authorized image descriptions use the vision object."
 from collections import deque
 import hashlib
 import secrets
+import sqlite3
 import threading
 import time
 
@@ -114,6 +115,15 @@ class Budget:
         """The image went to the model: the reservation is spent for good."""
         self._settle(request_id, "sent")
 
+    def sent_in_transaction(self, request_id, db):
+        """Spend the reservation inside the observation store's transaction."""
+        if self.db is None:
+            return
+        if db is not self.db or not db.in_transaction:
+            raise ValueError("image and capture budget must share the observation transaction")
+        if not self._mark_settled(request_id, "sent", self.clock()):
+            raise sqlite3.IntegrityError("capture reservation is no longer pending")
+
     def release(self, request_id):
         """The image never went out (failed, refused, expired, cancelled): the reservation is given back."""
         with self._lock:
@@ -169,6 +179,7 @@ class CaptureManager:
         self.budget = Budget(clock, db=budget_db, lock=budget_lock)
         self.windows = {}  # window_id -> {"meta", "hash", "ocr_for", "block": None|"secure_input"|"incognito"}
         self.open = {}  # request_id -> (window_id, reason, deadline)
+        self._failed_releases = set()  # uploads whose failed reservations still need to be returned
         self._secure = False  # the last attention heartbeat's secure_input: blocks every window
         self._view = None
         self.observations = {}  # request_id -> one request's record (see _request); leaves pending once
@@ -393,16 +404,27 @@ class CaptureManager:
                 self.budget.sent(request_id)
             self._log("upload", window_id, opened[1], request_id)
         if self.on_image is not None:
-            ident=self.on_image(window_id,request_id,image,meta,capture_valid=lambda:epoch==self.policy_epoch and not self._secure)
-            with self._lock:
-                state=self.windows.get(window_id)
-                if state is not None: state['image_at']=self.clock()
-                if ident:
-                    self.budget.sent(request_id)
-                    self._settle(request_id,'ready',text='Raw image captured; read this revision with observation_image. Ongoing understanding is still processing it.')
-                else:
-                    self.budget.release(request_id)
-                    self._settle(request_id,'cancelled','observation_not_permitted')
+            try:
+                ident = self.on_image(window_id, request_id, image, meta, budget=self.budget,
+                                      capture_valid=lambda: epoch == self.policy_epoch and not self._secure)
+                with self._lock:
+                    state = self.windows.get(window_id)
+                    if state is not None:
+                        state["image_at"] = self.clock()
+                    if ident:
+                        self._settle(request_id, "ready", text="Raw image captured; read this revision with observation_image. Ongoing understanding is still processing it.")
+                    else:
+                        self.budget.release(request_id)
+                        self._settle(request_id, "cancelled", "observation_not_permitted")
+            except sqlite3.Error:
+                with self._lock:
+                    self._settle(request_id, "failed", "capture_failed")
+                    self._failed_releases.add(request_id)
+                    try:
+                        self._release_failed_image(request_id)
+                    except sqlite3.Error:
+                        pass  # the next admission retries the release before reading the remaining budget
+                raise
         else:
             threading.Thread(target=self._describe, args=(window_id, request_id, image, opened[1] in ("look", "look_window")),
                              daemon=True).start()
@@ -722,6 +744,8 @@ class CaptureManager:
     def _image_request(self, window_id, reason, look=False):
         if not self._allowed("screenshots"):
             return "vision_off", None
+        for failed in tuple(self._failed_releases):
+            self._release_failed_image(failed)
         denied = self.budget.check(look=look)
         if denied:
             self._log("deny", window_id, denied)
@@ -729,6 +753,10 @@ class CaptureManager:
         request_id = self._request(window_id, "image", reason, look=look)
         self._log("request", window_id, reason, request_id)
         return None, request_id
+
+    def _release_failed_image(self, request_id):
+        self.budget.release(request_id)
+        self._failed_releases.discard(request_id)
 
     def _request(self, window_id, mode, reason, *, look=False):
         request_id, now = secrets.token_hex(6), self.clock()

@@ -749,7 +749,7 @@ class CaptureTest(unittest.TestCase):
         m = CaptureManager(self.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")), lambda: self.focus,
                            self.log, clock=lambda: self.now, rules=self.rules, vision=FakeVision(), budget_db=db)
         handed = []
-        def on_image(window_id, request_id, image, meta, capture_valid=None):
+        def on_image(window_id, request_id, image, meta, capture_valid=None, *, budget):
             handed.append((meta, capture_valid and capture_valid()))
         m.on_image = on_image
         _, body = m.look()

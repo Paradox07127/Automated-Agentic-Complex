@@ -2,6 +2,7 @@
 import base64
 import json
 from pathlib import Path
+import sqlite3
 import sys
 import time
 import unittest
@@ -11,7 +12,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import test_server
 import test_observation_briefs_http as fixture
 from observation.attention import AttentionStore
-from observation.capture import CaptureManager
+from observation.capture import Budget, CaptureManager
 from observation.blacklist import Blacklist
 from observation.timeline import SEGMENT_S, Timeline
 from support import deny_blacklist  # noqa: E402
@@ -53,6 +54,63 @@ class ObservationHTTPTests(fixture.BriefHTTPFixture):
         self.server.share_page_text=False;self.server.share_typed_text=False;self.server.capture.share_text=False;self.server.capture.vision=None;self.server.sync_privacy()
         self.assertFalse(self.request('GET','/observation/state')[1]['available'])
         self.assertEqual(self.request('GET','/observation/sources')[1]['items'],[])
+
+    def test_capture_frame_and_budget_commit_together_after_failures(self):
+        window = self.ready()
+        capture = self.server.capture
+        capture.budget = Budget(db=self.db, lock=self.server.memory.lock, per_day=2)
+        png = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR' + (16).to_bytes(4, 'big') * 2 + b'pixels'
+        pixels = base64.b64encode(png).decode()
+
+        def admit():
+            status, response = self.request('POST', '/look', {})
+            self.assertEqual(status, 202, response)
+            return response['request_id']
+
+        def upload(ident):
+            return self.request('POST', '/context/image',
+                                {'request_id': ident, 'window_id': window['window_id'], 'png_base64': pixels})
+
+        failed = []
+        for operation, target, column in (
+            (sqlite3.SQLITE_INSERT, 'observation_frames', None),
+            (sqlite3.SQLITE_UPDATE, 'capture_budget', 'state'),
+            (sqlite3.SQLITE_TRANSACTION, 'COMMIT', None),
+        ):
+            with self.subTest(target=target):
+                ident = admit()
+                denied = []
+
+                def reject(action, name, field, _db, _trigger):
+                    if (action, name) == (operation, target) and (column is None or column == field):
+                        denied.append(name)
+                        return sqlite3.SQLITE_DENY
+                    return sqlite3.SQLITE_OK
+
+                self.db.set_authorizer(reject)
+                try:
+                    with patch.object(self.server, 'handle_error'):
+                        self.assertEqual(upload(ident), (500, {'error': 'internal_error', 'route': 'POST /context/image'}))
+                finally:
+                    self.db.set_authorizer(None)
+                self.assertTrue(denied)
+                self.assertFalse(self.db.in_transaction)
+                self.assertEqual(capture.result(ident), 'failed')
+                self.assertIsNone(self.db.execute('SELECT 1 FROM observation_content WHERE image IS NOT NULL').fetchone())
+                self.assertIsNone(self.db.execute('SELECT 1 FROM observation_frames').fetchone())
+                self.assertFalse([event for event in self.server.feed.since(0) if event.get('event') == 'observation'])
+                failed.append(ident)
+
+        first = admit()
+        self.assertEqual(upload(first)[0], 202)
+        self.assertEqual(upload(first), (404, {'error': 'unknown_request'}))
+        second = admit()
+        self.assertEqual(upload(second)[0], 202)
+        self.assertEqual(capture.result(second), 'ready')
+        self.assertEqual(dict(self.db.execute('SELECT request_id,state FROM capture_budget')),
+                         {**dict.fromkeys(failed, 'released'), first: 'sent', second: 'sent'})
+        self.assertEqual(self.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0], 1)
+        self.assertEqual(self.db.execute('SELECT count(*) FROM observation_content WHERE image IS NOT NULL').fetchone()[0], 1)
 
     def test_timeline_summary_ids_read(self):
         self.ready()

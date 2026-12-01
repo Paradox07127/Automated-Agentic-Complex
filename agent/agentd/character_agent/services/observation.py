@@ -539,19 +539,22 @@ class ObservationService:
             for preview,raw,value in previews:self._link_hook_preview(preview,{**json.loads(raw),'value':value})
         return ident
 
-    def ingest_image(self, window_id, request_id, image, metadata, capture_valid=lambda:True):
+    def ingest_image(self, window_id, request_id, image, metadata, capture_valid=lambda:True, *, budget=None):
         _,width,height=image_size(image)
+        settle = None if budget is None else lambda: budget.sent_in_transaction(request_id, self.db)
         ident=self.ingest('screen_keyframe',metadata=metadata|{'window_id':window_id,'request_id':request_id,
             'pixel_width':width,'pixel_height':height,
             'coverage':{'status':'complete','scope':'window_image','reasons':[]}},image=image,
-            source_key=digest(['image',metadata.get('bundle_id'),window_id]),capture_valid=capture_valid)
+            source_key=digest(['image',metadata.get('bundle_id'),window_id]),capture_valid=capture_valid,
+            settle_image_budget=settle)
         return ident
 
     def _allowed_row(self, row):
         attention=getattr(self.server,'attention',None)
         return row['character_id']==self.character and row['consent_epoch']==self.server.consent.snapshot()[1] and self.allowed(row['requires']) and not (attention and attention.blacklist.hides(judged(row['metadata'])))
 
-    def ingest(self, origin, text='', *, metadata=None, image=None, at=None, source_key=None,capture_valid=lambda:True):
+    def ingest(self, origin, text='', *, metadata=None, image=None, at=None, source_key=None,capture_valid=lambda:True,
+               settle_image_budget=None):
         if origin not in ORIGINS: raise ValueError('invalid_observation_origin')
         requires = list(ORIGINS[origin])
         if origin=='input_event' and (metadata or {}).get('kind') in ('live_hook','agent','prompt'):
@@ -601,33 +604,39 @@ class ObservationService:
                 if existing: return existing[0]
             previous = self.db.execute('SELECT id,revision,consent_epoch FROM observation_frames WHERE character_id=? AND source_key=? ORDER BY rowid DESC LIMIT 1',(character,key)).fetchone()
             # A frame of an older consent epoch is no longer readable, so a recapture after a consent change is a new frame.
-            if previous and previous[1]==revision and previous[2]==epoch:
+            duplicate = previous and previous[1]==revision and previous[2]==epoch
+            with self.db:
                 self.db.execute(STORE_CONTENT,(sha,text,image,self.clock()))
-                self.db.execute('UPDATE observation_frames SET at=?,metadata=? WHERE id=?',(at,dump(meta),previous[0]))
-                # A recapture makes an expired frame fresh, so it is queued again.
-                requeued=self.db.execute("DELETE FROM observation_processed WHERE id=? AND analysis_id='expired:fresh'",(previous[0],)).rowcount
+                if duplicate:
+                    ident = previous[0]
+                    self.db.execute('UPDATE observation_frames SET at=?,metadata=? WHERE id=?',(at,dump(meta),ident))
+                    # A recapture makes an expired frame fresh, so it is queued again.
+                    requeued=self.db.execute("DELETE FROM observation_processed WHERE id=? AND analysis_id='expired:fresh'",(ident,)).rowcount
+                    pending = requeued or not self.db.execute('SELECT 1 FROM observation_processed WHERE id=?',(ident,)).fetchone()
+                else:
+                    ident = 'obs-'+uuid.uuid4().hex
+                    self.db.execute('INSERT INTO observation_frames VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                        (ident,character,at,origin,key,revision,epoch,dump(requires),dump(meta),sha,previous[0] if previous else None))
+                    older=[r[0] for r in self.db.execute("SELECT id FROM observation_frames WHERE character_id=? AND source_key=? AND json_type(metadata,'$.nodes')='array'",(character,key)) if r[0]!=ident]
+                    if older:
+                        # A tree stays only on the newest frame, the base _view diffs it against, and frames a run is reading.
+                        base=self.db.execute(INTERPRETED,(character,key)).fetchone() or previous
+                        keep={base[0] if base else None,*getattr(self,'_owner',self).reading}
+                        for old in older:
+                            if old in keep: continue
+                            stripped=json.loads(self.db.execute('SELECT metadata FROM observation_frames WHERE id=?',(old,)).fetchone()[0])
+                            nodes=stripped.pop('nodes')
+                            self.db.execute('UPDATE observation_frames SET metadata=? WHERE id=?',(dump({**stripped,'nodes_sha256':digest(nodes),'nodes_count':len(nodes)}),old))
+                    if input_fingerprint: self.db.execute('INSERT INTO observation_input_identity VALUES(?,?)',(input_fingerprint,ident))
+                    if self.db.execute("SELECT value FROM memory_settings WHERE key='observation_permission_signature'").fetchone()!=(permission_signature,):
+                        self.db.execute("INSERT OR REPLACE INTO memory_settings(key,value) VALUES('observation_permission_signature',?)",(permission_signature,))
+                if settle_image_budget is not None:
+                    settle_image_budget()
+            if duplicate:
                 # A pending frame's new time moves the run's due time.
-                if requeued or not self.db.execute('SELECT 1 FROM observation_processed WHERE id=?',(previous[0],)).fetchone(): self._queue_moved()
-                self.db.commit()
-                return previous[0]
-            ident = 'obs-'+uuid.uuid4().hex
-            self.db.execute(STORE_CONTENT,(sha,text,image,self.clock()))
-            self.db.execute('INSERT INTO observation_frames VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                (ident,character,at,origin,key,revision,epoch,dump(requires),dump(meta),sha,previous[0] if previous else None))
-            older=[r[0] for r in self.db.execute("SELECT id FROM observation_frames WHERE character_id=? AND source_key=? AND json_type(metadata,'$.nodes')='array'",(character,key)) if r[0]!=ident]
-            if older:
-                # A tree stays only on the newest frame, the base _view diffs it against, and frames a run is reading.
-                base=self.db.execute(INTERPRETED,(character,key)).fetchone() or previous
-                keep={base[0] if base else None,*getattr(self,'_owner',self).reading}
-                for old in older:
-                    if old in keep: continue
-                    stripped=json.loads(self.db.execute('SELECT metadata FROM observation_frames WHERE id=?',(old,)).fetchone()[0])
-                    nodes=stripped.pop('nodes')
-                    self.db.execute('UPDATE observation_frames SET metadata=? WHERE id=?',(dump({**stripped,'nodes_sha256':digest(nodes),'nodes_count':len(nodes)}),old))
-            if input_fingerprint: self.db.execute('INSERT INTO observation_input_identity VALUES(?,?)',(input_fingerprint,ident))
-            if self.db.execute("SELECT value FROM memory_settings WHERE key='observation_permission_signature'").fetchone()!=(permission_signature,):
-                self.db.execute("INSERT OR REPLACE INTO memory_settings(key,value) VALUES('observation_permission_signature',?)",(permission_signature,))
-            self.db.commit()
+                if pending:
+                    self._queue_moved()
+                return ident
         self.dirty_at = self.clock();self._queue_moved()
         self.server.feed.publish('observation',{'id':ident,'state':'captured','origin':origin,'at':at})
         return ident
