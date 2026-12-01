@@ -3387,15 +3387,20 @@ class CharacterSwitchTest(FeedServerCase):
         [(causes,)] = db.execute("SELECT causes FROM character_state WHERE character_id = 'aster'").fetchall()
         self.assertEqual([c["cause"] for c in json.loads(causes)], ["user_spoke"])  # the one she left is kept
 
-    def test_corrupt_character_state_leaves_the_old_state_until_retry(self):
+    def test_corrupt_character_state_leaves_the_old_state_and_no_target_topic_until_retry(self):
+        from personal.history import History
         directory = self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32"))
         db = self.enterContext(contextlib.closing(open_store(Path(directory) / "agentd.sqlite")))
         state = CharacterState(db, lambda cid: None, clock=lambda: self.now[0])
         state.use("aster")
         self.server.state = state
+        history = self.server.history = History(db, lock=db._idle_lock, character_id="aster")
         self.addCleanup(setattr, self.server, "state", None)
+        original_topic = history.conversations.active
+        self.assertEqual(history.conversations.list("birch"), [])
         before = self.request("GET", "/character/state")
         switch_id = self.prepare()[1]["switch_id"]
+        self.server.switch["mouth"].max_turns = 8
         with db:
             db.execute("INSERT INTO character_state VALUES (?, ?, ?, ?, ?)",
                        ("birch", "damaged", 0.2, "[]", self.now[0] - 1))
@@ -3403,10 +3408,36 @@ class CharacterSwitchTest(FeedServerCase):
         self.assertEqual((status, body["error"]), (500, "commit_failed"))
         self.assertEqual(self.request("GET", "/character/state"), before)
         self.assertEqual(self.state()["switching"]["switch_id"], switch_id)
+        self.assertEqual(history.conversations.active, original_topic)
+        self.assertEqual(history.conversations.list("birch"), [])
         with db:
             db.execute("UPDATE character_state SET energy = 0.8 WHERE character_id = 'birch'")
-        self.assertEqual(self.commit(switch_id), (200, {"id": "birch", "character_generation": 1}))
+        with unittest.mock.patch.object(history, "window", side_effect=sqlite3.OperationalError("read failed")):
+            self.assertEqual(self.commit(switch_id)[0], 500)
+        self.assertEqual(self.request("GET", "/character/state"), before)
+        self.assertEqual(history.conversations.list("birch"), [])
+        with db:
+            db.execute("CREATE TEMP TRIGGER reject_birch_topic BEFORE INSERT ON conversations "
+                       "WHEN NEW.character_id='birch' BEGIN SELECT RAISE(ABORT, 'topic write refused'); END")
+        self.assertEqual(self.commit(switch_id)[0], 500)
+        self.assertEqual(self.request("GET", "/character/state"), before)
+        self.assertEqual(history.conversations.list("birch"), [])
+        with db:
+            db.execute("DROP TRIGGER reject_birch_topic")
+        read_window = history.window
+
+        def after_state_preparation(*args, **kwargs):
+            state.on_event("user_spoke")
+            return read_window(*args, **kwargs)
+
+        with unittest.mock.patch.object(history, "window", side_effect=after_state_preparation):
+            self.assertEqual(self.commit(switch_id), (200, {"id": "birch", "character_generation": 1}))
         self.assertEqual(self.request("GET", "/character/state")[1]["character_id"], "birch")
+        self.assertIs(state._lock, history.lock)
+        self.assertNotEqual(history.conversations.active, original_topic)
+        self.assertEqual(len(history.conversations.list("birch")), 1)
+        (causes,) = db.execute("SELECT causes FROM character_state WHERE character_id='aster'").fetchone()
+        self.assertEqual([cause["cause"] for cause in json.loads(causes)], ["user_spoke"])
 
 
 class SpeechStreamTest(FeedServerCase):

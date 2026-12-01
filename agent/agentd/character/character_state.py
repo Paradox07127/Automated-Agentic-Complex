@@ -65,7 +65,14 @@ class CharacterState:
         self.character = None
         self.retention = lambda: None  # -> seconds a character_state_log row is kept, None to keep every row
 
-    def use(self, character_id):
+    def prepare_use(self, character_id, *, now=None):
+        """Load and advance the incoming state before any live state is published."""
+        with self._lock:
+            staged = CharacterState(self.db, self.profiles, self.clock)
+            staged._load(character_id, self.clock() if now is None else now)
+            return staged
+
+    def use(self, character_id, *, prepared=None):
         """Write the character it leaves. A failed load leaves that character in use."""
         with self._lock:
             now = self.clock()
@@ -74,9 +81,9 @@ class CharacterState:
                 with self.db:
                     self._write()
             # Keep the state object shared by the server and spatial loop intact until loading succeeds.
-            staged = CharacterState(self.db, self.profiles, self.clock)
+            staged = self.prepare_use(character_id, now=now) if prepared is None else prepared
+            staged._advance(now)
             staged.retention = self.retention
-            staged._load(character_id, now)
             self.__dict__.update(vars(staged))
 
     def _load(self, character_id, now):
