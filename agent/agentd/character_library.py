@@ -3,6 +3,7 @@
 Only data is installed. Native resource/ABI/GPU checks remain the renderer's job;
 an installed package is not a claim of visual or hardware acceptance.
 """
+from contextlib import suppress
 import copy
 import hashlib
 import json
@@ -663,8 +664,10 @@ class Library:
             if progress: progress("write", 0.6)
             packages = self.materialize(old, package, deep=verified is None, private=verified is not None)
             if progress: progress("publish", 0.95)
-            self.discard_uninstall(package.id)
             snapshot = self.publish(packages)
+            # The installed entry fences off old cleanup even if its receipt cannot be discarded here.
+            with suppress(OSError):
+                self.discard_uninstall(package.id)
             # What a running process still holds open stays until the shell prunes the library at the next launch.
             if current is not None: shutil.rmtree(current.root, ignore_errors=True)
             return snapshot

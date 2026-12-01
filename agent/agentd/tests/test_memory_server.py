@@ -711,6 +711,15 @@ class UninstallCleanupTest(MemoryServerCase):
         self.assertIn("reinstalled", self.fact_ids())
         self.assertIsNotNone(self.state.db.execute("SELECT 1 FROM character_state WHERE character_id='shared'").fetchone())
 
+    def test_failed_reinstall_before_catalog_publication_keeps_the_old_intent(self):
+        path = self.remove()
+        with patch.object(self.library, "publish", side_effect=OSError("catalog publication interrupted")):
+            with self.assertRaisesRegex(OSError, "catalog publication interrupted"):
+                self.library.install(self.source)
+        self.assertEqual(self.library.snapshot()["characters"], [])
+        self.assertEqual(self.request("DELETE", path)[1]["stage"], "complete")
+        self.assertEqual(self.fact_ids(), {'profile', 'aster', 'global'})
+
     def test_other_data_directory_and_other_intent_cannot_use_the_authorization(self):
         path = self.remove()
         with patch.object(self.server, "state_dir", self.server.state_dir / "different-profile"):
