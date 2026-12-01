@@ -1,6 +1,41 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ChildState } from '../common/agentd.ts';
 import type { AvatarHello } from '../common/c3.ts';
+import type { Config } from '../common/config.ts';
+import { asObject } from '../common/json.ts';
+import type { ToolResult } from './ops/context.ts';
+
+type StartupConfig = Pick<Config, 'characterCatalog' | 'damagedCharacters' | 'agentdDir'>;
+/** character_tool.py with `args`. */
+type RunCharacterTool = (args: string[]) => Promise<ToolResult>;
+
+/** Whether `id` may start: false when the catalog or `character_tool startup` reports its package damaged; throws when the
+ *  check does not finish. */
+export async function verifyStartupRole(c: StartupConfig, id: string, run: RunCharacterTool): Promise<boolean> {
+  const damaged = c.damagedCharacters?.includes(id) === true;
+  if (c.characterCatalog === null || !existsSync(join(c.agentdDir, 'character_tool.py'))) return !damaged;
+  const reply = await run(['startup', '--catalog', c.characterCatalog, '--character', id]);
+  if (reply.status !== 0) throw new Error(reply.stderr || '角色包启动校验未完成');
+  const value = asObject(JSON.parse(reply.last))?.character;
+  if (value === null) return false;
+  if (value !== id) throw new Error('角色包启动校验结果不匹配');
+  return !damaged;
+}
+
+/** The role the app starts without, waiting for recovery: `selected` when its package is damaged, else null. A check that
+ *  does not finish leaves the catalog's verdict: a healthy install still starts. */
+export async function blockedStartupRole(c: StartupConfig, selected: string, run: RunCharacterTool,
+  log: (line: string) => void): Promise<string | null> {
+  if (selected === '') return null;
+  try {
+    return await verifyStartupRole(c, selected, run) ? null : selected;
+  } catch (error) {
+    log(`character ${selected} startup check unknown: ${error instanceof Error ? error.message : String(error)}`);
+    return c.damagedCharacters?.includes(selected) === true ? selected : null;
+  }
+}
 
 interface Child {
   select(id: string | null): Promise<void>;

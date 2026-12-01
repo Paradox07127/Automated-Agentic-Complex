@@ -6,7 +6,7 @@ import {
   type NativeImage, type Rectangle, type WebContents,
 } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, release } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
@@ -120,7 +120,7 @@ import { rendererReports } from './renderer/reports.ts';
 import { liveSaved } from './renderer/saved.ts';
 import { WeatherDriver } from './renderer/weather.ts';
 import { type Loading, lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
-import { activateRoleFromEmpty } from './role-recovery.ts';
+import { activateRoleFromEmpty, blockedStartupRole, verifyStartupRole } from './role-recovery.ts';
 import { singleInstance } from './single-instance.ts';
 import { TitleOverlay, titleNames, titleScreen } from './title/overlay.ts';
 import { ServiceSupervisor } from './services/supervisor.ts';
@@ -243,17 +243,9 @@ let blockedStartup: string | null = null;
 let activatingRendererRole: string | null = null;
 let activatingAgentdRole: string | null = null;
 
-async function verifyStartupRole(c: Config, id: string): Promise<boolean> {
-  const damaged = c.damagedCharacters?.includes(id) === true;
-  if (c.characterCatalog === null || !existsSync(join(c.agentdDir, 'character_tool.py'))) return !damaged;
-  const reply = await runAgentdTool(c.python, PYTHON_FLAGS, c.agentdDir, 'character_tool.py',
-    ['startup', '--catalog', c.characterCatalog, '--character', id], undefined, AbortSignal.timeout(20_000));
-  if (reply.status !== 0) throw new Error(reply.stderr || '角色包启动校验未完成');
-  const value = asObject(JSON.parse(reply.last))?.character;
-  if (value === null) return false;
-  if (value !== id) throw new Error('角色包启动校验结果不匹配');
-  return !damaged;
-}
+/** `character_tool startup` on `c`'s python. */
+const startupTool = (c: Config) => (args: string[]) =>
+  runAgentdTool(c.python, PYTHON_FLAGS, c.agentdDir, 'character_tool.py', args, undefined, AbortSignal.timeout(20_000));
 
 function childCharacter(c: Config): string {
   return blockedStartup === null ? launchCharacter(c, lastCharacter(c.supportDir)) : '';
@@ -262,11 +254,10 @@ function childCharacter(c: Config): string {
 try {
   if (bootstrapError !== null) throw bootstrapError;
   config = loadConfig(configPath);
-  const selected = startupCharacter(config, lastCharacter(config.supportDir));
-  if (selected !== '' && !await verifyStartupRole(config, selected)) {
-    blockedStartup = selected;
-    appendLog(config.supportDir, 'companion', `character ${selected} unavailable at startup`);
-  }
+  const support = config.supportDir;
+  const selected = startupCharacter(config, lastCharacter(support));
+  blockedStartup = await blockedStartupRole(config, selected, startupTool(config), (line) => appendLog(support, 'companion', line));
+  if (blockedStartup !== null) appendLog(support, 'companion', `character ${selected} unavailable at startup`);
 } catch (e) {
   config = null;
   appendLog(supportDir, 'companion', configLogLine(e));
@@ -546,7 +537,7 @@ async function recoverRole(id: string, repaired = false, owner?: CharacterHold) 
   const hold = owner ?? switcher?.hold();
   if (!hold || !switcher?.ownsHold(hold)) return { ok: false as const, stage: 'prepare' as const, reason: 'busy' };
   try {
-    if (!await verifyStartupRole(config, id)) return { ok: false as const, stage: 'prepare' as const, reason: 'invalid_package' };
+    if (!await verifyStartupRole(config, id, startupTool(config))) return { ok: false as const, stage: 'prepare' as const, reason: 'invalid_package' };
     const client = new AgentdClient(agentdClient.runtimePath, 2);
     const outcome = await activateRoleFromEmpty(id, {
       backend: {

@@ -1147,6 +1147,21 @@ test('a stale damaged entry is rejected before confirmation or when the library 
   }
 });
 
+test('a failed damage scan still lists the healthy roles and lists an unreadable one as damaged', async () => {
+  const f = fixture();
+  try {
+    catalog(f, ['si', 'birch'], 'si');
+    healthyDefinition(f, 'birch');
+    f.tool = () => ({ last: '', status: 1, stderr: 'Traceback: boom\n' });
+    const list = await f.call('character.list') as { id: string; damaged?: boolean }[];
+    assert.ok(Array.isArray(list), JSON.stringify(list));
+    assert.deepEqual(list.map(({ id, damaged }) => ({ id, damaged })), [{ id: 'si', damaged: true }, { id: 'birch', damaged: undefined }]);
+    assert.ok(f.calls.some((call) => call.startsWith('log character damage scan failed')), JSON.stringify(f.calls));
+  } finally {
+    await f.done();
+  }
+});
+
 test('character.removePackage of another character runs character_tool remove while holding the switch, refreshes the roster and the preview', async () => {
   let previews = 0;
   const f = fixture({ preview: { packagesChanged: () => { previews += 1; } } as unknown as PreviewHost });
@@ -1312,14 +1327,17 @@ test('character.removePackage reconciles when the role switched to is missing fr
   }
 });
 
-test('character.removePackage releases ownership when the successful tool reply has no valid roster', async () => {
-  const f = fixture();
+test('character.removePackage releases ownership and refreshes the committed roster when the successful tool reply has no valid roster', async () => {
+  let previews = 0;
+  const f = fixture({ preview: { packagesChanged: () => { previews += 1; } } as unknown as PreviewHost });
   try {
     catalog(f, ['si'], 'si');
     f.tool = () => ({ last: '{}', status: 0, stderr: '' });
     assert.deepEqual(await f.call('character.removePackage', 'si'),
       { ok: false, reason: 'internal_error', detail: '角色工具未返回有效的卸载名册' });
-    assert.deepEqual(f.calls, ['tool held=true']);
+    assert.deepEqual(f.calls.filter((call) => !call.startsWith('log ')), ['tool held=true']);
+    assert.equal(f.rosters, 1);
+    assert.equal(previews, 1);
     assert.equal(f.switcher.held, false);
   } finally {
     await f.done();

@@ -167,12 +167,13 @@ test('character.list rescans the changed definition or directory while the sibli
   assert.deepEqual(await sizeList(call), second);
   assert.deepEqual([scans(id), scans('cedar')], [2, 1]);
 
-  // Recreate the same path with the same definition but another actual unindexed file.
+  // An external same-version reinstall at the same path, with another actual unindexed file, publishes another digest.
   const parked = join(dir, 'retired');
   renameSync(folder, parked);
   mkdirSync(folder);
-  writeFileSync(def, readFileSync(join(parked, 'character.json')));
+  writeFileSync(def, JSON.stringify({ ...input, version: '1.2.222', build: 2 }));
   writeFileSync(join(folder, 'unindexed.bin'), Buffer.alloc(300));
+  publishSizeCatalog(dir, [id, 'cedar']);
   assert.deepEqual(await sizeList(call), [[id, bytes(dir, id) + 300], first[1]]);
   assert.deepEqual([scans(id), scans('cedar')], [3, 1]);
 
@@ -183,7 +184,7 @@ test('character.list rescans the changed definition or directory while the sibli
   assert.deepEqual([scans(id), scans('cedar')], [4, 1], 'a removed role loses its cache slot even if its files were kept');
 })());
 
-test('character.list shares a pending scan and does not reuse its result after a same-path replacement', { timeout: 3000 }, (t) => withDir(async (dir, fake) => {
+test('character.list shares a pending scan; a file gone during it fails no list and is measured again at the next read', { timeout: 3000 }, (t) => withDir(async (dir, fake) => {
   const scanned = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
   const id = 'si', folder = join(dir, 'library', id);
   writeFileSync(join(folder, 'asset.bin'), Buffer.alloc(100));
@@ -200,22 +201,18 @@ test('character.list shares a pending scan and does not reuse its result after a
   try {
     await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(scans(id), 1);
-    const parked = join(dir, 'retired');
-    renameSync(folder, parked);
-    mkdirSync(folder);
-    writeFileSync(join(folder, 'character.json'), readFileSync(join(parked, 'character.json')));
-    writeFileSync(join(folder, 'asset.bin'), Buffer.alloc(500));
-
-    assert.deepEqual(await sizeList(call), [[id, bytes(dir, id) + 500]]);
-    assert.equal(scans(id), 2);
+    rmSync(join(folder, 'asset.bin'));
   } finally {
     resume.resolve();
   }
   for (const reply of await Promise.all([earlier, concurrent])) {
-    assert.deepEqual(reply, { ok: false, error: { code: 'failed', detail: 'package directory changed during size scan' } });
+    assert.ok(reply.ok, JSON.stringify(reply));
+    assert.deepEqual((reply.value as { bytes: number }[]).map((row) => row.bytes), [bytes(dir, id)]);
   }
-  assert.deepEqual(await sizeList(call), [[id, bytes(dir, id) + 500]]);
-  assert.equal(scans(id), 2, 'the older rejection did not evict the new measurement');
+  assert.deepEqual(await sizeList(call), [[id, bytes(dir, id)]]);
+  assert.equal(scans(id), 2);
+  assert.deepEqual(await sizeList(call), [[id, bytes(dir, id)]]);
+  assert.equal(scans(id), 2, 'a complete scan is kept');
 })());
 
 test('character.list measures legacy definitions on each read when there is no trustworthy digest', withDir(async (dir, fake) => {

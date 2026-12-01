@@ -30,7 +30,7 @@ import { saveLastAppearance } from '../placement/store.ts';
 import { filesOrFolderProperties } from '../platform/index.ts';
 import { lastAppearance } from '../renderer/looks.ts';
 import {
-  containedPackagePath, containedRealPath, loadCatalogCharacter, matchesCatalogPublication, readCatalogDocument, readCatalogEntry, readJsonObject,
+  type CatalogEntry, containedPackagePath, containedRealPath, loadCatalogCharacter, matchesCatalogPublication, readCatalogDocument, readCatalogEntry, readJsonObject,
 } from '../catalog.ts';
 import type { Ops, OpsContext, ToolResult } from './context.ts';
 import { watch } from './events.ts';
@@ -216,38 +216,19 @@ async function currentCharacter(ctx: OpsContext): Promise<string | null> {
   return ctx.switcher?.current ?? null;
 }
 
-interface PackageSizeSlot {
-  reference: string;
-  measurement?: { dir: string; identity: string; bytes: Promise<number> };
-}
-
-function packageDirectoryIdentity(dir: string): string {
-  const st = lstatSync(dir, { bigint: true });
-  if (!st.isDirectory()) throw new Error('package directory changed during size scan');
-  return `${st.dev}:${st.ino}:${st.ctimeNs}`;
-}
-
-/** Recursively count logical file bytes, sharing the scan for the same published directory. */
-function packageBytes(dir: string, slot: PackageSizeSlot | undefined): Promise<number> {
-  const identity = packageDirectoryIdentity(dir);
-  const cached = slot?.measurement;
-  if (cached?.dir === dir && cached.identity === identity) return cached.bytes;
-  const bytes: Promise<number> = (async () => {
-    let total = 0;
-    for (const e of await readdir(dir, { recursive: true, withFileTypes: true })) {
-      if (!e.isFile()) continue;
-      const st = await lstat(join(e.parentPath, e.name));
-      if (!st.isFile()) throw new Error('package directory changed during size scan');
-      total += st.size;
-    }
-    if (packageDirectoryIdentity(dir) !== identity) throw new Error('package directory changed during size scan');
-    return total;
-  })().catch((error: unknown) => {
-    if (slot?.measurement?.bytes === bytes) delete slot.measurement;
-    throw error;
-  });
-  if (slot !== undefined) slot.measurement = { dir, identity, bytes };
-  return bytes;
+/** The logical bytes of every file under a package directory; `changed` when a file went away during the scan. */
+async function measurePackage(dir: string): Promise<{ bytes: number; changed: boolean }> {
+  let bytes = 0, changed = false;
+  for (const e of await readdir(dir, { recursive: true, withFileTypes: true })) {
+    if (!e.isFile()) continue;
+    const st = await lstat(join(e.parentPath, e.name)).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw error;
+    });
+    if (st?.isFile() === true) bytes += st.size;
+    else changed = true;
+  }
+  return { bytes, changed };
 }
 
 /** The directory of the library's `current.json`, which the tools take as `--library`. */
@@ -505,7 +486,25 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   type Damage = { definition: string; selection: string };
   let damaged = new Map<string, Damage>();
   let checkingDamage: Promise<Map<string, Damage>> | null = null;
-  let packageSizes = new Map<string, PackageSizeSlot>();
+  /** Package sizes by catalog definition and its sha256, which an install at the same path changes. */
+  const packageSizes = new Map<string, Promise<number>>();
+
+  /** `dir`'s size, shared by the reads of one published definition (`key`; null: measured at each read). A scan that saw a
+   *  file go away is measured again at the next read. */
+  function packageBytes(dir: string, key: string | null): Promise<number> {
+    const cached = key === null ? undefined : packageSizes.get(key);
+    if (cached !== undefined) return cached;
+    const forget = () => { if (key !== null && packageSizes.get(key) === measured) packageSizes.delete(key); };
+    const measured: Promise<number> = measurePackage(dir).then(({ bytes, changed }) => {
+      if (changed) forget();
+      return bytes;
+    }, (error: unknown) => {
+      forget();
+      throw error;
+    });
+    if (key !== null) packageSizes.set(key, measured);
+    return measured;
+  }
 
   /** A single probe for concurrent roster reads. Keeps the CLI's recovery decision separate from art/preview availability. */
   function scanDamage(catalog: string): Promise<Map<string, Damage>> {
@@ -520,9 +519,6 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           typeof row.selection !== 'string' || !/^[a-f0-9]{64}$/.test(row.selection)) throw new Error('invalid damage entry');
         return [row.id as string, { definition: row.definition, selection: row.selection }];
       }));
-    }).catch((e: unknown) => {
-      ctx.log(`character damage scan failed: ${e instanceof Error ? e.message : String(e)}`);
-      return new Map<string, Damage>();
     }).finally(() => { checkingDamage = null; });
     return checkingDamage;
   }
@@ -736,29 +732,35 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const current = await currentCharacter(ctx);
       try {
         const doc = readCatalogDocument(catalog);
-        // An older in-flight list keeps its own slots. Only unchanged references share them.
-        const sizes = new Map<string, PackageSizeSlot>();
-        for (const entry of doc.entries) {
-          const ref = entry.definitionRef;
-          if (ref === undefined) continue;
-          const reference = JSON.stringify([catalog, ref.file, ref.sha256, ref.byte_count]);
-          const previous = packageSizes.get(entry.id);
-          sizes.set(entry.id, previous?.reference === reference ? previous : { reference });
-        }
-        packageSizes = sizes;
-        damaged = doc.entries.length > 0 ? await scanDamage(catalog) : new Map();
+        const sizeKey = (entry: CatalogEntry) =>
+          (entry.definitionRef === undefined ? null : JSON.stringify([catalog, entry.definition, entry.definitionRef.sha256]));
+        const published = new Set(doc.entries.map(sizeKey));
+        for (const key of packageSizes.keys()) if (!published.has(key)) packageSizes.delete(key);
+        // Without the scan, a row that cannot be read is listed as the scan would list it.
+        let scanFailed = false;
+        damaged = doc.entries.length === 0 ? new Map() : await scanDamage(catalog).catch((e: unknown) => {
+          ctx.log(`character damage scan failed: ${e instanceof Error ? e.message : String(e)}`);
+          scanFailed = true;
+          return new Map<string, Damage>();
+        });
+        const damagedEntry = (entry: CatalogEntry) => {
+          let listed = characterEntry({ id: entry.id }, entry.id, false);
+          try {
+            listed = characterEntry(readCatalogEntry(doc.root, entry, { strictSymlinks: true }).json, entry.id, false);
+          } catch { /* the unrecoverable label is still named by the catalog ID */ }
+          return { ...listed, damaged: true };
+        };
         const realRoot = realpathSync(dirname(catalog));
         return await Promise.all(doc.entries.map(async (entry) => {
-          if (damaged.get(entry.id)?.definition === entry.definition) {
-            let listed = characterEntry({ id: entry.id }, entry.id, false);
-            try {
-              listed = characterEntry(readCatalogEntry(doc.root, entry, { strictSymlinks: true }).json, entry.id, false);
-            } catch { /* the unrecoverable label is still named by the catalog ID */ }
-            return { ...listed, damaged: true };
+          if (damaged.get(entry.id)?.definition === entry.definition) return damagedEntry(entry);
+          let read: ReturnType<typeof readCatalogEntry>;
+          try {
+            read = readCatalogEntry(doc.root, entry, { onEscape: () => new Error('missing_or_escaping_file') });
+          } catch (e) {
+            if (scanFailed) return damagedEntry(entry);
+            throw e;
           }
-          const { pkgDir: defDir, json: parsed } = readCatalogEntry(doc.root, entry, {
-            onEscape: () => new Error('missing_or_escaping_file'),
-          });
+          const { pkgDir: defDir, json: parsed } = read;
           const active = entry.id === current;
           let pkgDir: string | null = null;
           try {
@@ -775,7 +777,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
             stage = pkgDir !== null && hasStage(pkgDir, parsed, entry.id);
           } catch { /* an unreadable bundle or presentation document: no showcase */ }
           const listed = { ...characterEntry(parsed, entry.id, active), version: typeof version === 'string' ? version : '', stage, ...art,
-            ...(pkgDir !== null && { bytes: await packageBytes(pkgDir, sizes.get(entry.id)) }) };
+            ...(pkgDir !== null && { bytes: await packageBytes(pkgDir, sizeKey(entry)) }) };
           return active ? { ...listed, ...looksOf(ctx, entry.id, defDir) } : listed;
         }));
       } catch (e) {
@@ -931,6 +933,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         let ids: unknown;
         try { ids = resultLine(reply.last).ids; } catch { /* Validate the result below. */ }
         if (!Array.isArray(ids) || ids.some((entry) => characterArg(entry) === null || entry === id)) {
+          // The removal is committed: the roster is read again before the failure is reported.
+          damaged.delete(id);
+          ctx.library!.rosterChanged();
+          ctx.preview?.packagesChanged();
+          ctx.log(`character removal ${id}: no valid roster in the tool's reply`);
           return { ok: false, reason: 'internal_error', detail: '角色工具未返回有效的卸载名册' };
         }
         const emptied = ids.length === 0;
