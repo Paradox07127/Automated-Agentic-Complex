@@ -6,6 +6,7 @@ import threading
 
 from brain.language import SUPPORTED
 from brain.persona import BASE_LANGUAGE, LOCALIZED
+from fsutil import atomic_write_json
 
 
 def effective(server, cid=None):
@@ -67,3 +68,12 @@ class Bindings:
     def voice(self, cid):
         voice = self.effective(cid)["voice"]
         return None if voice is None else (voice["voice_id"], voice["language"])
+
+    def set_voice(self, cid, voice_id, language):
+        """Bind cid to the user's voice voice_id in language and save it as the next revision."""
+        with self._lock:
+            characters = {**self._characters,
+                          cid: {**self._characters.get(cid, {}), "voice": {"voice_id": voice_id, "language": language}}}
+            atomic_write_json(self.path, {"revision": self.revision + 1, "characters": characters})
+            self.revision += 1
+            self._characters = characters

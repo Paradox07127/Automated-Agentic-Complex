@@ -115,14 +115,13 @@ class VoiceCheckTest(unittest.TestCase):
                          [("GET", "/tts/health"), ("POST", "/tts/speech_stream")])
         self.assertEqual(tts.requests[-1][2], "Bearer test-token")
         body = tts.requests[-1][3]
-        self.assertEqual(set(body), {"character", "language", "text", "allow_unvalidated_pilot", "accelerated",
+        self.assertEqual(set(body), {"character", "language", "text", "accelerated",
                                     "session_epoch", "turn_id", "speech_id", "expires_at_ms", "utterance_id",
                                     "clause_id", "clause_index", "spoken_text_revision", "voice_profile_id",
                                     "interrupt_policy", "turn_generation", "trace_id"})
         self.assertEqual((body["character"], body["language"]), ("si", "ja"))
         self.assertTrue(body["text"])
         self.assertLessEqual(len(body["text"]), 50)
-        self.assertIs(body["allow_unvalidated_pilot"], True)
         self.assertIs(body["accelerated"], True)
         self.assertEqual((body["clause_index"], body["spoken_text_revision"], body["turn_generation"]), (0, 1, 0))
         self.assertEqual(body["interrupt_policy"], "immediate")

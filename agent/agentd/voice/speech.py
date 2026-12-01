@@ -483,7 +483,7 @@ class SpeechRelay:
         ids = {"session_epoch": self.epoch, "turn_id": speech.turn_id, "speech_id": speech.speech_id}
         expires_at_ms = int(time.time() * 1000) + EXPIRES_MS
         body = json.dumps({"character": self.character, "language": self.language, "text": text,
-                           "allow_unvalidated_pilot": True, "accelerated": True,
+                           "accelerated": True,
                            **(self.tuning() if self.tuning else {}), **ids, **(speech.v2 or {}),
                            "expires_at_ms": expires_at_ms}).encode()
         last_seq, sent, ended, first_audio, failure = None, 0, False, None, "empty_stream"

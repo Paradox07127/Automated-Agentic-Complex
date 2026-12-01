@@ -138,6 +138,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/voice/reset', templates: ['/voice/reset'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai', noBody: ['/voice/reset'] },
   { method: 'POST', path: '/voice/test', templates: ['/voice/test'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai' },
   { method: 'POST', path: '/voice/preview', templates: ['/voice/preview'], class: 'write', surfaces: ['main'], plugin: 'light_ai' },
+  { method: 'POST', path: '/voice/packs', templates: ['/voice/packs'], class: 'write', surfaces: ['main'], plugin: 'light_ai' },
   { method: 'POST', path: '/voice/token', templates: ['/voice/token'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai' },
   { method: 'POST', path: '/turn/cancel', templates: ['/turn/cancel'], class: 'write', surfaces: ['main', 'stack'], plugins: ['light_ai', 'harness_bridge'] },
   { method: 'POST', path: '/character', templates: ['/character'], class: 'host_only', surfaces: [] },
@@ -272,8 +273,8 @@ export type AgentdRouteKey =
   | 'POST /integration/reminders' | `GET /integration/reminders/${string}` | 'GET /integration/memory'
   | 'POST /integration/memory' | 'GET /integration/timeline' | 'POST /integrations/hooks/disconnect'
   | 'POST /context/privacy/sync' | 'POST /chat/prewarm' | 'POST /say' | 'POST /speech/cancel' | 'POST /speech/playback'
-  | 'POST /voice/reset' | 'POST /voice/test' | 'POST /voice/preview' | 'POST /voice/token' | 'POST /turn/cancel'
-  | 'POST /character' | 'POST /user/coarse' | 'POST /context/attention' | 'POST /context/events'
+  | 'POST /voice/reset' | 'POST /voice/test' | 'POST /voice/preview' | 'POST /voice/packs' | 'POST /voice/token'
+  | 'POST /turn/cancel' | 'POST /character' | 'POST /user/coarse' | 'POST /context/attention' | 'POST /context/events'
   | 'POST /context/timeline' | 'GET /context/timeline/summaries' | 'POST /sessions' | 'POST /context/text'
   | 'POST /context/image' | 'POST /look' | 'POST /trace/events' | 'POST /memory/facts' | 'POST /feedback'
   | 'POST /blacklist' | 'POST /blacklist/defaults' | 'POST /blacklist/mode' | 'POST /reset' | 'POST /behavior/receipts'

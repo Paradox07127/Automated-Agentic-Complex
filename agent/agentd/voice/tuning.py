@@ -98,6 +98,7 @@ def profiles(relay, character, language):
                 return [], f"http_{status}"
             listed = json.loads(raw)
             found.append({"id": profile, "variant": entry.get("variant") or "v5dev", "postprocess": entry.get("postprocess"),
+                          "version": entry.get("version"),
                           "defaults": {field: parameters.get(field) for field in INFERENCE},
                           "default_reference_id": listed["default_reference_id"], "references": listed["references"]})
         return found, None

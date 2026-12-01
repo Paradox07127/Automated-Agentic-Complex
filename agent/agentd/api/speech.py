@@ -1,5 +1,5 @@
-"""POST /say, /speech/cancel, /speech/playback, /turn/cancel, /feedback, /voice/reset and /voice/preview, GET /speech
-and /voice/reference, and GET and PUT /characters/<id>/voice."""
+"""POST /say, /speech/cancel, /speech/playback, /turn/cancel, /feedback, /voice/reset, /voice/preview and /voice/packs,
+GET /speech and /voice/reference, and GET and PUT /characters/<id>/voice."""
 import json
 import os
 from urllib.parse import parse_qs, urlparse
@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlparse
 from daemon.constants import FEEDBACK, MAX_SAY, say_text
 from voice.speech import REASONS, endpoint, port
 from api.views import _is_dir
+from voice import packs
 from voice.tuning import PROFILE, profiles, reference_audio, request_fields, valid
 from voice.voice_provider import RemoteWsVoice
 from voice.voice_test import check, preview
@@ -320,6 +321,54 @@ class SpeechMixin:
         fields = request_fields(body["tuning"])
         self._json(200, started(relay, lambda: preview(relay_url(relay), relay.token, *voice, text, fields),
                                 lambda r: r["reason"] in ("unreachable", "timeout")))
+
+    def _voice_packs(self, body):
+        """Upload a voice pack to the TTS service and bind the character to it; NDJSON progress, then one result."""
+        path = body.get("path") if isinstance(body, dict) else None
+        if not isinstance(body, dict) or set(body) != {"path", "character"} or not isinstance(body["character"], str) \
+                or not isinstance(path, str) or not os.path.isabs(path) or not path.endswith(packs.SUFFIX) \
+                or not os.path.isfile(path):
+            return self._json(400, {"error": "invalid_payload"})
+        relay = self.server.speech
+        if relay is None:
+            return self._json(503, {"error": "no_tts"})
+        stores = self._voice_stores()
+        if stores is None:
+            return
+        bindings, cid = stores[0], body["character"]
+        try:
+            current = bindings.voice(cid)
+        except ValueError:
+            return self._json(404, {"error": "unknown_character"})
+        try:
+            voice_id, version, languages = packs.manifest(path)
+        except ValueError as error:
+            return self._json(400, {"error": "invalid_pack", "detail": str(error)})
+        self.close_connection = True
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
+        def emit(line):
+            try:
+                self.wfile.write((json.dumps(line, ensure_ascii=False) + "\n").encode())
+                self.wfile.flush()
+            except OSError:
+                pass  # the app went away: the install and the binding still go on
+
+        down = started(relay, lambda: packs.probe(relay), lambda r: r in ("unreachable", "timeout"))
+        result = packs.failure(down) if down in ("unreachable", "timeout") else packs.upload(relay, path, voice_id, emit)
+        if result is None:
+            bound = {"voice_id": voice_id, "language": packs.language(languages, current and current[1])}
+            with self.server._switch_lock:  # a switch reads the binding, then sets the relay's voice, under it
+                bindings.set_voice(cid, bound["voice_id"], bound["language"])
+                if cid == self.server.character:
+                    relay.character, relay.language = bound["voice_id"], bound["language"]
+                    self.server.character_voice_enabled = True
+            result = {"event": "result", "ok": True, "voice_id": voice_id, "version": version, "languages": languages,
+                      "bound": bound}
+        emit(result)
 
     def _voice_reference(self):
         query = {name: values[0] for name, values in parse_qs(urlparse(self.path).query).items()}

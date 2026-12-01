@@ -213,9 +213,9 @@ class SpeechRelayTest(unittest.TestCase):
                          {("1792300000", "line-1", speech_id)})
         path, body = tts.bodies[0]
         self.assertEqual(path, "/speech_stream")
-        self.assertEqual((body["character"], body["language"], body["text"], body["allow_unvalidated_pilot"],
+        self.assertEqual((body["character"], body["language"], body["text"],
                           body["accelerated"], body["session_epoch"], body["turn_id"]),
-                         ("voice_a", "zh", "你好，管理员。", True, True, "1792300000", "line-1"))
+                         ("voice_a", "zh", "你好，管理员。", True, "1792300000", "line-1"))
         self.assertGreater(body["expires_at_ms"], before)
 
     def test_cues_revisions_pass_through_with_only_ids_rewritten(self):

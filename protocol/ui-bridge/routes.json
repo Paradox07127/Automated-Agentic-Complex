@@ -115,6 +115,7 @@
   {"method": "POST", "path": "/voice/reset", "class": "write", "surfaces": ["main", "onboarding"], "plugin": "light_ai"},
   {"method": "POST", "path": "/voice/test", "class": "write", "surfaces": ["main", "onboarding"], "plugin": "light_ai"},
   {"method": "POST", "path": "/voice/preview", "class": "write", "surfaces": ["main"], "plugin": "light_ai"},
+  {"method": "POST", "path": "/voice/packs", "class": "write", "surfaces": ["main"], "plugin": "light_ai"},
   {"method": "POST", "path": "/voice/token", "class": "write", "surfaces": ["main", "onboarding"], "plugin": "light_ai"},
   {"method": "POST", "path": "/turn/cancel", "class": "write", "surfaces": ["main", "stack"], "plugins": ["light_ai", "harness_bridge"]},
   {"method": "POST", "path": "/character", "class": "host_only", "surfaces": []},

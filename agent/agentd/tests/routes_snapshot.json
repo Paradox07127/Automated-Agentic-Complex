@@ -818,6 +818,13 @@
   ],
   [
     "POST",
+    "/voice/packs",
+    [
+      "ui_token"
+    ]
+  ],
+  [
+    "POST",
     "/voice/token",
     [
       "ui_token"

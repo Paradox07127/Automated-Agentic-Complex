@@ -29,7 +29,7 @@ FULL = {"profile": "turbo", "postprocess": "fix", "reference_id": "ref-2", "temp
         "sample_steps": 16, "cfg_rate": 1.5}
 REGISTRY = {
     "voice_a:zh": {"inference_parameters": {"temperature": 0.8, "top_k": 50}},
-    "voice_a:zh@turbo": {"variant": "v5turbo", "postprocess": "fix",
+    "voice_a:zh@turbo": {"variant": "v5turbo", "postprocess": "fix", "version": "20261130.1",
                          "inference_parameters": {"temperature": 0.6, "top_k": 20, "sample_steps": 8, "cfg_rate": 0.5}},
     "voice_a:zh-Hans": {}, "voice_a:ja": {}, "si:zh": {},
 }
@@ -170,10 +170,10 @@ class CharacterVoiceRoutesTest(RouteCase):
         status, reply = self.request("GET", "/characters/aster/voice")
         self.assertEqual(status, 200)
         self.assertEqual(reply, {"tuning": EMPTY, "language": "zh", "service": {"reason": None, "profiles": [
-            {"id": "", "variant": "v5dev", "postprocess": None,
+            {"id": "", "variant": "v5dev", "postprocess": None, "version": None,
              "defaults": {"temperature": 0.8, "top_k": 50, "sample_steps": None, "cfg_rate": None},
              "default_reference_id": "ref-base", "references": [{"id": "ref-base", "duration_s": 3.5, "text": "你好"}]},
-            {"id": "turbo", "variant": "v5turbo", "postprocess": "fix",
+            {"id": "turbo", "variant": "v5turbo", "postprocess": "fix", "version": "20261130.1",
              "defaults": {"temperature": 0.6, "top_k": 20, "sample_steps": 8, "cfg_rate": 0.5},
              "default_reference_id": "ref-turbo", "references": [{"id": "ref-turbo", "duration_s": 3.5, "text": "你好"}]},
         ]}})

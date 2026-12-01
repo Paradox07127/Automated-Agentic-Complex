@@ -24,7 +24,7 @@ def check(url, token, character, language, timeout=30, text=None, fields=None, c
     utterance_id = secrets.token_hex(6)
     text = text or {"en": "Hello.", "ja": "こんにちは。"}.get(language, "你好。")
     body = json.dumps({"character": character, "language": language, "text": text, **(fields or {}),
-                       "allow_unvalidated_pilot": True, "accelerated": True,
+                       "accelerated": True,
                        "session_epoch": str(int(time.time())), "turn_id": secrets.token_hex(6),
                        "speech_id": secrets.token_hex(6), "expires_at_ms": int(time.time() * 1000) + 120_000,
                        "utterance_id": utterance_id, "clause_id": f"{utterance_id}.c0", "clause_index": 0,
