@@ -9,7 +9,7 @@ import zipfile
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder off the path
-from character_library import Library, Package, PackageError, need, package_failure, package_sources, version_key
+from character_library import CatalogSyncUnconfirmed, Library, Package, PackageError, need, package_failure, package_sources, version_key
 
 # What a malformed package or archive raises: PackageError and ValueError for what the library checks, the rest for a
 # character.json or zip member the checks do not reach.
@@ -130,6 +130,8 @@ def main():
         print(json.dumps(result, ensure_ascii=False))
         return 0
     except BAD_PACKAGE as error:
+        if isinstance(error, CatalogSyncUnconfirmed) and error.receipt is not None:
+            print(json.dumps(error.receipt, ensure_ascii=False), flush=True)
         where = next(getattr(args, name) for name in ("source", "output", "library", "catalog") if getattr(args, name, None) is not None)
         print(reason(error, where), file=sys.stderr); return 2
 

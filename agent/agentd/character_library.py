@@ -66,6 +66,21 @@ class PackageError(ValueError):
     pass
 
 
+class CatalogSyncUnconfirmed(OSError):
+    """The catalog was replaced but syncing its parent directory failed."""
+
+    def __init__(self, error):
+        super().__init__(*error.args)
+        if error.filename is not None:
+            self.filename = error.filename
+        if error.filename2 is not None:
+            self.filename2 = error.filename2
+        if hasattr(error, "winerror"):
+            self.winerror = error.winerror
+        self.original = error
+        self.receipt = None
+
+
 def need(value, reason):
     if not value:
         raise PackageError(reason)
@@ -74,6 +89,8 @@ def need(value, reason):
 def package_failure(error):
     """(code, detail) of a failed package check on one line: the errors.json code its message starts with and what follows
     it (None for a bare code); else invalid_package with the message, prefixed with its class when it is no PackageError."""
+    if isinstance(error, CatalogSyncUnconfirmed):
+        error = error.original
     message = " ".join(str(error).split())
     code, _, rest = message.partition(":")
     if code in ERRORS: detail = rest.strip() or None
@@ -131,7 +148,12 @@ def write_json(path, value):
     """Atomic replace in the same directory; readers see an entire snapshot."""
     path = Path(path); path.parent.mkdir(parents=True, exist_ok=True)
     fsutil.atomic_write_text(path, json_bytes(value).decode())
-    sync_directory(path.parent)
+    try:
+        sync_directory(path.parent)
+    except OSError as error:
+        if path.name == CURRENT_CATALOG and isinstance(value, dict) and value.get("schema") == "endfield-character-library/v1":
+            raise CatalogSyncUnconfirmed(error) from error
+        raise
 
 
 def relative(value):
@@ -1060,7 +1082,7 @@ class Library:
             packages = self.materialize(old, package, deep=verified is None, private=verified is not None,
                                         damaged=damaged)
             if progress: progress("publish", 0.95)
-            snapshot = self.publish(packages, recovery=recovery) if recovery is not None else self.publish(packages)
+            snapshot = self.publish(packages, recovery=recovery, target=package.id)
             may_remove_old = recovery is None or self._recovery_still_owns_old_generation(recovery, snapshot)
             # The installed entry fences off old cleanup even if its receipt cannot be discarded here.
             with suppress(OSError):
@@ -1099,7 +1121,7 @@ class Library:
                 need(UNINSTALL_INTENT.fullmatch(intent) is not None, "invalid_payload")
                 write_json(self.uninstall_path(character), {"intent": intent, "stage": "facts",
                            "state_dir": os.path.normcase(str(Path(state_dir).resolve()))})
-            snapshot = self.publish(remaining, recovery=recovery) if recovery is not None else self.publish(remaining)
+            snapshot = self.publish(remaining, recovery=recovery, target=character)
             # What a running process still holds open stays until the shell prunes the library at the next launch.
             if recovery is None or self._recovery_still_owns_old_generation(recovery, snapshot):
                 shutil.rmtree(root, ignore_errors=True)
@@ -1173,7 +1195,7 @@ class Library:
             scene = dict(scene["objects"], file=str(prefix / scene["objects"]["file"]))
         return entry, files, scene
 
-    def publish(self, packages, default=None, *, recovery=None):
+    def publish(self, packages, default=None, *, recovery=None, target=None):
         if default is not None: need(default in {p.id for p in packages}, "unknown_default_character")
         retained = {entry["id"]: entry for entry in recovery.entries} if recovery is not None else {}
         entries, native_entries, native_files, scene = [], [], {}, None
@@ -1213,7 +1235,14 @@ class Library:
         snapshot = dict(payload, revision=hashlib.sha256(json_bytes(payload)).hexdigest())
         if recovery is not None:
             need(self.snapshot() == recovery.before, "invalid_package: catalog changed during recovery")
-        write_json(self.root / CURRENT_CATALOG, snapshot)
+        try:
+            write_json(self.root / CURRENT_CATALOG, snapshot)
+        except CatalogSyncUnconfirmed as error:
+            if target is not None:
+                definition = next((entry["definition"] for entry in entries if entry["id"] == target), None)
+                error.receipt = {"publication": "sync_unconfirmed", "revision": snapshot["revision"],
+                                 "target": {"id": target, "definition": definition}}
+            raise
         return snapshot
 
 

@@ -57,6 +57,10 @@ export function parseFailure(text: string | null | undefined): Failure {
 /** What a page says for a conflict code (isConflict in bridge/agentd.ts). */
 export const CONFLICT_TEXT = '已在其他位置更新';
 
+/** The Shell verified a visible character catalog change whose directory sync failed. */
+export const CATALOG_SYNC_UNCONFIRMED = 'catalog_sync_unconfirmed';
+export const CATALOG_SYNC_WARNING = '角色库变更已可见，磁盘同步尚未确认';
+
 /** Sentences for the codes agentd and the bridge send. */
 const CODE_TEXT: Readonly<Record<string, string>> = {
   // classify_failure() in character_agent/harness/transport.py

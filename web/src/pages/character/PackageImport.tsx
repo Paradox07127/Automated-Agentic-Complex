@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { getBridge, type BridgeError } from '../../bridge';
 import { checkPackages, installPackages, type PackageCandidate, type PackageRelation } from '../../bridge/character';
-import { failureLine, parseFailure } from '../../domain/errorText';
+import { CATALOG_SYNC_UNCONFIRMED, CATALOG_SYNC_WARNING, failureLine, parseFailure } from '../../domain/errorText';
 import type { Toast } from '../../features/character/feedback';
 import { Btn, Dialog, Switch } from '../../ui';
 import { ErrorNotice } from '../../ui/ErrorNotice';
@@ -97,7 +97,7 @@ const opFailure = (e: unknown) => {
 };
 
 /** The import flow: `start` checks what the picker found; one new package installs at once, anything else asks first. `node` is the dialog. */
-export function usePackageImport(toast: Toast, onInstalled: (ids: string[]) => void): { start: (folder?: boolean) => void; node: ReactNode } {
+export function usePackageImport(toast: Toast, onRosterChanged: (installed: string[]) => void): { start: (folder?: boolean) => void; node: ReactNode } {
   const [check, setCheck] = useState<{ token: string; candidates: PackageCandidate[] } | null>(null);
   const unanswered = (e: unknown) => toast(`导入未完成：${opFailure(e)}`, { severity: 'danger' });
   const install = (token: string, items: Item[]) =>
@@ -105,10 +105,15 @@ export function usePackageImport(toast: Toast, onInstalled: (ids: string[]) => v
       if (!r.ok) return toast(`导入未完成：${packageReason(r.reason)}`, { severity: 'danger', persistent: true });
       const count = (o: string) => r.results.filter((x) => x.outcome === o).length;
       const installed = r.results.flatMap((x) => (x.outcome === 'installed' && x.id ? [x.id] : []));
-      if (installed.length > 0) onInstalled(installed);
-      const failed = r.results.filter((x) => x.outcome === 'failed').map((x) => `；${x.name}：${packageReason(x.reason)}`);
-      const sum = `成功 ${count('installed')}、跳过 ${count('skipped')}、失败 ${failed.length}${failed.join('')}`;
+      const unfinished = r.results.filter((x) => x.outcome === 'failed');
+      const pending = unfinished.filter((x) => x.reason === CATALOG_SYNC_UNCONFIRMED);
+      if (installed.length > 0 || pending.length > 0) onRosterChanged(installed);
+      const failed = unfinished.filter((x) => x.reason !== CATALOG_SYNC_UNCONFIRMED);
+      const pendingCount = pending.length > 0 ? `、同步待确认 ${pending.length}` : '';
+      const details = unfinished.map((x) => `；${x.name}：${x.reason === CATALOG_SYNC_UNCONFIRMED ? CATALOG_SYNC_WARNING : packageReason(x.reason)}`);
+      const sum = `成功 ${count('installed')}、跳过 ${count('skipped')}、失败 ${failed.length}${pendingCount}${details.join('')}`;
       if (failed.length > 0) toast(sum, { severity: 'danger', persistent: true });
+      else if (pending.length > 0) toast(sum, { severity: 'warning', persistent: true });
       else toast(sum);
     }, unanswered);
   const start = (folder = false) =>

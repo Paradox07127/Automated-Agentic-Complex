@@ -153,6 +153,25 @@ describe('usePackageImport', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 1、跳过 1、失败 1；较新：角色包校验未通过', { severity: 'danger', persistent: true }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it.each([false, true])('refreshes the roster after an unconfirmed sync with a confirmed install %s', async (mixed) => {
+    const uncertain = { index: 0, source: '/picked/aurora', name: '新角色', id: 'aurora', outcome: 'failed', reason: 'catalog_sync_unconfirmed' };
+    const confirmed = { index: 1, source: '/picked/si', name: '较新', id: 'si', outcome: 'installed' };
+    answer(mixed ? CANDIDATES.slice(0, 2) : CANDIDATES.slice(0, 1), mixed ? [uncertain, confirmed] : [uncertain]);
+    const toast = vi.fn();
+    const changed = vi.fn();
+    render(<Harness toast={toast} onInstalled={changed} />);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
+    if (mixed) {
+      const dialog = await screen.findByRole('dialog', { name: '导入角色包' });
+      await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '导入' })));
+    }
+    await waitFor(() => expect(changed).toHaveBeenCalledWith(mixed ? ['si'] : []));
+    expect(toast).toHaveBeenCalledWith(
+      `成功 ${mixed ? 1 : 0}、跳过 0、失败 0、同步待确认 1；新角色：角色库变更已可见，磁盘同步尚未确认`,
+      { severity: 'warning', persistent: true },
+    );
+  });
 });
 
 describe('the head strip', () => {
@@ -287,6 +306,30 @@ describe('the character page', () => {
     await act(async () => void fireEvent.click(pop.getByRole('button', { name: `卸载 ${other.name}` })));
     expect(remove).toHaveBeenCalledWith({ id: other.id, damaged: true });
     expect(screen.queryByRole('switch', { name: `同时删除 ${other.name} 的记忆和状态` })).toBeNull();
+  });
+
+  it('refreshes the roster and warns after a visible removal with unconfirmed sync', async () => {
+    const other = (await bridge.character.list()).find((c) => !c.active)!;
+    const remove = bridge.character.removePackage.bind(bridge.character);
+    vi.spyOn(bridge.character, 'removePackage').mockImplementation(async (request, forget) => {
+      const result = await remove(request, forget);
+      return typeof request === 'string' && result.ok ? { ok: false, reason: 'catalog_sync_unconfirmed' } : result;
+    });
+    const list = vi.spyOn(bridge.character, 'list');
+    const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <ToastHost />
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: /^切换角色/ })));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: `卸载 ${other.name}` })));
+    const dialog = within(screen.getByRole('dialog', { name: `卸载 ${other.name}？` }));
+    const reads = list.mock.calls.length;
+    await act(async () => void fireEvent.click(dialog.getByRole('button', { name: '卸载' })));
+    expect(await screen.findByText('角色库变更已可见，磁盘同步尚未确认')).toBeTruthy();
+    expect(list.mock.calls.length).toBeGreaterThan(reads);
   });
 
   it('keeps the current role empty and makes a healthy role selectable while the renderer is stopped', async () => {

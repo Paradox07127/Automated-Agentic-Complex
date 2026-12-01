@@ -11,7 +11,7 @@ import { detailOf, type Failure, MAX_DETAIL } from '../../common/c3.ts';
 import { recordError } from '../log.ts';
 import {
   type ArtKind, artReference, characterEntry, decodePlaylists, importedMotions, mmdEntries, type MotionFailure,
-  MotionFailureError, motionID, motionReply, motionTitle, playlistArg, resultLine, toolFailure,
+  isPackagePath, MotionFailureError, motionID, motionReply, motionTitle, playlistArg, resultLine, toolFailure,
 } from '../../common/character.ts';
 import { silentSource } from '../../common/feed.ts';
 import { type ImportKind, type ImportProgress, ImportTracker } from '../../common/import-state.ts';
@@ -29,7 +29,9 @@ import type { LivePosePayload } from '../renderer/link.ts';
 import { saveLastAppearance } from '../placement/store.ts';
 import { filesOrFolderProperties } from '../platform/index.ts';
 import { lastAppearance } from '../renderer/looks.ts';
-import { containedPackagePath, containedRealPath, loadCatalogCharacter, readCatalogDocument, readCatalogEntry, readJsonObject } from '../catalog.ts';
+import {
+  containedPackagePath, containedRealPath, loadCatalogCharacter, matchesCatalogPublication, readCatalogDocument, readCatalogEntry, readJsonObject,
+} from '../catalog.ts';
 import type { Ops, OpsContext, ToolResult } from './context.ts';
 import { watch } from './events.ts';
 import { holdingMotions, reloadAvatar } from './holding.ts';
@@ -41,6 +43,8 @@ const NO_LIBRARY = '未配置角色库目录';
 /** Said when the character a page meant is no longer the current one. */
 const CHANGED = '当前角色已切换，本次修改未生效';
 const CLEANUP_PATH = '/memory?scope=uninstalled_character';
+const CATALOG_SYNC_UNCONFIRMED = 'catalog_sync_unconfirmed';
+const SHA256 = /^[0-9a-f]{64}$/;
 const CLEANUP_INTENT = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 function cleanupReply(body: unknown) {
@@ -345,10 +349,28 @@ export interface PackageOutcome { index: number; source: string; name: string; i
 /** character_tool exited non-zero; `stderr` is what it printed. */
 class ToolError extends Error {
   readonly stderr: string;
-  constructor(stderr: string) {
+  readonly visible: string | null;
+  constructor(stderr: string, visible: string | null = null) {
     super(stderr.trim());
     this.stderr = stderr;
+    this.visible = visible;
   }
+}
+
+/** A normal CLI error can still attest to the exact pointer replaced before directory sync failed. */
+function unconfirmedPublication(catalog: string, reply: ToolResult, operation: 'install' | 'remove', expectedId?: string): string | null {
+  if (reply.status !== 2) return null;
+  let receipt: Record<string, unknown>;
+  try { receipt = resultLine(reply.last); } catch { return null; }
+  const { publication, revision, target } = receipt;
+  if (publication !== 'sync_unconfirmed' || typeof revision !== 'string' || !SHA256.test(revision) || !isObject(target)) return null;
+  const id = characterArg(target.id);
+  if (id === null || (expectedId !== undefined && id !== expectedId)) return null;
+  const ref = target.definition;
+  if (operation === 'remove') return ref === null && matchesCatalogPublication(catalog, revision, id, null) ? id : null;
+  if (!isObject(ref) || typeof ref.file !== 'string' || !isPackagePath(ref.file) || typeof ref.sha256 !== 'string' || !SHA256.test(ref.sha256)
+    || typeof ref.byte_count !== 'number' || !Number.isSafeInteger(ref.byte_count) || ref.byte_count < 0) return null;
+  return matchesCatalogPublication(catalog, revision, id, { file: ref.file, sha256: ref.sha256, byte_count: ref.byte_count }) ? id : null;
 }
 
 /** character_tool's failure: its last stderr line `<code>[: <detail>]` (protocol/errors/README.md), else `internal_error` with
@@ -595,8 +617,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     }
   }
 
-  async function installPackages(library: string, token: string, items: { index: number; replace: boolean }[]): Promise<unknown> {
+  async function installPackages(catalog: string, token: string, items: { index: number; replace: boolean }[]): Promise<unknown> {
     if (checked === null || checked.token !== token) return { ok: false, reason: '识别结果已失效，请重新导入' };
+    const library = dirname(catalog);
     const sw = ctx.switcher;
     const { candidates } = checked;
     const asked = new Map(items.map((i) => [i.index, i.replace]));
@@ -606,11 +629,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     const todo = candidates.filter((c) => plan(c) === 'install');
     const results: PackageOutcome[] = [], replaced: string[] = [];
     const repaired: string[] = [];
-    let installed = 0, finished = false;
+    let installed = 0, finished = false, unconfirmed = false;
     const finish = async () => {
       finished = true;
       ctx.library!.rosterChanged();
       ctx.preview?.packagesChanged();
+      if (installed === 0) return;
       for (const id of repaired) {
         const recovery = await ctx.library!.recoverRole?.(id, true, hold ?? undefined);
         if (recovery != null) {
@@ -618,6 +642,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           return;
         }
       }
+      // A generic child restart resolves the refreshed roster's default again.
+      if (unconfirmed) return;
       const current = await currentCharacter(ctx);
       // A renderer stopped for want of a character starts on the new roster; one showing a replaced package, on its new one.
       if (current === null && ctx.supervisor) {
@@ -652,7 +678,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
               const reply = await ctx.library!.runTool('character_tool.py', ['install', c.source, '--library', library,
                 '--validate-with', ctx.library!.validationHost(), ...(replace ? ['--replace'] : []),
                 ...(c.relation === 'damaged' ? ['--repair'] : [])], progress);
-              if (reply.status !== 0) throw new ToolError(reply.stderr);
+              if (reply.status !== 0) throw new ToolError(reply.stderr, unconfirmedPublication(catalog, reply, 'install', c.id));
               installed += 1;
               if (c.relation === 'damaged') { repaired.push(c.id); damaged.delete(c.id); }
               if (replace) replaced.push(c.id);
@@ -663,12 +689,16 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
             else {
               const failure = packageToolFailure(e.stderr);
               importFailed(c.source, failure);
-              results.push({ ...base, outcome: 'failed', reason: failure.code, ...detailField(failure) });
+              if (e.visible !== null) {
+                unconfirmed = true;
+                damaged.delete(e.visible);
+                results.push({ ...base, outcome: 'failed', reason: CATALOG_SYNC_UNCONFIRMED });
+              } else results.push({ ...base, outcome: 'failed', reason: failure.code, ...detailField(failure) });
             }
           }
         }
       }
-      if (!finished && installed > 0) await finish();
+      if (!finished && (installed > 0 || unconfirmed)) await finish();
     } finally {
       hold?.release();
     }
@@ -751,7 +781,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const token = isObject(request) && request.step === 'install' ? request.token : undefined;
         const items = typeof token === 'string' ? packagePlan((request as Record<string, unknown>).items) : null;
         if (typeof token !== 'string' || items === null) throw new BridgeFailure('bad_args', 'character.importPackage');
-        return installPackages(dirname(catalog), token, items);
+        return installPackages(catalog, token, items);
       }
       const picked = await ctx.dialog.pickPackage();
       if (picked === null) return { ok: false, reason: 'cancelled' };
@@ -765,7 +795,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           async (progress) => {
             const reply = await ctx.library!.runTool('character_tool.py',
               ['install', source, '--library', dirname(catalog), '--validate-with', ctx.library!.validationHost()], progress);
-            if (reply.status !== 0) throw new ToolError(reply.stderr);
+            if (reply.status !== 0) throw new ToolError(reply.stderr, unconfirmedPublication(catalog, reply, 'install'));
           },
           async () => {
             ctx.library!.rosterChanged();
@@ -780,6 +810,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (!(e instanceof ToolError)) return { ok: false, reason: `角色包导入失败：${e instanceof Error ? e.message : String(e)}` };
         const failure = packageToolFailure(e.stderr);
         importFailed(source, failure);
+        if (e.visible !== null) {
+          damaged.delete(e.visible);
+          ctx.library!.rosterChanged();
+          ctx.preview?.packagesChanged();
+          return { ok: false, reason: CATALOG_SYNC_UNCONFIRMED };
+        }
         return { ok: false, reason: failure.code, ...detailField(failure) };
       } finally {
         hold?.release();
@@ -848,6 +884,13 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (intent !== null) args.push('--cleanup', dirname(runtime!), intent);
         const reply = await ctx.library!.runTool('character_tool.py', args);
         if (reply.status !== 0) {
+          if (unconfirmedPublication(catalog, reply, 'remove', id) !== null) {
+            damaged.delete(id);
+            ctx.library!.rosterChanged();
+            ctx.preview?.packagesChanged();
+            ctx.log(`character removal ${id}: ${CATALOG_SYNC_UNCONFIRMED}`);
+            return { ok: false, reason: CATALOG_SYNC_UNCONFIRMED };
+          }
           const failure = packageToolFailure(reply.stderr);
           return { ok: false, reason: failure.code, ...detailField(failure) };
         }

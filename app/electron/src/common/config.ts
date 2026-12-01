@@ -430,13 +430,17 @@ export function startupCharacter(config: Config, last: string | undefined): stri
 }
 
 /** `current.json` of a character library (schema `endfield-character-library/v1`): entry ids, definition files, default. */
-export function parseCatalogDocument(text: string): { entries: { id: string; definition: string }[]; defaultCharacter: string | null } {
+export function parseCatalogDocument(text: string): ReturnType<typeof catalogDocumentFromObject> {
   let doc: unknown;
   try {
     doc = JSON.parse(text);
   } catch {
     throw new ConfigError('JSON 无效');
   }
+  return catalogDocumentFromObject(doc);
+}
+
+export function catalogDocumentFromObject(doc: unknown): { entries: { id: string; definition: string }[]; defaultCharacter: string | null } {
   if (!isObject(doc) || doc.schema !== 'endfield-character-library/v1') throw new CatalogError('unsupported_catalog_schema');
   if (!Array.isArray(doc.characters)) throw new CatalogError('unsupported_catalog_schema');
   const entries = doc.characters.map((e) => {

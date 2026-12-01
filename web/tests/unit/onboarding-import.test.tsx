@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { CharacterEntry, AgenticComplexBridge } from '../../src/bridge/protocol';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
+import { ToastHost } from '../../src/shell/toast';
 
 function install(importPackage: AgenticComplexBridge['character']['importPackage']) {
   const fake = createFakeBridge({ surface: 'onboarding', still: true });
@@ -31,7 +32,7 @@ function install(importPackage: AgenticComplexBridge['character']['importPackage
 function mount() {
   const root = createRootRoute({ component: OnboardingPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
-  render(<RouterProvider router={router} />);
+  render(<><ToastHost /><RouterProvider router={router} /></>);
 }
 
 const guide = () => document.querySelector('[data-page="onboarding"]') as HTMLElement;
@@ -78,6 +79,18 @@ describe('首次设置 · 01 角色', () => {
     await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(4));
     expect(importPackage).toHaveBeenCalledTimes(1);
     expect(list.mock.calls.length).toBeGreaterThan(reads);
+  });
+
+  it('refreshes the roster after a visible import with unconfirmed sync', async () => {
+    const { list, switchTo } = install(async () => ({ ok: false, reason: 'catalog_sync_unconfirmed' }));
+    mount();
+    const roster = await screen.findByRole('radiogroup', { name: '角色名册' });
+    await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(3));
+    const reads = list.mock.calls.length;
+    fireEvent.click(within(roster).getByRole('button', { name: /导入/ }));
+    expect(await screen.findByText('角色库变更已可见，磁盘同步尚未确认')).toBeTruthy();
+    expect(list.mock.calls.length).toBeGreaterThan(reads);
+    expect(switchTo).not.toHaveBeenCalled();
   });
 });
 

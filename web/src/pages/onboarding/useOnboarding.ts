@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBridge, type BridgeError, type CharacterEntry, type DesktopState, type OnboardingOps, type OnboardingState } from '../../bridge';
-import { failureLine, failureText, parseFailure, type Failure } from '../../domain/errorText';
+import { CATALOG_SYNC_UNCONFIRMED, CATALOG_SYNC_WARNING, failureLine, failureText, parseFailure, type Failure } from '../../domain/errorText';
 import { useDemo } from '../../shell/demo';
 import { setRunningPlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
@@ -130,6 +130,9 @@ export function useOnboarding(): Onboarding {
           (r) => {
             if (r.ok) {
               toast('已导入角色');
+              readCharacters();
+            } else if (r.reason === CATALOG_SYNC_UNCONFIRMED) {
+              toast(CATALOG_SYNC_WARNING, { severity: 'warning', persistent: true });
               readCharacters();
             } else if (r.reason === 'cancelled') toast('已取消导入');
             else toast(`导入失败：${failureLine(parseFailure(r.reason), 'import')}`, { severity: 'danger', persistent: true });

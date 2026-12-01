@@ -1,5 +1,8 @@
 """The same package feeds the app roster, persona and native runtime catalog."""
+from contextlib import redirect_stderr, redirect_stdout
 import copy
+import errno
+from io import StringIO
 import os
 import hashlib
 import json
@@ -16,6 +19,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import character_library
+import character_tool
 from character_library import Library, Package, PackageError, write_json, export_package, relative
 from infra.platform import lock_file
 
@@ -823,6 +827,158 @@ class CharacterLibraryTests(unittest.TestCase):
                 with self.assertRaisesRegex(PackageError, 'unknown_character|selected package is no longer damaged'):
                     recover()
                 self.assertEqual(library.snapshot(), published)
+
+    def publication_case(self, root, operation):
+        if operation in ("repair", "damaged_remove"):
+            library, before, packages, selection = self.two_damaged_packages(root)
+            if operation == "damaged_remove":
+                args = ["remove", "alpha", "--damaged-selection", selection]
+            else:
+                args = ["install", root / "alpha", "--validate-with", sys.executable, "--replace", "--repair"]
+        else:
+            library = Library(root / "library")
+            packages = {}
+            for cid in ("alpha", "bravo") if operation != "add" else ("bravo",):
+                source = root / cid
+                fixture(source, cid)
+                library.install(source)
+                packages[cid] = library.package(cid)
+            before = library.snapshot()
+            if operation in ("add", "replace"):
+                replacement = root / "incoming"
+                definition = fixture(replacement, "alpha")
+                definition["version"] = "1.1.0"
+                write_json(replacement / "character.json", definition)
+                args = ["install", replacement, "--validate-with", sys.executable]
+                if operation == "replace":
+                    args.append("--replace")
+            else:
+                args = ["remove", "alpha"]
+                if operation == "remove_with_cleanup":
+                    args += ["--cleanup", root / "state", "a0a00000-0000-4000-8000-000000000000"]
+        return library, before, packages, [*args, "--library", library.root]
+
+    def publication_tool(self, args):
+        stdout, stderr = StringIO(), StringIO()
+        with mock.patch.object(sys, "argv", ["character_tool.py", *map(str, args)]), \
+             mock.patch.object(character_library, "validate_pack"), redirect_stdout(stdout), redirect_stderr(stderr):
+            status = character_tool.main()
+        result = [row for line in stdout.getvalue().splitlines() if (row := json.loads(line)).get("event") != "progress"]
+        return status, result, stderr.getvalue()
+
+    def test_cli_reports_exact_publication_only_when_pointer_directory_sync_fails(self):
+        cases = ("add", "replace", "repair", "remove", "remove_with_cleanup", "damaged_remove")
+        for operation in cases:
+            with self.subTest(operation=operation):
+                library, before, packages, args = self.publication_case(self.root / operation, operation)
+                catalog = library.root / "current.json"
+                before_pointer = catalog.read_bytes()
+                old_bundle = library.root / before["native_bundle"]["file"]
+                old_native = old_bundle.read_bytes()
+                sibling = packages["bravo"].root / "persona/card.json"
+                sibling_bytes = sibling.read_bytes()
+                synchronize = character_library.sync_directory
+                error = OSError(errno.EIO, "fixture parent sync refused", str(library.root))
+                def fail_after_pointer(path):
+                    if path == library.root and catalog.read_bytes() != before_pointer:
+                        raise error
+                    synchronize(path)
+                with mock.patch.object(character_library, "sync_directory", side_effect=fail_after_pointer):
+                    status, result, stderr = self.publication_tool(args)
+                self.assertEqual((status, stderr), (2, f"invalid_package: OSError: {error}\n"))
+                visible = library.snapshot()
+                self.assertNotEqual(visible["revision"], before["revision"])
+                entry = next((row["definition"] for row in visible["characters"] if row["id"] == "alpha"), None)
+                self.assertEqual(entry is None, args[0] == "remove")
+                self.assertEqual(result, [{"publication": "sync_unconfirmed", "revision": visible["revision"],
+                                           "target": {"id": "alpha", "definition": entry}}])
+                if "alpha" in packages:
+                    self.assertTrue(packages["alpha"].root.is_dir())
+                self.assertEqual(old_bundle.read_bytes(), old_native)
+                self.assertEqual(sibling.read_bytes(), sibling_bytes)
+                if operation == "remove_with_cleanup":
+                    self.assertEqual(character_library.read_json(library.uninstall_path("alpha"))["stage"], "facts")
+
+    def test_cli_keeps_ordinary_error_for_preparation_and_post_sync_faults(self):
+        cases = (("replace", "pointer_replace"), ("replace", "native_sync"), ("remove_with_cleanup", "authorization_sync"),
+                 ("repair", "post_sync_cleanup"), ("damaged_remove", "post_sync_cleanup"))
+        for operation, phase in cases:
+            with self.subTest(operation=operation, phase=phase):
+                library, before, packages, args = self.publication_case(self.root / f"{operation}-{phase}", operation)
+                catalog = library.root / "current.json"
+                error = OSError(errno.ENOSPC if phase == "pointer_replace" else errno.EIO, phase)
+                replace, synchronize = os.replace, character_library.sync_directory
+                def fail_replace(source, destination):
+                    if Path(destination) == catalog:
+                        raise error
+                    replace(source, destination)
+                def fail_sync(path):
+                    if path == (library.root if phase == "native_sync" else library.uninstall_dir):
+                        raise error
+                    synchronize(path)
+                def fail_cleanup(owner, _recovery, published):
+                    self.assertEqual(owner.snapshot(), published)
+                    raise error
+                if phase == "pointer_replace":
+                    fault = mock.patch.object(character_library.fsutil.os, "replace", side_effect=fail_replace)
+                elif phase == "post_sync_cleanup":
+                    fault = mock.patch.object(Library, "_recovery_still_owns_old_generation", fail_cleanup)
+                else:
+                    fault = mock.patch.object(character_library, "sync_directory", side_effect=fail_sync)
+                with fault:
+                    status, result, stderr = self.publication_tool(args)
+                self.assertEqual((status, result, stderr), (2, [], f"invalid_package: OSError: {error}\n"))
+                self.assertEqual(library.snapshot() == before, phase != "post_sync_cleanup")
+                self.assertTrue(packages["alpha"].root.is_dir())
+                self.assertTrue((library.root / before["native_bundle"]["file"]).is_file())
+
+    def test_unsynced_pointer_receipt_keeps_intended_snapshot_and_base_oserror(self):
+        library, before, _, _ = self.publication_case(self.root / "install", "replace")
+        catalog = library.root / "current.json"
+        before_text = catalog.read_text(encoding="utf-8")
+        synchronize = character_library.sync_directory
+        error = OSError(errno.EIO, "could not sync fixture", str(library.root))
+        intended = None
+        def fail_after_race(path):
+            nonlocal intended
+            if path == library.root and catalog.read_text(encoding="utf-8") != before_text:
+                intended = library.snapshot()
+                # Inject an uncoordinated writer after the real replacement, before the sync error returns.
+                character_library.fsutil.atomic_write_text(catalog, before_text)
+                raise error
+            synchronize(path)
+        with mock.patch.object(character_library, "sync_directory", side_effect=fail_after_race):
+            with self.assertRaises(OSError) as caught:
+                library.install(self.root / "install/incoming", replace=True)
+        fault = caught.exception
+        self.assertEqual((fault.errno, fault.filename, str(fault)), (error.errno, error.filename, str(error)))
+        self.assertIs(fault.__cause__, error)
+        self.assertEqual(library.snapshot(), before)
+        self.assertIsNotNone(intended)
+        target = next(row["definition"] for row in intended["characters"] if row["id"] == "alpha")
+        self.assertEqual(fault.receipt, {"publication": "sync_unconfirmed", "revision": intended["revision"],
+                                         "target": {"id": "alpha", "definition": target}})
+
+    def test_compose_keeps_ordinary_cli_error_when_staged_catalog_sync_fails(self):
+        source, output = self.root / "package", self.root / "composed"
+        text_fixture(source, "alpha")
+        synchronize = character_library.sync_directory
+        error = OSError(errno.EIO, "fixture compose sync refused")
+        def fail_staged_catalog(path):
+            if path.name.startswith(".compose-") and (path / "current.json").is_file():
+                raise error
+            synchronize(path)
+        with mock.patch.object(character_library, "sync_directory", side_effect=fail_staged_catalog):
+            self.assertEqual(self.publication_tool(["compose", "--package", source, "--output", output]),
+                             (2, [], f"invalid_package: OSError: {error}\n"))
+        self.assertFalse(output.exists())
+
+    def test_successful_character_tool_keeps_revision_and_ids_result(self):
+        library, before, _, args = self.publication_case(self.root / "install", "add")
+        status, result, stderr = self.publication_tool(args)
+        current = library.snapshot()
+        self.assertNotEqual(current["revision"], before["revision"])
+        self.assertEqual((status, result, stderr), (0, [{"revision": current["revision"], "ids": ["alpha", "bravo"]}], ""))
 
     def test_damage_recovery_does_not_overwrite_a_republished_catalog(self):
         library, before, packages, selection = self.two_damaged_packages(self.root)
