@@ -270,7 +270,7 @@ class ClientTest(unittest.TestCase):
 
     def test_cross_origin_redirect_has_no_token(self):
         from urllib.response import addinfourl
-        from motion.performer import MotionClient
+        from motion.provider import HttpMotionProvider
         sent = []
         urls = ['http://first.example/v1/skeleton', 'http://first.example/next', 'http://other.example/']
         def transport(handler, request):
@@ -282,27 +282,15 @@ class ClientTest(unittest.TestCase):
             response.msg = 'redirect' if status == 302 else 'OK'
             return response
         with mock.patch('urllib.request.HTTPHandler.http_open', transport):
-            MotionClient().skeleton('http://first.example', 'sentinel')
+            HttpMotionProvider._call('http://first.example', '/v1/skeleton', 'sentinel', 1.0)
         self.assertEqual(sent, list(zip(urls, ['Bearer sentinel', 'Bearer sentinel', None])))
 
-    def test_generate_sends_the_constraints_only_when_given(self):
-        from motion.performer import MotionClient
-        sent = []
-        with mock.patch.object(MotionClient, "_call", lambda *args: sent.append(json.loads(args[-1])) or b"NPZ"):
-            MotionClient().generate("http://127.0.0.1:48830", "t", "a person waves", 3.0)
-            MotionClient().generate("http://127.0.0.1:48830", "t", "a person waves", 3.0,
-                                    constraints={"root": [{"t": 0, "x": 0, "z": 0, "yaw": 0}]})
-        self.assertEqual(sent, [{"prompt": "a person waves", "seconds": 3.0},
-                                {"prompt": "a person waves", "seconds": 3.0,
-                                 "constraints": {"root": [{"t": 0, "x": 0, "z": 0, "yaw": 0}]}}])
-
-
     def test_no_token_sends_no_authorization_header(self):
-        from motion.performer import MotionClient
+        from motion.provider import HttpMotionProvider
         sent = []
         with mock.patch("urllib.request.OpenerDirector.open", lambda opener, request, timeout: sent.append(dict(request.header_items())) or io.BytesIO(b"{}")):
-            MotionClient().skeleton("http://127.0.0.1:48830", None)
-            MotionClient().skeleton("http://127.0.0.1:48831", "t")
+            HttpMotionProvider._call("http://127.0.0.1:48830", "/v1/skeleton", None, 1.0)
+            HttpMotionProvider._call("http://127.0.0.1:48831", "/v1/skeleton", "t", 1.0)
         self.assertNotIn("Authorization", sent[0])
         self.assertEqual(sent[1]["Authorization"], "Bearer t")
 

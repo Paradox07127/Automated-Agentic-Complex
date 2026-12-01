@@ -10,9 +10,10 @@ import unittest
 import numpy as np
 CHARACTERS=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(CHARACTERS),str(Path(__file__).resolve().parent),str(CHARACTERS.parent/'agent/agentd/tests')]
-from agentic_complex_build import secondary_fit,stance
+from agentic_complex_build import keys_v2,secondary_fit,stance
 from agentic_complex_build.import_generated import SomaToRig,import_generated
 from agentic_complex_build.import_vmd import import_motion
+from agentic_complex_build.live_motion import window_seated_fraction
 from agentic_complex_build.secondary_fit import _oracle
 from agentic_complex_build.mmd import rotation
 from agentic_complex_build.mmd.native_rig import NativeRig
@@ -77,6 +78,27 @@ class GeneratedImportTests(unittest.TestCase):
         path=self.root/(name+'.npz')
         np.savez(path,posed_joints=xyz[None],global_rot_mats=rot[None],foot_contacts=contacts[None],fps=np.int64(30))
         return path
+    def testWindowLoopChecksBothThighsInEachFrame(self):
+        hips_knees = np.array([
+            [[0, 1, 0], [0, 0.5, 0], [1, 1, 0], [1, 0.5, 0]],
+            [[0, 1, 0], [0, 1, 0.5], [1, 1, 0], [1, 0.5, 0]],
+            [[0, 1, 0], [0, 1, 0.5], [1, 1, 0], [1, 1, 0.5]],
+        ], dtype=float)
+        self.assertAlmostEqual(window_seated_fraction(hips_knees), 1 / 3)
+
+    def testCompactRuntimeClipSamplesTheEmbeddedCurveTable(self):
+        curve = dict(node=0, attribute='position', component=0, offset=8, count=1, stride=28,
+                     pre_wrap=8, post_wrap=8)
+        keys = np.zeros(1, dtype=keys_v2.KEY)
+        keys['v'] = 0.75
+        doc = dict(frame_rate=30, length=1, curves=[curve])
+        compact = keys_v2.encode(keys_v2.MAGIC1 + keys.tobytes(), doc)
+        (self.root/'packed.keys').write_bytes(compact)
+        rest = np.array([[0., 0., 0., 0., 0., 0., 1., 1., 1., 1.]])
+        packed_doc = dict(keys={'file': 'packed.keys'}, curve_wrap=[8, 8])
+        sampled = secondary_fit.sample_clip(self.root, packed_doc, rest, np.array([0., 0.5]), [0])
+        np.testing.assert_allclose(sampled[:, 0, 0], [0.75, 0.75])
+
     def testIdentityRotationsAtNeutralKeepTheRestPose(self):
         Q,T,info=SomaToRig(self.rig,self.sk).bake(*self.still(4))
         q,t=self.rig.unity_pose(Q,T)

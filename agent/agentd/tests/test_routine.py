@@ -216,6 +216,40 @@ class DayTest(unittest.TestCase):
         self.assertLessEqual(share, 0.55)
         self.assertTrue({"sit", "short_walk", "observe", "climb_window_top"} <= kinds, kinds)
 
+    def test_a_reachable_cover_gets_a_free_climb_before_the_regular_tick(self):
+        sp = self.spatial(random.Random(3))
+        sp.capabilities = {"climb_window_top": None}
+        sp.window_climb({"window_id": 202, "generation": 1})
+        self.now += 1
+        sp.poll()
+        self.assertFalse(sp.running())
+        self.now += 1
+        sp.poll()
+        climb, = sp.running()
+        self.assertEqual((climb["type"], climb["target"]["window_id"], climb["trigger"]["event"]),
+                         ("climb_window_top", 202, "window_rim"))
+        self.assertLess(self.now, sp._next_tick)
+
+    def test_climb_hint_expires_changes_generation_and_respects_user_activity(self):
+        for barrier in ("typing", "fullscreen", "user_speaking", "closed", "expired", "reopened", "disabled"):
+            with self.subTest(barrier=barrier):
+                sp = self.spatial(random.Random(3))
+                sp.capabilities = {"climb_window_top": None}
+                sp.window_climb({"window_id": 202, "generation": 1})
+                self.now += 2
+                if barrier in ("typing", "fullscreen", "user_speaking"):
+                    self.s[barrier] = True
+                elif barrier == "closed":
+                    sp.window_climb(None)
+                elif barrier == "expired":
+                    self.now += spatial.CLIMB_LEASE
+                elif barrier == "reopened":
+                    sp.window_climb({"window_id": 202, "generation": 2})
+                elif barrier == "disabled":
+                    sp.set_switches({**spatial.DEFAULT_SWITCHES, "sit_window_top": False})
+                sp.poll()
+                self.assertFalse([row for row in sp.running() if row["type"] == "climb_window_top"])
+
     def test_the_no_interrupt_zone_holds(self):
         for over, banned in (({"fullscreen": True}, set(KINDS) - {"idle"}), ({"activity": "meeting"}, set(KINDS)),
                              ({"activity": "switching"}, set(KINDS)),

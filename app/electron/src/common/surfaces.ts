@@ -207,6 +207,9 @@ export class SurfaceTracking {
   private attachedId: string | null = null;
   private attachDue = false;
 
+  /** The latest snapshot sent to the renderer, in front-to-back order. */
+  get listedWindows(): readonly SurfaceWindow[] { return this.lastSnapshot ?? []; }
+
   /** The attached `track_id`, tracked or still pending. */
   get attached(): string | null {
     return this.attachedId;

@@ -187,14 +187,18 @@ def evaluate_curve(keys, pre, post, time):
 def sample_clip(actor, clip, rest, times, nodes):
     """Local TRS (F, len(nodes), 10) of the clip at times in [0, length]; unanimated channels keep rest."""
     raw = (actor/clip['keys']['file']).read_bytes()
+    curves = clip.get('curves')
     if raw[:8] == keys_v2.MAGIC2:
+        if curves is None:
+            curves = keys_v2.curve_table(raw, clip.get('curve_wrap', []))
         raw = keys_v2.decode(raw)
+    need(isinstance(curves, list), 'missing_clip_curves')
     need(raw[:8] == keys_v2.MAGIC1, 'unknown_key_payload')
     keys = np.frombuffer(raw, keys_v2.KEY, offset=8)
     column = {n: k for k, n in enumerate(nodes)}
     pose = np.repeat(rest[None, nodes], len(times), 0)
     base = {'position': 0, 'rotation': 3, 'scale': 7}
-    for c in clip['curves']:
+    for c in curves:
         if c['node'] in column:
             k = keys[(c['offset']-8)//28:(c['offset']-8)//28+c['count']]
             pose[:, column[c['node']], base[c['attribute']]+c['component']] = evaluate_curve(
@@ -220,7 +224,9 @@ def dataset(package_dir, rate=RATE):
             skipped.setdefault(source, []).append(name)
             continue
         times = np.linspace(0, clip['length'], max(2, int(round(clip['length']*rate))+1))
-        oracle = list(_oracle(actor, clip))
+        # Runtime packages can omit the validation samples. The fit is still based on the production keys.
+        oracle_file = (clip.get('oracle') or {}).get('file')
+        oracle = list(_oracle(actor, clip)) if oracle_file and (actor/oracle_file).is_file() else []
         try:
             pose = sample_clip(actor, clip, rest, np.concatenate([times, [t for t, _ in oracle]]), nodes)
         except ValueError as error:

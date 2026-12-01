@@ -1,0 +1,47 @@
+# 外接动作生成服务
+
+在「设置 › 服务 › 动作服务」配置地址和令牌，支持直连、本机命令或 SSH 隧道。「测试连接」检查服务可用性和骨架格式。「角色 › 动作」中的生成试播会走完整路径，包括生成、重定向和播放。Kimodo 是这个接口的一种实现，其他模型可用适配器输出相同格式。替换地址或骨架版本后重启后台服务，使骨架与角色校准缓存一起更新。
+
+## HTTP 接口
+
+服务接受 `Authorization: Bearer <token>`，并返回标准 HTTP 状态。外部服务可用 `503` 报告繁忙，实时动作超时时由本地动作接续。用户手动试播有单独的 30 秒生成预算。
+
+| 请求 | 响应 |
+| --- | --- |
+| `GET /v1/health` | JSON，包含 `ok: true`。建议返回 `format: "endfield-soma30-npz/v1"`、`model`、`device`、`busy`。已有 Kimodo 实例即使省略 `format`，也可以通过骨架核验接入。 |
+| `GET /v1/skeleton` | JSON，提供 SOMA-30 标准关节名 `names`、父节点索引 `parents`、中性关节位置 `neutral_joints`、`root_idx` 和 `foot_indices`。骨盆是根节点，父节点先于子节点，脚接触列与 `foot_indices` 顺序一致。建议使用 Kimodo 默认骨架表和中性姿势，让 Endfield 可用现有站姿校准参考。 |
+| `POST /v1/generate` | JSON 请求带 `prompt`、`seconds`，可选 `seed`、`steps`、`constraints`。成功返回 NumPy NPZ，坐标采用右手系、Y 轴向上、米，统一为 30 帧/秒。 |
+
+请求约束描述角色动作所需的局部几何，以下以右手接触为例。
+
+```json
+{
+  "prompt": "A person looks to the side and places their right hand on a rail.",
+  "seconds": 3,
+  "seed": 5,
+  "constraints": {
+    "root": [{"t": 0, "x": 0, "z": 0, "yaw": 0}],
+    "effectors": [{"joint": "RightHand", "t": 1.2, "pos": [-0.42, 1.28, 0.18]}]
+  }
+}
+```
+
+`t` 使用秒，`yaw` 使用角度，正值朝角色的左侧。末端约束支持 `Hips`、`LeftHand`、`RightHand`、`LeftFoot`、`RightFoot`。NPZ 使用一批结果，第一条是供 Endfield 播放的动作。
+
+| 数组 | 形状 |
+| --- | --- |
+| `fps` | 整数标量，30 |
+| `posed_joints` | `[1, frames, 30, 3]`，世界关节位置 |
+| `global_rot_mats` | `[1, frames, 30, 3, 3]`，世界关节旋转 |
+| `foot_contacts` | `[1, frames, 4]`，大于 0.5 表示接触 |
+| `smooth_root_pos` | `[1, frames, 3]`，平滑的根轨迹，走路使用 X/Z |
+
+参考实现见 [motion/server.py](../../motion/server.py)。HTTP 客户端验证骨架顺序、关节集合和归档大小，重定向器进一步检查数组形状和数值。外部模型收到提示词和动作约束；窗沿定位、Windows/macOS 窗口 ID、可见范围、输入时机和最终接触约束均留在本机。自由攀窗的执行路径可以独立于外部服务运行。外部生成的窗顶坐姿循环必须在目标骨架上通过持续坐姿检查，双腿至少 80% 的帧满足坐姿阈值，否则由角色自己的坐姿接续。
+
+## 二次元角色的动作校准
+
+用角色自己的自然站姿建立姿势基准，在此基础上分开调整时序、躯干与末端。悬空的手臂可以强调动作幅度和节拍，扶边的手腕、承重脚和坐下时的骨盆则按目标角色和真实窗沿求解。先保留脚和手的接触区间，再调整肩颈停顿、上身轮廓、回望与收势，最后在当前帧重校验骨长与碰撞。以攀窗、撑起落座、轻推收势分别建立样本，覆盖左右边缘、短臂和长袖角色。
+
+生成阶段可用 Kimodo 的稀疏根轨迹和末端关键帧起稿，但模型本身可能滑脚或错过约束。论文中的接触重定向说明应在目标角色上重新求解，以保留手脚支撑并减少穿模。STyMo 的少样本风格迁移和 Disney 的 Cartoon Motion Model 可作为离线对照，比较节奏、夸张幅度和角色一致性。[Kimodo 技术报告和文档](https://research.nvidia.com/labs/sil/projects/kimodo/) · [Contact-Aware Retargeting](https://openaccess.thecvf.com/content/ICCV2021/html/Villegas_Contact-Aware_Retargeting_of_Skinned_Motion_ICCV_2021_paper.html) · [STyMo](https://arxiv.org/abs/2609.04500) · [Cartoon Motion Model](https://studios.disneyresearch.com/2026/11/16/cartoon-motion-model/)
+
+评估一段动作时先判断动作是否发生，例如确实坐下。通过后再报告目标骨架的接触期掌心误差 P95、承重脚滑动、骨盆落座偏差、穿模帧比例。风格评价按角色记录头肩时序与停顿、手势轮廓，以及裸眼播放时的辨识度。测试样本按动作和角色留出，训练损失及源骨架的误差单独记录。

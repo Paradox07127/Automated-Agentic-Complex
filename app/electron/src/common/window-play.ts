@@ -34,6 +34,26 @@ export class WindowPlay {
   private contact: { id: number; generation: number; sign: number; start: number } | null = null;
   private brace: { id: number; generation: number; sign: number; until: number } | null = null;
 
+  climbTarget(windows: readonly SurfaceWindow[], body: Box, yDown: boolean, displayId: number | null): SurfaceWindow | null {
+    const w = windows.find(w => w.window_id === this.anchor?.window_id && w.generation === this.anchor.generation);
+    if (!w || !this.behind || w.display_id !== displayId || !boxIntersection(w.frame, body)) return null;
+    const foot = yDown ? body.y + body.h : body.y;
+    const top = yDown ? w.frame.y : w.frame.y + w.frame.h;
+    const rise = yDown ? foot - top : top - foot;
+    if (rise < 0.35 * body.h || rise > 2.5 * body.h) return null;
+    const centre = body.x + body.w / 2;
+    const left = centre < w.frame.x + w.frame.w / 2;
+    const rim = left ? w.frame.x : w.frame.x + w.frame.w;
+    if (Math.abs(centre - rim) > 0.5 * body.h) return null;
+    const grip = foot + (yDown ? -1 : 1) * body.h * 0.6;
+    const side = w.edges.find(e => e.side === (left ? 'left' : 'right'));
+    const crest = w.edges.find(e => e.side === 'top');
+    const start = Math.min(grip, top), end = Math.max(grip, top);
+    if (!side?.segments.some(([lo, hi]) => lo <= start + 2 && hi >= end - 2)) return null;
+    if (!crest?.segments.some(([lo, hi]) => hi - lo >= body.w * 0.55 && Math.max(lo - rim, rim - hi, 0) <= body.h * 0.6)) return null;
+    return w;
+  }
+
   reset(): void { this.anchor = this.contact = this.brace = this.lastWindows = null; this.behind = true; }
 
   frame(windows: SurfaceWindow[], body: Box, dragging: boolean, now: number, quiet: boolean, visual: Box = body): WindowPose {

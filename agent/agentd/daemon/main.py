@@ -109,7 +109,7 @@ def parse_args(argv=None):
                         help="ssh host that runs --tts-ensure-script to start the remote TTS host's service on demand")
     parser.add_argument("--tts-ensure-script", default=None,
                         help="script on the remote TTS host whose `ensure` starts the TTS and answers ready or fail")
-    parser.add_argument("--motion-url", help="Kimodo motion service base URL; no generated motion without it")
+    parser.add_argument("--motion-url", help="External motion generation service base URL; no generated motion without it")
     parser.add_argument("--motion-ssh-host",
                         help="ssh host of the motion service whenever --motion-url is its tunnel; part of its endpoint")
     parser.add_argument("--motion-ensure-host",

@@ -192,6 +192,22 @@ def decode(efkey002):
     return b''.join(out)
 
 
+def curve_table(efkey002, wrap):
+    """Describe decoded EFKEY001 curve offsets when the runtime clip stores its table in EFKEY002."""
+    _need(efkey002[:8] == MAGIC2 and len(efkey002) >= HEADER.size, 'invalid EFKEY002 header')
+    _need(len(wrap) == 2, 'invalid EFKEY002 curve_wrap')
+    count = HEADER.unpack_from(efkey002)[5]
+    _need(count <= (len(efkey002) - HEADER.size) // ENTRY.size, 'truncated EFKEY002 curve table')
+    curves, offset = [], 8
+    for index in range(count):
+        node, attribute, component, _, n, _ = ENTRY.unpack_from(efkey002, HEADER.size + ENTRY.size * index)
+        _need(attribute < len(ATTRIBUTES) and component < (4 if attribute == 1 else 3), 'invalid EFKEY002 channel')
+        curves.append(dict(node=node, attribute=ATTRIBUTES[attribute], component=component,
+                           offset=offset, count=n, stride=28, pre_wrap=wrap[0], post_wrap=wrap[1]))
+        offset += 28*n
+    return curves
+
+
 def same_keys(a, b):
     """Bit-identical keys, except tangents may differ by one float32 ulp."""
     if a == b:

@@ -21,7 +21,7 @@ const windows = (list: W[]) => ok({ windows: list.map((w) => ({ window_id: w.id,
 type Sent = { type: 'surfaces'; seq: number; windows: SurfaceWindow[] } | { type: 'surface'; s: SurfaceUpdate }
   | { type: 'covered'; w: { window_id: number; generation: number; frame: Box } | null } | { type: 'pass_through'; rects: Box[] } | { type: 'window_play'; pose: WindowPose };
 
-function setup(o: { capabilities?: string[]; push?: boolean; keyIdle?: number; fail?: string; helperY?: HelperY; watch?: HelperAnswer } = {}) {
+function setup(o: { capabilities?: string[]; push?: boolean; keyIdle?: number; fail?: string; helperY?: HelperY; watch?: HelperAnswer; climb?: boolean } = {}) {
   let clock = 1000;
   let stay = false;
   let fire: (() => void) | null = null;
@@ -51,6 +51,7 @@ function setup(o: { capabilities?: string[]; push?: boolean; keyIdle?: number; f
   };
   const emit = (e: LinkEvent) => { for (const l of listeners) l(e); };
   let cursor = { x: 0, y: 0 };
+  const climbs: ({ window_id: number; generation: number } | null)[] = [];
   const source = startSurfaces({
     helper: {
       request: async (op, params = {}) => {
@@ -65,6 +66,7 @@ function setup(o: { capabilities?: string[]; push?: boolean; keyIdle?: number; f
     },
     link, cursor: () => cursor, ownPids: () => [77],
     keyIdle: () => o.keyIdle ?? Infinity,
+    ...(o.climb && { reportWindowClimb: async (target) => { climbs.push(target); return 204; } }),
     stayInPlace: () => stay, allowWindowPush: () => o.push === true,
     ...(o.helperY && { helperY: o.helperY }),
     now: () => clock,
@@ -78,13 +80,33 @@ function setup(o: { capabilities?: string[]; push?: boolean; keyIdle?: number; f
   const message = (m: Record<string, unknown>) => emit({ kind: 'message', message: { v: 1, ...m } as never });
   const step = async (ms: number) => { clock += ms; fire?.(); await settle(20); };
   const ops = () => requests.map(([op]) => op);
-  return { source, sent, logs, requests, ops, hello, message, step, emit, exclusions, get cursorMoves() { return cursorMoves; },
+  return { source, sent, logs, requests, ops, hello, message, step, emit, exclusions, climbs, get cursorMoves() { return cursorMoves; },
     setWindows: (l: W[]) => { windowList = l; }, setChain: (c: Record<string, unknown>[]) => { chain = c; },
     setCursor: (p: { x: number; y: number }) => { cursor = p; }, clear: () => { sent.length = 0; requests.length = 0; },
     setStay: (on: boolean) => { stay = on; },
     covered: () => sent.flatMap((m) => (m.type === 'covered' ? [m.w && m.w.window_id] : [])),
     hold: () => { held = []; }, release: async (l: W[]) => { held!.shift()!(windows(l)); await settle(20); } };
 }
+
+test('only an exposed climbable rim on this display is reported, with renewal and clearing', async () => {
+  const s = setup({ capabilities: ['surfaces', 'window_play'], climb: true });
+  s.source.helper(true);
+  s.hello();
+  s.message({ type: 'window_frame', viewport: 'fullscreen', display_id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 } });
+  s.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [350, 240], b: [350, 410], r: 25 }] });
+  await s.step(600);
+  await s.step(600);
+  s.setWindows([{ id: 640, x: 342, y: 270, w: 600, h: 600 }]);
+  s.source.event('workspace.changed', { reason: 'window' });
+  for (let i = 0; i < 3; ++i) await s.step(650);
+  assert.deepEqual(s.climbs, [{ window_id: 640, generation: 1 }]);
+  for (let i = 0; i < 4; ++i) await s.step(650);
+  assert.deepEqual(s.climbs, [{ window_id: 640, generation: 1 }, { window_id: 640, generation: 1 }]);
+  s.setStay(true);
+  await s.step(650);
+  assert.equal(s.climbs.at(-1), null);
+  s.source.stop();
+});
 
 test('a moving foreground window masks a free avatar, excludes hits, reveals her after pickup and only nudges on an enabled drop', async () => {
   for (const push of [false, true]) {

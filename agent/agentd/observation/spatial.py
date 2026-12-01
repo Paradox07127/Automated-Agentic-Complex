@@ -60,6 +60,9 @@ SIT_VARIANTS = {"reading": "read", "watching_video": "tea", "editing_code": "sti
 SIT_WEIGHTS = {"tea": 1.0, "read": 1.0, "still": 1.0, None: 1.0}  # None: the plain sit
 SIT_MATCH = 4.0  # factor on the weight of the variant the activity weighs up
 SEATED = ("sit", "climb_window_top")  # types she sits in
+CLIMB_SETTLE = 1.5  # keep the nearby rim stable for at least this long
+CLIMB_LEASE = 6.0  # the Companion only renews while the edge remains usable
+CLIMB_COOLDOWN = 45.0
 ROUTINE_RETRY = 15.0  # seconds before her routine tries again when nothing could start
 LONG_WORK = 180.0  # seconds one session stays in ACCOMPANY before it counts as long work and she sits down with it
 SIT_MIN_HOLD = 30.0  # seconds a long-work sit stays after she sat down unless the new state needs the user
@@ -303,6 +306,8 @@ class Spatial:
         # free (a terminal receipt, the end of the user's play or of her local reaction, a chosen clip's cycle end or
         # end) clears them all
         self._busy = {}
+        self._window_climb = None  # ((id, generation), first seen, last seen)
+        self._climb_after = -math.inf
         self._wander_at = None  # clock time a random short_walk may be sent again; a character switch keeps it
         self._walked_at = None  # clock time the last short_walk was sent
         self._focus = None  # {window_id, since, moved}: the focus run; moved None until it stays FOCUS_SETTLE
@@ -392,6 +397,43 @@ class Spatial:
             if self._next_tick is None:
                 self._next_tick = self.clock() + self.rng.uniform(*FIRST_TICK) * self.interaction.random_tick_scale
 
+    def window_climb(self, target):
+        """A geometry-only hint from the current desktop, with a short lease and no persistent state."""
+        with self._lock:
+            if target is None:
+                self._window_climb = None
+                return
+            now = self.clock()
+            key = (target["window_id"], target["generation"])
+            previous = self._window_climb
+            first = previous[1] if previous and previous[0] == key and now - previous[2] <= CLIMB_LEASE else now
+            self._window_climb = (key, first, now)
+
+    def _climb_from_cover(self, s, now):
+        hint = self._window_climb
+        kind = "climb_window_top"
+        if (hint is None or self.capabilities is None or kind not in self.capabilities
+                or now < self._climb_after or now - hint[1] < CLIMB_SETTLE or now - hint[2] > CLIMB_LEASE
+                or self.stage() != "normal" or self._user_play or self._local_busy or _speech(s)
+                or s["user_speaking"] or s.get("activity") in ("switching", "meeting", "gaming")
+                or self._plan is not None and self._plan["name"] != "idle"
+                or any(set(r["behavior"]["channels"]) & {"full_body", "contact"}
+                       and (r["behavior"]["type"] != "idle" or r["behavior"]["priority"] > 0 or r.get("exiting"))
+                       for r in self.active.values())):
+            return False
+        target = {"kind": "window", "window_id": hint[0][0], "side": None}
+        if not self._free(s, now, kind, target):
+            return False
+        channels, exits = TICKED[kind]
+        admitted, _ = self._send(_spec(kind, target, "tick", "window_rim", 0, channels, exits, 0.55, 90.0), s, now)
+        if admitted:
+            if self._plan is not None:
+                self.routine.end(now, self._plan["name"])
+                self._plan = None
+            self._climb_after = now + CLIMB_COOLDOWN
+            self._next_tick = max(self._next_tick or now, now + 90.0)
+        return admitted
+
     def poll(self):
         s = self._seen = self.observe()
         with self._lock:
@@ -443,9 +485,10 @@ class Spatial:
             self._edge_walk(s, now)
             self._react(s, now, event, posture)
             self._focus_walk(s, now)
-            if self.routine is not None:
+            climbing = not give_way and posture is None and self._climb_from_cover(s, now)
+            if self.routine is not None and not climbing:
                 self._follow_routine(s, now, give_way or posture is not None)
-            elif not give_way and (self._next_tick is None or now >= self._next_tick):
+            elif self.routine is None and not climbing and not give_way and (self._next_tick is None or now >= self._next_tick):
                 if self.state is not None:
                     self.state.advance(now)
                 scale = 1.0 if self.state is None else self.state.tick_scale()
@@ -849,6 +892,7 @@ class Spatial:
             self._hold_at, self._seated, self._voice, self._held = 0.0, False, False, False
             self._enter, self._within, self._variant, self._user_play = chooser is not None, None, None, False
             self._local_busy, self._waiting = False, None
+            self._window_climb = None
             self._busy.clear()
             self._intents.clear()
             self._clauses.clear()

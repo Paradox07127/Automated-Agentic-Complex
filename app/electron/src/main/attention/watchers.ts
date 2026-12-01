@@ -20,7 +20,7 @@ import type { AxWatchMux } from './ax-watch.ts';
 import { startGiveWay } from '../give-way/loop.ts';
 import { WorkspaceWatch } from '../helper/workspace.ts';
 import type { SurfaceTrackEvent } from '../renderer/link.ts';
-import { type SurfaceLink, startSurfaces } from '../surfaces/source.ts';
+import { type SurfaceLink, type SurfacePorts, startSurfaces } from '../surfaces/source.ts';
 import { TimelineRecorder } from '../timeline/recorder.ts';
 import { BlacklistFile } from './blacklist.ts';
 import { MouseDowns } from './mouse-downs.ts';
@@ -60,6 +60,7 @@ export interface WatcherOptions {
   /** Seconds since the last input. */
   keyIdle(): number;
   reduceMotion?(): boolean;
+  reportWindowClimb?: SurfacePorts['reportWindowClimb'];
   /** She is hidden, for any reason. */
   avatarHidden(): boolean;
   /** setAvatarHidden with the fullscreen rule's reason. */
@@ -166,7 +167,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     helper: o.helper, workspace, eventDriven: o.workspace !== undefined, link: surfaceLink, cursor: o.cursor, ownPids: o.ownPids, keyIdle: o.keyIdle,
     systemPaused: () => o.attention()?.systemPaused ?? false, stayInPlace, helperY: y,
     desktopPlay, reduceMotion: () => o.reduceMotion?.() ?? false, pointerDown: () => mouse.buttonsDown, allowWindowPush: () => o.saved()?.allow_window_push === true,
-    now: clock.now, every: clock.every, log: o.linkLog,
+    ...(o.reportWindowClimb && { reportWindowClimb: o.reportWindowClimb }), now: clock.now, every: clock.every, log: o.linkLog,
   });
   let rects: KeepClearRect[] = [];
   const giveWay = startGiveWay({

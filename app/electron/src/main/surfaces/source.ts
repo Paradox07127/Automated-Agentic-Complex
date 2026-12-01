@@ -52,6 +52,7 @@ export interface SurfacePorts {
   pointerDown?(): boolean;
   reduceMotion?(): boolean;
   desktopPlay?(): boolean;
+  reportWindowClimb?(candidate: { window_id: number; generation: number } | null): Promise<number>;
   allowWindowPush?(): boolean;
   /** The helper's CG y → C3's (AppKit's when absent). */
   helperY?: HelperY;
@@ -117,6 +118,8 @@ export class SurfaceSource {
   private readonly stops: (() => void)[] = [];
   private stopTick: (() => void) | null = null;
   private frontKey: string | null = null;
+  private climbReport: { key: string; at: number } | null = null;
+  private climbSending = false;
 
   constructor(ports: SurfacePorts) {
     this.ports = ports;
@@ -125,8 +128,10 @@ export class SurfaceSource {
   }
 
   stop(): void {
+    this.reportClimb(null, this.seconds());
     this.stopTick?.();
     this.stopTick = null;
+    this.conn = null;
     for (const s of this.stops.splice(0)) s();
   }
 
@@ -248,6 +253,7 @@ export class SurfaceSource {
       this.stopTick?.();
       this.stopTick = null;
       this.conn = null;
+      this.reportClimb(null, this.seconds());
       return;
     }
     const c = this.conn;
@@ -349,6 +355,7 @@ export class SurfaceSource {
     const link = this.ports.link;
     if (!link.sendWindowPlay || !link.capabilities.includes('window_play')) return;
     let pose = restWindowPose;
+    let climb: SurfaceWindow | null = null;
     const enabled = body && c.input && c.fullscreen && this.ports.desktopPlay?.() !== false && !link.hidden && !this.ports.systemPaused?.() && !c.tracking?.attached;
     if (enabled && body) {
       const windows = c.coverSurfaces.all;
@@ -362,6 +369,12 @@ export class SurfaceSource {
         }
       }
       pose = c.play.frame(windows, body, c.dragging, now, quiet, c.visual ? boxUnion(body, c.visual) : body);
+      if (c.tracking && !quiet && !c.dragging && !c.dropped && !this.ports.pointerDown?.() &&
+        !this.ports.stayInPlace?.() && c.inputRevision === c.readRevision) {
+        const y = this.ports.helperY ?? appKitY;
+        // Use the same window snapshot as the native executor.
+        climb = c.play.climbTarget(c.tracking.listedWindows, body, y(1, 0, 0) > y(0, 0, 0), c.displayId);
+      }
       const p = c.pendingPush;
       if (p && (!pose.push || this.ports.pointerDown?.())) c.pendingPush = null;
       else if (p && now >= p.due) {
@@ -378,11 +391,25 @@ export class SurfaceSource {
         }
       }
     } else { c.play.reset(); c.pendingPush = null; }
+    this.reportClimb(climb, now);
     c.dropped = false;
     if (JSON.stringify(pose) !== JSON.stringify(c.playPose) && link.sendWindowPlay(pose)) {
       c.playPose = pose;
       link.cursorMoved();
     }
+  }
+
+  private reportClimb(window: SurfaceWindow | null, now: number): void {
+    const report = this.ports.reportWindowClimb;
+    if (!report || this.climbSending) return;
+    const key = window ? `${window.window_id}/${window.generation}` : '';
+    const last = this.climbReport;
+    if ((!key && !last) || (last?.key === key && (!key || now - last.at < 2))) return;
+    this.climbSending = true;
+    this.climbReport = { key, at: now };
+    void report(window && { window_id: window.window_id, generation: window.generation }).catch(() => 0).finally(() => {
+      this.climbSending = false;
+    });
   }
 
   private covered(c: Connection, change: 'entered' | 'left' | null, latest: SurfaceInput | null): void {

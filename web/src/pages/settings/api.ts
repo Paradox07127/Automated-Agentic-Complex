@@ -27,6 +27,7 @@ export interface MotionSource {
   backend: 'game' | 'generated';
   token_set: boolean;
 }
+export const testMotion = () => get<{ ok: boolean; model?: string; device?: string; busy?: boolean; reason?: string }>('/motion/health');
 export const readMotion = () => get<MotionSource>('/motion/settings');
 /** A token `''` removes the saved one; no `token` key keeps it. */
 export const saveMotion = (body: { backend: MotionSource['backend']; token?: string }) => put<MotionSource>('/motion/settings', body);

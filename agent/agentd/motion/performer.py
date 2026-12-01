@@ -14,14 +14,12 @@ import re
 import secrets
 import threading
 import time
-import urllib.error
-from urllib.parse import urlsplit
-import urllib.request
 import uuid
 
 from infra import service_ensure
 from infra.localtime import ms_between
 from motion import catalog
+from motion.provider import HttpMotionProvider, MotionProvider, ServiceError
 
 PERFORM_BUDGET = 4.0  # s from a reply's marker to the publish; the clause's authored gesture plays meanwhile
 REQUEST_BUDGET = 2.5  # s: the host plays the pack's clip once a requested motion is this late
@@ -63,7 +61,7 @@ def live_retarget(package_root, cache_dir):
 
 class Performer:
     def __init__(self, settings, publish, package_root, cache_dir, *, offer,
-                 trace=lambda kind, trace_id, **fields: None, client=None, store=None, retarget=live_retarget,
+                 trace=lambda kind, trace_id, **fields: None, client: MotionProvider | None = None, store=None, retarget=live_retarget,
                  clock=time.monotonic, perform_budget=PERFORM_BUDGET, request_budget=REQUEST_BUDGET,
                  service_url=None, ensurer=None):
         """settings: MotionSettings; publish(event, data): the /events publish, for `motion` answers; offer(spec) ->
@@ -92,7 +90,7 @@ class Performer:
 
     @cached_property
     def client(self):
-        return MotionClient()
+        return HttpMotionProvider()
 
     def start(self, prompt, seconds, generation, trace_id, remember=True):
         """Publishes the character's game gesture the prompt names at once; any other motion runs on the worker
@@ -260,6 +258,15 @@ class Performer:
                 pass
         threading.Thread(target=run, name="motion-prewarm", daemon=True).start()
 
+    def provider_health(self):
+        if self.service_url is None:
+            return {"ok": False, "reason": "no_service"}
+        try:
+            self._ensure(service_ensure.TIMEOUT)
+            return self.client.health(self.service_url, self.settings.token())
+        except ServiceError as error:
+            return {"ok": False, "reason": error.reason}
+
     def try_motion(self, prompt, seconds):
         """POST /motions/try: the user's own words generated, retargeted for the current character and stored, on the
         caller's thread; {id, meta_sha256, keys_sha256, rig_sha256, length_s}. ServiceError with its reason, or
@@ -404,71 +411,6 @@ class Performer:
                    attrs={"motion_id": motion_id, "behavior_id": body["behavior_id"], **checked,
                           "generate_ms": ms_between(called, generated), "retarget_ms": ms_between(generated, retargeted),
                           "total_ms": ms_between(began, self.clock())})
-
-
-# urllib client for the Kimodo motion service: POST /v1/generate (npz bytes) and GET /v1/skeleton, bearer token.
-GENERATE_TIMEOUT = 2.0  # s
-SKELETON_TIMEOUT = 2.0  # s
-
-
-class ServiceError(Exception):
-    """reason: timeout, unreachable or http_<status>."""
-
-    def __init__(self, reason):
-        super().__init__(reason)
-        self.reason = reason
-
-
-def _origin(url):
-    parts = urlsplit(url)
-    port = parts.port if parts.port is not None else (443 if parts.scheme == "https" else 80)
-    return parts.scheme, parts.hostname, port
-
-
-class _MotionRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if _origin(req.full_url) != _origin(newurl):
-            redirected.remove_header("Authorization")
-        return redirected
-
-
-class MotionClient:
-    def __init__(self, timeout=GENERATE_TIMEOUT, skeleton_timeout=SKELETON_TIMEOUT):
-        self.timeout, self.skeleton_timeout = timeout, skeleton_timeout
-        self._skeletons = {}  # service URL -> its skeleton document
-        self._lock = threading.Lock()
-
-    def generate(self, url, token, prompt, seconds, seed=None, steps=None, constraints=None, timeout=None):
-        """The npz bytes of one generated motion; constraints: the service's {root, effectors}; timeout: s, None for
-        GENERATE_TIMEOUT."""
-        body = {"prompt": prompt, "seconds": seconds}
-        body.update({k: v for k, v in (("seed", seed), ("steps", steps), ("constraints", constraints)) if v is not None})
-        return self._call(url, "/v1/generate", token, self.timeout if timeout is None else timeout, json.dumps(body).encode())
-
-    def skeleton(self, url, token):
-        """The service's skeleton document, fetched once per service URL."""
-        with self._lock:
-            if url in self._skeletons:
-                return self._skeletons[url]
-        doc = json.loads(self._call(url, "/v1/skeleton", token, self.skeleton_timeout))
-        with self._lock:
-            return self._skeletons.setdefault(url, doc)
-
-    @staticmethod
-    def _call(url, path, token, timeout, data=None):
-        headers = {"Content-Type": "application/json"} | ({"Authorization": f"Bearer {token}"} if token else {})
-        request = urllib.request.Request(url.rstrip("/") + path, data=data, method="GET" if data is None else "POST",
-                                         headers=headers)
-        try:
-            with urllib.request.build_opener(_MotionRedirect).open(request, timeout=timeout) as response:
-                return response.read()
-        except urllib.error.HTTPError as error:
-            raise ServiceError(f"http_{error.code}") from error
-        except TimeoutError as error:
-            raise ServiceError("timeout") from error
-        except urllib.error.URLError as error:
-            raise ServiceError("timeout" if isinstance(error.reason, TimeoutError) else "unreachable") from error
 
 
 # The last generated motions in memory, for GET /motions/<id>/meta, /keys and /tracks.

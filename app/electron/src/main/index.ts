@@ -779,6 +779,7 @@ const watchers = config && hostLink && helper ? shellWatchers({
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   attention: () => attention,
   keyIdle: readKeyIdle, reduceMotion: reducedDesktopMotion,
+  reportWindowClimb: async (target) => agentdClient ? (await agentdPost(agentdClient)('/behavior/window_climb', { target })).status : 0,
   avatarHidden: () => hostLink.hidden, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
   // FocusVisibility keeps its overlap state through its own renderer shutdown.
   setFocusHidden: (hidden) => {

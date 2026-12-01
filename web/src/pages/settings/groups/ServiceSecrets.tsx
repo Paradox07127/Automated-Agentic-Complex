@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { usePlugins } from '../../../shell/plugins';
 import { Btn, Field } from '../../../ui';
 import { StatusLamp } from '../../../ui/game';
-import { failure, readMocap, readMotion, saveMocap, saveMotion, testMocap, testModels, type MocapHealth, type MocapSource, type MotionSource } from '../api';
+import { failure, readMocap, readMotion, saveMocap, saveMotion, testMocap, testModels, testMotion, type MocapHealth, type MocapSource, type MotionSource } from '../api';
 import { useSettings } from '../ctx';
 import { modelTestText } from '../fields';
 import { Masked } from '../kit';
@@ -13,6 +13,8 @@ import { ApiKeyControl, keyNote } from './ApiKey';
 export function MotionTokenRow({ pending }: { pending: boolean }) {
   const { model, agentdOff } = useSettings();
   const motionOn = usePlugins().motion_generation;
+  const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
+  const [testing, setTesting] = useState(false);
   const [src, setSrc] = useState<MotionSource | null>(null);
   const [token, setToken] = useState('');
   useEffect(() => {
@@ -39,27 +41,52 @@ export function MotionTokenRow({ pending }: { pending: boolean }) {
       },
       (e) => model.notify({ message: `${what}：${failure(e).text}`, severity: 'danger', persistent: true }),
     );
+  const runTest = async () => {
+    setTesting(true);
+    try {
+      const r = await testMotion();
+      const details = [r.model, r.device, r.busy ? '忙碌' : null].filter(Boolean).join(' │ ');
+      const message = r.ok ? ['连接和骨架格式通过', details].filter(Boolean).join(' │ ') : `连接测试失败（${r.reason ?? '未知原因'}）`;
+      setTest({ ok: r.ok, text: message });
+    } catch (e) {
+      setTest({ ok: false, text: failure(e).text });
+    } finally {
+      setTesting(false);
+    }
+  };
   const off = agentdOff || src == null;
   return (
-    <SetRow
-      id="motionToken"
-      title="令牌"
-      desc={src == null ? '尚未读取后台服务配置' : '令牌仅保存于后台服务，不予回显；更换地址后须重新保存'}
-      control={
-        <>
-          {src?.token_set && !token ? <Masked>已保存</Masked> : <Field type="password" label="动作服务令牌" placeholder="粘贴令牌" value={token} disabled={off} onChange={setToken} />}
-          {src?.token_set && !token ? (
-            <Btn disabled={off || pending} disabledReason={pending ? '请先点击底部「应用」保存上方更改' : undefined} onClick={() => save({ token: '' }, '已删除动作服务令牌', '未能删除令牌')}>
-              移除
-            </Btn>
-          ) : (
-            <Btn disabled={off || !token.trim() || pending} disabledReason={pending ? '请先点击底部「应用」保存上方更改' : undefined} onClick={() => save({ token: token.trim() }, '令牌已保存', '未能保存令牌')}>
-              保存
-            </Btn>
-          )}
-        </>
-      }
-    />
+    <>
+      <SetRow
+        id="motionToken"
+        title="令牌"
+        desc={src == null ? '尚未读取后台服务配置' : '令牌仅保存于后台服务，不予回显；更换地址后须重新保存'}
+        control={
+          <>
+            {src?.token_set && !token ? <Masked>已保存</Masked> : <Field type="password" label="动作服务令牌" placeholder="粘贴令牌" value={token} disabled={off} onChange={setToken} />}
+            {src?.token_set && !token ? (
+              <Btn disabled={off || pending} disabledReason={pending ? '请先点击底部「应用」保存上方更改' : undefined} onClick={() => save({ token: '' }, '已删除动作服务令牌', '未能删除令牌')}>
+                移除
+              </Btn>
+            ) : (
+              <Btn disabled={off || !token.trim() || pending} disabledReason={pending ? '请先点击底部「应用」保存上方更改' : undefined} onClick={() => save({ token: token.trim() }, '令牌已保存', '未能保存令牌')}>
+                保存
+              </Btn>
+            )}
+          </>
+        }
+      />
+      <SetRow
+        id="svc_motion_test"
+        title="测试连接"
+        control={
+          <>
+            {test && <StatusLamp size="sm" state={test.ok ? 'ok' : 'broken'} label={test.text} />}
+            <Btn loading={testing} disabled={off || pending} onClick={() => void runTest()}>测试连接</Btn>
+          </>
+        }
+      />
+    </>
   );
 }
 

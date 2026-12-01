@@ -90,7 +90,7 @@ class ServerTest(unittest.TestCase):
         status, _, body = self.call('/v1/health')
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body), {'ok': True, 'model': 'Kimodo-SOMA-RP-v1.2', 'device': 'cpu', 'default_steps': 50, 'busy': False,
-                                            'half': 'none', 'fast_sampler': False, 'cache_size': 0, 'warm_prompts': 0, 'lora': None})
+                                            'half': 'none', 'fast_sampler': False, 'cache_size': 0, 'warm_prompts': 0, 'lora': None, 'format': 'endfield-soma30-npz/v1'})
         status, _, body = self.call('/v1/skeleton')
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body), {**FakeBackend.skeleton, 'lora': None})

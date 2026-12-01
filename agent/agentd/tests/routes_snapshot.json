@@ -255,6 +255,13 @@
   ],
   [
     "GET",
+    "/motion/health",
+    [
+      "ui_token"
+    ]
+  ],
+  [
+    "GET",
     "/motion/settings",
     [
       "ui_token"
@@ -966,6 +973,13 @@
   [
     "POST",
     "/behavior/motion_state",
+    [
+      "ui_token"
+    ]
+  ],
+  [
+    "POST",
+    "/behavior/window_climb",
     [
       "ui_token"
     ]

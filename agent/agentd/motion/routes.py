@@ -52,10 +52,12 @@ def route(h, method, path):
     motion = getattr(h.server, "motion", None)
     file = MOTION_FILE_PATH.fullmatch(path)
     tracks = MOTION_TRACKS_PATH.fullmatch(path)
-    if path not in ("/motion/settings", "/motions/generate", "/motions/try") and file is None and tracks is None:
+    if path not in ("/motion/settings", "/motion/health", "/motions/generate", "/motions/try") and file is None and tracks is None:
         return False
     if motion is None:
         h.json(503, {"error": "no_motion"})
+    elif path == "/motion/health":
+        h.json(200, motion.provider_health())
     elif path == "/motions/generate":
         _generate(h, motion)
     elif path == "/motions/try":

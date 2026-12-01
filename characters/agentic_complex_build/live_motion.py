@@ -25,6 +25,15 @@ KINDS = ('perform', 'walk', 'turn', 'lean')+SEATED
 STANCES = dict(window_loop=('sit', 'sit'), sit_loop=('sit', 'sit'), sit_enter=('stand', 'sit'), sit_exit=('sit', 'stand'))
 MIRROR = np.array([-1., 1, 1])
 LEAN_REACH_M = 0.02  # the most a lean's grip may lie beyond the rig arm's reach
+WINDOW_SEATED_FRACTION = 0.8
+WINDOW_THIGH_DOWN_DEG = 50.0
+
+
+def window_seated_fraction(joints):
+    """Fraction with both thighs lifted, from world-space left hip/knee and right hip/knee."""
+    thighs = joints[:, 1::2, :] - joints[:, ::2, :]
+    max_down = np.linalg.norm(thighs, axis=2) * np.cos(np.deg2rad(WINDOW_THIGH_DOWN_DEG))
+    return float(np.mean(np.all(-thighs[:, :, 1] < max_down, axis=1)))
 
 
 def seat_offset(package):
@@ -141,6 +150,15 @@ class LiveRetarget:
             tracks['yaw'] = (-np.degrees(theta)).tolist()
         q, t = self.rig.unity_pose(Q, T)
         q, t = secondary_fit.apply(self.secondary, self.rig_doc, q, t)
+        window_seated = None
+        if kind == 'window_loop' and geometry is not None:
+            thigh_nodes = [self.rig.humanoid[bone(side, joint)] for side in ('L', 'R')
+                           for joint in ('UpperLeg', 'LowerLeg')]
+            rotations, positions = self.rig.unity_pose(q, t)  # mirror Unity back to the rig solver's coordinates
+            world = self.rig.fk(rotations, positions, thigh_nodes)
+            joints = world[:, thigh_nodes, :, :][..., :3, 3]
+            window_seated = window_seated_fraction(joints)
+            need(window_seated >= WINDOW_SEATED_FRACTION, 'generated_window_pose_did_not_stay_seated')
         seat = None
         if kind in ('sit_loop', 'sit_exit') and geometry is not None and 'seat' in geometry:
             # The hips' parents are rest-identity, so moving its local position moves the whole pose in the rig root.
@@ -179,6 +197,8 @@ class LiveRetarget:
                           calibration=self.convert.calibration, reference_clip=self.convert.reference_clip,
                           hips='rotation' if ret.hips_from_rotation else 'basis', style_ik=style_ik,
                           seat_anchor=None if seat is None else seat.tolist(), lean_ik_overshoot_m=lean_overshoot)
+        if window_seated is not None:
+            provenance['quality']['window_seated_fraction'] = window_seated
         meta, keys = encode_clip(self.rig_doc, motion_id, q, t, FPS, provenance)
         sha = sha256_bytes(keys)
         return dict(meta, keys=dict(file=sha+'.keys', sha256=sha, byte_count=len(keys))), keys, tracks

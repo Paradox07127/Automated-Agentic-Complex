@@ -47,7 +47,7 @@ python3 -m unittest discover -s packaging -p 'test_*.py'
 
 ## 动作生成服务
 
-`motion/` 是动作生成服务：常驻一个 NVIDIA Kimodo 后端，按文字描述生成 SOMA-30 动作。agentd 的「模型生成」动作来源调用它。
+`motion/` 提供 NVIDIA Kimodo 的参考实现，按文字描述生成 SOMA-30 动作。agentd 的「模型生成」动作来源可接入兼容服务。[外接动作生成接口](motion-provider.md)
 
 | 文件 | 内容 |
 |---|---|

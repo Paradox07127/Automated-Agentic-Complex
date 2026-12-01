@@ -271,7 +271,15 @@ describe('Wave 1D tasksBase, recovery locks, and settings', () => {
 
   it('AboutGroup keeps 重启后台服务 visible when running; ActGroup links to svc_motion; MotionTokenRow guards on motion_generation', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
-    const req = vi.spyOn(bridge.agentd, 'request');
+    const realRequest = bridge.agentd.request.bind(bridge.agentd);
+    let compatible = false;
+    const req = vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => {
+      if (path === '/motion/settings') return { status: 200, body: { backend: 'generated', token_set: true } } as never;
+      if (path === '/motion/health') return {
+        status: 200, body: compatible ? { ok: true, model: 'SOMA adapter' } : { ok: false, reason: 'http_401' },
+      } as never;
+      return realRequest(method, path, body);
+    });
     window.agenticComplex = bridge;
     const native = await demoNative(null);
     const goRow = vi.fn();
@@ -300,6 +308,13 @@ describe('Wave 1D tasksBase, recovery locks, and settings', () => {
     act(() => pluginsOn('motion_generation'));
     fireEvent.click(await screen.findByRole('button', { name: '前往配置' }));
     expect(goRow).toHaveBeenCalledWith('svc_motion', 'services');
+    const testConnection = screen.getByRole('button', { name: '测试连接' });
+    await waitFor(() => expect((testConnection as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(testConnection);
+    expect(await screen.findByText('连接测试失败（http_401）')).toBeTruthy();
+    compatible = true;
+    fireEvent.click(testConnection);
+    expect(await screen.findByText('连接和骨架格式通过 │ SOMA adapter')).toBeTruthy();
   });
 });
 

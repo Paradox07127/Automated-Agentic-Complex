@@ -150,6 +150,16 @@ class CharacterMixin:
             self.server._trace("motion.started", trace_id, causation_id=cause,
                                attrs={"behavior_id": behavior_id, "clip": clip})
 
+    def _behavior_window_climb(self, body):
+        if not isinstance(body, dict) or set(body) != {"target"}:
+            return self._json(400, {"error": "invalid_target"})
+        target = body["target"]
+        if target is not None and (not isinstance(target, dict) or set(target) != {"window_id", "generation"}
+                                   or any(type(value) is not int or not 0 < value < 2**31 for value in target.values())):
+            return self._json(400, {"error": "invalid_target"})
+        self.server.spatial.window_climb(target)
+        self._no_content()
+
     def _behavior_user_play(self, body):
         """POST /behavior/user_play {playing}: the Companion asks the renderer for the user's own play, or none is asked
         for or plays any more; her body behaviors give way to it until then."""

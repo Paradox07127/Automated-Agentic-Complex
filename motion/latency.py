@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end latency of generated motion through agentd's own Performer, MotionClient, MotionStore and
+"""End-to-end latency of generated motion through agentd's own Performer, HttpMotionProvider, MotionStore and
 live_retarget: geometry requests (POST /motions/generate) and performs ([motion:...] markers), each run serially
 n times after warm-ups, then a turn and a walk sent together. The host fetch is a loopback GET of the stored files.
 
@@ -22,7 +22,8 @@ import uuid
 AGENTD = Path(__file__).resolve().parents[1] / "agent/agentd"
 sys.path.insert(0, str(AGENTD))
 from motion import performer  # noqa: E402
-from motion.performer import MotionClient, MotionStore  # noqa: E402
+from motion.performer import MotionStore  # noqa: E402
+from motion.provider import HttpMotionProvider  # noqa: E402
 
 WARMUP = 2
 N = 10
@@ -58,7 +59,7 @@ class _Settings:
         return self._token
 
 
-class _StepsClient(MotionClient):
+class _StepsClient(HttpMotionProvider):
     def __init__(self, steps, **kwargs):
         super().__init__(**kwargs)
         self.steps = steps
@@ -265,7 +266,7 @@ def main():
     cache = a.out / "motion-cache"
     cache.mkdir(exist_ok=True)
     kwargs = {"timeout": CLIENT_TIMEOUT, "skeleton_timeout": CLIENT_TIMEOUT}
-    client = _StepsClient(a.steps, **kwargs) if a.steps else MotionClient(**kwargs)
+    client = _StepsClient(a.steps, **kwargs) if a.steps else HttpMotionProvider(**kwargs)
     before = health(a.url, token)
     harness = Harness(a.url, token, a.package.resolve(), cache, client=client)
     try:
