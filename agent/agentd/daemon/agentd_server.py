@@ -97,6 +97,9 @@ class StateView:
         return self.server.state.mood_label(default) if self.affects else default
 
 
+_DEFAULT_CHARACTER = object()
+
+
 class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, SwitchesMixin, IngestMixin,
                    CharacterSwitchMixin, RitualsGlueMixin, MemorySyncMixin, TracingMixin, DiagnosticsMixin,
                    LifecycleMixin, ThreadingHTTPServer):
@@ -139,7 +142,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
     def __init__(self, address, hook_token, ui_token, registry=None, broker=None,
                  tick_interval=0.5, gate=None, mouth=None,
                  events_token=None, speech=None, attention=None, sessions=None, share_page_text=False,
-                 capture=None, interaction_preset="balanced", repository=None, integration_token=None):
+                 capture=None, interaction_preset="balanced", repository=None, integration_token=None, character=_DEFAULT_CHARACTER):
         """repository: the character library (brain.characters.Repository); None reads the development sources."""
         self.interaction = preset(interaction_preset)
         self.startup_stage = "ready"  # main() walks it through its init stages; before "publishing" only /health answers
@@ -167,8 +170,9 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.character_agent = None  # personal services + selectable harness; initialized after existing stores
         self.facing_decisions = None  # quiet role decisions; no fixed focus-time orientation policy
         self.activity_decisions = None
-        self.characters = repository or characters.Repository()
-        self.character = self.characters.default()  # id of the card the mouth, voice and behavior use
+        self.characters = repository or characters.Repository(isolate_damage=True)
+        self.character = self.characters.startup() if character is _DEFAULT_CHARACTER else character
+        self.no_character = self.character is None
         self.character_voice_enabled = True
         self.character_generation = 0  # +1 per committed switch
         self.switch = None  # the open character switch {switch_id, to, expires_at, card, mouth}, or None

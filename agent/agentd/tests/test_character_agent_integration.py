@@ -788,6 +788,20 @@ class IntegrationTests(IntegrationFixture):
         self.assertIn('预算300',evidence['lines'][0]['text'])
         self.assertEqual(evidence['run']['outcome'],'committed')
 
+    def test_memory_maintenance_leaves_sources_pending_for_a_damaged_installed_role(self):
+        from unittest.mock import patch
+
+        self.server.history.record(turn_id='damaged-owner-turn', source='text', character_id='aster', persona_revision='v1',
+            user_text='合成日程', reply='按原计划。', state='completed', started_at=time.time())
+        pipeline = self.controller.memory_pipeline
+        sources = pipeline.sources()
+        self.assertTrue(sources)
+        with (patch.object(self.server.characters, 'available', return_value=False),
+              patch.object(self.controller.semantic, 'run', side_effect=AssertionError('damaged role must not reach a provider'))):
+            self.assertIsNone(pipeline.run_once())
+        self.assertEqual(pipeline.sources(), sources)
+        self.assertIsNone(self.server.memory.setting('agent_memory_rejection'))
+
     def test_backend_switch_keeps_product_history_and_closes_old_session(self):
         self.line('第一轮')
         status, _ = self.request('PUT', '/character/runtime', {'backend': 'codex', 'runtime_source': 'local'})

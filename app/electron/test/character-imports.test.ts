@@ -1039,10 +1039,11 @@ test('the shell loads a healthy sibling when the selected owned package is damag
     healthyDefinition(f, 'birch');
     const path = join(LIBRARY(f), 'current.json');
     for (const platform of ['mac', 'windows'] as const) {
-      assert.deepEqual(readCatalog(path, platform), { characters: [{ id: 'birch', name: 'birch', renderEnabled: false }], defaultCharacterID: 'birch' });
+      assert.deepEqual(readCatalog(path, platform), { characters: [{ id: 'birch', name: 'birch', renderEnabled: false }],
+        defaultCharacterID: 'birch', damagedCharacters: ['si'], damagedDefault: 'si' });
     }
     catalog(f, ['si'], 'si');
-    assert.deepEqual(readCatalog(path, 'mac'), { characters: [], defaultCharacterID: null });
+    assert.deepEqual(readCatalog(path, 'mac'), { characters: [], defaultCharacterID: null, damagedCharacters: ['si'], damagedDefault: 'si' });
     const doc = JSON.parse(readFileSync(path, 'utf8'));
     doc.characters[0].definition.file = 'packages/birch/1.0.0/character.json';
     writeFileSync(path, JSON.stringify(doc));

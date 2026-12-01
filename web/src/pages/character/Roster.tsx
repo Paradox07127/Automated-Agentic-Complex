@@ -45,7 +45,7 @@ export function Roster({ characters, current, pending, offline, importing = fals
               data-g="root"
               aria-current={on ? 'true' : undefined}
               data-target={pending === c.id || undefined}
-              disabled={c.damaged || pending != null || ((offline || importing) && !on)}
+              disabled={c.damaged || pending != null || (((offline && current !== '') || importing) && !on)}
               title={c.damaged ? '角色包损坏，可重新导入修复' : pending != null ? '正在切换' : on ? `${c.name} │ 当前` : importing ? '导入中' : `切换到 ${c.name}`}
               onClick={() => onPick(c)}
             >

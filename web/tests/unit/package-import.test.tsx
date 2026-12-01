@@ -289,6 +289,32 @@ describe('the character page', () => {
     expect(screen.queryByRole('switch', { name: `同时删除 ${other.name} 的记忆和状态` })).toBeNull();
   });
 
+  it('keeps the current role empty and makes a healthy role selectable while the renderer is stopped', async () => {
+    const roster = await bridge.character.list();
+    const damaged = roster[0]!, healthy = roster[1]!;
+    vi.spyOn(bridge.character, 'list').mockResolvedValue(roster.map((c) => ({ ...c, active: false, damaged: c === damaged })));
+    const runtime = await bridge.app.runtime();
+    vi.spyOn(bridge.app, 'runtime').mockResolvedValue({
+      ...runtime, character: { ...runtime.character, current: null }, processes: { ...runtime.processes, avatar: {
+        ...runtime.processes.avatar, state: 'stopped',
+      } },
+    });
+    vi.spyOn(bridge.app, 'onRuntime').mockReturnValue(noop);
+    const select = vi.spyOn(bridge.character, 'switchTo').mockResolvedValue({ ok: true });
+    const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+    render(<QueryClientProvider client={createQueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+    const picker = await screen.findByRole('button', { name: '切换角色，当前无角色' });
+    await act(async () => void fireEvent.click(picker));
+    const pop = within(screen.getByRole('dialog', { name: '全部角色' }));
+    const unavailable = pop.getByTitle('角色包损坏，可重新导入修复') as HTMLButtonElement;
+    expect(unavailable.disabled).toBe(true);
+    await act(async () => void fireEvent.click(pop.getByTitle(`切换到 ${healthy.name}`)));
+    const dialog = within(await screen.findByRole('dialog', { name: `切换至 ${healthy.name}？` }));
+    expect(dialog.getByText(`资源加载完成后启用 ${healthy.name}。`)).toBeTruthy();
+    await act(async () => void fireEvent.click(dialog.getByRole('button', { name: '切换' })));
+    expect(select).toHaveBeenCalledWith(healthy.id);
+  });
+
   it('reports the unfinished phase and retries the same authorization after the roster no longer contains that character', async () => {
     const [other] = (await bridge.character.list()).filter((c) => !c.active);
     const { id, name } = other!;

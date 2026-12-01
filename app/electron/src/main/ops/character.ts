@@ -607,12 +607,19 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       : c.relation !== 'new' && !asked.get(c.index) ? 'not_replaced' : 'install');
     const todo = candidates.filter((c) => plan(c) === 'install');
     const results: PackageOutcome[] = [], replaced: string[] = [];
-    let repaired = false;
+    const repaired: string[] = [];
     let installed = 0, finished = false;
     const finish = async () => {
       finished = true;
       ctx.library!.rosterChanged();
       ctx.preview?.packagesChanged();
+      for (const id of repaired) {
+        const recovery = await ctx.library!.recoverRole?.(id, true);
+        if (recovery != null) {
+          if (!recovery.ok) ctx.log(`character recovery ${id}: ${recovery.reason}`);
+          return;
+        }
+      }
       const current = await currentCharacter(ctx);
       // A renderer stopped for want of a character starts on the new roster; one showing a replaced package, on its new one.
       if (current === null && ctx.supervisor) {
@@ -620,8 +627,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         ctx.supervisor.restart();
         ctx.supervisor.restartAvatar?.();
       } else {
-        if (repaired && ctx.supervisor?.state().kind !== 'running') ctx.supervisor?.restart();
-        if (repaired && ctx.supervisor && ctx.supervisor.avatar().kind !== 'running') ctx.supervisor.restartAvatar?.();
+        if (repaired.length > 0 && ctx.supervisor?.state().kind !== 'running') ctx.supervisor?.restart();
+        if (repaired.length > 0 && ctx.supervisor && ctx.supervisor.avatar().kind !== 'running') ctx.supervisor.restartAvatar?.();
         else if (current !== null && replaced.includes(current) && ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
       }
     };
@@ -647,7 +654,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
                 ...(c.relation === 'damaged' ? ['--repair'] : [])], progress);
               if (reply.status !== 0) throw new ToolError(reply.stderr);
               installed += 1;
-              if (c.relation === 'damaged') { repaired = true; damaged.delete(c.id); }
+              if (c.relation === 'damaged') { repaired.push(c.id); damaged.delete(c.id); }
               if (replace) replaced.push(c.id);
             }, () => (i === todo.length - 1 ? finish() : Promise.resolve()));
             results.push({ ...base, outcome: 'installed' });
@@ -716,6 +723,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'character.switchTo': async ([id]) => {
       if (typeof id !== 'string' || id === '') throw new BridgeFailure('invalid_args', 'character id');
       if (damaged.has(id)) return { ok: false, stage: 'prepare', reason: 'invalid_package' };
+      if (!ctx.switcher?.held && !ctx.switcher?.busy) {
+        const recovery = await ctx.library?.recoverRole?.(id);
+        if (recovery != null) return recovery;
+      }
       if (!ctx.switcher) throw new BridgeFailure('unavailable', NOT_LINKED);
       const outcome = await ctx.switcher.switchOutcome(id);
       switch (outcome.kind) {

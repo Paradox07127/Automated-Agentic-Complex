@@ -22,6 +22,7 @@ export interface ShellMenusOptions {
   characters(): MenuOption[] | null;
   /** The character the app launched with; '' for none. */
   launched: string;
+  currentCharacter?(): string | null;
   /** processStatus of the children now. */
   processes(): Pick<MenuBarStatus, 'agentdConnected' | 'childFailed' | 'restarting'>;
   link: Pick<HostLink, 'hidden' | 'clickThroughAll' | 'currentCharacter' | 'currentAppearance' | 'appearances' | 'appearanceSwitching'> | null;
@@ -97,7 +98,7 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
     }), pending));
   };
 
-  const current = () => link?.currentCharacter ?? (o.launched === '' ? null : o.launched);
+  const current = () => o.currentCharacter ? o.currentCharacter() : link?.currentCharacter ?? (o.launched === '' ? null : o.launched);
 
   const state = (): MenuState => {
     const saved = o.settings();

@@ -63,6 +63,8 @@ def main():
         if name == "export": sub.add_argument("--output", type=Path, required=True)
     sub = commands.add_parser("list"); sub.add_argument("--library", type=Path, required=True)
     sub = commands.add_parser('damage'); sub.add_argument('--library', type=Path, required=True)
+    sub = commands.add_parser('startup'); sub.add_argument('--catalog', type=Path, required=True)
+    sub.add_argument('--character')
     sub = commands.add_parser("remove"); sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--cleanup", nargs=2, metavar=("STATE_DIR", "INTENT"))
     sub.add_argument('--damaged-selection', metavar='SELECTION')
@@ -85,6 +87,10 @@ def main():
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
         elif args.command == "list": result = Library(args.library).entries()
         elif args.command == 'damage': result = Library(args.library).damaged_entries()
+        elif args.command == 'startup':
+            from brain.characters import Repository
+            repository = Repository(args.catalog, isolate_damage=True)
+            result = {'character': repository.startup(args.character)}
         elif args.command == "remove":
             doc = Library(args.library).remove(args.character, args.cleanup, damaged_selection=args.damaged_selection)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
@@ -121,7 +127,7 @@ def main():
         print(json.dumps(result, ensure_ascii=False))
         return 0
     except BAD_PACKAGE as error:
-        where = next(getattr(args, name) for name in ("source", "output", "library") if getattr(args, name, None) is not None)
+        where = next(getattr(args, name) for name in ("source", "output", "library", "catalog") if getattr(args, name, None) is not None)
         print(reason(error, where), file=sys.stderr); return 2
 
 

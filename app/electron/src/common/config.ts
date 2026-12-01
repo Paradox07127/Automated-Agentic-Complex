@@ -168,6 +168,8 @@ export interface Catalog {
   characters: { id: string; name: string; renderEnabled: boolean; vulkanPackage?: string | null }[];
   /** null only for a library without characters. */
   defaultCharacterID: string | null;
+  damagedCharacters?: string[];
+  damagedDefault?: string;
 }
 
 export interface ConfigContext {
@@ -182,6 +184,8 @@ export interface ConfigContext {
 export interface Config {
   characters: AvatarCharacter[];
   characterCatalog: string | null;
+  damagedCharacters?: string[];
+  damagedStartup?: string;
   /** Id of the selected entry in `characters`; empty when a catalog has no characters. */
   character: string;
   avatarApp: string;
@@ -287,6 +291,8 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     characters = [];
   }
   let catalogDefault: string | null = null;
+  let damagedCharacters: string[] | undefined;
+  let damagedDefault: string | undefined;
   if (characterCatalog !== null) {
     let loaded: Catalog | null;
     try {
@@ -311,7 +317,12 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     characters = loaded.characters.map((c, i) => ({ id: c.id, name: c.name, avatarApp: host ?? '',
       avatarArgs: launches[i]!.args, renderEnabled: launches[i]!.renderEnabled }));
     catalogDefault = loaded.defaultCharacterID;
+    damagedCharacters = loaded.damagedCharacters;
+    damagedDefault = loaded.damagedDefault;
   }
+  const requested = optional(o, 'character', str);
+  const damagedStartup = requested !== undefined && damagedCharacters?.includes(requested) ? requested :
+    requested !== undefined && characters.some((c) => c.id === requested) ? undefined : damagedDefault;
   let character: string, avatarApp: string;
   if (characters.length === 0 && characterCatalog !== null) {
     // A library without characters: no avatar starts until a character package is imported.
@@ -320,7 +331,6 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   } else {
     const first = characters[0];
     if (first === undefined) throw new ConfigError('characters 为空');
-    const requested = optional(o, 'character', str);
     const chosen = (requested !== undefined ? characters.find((c) => c.id === requested) : undefined)
       ?? (catalogDefault !== null ? characters.find((c) => c.id === catalogDefault) : undefined)
       ?? first;
@@ -356,6 +366,8 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   const devResources = optional(o, 'dev_resources', str) ?? null;
   return {
     characters, characterCatalog, character, avatarApp, avatarExecutable, agentdDir, python, agentdLauncher, harnessSites,
+    ...(damagedCharacters !== undefined && { damagedCharacters }),
+    ...(damagedStartup !== undefined && { damagedStartup }),
     missingComponents, characterLibraryMissing, agentdPort, supportDir, interactionPreset, plugins: pluginsOn,
     sharePageText, shareWindowText, shareTypedText, shareActions, shareAgentSessions, shareScreenshots, redactSensitive, proactiveSpeech,
     proxyUrl, mute, agentdStateDir, services: servicesOn, devResources,
@@ -409,6 +421,12 @@ export function webLogsDir(supportDir: string, defaultSupportDir: string, defaul
 /** `state.json`'s `last_character` when the library still has it, else the configured character. */
 export function launchCharacter(config: Config, last: string | undefined): string {
   return last !== undefined && config.characters.some((c) => c.id === last) ? last : config.character;
+}
+
+/** The exact startup preference, including an installed package currently too damaged for the shell roster. */
+export function startupCharacter(config: Config, last: string | undefined): string {
+  if (last !== undefined && (config.characters.some((c) => c.id === last) || config.damagedCharacters?.includes(last))) return last;
+  return config.damagedStartup ?? config.character;
 }
 
 /** `current.json` of a character library (schema `endfield-character-library/v1`): entry ids, definition files, default. */

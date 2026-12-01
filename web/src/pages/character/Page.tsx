@@ -113,7 +113,8 @@ export function CharacterPage() {
   // No catalog when the shell has no avatar or does not implement the op.
   const noCatalog = !canAvatar || codeOf(list.error) === 'not_implemented';
   const roster = noCatalog ? NO_ROSTER : list.data;
-  const her = currentOf(roster?.filter((c) => !c.damaged), host.current);
+  const inactive = host.known && host.current === null && host.avatar?.state === 'stopped' && !roster?.some((c) => c.active);
+  const her = inactive ? undefined : currentOf(roster?.filter((c) => !c.damaged), host.current);
   const cur = her?.id ?? '';
   const name = roster?.find((c) => c.id === cur)?.name ?? '';
   const motions = useQuery({ queryKey: ['character', 'motions', cur], queryFn: () => getBridge().avatar.actions(), enabled: canAvatar && roster != null });

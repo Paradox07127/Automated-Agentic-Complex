@@ -153,7 +153,10 @@ export function Stage(p: StageProps) {
         <div className={styles.details} data-g="info">
           {/* The state row takes the place of 在做 while she is not running or a switch is on. */}
           {p.name && <NameBlock name={p.name} en={p.en} active={p.active} voice={p.voice} activity={overview && p.sw.phase !== 'idle' ? null : p.activity} offline={p.offline} />}
-          {overview && p.offline && <OfflineRow backoff={p.backoff} onRestart={p.onRestart} />}
+          {overview && p.characterId === '' && p.sw.phase === 'idle' && (
+            <span className={styles.tag} role="status">无角色，选择角色或重新导入</span>
+          )}
+          {overview && p.offline && p.characterId !== '' && <OfflineRow backoff={p.backoff} onRestart={p.onRestart} />}
           {overview && p.sw.phase !== 'idle' && <SwitchRow sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
           {!overview && previewNote}
         </div>

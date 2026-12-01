@@ -6,6 +6,7 @@ import type { RuntimeProcess, RuntimeSnapshot } from '../../bridge/runtimeSnapsh
 export interface HostCharacter {
   /** The character the shell and agentd agree on; null until known. */
   current: string | null;
+  known: boolean;
   switching: boolean;
   /** The avatar process as the runtime last reported it; null until known. */
   avatar: RuntimeProcess | null;
@@ -14,7 +15,7 @@ export interface HostCharacter {
 /** The runtime's avatar process states in which she is not running. */
 export const RUNTIME_DOWN: ReadonlySet<string> = new Set(['stopped', 'backoff', 'port_in_use', 'failed']);
 
-const UNKNOWN: HostCharacter = { current: null, switching: false, avatar: null };
+const UNKNOWN: HostCharacter = { current: null, known: false, switching: false, avatar: null };
 /** What a switch changes: the roster's active one and her appearances, her actions, state and imported motions. */
 const PER_CHARACTER = [['character', 'list'], ['character', 'motions'], ['character', 'state'], ['character', 'importedMotions']];
 
@@ -27,7 +28,7 @@ export function useHostCharacter(canAvatar: boolean): HostCharacter & { confirm:
   useEffect(() => {
     if (!canAvatar) return;
     let live = true;
-    const apply = (s: RuntimeSnapshot) => live && setHost({ current: s.character.current, switching: s.character.switching, avatar: s.processes.avatar });
+    const apply = (s: RuntimeSnapshot) => live && setHost({ current: s.character.current, known: true, switching: s.character.switching, avatar: s.processes.avatar });
     getBridge()
       .app.runtime()
       .then((s) => !fresh.current && apply(s), () => {});
@@ -48,7 +49,7 @@ export function useHostCharacter(canAvatar: boolean): HostCharacter & { confirm:
   }, [host.current, qc]);
   const confirm = (id: string) => {
     fresh.current = true;
-    setHost((h) => ({ ...h, current: id }));
+    setHost((h) => ({ ...h, current: id, known: true }));
   };
   return { ...host, confirm };
 }

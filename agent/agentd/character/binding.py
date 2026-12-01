@@ -48,7 +48,7 @@ class Bindings:
 
     def effective(self, cid):
         with self._lock:
-            if cid not in self.repository.ids():
+            if not self.repository.available(cid):
                 raise ValueError("unknown_character")
             record = self._characters.get(cid, {})
             voice = record.get("voice")

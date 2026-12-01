@@ -240,6 +240,8 @@ class MemoryPipeline:
         if character_id not in s.characters.ids():
             self._quarantine(sources, 'unknown_character')
             return {'run_id': None, 'state': 'rejected', 'reason': 'unknown_character'}
+        if not s.characters.available(character_id):
+            return None  # An installed owner can return after repair; leave its sources pending.
         existing = [fact for kind in ('fact','preference','experience','agreement') for fact in s.memory.similar(text, kind, character_id=character_id)]
         run = c.semantic.run('memory_extract', INSTRUCTIONS, {'sources':sources, 'existing':existing},
                              valid=valid, validate_output=validate_output, character_id=character_id)

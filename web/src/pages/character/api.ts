@@ -41,7 +41,8 @@ const SPAN_MS: Record<StateRange, number> = { '24h': 24 * 3600_000, '7d': 7 * 24
 /** agentd's upper bound; a week at one row a minute can still pass it, and then the oldest rows are left out. */
 export const HISTORY_LIMIT = 5000;
 
-const noState = (e: unknown) => e instanceof AgentdCallError && e.status === 503 && e.code === 'no_state';
+const noState = (e: unknown) => e instanceof AgentdCallError &&
+  ((e.status === 503 && e.code === 'no_state') || (e.status === 409 && e.code === 'no_character'));
 
 /** GET /character/state; null while agentd has no state yet (503 no_state). */
 export async function readState(): Promise<CharacterState | null> {

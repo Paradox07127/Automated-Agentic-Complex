@@ -6,9 +6,10 @@ import {
   type NativeImage, type Rectangle, type WebContents,
 } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, release } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { appearanceOf, applyAppearance, glassSupported, mainWindowGround } from '../common/appearance.ts';
 import { type ChildState } from '../common/agentd.ts';
@@ -23,7 +24,7 @@ import { AVATAR_STAGE_TITLES } from '../common/stack-source.ts';
 import { shownFrame } from '../common/keepclear.ts';
 import type { Rect } from '../common/placement.ts';
 import { rendererPreflight } from '../common/components.ts';
-import { type Config, configLogLine, launchCharacter, SERVICE_IDS, type ServiceId, statusTitle } from '../common/config.ts';
+import { type Config, configLogLine, launchCharacter, SERVICE_IDS, type ServiceId, startupCharacter, statusTitle } from '../common/config.ts';
 import { FeedSource, SharedSource } from '../common/feed.ts';
 import { processStatus } from '../common/menus.ts';
 import { hookCommand } from '../common/onboarding.ts';
@@ -102,7 +103,7 @@ import {
 } from './packaged.ts';
 import { AvatarPlacer } from './placement/controller.ts';
 import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
-import { lastCharacter, nextTraceEpoch } from './placement/store.ts';
+import { lastCharacter, nextTraceEpoch, saveLastCharacter } from './placement/store.ts';
 import {
   c3Dip, c3Space, c3Transport, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
   chromiumSwitches, insertPageChrome, packagePickerProperties, pageWindowOptions, setNotificationId, shellPlatform, trayImage,
@@ -238,17 +239,43 @@ const runtime = new RuntimeCoordinator(Date.now);
 const runtimeEvents = new PushSource('runtime');
 runtime.observe((s) => runtimeEvents.send(runtimeJson(s)));
 let config: Config | null = null;
+let blockedStartup: string | null = null;
+let activatingRole: string | null = null;
+let choosingRole = false;
+
+async function verifyStartupRole(c: Config, id: string): Promise<boolean> {
+  const damaged = c.damagedCharacters?.includes(id) === true;
+  if (c.characterCatalog === null || !existsSync(join(c.agentdDir, 'character_tool.py'))) return !damaged;
+  const reply = await runAgentdTool(c.python, PYTHON_FLAGS, c.agentdDir, 'character_tool.py',
+    ['startup', '--catalog', c.characterCatalog, '--character', id], undefined, AbortSignal.timeout(20_000));
+  if (reply.status !== 0) throw new Error(reply.stderr || '角色包启动校验未完成');
+  const value = asObject(JSON.parse(reply.last))?.character;
+  if (value === null) return false;
+  if (value !== id) throw new Error('角色包启动校验结果不匹配');
+  return !damaged;
+}
+
+function childCharacter(c: Config): string {
+  return activatingRole ?? (blockedStartup === null ? launchCharacter(c, lastCharacter(c.supportDir)) : '');
+}
+
 try {
   if (bootstrapError !== null) throw bootstrapError;
   config = loadConfig(configPath);
+  const selected = startupCharacter(config, lastCharacter(config.supportDir));
+  if (selected !== '' && !await verifyStartupRole(config, selected)) {
+    blockedStartup = selected;
+    appendLog(config.supportDir, 'companion', `character ${selected} unavailable at startup`);
+  }
 } catch (e) {
+  config = null;
   appendLog(supportDir, 'companion', configLogLine(e));
   runtime.send({ kind: 'configError', error: e instanceof Error ? e.message : String(e) });
 }
 let agentdState: ChildState = { kind: 'stopped' };
 let helperState: ChildState = { kind: 'stopped' };
 let rendererState: ChildState = (config && rendererPreflight(config)) ?? { kind: 'stopped' };
-const launched = config ? launchCharacter(config, lastCharacter(config.supportDir)) : '';
+const launched = config ? childCharacter(config) : '';
 
 /** A JSON object file as read; null when it is missing or not an object. */
 const savedCache = new Map<string, { mtimeMs: number; size: number; value: Record<string, unknown> | null }>();
@@ -307,7 +334,7 @@ const drops = config && new DropHandover({
 const hostLink = config && new HostLink({
   path: transport === 'pipe' ? hostPipePath(config.supportDir) : hostSocketPath(config.supportDir, process.getuid?.() ?? 0),
   transport, pid: process.pid, build: helloBuild(app.getVersion(), typeof AAC_BUILD_GIT === 'string' ? AAC_BUILD_GIT : undefined),
-  defaultCharacter: () => launchCharacter(config, lastCharacter(config.supportDir)) || config.character || null,
+  defaultCharacter: () => childCharacter(config) || null,
   cursor: () => c3Cursor(cursorSpace ??= c3Space(screen), screen.getCursorScreenPoint()),
   // Annotated: `watchers` is made from this link, so its type cannot come from here.
   buttonsDown: (): boolean => watchers?.buttonsDown ?? false,
@@ -398,7 +425,7 @@ let photoOverlay: PhotoOverlayWindow | null = null;
 const renderer = config && new RendererSupervisor({
   config, reload: () => loadConfig(configPath), settings: () => readObject(configPath), state: () => readObject(join(config!.supportDir, 'state.json')),
   // The last character a switch remembered, as at the app's launch.
-  character: () => launchCharacter(config!, lastCharacter(config!.supportDir)),
+  character: () => childCharacter(config!),
   placement: (character) => placer?.launchPlacement(character) ?? null, link: hostLink,
   captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => addon?.rendezvous() ?? undefined,
   onStatus: (state) => {
@@ -432,7 +459,7 @@ const supervisor = config && new AgentdSupervisor({
   config, reload: () => loadConfig(configPath), launcherScript: config.agentdLauncher ?? LAUNCHER, pythonFlags: PYTHON_FLAGS,
   ...(packaged?.composition.hostRequires.C6 !== undefined && { c6Contract: packaged.composition.hostRequires.C6 }),
   // Read at each start: a switch or the first import changes it.
-  character: (c) => launchCharacter(c, lastCharacter(c.supportDir)),
+  character: childCharacter,
   privacyConfigPath: configPath, onStatus: (state) => {
     agentdState = state;
     runtimeChanged();
@@ -448,7 +475,8 @@ const supervisor = config && new AgentdSupervisor({
       void seedTts(state);
       renderer?.startIfStopped();
       // Ready once the character is read, for this run only.
-      void switcher?.agentdReady().then(() => { if (agentdState === state) runtime.send({ kind: 'agentdReady' }); });
+      const ready = blockedStartup === null ? switcher?.agentdReady() : Promise.resolve();
+      void ready?.then(() => { if (agentdState === state) runtime.send({ kind: 'agentdReady' }); });
       void observation?.load().then(() => menus.refreshIcon());
       reports?.agentdReady();
       if (hotkeysInitialized) syncHotkeys();
@@ -481,7 +509,7 @@ const preview = (() => {
   const catalog = config.characterCatalog;
   return new PreviewController({
     view: new WindowPreview({ addon, service, platform: shellPlatform(), window: () => mainWindow, log: (line) => log(line) }),
-    avatar: () => ({ character: currentCharacterOf(switcher, hostLink, launched), appearance: hostLink.currentAppearance,
+    avatar: () => ({ character: blockedStartup === null ? currentCharacterOf(switcher, hostLink, launched) : null, appearance: hostLink.currentAppearance,
       hiddenLayers: hostLink.hiddenLayers }),
     library: async (id) => (catalog ? loadMotionLibrary(catalog, id, shellPlatform()) : null),
     modSettings: (id) => looks?.modSettings(id) ?? {},
@@ -500,9 +528,63 @@ const switcher = config && hostLink && (() => {
     known: (id) => config!.characters.some((c) => c.id === id),
     log: (line) => appendLog(config!.supportDir, 'companion', line),
   }));
-  hostLink.on((e) => { if (e.kind === 'character') sw.avatar(e.event); });
+  hostLink.on((e) => { if (e.kind === 'character' && blockedStartup === null) sw.avatar(e.event); });
   return sw;
 })();
+
+async function recoverRole(id: string, repaired = false) {
+  if (blockedStartup === null || (repaired && blockedStartup !== id)) return null;
+  if (choosingRole) return { ok: false as const, stage: 'prepare' as const, reason: 'busy' };
+  if (!config || !supervisor || !agentdClient || !config.characters.some((c) => c.id === id)) {
+    return { ok: false as const, stage: 'prepare' as const, reason: 'unknown_character' };
+  }
+  choosingRole = true;
+  try {
+    if (!await verifyStartupRole(config, id)) return { ok: false as const, stage: 'prepare' as const, reason: 'invalid_package' };
+    activatingRole = id;
+    const render = config.characters.find((c) => c.id === id)?.renderEnabled !== false && hostLink?.hidden !== true;
+    await Promise.all([supervisor.restart(), renderer?.restart()]);
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      if (agentdState.kind === 'failed') return { ok: false as const, stage: 'prepare' as const, reason: agentdState.code ?? 'load_failed' };
+      if (agentdState.kind === 'portInUse') return { ok: false as const, stage: 'prepare' as const, reason: 'port_in_use' };
+      if (render && rendererState.kind === 'failed') return { ok: false as const, stage: 'avatar' as const, reason: rendererState.code ?? 'load_failed' };
+      const helloCharacter = hostLink?.hello ? hostLink.currentCharacter : null;
+      if (render && helloCharacter !== null && helloCharacter !== id) return { ok: false as const, stage: 'avatar' as const, reason: 'wrong_character' };
+      if (agentdState.kind === 'running' && (!render || helloCharacter === id)) {
+        const state = await agentdClient.json('GET', '/state').catch(() => null);
+        if (state?.status === 200 && state.body?.character === id) {
+          saveLastCharacter(config.supportDir, id);
+          if (lastCharacter(config.supportDir) !== id) {
+            appendLog(config.supportDir, 'companion', `character recovery ${id}: last character could not be saved`);
+            return { ok: false as const, stage: 'prepare' as const, reason: 'load_failed' };
+          }
+          blockedStartup = null;
+          if (helloCharacter === id) switcher?.avatar({ kind: 'current', id });
+          switcher?.agentdReported(id);
+          return { ok: true as const };
+        }
+      }
+      await delay(500);
+    }
+    return { ok: false as const, stage: render ? 'avatar' as const : 'prepare' as const, reason: 'switch_timeout' };
+  } catch (error) {
+    appendLog(config.supportDir, 'companion', `character recovery ${id}: ${error instanceof Error ? error.message : String(error)}`);
+    return { ok: false as const, stage: 'prepare' as const, reason: 'load_failed' };
+  } finally {
+    const started = activatingRole !== null;
+    activatingRole = null;
+    try {
+      if (started && blockedStartup !== null) {
+        switcher?.emptied();
+        await Promise.all([supervisor.restart(), renderer?.restart()]);
+      }
+    } catch (error) {
+      appendLog(config.supportDir, 'companion', `restore empty role state: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      choosingRole = false;
+    }
+  }
+}
 /** The shared MMD library baked into each new current character. */
 const mmdSync = config?.characterCatalog && hostLink && switcher ? shellMmdSync({
   catalog: config.characterCatalog,
@@ -1022,11 +1104,14 @@ function opsContext(surface: Surface): OpsContext {
         { port: config.agentdPort, stateDir: config.agentdStateDir }, shellPlatform(), PYTHON_FLAGS),
       validationHost: () => validationHost(config!.avatarExecutable, config!.avatarApp),
       runTool: (script, args, progress) => runAgentdTool(config!.python, PYTHON_FLAGS, config!.agentdDir, script, args, progress),
+      recoverRole,
       // The renderer's supervisor, agentd's and the switch read `config.characters` and `config.character`; an import adds to them.
       rosterChanged: () => {
         serve?.invalidateCharacters?.();
         try {
-          refreshRoster(config!, loadConfig(configPath));
+          const fresh = loadConfig(configPath);
+          refreshRoster(config!, fresh);
+          config!.damagedCharacters = fresh.damagedCharacters;
         } catch (e) {
           appendLog(config!.supportDir, 'companion', `roster not refreshed: ${e instanceof Error ? e.message : String(e)}`);
         }
@@ -1162,7 +1247,7 @@ const guide = onboardingWindow({
 /** `desktop.onState` as far as this shell knows it. */
 function desktopState(): Record<string, unknown> {
   const s = readObject(configPath);
-  const id = currentCharacterOf(switcher, hostLink, launched);
+  const id = blockedStartup === null ? currentCharacterOf(switcher, hostLink, launched) : null;
   const name = (c: string) => config?.characters.find((x) => x.id === c)?.name ?? c;
   return {
     hidden: hostLink?.hidden ?? false, clickThroughAll: hostLink?.clickThroughAll ?? false, freeRoam: s.stay_mode !== 'stay' && s.framing !== 'bust',
@@ -1238,9 +1323,17 @@ const menus = shellMenus({
   settings: () => readObject(configPath),
   characters: () => config && config.characters.map((c) => ({ id: c.id, name: c.name })),
   launched,
+  currentCharacter: () => blockedStartup === null ? currentCharacterOf(switcher, hostLink, launched) : null,
   processes: () => processStatus(config === null, agentdState, rendererState, [rendererState, agentdState,
     ...[...services?.values() ?? []].flatMap((s) => (s.supervised ? [s.state.kind === 'external' ? { kind: 'running' } as const : s.state] : []))]),
-  link: hostLink, looks, switcher, observation, pushToTalk, interaction, camera: camera ? camera.camera : null,
+  link: hostLink, looks, switcher: switcher && {
+    get busy() { return choosingRole || switcher.busy; },
+    async switchOutcome(id) {
+      const recovery = await recoverRole(id);
+      if (recovery === null) return switcher.switchOutcome(id);
+      return recovery.ok ? { kind: 'switched' } : { kind: 'failed', stage: recovery.stage, reason: recovery.reason };
+    },
+  }, observation, pushToTalk, interaction, camera: camera ? camera.camera : null,
   desktop: () => desktop, placer: () => placer,
   restartChildren: () => {
     void supervisor?.restart();
@@ -1667,7 +1760,7 @@ void app.whenReady().then(async () => {
   applyAppearanceNow();
   nativeTheme.on('updated', applyAppearanceNow);
   // The main window only for a config error or an empty roster; a first run gets the guide.
-  const start = startupWindow({ configError: config === null, characters: config?.characters.length ?? 0,
+  const start = startupWindow({ configError: config === null, characters: blockedStartup === null ? config?.characters.length ?? 0 : 0,
     onboardingDone: config !== null && !guide.firstRun() });
   // A config error takes the front, an empty roster does not.
   if (start.open === 'main') openMainAt(start.route, config === null);

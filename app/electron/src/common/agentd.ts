@@ -221,7 +221,7 @@ export function controlEndpoint(supportDir: string, platform: ShellPlatform, uid
 export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   const args = [...ctx.pythonFlags ?? [], ctx.launcherScript, '--agentd-dir', launchAgentdDir(config), '--parent-pid', String(ctx.parentPid), '--',
     '--port', String(config.agentdPort), '--state-dir', config.agentdStateDir, '--interaction-preset', config.interactionPreset];
-  if (ctx.character !== '') args.push('--character', ctx.character);
+  if (ctx.character !== '' || (config.characterCatalog !== null && config.characters.length > 0)) args.push('--character', ctx.character);
   if (config.characterCatalog !== null) args.push('--character-catalog', config.characterCatalog);
   for (const id of Object.keys(config.harnessSites).sort()) args.push('--harness-site', `${id}=${config.harnessSites[id]}`);
   if (ctx.privacyConfigPath !== undefined) args.push('--privacy-config', ctx.privacyConfigPath);

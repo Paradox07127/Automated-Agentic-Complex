@@ -47,7 +47,8 @@ export function HeadStrip(p: HeadStripProps) {
     };
   }, [open]);
   const cur = p.roster.find((c) => c.id === p.current);
-  const importOffline = p.offline && !p.roster.some((c) => c.damaged);
+  const choosing = p.current === '';
+  const importOffline = p.offline && !choosing && !p.roster.some((c) => c.damaged);
   return (
     <div className={styles.strip} data-g="listSide" data-bare={p.bare || undefined}>
       <div ref={p.listRef} className={styles.heads} role="group" aria-label="角色头像">
@@ -59,9 +60,9 @@ export function HeadStrip(p: HeadStripProps) {
               label={c.name}
               current={on}
               target={p.pending === c.id}
-              disabled={c.damaged || p.pending != null || ((p.offline || p.importing) && !on)}
+              disabled={c.damaged || p.pending != null || (((p.offline && !choosing) || p.importing) && !on)}
               title={c.damaged ? '角色包损坏，可重新导入修复' : p.pending != null ? '正在切换' : on ? `${c.name} │ 当前`
-                : p.offline ? '角色未运行' : p.importing ? '导入中' : `切换到 ${c.name}`}
+                : p.offline && !choosing ? '角色未运行' : p.importing ? '导入中' : `切换到 ${c.name}`}
               onClick={() => !on && p.onPick(c)}
             >
               {on && <HeadPick />}
@@ -91,7 +92,7 @@ export function HeadStrip(p: HeadStripProps) {
       </div>
       <div ref={boxRef} className={styles.keys} data-g="bottomMenu">
         <span className={styles.list}>
-          <IconBtn icon="grid" label={`切换角色，当前 ${cur?.name ?? ''}`} expanded={open} onClick={() => setOpen((v) => !v)} />
+          <IconBtn icon="grid" label={cur ? `切换角色，当前 ${cur.name}` : '切换角色，当前无角色'} expanded={open} onClick={() => setOpen((v) => !v)} />
         </span>
         <span className={styles.bareKey}>
           <IconBtn icon="eye" label="隐藏界面" pressed={p.bare} onClick={() => (setOpen(false), p.onBare(!p.bare))} />

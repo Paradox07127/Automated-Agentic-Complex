@@ -49,12 +49,15 @@ def _body(user_text, reply):
     return " ".join(terms(f"{user_text} {reply}"))
 
 
+_DEFAULT_CHARACTER = object()
+
+
 class History:
-    def __init__(self, db, lock=None, clock=time.time, *, character_id=None, catalog=characters):
+    def __init__(self, db, lock=None, clock=time.time, *, character_id=_DEFAULT_CHARACTER, catalog=characters):
         self.db, self.clock = db, clock
         self.lock = threading.Lock() if lock is None else lock
         default_character = catalog.default()
-        self.conversations = Conversations(self, character_id or default_character, default_character)
+        self.conversations = Conversations(self, default_character if character_id is _DEFAULT_CHARACTER else character_id, default_character)
         with self.lock:  # rows written before the index existed
             rows = self.db.execute(f"SELECT id, user_text, reply FROM history_turns WHERE {HEARD}"
                                    " AND id NOT IN (SELECT rowid FROM history_fts)").fetchall()

@@ -183,7 +183,7 @@ export function Operator(p: OperatorProps) {
   useCharEntrance(opRef, midRef, listRef);
   useSwitchFade(midRef, p.current);
 
-  const ch = p.roster.find((c) => c.id === p.current) ?? p.roster[0];
+  const ch = p.roster.find((c) => c.id === p.current);
   const pick = rows.find((r) => r.a.id === sel) ?? rows.find((r) => r.a.id === firstPick(rows.map((x) => x.a)));
   const motion = pick?.a;
   const switching = p.switching ?? p.sw.state.phase === 'running';

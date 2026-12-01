@@ -137,7 +137,7 @@ class SpeechControlMixin:
         self._window_ops.clear()
 
     def _read_window(self, character, mouth):
-        names = {cid: self.characters.load_card(cid)["name"] for cid in self.characters.ids()}
+        names = {cid: card["name"] for cid, card in self.characters.named_cards().items()}
         return self.history.window(character, mouth.max_turns, names, with_ids=True)
 
     def load_window(self):

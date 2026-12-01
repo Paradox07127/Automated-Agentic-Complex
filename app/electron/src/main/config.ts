@@ -47,6 +47,7 @@ export function supportDirOf(configPath: string, fallback: string): string {
 export function readCatalog(path: string, platform: ShellPlatform): Catalog | null {
   if (!existsSync(path)) return null;
   const doc = readCatalogDocument(path);
+  const damagedCharacters: string[] = [];
   const characters = doc.entries.flatMap((entry) => {
     try {
       const { pkgDir, json } = readCatalogEntry(doc.root, entry, {
@@ -63,10 +64,14 @@ export function readCatalog(path: string, platform: ShellPlatform): Catalog | nu
     } catch (e) {
       if (!(e instanceof CatalogError || e instanceof ConfigError) || !ownedDefinition(doc.root, entry)) throw e;
       // Keep the host and its recovery tools reachable when one owned package cannot start.
+      damagedCharacters.push(entry.id);
       return [];
     }
   });
-  return { characters, defaultCharacterID: characters.some((c) => c.id === doc.defaultCharacter) ? doc.defaultCharacter : characters[0]?.id ?? null };
+  return { characters, defaultCharacterID: characters.some((c) => c.id === doc.defaultCharacter) ? doc.defaultCharacter : characters[0]?.id ?? null,
+    ...(damagedCharacters.length > 0 && { damagedCharacters }),
+    ...(doc.defaultCharacter !== null && damagedCharacters.includes(doc.defaultCharacter) && { damagedDefault: doc.defaultCharacter }),
+  };
 }
 
 export function loadConfig(path: string, platform: ShellPlatform = shellPlatform()): Config {

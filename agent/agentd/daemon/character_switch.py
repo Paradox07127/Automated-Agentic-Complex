@@ -179,7 +179,7 @@ class CharacterSwitchMixin:
         """POST /character/prepare:(status, body). Every check passes before anything changes; then the
         switch opens and the turn, speech and behaviors in flight end. The new mouth is built now, for commit."""
         try:
-            known = cid in self.characters.ids()
+            known = self.characters.registered(cid)
             card = self.characters.load_card(cid) if known else None
         except (ValueError, FileNotFoundError) as error:
             code, detail = package_failure(error)

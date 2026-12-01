@@ -135,7 +135,7 @@
   {"row": "character-library", "token": "humanoid.json", "files": ["characters/agentic_complex_build/mmd/rig_math.py"]},
   {"row": "C9", "token": "agentd_launcher.py", "files": ["app/electron/src/main/index.ts"]},
   {"row": "C9", "token": "codex_hook_forward.py", "files": ["app/electron/src/common/onboarding.ts"]},
-  {"row": "C9", "token": "character_tool.py", "files": ["app/electron/src/main/ops/character.ts", "app/electron/src/main/packaged.ts"]},
+  {"row": "C9", "token": "character_tool.py", "files": ["app/electron/src/main/ops/character.ts", "app/electron/src/main/packaged.ts", "app/electron/src/main/index.ts"]},
   {"row": "C9", "token": "motion_tool.py", "files": ["app/electron/src/main/ops/avatar.ts", "app/electron/src/main/ops/character.ts"]},
   {"row": "C9", "token": "outfit_tool.py", "files": ["app/electron/src/main/ops/character.ts"]},
   {"row": "C9", "token": "distribution_seed.py", "files": ["app/electron/src/main/packaged.ts"]},

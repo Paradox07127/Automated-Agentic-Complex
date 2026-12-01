@@ -41,7 +41,9 @@ export function MmdPage() {
   const noCatalog = !canAvatar || codeOf(rosterQ.error) === 'not_implemented';
   const roster = noCatalog ? NO_ROSTER : rosterQ.data;
   const rosterError = !noCatalog && rosterQ.isError;
-  const ch = currentOf(roster, host.current);
+  const roles = roster?.filter((c) => !c.damaged);
+  const inactive = host.known && host.current === null && host.avatar?.state === 'stopped' && !roles?.some((c) => c.active);
+  const ch = inactive ? undefined : currentOf(roles, host.current);
   const current = ch?.id ?? '';
   const motions = useQuery({ queryKey: ['character', 'motions', current], queryFn: () => getBridge().avatar.actions(), enabled: canAvatar && roster != null });
   const offline = host.avatar?.state != null && RUNTIME_DOWN.has(host.avatar.state);

@@ -196,9 +196,8 @@ def parse_args(argv=None):
         sys.exit(0)
     if bool(args.computer_control_socket) != bool(args.computer_control_token_file):
         parser.error("--computer-control-socket and --computer-control-token-file must be given together")
-    args.repository = characters.Repository(args.character_catalog)
-    if args.character is None:
-        args.character = args.repository.default()
+    args.repository = characters.Repository(args.character_catalog, isolate_damage=True)
+    args.character = args.repository.startup(args.character)
     return args
 
 
@@ -364,8 +363,6 @@ def main(secret_store=None):
     events_token = secrets.token_urlsafe(24)
     integration_token = secrets.token_urlsafe(24) if plugins.on("external_access") else None
     repository = args.repository
-    if args.character is not None:
-        repository.load_card(args.character)
     db = paths.agentd_db(state_dir)
     store_db = open_store(db)
     store_lock = store_db._idle_lock
@@ -414,7 +411,7 @@ def main(secret_store=None):
                           gate=Gate(enabled=args.proactive, interaction_preset=interaction.name, state_scale=lambda: server.state_view.comment_scale(), db=store_db, db_lock=store_lock),
                           mouth=mouth, events_token=events_token, integration_token=integration_token,
                           attention=attention, share_page_text=awareness and args.share_page_text,
-                          interaction_preset=interaction.name, repository=repository)
+                          interaction_preset=interaction.name, repository=repository, character=args.character)
     # The socket is bound: /health answers from here while the rest starts; daemon, so a fatal init error still exits.
     server.state_dir = state_dir
     server.errors = errors
@@ -425,8 +422,7 @@ def main(secret_store=None):
     server.startup_stage = "storage"
     if awareness:
         server.timeline = Timeline(paths.timeline_db(state_dir), attention.blacklist)
-    server.character, server.mouth_factory = args.character, factory if chat else None
-    server.no_character = args.character is None
+    server.mouth_factory = factory if chat else None
     server.models = models
     server.privacy_config = args.privacy_config
     server.muted = args.mute
@@ -544,7 +540,7 @@ def main(secret_store=None):
         if server.voice.relay() is not None:
             server.voice.relay().on_event = server.on_speech_event
             server.voice.relay().tuning = lambda: request_fields(server.voice_tuning.get(server.character))
-    if light and not start_optional(server, "speech", start_voice):
+    if light and args.character is not None and not start_optional(server, "speech", start_voice):
         server.voice = NoVoice("start_failed")  # text-only, as without --tts-url
     server.speech, server.tts_ensurer = server.voice.relay(), server.voice.ensurer
     if isinstance(server.voice, RemoteWsVoice):

@@ -114,6 +114,8 @@ export interface OpsContext {
     runTool(script: string, args: string[], progress?: (p: ImportProgress) => void): Promise<ToolResult>;
     /** The library's characters changed: reads again the roster the renderer launches from. */
     rosterChanged(): void;
+    /** Starts a deliberately empty runtime as the chosen, revalidated role. Null for an ordinary switch. */
+    recoverRole?(id: string, repaired?: boolean): Promise<{ ok: true } | { ok: false; stage: 'prepare' | 'avatar'; reason: string } | null>;
   } | null;
   /** Asks the user natively; true to go on. */
   confirm(text: string): Promise<boolean>;

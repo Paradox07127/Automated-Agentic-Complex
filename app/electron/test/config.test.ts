@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { agentdArguments } from '../src/common/agentd.ts';
-import { type Catalog, CatalogError, type ConfigContext, configLogLine, launchCharacter, parseConfig, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError } from '../src/common/config.ts';
+import { type Catalog, CatalogError, type ConfigContext, configLogLine, launchCharacter, parseConfig, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, startupCharacter } from '../src/common/config.ts';
 import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
 } from '../src/main/config.ts';
@@ -46,6 +46,19 @@ test('an empty character library is a valid config: no characters, no character,
     assert.ok(!args.includes('--character'));
     assert.deepEqual(args.slice(args.indexOf('--character-catalog'), args.indexOf('--character-catalog') + 2), ['--character-catalog', EMPTY_LIBRARY]);
   });
+});
+
+test('startup keeps the exact damaged preference and can tell agentd to launch without a role despite a healthy roster', () => {
+  const catalog: Catalog = { characters: [{ id: 'birch', name: 'Birch', renderEnabled: false }],
+    defaultCharacterID: 'birch', damagedCharacters: ['aster'], damagedDefault: 'aster' };
+  const config = parse({ ...BASE, character_catalog: '/library/catalog.json' }, ctx(catalog));
+  assert.equal(startupCharacter(config, undefined), 'aster');
+  assert.equal(startupCharacter(config, 'birch'), 'birch');
+  const chosen = parse({ ...BASE, character_catalog: '/library/catalog.json', character: 'birch' }, ctx(catalog));
+  assert.equal(startupCharacter(chosen, undefined), 'birch');
+  assert.equal(startupCharacter(chosen, 'aster'), 'aster');
+  const args = agentdArguments(config, { launcherScript: 'l.py', parentPid: 1, uid: 501, character: '' });
+  assert.deepEqual(args.slice(args.indexOf('--character'), args.indexOf('--character') + 2), ['--character', '']);
 });
 
 test('required keys are reported as 缺少字段', () => {

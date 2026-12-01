@@ -61,7 +61,8 @@ export function useSwitch(o: SwitchOptions) {
   /** Always confirms; the note names the tasks that keep running while input pauses. */
   const request = (target: CharacterProfile, current: string, currentName = '当前角色') => {
     if (target.id === current || state.phase === 'running') return;
-    const swap = `${currentName} 将先退出桌面显示，资源加载完成后显示 ${target.name}。切换期间约 2 秒暂不接收输入。`;
+    const swap = current === '' ? `资源加载完成后启用 ${target.name}。`
+      : `${currentName} 将先退出桌面显示，资源加载完成后显示 ${target.name}。切换期间约 2 秒暂不接收输入。`;
     const n = ++asked.current;
     o.runningTasks().then(
       (tasks) => n === asked.current && confirm(target, tasks.length === 0 ? swap : `${swap}当前有 ${tasks.length} 个任务正在运行（${tasks.map((t) => t.title).join('、')}），任务不会中断。`),
