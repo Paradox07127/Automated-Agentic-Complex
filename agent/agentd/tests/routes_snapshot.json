@@ -972,7 +972,7 @@
   ],
   [
     "POST",
-    "/behavior/window_climb",
+    "/behavior/window_scene",
     [
       "ui_token"
     ]

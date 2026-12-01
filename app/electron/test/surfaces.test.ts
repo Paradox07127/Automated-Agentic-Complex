@@ -23,6 +23,12 @@ function input(list: W[], o: { excluded?: number[]; frontPid?: number | null } =
   return { windows: readWindows(windowsResult(list)), excludedPids: new Set(o.excluded ?? [4100]), screens, mainHeight, frontPid: o.frontPid ?? null };
 }
 
+/** A SurfaceTracking over surfaces that each `read` updates, as the source does on each read. */
+function tracking() {
+  const d = new DesktopSurfaces();
+  return { t: new SurfaceTracking(d), read: (i: SurfaceInput) => () => { d.update(i); return i; } };
+}
+
 const surfaces = (out: SurfaceMessage[]) => out.flatMap((m) => (m.kind === 'surfaces' ? [m] : []));
 const updates = (out: SurfaceMessage[]) => out.flatMap((m) => (m.kind === 'surface' ? [m.update] : []));
 
@@ -106,42 +112,55 @@ test('A window id that leaves the list and comes back gets the next generation',
   assert.equal(d.all[0]!.generation, 3);
 });
 
+test('Each update marks the windows that are new, raised (their order went down) or moved against the previous one', () => {
+  const d = new DesktopSurfaces();
+  d.update(input([{ id: 6, x: 100, y: 100, w: 300, h: 200 }, { id: 7, x: 0, y: 250, w: 1000, h: 400 }]));
+  assert.deepEqual([...d.changed], [[6, 'new'], [7, 'new']]);
+  d.update(input([{ id: 6, x: 100, y: 100, w: 300, h: 200 }, { id: 7, x: 0, y: 250, w: 1000, h: 400 }]));
+  assert.deepEqual([...d.changed], []);
+  d.update(input([{ id: 7, x: 0, y: 250, w: 1000, h: 400 }, { id: 6, x: 120, y: 100, w: 300, h: 200 }]));
+  assert.deepEqual([...d.changed], [[7, 'raised'], [6, 'moved']]);
+  d.update(input([{ id: 7, x: 0, y: 250, w: 1000, h: 400 }]));
+  d.update(input([{ id: 7, x: 0, y: 250, w: 1000, h: 400 }, { id: 6, x: 120, y: 100, w: 300, h: 200 }]));
+  assert.deepEqual([...d.changed], [[6, 'new']], 'back with the next generation');
+});
+
 test('A snapshot goes out at the first tick, then only when it changed, checked every 0.5 s, with at most 32 windows', () => {
-  const t = new SurfaceTracking();
+  const { t, read } = tracking();
   let current = input([{ id: 6, x: 100, y: 100, w: 300, h: 200 }]);
-  assert.deepEqual(surfaces(t.tick(0, null, () => current)).map((m) => [m.seq, m.windows.length]), [[0, 1]]);
-  assert.deepEqual(t.tick(0.5, null, () => current), []);
+  assert.deepEqual(surfaces(t.tick(0, null, read(current))).map((m) => [m.seq, m.windows.length]), [[0, 1]]);
+  assert.deepEqual(t.tick(0.5, null, read(current)), []);
   current = input([{ id: 6, x: 120, y: 100, w: 300, h: 200 }]);
-  assert.deepEqual(t.tick(0.6, null, () => current), [], 'not polled again before 0.5 s');
-  assert.deepEqual(surfaces(t.tick(1.0, null, () => current)).map((m) => m.seq), [1]);
+  assert.deepEqual(t.tick(0.6, null, read(current)), [], 'not polled again before 0.5 s');
+  assert.deepEqual(surfaces(t.tick(1.0, null, read(current))).map((m) => m.seq), [1]);
   current = input(Array.from({ length: 40 }, (_, i) => ({ id: 200 + i, x: 10 * i, y: 100, w: 200, h: 200 })));
   t.refreshSoon();
-  assert.equal(surfaces(t.tick(1.1, null, () => current))[0]!.windows.length, 32);
+  assert.equal(surfaces(t.tick(1.1, null, read(current)))[0]!.windows.length, 32);
 });
 
 test('A track is answered on the next poll with tracking, or gone generation / not_listed / closed, kept alive every 0.1 s', () => {
-  const t = new SurfaceTracking();
+  const { t, read } = tracking();
   const current = input([{ id: 6, x: 100, y: 100, w: 300, h: 200 }, { id: 7, x: 0, y: 250, w: 1000, h: 400, alpha: 0 }]);
-  t.tick(0, null, () => current);
+  t.tick(0, null, read(current));
   assert.deepEqual(t.track('a', 6, null, 0.01), []);
   assert.deepEqual(t.track('b', 6, 2, 0.01), []);
   assert.deepEqual(t.track('c', 7, null, 0.01), []);
-  const first = updates(t.tick(0.02, null, () => current));
+  const first = updates(t.tick(0.02, null, read(current)));
   assert.deepEqual(first.map((u) => [u.track_id, u.state, u.state === 'gone' ? u.reason : u.window.window_id]),
     [['b', 'gone', 'generation'], ['c', 'gone', 'not_listed'], ['a', 'tracking', 6]]);
   assert.deepEqual(t.track('d', 99, null, 0.03), []);
-  assert.deepEqual(updates(t.tick(0.05, null, () => current)).map((u) => [u.track_id, u.state === 'gone' && u.reason]), [['d', 'closed']]);
-  assert.deepEqual(updates(t.tick(0.13, null, () => current)).map((u) => u.track_id), ['a'], 'keepalive after 0.1 s');
+  assert.deepEqual(updates(t.tick(0.05, null, read(current))).map((u) => [u.track_id, u.state === 'gone' && u.reason]), [['d', 'closed']]);
+  assert.deepEqual(updates(t.tick(0.13, null, read(current))).map((u) => u.track_id), ['a'], 'keepalive after 0.1 s');
   // The window closes: gone closed, and nothing more for that id.
-  assert.deepEqual(updates(t.tick(0.2, null, () => input([]))), [{ track_id: 'a', state: 'gone', reason: 'closed' }]);
-  assert.deepEqual(t.tick(0.4, null, () => input([])), []);
+  assert.deepEqual(updates(t.tick(0.2, null, read(input([])))), [{ track_id: 'a', state: 'gone', reason: 'closed' }]);
+  assert.deepEqual(t.tick(0.4, null, read(input([]))), []);
 });
 
 test('A fifth track or an eleventh request within a second is answered gone too_many at once', () => {
-  const t = new SurfaceTracking();
+  const t = tracking().t;
   for (const id of ['a', 'b', 'c', 'd']) assert.deepEqual(t.track(id, 6, null, 0), []);
   assert.deepEqual(t.track('e', 6, null, 0), [{ kind: 'surface', update: { track_id: 'e', state: 'gone', reason: 'too_many' } }]);
-  const r = new SurfaceTracking();
+  const r = tracking().t;
   for (let i = 0; i < 10; i += 1) {
     r.track(`t${i}`, 6, null, 0.05 * i);
     r.untrack(`t${i}`);
@@ -151,23 +170,23 @@ test('A fifth track or an eleventh request within a second is answered gone too_
 });
 
 test('The attached track carries above — windows in front of W near her body — and the others never do', () => {
-  const t = new SurfaceTracking();
+  const { t, read } = tracking();
   // W is 7; 6 is in front and near her; 5 is in front but far; 4 is behind W.
   const current = input([{ id: 5, x: 1200, y: 600, w: 200, h: 200 }, { id: 6, x: 100, y: 100, w: 300, h: 200 },
     { id: 7, x: 0, y: 250, w: 1000, h: 400 }, { id: 4, x: 50, y: 50, w: 400, h: 400 }]);
   const body = { x: 300, y: 650, w: 150, h: 200 };
-  t.tick(0, body, () => current);
+  t.tick(0, body, read(current));
   t.track('w', 7, null, 0);
   t.track('x', 6, null, 0);
-  const plain = updates(t.tick(0.02, body, () => current));
+  const plain = updates(t.tick(0.02, body, read(current)));
   assert.ok(plain.every((u) => u.state === 'tracking' && u.window.above === undefined));
   t.attach('w');
-  const attached = updates(t.tick(0.03, body, () => current));
+  const attached = updates(t.tick(0.03, body, read(current)));
   assert.deepEqual(attached.map((u) => [u.track_id, u.state === 'tracking' && u.window.above]), [['w', [{ x: 100, y: 600, w: 300, h: 200 }]]]);
   assert.equal(t.attachedAbove?.length, 1);
   t.attach('unknown');
   assert.equal(t.attached, null, 'an unknown track_id counts as null');
-  const after = updates(t.tick(0.04, body, () => current));
+  const after = updates(t.tick(0.04, body, read(current)));
   assert.ok(after.every((u) => u.state === 'tracking' && u.window.above === undefined));
   t.attach('w');
   t.untrack('w');
@@ -199,7 +218,7 @@ test('Covered after 300 ms at ≥ 15 % of her body under the front window, uncov
   assert.equal(c.pause(), 'left', 'a pause ends a cover at once');
   assert.equal(coveringWindow(input([{ id: 6, pid: 702, x: 0, y: 0, w: 100, h: 100 }], { frontPid: 702, excluded: [702] })), null);
   assert.equal(coveringWindow(input([{ id: 6, pid: 702, x: 0, y: 0, w: 100, h: 100, layer: 3 }], { frontPid: 702 })), null);
-  assert.deepEqual([COVER.enterFraction, COVER.leaveFraction, COVER.dwell, COVER.readInterval, COVER.typingPause], [0.15, 0.05, 0.3, 0.1, 1.5]);
+  assert.deepEqual([COVER.enterFraction, COVER.leaveFraction, COVER.dwell, COVER.readInterval], [0.15, 0.05, 0.3, 0.1]);
 });
 
 test("The covering window is the front app's first layer 0 window; none for an unknown front", () => {

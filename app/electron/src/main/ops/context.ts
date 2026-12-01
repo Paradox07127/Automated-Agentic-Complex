@@ -96,6 +96,8 @@ export interface OpsContext {
   turnMarks?: Pick<TurnMarks, 'acceptedBody'> | null;
   /** Her hover buttons are open (DesktopAssembly.dockShown); absent is false. */
   dockOpen?(): boolean;
+  /** The system asks for less motion; absent is false. */
+  reducedMotion?(): boolean;
   /** The programs session jumps and `open.runInTerminal` run; absent runs them for real. */
   commands?: Commands;
   /** The character library and agentd's tools; null when config.json did not load. */

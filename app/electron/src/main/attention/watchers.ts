@@ -59,8 +59,7 @@ export interface WatcherOptions {
     readonly user: UserAnswer } | null;
   /** Seconds since the last input. */
   keyIdle(): number;
-  reduceMotion?(): boolean;
-  reportWindowClimb?: SurfacePorts['reportWindowClimb'];
+  windowScene?: SurfacePorts['windowScene'];
   /** She is hidden, for any reason. */
   avatarHidden(): boolean;
   /** setAvatarHidden with the fullscreen rule's reason. */
@@ -118,10 +117,6 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   if (o.argv.includes('--no-attention')) return null;
   const clock = o.clock ?? { now: () => performance.now(), every };
   const y = helperYFor(o.platform);
-  const stayInPlace = () => {
-    const s = o.saved();
-    return s?.stay_mode === 'stay' || s?.framing === 'bust';
-  };
   const seconds = () => clock.now() / 1000;
   let playChecked = -Infinity, playEnabled = true;
   function desktopPlay(): boolean {
@@ -164,10 +159,10 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   };
   const workspace = o.workspace ?? new WorkspaceWatch(o.helper);
   const surfaces = startSurfaces({
-    helper: o.helper, workspace, eventDriven: o.workspace !== undefined, link: surfaceLink, cursor: o.cursor, ownPids: o.ownPids, keyIdle: o.keyIdle,
-    systemPaused: () => o.attention()?.systemPaused ?? false, stayInPlace, helperY: y,
-    desktopPlay, reduceMotion: () => o.reduceMotion?.() ?? false, pointerDown: () => mouse.buttonsDown, allowWindowPush: () => o.saved()?.allow_window_push === true,
-    ...(o.reportWindowClimb && { reportWindowClimb: o.reportWindowClimb }), now: clock.now, every: clock.every, log: o.linkLog,
+    helper: o.helper, workspace, eventDriven: o.workspace !== undefined, link: surfaceLink, cursor: o.cursor, ownPids: o.ownPids,
+    systemPaused: () => o.attention()?.systemPaused ?? false, helperY: y,
+    desktopPlay, pointerDown: () => mouse.buttonsDown, press: () => (mouse.buttonsDown ? pressAt : null),
+    ...(o.windowScene && { windowScene: o.windowScene }), now: clock.now, every: clock.every, log: o.linkLog,
   });
   let rects: KeepClearRect[] = [];
   const giveWay = startGiveWay({
@@ -229,6 +224,8 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   };
   /** A press since the last tick, and `buttonsDown()` with mouse.buttonsDown. */
   let pressed = false;
+  /** Where the latest press began. */
+  let pressAt: { x: number; y: number } | null = null;
   const mouse = new MouseDowns({ helper: o.helper, cursor: o.cursor, now: seconds, log: o.log });
   let outsideListeners = 0;
   function syncMouseDemand(): void {
@@ -238,6 +235,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   // A press is also a near click.
   mouse.on((at, ts) => {
     pressed = true;
+    pressAt = at;
     const box = bodyBox();
     kinematics.click(ts, at, box, hitAt(at));
     if (avatar?.frame && link.capabilities.includes('keep_clear') && !link.lastCursorHit && box !== null

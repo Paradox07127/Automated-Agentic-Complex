@@ -17,6 +17,7 @@ from traces.motion_lane import MotionLane
 from traces.trace_store import new_trace_id
 from character.interactions import preset
 from motion.chooser import REGION_KEYS
+from observation.window_scene import WindowScene
 
 LOG = logging.getLogger(__name__)
 POLL = 1.0  # seconds between checks for an event
@@ -63,6 +64,7 @@ SEATED = ("sit", "climb_window_top")  # types she sits in
 CLIMB_SETTLE = 1.5  # keep the nearby rim stable for at least this long
 CLIMB_LEASE = 6.0  # the Companion only renews while the edge remains usable
 CLIMB_COOLDOWN = 45.0
+SEAT_COVERED = "fullscreen"  # behavior_cancel reason of a window seat a window covers: C1's give-way reason
 ROUTINE_RETRY = 15.0  # seconds before her routine tries again when nothing could start
 LONG_WORK = 180.0  # seconds one session stays in ACCOMPANY before it counts as long work and she sits down with it
 SIT_MIN_HOLD = 30.0  # seconds a long-work sit stays after she sat down unless the new state needs the user
@@ -259,7 +261,7 @@ class Spatial:
     def __init__(self, observe, publish, generation, epoch, clock=time.time, rng=None, trace_id=new_trace_id,
                  walk_bias=lambda: None, state=None, session_settle=SESSION_SETTLE,
                  session_min_hold=SESSION_MIN_HOLD, recovery_delay=RECOVERY_DELAY, interaction_preset="balanced",
-                 trace_epoch=lambda: None, routine=None, stage=lambda: "normal", lane=None):
+                 trace_epoch=lambda: None, routine=None, stage=lambda: "normal", lane=None, monotonic=time.monotonic):
         """observe() -> {fullscreen, user_speaking, speaking, voicing, line_id, typing, absence, session, state, related,
         window_id, activity, idle_s}: the gate flags, whether the mouth generates or speaks (and its line), whether the
         relay has audio in flight, user_now's typing and absence ({id, since} or None; may be absent), the focus
@@ -271,7 +273,8 @@ class Spatial:
         routine: her Routine, which then picks the random tick's behavior and how long it lasts, and long work no
         longer sits her down; None keeps the plain random tick.
         stage() -> user_now's stage: offstage, quiet, normal or engaged.
-        lane: the MotionLane her proposals, the chooser's choices and the renderer's motion_state go to."""
+        lane: the MotionLane her proposals, the chooser's choices and the renderer's motion_state go to.
+        monotonic: the clock of window_scene's timers."""
         self.observe, self.publish, self.generation, self.epoch = observe, publish, generation, epoch
         self.lane = lane or MotionLane()
         self.routine, self.stage = routine, stage
@@ -358,6 +361,7 @@ class Spatial:
         self._wake = threading.Event()
         self._motion_wake = threading.Event()
         self.avatar_visible = lambda: True
+        self.window_scene = WindowScene(self, monotonic)
 
     def run(self, stop, skip=lambda: False):
         """skip() -> True leaves this poll and the motion clock's steps out (agentd's reset or an open character
@@ -408,6 +412,25 @@ class Spatial:
             previous = self._window_climb
             first = previous[1] if previous and previous[0] == key and now - previous[2] <= CLIMB_LEASE else now
             self._window_climb = (key, first, now)
+
+    def window_context(self):
+        """What window_scene's decisions read: user_now's typing as the last observe() saw it, and the switches."""
+        with self._lock:
+            seen, switches = self._seen or {}, self.switches
+            return {"typing": bool(seen.get("typing")), "fullscreen": bool(seen.get("fullscreen")),
+                    "stay": switches["stay_in_place"], "bust": switches.get("bust_framing", False),
+                    "reduce_motion": switches.get("reduce_motion", False), "push": switches.get("window_push", False)}
+
+    def end_window_seat(self):
+        """A window covers her where she sits on or climbs a window: that behavior gets behavior_cancel."""
+        with self._lock:
+            for record in list(self.active.values()):
+                behavior = record["behavior"]
+                if behavior["type"] in SEATED and (behavior["target"] or {}).get("kind") == "window" \
+                        and not record.get("exiting"):
+                    self._end(record, "covered")
+                    self.publish("behavior_cancel", {"behavior_id": behavior["behavior_id"], "reason": SEAT_COVERED,
+                                                     "turn_generation": self.generation()})
 
     def _climb_from_cover(self, s, now):
         hint = self._window_climb
@@ -893,6 +916,7 @@ class Spatial:
             self._enter, self._within, self._variant, self._user_play = chooser is not None, None, None, False
             self._local_busy, self._waiting = False, None
             self._window_climb = None
+            self.window_scene.reset()
             self._busy.clear()
             self._intents.clear()
             self._clauses.clear()
@@ -2152,7 +2176,8 @@ class Spatial:
             "channels": list(spec["channels"]), "reason": reason})
 
     def _end(self, record, why):
-        """agentd stops counting it as running: expired, replaced, switch_off, exit, fullscreen or character_switch."""
+        """agentd stops counting it as running: expired, replaced, switch_off, exit, fullscreen, covered or
+        character_switch."""
         record["ended"] = why
         self.active.pop(record["behavior"]["behavior_id"], None)
         self.records.move_to_end(record["behavior"]["behavior_id"])

@@ -8,7 +8,7 @@ import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import type { SurfaceWindow } from '../src/common/surfaces.ts';
 import type { LinkEvent, SurfaceUpdate } from '../src/main/renderer/link.ts';
 import { type SurfaceLink, startSurfaces } from '../src/main/surfaces/source.ts';
-import { WindowPlay, type WindowPose } from '../src/common/window-play.ts';
+import { restDecision, type WindowDecision, type WindowPose, type WindowScene } from '../src/common/window-scene.ts';
 import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
@@ -21,7 +21,10 @@ const windows = (list: W[]) => ok({ windows: list.map((w) => ({ window_id: w.id,
 type Sent = { type: 'surfaces'; seq: number; windows: SurfaceWindow[] } | { type: 'surface'; s: SurfaceUpdate }
   | { type: 'covered'; w: { window_id: number; generation: number; frame: Box } | null } | { type: 'pass_through'; rects: Box[] } | { type: 'window_play'; pose: WindowPose };
 
-function setup(o: { capabilities?: string[]; push?: boolean; keyIdle?: number; fail?: string; helperY?: HelperY; watch?: HelperAnswer; climb?: boolean } = {}) {
+/** agentd's reply to a scene: a partial decision over rest, or a status. */
+type Decide = (scene: WindowScene) => Partial<WindowDecision> | number;
+
+function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; watch?: HelperAnswer; eventDriven?: boolean } = {}) {
   let clock = 1000;
   let stay = false;
   let fire: (() => void) | null = null;
@@ -51,7 +54,18 @@ function setup(o: { capabilities?: string[]; push?: boolean; keyIdle?: number; f
   };
   const emit = (e: LinkEvent) => { for (const l of listeners) l(e); };
   let cursor = { x: 0, y: 0 };
-  const climbs: ({ window_id: number; generation: number } | null)[] = [];
+  let press: { x: number; y: number } | null = null;
+  // A stand-in for agentd's partial-cover rule without its dwell: the front window over 15 % of her, unless she stays,
+  // is held or sits on a window.
+  let decide: Decide = (scene) => {
+    if (scene.her === 'dragging' || scene.her === 'attached') return {};
+    const f = scene.front;
+    const w = f && f.fraction >= 0.15 && !stay ? scene.windows.find((x) => x.window_id === f.window_id) : undefined;
+    return { covered: w ? { window_id: w.window_id, generation: w.generation, frame: w.frame } : null };
+  };
+  const scenes: { seq: number; scene: WindowScene | null }[] = [];
+  /** While set, each scene post waits here for `answer`. */
+  let posts: (() => void)[] | null = null;
   const source = startSurfaces({
     helper: {
       request: async (op, params = {}) => {
@@ -64,10 +78,15 @@ function setup(o: { capabilities?: string[]; push?: boolean; keyIdle?: number; f
         return { ok: false, error: { code: 'unsupported' } };
       },
     },
+    ...(o.eventDriven && { eventDriven: true }),
     link, cursor: () => cursor, ownPids: () => [77],
-    keyIdle: () => o.keyIdle ?? Infinity,
-    ...(o.climb && { reportWindowClimb: async (target) => { climbs.push(target); return 204; } }),
-    stayInPlace: () => stay, allowWindowPush: () => o.push === true,
+    windowScene: async (seq, scene) => {
+      scenes.push({ seq, scene });
+      if (posts) await new Promise<void>((r) => posts!.push(r));
+      const r = scene === null ? {} : decide(scene);
+      return typeof r === 'number' ? { status: r, body: null } : { status: 200, body: { ...restDecision, ...r, seq } };
+    },
+    pointerDown: () => press !== null, press: () => press,
     ...(o.helperY && { helperY: o.helperY }),
     now: () => clock,
     every: (_ms, fn) => { fire = fn; return () => { fire = null; }; },
@@ -80,85 +99,229 @@ function setup(o: { capabilities?: string[]; push?: boolean; keyIdle?: number; f
   const message = (m: Record<string, unknown>) => emit({ kind: 'message', message: { v: 1, ...m } as never });
   const step = async (ms: number) => { clock += ms; fire?.(); await settle(20); };
   const ops = () => requests.map(([op]) => op);
-  return { source, sent, logs, requests, ops, hello, message, step, emit, exclusions, climbs, get cursorMoves() { return cursorMoves; },
+  return { source, sent, logs, requests, ops, hello, message, step, emit, exclusions, scenes, get cursorMoves() { return cursorMoves; },
     setWindows: (l: W[]) => { windowList = l; }, setChain: (c: Record<string, unknown>[]) => { chain = c; },
     setCursor: (p: { x: number; y: number }) => { cursor = p; }, clear: () => { sent.length = 0; requests.length = 0; },
-    setStay: (on: boolean) => { stay = on; },
+    setStay: (on: boolean) => { stay = on; }, decide: (d: Decide) => { decide = d; },
+    setPress: (p: { x: number; y: number } | null) => { press = p; },
+    holdPosts: () => { posts = []; }, answer: async () => { posts!.shift()!(); await settle(20); },
+    pose: () => sent.filter((m) => m.type === 'window_play').at(-1)?.pose,
     covered: () => sent.flatMap((m) => (m.type === 'covered' ? [m.w && m.w.window_id] : [])),
     hold: () => { held = []; }, release: async (l: W[]) => { held!.shift()!(windows(l)); await settle(20); } };
 }
 
-test('only an exposed climbable rim on this display is reported, with renewal and clearing', async () => {
-  const s = setup({ capabilities: ['surfaces', 'window_play'], climb: true });
+/** Fullscreen play with her body at global (300..400, 450..730). */
+function playing(s: ReturnType<typeof setup>) {
   s.source.helper(true);
   s.hello();
   s.message({ type: 'window_frame', viewport: 'fullscreen', display_id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 } });
-  s.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [350, 240], b: [350, 410], r: 25 }] });
-  await s.step(600);
-  await s.step(600);
-  s.setWindows([{ id: 640, x: 342, y: 270, w: 600, h: 600 }]);
-  s.source.event('workspace.changed', { reason: 'window' });
-  for (let i = 0; i < 3; ++i) await s.step(650);
-  assert.deepEqual(s.climbs, [{ window_id: 640, generation: 1 }]);
-  for (let i = 0; i < 4; ++i) await s.step(650);
-  assert.deepEqual(s.climbs, [{ window_id: 640, generation: 1 }, { window_id: 640, generation: 1 }]);
+  s.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [350, 500], b: [350, 680], r: 50 }] });
+}
+
+test('stay mode with a window over her posts a scene and applies agentd\'s front decision (no indefinite mask)', async () => {
+  const s = setup({ capabilities: ['surfaces', 'window_play'] });
   s.setStay(true);
-  await s.step(650);
-  assert.equal(s.climbs.at(-1), null);
+  s.setWindows([]);
+  playing(s);
+  await s.step(200);
+  s.decide((scene) => ({ mask: scene.windows.map((w) => w.window_id), why: 'full_cover_wait', recheck_s: 0.1 }));
+  s.setWindows([{ id: 641, x: 200, y: 100, w: 900, h: 700 }]);
+  await s.step(200);
+  await s.step(200);
+  assert.deepEqual(s.pose()?.rects, [{ x: 200, y: 100, w: 900, h: 700 }]);
+  const scene = s.scenes.at(-1)?.scene;
+  assert.deepEqual([scene?.her, scene?.play, scene?.windows.map((w) => [w.window_id, w.generation])], ['free', true, [[641, 1]]]);
+  s.decide(() => ({ mask: [], why: 'full_cover_front' }));
+  await s.step(200);
+  assert.deepEqual(s.pose()?.rects, []);
+  assert.ok(s.logs.includes('SURFACES window_scene why=full_cover_front'));
+});
+
+test('a reply\'s mask ids follow the window\'s frame on later reads; a drag shows her at once', async () => {
+  const s = setup({ capabilities: ['surfaces', 'window_play'] });
+  s.decide(() => ({ mask: [640], why: 'behind' }));
+  s.setWindows([{ id: 640, x: 200, y: 100, w: 900, h: 700 }]);
+  playing(s);
+  await s.step(200);
+  assert.deepEqual(s.pose()?.rects, [{ x: 200, y: 100, w: 900, h: 700 }]);
+  const posted = s.scenes.length;
+  s.setWindows([{ id: 640, x: 260, y: 100, w: 900, h: 700 }]);
+  await s.step(100);
+  assert.deepEqual(s.pose()?.rects, [{ x: 260, y: 100, w: 900, h: 700 }]);
+  assert.deepEqual(s.scenes.slice(posted).map((p) => p.scene?.windows[0]?.changed), ['moved']);
+  s.message({ type: 'drag', phase: 'begin' });
+  await s.step(20);
+  assert.deepEqual(s.pose()?.rects, []);
+  assert.equal(s.scenes.at(-1)?.scene?.her, 'dragging');
+});
+
+test('a null scene during an in-flight post is sent after it, not dropped; a 500 is logged once and falls back to rest', async () => {
+  const s = setup({ capabilities: ['surfaces', 'window_play'] });
+  s.decide(() => ({ mask: [640], why: 'behind' }));
+  s.setWindows([{ id: 640, x: 200, y: 100, w: 900, h: 700 }]);
+  playing(s);
+  await s.step(200);
+  assert.equal(s.pose()?.rects.length, 1);
+  s.decide(() => 500);
+  for (let i = 0; i < 3; i += 1) await s.step(2100);
+  assert.deepEqual(s.pose()?.rects, [], 'no reply: she is not masked');
+  assert.deepEqual(s.logs.filter((l) => l.startsWith('SURFACES window_scene 500')), ['SURFACES window_scene 500']);
+  s.holdPosts();
+  await s.step(2100);
+  const inFlight = s.scenes.length;
   s.source.stop();
+  await settle(20);
+  assert.equal(s.scenes.length, inFlight, 'one post at a time');
+  await s.answer();
+  assert.deepEqual(s.scenes.slice(inFlight).map((p) => p.scene), [null]);
+  assert.ok(s.scenes.every((p, i) => i === 0 || p.seq > s.scenes[i - 1]!.seq));
 });
 
-test('a moving foreground window masks a free avatar, excludes hits, reveals her after pickup and only nudges on an enabled drop', async () => {
-  for (const push of [false, true]) {
-    const s = setup({ capabilities: ['surfaces', 'window_play'], push });
-    s.source.helper(true);
-    s.hello();
-    s.message({ type: 'window_frame', viewport: 'fullscreen', frame: { x: 0, y: 0, w: 1440, h: 900 } });
-    s.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [350, 500], b: [350, 680], r: 50 }] });
-    await s.step(600);
-    const bodyEdge = { id: 640, x: 342, y: 120, w: 600, h: 600 };
-    s.setWindows([bodyEdge, { id: 641, x: 200, y: 100, w: 900, h: 700 }]);
-    await s.step(600);
-    await s.step(310);
-    const pose = () => s.sent.filter(m => m.type === 'window_play').at(-1)?.pose;
-    assert.equal(pose()?.peek, -1);
-    assert.deepEqual(pose()?.rects, [{ x: 342, y: 180, w: 600, h: 600 }]);
-    assert.deepEqual(s.exclusions.at(-1)?.above, pose()?.rects);
-    s.message({ type: 'drag', phase: 'begin' });
-    await s.step(50);
-    assert.deepEqual(pose()?.rects, []);
-    s.message({ type: 'drag', phase: 'end' });
-    await s.step(20);
-    assert.equal(pose()?.push, Number(push));
-    assert.equal(s.ops().includes('windows.nudge'), false);
-    await s.step(220);
-    assert.equal(s.ops().filter(op => op === 'windows.nudge').length, Number(push));
-    await s.step(2000);
-    assert.equal(pose()?.push, 0);
-    if (push) assert.equal(s.requests.find(([op]) => op === 'windows.nudge')?.[1].window_id, 640);
-    s.source.stop();
+test('a hung scene post: without a reply for 1 s she is shown unmasked, and the next reply applies again', async () => {
+  const s = setup({ capabilities: ['surfaces', 'window_play'] });
+  s.decide(() => ({ mask: [640], why: 'full_cover_wait', recheck_s: 0.1 }));
+  s.setWindows([{ id: 640, x: 200, y: 100, w: 900, h: 700 }]);
+  playing(s);
+  await s.step(200);
+  assert.equal(s.pose()?.rects.length, 1);
+  s.holdPosts();
+  await s.step(200);
+  await s.step(600);
+  assert.equal(s.pose()?.rects.length, 1, 'within 1 s the last reply stands');
+  await s.step(400);
+  assert.deepEqual(s.pose()?.rects, [], 'no reply for 1 s');
+  await s.answer();
+  assert.equal(s.pose()?.rects.length, 1);
+});
+
+test('a restart\'s null scene waiting behind an in-flight post goes out before any newer scene', async () => {
+  const s = setup({ capabilities: ['surfaces', 'window_play'] });
+  s.setWindows([{ id: 640, x: 200, y: 100, w: 900, h: 700 }]);
+  playing(s);
+  await s.step(200);
+  s.holdPosts();
+  s.setWindows([{ id: 640, x: 260, y: 100, w: 900, h: 700 }]);
+  await s.step(200);
+  const inFlight = s.scenes.length;
+  s.message({ type: 'character_changed' });
+  await s.step(20);
+  await s.step(150);
+  await s.answer();
+  await s.answer();
+  assert.deepEqual(s.scenes.slice(inFlight).map((p) => p.scene && p.scene.her), [null, 'free']);
+});
+
+test('while she is masked windows are read every 0.25 s and at agentd\'s recheck_s; unmasked the idle rate stays', async () => {
+  const s = setup({ capabilities: ['surfaces', 'window_play'], eventDriven: true });
+  s.decide(() => ({ mask: [640], why: 'behind' }));
+  s.setWindows([{ id: 640, x: 200, y: 100, w: 900, h: 700 }]);
+  playing(s);
+  await s.step(200);
+  s.clear();
+  const reads = async (ms: number) => {
+    const before = s.ops().filter((op) => op === 'windows.list').length;
+    for (let t = 0; t < ms; t += 1000 / 60) await s.step(1000 / 60);
+    return s.ops().filter((op) => op === 'windows.list').length - before;
+  };
+  assert.ok(await reads(1000) >= 4, 'masked');
+  s.decide(() => ({ mask: [640], why: 'full_cover_wait', recheck_s: 0.1 }));
+  s.setWindows([{ id: 640, x: 260, y: 100, w: 900, h: 700 }]);
+  await reads(300);
+  assert.ok(await reads(1000) >= 8, 'a full cover is pending');
+  s.decide(() => ({ mask: [], why: 'front' }));
+  s.setWindows([{ id: 640, x: 200, y: 100, w: 900, h: 700 }]);
+  await reads(300);
+  assert.equal(await reads(1000), 0, 'not masked: only on an event');
+});
+
+test('walking with no window change posts at most 4 scenes a second', async () => {
+  const s = setup({ capabilities: ['surfaces', 'window_play'], eventDriven: true });
+  s.setWindows([{ id: 640, x: 900, y: 100, w: 400, h: 300 }]);
+  playing(s);
+  await s.step(200);
+  const posted = s.scenes.length;
+  for (let i = 0; i < 60; i += 1) {
+    s.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [350 + i * 2, 500], b: [350 + i * 2, 680], r: 50 }] });
+    await s.step(1000 / 60);
   }
+  assert.ok(s.scenes.length - posted <= 4, `${s.scenes.length - posted} posts`);
+  assert.ok(s.scenes.length - posted >= 3);
 });
 
-test('free depth follows window identity through reorder, disappearance and pickup on a second display', () => {
-  const play = new WindowPlay();
-  const body = { x: -900, y: 100, w: 90, h: 220 };
-  const surface = (id: number, x: number, order: number): SurfaceWindow => ({
-    window_id: id, display_id: 2, generation: 1, order, frame: { x, y: 50, w: 300, h: 400 },
-    edges: [{ side: 'right', segments: [[50, 450]] }],
+test('cover and tracking share generations: a window gone for one read keeps one id/generation in both surfaces and scene', async () => {
+  const s = setup();
+  const window: W = { id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 };
+  await coveredBy(s, [window]);
+  s.setWindows([]);
+  await s.step(100);
+  s.setWindows([window]);
+  for (let i = 0; i < 12; i += 1) await s.step(100);
+  const snapshot = s.sent.filter((m) => m.type === 'surfaces').at(-1);
+  const covered = s.sent.filter((m) => m.type === 'covered' && m.w).at(-1);
+  assert.equal(covered?.type === 'covered' && covered.w?.generation, 2);
+  assert.equal(snapshot?.type === 'surfaces' && snapshot.windows[0]?.generation, 2);
+});
+
+test('a mouse press away from windows does not raise the read rate; a press on a title band near her reads at 30 Hz', async () => {
+  const s = setup({ capabilities: ['surfaces', 'window_play'], eventDriven: true });
+  s.setWindows([{ id: 640, x: 200, y: 100, w: 900, h: 700 }]);
+  playing(s);
+  s.setCursor({ x: 1400, y: 880 });
+  await s.step(17);
+  await s.step(17);
+  s.clear();
+  s.setPress({ x: 1400, y: 880 });
+  for (let i = 0; i < 12; i += 1) await s.step(1000 / 60);
+  assert.equal(s.ops().filter((op) => op === 'windows.list').length, 0, 'a press far from her and from any window');
+  s.setPress({ x: 600, y: 790 });
+  for (let i = 0; i < 12; i += 1) await s.step(1000 / 60);
+  assert.ok(s.ops().filter((op) => op === 'windows.list').length >= 5, 'a press on a title band near her');
+  s.setWindows([{ id: 640, x: 230, y: 100, w: 900, h: 700 }]);
+  await s.step(40);
+  assert.equal(s.scenes.at(-1)?.scene?.window_drag, true);
+});
+
+test('y-down helper (Windows): scene geometry stays in helper pixels and a push goes out 0.2 s after its reply', async () => {
+  const s = setup({ capabilities: ['surfaces', 'window_play'], helperY });
+  s.setWindows([{ id: 640, x: 342, y: 120, w: 600, h: 600 }]);
+  // agentd: the drop pushes once and she braces after it
+  let braced = false;
+  s.decide((scene) => {
+    braced ||= scene.her === 'dropped';
+    if (!braced) return { mask: [640], why: 'behind' };
+    const push = scene.her === 'dropped' ? { window_id: 640, generation: 1, direction: -1, hand_y: 590 } : null;
+    return { mask: [], pose: { peek: 0, push: -1 }, push, why: 'brace' };
   });
-  const rear = surface(1, -950, 2), first = surface(2, -400, 0), moved = surface(2, -1100, 0);
-  assert.deepEqual(play.frame([first, rear], body, false, 0, false).rects, []);
-  assert.deepEqual(play.frame([moved, rear], body, false, 1, false).rects, [moved.frame]);
-  const other = surface(3, -940, 0), lowered = { ...moved, order: 1 };
-  const reordered = [other, lowered, rear];
-  const hit = play.frame(reordered, body, false, 2, false);
-  assert.deepEqual(hit.rects, [other.frame, lowered.frame]);
-  assert.ok(!hit.rects.includes(rear.frame));
-  play.frame(reordered, body, true, 3, false);
-  play.drop(reordered, body, 4, false);
-  assert.deepEqual(play.frame(reordered, body, false, 4, false).rects, []);
-  assert.deepEqual(play.frame([], body, false, 5, false).rects, []);
+  playing(s);
+  await s.step(200);
+  const scene = s.scenes.at(-1)?.scene;
+  assert.deepEqual([scene?.y_down, scene?.body, scene?.windows[0]?.frame], [true, { x: 300, y: 450, w: 100, h: 280 }, { x: 342, y: 120, w: 600, h: 600 }]);
+  assert.deepEqual(s.pose()?.rects, [{ x: 342, y: 120, w: 600, h: 600 }]);
+  s.message({ type: 'drag', phase: 'begin' });
+  await s.step(20);
+  s.message({ type: 'drag', phase: 'end' });
+  await s.step(20);
+  assert.equal(s.scenes.at(-1)?.scene?.her, 'dropped');
+  assert.equal(s.pose()?.push, -1);
+  assert.equal(s.ops().includes('windows.nudge'), false);
+  await s.step(220);
+  assert.deepEqual(s.requests.filter(([op]) => op === 'windows.nudge').map(([, p]) => [p.window_id, p.direction, p.contact_y]), [[640, -1, 590]]);
+});
+
+test('scenes go out on a change and every 2 s while there is one; stop posts null', async () => {
+  const s = setup({ capabilities: ['surfaces', 'window_play'] });
+  s.setWindows([{ id: 640, x: 342, y: 270, w: 600, h: 600 }]);
+  playing(s);
+  await s.step(200);
+  const first = s.scenes.length;
+  assert.ok(first >= 1);
+  await s.step(1000);
+  assert.equal(s.scenes.length, first, 'nothing changed');
+  await s.step(1100);
+  assert.equal(s.scenes.length, first + 1, 'the heartbeat');
+  s.source.stop();
+  await settle(20);
+  assert.equal(s.scenes.at(-1)?.scene, null);
 });
 
 test('nothing is read before the helper runs and a renderer has said hello; after hello one snapshot goes out', async () => {
@@ -325,7 +488,7 @@ test('Entering or leaving a cover lets the next cursor sample through', async ()
   assert.equal(s.cursorMoves, 2);
 });
 
-test('Covered after 300 ms under the front app\'s window, after the keys rest; null on leaving', async () => {
+test('agentd\'s `covered` for the front app\'s window over her goes to the renderer; null when a reply drops it', async () => {
   const s = setup();
   s.source.helper(true);
   s.setWindows([{ id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 }]);
@@ -341,8 +504,8 @@ test('Covered after 300 ms under the front app\'s window, after the keys rest; n
   assert.deepEqual(s.sent.filter((m) => m.type === 'covered'), [{ type: 'covered', w: null }]);
 });
 
-test('No covered while the user types, nor when she does not list opacity', async () => {
-  for (const o of [{ keyIdle: 0.5 }, { capabilities: ['surfaces'] }]) {
+test('No covered when she does not list opacity', async () => {
+  for (const o of [{ capabilities: ['surfaces'] }]) {
     const s = setup(o);
     s.source.helper(true);
     s.setWindows([{ id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 }]);
@@ -375,14 +538,15 @@ test('A pause ends the cover at once with `covered` null', async () => {
   assert.ok(s.logs.includes('SURFACES cover left'));
 });
 
-test('Staying in place withdraws `covered` and sends none while it lasts', async () => {
+test('A reply without `covered` withdraws it and sends none while it lasts; the heartbeat asks again', async () => {
   const s = setup();
   await coveredBy(s, [{ id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 }]);
   s.setStay(true);
+  await s.step(2100);
   for (let i = 0; i < 5; i += 1) await s.step(20);
   assert.deepEqual(s.covered(), [6, null]);
   s.setStay(false);
-  for (let i = 0; i < 5; i += 1) await s.step(20);
+  await s.step(2100);
   assert.deepEqual(s.covered(), [6, null, 6]);
 });
 

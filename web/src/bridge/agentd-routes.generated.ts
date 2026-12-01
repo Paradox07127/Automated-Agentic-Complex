@@ -160,7 +160,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/reset', templates: ['/reset'], class: 'confirm_native', surfaces: ['main'] },
   { method: 'POST', path: '/behavior/receipts', templates: ['/behavior/receipts'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/behavior/motion_state', templates: ['/behavior/motion_state'], class: 'host_only', surfaces: [] },
-  { method: 'POST', path: '/behavior/window_climb', templates: ['/behavior/window_climb'], class: 'host_only', surfaces: [] },
+  { method: 'POST', path: '/behavior/window_scene', templates: ['/behavior/window_scene'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/behavior/user_play', templates: ['/behavior/user_play'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/avatar/looks/receipts', templates: ['/avatar/looks/receipts'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/motions/generate', templates: ['/motions/generate'], class: 'host_only', surfaces: [], plugin: 'motion_generation' },
@@ -281,7 +281,7 @@ export type AgentdRouteKey =
   | 'POST /context/timeline' | 'GET /context/timeline/summaries' | 'POST /sessions' | 'POST /context/text'
   | 'POST /context/image' | 'POST /look' | 'POST /trace/events' | 'POST /memory/facts' | 'POST /feedback'
   | 'POST /blacklist' | 'POST /blacklist/defaults' | 'POST /blacklist/mode' | 'POST /reset' | 'POST /behavior/receipts'
-  | 'POST /behavior/motion_state' | 'POST /behavior/window_climb' | 'POST /behavior/user_play'
+  | 'POST /behavior/motion_state' | 'POST /behavior/window_scene' | 'POST /behavior/user_play'
   | 'POST /avatar/looks/receipts' | 'POST /motions/generate' | 'POST /motions/try' | 'POST /motion/test' | 'POST /focus'
   | 'POST /interaction/tap' | 'POST /interaction/gift' | 'POST /interaction/record' | 'POST /character/greeting'
   | 'POST /model/settings' | 'POST /model/catalog' | 'POST /model/test' | 'POST /model/chatgpt/start'

@@ -310,7 +310,7 @@ const surfaceOptions = surfaceLinkOptions(process.argv, (e) => watchers?.track(e
 /** What the link reports to agentd beside trace and receipts (renderer/reports.ts). */
 const reports = config && agentdClient !== null ? rendererReports({
   agentd: agentdClient, agentdRunning: () => agentdState.kind === 'running', settings: () => readObject(configPath),
-  dockOpen: () => desktop?.dockShown ?? false,
+  dockOpen: () => desktop?.dockShown ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
   log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
   companionLog: (line) => appendLog(config!.supportDir, 'companion', line),
   stroke: (token) => desktop?.stroke(token),
@@ -756,21 +756,19 @@ function syncAttentionDemand(): void {
 
 /** Seconds since the last key press from the attention sample; falls back to Electron's system idle time before one arrives or when input sensing is off. */
 const readKeyIdle = () => attention?.lastSample?.input?.idles.key ?? powerMonitor.getSystemIdleTime();
+/** `POST /behavior/window_scene`: a reply later than SCENE.answer no longer counts, so the post gives up within it. */
+const sceneClient = agentdClient && new AgentdClient(agentdClient.runtimePath, 0.75);
+/** This process to agentd, whose scene seq starts over with it. */
+const sceneSession = randomUUID();
 /** The surfaces and giving way over the helper (src/main/attention/watchers.ts), whatever the plug-ins; none with
  *  `--no-attention`. */
-let animationPreference = { at: -Infinity, reduced: false };
-function reducedDesktopMotion(): boolean {
-  const now = performance.now();
-  if (now - animationPreference.at >= 2000) animationPreference = { at: now, reduced: readSaved(configPath)?.reduce_motion === 'on' || systemPreferences.getAnimationSettings().prefersReducedMotion };
-  return animationPreference.reduced;
-}
 const watchers = config && hostLink && helper ? shellWatchers({
   argv: process.argv, platform: shellPlatform(), helper, ...(workspaceWatch && { workspace: workspaceWatch }), link: hostLink, saved: () => readSaved(configPath), plan,
   cursor: () => c3Cursor(cursorSpace ??= c3Space(screen), screen.getCursorScreenPoint()),
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   attention: () => attention,
-  keyIdle: readKeyIdle, reduceMotion: reducedDesktopMotion,
-  reportWindowClimb: async (target) => agentdClient ? (await agentdPost(agentdClient)('/behavior/window_climb', { target })).status : 0,
+  keyIdle: readKeyIdle,
+  windowScene: async (seq, scene) => sceneClient ? agentdPost(sceneClient)('/behavior/window_scene', { session: sceneSession, seq, scene }) : { status: 0, body: null },
   avatarHidden: () => hostLink.hidden, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
   // FocusVisibility keeps its overlap state through its own renderer shutdown.
   setFocusHidden: (hidden) => {
@@ -1097,7 +1095,7 @@ function opsContext(surface: Surface): OpsContext {
     dropped: drops && drops.dropped,
     // Only the main window's messages are marked.
     turnMarks: surface === 'main' ? turnMarks : null,
-    dockOpen: () => desktop?.dockShown ?? false,
+    dockOpen: () => desktop?.dockShown ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
     library: config && {
       catalog: config.characterCatalog, launched,
       characterName: config.characters.find((c) => c.id === config!.character)?.name ?? '',
@@ -1760,6 +1758,16 @@ void app.whenReady().then(async () => {
   // The theme before any window opens; the main window's glass again when the system's reduce transparency changes.
   applyAppearanceNow();
   nativeTheme.on('updated', applyAppearanceNow);
+  // agentd reads the system's reduce motion from the behavior switches.
+  let reducedMotion = systemPreferences.getAnimationSettings().prefersReducedMotion;
+  const reducedMotionChanged = () => {
+    const now = systemPreferences.getAnimationSettings().prefersReducedMotion;
+    if (now === reducedMotion) return;
+    reducedMotion = now;
+    reports?.dockChanged();
+  };
+  nativeTheme.on('updated', reducedMotionChanged);
+  if (shellPlatform() === 'mac') systemPreferences.subscribeWorkspaceNotification('NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification', reducedMotionChanged);
   // The main window only for a config error or an empty roster; a first run gets the guide.
   const start = startupWindow({ configError: config === null, characters: blockedStartup === null ? config?.characters.length ?? 0 : 0,
     onboardingDone: config !== null && !guide.firstRun() });

@@ -1,9 +1,15 @@
 // Desktop surfaces from the platform helper: each link tick reads `windows.list` (and `screens.list` when the displays are
-// not known) at the rules' pace, sends `surfaces` / `surface` / `covered` / `pass_through` through the link, and answers
-// `track_surface`, `untrack_surface` and `attach`. `workspace.watch` events ask for a fresh read.
-import { restWindowPose, WindowPlay, type WindowPose } from '../../common/window-play.ts';
+// not known) at the rules' pace, sends `surfaces` / `surface` / `covered` / `pass_through` / `window_play` through the link,
+// and answers `track_surface`, `untrack_surface` and `attach`. `workspace.watch` events ask for a fresh read. What she does
+// among the windows is agentd's: the source posts what it observes (`POST /behavior/window_scene`) and applies the reply.
+import {
+  applyDecision, dragPhase, type Her, readDecision, restDecision, restWindowPose, SCENE, sceneKey, sceneWindows, visibleShare,
+  type WindowChange, type WindowDecision, type WindowPose, type WindowScene,
+} from '../../common/window-scene.ts';
 import { appKitY, type AttentionSample, type HelperY } from '../../common/attention.ts';
-import { type Box, type Capsule, boxContains, boxGrow, boxUnion, capsulesBox, CURSOR, MAX_COORDINATE, readCapsules } from '../../common/c3.ts';
+import {
+  type Box, type Capsule, boxContains, boxGrow, boxIntersection, boxUnion, capsulesBox, CURSOR, MAX_COORDINATE, readCapsules,
+} from '../../common/c3.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import {
   COVER, CoverState, DesktopSurfaces, firstInteractive, nearCapsules, PassThroughCache, readHitChain, readScreens, readWindows,
@@ -43,17 +49,14 @@ export interface SurfacePorts {
   cursor(): { x: number; y: number };
   /** This shell's processes, whose windows never count. */
   ownPids(): readonly number[];
-  /** Seconds since the last key press (infinity when absent). */
-  keyIdle?(): number;
   /** Locked or asleep (HostLink setSystemPaused). */
   systemPaused?(): boolean;
-  /** The 原地不动 switch (HostLink setStayInPlace). */
-  stayInPlace?(): boolean;
   pointerDown?(): boolean;
-  reduceMotion?(): boolean;
+  /** Where the press that is down began, in C3 global points; null while no button is down. */
+  press?(): { x: number; y: number } | null;
   desktopPlay?(): boolean;
-  reportWindowClimb?(candidate: { window_id: number; generation: number } | null): Promise<number>;
-  allowWindowPush?(): boolean;
+  /** agentd's `POST /behavior/window_scene`; status 0 when agentd could not be reached. */
+  windowScene?(seq: number, scene: WindowScene | null): Promise<{ status: number; body: unknown }>;
   /** The helper's CG y → C3's (AppKit's when absent). */
   helperY?: HelperY;
   /** Monotonic milliseconds. */
@@ -76,9 +79,9 @@ class Connection {
   inputRevision = 0;
   inputFresh = false;
   readonly cover = new CoverState();
-  /** Window ids and generations for `covered`, over every read of this connection. */
+  /** Window ids and generations over every read of this connection, for the snapshot, the scene and `covered`. */
   readonly coverSurfaces = new DesktopSurfaces();
-  coveredWindow: SurfaceWindow | null = null;
+  coveredWindow: { window_id: number; generation: number; frame: Box } | null = null;
   readonly passThrough = new PassThroughCache();
   passSent: Box[] = [];
   capsules: Capsule[] = [];
@@ -88,17 +91,33 @@ class Connection {
   fullscreen = false;
   displayId: number | null = null;
   visual: Box | null = null;
-  readonly play = new WindowPlay();
   playPose: WindowPose = restWindowPose;
+  /** Dropped since the last scene that went out. */
   dropped = false;
   pointer: { x: number; y: number } | null = null;
   geometryUntil = 0;
   pendingPush: { id: number; generation: number; pid: number; bounds: Box; direction: number; handY: number; due: number } | null = null;
+  /** agentd's latest reply. */
+  decision: WindowDecision = restDecision;
+  /** By window id, the changes of the reads since the last scene that went out. */
+  readonly changes = new Map<number, WindowChange>();
+  /** The last scene was not null: a read's changes count. */
+  observed = false;
+  /** The display or the character changed: the next scene is null, so agentd starts over. */
+  restart = false;
+  /** When agentd asked to look again, and that a read for it is due. */
+  recheckAt = Infinity;
+  recheckDue = false;
   constructor(avatarPid: number, surfaces: boolean) {
     this.avatarPid = avatarPid;
-    this.tracking = surfaces ? new SurfaceTracking() : null;
+    this.tracking = surfaces ? new SurfaceTracking(this.coverSurfaces) : null;
   }
 }
+
+/** On a window's title band (32 pt from its top or bottom line, whichever is up) or within 8 pt of a side. */
+const onFrame = (r: Box, p: { x: number; y: number }) =>
+  (p.x >= r.x && p.x <= r.x + r.w && Math.min(Math.abs(p.y - r.y), Math.abs(p.y - r.y - r.h)) < 32)
+  || (p.y >= r.y && p.y <= r.y + r.h && Math.min(Math.abs(p.x - r.x), Math.abs(p.x - r.x - r.w)) < 8);
 
 export class SurfaceSource {
   private readonly ports: SurfacePorts;
@@ -118,8 +137,17 @@ export class SurfaceSource {
   private readonly stops: (() => void)[] = [];
   private stopTick: (() => void) | null = null;
   private frontKey: string | null = null;
-  private climbReport: { key: string; at: number } | null = null;
-  private climbSending = false;
+  /** `POST /behavior/window_scene`: one in flight; a newer scene replaces the one waiting, except a null, which goes out
+   *  first. The seq increases within this process. */
+  private sceneSeq = 0;
+  private posting = false;
+  private waiting: { conn: Connection | null; scene: WindowScene | null; at: number }[] = [];
+  /** When the oldest scene without a reply was queued; null when every scene has one. */
+  private unansweredSince: number | null = null;
+  private sceneLate = false;
+  /** The last scene queued: its key, when, and her state in it. */
+  private sceneQueued: { key: string; at: number; her: Her | null } = { key: '', at: -Infinity, her: null };
+  private sceneStatus = '200';
 
   constructor(ports: SurfacePorts) {
     this.ports = ports;
@@ -128,7 +156,7 @@ export class SurfaceSource {
   }
 
   stop(): void {
-    this.reportClimb(null, this.seconds());
+    this.queueScene(null, null, this.seconds());
     this.stopTick?.();
     this.stopTick = null;
     this.conn = null;
@@ -162,8 +190,7 @@ export class SurfaceSource {
       // No reads without the helper: the tracked windows stop and the renderer drops them after 250 ms.
       if (this.conn) {
         this.conn.input = null;
-        this.conn.play.reset();
-        this.updatePlay(this.conn, null, this.seconds());
+        this.windowPlay(this.conn, null, this.seconds(), false);
       }
       return;
     }
@@ -203,8 +230,7 @@ export class SurfaceSource {
     if (this.conn && (data.reason === 'space' || data.reason === 'screens')) {
       this.conn.input = null;
       this.conn.pendingPush = null;
-      this.conn.play.reset();
-      this.updatePlay(this.conn, null, this.seconds());
+      this.windowPlay(this.conn, null, this.seconds(), false);
     }
     this.changed();
   }
@@ -253,7 +279,7 @@ export class SurfaceSource {
       this.stopTick?.();
       this.stopTick = null;
       this.conn = null;
-      this.reportClimb(null, this.seconds());
+      this.queueScene(null, null, this.seconds());
       return;
     }
     const c = this.conn;
@@ -269,13 +295,13 @@ export class SurfaceSource {
     } else if (m.type === 'window_frame') {
       if (typeof m.display_id === 'number' && m.display_id !== c.displayId) {
         c.displayId = m.display_id;
-        c.play.reset(); c.pendingPush = null;
+        c.restart = true; c.pendingPush = null;
       }
       c.fullscreen = m.viewport === 'fullscreen';
       const f = m.frame as Record<string, number>;
       c.frame = { x: f.x!, y: f.y!, w: f.w!, h: f.h! };
     } else if (m.type === 'character_changed') {
-      c.play.reset(); c.pendingPush = null; c.dropped = false;
+      c.restart = true; c.pendingPush = null; c.dropped = false;
     } else if (m.type === 'drag') {
       if (m.phase === 'begin') { c.dragging = true; c.pendingPush = null; }
       if (m.phase === 'end') { c.dropped = c.dragging; c.dragging = false; }
@@ -304,7 +330,7 @@ export class SurfaceSource {
     const body = this.body(c);
     const coverPaused = (this.ports.systemPaused?.() ?? false) || c.dragging || link.hidden || c.tracking?.attached != null;
     let interval = this.ports.eventDriven || c.tracking === null ? Infinity : TRACKING.snapshotInterval;
-    if (c.fullscreen && body && this.ports.desktopPlay?.() !== false && link.capabilities.includes('window_play')) {
+    if (this.playing(c) && body) {
       // Geometry notifications can be unavailable without Accessibility. Follow a moving pointer near her or a title bar.
       const p = this.ports.cursor();
       if (c.pointer && (p.x !== c.pointer.x || p.y !== c.pointer.y)) {
@@ -315,11 +341,15 @@ export class SurfaceSource {
         if (near) c.geometryUntil = now + 0.16;
       }
       c.pointer = p;
-      if (now < c.geometryUntil || this.ports.pointerDown?.()) interval = TRACKING.trackInterval;
-      else if (c.playPose.rects.length) interval = Math.min(interval, 1);
+      if (now < c.geometryUntil || this.pressedWindow(c, body) !== null) interval = TRACKING.trackInterval;
+      else if (c.playPose.rects.length) interval = Math.min(interval, SCENE.maskedRead);
     }
     if (c.tracks.size > 0) interval = TRACKING.trackInterval;
     if (!this.ports.eventDriven && !coverPaused && body !== null) interval = Math.min(interval, COVER.readInterval);
+    if (now >= c.recheckAt) {
+      c.recheckAt = Infinity;
+      c.recheckDue = c.readRequested = true;
+    }
     if (!link.hidden && !this.ports.systemPaused?.()) this.read(c, now, interval);
     if (c.input !== null) {
       const snapshot = c.input;
@@ -329,6 +359,8 @@ export class SurfaceSource {
       // judges each read once; tracking reuses the cached read every tick.
       if (fresh) {
         c.coverSurfaces.update(full);
+        // The first read after none, or after a null scene, has nothing to differ from.
+        if (c.observed) for (const [id, change] of c.coverSurfaces.changed) c.changes.set(id, change);
       }
       if ((fresh || this.ports.eventDriven) && !coverPaused && body !== null) latest = full;
       for (const m of c.tracking?.tick(now, body, () => (c.inputRevision === c.readRevision ? full : null)) ?? []) {
@@ -344,44 +376,148 @@ export class SurfaceSource {
       link.cursorMoved();
       this.ports.log(`SURFACES cover ${change}`);
     }
-    // `covered` on entering, again when another window takes over or it moves, and null on leaving.
-    if (link.capabilities.includes('opacity')) this.covered(c, change, latest);
     this.passThrough(c, now);
-    this.updatePlay(c, body, now);
+    this.windowPlay(c, body, now, fresh);
     link.setHitExclusions({ above: c.tracking?.attachedAbove ?? c.playPose.rects, passThrough: c.passThrough.rects });
   }
 
-  private updatePlay(c: Connection, body: Box | null, now: number): void {
+  /** Depth play: fullscreen viewport, the setting on and the renderer listing `window_play`. */
+  private playing(c: Connection): boolean {
     const link = this.ports.link;
-    if (!link.sendWindowPlay || !link.capabilities.includes('window_play')) return;
+    return c.fullscreen && this.ports.desktopPlay?.() !== false && !!link.sendWindowPlay && link.capabilities.includes('window_play');
+  }
+
+  /** The listed window the press that is down began on, on its frame or title band within reach of her; null without. */
+  private pressedWindow(c: Connection, body: Box): SurfaceWindow | null {
+    const p = this.ports.press?.() ?? null;
+    if (p === null || !boxContains(boxGrow(body, body.h), p)) return null;
+    return c.coverSurfaces.all.find((w) => onFrame(w.frame, p)) ?? null;
+  }
+
+  /** Posts the scene when agentd should see it, then applies agentd's latest decision. */
+  private windowPlay(c: Connection, body: Box | null, now: number, fresh: boolean): void {
+    const scene = this.scene(c, body);
+    c.observed = scene !== null;
+    if (scene === null) {
+      c.changes.clear();
+      c.dropped = c.recheckDue = false;
+      c.recheckAt = Infinity;
+      c.decision = restDecision;
+    }
+    const key = sceneKey(scene), last = this.sceneQueued;
+    const due = scene !== null && (c.recheckDue && fresh || now - last.at >= SCENE.heartbeat);
+    // While only she moves, at most every SCENE.walkGap.
+    const gap = scene !== null && (scene.window_drag || scene.windows.some((w) => w.changed !== null)) ? SCENE.gap : SCENE.walkGap;
+    const changed = key !== last.key && (now - last.at >= gap || (scene?.her ?? null) !== last.her);
+    if (due || changed) {
+      c.recheckDue = false;
+      this.queueScene(c, scene, now);
+    }
+    this.apply(c, body, now);
+  }
+
+  /** What agentd needs to decide; null when nothing is to be decided. */
+  private scene(c: Connection, body: Box | null): WindowScene | null {
+    const link = this.ports.link, input = c.input, play = this.playing(c);
+    if (c.restart) {
+      c.restart = false;
+      return null;
+    }
+    if (!this.running || body === null || input === null || link.hidden || this.ports.systemPaused?.()
+      || !(play || link.capabilities.includes('opacity'))) return null;
+    const visual = c.visual ?? body;
+    const attached = c.tracking?.attached != null;
+    const her: Her = attached ? 'attached' : c.dragging ? 'dragging' : c.dropped ? 'dropped' : 'free';
+    const y = this.ports.helperY ?? appKitY;
+    const pressed = play ? this.pressedWindow(c, body) : null;
+    return {
+      display_id: c.displayId, y_down: y(1, 0, 0) > y(0, 0, 0), play, body, visual, her,
+      attached_visible: attached ? visibleShare(body, c.tracking?.attachedAbove ?? []) : null,
+      window_drag: pressed !== null && c.coverSurfaces.changed.has(pressed.window_id),
+      front: this.front(c, input, body),
+      windows: sceneWindows(c.coverSurfaces.all, c.changes, body, visual),
+    };
+  }
+
+  /** The front app's frontmost layer 0 window when the surfaces list it, with the share of her body under it. */
+  private front(c: Connection, input: SurfaceInput, body: Box): WindowScene['front'] {
+    const pid = input.frontPid;
+    if (pid === null || pid === c.avatarPid || input.excludedPids.has(pid)) return null;
+    const id = input.windows.find((w) => w.pid === pid && w.layer === 0)?.id;
+    const at = id === undefined ? null : c.coverSurfaces.presence(id);
+    if (at?.kind !== 'listed') return null;
+    const overlap = boxIntersection(at.window.frame, body);
+    return { window_id: at.window.window_id, generation: at.window.generation, fraction: overlap ? overlap.w * overlap.h / (body.w * body.h) : 0 };
+  }
+
+  private queueScene(c: Connection | null, scene: WindowScene | null, now: number): void {
+    this.sceneQueued = { key: sceneKey(scene), at: now, her: scene?.her ?? null };
+    const last = this.waiting.at(-1);
+    if (last && (last.scene !== null || scene === null)) this.waiting.pop();
+    this.waiting.push({ conn: c, scene, at: now });
+    if (this.ports.windowScene) this.unansweredSince ??= now;
+    this.postScene();
+  }
+
+  private postScene(): void {
+    const post = this.ports.windowScene, next = this.waiting[0];
+    if (!post || this.posting || next === undefined) return;
+    this.waiting.shift();
+    this.posting = true;
+    const c = next.conn, scene = next.scene;
+    if (c && scene) {
+      // What this scene tells goes out once.
+      for (const [id, change] of c.changes) {
+        const w = scene.windows.find((x) => x.window_id === id);
+        if (!w || w.changed === change) c.changes.delete(id);
+      }
+      if (scene.her === 'dropped') c.dropped = false;
+    }
+    this.sceneSeq += 1;
+    void post(this.sceneSeq, scene).then((r) => {
+      this.posting = false;
+      this.unansweredSince = this.waiting[0]?.at ?? null;
+      this.sceneAnswered(c, r);
+      this.postScene();
+    });
+  }
+
+  /** Any reply but a valid 200 is the rest decision: she is shown and not masked. */
+  private sceneAnswered(c: Connection | null, r: { status: number; body: unknown }): void {
+    const decision = r.status === 200 ? readDecision(r.body) : null;
+    const status = r.status === 200 && decision === null ? 'invalid' : String(r.status);
+    if (status !== this.sceneStatus) this.ports.log(`SURFACES window_scene ${status}`);
+    this.sceneStatus = status;
+    if (c === null || this.conn !== c) return;
+    const d = c.observed ? decision ?? restDecision : restDecision;
+    if (d.why !== c.decision.why) this.ports.log(`SURFACES window_scene why=${d.why}`);
+    c.decision = d;
+    const now = this.seconds();
+    c.recheckAt = d.recheck_s === null ? Infinity : now + d.recheck_s;
+    const raw = d.push && c.input?.windows.find((w) => w.id === d.push!.window_id);
+    const at = d.push && c.coverSurfaces.presence(d.push.window_id);
+    if (d.push && raw && c.input && at?.kind === 'listed' && at.window.generation === d.push.generation) {
+      c.pendingPush = { id: raw.id, generation: d.push.generation, pid: raw.pid, bounds: raw.bounds, direction: d.push.direction,
+        handY: (this.ports.helperY ?? appKitY)(d.push.hand_y, 0, c.input.mainHeight), due: now + 0.20 };
+    }
+    this.apply(c, this.body(c), now);
+  }
+
+  /** agentd's decision on this read: `window_play`, the drop push and `covered`; rest while agentd is late. */
+  private apply(c: Connection, body: Box | null, now: number): void {
+    const link = this.ports.link;
+    const d = this.late(now) ? restDecision : c.decision;
     let pose = restWindowPose;
-    let climb: SurfaceWindow | null = null;
-    const enabled = body && c.input && c.fullscreen && this.ports.desktopPlay?.() !== false && !link.hidden && !this.ports.systemPaused?.() && !c.tracking?.attached;
-    if (enabled && body) {
+    if (this.playing(c) && body && c.input && !link.hidden && !this.ports.systemPaused?.() && !c.tracking?.attached) {
       const windows = c.coverSurfaces.all;
-      const quiet = !!this.ports.reduceMotion?.() || (this.ports.keyIdle?.() ?? Infinity) < COVER.typingPause;
-      if (c.dropped) {
-        const contact = c.play.drop(windows, body, now, !quiet && !!this.ports.allowWindowPush?.() && !this.ports.stayInPlace?.());
-        const raw = contact && c.input?.windows.find(w => w.id === contact.window.window_id);
-        if (contact && raw) {
-          c.pendingPush = { id: raw.id, generation: contact.window.generation, pid: raw.pid, bounds: raw.bounds,
-            direction: contact.direction, handY: (this.ports.helperY ?? appKitY)(contact.handY, 0, c.input!.mainHeight), due: now + 0.20 };
-        }
-      }
-      pose = c.play.frame(windows, body, c.dragging, now, quiet, c.visual ? boxUnion(body, c.visual) : body);
-      if (c.tracking && !quiet && !c.dragging && !c.dropped && !this.ports.pointerDown?.() &&
-        !this.ports.stayInPlace?.() && c.inputRevision === c.readRevision) {
-        const y = this.ports.helperY ?? appKitY;
-        // Use the same window snapshot as the native executor.
-        climb = c.play.climbTarget(c.tracking.listedWindows, body, y(1, 0, 0) > y(0, 0, 0), c.displayId);
-      }
+      pose = c.dragging ? { ...restWindowPose, climb: d.drag_gesture ? dragPhase(body, windows) : 0 }
+        : applyDecision(d, windows, c.visual ? boxUnion(body, c.visual) : body);
       const p = c.pendingPush;
       if (p && (!pose.push || this.ports.pointerDown?.())) c.pendingPush = null;
       else if (p && now >= p.due) {
         c.pendingPush = null;
         const target = c.coverSurfaces.presence(p.id);
-        if (now < p.due + 0.35 && target.kind === 'listed' && target.window.generation === p.generation
-          && this.ports.allowWindowPush?.() && !this.ports.stayInPlace?.()) {
+        if (now < p.due + 0.35 && target.kind === 'listed' && target.window.generation === p.generation) {
           const { x, y, w, h } = p.bounds;
           void this.ports.helper.request('windows.nudge', { pid: p.pid, window_id: p.id,
             expected: { x, y, width: w, height: h }, direction: p.direction, contact_y: p.handY }).then(r => {
@@ -390,50 +526,41 @@ export class SurfaceSource {
           });
         }
       }
-    } else { c.play.reset(); c.pendingPush = null; }
-    this.reportClimb(climb, now);
-    c.dropped = false;
-    if (JSON.stringify(pose) !== JSON.stringify(c.playPose) && link.sendWindowPlay(pose)) {
+    } else c.pendingPush = null;
+    if (link.sendWindowPlay && link.capabilities.includes('window_play') && JSON.stringify(pose) !== JSON.stringify(c.playPose)
+      && link.sendWindowPlay(pose)) {
       c.playPose = pose;
       link.cursorMoved();
     }
+    if (link.capabilities.includes('opacity')) this.covered(c, d);
   }
 
-  private reportClimb(window: SurfaceWindow | null, now: number): void {
-    const report = this.ports.reportWindowClimb;
-    if (!report || this.climbSending) return;
-    const key = window ? `${window.window_id}/${window.generation}` : '';
-    const last = this.climbReport;
-    if ((!key && !last) || (last?.key === key && (!key || now - last.at < 2))) return;
-    this.climbSending = true;
-    this.climbReport = { key, at: now };
-    void report(window && { window_id: window.window_id, generation: window.generation }).catch(() => 0).finally(() => {
-      this.climbSending = false;
-    });
+  /** A scene has had no reply for SCENE.answer: agentd's last decision no longer holds. */
+  private late(now: number): boolean {
+    const late = this.unansweredSince !== null && now - this.unansweredSince >= SCENE.answer;
+    if (late && !this.sceneLate) this.ports.log(`SURFACES window_scene no reply in ${SCENE.answer} s`);
+    this.sceneLate = late;
+    return late;
   }
 
-  private covered(c: Connection, change: 'entered' | 'left' | null, latest: SurfaceInput | null): void {
-    const stay = this.ports.stayInPlace?.() ?? false;
-    if ((change === 'left' || stay) && c.coveredWindow !== null) {
-      c.coveredWindow = null;
-      this.ports.link.sendCovered(null);
+  /** agentd's `covered` while that window is listed; again when another window takes over or it moves. */
+  private covered(c: Connection, decision: WindowDecision): void {
+    const d = decision.covered;
+    const at = d && c.coverSurfaces.presence(d.window_id);
+    const w = at?.kind === 'listed' && at.window.generation === d!.generation ? d : null;
+    const was = c.coveredWindow;
+    if (w === null) {
+      if (was !== null) {
+        c.coveredWindow = null;
+        this.ports.link.sendCovered(null);
+      }
       return;
     }
-    // Never walk her off while the user types; leaving is never held.
-    if (stay || !c.cover.covered || c.cover.fraction < COVER.leaveFraction || (this.ports.keyIdle?.() ?? Infinity) < COVER.typingPause) return;
-    const pid = latest?.frontPid ?? null;
-    if (latest === null || pid === null || latest.excludedPids.has(pid)) return;
-    const id = latest.windows.find((w) => w.pid === pid && w.layer === 0)?.id;
-    if (id === undefined) return;
-    const at = c.coverSurfaces.presence(id);
-    if (at.kind !== 'listed') return;
-    const w = at.window;
-    const was = c.coveredWindow;
-    const sides = (f: typeof w.frame) => [f.x, f.y, f.x + f.w, f.y + f.h];
+    const sides = (f: Box) => [f.x, f.y, f.x + f.w, f.y + f.h];
     if (was !== null && w.window_id === was.window_id && w.generation === was.generation
       && sides(w.frame).every((v, i) => Math.abs(v - sides(was.frame)[i]!) < COVER.moved)) return;
-    c.coveredWindow = w;
-    this.ports.link.sendCovered({ window_id: w.window_id, generation: w.generation, frame: w.frame });
+    c.coveredWindow = { window_id: w.window_id, generation: w.generation, frame: w.frame };
+    this.ports.link.sendCovered(c.coveredWindow);
   }
 
   /** Needs her window's frame; probes the control under the cursor while it is near her. */
@@ -481,7 +608,7 @@ export class SurfaceSource {
       if (this.conn !== c || !this.running) return;
       if (input === null) {
         c.input = null;
-        this.updatePlay(c, null, this.seconds());
+        this.windowPlay(c, null, this.seconds(), false);
         return;
       }
       c.input = input;

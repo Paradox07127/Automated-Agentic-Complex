@@ -1626,7 +1626,7 @@ export class HostLink {
     return c !== null && this.checked(c, { v: 1, type: 'covered', ...(w ?? { window_id: null }) }, 'write');
   }
 
-  sendWindowPlay(pose: import('../../common/window-play.ts').WindowPose): boolean {
+  sendWindowPlay(pose: import('../../common/window-scene.ts').WindowPose): boolean {
     const c = this.listing('window_play');
     return c !== null && this.checked(c, { v: 1, type: 'window_play', ...pose }, 'write');
   }

@@ -145,6 +145,8 @@ export class DesktopSurfaces {
   private onScreen = new Set<number>();
   /** Every listed window, front to back; `windows` is the part a `surfaces` snapshot carries. */
   all: SurfaceWindow[] = [];
+  /** By window id, how each listed window differs from the previous update; unchanged ones are absent. */
+  changed = new Map<number, 'new' | 'raised' | 'moved'>();
 
   get windows(): SurfaceWindow[] {
     return this.all.slice(0, SURFACE_LIMITS.maxWindows);
@@ -152,6 +154,7 @@ export class DesktopSurfaces {
 
   /** A window id that left the list and comes back gets the next generation. */
   update(input: SurfaceInput): void {
+    const before = new Map(this.all.map((w) => [w.window_id, w]));
     const kept: { raw: RawWindow; frame: Box; display: number }[] = [];
     for (const w of input.windows) {
       const frame = flip(w.bounds, input.mainHeight, input.helperY);
@@ -171,6 +174,13 @@ export class DesktopSurfaces {
       window_id: k.raw.id, generation: this.generations.get(k.raw.id) ?? 1, display_id: k.display, frame: k.frame, order,
       edges: surfaceEdges(k.frame, [...kept.slice(0, order).map((x) => x.frame), ...chrome], input.screens.map((s) => s.frame), keepsDown(input.helperY)),
     }));
+    this.changed = new Map();
+    for (const w of this.all) {
+      const old = before.get(w.window_id);
+      const change = !old || old.generation !== w.generation ? 'new' : w.order < old.order ? 'raised'
+        : JSON.stringify(old.frame) !== JSON.stringify(w.frame) ? 'moved' : null;
+      if (change) this.changed.set(w.window_id, change);
+    }
   }
 
   /** Where `id` stands after the last update; tracking is not bound by the snapshot's 32 windows. */
@@ -193,9 +203,10 @@ const sameWindow = (a: SurfaceWindow, b: SurfaceWindow) => JSON.stringify(a) ===
 
 interface Track { id: string; windowId: number; generation: number; last: SurfaceWindow; sentAt: number; above: Box[] | null }
 
-/** Window generations and `seq` reset on reconnect. Poll times are in seconds. */
+/** `seq` resets on reconnect. Poll times are in seconds. `surfaces` are the connection's: its owner updates them on
+ *  each read, so the snapshot and every other user of them share window ids and generations. */
 export class SurfaceTracking {
-  private readonly surfaces = new DesktopSurfaces();
+  private readonly surfaces: DesktopSurfaces;
   private tracks: Track[] = [];
   private pending: { id: string; windowId: number; generation: number | null }[] = [];
   private requestTimes: number[] = [];
@@ -207,8 +218,9 @@ export class SurfaceTracking {
   private attachedId: string | null = null;
   private attachDue = false;
 
-  /** The latest snapshot sent to the renderer, in front-to-back order. */
-  get listedWindows(): readonly SurfaceWindow[] { return this.lastSnapshot ?? []; }
+  constructor(surfaces: DesktopSurfaces) {
+    this.surfaces = surfaces;
+  }
 
   /** The attached `track_id`, tracked or still pending. */
   get attached(): string | null {
@@ -255,7 +267,8 @@ export class SurfaceTracking {
     if (this.attachedId === id) this.attachedId = null;
   }
 
-  /** Every link tick; `read` returns null while a requested read is pending. `body` is her body frame, null without one. */
+  /** Every link tick, after the owner updated the surfaces with any new read; `read` returns that read, null while a
+   *  requested read is pending. `body` is her body frame, null without one. */
   tick(now: number, body: Box | null, read: () => SurfaceInput | null): SurfaceMessage[] {
     const polling = this.refresh || this.attachDue || this.pending.length > 0 || now - this.polledAt >= TRACKING.snapshotInterval
       || (this.tracks.length > 0 && now - this.polledAt >= TRACKING.trackInterval);
@@ -264,7 +277,6 @@ export class SurfaceTracking {
     const fresh = polling ? read() : null;
     if (fresh !== null) {
       input = fresh;
-      this.surfaces.update(fresh);
       this.polledAt = now;
       if (this.refresh || now - this.checkedAt >= TRACKING.snapshotInterval) {
         this.checkedAt = now;
@@ -354,8 +366,8 @@ export function fitOccluders(rects: Box[]): Box[] {
   return rects;
 }
 
-/** and the key pause `covered` waits for; seconds. `moved`: the points a frame side of the covering window moves to send it again. */
-export const COVER = { enterFraction: 0.15, leaveFraction: 0.05, dwell: 0.3, readInterval: 0.1, typingPause: 1.5, moved: 16 } as const;
+/** Seconds. `moved`: the points a frame side of the covering window moves to send it again. */
+export const COVER = { enterFraction: 0.15, leaveFraction: 0.05, dwell: 0.3, readInterval: 0.1, moved: 16 } as const;
 
 /** Whether the front app's window covers her, from window list reads and her body frame. */
 export class CoverState {

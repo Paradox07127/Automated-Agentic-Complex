@@ -19,6 +19,8 @@ export interface ReportPorts {
   settings(): Record<string, unknown>;
   /** Her hover buttons are open (DesktopAssembly.dockShown); absent is false. */
   dockOpen?(): boolean;
+  /** The system asks for less motion; absent is false. */
+  reducedMotion?(): boolean;
   /** The hostlink log, `HOSTLINK ` in front. */
   log(line: string): void;
   /** The companion log. */
@@ -142,7 +144,7 @@ export function rendererReports(o: ReportPorts) {
   };
 
   const putSwitches = async (raw: Record<string, unknown>) => {
-    const behavior = await status('PUT', '/behavior/switches', behaviorSwitches(raw, o.dockOpen?.() ?? false));
+    const behavior = await status('PUT', '/behavior/switches', behaviorSwitches(raw, o.dockOpen?.() ?? false, o.reducedMotion?.() ?? false));
     if (behavior !== 200) o.log(`behavior switches put status=${behavior}`);
   };
 
@@ -199,7 +201,8 @@ export function rendererReports(o: ReportPorts) {
       deliver();
       deliverMotion();
     },
-    /** Her hover buttons opened or closed; while agentd is not running its next agentdReady sends them. */
+    /** Her hover buttons opened or closed, or the system's reduce motion changed; while agentd is not running its next
+     *  agentdReady sends them. */
     dockChanged: () => {
       if (!o.agentdRunning()) return;
       visibilityTail = visibilityTail.then(async () => {

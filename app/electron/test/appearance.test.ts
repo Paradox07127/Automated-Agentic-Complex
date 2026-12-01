@@ -55,7 +55,9 @@ test('a save that changes an 外观 row has the appearance effect, and only then
   for (const [key, value] of [['app_theme', 'dark'], ['window_background', 'opaque'], ['window_glass_alpha', 75],
     ['reduce_motion', 'on'], ['ui_zoom', 90]] as const) {
     const plan = planSave({}, null, { [key]: value });
-    assert.deepEqual(plan.effects, [{ kind: 'appearance' }], key);
+    // agentd reads 减弱动态效果 from the behavior switches: no peek, drop push or climb.
+    const switches = key === 'reduce_motion' ? [{ kind: 'behaviorSwitches', keys: ['reduce_motion'] }] : [];
+    assert.deepEqual(plan.effects, [...switches, { kind: 'appearance' }], key);
     assert.equal(plan.restart, 'none', key);
   }
   assert.deepEqual(planSave({}, null, { mute: true }).effects.filter((e) => e.kind === 'appearance'), []);

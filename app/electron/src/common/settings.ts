@@ -567,7 +567,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   if (changed.includes('state_affects_behavior') && typeof next.state_affects_behavior === 'boolean') {
     effects.push({ kind: 'stateAffectsBehavior', on: next.state_affects_behavior });
   }
-  const behavior = ['stay_mode', 'framing', 'sit_on_windows', 'lean_on_edges'].filter((k) => changed.includes(k));
+  const behavior = ['stay_mode', 'framing', 'sit_on_windows', 'lean_on_edges', 'allow_window_push', 'reduce_motion'].filter((k) => changed.includes(k));
   if (behavior.length > 0) effects.push({ kind: 'behaviorSwitches', keys: behavior });
   if (['render_fps', 'battery_low_fps', 'idle_low_fps'].some((k) => changed.includes(k))) effects.push({ kind: 'fps' });
   const hotkeysChanged = hotkeys.map((r) => r.item.key).filter((k) => changed.includes(k) && typeof next[k] === 'string').sort();
@@ -594,8 +594,9 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   return { write, effects, restart: backend ? 'backend' : restartAvatar ? 'avatar' : 'none' };
 }
 
-/** `PUT /behavior/switches`'s body from config.json; dockOpen, her hover buttons are open: she starts no free walk. */
-export function behaviorSwitches(raw: Record<string, unknown>, dockOpen: boolean): Record<string, boolean> {
+/** `PUT /behavior/switches`'s body from config.json; dockOpen, her hover buttons are open: she starts no free walk;
+ *  reducedMotion, the system asks for less motion. */
+export function behaviorSwitches(raw: Record<string, unknown>, dockOpen: boolean, reducedMotion = false): Record<string, boolean> {
   const values = current(settingValues(raw), null).values, bust = values.framing === 'bust';
   const body: Record<string, boolean> = {
     stay_in_place: values.stay_mode === 'stay' || bust,
@@ -604,6 +605,8 @@ export function behaviorSwitches(raw: Record<string, unknown>, dockOpen: boolean
   };
   if (bust) body.bust_framing = true;
   if (dockOpen) body.hold_free_walks = true;
+  if (values.reduce_motion === 'on' || reducedMotion) body.reduce_motion = true;
+  if (values.allow_window_push === true) body.window_push = true;
   return body;
 }
 

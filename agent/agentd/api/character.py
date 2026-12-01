@@ -1,4 +1,6 @@
-"""POST /character and the switch, GET /character/state/history, PUT /avatar/visibility, /character/state/switch and /behavior/motion_prefs, POST /behavior/receipts, /behavior/motion_state, /behavior/user_play, /interaction/record and /character/greeting."""
+"""POST /character and the switch, GET /character/state/history, PUT /avatar/visibility, /character/state/switch and /behavior/motion_prefs, POST /behavior/receipts, /behavior/motion_state, /behavior/user_play, /behavior/window_scene, /interaction/record and /character/greeting."""
+import math
+
 import c1
 from character.desk_log import COUNTED
 
@@ -43,6 +45,58 @@ def _motion_prefs_ok(body):
         and isinstance(o, dict) and set(o) == {"chains", "pools", "blend_in"} and _table(o["chains"], 512, is_bool) \
         and _table(o["pools"], 64, _pool_ok) and _table(o["blend_in"], 512, lambda v: isinstance(v, (int, float))
                                                         and not isinstance(v, bool) and 0 <= v <= 2)
+
+
+MAX_COORDINATE = 100000  # C3's bound on a global point
+SCENE_WINDOWS, SCENE_SEGMENTS = 16, 8
+SCENE_KEYS = {"display_id", "y_down", "play", "body", "visual", "her", "attached_visible", "window_drag", "front", "windows"}
+WINDOW_KEYS = {"window_id", "generation", "display_id", "order", "frame", "edges", "changed"}
+
+
+def _finite(value, bound=MAX_COORDINATE):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and abs(value) <= bound
+
+
+def _id31(value):
+    return type(value) is int and 0 < value < 2**31
+
+
+def _fraction(value):
+    return _finite(value, 1) and value >= 0
+
+
+def _box_ok(box):
+    return isinstance(box, dict) and set(box) == {"x", "y", "w", "h"} and all(_finite(v) for v in box.values()) \
+        and box["w"] > 0 and box["h"] > 0
+
+
+def _edges_ok(edges):
+    return isinstance(edges, list) and len(edges) <= 3 and all(
+        isinstance(e, dict) and set(e) == {"side", "segments"} and e["side"] in ("top", "left", "right")
+        and isinstance(e["segments"], list) and len(e["segments"]) <= SCENE_SEGMENTS
+        and all(isinstance(g, list) and len(g) == 2 and all(_finite(v) for v in g) and g[0] <= g[1]
+                for g in e["segments"]) for e in edges)
+
+
+def _scene_ok(scene):
+    """A POST /behavior/window_scene `scene`: null, or the observation observation/window_scene.py reads."""
+    if scene is None:
+        return True
+    if not isinstance(scene, dict) or set(scene) != SCENE_KEYS:
+        return False
+    front, windows = scene["front"], scene["windows"]
+    return (scene["display_id"] is None or type(scene["display_id"]) is int and 0 <= scene["display_id"] < 2**32) \
+        and all(isinstance(scene[k], bool) for k in ("y_down", "play", "window_drag")) \
+        and _box_ok(scene["body"]) and _box_ok(scene["visual"]) \
+        and scene["her"] in ("free", "dragging", "dropped", "attached") \
+        and (scene["attached_visible"] is None or _fraction(scene["attached_visible"])) \
+        and (front is None or isinstance(front, dict) and set(front) == {"window_id", "generation", "fraction"}
+             and _id31(front["window_id"]) and _id31(front["generation"]) and _fraction(front["fraction"])) \
+        and isinstance(windows, list) and len(windows) <= SCENE_WINDOWS and all(
+            isinstance(w, dict) and set(w) == WINDOW_KEYS and _id31(w["window_id"]) and _id31(w["generation"])
+            and type(w["display_id"]) is int and 0 <= w["display_id"] < 2**32
+            and type(w["order"]) is int and 0 <= w["order"] < 2**31 and _box_ok(w["frame"]) and _edges_ok(w["edges"])
+            and w["changed"] in ("new", "raised", "moved", None) for w in windows)
 
 
 class CharacterMixin:
@@ -150,15 +204,18 @@ class CharacterMixin:
             self.server._trace("motion.started", trace_id, causation_id=cause,
                                attrs={"behavior_id": behavior_id, "clip": clip})
 
-    def _behavior_window_climb(self, body):
-        if not isinstance(body, dict) or set(body) != {"target"}:
-            return self._json(400, {"error": "invalid_target"})
-        target = body["target"]
-        if target is not None and (not isinstance(target, dict) or set(target) != {"window_id", "generation"}
-                                   or any(type(value) is not int or not 0 < value < 2**31 for value in target.values())):
-            return self._json(400, {"error": "invalid_target"})
-        self.server.spatial.window_climb(target)
-        self._no_content()
+    def _behavior_window_scene(self, body):
+        """POST /behavior/window_scene {session, seq, scene}: the Companion's observation of the windows around her,
+        answered with what she does among them (observation/window_scene.py). seq increases within one session, the
+        Companion process that sends it."""
+        if not isinstance(body, dict) or set(body) != {"session", "seq", "scene"} or type(body["seq"]) is not int \
+                or not 0 <= body["seq"] < 2**53 or not isinstance(body["session"], str) \
+                or not 0 < len(body["session"]) <= 64 or not _scene_ok(body["scene"]):
+            return self._json(400, {"error": "invalid_scene"})
+        reply = self.server.spatial.window_scene.post(body["seq"], body["scene"], body["session"])
+        if reply is None:
+            return self._json(409, {"error": "stale_seq"})
+        self._json(200, reply)
 
     def _behavior_user_play(self, body):
         """POST /behavior/user_play {playing}: the Companion asks the renderer for the user's own play, or none is asked
