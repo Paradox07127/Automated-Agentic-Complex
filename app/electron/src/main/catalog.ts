@@ -19,7 +19,6 @@ export interface CatalogEntry {
 
 export interface CatalogDocument {
   root: string;
-  revision: string | null;
   entries: CatalogEntry[];
   defaultCharacter: string | null;
 }
@@ -125,24 +124,7 @@ export function readCatalogDocument(catalogPath: string): CatalogDocument {
       || typeof byte_count !== 'number' || !Number.isSafeInteger(byte_count) || byte_count < 0) return entry;
     return { ...entry, definitionRef: { file: entry.definition, sha256, byte_count } };
   });
-  return { root: resolve(dirname(catalogPath)), revision: typeof raw.revision === 'string' ? raw.revision : null,
-    entries: projected, defaultCharacter };
-}
-
-/** Checks the revision and the target's published definition or absence in the same catalog read. */
-export function matchesCatalogPublication(catalog: string, revision: string, id: string,
-  expected: DefinitionReference | null): boolean {
-  try {
-    const doc = readCatalogDocument(catalog);
-    if (doc.revision !== revision) return false;
-    const entry = doc.entries.find((row) => row.id === id);
-    if (expected === null) return entry === undefined;
-    const definition = entry?.definitionRef;
-    return definition !== undefined && definition.file === expected.file && definition.sha256 === expected.sha256
-      && definition.byte_count === expected.byte_count;
-  } catch {
-    return false;
-  }
+  return { root: resolve(dirname(catalogPath)), entries: projected, defaultCharacter };
 }
 
 /** Reads one catalog entry's definition file after applying the requested path-containment check. */

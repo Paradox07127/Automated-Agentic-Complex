@@ -258,13 +258,18 @@ class MemoryMixin:
                 if memory is None:
                     return 503, {**result, **NO_MEMORY}
 
-                def record_references(facts, lines):
-                    # A restart after SQLite commits must still withdraw the existing replies and deliveries.
-                    record["facts"] = sorted(facts.union(record.get("facts", [])))
-                    record["lines"] = sorted(lines.union(record.get("lines", [])))
-                    write_json(path, record)
-
-                memory.clear(owner=CHARACTER_OWNER_PREFIX + character, before_clear=record_references)
+                owner = CHARACTER_OWNER_PREFIX + character
+                # A restart after SQLite commits must still withdraw the existing replies and deliveries, so their IDs
+                # are durable first. The write runs outside the memory lock; clear refuses what was not recorded.
+                while True:
+                    facts, lines = memory.references(owner=owner)
+                    recorded = set(record.get("facts", [])), set(record.get("lines", []))
+                    if not (facts <= recorded[0] and lines <= recorded[1]):
+                        recorded = facts | recorded[0], lines | recorded[1]
+                        record["facts"], record["lines"] = sorted(recorded[0]), sorted(recorded[1])
+                        write_json(path, record)
+                    if memory.clear(owner=owner, recorded=recorded) is not None:
+                        break
                 if record.get("facts"):
                     self.server._memories_changed(record["facts"], deleted=True, said=record["lines"])
                 checkpoint(memory)

@@ -67,21 +67,6 @@ class PackageError(ValueError):
     pass
 
 
-class CatalogSyncUnconfirmed(OSError):
-    """The catalog was replaced but syncing its parent directory failed."""
-
-    def __init__(self, error):
-        super().__init__(*error.args)
-        if error.filename is not None:
-            self.filename = error.filename
-        if error.filename2 is not None:
-            self.filename2 = error.filename2
-        if hasattr(error, "winerror"):
-            self.winerror = error.winerror
-        self.original = error
-        self.receipt = None
-
-
 def need(value, reason):
     if not value:
         raise PackageError(reason)
@@ -90,8 +75,6 @@ def need(value, reason):
 def package_failure(error):
     """(code, detail) of a failed package check on one line: the errors.json code its message starts with and what follows
     it (None for a bare code); else invalid_package with the message, prefixed with its class when it is no PackageError."""
-    if isinstance(error, CatalogSyncUnconfirmed):
-        error = error.original
     message = " ".join(str(error).split())
     code, _, rest = message.partition(":")
     if code in ERRORS: detail = rest.strip() or None
@@ -149,12 +132,7 @@ def write_json(path, value):
     """Atomic replace in the same directory; readers see an entire snapshot."""
     path = Path(path); path.parent.mkdir(parents=True, exist_ok=True)
     fsutil.atomic_write_text(path, json_bytes(value).decode())
-    try:
-        sync_directory(path.parent)
-    except OSError as error:
-        if path.name == CURRENT_CATALOG and isinstance(value, dict) and value.get("schema") == "endfield-character-library/v1":
-            raise CatalogSyncUnconfirmed(error) from error
-        raise
+    sync_directory(path.parent)
 
 
 def relative(value):
@@ -1110,7 +1088,7 @@ class Library:
             packages = self.materialize(old, package, deep=verified is None, private=verified is not None,
                                         damaged=damaged)
             if progress: progress("publish", 0.95)
-            snapshot = self.publish(packages, before=before, retained=retained, target=package.id)
+            snapshot = self.publish(packages, before=before, retained=retained)
             # The installed entry fences off old cleanup even if its receipt cannot be discarded here.
             with suppress(OSError):
                 self.discard_uninstall(package.id)
@@ -1146,7 +1124,7 @@ class Library:
                 need(UNINSTALL_INTENT.fullmatch(intent) is not None, "invalid_payload")
                 write_json(self.uninstall_path(character), {"intent": intent, "stage": "facts",
                            "state_dir": os.path.normcase(str(Path(state_dir).resolve()))})
-            snapshot = self.publish(remaining, before=before, retained=retained, target=character)
+            snapshot = self.publish(remaining, before=before, retained=retained)
             # What a running process still holds open stays until the shell prunes the library at the next launch.
             shutil.rmtree(root, ignore_errors=True)
             if damaged_selection is not None:
@@ -1163,15 +1141,19 @@ class Library:
         with (self.root / ".lock").open("a", encoding="utf-8") as lock:
             lock_file(lock)
             before = self.snapshot()
-            old = [self.load_entry(entry) for entry in before["characters"]]
-            current = next((x for x in old if x.id == package.id), None)
-            need(current is not None, "unknown_character")
+            target = next((entry for entry in before["characters"] if entry["id"] == package.id), None)
+            need(target is not None, "unknown_character")
+            current = self.load_entry(target)
             need(current.sha256 == base_sha256, "upgrade_base_changed")
             need(version_key(package.version) > version_key(current.version), "upgrade_requires_higher_version")
+            old, retained = self._survivors(before, target)
+            old.append(current)
             for existing in old:
+                if existing.id in retained:
+                    continue
                 for ref in existing.inventory.values():
                     self.resources.register(contained(existing.root, ref['file']), ref)
-            return self.publish(self.materialize(old, package, deep=False), before=before)
+            return self.publish(self.materialize(old, package, deep=False), before=before, retained=retained)
 
     def materialize(self, old, package, deep=True, private=False, damaged=None):
         """Copy package to a new packages/<id>/<version> under the held lock, or packages/<id>/<version>-<sha256 prefix> while the
@@ -1220,7 +1202,7 @@ class Library:
             scene = dict(scene["objects"], file=str(prefix / scene["objects"]["file"]))
         return entry, files, scene
 
-    def publish(self, packages, default=None, *, before=None, retained=None, target=None):
+    def publish(self, packages, default=None, *, before=None, retained=None):
         # before: the catalog this locked operation read; retained: the rows of carried-forward roles by ID.
         if default is not None: need(default in {p.id for p in packages}, "unknown_default_character")
         retained = retained or {}
@@ -1255,14 +1237,7 @@ class Library:
         if before is not None:
             # Every publisher holds the library lock; only a writer outside it can have changed the catalog.
             need(self.snapshot() == before, "invalid_package: catalog changed during publication")
-        try:
-            write_json(self.root / CURRENT_CATALOG, snapshot)
-        except CatalogSyncUnconfirmed as error:
-            if target is not None:
-                definition = next((entry["definition"] for entry in entries if entry["id"] == target), None)
-                error.receipt = {"publication": "sync_unconfirmed", "revision": snapshot["revision"],
-                                 "target": {"id": target, "definition": definition}}
-            raise
+        write_json(self.root / CURRENT_CATALOG, snapshot)
         return snapshot
 
 

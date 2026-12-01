@@ -843,6 +843,23 @@ class CharacterLibraryTests(unittest.TestCase):
                 self.assertEqual((library.root / after['native_bundle']['file']).read_bytes(),
                                  (library.root / before['native_bundle']['file']).read_bytes())
 
+    def test_damaged_packages_do_not_block_upgrading_another_character(self):
+        library, before, packages, _ = self.two_damaged_packages(self.root)
+        damaged = {cid: {file: file.read_bytes() for file in packages[cid].root.rglob('*') if file.is_file()}
+                   for cid in ('alpha', 'bravo')}
+        source = self.root / 'upgrade'
+        definition = text_fixture(source, 'cedar', personality='changed')
+        definition['version'] = '1.1.0'
+        write_json(source / 'character.json', definition)
+        after = library.upgrade(source, packages['cedar'].sha256)
+        self.assertEqual(library.snapshot(), after)
+        self.assertEqual(library.package('cedar').version, '1.1.0')
+        self.assertEqual([character_library.json_bytes(row) for row in after['characters'][:2]],
+                         [character_library.json_bytes(row) for row in before['characters'][:2]])
+        for cid, files in damaged.items():
+            self.assertEqual({file: file.read_bytes() for file in packages[cid].root.rglob('*') if file.is_file()}, files)
+        self.assertEqual([row['id'] for row in library.damaged_entries()], ['alpha', 'bravo'])
+
     def test_removing_a_rendered_character_keeps_its_damaged_sibling_unread(self):
         library = Library(self.root / 'library')
         for cid in ('one', 'two'):
@@ -1103,7 +1120,7 @@ class CharacterLibraryTests(unittest.TestCase):
         result = [row for line in stdout.getvalue().splitlines() if (row := json.loads(line)).get("event") != "progress"]
         return status, result, stderr.getvalue()
 
-    def test_cli_reports_exact_publication_only_when_pointer_directory_sync_fails(self):
+    def test_cli_reports_an_ordinary_error_when_pointer_directory_sync_fails_after_publication(self):
         cases = ("add", "replace", "repair", "remove", "remove_with_cleanup", "damaged_remove")
         for operation in cases:
             with self.subTest(operation=operation):
@@ -1127,8 +1144,7 @@ class CharacterLibraryTests(unittest.TestCase):
                 self.assertNotEqual(visible["revision"], before["revision"])
                 entry = next((row["definition"] for row in visible["characters"] if row["id"] == "alpha"), None)
                 self.assertEqual(entry is None, args[0] == "remove")
-                self.assertEqual(result, [{"publication": "sync_unconfirmed", "revision": visible["revision"],
-                                           "target": {"id": "alpha", "definition": entry}}])
+                self.assertEqual(result, [])
                 if "alpha" in packages:
                     self.assertTrue(packages["alpha"].root.is_dir())
                 self.assertEqual(old_bundle.read_bytes(), old_native)
@@ -1163,32 +1179,21 @@ class CharacterLibraryTests(unittest.TestCase):
                 self.assertTrue(packages["alpha"].root.is_dir())
                 self.assertTrue((library.root / before["native_bundle"]["file"]).is_file())
 
-    def test_unsynced_pointer_receipt_keeps_intended_snapshot_and_base_oserror(self):
-        library, before, _, _ = self.publication_case(self.root / "install", "replace")
+    def test_unsynced_pointer_raises_the_sync_oserror_and_leaves_the_published_snapshot(self):
+        library, _, _, _ = self.publication_case(self.root / "install", "replace")
         catalog = library.root / "current.json"
         before_text = catalog.read_text(encoding="utf-8")
         synchronize = character_library.sync_directory
         error = OSError(errno.EIO, "could not sync fixture", str(library.root))
-        intended = None
-        def fail_after_race(path):
-            nonlocal intended
+        def fail_after_pointer(path):
             if path == library.root and catalog.read_text(encoding="utf-8") != before_text:
-                intended = library.snapshot()
-                # Inject an uncoordinated writer after the real replacement, before the sync error returns.
-                character_library.fsutil.atomic_write_text(catalog, before_text)
                 raise error
             synchronize(path)
-        with mock.patch.object(character_library, "sync_directory", side_effect=fail_after_race):
+        with mock.patch.object(character_library, "sync_directory", side_effect=fail_after_pointer):
             with self.assertRaises(OSError) as caught:
                 library.install(self.root / "install/incoming", replace=True)
-        fault = caught.exception
-        self.assertEqual((fault.errno, fault.filename, str(fault)), (error.errno, error.filename, str(error)))
-        self.assertIs(fault.__cause__, error)
-        self.assertEqual(library.snapshot(), before)
-        self.assertIsNotNone(intended)
-        target = next(row["definition"] for row in intended["characters"] if row["id"] == "alpha")
-        self.assertEqual(fault.receipt, {"publication": "sync_unconfirmed", "revision": intended["revision"],
-                                         "target": {"id": "alpha", "definition": target}})
+        self.assertIs(caught.exception, error)
+        self.assertEqual(library.package("alpha").sha256, Package(self.root / "install/incoming").sha256)
 
     def test_compose_keeps_ordinary_cli_error_when_staged_catalog_sync_fails(self):
         source, output = self.root / "package", self.root / "composed"

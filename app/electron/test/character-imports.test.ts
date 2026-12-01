@@ -1587,27 +1587,30 @@ test('character.exportPackage keeps the original failure and releases the switch
   }
 });
 
-const UNCONFIRMED_REVISION = 'a'.repeat(64);
-const OTHER_REVISION = 'b'.repeat(64);
 const SYNC_UNCONFIRMED = 'catalog_sync_unconfirmed';
-type DefinitionRef = { file: string; sha256: string; byte_count: number };
 const catalogFile = (f: Fixture) => join(LIBRARY(f), 'current.json');
 
-function publishFixture(f: Fixture, ids: string[], revision = UNCONFIRMED_REVISION) {
+/** Writes the library catalog listing `ids`, each definition's sha256 that of its file unless `sha256` names another. */
+function publishFixture(f: Fixture, ids: string[], sha256: Record<string, string> = {}) {
   const characters = ids.map((id) => {
     const file = `packages/${id}/1.0.0/character.json`;
     packageDir(f, id);
     const bytes = readFileSync(join(LIBRARY(f), file));
-    return { id, definition: { file, sha256: createHash('sha256').update(bytes).digest('hex'), byte_count: bytes.length } };
+    return { id, definition: { file, sha256: sha256[id] ?? createHash('sha256').update(bytes).digest('hex'), byte_count: bytes.length } };
   });
   mkdirSync(LIBRARY(f), { recursive: true });
-  writeFileSync(catalogFile(f), JSON.stringify({ schema: 'endfield-character-library/v1', revision, characters }));
+  writeFileSync(catalogFile(f), JSON.stringify({ schema: 'endfield-character-library/v1', characters }));
   return characters;
 }
 
-function uncertainToolReply(id: string, definition: DefinitionRef | null = null, status = 2): ToolResult {
-  return { status, stderr: 'invalid_package: catalog synchronization failed\n',
-    last: JSON.stringify({ publication: 'sync_unconfirmed', revision: UNCONFIRMED_REVISION, target: { id, definition } }) };
+function failedToolReply(status = 2): ToolResult {
+  return { status, stderr: 'invalid_package: OSError: [Errno 5] catalog directory sync failed\n', last: '' };
+}
+
+/** character_tool `check` of `source`: the package `id` whose definition has `sha256`. */
+function checkedReply(source: string, id: string, sha256: string): ToolResult {
+  return { status: 0, stderr: '', last: JSON.stringify([{ source, id, name: id, incoming_version: '1.0.0', installed_version: '1.0.0',
+    relation: 'same', confirmation: `${sha256}.${'0'.repeat(64)}` }]) };
 }
 
 function publicationFixture(agentd?: OpsContext['agentd']) {
@@ -1622,16 +1625,20 @@ for (const mixed of [false, true]) {
     const { f, changes } = publicationFixture();
     try {
       f.switcher.current = null;
-      publishFixture(f, [], OTHER_REVISION);
+      publishFixture(f, []);
       const b = batch(f);
       Object.assign(b.listed[1]!, { relation: 'new', installed_version: null });
       b.listed.splice(mixed ? 2 : 1);
+      const aster = { aster: b.confirmation(b.listed[0]!).split('.')[0]! };
       f.picks = [[b.dir, b.x, b.notes]];
       f.tool = (_script, args) => {
         if (args[0] === 'check') return b.check(args);
-        if (args[1] === b.sources[0]) return uncertainToolReply('aster', publishFixture(f, ['aster'])[0]!.definition);
+        if (args[1] === b.sources[0]) {
+          publishFixture(f, ['aster'], aster);
+          return failedToolReply();
+        }
         assert.equal(args[1], b.sources[1]);
-        publishFixture(f, ['aster', 'si'], OTHER_REVISION);
+        publishFixture(f, ['aster', 'si'], aster);
         return removed(['aster', 'si']);
       };
       const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
@@ -1653,16 +1660,19 @@ for (const mixed of [false, true]) {
 test('D36 mixed import cannot generically restart on an unconfirmed default when the active replacement succeeded', async () => {
   const { f, changes } = publicationFixture();
   try {
-    publishFixture(f, ['aster', 'si'], OTHER_REVISION);
+    publishFixture(f, ['aster', 'si']);
     const b = batch(f);
     Object.assign(b.listed[0]!, { relation: 'newer', installed_version: '0.9.0' });
     b.listed.splice(2);
+    const aster = { aster: b.confirmation(b.listed[0]!).split('.')[0]! };
     f.picks = [[b.dir, b.x, b.notes]];
     f.tool = (_script, args) => {
       if (args[0] === 'check') return b.check(args);
-      if (args[1] === b.sources[0]) return uncertainToolReply('aster', publishFixture(f, ['aster', 'si'])[0]!.definition);
+      if (args[1] === b.sources[0]) {
+        publishFixture(f, ['aster', 'si'], aster);
+        return failedToolReply();
+      }
       assert.equal(args[1], b.sources[1]);
-      publishFixture(f, ['aster', 'si'], OTHER_REVISION);
       return removed(['aster', 'si']);
     };
     const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
@@ -1678,16 +1688,44 @@ test('D36 mixed import cannot generically restart on an unconfirmed default when
   }
 });
 
+test('D36 batch import keeps the tool failure when the catalog row did not change', async () => {
+  const { f, changes } = publicationFixture();
+  try {
+    const b = batch(f);
+    Object.assign(b.listed[0]!, { relation: 'damaged', installed_version: '1.0.0' });
+    b.listed.splice(1);
+    // A damaged package can keep the incoming definition's digest; only its other files are broken.
+    publishFixture(f, ['aster'], { aster: b.confirmation(b.listed[0]!).split('.')[0]! });
+    f.picks = [[b.dir, b.x, b.notes]];
+    f.tool = (_script, args) => (args[0] === 'check' ? b.check(args) : failedToolReply());
+    const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
+    const reply = await f.call('character.importPackage', { step: 'install', token, items: [{ index: 0, replace: true }] }) as {
+      ok: boolean; results: { id: string; outcome: string; reason?: string }[];
+    };
+    assert.deepEqual(reply.results.map((item) => [item.id, item.outcome, item.reason]), [['aster', 'failed', 'invalid_package']]);
+    assert.deepEqual(changes(), [0, 0, 0, false]);
+  } finally {
+    await f.done();
+  }
+});
+
 test('D36 onboarding import refreshes the visible role and reports sync-unconfirmed without enabling it', async () => {
   const { f, changes } = publicationFixture();
   try {
     f.switcher.current = null;
-    publishFixture(f, [], OTHER_REVISION);
-    f.picks = [join(f.dir, 'first.endfield-character')];
-    f.tool = () => uncertainToolReply('si', publishFixture(f, ['si'])[0]!.definition);
+    publishFixture(f, []);
+    const picked = join(f.dir, 'first.endfield-character');
+    f.picks = [picked];
+    let sha256 = '';
+    f.tool = (_script, args) => {
+      if (args[0] === 'check') return checkedReply(picked, 'si', sha256);
+      sha256 = publishFixture(f, ['si'])[0]!.definition.sha256;
+      return failedToolReply();
+    };
     const reply = await f.call('character.importPackage') as { ok: boolean; reason: string };
     assert.equal(reply.ok, false);
     assert.equal(reply.reason, SYNC_UNCONFIRMED);
+    assert.deepEqual(f.tools.at(-1), ['character_tool.py', 'check', picked, '--library', LIBRARY(f), '--include-confirmation']);
     assert.deepEqual(changes(), [1, 1, 0, false]);
   } finally {
     await f.done();
@@ -1699,14 +1737,14 @@ for (const damaged of [false, true]) {
     const cleanup: string[] = [];
     const { f, changes } = publicationFixture(agentdFake(cleanup));
     try {
-      publishFixture(f, ['si'], OTHER_REVISION);
+      publishFixture(f, ['si']);
       let emptied = 0;
       f.switcher.emptied = () => { emptied++; };
       f.tool = (_script, args) => {
         if (args[0] === 'damage') return foundDamage(true);
         assert.ok(args.includes(damaged ? '--damaged-selection' : '--cleanup'));
         publishFixture(f, []);
-        return uncertainToolReply('si');
+        return failedToolReply();
       };
       if (damaged) await f.call('character.list');
       const reply = await (damaged ? f.call('character.removePackage', { id: 'si', damaged: true })
@@ -1723,19 +1761,17 @@ for (const damaged of [false, true]) {
   });
 }
 
-test('D36 removal declines to attribute an unreadable, superseded or mismatched publication and a signalled tool', async (t) => {
-  for (const outcome of ['unreadable', 'superseded', 'wrong role', 'reinstalled', 'wrong reference', 'signal', 'missing receipt']) {
+test('D36 removal declines to attribute an unreadable or still-listed catalog and a signalled tool', async (t) => {
+  for (const outcome of ['unreadable', 'still listed', 'signal']) {
     await t.test(outcome, async () => {
       const cleanup: string[] = [];
       const { f, changes } = publicationFixture(agentdFake(cleanup));
       try {
-        const [existing] = publishFixture(f, ['si'], OTHER_REVISION);
+        publishFixture(f, ['si']);
         f.tool = () => {
-          publishFixture(f, outcome === 'reinstalled' ? ['si'] : [], outcome === 'superseded' ? OTHER_REVISION : UNCONFIRMED_REVISION);
+          if (outcome !== 'still listed') publishFixture(f, []);
           if (outcome === 'unreadable') writeFileSync(catalogFile(f), '{');
-          if (outcome === 'signal') return { ...uncertainToolReply('si', null, -1), stderr: '' };
-          const reply = uncertainToolReply(outcome === 'wrong role' ? 'aster' : 'si', outcome === 'wrong reference' ? existing!.definition : null);
-          return outcome === 'missing receipt' ? { ...reply, last: '' } : reply;
+          return outcome === 'signal' ? { ...failedToolReply(-1), stderr: '' } : failedToolReply();
         };
         const reply = await f.call('character.removePackage', 'si', true) as { ok: boolean; reason: string; cleanup?: unknown };
         assert.equal(reply.ok, false);
@@ -1750,13 +1786,15 @@ test('D36 removal declines to attribute an unreadable, superseded or mismatched 
   }
 });
 
-test('D36 onboarding import requires the full current definition reference even at the expected revision', async () => {
+test('D36 onboarding import requires the picked package\'s definition in the catalog', async () => {
   const { f, changes } = publicationFixture();
   try {
-    f.picks = [join(f.dir, 'first.endfield-character')];
-    f.tool = () => {
-      const ref = publishFixture(f, ['si'])[0]!.definition;
-      return uncertainToolReply('si', { ...ref, sha256: OTHER_REVISION });
+    const picked = join(f.dir, 'first.endfield-character');
+    f.picks = [picked];
+    f.tool = (_script, args) => {
+      if (args[0] === 'check') return checkedReply(picked, 'si', 'b'.repeat(64));
+      publishFixture(f, ['si']);
+      return failedToolReply();
     };
     const reply = await f.call('character.importPackage') as { ok: boolean; reason: string };
     assert.equal(reply.ok, false);

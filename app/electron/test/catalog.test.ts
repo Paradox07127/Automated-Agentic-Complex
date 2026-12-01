@@ -5,7 +5,7 @@ import { join, parse, relative } from 'node:path';
 import { after, test } from 'node:test';
 import { CatalogError, ConfigError } from '../src/common/config.ts';
 import {
-  containedPackagePath, containedPath, containedRealPath, loadCatalogCharacter, matchesCatalogPublication, parseJsonObject, readCatalogDocument, readCatalogEntry,
+  containedPackagePath, containedPath, containedRealPath, loadCatalogCharacter, parseJsonObject, readCatalogDocument, readCatalogEntry,
 } from '../src/main/catalog.ts';
 
 const SYMLINKS = process.platform === 'win32' ? 'symbolic links need a privilege on Windows' : false;
@@ -59,7 +59,7 @@ test('readCatalogDocument, readCatalogEntry and loadCatalogCharacter read valid 
   assert.throws(() => readCatalogEntry(doc.root, doc.entries[2]!), { message: 'missing_or_escaping_file' });
 });
 
-test('one catalog snapshot projects complete legacy-safe definition references and serves publication readback', () => {
+test('one catalog snapshot projects complete legacy-safe definition references', () => {
   const catalog = join(tmp, 'metadata.json'), revision = 'a'.repeat(64);
   const pinned = { file: 'packages/si/1.0.0/character.json', sha256: 'b'.repeat(64), byte_count: 42 };
   const old = { file: 'packages/cedar/character.json' };
@@ -67,16 +67,11 @@ test('one catalog snapshot projects complete legacy-safe definition references a
   writeFileSync(catalog, JSON.stringify({ schema: 'endfield-character-library/v1', revision,
     characters: [{ id: 'si', definition: pinned }, { id: 'cedar', definition: old }, { id: 'alder', definition: invalid }] }));
   const doc = readCatalogDocument(catalog);
-  assert.equal(doc.revision, revision);
   assert.deepEqual(doc.entries, [
     { id: 'si', definition: pinned.file, definitionRef: pinned },
     { id: 'cedar', definition: old.file },
     { id: 'alder', definition: invalid.file },
   ]);
-  assert.equal(matchesCatalogPublication(catalog, revision, 'si', pinned), true);
-  assert.equal(matchesCatalogPublication(catalog, revision, 'si', { ...pinned, byte_count: 41 }), false);
-  assert.equal(matchesCatalogPublication(catalog, revision, 'none', null), true);
-  assert.equal(matchesCatalogPublication(catalog, revision, 'cedar', null), false);
 });
 
 test('containedRealPath and containedPackagePath reject symlinks escaping or inside packages', { skip: SYMLINKS }, () => {

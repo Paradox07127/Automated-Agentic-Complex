@@ -11,7 +11,7 @@ import { detailOf, type Failure, MAX_DETAIL } from '../../common/c3.ts';
 import { recordError } from '../log.ts';
 import {
   type ArtKind, artReference, characterEntry, decodePlaylists, importedMotions, mmdEntries, type MotionFailure,
-  isPackagePath, MotionFailureError, motionID, motionReply, motionTitle, playlistArg, resultLine, toolFailure,
+  MotionFailureError, motionID, motionReply, motionTitle, playlistArg, resultLine, toolFailure,
 } from '../../common/character.ts';
 import { silentSource } from '../../common/feed.ts';
 import { type ImportKind, type ImportProgress, ImportTracker } from '../../common/import-state.ts';
@@ -30,7 +30,7 @@ import { saveLastAppearance } from '../placement/store.ts';
 import { filesOrFolderProperties } from '../platform/index.ts';
 import { lastAppearance } from '../renderer/looks.ts';
 import {
-  type CatalogEntry, containedPackagePath, containedRealPath, loadCatalogCharacter, matchesCatalogPublication, readCatalogDocument, readCatalogEntry, readJsonObject,
+  type CatalogEntry, containedPackagePath, containedRealPath, loadCatalogCharacter, readCatalogDocument, readCatalogEntry, readJsonObject,
 } from '../catalog.ts';
 import type { Ops, OpsContext, ToolResult } from './context.ts';
 import { watch } from './events.ts';
@@ -44,7 +44,6 @@ const NO_LIBRARY = '未配置角色库目录';
 const CHANGED = '当前角色已切换，本次修改未生效';
 const CLEANUP_PATH = '/memory?scope=uninstalled_character';
 const CATALOG_SYNC_UNCONFIRMED = 'catalog_sync_unconfirmed';
-const SHA256 = /^[0-9a-f]{64}$/;
 const IMPORT_CONFIRMATION = /^[0-9a-f]{64}\.[0-9a-f]{64}$/;
 const STALE_PACKAGE_CHECK = '识别结果已失效，请重新导入';
 const CLEANUP_INTENT = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -354,20 +353,21 @@ class ToolError extends Error {
   }
 }
 
-/** A normal CLI error can still attest to the exact pointer replaced before directory sync failed. */
-function unconfirmedPublication(catalog: string, reply: ToolResult, operation: 'install' | 'remove', expectedId?: string): string | null {
-  if (reply.status !== 2) return null;
-  let receipt: Record<string, unknown>;
-  try { receipt = resultLine(reply.last); } catch { return null; }
-  const { publication, revision, target } = receipt;
-  if (publication !== 'sync_unconfirmed' || typeof revision !== 'string' || !SHA256.test(revision) || !isObject(target)) return null;
-  const id = characterArg(target.id);
-  if (id === null || (expectedId !== undefined && id !== expectedId)) return null;
-  const ref = target.definition;
-  if (operation === 'remove') return ref === null && matchesCatalogPublication(catalog, revision, id, null) ? id : null;
-  if (!isObject(ref) || typeof ref.file !== 'string' || !isPackagePath(ref.file) || typeof ref.sha256 !== 'string' || !SHA256.test(ref.sha256)
-    || typeof ref.byte_count !== 'number' || !Number.isSafeInteger(ref.byte_count) || ref.byte_count < 0) return null;
-  return matchesCatalogPublication(catalog, revision, id, { file: ref.file, sha256: ref.sha256, byte_count: ref.byte_count }) ? id : null;
+/** The catalog's rows, or null when it cannot be read. */
+function catalogEntries(catalog: string): CatalogEntry[] | null {
+  try { return readCatalogDocument(catalog).entries; } catch { return null; }
+}
+
+/** Whether character_tool's error exit still left the catalog in the operation's target state: `id`'s row differs from
+ *  `before` and now has definition `sha256`, or is gone for a removal (null). Syncing the catalog's directory can fail after
+ *  the catalog was replaced. */
+function publishedDespiteError(catalog: string, reply: ToolResult, before: CatalogEntry[] | null, id: string, sha256: string | null): boolean {
+  const now = reply.status === 2 && before !== null ? catalogEntries(catalog) : null;
+  if (now === null) return false;
+  const row = now.find((entry) => entry.id === id);
+  const key = (entry: CatalogEntry | undefined) => JSON.stringify([entry?.definition, entry?.definitionRef]);
+  return key(row) !== key(before!.find((entry) => entry.id === id))
+    && (sha256 === null ? row === undefined : row?.definitionRef?.sha256 === sha256);
 }
 
 /** character_tool's failure: its last stderr line `<code>[: <detail>]` (protocol/errors/README.md), else `internal_error` with
@@ -636,6 +636,16 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     }
   }
 
+  /** The picked package's ID when its failed install still published it; a check of the package names its ID and definition. */
+  async function pickedPublication(catalog: string, source: string, reply: ToolResult, before: CatalogEntry[] | null): Promise<string | null> {
+    if (reply.status !== 2 || before === null) return null;
+    const again = await ctx.library!.runTool('character_tool.py', ['check', source, '--library', dirname(catalog), '--include-confirmation']);
+    let picked: PackageCandidate | undefined;
+    try { picked = again.status === 0 ? checkedPackages(again.last)[0] : undefined; } catch { /* nothing to compare */ }
+    if (picked === undefined || 'error' in picked) return null;
+    return publishedDespiteError(catalog, reply, before, picked.id, picked.confirmation.split('.')[0]!) ? picked.id : null;
+  }
+
   async function installPackages(catalog: string, token: string, items: { index: number; replace: boolean }[]): Promise<unknown> {
     if (checked === null || checked.token !== token) return { ok: false, reason: STALE_PACKAGE_CHECK };
     const library = dirname(catalog);
@@ -693,10 +703,14 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
               if (again.status !== 0) throw new ToolError(again.stderr);
               const now = checkedPackages(again.last)[0];
               if (now === undefined || 'error' in now || now.confirmation !== c.confirmation) throw new Error(STALE_PACKAGE_CHECK);
+              const before = catalogEntries(catalog);
               const reply = await ctx.library!.runTool('character_tool.py', ['install', c.source, '--library', library,
                 '--validate-with', ctx.library!.validationHost(), '--confirmation', c.confirmation, ...(replace ? ['--replace'] : []),
                 ...(c.relation === 'damaged' ? ['--repair'] : [])], progress);
-              if (reply.status !== 0) throw new ToolError(reply.stderr, unconfirmedPublication(catalog, reply, 'install', c.id));
+              if (reply.status !== 0) {
+                const published = publishedDespiteError(catalog, reply, before, c.id, c.confirmation.split('.')[0]!);
+                throw new ToolError(reply.stderr, published ? c.id : null);
+              }
               installed += 1;
               if (c.relation === 'damaged') { repaired.push(c.id); damaged.delete(c.id); }
               if (replace) replaced.push(c.id);
@@ -829,9 +843,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       try {
         await imports(ctx).tracker.run('package', source.endsWith('.endfield-character') ? basename(source, '.endfield-character') : basename(source),
           async (progress) => {
+            const before = catalogEntries(catalog);
             const reply = await ctx.library!.runTool('character_tool.py',
               ['install', source, '--library', dirname(catalog), '--validate-with', ctx.library!.validationHost()], progress);
-            if (reply.status !== 0) throw new ToolError(reply.stderr, unconfirmedPublication(catalog, reply, 'install'));
+            if (reply.status !== 0) throw new ToolError(reply.stderr, await pickedPublication(catalog, source, reply, before));
           },
           async () => {
             ctx.library!.rosterChanged();
@@ -920,7 +935,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (intent !== null) args.push('--cleanup', dirname(runtime!), intent);
         const reply = await ctx.library!.runTool('character_tool.py', args);
         if (reply.status !== 0) {
-          if (unconfirmedPublication(catalog, reply, 'remove', id) !== null) {
+          if (publishedDespiteError(catalog, reply, doc.entries, id, null)) {
             damaged.delete(id);
             ctx.library!.rosterChanged();
             ctx.preview?.packagesChanged();

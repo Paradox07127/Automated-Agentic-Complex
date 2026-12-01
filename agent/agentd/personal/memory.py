@@ -636,11 +636,22 @@ class Memory:
             rows = self.db.execute(f"SELECT DISTINCT fact_id FROM facts{where}", args).fetchall()
         return [fact_id for fact_id, in rows]
 
-    def clear(self, scope="facts", owner=None, *, before_clear=None):
+    def _said(self, where, args):
+        return {line_id for line_id, in self.db.execute("SELECT DISTINCT line_id FROM fact_uses"
+                f" WHERE mode = 'mentioned' AND fact_id IN (SELECT fact_id FROM facts{where})", args)}
+
+    def references(self, scope="facts", owner=None):
+        """The fact_ids clear(scope, owner) would delete and the IDs of the lines that mentioned them."""
+        where, args = _clears(scope, owner)
+        with self.lock:
+            cleared = {fact_id for fact_id, in self.db.execute(f"SELECT DISTINCT fact_id FROM facts{where}", args)}
+            return cleared, self._said(where, args)
+
+    def clear(self, scope="facts", owner=None, *, recorded=None):
         """scope "facts" keeps the user's name and birthday; "all" deletes every row. owner, as in active(): only
         that character's facts. "shared" selects the shared ones, "character:<id>" selects a literal private owner.
-        before_clear persists affected facts and turns under the same lock, before their references are deleted.
-        Returns how many active or candidate facts it deleted."""
+        recorded: the (fact_ids, line_ids) of references() its caller has persisted; when what clear would delete is not
+        all among them, it deletes nothing and returns None. Returns how many active or candidate facts it deleted."""
         where, args = _clears(scope, owner)
         with self.lock, self.db:
             deleted = self.db.execute(f"SELECT COUNT(DISTINCT fact_id) FROM facts{where or ' WHERE 1'}"
@@ -648,10 +659,8 @@ class Memory:
             cleared = {fact_id for fact_id, in self.db.execute(f"SELECT DISTINCT fact_id FROM facts{where}", args)}
             if not cleared and owner is not None and owner.startswith(CHARACTER_OWNER_PREFIX):
                 return 0
-            if before_clear is not None:
-                said = {line_id for line_id, in self.db.execute("SELECT DISTINCT line_id FROM fact_uses"
-                        f" WHERE mode = 'mentioned' AND fact_id IN (SELECT fact_id FROM facts{where})", args)}
-                before_clear(cleared, said)
+            if recorded is not None and not (cleared <= recorded[0] and self._said(where, args) <= recorded[1]):
+                return None
             for fact_id in cleared: self._tombstone(fact_id, cleared)
             self._redact_agent_journal()
             self.db.execute("DELETE FROM fact_uses" + (f" WHERE fact_id IN (SELECT fact_id FROM facts{where})" if where else ""),

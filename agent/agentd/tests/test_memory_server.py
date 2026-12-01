@@ -900,6 +900,33 @@ class UninstallCleanupTest(MemoryServerCase):
             self.assertEqual(self.request("DELETE", path)[1]["stage"], "complete")
             change.assert_called_once_with(["private"], deleted=True, said=["fixture-line"])
 
+    def test_cleanup_records_refs_outside_the_memory_lock_and_covers_a_fact_added_meanwhile(self):
+        self.memory.record_uses([("private", 1)], "fixture-line", "mentioned")
+        path = self.remove()
+        write, held = character_library.write_json, []
+
+        def lock_free():
+            free = []
+            def probe():
+                free.append(self.memory.lock.acquire(timeout=1))
+                if free[0]: self.memory.lock.release()
+            thread = threading.Thread(target=probe); thread.start(); thread.join()
+            return free[0]
+
+        def record(target, value):
+            if Path(target).name == "character-shared.json" and "facts" in value and value.get("stage") == "facts":
+                held.append(not lock_free())
+                if held == [False]:
+                    self.add_fact("late", "shared")
+            write(target, value)
+
+        with patch("api.memory.write_json", side_effect=record), \
+             patch.object(self.server, "_memories_changed", wraps=self.server._memories_changed) as change:
+            self.assertEqual(self.request("DELETE", path)[1]["stage"], "complete")
+        self.assertEqual(held, [False, False])
+        change.assert_called_once_with(["late", "private"], deleted=True, said=["fixture-line"])
+        self.assertFalse({"private", "late"} & self.fact_ids())
+
 
 class InjectionTest(MemoryServerCase):
     def uses(self):
