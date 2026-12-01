@@ -2,12 +2,14 @@ import base64
 import http.client
 import json
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import threading
 import time
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -1136,6 +1138,104 @@ class CaptureServerTest(unittest.TestCase):
         data = json.loads(response.read() or b"null")
         conn.close()
         return response.status, data
+
+    def start_with_persistent_budget(self):
+        self.start(share=True)
+        self.focus_code()
+        manager = self.server.capture
+        db = open_store(Path(self.tmp.name) / "budget.sqlite")
+        self.addCleanup(db.close)
+        manager.budget = Budget(manager.clock, db=db)
+        return manager, db
+
+    def test_look_does_not_publish_an_image_request_when_budget_cannot_write(self):
+        manager, db = self.start_with_persistent_budget()
+
+        def images():
+            return [item["data"] for item in self.server.feed.since(0) if item["event"] == "request"
+                    and item["data"]["mode"] == "image"]
+
+        before = images()
+        db.execute("PRAGMA query_only = ON")
+        with patch.object(self.server, "handle_error"):
+            self.assertEqual(self.post("/look", {}), (500, {"error": "internal_error", "route": "POST /look"}))
+        self.assertEqual(images(), before)
+        self.assertFalse(manager.open)
+        self.assertEqual(manager.budget.today()["reserved"], 0)
+        db.execute("PRAGMA query_only = OFF")
+        status, request = self.post("/look", {})
+        self.assertEqual(status, 202)
+        self.assertEqual([item["request_id"] for item in images()[len(before):]], [request["request_id"]])
+        self.assertTrue(manager.cancel(request["request_id"], "test_finished"))
+
+    def test_look_registers_and_commits_the_budget_before_publishing(self):
+        manager, _ = self.start_with_persistent_budget()
+        path = Path(self.tmp.name, "budget.sqlite").resolve()
+        reader = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, check_same_thread=False)
+        self.addCleanup(reader.close)
+        visible = []
+        original_publish = self.server.feed.publish
+
+        def publish(event, body):
+            if event == "request" and body["mode"] == "image":
+                ident = body["request_id"]
+                state = reader.execute("SELECT state FROM capture_budget WHERE request_id=?", (ident,)).fetchone()
+                visible.append((ident, state, manager.result(ident), ident in manager.open, manager.latest.get(body["window_id"])))
+            return original_publish(event, body)
+
+        with patch.object(self.server.feed, "publish", side_effect=publish):
+            status, request = self.post("/look", {})
+        self.assertEqual(status, 202)
+        ident = request["request_id"]
+        self.assertEqual(visible, [(ident, ("reserved",), "pending", True, ident)])
+        self.assertEqual(manager.budget.today()["reserved"], 1)
+        manager.cancel(ident, "test_finished")
+        self.assertEqual(manager.budget.today()["reserved"], 0)
+
+    def test_budget_reservation_rolls_back_a_failed_commit(self):
+        db = open_store(Path(self.tmp.name) / "budget.sqlite")
+        self.addCleanup(db.close)
+        budget = Budget(db=db)
+
+        def deny_commit(action, operation, _arg, _db, _trigger):
+            if action == sqlite3.SQLITE_TRANSACTION and operation == "COMMIT":
+                return sqlite3.SQLITE_DENY
+            return sqlite3.SQLITE_OK
+
+        db.set_authorizer(deny_commit)
+        try:
+            with self.assertRaisesRegex(sqlite3.DatabaseError, "not authorized"):
+                budget.reserve("failed-commit")
+        finally:
+            db.set_authorizer(None)
+        self.assertFalse(db.in_transaction)
+        self.assertEqual(budget.today()["reserved"], 0)
+        budget.reserve("retry")
+        self.assertEqual(budget.today()["reserved"], 1)
+
+    def test_look_preserves_the_old_request_if_its_replacement_cannot_commit(self):
+        manager, db = self.start_with_persistent_budget()
+        with patch("observation.capture.RESULTS_MAX", 1):
+            status, request = self.post("/look", {})
+            self.assertEqual(status, 202)
+            old = request["request_id"]
+            before = self.server.feed.since(0)
+            db.execute("PRAGMA query_only = ON")
+            with patch.object(self.server, "handle_error"):
+                self.assertEqual(self.post("/look", {})[0], 500)
+            self.assertEqual(self.server.feed.since(0), before)
+            self.assertEqual(set(manager.open), {old})
+            self.assertEqual(manager.result(old), "pending")
+            self.assertEqual(manager.budget.today()["reserved"], 1)
+            self.assertEqual(manager.latest[2], old)
+            db.execute("PRAGMA query_only = OFF")
+            status, request = self.post("/look", {})
+        self.assertEqual(status, 202)
+        ident = request["request_id"]
+        self.assertEqual(set(manager.open), {ident})
+        self.assertEqual(set(manager.observations), {ident})
+        self.assertEqual(dict(db.execute("SELECT request_id, state FROM capture_budget")),
+                         {old: "released", ident: "reserved"})
 
     def test_observation_detail_ui_only_and_policy_revocation(self):
         self.start(share=True)

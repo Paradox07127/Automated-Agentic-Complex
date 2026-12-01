@@ -95,15 +95,19 @@ class Budget:
             return "hourly_cap"
         return None
 
-    def reserve(self, request_id, look=False):
+    def reserve(self, request_id, look=False, *, release_id=None):
+        """Persist a new reservation and any eviction in the same transaction."""
         now = self.clock()
         if self.db is None:
             self.times.append(now)
             return
         with self._lock:
-            self.db.execute("INSERT INTO capture_budget (request_id, state, look, reserved_at)"
-                            " VALUES (?, 'reserved', ?, ?)", (request_id, int(look), now))
-            self.db.commit()
+            with self.db:
+                self.db.execute("INSERT INTO capture_budget (request_id, state, look, reserved_at)"
+                                " VALUES (?, 'reserved', ?, ?)", (request_id, int(look), now))
+                released = release_id is not None and self._mark_settled(release_id, "released", now)
+            if released:
+                self.held.pop(release_id, None)
             self.held[request_id] = now
 
     def sent(self, request_id):
@@ -139,12 +143,13 @@ class Budget:
         """reserved -> state; True when it moved. A request already sent or released stays as it is."""
         if self.db is None:
             return False
-        with self._lock:
-            moved = self.db.execute("UPDATE capture_budget SET state = ?, settled_at = ?"
+        with self._lock, self.db:
+            return self._mark_settled(request_id, state, self.clock())
+
+    def _mark_settled(self, request_id, state, now):
+        return bool(self.db.execute("UPDATE capture_budget SET state = ?, settled_at = ?"
                                     " WHERE request_id = ? AND state = 'reserved'",
-                                    (state, self.clock(), request_id)).rowcount
-            self.db.commit()
-            return bool(moved)
+                                    (state, now, request_id)).rowcount)
 
 
 class CaptureManager:
@@ -721,31 +726,34 @@ class CaptureManager:
         if denied:
             self._log("deny", window_id, denied)
             return denied, None
-        request_id = self._request(window_id, "image", reason)
-        self.budget.reserve(request_id, look)
-        self.open[request_id] = (window_id, reason, self.observations[request_id]["expires_at"])
-        self.latest[window_id] = request_id
+        request_id = self._request(window_id, "image", reason, look=look)
         self._log("request", window_id, reason, request_id)
         return None, request_id
 
-    def _request(self, window_id, mode, reason):
+    def _request(self, window_id, mode, reason, *, look=False):
         request_id, now = secrets.token_hex(6), self.clock()
         meta = self.windows.get(window_id, {}).get("meta", {})
         focus = self.focus()
         if not meta and focus is not None and focus.get("window_id") == window_id:
             meta = focus
-        self.observations[request_id] = {
+        record = {
             "request_id": request_id, "mode": mode, "purpose": "current", "window_id": window_id,
             "app": meta.get("app"), "requested_at": now, "observed_at": None, "expires_at": now + (OCR_TTL if mode == "ocr" else IMAGE_TTL),
             "policy_epoch": self.policy_epoch, "status": "pending", "reason": None, "text": None,
             "_meta": {k: meta.get(k) for k in ("app", "bundle_id", "title", "url_host")},
             "_reason": reason, "_period": self.windows.get(window_id, {}).get("period"),
             "_ax_hash": self.windows.get(window_id, {}).get("ax_hash")}
-        while len(self.observations) > RESULTS_MAX:
-            oldest = next(iter(self.observations))
+        oldest = next(iter(self.observations)) if len(self.observations) >= RESULTS_MAX else None
+        if mode == "image":
+            self.budget.reserve(request_id, look, release_id=oldest if oldest in self.open else None)
+            self.open[request_id] = (window_id, reason, record["expires_at"])
+            self.latest[window_id] = request_id
+        elif oldest in self.open:
+            self.budget.release(oldest)
+        if oldest is not None:
             del self.observations[oldest]
-            if self.open.pop(oldest, None) is not None:
-                self.budget.release(oldest)
+            self.open.pop(oldest, None)
+        self.observations[request_id] = record
         self.feed.publish("request", {"request_id": request_id, "window_id": window_id, "mode": mode,
                                       "reason": reason})
         return request_id
