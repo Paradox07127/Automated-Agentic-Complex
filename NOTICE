@@ -5,19 +5,18 @@ Licensed under the GNU Affero General Public License v3.0 (see LICENSE).
 This is an unofficial fan project. It is not affiliated with or endorsed by the developer or publisher of
 Arknights: Endfield. This repository contains no game assets.
 
-Third-party software in this repository
----------------------------------------
+Third-party software and fonts in this repository
+-------------------------------------------------
 ufbx (c) 2020 Samuli Raivio. MIT or public domain.
   characters/agentic_complex_build/motion_import/native/ufbx.c, ufbx.h; licence in UFBX-LICENSE beside them.
+The web interface uses HarmonyOS Sans SC. Copyright 2021 Huawei Device Co., Ltd.
+  The font at web/src/assets/fonts/harmonyos-sans/HarmonyOS_Sans_SC.ttf is bundled unmodified.
+  The HarmonyOS Sans Fonts License Agreement is in web/public/licenses/HarmonyOS-Sans-LICENSE.txt.
+  Desktop builds carry it at components/web-ui/payload/ui/licenses/HarmonyOS-Sans-LICENSE.txt
+  relative to the app's resources directory.
 
-Third-party software and fonts the build downloads
---------------------------------------------------
-None of these is stored in this repository. The package managers and the release tools fetch them, and a built app
-contains them with their own licence files.
-
-Fonts (web/package.json)
-  Saira Variable, from @fontsource-variable/saira. SIL Open Font License 1.1.
-  Noto Sans SC, from @fontsource/noto-sans-sc. SIL Open Font License 1.1.
+Third-party software the build downloads
+----------------------------------------
 Web interface (web/package.json)
   react, react-dom, zustand, @tanstack/react-query, @tanstack/react-router, cytoscape, cytoscape-dagre. MIT.
 Desktop shell (app/electron/package.json, app/packaging/electron-runtime.lock.json)

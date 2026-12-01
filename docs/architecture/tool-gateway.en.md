@@ -13,7 +13,7 @@ For each tool call offered to a model, `agent/agentd/tool_gateway/` selects the 
 | [computer_toolset.py](../../agent/agentd/tool_gateway/computer_toolset.py) | `available()` and `run_desktop_task()`: `desktop_task` as one bounded sub-run on the `computer` route's kernel. Actions use the same lease through the host, independently of the CLI's computer-use tools. |
 | [gateway.py](../../agent/agentd/tool_gateway/gateway.py) | `ToolGateway` (one per `CharacterAgentController`, as `self.tools`), `ToolSession`, and `SessionKey`. |
 
-Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/sessions/danger.py). Each enforcement path keeps its own presenter. Broker cards use [approvals.py](../../agent/agentd/sessions/approvals.py), Companion's authorization panel uses [panel.ts](../../app/electron/src/main/control/panel.ts), and individual approvals use [interactions.py](../../agent/agentd/character_agent/services/interactions.py) and the web card [ApprovalStackCard.tsx](../../web/src/surfaces/stack/cards/ApprovalStackCard.tsx).
+Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/sessions/danger.py). Each enforcement path keeps its own presenter. Broker cards use [approvals.py](../../agent/agentd/sessions/approvals.py), Companion's authorization panel uses [panel.ts](../../app/electron/src/main/control/panel.ts), and individual approvals use [interactions.py](../../agent/agentd/character_agent/services/interactions.py) and the web card [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx).
 
 ## Paths
 

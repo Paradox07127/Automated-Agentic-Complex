@@ -13,7 +13,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | [computer_toolset.py](../../agent/agentd/tool_gateway/computer_toolset.py) | `available()`、`run_desktop_task()`：`desktop_task` 在 `computer` 路由内核上开的一次受限子运行，动作经过同一租约；不使用 CLI 自带 computer-use |
 | [gateway.py](../../agent/agentd/tool_gateway/gateway.py) | `ToolGateway`（每个 `CharacterAgentController` 一个，即 `self.tools`）、`ToolSession`、`SessionKey` |
 
-规则本身（危险命令、路径）在 [danger.py](../../agent/agentd/sessions/danger.py)；三个呈现者保持各自的位置：broker 卡片（[approvals.py](../../agent/agentd/sessions/approvals.py)）、Companion 授权小窗（[panel.ts](../../app/electron/src/main/control/panel.ts)）、逐次审批收件箱（[interactions.py](../../agent/agentd/character_agent/services/interactions.py)，网页卡片 [ApprovalStackCard.tsx](../../web/src/surfaces/stack/cards/ApprovalStackCard.tsx)）。
+规则本身（危险命令、路径）在 [danger.py](../../agent/agentd/sessions/danger.py)；三个呈现者保持各自的位置：broker 卡片（[approvals.py](../../agent/agentd/sessions/approvals.py)）、Companion 授权小窗（[panel.ts](../../app/electron/src/main/control/panel.ts)）、逐次审批收件箱（[interactions.py](../../agent/agentd/character_agent/services/interactions.py)，网页卡片 [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx)）。
 
 ## 路径
 
