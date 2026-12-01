@@ -105,11 +105,18 @@ def _episode(item):
     return isinstance(item, str) and item.startswith("episode:")
 
 
+CHARACTER_OWNER_PREFIX = "character:"
+
+
+def _fact_owner(owner):
+    return None if owner == "shared" else owner.removeprefix(CHARACTER_OWNER_PREFIX)
+
+
 def _clears(scope, owner):
     """The WHERE clause and its arguments that pick the facts clear(scope, owner) deletes."""
     if owner is None:
         return CLEARS[scope], ()
-    return f"{CLEARS[scope] or ' WHERE 1'} AND owner IS ?", (None if owner == "shared" else owner,)
+    return f"{CLEARS[scope] or ' WHERE 1'} AND owner IS ?", (_fact_owner(owner),)
 
 
 def evidence_score(reinforcement, reinforced_at, now):
@@ -475,7 +482,7 @@ class Memory:
             args += tuple(sources)
         if owner is not None:
             where += " AND owner IS ?"
-            args += (None if owner == "shared" else owner,)
+            args += (_fact_owner(owner),)
         with self.lock:
             rows = self.db.execute(f"SELECT {', '.join('f.' + c for c in COLUMNS)}, COALESCE(m.locked, 0),"
                                    f" COALESCE(m.quiet, 0) FROM facts f LEFT JOIN fact_marks m ON m.fact_id = f.fact_id"
@@ -629,14 +636,22 @@ class Memory:
             rows = self.db.execute(f"SELECT DISTINCT fact_id FROM facts{where}", args).fetchall()
         return [fact_id for fact_id, in rows]
 
-    def clear(self, scope="facts", owner=None):
+    def clear(self, scope="facts", owner=None, *, before_clear=None):
         """scope "facts" keeps the user's name and birthday; "all" deletes every row. owner, as in active(): only
-        that character's facts ("shared": only the shared ones). Returns how many active or candidate facts it deleted."""
+        that character's facts. "shared" selects the shared ones, "character:<id>" selects a literal private owner.
+        before_clear persists affected facts and turns under the same lock, before their references are deleted.
+        Returns how many active or candidate facts it deleted."""
         where, args = _clears(scope, owner)
-        with self.lock:
+        with self.lock, self.db:
             deleted = self.db.execute(f"SELECT COUNT(DISTINCT fact_id) FROM facts{where or ' WHERE 1'}"
                                       " AND state IN ('active', 'candidate')", args).fetchone()[0]
             cleared = {fact_id for fact_id, in self.db.execute(f"SELECT DISTINCT fact_id FROM facts{where}", args)}
+            if not cleared and owner is not None and owner.startswith(CHARACTER_OWNER_PREFIX):
+                return 0
+            if before_clear is not None:
+                said = {line_id for line_id, in self.db.execute("SELECT DISTINCT line_id FROM fact_uses"
+                        f" WHERE mode = 'mentioned' AND fact_id IN (SELECT fact_id FROM facts{where})", args)}
+                before_clear(cleared, said)
             for fact_id in cleared: self._tombstone(fact_id, cleared)
             self._redact_agent_journal()
             self.db.execute("DELETE FROM fact_uses" + (f" WHERE fact_id IN (SELECT fact_id FROM facts{where})" if where else ""),

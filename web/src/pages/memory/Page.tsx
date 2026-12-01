@@ -6,7 +6,7 @@ import type { MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
 import type { BridgeError } from '../../bridge/protocol';
 import { dropRecordReads } from '../../data/accessReset';
 import { EPISODES_KEY } from '../../data/episodes';
-import { FACTS_KEY, factsKey, useMemory, type MemoryView } from '../../data/memory';
+import { characterMemoryOwner, FACTS_KEY, factsKey, useMemory, type MemoryView } from '../../data/memory';
 import { formatClock, type Fact, type FactKind } from '../../domain';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
@@ -154,7 +154,7 @@ export function MemoryPage() {
   };
   const onExport = async () => {
     try {
-      const path = owner ? `/memory/export?owner=${encodeURIComponent(owner)}` as const : '/memory/export';
+      const path = owner ? `/memory/export?owner=${characterMemoryOwner(owner)}` as const : '/memory/export';
       const saved = await getBridge().files.saveAgentdExport({ path, suggestedName: '记忆.json' });
       toast(saved ? (who ? `已导出 ${who} 的记忆` : '已导出全部记忆') : '已取消导出');
     } catch (e) {
@@ -165,7 +165,7 @@ export function MemoryPage() {
   };
   const onClear = () => {
     setClearing(false);
-    void del<{ facts_deleted: number }>(owner ? `/memory?scope=facts&owner=${encodeURIComponent(owner)}` : '/memory?scope=facts')
+    void del<{ facts_deleted: number }>(owner ? `/memory?scope=character_facts&character=${encodeURIComponent(owner)}` : '/memory?scope=facts')
       .then((r) => toast(who ? `已清空 ${who} 的 ${r.facts_deleted} 条记忆` : `已清空 ${r.facts_deleted} 条记忆（称呼与生日保留）`))
       .catch((e: unknown) => toast(`未能清空：${errorText(e)}`))
       // A cleared fact also retires the episodes it cites.

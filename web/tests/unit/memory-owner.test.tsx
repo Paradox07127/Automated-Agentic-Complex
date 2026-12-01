@@ -83,7 +83,7 @@ describe('memory owner › page', () => {
     const setSub = mount('?still=1&view=about&owner=si');
     await waitFor(() => expect(document.querySelectorAll('[data-fact]').length).toBeGreaterThan(0));
     expect([...document.querySelectorAll('[data-fact]')].map((r) => r.getAttribute('data-fact')).sort()).toEqual([v31Id('o1'), v31Id('o2')]);
-    expect(reads(spy)).toEqual(['/memory?owner=si']);
+    expect(reads(spy)).toEqual(['/memory?owner=character%3Asi']);
     await waitFor(() => expect(setSub).toHaveBeenLastCalledWith('示例乙'));
   });
 
@@ -97,7 +97,7 @@ describe('memory owner › page', () => {
 
   it('导出 in her archive exports only her facts, and without an owner the whole memory', async () => {
     const spy = vi.spyOn(getBridge().files, 'saveAgentdExport').mockResolvedValue(true);
-    for (const [at, path, label] of [['?still=1&view=about&owner=si', '/memory/export?owner=si', '导出 示例乙 的记忆'],
+    for (const [at, path, label] of [['?still=1&view=about&owner=si', '/memory/export?owner=character%3Asi', '导出 示例乙 的记忆'],
       ['?still=1&view=about', '/memory/export', '导出全部记忆']] as const) {
       window.location.hash = `#/memory${at}`;
       const root = createRootRoute({ component: () => <MemoryPage /> });
@@ -137,7 +137,7 @@ describe('memory owner › page', () => {
     expect(ask.querySelector('b.num')?.textContent).toBe('2');
     fireEvent.change(within(ask).getByRole('textbox', { name: '输入删除确认' }), { target: { value: '删除' } });
     fireEvent.click(within(ask).getByRole('button', { name: '清空' }));
-    await waitFor(() => expect(spy.mock.calls.filter(([m]) => m === 'DELETE').map(([, p]) => p)).toEqual(['/memory?scope=facts&owner=si']));
+    await waitFor(() => expect(spy.mock.calls.filter(([m]) => m === 'DELETE').map(([, p]) => p)).toEqual(['/memory?scope=character_facts&character=si']));
     await expect(spy.mock.results.find((_, i) => spy.mock.calls[i]?.[0] === 'DELETE')?.value).resolves.toMatchObject({ body: { facts_deleted: 2 } });
     expect(await screen.findByText('已清空 示例乙 的 2 条记忆')).toBeTruthy();
     expect(screen.queryByText(/称呼和生日保留/)).toBeNull();

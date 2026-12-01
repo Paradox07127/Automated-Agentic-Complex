@@ -88,13 +88,16 @@ class CharacterState:
             self._written, self._dirty, self._cause = None, False, None
             self._advance(now)
 
-    def forget(self, character):
-        """Delete character's row and log; hers while she is current starts afresh as clear() does."""
-        if character == self.character: return self.clear()
-        with self._lock:
+    def forget(self, character, *, uninstalled=False):
+        """Delete character's rows. A still installed current character starts afresh."""
+        with self._lock, self.db:
+            if character == self.character and not uninstalled:
+                return self.clear()
             deleted = self.db.execute("DELETE FROM character_state WHERE character_id = ?", (character,)).rowcount
             self.db.execute("DELETE FROM character_state_log WHERE character_id = ?", (character,))
             self.db.commit()
+            if character == self.character:
+                self.character = None  # The retiring instance must not write its state at shutdown.
             return deleted
 
     def clear(self, everyone=False):
@@ -106,7 +109,8 @@ class CharacterState:
             self.db.execute("DELETE FROM character_state_log" + where, args)
             self.db.commit()
             self.character = None  # use must not write the values being cleared
-            self.use(character)
+            if character is not None:
+                self.use(character)
             return deleted
 
     def on_event(self, kind, **attrs):
@@ -295,6 +299,8 @@ class CharacterState:
             self._write()
 
     def _write(self):
+        if self.character is None:
+            return
         self.db.execute("INSERT INTO character_state (character_id, energy, valence, causes, updated_at)"
                         " VALUES (?, ?, ?, ?, ?) ON CONFLICT(character_id) DO UPDATE SET energy = excluded.energy,"
                         " valence = excluded.valence, causes = excluded.causes, updated_at = excluded.updated_at",

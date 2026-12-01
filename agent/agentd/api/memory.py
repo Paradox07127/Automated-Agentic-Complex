@@ -1,12 +1,20 @@
 """GET /history, and GET, POST, PUT, PATCH and DELETE /memory."""
+import os
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from character_library import ID, UNINSTALL_INTENT, Library, read_json, write_json
 from daemon.constants import NO_HISTORY
-from personal.memory import KINDS, SOURCES
+from infra.platform import lock_file
+from personal.memory import CHARACTER_OWNER_PREFIX, KINDS, SOURCES
 from infra.store import checkpoint
 from api.views import _fact_text
 
 NO_MEMORY = {"error": "no_memory", "detail": "记忆没有开启"}
+
+
+def _character_id(value):
+    return len(value) <= 64 and ID.fullmatch(value) is not None
 
 
 class MemoryMixin:
@@ -22,6 +30,8 @@ class MemoryMixin:
         self._json(200, {"turns": turns, "next": after})
 
     def _memory_read(self, path, owner=None):
+        if owner and owner.startswith(CHARACTER_OWNER_PREFIX) and not _character_id(owner.removeprefix(CHARACTER_OWNER_PREFIX)):
+            return self._json(400, {"error": "invalid_scope"})
         memory = self.server.memory
         if memory is None:
             return self._json(503, NO_MEMORY)
@@ -119,11 +129,14 @@ class MemoryMixin:
         return None
 
     def _memory_delete(self, fact_match):
+        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        if not fact_match and query.get("scope") == ["uninstalled_character"]:
+            return self._uninstalled_character_delete(query)
         memory = self.server.memory
         if memory is None:
             return self._json(503, NO_MEMORY)
         if fact_match:
-            fact_query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+            fact_query = query
             try:
                 version = int(fact_query.get('expected_version', [''])[0])
             except ValueError:
@@ -143,9 +156,16 @@ class MemoryMixin:
             self.server._memory_changed(fact_match.group(1), deleted=True)
             checkpoint(memory)
             return self._json(200, {"deleted": True})
-        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
         scope, owner = query.get("scope", [None])[0], query.get("owner", [None])[0]
-        if scope not in ("facts", "history", "all") or (owner is not None and (scope != "facts" or not owner)):
+        if scope == "character_facts":
+            characters = query.get("character", [])
+            if (set(query) != {"scope", "character"} or query["scope"] != [scope]
+                    or len(characters) != 1 or not _character_id(characters[0])):
+                return self._json(400, {"error": "invalid_scope"})
+            scope, owner = "facts", CHARACTER_OWNER_PREFIX + characters[0]
+        elif (scope not in ("facts", "history", "all") or "character" in query or "intent" in query
+              or len(query.get("scope", [])) != 1 or len(query.get("owner", [])) > 1
+              or (owner is not None and (scope != "facts" or not owner or owner.startswith(CHARACTER_OWNER_PREFIX)))):
             return self._json(400, {"error": "invalid_scope"})
         facts = 0
         if scope != "history":
@@ -158,3 +178,70 @@ class MemoryMixin:
             history = self.server.clear_history()
         checkpoint(memory)
         self._json(200, {"facts_deleted": facts, "history_deleted": history})
+
+    def _uninstalled_character_delete(self, query):
+        character, intent = query.get("character", []), query.get("intent", [])
+        if set(query) == {"scope"}:
+            character = intent = None
+        elif (set(query) == {"scope", "character", "intent"} and len(character) == len(intent) == 1
+              and _character_id(character[0]) and UNINSTALL_INTENT.fullmatch(intent[0])):
+            character, intent = character[0], intent[0]
+        else:
+            return self._json(400, {"error": "invalid_payload"})
+        if self.server.state_dir is None:
+            return self._json(503, {"error": "no_state"})
+        state_dir = os.path.normcase(str(Path(self.server.state_dir).resolve()))
+        catalog = self.server.characters.catalog
+        library = Library(catalog.parent, catalog_name=catalog.name)
+        if character is not None:
+            status, result = self._finish_uninstall(library, state_dir, character, intent)
+            return self._json(status, result)
+        results = []
+        for path in sorted(library.uninstall_dir.glob("character-*.json")):
+            cid = path.stem.removeprefix("character-")
+            if ID.fullmatch(cid):
+                _, result = self._finish_uninstall(library, state_dir, cid)
+                if result is not None:
+                    results.append(result)
+        return self._json(200, {"cleanups": results})
+
+    def _finish_uninstall(self, library, state_dir, character, intent=None):
+        path = library.uninstall_path(character)
+        # The installer and the remover take the same lock. A new generation cannot become visible between
+        # checking the authorization and changing the user store, even after the original client disconnects.
+        with (library.root / ".lock").open("a", encoding="utf-8") as lock:
+            lock_file(lock)
+            record = read_json(path) if path.exists() else {}
+            if (record.get("state_dir") != state_dir or (intent is not None and record.get("intent") != intent)
+                    or any(row["id"] == character for row in library.snapshot()["characters"])):
+                return 409, {"id": character, "intent": intent, "stage": "superseded"} if intent else None
+            stage = record["stage"]
+            result = {"id": character, "intent": record["intent"], "stage": stage}
+            if stage == "complete":
+                return 200, result if intent else None
+            if stage not in ("facts", "state"):
+                return 409, {**result, "stage": "superseded"} if intent else None
+            if stage == "facts":
+                memory = self.server.memory
+                if memory is None:
+                    return 503, {**result, **NO_MEMORY}
+
+                def record_references(facts, lines):
+                    # A restart after SQLite commits must still withdraw the existing replies and deliveries.
+                    record["facts"] = sorted(facts.union(record.get("facts", [])))
+                    record["lines"] = sorted(lines.union(record.get("lines", [])))
+                    write_json(path, record)
+
+                memory.clear(owner=CHARACTER_OWNER_PREFIX + character, before_clear=record_references)
+                if record.get("facts"):
+                    self.server._memories_changed(record["facts"], deleted=True, said=record["lines"])
+                checkpoint(memory)
+                record = {"state_dir": state_dir, "intent": record["intent"], "stage": "state"}
+                write_json(path, record)
+                result["stage"] = "state"
+            status, reply = self.server.forget_character_state(character, uninstalled=True)
+            if status != 200:
+                return status, {**result, **reply}
+            record["stage"] = result["stage"] = "complete"
+            write_json(path, record)
+            return 200, result

@@ -13,10 +13,15 @@ import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.attention import AttentionStore  # noqa: E402
+from brain.characters import Repository  # noqa: E402
+from character.character_state import CharacterState  # noqa: E402
+from character_library import Library  # noqa: E402
+from infra.platform import lock_file  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from support import add_episode, deny_blacklist  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
@@ -27,6 +32,7 @@ from infra.store import open_store  # noqa: E402
 import test_capture  # noqa: E402
 import test_server  # noqa: E402
 from test_server import EVENTS, FakeRelay, Script, ScriptedMouth  # noqa: E402
+from test_character_library import text_fixture  # noqa: E402
 import test_turn  # noqa: E402
 from test_turn import wait_for  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
@@ -631,6 +637,138 @@ class BulkDeleteTest(MemoryServerCase):
                              ("cancelled", "", "", None))
             self.assertForgotten(said["line_id"], count)
         self.assertEqual((self.in_window(CAT), self.in_window("我养了一只猫，再说一句")), (False, False))
+
+
+class UninstallCleanupTest(MemoryServerCase):
+    scope = "/memory?scope=uninstalled_character"
+
+    def setUp(self):
+        super().setUp()
+        self.server.state_dir = root = Path(self.data.name)
+        self.library = Library(root / "library")
+        self.source = root / "shared"
+        text_fixture(self.source, "shared")
+        self.library.install(self.source)
+        self.server.characters = Repository(self.library.root / "current.json")
+        db = open_store(self.db)
+        self.addCleanup(db.close)
+        self.server.state = self.state = CharacterState(db, lambda _: None)
+        for cid in ("shared", "aster"):
+            self.state.use(cid)
+            self.state.on_event('line')
+            self.state.flush()
+        self.add_fact("private", "shared")
+        self.add_fact("profile", "shared", kind="name")
+        self.add_fact("aster", "aster")
+        self.add_fact("global", None)
+
+    def add_fact(self, ident, owner, kind="fact"):
+        with self.memory.lock:
+            self.memory._insert(ident, 1, kind, ident, "asserted_by_user", "[]", None, owner=owner, by="user")
+            self.memory.db.commit()
+
+    def remove(self):
+        intent = str(uuid4())
+        self.library.remove("shared", (self.server.state_dir, intent))
+        return f"{self.scope}&character=shared&intent={intent}"
+
+    def fact_ids(self):
+        return {f["fact_id"] for f in self.facts()}
+
+    def test_503_before_facts_or_state_keeps_precise_phase_and_can_be_retried(self):
+        path = self.remove()
+        with patch.object(self.server, "memory", None):
+            status, body = self.request("DELETE", path)
+            self.assertEqual((status, body["stage"]), (503, "facts"))
+        self.assertEqual(self.fact_ids(), {"private", "profile", "aster", "global"})
+        with patch.object(self.server, "state", None):
+            status, body = self.request("DELETE", path)
+            self.assertEqual((status, body["stage"]), (503, "state"))
+        self.assertEqual(self.fact_ids(), {"profile", "aster", "global"})
+        self.assertEqual(self.state.db.execute("SELECT character_id FROM character_state ORDER BY 1").fetchall(),
+                         [("aster",), ("shared",)])
+        # A later process needs only the saved library record and the configured data directory.
+        self.server.characters = Repository(self.library.root / "current.json")
+        status, body = self.request("DELETE", self.scope)
+        self.assertEqual((status, [r["stage"] for r in body["cleanups"]]), (200, ["complete"]))
+        self.assertEqual(self.state.db.execute("SELECT character_id FROM character_state").fetchall(), [("aster",)])
+        self.assertEqual(self.request("DELETE", path), (200, body["cleanups"][0]))
+        self.assertEqual(self.request("DELETE", self.scope), (200, {"cleanups": []}))
+        self.assertEqual(self.request("DELETE", "/memory?scope=facts&owner=shared"),
+                         (200, {"facts_deleted": 1, "history_deleted": 0}))
+        self.assertEqual(self.fact_ids(), {"profile", "aster"})
+
+    def test_reinstall_with_identical_bytes_and_retaining_removal_expire_the_old_intent(self):
+        path = self.remove()
+        with patch.object(self.server, "state", None):
+            self.assertEqual(self.request("DELETE", path)[0], 503)
+        self.library.install(self.source)
+        self.add_fact("reinstalled", "shared")
+        self.assertEqual(self.request("DELETE", path)[1]["stage"], "superseded")
+        self.library.remove("shared")
+        self.assertEqual(self.request("DELETE", path)[1]["stage"], "superseded")
+        self.assertEqual(self.request("DELETE", self.scope), (200, {"cleanups": []}))
+        self.assertIn("reinstalled", self.fact_ids())
+        self.assertIsNotNone(self.state.db.execute("SELECT 1 FROM character_state WHERE character_id='shared'").fetchone())
+
+    def test_other_data_directory_and_other_intent_cannot_use_the_authorization(self):
+        path = self.remove()
+        with patch.object(self.server, "state_dir", self.server.state_dir / "different-profile"):
+            self.assertEqual(self.request("DELETE", path)[0], 409)
+            self.assertEqual(self.request("DELETE", self.scope), (200, {"cleanups": []}))
+        self.assertEqual(self.request("DELETE", path.rsplit('=', 1)[0] + '=' + str(uuid4()))[0], 409)
+        self.assertEqual(self.request("DELETE", path + "&owner=shared")[0], 400)
+        self.assertIn("private", self.fact_ids())
+
+    def test_private_archive_and_shared_archive_name_different_rows_for_installed_role(self):
+        for endpoint in ('/memory', '/memory/export'):
+            status, private = self.request('GET', endpoint + '?owner=character%3Ashared')
+            self.assertEqual((status, {f['fact_id'] for f in private['facts']}), (200, {'private', 'profile'}))
+            status, shared = self.request('GET', endpoint + '?owner=shared')
+            self.assertEqual((status, {f['fact_id'] for f in shared['facts']}), (200, {'global'}))
+        self.assertEqual(self.request('DELETE', self.scope + '&character=shared')[0], 400)
+        archive = '/memory?scope=character_facts&character=shared'
+        self.assertEqual(self.request('DELETE', archive + '&owner=shared')[0], 400)
+        self.assertEqual(self.request('DELETE', archive), (200, {'facts_deleted': 1, 'history_deleted': 0}))
+        self.assertEqual(self.fact_ids(), {'profile', 'aster', 'global'})
+
+    def test_last_package_cleanup_continues_on_an_empty_library_after_restart(self):
+        path = self.remove()
+        with patch.object(self.server, "state", None):
+            self.assertEqual(self.request("DELETE", path)[1]["stage"], "state")
+            self.server.no_character = True
+            self.use_trace()
+            self.addCleanup(self.server.trace.db.close)
+            self.assertEqual(self.request("DELETE", path)[1]["stage"], "complete")
+        self.assertEqual(self.state.db.execute("SELECT character_id FROM character_state").fetchall(), [("aster",)])
+
+    def test_uninstalling_live_state_never_reloads_the_removed_card_or_flushes_its_row(self):
+        self.state.use("shared")
+        self.state.profiles = self.server.characters.load_card
+        path = self.remove()
+        self.assertEqual(self.request("DELETE", path)[1]["stage"], "complete")
+        self.state.on_event('line')
+        self.state.flush()
+        self.assertEqual(self.state.db.execute("SELECT character_id FROM character_state").fetchall(), [("aster",)])
+
+    def test_cleanup_holds_the_install_lock_and_replays_refs_after_a_failure_post_commit(self):
+        self.memory.record_uses([("private", 1)], "fixture-line", "mentioned")
+        path = self.remove()
+
+        def interrupt(*_args, **_kwargs):
+            with (self.library.root / ".lock").open("a", encoding="utf-8") as lock:
+                with self.assertRaises(BlockingIOError):
+                    lock_file(lock, blocking=False)
+            raise OSError("interrupted after SQLite commit")
+
+        with patch.object(self.server, "handle_error"), patch.object(self.server, "_memories_changed", side_effect=interrupt) as change:
+            self.assertEqual(self.request("DELETE", path)[0], 500)
+            change.assert_called_once_with(["private"], deleted=True, said=["fixture-line"])
+        self.assertNotIn("private", self.fact_ids())
+        self.assertEqual(self.memory.lines("private"), [])
+        with patch.object(self.server, "_memories_changed", wraps=self.server._memories_changed) as change:
+            self.assertEqual(self.request("DELETE", path)[1]["stage"], "complete")
+            change.assert_called_once_with(["private"], deleted=True, said=["fixture-line"])
 
 
 class InjectionTest(MemoryServerCase):

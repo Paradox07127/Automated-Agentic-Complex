@@ -68,14 +68,22 @@ export interface PackageOutcome {
 /** `reason` when nothing ran: a stale token, a running switch or import, a missing library or component. */
 export type PackageInstallResult = { ok: true; results: PackageOutcome[] } | { ok: false; reason: string };
 
+export interface PackageCleanup {
+  id: string;
+  intent: string;
+  stage: 'facts' | 'state' | 'complete' | 'superseded' | 'unknown';
+  detail?: string;
+}
+
+type PackageRemoval = { ok: boolean; reason?: string; forgetFailed?: string; cleanup?: PackageCleanup; cleanups?: PackageCleanup[] };
+
 export type CharacterOps = ImportStateOps & {
   list(): Promise<CharacterEntry[]>;
   switchTo(id: string): Promise<CharacterSwitchResult>;
   /** One picked package; refused when its id is installed. With a request it is `checkPackages` and `installPackages`. */
   importPackage(): Promise<{ ok: boolean; reason?: string }>;
-  /** Uninstalls `id`'s package, switching away first when she is current; `forget` also deletes her memory facts and state,
-   *  else they stay. `forgetFailed` names the delete that did not happen. */
-  removePackage(id: string, forget: boolean): Promise<{ ok: boolean; reason?: string; forgetFailed?: string }>;
+  /** Uninstalls a package, or resumes previously authorized cleanup without uninstalling a package again. */
+  removePackage(id: string | { id: string; intent: string } | { recover: true }, forget?: boolean): Promise<PackageRemoval>;
   /** Writes `id`'s package where the user picks, without the appearances imported on this machine (`stripped` counts them). */
   exportPackage(id: string): Promise<{ ok: true; file: string; stripped: number } | { ok: false; reason: string; detail?: string }>;
   importMotion(): Promise<MotionImportResult>;

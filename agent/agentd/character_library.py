@@ -22,6 +22,7 @@ import pool_codec
 from resource_store import ResourceRepository, clone_or_copy, digest
 
 ID = re.compile(r"^[a-z0-9_]+$")
+UNINSTALL_INTENT = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 SHA = re.compile(r"^[0-9a-f]{64}$")
 BASE = {"render.default", "motion.idle", "motion.preview", "persona.dialogue"}
@@ -525,6 +526,20 @@ class Library:
         need(contained(self.root, ref["file"]).stat().st_size == ref["byte_count"], "native_catalog_length_mismatch")
         return doc
 
+    @property
+    def uninstall_dir(self):
+        return self.root / ".uninstall-cleanup"
+
+    def uninstall_path(self, character):
+        need(ID.fullmatch(character) is not None, "unknown_character")
+        return self.uninstall_dir / f"character-{character}.json"
+
+    def discard_uninstall(self, character):
+        path = self.uninstall_path(character)
+        if path.exists():
+            path.unlink()
+            sync_directory(path.parent)
+
     def packages(self): return [self.load_entry(entry) for entry in self.snapshot()["characters"]]
 
     def package(self, character):
@@ -648,18 +663,28 @@ class Library:
             if progress: progress("write", 0.6)
             packages = self.materialize(old, package, deep=verified is None, private=verified is not None)
             if progress: progress("publish", 0.95)
+            self.discard_uninstall(package.id)
             snapshot = self.publish(packages)
             # What a running process still holds open stays until the shell prunes the library at the next launch.
             if current is not None: shutil.rmtree(current.root, ignore_errors=True)
             return snapshot
 
-    def remove(self, character):
+    def remove(self, character, cleanup=None):
         """Publish the catalog without character and delete its package; the default moves to another character."""
         with (self.root / ".lock").open("a", encoding="utf-8") as lock:
             lock_file(lock)
             old = self.packages()
             current = next((x for x in old if x.id == character), None)
             need(current is not None, "unknown_character: " + character)
+            # Authorization must survive the catalog publication. A still-installed ID is never eligible for cleanup.
+            # Every later removal replaces or discards this record before making the ID absent again.
+            if cleanup is None:
+                self.discard_uninstall(character)
+            else:
+                state_dir, intent = cleanup
+                need(UNINSTALL_INTENT.fullmatch(intent) is not None, "invalid_payload")
+                write_json(self.uninstall_path(character), {"intent": intent, "stage": "facts",
+                           "state_dir": os.path.normcase(str(Path(state_dir).resolve()))})
             snapshot = self.publish([x for x in old if x is not current])
             # What a running process still holds open stays until the shell prunes the library at the next launch.
             shutil.rmtree(self.root / "packages" / character, ignore_errors=True)

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
+import type { PackageCleanup } from '../../bridge/character';
 import { formatClock, type CharacterProfile } from '../../domain';
 import { failureLine, parseFailure } from '../../domain/errorText';
 import { useDemo } from '../../shell/demo';
@@ -11,7 +12,7 @@ import { PowerState, TrainingRoom } from '../../ui/game';
 import { failure, readRunningTasks, readState } from './api';
 import { CharacterSettings } from './CharacterSettings';
 import { demo as slot } from './demoSlot';
-import { pageNow, useFeedback, usePageParams } from '../../features/character/feedback';
+import { pageNow, useFeedback, usePageParams, type Toast } from '../../features/character/feedback';
 import { MotionSettings } from './motions/MotionSettings';
 import { usePackageImport } from './PackageImport';
 import { isPane, Operator, OperatorSkel } from './Operator';
@@ -35,6 +36,22 @@ export const DOWN = /^(stopped|backoff|portInUse|failed)/;
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 /** A rejected bridge call in one line. */
 const opFailure = (e: unknown) => failureLine({ code: codeOf(e) ?? '', detail: (e as { detail?: string } | null)?.detail });
+
+function reportUninstallCleanup(cleanup: PackageCleanup, label: string, toast: Toast, removed = false) {
+  const prefix = removed ? `已卸载 ${label}，` : `${label} 的卸载清理，`;
+  if (cleanup.stage === 'complete') return toast(`${prefix}普通记忆和状态已清理`);
+  if (cleanup.stage === 'superseded') return toast(`${prefix}此轮清理授权已失效`, { severity: 'warning' });
+  const status = cleanup.stage === 'state' ? '普通记忆已清理，状态仍待清理'
+    : cleanup.stage === 'facts' ? '普通记忆清理未完成，状态仍待清理' : '清理进度尚未确认';
+  const { id, intent } = cleanup;
+  toast(prefix + status, {
+    severity: 'danger', persistent: true,
+    action: { label: '重试清理', onClick: () => void getBridge().character.removePackage({ id, intent }).then(
+      (r) => r.cleanup ? reportUninstallCleanup(r.cleanup, label, toast) : toast(`${label} 的清理进度尚未确认`, { severity: 'danger' }),
+      () => toast(`${label} 的清理进度尚未确认`, { severity: 'danger' }),
+    ) },
+  });
+}
 
 /** The uninstall confirm's 同时删除…的记忆和状态: off unless switched on. */
 function ForgetRow({ name, onChange }: { name: string; onChange: (on: boolean) => void }) {
@@ -84,6 +101,15 @@ export function CharacterPage() {
     },
   });
   const conn = useAgentdConnection();
+  const toast = fb.toast;
+  useEffect(() => {
+    if (!canAvatar || conn.data !== 'connected') return;
+    let closed = false;
+    void getBridge().character.removePackage({ recover: true }).then((r) => {
+      if (!closed) for (const cleanup of r.cleanups ?? []) reportUninstallCleanup(cleanup, cleanup.id, toast);
+    }, () => {});
+    return () => { closed = true; };
+  }, [canAvatar, conn.data, toast]);
   // No catalog when the shell has no avatar or does not implement the op.
   const noCatalog = !canAvatar || codeOf(list.error) === 'not_implemented';
   const roster = noCatalog ? NO_ROSTER : list.data;
@@ -151,7 +177,8 @@ export function CharacterPage() {
           .then(
             (r) => {
               if (!r.ok) return fb.toast(`卸载未完成：${failureLine(parseFailure(r.reason))}`, { severity: 'danger', persistent: true });
-              if (r.forgetFailed) fb.toast(`已卸载 ${c.name}，但记忆和状态没有删掉：${r.forgetFailed}`, { severity: 'danger', persistent: true });
+              if (r.cleanup) reportUninstallCleanup(r.cleanup, c.name, fb.toast, true);
+              else if (r.forgetFailed) fb.toast(`已卸载 ${c.name}，清理未完成`, { severity: 'danger', persistent: true });
               else fb.toast(`已卸载 ${c.name}`);
               void qc.invalidateQueries({ queryKey: ['character'] });
             },

@@ -161,7 +161,7 @@ const hypotheses = [
 ];
 
 /** memory.py `_records`: no owner reads every fact, `shared` the ones private to nobody, a character id hers. */
-const ownedBy = (owner: string | null) => facts().filter((f) => owner === null || f.owner === (owner === 'shared' ? null : owner));
+const ownedBy = (owner: string | null) => facts().filter((f) => owner === null || f.owner === (owner === 'shared' ? null : owner.replace(/^character:/, '')));
 
 const counts = (rows: WireFact[]) => {
   const out: Record<string, number> = { asserted_by_user: 0, confirmed_by_user: 0, observed_context: 0, inferred_hypothesis: 0 };
@@ -251,8 +251,10 @@ export const routes: MockRoute[] = [
     path: '/memory',
     handler: ({ query }) => {
       const scope = query.get('scope');
-      const owner = query.get('owner');
-      if ((scope !== 'facts' && scope !== 'history' && scope !== 'all') || (owner != null && scope !== 'facts')) return bad('invalid_scope');
+      const character = query.get('character');
+      const owner = scope === 'character_facts' ? `character:${character}` : query.get('owner');
+      if (scope === 'character_facts' ? !character || query.has('owner')
+        : (scope !== 'facts' && scope !== 'history' && scope !== 'all') || (owner != null && scope !== 'facts') || query.has('character')) return bad('invalid_scope');
       // memory.py `clear`: owner as in GET /memory; the count is facts, not their versions.
       const gone = scope === 'history' ? [] : ownedBy(owner).filter((f) => scope === 'all' || (f.kind !== 'name' && f.kind !== 'birthday'));
       setFacts(facts().filter((f) => !gone.includes(f)));

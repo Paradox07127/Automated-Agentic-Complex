@@ -16,9 +16,12 @@ export interface MemoryView {
 /** The read of one character's own facts is cached apart from the whole memory. */
 export const factsKey = (owner: string | null): readonly string[] => (owner ? [...FACTS_KEY, owner] : FACTS_KEY);
 
+/** The explicit per-character filter, distinct from the legacy `owner=shared` filter. */
+export const characterMemoryOwner = (id: string): string => encodeURIComponent(`character:${id}`);
+
 /** `owner`: a character id, to read only the facts private to her. */
 export async function readMemory(now: number, owner: string | null = null): Promise<MemoryView> {
-  const w = await get<{ paused: boolean; facts: WireFact[]; counts: FactCounts }>(owner ? `/memory?owner=${encodeURIComponent(owner)}` : '/memory');
+  const w = await get<{ paused: boolean; facts: WireFact[]; counts: FactCounts }>(owner ? `/memory?owner=${characterMemoryOwner(owner)}` : '/memory');
   return { recording: !w.paused, facts: w.facts.map((f) => fromFact(f, now)), counts: w.counts };
 }
 

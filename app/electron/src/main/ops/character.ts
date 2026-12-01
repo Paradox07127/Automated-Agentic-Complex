@@ -40,6 +40,16 @@ const NO_LINK = '角色渲染进程未连接（配置异常）';
 const NO_LIBRARY = '未配置角色库目录';
 /** Said when the character a page meant is no longer the current one. */
 const CHANGED = '当前角色已切换，本次修改未生效';
+const CLEANUP_PATH = '/memory?scope=uninstalled_character';
+const CLEANUP_INTENT = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+function cleanupReply(body: unknown) {
+  if (!isObject(body) || typeof body.id !== 'string' || typeof body.intent !== 'string' || !CLEANUP_INTENT.test(body.intent)) return null;
+  const { id, intent, stage, detail, error } = body;
+  if (stage !== 'facts' && stage !== 'state' && stage !== 'complete' && stage !== 'superseded') return null;
+  const message = typeof detail === 'string' ? detail : typeof error === 'string' ? error : undefined;
+  return { id, intent, stage, ...(message !== undefined && { detail: message }) };
+}
 
 /** The character a page names: a 1–64-byte id, else null. */
 const characterArg = (v: unknown): string | null => motionID(v);
@@ -506,18 +516,31 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     return character;
   }
 
-  /** Deletes `id`'s memory facts and state in agentd; null when both went, else the first delete that did not. */
-  async function forgetCharacter(id: string): Promise<string | null> {
-    if (!ctx.agentd) return '后台未连接';
-    for (const path of [`/memory?scope=facts&owner=${id}`, `/characters/${id}/state`]) {
-      try {
-        const reply = await ctx.agentd.json('DELETE', path);
-        if (reply.status !== 200) return `DELETE ${path} ${reply.status}`;
-      } catch (e) {
-        return `DELETE ${path} ${e instanceof Error ? e.message : String(e)}`;
+  /** Agentd finishes only the cleanup recorded by this removal, even if a retry outlives the package. */
+  async function forgetCharacter(id: string, intent: string) {
+    let detail = '后台未连接或未确认清理结果';
+    try {
+      if (ctx.agentd) {
+        const reply = await ctx.agentd.json('DELETE', `${CLEANUP_PATH}&character=${id}&intent=${intent}`);
+        const cleanup = cleanupReply(reply.body);
+        if (cleanup?.id === id && cleanup.intent === intent) return cleanup;
+        detail = `HTTP ${reply.status}`;
       }
+    } catch { /* The request may have completed before the reply was lost. */ }
+    return { id, intent, stage: 'unknown' as const, detail };
+  }
+
+  async function recoverUninstallCleanups() {
+    if (!ctx.agentd || !ctx.library?.catalog) return { ok: true, cleanups: [] };
+    try {
+      const { status, body } = await ctx.agentd.json('DELETE', CLEANUP_PATH);
+      if (status === 200 && Array.isArray(body?.cleanups)) {
+        return { ok: true, cleanups: body.cleanups.map(cleanupReply).filter((result) => result !== null) };
+      }
+      return { ok: false, reason: `HTTP ${status}` };
+    } catch {
+      return { ok: false, reason: '后台未连接或未确认清理结果' };
     }
-    return null;
   }
 
   /** A package not imported: a log line and an `import_failed` record. */
@@ -712,12 +735,22 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     },
     /** Uninstalls `id`'s package; with `forget` agentd also deletes her memory facts and state, else they stay. The current
      *  character is first switched to the default, or to the first other one when she is the default; with the last one gone
-     *  agentd and the renderer start again on the empty library. `forgetFailed` says which delete did not happen. */
+     *  agentd and the renderer start again on the empty library. A recovery request only acts on durable authorizations. */
     'character.removePackage': async ([of, forget]) => {
+      if (isObject(of) && forget === undefined) {
+        if (of.recover === true) return recoverUninstallCleanups();
+        const id = characterArg(of.id), intent = of.intent;
+        if (id !== null && typeof intent === 'string' && CLEANUP_INTENT.test(intent)) {
+          return { ok: true, cleanup: await forgetCharacter(id, intent) };
+        }
+      }
       const id = characterArg(of);
       if (id === null || (forget !== undefined && typeof forget !== 'boolean')) throw new BridgeFailure('bad_args', 'character.removePackage');
       const catalog = ctx.library?.catalog;
       if (!catalog) return { ok: false, reason: '没有配置角色目录' };
+      const intent = forget === true ? randomUUID() : null;
+      const runtime = ctx.agentd?.runtimePath;
+      if (intent !== null && !runtime) return { ok: false, reason: '后台数据目录未配置' };
       const sw = ctx.switcher;
       if (sw && (sw.busy || sw.held)) return { ok: false, reason: '角色正在切换，或另一个导入还没完成' };
       try {
@@ -735,10 +768,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (outcome.kind === 'failed') return { ok: false, reason: outcome.reason, ...(outcome.detail !== undefined && { detail: outcome.detail }) };
         if (outcome.kind !== 'switched') return { ok: false, reason: outcome.kind === 'noAvatar' ? NOT_LINKED : CHANGED };
       }
-      let forgetFailed: string | null = null;
+      let cleanup: Awaited<ReturnType<typeof forgetCharacter>> | undefined;
       if (sw) sw.held = true;
       try {
-        const reply = await ctx.library!.runTool('character_tool.py', ['remove', id, '--library', dirname(catalog)]);
+        const args = ['remove', id, '--library', dirname(catalog)];
+        if (intent !== null) args.push('--cleanup', dirname(runtime!), intent);
+        const reply = await ctx.library!.runTool('character_tool.py', args);
         if (reply.status !== 0) {
           const failure = packageToolFailure(reply.stderr);
           return { ok: false, reason: failure.code, ...detailField(failure) };
@@ -746,7 +781,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         ctx.library!.rosterChanged();
         ctx.preview?.packagesChanged();
         // Before the restart below, which takes agentd away.
-        if (forget === true) forgetFailed = await forgetCharacter(id);
+        if (intent !== null) cleanup = await forgetCharacter(id, intent);
         if (others.length === 0 && ctx.supervisor) {
           ctx.log('last character removed: restarting children');
           sw?.emptied?.();
@@ -756,7 +791,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       } finally {
         if (sw) sw.held = false;
       }
-      return { ok: true, ...(forgetFailed !== null && { forgetFailed }) };
+      return { ok: true, ...(cleanup && { cleanup }), ...(cleanup && cleanup.stage !== 'complete' && { forgetFailed: cleanup.detail ?? cleanup.stage }) };
     },
     /** Writes `id`'s package as a `.endfield-character` where the user chooses, without the appearances imported on this
      *  machine (`stripped` counts them); an existing file there is replaced only once the export has succeeded. */

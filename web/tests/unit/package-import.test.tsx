@@ -236,7 +236,7 @@ describe('the character page', () => {
     const ask = screen.getByRole('dialog', { name: `卸载 ${cur.name}？` });
     expect(ask.textContent).toContain('卸载前会先切换到其他角色');
     await act(async () => void fireEvent.click(within(ask).getByRole('button', { name: '取消' })));
-    expect(remove).not.toHaveBeenCalled();
+    expect(remove.mock.calls.filter(([id]) => typeof id === 'string')).toEqual([]);
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^切换角色/ })));
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: `卸载 ${other.name}` })));
     const reads = list.mock.calls.length;
@@ -252,6 +252,38 @@ describe('the character page', () => {
     await act(async () => void fireEvent.click(forget));
     await act(async () => void fireEvent.click(within(again).getByRole('button', { name: '卸载' })));
     expect(remove).toHaveBeenLastCalledWith(other.id, true);
+  });
+
+  it('reports the unfinished phase and retries the same authorization after the roster no longer contains that character', async () => {
+    const [other] = (await bridge.character.list()).filter((c) => !c.active);
+    const { id, name } = other!;
+    const intent = 'd36d45b1-e291-46ea-8215-5933cf6f4091';
+    const realRemove = bridge.character.removePackage.bind(bridge.character);
+    const remove = vi.spyOn(bridge.character, 'removePackage').mockImplementation(async (request, forget) => {
+      if (typeof request !== 'string') {
+        if ('recover' in request) return { ok: true, cleanups: [] };
+        return { ok: true, cleanup: { id, intent, stage: 'complete' } };
+      }
+      await realRemove(request, forget);
+      return { ok: true, cleanup: { id, intent, stage: 'state' } };
+    });
+    const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <ToastHost />
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: /^切换角色/ })));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: `卸载 ${name}` })));
+    const confirm = within(screen.getByRole('dialog', { name: `卸载 ${name}？` }));
+    await act(async () => void fireEvent.click(confirm.getByRole('switch')));
+    await act(async () => void fireEvent.click(confirm.getByRole('button', { name: '卸载' })));
+    expect(await screen.findByText(`已卸载 ${name}，普通记忆已清理，状态仍待清理`)).toBeTruthy();
+    expect((await bridge.character.list()).some((c) => c.id === id)).toBe(false);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '重试清理' })));
+    expect(remove).toHaveBeenLastCalledWith({ id, intent });
+    expect(await screen.findByText(`${name} 的卸载清理，普通记忆和状态已清理`)).toBeTruthy();
   });
 
   it('exports a character from 全部角色 and says where it went and what it left out', async () => {

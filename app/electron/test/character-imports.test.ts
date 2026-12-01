@@ -1105,23 +1105,29 @@ test('character.removePackage is busy while the shared MMD library bakes into he
   }
 });
 
-/** agentd as removePackage reads and writes it: `si` is current; `status(path)` answers each DELETE, logged in `calls`. */
-function agentdFake(calls: string[], status: (path: string) => number = () => 200): OpsContext['agentd'] {
-  return { json: async (method: string, path: string) => {
+/** The agentd receipt for a request scoped to one removal. */
+function agentdFake(calls: string[], stage = 'complete'): OpsContext['agentd'] {
+  return { runtimePath: join(tmpdir(), 'ui-runtime.json'), json: async (method: string, path: string) => {
     if (method === 'GET') return { status: 200, body: { character: 'si' } };
     calls.push(`${method} ${path}`);
-    return { status: status(path), body: {} };
+    if (stage === 'unknown') throw new Error('test disconnect');
+    const query = new URLSearchParams(path.split('?')[1]);
+    const id = query.get('character'), intent = query.get('intent');
+    return { status: stage === 'complete' ? 200 : 503, body: { id, intent, stage } };
   } } as unknown as OpsContext['agentd'];
 }
 
-test('character.removePackage with forget deletes her memory facts and state after the package, before any restart', async () => {
+test('character.removePackage records cleanup with the package removal and reports completion before any restart', async () => {
   const calls: string[] = [];
   const f = fixture({ agentd: agentdFake(calls) });
   try {
     catalog(f, ['aster', 'si'], 'si');
     f.tool = () => (calls.push('tool'), removed(['si']));
-    assert.deepEqual(await f.call('character.removePackage', 'aster', true), { ok: true });
-    assert.deepEqual(calls, ['tool', 'DELETE /memory?scope=facts&owner=aster', 'DELETE /characters/aster/state']);
+    const r = await f.call('character.removePackage', 'aster', true) as { ok: boolean; cleanup: { intent: string } };
+    const { intent } = r.cleanup;
+    assert.deepEqual(r, { ok: true, cleanup: { id: 'aster', intent, stage: 'complete' } });
+    assert.deepEqual(f.tools[0]?.slice(-3), ['--cleanup', tmpdir(), intent]);
+    assert.deepEqual(calls, ['tool', `DELETE /memory?scope=uninstalled_character&character=aster&intent=${intent}`]);
     calls.length = 0;
     assert.deepEqual(await f.call('character.removePackage', 'aster', false), { ok: true });
     assert.deepEqual(calls, ['tool']);
@@ -1130,31 +1136,42 @@ test('character.removePackage with forget deletes her memory facts and state aft
     f.tool = () => (calls.push('tool'), removed([]));
     f.calls.length = 0;
     await f.call('character.removePackage', 'si', true);
-    assert.deepEqual(calls, ['tool', 'DELETE /memory?scope=facts&owner=si', 'DELETE /characters/si/state']);
+    assert.match(calls[1]!, /^DELETE \/memory\?scope=uninstalled_character&character=si&intent=/);
     assert.ok(f.calls.includes('restart held=true'));
   } finally {
     await f.done();
   }
 });
 
-test('character.removePackage with forget: a refused delete leaves the package uninstalled and says what was not deleted', async () => {
+test('character.removePackage reports the stage that still needs cleanup or an unconfirmed reply', async () => {
+  for (const stage of ['facts', 'state', 'unknown']) {
+    const f = fixture({ agentd: agentdFake([], stage) });
+    try {
+      catalog(f, ['aster', 'si'], 'si');
+      f.tool = () => removed(['si']);
+      const r = await f.call('character.removePackage', 'aster', true) as { ok: boolean; cleanup: { stage: string; intent: string } };
+      assert.equal(r.ok, true);
+      assert.equal(r.cleanup.stage, stage);
+      assert.equal(f.tools[0]?.at(-1), r.cleanup.intent);
+      assert.equal(f.rosters, 1);
+    } finally {
+      await f.done();
+    }
+  }
+});
+
+test('uninstall cleanup retries carry the original intent and never remove a package again', async () => {
+  const intent = 'd36d45b1-e291-46ea-8215-5933cf6f4091';
   const calls: string[] = [];
-  const f = fixture({ agentd: agentdFake(calls, (path) => (path.endsWith('/state') ? 503 : 200)) });
+  const f = fixture({ agentd: agentdFake(calls) });
   try {
     catalog(f, ['aster', 'si'], 'si');
-    f.tool = () => removed(['si']);
-    assert.deepEqual(await f.call('character.removePackage', 'aster', true), { ok: true, forgetFailed: 'DELETE /characters/aster/state 503' });
-    assert.equal(f.rosters, 1);
+    await f.call('character.removePackage', { id: 'aster', intent });
+    assert.deepEqual(calls, [`DELETE /memory?scope=uninstalled_character&character=aster&intent=${intent}`]);
+    assert.deepEqual(f.tools, []);
+    assert.equal(f.rosters, 0);
   } finally {
     await f.done();
-  }
-  const none = fixture();
-  try {
-    catalog(none, ['aster', 'si'], 'si');
-    none.tool = () => removed(['si']);
-    assert.deepEqual(await none.call('character.removePackage', 'aster', true), { ok: true, forgetFailed: '后台未连接' });
-  } finally {
-    await none.done();
   }
 });
 

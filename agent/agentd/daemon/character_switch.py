@@ -39,14 +39,19 @@ class CharacterSwitchMixin:
         """DELETE /character/state (her row) and POST /reset (every row). -> rows deleted."""
         return self.state.clear(everyone)
 
-    def forget_character_state(self, cid):
+    def forget_character_state(self, cid, *, uninstalled=False):
         """Delete cid's state rows; the current character starts afresh."""
         with self._switch_lock:
-            if self.state is None:
+            state = self.state
+            if state is None and uninstalled and self.no_character and self.trace is not None:
+                # An empty library boots without a live state; trace still owns the shared store connection.
+                from character.character_state import CharacterState
+                state = CharacterState(self.trace.db, None)
+            if state is None:
                 return 503, {"error": "no_state"}
             if self.switch is not None:
                 return 409, {"error": "switching"}
-            return 200, {"deleted": self.state.forget(cid)}
+            return 200, {"deleted": state.forget(cid, uninstalled=uninstalled)}
 
     def reset_character_state(self, expected):
         """Identity check, clear and reply share the same lock as both character switch paths."""
