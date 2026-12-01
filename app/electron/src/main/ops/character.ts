@@ -598,9 +598,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   async function installPackages(library: string, token: string, items: { index: number; replace: boolean }[]): Promise<unknown> {
     if (checked === null || checked.token !== token) return { ok: false, reason: '识别结果已失效，请重新导入' };
     const sw = ctx.switcher;
-    if (sw && (sw.busy || sw.held)) return { ok: false, reason: '角色正在切换，或另一个导入还没完成' };
     const { candidates } = checked;
-    checked = null;
     const asked = new Map(items.map((i) => [i.index, i.replace]));
     // `install`, else why the candidate is skipped; null for one the check could not read.
     const plan = (c: PackageCandidate) => ('error' in c ? null : !asked.has(c.index) ? 'not_selected' : c.relation === 'same' ? 'same'
@@ -614,7 +612,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       ctx.library!.rosterChanged();
       ctx.preview?.packagesChanged();
       for (const id of repaired) {
-        const recovery = await ctx.library!.recoverRole?.(id, true);
+        const recovery = await ctx.library!.recoverRole?.(id, true, hold ?? undefined);
         if (recovery != null) {
           if (!recovery.ok) ctx.log(`character recovery ${id}: ${recovery.reason}`);
           return;
@@ -632,7 +630,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         else if (current !== null && replaced.includes(current) && ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
       }
     };
-    if (sw) sw.held = true;
+    const hold = sw?.hold();
+    if (sw && !hold) return { ok: false, reason: '角色正在切换，或另一个导入还没完成' };
+    checked = null;
     try {
       for (const c of candidates) {
         const base = { index: c.index, source: c.source, name: 'error' in c ? c.file : c.name, id: 'error' in c ? null : c.id };
@@ -670,7 +670,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       }
       if (!finished && installed > 0) await finish();
     } finally {
-      if (sw) sw.held = false;
+      hold?.release();
     }
     return { ok: true, results };
   }
@@ -723,10 +723,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'character.switchTo': async ([id]) => {
       if (typeof id !== 'string' || id === '') throw new BridgeFailure('invalid_args', 'character id');
       if (damaged.has(id)) return { ok: false, stage: 'prepare', reason: 'invalid_package' };
-      if (!ctx.switcher?.held && !ctx.switcher?.busy) {
-        const recovery = await ctx.library?.recoverRole?.(id);
-        if (recovery != null) return recovery;
-      }
+      const recovery = await ctx.library?.recoverRole?.(id);
+      if (recovery != null) return recovery;
       if (!ctx.switcher) throw new BridgeFailure('unavailable', NOT_LINKED);
       const outcome = await ctx.switcher.switchOutcome(id);
       switch (outcome.kind) {
@@ -759,6 +757,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (picked === null) return { ok: false, reason: 'cancelled' };
       // Windows's file panel cannot pick a folder: a package's character.json stands for it.
       const source = basename(picked) === 'character.json' ? dirname(picked) : picked;
+      const sw = ctx.switcher;
+      const hold = sw?.hold();
+      if (sw && !hold) return { ok: false, reason: '角色正在切换，或另一个导入还没完成' };
       try {
         await imports(ctx).tracker.run('package', source.endsWith('.endfield-character') ? basename(source, '.endfield-character') : basename(source),
           async (progress) => {
@@ -780,6 +781,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const failure = packageToolFailure(e.stderr);
         importFailed(source, failure);
         return { ok: false, reason: failure.code, ...detailField(failure) };
+      } finally {
+        hold?.release();
       }
       return { ok: true };
     },
@@ -813,22 +816,24 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (e instanceof MotionFailureError) return { ok: false, ...e.failure };
         throw e;
       }
-      const doc = readCatalogDocument(catalog);
-      const selectedDamage = damaged.get(id);
-      const knownDamage = selectedDamage !== undefined && doc.entries.some((entry) => entry.id === id && entry.definition === selectedDamage.definition);
-      if (removingDamage !== knownDamage) return { ok: false, reason: 'invalid_package', detail: '请重新读取角色目录后再卸载' };
-      const others = doc.entries.map((e) => e.id).filter((x) => x !== id);
-      const wasCurrent = others.length > 0 && await currentCharacter(ctx) === id;
-      if (!removingDamage && wasCurrent) {
-        if (!sw) return { ok: false, reason: NOT_LINKED };
-        const target = doc.defaultCharacter !== null && others.includes(doc.defaultCharacter) ? doc.defaultCharacter : others[0]!;
-        const outcome = await sw.switchOutcome(target);
-        if (outcome.kind === 'failed') return { ok: false, reason: outcome.reason, ...(outcome.detail !== undefined && { detail: outcome.detail }) };
-        if (outcome.kind !== 'switched') return { ok: false, reason: outcome.kind === 'noAvatar' ? NOT_LINKED : CHANGED };
-      }
+      const hold = sw?.hold();
+      if (sw && !hold) return { ok: false, reason: '角色正在切换，或另一个导入还没完成' };
       let cleanup: Awaited<ReturnType<typeof forgetCharacter>> | undefined;
-      if (sw) sw.held = true;
       try {
+        const doc = readCatalogDocument(catalog);
+        const selectedDamage = damaged.get(id);
+        const knownDamage = selectedDamage !== undefined && doc.entries.some((entry) => entry.id === id && entry.definition === selectedDamage.definition);
+        if (removingDamage !== knownDamage) return { ok: false, reason: 'invalid_package', detail: '请重新读取角色目录后再卸载' };
+        const others = doc.entries.map((e) => e.id).filter((x) => x !== id);
+        let current = others.length > 0 ? await currentCharacter(ctx) : null;
+        if (!removingDamage && current === id) {
+          if (!hold) return { ok: false, reason: NOT_LINKED };
+          const target = doc.defaultCharacter !== null && others.includes(doc.defaultCharacter) ? doc.defaultCharacter : others[0]!;
+          const outcome = await hold.switchOutcome(target);
+          if (outcome.kind === 'failed') return { ok: false, reason: outcome.reason, ...(outcome.detail !== undefined && { detail: outcome.detail }) };
+          if (outcome.kind !== 'switched') return { ok: false, reason: outcome.kind === 'noAvatar' ? NOT_LINKED : CHANGED };
+          current = target;
+        }
         const args = ['remove', id, '--library', dirname(catalog)];
         if (removingDamage) {
           const selected = (await scanDamage(catalog)).get(id);
@@ -846,13 +851,26 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           const failure = packageToolFailure(reply.stderr);
           return { ok: false, reason: failure.code, ...detailField(failure) };
         }
+        let ids: unknown;
+        try { ids = resultLine(reply.last).ids; } catch { /* Validate the result below. */ }
+        if (!Array.isArray(ids) || ids.some((entry) => characterArg(entry) === null || entry === id)) {
+          return { ok: false, reason: 'internal_error', detail: '角色工具未返回有效的卸载名册' };
+        }
+        const emptied = ids.length === 0;
         damaged.delete(id);
         ctx.library!.rosterChanged();
         ctx.preview?.packagesChanged();
+        const shellCurrent = sw?.current ?? null;
+        const shellCurrentMissing = shellCurrent !== null && !ids.includes(shellCurrent);
+        // The last role normally needs no state read. An external install can leave a replacement in the committed roster.
+        if (!emptied && others.length === 0 && !shellCurrentMissing) current = await currentCharacter(ctx);
+        const currentMissing = shellCurrentMissing || (current !== null && !ids.includes(current));
         // Before the restart below, which takes agentd away.
         if (intent !== null) cleanup = await forgetCharacter(id, intent);
-        if ((others.length === 0 || (removingDamage && wasCurrent)) && ctx.supervisor) {
-          ctx.log(others.length === 0 ? 'last character removed: restarting children' : 'current damaged character removed: restarting children');
+        if ((emptied || currentMissing) && ctx.supervisor) {
+          ctx.log(emptied ? 'last character removed: restarting children'
+            : removingDamage && current === id ? 'current damaged character removed: restarting children'
+            : 'current character no longer installed: restarting children');
           sw?.emptied?.();
           ctx.supervisor.restart();
           ctx.supervisor.restartAvatar?.();
@@ -861,7 +879,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           if (ctx.supervisor.avatar().kind !== 'running') ctx.supervisor.restartAvatar?.();
         }
       } finally {
-        if (sw) sw.held = false;
+        hold?.release();
       }
       return { ok: true, ...(cleanup && { cleanup }), ...(cleanup && cleanup.stage !== 'complete' && { forgetFailed: cleanup.detail ?? cleanup.stage }) };
     },

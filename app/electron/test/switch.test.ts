@@ -205,3 +205,33 @@ test('emptied: with the last character uninstalled none is current, shown or age
   sw.avatar({ kind: 'current', id: 'b' });
   assert.equal(sw.current, 'b');
 });
+
+test('the package reservation owns its switch through rollback and only its owner can use or release it', async () => {
+  const persisted: string[] = [], aborted: string[] = [];
+  const sw = setup({
+    renderable: () => false,
+    commit: async () => ({ kind: 'rejected', status: 409, reason: 'switching' }),
+    abort: async (id) => (aborted.push(id), { kind: 'aborted' }),
+    persist: (id) => persisted.push(id),
+  });
+  sw.agentdReported('a');
+  const hold = sw.hold();
+  assert.ok(hold);
+  assert.equal(sw.hold(), null);
+  const busy = { kind: 'failed', stage: 'prepare', reason: '正在导入动作，请在导入完成后再切换角色' };
+  assert.deepEqual(await sw.switchOutcome('c'), busy);
+  assert.deepEqual(await hold.switchOutcome('b'), { kind: 'failed', stage: 'commit', reason: 'switching' });
+  assert.deepEqual(aborted, ['b']);
+  assert.deepEqual(persisted, ['b', 'a']);
+  assert.equal(sw.current, 'a');
+  assert.equal(sw.held, true);
+  hold.release();
+  const next = sw.hold();
+  assert.ok(next);
+  hold.release();
+  assert.equal(sw.ownsHold(hold), false);
+  assert.equal(sw.ownsHold(next), true);
+  assert.deepEqual(await hold.switchOutcome('c'), busy);
+  next.release();
+  assert.equal(sw.held, false);
+});

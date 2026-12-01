@@ -31,7 +31,7 @@ interface Fake {
   /** The host link; absent without a renderer. */
   avatar?: { -readonly [K in 'currentCharacter' | 'currentAppearance' | 'appearances' | 'layers' | 'hiddenLayers']: AvatarHost[K] };
   /** The character switch; absent without a renderer link. */
-  switcher?: { busy: boolean; held: boolean; current: string | null; switchOutcome(): Promise<never> };
+  switcher?: NonNullable<OpsContext['switcher']> & { current: string | null };
   /** `switcher.held` at each `GET /state`. */
   heldAtState: (boolean | undefined)[];
   /** Calls of `supervisor.restartAvatar`. */
@@ -118,7 +118,7 @@ test('character.list reads the library, marks agentd\'s character, says which ha
 
 test('while agentd does not answer the motion ops, the playlist and the list take the switch\'s character, held before it is read', withDir(async (dir, fake) => {
   // Launched as si (`library.launched`), switched to cedar.
-  fake.switcher = { busy: false, held: false, current: 'cedar', switchOutcome: async (): Promise<never> => { throw new Error('unused'); } };
+  fake.switcher = { busy: false, held: false, current: 'cedar', hold: () => assert.fail('unused'), switchOutcome: async () => assert.fail('unused') };
   fake.character = undefined;
   const call = setUp(dir, fake);
   assert.deepEqual(await call('character.removeMotion', 'cedar', 'm'), { ok: true, value: { ok: true, id: 'm' } });
@@ -254,7 +254,7 @@ test('a motion edit, the motion list or a playlist call meant for a character no
 }));
 
 test('the imported motion list holds no switch, and answers while an import holds it', withDir(async (dir, fake) => {
-  fake.switcher = { busy: false, held: false, current: 'si', switchOutcome: async (): Promise<never> => { throw new Error('unused'); } };
+  fake.switcher = { busy: false, held: false, current: 'si', hold: () => assert.fail('unused'), switchOutcome: async () => assert.fail('unused') };
   fake.tool = () => ({ last: JSON.stringify({ motions: [] }), status: 0, stderr: '' });
   const call = setUp(dir, fake);
   assert.deepEqual(await call('character.listImportedMotions', 'si'), { ok: true, value: { ok: true, motions: [] } });

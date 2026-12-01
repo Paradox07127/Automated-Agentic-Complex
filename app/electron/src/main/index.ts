@@ -40,7 +40,7 @@ import { trayTitle } from '../common/tray-title.ts';
 import { TurnMarks } from '../common/turn-marks.ts';
 import { agentdTts, diagTts, RuntimeCoordinator, runtimeJson } from '../common/runtime.ts';
 import { current, desktopHotkeys, settingValues } from '../common/settings.ts';
-import { CharacterSwitch } from '../common/switch.ts';
+import { type CharacterHold, CharacterSwitch } from '../common/switch.ts';
 import { ORIGIN, SCHEME } from '../common/ui.ts';
 import { AvatarVisibility } from '../common/visibility-reason.ts';
 import { AgentdClient, FeedClient } from './agentd/client.ts';
@@ -242,7 +242,6 @@ let config: Config | null = null;
 let blockedStartup: string | null = null;
 let activatingRendererRole: string | null = null;
 let activatingAgentdRole: string | null = null;
-let choosingRole = false;
 
 async function verifyStartupRole(c: Config, id: string): Promise<boolean> {
   const damaged = c.damagedCharacters?.includes(id) === true;
@@ -533,9 +532,8 @@ const switcher = config && hostLink && (() => {
   return sw;
 })();
 
-async function recoverRole(id: string, repaired = false) {
+async function recoverRole(id: string, repaired = false, owner?: CharacterHold) {
   if (blockedStartup === null || (repaired && blockedStartup !== id)) return null;
-  if (choosingRole) return { ok: false as const, stage: 'prepare' as const, reason: 'busy' };
   const role = config?.characters.find((c) => c.id === id);
   if (!config || !supervisor || !agentdClient || !role) {
     return { ok: false as const, stage: 'prepare' as const, reason: 'unknown_character' };
@@ -545,7 +543,8 @@ async function recoverRole(id: string, repaired = false) {
     return { ok: false as const, stage: 'avatar' as const, reason: 'load_failed' };
   }
   const support = config.supportDir;
-  choosingRole = true;
+  const hold = owner ?? switcher?.hold();
+  if (!hold || !switcher?.ownsHold(hold)) return { ok: false as const, stage: 'prepare' as const, reason: 'busy' };
   try {
     if (!await verifyStartupRole(config, id)) return { ok: false as const, stage: 'prepare' as const, reason: 'invalid_package' };
     const client = new AgentdClient(agentdClient.runtimePath, 2);
@@ -592,7 +591,7 @@ async function recoverRole(id: string, repaired = false) {
   } finally {
     activatingAgentdRole = null;
     activatingRendererRole = null;
-    choosingRole = false;
+    if (!owner) hold.release();
   }
 }
 /** The shared MMD library baked into each new current character. */
@@ -1337,7 +1336,7 @@ const menus = shellMenus({
   processes: () => processStatus(config === null, agentdState, rendererState, [rendererState, agentdState,
     ...[...services?.values() ?? []].flatMap((s) => (s.supervised ? [s.state.kind === 'external' ? { kind: 'running' } as const : s.state] : []))]),
   link: hostLink, looks, switcher: switcher && {
-    get busy() { return choosingRole || switcher.busy; },
+    get busy() { return switcher.held || switcher.busy; },
     async switchOutcome(id) {
       const recovery = await recoverRole(id);
       if (recovery === null) return switcher.switchOutcome(id);

@@ -50,6 +50,13 @@ export interface SwitchFailure { target: string; stage: 'prepare' | 'avatar' | '
 export type SwitchOutcome = { kind: 'switched' } | { kind: 'failed'; stage: string; reason: string; detail?: string } | { kind: 'superseded' }
   | { kind: 'noAvatar' };
 
+export interface CharacterHold {
+  switchOutcome(id: string): Promise<SwitchOutcome>;
+  release(): void;
+}
+
+const heldFailure = { kind: 'failed', stage: 'prepare', reason: '正在导入动作，请在导入完成后再切换角色' } as const;
+
 type Reply = { kind: 'changed'; id: string } | { kind: 'failed'; id: string; reason: string; detail?: string };
 /** What a relaunch heard: the hello's character and fallback, or the renderer's failure before one (id null, also on timeout). */
 type Hello = { id: string | null; fallback?: Failure & { requested: string }; failure?: Failure };
@@ -119,8 +126,11 @@ export class CharacterSwitch {
   /** Seconds before a refused `POST /character` is tried again, doubled per refusal up to `agentdRetryMax`. */
   agentdRetry = 1;
   agentdRetryMax = 30;
-  /** While true `select` drops the choice: a motion import is rewriting the current character's package. */
-  held = false;
+  private toolHold = false;
+  private packageHold: CharacterHold | null = null;
+  /** While true, external choices are dropped during a package change or motion import. */
+  get held(): boolean { return this.toolHold || this.packageHold !== null; }
+  set held(value: boolean) { this.toolHold = value; }
   /** The renderer takes no `set_character` (efw): every switch restarts it as the new character. */
   restartOnly = false;
   /** Told `view` at every set of current, failure, busy, shown, pending and agentd. */
@@ -175,10 +185,27 @@ export class CharacterSwitch {
     this.change({ current: null, shown: null, pending: null, failure: null });
   }
 
+  /** Reserves the current selection through a package operation and its own prerequisite switch. */
+  hold(): CharacterHold | null {
+    if (this.held || this.busy) return null;
+    const hold: CharacterHold = {
+      switchOutcome: (id) => this.ownsHold(hold) ? this.chooseOutcome(id) : Promise.resolve(heldFailure),
+      release: () => { if (this.ownsHold(hold)) this.packageHold = null; },
+    };
+    this.packageHold = hold;
+    return hold;
+  }
+
+  ownsHold(hold: CharacterHold): boolean { return this.packageHold === hold; }
+
   /** The user picked `id`. */
   select(id: string): void {
     if (this._current === null) return this.ports.log(`character switch to ${id} ignored: no avatar hello yet`);
     if (this.held) return this.ports.log(`character switch to ${id} ignored: a motion import is running`);
+    this.choose(id);
+  }
+
+  private choose(id: string): void {
     this.pending = id;
     this.next();
   }
@@ -186,8 +213,13 @@ export class CharacterSwitch {
   /** `character.switchTo`: waits for the transaction; what became of `id`. */
   async switchOutcome(id: string): Promise<SwitchOutcome> {
     if (this._current === null) return { kind: 'noAvatar' };
-    if (this.held) return { kind: 'failed', stage: 'prepare', reason: '正在导入动作，请在导入完成后再切换角色' };
-    this.select(id);
+    if (this.held) return heldFailure;
+    return this.chooseOutcome(id);
+  }
+
+  private async chooseOutcome(id: string): Promise<SwitchOutcome> {
+    if (this._current === null) return { kind: 'noAvatar' };
+    this.choose(id);
     if (this._busy) await new Promise<void>((r) => this.idle.push(r));
     if (this._current === id) return { kind: 'switched' };
     const failure = this._failure?.target === id ? this._failure : null;

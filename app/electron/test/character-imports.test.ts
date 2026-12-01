@@ -14,6 +14,7 @@ import { type ImportProgress, parseProgress } from '../src/common/import-state.t
 import { MmdSync } from '../src/common/mmd-sync.ts';
 import { PageSession } from '../src/common/page.ts';
 import { PushSource } from '../src/common/push.ts';
+import type { CharacterHold, SwitchOutcome } from '../src/common/switch.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { readCatalog } from '../src/main/config.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
@@ -43,7 +44,7 @@ class Link implements AvatarHost {
 
 interface Fixture {
   dir: string; link: Link; calls: string[]; tools: string[][];
-  switcher: { busy: boolean; held: boolean; switchOutcome(): Promise<never> };
+  switcher: NonNullable<OpsContext['switcher']> & { busy: boolean; current: string | null };
   /** What the picker answers, in order; `files` and `folder` take the next one. */
   picks: (string[] | string | null)[];
   /** The options the picker was asked with. */
@@ -60,12 +61,20 @@ interface Fixture {
 }
 
 function fixture(o: { catalog?: boolean; link?: boolean; host?: () => string; mmdSync?: OpsContext['mmdSync']; preview?: OpsContext['preview'];
-  agentd?: OpsContext['agentd']; confirm?: OpsContext['confirm'] } = {}):
+  agentd?: OpsContext['agentd']; confirm?: OpsContext['confirm']; recoverRole?: NonNullable<OpsContext['library']>['recoverRole'] } = {}):
   Fixture {
   const dir = mkdtempSync(join(tmpdir(), 'imports-'));
   writeFileSync(join(dir, 'config.json'), '{}');
   const link = new Link(), calls: string[] = [], tools: string[][] = [];
-  const switcher = { busy: false, held: false, current: 'si', switchOutcome: async (): Promise<never> => { throw new Error('unused'); } };
+  const switcher: Fixture['switcher'] = {
+    busy: false, held: false, current: 'si',
+    switchOutcome: async (): Promise<SwitchOutcome> => { throw new Error('unused'); },
+    hold(): CharacterHold | null {
+      if (this.busy || this.held) return null;
+      this.held = true;
+      return { switchOutcome: (id) => this.switchOutcome(id), release: () => { this.held = false; } };
+    },
+  };
   const f = { dir, link, calls, tools, switcher, picks: [], asked: [], pushed: [], synced: [], rosters: 0,
     tool: () => ({ last: '', status: 1, stderr: 'no tool' }) } as unknown as Fixture;
   const picker: ImportPicker = {
@@ -106,6 +115,7 @@ function fixture(o: { catalog?: boolean; link?: boolean; host?: () => string; mm
       } },
     library: { catalog: o.catalog === false ? null : join(dir, 'library', 'current.json'), launched: 'si', characterName: 'Si',
       hookCommand: '', validationHost: o.host ?? (() => 'host-bin'), rosterChanged: () => { f.rosters += 1; },
+      recoverRole: o.recoverRole,
       runTool: async (script, args, progress) => {
         tools.push([script, ...args]);
         calls.push(`tool held=${switcher.held}`);
@@ -1133,7 +1143,7 @@ test('character.removePackage of the current character switches to the default f
   try {
     catalog(f, ['aster', 'birch', 'si'], 'birch');
     const asked: string[] = [];
-    const sw = f.switcher as unknown as { current: string; switchOutcome(id: string): Promise<unknown> };
+    const sw = f.switcher;
     sw.switchOutcome = async (id) => (asked.push(id), { kind: 'failed', stage: 'avatar', reason: 'load_failed', detail: 'boom' });
     assert.deepEqual(await f.call('character.removePackage', 'si'), { ok: false, reason: 'load_failed', detail: 'boom' });
     assert.deepEqual(f.tools, []);
@@ -1146,7 +1156,7 @@ test('character.removePackage of the current character switches to the default f
     // The default is the one removed: the first other character.
     catalog(f, ['aster', 'birch'], 'birch');
     sw.current = 'birch';
-    f.tool = () => removed(['birch']);
+    f.tool = () => removed(['aster']);
     assert.deepEqual(await f.call('character.removePackage', 'birch'), { ok: true });
     assert.equal(asked.at(-1), 'aster');
   } finally {
@@ -1155,13 +1165,170 @@ test('character.removePackage of the current character switches to the default f
 });
 
 test('character.removePackage of the last character restarts agentd and the renderer on the empty library', async () => {
-  const f = fixture();
+  let reads = 0;
+  const f = fixture({ agentd: { json: async () => {
+    reads++;
+    return { status: 200, body: { character: 'si' } };
+  } } as unknown as OpsContext['agentd'] });
   try {
     catalog(f, ['si'], 'si');
     f.tool = () => removed([]);
     assert.deepEqual(await f.call('character.removePackage', 'si'), { ok: true });
     assert.deepEqual(f.calls, ['tool held=true', 'log last character removed: restarting children', 'restart held=true', 'restartAvatar held=true']);
+    assert.equal(reads, 0);
     assert.equal(f.rosters, 1);
+  } finally {
+    await f.done();
+  }
+});
+
+test('character.removePackage owns the switch before reading /state and through publication', async () => {
+  const reading = Promise.withResolvers<void>();
+  const reply = Promise.withResolvers<void>();
+  let reads = 0;
+  const f = fixture({ agentd: { json: async () => {
+    reads++;
+    reading.resolve();
+    await reply.promise;
+    return { status: 200, body: { character: null } };
+  } } as unknown as OpsContext['agentd'] });
+  try {
+    catalog(f, ['aster', 'si'], 'si');
+    f.switcher.switchOutcome = async () => f.switcher.held
+      ? { kind: 'failed', stage: 'prepare', reason: '正在导入动作，请在导入完成后再切换角色' }
+      : { kind: 'switched' };
+    f.tool = (_script, args) => removed(args[1] === 'si' ? ['aster'] : []);
+    const first = f.call('character.removePackage', 'si');
+    await reading.promise;
+    const second = f.call('character.removePackage', 'aster');
+    const third = f.call('character.switchTo', 'aster');
+    f.picks = ['/package.endfield-character'];
+    const fourth = f.call('character.importPackage');
+    await new Promise((resolve) => setImmediate(resolve));
+    const heldWhileReading = f.switcher.held;
+    reply.resolve();
+    const [removedFirst, competingRemove, competingSwitch, competingImport] = await Promise.all([first, second, third, fourth]);
+    assert.equal(heldWhileReading, true);
+    assert.equal(reads, 1);
+    assert.deepEqual(removedFirst, { ok: true });
+    assert.deepEqual(competingRemove, { ok: false, reason: '角色正在切换，或另一个导入还没完成' });
+    assert.deepEqual(competingSwitch, { ok: false, stage: 'prepare', reason: '正在导入动作，请在导入完成后再切换角色' });
+    assert.deepEqual(competingImport, competingRemove);
+    assert.deepEqual(f.tools.map((call) => call[2]), ['si']);
+    assert.equal(f.switcher.held, false);
+  } finally {
+    reply.resolve();
+    await f.done();
+  }
+});
+
+test('character.removePackage uses the committed roster in both directions when another writer changes it', async () => {
+  for (const { before, id, committed } of [
+    { before: ['aster', 'si'], id: 'aster', committed: [] },
+    { before: ['si'], id: 'si', committed: ['aster'] },
+  ]) {
+    const f = fixture();
+    try {
+      f.switcher.current = null;
+      catalog(f, before, 'si');
+      f.tool = () => removed(committed);
+      assert.deepEqual(await f.call('character.removePackage', id), { ok: true });
+      assert.equal(f.calls.filter((call) => call.startsWith('restart')).length, committed.length === 0 ? 2 : 0);
+      assert.equal(f.switcher.held, false);
+    } finally {
+      await f.done();
+    }
+  }
+});
+
+test('character.removePackage reconciles a nonempty commit when the formerly sole active role is removed', async () => {
+  for (const shellCurrent of ['si', null]) {
+    let reads = 0;
+    const f = fixture({ agentd: { json: async () => {
+      reads++;
+      return { status: 200, body: { character: 'si' } };
+    } } as unknown as OpsContext['agentd'] });
+    try {
+      f.switcher.current = shellCurrent;
+      f.switcher.emptied = () => {
+        f.calls.push('emptied');
+        f.switcher.current = null;
+      };
+      catalog(f, ['si'], 'si');
+      f.tool = () => removed(['aster']);
+      assert.deepEqual(await f.call('character.removePackage', 'si'), { ok: true });
+      assert.equal(f.switcher.current, null);
+      assert.equal(reads, shellCurrent === null ? 1 : 0);
+      assert.deepEqual(f.calls.filter((call) => call === 'emptied' || call.startsWith('restart')),
+        ['emptied', 'restart held=true', 'restartAvatar held=true']);
+    } finally {
+      await f.done();
+    }
+  }
+});
+
+test('character.removePackage reconciles when the role switched to is missing from the committed roster', async () => {
+  const f = fixture();
+  try {
+    catalog(f, ['birch', 'si'], 'birch');
+    f.switcher.switchOutcome = async (target) => {
+      assert.equal(target, 'birch');
+      f.switcher.current = target;
+      return { kind: 'switched' };
+    };
+    f.switcher.emptied = () => { f.switcher.current = null; };
+    f.tool = () => removed(['cedar']);
+    assert.deepEqual(await f.call('character.removePackage', 'si'), { ok: true });
+    assert.equal(f.switcher.current, null);
+    assert.deepEqual(f.calls.filter((call) => call.startsWith('restart')), ['restart held=true', 'restartAvatar held=true']);
+  } finally {
+    await f.done();
+  }
+});
+
+test('character.removePackage releases ownership when the successful tool reply has no valid roster', async () => {
+  const f = fixture();
+  try {
+    catalog(f, ['si'], 'si');
+    f.tool = () => ({ last: '{}', status: 0, stderr: '' });
+    assert.deepEqual(await f.call('character.removePackage', 'si'),
+      { ok: false, reason: 'internal_error', detail: '角色工具未返回有效的卸载名册' });
+    assert.deepEqual(f.calls, ['tool held=true']);
+    assert.equal(f.switcher.held, false);
+  } finally {
+    await f.done();
+  }
+});
+
+test('character.importPackage shares the repairing import reservation with startup role recovery', async () => {
+  let hold: CharacterHold | undefined;
+  const f = fixture({ recoverRole: async (id, repaired, reservation) => {
+    assert.equal(id, 'si');
+    assert.equal(repaired, true);
+    assert.ok(reservation);
+    assert.equal(f.switcher.held, true);
+    hold = reservation;
+    assert.deepEqual(await f.call('character.removePackage', 'si'),
+      { ok: false, reason: '角色正在切换，或另一个导入还没完成' });
+    return { ok: true };
+  } });
+  try {
+    catalog(f, ['si'], 'si');
+    const b = batch(f);
+    b.listed[1]!.relation = 'damaged';
+    f.tool = (_script, args) => args[0] === 'check' ? b.check(args) : removed(['si']);
+    f.picks = [[b.dir, b.x, b.notes]];
+    const result = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
+    const install = await f.call('character.importPackage', { step: 'install', token: result.token, items: [{ index: 1, replace: true }] }) as {
+      ok: boolean; results: { id: string; outcome: string }[];
+    };
+    assert.equal(install.ok, true);
+    assert.equal(install.results.find((r) => r.id === 'si')?.outcome, 'installed');
+    assert.ok(hold);
+    const writes = f.tools.filter((call) => call[1] !== 'check');
+    assert.deepEqual(writes, [['character_tool.py', 'install', b.sources[1], '--library', LIBRARY(f),
+      '--validate-with', 'host-bin', '--replace', '--repair']]);
+    assert.equal(f.switcher.held, false);
   } finally {
     await f.done();
   }
@@ -1173,7 +1340,7 @@ test('character.removePackage of the last character empties the switch, so the n
     catalog(f, ['si'], 'si');
     f.tool = () => removed([]);
     let emptied = 0;
-    (f.switcher as unknown as { emptied(): void }).emptied = () => { emptied += 1; };
+    f.switcher.emptied = () => { emptied += 1; };
     await f.call('character.removePackage', 'si');
     assert.equal(emptied, 1);
   } finally {

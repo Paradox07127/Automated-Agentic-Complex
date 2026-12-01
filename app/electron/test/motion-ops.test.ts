@@ -94,7 +94,7 @@ function fixture(o: { link?: FakeLink | null; config?: Record<string, unknown>; 
   writeFileSync(join(dir, 'config.json'), JSON.stringify(o.config ?? { mute: false }));
   const link = o.link === undefined ? new FakeLink() : o.link;
   const tool: string[][] = [], calls: string[] = [];
-  const switcher = { busy: false, held: false, current: null, switchOutcome: async (): Promise<never> => { throw new Error('unused'); } };
+  const switcher = { busy: false, held: false, current: null, hold: () => assert.fail('unused'), switchOutcome: async () => assert.fail('unused') };
   const ctx: OpsContext = {
     surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null, store: null,
     diag: null, avatar: link, switcher,

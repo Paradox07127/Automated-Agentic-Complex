@@ -249,6 +249,11 @@ function context(surface: Surface): OpsContext {
       },
     },
     switcher: { busy: false, held: false, current: 'si',
+      hold() {
+        if (this.held) return null;
+        this.held = true;
+        return { switchOutcome: (id) => this.switchOutcome(id), release: () => { this.held = false; } };
+      },
       switchOutcome: async (id) => (id === 'cedar' ? { kind: 'failed', stage: 'avatar', reason: 'Missing resource' } : { kind: 'switched' }) },
     library: {
       catalog: join(dir, 'library', 'current.json'), launched: 'si', characterName: 'Si', hookCommand: "'python3' install_hooks.py",

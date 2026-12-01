@@ -12,7 +12,7 @@ import type { AgentdClient } from '../agentd/client.ts';
 import type { AgentStore } from '../agentd/store.ts';
 import type { ServiceActionResult } from '../services/supervisor.ts';
 import type { HelperReply } from '../helper/client.ts';
-import type { SwitchOutcome } from '../../common/switch.ts';
+import type { CharacterHold, CharacterSwitch } from '../../common/switch.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
 import type { AvatarHost, AvatarPlacement, LooksHost } from './avatar.ts';
 import type { LivePosePayload } from '../renderer/link.ts';
@@ -72,9 +72,9 @@ export interface OpsContext {
   processHistory?: { of(child: ProcessChild): ProcessReading[]; sampleIfDue?(): void } | null;
   /** Her appearance, layers, action switches and mod settings; null or absent without a renderer link. */
   looks?: LooksHost | null;
-  /** The character switch (CharacterSwitch); null or absent without a renderer link. `held` while a motion tool runs. */
-  switcher?: { readonly busy: boolean; held: boolean; readonly current: string | null; switchOutcome(id: string): Promise<SwitchOutcome>;
-    emptied?(): void } | null;
+  /** The character switch and its package reservation; null or absent without a renderer link. */
+  switcher?: Pick<CharacterSwitch, 'busy' | 'held' | 'current' | 'hold' | 'switchOutcome'> &
+    Partial<Pick<CharacterSwitch, 'emptied'>> | null;
   /** The shared MMD library's bake into the current character and its `sync` events; null or absent without a library. */
   mmdSync?: { sync: MmdSync; events: EventSource } | null;
   /** Where she stands on the desktop; null or absent without a renderer link. */
@@ -115,7 +115,7 @@ export interface OpsContext {
     /** The library's characters changed: reads again the roster the renderer launches from. */
     rosterChanged(): void;
     /** Starts a deliberately empty runtime as the chosen, revalidated role. Null for an ordinary switch. */
-    recoverRole?(id: string, repaired?: boolean): Promise<{ ok: true } | { ok: false; stage: 'prepare' | 'avatar'; reason: string } | null>;
+    recoverRole?(id: string, repaired?: boolean, hold?: CharacterHold): Promise<{ ok: true } | { ok: false; stage: 'prepare' | 'avatar'; reason: string } | null>;
   } | null;
   /** Asks the user natively; true to go on. */
   confirm(text: string): Promise<boolean>;
