@@ -95,19 +95,60 @@ class DeployFilesTest(unittest.TestCase):
             self.assertTrue((root/'output/plain/runtime-zh-v5dev.yaml').is_file())
 
     def test_documented_token_commands_include_both_destinations(self):
-        root=HERE.parents[1]
-        with tempfile.TemporaryDirectory() as tmp:
-            ssh=pathlib.Path(tmp)/'ssh'
-            ssh.write_text('#!/bin/sh\nexit 0\n')
+        import contextlib
+        import io
+        import runpy
+        from unittest import mock
+
+        root = HERE.parents[1]
+        agentd = root/'agent/agentd'
+        cli = agentd/'tools/tts_token.py'
+        with (tempfile.TemporaryDirectory() as tmp, mock.patch.dict(sys.modules),
+              mock.patch.object(sys, 'path', [str(agentd), *sys.path])):
+            from infra import secrets
+
+            scratch = pathlib.Path(tmp)
+            ssh = scratch/'ssh'
+            ssh_call = scratch/'ssh-call'
+            token_file = scratch/'tts-token'
+            ref_file = scratch/'tts-token.ref'
+            ssh.write_text('#!/bin/sh\nIFS= read -r token || exit 1\n'
+                           'printf "%s\\n" "$@" "$token" > "$AAC_TEST_SSH_CALL"\n', encoding='utf-8')
             ssh.chmod(0o755)
-            env={'PATH':tmp,'AAC_TTS_TOKEN_FILE':str(pathlib.Path(tmp)/'tts-token')}
-            for name in ('docs/architecture/agentd.md','docs/architecture/agentd.en.md'):
-                commands=re.findall(r'`[^`\n]*tts_token\.py ((?:push|rotate)[^`\n]*)`',(root/name).read_text())
-                self.assertTrue(commands,name)
-                for command in commands:
-                    run=subprocess.run([sys.executable,'-I',str(root/'agent/agentd/tools/tts_token.py'),*shlex.split(command)],
-                                       env=env,capture_output=True,text=True)
-                    self.assertEqual(run.returncode,0,run.stderr)
+            env = {'PATH': tmp, 'AAC_TTS_TOKEN_FILE': str(token_file), 'AAC_TEST_SSH_CALL': str(ssh_call)}
+            store = secrets.MemorySecrets()
+            unexpected_store = AssertionError('documentation command requested the system credential store')
+            with (mock.patch.dict(os.environ, env, clear=True),
+                  mock.patch.object(secrets, 'system_store', side_effect=unexpected_store)):
+                main = runpy.run_path(str(cli))['main']
+                for name in ('docs/architecture/agentd.md', 'docs/architecture/agentd.en.md'):
+                    commands = re.findall(r'`[^`\n]*tts_token\.py ((?:push|rotate)[^`\n]*)`',
+                                          (root/name).read_text(encoding='utf-8'))
+                    self.assertTrue(commands, name)
+                    for command in commands:
+                        documented_action, *args = shlex.split(command)
+                        # The published push example also supplies the destination for a rotation.
+                        for action in dict.fromkeys((documented_action, 'rotate')):
+                            with self.subTest(doc=name, command=command, action=action):
+                                previous_ref = ref_file.read_text(encoding='utf-8').strip() if ref_file.exists() else None
+                                ssh_call.unlink(missing_ok=True)
+                                with (mock.patch.object(sys, 'argv', [str(cli), action, *args]),
+                                      contextlib.redirect_stdout(io.StringIO())):
+                                    main(secret_store=store)
+                                host = args[args.index('--ssh') + 1]
+                                remote = args[args.index('--remote') + 1]
+                                ref = ref_file.read_text(encoding='utf-8').strip()
+                                self.assertRegex(ref, r'^[0-9a-f]{32}$')
+                                self.assertFalse(token_file.exists())
+                                actual_host, script, sent_token = ssh_call.read_text(encoding='utf-8').splitlines()
+                                self.assertEqual(actual_host, host)
+                                self.assertTrue(script.endswith(' ' + shlex.quote(remote)), script)
+                                self.assertTrue(sent_token)
+                                self.assertEqual(store.get('tts-' + ref), sent_token.encode())
+                                if previous_ref and action == 'rotate':
+                                    self.assertNotEqual(ref, previous_ref)
+                                    self.assertIsNone(store.get('tts-' + previous_ref))
+        self.assertFalse(scratch.exists())
 
     def test_listen_address_argument(self):
         tree=ast.parse((HERE/'serve_tts.py').read_text())
