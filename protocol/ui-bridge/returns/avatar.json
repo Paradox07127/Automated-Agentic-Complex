@@ -124,6 +124,7 @@
         "active": true,
         "voice": true,
         "stage": true,
+        "bytes": 431030272,
         "appearances": [
           {
             "id": "default",
@@ -179,6 +180,18 @@
     "value": {
       "ok": false,
       "reason": "fake bridge"
+    }
+  },
+  {
+    "op": "character.exportPackage",
+    "surface": "main",
+    "args": [
+      "si"
+    ],
+    "value": {
+      "ok": true,
+      "file": "/Users/demo/Downloads/si-1.2.116.endfield-character",
+      "stripped": 1
     }
   },
   {

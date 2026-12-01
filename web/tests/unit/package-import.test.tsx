@@ -10,6 +10,7 @@ import { HeadStrip, type HeadStripProps } from '../../src/pages/character/HeadSt
 import { PackageDialog, usePackageImport } from '../../src/pages/character/PackageImport';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { Stage } from '../../src/pages/character/Stage';
+import { ToastHost } from '../../src/shell/toast';
 
 const noop = () => {};
 const src = (file: string) => ({ source: `/picked/${file}`, file });
@@ -240,8 +241,35 @@ describe('the character page', () => {
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: `卸载 ${other.name}` })));
     const reads = list.mock.calls.length;
     await act(async () => void fireEvent.click(within(screen.getByRole('dialog', { name: `卸载 ${other.name}？` })).getByRole('button', { name: '卸载' })));
-    expect(remove).toHaveBeenCalledWith(other.id);
+    expect(remove).toHaveBeenCalledWith(other.id, false);
     await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
+    // 同时删除…的记忆和状态 is off by default; on, the uninstall asks agentd to delete them too.
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^切换角色/ })));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: `卸载 ${other.name}` })));
+    const again = screen.getByRole('dialog', { name: `卸载 ${other.name}？` });
+    const forget = within(again).getByRole('switch', { name: `同时删除 ${other.name} 的记忆和状态` });
+    expect(forget.getAttribute('aria-checked')).toBe('false');
+    await act(async () => void fireEvent.click(forget));
+    await act(async () => void fireEvent.click(within(again).getByRole('button', { name: '卸载' })));
+    expect(remove).toHaveBeenLastCalledWith(other.id, true);
+  });
+
+  it('exports a character from 全部角色 and says where it went and what it left out', async () => {
+    const roster = await bridge.character.list();
+    const other = roster.find((c) => !c.active)!;
+    const exported = vi.spyOn(bridge.character, 'exportPackage').mockResolvedValue({ ok: true, file: '/Users/demo/Downloads/x.endfield-character', stripped: 2 });
+    const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <ToastHost />
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: /^切换角色/ })));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: `导出 ${other.name}` })));
+    expect(exported).toHaveBeenCalledWith(other.id);
+    expect(screen.queryByRole('dialog', { name: '全部角色' })).toBeNull();
+    await waitFor(() => expect(document.body.textContent).toContain('已导出到 /Users/demo/Downloads/x.endfield-character，本机导入的 2 套外观没有导出'));
   });
 
   it('reads her actions again once her own package was replaced under the same id', async () => {

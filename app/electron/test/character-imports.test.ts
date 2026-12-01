@@ -1,7 +1,7 @@
 // `character.importMotion`, `importOutfit`, `removeOutfit` and `mmd.scan`, `importScan`, `setMedia`, `detail` against a fake picker,
 // fake tools and a fake link.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { flushLogs } from '../src/main/log.ts';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -58,7 +58,8 @@ interface Fixture {
   done(): Promise<void>;
 }
 
-function fixture(o: { catalog?: boolean; link?: boolean; host?: () => string; mmdSync?: OpsContext['mmdSync']; preview?: OpsContext['preview'] } = {}):
+function fixture(o: { catalog?: boolean; link?: boolean; host?: () => string; mmdSync?: OpsContext['mmdSync']; preview?: OpsContext['preview'];
+  agentd?: OpsContext['agentd'] } = {}):
   Fixture {
   const dir = mkdtempSync(join(tmpdir(), 'imports-'));
   writeFileSync(join(dir, 'config.json'), '{}');
@@ -85,9 +86,15 @@ function fixture(o: { catalog?: boolean; link?: boolean; host?: () => string; mm
       const next = f.picks.shift();
       return Array.isArray(next) ? next : [];
     },
+    saveAs: async (options) => {
+      calls.push(`pick held=${switcher.held}`);
+      f.asked.push({ ...options });
+      const next = f.picks.shift();
+      return typeof next === 'string' ? next : null;
+    },
   };
   const ctx: OpsContext = {
-    surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null, store: null,
+    surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: o.agentd ?? null, store: null,
     diag: null, avatar: o.link === false ? null : link, switcher: o.link === false ? null : switcher, mmdSync: o.mmdSync, preview: o.preview,
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => { calls.push(`restart held=${switcher.held}`); }, avatar: () => ({ kind: 'running' }),
       restartAvatar: () => {
@@ -1068,6 +1075,89 @@ test('character.removePackage of the last character restarts agentd and the rend
   }
 });
 
+test('character.removePackage of the last character empties the switch, so the next import restarts the children', async () => {
+  const f = fixture();
+  try {
+    catalog(f, ['si'], 'si');
+    f.tool = () => removed([]);
+    let emptied = 0;
+    (f.switcher as unknown as { emptied(): void }).emptied = () => { emptied += 1; };
+    await f.call('character.removePackage', 'si');
+    assert.equal(emptied, 1);
+  } finally {
+    await f.done();
+  }
+});
+
+test('character.removePackage is busy while the shared MMD library bakes into her, and runs nothing', async () => {
+  const b = baking();
+  const f = fixture({ mmdSync: b.mmd });
+  try {
+    catalog(f, ['aster', 'si'], 'si');
+    const done = b.start();
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(await f.call('character.removePackage', 'si'), { ok: false, reason: 'busy', detail: '正在为角色转换共享库中的 MMD 动作' });
+    assert.deepEqual(f.tools, []);
+    b.end();
+    await done;
+  } finally {
+    await f.done();
+  }
+});
+
+/** agentd as removePackage reads and writes it: `si` is current; `status(path)` answers each DELETE, logged in `calls`. */
+function agentdFake(calls: string[], status: (path: string) => number = () => 200): OpsContext['agentd'] {
+  return { json: async (method: string, path: string) => {
+    if (method === 'GET') return { status: 200, body: { character: 'si' } };
+    calls.push(`${method} ${path}`);
+    return { status: status(path), body: {} };
+  } } as unknown as OpsContext['agentd'];
+}
+
+test('character.removePackage with forget deletes her memory facts and state after the package, before any restart', async () => {
+  const calls: string[] = [];
+  const f = fixture({ agentd: agentdFake(calls) });
+  try {
+    catalog(f, ['aster', 'si'], 'si');
+    f.tool = () => (calls.push('tool'), removed(['si']));
+    assert.deepEqual(await f.call('character.removePackage', 'aster', true), { ok: true });
+    assert.deepEqual(calls, ['tool', 'DELETE /memory?scope=facts&owner=aster', 'DELETE /characters/aster/state']);
+    calls.length = 0;
+    assert.deepEqual(await f.call('character.removePackage', 'aster', false), { ok: true });
+    assert.deepEqual(calls, ['tool']);
+    calls.length = 0;
+    catalog(f, ['si'], 'si');
+    f.tool = () => (calls.push('tool'), removed([]));
+    f.calls.length = 0;
+    await f.call('character.removePackage', 'si', true);
+    assert.deepEqual(calls, ['tool', 'DELETE /memory?scope=facts&owner=si', 'DELETE /characters/si/state']);
+    assert.ok(f.calls.includes('restart held=true'));
+  } finally {
+    await f.done();
+  }
+});
+
+test('character.removePackage with forget: a refused delete leaves the package uninstalled and says what was not deleted', async () => {
+  const calls: string[] = [];
+  const f = fixture({ agentd: agentdFake(calls, (path) => (path.endsWith('/state') ? 503 : 200)) });
+  try {
+    catalog(f, ['aster', 'si'], 'si');
+    f.tool = () => removed(['si']);
+    assert.deepEqual(await f.call('character.removePackage', 'aster', true), { ok: true, forgetFailed: 'DELETE /characters/aster/state 503' });
+    assert.equal(f.rosters, 1);
+  } finally {
+    await f.done();
+  }
+  const none = fixture();
+  try {
+    catalog(none, ['aster', 'si'], 'si');
+    none.tool = () => removed(['si']);
+    assert.deepEqual(await none.call('character.removePackage', 'aster', true), { ok: true, forgetFailed: '后台未连接' });
+  } finally {
+    await none.done();
+  }
+});
+
 test('character.removePackage: bad_args for a bad id, busy while switching, character_tool\'s reason, no library', async () => {
   const f = fixture();
   try {
@@ -1088,5 +1178,59 @@ test('character.removePackage: bad_args for a bad id, busy while switching, char
     assert.deepEqual(await none.call('character.removePackage', 'si'), { ok: false, reason: '没有配置角色目录' });
   } finally {
     await none.done();
+  }
+});
+
+/** `id`'s package at version 1.0.0 under the fixture's library, as `catalog` names it. */
+function packageDir(f: Fixture, id: string): string {
+  const dir = join(LIBRARY(f), 'packages', id, '1.0.0');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'character.json'), JSON.stringify({ id, version: '1.0.0', display: { name: { 'zh-Hans': id } } }));
+  return dir;
+}
+
+test('character.exportPackage asks where to save, exports beside it under another name, then moves it over the chosen file', async () => {
+  const f = fixture();
+  try {
+    catalog(f, ['aster', 'si'], 'si');
+    const pkg = packageDir(f, 'aster');
+    const out = join(f.dir, 'out');
+    writeFileSync(`${out}.endfield-character`, 'old');
+    f.tool = (_script, args) => (writeFileSync(args[3]!, 'zip'), { last: JSON.stringify({ file: args[3], stripped_appearances: ['mod_1'] }), status: 0, stderr: '' });
+    f.picks = [out];
+    assert.deepEqual(await f.call('character.exportPackage', 'aster'), { ok: true, file: `${out}.endfield-character`, stripped: 1 });
+    assert.deepEqual(f.asked, [{ title: '导出角色包', name: 'aster-1.0.0.endfield-character' }]);
+    const [[script, command, source, flag, partial]] = f.tools as [string[]];
+    assert.deepEqual([script, command, source, flag], ['character_tool.py', 'export', realpathSync(pkg), '--output']);
+    assert.equal(dirname(partial!), f.dir);
+    assert.ok(partial!.endsWith('.endfield-character'));
+    assert.equal(readFileSync(`${out}.endfield-character`, 'utf8'), 'zip');
+    assert.deepEqual(readdirSync(f.dir).filter((n) => n.startsWith('.')), []);
+    assert.deepEqual(f.calls, ['pick held=false', 'tool held=true']);
+    assert.equal(f.switcher.held, false);
+  } finally {
+    await f.done();
+  }
+});
+
+test('character.exportPackage: cancelled runs nothing; a failed export keeps the chosen file and leaves no partial one; unknown id', async () => {
+  const f = fixture();
+  try {
+    catalog(f, ['aster', 'si'], 'si');
+    packageDir(f, 'aster');
+    f.picks = [null];
+    assert.deepEqual(await f.call('character.exportPackage', 'aster'), { ok: false, reason: 'cancelled' });
+    assert.deepEqual(f.tools, []);
+    const out = join(f.dir, 'kept.endfield-character');
+    writeFileSync(out, 'old');
+    f.tool = (_script, args) => (writeFileSync(args[3]!, 'half'), { last: '', status: 2, stderr: 'definition_sha_mismatch: character.json\n' });
+    f.picks = [out];
+    assert.deepEqual(await f.call('character.exportPackage', 'aster'), { ok: false, reason: 'definition_sha_mismatch', detail: 'character.json' });
+    assert.equal(readFileSync(out, 'utf8'), 'old');
+    assert.deepEqual(readdirSync(f.dir).filter((n) => n.startsWith('.')), []);
+    assert.deepEqual(await f.call('character.exportPackage', 'birch'), { ok: false, reason: 'unknown_character', detail: 'birch' });
+    assert.deepEqual(await f.call('character.exportPackage', 7), err('bad_args', 'character.exportPackage'));
+  } finally {
+    await f.done();
   }
 });

@@ -1,6 +1,6 @@
 // character.*, mmd.* and onboarding.* ops, over fakes of agentd and the tools.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -76,6 +76,9 @@ function setUp(dir: string, fake: Fake, surface: Surface = 'main') {
   return (op: string, ...args: unknown[]) => handle(surface, { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
 }
 
+/** The size of `id`'s character.json in the fixture's library, its package's only file. */
+const bytes = (dir: string, id: string) => statSync(join(dir, 'library', id, 'character.json')).size;
+
 function withDir(body: (dir: string, fake: Fake) => Promise<void>): () => Promise<void> {
   return async () => {
     const dir = mkdtempSync(join(tmpdir(), 'character-'));
@@ -100,9 +103,12 @@ function withDir(body: (dir: string, fake: Fake) => Promise<void>): () => Promis
 
 test('character.list reads the library, marks agentd\'s character, says which has a voice and gives each its character.json version; an empty library lists none', withDir(async (dir, fake) => {
   const call = setUp(dir, fake);
+  // bytes: every file under her package directory, nested ones included.
+  mkdirSync(join(dir, 'library', 'si', 'runtime'));
+  writeFileSync(join(dir, 'library', 'si', 'runtime', 'blob.bin'), Buffer.alloc(1000));
   assert.deepEqual(await call('character.list'), { ok: true, value: [
-    { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, appearances: [], voice: true, stage: false },
-    { id: 'cedar', name: '陈', en: '', version: '', active: false, appearances: [], voice: false, stage: false },
+    { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, appearances: [], voice: true, stage: false, bytes: bytes(dir, 'si') + 1000 },
+    { id: 'cedar', name: '陈', en: '', version: '', active: false, appearances: [], voice: false, stage: false, bytes: bytes(dir, 'cedar') },
   ] });
   fake.character = undefined;
   assert.equal(((await call('character.list')) as { value: { active: boolean }[] }).value[0]!.active, false, 'no switch: none is current');
@@ -134,15 +140,15 @@ test('character.list gives the current character the appearances and the worn ap
     hiddenLayers: ['bag'] };
   const call = setUp(dir, fake);
   assert.deepEqual(await call('character.list'), { ok: true, value: [
-    { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, voice: true, stage: false,
+    { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, voice: true, stage: false, bytes: bytes(dir, 'si'),
       appearances: [{ id: 'default', name: '默认', desc: '常服', kind: 'outfit' }, { id: 'summer', name: '夏装', desc: '' }],
       layers: [{ id: 'coat', name: '外套', visible: true }, { id: 'bag', name: '包', visible: false }] },
-    { id: 'cedar', name: '陈', en: '', version: '', active: false, appearances: [], voice: false, stage: false },
+    { id: 'cedar', name: '陈', en: '', version: '', active: false, appearances: [], voice: false, stage: false, bytes: bytes(dir, 'cedar') },
   ] });
   // While the renderer still shows another character its lists are not this one's.
   fake.avatar.currentCharacter = 'cedar';
   assert.deepEqual(((await call('character.list')) as { value: Record<string, unknown>[] }).value[0],
-    { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, appearances: [], voice: true, stage: false });
+    { id: 'si', name: '斯', en: 'Si', version: '1.2.2', active: true, appearances: [], voice: true, stage: false, bytes: bytes(dir, 'si') });
 }));
 
 test('character.list gives an imported appearance the warnings of its import report in the package; an unreadable report fails the list', withDir(async (dir, fake) => {

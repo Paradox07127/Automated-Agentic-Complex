@@ -6,7 +6,7 @@ import { failureLine, parseFailure } from '../../domain/errorText';
 import { useDemo } from '../../shell/demo';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
-import { Btn, ErrBar, Menu, Spinner } from '../../ui';
+import { Btn, ErrBar, Menu, Spinner, Switch } from '../../ui';
 import { PowerState, TrainingRoom } from '../../ui/game';
 import { failure, readRunningTasks, readState } from './api';
 import { CharacterSettings } from './CharacterSettings';
@@ -33,6 +33,20 @@ const NO_ROSTER: Roster = [];
 /** Supervisor child states in which the avatar is not running. */
 export const DOWN = /^(stopped|backoff|portInUse|failed)/;
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
+/** A rejected bridge call in one line. */
+const opFailure = (e: unknown) => failureLine({ code: codeOf(e) ?? '', detail: (e as { detail?: string } | null)?.detail });
+
+/** The uninstall confirm's 同时删除…的记忆和状态: off unless switched on. */
+function ForgetRow({ name, onChange }: { name: string; onChange: (on: boolean) => void }) {
+  const [on, setOn] = useState(false);
+  const label = `同时删除 ${name} 的记忆和状态`;
+  return (
+    <div className={styles.forget}>
+      <span aria-hidden="true">{label}</span>
+      <Switch checked={on} label={label} onChange={(v) => (setOn(v), onChange(v))} />
+    </div>
+  );
+}
 /** The `ok` demo opens with two unsaved switches, as the prototype does. */
 const OK_SEED = { stretch: false, watch: true };
 
@@ -124,24 +138,37 @@ export function CharacterPage() {
   const importPackage = () => packages.start(false);
   const removePackage = (c: CharacterProfile) => {
     const last = roster?.length === 1;
+    let forget = false;
     fb.ask({
       title: `卸载 ${c.name}？`,
-      note: `角色包会从本机删除，${c.name} 的记忆和设置保留，重新导入后恢复。${last ? '这是最后一个角色，卸载后桌面上不再显示角色。' : c.id === cur ? '卸载前会先切换到其他角色。' : ''}`,
+      note: `角色包会从本机删除。${last ? '这是最后一个角色，卸载后桌面上不再显示角色。' : c.id === cur ? '卸载前会先切换到其他角色。' : ''}`,
+      children: <ForgetRow name={c.name} onChange={(on) => (forget = on)} />,
       danger: true,
       confirmLabel: '卸载',
       onConfirm: () =>
         void getBridge()
-          .character.removePackage(c.id)
+          .character.removePackage(c.id, forget)
           .then(
             (r) => {
               if (!r.ok) return fb.toast(`卸载未完成：${failureLine(parseFailure(r.reason))}`, { severity: 'danger', persistent: true });
-              fb.toast(`已卸载 ${c.name}`);
+              if (r.forgetFailed) fb.toast(`已卸载 ${c.name}，但记忆和状态没有删掉：${r.forgetFailed}`, { severity: 'danger', persistent: true });
+              else fb.toast(`已卸载 ${c.name}`);
               void qc.invalidateQueries({ queryKey: ['character'] });
             },
-            (e: unknown) => fb.toast(`卸载未完成：${failureLine({ code: codeOf(e) ?? '', detail: (e as { detail?: string } | null)?.detail })}`, { severity: 'danger' }),
+            (e: unknown) => fb.toast(`卸载未完成：${opFailure(e)}`, { severity: 'danger' }),
           ),
     });
   };
+  const exportPackage = (c: CharacterProfile) =>
+    void getBridge()
+      .character.exportPackage(c.id)
+      .then(
+        (r) => {
+          if (!r.ok) return r.reason === 'cancelled' ? undefined : fb.toast(`导出未完成：${failureLine({ code: r.reason, detail: r.detail })}`, { severity: 'danger', persistent: true });
+          fb.toast(`已导出到 ${r.file}${r.stripped > 0 ? `，本机导入的 ${r.stripped} 套外观没有导出` : ''}`);
+        },
+        (e: unknown) => fb.toast(`导出未完成：${opFailure(e)}`, { severity: 'danger' }),
+      );
   // 设定's tab bar has the tabs CharacterSettings draws rows for, and lights the one it falls back to.
   const setN = useCharSettings(isCharTab(tab)).q.data;
   const setTabs = setN ? presentTabs(setN) : CHAR_TABS.map((t) => t.id);
@@ -186,6 +213,7 @@ export function CharacterPage() {
           // ImportPane's 导入文件夹 passes `folder` through Operator.
           onImportPackage={packages.start}
           onRemovePackage={removePackage}
+          onExportPackage={exportPackage}
           chains={<MotionSettings character={cur} switching={switching} offline={offline} toast={fb.toast} />}
           pane={isPane(pane) ? pane : 'overview'}
           {...(row && pane === 'motion' ? { motionRow: row } : {})}

@@ -101,3 +101,12 @@
 .body > [data-stub='ErrBar'] {
   margin: var(--ef-sp-16) var(--ef-space-page);
 }
+
+/* The uninstall confirm's switch row. */
+.forget {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ef-sp-12);
+  margin-top: var(--ef-sp-12);
+}

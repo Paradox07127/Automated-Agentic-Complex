@@ -2,7 +2,8 @@
 // config.json, package import, motion, MMD and outfit import, the shared MMD library's list and its bake into the current
 // character, her expressions; `motion.tryGenerate`; `voice.importPack`. The previews are not here.
 import { createHash, randomUUID } from 'node:crypto';
-import { lstatSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
+import { lstatSync, mkdirSync, realpathSync, renameSync, rmSync } from 'node:fs';
+import { lstat, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, posix } from 'node:path';
 import { BridgeFailure } from '../../common/bridge.ts';
@@ -51,6 +52,8 @@ export interface ImportPicker {
   folder(o: { title: string; message: string }): Promise<string | null>;
   /** Files, folders or both where one panel takes both, else files or a folder as `folder` says; empty when cancelled. */
   filesOrFolder(o: { title: string; message: string; extensions: string[]; folder: boolean }): Promise<string[]>;
+  /** The file to write, `name` suggested; null when cancelled. */
+  saveAs(o: { title: string; name: string }): Promise<string | null>;
 }
 
 /** Electron's open panel, on the focused window when there is one. */
@@ -67,6 +70,13 @@ export const electronPicker: ImportPicker = {
   files: (o) => openPanel(o.title, o.message, o.multiple ? ['openFile', 'multiSelections'] : ['openFile'], o.extensions),
   folder: async (o) => (await openPanel(o.title, o.message, ['openDirectory']))[0] ?? null,
   filesOrFolder: (o) => openPanel(o.title, o.message, filesOrFolderProperties(o.folder), o.extensions),
+  saveAs: async (o) => {
+    const { BrowserWindow, dialog } = await import('electron');
+    const options = { title: o.title, defaultPath: o.name };
+    const window = BrowserWindow.getFocusedWindow();
+    const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
+    return result.canceled || !result.filePath ? null : result.filePath;
+  },
 };
 
 interface Imports { tracker: ImportTracker; events: PushSource }
@@ -188,6 +198,26 @@ async function currentCharacter(ctx: OpsContext): Promise<string | null> {
     }
   } catch { /* falls back */ }
   return ctx.switcher?.current ?? null;
+}
+
+/** The bytes of every file under a package directory, by its real path: an installed version directory never changes. */
+const packageSizes = new Map<string, Promise<number>>();
+function packageBytes(dir: string): Promise<number> {
+  let size = packageSizes.get(dir);
+  if (size === undefined) {
+    size = (async () => {
+      let total = 0;
+      for (const e of await readdir(dir, { recursive: true, withFileTypes: true })) {
+        if (e.isFile()) total += (await lstat(join(e.parentPath, e.name))).size;
+      }
+      return total;
+    })().catch((e: unknown) => {
+      packageSizes.delete(dir);
+      throw e;
+    });
+    packageSizes.set(dir, size);
+  }
+  return size;
 }
 
 /** The directory of the library's `current.json`, which the tools take as `--library`. */
@@ -476,6 +506,20 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     return character;
   }
 
+  /** Deletes `id`'s memory facts and state in agentd; null when both went, else the first delete that did not. */
+  async function forgetCharacter(id: string): Promise<string | null> {
+    if (!ctx.agentd) return '后台未连接';
+    for (const path of [`/memory?scope=facts&owner=${id}`, `/characters/${id}/state`]) {
+      try {
+        const reply = await ctx.agentd.json('DELETE', path);
+        if (reply.status !== 200) return `DELETE ${path} ${reply.status}`;
+      } catch (e) {
+        return `DELETE ${path} ${e instanceof Error ? e.message : String(e)}`;
+      }
+    }
+    return null;
+  }
+
   /** A package not imported: a log line and an `import_failed` record. */
   function importFailed(source: string, failure: Failure): void {
     ctx.log(`character import ${source} failed: ${failure.code}${failure.detail !== undefined ? `: ${failure.detail}` : ''}`);
@@ -579,7 +623,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       try {
         const doc = readCatalogDocument(catalog);
         const realRoot = realpathSync(dirname(catalog));
-        return doc.entries.map((entry) => {
+        return await Promise.all(doc.entries.map(async (entry) => {
           const { pkgDir: defDir, json: parsed } = readCatalogEntry(doc.root, entry, {
             onEscape: () => new Error('missing_or_escaping_file'),
           });
@@ -598,9 +642,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           try {
             stage = pkgDir !== null && hasStage(pkgDir, parsed, entry.id);
           } catch { /* an unreadable bundle or presentation document: no showcase */ }
-          const listed = { ...characterEntry(parsed, entry.id, active), version: typeof version === 'string' ? version : '', stage, ...art };
+          const listed = { ...characterEntry(parsed, entry.id, active), version: typeof version === 'string' ? version : '', stage, ...art,
+            ...(pkgDir !== null && { bytes: await packageBytes(pkgDir) }) };
           return active ? { ...listed, ...looksOf(ctx, entry.id, defDir) } : listed;
-        });
+        }));
       } catch (e) {
         throw new BridgeFailure('failed', e instanceof Error ? e.message : String(e));
       }
@@ -665,15 +710,22 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       }
       return { ok: true };
     },
-    /** Uninstalls `id`'s package; her memory and settings stay. The current character is first switched to the default, or to
-     *  the first other one when she is the default; with the last one gone agentd and the renderer start again on the empty library. */
-    'character.removePackage': async ([of]) => {
+    /** Uninstalls `id`'s package; with `forget` agentd also deletes her memory facts and state, else they stay. The current
+     *  character is first switched to the default, or to the first other one when she is the default; with the last one gone
+     *  agentd and the renderer start again on the empty library. `forgetFailed` says which delete did not happen. */
+    'character.removePackage': async ([of, forget]) => {
       const id = characterArg(of);
-      if (id === null) throw new BridgeFailure('bad_args', 'character.removePackage');
+      if (id === null || (forget !== undefined && typeof forget !== 'boolean')) throw new BridgeFailure('bad_args', 'character.removePackage');
       const catalog = ctx.library?.catalog;
       if (!catalog) return { ok: false, reason: '没有配置角色目录' };
       const sw = ctx.switcher;
       if (sw && (sw.busy || sw.held)) return { ok: false, reason: '角色正在切换，或另一个导入还没完成' };
+      try {
+        ctx.mmdSync?.sync.checkIdle();
+      } catch (e) {
+        if (e instanceof MotionFailureError) return { ok: false, ...e.failure };
+        throw e;
+      }
       const doc = readCatalogDocument(catalog);
       const others = doc.entries.map((e) => e.id).filter((x) => x !== id);
       if (others.length > 0 && await currentCharacter(ctx) === id) {
@@ -683,6 +735,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (outcome.kind === 'failed') return { ok: false, reason: outcome.reason, ...(outcome.detail !== undefined && { detail: outcome.detail }) };
         if (outcome.kind !== 'switched') return { ok: false, reason: outcome.kind === 'noAvatar' ? NOT_LINKED : CHANGED };
       }
+      let forgetFailed: string | null = null;
       if (sw) sw.held = true;
       try {
         const reply = await ctx.library!.runTool('character_tool.py', ['remove', id, '--library', dirname(catalog)]);
@@ -692,15 +745,53 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         }
         ctx.library!.rosterChanged();
         ctx.preview?.packagesChanged();
+        // Before the restart below, which takes agentd away.
+        if (forget === true) forgetFailed = await forgetCharacter(id);
         if (others.length === 0 && ctx.supervisor) {
           ctx.log('last character removed: restarting children');
+          sw?.emptied?.();
           ctx.supervisor.restart();
           ctx.supervisor.restartAvatar?.();
         }
       } finally {
         if (sw) sw.held = false;
       }
-      return { ok: true };
+      return { ok: true, ...(forgetFailed !== null && { forgetFailed }) };
+    },
+    /** Writes `id`'s package as a `.endfield-character` where the user chooses, without the appearances imported on this
+     *  machine (`stripped` counts them); an existing file there is replaced only once the export has succeeded. */
+    'character.exportPackage': async ([of]) => {
+      const id = characterArg(of);
+      if (id === null) throw new BridgeFailure('bad_args', 'character.exportPackage');
+      const catalog = ctx.library?.catalog;
+      if (!catalog) return { ok: false, reason: '没有配置角色目录' };
+      const missing = missingComponent(ctx);
+      if (missing !== null) return { ok: false, reason: `角色包导出失败：${missing}` };
+      const found = loadCatalogCharacter(catalog, id, { strictSymlinks: true });
+      if (found === null) return { ok: false, reason: 'unknown_character', detail: id };
+      const version = typeof found.json.version === 'string' ? found.json.version : '';
+      const chosen = await picker.saveAs({ title: '导出角色包', name: `${id}-${version}.endfield-character` });
+      if (chosen === null) return { ok: false, reason: 'cancelled' };
+      const file = chosen.endsWith('.endfield-character') ? chosen : `${chosen}.endfield-character`;
+      const sw = ctx.switcher;
+      // An install over her package while the export reads it would delete files under it.
+      if (sw && (sw.busy || sw.held)) return { ok: false, reason: '角色正在切换，或另一个导入还没完成' };
+      // character_tool refuses an existing output, and a failed export must not cost the file already there.
+      const partial = join(dirname(file), `.${randomUUID()}.endfield-character`);
+      if (sw) sw.held = true;
+      try {
+        const reply = await ctx.library!.runTool('character_tool.py', ['export', found.pkgDir, '--output', partial]);
+        if (reply.status !== 0) {
+          const failure = packageToolFailure(reply.stderr);
+          return { ok: false, reason: failure.code, ...detailField(failure) };
+        }
+        renameSync(partial, file);
+        const { stripped_appearances: stripped } = JSON.parse(reply.last) as { stripped_appearances?: unknown };
+        return { ok: true, file, stripped: Array.isArray(stripped) ? stripped.length : 0 };
+      } finally {
+        rmSync(partial, { force: true });
+        if (sw) sw.held = false;
+      }
     },
     'character.importMotion': () => importMotion(ctx, picker, 'motion', MOTION_EXTENSIONS,
       '选择 VMD、BVH、glTF/GLB、VRMA 或 FBX 动作文件，或包含 VMD 的 ZIP 压缩包；支持多选', NO_LIBRARY),

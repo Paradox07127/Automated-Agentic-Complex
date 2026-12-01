@@ -174,6 +174,8 @@ const fakeExpressions = (): CharacterExpression[] => FAKE_MOODS.map((key) => ({ 
 
 /** The installed packages' versions, as the check below sees them. */
 const FAKE_VERSIONS: Readonly<Record<string, string>> = { si: '1.2.105', voice_a: '1.1.0', cedar: '1.0.0' };
+/** The installed packages' sizes. */
+const FAKE_BYTES: Readonly<Record<string, number>> = { si: 431030272, voice_a: 289406976, cedar: 153092096 };
 
 /** `character.importPackage`. Bare: as if the user picked a package folder with a long name, which the fake library cannot take.
  *  A check: as if the folder held a new character, a newer 示例乙, the installed 示例丙, an older 示例甲 and an archive without character.json;
@@ -362,7 +364,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     },
     character: {
       list: async () => CHARACTERS.filter((c) => !removed.has(c.id)).map((c) => ({
-        ...c, version: FAKE_VERSIONS[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id), stage: c.id === 'si', appearances: [...(CHARACTER_LOOKS[c.id] ?? []), ...outfit.looks(c.id)],
+        ...c, version: FAKE_VERSIONS[c.id], bytes: FAKE_BYTES[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id), stage: c.id === 'si', appearances: [...(CHARACTER_LOOKS[c.id] ?? []), ...outfit.looks(c.id)],
         ...(c.id === character ? { layers: CHARACTER_LAYERS.map((l) => ({ ...l, visible: !hiddenLayers.includes(l.id) })) } : {}),
       })),
       switchTo: async (id) => {
@@ -380,6 +382,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         if (id === character) character = avatar.characterId = CHARACTERS.find((c) => !removed.has(c.id))?.id ?? '';
         return { ok: true };
       },
+      exportPackage: async (id) => ({ ok: true, file: `/Users/demo/Downloads/${id}-${FAKE_VERSIONS[id] ?? ''}.endfield-character`, stripped: outfit.looks(id).length }),
       ...imports.motions,
       ...outfit.ops,
       importOutfit: () => imports.progressed('outfit', 'SummerMod', 400, outfit.ops.importOutfit),

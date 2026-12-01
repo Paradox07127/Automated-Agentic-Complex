@@ -642,6 +642,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     def _episode_remove(self, episode_id):
         return self._episode_delete(int(episode_id))
 
+    def _character_state_forget(self, cid):
+        status, reply = self.server.forget_character_state(cid)
+        return self._json(status, reply)
+
     def _character_state_delete(self):
         body = self._body_or_none()
         expected = body.get("character_id") if isinstance(body, dict) else None

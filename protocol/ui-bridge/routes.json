@@ -207,6 +207,7 @@
   {"method": "DELETE", "path": "/memory", "class": "write", "surfaces": ["main"], "plugin": "light_ai"},
   {"method": "DELETE", "path": "/observation", "class": "write", "surfaces": ["main"]},
   {"method": "DELETE", "path": "/blacklist", "class": "write", "surfaces": ["main"], "plugin": "screen_awareness"},
+  {"method": "DELETE", "path": "^/characters/([a-z0-9_-]{1,64})/state$", "class": "write", "surfaces": ["main"]},
   {"method": "DELETE", "path": "/character/state", "class": "write", "surfaces": ["main"]},
   {"method": "DELETE", "path": "^/memory/facts/([^/]{1,64})$", "class": "write", "surfaces": ["main"], "plugin": "light_ai"},
   {"method": "DELETE", "path": "^/context/items/([^/]{1,64})$", "class": "write", "surfaces": ["main"], "plugin": "screen_awareness"},

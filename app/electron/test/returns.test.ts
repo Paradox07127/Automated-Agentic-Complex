@@ -189,6 +189,15 @@ async function motionTool(args: string[]): Promise<{ last: string; status: numbe
   return { last: JSON.stringify({ id: arg('--action') }), status: 0, stderr: '' };
 }
 
+/** character_tool as the fixtures have it: removing leaves si; an export writes its file with one appearance stripped. */
+function characterTool(args: string[]): { last: string; status: number; stderr: string } {
+  if (args[0] === 'export') {
+    writeFileSync(args[3]!, 'zip');
+    return { last: JSON.stringify({ file: args[3], stripped_appearances: ['mod_1a2b3c4d'] }), status: 0, stderr: '' };
+  }
+  return { last: JSON.stringify({ revision: 'r', ids: ['si'] }), status: 0, stderr: '' };
+}
+
 /** outfit_tool as the fixtures have it: the mod imports as `mod_1a2b3c4d`, and removing it succeeds. */
 async function outfitTool(args: string[]): Promise<{ last: string; status: number; stderr: string }> {
   if (args[0] === 'import') {
@@ -199,10 +208,10 @@ async function outfitTool(args: string[]): Promise<{ last: string; status: numbe
 
 /** The import ops ask with open panels, which the registry's ops would open for real; these tests pick with a fake. */
 const IMPORTS = ['character.importMotion', 'character.importOutfit', 'character.removeOutfit', 'mmd.scan', 'mmd.importScan', 'mmd.pickScanAudio', 'mmd.setMedia',
-  'mmd.detail', 'voice.importPack'];
+  'mmd.detail', 'voice.importPack', 'character.exportPackage'];
 const picker: ImportPicker = { files: async (o) => (o.multiple ? [join(dir, 'dance.vmd')] : o.title === '选择配套音频' ? [join(dir, 'off vocal.wav')]
   : o.title === '导入声线包' ? [join(dir, 'si-20261130.1.endfield-voice')] : []), folder: async () => join(dir, 'Mod'),
-  filesOrFolder: async () => [join(dir, 'pack')] };
+  filesOrFolder: async () => [join(dir, 'pack')], saveAs: async () => join(dir, 'export') };
 
 function context(surface: Surface): OpsContext {
   const runtime = join(dir, 'agentd', 'ui-runtime.json');
@@ -244,7 +253,7 @@ function context(surface: Surface): OpsContext {
     library: {
       catalog: join(dir, 'library', 'current.json'), launched: 'si', characterName: 'Si', hookCommand: "'python3' install_hooks.py",
       validationHost: () => '/bin/test', runTool: (script, args) => (script === 'outfit_tool.py' ? outfitTool(args)
-        : script === 'character_tool.py' ? Promise.resolve({ last: JSON.stringify({ revision: 'r', ids: ['si'] }), status: 0, stderr: '' }) : motionTool(args)),
+        : script === 'character_tool.py' ? Promise.resolve(characterTool(args)) : motionTool(args)),
       rosterChanged: () => {},
     },
     helper: { request: async (op) => (HELPER[op] ? { ok: true, result: HELPER[op] } : { ok: false, error: { code: 'unsupported', message: op } }) },

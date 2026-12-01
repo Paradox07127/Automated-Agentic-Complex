@@ -73,7 +73,8 @@ export interface OpsContext {
   /** Her appearance, layers, action switches and mod settings; null or absent without a renderer link. */
   looks?: LooksHost | null;
   /** The character switch (CharacterSwitch); null or absent without a renderer link. `held` while a motion tool runs. */
-  switcher?: { readonly busy: boolean; held: boolean; readonly current: string | null; switchOutcome(id: string): Promise<SwitchOutcome> } | null;
+  switcher?: { readonly busy: boolean; held: boolean; readonly current: string | null; switchOutcome(id: string): Promise<SwitchOutcome>;
+    emptied?(): void } | null;
   /** The shared MMD library's bake into the current character and its `sync` events; null or absent without a library. */
   mmdSync?: { sync: MmdSync; events: EventSource } | null;
   /** Where she stands on the desktop; null or absent without a renderer link. */

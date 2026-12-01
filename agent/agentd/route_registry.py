@@ -24,6 +24,7 @@ CHARACTER_VOICE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice$")
 CHARACTER_MOTION_GRAPH_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motion-graph$")
 CHARACTER_MOTION_GROUPS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motion-groups$")
 CHARACTER_MOD_SETTINGS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/mod-settings$")
+CHARACTER_STATE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/state$")
 INTEGRATION_REMINDER_PATH = re.compile(r"^/integration/reminders/([0-9a-f]{1,64})$")
 MEMORY_TASK_PATH = re.compile(r"^/memory/tasks/([^/]{1,64})$")
 MEMORY_RUN_PATH = re.compile(r"^/memory/runs/([A-Za-z0-9_-]{1,128})$")
@@ -581,6 +582,8 @@ REGISTRY = (
           owner=SERVER, action="_observation_delete", summary="Delete recent observation"),
     Route("DELETE", "/blacklist", UI, "write", ("main",),
           owner=SERVER, action="_blacklist_remove", summary="Remove a blacklist entry"),
+    Route("DELETE", CHARACTER_STATE_PATH, UI, "write", ("main",), templates=("/characters/:character_id/state",),
+          owner=SERVER, action="_character_state_forget", summary="Delete one character's state, the current one's included"),
     Route("DELETE", "/character/state", UI, "write", ("main",),
           owner=SERVER, action="_character_state_delete", summary="Reset the current character's state"),
     Route("DELETE", FACT_PATH, UI, "write", ("main",), templates=("/memory/facts/:fact_id",),

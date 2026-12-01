@@ -429,6 +429,24 @@ class ServerTest(unittest.TestCase):
         self.server.set_character("aster")
         self.assertEqual(state.snapshot()["causes"][-1]["cause"], "dispatch_done")
 
+    def test_delete_a_characters_state_by_id_leaves_the_others(self):
+        self.server.character = "aster"
+        state = self.server.state = SayTest.her_state(self, 12)
+        state.on_event("dispatch_done"); state.flush()
+        self.server.set_character("birch")
+        state.on_event("dispatch_done"); state.flush()
+        self.server.set_character("aster")
+        rows = lambda: dict(state.db.execute("SELECT character_id, COUNT(*) FROM character_state GROUP BY character_id").fetchall())  # noqa: E731
+        logs = lambda cid: state.db.execute("SELECT COUNT(*) FROM character_state_log WHERE character_id=?", (cid,)).fetchone()[0]  # noqa: E731
+        self.assertEqual(rows(), {"aster": 1, "birch": 1})
+        self.assertEqual(self.request("DELETE", "/characters/birch/state", token=EVENTS)[0], 401)
+        self.assertEqual(self.request("DELETE", "/characters/birch/state"), (200, {"deleted": 1}))
+        self.assertEqual((rows(), logs("birch")), ({"aster": 1}, 0))
+        # Hers while she is current: she starts afresh, as DELETE /character/state does.
+        self.assertEqual(self.request("DELETE", "/characters/aster/state"), (200, {"deleted": 1}))
+        self.assertEqual(rows(), {})
+        self.assertEqual(state.snapshot()["causes"], [])
+
     def test_switch_off_keeps_recording_but_neutralises_weights(self):
         state = self.server.state = SayTest.her_state(self, 1, walks=2)  # 01:00, energy 0.2: tired
         state.on_event("dispatch_done")

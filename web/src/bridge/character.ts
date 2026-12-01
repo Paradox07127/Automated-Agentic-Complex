@@ -33,6 +33,8 @@ export interface CharacterEntry {
   background?: string;
   /** The current character only, and only when her appearance has outfit layers. */
   layers?: CharacterLayer[];
+  /** Bytes of every file in her package: what uninstalling her frees. */
+  bytes?: number;
 }
 
 /** Switch result; a rejection names the CharacterSwitch stage it stopped at, why (a code of protocol/errors/errors.json) and
@@ -71,8 +73,11 @@ export type CharacterOps = ImportStateOps & {
   switchTo(id: string): Promise<CharacterSwitchResult>;
   /** One picked package; refused when its id is installed. With a request it is `checkPackages` and `installPackages`. */
   importPackage(): Promise<{ ok: boolean; reason?: string }>;
-  /** Uninstalls `id`'s package, switching away first when she is current; her memory and settings stay. */
-  removePackage(id: string): Promise<{ ok: boolean; reason?: string }>;
+  /** Uninstalls `id`'s package, switching away first when she is current; `forget` also deletes her memory facts and state,
+   *  else they stay. `forgetFailed` names the delete that did not happen. */
+  removePackage(id: string, forget: boolean): Promise<{ ok: boolean; reason?: string; forgetFailed?: string }>;
+  /** Writes `id`'s package where the user picks, without the appearances imported on this machine (`stripped` counts them). */
+  exportPackage(id: string): Promise<{ ok: true; file: string; stripped: number } | { ok: false; reason: string; detail?: string }>;
   importMotion(): Promise<MotionImportResult>;
   importOutfit(): Promise<OutfitImportResult>;
   removeOutfit(character: string, appearanceId: string): Promise<OutfitRemoveResult>;

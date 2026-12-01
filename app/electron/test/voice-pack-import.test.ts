@@ -72,6 +72,7 @@ async function fixture(o: { idleTimeout?: number; agentd?: false | 'gone' } = {}
     },
     folder: async () => null,
     filesOrFolder: async () => [],
+    saveAs: async () => null,
   };
   const ctx: OpsContext = {
     surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null },

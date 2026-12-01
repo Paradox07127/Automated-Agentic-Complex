@@ -58,6 +58,8 @@ export interface OperatorProps {
   onImportPackage?: (folder?: boolean) => void;
   /** `character.removePackage` from 全部角色, after the page's confirm. */
   onRemovePackage?: (c: CharacterProfile) => void;
+  /** `character.exportPackage` from 全部角色. */
+  onExportPackage?: (c: CharacterProfile) => void;
   /** 编排; its tab is there in 开发者模式 only. */
   chains?: ReactNode;
   /** 总览 or a detail pane; absent opens 动作. */
@@ -299,6 +301,7 @@ export function Operator(p: OperatorProps) {
           onPick={p.sw.request}
           onImport={p.onImportPackage}
           onRemove={p.onRemovePackage}
+          onExport={p.onExportPackage}
           run={importState.running && importState.kind === 'package' ? importState : null}
           bare={bare}
           onBare={setBare}

@@ -43,6 +43,8 @@ export interface CharacterProfile {
   /** Host art URLs (`CharacterEntry.head` / `.portrait`). */
   head?: string;
   portrait?: string;
+  /** `CharacterEntry.bytes`. */
+  bytes?: number;
 }
 
 /** Link health: agentd → kernel / host / voice branches. */

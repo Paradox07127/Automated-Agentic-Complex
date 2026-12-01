@@ -169,6 +169,12 @@ export class CharacterSwitch {
     this.onChange(this.view);
   }
 
+  /** The library's last character was uninstalled: none is current, shown or agentd's until a new one says hello. */
+  emptied(): void {
+    this.agentd = null;
+    this.change({ current: null, shown: null, pending: null, failure: null });
+  }
+
   /** The user picked `id`. */
   select(id: string): void {
     if (this._current === null) return this.ports.log(`character switch to ${id} ignored: no avatar hello yet`);

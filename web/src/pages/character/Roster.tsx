@@ -20,14 +20,19 @@ export interface RosterProps {
   onImportFolder?: () => void;
   /** Absent when the shell cannot uninstall packages. */
   onRemove?: (c: CharacterProfile) => void;
+  /** Absent when the shell cannot export packages. */
+  onExport?: (c: CharacterProfile) => void;
   /** The nav, for charlistnode_in. */
   listRef?: Ref<HTMLElement>;
 }
 
 export const pad2 = (n: number) => String(n).padStart(2, '0');
+const MB = 1024 ** 2;
+/** A package's size: whole MB, GB with one decimal from 1 GB. */
+const sizeText = (bytes: number) => (bytes >= 1024 * MB ? `${(bytes / 1024 / MB).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / MB))} MB`);
 
-/** 全部角色：三列角色卡，头像、幽灵编号和底部名字条，当前角色底边黄条、名字变黄；点别的角色发起切换，悬停卡片右上角 ✕ 卸载，最后一格斜纹「导入角色」。 */
-export function Roster({ characters, current, pending, offline, importing = false, onPick, onImport, onImportFolder, onRemove, listRef }: RosterProps) {
+/** 全部角色：三列角色卡，头像、幽灵编号、右上角包大小和底部名字条，当前角色底边黄条、名字变黄；点别的角色发起切换，悬停时右上角换成导出和 ✕ 卸载，最后一格斜纹「导入角色」。 */
+export function Roster({ characters, current, pending, offline, importing = false, onPick, onImport, onImportFolder, onRemove, onExport, listRef }: RosterProps) {
   return (
     <nav ref={listRef} className={styles.roster} aria-label="角色名册" data-nav-target="roster" data-g="listSide">
       {characters.map((c, i) => {
@@ -51,11 +56,13 @@ export function Roster({ characters, current, pending, offline, importing = fals
               <span className={styles.art} aria-hidden="true">
                 <CharacterArt src={c.head} kind="head" w={84} h={84} fallback={<Icon name="user" size={32} />} />
               </span>
+              {c.bytes !== undefined && <span className={styles.size}>{sizeText(c.bytes)}</span>}
               <span className={styles.name}>{c.name}</span>
             </button>
-            {onRemove && (
-              <span className={styles.rm}>
-                <IconBtn icon="close" size="sm" label={`卸载 ${c.name}`} disabled={pending != null || importing} onClick={() => onRemove(c)} />
+            {(onExport || onRemove) && (
+              <span className={styles.acts}>
+                {onExport && <IconBtn icon="upload" shape="round" label={`导出 ${c.name}`} disabled={pending != null || importing} onClick={() => onExport(c)} />}
+                {onRemove && <IconBtn icon="close" size="sm" label={`卸载 ${c.name}`} disabled={pending != null || importing} onClick={() => onRemove(c)} />}
               </span>
             )}
           </div>

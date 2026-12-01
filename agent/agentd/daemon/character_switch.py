@@ -39,6 +39,15 @@ class CharacterSwitchMixin:
         """DELETE /character/state (her row) and POST /reset (every row). -> rows deleted."""
         return self.state.clear(everyone)
 
+    def forget_character_state(self, cid):
+        """Delete cid's state rows; the current character starts afresh."""
+        with self._switch_lock:
+            if self.state is None:
+                return 503, {"error": "no_state"}
+            if self.switch is not None:
+                return 409, {"error": "switching"}
+            return 200, {"deleted": self.state.forget(cid)}
+
     def reset_character_state(self, expected):
         """Identity check, clear and reply share the same lock as both character switch paths."""
         with self._switch_lock:

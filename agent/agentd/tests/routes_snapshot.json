@@ -1462,6 +1462,13 @@
   ],
   [
     "DELETE",
+    "^/characters/([a-z0-9_-]{1,64})/state$",
+    [
+      "ui_token"
+    ]
+  ],
+  [
+    "DELETE",
     "/character/state",
     [
       "ui_token"

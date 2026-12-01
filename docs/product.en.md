@@ -60,7 +60,7 @@ Character persona, tone, and performance come from the character package, while 
 
 The **Character** (`角色`) page switches character packages and browses the available motions and appearances through the rail on its right:
 
-- **总览 (Overview)**: the character roster, to switch characters and to import and uninstall character packages. Uninstalling deletes only the package; her memory and settings stay.
+- **总览 (Overview)**: the character roster, to switch characters and to import, export and uninstall character packages; each card shows its package size. An export leaves out the appearances imported on this machine. Uninstalling deletes only the package by default and keeps her memory and settings; the confirm can also delete her memory and state.
 - **外观 (Appearance)**: switch outfits and the part/color toggles that EFMI mods provide; its 导入 (Import) tab imports EFMI mod outfits.
 - **动作 (Motion)**: Browse, preview and toggle motions included in the package. Live 3D preview is available when the connected renderer supports it. Its 编排 (Chain) tab (shown when the character has chains) inspects and composes motion chains, and its 导入 (Import) tab imports external motion files (VMD, BVH, glTF, GLB, VRMA, FBX; when you drop files directly onto the character, only VMD and ZIP are imported as motions).
 - **设定 (Setup)**: adjust character-specific behavior, rendering parameters, and stage/scene settings.

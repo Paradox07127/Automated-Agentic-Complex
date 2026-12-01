@@ -88,6 +88,15 @@ class CharacterState:
             self._written, self._dirty, self._cause = None, False, None
             self._advance(now)
 
+    def forget(self, character):
+        """Delete character's row and log; hers while she is current starts afresh as clear() does."""
+        if character == self.character: return self.clear()
+        with self._lock:
+            deleted = self.db.execute("DELETE FROM character_state WHERE character_id = ?", (character,)).rowcount
+            self.db.execute("DELETE FROM character_state_log WHERE character_id = ?", (character,))
+            self.db.commit()
+            return deleted
+
     def clear(self, everyone=False):
         """Delete her row (or every row), then start afresh without replacing the writers' instance."""
         with self._lock:

@@ -193,3 +193,15 @@ test('a hello that fell back from the character it was launched with is a failur
   assert.deepEqual(sw.failure, { target: 'b', stage: 'avatar', reason: 'pack_corrupt', detail: 'persona.json: bad json' });
   assert.deepEqual(lines, ['character b did not load at launch, a shown instead: pack_corrupt: persona.json: bad json']);
 });
+
+test('emptied: with the last character uninstalled none is current, shown or agentd\'s until a new one says hello', async () => {
+  const sw = setup();
+  sw.avatar({ kind: 'current', id: 'a' });
+  sw.agentdReported('a');
+  await settle(20);
+  sw.emptied();
+  assert.deepEqual(sw.view, { current: null, shown: null, agentd: null, pending: null, switching: false, failure: null });
+  assert.deepEqual(await sw.switchOutcome('a'), { kind: 'noAvatar' });
+  sw.avatar({ kind: 'current', id: 'b' });
+  assert.equal(sw.current, 'b');
+});

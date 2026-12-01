@@ -230,6 +230,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'DELETE', path: '/memory', templates: ['/memory'], class: 'write', surfaces: ['main'], plugin: 'light_ai' },
   { method: 'DELETE', path: '/observation', templates: ['/observation'], class: 'write', surfaces: ['main'] },
   { method: 'DELETE', path: '/blacklist', templates: ['/blacklist'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness' },
+  { method: 'DELETE', path: '^/characters/([a-z0-9_-]{1,64})/state$', templates: ['/characters/:character_id/state'], class: 'write', surfaces: ['main'] },
   { method: 'DELETE', path: '/character/state', templates: ['/character/state'], class: 'write', surfaces: ['main'] },
   { method: 'DELETE', path: '^/memory/facts/([^/]{1,64})$', templates: ['/memory/facts/:fact_id'], class: 'write', surfaces: ['main'], plugin: 'light_ai' },
   { method: 'DELETE', path: '^/context/items/([^/]{1,64})$', templates: ['/context/items/:type'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness' },
@@ -301,9 +302,10 @@ export type AgentdRouteKey =
   | 'PUT /character/state/switch' | 'PUT /memory/paused' | `PUT /memory/facts/${string}/locked`
   | `PUT /memory/facts/${string}/quiet` | `PUT /conversations/${string}` | `PUT /sessions/${string}`
   | 'PUT /character/runtime' | `PUT /characters/${string}/voice` | `PATCH /memory/facts/${string}` | 'DELETE /attention'
-  | 'DELETE /focus' | 'DELETE /memory' | 'DELETE /observation' | 'DELETE /blacklist' | 'DELETE /character/state'
-  | `DELETE /memory/facts/${string}` | `DELETE /context/items/${string}` | `DELETE /episodes/${string}`
-  | `DELETE /conversations/${string}` | `DELETE /sessions/${string}`;
+  | 'DELETE /focus' | 'DELETE /memory' | 'DELETE /observation' | 'DELETE /blacklist'
+  | `DELETE /characters/${string}/state` | 'DELETE /character/state' | `DELETE /memory/facts/${string}`
+  | `DELETE /context/items/${string}` | `DELETE /episodes/${string}` | `DELETE /conversations/${string}`
+  | `DELETE /sessions/${string}`;
 
 /** protocol/C6-agentd-api/fixtures/health.json */
 export interface HealthResponse { status: string; degraded: string[]; c6_contract: string }
