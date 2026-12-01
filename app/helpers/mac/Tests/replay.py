@@ -578,6 +578,46 @@ def media_checks(exe, checks):
     checks.expect(problem is None, 'media session validate.check', problem)
 
 
+def first_capture_checks(exe, checks):
+    """A capture as a fresh helper's first request after hello, with no screens.list or windows.list before it:
+    capture.window of the replay's own window (ac-helper-testwindow) and capture.ambient of a rect on the main display,
+    each in its own helper, answer and leave the helper running. The pixels are checked for their size only."""
+    screen = granted('screenRecording')
+    window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        ready, _, _ = select.select([window.stdout], [], [], 10)
+        first = (window.stdout.readline() if ready else '').split()
+        if not checks.expect(len(first) == 2, 'the replay window starts for the first capture', f'line {first}'):
+            return
+        wid = int(first[1])
+        helper = Helper(exe)
+        helper.request(win.HELLO)
+        for n in range(2, 22):
+            got = helper.request({'v': PROTOCOL, 'id': n, 'op': 'capture.window', 'params': {'window_id': wid, 'max_long_side': 64}}) or {}
+            if got.get('error', {}).get('code') != 'window_gone':
+                break
+            time.sleep(0.1)  # the window server lists the panel a moment after it shows
+        image = got.get('result', {}).get('image', {})
+        checks.expect(image.get('format') == 'png' and 0 < max(image['width'], image['height']) <= 64 if screen
+                      else got.get('error', {}).get('code') == 'permission_denied',
+                      'capture.window as a fresh helper\'s first request', f'answer {shape(got)!r:.200}')
+        del image, got
+        status = helper.exit_code()
+        checks.expect(status == 0, 'first capture.window session exit', f'exit {status}, stderr {b"".join(helper.stderr)[-200:]!r}')
+    finally:
+        window.stdin.close()
+        window.wait(10)
+
+    helper = Helper(exe)
+    helper.request(win.HELLO)
+    got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'capture.ambient',
+                          'params': {'source': 'screen', 'side': 2, 'rect': {'x': 0, 'y': 0, 'width': 10, 'height': 10}}}) or {}
+    checks.expect(got.get('result', {}).get('width') == 2 if screen else got.get('error', {}).get('code') == 'permission_denied',
+                  'capture.ambient with a rect as a fresh helper\'s first request', f'answer {shape(got)!r:.200}')
+    status = helper.exit_code()
+    checks.expect(status == 0, 'first capture.ambient session exit', f'exit {status}, stderr {b"".join(helper.stderr)[-200:]!r}')
+
+
 DENIED = ('AC_HELPER_AX_DENIED', 'AC_HELPER_SCREEN_DENIED', 'AC_HELPER_MIC_DENIED', 'AC_HELPER_INPUT_DENIED')
 
 
@@ -1225,6 +1265,7 @@ def main(argv=None):
     session_checks(args.exe, checks, trusted)
     protocol_error_checks(args.exe, checks)
     media_checks(args.exe, checks)
+    first_capture_checks(args.exe, checks)
     denied_checks(args.exe, checks)
     watch_order_checks(args.exe, checks, trusted)
     voice_probe_checks(args.exe, checks)

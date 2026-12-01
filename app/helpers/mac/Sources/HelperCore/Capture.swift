@@ -47,9 +47,13 @@ enum Capture {
     /// Under the ops' 5 s timeout_ms.
     static let limit: TimeInterval = 4
 
+    /// SCContentFilter asserts (CGS_REQUIRE_INIT) in a process without a window-server connection; this call opens it.
+    private static let connected: Void = { _ = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) }()
+
     /// One window at its backing pixel size without the cursor, and its points-to-pixels scale; the failure is an outcome.
     static func windowImage(_ id: Int, cancelled: () -> Bool = { false }) -> Result<(image: CGImage, scale: Double), Failure> {
         guard ScreenGrant.granted else { return .failure(Failure(ScreenGrant.denied)) }
+        _ = connected
         let got = waitFor(limit, cancelled: cancelled) { () async throws -> (CGImage, Double)? in
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             try Task.checkCancellation()
@@ -166,6 +170,7 @@ enum Capture {
             pixels = got
         } else {
             guard ScreenGrant.granted else { return ScreenGrant.denied }
+            _ = connected
             let pids = Set(((params["exclude_pids"] as? [Any]) ?? []).compactMap(JSON.int))
             let got = waitFor(limit, cancelled: cancelled) {
                 try await screen(rect: rectParam(params["rect"]), display: display, excluding: pids, side: side)
