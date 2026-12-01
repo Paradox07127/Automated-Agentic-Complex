@@ -2,6 +2,7 @@
 is cut or taken back."""
 import contextlib
 import datetime
+import errno
 import io
 import json
 from pathlib import Path
@@ -20,7 +21,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore  # noqa: E402
 from brain.characters import Repository  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
+import character_library  # noqa: E402
 from character_library import Library  # noqa: E402
+from infra import platform  # noqa: E402
 from infra.platform import lock_file  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from support import add_episode, deny_blacklist  # noqa: E402
@@ -674,6 +677,124 @@ class UninstallCleanupTest(MemoryServerCase):
 
     def fact_ids(self):
         return {f["fact_id"] for f in self.facts()}
+
+    def uninstall_rows(self):
+        state = self.state.db.execute("SELECT DISTINCT character_id FROM character_state ORDER BY 1").fetchall()
+        logs = self.state.db.execute("SELECT DISTINCT character_id FROM character_state_log ORDER BY 1").fetchall()
+        return self.fact_ids(), state, logs
+
+    def test_cleanup_waits_for_a_catalog_sync_after_visible_removal(self):
+        intent = str(uuid4())
+        path = f"{self.scope}&character=shared&intent={intent}"
+        package = self.library.package("shared").root
+        catalog = self.library.root / "current.json"
+        previous = catalog.read_bytes()
+        synchronize = character_library.sync_directory
+
+        def fail_after_replace(directory):
+            if directory == self.library.root and catalog.read_bytes() != previous:
+                # A successful recovery must confirm the same directory under the library writer lock.
+                with (self.library.root / ".lock").open("a", encoding="utf-8") as lock:
+                    with self.assertRaises(BlockingIOError):
+                        lock_file(lock, blocking=False)
+                raise OSError(errno.EIO, "catalog sync refused")
+            synchronize(directory)
+
+        before = self.uninstall_rows()
+        with patch.object(character_library, "sync_directory", side_effect=fail_after_replace):
+            with self.assertRaisesRegex(OSError, "catalog sync refused"):
+                self.library.remove("shared", (self.server.state_dir, intent))
+        self.assertEqual(self.library.snapshot()["characters"], [])
+        self.assertTrue(package.is_dir())
+        receipt = self.library.uninstall_path("shared")
+        original = receipt.read_bytes()
+        with patch.object(platform, "sync_directory", side_effect=fail_after_replace) as confirm:
+            status, body = self.request("DELETE", path)
+            self.assertEqual((status, body["stage"]), (503, "facts"))
+            status, body = self.request("DELETE", self.scope)
+            self.assertEqual((status, [item["stage"] for item in body["cleanups"]]), (200, ["facts"]))
+            self.assertEqual(confirm.call_count, 2)
+        self.assertEqual(receipt.read_bytes(), original)
+        self.assertEqual(self.uninstall_rows(), before)
+
+        status, body = self.request("DELETE", self.scope)
+        self.assertEqual((status, [item["stage"] for item in body["cleanups"]]), (200, ["complete"]))
+        self.assertEqual(self.uninstall_rows(), ({"profile", "aster", "global"}, [("aster",)], [("aster",)]))
+        self.assertTrue(package.is_dir())
+
+    def test_cleanup_requires_a_persisted_valid_catalog_after_a_pre_replace_failure(self):
+        intent = str(uuid4())
+        path = f"{self.scope}&character=shared&intent={intent}"
+        catalog = self.library.root / "current.json"
+        previous = catalog.read_bytes()
+        write = character_library.fsutil.atomic_write_text
+
+        def refuse_replace(destination, text, mode=None):
+            if destination == catalog:
+                raise OSError(errno.ENOSPC, "catalog replace refused")
+            write(destination, text, mode=mode)
+
+        before = self.uninstall_rows()
+        with patch.object(character_library.fsutil, "atomic_write_text", side_effect=refuse_replace):
+            with self.assertRaisesRegex(OSError, "catalog replace refused"):
+                self.library.remove("shared", (self.server.state_dir, intent))
+        self.assertEqual(catalog.read_bytes(), previous)
+        self.assertEqual(self.request("DELETE", self.scope), (200, {"cleanups": []}))
+        status, body = self.request("DELETE", path)
+        self.assertEqual((status, body["stage"]), (409, "superseded"))
+        receipt = self.library.uninstall_path("shared")
+        original = receipt.read_bytes()
+        catalog.unlink()
+        for contents in (None, b"{"):
+            with self.subTest(contents=contents):
+                if contents is not None:
+                    catalog.write_bytes(contents)
+                status, body = self.request("DELETE", path)
+                self.assertEqual((status, body["stage"]), (503, "facts"))
+                status, body = self.request("DELETE", self.scope)
+                self.assertEqual((status, [item["stage"] for item in body["cleanups"]]), (200, ["facts"]))
+                self.assertEqual(receipt.read_bytes(), original)
+                self.assertEqual(self.uninstall_rows(), before)
+
+        catalog.write_bytes(previous)
+        self.library.remove("shared", (self.server.state_dir, intent))
+        status, body = self.request("DELETE", path)
+        self.assertEqual((status, body["stage"]), (200, "complete"))
+        self.assertEqual(self.uninstall_rows(), ({"profile", "aster", "global"}, [("aster",)], [("aster",)]))
+
+    def test_cleanup_preserves_pending_state_when_a_later_catalog_sync_fails(self):
+        path = self.remove()
+        with patch.object(self.server, "state", None):
+            self.assertEqual(self.request("DELETE", path)[1]["stage"], "state")
+        before = self.uninstall_rows()
+        receipt = self.library.uninstall_path("shared")
+        original = receipt.read_bytes()
+        with patch.object(platform, "sync_directory", side_effect=OSError(errno.EIO, "catalog sync refused")):
+            status, body = self.request("DELETE", path)
+            self.assertEqual((status, body["stage"]), (503, "state"))
+        self.assertEqual(receipt.read_bytes(), original)
+        self.assertEqual(self.uninstall_rows(), before)
+        self.assertEqual(self.request("DELETE", path)[1]["stage"], "complete")
+        self.assertEqual(self.uninstall_rows(), ({"profile", "aster", "global"}, [("aster",)], [("aster",)]))
+
+    def test_cleanup_requires_the_writer_pointer_but_accepts_its_actual_case_alias(self):
+        path = self.remove()
+        catalog = self.library.root / "current.json"
+        exported = catalog.with_name("catalog-export.json")
+        exported.write_bytes(catalog.read_bytes())
+        with patch.object(self.server.characters, "catalog", exported):
+            status, body = self.request("DELETE", path)
+            self.assertEqual((status, body["stage"]), (503, "facts"))
+        self.assertIn("private", self.fact_ids())
+
+        alternate_case = catalog.with_name("CURRENT.JSON")
+        if not alternate_case.exists():
+            alternate_case.hardlink_to(catalog)
+        self.assertTrue(catalog.samefile(alternate_case))
+        with patch.object(self.server.characters, "catalog", alternate_case):
+            status, body = self.request("DELETE", path)
+            self.assertEqual((status, body["stage"]), (200, "complete"))
+        self.assertEqual(self.uninstall_rows(), ({"profile", "aster", "global"}, [("aster",)], [("aster",)]))
 
     def test_503_before_facts_or_state_keeps_precise_phase_and_can_be_retried(self):
         path = self.remove()

@@ -1,10 +1,12 @@
 """GET /history, and GET, POST, PUT, PATCH and DELETE /memory."""
 import os
 from pathlib import Path
+from stat import S_ISREG
 from urllib.parse import parse_qs, urlparse
 
-from character_library import ID, UNINSTALL_INTENT, Library, read_json, write_json
+from character_library import CURRENT_CATALOG, ID, SHA, UNINSTALL_INTENT, Library, read_json, write_json
 from daemon.constants import NO_HISTORY
+from infra import platform
 from infra.platform import lock_file
 from personal.memory import CHARACTER_OWNER_PREFIX, KINDS, SOURCES
 from infra.store import checkpoint
@@ -212,15 +214,45 @@ class MemoryMixin:
         with (library.root / ".lock").open("a", encoding="utf-8") as lock:
             lock_file(lock)
             record = read_json(path) if path.exists() else {}
-            if (record.get("state_dir") != state_dir or (intent is not None and record.get("intent") != intent)
-                    or any(row["id"] == character for row in library.snapshot()["characters"])):
-                return 409, {"id": character, "intent": intent, "stage": "superseded"} if intent else None
+            superseded = (409, {"id": character, "intent": intent, "stage": "superseded"} if intent else None)
+            if record.get("state_dir") != state_dir or (intent is not None and record.get("intent") != intent):
+                return superseded
             stage = record["stage"]
             result = {"id": character, "intent": record["intent"], "stage": stage}
-            if stage == "complete":
-                return 200, result if intent else None
-            if stage not in ("facts", "state"):
+            if stage == "complete" and intent is None:
+                return 200, None
+            if stage not in ("facts", "state", "complete"):
                 return 409, {**result, "stage": "superseded"} if intent else None
+            pending = (503, {**result, "stage": "unknown" if stage == "complete" else stage, "error": "no_state",
+                             "detail": "角色库目录尚未确认，稍后重试清理"})
+            # A missing pointer reads as an empty library for startup, but cannot authorize deletion.
+            catalog = library.root / library.catalog_name
+            writer = catalog.with_name(CURRENT_CATALOG)
+            try:
+                if catalog.name.casefold() != writer.name:
+                    return pending
+                candidate = catalog.lstat()
+                if not S_ISREG(candidate.st_mode):
+                    return pending
+                if catalog.name != writer.name:
+                    current = writer.lstat()
+                    if not S_ISREG(current.st_mode) or not os.path.samestat(candidate, current):
+                        return pending
+                snapshot = library.snapshot()
+            except (OSError, ValueError, KeyError, TypeError):
+                return pending
+            revision = snapshot.get("revision")
+            if not isinstance(revision, str) or SHA.fullmatch(revision) is None:
+                return pending
+            if any(row["id"] == character for row in snapshot["characters"]):
+                return superseded
+            if stage == "complete":
+                return 200, result
+            # The replacement may be visible after its directory sync failed. Confirm it before clearing data.
+            try:
+                platform.sync_directory(library.root)
+            except OSError:
+                return pending
             if stage == "facts":
                 memory = self.server.memory
                 if memory is None:

@@ -27,6 +27,7 @@ ID = re.compile(r"^[a-z0-9_]+$")
 UNINSTALL_INTENT = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 SHA = re.compile(r"^[0-9a-f]{64}$")
+CURRENT_CATALOG = "current.json"
 BASE = {"render.default", "motion.idle", "motion.preview", "persona.dialogue"}
 # A package whose components have no render key is text-only and needs only these.
 TEXT_ONLY_BASE = {"persona.dialogue"}
@@ -548,7 +549,7 @@ class Package:
 
 
 class Library:
-    def __init__(self, root, catalog_name="current.json"):
+    def __init__(self, root, catalog_name=CURRENT_CATALOG):
         self.root = Path(root).resolve()
         relative(catalog_name)
         need("/" not in catalog_name, "invalid_catalog_name")
@@ -558,7 +559,7 @@ class Library:
     def snapshot(self):
         path = self.root / self.catalog_name
         if not path.exists():
-            need(self.catalog_name == "current.json", "missing_catalog")
+            need(self.catalog_name == CURRENT_CATALOG, "missing_catalog")
             return dict(schema="endfield-character-library/v1", revision="", characters=[])
         doc = read_json(path)
         need(isinstance(doc, dict) and doc.get('schema') == 'endfield-character-library/v1' and
@@ -1062,7 +1063,7 @@ class Library:
         snapshot = dict(payload, revision=hashlib.sha256(json_bytes(payload)).hexdigest())
         if recovery is not None:
             need(self.snapshot() == recovery.before, "invalid_package: catalog changed during recovery")
-        write_json(self.root / "current.json", snapshot)
+        write_json(self.root / CURRENT_CATALOG, snapshot)
         return snapshot
 
 
