@@ -66,32 +66,73 @@ def kind(value):
     return {str: "string", list: "array", dict: "object"}[type(value)]
 
 
-def mismatches(fixture, real, nullable, free_keys, path=""):
-    """Differences in key sets (objects layer by layer, arrays by their first item) and JSON types."""
+def mismatches(fixture, real, nullable, free_keys, path="", *, nonempty=()):
+    """Compare JSON shapes. Each real array item may match any fixture item."""
     name = path or "$"
     # "[" escaped: fnmatch reads "[]" as a character class, so "turns[].id" would never match.
-    if (fixture is None or real is None) and any(fnmatch(path, p.replace("[", "[[]")) for p in nullable):
+    if (fixture is None or real is None) and path not in nonempty and any(
+        fnmatch(path, p.replace("[", "[[]")) for p in nullable
+    ):
         return []
     if kind(fixture) != kind(real):
         return [f"{name}: fixture {kind(fixture)}, agentd {kind(real)}"]
     if isinstance(fixture, list):
-        return mismatches(fixture[0], real[0], nullable, free_keys, path + "[]") if fixture and real else []
+        if not real and path in nonempty:
+            return [f"{name}: expected a nonempty array, agentd returned an empty array"]
+        if not fixture:
+            return []
+        found = []
+        item_path = path + "[]"
+        for index, item in enumerate(real):
+            problems = min((mismatches(sample, item, nullable, free_keys, item_path, nonempty=nonempty)
+                            for sample in fixture), key=len)
+            found.extend(problem.replace(item_path, f"{path}[{index}]", 1) for problem in problems)
+        return found
     if not isinstance(fixture, dict):
         return []
     if path in free_keys:
         sample = next(iter(fixture.values()), None)
         return [problem for key, value in real.items() if sample is not None
-                for problem in mismatches(sample, value, nullable, free_keys, f"{path}.{key}")]
+                for problem in mismatches(sample, value, nullable, free_keys, f"{path}.{key}", nonempty=nonempty)]
     found = []
     if set(fixture) != set(real):
         found.append(f"{name}: keys only in fixture {sorted(set(fixture) - set(real))}, "
                      f"only in agentd {sorted(set(real) - set(fixture))}")
     for key in sorted(set(fixture) & set(real)):
-        found += mismatches(fixture[key], real[key], nullable, free_keys, f"{path}.{key}" if path else key)
+        found += mismatches(fixture[key], real[key], nullable, free_keys, f"{path}.{key}" if path else key,
+                            nonempty=nonempty)
     return found
 
 
 class C6FixtureTest(unittest.TestCase):
+    # Lists explicitly populated by setUp's shared seed. Other responses may legitimately be empty.
+    seeded_arrays = {
+        "agent-goals.json": ("goals",),
+        "agent-interactions.json": ("requests",),
+        "agent-jobs.json": ("jobs",),
+        "agent-tasks.json": ("tasks",),
+        "commitments.json": ("commitments",),
+        "conversations.json": ("conversations",),
+        "conversations-turns.json": ("turns",),
+        "desktop-presence.json": ("sessions",),
+        "episodes.json": ("episodes", "episodes[].threads"),
+        "history.json": ("turns",),
+        "memory.json": ("facts",),
+        "memory-task.json": ("sessions",),
+        "memory-tasks.json": ("tasks",),
+        "memory-versions.json": ("versions",),
+        "model-settings.json": ("chatgpt.profiles",),
+        "observation-briefs.json": ("reports", "attempts"),
+        "observation-sources.json": ("items",),
+        "observation-state.json": ("tasks", "observed_facts"),
+        "schedules.json": ("schedules",),
+        "state.json": ("sessions",),
+        "task-understanding.json": ("hypotheses",),
+        "tasks.json": ("tasks",),
+        "trace-events.json": ("events",),
+        "trace-turns.json": ("turns",),
+    }
+
     def setUp(self):
         enable_plugins(self)
         self.tmp = tempfile.TemporaryDirectory()
@@ -253,11 +294,39 @@ class C6FixtureTest(unittest.TestCase):
         self.assertEqual(controller.observation_briefs.run_once("daily", yesterday)["state"], "completed")
         controller.session_factory_override = None
 
-    def assert_fixture(self, name, real):
+    def assert_fixture(self, name, real, *, nonempty=None):
         fixture = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
         loose = json.loads((FIXTURES / "loose-fields.json").read_text(encoding="utf-8"))
+        if nonempty is None:
+            nonempty = self.seeded_arrays.get(name, ())
         self.assertEqual(mismatches(fixture, real, loose["nullable"].get(name, []),
-                                    loose["free_keys"].get(name, [])), [])
+                                    loose["free_keys"].get(name, []), nonempty=nonempty), [])
+
+    def test_seeded_memory_validates_later_rows_and_requires_facts(self):
+        status, real = self.get("/memory", UI)
+        self.assertEqual(status, 200)
+        first, second = real["facts"]
+        self.assert_fixture("memory.json", {**real, "facts": [first, {**second, "last_used_at": None}]})
+        for changed_row in ({**second, "state": 0}, {k: v for k, v in second.items() if k != "state"}):
+            with self.subTest(second_state=changed_row.get("state")):
+                with self.assertRaisesRegex(AssertionError, r"facts\[1\].*state"):
+                    self.assert_fixture("memory.json", {**real, "facts": [first, changed_row]})
+        with self.assertRaisesRegex(AssertionError, r"facts:.*empty"):
+            self.assert_fixture("memory.json", {**real, "facts": []})
+
+    def test_healthy_response_allows_empty_degraded_list(self):
+        status, real = self.get("/health", None)
+        self.assertEqual(status, 200)
+        self.assertEqual(real["degraded"], [])
+        self.assert_fixture("health.json", real)
+
+    def test_interaction_rows_allow_question_and_approval_shapes_in_any_order(self):
+        fixture = json.loads((FIXTURES / "agent-interactions.json").read_text(encoding="utf-8"))
+        question, approval, dangerous = fixture["requests"]
+        self.assert_fixture("agent-interactions.json", {"requests": [approval, question, dangerous]})
+        changed_approval = {**dangerous, "data": {**dangerous["data"], "dangerous": "true"}}
+        with self.assertRaisesRegex(AssertionError, r"requests\[2\].*dangerous"):
+            self.assert_fixture("agent-interactions.json", {"requests": [question, approval, changed_approval]})
 
     def test_observation_state_unauthorized_matches_fixture(self):
         self.server.share_page_text = False
@@ -269,7 +338,6 @@ class C6FixtureTest(unittest.TestCase):
     def test_task_understanding_with_observation_frames_matches_fixture(self):
         status, real = self.get("/task-understanding", UI)
         self.assertEqual(status, 200)
-        self.assertTrue(real["hypotheses"])
         self.assert_fixture("task-understanding.json", real)
 
     def test_state_and_presence_idle_and_running_match_fixtures(self):
@@ -377,9 +445,6 @@ class C6FixtureTest(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "the test keeps an SQLite file open while deleting or replacing it, which Windows refuses (WinError 32)")
     def test_diag_state_matches_fixture(self):
         """diag-state.json was captured from this seed through Handler._diag_state with socket transport stubbed."""
-        # /diag/state has no registry response entry; keep this contract test explicit.
-        fixture = json.loads((FIXTURES / "diag-state.json").read_text(encoding="utf-8"))
-        loose = json.loads((FIXTURES / "loose-fields.json").read_text(encoding="utf-8"))
         for populated in (False, True):
             with self.subTest(populated=populated):
                 if populated:
@@ -388,8 +453,9 @@ class C6FixtureTest(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertIsInstance(real["gate"].get("companion_mode"), bool)
                 self.assertIn("held", real["proactive"])
-                self.assertEqual(mismatches(fixture, real, loose["nullable"]["diag-state.json"],
-                                            loose["free_keys"]["diag-state.json"]), [])
+                nonempty = ("observation.pending", "observation.recent", "context.items", "behavior.running",
+                            "rituals.today") if populated else ()
+                self.assert_fixture("diag-state.json", real, nonempty=nonempty)
 
     def test_user_coarse_fixtures(self):
         policy = Path(self.tmp.name) / "privacy.json"
@@ -412,7 +478,6 @@ class C6FixtureTest(unittest.TestCase):
         self.assertEqual((status, real), (200, reply))
 
     def test_get_bodies_match_fixtures(self):
-        loose = json.loads((FIXTURES / "loose-fields.json").read_text(encoding="utf-8"))
         backed = [r for r in REGISTRY if r.method == "GET" and r.response is not None]
         self.assertTrue(backed)
         for route in backed:
@@ -422,13 +487,7 @@ class C6FixtureTest(unittest.TestCase):
                 self.assertEqual(route.method, "GET")
                 status, real = self.get(path, TOKENS[route.tokens[0]] if route.tokens else None)
                 self.assertEqual(status, 200)
-                fixture = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
-                self.assertEqual(mismatches(fixture, real, loose["nullable"].get(name, []),
-                                            loose["free_keys"].get(name, [])), [])
-                if name == "memory.json":
-                    self.assertEqual(len(real["facts"]), 2)
-                    for fact in real["facts"]:
-                        self.assert_fixture(name, {**real, "facts": [fact]})
+                self.assert_fixture(name, real)
 
 
 if __name__ == "__main__":
