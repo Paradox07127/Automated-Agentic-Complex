@@ -38,7 +38,7 @@ let runtimePuts: unknown[];
 /** `bridge`: harness_bridge is saved on, so the runtime's kernel (Codex) runs; `testGate`: POST /model/test answers once it resolves. */
 function install(
   over: Partial<OnboardingOps> = {},
-  opts: { testOk?: boolean; tokenSet?: boolean; chatgpt?: boolean; local?: boolean; bridge?: boolean; testGate?: Promise<void> } = {},
+  opts: { testOk?: boolean; tokenSet?: boolean; chatgpt?: boolean; local?: boolean; bridge?: boolean; testGate?: Promise<void>; accountFails?: boolean } = {},
 ) {
   const fake = createFakeBridge({ surface: 'onboarding', still: true });
   if (opts.bridge) void fake.settings.save({ 'plugins.harness_bridge': true });
@@ -62,6 +62,8 @@ function install(
       if (path === '/model/test' && opts.testGate) return opts.testGate.then(() => fake.agentd.request(method, path, body));
       if (method === 'PUT' && path === '/character/runtime') runtimePuts.push(body);
       if (opts.local && path === '/character/local-kernels') return Promise.resolve({ status: 200, body: { kernels: LOCAL_KERNELS } });
+      if (opts.accountFails && method === 'GET' && path === '/model/settings')
+        return Promise.resolve({ status: 500, body: null, error: { code: 'internal_error', detail: 'internal_error' } });
       if (opts.chatgpt && path === '/model/settings') {
         if (method === 'POST' && typeof (body as { model?: unknown }).model === 'string') gptModel = (body as { model: string }).model;
         return Promise.resolve({ status: 200, body: gpt() });
@@ -347,6 +349,20 @@ describe('onboarding page', () => {
     await waitFor(() => expect(runtimePuts.at(-1)).toEqual({ backend: 'pi', runtime_source: 'bundled', auth_source: 'existing_login' }));
     await waitFor(() => expect(saves).toContainEqual({ 'plugins.harness_bridge': false }));
     await waitFor(() => expect(document.querySelector('[data-row="svc"]')).toBeTruthy());
+  });
+
+  it('a failed account read keeps its error and read-only account rows but leaves the kernel picker usable', async () => {
+    install({}, { local: true, accountFails: true });
+    mount();
+    await roster();
+    await toStep(2);
+    await within(guide()).findByText('未能读取账号配置，账号配置暂为只读');
+    const row = () => document.querySelector('[data-row="kernel"]') as HTMLElement;
+    await waitFor(() => expect(row()).toBeTruthy());
+    fireEvent.click(within(row()).getByRole('button', { name: '执行内核' }));
+    fireEvent.click(within(await screen.findByRole('listbox', { name: '执行内核' })).getByRole('option', { name: 'Codex（本机）' }));
+    await waitFor(() => expect(runtimePuts).toEqual([{ backend: 'codex', runtime_source: 'local', auth_source: 'existing_login' }]));
+    expect(within(guide()).getByRole('button', { name: '测试' }).getAttribute('aria-disabled')).toBe('true');
   });
 
   it('drops an API key typed for one service when another is picked, so it is never saved for that one', async () => {

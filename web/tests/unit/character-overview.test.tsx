@@ -8,6 +8,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { setNavRouter } from '../../src/shell/nav';
+import { ToastHost } from '../../src/shell/toast';
 
 let bridge: AgenticComplexBridge;
 
@@ -91,6 +92,14 @@ describe('角色页 · 总览', () => {
     expect(screen.queryByRole('dialog', { name: '卸载 示例甲？' })).toBeNull();
     expect(document.activeElement).toBe(rosterKey);
     expect(remove.mock.calls.filter(([request]) => typeof request === 'string')).toEqual([]);
+  });
+
+  it('says so when the uninstall cleanup check fails instead of dropping the failure', async () => {
+    const remove = vi.spyOn(bridge.character, 'removePackage').mockRejectedValue({ code: 'internal_error', detail: 'internal_error' });
+    render(<ToastHost />);
+    await mount();
+    await waitFor(() => expect(remove).toHaveBeenCalledWith({ recover: true }));
+    expect(await screen.findByText(/^未能读取卸载清理进度：/)).toBeTruthy();
   });
 
   it('writes each rail item into the URL', async () => {

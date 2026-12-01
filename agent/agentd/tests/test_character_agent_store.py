@@ -111,6 +111,29 @@ class RunStoreTests(unittest.TestCase):
         finally:
             db.close()
 
+    def test_deletion_fences_last_until_the_restart_that_interrupts_their_runs(self):
+        from personal.history import History
+        from infra.store import open_store
+        from personal import conversation_deletion
+        db = open_store(Path(self.tmp.name) / 'domain.sqlite')
+        self.addCleanup(db.close)
+        conversations = History(db).conversations
+        self.store.close(); self.store = RunStore(self.path, accepts_run=conversations.accepts_run)
+        deleted = []
+        for n in range(3):
+            conversation = conversations.create('topic', 'character')
+            self.store.begin(f'run-{n}', conversation['id'], 'character', 0)
+            intent, _ = conversations.begin_delete(conversation['id'], {'expected_version': conversation['revision']}, runs=self.store)
+            conversation_deletion.finish(db, conversations.lock, conversation['id'], intent, self.store)
+            deleted.append(conversation['id'])
+        for ident in deleted:
+            with self.assertRaisesRegex(ValueError, 'conversation_not_active'):
+                self.store.begin('late-' + ident, ident, 'character', 0)
+        self.store.close(); self.store = RunStore(self.path, accepts_run=conversations.accepts_run)
+        conversation_deletion.recover(db, conversations.lock, None, runs=self.store)
+        self.assertEqual(db.execute('SELECT COUNT(*) FROM conversation_settings WHERE key GLOB ?',
+                                    (conversation_deletion.DONE + '*',)).fetchone()[0], 0)
+
     def test_late_finish_does_not_resurrect_forgotten_run(self):
         self.begin(); self.store.forget()
         self.store.finish('run', 'completed', result={'ok': True})

@@ -107,7 +107,9 @@ export function CharacterPage() {
     let closed = false;
     void getBridge().character.removePackage({ recover: true }).then((r) => {
       if (!closed) for (const cleanup of r.cleanups ?? []) reportUninstallCleanup(cleanup, cleanup.id, toast);
-    }, () => {});
+    }, (e: unknown) => {
+      if (!closed) toast(`未能读取卸载清理进度：${opFailure(e)}`, { severity: 'danger' });
+    });
     return () => { closed = true; };
   }, [canAvatar, conn.data, toast]);
   // No catalog when the shell has no avatar or does not implement the op.

@@ -45,7 +45,9 @@ def finish(db, lock, ident, intent, runs):
 
 def recover(db, lock, runs_path, *, runs=None):
     """Before serving reads, or before reset discards the replay records."""
-    with lock:
+    with lock, db:
+        # A run begins only in this process, and a restart interrupts every earlier one (RunStore.__init__).
+        db.execute('DELETE FROM conversation_settings WHERE key GLOB ?', (DONE + '*',))
         rows = db.execute('SELECT key, value FROM conversation_settings WHERE key GLOB ?', (PENDING + '*',)).fetchall()
     if not rows:
         return

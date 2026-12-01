@@ -438,6 +438,20 @@ class ResetTest(unittest.TestCase):
                 self.assertEqual(self.count('agentd.sqlite', 'conversation_settings'), 0)
                 self.assertEqual(controller.store.db.execute('SELECT COUNT(*) FROM character_runs').fetchone()[0], 0)
 
+    def test_reset_finishes_a_pending_deletion(self):
+        from character_agent.integration import CharacterAgentController
+        controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
+        self.addCleanup(controller.store.close)
+        self.addCleanup(controller.workspace.close)
+        conversations = self.server.history.conversations
+        topic = conversations.get(conversations.active)
+        controller.store.begin('pending-run', topic['id'], 'aster', 0)
+        conversations.begin_delete(topic['id'], {'expected_version': topic['revision']}, runs=controller.store)
+        status, body = self.request('POST', '/reset', CONFIRM)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(self.count('agentd.sqlite', 'conversation_settings'), 0)
+        self.assertEqual(controller.store.db.execute('SELECT COUNT(*) FROM character_runs').fetchone()[0], 0)
+
     def test_reset_local_data_clears_in_a_copy_what_post_reset_clears(self):
         from character_agent.integration import CharacterAgentController
         self.seed()
