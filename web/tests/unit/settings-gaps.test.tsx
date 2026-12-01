@@ -42,8 +42,9 @@ describe('感知 › 每日简报 › 简报时间', () => {
     const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
     await mount('&group=privacy');
     const hour = await screen.findByRole('group', { name: '简报生成时间' });
+    const selectHour = await within(hour).findByRole('button', { name: '选择简报生成时间' });
     expect(hour.textContent).toContain('09:00');
-    await click(within(hour).getByRole('button', { name: '选择简报生成时间' }));
+    await click(selectHour);
     const list = screen.getByRole('listbox', { name: '简报生成时间 时' });
     expect(within(list).getAllByRole('option')).toHaveLength(24);
     await click(within(list).getByRole('option', { name: '21:00' }));
