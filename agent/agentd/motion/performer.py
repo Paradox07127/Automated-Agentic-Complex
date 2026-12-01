@@ -13,10 +13,12 @@ import math
 from pathlib import Path
 import re
 import secrets
+import shutil
 import threading
 import time
 import uuid
 
+import fsutil
 from infra import service_ensure
 from infra.localtime import ms_between
 from motion import catalog
@@ -80,6 +82,7 @@ class Performer:
         if client is not None:
             self.client = client
         self.store = store or MotionStore()
+        self.tried = TriedStore(Path(cache_dir).parent / "motion-tried")  # beside motion-cache in agentd's state dir
         self._retarget = retarget
         self._retargets = {}  # (package root, service URL) -> its LiveRetarget, fed that service's skeleton
         self._gesture_cache = (None, None, {})  # (package root, mtimes, catalog.load of it): current character's game gestures
@@ -289,10 +292,21 @@ class Performer:
         meta = {key: health[key] for key in ("model", "device") if key in health}
         return {"ok": True, "total_ms": ms_between(called, self.clock()), **meta}
 
+    def clip(self, motion_id):
+        """MotionStore.get of motion_id, else the current character's tried motion of that id; None when neither has it."""
+        found = self.store.get(motion_id)
+        if found is not None:
+            return found
+        try:
+            package = package_key(self.package_root())
+        except Exception:  # no current character, or her package does not load: an unknown motion as before
+            return None
+        return None if package is None else self.tried.get(package, motion_id)
+
     def try_motion(self, prompt, seconds):
-        """POST /motions/try: the user's own words generated, retargeted for the current character and stored, on the
-        caller's thread; {id, meta_sha256, keys_sha256, rig_sha256, length_s}. ServiceError with its reason, or
-        generate_failed / retarget_failed."""
+        """POST /motions/try: the user's own words generated, retargeted for the current character and stored, also
+        on disk for that package version, on the caller's thread; {id, meta_sha256, keys_sha256, rig_sha256, length_s}.
+        ServiceError with its reason, or generate_failed / retarget_failed."""
         stage = "generate"
         try:
             url = self.service_url
@@ -302,7 +316,8 @@ class Performer:
             self._ensure(service_ensure.TIMEOUT)
             npz = self.client.generate(url, token, prompt, seconds, timeout=TRY_BUDGET)
             stage = "retarget"
-            retarget = self._retarget_for(Path(self.package_root()), url, token)
+            root = Path(self.package_root())
+            retarget = self._retarget_for(root, url, token)
             motion_id = "gm-" + secrets.token_hex(8)
             meta, keys, _ = retarget.clip(npz, motion_id)
             length = meta.get("length")
@@ -314,6 +329,9 @@ class Performer:
             raise ServiceError(f"{stage}_failed") from error
         meta_bytes = json.dumps(meta).encode()
         self.store.put(motion_id, meta_bytes, keys)
+        package = package_key(root)
+        if package is not None:  # a dev package root without character.json keeps it in memory only
+            self.tried.put(package, motion_id, meta_bytes, keys)
         return {"id": motion_id, "meta_sha256": hashlib.sha256(meta_bytes).hexdigest(),
                 "keys_sha256": hashlib.sha256(keys).hexdigest(), "rig_sha256": retarget.rig_sha256, "length_s": length}
 
@@ -437,6 +455,67 @@ class Performer:
 
 # The last generated motions in memory, for GET /motions/<id>/meta, /keys and /tracks.
 KEPT = 16
+CHARACTER_ID = re.compile(r"[a-z0-9_]{1,64}")
+
+
+def package_key(root):
+    """(character id, SHA-256 of character.json) of the package at root, or None when it is unreadable."""
+    try:
+        raw = (Path(root) / "character.json").read_bytes()
+        character = json.loads(raw)["id"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(character, str) or not CHARACTER_ID.fullmatch(character):
+        return None
+    return character, hashlib.sha256(raw).hexdigest()
+
+
+class TriedStore:
+    """The user's tried motions on disk: root/<character id>/<character.json sha256>/<motion id>/{meta.json, keys.bin},
+    index.json listing the last `kept` of that package version, oldest first. Another version sees none of them."""
+
+    def __init__(self, root, kept=KEPT):
+        self.root, self.kept = Path(root), kept
+        self._lock = threading.Lock()
+
+    def _dir(self, package):
+        return self.root / package[0] / package[1]
+
+    def _index(self, folder):
+        try:
+            return fsutil.read_json(folder / "index.json")
+        except (OSError, ValueError):
+            return []
+
+    def ids(self, package):
+        with self._lock:
+            return [row["id"] for row in self._index(self._dir(package))]
+
+    def put(self, package, motion_id, meta_bytes, keys_bytes):
+        folder = self._dir(package)
+        with self._lock:
+            clip = folder / motion_id
+            clip.mkdir(parents=True, exist_ok=True)
+            (clip / "meta.json").write_bytes(meta_bytes)
+            (clip / "keys.bin").write_bytes(keys_bytes)
+            index = self._index(folder) + [{"id": motion_id, "created": time.time()}]
+            dropped, index = index[:-self.kept], index[-self.kept:]
+            fsutil.atomic_write_json(folder / "index.json", index)
+            for row in dropped:
+                shutil.rmtree(folder / row["id"], ignore_errors=True)
+
+    def get(self, package, motion_id):
+        """(meta_bytes, keys_bytes, None, created) as MotionStore.get, or None."""
+        folder = self._dir(package)
+        with self._lock:
+            row = next((r for r in self._index(folder) if r["id"] == motion_id), None)
+            if row is None:
+                return None
+            try:
+                return (folder / motion_id / "meta.json").read_bytes(), (folder / motion_id / "keys.bin").read_bytes(), \
+                    None, row["created"]
+            except OSError:
+                return None
 
 
 class MotionStore:

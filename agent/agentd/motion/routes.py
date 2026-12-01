@@ -74,13 +74,13 @@ def route(h, method, path):
     elif path == "/motions/try":
         _try(h, motion)
     elif tracks is not None:
-        found = motion.store.get(tracks[1])
+        found = motion.clip(tracks[1])
         if found is None or found[2] is None:
             h.json(404, {"error": "unknown_tracks"})
         else:
             _bytes(h, found[2], "application/json")
     elif file is not None:
-        found = motion.store.get(file[1])
+        found = motion.clip(file[1])
         if found is None:
             h.json(404, {"error": "unknown_motion"})
         elif file[2] == "meta":

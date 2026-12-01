@@ -42,6 +42,7 @@
   "tts": ["voice/tts-service", "serve_tts.py"]
  },
  "ignore": {"errors.json": "protocol/errors/errors.json, the one failure table every component imports directly (protocol/errors/README.md)", "hooks.json": "Codex's own hook file in its home directory: agentd installs our hooks into it", "settings.json": "Claude Code's own user settings file: agentd installs our hooks into it", "local.agenticcomplex.agentd.json": "Chrome's native messaging host manifest: agent/browser/install.sh writes it and the host's first-launch migration writes it in place of the old one", 
+  "meta.json": "a tried motion clip's metadata under agentd's motion-tried store (agent/agentd/motion/performer.py) and a preview asset's metadata (app/electron/src/main/ops/preview.ts) are different files",
   "scene.json": "a scene pack's descriptor (app/electron/src/main/renderer/supervisor.ts) and a character's neutral scene (characters/packaging/native_bundle.py) are different files",
   "state.json": "host window state (app/electron/src/main/placement/store.ts) and a C6 fixture name (agent/agentd/route_registry.py) are different files",
   "voice.json": "the first member of an endfield-voice-pack/v1 tar (docs/architecture/voice.md): the TTS service installs from it, agentd reads its voice_id before the upload",
@@ -77,7 +78,7 @@
   {"row": "character-library", "token": "current.json", "files": ["agent/agentd/brain/characters.py", "agent/agentd/tools/persona_eval.py", "agent/agentd/character_library.py", "agent/agentd/daemon/main.py",
    "characters/agentic_complex_build/import_generated.py",
    "characters/agentic_complex_build/import_vmd.py"]},
-  {"row": "character-library", "token": "character.json", "files": ["agent/agentd/brain/characters.py", "agent/agentd/character_library.py", "agent/agentd/distribution_seed.py", "agent/agentd/outfit_tool.py",
+  {"row": "character-library", "token": "character.json", "files": ["agent/agentd/brain/characters.py", "agent/agentd/character_library.py", "agent/agentd/distribution_seed.py", "agent/agentd/motion/performer.py", "agent/agentd/outfit_tool.py",
    "characters/agentic_complex_build/import_outfit.py", "characters/agentic_complex_build/import_vmd.py",
    "characters/agentic_complex_build/motion_import/edit.py", "characters/agentic_complex_build/motion_import/chain_edit.py",
    "agent/agentd/motion_tool.py", "characters/agentic_complex_build/package_copy.py"]},
