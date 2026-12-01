@@ -1,9 +1,12 @@
 // character.*, mmd.* and onboarding.* ops, over fakes of agentd and the tools.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import fsPromises from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { test } from 'node:test';
+import { basename, join } from 'node:path';
+import { test, type TestContext } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle, type Surface } from '../src/common/bridge.ts';
 import { toolFailure } from '../src/common/character.ts';
@@ -114,6 +117,118 @@ test('character.list reads the library, marks agentd\'s character, says which ha
   assert.equal(((await call('character.list')) as { value: { active: boolean }[] }).value[0]!.active, false, 'no switch: none is current');
   writeFileSync(join(dir, 'library', 'current.json'), JSON.stringify({ schema: 'endfield-character-library/v1', characters: [] }));
   assert.deepEqual(await call('character.list'), { ok: true, value: [] });
+}));
+
+function publishSizeCatalog(dir: string, ids: string[]): void {
+  const library = join(dir, 'library');
+  const characters = ids.map((id) => {
+    const file = `${id}/character.json`, data = readFileSync(join(library, file));
+    return { id, definition: { file, sha256: createHash('sha256').update(data).digest('hex'), byte_count: data.length } };
+  });
+  writeFileSync(join(library, 'current.json'), JSON.stringify({ schema: 'endfield-character-library/v1', characters }));
+}
+
+function countSizeScans(t: TestContext, afterRead?: (id: string, count: number) => Promise<void>) {
+  const original = fsPromises.readdir, count = new Map<string, number>();
+  const read = t.mock.method(fsPromises, 'readdir', async (dir: string, options: { recursive: true; withFileTypes: true }) => {
+    const rows = await original(dir, options);
+    const id = basename(dir), seen = (count.get(id) ?? 0) + 1;
+    count.set(id, seen);
+    await afterRead?.(id, seen);
+    return rows;
+  });
+  syncBuiltinESMExports();
+  t.after(() => { read.mock.restore(); syncBuiltinESMExports(); });
+  return (id: string) => count.get(id) ?? 0;
+}
+
+async function sizeList(call: ReturnType<typeof setUp>): Promise<[string, number][]> {
+  const reply = await call('character.list');
+  assert.ok(reply.ok, JSON.stringify(reply));
+  return (reply.value as { id: string; bytes: number }[]).map((row) => [row.id, row.bytes]);
+}
+
+test('character.list rescans the changed definition or directory while the sibling keeps its measured size', (t) => withDir(async (dir, fake) => {
+  const scans = countSizeScans(t);
+  const id = 'si', folder = join(dir, 'library', id), def = join(folder, 'character.json');
+  writeFileSync(join(folder, 'unindexed.bin'), Buffer.alloc(100));
+  publishSizeCatalog(dir, [id, 'cedar']);
+  const call = setUp(dir, fake);
+  const first = [[id, bytes(dir, id) + 100], ['cedar', bytes(dir, 'cedar')]];
+  assert.deepEqual(await sizeList(call), first);
+  assert.deepEqual(await sizeList(call), first);
+  assert.deepEqual([scans(id), scans('cedar')], [1, 1]);
+
+  // A different published definition invalidates only this role even when its directory has stayed in place.
+  const input = JSON.parse(readFileSync(def, 'utf8'));
+  writeFileSync(def, JSON.stringify({ ...input, version: '1.2.222' }));
+  publishSizeCatalog(dir, [id, 'cedar']);
+  const second = [[id, bytes(dir, id) + 100], first[1]];
+  assert.deepEqual(await sizeList(call), second);
+  assert.deepEqual([scans(id), scans('cedar')], [2, 1]);
+
+  // Recreate the same path with the same definition but another actual unindexed file.
+  const parked = join(dir, 'retired');
+  renameSync(folder, parked);
+  mkdirSync(folder);
+  writeFileSync(def, readFileSync(join(parked, 'character.json')));
+  writeFileSync(join(folder, 'unindexed.bin'), Buffer.alloc(300));
+  assert.deepEqual(await sizeList(call), [[id, bytes(dir, id) + 300], first[1]]);
+  assert.deepEqual([scans(id), scans('cedar')], [3, 1]);
+
+  publishSizeCatalog(dir, ['cedar']);
+  assert.deepEqual(await sizeList(call), [first[1]]);
+  publishSizeCatalog(dir, [id, 'cedar']);
+  assert.deepEqual(await sizeList(call), [[id, bytes(dir, id) + 300], first[1]]);
+  assert.deepEqual([scans(id), scans('cedar')], [4, 1], 'a removed role loses its cache slot even if its files were kept');
+})());
+
+test('character.list shares a pending scan and does not reuse its result after a same-path replacement', { timeout: 3000 }, (t) => withDir(async (dir, fake) => {
+  const scanned = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
+  const id = 'si', folder = join(dir, 'library', id);
+  writeFileSync(join(folder, 'asset.bin'), Buffer.alloc(100));
+  publishSizeCatalog(dir, [id]);
+  const scans = countSizeScans(t, async (id, count) => {
+    if (id !== 'si' || count !== 1) return;
+    scanned.resolve();
+    await resume.promise;
+  });
+  const call = setUp(dir, fake);
+  const earlier = call('character.list');
+  await scanned.promise;
+  const concurrent = call('character.list');
+  try {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(scans(id), 1);
+    const parked = join(dir, 'retired');
+    renameSync(folder, parked);
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'character.json'), readFileSync(join(parked, 'character.json')));
+    writeFileSync(join(folder, 'asset.bin'), Buffer.alloc(500));
+
+    assert.deepEqual(await sizeList(call), [[id, bytes(dir, id) + 500]]);
+    assert.equal(scans(id), 2);
+  } finally {
+    resume.resolve();
+  }
+  for (const reply of await Promise.all([earlier, concurrent])) {
+    assert.deepEqual(reply, { ok: false, error: { code: 'failed', detail: 'package directory changed during size scan' } });
+  }
+  assert.deepEqual(await sizeList(call), [[id, bytes(dir, id) + 500]]);
+  assert.equal(scans(id), 2, 'the older rejection did not evict the new measurement');
+})());
+
+test('character.list measures legacy definitions on each read when there is no trustworthy digest', withDir(async (dir, fake) => {
+  const folder = join(dir, 'library', 'si', 'nested');
+  mkdirSync(folder);
+  const asset = join(folder, 'asset.bin');
+  writeFileSync(asset, Buffer.alloc(100));
+  const call = setUp(dir, fake);
+  const first = await sizeList(call);
+  assert.deepEqual(first[0], ['si', bytes(dir, 'si') + 100]);
+  writeFileSync(asset, Buffer.alloc(400));
+  const second = await sizeList(call);
+  assert.deepEqual(second[0], ['si', bytes(dir, 'si') + 400]);
 }));
 
 test('while agentd does not answer the motion ops, the playlist and the list take the switch\'s character, held before it is read', withDir(async (dir, fake) => {

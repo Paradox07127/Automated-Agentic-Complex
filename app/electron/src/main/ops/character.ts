@@ -216,24 +216,38 @@ async function currentCharacter(ctx: OpsContext): Promise<string | null> {
   return ctx.switcher?.current ?? null;
 }
 
-/** The bytes of every file under a package directory, by its real path: an installed version directory never changes. */
-const packageSizes = new Map<string, Promise<number>>();
-function packageBytes(dir: string): Promise<number> {
-  let size = packageSizes.get(dir);
-  if (size === undefined) {
-    size = (async () => {
-      let total = 0;
-      for (const e of await readdir(dir, { recursive: true, withFileTypes: true })) {
-        if (e.isFile()) total += (await lstat(join(e.parentPath, e.name))).size;
-      }
-      return total;
-    })().catch((e: unknown) => {
-      packageSizes.delete(dir);
-      throw e;
-    });
-    packageSizes.set(dir, size);
-  }
-  return size;
+interface PackageSizeSlot {
+  reference: string;
+  measurement?: { dir: string; identity: string; bytes: Promise<number> };
+}
+
+function packageDirectoryIdentity(dir: string): string {
+  const st = lstatSync(dir, { bigint: true });
+  if (!st.isDirectory()) throw new Error('package directory changed during size scan');
+  return `${st.dev}:${st.ino}:${st.ctimeNs}`;
+}
+
+/** Recursively count logical file bytes, sharing the scan for the same published directory. */
+function packageBytes(dir: string, slot: PackageSizeSlot | undefined): Promise<number> {
+  const identity = packageDirectoryIdentity(dir);
+  const cached = slot?.measurement;
+  if (cached?.dir === dir && cached.identity === identity) return cached.bytes;
+  const bytes: Promise<number> = (async () => {
+    let total = 0;
+    for (const e of await readdir(dir, { recursive: true, withFileTypes: true })) {
+      if (!e.isFile()) continue;
+      const st = await lstat(join(e.parentPath, e.name));
+      if (!st.isFile()) throw new Error('package directory changed during size scan');
+      total += st.size;
+    }
+    if (packageDirectoryIdentity(dir) !== identity) throw new Error('package directory changed during size scan');
+    return total;
+  })().catch((error: unknown) => {
+    if (slot?.measurement?.bytes === bytes) delete slot.measurement;
+    throw error;
+  });
+  if (slot !== undefined) slot.measurement = { dir, identity, bytes };
+  return bytes;
 }
 
 /** The directory of the library's `current.json`, which the tools take as `--library`. */
@@ -491,6 +505,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   type Damage = { definition: string; selection: string };
   let damaged = new Map<string, Damage>();
   let checkingDamage: Promise<Map<string, Damage>> | null = null;
+  let packageSizes = new Map<string, PackageSizeSlot>();
 
   /** A single probe for concurrent roster reads. Keeps the CLI's recovery decision separate from art/preview availability. */
   function scanDamage(catalog: string): Promise<Map<string, Damage>> {
@@ -721,6 +736,16 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const current = await currentCharacter(ctx);
       try {
         const doc = readCatalogDocument(catalog);
+        // An older in-flight list keeps its own slots. Only unchanged references share them.
+        const sizes = new Map<string, PackageSizeSlot>();
+        for (const entry of doc.entries) {
+          const ref = entry.definitionRef;
+          if (ref === undefined) continue;
+          const reference = JSON.stringify([catalog, ref.file, ref.sha256, ref.byte_count]);
+          const previous = packageSizes.get(entry.id);
+          sizes.set(entry.id, previous?.reference === reference ? previous : { reference });
+        }
+        packageSizes = sizes;
         damaged = doc.entries.length > 0 ? await scanDamage(catalog) : new Map();
         const realRoot = realpathSync(dirname(catalog));
         return await Promise.all(doc.entries.map(async (entry) => {
@@ -750,7 +775,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
             stage = pkgDir !== null && hasStage(pkgDir, parsed, entry.id);
           } catch { /* an unreadable bundle or presentation document: no showcase */ }
           const listed = { ...characterEntry(parsed, entry.id, active), version: typeof version === 'string' ? version : '', stage, ...art,
-            ...(pkgDir !== null && { bytes: await packageBytes(pkgDir) }) };
+            ...(pkgDir !== null && { bytes: await packageBytes(pkgDir, sizes.get(entry.id)) }) };
           return active ? { ...listed, ...looksOf(ctx, entry.id, defDir) } : listed;
         }));
       } catch (e) {

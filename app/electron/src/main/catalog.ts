@@ -2,16 +2,24 @@
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { isPackagePath } from '../common/character.ts';
-import { catalogDocumentFromObject, CatalogError, ConfigError, parseCatalogDocument } from '../common/config.ts';
+import { catalogDocumentFromObject, CatalogError, ConfigError } from '../common/config.ts';
 import { isObject } from '../common/json.ts';
+
+export interface DefinitionReference {
+  file: string;
+  sha256: string;
+  byte_count: number;
+}
 
 export interface CatalogEntry {
   id: string;
   definition: string;
+  definitionRef?: DefinitionReference;
 }
 
 export interface CatalogDocument {
   root: string;
+  revision: string | null;
   entries: CatalogEntry[];
   defaultCharacter: string | null;
 }
@@ -107,22 +115,30 @@ export function readJsonObject(file: string, onNonObject?: () => Error): Record<
 
 /** Reads and validates a library catalog document and its resolved root directory. */
 export function readCatalogDocument(catalogPath: string): CatalogDocument {
-  const doc = parseCatalogDocument(readFileSync(catalogPath, 'utf8'));
-  return { root: resolve(dirname(catalogPath)), ...doc };
+  const raw = readJsonObject(catalogPath, () => new CatalogError('unsupported_catalog_schema'));
+  const { entries, defaultCharacter } = catalogDocumentFromObject(raw);
+  // The catalog parser has validated the row order and definition paths.
+  const rows = raw.characters as { definition: Record<string, unknown> }[];
+  const projected = entries.map((entry, i) => {
+    const { sha256, byte_count } = rows[i]!.definition;
+    if (typeof sha256 !== 'string' || sha256.length !== 64 || !/^[0-9a-f]{64}$/.test(sha256)
+      || typeof byte_count !== 'number' || !Number.isSafeInteger(byte_count) || byte_count < 0) return entry;
+    return { ...entry, definitionRef: { file: entry.definition, sha256, byte_count } };
+  });
+  return { root: resolve(dirname(catalogPath)), revision: typeof raw.revision === 'string' ? raw.revision : null,
+    entries: projected, defaultCharacter };
 }
 
 /** Checks the revision and the target's published definition or absence in the same catalog read. */
 export function matchesCatalogPublication(catalog: string, revision: string, id: string,
-  expected: { file: string; sha256: string; byte_count: number } | null): boolean {
+  expected: DefinitionReference | null): boolean {
   try {
-    const raw = readJsonObject(catalog);
-    if (raw.revision !== revision || !Array.isArray(raw.characters)) return false;
-    const { entries } = catalogDocumentFromObject(raw);
-    const row = entries.findIndex((entry) => entry.id === id);
-    if (expected === null) return row === -1;
-    if (row === -1) return false;
-    const definition: unknown = raw.characters[row].definition;
-    return isObject(definition) && definition.file === expected.file && definition.sha256 === expected.sha256
+    const doc = readCatalogDocument(catalog);
+    if (doc.revision !== revision) return false;
+    const entry = doc.entries.find((row) => row.id === id);
+    if (expected === null) return entry === undefined;
+    const definition = entry?.definitionRef;
+    return definition !== undefined && definition.file === expected.file && definition.sha256 === expected.sha256
       && definition.byte_count === expected.byte_count;
   } catch {
     return false;
