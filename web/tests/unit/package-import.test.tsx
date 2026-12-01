@@ -106,6 +106,21 @@ describe('usePackageImport', () => {
     expect(installed).toHaveBeenCalledTimes(1);
   });
 
+  it('asks before repairing a damaged package with the same version', async () => {
+    const candidate = { index: 0, ...src('si'), id: 'si', name: '损坏角色',
+      incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'damaged' } as const;
+    const calls = answer([candidate], [{ index: 0, source: '/picked/si', name: '损坏角色', id: 'si', outcome: 'installed' }]);
+    render(<Harness toast={noop} onInstalled={noop} />);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
+    const dialog = await screen.findByRole('dialog', { name: '导入角色包' });
+    const repair = within(dialog).getByRole('switch', { name: '修复 损坏角色' });
+    expect(repair.getAttribute('aria-checked')).toBe('false');
+    expect(requests(calls)).toEqual([{ step: 'check', folder: false }]);
+    fireEvent.click(repair);
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '导入' })));
+    expect(requests(calls).at(-1)).toEqual({ step: 'install', token: 't1', items: [{ index: 0, replace: true }] });
+  });
+
   it('names an install failure from character_tool by the shared table, and an unknown code as the import not finishing', async () => {
     answer(CANDIDATES, [
       { index: 0, source: '/picked/aurora', name: '甲', id: 'aurora', outcome: 'failed', reason: 'file_sha_mismatch' },
@@ -252,6 +267,26 @@ describe('the character page', () => {
     await act(async () => void fireEvent.click(forget));
     await act(async () => void fireEvent.click(within(again).getByRole('button', { name: '卸载' })));
     expect(remove).toHaveBeenLastCalledWith(other.id, true);
+  });
+
+  it('marks only the damaged role and delegates its scoped confirmation to the shell', async () => {
+    const roster = await bridge.character.list();
+    const other = roster.find((c) => !c.active)!;
+    vi.spyOn(bridge.character, 'list').mockResolvedValue(roster.map((c) => c.id === other.id ? { ...c, damaged: true } : c));
+    const remove = vi.spyOn(bridge.character, 'removePackage').mockResolvedValue({ ok: false, reason: 'cancelled' });
+    const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: /^切换角色/ })));
+    const pop = within(screen.getByRole('dialog', { name: '全部角色' }));
+    expect(pop.getByText('损坏')).toBeTruthy();
+    expect(pop.queryByRole('button', { name: `导出 ${other.name}` })).toBeNull();
+    await act(async () => void fireEvent.click(pop.getByRole('button', { name: `卸载 ${other.name}` })));
+    expect(remove).toHaveBeenCalledWith({ id: other.id, damaged: true });
+    expect(screen.queryByRole('switch', { name: `同时删除 ${other.name} 的记忆和状态` })).toBeNull();
   });
 
   it('reports the unfinished phase and retries the same authorization after the roster no longer contains that character', async () => {

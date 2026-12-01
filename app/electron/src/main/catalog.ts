@@ -71,6 +71,20 @@ export function containedPackagePath(root: string, file: string): string {
   return path;
 }
 
+/** Whether a missing or unreadable definition belongs to the exact generation the product may recover. */
+export function ownedDefinition(root: string, entry: CatalogEntry): boolean {
+  const parts = entry.definition.split('/');
+  if (!/^[a-z0-9_]+$/.test(entry.id) || parts.length !== 4 || parts[0] !== 'packages' || parts[1] !== entry.id ||
+      !/^\d+\.\d+\.\d+(?:-[0-9a-f]{12})?$/.test(parts[2]!) || parts[3] !== 'character.json') return false;
+  let path = root;
+  for (const part of parts.slice(0, -1)) {
+    path = join(path, part);
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+    if (stat !== undefined && !stat.isDirectory()) return false;
+  }
+  return true;
+}
+
 /** Parses `text` as a JSON object; throws ConfigError on invalid JSON and `onNonObject()` when not an object. */
 export function parseJsonObject(
   text: string,

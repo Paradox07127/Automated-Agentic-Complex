@@ -15,6 +15,7 @@ import { MmdSync } from '../src/common/mmd-sync.ts';
 import { PageSession } from '../src/common/page.ts';
 import { PushSource } from '../src/common/push.ts';
 import { ORIGIN } from '../src/common/ui.ts';
+import { readCatalog } from '../src/main/config.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { characterOps, dropMmdScans, type ImportPicker, mmdOps, mmdScanRoot } from '../src/main/ops/character.ts';
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
@@ -59,7 +60,7 @@ interface Fixture {
 }
 
 function fixture(o: { catalog?: boolean; link?: boolean; host?: () => string; mmdSync?: OpsContext['mmdSync']; preview?: OpsContext['preview'];
-  agentd?: OpsContext['agentd'] } = {}):
+  agentd?: OpsContext['agentd']; confirm?: OpsContext['confirm'] } = {}):
   Fixture {
   const dir = mkdtempSync(join(tmpdir(), 'imports-'));
   writeFileSync(join(dir, 'config.json'), '{}');
@@ -110,7 +111,7 @@ function fixture(o: { catalog?: boolean; link?: boolean; host?: () => string; mm
         calls.push(`tool held=${switcher.held}`);
         return f.tool(script, args, progress);
       } },
-    confirm: async () => true,
+    confirm: o.confirm ?? (async () => true),
     shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} }, clipboard: { writeText: () => {} },
     dialog: { pickFile: async () => null, pickFolder: async () => null, pickPackage: async () => (typeof f.picks[0] === 'string' ? f.picks.shift() as string : null), saveFile: async () => true },
     app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource,
@@ -1018,6 +1019,96 @@ function catalog(f: Fixture, ids: string[], def: string) {
 }
 
 const removed = (ids: string[]): ToolResult => ({ last: JSON.stringify({ revision: 'r', ids }), status: 0, stderr: '' });
+
+const DAMAGED_DEFINITION = 'packages/si/1.0.0/character.json';
+const DAMAGED_SELECTION = '0'.repeat(64);
+const foundDamage = (present: boolean): ToolResult => ({
+  last: JSON.stringify(present ? [{ id: 'si', definition: DAMAGED_DEFINITION, selection: DAMAGED_SELECTION }] : []), status: 0, stderr: '',
+});
+
+function healthyDefinition(f: Fixture, id: string) {
+  const file = join(LIBRARY(f), 'packages', id, '1.0.0', 'character.json');
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({ id, version: '1.0.0' }));
+}
+
+test('the shell loads a healthy sibling when the selected owned package is damaged, and allows an empty roster', async () => {
+  const f = fixture();
+  try {
+    catalog(f, ['si', 'birch'], 'si');
+    healthyDefinition(f, 'birch');
+    const path = join(LIBRARY(f), 'current.json');
+    for (const platform of ['mac', 'windows'] as const) {
+      assert.deepEqual(readCatalog(path, platform), { characters: [{ id: 'birch', name: 'birch', renderEnabled: false }], defaultCharacterID: 'birch' });
+    }
+    catalog(f, ['si'], 'si');
+    assert.deepEqual(readCatalog(path, 'mac'), { characters: [], defaultCharacterID: null });
+    const doc = JSON.parse(readFileSync(path, 'utf8'));
+    doc.characters[0].definition.file = 'packages/birch/1.0.0/character.json';
+    writeFileSync(path, JSON.stringify(doc));
+    assert.throws(() => readCatalog(path, 'mac'), /catalog_character_identity_mismatch/);
+  } finally {
+    await f.done();
+  }
+});
+
+test('the routed damage removal confirms only the selected package and always retains personal data', async () => {
+  const confirms: string[] = [], agentCalls: string[] = [];
+  let allowed = false;
+  const f = fixture({ confirm: async (message) => (confirms.push(message), allowed), agentd: agentdFake(agentCalls) });
+  try {
+    catalog(f, ['si', 'birch'], 'si');
+    healthyDefinition(f, 'birch');
+    f.tool = (_script, args) => args[0] === 'damage' ? foundDamage(true) : removed(['birch']);
+    const list = await f.call('character.list') as { id: string; damaged?: boolean; active: boolean }[];
+    assert.deepEqual(list.map(({ id, damaged, active }) => ({ id, damaged, active })), [
+      { id: 'si', damaged: true, active: false }, { id: 'birch', damaged: undefined, active: false },
+    ]);
+    const request = { id: 'si', damaged: true };
+    assert.deepEqual(await f.call('character.removePackage', request, true), err('bad_args', 'character.removePackage'));
+    assert.equal((await f.call('character.removePackage', 'si', true) as { reason: string }).reason, 'invalid_package');
+    assert.equal((await f.call('character.removePackage', { id: 'birch', damaged: true }) as { reason: string }).reason, 'invalid_package');
+    assert.deepEqual(await f.call('character.removePackage', request), { ok: false, reason: 'cancelled' });
+    assert.equal(f.tools.filter((call) => call[1] === 'remove').length, 0);
+    permitted: {
+      allowed = true;
+      assert.deepEqual(await f.call('character.removePackage', request), { ok: true });
+    }
+    assert.deepEqual(f.tools.filter((call) => call[1] === 'remove'), [
+      ['character_tool.py', 'remove', 'si', '--library', LIBRARY(f), '--damaged-selection', DAMAGED_SELECTION],
+    ]);
+    assert.equal(confirms.length, 2);
+    assert.match(confirms[0]!, /移除损坏的角色包 si.*\n只移除这个角色包，保留记忆、状态和会话/);
+    assert.deepEqual(agentCalls, []);
+  } finally {
+    await f.done();
+  }
+});
+
+test('a stale damaged entry is rejected before confirmation or when the library reports a repair during confirmation', async () => {
+  for (const beforeConfirm of [true, false]) {
+    let confirms = 0, damaged = true;
+    const f = fixture({ confirm: async () => { confirms += 1; damaged = false; return true; } });
+    try {
+      catalog(f, ['si'], 'si');
+      f.tool = (_script, args) => {
+        if (args[0] === 'damage') return foundDamage(damaged);
+        assert.equal(damaged, false);
+        return { last: '', status: 2, stderr: 'invalid_package: the selected package is no longer damaged\n' };
+      };
+      const list = await f.call('character.list') as { damaged?: boolean }[];
+      assert.equal(list[0]?.damaged, true);
+      if (beforeConfirm) damaged = false;
+      const reply = await f.call('character.removePackage', { id: 'si', damaged: true }) as { reason: string };
+      assert.equal(reply.reason, 'invalid_package');
+      assert.equal(confirms, beforeConfirm ? 0 : 1);
+      assert.equal(f.tools.filter((call) => call[1] === 'remove').length, beforeConfirm ? 0 : 1);
+      assert.equal(f.rosters, 0);
+    } finally {
+      await f.done();
+    }
+  }
+});
 
 test('character.removePackage of another character runs character_tool remove while holding the switch, refreshes the roster and the preview', async () => {
   let previews = 0;

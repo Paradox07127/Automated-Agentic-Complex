@@ -45,8 +45,8 @@ export function Roster({ characters, current, pending, offline, importing = fals
               data-g="root"
               aria-current={on ? 'true' : undefined}
               data-target={pending === c.id || undefined}
-              disabled={pending != null || ((offline || importing) && !on)}
-              title={pending != null ? '正在切换' : on ? `${c.name} │ 当前` : importing ? '导入中' : `切换到 ${c.name}`}
+              disabled={c.damaged || pending != null || ((offline || importing) && !on)}
+              title={c.damaged ? '角色包损坏，可重新导入修复' : pending != null ? '正在切换' : on ? `${c.name} │ 当前` : importing ? '导入中' : `切换到 ${c.name}`}
               onClick={() => onPick(c)}
             >
               {on && <HeadPick />}
@@ -56,12 +56,12 @@ export function Roster({ characters, current, pending, offline, importing = fals
               <span className={styles.art} aria-hidden="true">
                 <CharacterArt src={c.head} kind="head" w={84} h={84} fallback={<Icon name="user" size={32} />} />
               </span>
-              {c.bytes !== undefined && <span className={styles.size}>{sizeText(c.bytes)}</span>}
+              {(c.damaged || c.bytes !== undefined) && <span className={styles.size}>{c.damaged ? '损坏' : sizeText(c.bytes!)}</span>}
               <span className={styles.name}>{c.name}</span>
             </button>
             {(onExport || onRemove) && (
               <span className={styles.acts}>
-                {onExport && <IconBtn icon="upload" shape="round" label={`导出 ${c.name}`} disabled={pending != null || importing} onClick={() => onExport(c)} />}
+                {onExport && !c.damaged && <IconBtn icon="upload" shape="round" label={`导出 ${c.name}`} disabled={pending != null || importing} onClick={() => onExport(c)} />}
                 {onRemove && <IconBtn icon="close" size="sm" label={`卸载 ${c.name}`} disabled={pending != null || importing} onClick={() => onRemove(c)} />}
               </span>
             )}

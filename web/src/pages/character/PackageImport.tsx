@@ -14,7 +14,9 @@ type Item = { index: number; replace: boolean };
 const packageReason = (reason: string | undefined) => failureLine(parseFailure(reason), 'import');
 
 /** Why 覆盖 starts off for a package that is not newer. */
-const NOTE: Partial<Record<PackageRelation, string>> = { older: '比已装版本旧', same_version_different_content: '版本相同、内容不同' };
+const NOTE: Partial<Record<PackageRelation, string>> = {
+  older: '比已装版本旧', same_version_different_content: '版本相同、内容不同', damaged: '已安装的角色包损坏',
+};
 
 /** Whether a package has the 覆盖 switch: one whose id is installed in another form. */
 const replaceable = (c: PackageCandidate) => !('error' in c) && c.relation !== 'new' && c.relation !== 'same';
@@ -59,6 +61,7 @@ export function PackageDialog({ candidates, onInstall, onCancel }: PackageDialog
         {candidates.map((c) => {
           const name = 'error' in c ? c.file : c.name;
           const note = 'error' in c ? null : NOTE[c.relation];
+          const action = !('error' in c) && c.relation === 'damaged' ? '修复' : '覆盖';
           return (
             <li key={c.index} className={styles.row} data-package={c.index} data-relation={'error' in c ? 'error' : c.relation}>
               <span className={styles.name}>
@@ -72,8 +75,9 @@ export function PackageDialog({ candidates, onInstall, onCancel }: PackageDialog
               <span className={styles.act}>
                 {replaceable(c) && (
                   <>
-                    <span aria-hidden="true">覆盖</span>
-                    <Switch size="compact" checked={replace[c.index] === true} label={`覆盖 ${name}`} onChange={(on) => setReplace((r) => ({ ...r, [c.index]: on }))} />
+                    <span aria-hidden="true">{action}</span>
+                    <Switch size="compact" checked={replace[c.index] === true} label={`${action} ${name}`}
+                      onChange={(on) => setReplace((r) => ({ ...r, [c.index]: on }))} />
                   </>
                 )}
                 {!('error' in c) && c.relation === 'same' && '已安装'}

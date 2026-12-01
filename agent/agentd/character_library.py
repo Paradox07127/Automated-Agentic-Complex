@@ -522,7 +522,15 @@ class Library:
             need(self.catalog_name == "current.json", "missing_catalog")
             return dict(schema="endfield-character-library/v1", revision="", characters=[])
         doc = read_json(path)
-        need(doc.get("schema") == "endfield-character-library/v1", "unsupported_catalog_schema")
+        need(isinstance(doc, dict) and doc.get('schema') == 'endfield-character-library/v1' and
+             isinstance(doc.get('characters'), list), 'unsupported_catalog_schema')
+        ids = set()
+        for entry in doc['characters']:
+            need(isinstance(entry, dict) and isinstance(entry.get('id'), str) and ID.fullmatch(entry['id']) and
+                 entry['id'] not in ids, 'catalog_character_identity_mismatch')
+            ids.add(entry['id'])
+        need('default_character' not in doc or isinstance(doc['default_character'], str) and
+             doc['default_character'] in ids, 'unknown_default_character')
         ref = doc["native_bundle"]; validate_ref(ref)
         need(contained(self.root, ref["file"]).stat().st_size == ref["byte_count"], "native_catalog_length_mismatch")
         return doc
@@ -556,6 +564,50 @@ class Library:
         need(package.id == entry["id"], f"catalog_character_identity_mismatch: entry {entry['id']} holds {package.id}")
         return package
 
+    def damaged_root(self, entry):
+        """The affected generation, only if the library owns that exact path and none of its directories is a link."""
+        ref = entry['definition']; validate_ref(ref)
+        parts = ref['file'].split('/')
+        need(len(parts) == 4 and parts[:2] == ['packages', entry['id']] and parts[3] == 'character.json'
+             and ID.fullmatch(entry['id']) and re.fullmatch(r'\d+\.\d+\.\d+(?:-[0-9a-f]{12})?', parts[2]),
+             'invalid_package: definition is not in the selected character directory')
+        path = self.root
+        for part in parts[:-1]:
+            path /= part
+            try: mode = path.lstat().st_mode
+            except FileNotFoundError: continue
+            need(stat.S_ISDIR(mode) and not os.path.isjunction(path), 'runtime_symlink')
+        return path
+
+    def load_or_damage(self, entry):
+        """Return a verified package or the owned generation that can be repaired or removed."""
+        try: return self.load_entry(entry), None
+        except (ValueError, FileNotFoundError, NotADirectoryError, KeyError, TypeError, AttributeError, IndexError) as error:
+            if isinstance(error.__cause__, OSError) and not isinstance(error.__cause__, (FileNotFoundError, NotADirectoryError)):
+                raise  # denied or transient I/O is not evidence of damage
+            return None, self.damaged_root(entry)
+
+    def damage_selection(self, entry, root):
+        """Bind removal to the catalog reference and directory at the time the user saw the damage."""
+        try:
+            st = root.lstat()
+            directory = [st.st_dev, st.st_ino, st.st_ctime_ns]
+        except FileNotFoundError:
+            directory = None
+        return hashlib.sha256(json_bytes([entry['definition'], directory])).hexdigest()
+
+    def damaged_entries(self):
+        """The entries that the recovery UI can offer to replace or remove."""
+        result = []
+        for entry in self.snapshot()['characters']:
+            try:
+                _, damaged = self.load_or_damage(entry)
+                if damaged is not None:
+                    result.append({'id': entry['id'], 'definition': entry['definition']['file'],
+                                   'selection': self.damage_selection(entry, damaged)})
+            except (PackageError, OSError): continue  # an unreadable or unowned path is not a recovery target
+        return result
+
     def entries(self): return [package.view() for package in self.packages()]
 
     def check(self, source):
@@ -580,15 +632,19 @@ class Library:
         display = d.get("display")
         names = display.get("name") if isinstance(display, dict) else None
         need(isinstance(names, dict) and all(isinstance(v, str) and v.strip() for v in names.values()) and names, "missing_display_name")
-        installed, incoming = self.package(d["id"]), d["version"]
-        if installed is None: relation = "new"
+        entry = next((e for e in self.snapshot()['characters'] if e['id'] == d['id']), None)
+        installed, damaged = self.load_or_damage(entry) if entry is not None else (None, None)
+        incoming = d["version"]
+        if damaged is not None: relation = "damaged"
+        elif installed is None: relation = "new"
         elif installed.sha256 == hashlib.sha256(data).hexdigest(): relation = "same"
         elif installed.version == incoming: relation = "same_version_different_content"
         else: relation = "newer" if version_key(incoming) > version_key(installed.version) else "older"
+        installed_version = damaged.name.split('-', 1)[0] if damaged is not None else installed.version if installed else None
         return dict(id=d["id"], name=names.get("zh-Hans") or names[sorted(names)[0]], incoming_version=incoming,
-                    installed_version=None if installed is None else installed.version, relation=relation)
+                    installed_version=installed_version, relation=relation)
 
-    def import_path(self, source, validate_with=None, progress=None, replace=False):
+    def import_path(self, source, validate_with=None, progress=None, replace=False, repair=False):
         # validate_with: the host executable that must load the staged native bundle; None skips that check.
         # progress(stage, fraction): called as each stage begins; fraction is its share of the whole import, by measured time.
         progress = progress or (lambda stage, fraction: None)
@@ -596,7 +652,7 @@ class Library:
         need(host is None or (host.is_file() and os.access(host, os.X_OK)), "load_failed: host executable is missing or not executable: " + str(host))
         source = Path(source)
         directory = source.is_dir()
-        if directory and host is None: return self.install(source, progress, replace=replace)
+        if directory and host is None: return self.install(source, progress, replace=replace, repair=repair)
         need(directory or (source.is_file() and source.suffix.lower() == ".endfield-character"), "unsupported_package_file")
         # Extract under a private staging directory; no entry may supply executable code,
         # links, absolute paths, duplicate names or unbounded decompressed output.
@@ -643,42 +699,63 @@ class Library:
             if host is not None:
                 progress("validate", read_share)
                 validate_pack(host, package)
-            return self.install(stage, progress, verified=package, replace=replace)
+            return self.install(stage, progress, verified=package, replace=replace, repair=repair)
 
-    def install(self, source, progress=None, verified=None, replace=False):
+    def install(self, source, progress=None, verified=None, replace=False, repair=False):
         # verified: source's Package, deep-checked in a private stage nothing else writes; its copies are not hashed again.
         # replace: the installed package of the same ID gives way to this one, whatever its version; without it that ID is refused.
         package = verified or Package(source)
         self.root.mkdir(parents=True, exist_ok=True)
         with (self.root / ".lock").open("a", encoding="utf-8") as lock:
             lock_file(lock)
-            old = self.packages()
-            current = next((x for x in old if x.id == package.id), None)
+            before = self.snapshot()
+            entries = before['characters']
+            target = next((entry for entry in entries if entry['id'] == package.id), None)
+            current, damaged = self.load_or_damage(target) if target is not None else (None, None)
+            old = [current if entry is target else self.load_entry(entry)
+                   for entry in entries if entry is not target or current is not None]
+            if repair: need(damaged is not None, 'invalid_package: the selected package is no longer damaged')
             if current is not None:
-                if current.sha256 == package.sha256: return self.snapshot()
+                if current.sha256 == package.sha256: return before
                 need(replace or current.version != package.version, "same_version_different_content")
                 need(replace, "character_installed_requires_replace")
+            if damaged is not None:
+                need(replace, 'character_installed_requires_replace')
+                # Nothing in the damaged generation can serve as canonical bytes for its replacement.
+                self.resources = ResourceRepository()
             for existing in old:
                 for ref in existing.inventory.values():
                     self.resources.register(contained(existing.root, ref['file']), ref)
             if progress: progress("write", 0.6)
-            packages = self.materialize(old, package, deep=verified is None, private=verified is not None)
+            packages = self.materialize(old, package, deep=verified is None, private=verified is not None,
+                                        damaged=damaged)
             if progress: progress("publish", 0.95)
             snapshot = self.publish(packages)
             # The installed entry fences off old cleanup even if its receipt cannot be discarded here.
             with suppress(OSError):
                 self.discard_uninstall(package.id)
             # What a running process still holds open stays until the shell prunes the library at the next launch.
-            if current is not None: shutil.rmtree(current.root, ignore_errors=True)
+            previous = damaged if damaged is not None else current.root if current is not None else None
+            if previous is not None: shutil.rmtree(previous, ignore_errors=True)
             return snapshot
 
-    def remove(self, character, cleanup=None):
+    def remove(self, character, cleanup=None, *, damaged_selection=None):
         """Publish the catalog without character and delete its package; the default moves to another character."""
         with (self.root / ".lock").open("a", encoding="utf-8") as lock:
             lock_file(lock)
-            old = self.packages()
-            current = next((x for x in old if x.id == character), None)
-            need(current is not None, "unknown_character: " + character)
+            entries = self.snapshot()['characters']
+            target = next((entry for entry in entries if entry['id'] == character), None)
+            need(target is not None, 'unknown_character: ' + character)
+            if damaged_selection is not None:
+                need(cleanup is None, 'invalid_payload')
+                _, root = self.load_or_damage(target)
+                need(root is not None, 'invalid_package: the selected package is no longer damaged')
+                need(self.damage_selection(target, root) == damaged_selection,
+                     'invalid_package: the selected package has changed')
+            else:
+                self.load_entry(target)
+                root = self.root / 'packages' / character
+            remaining = [self.load_entry(entry) for entry in entries if entry is not target]
             # Authorization must survive the catalog publication. A still-installed ID is never eligible for cleanup.
             # Every later removal replaces or discards this record before making the ID absent again.
             if cleanup is None:
@@ -688,9 +765,11 @@ class Library:
                 need(UNINSTALL_INTENT.fullmatch(intent) is not None, "invalid_payload")
                 write_json(self.uninstall_path(character), {"intent": intent, "stage": "facts",
                            "state_dir": os.path.normcase(str(Path(state_dir).resolve()))})
-            snapshot = self.publish([x for x in old if x is not current])
+            snapshot = self.publish(remaining)
             # What a running process still holds open stays until the shell prunes the library at the next launch.
-            shutil.rmtree(self.root / "packages" / character, ignore_errors=True)
+            shutil.rmtree(root, ignore_errors=True)
+            if damaged_selection is not None:
+                with suppress(OSError): root.parent.rmdir()
             return snapshot
 
     def upgrade(self, source, base_sha256):
@@ -712,7 +791,7 @@ class Library:
                     self.resources.register(contained(existing.root, ref['file']), ref)
             return self.publish(self.materialize(old, package, deep=False))
 
-    def materialize(self, old, package, deep=True, private=False):
+    def materialize(self, old, package, deep=True, private=False, damaged=None):
         """Copy package to a new packages/<id>/<version> under the held lock, or packages/<id>/<version>-<sha256 prefix> while the
         catalog names the first; returns the catalog's packages with it in place of its ID. No directory the catalog names changes.
         private: package is a stage nothing else writes and its caller removes, so its files may be linked."""
@@ -722,7 +801,8 @@ class Library:
             need(not aliases.intersection(names), "alias_collision"); aliases.update(names)
         parent = self.root / "packages" / package.id
         destination = parent / package.version
-        if destination in {x.root for x in old}: destination = parent / (package.version + "-" + package.sha256[:12])
+        referenced = {x.root for x in old} | {damaged}
+        if destination in referenced: destination = parent / (package.version + "-" + package.sha256[:12])
         stage = Path(tempfile.mkdtemp(prefix=".install-", dir=self.root))
         try:
             for ref in package.inventory.values():

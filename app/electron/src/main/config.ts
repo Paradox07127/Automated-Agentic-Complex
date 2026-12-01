@@ -5,7 +5,7 @@ import {
   type Catalog, CatalogError, characterDefinitionFromObject, type Config, ConfigError, parseConfig, parseVulkanFrame,
   type ShellPlatform,
 } from '../common/config.ts';
-import { containedPath, readCatalogDocument, readCatalogEntry } from './catalog.ts';
+import { containedPath, ownedDefinition, readCatalogDocument, readCatalogEntry } from './catalog.ts';
 import { defaultDirs, shellPlatform } from './platform/index.ts';
 
 export const DEFAULT_SUPPORT_DIR = defaultDirs().supportDir;
@@ -47,20 +47,26 @@ export function supportDirOf(configPath: string, fallback: string): string {
 export function readCatalog(path: string, platform: ShellPlatform): Catalog | null {
   if (!existsSync(path)) return null;
   const doc = readCatalogDocument(path);
-  const characters = doc.entries.map((entry) => {
-    const { pkgDir, json } = readCatalogEntry(doc.root, entry, {
-      onNonObject: () => new CatalogError('catalog_character_identity_mismatch'),
-    });
-    const { id, name, renderEnabled, nativeBundle } = characterDefinitionFromObject(json, entry.id);
-    if (platform !== 'windows' || !renderEnabled) return { id, name, renderEnabled };
-    if (nativeBundle === null) throw new CatalogError('missing_base_component');
-    const bundle = containedPath(pkgDir, nativeBundle);
-    if (!existsSync(bundle)) throw new CatalogError('missing_or_escaping_file');
-    const frame = parseVulkanFrame(readFileSync(bundle, 'utf8'), id);
-    // efw checks the frame table itself (exit 78), so a missing one fails only this character's renderer.
-    return { id, name, renderEnabled, vulkanPackage: frame === null ? null : dirname(dirname(containedPath(pkgDir, join(dirname(nativeBundle), frame)))) };
+  const characters = doc.entries.flatMap((entry) => {
+    try {
+      const { pkgDir, json } = readCatalogEntry(doc.root, entry, {
+        onNonObject: () => new CatalogError('catalog_character_identity_mismatch'),
+      });
+      const { id, name, renderEnabled, nativeBundle } = characterDefinitionFromObject(json, entry.id);
+      if (platform !== 'windows' || !renderEnabled) return [{ id, name, renderEnabled }];
+      if (nativeBundle === null) throw new CatalogError('missing_base_component');
+      const bundle = containedPath(pkgDir, nativeBundle);
+      if (!existsSync(bundle)) throw new CatalogError('missing_or_escaping_file');
+      const frame = parseVulkanFrame(readFileSync(bundle, 'utf8'), id);
+      // efw checks the frame table itself (exit 78), so a missing one fails only this character's renderer.
+      return [{ id, name, renderEnabled, vulkanPackage: frame === null ? null : dirname(dirname(containedPath(pkgDir, join(dirname(nativeBundle), frame)))) }];
+    } catch (e) {
+      if (!(e instanceof CatalogError || e instanceof ConfigError) || !ownedDefinition(doc.root, entry)) throw e;
+      // Keep the host and its recovery tools reachable when one owned package cannot start.
+      return [];
+    }
   });
-  return { characters, defaultCharacterID: doc.defaultCharacter };
+  return { characters, defaultCharacterID: characters.some((c) => c.id === doc.defaultCharacter) ? doc.defaultCharacter : characters[0]?.id ?? null };
 }
 
 export function loadConfig(path: string, platform: ShellPlatform = shellPlatform()): Config {

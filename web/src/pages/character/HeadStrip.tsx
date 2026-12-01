@@ -47,6 +47,7 @@ export function HeadStrip(p: HeadStripProps) {
     };
   }, [open]);
   const cur = p.roster.find((c) => c.id === p.current);
+  const importOffline = p.offline && !p.roster.some((c) => c.damaged);
   return (
     <div className={styles.strip} data-g="listSide" data-bare={p.bare || undefined}>
       <div ref={p.listRef} className={styles.heads} role="group" aria-label="角色头像">
@@ -58,8 +59,9 @@ export function HeadStrip(p: HeadStripProps) {
               label={c.name}
               current={on}
               target={p.pending === c.id}
-              disabled={p.pending != null || ((p.offline || p.importing) && !on)}
-              title={p.pending != null ? '正在切换' : on ? `${c.name} │ 当前` : p.offline ? '角色未运行' : p.importing ? '导入中' : `切换到 ${c.name}`}
+              disabled={c.damaged || p.pending != null || ((p.offline || p.importing) && !on)}
+              title={c.damaged ? '角色包损坏，可重新导入修复' : p.pending != null ? '正在切换' : on ? `${c.name} │ 当前`
+                : p.offline ? '角色未运行' : p.importing ? '导入中' : `切换到 ${c.name}`}
               onClick={() => !on && p.onPick(c)}
             >
               {on && <HeadPick />}
@@ -77,8 +79,8 @@ export function HeadStrip(p: HeadStripProps) {
         {p.onImport && (
           <Cell
             label="导入角色包"
-            disabled={p.pending != null || p.offline || p.importing}
-            title={p.pending != null ? '正在切换' : p.offline ? '角色未运行' : p.importing ? '导入中' : '导入角色包'}
+            disabled={p.pending != null || importOffline || p.importing}
+            title={p.pending != null ? '正在切换' : importOffline ? '角色未运行' : p.importing ? '导入中' : '导入角色包'}
             onClick={() => p.onImport?.()}
           >
             <span className={styles.face}>

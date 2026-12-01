@@ -152,6 +152,8 @@
   {"row": "ui-bridge", "token": "stack.html", "files": ["app/electron/src/main/index.ts"]},
   {"row": "ui-bridge", "token": "web/dist", "files": ["app/electron/src/main/index.ts"]},
   {"row": "character-library", "token": "current.json", "files": ["app/electron/src/main/packaged.ts"]},
+  {"row": "character-library", "token": "current.json", "files": ["app/electron/src/main/ops/character.ts"], "note": "the damage probe takes the managed library directory"},
+  {"row": "character-library", "token": "character.json", "files": ["app/electron/src/main/catalog.ts"], "note": "only the selected managed package definition can be recovered"},
   {"row": "character-library", "token": "actions.json", "files": ["app/electron/src/main/preview/library.ts"]}
  ]
 }

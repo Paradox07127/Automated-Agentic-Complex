@@ -19,6 +19,8 @@ export interface CharacterEntry {
   en: string;
   /** The package's version (character.json `version`). */
   version?: string;
+  /** The installed package is unreadable and can be removed or repaired by reimport. */
+  damaged?: boolean;
   appearances: CharacterAppearance[];
   active: boolean;
   /** The package has a voice profile; without one she only shows text and never speaks (agentd `voice_enabled`). */
@@ -42,7 +44,7 @@ export interface CharacterEntry {
 export type CharacterSwitchResult = { ok: true } | { ok: false; stage: 'prepare' | 'avatar' | 'commit'; reason: string; detail?: string };
 
 /** A package's relation to the installed package of its id (character_tool `check`). */
-export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content';
+export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content' | 'damaged';
 
 /** One package a check found; `error` (character_tool's reason) when it could not be read. `file` is the picked path's name. */
 export type PackageCandidate = { index: number; source: string; file: string } & (
@@ -83,7 +85,7 @@ export type CharacterOps = ImportStateOps & {
   /** One picked package; refused when its id is installed. With a request it is `checkPackages` and `installPackages`. */
   importPackage(): Promise<{ ok: boolean; reason?: string }>;
   /** Uninstalls a package, or resumes previously authorized cleanup without uninstalling a package again. */
-  removePackage(id: string | { id: string; intent: string } | { recover: true }, forget?: boolean): Promise<PackageRemoval>;
+  removePackage(id: string | { id: string; damaged: true } | { id: string; intent: string } | { recover: true }, forget?: boolean): Promise<PackageRemoval>;
   /** Writes `id`'s package where the user picks, without the appearances imported on this machine (`stripped` counts them). */
   exportPackage(id: string): Promise<{ ok: true; file: string; stripped: number } | { ok: false; reason: string; detail?: string }>;
   importMotion(): Promise<MotionImportResult>;

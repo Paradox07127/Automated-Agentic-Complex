@@ -465,6 +465,133 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertNotIn("default_character", snapshot)
         self.assertEqual(Library(library.root).entries(), [])
 
+    def test_reimport_repairs_only_the_damaged_package_even_with_the_same_definition(self):
+        library = Library(self.root / 'library')
+        source = self.root / 'source'; fixture(source, 'one'); library.install(source)
+        sibling = self.root / 'sibling'; fixture(sibling, 'two'); before = library.install(sibling)
+        old = library.package('one').root
+        (old / 'persona/card.json').write_bytes(b'{')
+        self.assertEqual(library.package('two').id, 'two')
+        check = tool_command('character_tool.py', 'check', str(source), '--library', str(library.root))
+        self.assertEqual(json.loads(check.stdout)[0]['relation'], 'damaged')
+        with self.assertRaisesRegex(PackageError, 'character_installed_requires_replace'):
+            library.install(source)
+        with mock.patch.object(Library, 'publish', side_effect=OSError('disk full')):
+            with self.assertRaisesRegex(OSError, 'disk full'):
+                Library(library.root).install(source, replace=True)
+        self.assertEqual(library.snapshot(), before)
+        self.assertEqual((old / 'persona/card.json').read_bytes(), b'{')
+        archive = self.root / 'one.endfield-character'; export_package(source, archive)
+        installed = tool_command('character_tool.py', 'install', str(archive), '--library', str(library.root),
+                                 '--validate-with', str(self.host()), '--replace', '--repair')
+        self.assertEqual(installed.returncode, 0, installed.stderr)
+        repaired = library.snapshot()
+        self.assertNotEqual(repaired['revision'], before['revision'])
+        self.assertEqual(repaired['characters'][1], before['characters'][1])
+        self.assertEqual(repaired['default_character'], 'one')
+        self.assertFalse(old.exists())
+        self.assertEqual(Package(library.package('one').root).sha256, Package(source).sha256)
+        self.assertEqual(library.check(source)['relation'], 'same')
+
+    def test_remove_damaged_requires_explicit_selection_and_leaves_other_files_and_cleanup_untouched(self):
+        library = Library(self.root / 'library')
+        for cid in ('one', 'two'):
+            source = self.root / cid; fixture(source, cid); library.install(source)
+        old = library.package('one').root
+        retained = old.parent / '0.9.0'; retained.mkdir(); (retained / 'keep').write_bytes(b'keep')
+        old.joinpath('character.json').unlink()
+        other_intent = library.uninstall_path('two')
+        write_json(other_intent, {'intent': 'existing-record'})
+        with self.assertRaisesRegex(PackageError, 'missing_or_escaping_file'):
+            library.remove('one')
+        selected, = library.damaged_entries()
+        with self.assertRaisesRegex(PackageError, 'invalid_package'):
+            library.remove('two', damaged_selection=selected['selection'])
+        snapshot = library.remove('one', damaged_selection=selected['selection'])
+        self.assertEqual([row['id'] for row in snapshot['characters']], ['two'])
+        self.assertEqual(snapshot['default_character'], 'two')
+        self.assertEqual((retained / 'keep').read_bytes(), b'keep')
+        self.assertEqual(library.package('two').id, 'two')
+        self.assertTrue(other_intent.exists())
+        self.assertFalse(library.uninstall_path('one').exists())
+
+    def test_locked_remove_rejects_an_older_damage_selection_after_repair(self):
+        for in_place in (False, True):
+            with self.subTest(in_place=in_place), tempfile.TemporaryDirectory(dir=self.root) as tmp:
+                root = Path(tmp)
+                library = Library(root / 'library')
+                source = root / 'source'; fixture(source, 'one'); library.install(source)
+                old = library.package('one').root
+                card = old / 'persona/card.json'
+                original = card.read_bytes()
+                card.unlink()
+                card.write_bytes(b'{')
+                listed = tool_command('character_tool.py', 'damage', '--library', str(library.root))
+                selected, = json.loads(listed.stdout)
+                self.assertEqual(selected['id'], 'one')
+                if in_place:
+                    card.write_bytes(original)
+                else:
+                    Library(library.root).install(source, replace=True, repair=True)
+                repaired = library.snapshot()
+                rejected = tool_command('character_tool.py', 'remove', 'one', '--library', str(library.root),
+                                        '--damaged-selection', selected['selection'])
+                self.assertEqual(rejected.returncode, 2, rejected.stderr)
+                self.assertRegex(rejected.stderr.splitlines()[-1], r'^invalid_package: ')
+                self.assertEqual(library.snapshot(), repaired)
+                self.assertEqual(library.package('one').id, 'one')
+                self.assertFalse(library.uninstall_path('one').exists())
+
+    def test_locked_remove_rejects_stale_damage_when_a_generation_path_is_reused(self):
+        library = Library(self.root / 'library')
+        source = self.root / 'source'; fixture(source, 'one'); library.install(source)
+
+        def break_card():
+            path = library.package('one').root / 'persona/card.json'
+            path.unlink()
+            path.write_bytes(b'{')
+            return library.damaged_entries()[0]
+
+        first = break_card()
+        library.install(source, replace=True, repair=True)
+        break_card()
+        library.install(source, replace=True, repair=True)
+        latest = break_card()
+        self.assertEqual(first['definition'], latest['definition'])
+        self.assertNotEqual(first['selection'], latest['selection'])
+        with self.assertRaisesRegex(PackageError, 'the selected package has changed'):
+            library.remove('one', damaged_selection=first['selection'])
+        self.assertEqual(library.damaged_entries(), [latest])
+
+    def test_cannot_repair_or_remove_an_escaping_or_unowned_catalog_entry(self):
+        library = Library(self.root / 'library')
+        source = self.root / 'source'; fixture(source, 'one'); good = library.install(source)
+        bystander = self.root / 'bystander'; bystander.write_bytes(b'untouched')
+        for path in ('../bystander', 'packages/two/1.0.0/character.json'):
+            with self.subTest(path=path):
+                changed = copy.deepcopy(good)
+                changed['characters'][0]['definition']['file'] = path
+                write_json(library.root / 'current.json', changed)
+                before = (library.root / 'current.json').read_bytes()
+                with self.assertRaises(PackageError):
+                    library.install(source, replace=True)
+                with self.assertRaises(PackageError):
+                    library.remove('one', damaged_selection='stale')
+                self.assertEqual(bystander.read_bytes(), b'untouched')
+                self.assertEqual((library.root / 'current.json').read_bytes(), before)
+        write_json(library.root / 'current.json', good)
+        definition = library.root / good['characters'][0]['definition']['file']
+        outside = self.root / 'outside'
+        definition.parent.rename(outside)
+        definition.parent.symlink_to(outside, target_is_directory=True)
+        with self.assertRaisesRegex(PackageError, 'runtime_symlink'):
+            library.install(source, replace=True)
+        with self.assertRaisesRegex(PackageError, 'runtime_symlink'):
+            library.remove('one', damaged_selection='stale')
+        self.assertEqual(library.damaged_entries(), [])
+        self.assertTrue(outside.joinpath('character.json').is_file())
+        self.assertEqual(library.snapshot(), good)
+
     def test_remove_command_prints_the_remaining_ids(self):
         library = Library(self.root / "library")
         for cid in ("one", "two"):

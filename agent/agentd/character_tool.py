@@ -59,10 +59,13 @@ def main():
             sub.add_argument("--library", type=Path, required=True)
             sub.add_argument("--validate-with", type=Path)
             sub.add_argument("--replace", action="store_true", help="replace the installed package of the same id, whatever its version")
+            sub.add_argument('--repair', action='store_true', help='recheck that the selected installed package is damaged before replacing it')
         if name == "export": sub.add_argument("--output", type=Path, required=True)
     sub = commands.add_parser("list"); sub.add_argument("--library", type=Path, required=True)
+    sub = commands.add_parser('damage'); sub.add_argument('--library', type=Path, required=True)
     sub = commands.add_parser("remove"); sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--cleanup", nargs=2, metavar=("STATE_DIR", "INTENT"))
+    sub.add_argument('--damaged-selection', metavar='SELECTION')
     sub = commands.add_parser("check", help="what install would do with each package among the sources (package_sources); writes nothing")
     sub.add_argument("sources", type=Path, nargs="+"); sub.add_argument("--library", type=Path, required=True)
     sub = commands.add_parser("compose")
@@ -74,15 +77,16 @@ def main():
         if args.command == "install":
             need(args.validate_with is not None, "load_failed: host executable is not configured")
             library = Library(args.library)
-            doc = library.import_path(args.source, validate_with=args.validate_with, replace=args.replace,
+            doc = library.import_path(args.source, validate_with=args.validate_with, replace=args.replace, repair=args.repair,
                                       progress=lambda stage, fraction: print(json.dumps(dict(event="progress", stage=stage, fraction=fraction)), flush=True))
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
         elif args.command == "compose":
             doc = compose(args.package, args.default, args.output)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
         elif args.command == "list": result = Library(args.library).entries()
+        elif args.command == 'damage': result = Library(args.library).damaged_entries()
         elif args.command == "remove":
-            doc = Library(args.library).remove(args.character, args.cleanup)
+            doc = Library(args.library).remove(args.character, args.cleanup, damaged_selection=args.damaged_selection)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
         elif args.command == "check":
             library, result, seen = Library(args.library), [], set()

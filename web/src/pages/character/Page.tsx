@@ -113,7 +113,7 @@ export function CharacterPage() {
   // No catalog when the shell has no avatar or does not implement the op.
   const noCatalog = !canAvatar || codeOf(list.error) === 'not_implemented';
   const roster = noCatalog ? NO_ROSTER : list.data;
-  const her = currentOf(roster, host.current);
+  const her = currentOf(roster?.filter((c) => !c.damaged), host.current);
   const cur = her?.id ?? '';
   const name = roster?.find((c) => c.id === cur)?.name ?? '';
   const motions = useQuery({ queryKey: ['character', 'motions', cur], queryFn: () => getBridge().avatar.actions(), enabled: canAvatar && roster != null });
@@ -163,6 +163,21 @@ export function CharacterPage() {
   });
   const importPackage = () => packages.start(false);
   const removePackage = (c: CharacterProfile) => {
+    const remove = (forget?: boolean) => void (c.damaged ? getBridge().character.removePackage({ id: c.id, damaged: true })
+      : getBridge().character.removePackage(c.id, forget)).then(
+      (r) => {
+        if (!r.ok) {
+          if (r.reason === 'cancelled') return;
+          return fb.toast(`卸载未完成：${failureLine(parseFailure(r.reason))}`, { severity: 'danger', persistent: true });
+        }
+        if (r.cleanup) reportUninstallCleanup(r.cleanup, c.name, fb.toast, true);
+        else if (r.forgetFailed) fb.toast(`已卸载 ${c.name}，清理未完成`, { severity: 'danger', persistent: true });
+        else fb.toast(`已卸载 ${c.name}`);
+        void qc.invalidateQueries({ queryKey: ['character'] });
+      },
+      (e: unknown) => fb.toast(`卸载未完成：${opFailure(e)}`, { severity: 'danger' }),
+    );
+    if (c.damaged) return remove(); // the shell asks for this exact damaged package
     const last = roster?.length === 1;
     let forget = false;
     fb.ask({
@@ -171,19 +186,7 @@ export function CharacterPage() {
       children: <ForgetRow name={c.name} onChange={(on) => (forget = on)} />,
       danger: true,
       confirmLabel: '卸载',
-      onConfirm: () =>
-        void getBridge()
-          .character.removePackage(c.id, forget)
-          .then(
-            (r) => {
-              if (!r.ok) return fb.toast(`卸载未完成：${failureLine(parseFailure(r.reason))}`, { severity: 'danger', persistent: true });
-              if (r.cleanup) reportUninstallCleanup(r.cleanup, c.name, fb.toast, true);
-              else if (r.forgetFailed) fb.toast(`已卸载 ${c.name}，清理未完成`, { severity: 'danger', persistent: true });
-              else fb.toast(`已卸载 ${c.name}`);
-              void qc.invalidateQueries({ queryKey: ['character'] });
-            },
-            (e: unknown) => fb.toast(`卸载未完成：${opFailure(e)}`, { severity: 'danger' }),
-          ),
+      onConfirm: () => remove(forget),
     });
   };
   const exportPackage = (c: CharacterProfile) =>

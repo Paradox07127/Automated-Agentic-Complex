@@ -40,6 +40,7 @@ export interface CharacterProfile {
   name: string;
   en: string;
   active: boolean;
+  damaged?: boolean;
   /** Host art URLs (`CharacterEntry.head` / `.portrait`). */
   head?: string;
   portrait?: string;

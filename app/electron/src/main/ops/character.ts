@@ -330,8 +330,8 @@ const EMOTION = '_emotion_';
 const PROMPT_MAX = 300;
 
 /** character_tool `check`'s relation of a package to the installed one of its id. */
-export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content';
-const RELATIONS: readonly string[] = ['new', 'newer', 'older', 'same', 'same_version_different_content'];
+export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content' | 'damaged';
+const RELATIONS: readonly string[] = ['new', 'newer', 'older', 'same', 'same_version_different_content', 'damaged'];
 
 /** One package `character.importPackage({step: 'check'})` found; `error` when character_tool could not read it. */
 export type PackageCandidate = { index: number; source: string; file: string } & ({ id: string; name: string; incomingVersion: string;
@@ -462,6 +462,29 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   let held = false;
   /** The last package check, until its install or the next check. */
   let checked: { token: string; candidates: PackageCandidate[] } | null = null;
+  type Damage = { definition: string; selection: string };
+  let damaged = new Map<string, Damage>();
+  let checkingDamage: Promise<Map<string, Damage>> | null = null;
+
+  /** A single probe for concurrent roster reads. Keeps the CLI's recovery decision separate from art/preview availability. */
+  function scanDamage(catalog: string): Promise<Map<string, Damage>> {
+    if (checkingDamage) return checkingDamage;
+    if (basename(catalog) !== 'current.json' || typeof ctx.library?.runTool !== 'function') return Promise.resolve(new Map());
+    checkingDamage = ctx.library.runTool('character_tool.py', ['damage', '--library', dirname(catalog)]).then((reply) => {
+      if (reply.status !== 0) throw new ToolError(reply.stderr);
+      const rows: unknown = JSON.parse(reply.last);
+      if (!Array.isArray(rows)) throw new Error('invalid damage scan');
+      return new Map(rows.map((row: unknown) => {
+        if (!isObject(row) || characterArg(row.id) === null || typeof row.definition !== 'string' ||
+          typeof row.selection !== 'string' || !/^[a-f0-9]{64}$/.test(row.selection)) throw new Error('invalid damage entry');
+        return [row.id as string, { definition: row.definition, selection: row.selection }];
+      }));
+    }).catch((e: unknown) => {
+      ctx.log(`character damage scan failed: ${e instanceof Error ? e.message : String(e)}`);
+      return new Map<string, Damage>();
+    }).finally(() => { checkingDamage = null; });
+    return checkingDamage;
+  }
 
   async function tool(args: string[]): Promise<Record<string, unknown>> {
     const { last, status, stderr } = await ctx.library!.runTool('motion_tool.py', args);
@@ -584,6 +607,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       : c.relation !== 'new' && !asked.get(c.index) ? 'not_replaced' : 'install');
     const todo = candidates.filter((c) => plan(c) === 'install');
     const results: PackageOutcome[] = [], replaced: string[] = [];
+    let repaired = false;
     let installed = 0, finished = false;
     const finish = async () => {
       finished = true;
@@ -595,7 +619,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         ctx.log('first character imported: restarting children');
         ctx.supervisor.restart();
         ctx.supervisor.restartAvatar?.();
-      } else if (current !== null && replaced.includes(current) && ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
+      } else {
+        if (repaired && ctx.supervisor?.state().kind !== 'running') ctx.supervisor?.restart();
+        if (repaired && ctx.supervisor && ctx.supervisor.avatar().kind !== 'running') ctx.supervisor.restartAvatar?.();
+        else if (current !== null && replaced.includes(current) && ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
+      }
     };
     if (sw) sw.held = true;
     try {
@@ -615,9 +643,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
               if (now === undefined || 'error' in now || now.id !== c.id || now.incomingVersion !== c.incomingVersion
                 || now.installedVersion !== c.installedVersion || now.relation !== c.relation) throw new Error('识别结果已失效，请重新导入');
               const reply = await ctx.library!.runTool('character_tool.py', ['install', c.source, '--library', library,
-                '--validate-with', ctx.library!.validationHost(), ...(replace ? ['--replace'] : [])], progress);
+                '--validate-with', ctx.library!.validationHost(), ...(replace ? ['--replace'] : []),
+                ...(c.relation === 'damaged' ? ['--repair'] : [])], progress);
               if (reply.status !== 0) throw new ToolError(reply.stderr);
               installed += 1;
+              if (c.relation === 'damaged') { repaired = true; damaged.delete(c.id); }
               if (replace) replaced.push(c.id);
             }, () => (i === todo.length - 1 ? finish() : Promise.resolve()));
             results.push({ ...base, outcome: 'installed' });
@@ -645,8 +675,16 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const current = await currentCharacter(ctx);
       try {
         const doc = readCatalogDocument(catalog);
+        damaged = doc.entries.length > 0 ? await scanDamage(catalog) : new Map();
         const realRoot = realpathSync(dirname(catalog));
         return await Promise.all(doc.entries.map(async (entry) => {
+          if (damaged.get(entry.id)?.definition === entry.definition) {
+            let listed = characterEntry({ id: entry.id }, entry.id, false);
+            try {
+              listed = characterEntry(readCatalogEntry(doc.root, entry, { strictSymlinks: true }).json, entry.id, false);
+            } catch { /* the unrecoverable label is still named by the catalog ID */ }
+            return { ...listed, damaged: true };
+          }
           const { pkgDir: defDir, json: parsed } = readCatalogEntry(doc.root, entry, {
             onEscape: () => new Error('missing_or_escaping_file'),
           });
@@ -677,6 +715,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
      *  mouth, persona or state to switch, so it starts again on the new one. */
     'character.switchTo': async ([id]) => {
       if (typeof id !== 'string' || id === '') throw new BridgeFailure('invalid_args', 'character id');
+      if (damaged.has(id)) return { ok: false, stage: 'prepare', reason: 'invalid_package' };
       if (!ctx.switcher) throw new BridgeFailure('unavailable', NOT_LINKED);
       const outcome = await ctx.switcher.switchOutcome(id);
       switch (outcome.kind) {
@@ -735,17 +774,21 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     },
     /** Uninstalls `id`'s package; with `forget` agentd also deletes her memory facts and state, else they stay. The current
      *  character is first switched to the default, or to the first other one when she is the default; with the last one gone
-     *  agentd and the renderer start again on the empty library. A recovery request only acts on durable authorizations. */
+     *  agentd and the renderer start again on the empty library. A damaged package needs separate confirmation and never forgets. */
     'character.removePackage': async ([of, forget]) => {
+      const removingDamage = isObject(of) && of.damaged === true;
       if (isObject(of) && forget === undefined) {
-        if (of.recover === true) return recoverUninstallCleanups();
+        if (!removingDamage && of.recover === true) return recoverUninstallCleanups();
         const id = characterArg(of.id), intent = of.intent;
-        if (id !== null && typeof intent === 'string' && CLEANUP_INTENT.test(intent)) {
+        if (!removingDamage && id !== null && typeof intent === 'string' && CLEANUP_INTENT.test(intent)) {
           return { ok: true, cleanup: await forgetCharacter(id, intent) };
         }
       }
-      const id = characterArg(of);
-      if (id === null || (forget !== undefined && typeof forget !== 'boolean')) throw new BridgeFailure('bad_args', 'character.removePackage');
+      const id = characterArg(removingDamage ? of.id : of);
+      if (id === null || (forget !== undefined && (removingDamage || typeof forget !== 'boolean')) ||
+          (removingDamage && Object.keys(of).some((key) => key !== 'id' && key !== 'damaged'))) {
+        throw new BridgeFailure('bad_args', 'character.removePackage');
+      }
       const catalog = ctx.library?.catalog;
       if (!catalog) return { ok: false, reason: '没有配置角色目录' };
       const intent = forget === true ? randomUUID() : null;
@@ -760,8 +803,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         throw e;
       }
       const doc = readCatalogDocument(catalog);
+      const selectedDamage = damaged.get(id);
+      const knownDamage = selectedDamage !== undefined && doc.entries.some((entry) => entry.id === id && entry.definition === selectedDamage.definition);
+      if (removingDamage !== knownDamage) return { ok: false, reason: 'invalid_package', detail: '请重新读取角色目录后再卸载' };
       const others = doc.entries.map((e) => e.id).filter((x) => x !== id);
-      if (others.length > 0 && await currentCharacter(ctx) === id) {
+      const wasCurrent = others.length > 0 && await currentCharacter(ctx) === id;
+      if (!removingDamage && wasCurrent) {
         if (!sw) return { ok: false, reason: NOT_LINKED };
         const target = doc.defaultCharacter !== null && others.includes(doc.defaultCharacter) ? doc.defaultCharacter : others[0]!;
         const outcome = await sw.switchOutcome(target);
@@ -772,21 +819,35 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (sw) sw.held = true;
       try {
         const args = ['remove', id, '--library', dirname(catalog)];
+        if (removingDamage) {
+          const selected = (await scanDamage(catalog)).get(id);
+          if (selected === undefined || selected.selection !== selectedDamage?.selection) {
+            return { ok: false, reason: 'invalid_package', detail: '请重新读取角色目录后再卸载' };
+          }
+          if (!await ctx.confirm(`移除损坏的角色包 ${id}？\n只移除这个角色包，保留记忆、状态和会话。也可取消后重新导入。`)) {
+            return { ok: false, reason: 'cancelled' };
+          }
+          args.push('--damaged-selection', selected.selection);
+        }
         if (intent !== null) args.push('--cleanup', dirname(runtime!), intent);
         const reply = await ctx.library!.runTool('character_tool.py', args);
         if (reply.status !== 0) {
           const failure = packageToolFailure(reply.stderr);
           return { ok: false, reason: failure.code, ...detailField(failure) };
         }
+        damaged.delete(id);
         ctx.library!.rosterChanged();
         ctx.preview?.packagesChanged();
         // Before the restart below, which takes agentd away.
         if (intent !== null) cleanup = await forgetCharacter(id, intent);
-        if (others.length === 0 && ctx.supervisor) {
-          ctx.log('last character removed: restarting children');
+        if ((others.length === 0 || (removingDamage && wasCurrent)) && ctx.supervisor) {
+          ctx.log(others.length === 0 ? 'last character removed: restarting children' : 'current damaged character removed: restarting children');
           sw?.emptied?.();
           ctx.supervisor.restart();
           ctx.supervisor.restartAvatar?.();
+        } else if (removingDamage && ctx.supervisor) {
+          if (ctx.supervisor.state().kind !== 'running') ctx.supervisor.restart();
+          if (ctx.supervisor.avatar().kind !== 'running') ctx.supervisor.restartAvatar?.();
         }
       } finally {
         if (sw) sw.held = false;
