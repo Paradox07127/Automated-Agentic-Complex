@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
-import { formatClock } from '../../domain';
+import { formatClock, type CharacterProfile } from '../../domain';
+import { failureLine, parseFailure } from '../../domain/errorText';
 import { useDemo } from '../../shell/demo';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
@@ -121,6 +122,26 @@ export function CharacterPage() {
     if (ids.includes(cur)) setReplaced((n) => n + 1);
   });
   const importPackage = () => packages.start(false);
+  const removePackage = (c: CharacterProfile) => {
+    const last = roster?.length === 1;
+    fb.ask({
+      title: `卸载 ${c.name}？`,
+      note: `角色包会从本机删除，${c.name} 的记忆和设置保留，重新导入后恢复。${last ? '这是最后一个角色，卸载后桌面上不再显示角色。' : c.id === cur ? '卸载前会先切换到其他角色。' : ''}`,
+      danger: true,
+      confirmLabel: '卸载',
+      onConfirm: () =>
+        void getBridge()
+          .character.removePackage(c.id)
+          .then(
+            (r) => {
+              if (!r.ok) return fb.toast(`卸载未完成：${failureLine(parseFailure(r.reason))}`, { severity: 'danger', persistent: true });
+              fb.toast(`已卸载 ${c.name}`);
+              void qc.invalidateQueries({ queryKey: ['character'] });
+            },
+            (e: unknown) => fb.toast(`卸载未完成：${failureLine({ code: codeOf(e) ?? '', detail: (e as { detail?: string } | null)?.detail })}`, { severity: 'danger' }),
+          ),
+    });
+  };
   // 设定's tab bar has the tabs CharacterSettings draws rows for, and lights the one it falls back to.
   const setN = useCharSettings(isCharTab(tab)).q.data;
   const setTabs = setN ? presentTabs(setN) : CHAR_TABS.map((t) => t.id);
@@ -164,6 +185,7 @@ export function CharacterPage() {
           library={library}
           // ImportPane's 导入文件夹 passes `folder` through Operator.
           onImportPackage={packages.start}
+          onRemovePackage={removePackage}
           chains={<MotionSettings character={cur} switching={switching} offline={offline} toast={fb.toast} />}
           pane={isPane(pane) ? pane : 'overview'}
           {...(row && pane === 'motion' ? { motionRow: row } : {})}

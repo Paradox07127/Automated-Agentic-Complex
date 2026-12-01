@@ -653,6 +653,18 @@ class Library:
             if current is not None: shutil.rmtree(current.root, ignore_errors=True)
             return snapshot
 
+    def remove(self, character):
+        """Publish the catalog without character and delete its package; the default moves to another character."""
+        with (self.root / ".lock").open("a", encoding="utf-8") as lock:
+            lock_file(lock)
+            old = self.packages()
+            current = next((x for x in old if x.id == character), None)
+            need(current is not None, "unknown_character: " + character)
+            snapshot = self.publish([x for x in old if x is not current])
+            # What a running process still holds open stays until the shell prunes the library at the next launch.
+            shutil.rmtree(self.root / "packages" / character, ignore_errors=True)
+            return snapshot
+
     def upgrade(self, source, base_sha256):
         """Publish a higher version of an installed character built from its current package, under the same catalog path.
 

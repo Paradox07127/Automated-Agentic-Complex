@@ -89,7 +89,7 @@ function fixture(o: { catalog?: boolean; link?: boolean; host?: () => string; mm
   const ctx: OpsContext = {
     surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null, store: null,
     diag: null, avatar: o.link === false ? null : link, switcher: o.link === false ? null : switcher, mmdSync: o.mmdSync, preview: o.preview,
-    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => {}, avatar: () => ({ kind: 'running' }),
+    supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => { calls.push(`restart held=${switcher.held}`); }, avatar: () => ({ kind: 'running' }),
       restartAvatar: () => {
         calls.push(`restartAvatar held=${switcher.held}`);
         const hello = link.hello;
@@ -1000,5 +1000,93 @@ test('character.renameMotion and removeMotion restart the renderer while holding
     assert.equal(f.switcher.held, false);
   } finally {
     await f.done();
+  }
+});
+
+/** A library of `ids` at `library/current.json`, `def` its default. */
+function catalog(f: Fixture, ids: string[], def: string) {
+  mkdirSync(LIBRARY(f), { recursive: true });
+  writeFileSync(join(LIBRARY(f), 'current.json'), JSON.stringify({ schema: 'endfield-character-library/v1', default_character: def,
+    characters: ids.map((id) => ({ id, definition: { file: `packages/${id}/1.0.0/character.json` } })) }));
+}
+
+const removed = (ids: string[]): ToolResult => ({ last: JSON.stringify({ revision: 'r', ids }), status: 0, stderr: '' });
+
+test('character.removePackage of another character runs character_tool remove while holding the switch, refreshes the roster and the preview', async () => {
+  let previews = 0;
+  const f = fixture({ preview: { packagesChanged: () => { previews += 1; } } as unknown as PreviewHost });
+  try {
+    catalog(f, ['aster', 'si'], 'si');
+    f.tool = () => removed(['si']);
+    assert.deepEqual(await f.call('character.removePackage', 'aster'), { ok: true });
+    assert.deepEqual(f.tools, [['character_tool.py', 'remove', 'aster', '--library', LIBRARY(f)]]);
+    assert.deepEqual(f.calls, ['tool held=true']);
+    assert.equal(f.rosters, 1);
+    assert.equal(previews, 1);
+    assert.equal(f.switcher.held, false);
+  } finally {
+    await f.done();
+  }
+});
+
+test('character.removePackage of the current character switches to the default first; a failed switch removes nothing', async () => {
+  const f = fixture();
+  try {
+    catalog(f, ['aster', 'birch', 'si'], 'birch');
+    const asked: string[] = [];
+    const sw = f.switcher as unknown as { current: string; switchOutcome(id: string): Promise<unknown> };
+    sw.switchOutcome = async (id) => (asked.push(id), { kind: 'failed', stage: 'avatar', reason: 'load_failed', detail: 'boom' });
+    assert.deepEqual(await f.call('character.removePackage', 'si'), { ok: false, reason: 'load_failed', detail: 'boom' });
+    assert.deepEqual(f.tools, []);
+    sw.switchOutcome = async (id) => (asked.push(id), sw.current = id, { kind: 'switched' });
+    f.tool = () => removed(['aster', 'birch']);
+    assert.deepEqual(await f.call('character.removePackage', 'si'), { ok: true });
+    assert.deepEqual(asked, ['birch', 'birch']);
+    assert.deepEqual(f.tools, [['character_tool.py', 'remove', 'si', '--library', LIBRARY(f)]]);
+    assert.ok(!f.calls.some((c) => c.startsWith('restart')), JSON.stringify(f.calls));
+    // The default is the one removed: the first other character.
+    catalog(f, ['aster', 'birch'], 'birch');
+    sw.current = 'birch';
+    f.tool = () => removed(['birch']);
+    assert.deepEqual(await f.call('character.removePackage', 'birch'), { ok: true });
+    assert.equal(asked.at(-1), 'aster');
+  } finally {
+    await f.done();
+  }
+});
+
+test('character.removePackage of the last character restarts agentd and the renderer on the empty library', async () => {
+  const f = fixture();
+  try {
+    catalog(f, ['si'], 'si');
+    f.tool = () => removed([]);
+    assert.deepEqual(await f.call('character.removePackage', 'si'), { ok: true });
+    assert.deepEqual(f.calls, ['tool held=true', 'log last character removed: restarting children', 'restart held=true', 'restartAvatar held=true']);
+    assert.equal(f.rosters, 1);
+  } finally {
+    await f.done();
+  }
+});
+
+test('character.removePackage: bad_args for a bad id, busy while switching, character_tool\'s reason, no library', async () => {
+  const f = fixture();
+  try {
+    catalog(f, ['aster', 'si'], 'si');
+    assert.deepEqual(await f.call('character.removePackage', 42), err('bad_args', 'character.removePackage'));
+    f.switcher.busy = true;
+    assert.deepEqual(await f.call('character.removePackage', 'aster'), { ok: false, reason: '角色正在切换，或另一个导入还没完成' });
+    f.switcher.busy = false;
+    f.tool = () => ({ last: '', status: 2, stderr: 'unknown_character: aster\n' });
+    assert.deepEqual(await f.call('character.removePackage', 'aster'), { ok: false, reason: 'unknown_character', detail: 'aster' });
+    assert.equal(f.rosters, 0);
+    assert.equal(f.switcher.held, false);
+  } finally {
+    await f.done();
+  }
+  const none = fixture({ catalog: false });
+  try {
+    assert.deepEqual(await none.call('character.removePackage', 'si'), { ok: false, reason: '没有配置角色目录' });
+  } finally {
+    await none.done();
   }
 });

@@ -61,6 +61,7 @@ def main():
             sub.add_argument("--replace", action="store_true", help="replace the installed package of the same id, whatever its version")
         if name == "export": sub.add_argument("--output", type=Path, required=True)
     sub = commands.add_parser("list"); sub.add_argument("--library", type=Path, required=True)
+    sub = commands.add_parser("remove"); sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
     sub = commands.add_parser("check", help="what install would do with each package among the sources (package_sources); writes nothing")
     sub.add_argument("sources", type=Path, nargs="+"); sub.add_argument("--library", type=Path, required=True)
     sub = commands.add_parser("compose")
@@ -79,6 +80,9 @@ def main():
             doc = compose(args.package, args.default, args.output)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
         elif args.command == "list": result = Library(args.library).entries()
+        elif args.command == "remove":
+            doc = Library(args.library).remove(args.character)
+            result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]])
         elif args.command == "check":
             library, result, seen = Library(args.library), [], set()
             for picked in args.sources:

@@ -45,8 +45,9 @@ describe('character · 角色与动作', () => {
     await act(async () => void fireEvent.click(toggle));
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     const roster = screen.getByRole('navigation', { name: '角色名册' });
-    const items = within(roster).getAllByRole('button');
+    const items = within(roster).getAllByRole('button').filter((b) => !b.getAttribute('aria-label')?.startsWith('卸载 '));
     expect(items.map((b) => b.textContent)).toEqual(['01示例乙', '02示例甲', '03示例丙', '导入角色']);
+    expect(within(roster).getAllByRole('button', { name: /^卸载 / })).toHaveLength(3);
     expect(items.map((b) => b.getAttribute('aria-current'))).toEqual(['true', null, null, null]);
     expect(items[1]?.querySelector('[aria-hidden="true"]')?.textContent).toBe('02');
     cleanup();

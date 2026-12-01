@@ -239,6 +239,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   };
   const desktop = createFakeDesktop(hashQuery, processes, () => computerUse.active);
   let character = CHARACTERS.find((c) => c.active)?.id ?? '';
+  const removed = new Set<string>();
   const mine = guardCharacter(() => character);
   const imports = fakeImports(() => character);
   const outfit = fakeOutfit(() => character, avatar, () => hashQuery().get('demo'));
@@ -360,7 +361,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       },
     },
     character: {
-      list: async () => CHARACTERS.map((c) => ({
+      list: async () => CHARACTERS.filter((c) => !removed.has(c.id)).map((c) => ({
         ...c, version: FAKE_VERSIONS[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id), stage: c.id === 'si', appearances: [...(CHARACTER_LOOKS[c.id] ?? []), ...outfit.looks(c.id)],
         ...(c.id === character ? { layers: CHARACTER_LAYERS.map((l) => ({ ...l, visible: !hiddenLayers.includes(l.id) })) } : {}),
       })),
@@ -374,6 +375,11 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         return { ok: true };
       },
       importPackage: fakePackageImport(imports.progressed, still),
+      removePackage: async (id) => {
+        removed.add(id);
+        if (id === character) character = avatar.characterId = CHARACTERS.find((c) => !removed.has(c.id))?.id ?? '';
+        return { ok: true };
+      },
       ...imports.motions,
       ...outfit.ops,
       importOutfit: () => imports.progressed('outfit', 'SummerMod', 400, outfit.ops.importOutfit),

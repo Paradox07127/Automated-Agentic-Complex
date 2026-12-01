@@ -37,7 +37,7 @@ const IMPLEMENTED = [
   'agentd.connection', 'agentd.request', 'app.info', 'app.action', 'app.look', 'app.runtime', 'supervisor.state', 'supervisor.restart', 'settings.schema',
   'settings.read', 'settings.save', 'settings.confirmDestructive', 'settings.previewDestructive', 'settings.validateHotkey',
   'settings.wipeLocalData', 'files.pickFile', 'files.pickFolder', 'files.saveAgentdExport', 'open.url', 'open.artifact',
-  'open.revealInFinder', 'clipboard.writeText', 'character.list', 'character.importPackage', 'character.listImportedMotions',
+  'open.revealInFinder', 'clipboard.writeText', 'character.list', 'character.importPackage', 'character.removePackage', 'character.listImportedMotions',
   'character.renameMotion', 'character.removeMotion', 'character.importState', 'character.getPlaylist', 'character.setPlaylist',
   'mmd.list', 'mmd.dropScan', 'mmd.syncState', 'onboarding.state', 'onboarding.advance', 'onboarding.back', 'onboarding.goto', 'onboarding.skip',
   'onboarding.complete',
@@ -243,7 +243,8 @@ function context(surface: Surface): OpsContext {
       switchOutcome: async (id) => (id === 'cedar' ? { kind: 'failed', stage: 'avatar', reason: 'Missing resource' } : { kind: 'switched' }) },
     library: {
       catalog: join(dir, 'library', 'current.json'), launched: 'si', characterName: 'Si', hookCommand: "'python3' install_hooks.py",
-      validationHost: () => '/bin/test', runTool: (script, args) => (script === 'outfit_tool.py' ? outfitTool(args) : motionTool(args)),
+      validationHost: () => '/bin/test', runTool: (script, args) => (script === 'outfit_tool.py' ? outfitTool(args)
+        : script === 'character_tool.py' ? Promise.resolve({ last: JSON.stringify({ revision: 'r', ids: ['si'] }), status: 0, stderr: '' }) : motionTool(args)),
       rosterChanged: () => {},
     },
     helper: { request: async (op) => (HELPER[op] ? { ok: true, result: HELPER[op] } : { ok: false, error: { code: 'unsupported', message: op } }) },

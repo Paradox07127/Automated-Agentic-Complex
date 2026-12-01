@@ -56,6 +56,8 @@ export interface OperatorProps {
   library?: MotionLibrary;
   /** `character.importPackage` in the head strip and the roster; `folder` picks a folder where the picker cannot take both. */
   onImportPackage?: (folder?: boolean) => void;
+  /** `character.removePackage` from 全部角色, after the page's confirm. */
+  onRemovePackage?: (c: CharacterProfile) => void;
   /** 编排; its tab is there in 开发者模式 only. */
   chains?: ReactNode;
   /** 总览 or a detail pane; absent opens 动作. */
@@ -296,6 +298,7 @@ export function Operator(p: OperatorProps) {
           importing={importing}
           onPick={p.sw.request}
           onImport={p.onImportPackage}
+          onRemove={p.onRemovePackage}
           run={importState.running && importState.kind === 'package' ? importState : null}
           bare={bare}
           onBare={setBare}

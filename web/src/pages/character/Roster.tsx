@@ -1,6 +1,6 @@
 import type { Ref } from 'react';
 import type { CharacterProfile } from '../../domain';
-import { CharacterArt, Icon } from '../../ui';
+import { CharacterArt, Icon, IconBtn } from '../../ui';
 import { HeadPick } from './charMotion';
 import styles from './Roster.module.css';
 
@@ -18,39 +18,47 @@ export interface RosterProps {
   onImport?: () => void;
   /** A folder of packages, where the picker cannot take files and folders at once. */
   onImportFolder?: () => void;
+  /** Absent when the shell cannot uninstall packages. */
+  onRemove?: (c: CharacterProfile) => void;
   /** The nav, for charlistnode_in. */
   listRef?: Ref<HTMLElement>;
 }
 
 export const pad2 = (n: number) => String(n).padStart(2, '0');
 
-/** 全部角色：三列角色卡，头像、幽灵编号和底部名字条，当前角色底边黄条、名字变黄；点别的角色发起切换，最后一格斜纹「导入角色」。 */
-export function Roster({ characters, current, pending, offline, importing = false, onPick, onImport, onImportFolder, listRef }: RosterProps) {
+/** 全部角色：三列角色卡，头像、幽灵编号和底部名字条，当前角色底边黄条、名字变黄；点别的角色发起切换，悬停卡片右上角 ✕ 卸载，最后一格斜纹「导入角色」。 */
+export function Roster({ characters, current, pending, offline, importing = false, onPick, onImport, onImportFolder, onRemove, listRef }: RosterProps) {
   return (
     <nav ref={listRef} className={styles.roster} aria-label="角色名册" data-nav-target="roster" data-g="listSide">
       {characters.map((c, i) => {
         const on = c.id === current;
         return (
-          <button
-            key={c.id}
-            type="button"
-            className={styles.rc}
-            data-g="root"
-            aria-current={on ? 'true' : undefined}
-            data-target={pending === c.id || undefined}
-            disabled={pending != null || ((offline || importing) && !on)}
-            title={pending != null ? '正在切换' : on ? `${c.name} │ 当前` : importing ? '导入中' : `切换到 ${c.name}`}
-            onClick={() => onPick(c)}
-          >
-            {on && <HeadPick />}
-            <span className={styles.no} aria-hidden="true">
-              {pad2(i + 1)}
-            </span>
-            <span className={styles.art} aria-hidden="true">
-              <CharacterArt src={c.head} kind="head" w={84} h={84} fallback={<Icon name="user" size={32} />} />
-            </span>
-            <span className={styles.name}>{c.name}</span>
-          </button>
+          <div key={c.id} className={styles.cell}>
+            <button
+              type="button"
+              className={styles.rc}
+              data-g="root"
+              aria-current={on ? 'true' : undefined}
+              data-target={pending === c.id || undefined}
+              disabled={pending != null || ((offline || importing) && !on)}
+              title={pending != null ? '正在切换' : on ? `${c.name} │ 当前` : importing ? '导入中' : `切换到 ${c.name}`}
+              onClick={() => onPick(c)}
+            >
+              {on && <HeadPick />}
+              <span className={styles.no} aria-hidden="true">
+                {pad2(i + 1)}
+              </span>
+              <span className={styles.art} aria-hidden="true">
+                <CharacterArt src={c.head} kind="head" w={84} h={84} fallback={<Icon name="user" size={32} />} />
+              </span>
+              <span className={styles.name}>{c.name}</span>
+            </button>
+            {onRemove && (
+              <span className={styles.rm}>
+                <IconBtn icon="close" size="sm" label={`卸载 ${c.name}`} disabled={pending != null || importing} onClick={() => onRemove(c)} />
+              </span>
+            )}
+          </div>
         );
       })}
       {([[onImport, 'plus', '导入角色'], [onImportFolder, 'folder', '导入文件夹']] as const).map(([act, icon, label]) => act && (

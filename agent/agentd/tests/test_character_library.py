@@ -444,6 +444,38 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(library.package("one").root, library.root / "packages/one/1.0.1")
 
+    def test_remove_drops_the_character_from_the_catalog_and_deletes_only_its_package(self):
+        library = Library(self.root / "library")
+        for cid in ("one", "two"):
+            src = self.root / cid; fixture(src, cid, voice=True); library.install(src)
+        self.assertEqual(library.snapshot()["default_character"], "one")
+        snapshot = library.remove("one")
+        self.assertEqual([row["id"] for row in snapshot["characters"]], ["two"])
+        self.assertEqual(snapshot["default_character"], "two")
+        self.assertFalse((library.root / "packages/one").exists())
+        # Its files may be links to the same blobs as another package's: the other package still verifies.
+        Package(library.package("two").root)
+        with self.assertRaisesRegex(PackageError, "unknown_character"): library.remove("one")
+
+    def test_removing_the_last_character_leaves_an_empty_library(self):
+        library = Library(self.root / "library")
+        src = self.root / "one"; fixture(src, "one"); library.install(src)
+        snapshot = library.remove("one")
+        self.assertEqual(snapshot["characters"], [])
+        self.assertNotIn("default_character", snapshot)
+        self.assertEqual(Library(library.root).entries(), [])
+
+    def test_remove_command_prints_the_remaining_ids(self):
+        library = Library(self.root / "library")
+        for cid in ("one", "two"):
+            src = self.root / cid; fixture(src, cid); library.install(src)
+        result = tool_command("character_tool.py", "remove", "two", "--library", str(library.root))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["ids"], ["one"])
+        missing = tool_command("character_tool.py", "remove", "two", "--library", str(library.root))
+        self.assertEqual(missing.returncode, 2)
+        self.assertTrue(missing.stderr.startswith("unknown_character"), missing.stderr)
+
     def test_upgrade_publishes_a_newer_generation_under_the_same_catalog_and_keeps_the_old_package(self):
         library = Library(self.root / "library")
         for cid in ["one", "two"]:

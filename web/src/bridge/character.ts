@@ -71,6 +71,8 @@ export type CharacterOps = ImportStateOps & {
   switchTo(id: string): Promise<CharacterSwitchResult>;
   /** One picked package; refused when its id is installed. With a request it is `checkPackages` and `installPackages`. */
   importPackage(): Promise<{ ok: boolean; reason?: string }>;
+  /** Uninstalls `id`'s package, switching away first when she is current; her memory and settings stay. */
+  removePackage(id: string): Promise<{ ok: boolean; reason?: string }>;
   importMotion(): Promise<MotionImportResult>;
   importOutfit(): Promise<OutfitImportResult>;
   removeOutfit(character: string, appearanceId: string): Promise<OutfitRemoveResult>;

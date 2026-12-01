@@ -665,6 +665,43 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       }
       return { ok: true };
     },
+    /** Uninstalls `id`'s package; her memory and settings stay. The current character is first switched to the default, or to
+     *  the first other one when she is the default; with the last one gone agentd and the renderer start again on the empty library. */
+    'character.removePackage': async ([of]) => {
+      const id = characterArg(of);
+      if (id === null) throw new BridgeFailure('bad_args', 'character.removePackage');
+      const catalog = ctx.library?.catalog;
+      if (!catalog) return { ok: false, reason: '没有配置角色目录' };
+      const sw = ctx.switcher;
+      if (sw && (sw.busy || sw.held)) return { ok: false, reason: '角色正在切换，或另一个导入还没完成' };
+      const doc = readCatalogDocument(catalog);
+      const others = doc.entries.map((e) => e.id).filter((x) => x !== id);
+      if (others.length > 0 && await currentCharacter(ctx) === id) {
+        if (!sw) return { ok: false, reason: NOT_LINKED };
+        const target = doc.defaultCharacter !== null && others.includes(doc.defaultCharacter) ? doc.defaultCharacter : others[0]!;
+        const outcome = await sw.switchOutcome(target);
+        if (outcome.kind === 'failed') return { ok: false, reason: outcome.reason, ...(outcome.detail !== undefined && { detail: outcome.detail }) };
+        if (outcome.kind !== 'switched') return { ok: false, reason: outcome.kind === 'noAvatar' ? NOT_LINKED : CHANGED };
+      }
+      if (sw) sw.held = true;
+      try {
+        const reply = await ctx.library!.runTool('character_tool.py', ['remove', id, '--library', dirname(catalog)]);
+        if (reply.status !== 0) {
+          const failure = packageToolFailure(reply.stderr);
+          return { ok: false, reason: failure.code, ...detailField(failure) };
+        }
+        ctx.library!.rosterChanged();
+        ctx.preview?.packagesChanged();
+        if (others.length === 0 && ctx.supervisor) {
+          ctx.log('last character removed: restarting children');
+          ctx.supervisor.restart();
+          ctx.supervisor.restartAvatar?.();
+        }
+      } finally {
+        if (sw) sw.held = false;
+      }
+      return { ok: true };
+    },
     'character.importMotion': () => importMotion(ctx, picker, 'motion', MOTION_EXTENSIONS,
       '选择 VMD、BVH、glTF/GLB、VRMA 或 FBX 动作文件，或包含 VMD 的 ZIP 压缩包；支持多选', NO_LIBRARY),
     'character.importOutfit': () => onOutfit(ctx, null, async (library, character, link) => {

@@ -21,6 +21,8 @@ export interface HeadStripProps {
   onImport?: ((folder?: boolean) => void) | undefined;
   /** A character package import running now. */
   run?: ImportState | null;
+  /** Absent when the shell cannot uninstall packages. */
+  onRemove?: ((c: CharacterProfile) => void) | undefined;
   bare: boolean;
   onBare: (bare: boolean) => void;
   /** The heads, for charlistnode_in. */
@@ -110,6 +112,7 @@ export function HeadStrip(p: HeadStripProps) {
               onPick={(c) => (setOpen(false), c.id !== p.current && p.onPick(c))}
               {...(p.onImport ? { onImport: () => (setOpen(false), p.onImport?.()) } : {})}
               {...(p.onImport && !getBridge().capabilities.filesOrFolderPicker ? { onImportFolder: () => (setOpen(false), p.onImport?.(true)) } : {})}
+              {...(p.onRemove ? { onRemove: (c: CharacterProfile) => (setOpen(false), p.onRemove?.(c)) } : {})}
             />
           </div>
         )}

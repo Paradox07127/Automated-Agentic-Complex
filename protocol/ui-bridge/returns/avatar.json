@@ -182,6 +182,16 @@
     }
   },
   {
+    "op": "character.removePackage",
+    "surface": "main",
+    "args": [
+      "voice_a"
+    ],
+    "value": {
+      "ok": true
+    }
+  },
+  {
     "op": "voice.importPack",
     "surface": "main",
     "args": [

@@ -217,6 +217,33 @@ describe('the character page', () => {
     expect(screen.queryByRole('button', { name: '导入文件夹' })).toBeNull();
   });
 
+  it('uninstalls a character from 全部角色 after a confirm and reads the roster again', async () => {
+    const roster = await bridge.character.list();
+    const other = roster.find((c) => !c.active)!, cur = roster.find((c) => c.active)!;
+    const remove = vi.spyOn(bridge.character, 'removePackage').mockResolvedValue({ ok: true });
+    const list = vi.spyOn(bridge.character, 'list');
+    const router = createRouter({ routeTree: createRootRoute({ component: CharacterPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: /^切换角色/ })));
+    const pop = screen.getByRole('dialog', { name: '全部角色' });
+    await act(async () => void fireEvent.click(within(pop).getByRole('button', { name: `卸载 ${cur.name}` })));
+    expect(screen.queryByRole('dialog', { name: '全部角色' })).toBeNull();
+    const ask = screen.getByRole('dialog', { name: `卸载 ${cur.name}？` });
+    expect(ask.textContent).toContain('卸载前会先切换到其他角色');
+    await act(async () => void fireEvent.click(within(ask).getByRole('button', { name: '取消' })));
+    expect(remove).not.toHaveBeenCalled();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^切换角色/ })));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: `卸载 ${other.name}` })));
+    const reads = list.mock.calls.length;
+    await act(async () => void fireEvent.click(within(screen.getByRole('dialog', { name: `卸载 ${other.name}？` })).getByRole('button', { name: '卸载' })));
+    expect(remove).toHaveBeenCalledWith(other.id);
+    await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));
+  });
+
   it('reads her actions again once her own package was replaced under the same id', async () => {
     const cur = (await bridge.character.list()).find((c) => c.active)!;
     answer([{ index: 0, ...src(cur.id), id: cur.id, name: cur.name, incomingVersion: '9.0.0', installedVersion: '1.0.0', relation: 'newer' }],
