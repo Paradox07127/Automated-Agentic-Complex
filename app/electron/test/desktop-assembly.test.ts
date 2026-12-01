@@ -276,8 +276,11 @@ test('the chip panel loads #/chip, shows with its circle\'s region beside her he
   assert.deepEqual(h.bounds.get('/chip'), { x: 522, y: 500, width: 528, height: 36 });
   assert.deepEqual(anchors.map((a) => { const { panel, side, docked } = a as Record<string, unknown>; return { panel, side, docked }; }),
     [{ panel: 'chip', side: 'right', docked: null }]);
+  const received = states.length;
+  const previous = states.at(-1) as { n: number } | undefined;
   h.desktop.pushState();
-  assert.deepEqual(states.at(-1), { n: 1, dock: { open: false, side: 'right', compact: false } });
+  assert.equal(states.length, received + 1);
+  assert.deepEqual(states.at(-1), { n: (previous?.n ?? 0) + 1, dock: { open: false, side: 'right', compact: false } });
   h.done();
 });
 
