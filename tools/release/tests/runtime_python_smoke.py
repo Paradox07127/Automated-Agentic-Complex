@@ -1,3 +1,5 @@
+"""Staging and import smoke for a prepared runtime.python payload."""
+
 import hashlib
 from importlib import metadata
 import json

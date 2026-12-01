@@ -642,6 +642,17 @@ class LoadSuites(unittest.TestCase):
                    if directory == REPO / 'motion/tests']
         self.assertIn('test_server.py', modules)
 
+    def test_public_tests_do_not_require_a_staged_python_runtime(self):
+        doc = gate.load_suites(private=gate.SUITES_FILE.with_name('absent-suites.json'))
+        for profile in ('public', 'dev', 'commit', 'release'):
+            modules = [module for sid in profile_ids(doc, profile) if 'modules' in doc['suites'][sid]
+                       for _, directory, module in gate.module_names(doc['suites'][sid], {'repo': REPO})
+                       if directory == REPO / 'tools/release/tests']
+            with self.subTest(profile):
+                self.assertIn('test_package_app.py', modules)
+                self.assertEqual(sum(module.endswith('runtime_python_smoke.py') for module in modules),
+                                 0 if profile == 'public' else 1)
+
     def test_win_profiles_sync_then_run_protocol_on_the_host_and_mac_profiles_run_nothing_there(self):
         doc = gate.load_suites(gate.SUITES_FILE)
         self.assertEqual(profile_ids(doc, 'win-dev'), ['win-sync'] + profile_ids(doc, 'win-ci'))
