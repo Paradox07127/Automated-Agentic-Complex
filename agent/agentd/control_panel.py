@@ -2,6 +2,7 @@
 from urllib.parse import parse_qs, urlparse
 
 from daemon.constants import MAX_MESSAGE, say_text
+from personal import conversation_deletion
 from route_registry import (CONTROL_PANEL, CONVERSATION_ACTION_PATH, CONVERSATION_PATH, CONVERSATION_TURNS_PATH,
                             OWN_SESSION_PATH, owns)
 
@@ -108,6 +109,8 @@ def route(h, method, path):
                 return reply(200, controller.interactions.resume_answer(answered))
             return reply(*server.say(body['text'], conversation_id=ident, **options))
         with server._switch_lock:
+            if server.resetting or server.closing:
+                return reply(503, {'error': 'unavailable'})
             if path == '/conversations' and method == 'POST':
                 if set(body) - {'title', 'character_id'}: raise ValueError('invalid_payload')
                 character = body.get('character_id', server.character)
@@ -134,24 +137,37 @@ def route(h, method, path):
             activate, delete = action == 'activate', method == 'DELETE'
             if not ((activate and method == 'POST') or (action is None and method in ('PUT', 'DELETE'))):
                 return reply(405, {'error': 'method_not_allowed'})
+            if delete:
+                runs = getattr(server.character_agent, 'store', None)
+                with server._write_lock:
+                    item = store.get(ident)
+                    present = item is not None and item['character_id'] == server.character
+                    intent, started = store.begin_delete(ident, body, runs=runs,
+                        busy_character=server.character if present and _busy(server) else None)
+                    reload = started and intent['character'] == server.character
+                    if started:
+                        deleted = set(intent['run_ids'])
+                        server.diag.discard(lambda item: item['data'].get('turn_id') in deleted)
+                        server.feed.discard(lambda item: item['data'].get('conversation_id') == ident
+                            or item['data'].get('run_id') in deleted or item['data'].get('line_id') in deleted)
+                    if reload:
+                        server.fence_conversation()
+                if reload:
+                    server.cancel_turn('client_cancel')
+                    server.reload_conversation()
+                conversation_deletion.finish(store.db, store.lock, ident, intent, runs)
+                return reply(200, {'deleted': True})
             with server._write_lock:
                 item = store.get(ident)
                 if item is None: raise ValueError('unknown_conversation')
                 present = item['character_id'] == server.character
-                if present and _busy(server) and (activate or delete or item['active'] and body.get('archived')): raise ValueError('busy')
-                value = store.update(ident, body, activate=activate, delete=delete)
-                if delete: turn_ids, value = value, {'deleted': True}
-                reload = present and (delete or item['active'] != value['active'])
+                if present and _busy(server) and (activate or item['active'] and body.get('archived')): raise ValueError('busy')
+                value = store.update(ident, body, activate=activate)
+                reload = present and item['active'] != value['active']
                 if reload: server.fence_conversation()
             if reload:
                 server.cancel_turn('client_cancel')
                 server.reload_conversation()
-            if delete:
-                if server.trace is not None: server.trace.forget(turn_ids)
-                if server.character_agent is not None:
-                    server.character_agent.store.forget_runs(turn_ids, conversation_id=ident)
-                    if getattr(server.character_agent, "deliveries", None):
-                        server.character_agent.deliveries.forget(conversation_id=ident)
             return reply(200, value)
     except (ValueError, TypeError) as error:
         code = str(error) if isinstance(error, ValueError) else 'invalid_payload'

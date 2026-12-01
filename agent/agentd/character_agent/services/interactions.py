@@ -46,7 +46,8 @@ class InteractionService:
             self.db.commit()
 
     def _get(self, ident):
-        row=self.db.execute('SELECT * FROM character_interactions WHERE request_id=?',(ident,)).fetchone()
+        row=self.db.execute('SELECT * FROM character_interactions WHERE request_id=? '
+            'AND NOT run_is_retiring(run_id) AND NOT conversation_is_retiring(conversation_id)',(ident,)).fetchone()
         if row is None:return None
         result=dict(row)
         for key in ('data','answer'):result[key]=json.loads(result[key]) if result[key] else None
@@ -61,7 +62,9 @@ class InteractionService:
             expired=[r[0] for r in self.db.execute("SELECT request_id FROM character_interactions WHERE kind='approval' AND expires_at<? AND state IN ('pending','answered')",(now,))]
             self.db.execute("UPDATE character_interactions SET state='expired',data=NULL WHERE kind='approval' AND expires_at<? AND state IN ('pending','answered')",(now,))
             self.db.execute("DELETE FROM character_interactions WHERE created_at<? AND state NOT IN ('pending','answered','resuming')",(self.clock()-48*3600,));self.db.commit()
-            ids=[r[0] for r in self.db.execute("SELECT request_id FROM character_interactions WHERE state IN ('pending','answered','resuming') ORDER BY created_at DESC LIMIT 100")]
+            ids=[r[0] for r in self.db.execute("SELECT request_id FROM character_interactions "
+                "WHERE state IN ('pending','answered','resuming') AND NOT run_is_retiring(run_id) "
+                "AND NOT conversation_is_retiring(conversation_id) ORDER BY created_at DESC LIMIT 100")]
             rows = [self._get(ident) for ident in ids]
             for row in rows:
                 if row['data'] and row['data'].get('preview') is not None:
@@ -71,7 +74,9 @@ class InteractionService:
 
     def pending_questions(self, conversation_id):
         with self.lock:
-            rows=self.db.execute("SELECT data FROM character_interactions WHERE kind='question' AND state='pending' AND conversation_id=? ORDER BY created_at",(conversation_id,)).fetchall()
+            rows=self.db.execute("SELECT data FROM character_interactions WHERE kind='question' AND state='pending' "
+                "AND conversation_id=? AND NOT run_is_retiring(run_id) AND NOT conversation_is_retiring(conversation_id) "
+                "ORDER BY created_at",(conversation_id,)).fetchall()
         return [q['question'] for row in rows for q in json.loads(row[0])['questions']]
 
     def ask(self, run_id, questions, *, valid, character_id, scope_id=None, user_text='',job_id=None,

@@ -28,6 +28,7 @@ from personal.worklog import WorkLog  # noqa: E402
 from character.proactive_log import ProactiveLog  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from personal.history import History  # noqa: E402
+from personal import conversation_deletion
 from character.judge import Judge, RulesBackend  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from personal.rituals import Rituals
@@ -408,6 +409,34 @@ class ResetTest(unittest.TestCase):
         status, body = self.request("POST", "/reset", CONFIRM)
         self.assertEqual(status, 200, body)
         self.assertEqual((body["rows"]["facts"], self.count("agentd.sqlite", "facts")), (0, 0))
+
+    def test_global_clears_preserve_deletion_replay_until_runs_are_gone(self):
+        from character_agent.integration import CharacterAgentController
+        controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
+        self.addCleanup(controller.store.close)
+        self.addCleanup(controller.workspace.close)
+        conversations = self.server.history.conversations
+        for scope in ('history', 'all'):
+            with self.subTest(scope=scope):
+                topic = conversations.get(conversations.active)
+                run_id = 'pending-' + scope
+                controller.store.begin(run_id, topic['id'], 'aster', 0)
+                path = '/conversations/' + topic['id']
+                body = {'expected_version': topic['revision']}
+                controller.store.db.execute('PRAGMA query_only=ON')
+                try:
+                    with patch.object(self.server, 'handle_error'):
+                        self.assertEqual(self.request('DELETE', path, body)[0], 500)
+                        self.assertEqual(self.request('DELETE', '/memory?scope=' + scope)[0], 200)
+                        self.assertEqual(self.request('POST', '/reset', CONFIRM)[0], 500)
+                    self.assertIsNotNone(conversations.db.execute('SELECT 1 FROM conversation_settings WHERE key=?',
+                        (conversation_deletion.PENDING + topic['id'],)).fetchone())
+                    self.assertEqual(controller.store.db.execute('SELECT COUNT(*) FROM character_runs').fetchone()[0], 1)
+                finally:
+                    controller.store.db.execute('PRAGMA query_only=OFF')
+                self.assertEqual(self.request('POST', '/reset', CONFIRM)[0], 200)
+                self.assertEqual(self.count('agentd.sqlite', 'conversation_settings'), 0)
+                self.assertEqual(controller.store.db.execute('SELECT COUNT(*) FROM character_runs').fetchone()[0], 0)
 
     def test_reset_local_data_clears_in_a_copy_what_post_reset_clears(self):
         from character_agent.integration import CharacterAgentController

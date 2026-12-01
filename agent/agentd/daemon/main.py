@@ -25,6 +25,7 @@ from observation.capture import CaptureManager
 from character.character_state import CharacterState
 from character.desk_log import DeskLog
 from personal.commitments import Commitments
+from personal import conversation_deletion
 from tool_gateway.computer_use import ComputerControlConfig, endpoint_path
 from daemon.agentd_server import AgentdServer
 from daemon.error_record import FILE as ERROR_FILE, WINDOW_S, ErrorLog, appender
@@ -493,6 +494,8 @@ def main(secret_store=None):
     if needs_runtime:
         server.character_agent = CharacterAgentController(server, state_dir, harness_sites=args.harness_sites)
         usage.limits = server.character_agent.settings.snapshot  # the daily caps and the unpriced rate
+    else:
+        conversation_deletion.recover(store_db, store_lock, paths.runs_db(state_dir))
     if plugins.on("harness_bridge"):
         server.character_agent.discovery.warm()  # the runtime probes take seconds; the main window reads them first
     if awareness:

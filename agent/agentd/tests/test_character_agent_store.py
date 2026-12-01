@@ -85,11 +85,11 @@ class RunStoreTests(unittest.TestCase):
         from personal.history import History
         from personal.memory import Memory
         from infra.store import open_store
+        from personal import conversation_deletion
         db = open_store(Path(self.tmp.name) / 'domain.sqlite')
         try:
             history = History(db)
             conversations = history.conversations
-            conversations.run_store = self.store
             conversation = conversations.get(conversations.active)
             jobs = JobStore(Memory(db))
             job = jobs.submit('private-job', {'user_request': 'private-request'}, conversation_id=conversation['id'])
@@ -100,7 +100,9 @@ class RunStoreTests(unittest.TestCase):
             # Match the controller's question callback: this worker is suspended, not still executing.
             self.store.finish(job['run_id'], 'waiting_user')
             jobs.settle(job['job_id'], 'waiting_user')
-            conversations.update(conversation['id'], {'expected_version': conversation['revision']}, delete=True)
+            ident = conversation['id']
+            intent, _ = conversations.begin_delete(ident, {'expected_version': conversation['revision']}, runs=self.store)
+            conversation_deletion.finish(db, conversations.lock, ident, intent, self.store)
             self.assertIsNone(jobs.get(job['job_id']))
             self.assertIsNone(self.store.get(job['run_id']))
             self.assertEqual([row['run_id'] for row in service.list()], ['other'])

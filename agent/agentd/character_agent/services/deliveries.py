@@ -39,6 +39,20 @@ def _code(value):
     return value if isinstance(value, str) and SAFE_CODE.fullmatch(value) else None
 
 
+def forget_index(db, run_ids=(), *, conversation_id=None):
+    """Delete delivery receipts and job-run links in the caller's transaction."""
+    if conversation_id is not None:
+        db.execute('DELETE FROM personal_delivery_events WHERE delivery_id IN '
+                   '(SELECT delivery_id FROM personal_deliveries WHERE conversation_id=?)', (conversation_id,))
+        db.execute('DELETE FROM personal_deliveries WHERE conversation_id=?', (conversation_id,))
+        db.execute('DELETE FROM personal_job_runs WHERE conversation_id=?', (conversation_id,))
+    for run_id in run_ids:
+        db.execute('DELETE FROM personal_delivery_events WHERE delivery_id IN '
+                   '(SELECT delivery_id FROM personal_deliveries WHERE run_id=?)', (run_id,))
+        db.execute('DELETE FROM personal_deliveries WHERE run_id=?', (run_id,))
+        db.execute('DELETE FROM personal_job_runs WHERE run_id=?', (run_id,))
+
+
 def _page(rows, cursor, limit, scope, key):
     if type(limit) is not int or not 1 <= limit <= 100:
         raise DeliveryError('invalid_limit', 400)
@@ -119,7 +133,8 @@ class DeliveryService:
     def _ownership(self):
         """Called with RunStore then shared-store lock, matching produce/decision ordering."""
         runs = {row['run_id']: dict(row) for row in self.runs.db.execute(
-            'SELECT run_id,task_id,conversation_id,character_id,generation,state,scope_id,started_at,ended_at FROM character_runs')}
+            'SELECT run_id,task_id,conversation_id,character_id,generation,state,scope_id,started_at,ended_at '
+            'FROM character_runs WHERE NOT run_is_retiring(run_id)')}
         jobs = self._job_rows()
         attempts = {}
         for job_id, run_id in self.db.execute('SELECT job_id,run_id FROM personal_job_runs'):
@@ -402,20 +417,10 @@ class DeliveryService:
         return len(values)
 
     def forget(self, run_ids=None, *, conversation_id=None):
-        with self.lock:
+        with self.lock, self.db:
             if run_ids is None and conversation_id is None:
                 self.db.execute('DELETE FROM personal_delivery_events')
                 self.db.execute('DELETE FROM personal_deliveries')
                 self.db.execute('DELETE FROM personal_job_runs')
             else:
-                ids = set()
-                if conversation_id is not None:
-                    ids.update(row[0] for row in self.db.execute('SELECT delivery_id FROM personal_deliveries WHERE conversation_id=?', (conversation_id,)))
-                    self.db.execute('DELETE FROM personal_job_runs WHERE conversation_id=?', (conversation_id,))
-                for run_id in run_ids or ():
-                    ids.update(row[0] for row in self.db.execute('SELECT delivery_id FROM personal_deliveries WHERE run_id=?', (run_id,)))
-                    self.db.execute('DELETE FROM personal_job_runs WHERE run_id=?', (run_id,))
-                for ident in ids:
-                    self.db.execute('DELETE FROM personal_delivery_events WHERE delivery_id=?', (ident,))
-                    self.db.execute('DELETE FROM personal_deliveries WHERE delivery_id=?', (ident,))
-            self.db.commit()
+                forget_index(self.db, run_ids or (), conversation_id=conversation_id)

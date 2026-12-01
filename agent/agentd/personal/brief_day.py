@@ -130,7 +130,7 @@ def _agent_tools(agent, enabled, since, start, stop, end, add, failed):
     with store.lock:
         for run_id, task_id, error, began, ended, state in store.db.execute(
                 "SELECT run_id,task_id,json_extract(result,'$.error'),started_at,ended_at,state FROM character_runs"
-                ' WHERE started_at<? AND (ended_at>=? OR ended_at IS NULL)', (stop, since)):
+                ' WHERE started_at<? AND (ended_at>=? OR ended_at IS NULL) AND NOT run_is_retiring(run_id)', (stop, since)):
             if ended is not None and ended < stop and state == 'completed':
                 add('done', ended)
             elif ended is not None and ended < stop and state == 'failed':
@@ -138,13 +138,15 @@ def _agent_tools(agent, enabled, since, start, stop, end, add, failed):
             tools['run_minutes'] += max(0, min(ended if ended is not None else end, end) - max(began, start)) / 60
         names = Counter(dict(store.db.execute(
             "SELECT json_extract(metadata,'$.tool') AS tool,COUNT(*) FROM character_run_events"
-            " WHERE kind='tool_started' AND at>=? AND at<? GROUP BY tool", (start, stop))))
+            " WHERE kind='tool_started' AND at>=? AND at<? AND NOT run_is_retiring(run_id) GROUP BY tool", (start, stop))))
         tools['by_name'] = _counts(names)
         tools['asked'] = store.db.execute(
-            'SELECT COUNT(*) FROM character_interactions WHERE created_at>=? AND created_at<?', (start, stop)).fetchone()[0]
+            'SELECT COUNT(*) FROM character_interactions WHERE created_at>=? AND created_at<? '
+            'AND NOT run_is_retiring(run_id) AND NOT conversation_is_retiring(conversation_id)', (start, stop)).fetchone()[0]
         writes = store.db.execute(
             "SELECT run_id,json_extract(metadata,'$.tool_call_id') FROM character_run_events"
-            " WHERE kind='tool_finished' AND json_extract(metadata,'$.tool')='artifact_write' AND at>=? AND at<?",
+            " WHERE kind='tool_finished' AND json_extract(metadata,'$.tool')='artifact_write' AND at>=? AND at<?"
+            " AND NOT run_is_retiring(run_id)",
             (start, stop)).fetchall()
     if writes and agent.workspace is not None:
         files = set()

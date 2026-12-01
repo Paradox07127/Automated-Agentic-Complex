@@ -30,6 +30,7 @@ from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
 from character_agent.services.settings import RETENTION, ROUTES, RuntimeSettings
 from character_agent.services.store import RunStore
+from personal import conversation_deletion
 from character_agent import turn_context
 from character_agent.turn_context import STEER_NOTE, _egressed
 from character_agent.harness import deepseek
@@ -104,7 +105,16 @@ class CharacterAgentController:
                           if plugins.on("personal_agent") else None)
         self.runtime = None
         self._closing = False
-        self.store = RunStore(paths.runs_db(self.state_dir), retention=self.retention)
+        history = server.history
+        self.store = RunStore(paths.runs_db(self.state_dir), retention=self.retention,
+                              accepts_run=history.conversations.accepts_run if history else lambda _: True)
+        domain = server.history or server.memory
+        if domain is not None:
+            try:
+                conversation_deletion.recover(domain.db, domain.lock, None, runs=self.store)
+            except Exception:
+                self.store.close()
+                raise
         self.tools = ToolGateway(self.store, computer_control=lambda: server.computer_control,
                                  egress=lambda: server.egress, report=server.broker.report)
         from character.looks import Looks
@@ -113,8 +123,6 @@ class CharacterAgentController:
         self._presentation_fault = False
         self._role_outcomes = deque(maxlen=256)
         self._continuation_epoch = uuid.uuid4().hex
-        if server.history is not None:
-            server.history.conversations.run_store = self.store
         self.interactions = InteractionService(self.store, self._interaction_event,
             resume=self.continue_interaction, waiting=self._waiting_interaction)
         self.discovery = DiscoveryService(path=self.state_dir / "runtime-discovery.json") if plugins.on("harness_bridge") else None
@@ -281,6 +289,9 @@ class CharacterAgentController:
         if conversation_id is _INFER_CONVERSATION:
             source = self.store.get(source_run_id) if source_run_id else None
             conversation_id = source['conversation_id'] if source else self.server.history.conversations.active if self.server.history else None
+            require_conversation = conversation_deletion.is_conversation_id(conversation_id)
+            if not valid():
+                raise ValueError('run_cancelled')
         job = self.jobs.store.submit(title, payload, goal_id, conversation_id=conversation_id, source_turn_id=source_run_id,
                                      require_conversation=require_conversation)
         self.jobs.start(); return job
@@ -1337,20 +1348,24 @@ class CharacterAgentController:
         event = {**event, 'work_kind': 'semantic' if str(event.get('phase', '')).startswith('semantic_') else work_kind}
         if job_id is not None:
             event['job_id'] = job_id
-        if 'item_id' not in event and event.get('run_id'):
-            with self.store.lock:
-                owner = self.store.db.execute('SELECT conversation_id,generation,character_id FROM character_runs WHERE run_id=?',
-                                              (event['run_id'],)).fetchone()
-            if owner:
+        with self.store.lock:
+            owner = None
+            if run_id := event.get('run_id'):
+                owner = self.store.db.execute(
+                    'SELECT conversation_id,generation,character_id FROM character_runs '
+                    'WHERE run_id=? AND NOT run_is_retiring(run_id)', (run_id,)).fetchone()
+                if owner is None:
+                    return
+            if owner and 'item_id' not in event:
                 event.update(conversation_id=owner['conversation_id'], generation=owner['generation'])
-                if event['work_kind'] != 'semantic' and owner['character_id'] == self.server.character:
-                    self._role_outcome(event)
-                    if event.get('phase') in ('completed', 'failed'):
-                        self._role_worklog(event)
-        if event.get('type') == 'plan':
-            self.server.feed.publish('plan', {key: value for key, value in event.items() if key != 'type'})
-        else:
-            self.server.feed.publish("agent_item" if 'item_id' in event else "agent_run", event)
+            if event.get('type') == 'plan':
+                self.server.feed.publish('plan', {key: value for key, value in event.items() if key != 'type'})
+            else:
+                self.server.feed.publish("agent_item" if 'item_id' in event else "agent_run", event)
+        if owner and 'item_id' not in event and event['work_kind'] != 'semantic' and owner['character_id'] == self.server.character:
+            self._role_outcome(event)
+            if event.get('phase') in ('completed', 'failed'):
+                self._role_worklog(event)
         if 'item_id' not in event and event.get('type') != 'plan':
             self.refresh_presentation()
 
@@ -1376,7 +1391,7 @@ class CharacterAgentController:
         task = s.tasks.get(event['task_id']) if s.worklog is not None and s.tasks and event.get('task_id') else None
         run = self.store.get(event['run_id'])
         # delivery_eligible is the run's remember and allow_actions; a temporary conversation leaves it 0.
-        if task is None or not run['delivery_eligible'] or run['delivery_revoked'] or s.memory is not None and s.memory.paused():
+        if task is None or run is None or not run['delivery_eligible'] or run['delivery_revoked'] or s.memory is not None and s.memory.paused():
             return
         if event['phase'] == 'failed' or event.get('outcome') == 'failed':
             status, authority, blockers = 'active', 'agent_claimed', [(event.get('error') or 'verification_failed')[:80]]

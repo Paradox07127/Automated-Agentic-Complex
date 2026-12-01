@@ -62,6 +62,58 @@ class OwnershipTest(unittest.TestCase):
         self.server.history.conversations.create(character_id='birch')
         self.assertFalse(self.topics('birch')['busy'])
 
+    def test_pending_deletion_survives_a_role_switch_without_affecting_the_new_role(self):
+        from traces.trace_store import TraceStore
+        server = self.server
+        server.trace = TraceStore(self.db, server.registry.epoch, lock=server.history.lock)
+        topics = {}
+        traces = {}
+        for role, marker in (('aster', 'targetword'), ('birch', 'retainedword')):
+            topic = server.history.conversations.create(title=role, character_id=role)
+            topics[role] = topic
+            server.history.record(turn_id=role, source='text', character_id=role, persona_revision='1',
+                user_text=marker, reply=marker, state='completed', started_at=1, conversation_id=topic['id'])
+            traces[role] = server._open_trace(role, 1, 'text', marker, detached=True)['trace_id']
+            self.c.store.begin(role, topic['id'], role, 1)
+            self.c.store.finish(role, 'completed')
+            self.c.memory_journal.turn(role, marker, 'pi', 'test', role, {}).open(lambda: True)
+        server.memory.add('independent fact', 'asserted_by_user', manual=True)
+        target, retained = topics['aster'], topics['birch']
+        path, body = '/conversations/' + target['id'], {'expected_version': target['revision']}
+        with server._switch_lock, server._write_lock:
+            server.history.conversations.begin_delete(target['id'], body, runs=self.c.store)
+        status, prepared = server.prepare_switch('birch')
+        self.assertEqual(status, 200)
+        self.assertEqual(server.commit_switch(prepared['switch_id'])[0], 200)
+        self.assertIsNone(self.c.store.get('aster'))
+        self.assertIsNone(self.c.memory_journal.get('aster'))
+        self.assertNotIn('targetword', str(server.trace.turn(traces['aster'], with_text=True)))
+        self.assertEqual(request(server, 'DELETE', path, body), (200, {'deleted': True}))
+        self.assertEqual(self.topics('birch')['conversations'][0]['id'], retained['id'])
+        self.assertEqual(len(server.history.search('retainedword', skip_recent=0)), 1)
+        self.assertIsNotNone(self.c.store.get('birch'))
+        self.assertIsNotNone(self.c.memory_journal.get('birch'))
+        self.assertIn('retainedword', str(server.trace.turn(traces['birch'], with_text=True)))
+        self.assertEqual([row['text'] for row in server.memory.active()], ['independent fact'])
+        with self.assertRaisesRegex(ValueError, 'conversation_not_active'):
+            self.c.store.begin('late-run', target['id'], 'aster', 1)
+
+    def test_background_submission_cannot_recreate_a_deleted_owner(self):
+        topic = self.server.history.conversations.list()[0]
+        body = {'expected_version': topic['revision']}
+        submit = self.c.jobs.store.submit
+
+        def delete_before_insert(*args, **kwargs):
+            self.assertEqual(kwargs['conversation_id'], topic['id'])
+            self.assertEqual(request(self.server, 'DELETE', '/conversations/' + topic['id'], body),
+                             (200, {'deleted': True}))
+            return submit(*args, **kwargs)
+
+        with patch.object(self.c.jobs.store, 'submit', side_effect=delete_before_insert):
+            with self.assertRaisesRegex(ValueError, 'schedule_conversation_unavailable'):
+                self.c.submit_job('Late title', 'Late request', 'Late instruction', config=self.c.settings.snapshot())
+        self.assertEqual(self.c.jobs.store.list(), [])
+
     def test_integration_search_refuses_owner(self):
         from api.integration import _memory_search
         handler = Mock(server=self.server)

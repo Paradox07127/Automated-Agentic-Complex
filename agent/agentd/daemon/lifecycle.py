@@ -8,6 +8,7 @@ import time
 from infra import paths
 from infra.store import DataLifecycle, checkpoint, compact, count_rows, path_of
 from infra.localtime import wall
+from personal import conversation_deletion
 
 
 def forget_agent_files(state_dir, ledger=True, workspace=True):
@@ -77,10 +78,11 @@ def reset_local_data(state_dir):
         for suffix in ("", "-wal", "-shm"):
             Path(f"{path}{suffix}").unlink(missing_ok=True)
     deleted, files = {}, {}
+    # Empty the run ledger before the shared transaction discards pending conversation deletions.
+    forget_agent_files(state_dir)
     if lifecycle is not None:
         deleted.update(lifecycle.counts())
         lifecycle.clear()
-    forget_agent_files(state_dir)
     with ExitStack() as dormant:
         attention, timeline = derived_stores(dormant, state_dir)
         if attention is not None:
@@ -170,13 +172,18 @@ class LifecycleMixin:
         try:
             with self._slot_lock:  # a claim already admitted registers its line before reset clears the index
                 self.resetting = True
+            with self._switch_lock:  # finish pending deletes before any reset step can discard their records
+                domain = self.history or self.memory
+                if domain is not None:
+                    runs = getattr(self.character_agent, 'store', None)
+                    runs_path = paths.runs_db(self.state_dir) if self.state_dir is not None else None
+                    conversation_deletion.recover(domain.db, domain.lock, runs_path, runs=runs)
+                self.switch = None  # an open switch is aborted
             with self._feedback_lock:
                 self._proactive_lines.clear()
                 self._feedback_seen.clear()
                 if self.proactive is not None:
                     self.proactive.reset_feedback()
-            with self._switch_lock:  # an open switch is aborted
-                self.switch = None
             deadline = time.monotonic() + timeout
             self.cancel_turn("client_cancel")
             while self._live_lines and time.monotonic() < deadline:  # a cancelled line still records its row

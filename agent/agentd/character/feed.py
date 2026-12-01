@@ -27,6 +27,16 @@ class Feed:
             self.items.clear()
             self.stream_epoch = secrets.token_hex(4)
 
+    def discard(self, matches):
+        """Remove replay items owned by a deleted turn and invalidate old cursors."""
+        with self.cv:
+            kept = [item for item in self.items if not matches(item)]
+            if len(kept) != len(self.items):
+                self.items.clear()
+                self.items.extend(kept)
+                self.stream_epoch = secrets.token_hex(4)
+                self.cv.notify_all()
+
     def stream_state(self):
         """{stream_epoch, oldest_seq, latest_seq}; oldest_seq is latest_seq + 1 when nothing is held."""
         with self.cv:

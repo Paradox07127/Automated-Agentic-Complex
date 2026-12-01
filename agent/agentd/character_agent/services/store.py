@@ -45,9 +45,10 @@ EVENT_METADATA = frozenset(("backend", "model", "tool", "tool_call_id", "task_id
 
 
 class RunStore:
-    def __init__(self, path, retention=lambda: None):
+    def __init__(self, path, retention=lambda: None, *, accepts_run=lambda _: True):
         """retention() -> seconds a run item is kept after its last update, None to keep every item."""
         self.retention = retention
+        self.accepts_run = accepts_run
         self.db = open_private_db(path, RUN_STORE_SCHEMA, row_factory=sqlite3.Row)
         self.lock = threading.RLock()
         self.db.execute("INSERT OR IGNORE INTO character_metadata VALUES('conversation_id',?)", (str(uuid.uuid4()),))
@@ -57,6 +58,10 @@ class RunStore:
         self.db.commit()
         self._closed = False
         self._role_projection = None
+        self._retiring_runs = set()
+        self._retiring_conversations = set()
+        self.db.create_function("run_is_retiring", 1, self._retiring_runs.__contains__)
+        self.db.create_function("conversation_is_retiring", 1, self._retiring_conversations.__contains__)
         self._redacted_runs = {row[0] for row in self.db.execute('SELECT run_id FROM character_runs WHERE delivery_revoked=1')}
         self._expire_items()
 
@@ -107,6 +112,8 @@ class RunStore:
 
     def items(self, run_id):
         with self.lock:
+            if run_id in self._retiring_runs:
+                return []
             rows = [dict(row) for row in self.db.execute(
                 "SELECT * FROM character_run_items WHERE run_id=? ORDER BY seq", (run_id,))]
             for row in rows:
@@ -139,12 +146,14 @@ class RunStore:
     def load_checkpoint(self, run_id=None, task_id=None):
         with self.lock:
             row = self.db.execute("SELECT run_id,data FROM character_checkpoints WHERE " +
-                ("run_id=?" if run_id else "task_id=?") + " ORDER BY at DESC LIMIT 1",
+                ("run_id=?" if run_id else "task_id=?") + " AND NOT run_is_retiring(run_id) ORDER BY at DESC LIMIT 1",
                 (run_id or task_id,)).fetchone()
         return {"run_id": row[0], **json.loads(row[1])} if row else None
 
     def begin(self, run_id, conversation_id, character_id, generation, scope_id=None, *, delivery_eligible=False):
         with self.lock:
+            if not self.accepts_run(conversation_id):
+                raise ValueError('conversation_not_active')
             self.db.execute("INSERT INTO character_runs(run_id,conversation_id,character_id,generation,"
                             "state,scope_id,started_at,delivery_eligible) VALUES(?,?,?,?,?,?,?,?)",
                             (run_id, conversation_id, character_id, generation, "running", scope_id, time.time(), int(delivery_eligible is True)))
@@ -182,6 +191,8 @@ class RunStore:
 
     def get(self, run_id):
         with self.lock:
+            if run_id in self._retiring_runs:
+                return None
             row = self.db.execute("SELECT * FROM character_runs WHERE run_id=?", (run_id,)).fetchone()
         if row is None:
             return None
@@ -194,30 +205,53 @@ class RunStore:
 
     def list(self, limit=50):
         with self.lock:
-            ids = [row[0] for row in self.db.execute("SELECT run_id FROM character_runs ORDER BY started_at DESC LIMIT ?",
+            ids = [row[0] for row in self.db.execute("SELECT run_id FROM character_runs WHERE NOT run_is_retiring(run_id) "
+                                                    "ORDER BY started_at DESC LIMIT ?",
                                                     (max(1, min(int(limit), 100)),))]
-        return [self.get(key) for key in ids]
+            return [self.get(key) for key in ids]
 
     def tasks_since(self, character_id, since):
         """The latest run of each task this character started at or after since (epoch seconds), newest first."""
         with self.lock:
             rows = self.db.execute("SELECT task_id,conversation_id,MAX(started_at) AS started_at FROM character_runs "
-                                   "WHERE character_id=? AND task_id IS NOT NULL AND started_at>=? "
+                                   "WHERE character_id=? AND task_id IS NOT NULL AND started_at>=? AND NOT run_is_retiring(run_id) "
                                    "GROUP BY task_id ORDER BY started_at DESC", (character_id, since)).fetchall()
         return [dict(row) for row in rows]
 
+    def hide_conversation_deletion(self, conversation_id, run_ids):
+        """Keep an accepted deletion out of projections while its run ledger is being cleared."""
+        with self.lock:
+            self._retiring_conversations.add(conversation_id)
+            self._retiring_runs.update(run_ids)
+            self._role_projection = None
+
     def forget_runs(self, run_ids, *, conversation_id=None):
         with self.lock:
+            # A conversation's completion receipt lives in another database.
+            # Flush this commit before the receipt can replace its replay record.
+            synchronous = self.db.execute("PRAGMA synchronous").fetchone()[0]
             if conversation_id is not None:
-                run_ids = set(run_ids) | {r[0] for r in self.db.execute('SELECT run_id FROM character_runs WHERE conversation_id=?', (conversation_id,))}
-                if 'conversation_id' in {r[1] for r in self.db.execute('PRAGMA table_info(character_interactions)')}:
-                    self.db.execute('DELETE FROM character_interactions WHERE conversation_id=?', (conversation_id,))
-            for ident in run_ids:
-                for table in ('character_run_items', 'character_run_events', 'character_effects', 'character_checkpoints', 'character_runs'):
-                    self.db.execute(f'DELETE FROM {table} WHERE run_id=?', (ident,))
-                if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='character_interactions'").fetchone():
-                    self.db.execute('DELETE FROM character_interactions WHERE run_id=?', (ident,))
-            self.db.commit()
+                self.db.execute("PRAGMA synchronous=FULL")
+            try:
+                with self.db:
+                    if conversation_id is not None:
+                        run_ids = set(run_ids) | {r[0] for r in self.db.execute(
+                            'SELECT run_id FROM character_runs WHERE conversation_id=?', (conversation_id,))}
+                        if 'conversation_id' in {r[1] for r in self.db.execute('PRAGMA table_info(character_interactions)')}:
+                            self.db.execute('DELETE FROM character_interactions WHERE conversation_id=?', (conversation_id,))
+                    has_interactions = self.db.execute(
+                        "SELECT 1 FROM sqlite_master WHERE name='character_interactions'").fetchone() is not None
+                    for ident in run_ids:
+                        for table in ('character_run_items', 'character_run_events', 'character_effects',
+                                      'character_checkpoints', 'character_runs'):
+                            self.db.execute(f'DELETE FROM {table} WHERE run_id=?', (ident,))
+                        if has_interactions:
+                            self.db.execute('DELETE FROM character_interactions WHERE run_id=?', (ident,))
+            finally:
+                if conversation_id is not None:
+                    self.db.execute(f"PRAGMA synchronous={synchronous}")
+            self._retiring_conversations.discard(conversation_id)
+            self._retiring_runs.difference_update(run_ids)
 
     def forget(self):
         with self.lock:

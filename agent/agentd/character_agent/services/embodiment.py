@@ -40,7 +40,7 @@ def _read_projection(store, character_id, now):
            ORDER BY seq DESC LIMIT 1) AS started,
           (SELECT kind FROM character_run_events e WHERE e.run_id=r.run_id ORDER BY seq DESC LIMIT 1) AS phase,
           (SELECT metadata FROM character_run_events e WHERE e.run_id=r.run_id ORDER BY seq DESC LIMIT 1) AS metadata
-        FROM character_runs r WHERE character_id=? AND
+        FROM character_runs r WHERE character_id=? AND NOT run_is_retiring(r.run_id) AND
           (state IN ('running','waiting_user','awaiting_approval') OR ended_at>?)
           AND EXISTS(SELECT 1 FROM character_run_events e WHERE e.run_id=r.run_id AND e.kind='running')
         ORDER BY started_at DESC LIMIT 32
@@ -62,7 +62,9 @@ def _read_projection(store, character_id, now):
         pending = store.db.execute("""
             SELECT i.run_id,i.kind,i.state,i.created_at,i.expires_at,r.conversation_id,r.generation
             FROM character_interactions i JOIN character_runs r ON r.run_id=i.run_id
-            WHERE r.character_id=? AND (i.state='pending' OR (i.kind='question' AND i.state='answered'))
+            WHERE r.character_id=? AND NOT run_is_retiring(r.run_id)
+              AND NOT conversation_is_retiring(i.conversation_id)
+              AND (i.state='pending' OR (i.kind='question' AND i.state='answered'))
               AND (i.expires_at>? OR (i.kind='question' AND i.expires_at=0))
               AND r.state NOT IN ('cancelled','interrupted')
             ORDER BY i.created_at DESC LIMIT 32

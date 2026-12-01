@@ -1,11 +1,16 @@
 """Chat history:every mouth turn in the shared store; the mouth's window is read back from it."""
+from contextlib import nullcontext
 import json
 import re
+import sqlite3
 import threading
 import time
 import uuid
 
 from brain import characters
+from character_agent.services.deliveries import forget_index
+from personal import conversation_deletion
+from traces.trace_store import forget_text
 
 # history_turns' columns in table order
 COLUMNS = ("id", "event_id", "turn_id", "source", "character_id", "persona_revision", "user_text", "reply",
@@ -188,7 +193,6 @@ class Conversations:
         self.history = history
         self.db, self.lock = history.db, history.lock
         self.character_id = character_id
-        self.run_store = None
         with self.lock, self.db:
             if 'character_id' not in {r[1] for r in self.db.execute('PRAGMA table_info(conversations)')}:
                 self.db.execute("ALTER TABLE conversations ADD COLUMN character_id TEXT")
@@ -264,6 +268,14 @@ class Conversations:
     def get(self, ident):
         return next(iter(self._rows('c.id=?', ident)), None)
 
+    def accepts_run(self, ident):
+        """The deletion record fences late writers, including those finishing during a role switch."""
+        if not conversation_deletion.is_conversation_id(ident):
+            return True
+        with self.lock:
+            return self.db.execute('SELECT 1 FROM conversation_settings WHERE key IN (?,?)',
+                (conversation_deletion.PENDING + ident, conversation_deletion.DONE + ident)).fetchone() is None
+
     def owners_of_turns(self, turn_ids):
         """turn_id -> id of the newest stored conversation owning it; unowned turns are absent."""
         turn_ids = list(turn_ids)
@@ -296,22 +308,14 @@ class Conversations:
         return self.db.execute("SELECT 1 FROM personal_jobs WHERE conversation_id=? AND state IN ('queued','running') LIMIT 1",
                                (ident,)).fetchone() is not None
 
-    def update(self, ident, body, *, activate=False, delete=False):
-        """The conversation after the change; a delete returns the turn_ids it deleted."""
-        allowed = {'expected_version'} if activate or delete else {'expected_version', 'title', 'pinned', 'archived'}
+    def update(self, ident, body, *, activate=False):
+        """The conversation after the change."""
+        allowed = {'expected_version'} if activate else {'expected_version', 'title', 'pinned', 'archived'}
         if not isinstance(body, dict) or set(body) - allowed or type(body.get('expected_version')) is not int:
             raise ValueError('invalid_conversation_update')
-        if not activate and not delete and len(body) < 2: raise ValueError('invalid_conversation_update')
+        if not activate and len(body) < 2: raise ValueError('invalid_conversation_update')
         if 'title' in body: self.title(body['title'])
         if any(type(body[k]) is not bool for k in ('pinned', 'archived') if k in body): raise ValueError('invalid_conversation_update')
-        task_ids, other_tasks = set(), set()
-        if delete and self.run_store is not None:
-            # Read the separate run DB before acquiring the domain-store lock.
-            # Preserve any task also owned by a different retained conversation.
-            with self.run_store.lock:
-                for task_id, owner in self.run_store.db.execute(
-                        'SELECT task_id,conversation_id FROM character_runs WHERE task_id IS NOT NULL'):
-                    (task_ids if owner == ident else other_tasks).add(task_id)
         with self.lock, self.db:
             row = self.db.execute('SELECT revision,archived,character_id FROM conversations WHERE id=?', (ident,)).fetchone()
             if row is None: raise ValueError('unknown_conversation')
@@ -321,36 +325,101 @@ class Conversations:
             if activate:
                 if archived: raise ValueError('archived')
                 self.db.execute("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)", (active_key, ident))
-            elif delete:
-                # A queued/running worker may have passed its current()
-                # check before creating its TaskLedger row. Let it stop
-                # before deleting ownership, as foreground deletion does.
-                if self.has_live_job(ident):
+            else:
+                for key in ('title', 'pinned', 'archived'):
+                    if key in body: self.db.execute(f'UPDATE conversations SET {key}=? WHERE id=?', (body[key].strip() if key == 'title' else body[key], ident))
+            self.db.execute('UPDATE conversations SET revision=revision+1 WHERE id=?', (ident,))
+            if body.get('archived') and self.db.execute(
+                    "SELECT 1 FROM conversation_settings WHERE key=? AND value=?", (active_key, ident)).fetchone():
+                self._create('新对话', character_id)
+        return self.get(ident)
+
+    def begin_delete(self, ident, body, *, runs=None, busy_character=None):
+        """Validate the request and commit shared-store cleanup together with the replay record."""
+        if set(body) != {'expected_version'} or type(body['expected_version']) is not int:
+            raise ValueError('invalid_conversation_update')
+        # RunStore readers and delivery production take its lock before the shared-store lock.
+        with (runs.lock if runs is not None else nullcontext()):
+            with self.lock, self.db:
+                row = self.db.execute('SELECT revision,character_id FROM conversations WHERE id=?', (ident,)).fetchone()
+                record = self.db.execute('SELECT key,value FROM conversation_settings WHERE key IN (?,?)',
+                    (conversation_deletion.PENDING + ident, conversation_deletion.DONE + ident)).fetchone()
+                if record is not None:
+                    if row is not None:
+                        raise sqlite3.DatabaseError('conversation deletion id is still in use')
+                    intent = conversation_deletion.load(record[1], pending=record[0].startswith(conversation_deletion.PENDING))
+                    if intent['revision'] != body['expected_version']:
+                        raise ValueError('version_conflict')
+                    return intent, False
+                if row is None:
+                    raise ValueError('unknown_conversation')
+                revision, character = row
+                if revision != body['expected_version']:
+                    raise ValueError('version_conflict')
+                # A live worker could have passed its ownership check before writing a task.
+                if character == busy_character or self.has_live_job(ident):
                     raise ValueError('busy')
-                for owner, raw in self.db.execute('SELECT conversation_id,result FROM personal_jobs WHERE result IS NOT NULL'):
-                    result = json.loads(raw)
-                    task_id = result.get('task_id') if isinstance(result, dict) else None
-                    if isinstance(task_id, str):
-                        (task_ids if owner == ident else other_tasks).add(task_id)
+                run_ids, task_ids = self._deletion_targets(ident, runs)
+                intent = {'v': 1, 'character': character, 'revision': revision, 'run_ids': sorted(run_ids)}
+                self.db.execute('INSERT INTO conversation_settings VALUES(?,?)',
+                    (conversation_deletion.PENDING + ident, json.dumps(intent)))
                 self._delete_jobs('conversation_id=?', (ident,))
-                for task_id in task_ids - other_tasks:
+                for task_id in task_ids:
                     self.db.execute("DELETE FROM task_events WHERE task_id IN (SELECT task_id FROM tasks WHERE task_id=? AND target='character')", (task_id,))
                     self.db.execute("DELETE FROM tasks WHERE task_id=? AND target='character'", (task_id,))
-                turn_ids = [r[0] for r in self.db.execute('SELECT h.turn_id FROM history_turns h JOIN conversation_turns t ON h.event_id=t.event_id WHERE t.conversation_id=?', (ident,))]
                 self.db.execute('DELETE FROM history_fts WHERE rowid IN (SELECT h.id FROM history_turns h JOIN conversation_turns t ON h.event_id=t.event_id WHERE t.conversation_id=?)', (ident,))
                 self.db.execute('DELETE FROM history_turns WHERE event_id IN (SELECT event_id FROM conversation_turns WHERE conversation_id=?)', (ident,))
                 self.db.execute('DELETE FROM conversation_turns WHERE conversation_id=?', (ident,))
                 self.db.execute('DELETE FROM conversations WHERE id=?', (ident,))
-            else:
-                for key in ('title', 'pinned', 'archived'):
-                    if key in body: self.db.execute(f'UPDATE conversations SET {key}=? WHERE id=?', (body[key].strip() if key == 'title' else body[key], ident))
-            if not delete: self.db.execute('UPDATE conversations SET revision=revision+1 WHERE id=?', (ident,))
-            if (delete or body.get('archived')) and self.db.execute(
-                    "SELECT 1 FROM conversation_settings WHERE key=? AND value=?", (active_key, ident)).fetchone():
-                self._create('新对话', character_id)
-        if delete and self.run_store is not None:
-            self.run_store.forget_runs((), conversation_id=ident)
-        return turn_ids if delete else self.get(ident)
+                self._forget_journal(intent['run_ids'])
+                forget_text(self.db, intent['run_ids'])
+                forget_index(self.db, intent['run_ids'], conversation_id=ident)
+                if self.db.execute('SELECT 1 FROM conversation_settings WHERE key=? AND value=?',
+                                   ('active:' + character, ident)).fetchone():
+                    self._create('新对话', character)
+            if runs is not None:
+                runs.hide_conversation_deletion(ident, intent['run_ids'])
+        return intent, True
+
+    def _deletion_targets(self, ident, runs):
+        """Resolve ownership before deleting its source rows. Caller holds both store locks."""
+        db = self.db
+        retained = {r[0] for r in db.execute('SELECT id FROM conversations WHERE id<>?', (ident,))}
+        run_ids = {r[0] for r in db.execute(
+            'SELECT h.turn_id FROM history_turns h JOIN conversation_turns t USING(event_id) WHERE t.conversation_id=?'
+            ' EXCEPT SELECT h.turn_id FROM history_turns h JOIN conversation_turns t USING(event_id) WHERE t.conversation_id<>?',
+            (ident, ident))}
+        for sql in (
+            'SELECT run_id FROM personal_job_runs WHERE conversation_id=:id OR job_id IN '
+            '(SELECT job_id FROM personal_jobs WHERE conversation_id=:id)',
+            'SELECT run_id FROM personal_jobs WHERE conversation_id=:id',
+            'SELECT previous_run_id FROM personal_jobs WHERE conversation_id=:id',
+            'SELECT run_id FROM personal_deliveries WHERE conversation_id=:id',
+        ):
+            run_ids.update(row[0] for row in db.execute(sql, {'id': ident}))
+        run_ids.discard(None)
+        task_ids, other_tasks = set(), set()
+        if runs is not None:
+            for run_id, owner, task_id in runs.db.execute('SELECT run_id,conversation_id,task_id FROM character_runs'):
+                if owner == ident:
+                    run_ids.add(run_id)
+                if owner in retained:
+                    run_ids.discard(run_id)
+                if task_id is not None:
+                    (task_ids if owner == ident else other_tasks).add(task_id)
+        for owner, raw in db.execute('SELECT conversation_id,result FROM personal_jobs WHERE result IS NOT NULL'):
+            result = json.loads(raw)
+            task_id = result.get('task_id') if isinstance(result, dict) else None
+            if isinstance(task_id, str):
+                (task_ids if owner == ident else other_tasks).add(task_id)
+        return run_ids, task_ids - other_tasks
+
+    def _forget_journal(self, run_ids):
+        """Retire prompts and replies owned by these turns while preserving independent facts."""
+        runs = ("SELECT run_id FROM memory_agent_runs WHERE prompt_version='conversation-v2' "
+                "AND run_id IN (SELECT value FROM json_each(?))")
+        self.db.execute(f'DELETE FROM memory_agent_events WHERE run_id IN ({runs})', (json.dumps(run_ids),))
+        self.db.execute(f'DELETE FROM memory_agent_runs WHERE run_id IN ({runs})', (json.dumps(run_ids),))
 
     def _delete_jobs(self, where, args=()):
         """Under the lock: the personal_jobs rows matching where, with their events, leases and run ids."""
@@ -363,6 +432,6 @@ class Conversations:
         self._delete_jobs("conversation_id IS NOT NULL AND state NOT IN ('queued','running')")
         self.db.execute('DELETE FROM conversation_turns')
         self.db.execute('DELETE FROM conversations')
-        self.db.execute('DELETE FROM conversation_settings')
+        self.db.execute('DELETE FROM conversation_settings WHERE key NOT GLOB ?', (conversation_deletion.PENDING + '*',))
         if self.character_id is not None:
             self._create('新对话', self.character_id)

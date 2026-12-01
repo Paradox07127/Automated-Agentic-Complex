@@ -65,6 +65,22 @@ def _without_heads(value):
     return value
 
 
+def forget_text(db, turn_ids):
+    """Strip trace text in the caller's transaction, retaining the event structure."""
+    turn_ids, changed = list(turn_ids), 0
+    for start in range(0, len(turn_ids), FORGET_CHUNK):
+        chunk = turn_ids[start:start + FORGET_CHUNK]
+        where = f"turn_id IN ({', '.join('?' * len(chunk))})"
+        rows = db.execute(f"SELECT id, event FROM trace_events WHERE {where}", chunk).fetchall()
+        for row_id, raw in rows:
+            event = json.loads(raw)
+            event["attrs"] = _blank_heads(event["attrs"])
+            db.execute("UPDATE trace_events SET event = ?, text = NULL WHERE id = ?",
+                       (json.dumps(event, ensure_ascii=False), row_id))
+        changed += len(rows)
+    return changed
+
+
 def _blank_heads(value):
     if isinstance(value, dict):
         if set(value) == {"len", "head"}:
@@ -203,20 +219,8 @@ class TraceStore:
 
     def forget(self, turn_ids):
         """The words of these turns' events go (text and each head); the events stay. The number of events changed."""
-        turn_ids, changed = list(turn_ids), 0
-        with self.lock:
-            for start in range(0, len(turn_ids), FORGET_CHUNK):
-                chunk = turn_ids[start:start + FORGET_CHUNK]
-                where = f"turn_id IN ({', '.join('?' * len(chunk))})"
-                rows = self.db.execute(f"SELECT id, event FROM trace_events WHERE {where}", chunk).fetchall()
-                for row_id, raw in rows:
-                    event = json.loads(raw)
-                    event["attrs"] = _blank_heads(event["attrs"])
-                    self.db.execute("UPDATE trace_events SET event = ?, text = NULL WHERE id = ?",
-                                    (json.dumps(event, ensure_ascii=False), row_id))
-                changed += len(rows)
-            self.db.commit()
-        return changed
+        with self.lock, self.db:
+            return forget_text(self.db, turn_ids)
 
     def turn(self, trace_id, with_text=False):
         """Every event of one trace, ordered by wall time moved onto agentd's clock per producer epoch."""
