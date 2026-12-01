@@ -71,7 +71,7 @@
   {"row": "C9", "token": "hook.token", "files": ["agent/browser/native_host.py", "app/electron/src/common/onboarding.ts"]},
   {"row": "C10", "token": "blacklist.json", "files": ["agent/browser/native_host.py"]},
   {"row": "C10", "token": "native_host.py", "files": ["app/electron/src/main/index.ts"]},
-  {"row": "C10", "token": "tts-token", "files": ["voice/tts-service/deploy/Dockerfile", "voice/tts-service/deploy/compose.yaml", "voice/tts-service/deploy/deploy.sh"]},
+  {"row": "C10", "token": "tts-token", "files": ["voice/tts-service/deploy/Dockerfile", "voice/tts-service/deploy/compose.yaml", "voice/tts-service/deploy/deploy.sh", "voice/tts-service/deploy/windows/install.ps1", "voice/tts-service/deploy/windows/start.ps1"]},
   {"row": "C10", "token": "config.json", "files": ["web/src/pages/settings/Page.tsx"], "note": "display text"},
   {"row": "C9", "token": "character.json", "files": ["app/electron/src/main/ops/character.ts"], "note": "a picked package's character.json stands for its folder"},
   {"row": "character-library", "token": "current.json", "files": ["agent/agentd/brain/characters.py", "agent/agentd/tools/persona_eval.py", "agent/agentd/character_library.py", "agent/agentd/daemon/main.py",
