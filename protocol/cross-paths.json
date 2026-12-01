@@ -44,6 +44,7 @@
  "ignore": {"errors.json": "protocol/errors/errors.json, the one failure table every component imports directly (protocol/errors/README.md)", "hooks.json": "Codex's own hook file in its home directory: agentd installs our hooks into it", "settings.json": "Claude Code's own user settings file: agentd installs our hooks into it", "local.agenticcomplex.agentd.json": "Chrome's native messaging host manifest: agent/browser/install.sh writes it and the host's first-launch migration writes it in place of the old one", 
   "scene.json": "a scene pack's descriptor (app/electron/src/main/renderer/supervisor.ts) and a character's neutral scene (characters/packaging/native_bundle.py) are different files",
   "state.json": "host window state (app/electron/src/main/placement/store.ts) and a C6 fixture name (agent/agentd/route_registry.py) are different files",
+  "voice.json": "the first member of an endfield-voice-pack/v1 tar (docs/architecture/voice.md): the TTS service installs from it, agentd reads its voice_id before the upload",
   "manifest.json": "a fit manifest (characters/agentic_complex_build/secondary_fit.py) and a TTS model manifest (voice/tts-service/tts_runtime.py) are different files",
   "index.json": "the shared MMD library index (agent/agentd/motion_tool.py) and the component and distribution indexes (app/electron/src/main/components.ts) are different files"
  },
