@@ -64,6 +64,21 @@ class TtsRuntimeLoadTest(unittest.TestCase):
         self.assertEqual(self.load(game_lexicon=True).identity['frontend_lexicon_sha256'],'zh-lexicon')
         with self.assertRaisesRegex(self.runtime.LexiconInstalled,'restart'):self.load()
 
+    def test_switch_loads_the_other_voice_into_the_same_modules_and_takes_its_references(self):
+        write_voice(self.repo/'voices/si');write_voice(self.repo/'voices/pe',voice_json('pe'),{**FILES,'zh/ref/a.wav':b'RIFFpe'})
+        turbo=self.repo/'GPT_SoVITS/pretrained_models'/voice_packs.TURBO;turbo.parent.mkdir(parents=True);turbo.write_bytes(TURBO_BYTES)
+        runtime=self.load(variant='v5turbo');engine=runtime.engine;t2s,decoder=engine.t2s_model,engine.t2s_accel.decoder
+        self.torch.load=mock.Mock(return_value={'weight':'pe-weights','config':{'data':{'max_sec':54}}});self.torch.nn=mock.Mock()
+        engine.configs.mute_tokens=mock.MagicMock();t2s.model.ar_audio_embedding.weight=mock.MagicMock()
+        runtime.switch(self.repo/'voices/pe','zh')
+        self.assertEqual(self.torch.load.call_args.args[0],self.repo/'voices/pe/zh/s1.ckpt')
+        # The same module objects take the weights, so captured CUDA graphs keep their tensors.
+        self.assertIs(engine.t2s_model,t2s);self.assertIs(engine.t2s_accel.decoder,decoder)
+        t2s.load_state_dict.assert_called_once_with('pe-weights');decoder.load_state_dict.assert_called_once_with('pe-weights')
+        self.assertEqual((engine.configs.t2s_weights_path,engine.configs.max_sec),(str(self.repo/'voices/pe/zh/s1.ckpt'),54))
+        self.assertEqual((runtime.identity['voice_id'],runtime.identity['sovits_checkpoint']),('pe',str(turbo)))
+        self.assertEqual(runtime.resolve_reference()['wav'],str(self.repo/'voices/pe/zh/ref/a.wav'))
+
     def test_v5dev_runs_the_pack_s2_and_v5turbo_the_pretrained_s2(self):
         voice=self.repo/'voices/si';write_voice(voice)
         turbo=self.repo/'GPT_SoVITS/pretrained_models'/voice_packs.TURBO;turbo.parent.mkdir(parents=True);turbo.write_bytes(TURBO_BYTES)

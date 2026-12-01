@@ -1,13 +1,17 @@
 """Bearer token: an owner-only token file and an ASGI guard; it takes loopback hosts only unless remote_hosts."""
 import hmac,json,os,re
 def load_token(path):
-    try:fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
+    # Windows has no O_NOFOLLOW, owner uid or mode bits; deploy/windows/install.ps1 limits the file's ACL to the installing user.
+    windows=os.name=='nt'
+    if windows and os.path.islink(path):raise SystemExit(f"{path} must not be a symlink")
+    try:fd=os.open(path,os.O_RDONLY|(0 if windows else os.O_NOFOLLOW))
     except FileNotFoundError:raise SystemExit(f"{path} not found")
     except OSError as error:raise SystemExit(f"{path}: {error.strerror}")
     with os.fdopen(fd) as f:
-        info=os.fstat(f.fileno())
-        if info.st_uid!=os.getuid():raise SystemExit(f"{path} must be owned by the current user")
-        if info.st_mode&0o077:raise SystemExit(f"{path} must be mode 0600")
+        if not windows:
+            info=os.fstat(f.fileno())
+            if info.st_uid!=os.getuid():raise SystemExit(f"{path} must be owned by the current user")
+            if info.st_mode&0o077:raise SystemExit(f"{path} must be mode 0600")
         token=f.read().strip()
     if not token:raise SystemExit(f"{path} is empty")
     return token

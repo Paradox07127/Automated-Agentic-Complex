@@ -12,10 +12,10 @@
 |---|---|
 | `serve_tts.py` | FastAPI service. `python serve_tts.py [port] [--listen-address ADDR]`; default port 9888, default address `127.0.0.1` |
 | `auth.py` | Reads the token file; the ASGI middleware `TokenAuth` checks `Host` and the Bearer token |
-| `model_residency.py` | Keeps up to 3 models resident and evicts the least recently used one when full; checks free GPU memory before a load and answers HTTP 503 when it is short, keeping the resident models |
+| `model_residency.py` | Keeps up to 3 runtimes resident and evicts the least recently used one when full. Before a load it checks free GPU memory, leaving 8 GiB for other jobs when the ws launcher registered a shared job (`AAC_TTS_GPU_JOB`) and 512 MiB otherwise; when it is short, it evicts resident runtimes, least recently used first, and tries again, and answers HTTP 503 only when even that is not enough |
 | `postprocess.py` | The `fix` post-processing (numpy only): suppresses 5–12 kHz tonal lines, and trims the tail on the last fragment |
 | `voice_packs.py` | Voice packs: checks an uploaded pack, unpacks it into `<TTS root>/voices/`, and derives the registry from the installed voices. Standard library only |
-| `tts_runtime.py` | Loads the weights of one language of an installed voice and synthesizes; installs `SegmentRecorder` |
+| `tts_runtime.py` | Loads the weights of one language of an installed voice and synthesizes; installs `SegmentRecorder`. v5turbo voices use the same base SoVITS, BERT, HuBERT and vocoder: v5turbo voices with the same `game_lexicon` share one runtime, and on a change of voice or language `Runtime.switch` copies that voice's AR weights into the loaded modules in place (about 0.07 s), so the CUDA graphs the accelerated AR captured stay in use. Each v5dev voice has its own runtime |
 | `segment_meta.py` | Segment metadata recording (`SegmentRecorder`, including MRTE attention capture) and C2 event generation (`C2Stream`) |
 | `cues.py` | `cues` events: MRTE Viterbi (revision 1), phone→vowel mapping, the MFA subprocess client (`MfaClient`) and per-stream cue handling (`CueStream`). Standard library and numpy only |
 | `mfa_worker.py` | MFA subprocess (kalpy in-process alignment, CPU, beam 10); one JSON object per line on stdin/stdout |

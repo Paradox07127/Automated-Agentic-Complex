@@ -1,6 +1,5 @@
 """Conservative single-model residency and shared GPU admission, without importing torch."""
 import contextlib
-import fcntl
 import os
 from pathlib import Path
 import subprocess
@@ -9,12 +8,17 @@ import time
 MAX_MODELS = 3  # resident runtimes: switching profile or language among them loads nothing
 PEAK_MIB = 4923  # measured single-model peak plus 20%
 RESERVED_MIB = MAX_MODELS * PEAK_MIB  # the launcher's job reservation; tts_ondemand.sh writes the same
-HEADROOM_MIB = 8192
+HEADROOM_MIB = 8192  # left free for other jobs on the shared ws GPU (a job file is set)
+LOCAL_HEADROOM_MIB = 512  # left free on a GPU no other job registers on, such as the Windows host's own card
 MIB = 1 << 20
 LOCK_WAIT_SECONDS = 2
 
 
 class GpuBudgetUnavailable(RuntimeError):
+    pass
+
+
+class InsufficientHeadroom(GpuBudgetUnavailable):
     pass
 
 
@@ -53,9 +57,9 @@ class GpuAdmission:
                 entry = fields(path)
                 peak = float(entry.get('peakMiB', float(entry.get('peakGiB', 0)) * 1024))
                 reserved += max(0, peak - used.get(int(entry.get('pid', 0)), 0))
-        needed = HEADROOM_MIB + (PEAK_MIB if loading else 0)
+        needed = (HEADROOM_MIB if self.job else LOCAL_HEADROOM_MIB) + (PEAK_MIB if loading else 0)
         if self.free_bytes() / MIB - reserved < needed:
-            raise GpuBudgetUnavailable('Insufficient shared GPU headroom for TTS')
+            raise InsufficientHeadroom('Insufficient shared GPU headroom for TTS')
 
     @contextlib.contextmanager
     def load(self):
@@ -64,6 +68,7 @@ class GpuAdmission:
         try:
             with contextlib.ExitStack() as stack:
                 if self.job:
+                    import fcntl  # only the ws launcher sets a job file; Windows has no fcntl
                     lock = stack.enter_context((self.job.parent / '.admit.lock').open('a'))
                     deadline = time.monotonic() + LOCK_WAIT_SECONDS
                     while True:
@@ -92,23 +97,36 @@ class ModelResidency:
             self.models[name] = self.models.pop(name)
             return self.models[name]
         while len(self.models) >= MAX_MODELS:
-            old = self.models.pop(next(iter(self.models)))
+            self._evict_oldest()
+        while True:
+            model = None
             try:
-                old.close()
-            finally:
-                del old
-                self.cleanup()
-        model = None
-        try:
-            with self.admission.load():
-                model = factory()
-        except BaseException:
-            try:
-                if model is not None:
-                    model.close()
-            finally:
-                model = None
-                self.cleanup()
-            raise
+                with self.admission.load():
+                    model = factory()
+                break
+            except InsufficientHeadroom:
+                # A card with room for fewer than MAX_MODELS (8 GiB) makes room from its own residents first.
+                self._close(model)
+                if not self.models:
+                    raise
+                self._evict_oldest()
+            except BaseException:
+                self._close(model)
+                raise
         self.models[name] = model
         return model
+
+    def _evict_oldest(self):
+        old = self.models.pop(next(iter(self.models)))
+        try:
+            old.close()
+        finally:
+            del old
+            self.cleanup()
+
+    def _close(self, model):
+        try:
+            if model is not None:
+                model.close()
+        finally:
+            self.cleanup()

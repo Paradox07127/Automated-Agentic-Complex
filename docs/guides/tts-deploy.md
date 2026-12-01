@@ -115,6 +115,24 @@ bash voice/tts-service/deploy/deploy.sh --root /srv/agentic-complex-tts --port 9
 
 把 `protocol/C2-speech-stream/phone-vowel-map.json` 平铺拷到 `serve_tts.py` 所在目录；服务从那里读映射表。
 
+## Windows
+
+Windows 上不用 Docker，原生安装。需要 NVIDIA 显卡（8 GB 显存可用）、[uv](https://docs.astral.sh/uv/)、Git 和 Visual Studio C++ 生成工具（pyopenjtalk、jieba_fast、opencc 从源码编译）。在仓库根目录的 PowerShell 里运行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File voice\tts-service\deploy\windows\install.ps1 -Root D:\agentic-complex-tts
+```
+
+脚本用 uv 装 Python 3.10，在 `-Root` 下克隆固定提交的 GPT-SoVITS，从 `voice/tts-service/requirements-tts-windows.lock` 按哈希装依赖（版本和 Linux 锁相同），把服务文件拷到 `<根目录>\service\`，没有令牌时建 `<根目录>\state\tts-token`，并把它的访问权限只留给当前用户。再跑一次就更新服务文件。
+
+底模自己放：`pretrained_models` 放到 `<根目录>\GPT-SoVITS\GPT_SoVITS\pretrained_models\`，G2PW 模型放到 `<根目录>\GPT-SoVITS\GPT_SoVITS\text\G2PWModel\`，`nltk_data` 放到 `<根目录>\models\`。启用 `game_lexicon` 的声线还要 `<根目录>\tools\frontend_lexicon.py`。然后启动：
+
+```powershell
+<根目录>\start.ps1 -Port 9888
+```
+
+`start.ps1` 在前台运行，默认只听 `127.0.0.1`；加 `-Bind 0.0.0.0` 开放给局域网。Agentic Complex 和服务在同一台机器时，连接方式选「地址」，填 `http://127.0.0.1:9888`。
+
 ## MFA（可选）
 
 设环境变量 `AAC_MFA_PYTHON=<mfa-env>/bin/python` 后，服务启动时用这个解释器起一个 `mfa_worker.py` 子进程，预载中日两套 gsvlex 词典和声学模型，所有流共用。没设就不启用 MFA，只发 revision 1 的口型 cue。

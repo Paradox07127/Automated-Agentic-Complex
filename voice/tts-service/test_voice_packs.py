@@ -32,7 +32,7 @@ def write_voice(path,pack=None,files=FILES):
 def write_pretrained(root,data=TURBO_BYTES):
     path=root/'pre'/voice_packs.TURBO;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data);return root/'pre'
 
-SERVE_NAMES={'Request','SpeechRequest','registry','find_entry','reference_bank','resolve','residency_key','load_entry','gpu','parameters','postprocess_mode','references','reference_audio',
+SERVE_NAMES={'Request','SpeechRequest','registry','find_entry','reference_bank','resolve','residency_key','engine_key','load_entry','gpu','parameters','postprocess_mode','references','reference_audio',
              'MIB','UPLOAD_MAX','PACK_STATUS','uploading','evict','swap','voices','install_voice'}
 def serve_namespace(test,root,pretrained):
     """serve_tts's registry, residency and voice routes, taken from the source because serve_tts needs FastAPI and a token file to import.
@@ -51,7 +51,8 @@ def serve_namespace(test,root,pretrained):
         put=get
     built=[]
     class Runtime:
-        def __init__(self,voice,lang,variant='v5dev',game_lexicon=False):self.key=(voice.name,lang,variant,game_lexicon);self.closed=False;built.append(self)
+        def __init__(self,voice,lang,variant='v5dev',game_lexicon=False):self.key=(voice.name,lang,variant,game_lexicon);self.closed=False;self.switched=[];built.append(self)
+        def switch(self,voice,lang):self.switched.append((voice.name,lang))
         def close(self):self.closed=True
     residency=ModelResidency(GpuAdmission(lambda:1<<40),lambda:None)
     ns={'BaseModel':pydantic.BaseModel,'Field':pydantic.Field,'field_validator':pydantic.field_validator,'HTTPException':HTTPException,'Path':lambda pattern:None,'HttpRequest':object,
@@ -132,11 +133,14 @@ class VoiceRoutesTest(unittest.TestCase):
         self.put(pack_bytes(voice_json('pe')),'pe')
         registry=self.ns['registry']()
         for key in ('pe:zh','si:zh','si:zh@dev'):self.ns['load_entry'](registry[key])
-        pe,si,dev=self.ns['built'];self.assertEqual(si.key,('si','zh','v5turbo',True))
+        # pe and si are both v5turbo with the game lexicon: one runtime, switched to si.
+        turbo,dev=self.ns['built'];self.assertEqual(turbo.key,('pe','zh','v5turbo',True));self.assertEqual(turbo.switched,[('si','zh')])
         v2={**FILES,'zh/s1.ckpt':b'gpt-v2'}
         self.assertEqual(self.put(pack_bytes(voice_json(version='2',files=v2),v2))['version'],'2')
-        self.assertEqual([si.closed,dev.closed,pe.closed],[True,True,False]);self.assertEqual(list(self.ns['resident']),[('pe','1','zh','v5turbo',True)])
-        self.assertIsNone(self.ns['loaded_key'])
+        # The dev runtime is si's own and closes; the shared runtime stays and switches to the new si at its next use.
+        self.assertEqual([dev.closed,turbo.closed],[True,False]);self.assertEqual(list(self.ns['resident']),[('v5turbo',True)])
+        self.assertIsNone(self.ns['loaded_key']);self.assertIsNone(turbo.bound)
+        self.ns['load_entry'](self.ns['registry']()['si:zh']);self.assertEqual(turbo.switched,[('si','zh'),('si','zh')])
         self.assertEqual(sorted(p.name for p in voices.iterdir()),['.base-sha256.json','.incoming','pe','si']);self.assertEqual(list((voices/'.incoming').iterdir()),[])
         self.assertEqual((voices/'si/zh/s1.ckpt').read_bytes(),b'gpt-v2');self.assertEqual(self.ns['registry']()['si:zh']['version'],'2')
         self.assertEqual(self.ns['voices'](),{'voices':[{'voice_id':'pe','version':'1','languages':['zh'],'bytes':voice_packs.size(voices/'pe')},

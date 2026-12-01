@@ -132,8 +132,8 @@ class DeployFilesTest(unittest.TestCase):
             self.assertIn(name,shared)
             self.assertIn(name+':',compose)
 
-    def test_image_copies_every_local_module_the_server_imports(self):
-        dockerfile=(HERE/'deploy/Dockerfile').read_text()
+    def test_image_and_windows_install_copy_every_local_module_the_server_imports(self):
+        dockerfile=(HERE/'deploy/Dockerfile').read_text();install=(HERE/'deploy/windows/install.ps1').read_text()
         seen,todo=set(),['serve_tts']
         while todo:
             name=todo.pop()
@@ -143,6 +143,13 @@ class DeployFilesTest(unittest.TestCase):
                 if isinstance(node,ast.ImportFrom) and node.module:todo.append(node.module.split('.')[0])
                 elif isinstance(node,ast.Import):todo+=[alias.name.split('.')[0] for alias in node.names]
         self.assertEqual([name for name in sorted(seen) if f'voice/tts-service/{name}.py' not in dockerfile],[])
+        self.assertEqual([name for name in sorted(seen) if f"'{name}.py'" not in install],[])
+
+    def test_windows_lock_pins_the_linux_lock_versions(self):
+        def pins(name):
+            return dict(line.split(' ')[0].split('==') for line in (HERE/name).read_text().splitlines() if line[:1].isalnum())
+        linux,windows=pins('requirements-tts.lock'),pins('requirements-tts-windows.lock')
+        self.assertEqual({k:(v,windows[k]) for k,v in linux.items() if k in windows and v!=windows[k]},{})
 
     def test_gsv_shared_imports_only_the_standard_library(self):
         tree=ast.parse((HERE/'gsv_shared.py').read_text())

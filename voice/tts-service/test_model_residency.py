@@ -6,7 +6,7 @@ import threading
 import time
 import unittest
 
-from model_residency import GpuAdmission, GpuBudgetUnavailable, ModelResidency, MAX_MODELS, PEAK_MIB, RESERVED_MIB, HEADROOM_MIB, MIB
+from model_residency import GpuAdmission, GpuBudgetUnavailable, ModelResidency, MAX_MODELS, PEAK_MIB, RESERVED_MIB, LOCAL_HEADROOM_MIB, MIB
 from voice_packs import Entry
 
 
@@ -58,16 +58,44 @@ class ResidencyTest(unittest.TestCase):
         free = [32 * 1024 * MIB]
         self.cache.admission.free_bytes = lambda: free[0]
         self.cache.load('si', lambda: self.factory('si'))
-        free[0] = (HEADROOM_MIB + PEAK_MIB - 1) * MIB
+        free[0] = (LOCAL_HEADROOM_MIB + PEAK_MIB - 1) * MIB
         with self.assertRaises(GpuBudgetUnavailable):
             self.cache.load('aster', lambda: self.fail('allocation must not start'))
+        # The resident model was evicted to make room, and freed too little.
+        self.assertEqual(list(self.cache.models), [])
+        self.assertIn('close:si', self.events)
+
+    def test_a_dedicated_8_gib_card_admits_one_model(self):
+        # Without the ws job file nothing else shares the GPU; an RTX 3070 with the desktop running has about 6.8 GiB free.
+        self.cache.admission.free_bytes = lambda: 6800 * MIB
+        self.cache.load('si', lambda: self.factory('si'))
         self.assertEqual(list(self.cache.models), ['si'])
+
+    def test_a_card_with_room_for_one_model_evicts_the_resident_one_first(self):
+        free = [6800 * MIB]
+        self.cache.admission.free_bytes = lambda: free[0]
+        def allocate(name):
+            free[0] -= 4000 * MIB
+            return self.factory(name)
+        def collect():
+            self.events.append('collect')
+            free[0] = 6800 * MIB
+        self.cache.cleanup = collect
+        self.cache.load('si', lambda: allocate('si'))
+        self.cache.load('perlica', lambda: allocate('perlica'))
+        self.assertEqual(list(self.cache.models), ['perlica'])
+        self.assertEqual(self.events, ['load:si', 'collect', 'close:si', 'collect', 'load:perlica'])
+
+    def test_too_little_memory_for_even_one_model_still_fails(self):
+        self.cache.admission.free_bytes = lambda: (LOCAL_HEADROOM_MIB + PEAK_MIB - 1) * MIB
+        with self.assertRaises(GpuBudgetUnavailable):
+            self.cache.load('si', lambda: self.fail('allocation must not start'))
 
     def test_post_load_violation_closes_the_new_model(self):
         free = [32 * 1024 * MIB]
         self.cache.admission.free_bytes = lambda: free[0]
         def allocate():
-            free[0] = (HEADROOM_MIB - 1) * MIB
+            free[0] = (LOCAL_HEADROOM_MIB - 1) * MIB
             return self.factory('si')
         with self.assertRaises(GpuBudgetUnavailable):
             self.cache.load('si', allocate)
@@ -148,15 +176,18 @@ class LoadEntryTest(unittest.TestCase):
         import ast
         from unittest import mock
         path = Path(__file__).with_name('serve_tts.py')
-        nodes = [n for n in ast.parse(path.read_text()).body if isinstance(n, ast.FunctionDef) and n.name in ('load_entry', 'residency_key')]
+        nodes = [n for n in ast.parse(path.read_text()).body if isinstance(n, ast.FunctionDef) and n.name in ('load_entry', 'residency_key', 'engine_key', 'evict')]
         self.built = []
         built = self.built
         class Runtime:
             def __init__(self, voice, lang, variant='v5dev', game_lexicon=False):
                 built.append((voice.name, game_lexicon))
                 self.identity = {'voice_id': voice.name, 'frontend_lexicon_sha256': 'lexicon-sha' if game_lexicon else None}
+            def switch(self, voice, lang):
+                built.append(('switch', voice.name))
+                self.identity = {**self.identity, 'voice_id': voice.name}
             def close(self):
-                pass
+                built.append(('close', self.identity['voice_id']))
         class HTTPException(Exception):
             pass
         class LexiconInstalled(Exception):
@@ -164,6 +195,7 @@ class LoadEntryTest(unittest.TestCase):
         self.namespace = dict(gc=mock.Mock(), Runtime=Runtime, HTTPException=HTTPException, GpuBudgetUnavailable=GpuBudgetUnavailable, LexiconInstalled=LexiconInstalled,
                               residency=ModelResidency(GpuAdmission(lambda: 32 * 1024 * MIB), lambda: None), loaded=None, loaded_key=None,
                               remember=lambda key: None)
+        self.namespace['resident'] = self.namespace['residency'].models
         exec(compile(ast.Module(nodes, []), str(path), 'exec'), self.namespace)
 
     def test_entries_sharing_a_voice_get_their_own_lexicon_runtime(self):
@@ -173,6 +205,20 @@ class LoadEntryTest(unittest.TestCase):
             self.assertEqual(self.namespace['loaded'].identity['frontend_lexicon_sha256'], sha)
         self.assertEqual(self.built, [('X', False), ('X', True)])
 
+    def test_turbo_voices_share_one_runtime_that_switches_and_dev_voices_get_their_own(self):
+        a, b, d = entry('A', 'v5turbo'), entry('B', 'v5turbo'), entry('D', 'v5dev')
+        for voice in (a, b, b, d, a):
+            self.namespace['load_entry'](voice)
+            self.assertEqual(self.namespace['loaded'].identity['voice_id'], voice.voice_id)
+        self.assertEqual(self.built, [('A', False), ('switch', 'B'), ('D', False), ('switch', 'A')])
+
+    def test_a_replaced_pack_is_switched_to_again_with_the_same_key(self):
+        a = entry('A', 'v5turbo')
+        self.namespace['load_entry'](a)
+        self.namespace['evict']('A')
+        self.namespace['load_entry'](a)
+        self.assertEqual(self.built, [('A', False), ('switch', 'A')])
+
 
 class PreloadTest(unittest.TestCase):
     """serve_tts.load_entry, remember and preload, taken from the source as LoadEntryTest does."""
@@ -181,12 +227,14 @@ class PreloadTest(unittest.TestCase):
         from unittest import mock
         path = Path(__file__).with_name('serve_tts.py')
         nodes = [n for n in ast.parse(path.read_text()).body
-                 if isinstance(n, ast.FunctionDef) and n.name in ('load_entry', 'remember', 'preload', 'residency_key')]
+                 if isinstance(n, ast.FunctionDef) and n.name in ('load_entry', 'remember', 'preload', 'residency_key', 'engine_key')]
         built = []
         class Runtime:
             lang = 'ja'
             def __init__(self, voice, lang, variant='v5dev', game_lexicon=False):
                 built.append((voice.name, variant))
+            def switch(self, voice, lang):
+                built.append(('switch', voice.name))
             def synthesize(self, text, output_name, accelerated=False, keep_files=True):
                 built.append(('warm', text, accelerated, keep_files))
             def close(self):

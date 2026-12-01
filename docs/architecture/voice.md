@@ -12,10 +12,10 @@
 |---|---|
 | `serve_tts.py` | FastAPI 服务。`python serve_tts.py [port] [--listen-address ADDR]`，默认端口 9888、地址 `127.0.0.1` |
 | `auth.py` | 读令牌文件；ASGI 中间件 `TokenAuth` 检查 `Host` 和 Bearer 令牌 |
-| `model_residency.py` | 最多驻留 3 个模型，满了换出最久没用的；载入前检查 GPU 剩余显存，不够时请求回 HTTP 503，已驻留的模型保留 |
+| `model_residency.py` | 最多驻留 3 个运行时，满了换出最久没用的。载入前检查 GPU 剩余显存：ws 登记了共享作业（`AAC_TTS_GPU_JOB`）时留 8 GiB 给别的作业，否则留 512 MiB；不够时按最久没用的顺序换出驻留的运行时再试，都换出仍不够才回 HTTP 503 |
 | `postprocess.py` | `fix` 后处理（只用 numpy）：压 5–12 kHz 的电音谱线，最后一个片段再裁尾音 |
 | `voice_packs.py` | 声线包：校验上传的包并解到 `<TTS 根目录>/voices/`，从已装声线推出注册表。只依赖标准库 |
-| `tts_runtime.py` | 从一个已装声线的一种语言载入权重并合成；装上 `SegmentRecorder` |
+| `tts_runtime.py` | 从一个已装声线的一种语言载入权重并合成；装上 `SegmentRecorder`。v5turbo 声线共用底模 SoVITS、BERT、HuBERT 和声码器：`game_lexicon` 相同的 v5turbo 声线共用一个运行时，换声线或语言时 `Runtime.switch` 把那个声线的 AR 权重原地拷进已载入的模块（约 0.07 s），加速 AR 已捕获的 CUDA graph 继续用。v5dev 声线各有自己的运行时 |
 | `segment_meta.py` | 片段元数据记录（`SegmentRecorder`，含 MRTE 注意力抓取）和 C2 事件生成（`C2Stream`） |
 | `cues.py` | `cues` 事件：MRTE Viterbi（revision 1）、phone→元音映射、MFA 子进程客户端（`MfaClient`）和每条流的 cue 收发（`CueStream`）。只依赖标准库和 numpy |
 | `mfa_worker.py` | MFA 子进程（kalpy 进程内对齐，CPU，beam 10），stdin/stdout 一行一个 JSON |

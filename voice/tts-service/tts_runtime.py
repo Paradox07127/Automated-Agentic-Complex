@@ -19,32 +19,17 @@ class Runtime:
     def __init__(self,voice,lang,variant='v5dev',game_lexicon=False):
         """voice: an installed voice pack directory (voice_packs.install checked its files); lang: one of its languages."""
         assert variant in ('v5dev','v5turbo'),variant
-        pack=json.loads((voice/'voice.json').read_text());spec=pack['languages'][lang]
-        self.voice=voice;self.lang=lang;self.variant=variant
+        self.variant=variant
         pre=REPO/'GPT_SoVITS/pretrained_models'
-        self.output=ROOT/'output'/pack['voice_id'];self.output.mkdir(parents=True,exist_ok=True)
-        s1=voice/spec['s1']['file'];s1sha=spec['s1']['sha256']
+        s1=self.bind(voice,lang);pack=json.loads((voice/'voice.json').read_text())
         # v5turbo runs the pretrained SoVITS, whose sha256 install checked against the pack's base.
         if variant=='v5turbo':s2=pre/TURBO;s2sha=pack['base'][TURBO]
-        else:s2=voice/spec['s2']['file'];s2sha=spec['s2']['sha256']
-        assert s1.exists() and s2.exists()
-        self.references={r['id']:r for r in spec['references']};self.default_reference_id=spec['default_reference_id']
-        lexicon=sys.modules.get('frontend_lexicon')
-        # frontend_lexicon patches the process-wide frontend and has no uninstall.
-        if not game_lexicon and lexicon is not None and (lexicon.installed if self.lang=='zh' else lexicon.ja_installed):
-            raise LexiconInstalled(f'The game lexicon already patched this process\'s {self.lang} frontend; restart the TTS service to load {pack["voice_id"]} {lang} without it')
-        if game_lexicon:
-            from frontend_lexicon import install,install_ja
-            if self.lang=='zh':install()
-            else:install_ja(ROOT)
+        else:s2=voice/pack['languages'][lang]['s2']['file'];s2sha=pack['languages'][lang]['s2']['sha256']
+        assert s2.exists()
+        self.game_lexicon=game_lexicon;self.frontend()
         cfg={'custom':{'device':'cuda','is_half':True,'version':variant,'t2s_weights_path':str(s1),'vits_weights_path':str(s2),'cnhuhbert_base_path':str(pre/'chinese-hubert-base'),'bert_base_path':str(pre/'chinese-roberta-wwm-ext-large')}}
         configpath=self.output/f'runtime-{lang}-{variant}.yaml';configpath.write_text(yaml.safe_dump(cfg))
-        self.identity={'voice_id':pack['voice_id'],'version':pack['version'],'variant':variant,'gpt_checkpoint':str(s1),'gpt_checkpoint_sha256':s1sha,'sovits_checkpoint':str(s2),'sovits_checkpoint_sha256':s2sha}
-        lexicon=sys.modules.get('frontend_lexicon')
-        self.identity['frontend_lexicon_sha256']=None
-        if lexicon is not None:
-            if self.lang=='zh' and lexicon.installed:self.identity['frontend_lexicon_sha256']=lexicon.LEXICON_SHA256
-            if self.lang=='ja' and lexicon.ja_installed:self.identity['frontend_lexicon_sha256']=lexicon.JA_LEXICON_SHA256
+        self.identity.update(sovits_checkpoint=str(s2),sovits_checkpoint_sha256=s2sha)
         os.environ['version']=variant
         start=time.perf_counter();self.engine=TTS(TTS_Config(str(configpath)));torch.cuda.synchronize();self.load_seconds=time.perf_counter()-start
         from text import symbols2
@@ -61,6 +46,43 @@ class Runtime:
         self.t2s_accel_hook=ModuleHook(lambda:self.engine.t2s_accel.decoder.ar_predict_layer,self.check_cancel,pre=True)
         # Silence appended per fragment is sized at the SoVITS rate, not the 48 kHz output rate.
         self.tail_samples=int(self.engine.configs.sampling_rate*FRAGMENT_INTERVAL)
+    def bind(self,voice,lang):
+        """Takes voice's references, identity and output directory for lang; returns its AR checkpoint path."""
+        pack=json.loads((voice/'voice.json').read_text());spec=pack['languages'][lang]
+        self.voice=voice;self.lang=lang
+        self.output=ROOT/'output'/pack['voice_id'];self.output.mkdir(parents=True,exist_ok=True)
+        s1=voice/spec['s1']['file'];assert s1.exists()
+        self.references={r['id']:r for r in spec['references']};self.default_reference_id=spec['default_reference_id']
+        self.identity={**getattr(self,'identity',{}),'voice_id':pack['voice_id'],'version':pack['version'],'variant':self.variant,'gpt_checkpoint':str(s1),'gpt_checkpoint_sha256':spec['s1']['sha256']}
+        return s1
+    def frontend(self):
+        """Installs the game lexicon for self.lang when the voice wants it, or refuses a voice without it once it is installed; records which lexicon applies."""
+        lexicon=sys.modules.get('frontend_lexicon')
+        # frontend_lexicon patches the process-wide frontend and has no uninstall.
+        if not self.game_lexicon and lexicon is not None and (lexicon.installed if self.lang=='zh' else lexicon.ja_installed):
+            raise LexiconInstalled(f'The game lexicon already patched this process\'s {self.lang} frontend; restart the TTS service to load {self.identity["voice_id"]} {self.lang} without it')
+        if self.game_lexicon:
+            from frontend_lexicon import install,install_ja
+            if self.lang=='zh':install()
+            else:install_ja(ROOT)
+        lexicon=sys.modules.get('frontend_lexicon');self.identity['frontend_lexicon_sha256']=None
+        if lexicon is not None:
+            if self.lang=='zh' and lexicon.installed:self.identity['frontend_lexicon_sha256']=lexicon.LEXICON_SHA256
+            if self.lang=='ja' and lexicon.ja_installed:self.identity['frontend_lexicon_sha256']=lexicon.JA_LEXICON_SHA256
+    def switch(self,voice,lang):
+        """Points a v5turbo runtime at another voice or language with the same game_lexicon. The base SoVITS, BERT, HuBERT and vocoder serve every voice;
+        the voice's AR weights are copied into the loaded T2S modules in place, so the CUDA graphs the accelerated decoder captured keep valid addresses."""
+        assert self.variant=='v5turbo'
+        start=time.perf_counter();s1=self.bind(voice,lang);self.frontend()
+        checkpoint=torch.load(s1,map_location='cpu',weights_only=False)
+        self.engine.t2s_model.load_state_dict(checkpoint['weight'])
+        accel=getattr(self.engine,'t2s_accel',None)
+        if accel is not None and accel.decoder is not None:accel.decoder.load_state_dict(checkpoint['weight'])
+        # The rest of TTS.init_t2s_weights: a rebuilt accelerated decoder reads t2s_weights_path, and the mute-token similarity comes from this voice's codebook.
+        configs=self.engine.configs;configs.t2s_weights_path=str(s1);configs.max_sec=checkpoint['config']['data']['max_sec']
+        codebook=self.engine.t2s_model.model.ar_audio_embedding.weight
+        configs.mute_emb_sim_matrix=torch.nn.functional.cosine_similarity(codebook[configs.mute_tokens[configs.version]].unsqueeze(0).float(),codebook.float(),dim=-1)
+        torch.cuda.synchronize();self.load_seconds=time.perf_counter()-start
     def check_cancel(self,module,args):
         if self.cancel is not None and self.cancel.is_set():raise Cancelled()
     def close(self):

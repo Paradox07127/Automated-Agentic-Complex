@@ -40,8 +40,7 @@ def free_gpu_bytes():
 def clear_gpu_cache():
     import torch
     gc.collect();torch.cuda.empty_cache()
-# The on-demand launcher supplies the shared reservation; manual local pilots still
-# enforce single-model residency and the same conservative free-memory floor.
+# The ws on-demand launcher supplies the shared reservation (AAC_TTS_GPU_JOB); without it the GPU is taken as the service's own.
 residency=ModelResidency(GpuAdmission(free_gpu_bytes,os.environ.get('AAC_TTS_GPU_JOB')),clear_gpu_cache)
 resident=residency.models
 class Request(BaseModel):
@@ -94,6 +93,8 @@ def resolve(request):
     if request.reference_id is not None and request.reference_id not in {r['id'] for r in reference_bank(entry)}:raise HTTPException(409,'Unknown reference for this character and language.')
     return entry
 def residency_key(entry):return (entry.voice_id,entry['version'],entry.lang,entry['variant'],entry['game_lexicon'])
+# v5turbo voices with the same game_lexicon share one runtime, which Runtime.switch points at the requested voice.
+def engine_key(entry):return ('v5turbo',entry['game_lexicon']) if entry['variant']=='v5turbo' else residency_key(entry)
 # residency_key of the runtime loaded last.
 LAST_LOADED=ROOT/'voices/.last-loaded.json'
 def remember(key):
@@ -119,8 +120,10 @@ def load_entry(entry):
     # Remove the public strong reference before eviction and collection.
     loaded=None;loaded_key=None;gc.unfreeze()
     try:
-        loaded=residency.load(key,lambda:Runtime(entry.dir,entry.lang,variant=entry['variant'],game_lexicon=entry['game_lexicon']))
-        loaded_key=key
+        runtime=residency.load(engine_key(entry),lambda:Runtime(entry.dir,entry.lang,variant=entry['variant'],game_lexicon=entry['game_lexicon']))
+        # bound: the residency_key whose weights the runtime holds; None after its voice pack was replaced.
+        if getattr(runtime,'bound',key)!=key:runtime.switch(entry.dir,entry.lang)
+        runtime.bound=key;loaded=runtime;loaded_key=key
         remember(key)
     except GpuBudgetUnavailable as error:
         raise HTTPException(503,str(error)) from error
@@ -193,6 +196,9 @@ def evict(voice_id):
         model=resident.pop(key)
         try:model.close()
         finally:del model;residency.cleanup()
+    # The shared v5turbo runtime keeps its engine and reads the new pack's AR weights at its next switch.
+    for model in resident.values():
+        if model.bound and model.bound[0]==voice_id:model.bound=None
 def swap(voice_id,incoming):
     with gpu():evict(voice_id);voice_packs.replace(ROOT,voice_id,incoming)
 @app.get('/voices')

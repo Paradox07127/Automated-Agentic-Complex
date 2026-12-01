@@ -115,6 +115,24 @@ Without Docker, put the code of `voice/tts-service/` on the TTS host and run `py
 
 Copy `protocol/C2-speech-stream/phone-vowel-map.json` flat into the directory of `serve_tts.py`; the service reads the mapping table from there.
 
+## Windows
+
+On Windows the service installs natively, without Docker. It needs an NVIDIA GPU (8 GB of memory is enough), [uv](https://docs.astral.sh/uv/), Git and the Visual Studio C++ build tools (pyopenjtalk, jieba_fast and opencc compile from source). In PowerShell at the repository root, run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File voice\tts-service\deploy\windows\install.ps1 -Root D:\agentic-complex-tts
+```
+
+The script installs Python 3.10 with uv, clones GPT-SoVITS at the pinned commit under `-Root`, installs the packages hash-checked from `voice/tts-service/requirements-tts-windows.lock` (the same versions as the Linux lock), copies the service files to `<root>\service\`, and, when there is no token, creates `<root>\state\tts-token` readable only by the current user. Run it again to update the service files.
+
+You supply the base models: `pretrained_models` goes to `<root>\GPT-SoVITS\GPT_SoVITS\pretrained_models\`, the G2PW model to `<root>\GPT-SoVITS\GPT_SoVITS\text\G2PWModel\`, and `nltk_data` to `<root>\models\`. Voices with `game_lexicon` enabled also need `<root>\tools\frontend_lexicon.py`. Then start it:
+
+```powershell
+<root>\start.ps1 -Port 9888
+```
+
+`start.ps1` runs in the foreground and listens only on `127.0.0.1` by default; add `-Bind 0.0.0.0` to open it to the LAN. When Agentic Complex runs on the same machine, choose Address and enter `http://127.0.0.1:9888`.
+
 ## MFA (optional)
 
 With the environment variable `AAC_MFA_PYTHON=<mfa-env>/bin/python` set, the service starts one `mfa_worker.py` subprocess with that interpreter at startup. It preloads the Chinese and Japanese gsvlex dictionaries and acoustic models, and all streams share it. Without it, MFA is off and only revision 1 mouth cues are sent.
