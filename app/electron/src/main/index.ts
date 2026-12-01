@@ -9,7 +9,6 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, release } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { appearanceOf, applyAppearance, glassSupported, mainWindowGround } from '../common/appearance.ts';
 import { type ChildState } from '../common/agentd.ts';
@@ -121,6 +120,7 @@ import { rendererReports } from './renderer/reports.ts';
 import { liveSaved } from './renderer/saved.ts';
 import { WeatherDriver } from './renderer/weather.ts';
 import { type Loading, lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
+import { activateRoleFromEmpty } from './role-recovery.ts';
 import { singleInstance } from './single-instance.ts';
 import { TitleOverlay, titleNames, titleScreen } from './title/overlay.ts';
 import { ServiceSupervisor } from './services/supervisor.ts';
@@ -240,7 +240,8 @@ const runtimeEvents = new PushSource('runtime');
 runtime.observe((s) => runtimeEvents.send(runtimeJson(s)));
 let config: Config | null = null;
 let blockedStartup: string | null = null;
-let activatingRole: string | null = null;
+let activatingRendererRole: string | null = null;
+let activatingAgentdRole: string | null = null;
 let choosingRole = false;
 
 async function verifyStartupRole(c: Config, id: string): Promise<boolean> {
@@ -256,7 +257,7 @@ async function verifyStartupRole(c: Config, id: string): Promise<boolean> {
 }
 
 function childCharacter(c: Config): string {
-  return activatingRole ?? (blockedStartup === null ? launchCharacter(c, lastCharacter(c.supportDir)) : '');
+  return blockedStartup === null ? launchCharacter(c, lastCharacter(c.supportDir)) : '';
 }
 
 try {
@@ -334,7 +335,7 @@ const drops = config && new DropHandover({
 const hostLink = config && new HostLink({
   path: transport === 'pipe' ? hostPipePath(config.supportDir) : hostSocketPath(config.supportDir, process.getuid?.() ?? 0),
   transport, pid: process.pid, build: helloBuild(app.getVersion(), typeof AAC_BUILD_GIT === 'string' ? AAC_BUILD_GIT : undefined),
-  defaultCharacter: () => childCharacter(config) || null,
+  defaultCharacter: () => activatingRendererRole ?? (childCharacter(config) || null),
   cursor: () => c3Cursor(cursorSpace ??= c3Space(screen), screen.getCursorScreenPoint()),
   // Annotated: `watchers` is made from this link, so its type cannot come from here.
   buttonsDown: (): boolean => watchers?.buttonsDown ?? false,
@@ -425,7 +426,7 @@ let photoOverlay: PhotoOverlayWindow | null = null;
 const renderer = config && new RendererSupervisor({
   config, reload: () => loadConfig(configPath), settings: () => readObject(configPath), state: () => readObject(join(config!.supportDir, 'state.json')),
   // The last character a switch remembered, as at the app's launch.
-  character: () => childCharacter(config!),
+  character: () => activatingRendererRole ?? childCharacter(config!),
   placement: (character) => placer?.launchPlacement(character) ?? null, link: hostLink,
   captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => addon?.rendezvous() ?? undefined,
   onStatus: (state) => {
@@ -459,7 +460,7 @@ const supervisor = config && new AgentdSupervisor({
   config, reload: () => loadConfig(configPath), launcherScript: config.agentdLauncher ?? LAUNCHER, pythonFlags: PYTHON_FLAGS,
   ...(packaged?.composition.hostRequires.C6 !== undefined && { c6Contract: packaged.composition.hostRequires.C6 }),
   // Read at each start: a switch or the first import changes it.
-  character: childCharacter,
+  character: (c) => activatingAgentdRole ?? childCharacter(c),
   privacyConfigPath: configPath, onStatus: (state) => {
     agentdState = state;
     runtimeChanged();
@@ -535,54 +536,63 @@ const switcher = config && hostLink && (() => {
 async function recoverRole(id: string, repaired = false) {
   if (blockedStartup === null || (repaired && blockedStartup !== id)) return null;
   if (choosingRole) return { ok: false as const, stage: 'prepare' as const, reason: 'busy' };
-  if (!config || !supervisor || !agentdClient || !config.characters.some((c) => c.id === id)) {
+  const role = config?.characters.find((c) => c.id === id);
+  if (!config || !supervisor || !agentdClient || !role) {
     return { ok: false as const, stage: 'prepare' as const, reason: 'unknown_character' };
   }
+  const render = role.renderEnabled !== false && hostLink?.hidden !== true;
+  if (render && (renderer === null || hostLink === null)) {
+    return { ok: false as const, stage: 'avatar' as const, reason: 'load_failed' };
+  }
+  const support = config.supportDir;
   choosingRole = true;
   try {
     if (!await verifyStartupRole(config, id)) return { ok: false as const, stage: 'prepare' as const, reason: 'invalid_package' };
-    activatingRole = id;
-    const render = config.characters.find((c) => c.id === id)?.renderEnabled !== false && hostLink?.hidden !== true;
-    await Promise.all([supervisor.restart(), renderer?.restart()]);
-    for (let attempt = 0; attempt < 120; attempt += 1) {
-      if (agentdState.kind === 'failed') return { ok: false as const, stage: 'prepare' as const, reason: agentdState.code ?? 'load_failed' };
-      if (agentdState.kind === 'portInUse') return { ok: false as const, stage: 'prepare' as const, reason: 'port_in_use' };
-      if (render && rendererState.kind === 'failed') return { ok: false as const, stage: 'avatar' as const, reason: rendererState.code ?? 'load_failed' };
-      const helloCharacter = hostLink?.hello ? hostLink.currentCharacter : null;
-      if (render && helloCharacter !== null && helloCharacter !== id) return { ok: false as const, stage: 'avatar' as const, reason: 'wrong_character' };
-      if (agentdState.kind === 'running' && (!render || helloCharacter === id)) {
-        const state = await agentdClient.json('GET', '/state').catch(() => null);
-        if (state?.status === 200 && state.body?.character === id) {
-          saveLastCharacter(config.supportDir, id);
-          if (lastCharacter(config.supportDir) !== id) {
-            appendLog(config.supportDir, 'companion', `character recovery ${id}: last character could not be saved`);
-            return { ok: false as const, stage: 'prepare' as const, reason: 'load_failed' };
-          }
-          blockedStartup = null;
-          if (helloCharacter === id) switcher?.avatar({ kind: 'current', id });
-          switcher?.agentdReported(id);
-          return { ok: true as const };
-        }
-      }
-      await delay(500);
+    const client = new AgentdClient(agentdClient.runtimePath, 2);
+    const outcome = await activateRoleFromEmpty(id, {
+      backend: {
+        select: (character) => {
+          activatingAgentdRole = character;
+          return supervisor.restart();
+        },
+        state: () => supervisor.state,
+        pid: () => supervisor.pid,
+        character: async () => {
+          const reply = await client.json('GET', '/state');
+          const character = reply.body?.character;
+          return reply.status === 200 && (character === null || typeof character === 'string') ? character : undefined;
+        },
+      },
+      renderer: render && renderer && hostLink ? {
+        select: (character) => {
+          activatingRendererRole = character;
+          return renderer.restart();
+        },
+        state: () => renderer.state,
+        pid: () => renderer.pid,
+        hello: () => hostLink.hello,
+      } : null,
+      persist: () => {
+        saveLastCharacter(support, id);
+        return lastCharacter(support) === id;
+      },
+      log: (line) => appendLog(support, 'companion', line),
+    });
+    if (!outcome.ok) {
+      switcher?.emptied();
+      return outcome;
     }
-    return { ok: false as const, stage: render ? 'avatar' as const : 'prepare' as const, reason: 'switch_timeout' };
+    blockedStartup = null;
+    if (outcome.rendererReady) switcher?.avatar({ kind: 'current', id });
+    switcher?.agentdReported(id);
+    return { ok: true as const };
   } catch (error) {
-    appendLog(config.supportDir, 'companion', `character recovery ${id}: ${error instanceof Error ? error.message : String(error)}`);
+    appendLog(support, 'companion', `character recovery ${id}: ${error instanceof Error ? error.message : String(error)}`);
     return { ok: false as const, stage: 'prepare' as const, reason: 'load_failed' };
   } finally {
-    const started = activatingRole !== null;
-    activatingRole = null;
-    try {
-      if (started && blockedStartup !== null) {
-        switcher?.emptied();
-        await Promise.all([supervisor.restart(), renderer?.restart()]);
-      }
-    } catch (error) {
-      appendLog(config.supportDir, 'companion', `restore empty role state: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      choosingRole = false;
-    }
+    activatingAgentdRole = null;
+    activatingRendererRole = null;
+    choosingRole = false;
   }
 }
 /** The shared MMD library baked into each new current character. */

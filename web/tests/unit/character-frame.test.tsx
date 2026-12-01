@@ -120,6 +120,18 @@ describe('总览', () => {
     expect(status.textContent).toContain('正在切换至 示例甲');
     expect(within(status).queryAllByRole('button')).toEqual([]);
   });
+
+  it('shows the failure and retry without naming an empty previous role', () => {
+    const retry = vi.fn();
+    render(<Operator {...props} current="" sw={{ state: {
+      phase: 'failed', target: props.roster[1]!, stage: 1, reason: '加载资源超时',
+    }, request: noop, retry, dismiss: noop }} />);
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('加载资源超时');
+    expect(alert.textContent).not.toContain('当前仍为');
+    fireEvent.click(within(alert).getByRole('button', { name: '重试' }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('detail pages', () => {

@@ -139,9 +139,11 @@ export function SwitchRow({ sw, currentName, onRetry, onDismiss }: { sw: Exclude
       </div>
     );
   const at = sw.stage;
+  const sub = currentName ? (sw.failure ? `当前仍为 ${currentName}` : `当前仍为 ${currentName} │ ■ ${sw.reason}`)
+    : sw.failure ? undefined : sw.reason;
   return (
     <div className={rows.state} role="alert">
-      <StateRow title={`未能切换至 ${sw.target.name}`} sub={sw.failure ? `当前仍为 ${currentName}` : `当前仍为 ${currentName} │ ■ ${sw.reason}`}>
+      <StateRow title={`未能切换至 ${sw.target.name}`} sub={sub}>
         {sw.failure && <ErrorNotice inline failure={sw.failure} component={sw.component} />}
         {at != null && (
           <span className={rows.chain}>
