@@ -4,10 +4,12 @@ import os
 import hashlib
 import json
 import shutil
+import stat
 import subprocess
 from pathlib import Path, PureWindowsPath
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 import zipfile
@@ -15,6 +17,7 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import character_library
 from character_library import Library, Package, PackageError, write_json, export_package, relative
+from infra.platform import lock_file
 
 
 def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, background=False, vulkan=False, pool=(), metallib=False,
@@ -112,11 +115,11 @@ def check_progress(test, lines, order=None):
     if order: positions = [order.index(line["stage"]) for line in lines]; test.assertEqual(positions, sorted(positions))
 
 
-def tool_command(script, *args):
+def tool_command(script, *args, timeout=None):
     # The app's argv and cwd for an agentd tool; the release agentic-complex-python adds -I -B.
     agentd = Path(__file__).resolve().parents[1]
     argv = [sys.executable, "-I", "-B", str(agentd / script), *args]
-    return subprocess.run(argv, cwd=agentd, capture_output=True, text=True, encoding="utf-8")
+    return subprocess.run(argv, cwd=agentd, capture_output=True, text=True, encoding="utf-8", timeout=timeout)
 
 
 class CharacterLibraryTests(unittest.TestCase):
@@ -134,6 +137,161 @@ class CharacterLibraryTests(unittest.TestCase):
         args = ["install", str(source), "--library", str(library.root)]
         if host is not None: args += ["--validate-with", str(host)]
         return tool_command("character_tool.py", *args)
+
+    def test_prune_skips_the_whole_sweep_while_a_writer_or_staged_import_is_active(self):
+        library = Library(self.root / "character-libraries/seed-fixture")
+        text_fixture(self.root / "alder", "alder")
+        library.install(self.root / "alder")
+        text_fixture(self.root / "birch", "birch")
+        archive = self.root / "birch.endfield-character"
+        export_package(self.root / "birch", archive)
+        stale = library.root / ".install-abandoned"
+        stale.mkdir()
+
+        def expect_busy():
+            reply = tool_command("character_tool.py", "prune", "--catalog", str(library.root / "current.json"), timeout=5)
+            self.assertEqual(reply.returncode, 0, reply.stderr)
+            self.assertEqual(json.loads(reply.stdout), {"status": "busy"})
+            self.assertIn("library writer or import active", reply.stderr)
+            self.assertTrue(stale.is_dir())
+
+        with (library.root / ".lock").open("a", encoding="utf-8") as lock:
+            lock_file(lock)
+            expect_busy()
+
+        def progress(stage, fraction):
+            if stage == "read" and fraction == 0:
+                expect_busy()
+                # The catalog lock stays free during staging and native validation.
+                with (library.root / ".lock").open("a", encoding="utf-8") as second:
+                    lock_file(second, blocking=False)
+
+        library.import_path(archive, progress=progress)
+        self.assertEqual([p.id for p in library.packages()], ["alder", "birch"])
+        self.assertEqual(Library.prune(library.root / "current.json", self.fail), "pruned")
+        self.assertFalse(stale.exists())
+        self.assertEqual(list(library.root.glob(".importing-*")), [])
+
+    def test_prune_preserves_previous_generation_until_current_catalog_directory_is_synced(self):
+        library = Library(self.root / "character-libraries/seed-fixture")
+        catalog = library.root / "current.json"
+        fixture(self.root / "first", "alder")
+        newer = fixture(self.root / "second", "alder")
+        newer["version"] = "1.1.0"
+        write_json(self.root / "second/character.json", newer)
+        before = library.install(self.root / "first")
+        previous = library.root / before["characters"][0]["definition"]["file"]
+        previous_native = library.root / before["native_bundle"]["file"]
+        library.upgrade(self.root / "second", library.package("alder").sha256)
+        published = catalog.read_bytes()
+        reported = []
+
+        with mock.patch.object(character_library, "sync_directory", side_effect=OSError("disk I/O error")) as sync:
+            self.assertEqual(Library.prune(catalog, reported.append), "skipped")
+            sync.assert_called_once_with(library.root)
+        self.assertTrue(previous.is_file())
+        self.assertTrue(previous_native.is_file())
+        self.assertIn("catalog directory sync failed", reported[0])
+        self.assertEqual(catalog.read_bytes(), published)
+
+        self.assertEqual(Library.prune(catalog, self.fail), "pruned")
+        self.assertFalse(previous.exists())
+        self.assertFalse(previous_native.exists())
+        self.assertEqual(catalog.read_bytes(), published)
+        self.assertEqual(library.package("alder").version, "1.1.0")
+
+    def test_prune_collects_abandoned_owned_stages_and_honors_the_closed_lease_and_retry_boundary(self):
+        library = Library(self.root / "character-libraries/seed-fixture")
+        text_fixture(self.root / "alder", "alder")
+        library.install(self.root / "alder")
+        script = ("from pathlib import Path; import os, sys; sys.path.insert(0, sys.argv[1]); "
+                  "from character_library import Library\n"
+                  "with Library(Path(sys.argv[2]))._import_stage() as stage:\n"
+                  "    (stage / 'fixture').write_bytes(b'staged payload')\n"
+                  "    os._exit(17)\n")
+        child = subprocess.run([sys.executable, "-I", "-B", "-c", script,
+                                str(Path(character_library.__file__).parent), str(library.root)], timeout=5)
+        self.assertEqual(child.returncode, 17)
+        [stage] = library.root.glob(".importing-*")
+        payload, lease = stage / "payload", stage / "lease"
+        self.assertTrue(lease.is_file())
+        reported = []
+        real = shutil.rmtree
+
+        def file_open_on_windows(path, *args, **kwargs):
+            if path == payload:
+                with lease.open("r+b") as handle:
+                    lock_file(handle, blocking=False)
+                raise PermissionError("fixture scanner still holds staged payload")
+            return real(path, *args, **kwargs)
+
+        with mock.patch.object(character_library.shutil, "rmtree", file_open_on_windows):
+            self.assertEqual(Library.prune(library.root / "current.json", reported.append), "pruned")
+        self.assertTrue(lease.is_file())
+        self.assertTrue((payload / "fixture").is_file())
+        self.assertEqual(len(reported), 1)
+        self.assertIn("fixture scanner still holds staged payload", reported[0])
+        self.assertEqual(Library.prune(library.root / "current.json", self.fail), "pruned")
+        self.assertFalse(stage.exists())
+        self.assertEqual(library.package("alder").id, "alder")
+
+    def test_prune_cli_leaves_an_external_or_linked_library_without_writing_a_lock(self):
+        library = Library(self.root / "external-library")
+        root = library.root / "packages/alder/1.0.0"
+        text_fixture(root, "alder")
+        before = library.publish([Package(root)])
+        stale = library.root / ".replaced-fixture"
+        stale.mkdir()
+        roots = [library.root]
+        if sys.platform != "win32":
+            linked = self.root / "character-libraries/seed-linked"
+            linked.parent.mkdir()
+            linked.symlink_to(library.root, target_is_directory=True)
+            roots.append(linked)
+        for root in roots:
+            with self.subTest(root=root.name):
+                reply = tool_command("character_tool.py", "prune", "--catalog", str(root / "current.json"), timeout=5)
+                self.assertEqual(reply.returncode, 0, reply.stderr)
+                self.assertEqual(json.loads(reply.stdout), {"status": "skipped"})
+                self.assertFalse((library.root / ".lock").exists())
+                self.assertTrue(stale.is_dir())
+                self.assertEqual(library.snapshot(), before)
+
+    def test_prune_keeps_current_flat_and_full_digest_owners_and_ambiguous_or_linked_paths(self):
+        library = Library(self.root / "character-libraries/seed-fixture")
+        flat = library.root / "packages/alder"
+        full_digest = library.root / "packages/birch" / ("1.0.0-" + "a" * 64)
+        text_fixture(flat, "alder")
+        fixture(full_digest, "birch")
+        library.publish([Package(flat), Package(full_digest)])
+        current = library.snapshot()
+        linked = library.root / "packages/linked"
+        stale = library.root / "packages/birch/0.9.0"
+        legacy = library.root / ".import-legacy"
+        unowned = library.root / (".importing-" + "a" * 32)
+        reparse = library.root / (".importing-" + "b" * 32)
+        for path in (linked, stale, legacy, unowned, reparse):
+            path.mkdir()
+            (path / "fixture").write_bytes(b"keep or collect according to ownership")
+        (reparse / "lease").write_bytes(b"")
+        old_native = library.root / ("native-" + "0" * 64 + ".json")
+        old_native.write_bytes(b"obsolete")
+        lstat = Path.lstat
+
+        def windows_reparse(path, *args, **kwargs):
+            info = lstat(path, *args, **kwargs)
+            if path in (linked, reparse):
+                return SimpleNamespace(st_mode=info.st_mode, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+            return info
+
+        with mock.patch.object(Path, "lstat", windows_reparse):
+            self.assertEqual(Library.prune(library.root / "current.json", self.fail), "pruned")
+        self.assertEqual(library.snapshot(), current)
+        self.assertEqual([p.id for p in library.packages()], ["alder", "birch"])
+        self.assertFalse(old_native.exists())
+        self.assertFalse(stale.exists())
+        for path in (linked, legacy, unowned, reparse):
+            self.assertTrue((path / "fixture").is_file())
 
     def test_tool_runs_under_isolated_mode_as_the_installer_launches_it(self):
         result = tool_command("character_tool.py", "--help")

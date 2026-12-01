@@ -35,15 +35,20 @@ export function library(version: string): Record<string, string> {
 /** The agentd seed tools: compose writes `library(seed.version)` to `--output`; distribution_seed.py copies the seed there. */
 export function fakeTools(seed = { version: '1' }) {
   const calls: { tool: string; args: string[]; log?: string }[] = [];
+  const pruneCalls: { file: string; args: string[] }[] = [];
   const ports: PackagedPorts = {
-    async run(_file, args, log) {
+    async run(file, args, log) {
+      if (args.at(-3) === 'prune') {
+        pruneCalls.push({ file, args });
+        return { status: 0, stderr: '' };
+      }
       calls.push({ tool: basename(args.find((a) => a.endsWith('.py'))!), args, log });
       const output = args[args.indexOf('--output') + 1]!;
       for (const [path, text] of Object.entries(library(seed.version))) write(join(output, path), text);
       return { status: 0, stderr: '' };
     },
   };
-  return { calls, ports };
+  return { calls, pruneCalls, ports };
 }
 
 /**

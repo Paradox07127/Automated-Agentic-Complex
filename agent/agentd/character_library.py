@@ -3,7 +3,7 @@
 Only data is installed. Native resource/ABI/GPU checks remain the renderer's job;
 an installed package is not a claim of visual or hardware acceptance.
 """
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 import copy
 import hashlib
 import json
@@ -15,11 +15,12 @@ import stat
 import subprocess
 import tempfile
 from types import SimpleNamespace
+from uuid import uuid4
 import zipfile
 import fsutil
 from character import pack_rows
 from infra.errors_generated import DETAIL_MAX, ERRORS
-from infra.platform import CLONES_FILES, lock_file, plain_path, sync_directory
+from infra.platform import CLONES_FILES, lock_file, open_private_file, plain_path, sync_directory
 import pool_codec
 from resource_store import ResourceRepository, clone_or_copy, digest
 
@@ -28,6 +29,8 @@ UNINSTALL_INTENT = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 SHA = re.compile(r"^[0-9a-f]{64}$")
 CURRENT_CATALOG = "current.json"
+IMPORT_STAGE = re.compile(r"\.importing-[0-9a-f]{32}")
+NATIVE_CATALOG = re.compile(r"native-[0-9a-f]{64}\.json")
 BASE = {"render.default", "motion.idle", "motion.preview", "persona.dialogue"}
 # A package whose components have no render key is text-only and needs only these.
 TEXT_ONLY_BASE = {"persona.dialogue"}
@@ -55,7 +58,7 @@ def skip_file_manager_files(directory, names):
 def zip_file_manager_entry(name):
     """An archive member Finder's zips or a browsed folder add: under __MACOSX/, or a file_manager_file."""
     return name.split("/", 1)[0] == "__MACOSX" or file_manager_file(name.rstrip("/").rsplit("/", 1)[-1])
-# Seconds the host may take to load a package's native bundle; callers hold the library lock meanwhile.
+# Seconds the host may take to load a package's native bundle.
 VALIDATE_TIMEOUT = 300
 
 
@@ -548,6 +551,33 @@ class Package:
                     game_data=self.game_data() if self.game_ref is not None else None)
 
 
+def _plain_entry(path, kind):
+    """Check a file or directory without following a symlink or Windows reparse point."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return kind(info.st_mode) and not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+
+
+def _retire_import_stage(stage):
+    # Keep the lease marker when any payload remains, including an inaccessible path.
+    try:
+        (stage / "payload").lstat()
+    except FileNotFoundError:
+        (stage / "lease").unlink(missing_ok=True)
+        stage.rmdir()
+
+
+@contextmanager
+def _file_lock(path, blocking=True, *, create=False):
+    flags = os.O_RDWR | (os.O_CREAT if create else 0)
+    with os.fdopen(open_private_file(path, flags), "r+b") as lock:
+        need(stat.S_ISREG(os.fstat(lock.fileno()).st_mode), "invalid_library_lock")
+        lock_file(lock, blocking=blocking)
+        yield
+
+
 class Library:
     def __init__(self, root, catalog_name=CURRENT_CATALOG):
         self.root = Path(root).resolve()
@@ -574,6 +604,129 @@ class Library:
         ref = doc["native_bundle"]; validate_ref(ref)
         need(contained(self.root, ref["file"]).stat().st_size == ref["byte_count"], "native_catalog_length_mismatch")
         return doc
+
+    @classmethod
+    def prune(cls, catalog, report):
+        """Collect superseded files of a managed library before its readers start."""
+        catalog = Path(catalog)
+        root = catalog.parent
+        if catalog.name != CURRENT_CATALOG or root.parent.name != "character-libraries":
+            return "skipped"
+        if not all(_plain_entry(path, stat.S_ISDIR) for path in (root.parent, root)):
+            return "skipped"
+        library = cls(root)
+        try:
+            with _file_lock(library.root / ".lock", blocking=False, create=True):
+                return library._prune_locked(report)
+        except BlockingIOError:
+            report("library prune deferred: library writer or import active")
+            return "busy"
+
+    def _prune_locked(self, report):
+        catalog = self.root / self.catalog_name
+        if not _plain_entry(catalog, stat.S_ISREG):
+            return "skipped"
+        current = self.snapshot()
+        # Validate the references before deleting anything. A flat role owns its whole directory.
+        kept = {}
+        for entry in current["characters"]:
+            ref = entry["definition"]
+            validate_ref(ref)
+            parts = ref["file"].split("/")
+            if (len(parts) not in (3, 4) or parts[:2] != ["packages", entry["id"]]
+                    or parts[-1] != "character.json"):
+                return "skipped"
+            kept[entry["id"].casefold()] = parts[2].casefold() if len(parts) == 4 else None
+        native = current["native_bundle"]["file"]
+        if "/" in native or not _plain_entry(self.root / native, stat.S_ISREG):
+            return "skipped"
+        leftovers = list(self.root.iterdir())
+        imports = []
+        # No new lease can be reserved while we hold the library lock. Close every probe
+        # before deleting any stage, including on Windows where an open lease pins its file.
+        for stage in leftovers:
+            if not IMPORT_STAGE.fullmatch(stage.name) or not _plain_entry(stage, stat.S_ISDIR):
+                continue
+            lease = stage / "lease"
+            if _plain_entry(lease, stat.S_ISREG):
+                with _file_lock(lease, blocking=False):
+                    pass
+                imports.append(stage)
+
+        def remove(path, *, directory):
+            try:
+                if _plain_entry(path, stat.S_ISDIR if directory else stat.S_ISREG):
+                    if directory:
+                        shutil.rmtree(path)
+                    else:
+                        path.unlink()
+            except OSError as error:
+                report(f"library prune left {path}: {error}")
+
+        # A failed publication sync can leave a readable pointer to the new generation.
+        # Preserve the preceding generation until the new pointer can be synced.
+        try:
+            sync_directory(self.root)
+        except OSError as error:
+            report(f"library prune deferred: catalog directory sync failed: {error}")
+            return "skipped"
+
+        packages = self.root / "packages"
+        if _plain_entry(packages, stat.S_ISDIR):
+            for role in packages.iterdir():
+                if not _plain_entry(role, stat.S_ISDIR):
+                    continue
+                name = role.name.casefold()
+                if name not in kept:
+                    remove(role, directory=True)
+                elif kept[name] is not None:
+                    for generation in role.iterdir():
+                        if generation.name.casefold() != kept[name]:
+                            remove(generation, directory=True)
+        for path in leftovers:
+            if NATIVE_CATALOG.fullmatch(path.name) and path.name.casefold() != native.casefold():
+                remove(path, directory=False)
+            elif path.name.startswith((".install-", ".replaced-")):
+                remove(path, directory=True)
+        for stage in imports:
+            try:
+                # Keep the lease if a Windows scanner still pins part of the payload.
+                if any(path.name not in ("payload", "lease") for path in stage.iterdir()):
+                    continue
+                payload = stage / "payload"
+                if _plain_entry(payload, stat.S_ISDIR):
+                    shutil.rmtree(payload)
+                _retire_import_stage(stage)
+            except OSError as error:
+                report(f"library prune left {stage}: {error}")
+        return "pruned"
+
+    @contextmanager
+    def _import_stage(self):
+        self.root.mkdir(parents=True, exist_ok=True)
+        with _file_lock(self.root / ".lock", create=True):
+            stage = self.root / (".importing-" + uuid4().hex)
+            stage.mkdir(mode=0o700)
+            try:
+                lease = (stage / "lease").open("x+b")
+                try:
+                    lock_file(lease)
+                except BaseException:
+                    lease.close()
+                    raise
+            except BaseException:
+                shutil.rmtree(stage, ignore_errors=True)
+                raise
+        payload = stage / "payload"
+        try:
+            payload.mkdir()
+            yield payload
+        finally:
+            shutil.rmtree(payload, ignore_errors=True)
+            lease.close()
+            # Import has finished; an idle startup can also retire its empty stage.
+            with suppress(OSError, PackageError), _file_lock(self.root / ".lock", blocking=False, create=True):
+                _retire_import_stage(stage)
 
     @property
     def uninstall_dir(self):
@@ -828,10 +981,7 @@ class Library:
         # Extract under a private staging directory; no entry may supply executable code,
         # links, absolute paths, duplicate names or unbounded decompressed output.
         # In the library's own directory: the install links the stage's files there, which needs one volume.
-        self.root.mkdir(parents=True, exist_ok=True)
-        # A file still held open (an indexer, antivirus) fails no finished install; the next launch removes what is left.
-        with tempfile.TemporaryDirectory(prefix=".import-", dir=self.root, ignore_cleanup_errors=True) as temporary:
-            stage = Path(temporary)
+        with self._import_stage() as stage:
             read_share = 0.35
             progress("read", 0.0)
             # Each staged file is hashed from the bytes written to it: on Windows a file just written is slow to read back.

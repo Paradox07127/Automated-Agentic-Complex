@@ -3,10 +3,10 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  appendFileSync, chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
+  appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync,
   writeSync,
 } from 'node:fs';
-import { basename, dirname, join, sep } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { CatalogError, ConfigError, IDS, parseConfig, type ShellPlatform } from '../common/config.ts';
 import { asObject } from '../common/json.ts';
 import { type Composition, prepareComponents, setComposition } from './components.ts';
@@ -130,47 +130,6 @@ export function webRoot(resources: string, launch: PackagedLaunch | null): strin
 }
 
 const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex');
-
-/**
- * Removes what an upgrade or import superseded in `library`: package directories and native bundles its
- * current.json does not name, and the temporary directories of an import that did not finish. Only before agentd and the renderer start, when no reader holds an older catalog.
- */
-function pruneLibrary(library: string, log: (line: string) => void): void {
-  // Nothing is enumerated or removed through a symlink or junction: a linked library, `packages` or package directory stays.
-  const linked = (path: string) => lstatSync(path).isSymbolicLink();
-  if (linked(library)) return;
-  const root = realpathSync(library);
-  const remove = (path: string) => {
-    try {
-      if (realpathSync(path).startsWith(root + sep)) rmSync(path, { recursive: true });
-    } catch (e) {
-      // A file another process still holds (an indexer, antivirus): a later launch removes it.
-      log(`library prune left ${path}: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  };
-  const current = JSON.parse(readFileSync(join(library, 'current.json'), 'utf8')) as
-    { native_bundle?: { file?: string }; characters: { definition: { file: string } }[] };
-  // `packages/<id>/<version>/character.json`.
-  const files = current.characters.map((c) => c.definition.file.split('/'));
-  const ids = new Set(files.map((parts) => parts[1])), kept = new Set(files.map((parts) => parts.slice(0, 3).join('/')));
-  const packages = join(library, 'packages');
-  for (const id of existsSync(packages) && !linked(packages) ? readdirSync(packages) : []) {
-    const dir = join(packages, id);
-    if (linked(dir)) continue;
-    if (!ids.has(id)) {
-      remove(dir);
-      continue;
-    }
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.isDirectory() && !kept.has(`packages/${id}/${entry.name}`)) remove(join(dir, entry.name));
-    }
-  }
-  for (const name of readdirSync(library)) {
-    if (/^native-.*\.json$/.test(name) && name !== current.native_bundle?.file) remove(join(library, name));
-    // character_library.py's temporary directories, left by an import or install that did not finish.
-    else if (/^\.(import|install|replaced)-/.test(name) && !linked(join(library, name))) remove(join(library, name));
-  }
-}
 
 type PackagedOptions = { resources: string; supportBase: string; agentdStateDir: string; platform: ShellPlatform };
 
@@ -363,8 +322,22 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
       }
     }
   }
-  if (typeof config.character_catalog === 'string' && dirname(dirname(config.character_catalog)) === join(support, 'character-libraries')) {
-    pruneLibrary(dirname(config.character_catalog), (line) => appendLog(logDir(), 'companion', line));
+  const catalog = config.character_catalog;
+  if (typeof catalog === 'string' && basename(catalog) === 'current.json'
+    && dirname(dirname(catalog)) === join(support, 'character-libraries')
+    && resolved.python !== null && resolved.agentd !== null) {
+    const tool = join(resolved.agentd, 'character_tool.py');
+    if (existsSync(tool)) {
+      try {
+        const result = await ports.run(resolved.python, [...flags, tool, 'prune', '--catalog', catalog]);
+        const notice = result.stderr.trim();
+        if (notice !== '' || result.status !== 0) {
+          appendLog(logDir(), 'companion', notice || `library prune deferred: character tool exit ${result.status}`);
+        }
+      } catch (error) {
+        appendLog(logDir(), 'companion', `library prune deferred: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
   }
   return { configPath, composition: resolved, webRoot: join(webUI, 'ui') };
 }

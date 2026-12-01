@@ -1,7 +1,7 @@
 // A launch from the app bundle: distribution.json,
 // the components, config.json in the support dir and the seed library; the character tools are a fake `run` port.
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { rendererPreflight } from '../src/common/components.ts';
@@ -206,6 +206,7 @@ test('a changed seed with a seed component missing keeps the existing library un
   const root = temp(t), app = packagedApp(root), seed = { version: '1' }, tools = fakeTools(seed);
   const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;
   const first = String(readJSON(configPath).character_catalog);
+  assert.equal(tools.pruneCalls.length, 1);
   seed.version = '2';
   app.edit((d) => { d.buildVersion = '20261127.1'; });
   const agentd = join(app.bundle, 'agentd/payload'), away = join(root, 'agentd-payload');
@@ -213,12 +214,14 @@ test('a changed seed with a seed component missing keeps the existing library un
   await preparePackaged(app.options, tools.ports);
   assert.equal(readJSON(configPath).character_catalog, first);
   assert.equal(tools.calls.length, 1);
+  assert.equal(tools.pruneCalls.length, 1, 'maintenance waits for a resolved role tool');
   await flushLogs();
   assert.match(readFileSync(join(app.support, 'logs/companion.log'), 'utf8'), /companion: seed migration deferred: agentd/);
   renameSync(away, agentd);
   await preparePackaged(app.options, tools.ports);
   assert.notEqual(readJSON(configPath).character_catalog, first);
   assert.equal(tools.calls.at(-1)!.tool, 'distribution_seed.py');
+  assert.equal(tools.pruneCalls.length, 2);
 });
 
 /** `dir` as a library after an upgrade of `a` from 1.0.0: current.json names only `packages/a/1.0.1`, the rest is superseded. */
@@ -232,61 +235,28 @@ function upgradedLibrary(dir: string): void {
     '.replaced-q3/package/character.json']) write(join(dir, path), '{}');
 }
 
-test('a launch drops the package directories and native bundles its own library current.json no longer names', async (t) => {
-  const app = packagedApp(temp(t)), tools = fakeTools();
-  const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;
-  const seeded = dirname(String(readJSON(configPath).character_catalog));
-  upgradedLibrary(seeded);
-  await preparePackaged(app.options, tools.ports);
-  assert.equal(readJSON(configPath).character_catalog, join(seeded, 'current.json'));
-  assert.deepEqual(readdirSync(join(seeded, 'packages')), ['a']);
-  assert.deepEqual(readdirSync(join(seeded, 'packages/a')), ['1.0.1']);
-  assert.deepEqual(readdirSync(seeded).sort(),
-    ['current.json', 'distribution-seed.json', 'native-cur.json', 'outfit-imports', 'packages']);
-  assert.ok(existsSync(join(seeded, 'outfit-imports/a/imports.json')));
-});
-
-test('a leftover the launch cannot remove is logged and left; the launch goes on', { skip: posixModes ? false : 'file modes' }, async (t) => {
-  const app = packagedApp(temp(t)), tools = fakeTools();
-  const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;
-  const seeded = dirname(String(readJSON(configPath).character_catalog));
-  upgradedLibrary(seeded);
-  // Its entry cannot be unlinked, as a file another process holds open on Windows.
-  chmodSync(join(seeded, '.import-k2'), 0o500);
-  try {
-    await preparePackaged(app.options, tools.ports);
-  } finally {
-    chmodSync(join(seeded, '.import-k2'), 0o700);
-  }
-  assert.deepEqual(readdirSync(seeded).sort(),
-    ['.import-k2', 'current.json', 'distribution-seed.json', 'native-cur.json', 'outfit-imports', 'packages']);
-  await flushLogs();
-  assert.match(readFileSync(join(app.support, 'logs/companion.log'), 'utf8'), /library prune left .*\.import-k2/);
-});
-
-test('a launch removes nothing through a linked package directory or a linked library', async (t) => {
+test('packaged maintenance uses the resolved character tool after saving the config and lets launch proceed on contention or error', async (t) => {
   const root = temp(t), app = packagedApp(root), tools = fakeTools();
-  const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;
-  const seeded = dirname(String(readJSON(configPath).character_catalog)), kept = '1.0.1';
-  upgradedLibrary(seeded);
-  const linkedPackage = join(root, 'linked-package');
-  write(join(linkedPackage, 'photos/keep.txt'), 'mine');
-  renameSync(join(seeded, 'packages/a', kept), join(linkedPackage, kept));
-  rmSync(join(seeded, 'packages/a'), { recursive: true });
-  symlinkSync(linkedPackage, join(seeded, 'packages/a'), 'junction');
-  await preparePackaged(app.options, tools.ports);
-  assert.deepEqual(readdirSync(linkedPackage).sort(), [kept, 'photos'], 'the directory behind the link keeps its unrelated directory');
-  assert.deepEqual(readdirSync(join(seeded, 'packages')), ['a'], 'the rest of the library is still pruned');
-
-  const linkedLibrary = join(root, 'linked-library');
-  rmSync(join(seeded, 'packages/a'));
-  renameSync(linkedPackage, join(seeded, 'packages/a'));
-  renameSync(seeded, linkedLibrary);
-  symlinkSync(linkedLibrary, seeded, 'junction');
-  write(join(linkedLibrary, 'packages/gone/1.0.0/keep.txt'), 'mine');
-  await preparePackaged(app.options, tools.ports);
-  assert.ok(existsSync(join(linkedLibrary, 'packages/gone/1.0.0/keep.txt')), 'a linked library is not pruned');
-  assert.deepEqual(readdirSync(join(linkedLibrary, 'packages/a')).sort(), [kept, 'photos']);
+  const notes = ['library prune deferred: library writer or import active', 'library prune left a stale package'];
+  let attempts = 0;
+  const ports: PackagedPorts = {
+    async run(file, args, log, progress) {
+      const result = await tools.ports.run(file, args, log, progress);
+      if (args.at(-3) !== 'prune') return result;
+      const config = readJSON(join(app.support, 'config.json'));
+      assert.equal(config.character_catalog, args.at(-1));
+      assert.equal(config.python, file);
+      assert.equal(args[0], join(String(config.agentd_dir), 'character_tool.py'));
+      if (attempts === notes.length) throw new Error('fixture tool not launched');
+      return { status: attempts === 0 ? 0 : 2, stderr: notes[attempts++]! + '\n' };
+    },
+  };
+  for (const _ of [0, 1, 2]) assert.ok(await preparePackaged(app.options, ports));
+  assert.equal(tools.calls.length, 1);
+  assert.equal(tools.pruneCalls.length, 3);
+  await flushLogs();
+  const log = readFileSync(join(app.support, 'logs/companion.log'), 'utf8');
+  for (const note of [...notes, 'library prune deferred: fixture tool not launched']) assert.ok(log.includes(note));
 });
 
 test('a launch leaves a user catalog outside the support dir alone', async (t) => {
@@ -300,6 +270,7 @@ test('a launch leaves a user catalog outside the support dir alone', async (t) =
   await preparePackaged(app.options, tools.ports);
   assert.equal(readJSON(configPath).character_catalog, join(own, 'current.json'));
   assert.deepEqual(readdirSync(own, { recursive: true }).map(String).sort(), before);
+  assert.equal(tools.pruneCalls.length, 1, 'only the first, managed catalog was scheduled for maintenance');
 });
 
 test('a failing seed compose fails before any config or library is written', async (t) => {
@@ -349,7 +320,9 @@ test('a Windows portable directory: its shell exe beside resources and bin, the 
   assert.equal(saved.avatar_executable, join(app.contents, 'bin', 'efw.exe'));
   assert.equal(saved.python, join(app.bundle, 'runtime.python/payload/python.exe'));
   assert.equal(launch.webRoot, join(app.bundle, 'web-ui/payload/ui'));
-  assert.deepEqual(tools.calls[0]!.args.slice(0, 3), ['-I', '-B', join(app.bundle, 'agentd/payload/agentd/character_tool.py')]);
+  const tool = join(app.bundle, 'agentd/payload/agentd/character_tool.py');
+  assert.deepEqual(tools.calls[0]!.args.slice(0, 3), ['-I', '-B', tool]);
+  assert.deepEqual(tools.pruneCalls, [{ file: saved.python, args: ['-I', '-B', tool, 'prune', '--catalog', saved.character_catalog] }]);
   await assert.rejects(() => preparePackaged({ ...app.options, platform: 'mac' }, tools.ports),
     (e) => e instanceof ConfigError && e.message === '组件无法使用：composition.lock.json lockInvalid');
   app.edit((d) => { d.layout = 'split'; });
