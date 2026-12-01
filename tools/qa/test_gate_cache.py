@@ -222,6 +222,8 @@ class Cache(unittest.TestCase):
     def test_a_run_whose_sources_changed_stores_nothing(self):
         result = self.gate(profile='edit')
         self.assertIn('SOURCES-CHANGED FAIL', result.stdout.splitlines())
+        self.assertIn('SOURCES-CHANGED shipping paths (1): ["agent/agentd/edited.py"]', result.stdout.splitlines())
+        self.assertIn('SOURCES-CHANGED test paths: not compared (shipping inputs changed)', result.stdout.splitlines())
         self.assertEqual(self.stored(), set())
         self.gate(profile='edit')
         self.assertIn('a', self.ran)
@@ -230,7 +232,54 @@ class Cache(unittest.TestCase):
         result = self.gate(profile='inputs')
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn('SOURCES-CHANGED FAIL', result.stdout.splitlines())
+        self.assertIn('SOURCES-CHANGED test paths (1): ["t/x.txt"]', result.stdout.splitlines())
+        self.assertIn('SOURCES-CHANGED affected suites (1): ["t"]', result.stdout.splitlines())
         self.assertEqual(self.stored(), set())
+
+    def test_drift_through_a_shared_private_link_reports_bounded_paths_and_dependent_suites(self):
+        shared = Path(self.tmp.name, 'shared-private')
+        private = self.root / 'private'
+        subprocess.run(['git', '-C', str(self.root), 'rm', '-q', '-r', '--cached', 'private'], check=True)
+        private.rename(shared)
+        private.symlink_to(shared, target_is_directory=True)
+        with (self.root / '.gitignore').open('a') as ignore:
+            ignore.write('\n/private\n')
+        core = shared / 'renderer/core'
+        names = [f'case{i:02d}.cpp' for i in range(21)]
+        for name in names:
+            write(core / 'tests' / name, 'before\n')
+        write(core / 'build/derived.bin', 'original\n')
+        edit = Path(self.tmp.name, 'edit-private')
+        doc = json.loads(json.dumps(SUITES))
+        doc['suites']['dep'].update(paths=['private/renderer/core/'], run=[
+            'bash', '-c',
+            'echo dep >> ../ran; echo build >> ../shared-private/renderer/core/build/derived.bin; '
+            'if test -e ../edit-private; then '
+            'for f in ../shared-private/renderer/core/tests/case*.cpp; do echo changed > "$f"; done; '
+            'rm ../shared-private/renderer/core/tests/case20.cpp; '
+            'echo added > ../shared-private/renderer/core/tests/added.cpp; fi'])
+        doc['profiles']['shared'] = {'phases': [{'lanes': [['a', 'dep', 'user']]}]}
+        write(self.root / 'tools/qa/suites.json', json.dumps(doc))
+
+        stable = self.gate(profile='shared')
+        self.assertEqual(stable.returncode, 0, stable.stdout + stable.stderr)
+        self.assertNotIn('SOURCES-CHANGED', stable.stdout)
+        self.assertEqual(self.gate(profile='shared').returncode, 0)
+        self.assertEqual(self.reused(), {'a', 'dep', 'user'})
+
+        edit.touch()
+        result = self.gate('--no-cache', profile='shared')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertFalse(self.receipt()['source']['changed_during_run'])
+        self.assertIn('SOURCES-CHANGED FAIL', result.stdout.splitlines())
+        paths = [f'private/renderer/core/tests/{name}' for name in sorted([*names, 'added.cpp'])]
+        self.assertIn(f'SOURCES-CHANGED test paths (22): {json.dumps(paths[:20])}', result.stdout.splitlines())
+        self.assertIn('SOURCES-CHANGED affected suites (2): ["dep", "user"]', result.stdout.splitlines())
+        self.assertEqual(self.stored(), {'a', 'dep', 'user'})
+
+        edit.unlink()
+        self.assertEqual(self.gate(profile='shared').returncode, 0)
+        self.assertEqual(self.reused(), {'a'})
 
     def test_an_edit_while_the_run_waits_for_the_lock_is_not_answered_from_the_cache(self):
         self.gate()

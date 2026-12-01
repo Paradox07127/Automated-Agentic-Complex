@@ -67,6 +67,8 @@ SYSTEMS = {'macos', 'windows'}
 FORBIDDEN_PORT = '48800'
 # A stored suite result older than this many days is deleted when its suite stores a new one.
 CACHE_DAYS = 14
+# Maximum path or suite names printed per input drift line.
+DRIFT_LIMIT = 20
 # Build output under a path git ignores (private/renderer/core/build): keying on it would change the key on every build.
 UNHASHED_DIRS = {*source_fingerprint.EXCLUDED_PARTS, 'build', 'obj', '.venv'}
 # Seconds a suite (each module of a suite with modules) may run when it sets no "timeout".
@@ -660,12 +662,13 @@ def blobs(repo, entries):
     return dict(sorted(found.items()))
 
 
-def cache_keys(doc, phases, repo, ctx, tools):
+def cache_keys(doc, phases, repo, ctx, tools, *, inputs=None):
     """{suite id: key} of the suites to run whose PASS may be reused: with paths, outside lock blocks, not fatal and
     not run on the Windows host.
 
     A key covers the resolved suite, the gate's own files, the toolchain, the AAC_* and AGENTD_PYTHON
-    environment, the files under the suite's paths and the key of each suite it requires, transitively."""
+    environment, the files under the suite's paths and the key of each suite it requires, transitively.
+    When given, inputs keeps the path maps that were read for diagnosis."""
     suites = [e[1] for lanes in phases for items in lanes for e in items
               if e[0] == 'suite' and e[1].get('paths') and not e[1].get('fatal') and not e[1].get('host')]
     if not suites:
@@ -692,6 +695,8 @@ def cache_keys(doc, phases, repo, ctx, tools):
                   runner=sha256(*suites_files(), Path(__file__).resolve(), Path(source_fingerprint.__file__),
                                 Path(gate_receipt.__file__)),
                   env=sorted((k, v) for k, v in env.items() if k.startswith('AAC_') or k == 'AGENTD_PYTHON'))
+    if inputs is not None:
+        inputs.update(files=files, tracked=tracked, gate=dict(common['gate']))
     own = {sid: hashlib.sha256(json.dumps(dict(
                 common, suite=suite, tracked=tracked if '.' in suite.get('paths', []) else None,
                 files=[[p, b] for p, b in files.items() if _under(p, suite.get('paths', []))]),
@@ -827,7 +832,9 @@ def main(argv=None):
         ctx = dict(repo=str(repo), logs=str(logs), agentd_python=agentd_python,
                    jobs=args.jobs, name=repo.name, runner=str(Path(__file__).resolve()))
         tools = toolchain()
-        keys, folder = cache_keys(doc, phases, repo, ctx, tools), cache_dir(repo)
+        initial_inputs = {}
+        keys = cache_keys(doc, phases, repo, ctx, tools, inputs=None if args.dry_run else initial_inputs)
+        folder = cache_dir(repo)
         hits = {} if args.no_cache else cache_hits(phases, keys, folder)
         if hits:
             planned = [s for lanes in phases for items in lanes for e in items if e[0] != 'skip'
@@ -850,11 +857,27 @@ def main(argv=None):
         lines, results, skipped, passed, phases_s = run_profile(phases, ctx, nz_phases, hits)
         ended = time.monotonic()
         lines = head + lines
-        f1 = source_fingerprint.compute(repo)[1]
+        final_files, f1 = source_fingerprint.compute(repo)
         # The keys also cover test inputs outside the shipping fingerprint.
-        same = f1 == f0 and cache_keys(doc, phases, repo, ctx, tools) == keys
+        final_inputs = {}
+        final_keys = cache_keys(doc, phases, repo, ctx, tools, inputs=final_inputs) if f1 == f0 else None
+        same = f1 == f0 and final_keys == keys
         if not same:
             lines.append('SOURCES-CHANGED FAIL')
+            if final_keys is None:
+                scope, snapshots = 'shipping', [(files, final_files)]
+            else:
+                scope = 'test'
+                snapshots = [(before, final_inputs[name]) for name, before in initial_inputs.items()]
+            absent = object()
+            paths = sorted({path for before, after in snapshots for path in before.keys() | after.keys()
+                            if before.get(path, absent) != after.get(path, absent)})
+            lines.append(f'SOURCES-CHANGED {scope} paths ({len(paths)}): {json.dumps(paths[:DRIFT_LIMIT])}')
+            if final_keys is None:
+                lines.append('SOURCES-CHANGED test paths: not compared (shipping inputs changed)')
+            else:
+                suites = sorted(sid for sid in keys.keys() | final_keys.keys() if keys.get(sid) != final_keys.get(sid))
+                lines.append(f'SOURCES-CHANGED affected suites ({len(suites)}): {json.dumps(suites[:DRIFT_LIMIT])}')
         store_results(results, keys, folder,
                       dict(checkout=str(repo), started_at=utc(started), head=guard['head'], profile=args.profile), same)
         passed = passed and same
