@@ -111,16 +111,26 @@ class CharacterSwitchMixin:
         seeds = {stream: secrets.randbits(32) for stream in SEEDS}
         return MotionChooser(root, seeds) if (root / "presentation.json").is_file() else None
 
-    def _swap_held(self, cid, card, mouth):
-        """Swap the mouth, character, active topic, voice, behavior prompt and motion chooser. The caller holds _mouth_lock."""
+    def _swap_held(self, cid, card, mouth, *, switch_id=None):
+        """Prepare the new role, then publish it and its receipt under the mouth and switch locks."""
         chooser = self.motion_chooser(cid)
+        reactions = self.spatial.prepare_motion(chooser)
         bindings = getattr(self, "bindings", None)
         voice = self.characters.voice(cid) if bindings is None else bindings.voice(cid)
+        if voice is not None:
+            speaker, language = voice
         backend = self.behavior.backend if self.behavior is not None else None
         system = system_prompt(card["name"]) if backend is not None else None
+        done = None
+        if switch_id is not None:
+            now = self.clock()
+            done = {"id": cid, "character_generation": self.character_generation + 1}
+            committed = {key: kept for key, kept in self._committed.items() if now - kept[0] < SWITCH_KEPT}
+            committed[switch_id] = (now, done)
         with self._write_lock:
             next_mouth = mouth or self.mouth
             turns = self._read_window(cid, next_mouth) if self.history and next_mouth else []
+            window = [turn for _, turn in turns]
             if self.history and next_mouth is None:
                 with self.history.lock, self.history.db:
                     self.history.conversations._active(cid)
@@ -132,16 +142,29 @@ class CharacterSwitchMixin:
             self.fence_conversation()
             if mouth is not None:
                 self.mouth = mouth
-            self.character = cid
             if next_mouth is not None:
-                next_mouth.history = [turn for _, turn in turns]
+                next_mouth.history = window
                 self._line_entries.update(turns)
-        self.retire_foreground()
-        if voice is not None and self.speech is not None:
-            self.speech.character, self.speech.language = voice
-        if backend is not None:
-            backend.system = system
-        self.spatial.use_motion(chooser)
+            if voice is not None and self.speech is not None:
+                self.speech.character, self.speech.language = speaker, language
+            if backend is not None:
+                backend.system = system
+            self.character = cid
+            if done is not None:
+                self.character_generation = done["character_generation"]
+                self._committed = committed
+        # Keep ticks paused until the new chooser is installed and the old foreground runtime is detached.
+        try:
+            self.retire_foreground()
+        except Exception as error:
+            LOG.error("character switch to %s: retiring foreground failed: %s", cid, exception_detail(error))
+        try:
+            self.spatial.use_motion(chooser, reactions=reactions)
+        except Exception as error:
+            LOG.error("character switch to %s: installing motion failed: %s", cid, exception_detail(error))
+        if done is not None:
+            self.switch = None
+        return done
 
     def prepare_switch(self, cid):
         """POST /character/prepare:(status, body). Every check passes before anything changes; then the
@@ -171,7 +194,7 @@ class CharacterSwitchMixin:
         return 200, {"switch_id": switch_id, "turn_generation": generation}
 
     def commit_switch(self, switch_id):
-        """POST /character/commit:(status, body). A swap that raises changes nothing; the switch stays open."""
+        """POST /character/commit:(status, body). Preparation failure leaves the role and lease in place."""
         with self._switch_lock:
             switch = self.switch
             if switch is None or switch["switch_id"] != switch_id:
@@ -186,17 +209,11 @@ class CharacterSwitchMixin:
                     done = self._commit_of(switch_id)
                     return (404, {"error": "unknown_switch"}) if done is None else (200, dict(done))
                 try:
-                    self._swap_held(switch["to"], switch["card"], switch["mouth"])
+                    done = self._swap_held(switch["to"], switch["card"], switch["mouth"], switch_id=switch_id)
                 except Exception as error:
                     detail = exception_detail(error)
                     LOG.error("character commit to %s failed: %s", switch["to"], detail)
                     return 500, {"error": "commit_failed", "detail": detail}
-                self.character_generation += 1
-                done, now = {"id": switch["to"], "character_generation": self.character_generation}, self.clock()
-                self._committed = {key: kept for key, kept in self._committed.items()
-                                   if now - kept[0] < SWITCH_KEPT}
-                self._committed[switch_id] = (now, done)
-                self.switch = None
         return 200, dict(done)
 
     def abort_switch(self, switch_id):

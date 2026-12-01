@@ -828,10 +828,20 @@ class Spatial:
                                       "consumed": self.consumed.ids(), "turn_generation": self.generation()})
         self.wake()
 
-    def use_motion(self, chooser):
+    def prepare_motion(self, chooser):
+        """Frame a new chooser and build its reaction table before replacing the live chooser."""
+        if chooser is None:
+            return None
+        with self._lock:
+            chooser.set_framing("bust" if self.switches.get("bust_framing") else "full")
+            return _reactions(chooser, True, "stand")
+
+    def use_motion(self, chooser, *, reactions=None):
         """The current character's MotionChooser, None for none. A new one starts on its own clock, and its reaction
         table goes out in a snapshot."""
         with self._lock:
+            if chooser is not None and reactions is None:
+                reactions = self.prepare_motion(chooser)
             replaced = chooser is not None or self.chooser is not None
             self.chooser, self._motion_at, self._chosen, self._base_id = chooser, None, [], None
             self._overlay = self._staged = self._return = None
@@ -842,15 +852,19 @@ class Spatial:
             self._busy.clear()
             self._intents.clear()
             self._clauses.clear()
-            self._trace_chooser(None)
-            if chooser is not None:
-                chooser.set_framing("bust" if self.switches.get("bust_framing") else "full")
             self._standing, self._body_posture = True, "stand"
-            self._reactions = None if chooser is None else _reactions(chooser, self._standing, self._body_posture)
+            self._reactions = reactions
+            try:
+                self._trace_chooser(None)
+            except Exception:
+                LOG.exception("motion chooser trace failed")
             if replaced:
-                self.publish("snapshot", {"behaviors": self.running(), "reactions": self._reactions or {},
-                                          "stage": self.stage_level(),
-                                          "consumed": self.consumed.ids(), "turn_generation": self.generation()})
+                try:
+                    self.publish("snapshot", {"behaviors": self.running(), "reactions": self._reactions or {},
+                                              "stage": self.stage_level(),
+                                              "consumed": self.consumed.ids(), "turn_generation": self.generation()})
+                except Exception:
+                    LOG.exception("motion chooser snapshot failed")
 
     def keep(self, path):
         """main gives it its state-dir file, which carries the stage revision and the base loop over an agentd

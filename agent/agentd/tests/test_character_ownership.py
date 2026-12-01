@@ -168,6 +168,24 @@ class OwnershipTest(unittest.TestCase):
         self.assertIs(self.c.runtime, runtime)
         self.assertFalse(runtime._closed)
 
+    def test_switch_keeps_its_commit_when_retiring_the_old_runtime_fails(self):
+        server = self.server
+        runtime = self.c._ensure_runtime()
+        self.addCleanup(runtime.close)
+        original_topic = server.history.conversations.active
+        _, opened = request(server, 'POST', '/character/prepare', {'id': 'birch'})
+        body = {'switch_id': opened['switch_id']}
+        with patch.object(runtime, 'close', side_effect=OSError('isolated runtime close failure')) as close:
+            done = request(server, 'POST', '/character/commit', body)
+            self.assertEqual(done, (200, {'id': 'birch', 'character_generation': 1}))
+            self.assertEqual(request(server, 'POST', '/character/commit', body), done)
+            close.assert_called_once()
+        self.assertIsNone(self.c.runtime)
+        self.assertEqual(request(server, 'POST', '/character/abort', body), (409, {'error': 'committed', 'id': 'birch'}))
+        self.assertNotEqual(server.history.conversations.active, original_topic)
+        self.assertIsNot(self.c._ensure_runtime(), runtime)
+        self.assertEqual(self.c.runtime.conversation_id, server.history.conversations.active)
+
     def test_late_record_trace_and_receipt_stay_in_old_topic(self):
         from traces.trace_store import TraceStore
         s = self.server

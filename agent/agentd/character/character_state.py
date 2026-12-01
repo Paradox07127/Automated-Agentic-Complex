@@ -66,27 +66,34 @@ class CharacterState:
         self.retention = lambda: None  # -> seconds a character_state_log row is kept, None to keep every row
 
     def use(self, character_id):
-        """Write the character it leaves, then load this one's row and catch up the time it was away."""
+        """Write the character it leaves. A failed load leaves that character in use."""
         with self._lock:
             now = self.clock()
             if self.character is not None:
                 self._advance(now)
-                self._write()
-            card = self.profiles(character_id) or {}
-            row = self.db.execute("SELECT energy, valence, causes, updated_at FROM character_state"
-                                  " WHERE character_id = ?", (character_id,)).fetchone()
-            causes = json.loads(row[2]) if row else []
-            self.profile = {**DEFAULT_PROFILE, **card}
-            self.character = character_id
-            if row is None:
-                self.energy, self.valence, self.causes, self._at = self._target(now), self._baseline(), [], now
-            else:
-                self.energy, self.valence, self.causes, self._at = row[0], row[1], causes, row[3]
-            self.engagement, self.activity, self._engaged = 0.0, None, None
-            self._running, self._sustained = {}, None
-            self._lines, self._spoke = [], None
-            self._written, self._dirty, self._cause = None, False, None
-            self._advance(now)
+                with self.db:
+                    self._write()
+            # Keep the state object shared by the server and spatial loop intact until loading succeeds.
+            staged = CharacterState(self.db, self.profiles, self.clock)
+            staged.retention = self.retention
+            staged._load(character_id, now)
+            self.__dict__.update(vars(staged))
+
+    def _load(self, character_id, now):
+        card = self.profiles(character_id) or {}
+        row = self.db.execute("SELECT energy, valence, causes, updated_at FROM character_state"
+                              " WHERE character_id = ?", (character_id,)).fetchone()
+        self.profile = {**DEFAULT_PROFILE, **card}
+        self.character = character_id
+        if row is None:
+            self.energy, self.valence, self.causes, self._at = self._target(now), self._baseline(), [], now
+        else:
+            self.energy, self.valence, self.causes, self._at = row[0], row[1], json.loads(row[2]), row[3]
+        self.engagement, self.activity, self._engaged = 0.0, None, None
+        self._running, self._sustained = {}, None
+        self._lines, self._spoke = [], None
+        self._written, self._dirty, self._cause = None, False, None
+        self._advance(now)
 
     def forget(self, character, *, uninstalled=False):
         """Delete character's rows. A still installed current character starts afresh."""

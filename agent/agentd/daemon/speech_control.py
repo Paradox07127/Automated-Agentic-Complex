@@ -122,10 +122,10 @@ class SpeechControlMixin:
         if controller is not None:
             # Retire only the foreground runtime; background jobs retain their leases.
             with controller._lock:
-                if controller.runtime is not None:
-                    controller.runtime.close()
-                    controller.runtime = None
+                runtime, controller.runtime = controller.runtime, None
                 controller._runtime_config = None
+                if runtime is not None:
+                    runtime.close()
 
     def reload_conversation(self):
         self.retire_foreground()

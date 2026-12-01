@@ -134,7 +134,9 @@ class SettingsMixin:
         body = self._body_or_none()
         if c1.check_switches(body):
             return self._json(400, {"error": "invalid_switches"})
-        self._json(200, self.server.spatial.set_switches(body))
+        with self.server._switch_lock:  # a switch prepares and installs her reactions for one framing
+            switches = self.server.spatial.set_switches(body)
+        self._json(200, switches)
 
     def _live_settings_put(self):
         """PUT /settings/live: the whole object each time; 200 once every value is in effect."""

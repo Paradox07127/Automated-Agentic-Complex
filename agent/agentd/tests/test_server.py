@@ -3250,6 +3250,38 @@ class CharacterSwitchTest(FeedServerCase):
         self.assertEqual(self.abort(switch_id), (200, {}))
         self.assertEqual(self.say("静音"), (200, {"command": "mute"}))
 
+    def test_bad_motion_reactions_leave_the_old_character_and_allow_commit_retry(self):
+        from motion.chooser import MotionChooser
+        pack = Path(__file__).resolve().parent / "fixtures" / "motion-chooser" / "demo"
+        chooser = MotionChooser(pack)
+        old = self.server.spatial.chooser
+        switch_id = self.prepare()[1]["switch_id"]
+        with unittest.mock.patch.object(self.server, "motion_chooser", return_value=chooser):
+            with unittest.mock.patch.object(spatial, "_reactions", side_effect=ValueError("invalid motion reaction")):
+                status, body = self.commit(switch_id)
+            self.assertEqual((status, body["error"]), (500, "commit_failed"))
+            state = self.state()
+            self.assertEqual((state["character"], state["character_generation"], state["switching"]["switch_id"]),
+                             ("aster", 0, switch_id))
+            self.assertIs(self.server.spatial.chooser, old)
+            self.assertEqual(self.commit(switch_id), (200, {"id": "birch", "character_generation": 1}))
+            self.assertIs(self.server.spatial.chooser, chooser)
+
+    def test_failed_motion_broadcast_does_not_undo_the_commit(self):
+        from motion.chooser import MotionChooser
+        pack = Path(__file__).resolve().parent / "fixtures" / "motion-chooser" / "demo"
+        chooser = MotionChooser(pack)
+        switch_id = self.prepare()[1]["switch_id"]
+        with (unittest.mock.patch.object(self.server, "motion_chooser", return_value=chooser),
+              unittest.mock.patch.object(self.server.spatial, "publish", side_effect=OSError("broadcast failed")) as publish):
+            done = self.commit(switch_id)
+            self.assertEqual(done, (200, {"id": "birch", "character_generation": 1}))
+            self.assertEqual(self.commit(switch_id), done)
+            publish.assert_called_once()
+        self.assertIs(self.server.spatial.chooser, chooser)
+        self.assertTrue(self.server.spatial._reactions)
+        self.assertEqual(self.abort(switch_id), (409, {"error": "committed", "id": "birch"}))
+
     def hold_the_mouth(self):
         """A line whose model sends nothing until the returned Event is set; wait until it enters stream()."""
         entered, release = threading.Event(), threading.Event()
@@ -3354,6 +3386,27 @@ class CharacterSwitchTest(FeedServerCase):
         self.assertEqual((state.snapshot()["character_id"], spoke()), ("birch", []))
         [(causes,)] = db.execute("SELECT causes FROM character_state WHERE character_id = 'aster'").fetchall()
         self.assertEqual([c["cause"] for c in json.loads(causes)], ["user_spoke"])  # the one she left is kept
+
+    def test_corrupt_character_state_leaves_the_old_state_until_retry(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32"))
+        db = self.enterContext(contextlib.closing(open_store(Path(directory) / "agentd.sqlite")))
+        state = CharacterState(db, lambda cid: None, clock=lambda: self.now[0])
+        state.use("aster")
+        self.server.state = state
+        self.addCleanup(setattr, self.server, "state", None)
+        before = self.request("GET", "/character/state")
+        switch_id = self.prepare()[1]["switch_id"]
+        with db:
+            db.execute("INSERT INTO character_state VALUES (?, ?, ?, ?, ?)",
+                       ("birch", "damaged", 0.2, "[]", self.now[0] - 1))
+        status, body = self.commit(switch_id)
+        self.assertEqual((status, body["error"]), (500, "commit_failed"))
+        self.assertEqual(self.request("GET", "/character/state"), before)
+        self.assertEqual(self.state()["switching"]["switch_id"], switch_id)
+        with db:
+            db.execute("UPDATE character_state SET energy = 0.8 WHERE character_id = 'birch'")
+        self.assertEqual(self.commit(switch_id), (200, {"id": "birch", "character_generation": 1}))
+        self.assertEqual(self.request("GET", "/character/state")[1]["character_id"], "birch")
 
 
 class SpeechStreamTest(FeedServerCase):
