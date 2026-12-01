@@ -144,6 +144,10 @@ class TracingMixin:
         status = "failed" if state == "failed" else "cancelled" if state in ("cancelled", "interrupted") else "ok"
         code, text = failure(error) if error is not None else (None, None)
         message = message or text
+        # Before the trace writes: a refused trace write must not lose the failed turn's record.
+        if status == "failed":
+            self.errors.record(code or "unknown", f"{trace['source']} turn failed: {message or 'unknown'}",
+                               turn_id=trace["turn_id"], trace_id=trace["trace_id"])
         for ident, (span, called, name) in trace.pop("tools", {}).items():
             self._step(trace, "tool.settled", span, duration_ms=ms_since(called),
                        attrs={"tool": name, "call_id": ident[:128], "outcome": "waiting_user" if state == "waiting_user" else "failed",
@@ -152,6 +156,3 @@ class TracingMixin:
                    attrs={"state": state, "error_code": trace_error(code), "outcome": trace_error(outcome),
                           **({"error_message": message} if status == "failed" and message else {}),
                           **({"route": trace["route"]} if "route" in trace else {})})
-        if status == "failed":
-            self.errors.record(code or "unknown", f"{trace['source']} turn failed: {message or 'unknown'}",
-                               turn_id=trace["turn_id"], trace_id=trace["trace_id"])

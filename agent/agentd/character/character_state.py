@@ -65,14 +65,7 @@ class CharacterState:
         self.character = None
         self.retention = lambda: None  # -> seconds a character_state_log row is kept, None to keep every row
 
-    def prepare_use(self, character_id, *, now=None):
-        """Load and advance the incoming state before any live state is published."""
-        with self._lock:
-            staged = CharacterState(self.db, self.profiles, self.clock)
-            staged._load(character_id, self.clock() if now is None else now)
-            return staged
-
-    def use(self, character_id, *, prepared=None, store_write=None):
+    def use(self, character_id, *, store_write=None):
         """Save the outgoing state, with any store_write on the same transaction, before activating the new state."""
         with self._lock:
             now = self.clock()
@@ -80,7 +73,8 @@ class CharacterState:
                 if self.character is not None:
                     self._advance(now)
                     self._write_rows()
-                staged = self.prepare_use(character_id, now=now) if prepared is None else prepared
+                staged = CharacterState(self.db, self.profiles, self.clock)
+                staged._load(character_id, now)
                 staged._advance(now)
                 if store_write is not None:
                     store_write()

@@ -129,7 +129,6 @@ class CharacterSwitchMixin:
             committed[switch_id] = (now, done)
         with self._write_lock:
             state = self.state
-            prepared_state = state.prepare_use(cid) if state is not None and state.character != cid else None
             next_mouth = mouth or self.mouth
             turns = self._read_window(cid, next_mouth) if self.history and next_mouth else []
             window = [turn for _, turn in turns]
@@ -140,13 +139,13 @@ class CharacterSwitchMixin:
 
                 with self.history.lock:
                     if state is not None:
-                        state.use(cid, prepared=prepared_state, store_write=ensure_topic)
+                        state.use(cid, store_write=ensure_topic)
                     else:
                         with self.history.db:
                             ensure_topic()
                 self.history.conversations.character_id = cid
             elif state is not None:
-                state.use(cid, prepared=prepared_state)
+                state.use(cid)
             self.character_voice_enabled = voice is not None
             self.fence_conversation()
             if mouth is not None:
@@ -167,10 +166,7 @@ class CharacterSwitchMixin:
             self.retire_foreground()
         except Exception as error:
             LOG.error("character switch to %s: retiring foreground failed: %s", cid, exception_detail(error))
-        try:
-            self.spatial.use_motion(chooser, reactions=reactions)
-        except Exception as error:
-            LOG.error("character switch to %s: installing motion failed: %s", cid, exception_detail(error))
+        self.spatial.use_motion(chooser, reactions=reactions)
         if done is not None:
             self.switch = None
         return done

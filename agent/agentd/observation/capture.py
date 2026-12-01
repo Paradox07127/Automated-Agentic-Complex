@@ -420,10 +420,8 @@ class CaptureManager:
                 with self._lock:
                     self._settle(request_id, "failed", "capture_failed")
                     self._failed_releases.add(request_id)
-                    try:
-                        self._release_failed_image(request_id)
-                    except sqlite3.Error:
-                        pass  # the next admission retries the release before reading the remaining budget
+                    # A failed release propagates; the request stays in _failed_releases for the next admission.
+                    self._release_failed_image(request_id)
                 raise
         else:
             threading.Thread(target=self._describe, args=(window_id, request_id, image, opened[1] in ("look", "look_window")),

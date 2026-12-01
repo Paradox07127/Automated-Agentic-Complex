@@ -1,4 +1,5 @@
 """Chat history in the server: every mouth line lands in history_turns; the mouth's window survives a restart."""
+import json
 from pathlib import Path
 import sqlite3
 import sys
@@ -16,6 +17,7 @@ from observation.timeline import Timeline  # noqa: E402
 from personal.history import History  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from daemon.error_record import ErrorLog  # noqa: E402
 from infra.store import open_store  # noqa: E402
 import test_server  # noqa: E402
 from test_server import ScriptedMouth  # noqa: E402
@@ -142,6 +144,34 @@ class TurnFinalizationTest(HistoryServerCase):
             return "fixture-scripted"
 
         self.assert_failed_settlement_releases_the_line(start, "欢迎回来。")
+
+    def test_storage_error_at_failed_turn_settlement_keeps_the_error_record(self):
+        server = self.server
+        store = server.history.db
+        settle = server._turn_settled
+        records, settled = [], threading.Event()
+        server.errors = ErrorLog(records.append)
+        self.fake.stop_reason = "max_tokens"
+
+        def deny_conversation_read(action, table, _column, _db, _trigger):
+            if action == sqlite3.SQLITE_READ and table == "conversations":
+                return sqlite3.SQLITE_DENY
+            return sqlite3.SQLITE_OK
+
+        def settle_with_read_failure(trace, *args, **kwargs):
+            store.set_authorizer(deny_conversation_read)
+            try:
+                settle(trace, *args, **kwargs)
+            finally:
+                store.set_authorizer(None)
+                settled.set()
+
+        with patch.object(server, "_turn_settled", settle_with_read_failure):
+            line_id = self.line("出错")[0]["line_id"]
+            self.assertTrue(settled.wait(2))
+        wait_for(lambda: not server._live_lines)
+        self.assertIn(("text turn failed: RuntimeError", line_id),
+                      [(r["message"], r.get("turn_id")) for r in map(json.loads, records)])
 
 
 class TurnPrivacyAdmissionTest(HistoryServerCase):

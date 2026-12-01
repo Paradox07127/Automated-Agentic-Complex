@@ -898,17 +898,11 @@ class Spatial:
             self._clauses.clear()
             self._standing, self._body_posture = True, "stand"
             self._reactions = reactions
-            try:
-                self._trace_chooser(None)
-            except Exception:
-                LOG.exception("motion chooser trace failed")
+            self._trace_chooser(None)
             if replaced:
-                try:
-                    self.publish("snapshot", {"behaviors": self.running(), "reactions": self._reactions or {},
-                                              "stage": self.stage_level(),
-                                              "consumed": self.consumed.ids(), "turn_generation": self.generation()})
-                except Exception:
-                    LOG.exception("motion chooser snapshot failed")
+                self.publish("snapshot", {"behaviors": self.running(), "reactions": self._reactions or {},
+                                          "stage": self.stage_level(),
+                                          "consumed": self.consumed.ids(), "turn_generation": self.generation()})
 
     def keep(self, path):
         """main gives it its state-dir file, which carries the stage revision and the base loop over an agentd

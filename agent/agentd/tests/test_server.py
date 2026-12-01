@@ -3267,21 +3267,6 @@ class CharacterSwitchTest(FeedServerCase):
             self.assertEqual(self.commit(switch_id), (200, {"id": "birch", "character_generation": 1}))
             self.assertIs(self.server.spatial.chooser, chooser)
 
-    def test_failed_motion_broadcast_does_not_undo_the_commit(self):
-        from motion.chooser import MotionChooser
-        pack = Path(__file__).resolve().parent / "fixtures" / "motion-chooser" / "demo"
-        chooser = MotionChooser(pack)
-        switch_id = self.prepare()[1]["switch_id"]
-        with (unittest.mock.patch.object(self.server, "motion_chooser", return_value=chooser),
-              unittest.mock.patch.object(self.server.spatial, "publish", side_effect=OSError("broadcast failed")) as publish):
-            done = self.commit(switch_id)
-            self.assertEqual(done, (200, {"id": "birch", "character_generation": 1}))
-            self.assertEqual(self.commit(switch_id), done)
-            publish.assert_called_once()
-        self.assertIs(self.server.spatial.chooser, chooser)
-        self.assertTrue(self.server.spatial._reactions)
-        self.assertEqual(self.abort(switch_id), (409, {"error": "committed", "id": "birch"}))
-
     def hold_the_mouth(self):
         """A line whose model sends nothing until the returned Event is set; wait until it enters stream()."""
         entered, release = threading.Event(), threading.Event()
