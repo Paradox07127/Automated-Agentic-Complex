@@ -89,15 +89,15 @@ class History:
 
     def window(self, character_id, max_turns, names, with_ids=False):
         """The last max_turns completed or interrupted turns (those as heard), oldest first, as Mouth.history;
-        other speakers are labelled. with_ids: (turn_id, turn) pairs instead."""
-        with self.lock, self.db:
+        other speakers are labelled. with_ids: (turn_id, turn) pairs instead. Reading never creates a topic."""
+        with self.lock:
             # The API refuses an empty assistant turn before the last message.
             rows = self.db.execute("SELECT turn_id, character_id, user_text, COALESCE(raw_reply, reply)"
                                    " FROM history_turns"
                                    " WHERE state IN ('completed', 'interrupted')"
                                    " AND TRIM(COALESCE(raw_reply, reply), char(32, 9, 10, 13, 12288)) != ''"
                                    " AND event_id IN (SELECT event_id FROM conversation_turns WHERE conversation_id=?)"
-                                   " ORDER BY id DESC LIMIT ?", (self.conversations._active(character_id), max_turns)).fetchall()
+                                   " ORDER BY id DESC LIMIT ?", (self.conversations._selected(character_id), max_turns)).fetchall()
         turns = []
         for turn_id, cid, user_text, reply in reversed(rows):
             if cid != character_id:
@@ -207,9 +207,13 @@ class Conversations:
             if character_id is not None:
                 self._active(character_id)
 
-    def _active(self, character_id):
+    def _selected(self, character_id):
         row = self.db.execute("SELECT value FROM conversation_settings WHERE key=?", ('active:' + character_id,)).fetchone()
-        return row[0] if row else self._create('新对话', character_id)
+        return row[0] if row else None
+
+    def _active(self, character_id):
+        selected = self._selected(character_id)
+        return self._create('新对话', character_id) if selected is None else selected
 
     @property
     def active(self):

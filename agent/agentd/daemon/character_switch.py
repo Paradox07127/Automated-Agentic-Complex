@@ -129,18 +129,24 @@ class CharacterSwitchMixin:
             committed[switch_id] = (now, done)
         with self._write_lock:
             state = self.state
-            # History can create the target's first topic. Refuse corrupt target state before reaching that write.
             prepared_state = state.prepare_use(cid) if state is not None and state.character != cid else None
             next_mouth = mouth or self.mouth
             turns = self._read_window(cid, next_mouth) if self.history and next_mouth else []
             window = [turn for _, turn in turns]
-            if self.history and next_mouth is None:
-                with self.history.lock, self.history.db:
-                    self.history.conversations._active(cid)
-            if state is not None:
-                state.use(cid, prepared=prepared_state)
             if self.history is not None:
+                # History and character state share the store. Commit the new topic with the outgoing state.
+                def ensure_topic():
+                    self.history.conversations._active(cid)
+
+                with self.history.lock:
+                    if state is not None:
+                        state.use(cid, prepared=prepared_state, store_write=ensure_topic)
+                    else:
+                        with self.history.db:
+                            ensure_topic()
                 self.history.conversations.character_id = cid
+            elif state is not None:
+                state.use(cid, prepared=prepared_state)
             self.character_voice_enabled = voice is not None
             self.fence_conversation()
             if mouth is not None:

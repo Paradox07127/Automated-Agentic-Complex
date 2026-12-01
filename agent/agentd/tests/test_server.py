@@ -3387,6 +3387,41 @@ class CharacterSwitchTest(FeedServerCase):
         [(causes,)] = db.execute("SELECT causes FROM character_state WHERE character_id = 'aster'").fetchall()
         self.assertEqual([c["cause"] for c in json.loads(causes)], ["user_spoke"])  # the one she left is kept
 
+    def test_refused_outgoing_state_write_leaves_no_target_topic_until_retry(self):
+        from personal.history import History
+        directory = self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32"))
+        db = self.enterContext(contextlib.closing(open_store(Path(directory) / "agentd.sqlite")))
+        state = self.server.state = CharacterState(db, lambda cid: None, clock=lambda: self.now[0])
+        state.use("aster")
+        history = self.server.history = History(db, lock=db._idle_lock, character_id="aster")
+        self.addCleanup(setattr, self.server, "state", None)
+        original_topic = history.conversations.active
+        switch_id = self.prepare()[1]["switch_id"]
+        self.server.switch["mouth"].max_turns = 8
+        with db:
+            db.execute("CREATE TEMP TRIGGER reject_aster_state BEFORE INSERT ON character_state "
+                       "WHEN NEW.character_id='aster' BEGIN SELECT RAISE(ABORT, 'old state write refused'); END")
+
+        status, body = self.commit(switch_id)
+        self.assertEqual((status, body["error"]), (500, "commit_failed"))
+        self.assertIn("old state write refused", body["detail"])
+        self.assertEqual((self.server.character, self.server.character_generation, state.character), ("aster", 0, "aster"))
+        self.assertEqual(self.state()["switching"]["switch_id"], switch_id)
+        self.assertEqual(history.conversations.active, original_topic)
+        self.assertEqual(history.conversations.list("birch"), [])
+        self.assertIsNone(db.execute("SELECT value FROM conversation_settings WHERE key = 'active:birch'").fetchone())
+        self.assertFalse(db.in_transaction)
+
+        with db:
+            db.execute("DROP TRIGGER reject_aster_state")
+        done = (200, {"id": "birch", "character_generation": 1})
+        self.assertEqual(self.commit(switch_id), done)
+        [topic] = history.conversations.list("birch")
+        self.assertEqual(history.conversations.active, topic["id"])
+        self.assertEqual(state.character, "birch")
+        self.assertEqual(self.commit(switch_id), done)
+        self.assertEqual(history.conversations.list("birch"), [topic])
+
     def test_corrupt_character_state_leaves_the_old_state_and_no_target_topic_until_retry(self):
         from personal.history import History
         directory = self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32"))
@@ -3419,9 +3454,12 @@ class CharacterSwitchTest(FeedServerCase):
         with db:
             db.execute("CREATE TEMP TRIGGER reject_birch_topic BEFORE INSERT ON conversations "
                        "WHEN NEW.character_id='birch' BEGIN SELECT RAISE(ABORT, 'topic write refused'); END")
+        self.assertIsNone(db.execute("SELECT character_id FROM character_state WHERE character_id = 'aster'").fetchone())
         self.assertEqual(self.commit(switch_id)[0], 500)
         self.assertEqual(self.request("GET", "/character/state"), before)
         self.assertEqual(history.conversations.list("birch"), [])
+        self.assertIsNone(db.execute("SELECT character_id FROM character_state WHERE character_id = 'aster'").fetchone())
+        self.assertFalse(db.in_transaction)
         with db:
             db.execute("DROP TRIGGER reject_birch_topic")
         read_window = history.window

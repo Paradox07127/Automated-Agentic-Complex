@@ -72,17 +72,19 @@ class CharacterState:
             staged._load(character_id, self.clock() if now is None else now)
             return staged
 
-    def use(self, character_id, *, prepared=None):
-        """Write the character it leaves. A failed load leaves that character in use."""
+    def use(self, character_id, *, prepared=None, store_write=None):
+        """Save the outgoing state, with any store_write on the same transaction, before activating the new state."""
         with self._lock:
             now = self.clock()
-            if self.character is not None:
-                self._advance(now)
-                with self.db:
-                    self._write()
+            with self.db:
+                if self.character is not None:
+                    self._advance(now)
+                    self._write_rows()
+                staged = self.prepare_use(character_id, now=now) if prepared is None else prepared
+                staged._advance(now)
+                if store_write is not None:
+                    store_write()
             # Keep the state object shared by the server and spatial loop intact until loading succeeds.
-            staged = self.prepare_use(character_id, now=now) if prepared is None else prepared
-            staged._advance(now)
             staged.retention = self.retention
             self.__dict__.update(vars(staged))
 
@@ -315,6 +317,11 @@ class CharacterState:
     def _write(self):
         if self.character is None:
             return
+        self._write_rows()
+        self.db.commit()
+        self._written, self._dirty, self._cause = self._at, False, None
+
+    def _write_rows(self):
         self.db.execute("INSERT INTO character_state (character_id, energy, valence, causes, updated_at)"
                         " VALUES (?, ?, ?, ?, ?) ON CONFLICT(character_id) DO UPDATE SET energy = excluded.energy,"
                         " valence = excluded.valence, causes = excluded.causes, updated_at = excluded.updated_at",
@@ -325,5 +332,3 @@ class CharacterState:
             keep = self.retention()
             if keep is not None:
                 self.db.execute("DELETE FROM character_state_log WHERE at < ?", (self._at - keep,))
-        self.db.commit()
-        self._written, self._dirty, self._cause = self._at, False, None
