@@ -507,6 +507,104 @@ class GenerateRouteTest(base.MotionCase):
         self.assertEqual(self.fetch(f"/motions/{motion_id}/tracks", token="hook-token")[0], 401)
 
 
+class TestClient(base.FakeClient):
+    """The motion service with a health document; health raises `health_error` when given."""
+
+    def __init__(self, clock, health_error=None, **kwargs):
+        super().__init__(clock, **kwargs)
+        self.health_error = health_error
+
+    def health(self, url, token):
+        self.calls.append(("health", url, token))
+        if self.health_error is not None:
+            raise self.health_error
+        return {"ok": True, "format": "endfield-soma30-npz/v1", "busy": False, "model": "Kimodo", "device": "cuda"}
+
+    def generate(self, url, token, prompt, seconds, seed=None, timeout=None):
+        self.seed = seed
+        return super().generate(url, token, prompt, seconds, timeout=timeout)
+
+
+class MotionTestRouteTest(base.MotionCase):
+    def setUp(self):
+        super().setUp()
+        self.settings.update(base.SERVICE)
+
+    def performer(self, service_url=base.SERVICE_URL, ensurer=None, **client):
+        self.client = TestClient(self.clock, **client)
+        self.server.motion = base.Performer(self.settings, self.server.registry.publish_event,
+                                            lambda: self.state / "pkg", self.state / "cache",
+                                            offer=self.server.spatial.offer, trace=self.trace,
+                                            client=self.client, retarget=base.FakeRetarget, clock=self.clock,
+                                            service_url=service_url, ensurer=ensurer)
+        return self.server.motion
+
+    def test_a_passing_test_reports_the_generate_and_retarget_latency_model_and_device(self):
+        self.performer()
+        self.assertEqual(self.request("POST", "/motion/test", {}),
+                         (200, {"ok": True, "total_ms": 400, "model": "Kimodo", "device": "cuda"}))
+        health, (url, token, _, seconds) = self.client.calls
+        self.assertEqual((health, url, token), (("health", base.SERVICE_URL, "service-secret"), base.SERVICE_URL,
+                                                "service-secret"))
+        self.assertLessEqual(seconds, 2)
+        self.assertEqual(self.client.seed, motion_performer.TEST_SEED)
+        self.assertLessEqual(self.client.timeout, motion_performer.TRY_BUDGET)
+        self.assertEqual(len(self.server.motion._retargets), 1)
+        self.assertEqual(self.server.motion.store._motions, {})
+
+    def test_the_pages_unsaved_token_is_used_and_not_saved(self):
+        self.performer()
+        self.assertTrue(self.request("POST", "/motion/test", {"token": "draft"})[1]["ok"])
+        health, generate = self.client.calls
+        self.assertEqual((health[2], generate[1]), ("draft", "draft"))
+        self.assertEqual(self.settings.token(), "service-secret")
+
+    def test_a_failure_answers_its_reason_code(self):
+        self.performer(health_error=motion_performer.ServiceError("http_401"))
+        self.assertEqual(self.request("POST", "/motion/test", {}), (200, {"ok": False, "reason": "http_401"}))
+        self.performer(error=motion_performer.ServiceError("timeout"))
+        self.assertEqual(self.request("POST", "/motion/test", {}), (200, {"ok": False, "reason": "timeout"}))
+        self.performer(service_url=None)
+        self.assertEqual(self.request("POST", "/motion/test", {}), (200, {"ok": False, "reason": "no_service"}))
+
+    def test_the_ensure_waits_within_the_try_budget_not_the_cold_start_timeout(self):
+        ensurer = base.FakeEnsurer(self.clock)
+        self.performer(ensurer=ensurer)
+        self.assertTrue(self.request("POST", "/motion/test", {})[1]["ok"])
+        self.assertEqual(ensurer.calls, ["request", ("wait_ready", motion_performer.TRY_BUDGET - 0.3)])
+        self.performer(ensurer=base.FakeEnsurer(self.clock, ready=False))
+        self.assertEqual(self.request("POST", "/motion/test", {}), (200, {"ok": False, "reason": "ensure_failed"}))
+
+    def test_a_service_whose_health_lacks_the_format_is_refused(self):
+        from motion.provider import HttpMotionProvider
+        self.performer()
+        self.server.motion.client = HttpMotionProvider()
+        with mock.patch.object(HttpMotionProvider, "_call", return_value=b'{"ok": true, "model": "old"}') as call:
+            self.assertEqual(self.request("POST", "/motion/test", {}),
+                             (200, {"ok": False, "reason": "unsupported_motion_format"}))
+        self.assertEqual([c.args[1] for c in call.call_args_list], ["/v1/health"])
+
+    def test_bad_bodies_and_the_old_health_route(self):
+        self.performer()
+        for body in ({"token": 1}, {"url": "http://other.example"}, []):
+            self.assertEqual(self.request("POST", "/motion/test", body), (400, {"error": "invalid_payload"}))
+        self.assertEqual(self.request("GET", "/motion/health")[0], 404)
+        self.assertEqual(self.client.calls, [])
+
+
+class PrewarmLogTest(base.MotionCase):
+    def test_a_failed_prewarm_logs_its_reason_once(self):
+        performer = base.Performer(self.settings, self.server.registry.publish_event, lambda: self.state / "pkg",
+                                   self.state / "cache", offer=self.server.spatial.offer,
+                                   client=base.FakeClient(self.clock), retarget=base.FakeRetarget, clock=self.clock,
+                                   service_url=base.SERVICE_URL, ensurer=base.FakeEnsurer(self.clock, ready=False))
+        with self.assertLogs("motion.performer", "WARNING") as logged:
+            performer.prewarm("generated")
+            self.assertTrue(wait_for(lambda: logged.output))
+        self.assertEqual(len(logged.output), 1)
+        self.assertIn("ensure_failed", logged.output[0])
+
+
 class MotionEventCheckTest(unittest.TestCase):
     OK = {"event": "motion", "seq": 12, "request_id": "mr-0123456789abcdef", "behavior_id": "b-walk-1", "ok": True,
           "motion": {"id": "gm-0123456789abcdef", "meta_sha256": "a" * 64, "keys_sha256": "b" * 64,

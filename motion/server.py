@@ -198,7 +198,8 @@ def make_handler(worker, token, timeout=TIMEOUT_S, default_steps=DEFAULT_STEPS):
                 b = worker.backend
                 self._json(200, {'ok': True, 'model': b.model_name, 'device': b.device, 'default_steps': default_steps, 'busy': worker.busy,
                                  'half': b.half, 'fast_sampler': b.fast_sampler, 'cache_size': len(b.cache), 'warm_prompts': b.warm_prompts,
-                                 'lora': b.lora, 'format': 'endfield-soma30-npz/v1'})
+                                 'lora': b.lora, 'format': 'endfield-soma30-npz/v1',
+                                 'capabilities': {'effectors': list(EFFECTOR_JOINTS), 'max_seconds': SECONDS[1], 'fps': FPS}})
             elif path == '/v1/skeleton':
                 self._json(200, {**worker.backend.skeleton, 'lora': worker.backend.lora})
             else:

@@ -8,6 +8,7 @@ from functools import cached_property
 import hashlib
 import importlib
 import json
+import logging
 import math
 from pathlib import Path
 import re
@@ -19,8 +20,9 @@ import uuid
 from infra import service_ensure
 from infra.localtime import ms_between
 from motion import catalog
-from motion.provider import HttpMotionProvider, MotionProvider, ServiceError
+from motion.provider import HttpMotionProvider, ServiceError
 
+LOG = logging.getLogger(__name__)
 PERFORM_BUDGET = 4.0  # s from a reply's marker to the publish; the clause's authored gesture plays meanwhile
 REQUEST_BUDGET = 2.5  # s: the host plays the pack's clip once a requested motion is this late
 RETARGET_RESERVE = 0.3  # s kept for retarget and store after generate: a 3 m walk's retarget takes ~0.2 s
@@ -29,6 +31,7 @@ MIN_TOE_CM = -3.0  # a perform whose source toes sink deeper than this below Kim
 PRIORITY = 1
 HOST_WAIT = 6.0  # s the behavior outlives its clip: the host waits up to 5 s for the files before it plays
 TRY_BUDGET = 30.0  # s for a try's generate: the motion service's own timeout
+TEST_PROMPT, TEST_SECONDS, TEST_SEED = "A person waves with the right hand.", 2.0, 0  # POST /motion/test's clip
 EVENT_REASONS = {"timeout": "timeout", "no_service": "no_service", "http_503": "busy"}  # others are "failed"
 
 MOTIONS_LIST_TOOL = {"name": "avatar_motions_list", "description":
@@ -61,7 +64,7 @@ def live_retarget(package_root, cache_dir):
 
 class Performer:
     def __init__(self, settings, publish, package_root, cache_dir, *, offer,
-                 trace=lambda kind, trace_id, **fields: None, client: MotionProvider | None = None, store=None, retarget=live_retarget,
+                 trace=lambda kind, trace_id, **fields: None, client: HttpMotionProvider | None = None, store=None, retarget=live_retarget,
                  clock=time.monotonic, perform_budget=PERFORM_BUDGET, request_budget=REQUEST_BUDGET,
                  service_url=None, ensurer=None):
         """settings: MotionSettings; publish(event, data): the /events publish, for `motion` answers; offer(spec) ->
@@ -245,8 +248,7 @@ class Performer:
 
     def prewarm(self, driver):
         """With driver (the current character's effective motion driver) generated, builds the current character's
-        LiveRetarget on a thread so the first motion meets the budget. A failure here is reported by the first motion
-        that hits it."""
+        LiveRetarget on a thread so the first motion meets the budget. A failure only costs the first motion's latency."""
         url = self.service_url
         if driver != "generated" or url is None:
             return
@@ -254,18 +256,38 @@ class Performer:
             try:
                 self._ensure(service_ensure.TIMEOUT)
                 self._retarget_for(Path(self.package_root()), url, self.settings.token())
-            except Exception:
-                pass
+            except Exception as error:
+                LOG.warning("motion prewarm failed: %s", error.reason if isinstance(error, ServiceError) else repr(error))
         threading.Thread(target=run, name="motion-prewarm", daemon=True).start()
 
-    def provider_health(self):
-        if self.service_url is None:
+    def test_service(self, token=None):
+        """POST /motion/test, on the caller's thread within TRY_BUDGET: the service's health and skeleton, then one
+        short clip generated and retargeted for the current character but not stored. {ok: True, total_ms (generate
+        and retarget), model?, device?} or {ok: False, reason}. token: the page's unsaved one, else the saved one."""
+        url = self.service_url
+        if url is None:
             return {"ok": False, "reason": "no_service"}
+        began, stage = self.clock(), "generate"
         try:
-            self._ensure(service_ensure.TIMEOUT)
-            return self.client.health(self.service_url, self.settings.token())
-        except ServiceError as error:
-            return {"ok": False, "reason": error.reason}
+            token = self.settings.token() if token is None else token
+            self._ensure(self._generate_timeout(began, TRY_BUDGET))
+            health = self.client.health(url, token)
+            stage = "retarget"
+            retarget = self._retarget_for(Path(self.package_root()), url, token)
+            stage = "generate"
+            called = self.clock()
+            npz = self.client.generate(url, token, TEST_PROMPT, TEST_SECONDS, seed=TEST_SEED,
+                                       timeout=self._generate_timeout(began, TRY_BUDGET))
+            stage = "retarget"
+            meta, _, _ = retarget.clip(npz, "gm-" + secrets.token_hex(8))
+            length = meta.get("length")
+            if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
+                raise ServiceError("retarget_failed")
+            self._in_time(began, TRY_BUDGET)
+        except Exception as error:
+            return {"ok": False, "reason": error.reason if isinstance(error, ServiceError) else f"{stage}_failed"}
+        meta = {key: health[key] for key in ("model", "device") if key in health}
+        return {"ok": True, "total_ms": ms_between(called, self.clock()), **meta}
 
     def try_motion(self, prompt, seconds):
         """POST /motions/try: the user's own words generated, retargeted for the current character and stored, on the

@@ -27,7 +27,9 @@ export interface MotionSource {
   backend: 'game' | 'generated';
   token_set: boolean;
 }
-export const testMotion = () => get<{ ok: boolean; model?: string; device?: string; busy?: boolean; reason?: string }>('/motion/health');
+/** POST /motion/test: health, skeleton and one short clip retargeted for the current character; total_ms is its generate and retarget. */
+export const testMotion = (body: { token?: string }) =>
+  post<{ ok: boolean; total_ms?: number; model?: string; device?: string; reason?: string }>('/motion/test', body);
 export const readMotion = () => get<MotionSource>('/motion/settings');
 /** A token `''` removes the saved one; no `token` key keeps it. */
 export const saveMotion = (body: { backend: MotionSource['backend']; token?: string }) => put<MotionSource>('/motion/settings', body);

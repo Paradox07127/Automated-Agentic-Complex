@@ -255,13 +255,6 @@
   ],
   [
     "GET",
-    "/motion/health",
-    [
-      "ui_token"
-    ]
-  ],
-  [
-    "GET",
     "/motion/settings",
     [
       "ui_token"
@@ -1008,6 +1001,13 @@
   [
     "POST",
     "/motions/try",
+    [
+      "ui_token"
+    ]
+  ],
+  [
+    "POST",
+    "/motion/test",
     [
       "ui_token"
     ]

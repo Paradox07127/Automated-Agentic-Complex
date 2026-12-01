@@ -3,7 +3,6 @@ import io
 import json
 import math
 import threading
-from typing import Protocol
 import urllib.error
 from urllib.parse import urlsplit
 import urllib.request
@@ -20,12 +19,7 @@ SOMA_NAMES = (
     "LeftLeg", "LeftShin", "LeftFoot", "LeftToeBase", "RightLeg", "RightShin", "RightFoot", "RightToeBase",
 )
 FOOT_NAMES = {"LeftFoot", "LeftToeBase", "RightFoot", "RightToeBase"}
-
-
-class MotionProvider(Protocol):
-    def generate(self, url, token, prompt, seconds, seed=None, steps=None, constraints=None, timeout=None) -> bytes: ...
-    def skeleton(self, url, token) -> dict: ...
-    def health(self, url, token) -> dict: ...
+FPS = 30
 
 
 # The existing Kimodo service also implements this wire format.
@@ -59,11 +53,19 @@ class HttpMotionProvider:
     def __init__(self, timeout=GENERATE_TIMEOUT, skeleton_timeout=SKELETON_TIMEOUT):
         self.timeout, self.skeleton_timeout = timeout, skeleton_timeout
         self._skeletons = {}  # service URL -> its skeleton document
+        self._capabilities = {}  # service URL -> the capabilities its latest health declared
         self._lock = threading.Lock()
 
     def generate(self, url, token, prompt, seconds, seed=None, steps=None, constraints=None, timeout=None):
         """The npz bytes of one generated motion; constraints: the service's {root, effectors}; timeout: s, None for
-        GENERATE_TIMEOUT."""
+        GENERATE_TIMEOUT. A request beyond the service's declared capabilities is refused without a call."""
+        with self._lock:
+            declared = self._capabilities.get(url, {})
+        if "max_seconds" in declared and seconds > declared["max_seconds"]:
+            raise ServiceError("exceeds_max_seconds")
+        if "effectors" in declared and any(e.get("joint") not in declared["effectors"]
+                                           for e in (constraints or {}).get("effectors", [])):
+            raise ServiceError("unsupported_effector")
         body = {"prompt": prompt, "seconds": seconds}
         body.update({k: v for k, v in (("seed", seed), ("steps", steps), ("constraints", constraints)) if v is not None})
         raw = self._call(url, "/v1/generate", token, self.timeout if timeout is None else timeout,
@@ -81,10 +83,11 @@ class HttpMotionProvider:
         return raw
 
     def skeleton(self, url, token):
-        """The service's skeleton document, fetched once per service URL."""
+        """The service's skeleton document, fetched once per service URL after its health declared the format."""
         with self._lock:
             if url in self._skeletons:
                 return self._skeletons[url]
+        self._health(url, token)
         doc = self._skeleton(url, token)
         with self._lock:
             return self._skeletons.setdefault(url, doc)
@@ -117,14 +120,30 @@ class HttpMotionProvider:
         return doc
 
     def health(self, url, token):
-        doc = self._document(url, "/v1/health", token)
-        if doc.get("ok") is not True:
-            raise ServiceError("provider_not_ready")
-        if "format" in doc and doc["format"] != WIRE_FORMAT:
-            raise ServiceError("unsupported_motion_format")
+        """The service's health and a fresh check of its skeleton: {ok, format, busy, model?, device?}."""
+        doc = self._health(url, token)
         self._skeleton(url, token)
         meta = {key: doc[key][:100] for key in ("model", "device") if isinstance(doc.get(key), str)}
         return {"ok": True, "format": WIRE_FORMAT, "busy": doc.get("busy") is True, **meta}
+
+    def _health(self, url, token):
+        """GET /v1/health, which must declare WIRE_FORMAT and may declare capabilities {effectors, max_seconds, fps};
+        keeps those capabilities for generate."""
+        doc = self._document(url, "/v1/health", token)
+        if doc.get("ok") is not True:
+            raise ServiceError("provider_not_ready")
+        if doc.get("format") != WIRE_FORMAT:
+            raise ServiceError("unsupported_motion_format")
+        declared = doc.get("capabilities", {})
+        if not isinstance(declared, dict):
+            raise ServiceError("invalid_motion_capabilities")
+        effectors, most = declared.get("effectors", []), declared.get("max_seconds", 1)
+        if not (isinstance(effectors, list) and all(isinstance(e, str) for e in effectors)
+                and type(most) in (int, float) and most > 0 and declared.get("fps", FPS) == FPS):
+            raise ServiceError("invalid_motion_capabilities")
+        with self._lock:
+            self._capabilities[url] = {k: declared[k] for k in ("effectors", "max_seconds") if k in declared}
+        return doc
 
     @staticmethod
     def _call(url, path, token, timeout, data=None, *, limit=MAX_DOCUMENT_BYTES):

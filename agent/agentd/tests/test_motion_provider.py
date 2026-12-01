@@ -56,10 +56,8 @@ class ProviderTest(unittest.TestCase):
         self.token = "local-fixture"
         self.client = HttpMotionProvider()
 
-    def test_third_party_provider_and_legacy_health(self):
+    def test_third_party_provider(self):
         self.assertEqual(self.client.health(self.url, self.token)["model"], "independent adapter")
-        self.state["health"].pop("format")
-        self.assertEqual(self.client.health(self.url, self.token)["format"], WIRE_FORMAT)
         self.assertEqual(self.client.skeleton(self.url, self.token), self.state["skeleton"])
         geometry = {"root": [{"t": 0, "x": 0, "z": 0}]}
         result = self.client.generate(self.url, self.token, "A person holds a rail", 2, seed=0, constraints=geometry)
@@ -74,9 +72,36 @@ class ProviderTest(unittest.TestCase):
         self.state["health"]["format"] = "unsupported"
         with self.assertRaisesRegex(ServiceError, "unsupported_motion_format"):
             self.client.health(self.url, self.token)
+        self.state["health"]["format"] = WIRE_FORMAT
         self.state["skeleton"]["parents"][4] = 4
         with self.assertRaisesRegex(ServiceError, "invalid_motion_skeleton"):
             self.client.skeleton(self.url, self.token)
         self.state["generate"] = b"not a ZIP file"
         with self.assertRaisesRegex(ServiceError, "invalid_motion_format"):
             self.client.generate(self.url, self.token, "a person sits", 2)
+
+    def test_a_health_without_the_format_is_refused_before_the_skeleton_is_used(self):
+        self.state["health"].pop("format")
+        with self.assertRaisesRegex(ServiceError, "unsupported_motion_format"):
+            self.client.health(self.url, self.token)
+        with self.assertRaisesRegex(ServiceError, "unsupported_motion_format"):
+            self.client.skeleton(self.url, self.token)
+
+    def test_generate_requests_beyond_the_declared_capabilities_are_refused_locally(self):
+        self.state["health"]["capabilities"] = {"effectors": ["RightHand", "Hips"], "max_seconds": 3, "fps": 30}
+        self.client.skeleton(self.url, self.token)
+        with self.assertRaisesRegex(ServiceError, "exceeds_max_seconds"):
+            self.client.generate(self.url, self.token, "A person walks", 4)
+        foot = {"effectors": [{"joint": "LeftFoot", "t": 1, "pos": [0, 0, 0]}]}
+        with self.assertRaisesRegex(ServiceError, "unsupported_effector"):
+            self.client.generate(self.url, self.token, "A person kicks", 2, constraints=foot)
+        self.assertEqual(self.requests, [])
+        hand = {"effectors": [{"joint": "RightHand", "t": 1, "pos": [0, 1, 0]}]}
+        self.client.generate(self.url, self.token, "A person waves", 3, constraints=hand)
+        self.assertEqual(len(self.requests), 1)
+
+    def test_malformed_capabilities_are_refused(self):
+        for capabilities in ([], {"max_seconds": "long"}, {"effectors": "RightHand"}, {"fps": 24}):
+            self.state["health"]["capabilities"] = capabilities
+            with self.subTest(capabilities=capabilities), self.assertRaisesRegex(ServiceError, "invalid_motion_capabilities"):
+                self.client.health(self.url, self.token)

@@ -9,7 +9,27 @@ import { Masked } from '../kit';
 import { SetRow } from '../SetRow';
 import { ApiKeyControl, keyNote } from './ApiKey';
 
-/** The motion service card's token (GET/PUT /motion/settings), sent once and never read back; it waits while the card has a draft. */
+/** POST /motion/test `reason` → what the test row says. */
+function motionTestFailure(reason: string | undefined): string {
+  const status = /^http_(\d+)$/.exec(reason ?? '')?.[1];
+  if (reason === 'http_401') return '令牌无效';
+  if (reason === 'http_503') return '服务繁忙';
+  if (status) return `服务返回状态码 ${status}`;
+  const text: Record<string, string> = {
+    unreachable: '无法连接',
+    timeout: '请求超时',
+    no_service: '未配置动作服务',
+    ensure_failed: '未能启动动作服务',
+    unsupported_motion_format: '服务未声明兼容的动作格式',
+    invalid_motion_skeleton: '骨架格式无效',
+    invalid_motion_format: '返回值非有效动作数据',
+    retarget_failed: '未能重定向到当前角色',
+  };
+  return text[reason ?? ''] ?? '测试未通过';
+}
+
+/** The motion service card's token (GET/PUT /motion/settings), sent once and never read back; it waits while the card has a draft.
+ *  The test may try the token on screen. */
 export function MotionTokenRow({ pending }: { pending: boolean }) {
   const { model, agentdOff } = useSettings();
   const motionOn = usePlugins().motion_generation;
@@ -43,11 +63,10 @@ export function MotionTokenRow({ pending }: { pending: boolean }) {
     );
   const runTest = async () => {
     setTesting(true);
+    const t = token.trim();
     try {
-      const r = await testMotion();
-      const details = [r.model, r.device, r.busy ? '忙碌' : null].filter(Boolean).join(' │ ');
-      const message = r.ok ? ['连接和骨架格式通过', details].filter(Boolean).join(' │ ') : `连接测试失败（${r.reason ?? '未知原因'}）`;
-      setTest({ ok: r.ok, text: message });
+      const r = await testMotion(t ? { token: t } : {});
+      setTest({ ok: r.ok, text: r.ok ? ['通过', `生成延迟 ${r.total_ms} ms`, r.model, r.device].filter(Boolean).join(' │ ') : motionTestFailure(r.reason) });
     } catch (e) {
       setTest({ ok: false, text: failure(e).text });
     } finally {
@@ -60,7 +79,8 @@ export function MotionTokenRow({ pending }: { pending: boolean }) {
       <SetRow
         id="motionToken"
         title="令牌"
-        desc={src == null ? '尚未读取后台服务配置' : '令牌仅保存于后台服务，不予回显；更换地址后须重新保存'}
+        desc={src == null ? '尚未读取后台服务配置' : '令牌仅保存于后台服务，不予回显'}
+        info="令牌仅保存于后台服务；更改动作服务地址后将自动清除旧令牌。"
         control={
           <>
             {src?.token_set && !token ? <Masked>已保存</Masked> : <Field type="password" label="动作服务令牌" placeholder="粘贴令牌" value={token} disabled={off} onChange={setToken} />}

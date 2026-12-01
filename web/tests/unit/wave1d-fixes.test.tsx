@@ -274,9 +274,9 @@ describe('Wave 1D tasksBase, recovery locks, and settings', () => {
     const realRequest = bridge.agentd.request.bind(bridge.agentd);
     let compatible = false;
     const req = vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => {
-      if (path === '/motion/settings') return { status: 200, body: { backend: 'generated', token_set: true } } as never;
-      if (path === '/motion/health') return {
-        status: 200, body: compatible ? { ok: true, model: 'SOMA adapter' } : { ok: false, reason: 'http_401' },
+      if (path === '/motion/settings') return { status: 200, body: { backend: 'generated', token_set: method === 'GET' } } as never;
+      if (path === '/motion/test') return {
+        status: 200, body: compatible ? { ok: true, total_ms: 1480, model: 'SOMA adapter' } : { ok: false, reason: 'http_401' },
       } as never;
       return realRequest(method, path, body);
     });
@@ -311,10 +311,16 @@ describe('Wave 1D tasksBase, recovery locks, and settings', () => {
     const testConnection = screen.getByRole('button', { name: '测试连接' });
     await waitFor(() => expect((testConnection as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(testConnection);
-    expect(await screen.findByText('连接测试失败（http_401）')).toBeTruthy();
+    expect(await screen.findByText('令牌无效')).toBeTruthy();
+    expect(req.mock.calls.filter(([, p]) => p === '/motion/test').map(([m, , b]) => [m, b])).toEqual([['POST', {}]]);
     compatible = true;
     fireEvent.click(testConnection);
-    expect(await screen.findByText('连接和骨架格式通过 │ SOMA adapter')).toBeTruthy();
+    expect(await screen.findByText('通过 │ 生成延迟 1480 ms │ SOMA adapter')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '移除' }));
+    await waitFor(() => expect(screen.getByLabelText('动作服务令牌')).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('动作服务令牌'), { target: { value: ' draft ' } });
+    fireEvent.click(testConnection);
+    await waitFor(() => expect(req.mock.calls.filter(([, p]) => p === '/motion/test').at(-1)?.[2]).toEqual({ token: 'draft' }));
   });
 });
 

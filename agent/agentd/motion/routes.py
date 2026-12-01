@@ -1,4 +1,4 @@
-"""GET/PUT /motion/settings, POST /motions/generate and /motions/try, and GET /motions/<id>/meta|keys|tracks;
+"""GET/PUT /motion/settings, POST /motion/test, POST /motions/generate and /motions/try, and GET /motions/<id>/meta|keys|tracks;
 server.motion is the Performer."""
 from character.binding import effective
 from motion import performer
@@ -48,16 +48,27 @@ def _try(h, motion):
     h.json(200, {"motion": found})
 
 
+def _test(h, motion):
+    try:
+        body = h.body()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict) or set(body) - {"token"} or not isinstance(body.get("token", ""), str):
+        h.json(400, {"error": "invalid_payload"})
+        return
+    h.json(200, motion.test_service(body.get("token")))
+
+
 def route(h, method, path):
     motion = getattr(h.server, "motion", None)
     file = MOTION_FILE_PATH.fullmatch(path)
     tracks = MOTION_TRACKS_PATH.fullmatch(path)
-    if path not in ("/motion/settings", "/motion/health", "/motions/generate", "/motions/try") and file is None and tracks is None:
+    if path not in ("/motion/settings", "/motion/test", "/motions/generate", "/motions/try") and file is None and tracks is None:
         return False
     if motion is None:
         h.json(503, {"error": "no_motion"})
-    elif path == "/motion/health":
-        h.json(200, motion.provider_health())
+    elif path == "/motion/test":
+        _test(h, motion)
     elif path == "/motions/generate":
         _generate(h, motion)
     elif path == "/motions/try":

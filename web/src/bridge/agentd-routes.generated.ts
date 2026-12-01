@@ -58,7 +58,6 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/user/now', templates: ['/user/now'], class: 'host_only', surfaces: [], response: 'user-now.json' },
   { method: 'POST', path: '/desktop/sessions/seen', templates: ['/desktop/sessions/seen'], class: 'write', surfaces: ['main', 'stack'], plugin: 'coding_sessions' },
   { method: 'GET', path: '/model/settings', templates: ['/model/settings'], class: 'read', surfaces: ['main', 'onboarding'], plugin: 'light_ai', response: 'model-settings.json' },
-  { method: 'GET', path: '/motion/health', templates: ['/motion/health'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '/motion/settings', templates: ['/motion/settings'], class: 'read', surfaces: ['main'], plugin: 'motion_generation' },
   { method: 'GET', path: '^/motions/(gm-[0-9a-f]{16})/(meta|keys)$', templates: ['/motions/:motion_id/meta', '/motions/:motion_id/keys'], class: 'host_only', surfaces: [], plugin: 'motion_generation' },
   { method: 'GET', path: '^/motions/(gm-[0-9a-f]{16})/tracks$', templates: ['/motions/:motion_id/tracks'], class: 'host_only', surfaces: [], plugin: 'motion_generation' },
@@ -166,6 +165,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/avatar/looks/receipts', templates: ['/avatar/looks/receipts'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/motions/generate', templates: ['/motions/generate'], class: 'host_only', surfaces: [], plugin: 'motion_generation' },
   { method: 'POST', path: '/motions/try', templates: ['/motions/try'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
+  { method: 'POST', path: '/motion/test', templates: ['/motion/test'], class: 'write', surfaces: ['main'] },
   { method: 'POST', path: '/focus', templates: ['/focus'], class: 'write', surfaces: ['main', 'stack'] },
   { method: 'POST', path: '/interaction/tap', templates: ['/interaction/tap'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/interaction/gift', templates: ['/interaction/gift'], class: 'host_only', surfaces: [] },
@@ -252,7 +252,7 @@ export type AgentdRouteKey =
   | `PATCH /memory/tasks/${string}` | 'GET /memory/days' | 'GET /memory/export' | `GET /memory/facts/${string}/versions`
   | `GET /memory/facts/${string}/cascade` | 'GET /diag/state' | 'GET /diag/stream' | 'GET /blacklist'
   | 'GET /desktop/presence' | 'GET /user/now' | 'POST /desktop/sessions/seen' | 'GET /model/settings'
-  | 'GET /motion/health' | 'GET /motion/settings' | `GET /motions/${string}/meta` | `GET /motions/${string}/keys`
+  | 'GET /motion/settings' | `GET /motions/${string}/meta` | `GET /motions/${string}/keys`
   | `GET /motions/${string}/tracks` | 'GET /mocap/settings' | 'GET /mocap/health' | `GET /mocap/clips/${string}/meta`
   | `GET /mocap/clips/${string}/keys` | `GET /mocap/clips/${string}/face` | 'GET /tasks' | 'GET /capabilities'
   | 'GET /day/segments' | 'GET /episodes' | 'GET /commitments' | 'GET /schedules' | 'POST /schedules'
@@ -282,7 +282,7 @@ export type AgentdRouteKey =
   | 'POST /context/image' | 'POST /look' | 'POST /trace/events' | 'POST /memory/facts' | 'POST /feedback'
   | 'POST /blacklist' | 'POST /blacklist/defaults' | 'POST /blacklist/mode' | 'POST /reset' | 'POST /behavior/receipts'
   | 'POST /behavior/motion_state' | 'POST /behavior/window_climb' | 'POST /behavior/user_play'
-  | 'POST /avatar/looks/receipts' | 'POST /motions/generate' | 'POST /motions/try' | 'POST /focus'
+  | 'POST /avatar/looks/receipts' | 'POST /motions/generate' | 'POST /motions/try' | 'POST /motion/test' | 'POST /focus'
   | 'POST /interaction/tap' | 'POST /interaction/gift' | 'POST /interaction/record' | 'POST /character/greeting'
   | 'POST /model/settings' | 'POST /model/catalog' | 'POST /model/test' | 'POST /model/chatgpt/start'
   | 'POST /model/chatgpt/cancel' | 'POST /model/chatgpt/select' | 'POST /model/chatgpt/logout'
