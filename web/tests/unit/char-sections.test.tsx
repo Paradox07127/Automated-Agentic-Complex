@@ -131,7 +131,7 @@ describe('SettingRows', () => {
     const dof = document.getElementById('set-rnd.dof')!;
     expect(dof.hasAttribute('data-changed')).toBe(false);
     expect(within(dof).queryByRole('button', { name: /恢复/ })).toBeNull();
-    expect(within(dof).getByText('镜头处于近景时虚化角色焦点外区域；全身景别下效果不明显')).toBeTruthy();
+    expect(within(dof).getByText('半身、近景或镜头放大到脚部出画时，虚化焦点外区域')).toBeTruthy();
   });
 
   it('draws 主光源强度 as a 25–200 % slider by 5 % whose reading takes a typed value, snapped and kept in range', async () => {
@@ -161,12 +161,21 @@ describe('SettingRows', () => {
     expect(within(document.getElementById('set-beh.sit')!).getByText('没有保存「坐在窗口顶上」：原生设置服务没有响应')).toBeTruthy();
   });
 
-  it('keeps the three quality rows on 画面 even outside developer mode', async () => {
+  it('keeps the quality rows on 画面 even outside developer mode, and 舞蹈播放 off it', async () => {
     setDevMode(false);
     draw(await demoNative(null), 'render');
-    expect(shown('舞蹈播放')).toBe(true);
+    expect(shown('舞蹈播放')).toBe(false);
     expect(shown('角色描边')).toBe(true);
-    for (const label of ['2× SSAA', '渲染尺寸', '自阴影精度']) expect(shown(label)).toBe(true);
+    for (const label of ['2× SSAA', '自阴影精度']) expect(shown(label)).toBe(true);
+  });
+
+  it('draws 渲染尺寸 only for the small window and 边缘环境光 only with 环境光照取色 on', async () => {
+    const n = await demoNative(null);
+    draw({ ...n, saved: { ...n.saved, 'beh.range': 'fullscreen', 'rnd.ambient': 'off' } }, 'render');
+    expect([shown('渲染尺寸'), shown('边缘环境光')]).toEqual([false, false]);
+    cleanup();
+    draw({ ...n, saved: { ...n.saved, 'beh.range': 'window', 'rnd.ambient': 'wallpaper' } }, 'render');
+    expect([shown('渲染尺寸'), shown('边缘环境光')]).toEqual([true, true]);
   });
 
   it('draws no row the schema lacks', async () => {
@@ -222,10 +231,10 @@ describe('SettingRows', () => {
     cleanup();
     draw(n, 'render');
     expect(shown('展示方式')).toBe(false);
-    expect(ids()).toEqual(['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.track']);
+    expect(ids()).toEqual(['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup']);
     cleanup();
     draw({ ...n, saved: { ...n.saved, 'beh.framing': 'bust' } }, 'render');
-    expect(ids()).toEqual(['rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov', 'rnd.track']);
+    expect(ids()).toEqual(['rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov']);
     expect(screen.getAllByRole('slider', { name: '水平旋转' })).toHaveLength(1);
     expect(shown('呼吸微动')).toBe(false);
     expect(shown('自动近景切换')).toBe(false);

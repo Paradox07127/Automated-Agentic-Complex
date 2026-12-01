@@ -66,7 +66,7 @@ describe('CharacterSettings', () => {
       ['天气', true],
       ['场景', true],
     ]);
-    expect(screen.getAllByText('舞蹈播放').length).toBeGreaterThan(0);
+    expect(screen.queryByText('舞蹈播放')).toBeNull();
     expect(screen.queryByText('镜头、帧率、环境光和光线包裹只作用在桌面上的角色，预览不跟随')).toBeNull();
   });
 
@@ -97,12 +97,12 @@ describe('CharacterSettings', () => {
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 1 }));
       fireEvent.click(within(screen.getByRole('radiogroup', { name: '景深效果' })).getByRole('radio', { name: '仅近景启用' }));
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.dof': 'closeup' }));
-      await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改2/ 22 项'));
+      await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改2/ 19 项'));
       expect(within(bar).getByRole('tab', { name: '画面（有改动）' }).querySelector('[class*="draft"]')).not.toBeNull();
       expect(within(bar).getByRole('tab', { name: '行为' }).querySelector('[class*="draft"]')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: '恢复本页默认' }));
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.lightPitch': 0, 'rnd.dof': 'off' }));
-      await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改0/ 22 项'));
+      await waitFor(() => expect(screen.getByText('已修改').parentElement?.textContent).toContain('已修改0/ 19 项'));
     } finally {
       save.mockRestore();
     }
@@ -123,18 +123,18 @@ describe('CharacterSettings', () => {
     expect(document.querySelectorAll('[id^="set-"] [data-stub="Barcode"]')).toHaveLength(0);
   });
 
-  it('draws the three quality rows on 画面 even outside developer mode, without DEV', async () => {
+  it('draws the quality rows on 画面 even outside developer mode, without DEV', async () => {
     setDevMode(false);
     view('render');
     await screen.findByRole('tablist', { name: '设定' });
-    for (const id of ['rnd.aa', 'rnd.size', 'rnd.shadow']) {
+    for (const id of ['rnd.aa', 'rnd.shadow']) {
       await waitFor(() => expect(document.getElementById(`set-${id}`)).not.toBeNull());
       expect(document.getElementById(`set-${id}`)!.querySelector('[data-stub="DevMark"]')).toBeNull();
     }
     cleanup();
     setDevMode(true);
     view('render');
-    for (const id of ['rnd.aa', 'rnd.size', 'rnd.shadow']) {
+    for (const id of ['rnd.aa', 'rnd.shadow']) {
       await waitFor(() => expect(document.getElementById(`set-${id}`)).not.toBeNull());
       expect(document.getElementById(`set-${id}`)!.querySelector('[data-stub="DevMark"]')).toBeNull();
     }

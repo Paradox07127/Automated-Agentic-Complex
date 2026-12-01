@@ -10,9 +10,9 @@ import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 
 /** 角色 › 设定's display sections: each opens that tab at the section's first row. */
-const GO_ROWS: Array<{ id: string; title: string; desc: string; tab: CharTab; row: string }> = [
+const GO_ROWS: Array<{ id: string; title: string; desc: string; tab: CharTab; row: string; bustRow?: string }> = [
   { id: 'disp_render', title: '画面', desc: '主光源角度与强度、角色描边、地面阴影、景深、环境光照', tab: 'render', row: 'rnd.lightYaw' },
-  { id: 'disp_camera', title: '镜头', desc: '旋转角度、缩放比例、半身距离与视场角、呼吸微动、自动近景', tab: 'render', row: 'rnd.track' },
+  { id: 'disp_camera', title: '镜头', desc: '旋转角度、缩放比例、半身距离与视场角、呼吸微动、自动近景', tab: 'render', row: 'rnd.yaw', bustRow: 'rnd.bustYaw' },
   { id: 'disp_perf', title: '性能', desc: '帧率上限、空闲降帧与电池供电降帧策略', tab: 'render', row: 'rnd.fps' },
   { id: 'disp_scene', title: '场景', desc: '角色背景的展示台', tab: 'render', row: 'scn.mode' },
 ];
@@ -27,6 +27,8 @@ export function DisplayGroup() {
   const noGlass = native?.statuses.winBg;
   const opaque = optionsOf(native?.rows.winBg).filter((o) => o.value === 'opaque');
   const glass = model.value('winBg') === 'glass';
+  // The camera section shows one framing's rows only.
+  const bust = native?.saved['beh.framing'] === 'bust';
   const hkHide = String(model.value('hk_hide') ?? native?.rows.hk_hide?.default ?? '');
   const capHideDesc = windows
     ? '启用渲染器屏幕采集保护（本机仍可见，截屏与屏幕共享中隐藏）；修改后需重启角色渲染进程生效'
@@ -75,7 +77,7 @@ export function DisplayGroup() {
             title={s.title}
             desc={s.desc}
             control={
-              <Btn size="sm" go onClick={() => goPage({ page: 'character', tab: s.tab, row: s.row })}>
+              <Btn size="sm" go onClick={() => goPage({ page: 'character', tab: s.tab, row: bust && s.bustRow ? s.bustRow : s.row })}>
                 前往
               </Btn>
             }

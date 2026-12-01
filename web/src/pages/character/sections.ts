@@ -32,7 +32,7 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
     tab: 'render',
     id: 'render/camera',
     title: '镜头',
-    rows: ['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov', 'rnd.track'],
+    rows: ['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov'],
     desktopOnly: true,
   },
   // Not launch arguments: renderer/weather.ts sends them to the desktop renderer only.
@@ -58,6 +58,9 @@ const full = (saved: Readonly<Record<string, unknown>>) => !bust(saved);
 /** Drawn only while `shown` holds for the saved values by web id. 半身 frames without 呼吸微动 or 自动近景. */
 export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean>> = {
   'rnd.weatherLevel': (saved) => saved['rnd.weather'] !== 'clear',
+  // Light wrap takes its color from the ambient sample; 渲染尺寸 sizes the small window only, fullscreen draws at screen pixels.
+  'rnd.wrap': (saved) => saved['rnd.ambient'] !== 'off',
+  'rnd.size': (saved) => saved['beh.range'] === 'window',
   'rnd.yaw': full,
   'rnd.pitch': full,
   'rnd.zoom': full,
@@ -84,7 +87,8 @@ export const ROW_DESC: Readonly<Record<string, string>> = {
   'beh.inertia': '松开后惯性滑行一段距离',
   'beh.mood': '精力较低时移动速度降低',
   avatar_click: '角色互动：触发摸头、问候等交互；快速输入：点击角色即可输入文本',
-  'rnd.dof': '镜头处于近景时虚化角色焦点外区域；全身景别下效果不明显',
+  'rnd.dof': '半身、近景或镜头放大到脚部出画时，虚化焦点外区域',
+  'rnd.sway': '镜头放大到脚部出画后，画面缓慢轻微浮动',
 };
 
 export const OTHER_TITLE = '其他';

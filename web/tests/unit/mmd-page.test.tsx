@@ -455,6 +455,17 @@ describe('MMD stage preview', () => {
     await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'mmd_a', loop: true, stage: true })));
   });
 
+  it('saves 舞蹈播放 (原地 / 全屏居中), where the desktop plays a dance, beside 桌面播放', async () => {
+    stage();
+    const save = vi.spyOn(bridge.settings, 'save');
+    await mount();
+    const seg = await screen.findByRole('radiogroup', { name: '舞蹈播放' });
+    expect(within(seg).getByRole('radio', { name: '全屏居中' }).getAttribute('aria-checked')).toBe('true');
+    await click(within(seg).getByRole('radio', { name: '原地' }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ 'rnd.track': 'off' }));
+    await waitFor(() => expect(within(seg).getByRole('radio', { name: '原地' }).getAttribute('aria-checked')).toBe('true'));
+  });
+
   it('does not preview a dance that is not baked for her', async () => {
     const show = stage();
     await mount();

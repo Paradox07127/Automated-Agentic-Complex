@@ -38,6 +38,8 @@ interface TimelineProps {
   onLoop: (loop: boolean) => void;
   /** The desktop plays or loops this dance: 停止桌面播放 in place of 桌面播放. */
   onDesk: boolean;
+  /** 舞蹈播放 (原地 / 全屏居中), the setting row; null while it is read or when the shell has none. */
+  track: { options: Array<{ value: string; label: string }>; value: string; onChange: (v: string) => void } | null;
   playOff: string | null;
   onPlay: () => void;
   onStop: () => void;
@@ -130,6 +132,7 @@ export function Timeline(p: TimelineProps) {
             )}
           </span>
         )}
+        {p.baked && p.track && <GameSeg label="舞蹈播放" value={p.track.value} options={p.track.options} onChange={p.track.onChange} />}
         {p.baked && <GameSeg label={p.canLoop ? '播放方式' : '舞台播放方式'} value={p.loop ? 'loop' : 'once'} options={LOOP} onChange={(v) => p.onLoop(v === 'loop')} />}
       </div>
       <div className={styles.lanes} style={{ '--f': f } as CSSProperties}>

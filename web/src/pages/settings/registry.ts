@@ -68,7 +68,7 @@ export const DELETE_WHAT: Record<string, string> = {
 export type SettingEffect = 'instant' | 'restartBackend' | 'restartAvatar' | 'groupApply' | 'action';
 
 /** Pages a search result can live on besides this one. */
-export type ElsewhereGroup = '@character' | '@memory' | '@overview';
+export type ElsewhereGroup = '@character' | '@memory' | '@overview' | '@mmd';
 
 /** One searchable setting. Groups starting with `@` live on another page. Restart marks come from the native schema. */
 export interface RegEntry {
@@ -246,7 +246,7 @@ const RAW: Raw[] = [
   ['rnd.zoom', '@character', '角色 › 画面', '镜头缩放', '镜头 缩放 放大 近景 取景'],
   ['rnd.sway', '@character', '角色 › 画面', '呼吸微动', '镜头 晃动 呼吸 微动 手持'],
   ['rnd.closeup', '@character', '角色 › 画面', '自动近景切换', '镜头 近景 自动 对话 会话 推近'],
-  ['rnd.track', '@character', '角色 › 画面', '舞蹈播放', '舞蹈 MMD 全屏 居中 原地 镜头 相机轨 舞台'],
+  ['rnd.track', '@mmd', 'MMD', '舞蹈播放', '舞蹈 MMD 全屏 居中 原地 镜头 相机轨 舞台'],
   ['rnd.bustYaw', '@character', '角色 › 画面', '水平旋转', '半身 镜头 绕转 水平 旋转 朝向 yaw'],
   ['rnd.bustPitch', '@character', '角色 › 画面', '俯仰角度', '半身 镜头 俯仰 角度 朝向 pitch'],
   ['rnd.bustDistance', '@character', '角色 › 画面', '镜头距离', '半身 镜头 距离 远近 推近 缩放 取景'],

@@ -44,7 +44,7 @@ describe('设置 › 显示', () => {
     expect([...sec.querySelectorAll('[data-row]')].map((r) => r.querySelector('[id$="-title"]')?.textContent)).toEqual(['画面', '镜头', '性能', '场景']);
     for (const [id, tab, at] of [
       ['disp_render', 'render', 'rnd.lightYaw'],
-      ['disp_camera', 'render', 'rnd.track'],
+      ['disp_camera', 'render', 'rnd.yaw'],
       ['disp_perf', 'render', 'rnd.fps'],
       ['disp_scene', 'render', 'scn.mode'],
     ] as const) {

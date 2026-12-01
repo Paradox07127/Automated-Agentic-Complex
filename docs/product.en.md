@@ -64,7 +64,7 @@ The **Character** (`角色`) page switches character packages and browses the av
 - **外观 (Appearance)**: switch outfits and the part/color toggles that EFMI mods provide; its 导入 (Import) tab imports EFMI mod outfits.
 - **动作 (Motion)**: Browse, preview and toggle motions included in the package. Live 3D preview is available when the connected renderer supports it. Its 编排 (Chain) tab (shown when the character has chains) inspects and composes motion chains, and its 导入 (Import) tab imports external motion files (VMD, BVH, glTF, GLB, VRMA, FBX; when you drop files directly onto the character, only VMD and ZIP are imported as motions).
 - **设定 (Setup)**: adjust character-specific behavior, rendering parameters, and stage/scene settings.
-- **MMD** (in the rail only when a character renderer is available): opens the **MMD** page, the shared MMD dance library for playing, renaming, and deleting imported VMD/ZIP dances with optional background music.
+- **MMD** (in the rail only when a character renderer is available): opens the **MMD** page, the shared MMD dance library for playing, renaming, and deleting imported VMD/ZIP dances with optional background music; the timeline's 舞蹈播放 (dance playback) picks whether the desktop plays a dance in place or centered on the full screen.
 
 If switching the character or appearance from the menu bar fails, the desktop shows a notice that says why.
 

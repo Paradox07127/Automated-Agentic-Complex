@@ -46,7 +46,8 @@ describe('character settings search', () => {
     expect(searchSettings('晃动').map((r) => r.id)).toContain('rnd.sway');
     expect(searchSettings('近景').map((r) => r.id)).toContain('rnd.closeup');
     expect(searchSettings('相机').map((r) => r.id)).toContain('rnd.track');
-    for (const id of ['rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.track']) expect(searchSettings('镜头').find((r) => r.id === id)?.section, id).toBe('角色 › 画面');
+    expect(searchSettings('舞蹈').find((r) => r.id === 'rnd.track')?.group).toBe('@mmd');
+    for (const id of ['rnd.zoom', 'rnd.sway', 'rnd.closeup']) expect(searchSettings('镜头').find((r) => r.id === id)?.section, id).toBe('角色 › 画面');
   });
 });
 

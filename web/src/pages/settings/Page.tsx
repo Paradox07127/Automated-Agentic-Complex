@@ -180,6 +180,7 @@ function SettingsBody() {
     if (r.group === '@character') return goPage({ page: 'character', tab: tabOf(r.id), row: r.id });
     if (r.group === '@memory') return goPage({ page: 'memory', view: 'about' });
     if (r.group === '@overview') return goPage({ page: 'overview' });
+    if (r.group === '@mmd') return goPage({ page: 'mmd' });
     goRow(r.id, r.group);
   };
 

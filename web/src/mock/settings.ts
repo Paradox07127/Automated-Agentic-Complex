@@ -87,7 +87,7 @@ const ROWS: Row[] = [
   ['rnd.weather', '@character', '环境天气', 'clear', 'none', [['clear', '晴朗'], ['rain', '降雨'], ['snow', '降雪']]], ['rnd.weatherLevel', '@character', '强度', 0.6, 'none', { min: 0, max: 1, step: 0.05, format: 'percent' }],
   ['scn.mode', '@character', '场景模式', 'off', 'avatar', [['off', '关闭'], ['box', '舞台盒'], ['stage', '展示台']]], ['scn.parallax', '@character', '背景视差', true, 'avatar'],
   ['rnd.zoom', '@character', '镜头缩放', 1, 'none', { min: 1, max: 4, step: 0.05, format: 'percent' }], ['rnd.sway', '@character', '呼吸微动', false, 'none'],
-  ['rnd.closeup', '@character', '自动近景切换', 'off', 'none', [['off', '关闭'], ['session', '总览任务进行时']]], ['rnd.track', '@character', '舞蹈播放', 'stage', 'none', [['off', '原地'], ['stage', '全屏居中']]],
+  ['rnd.closeup', '@character', '自动近景切换', 'off', 'none', [['off', '关闭'], ['session', '总览任务进行时']]], ['rnd.track', '@mmd', '舞蹈播放', 'stage', 'none', [['off', '原地'], ['stage', '全屏居中']]],
   ['rnd.bustYaw', '@character', '水平旋转', 0, 'none', DEG(180)], ['rnd.bustPitch', '@character', '俯仰角度', 0, 'none', DEG(30)],
   ['rnd.bustDistance', '@character', '镜头距离', 1, 'none', { min: 0.5, max: 3, step: 0.05, format: 'percent' }],
   ['rnd.bustFov', '@character', '视场角', 35, 'none', { min: 20, max: 60, step: 1, format: 'degrees' }],

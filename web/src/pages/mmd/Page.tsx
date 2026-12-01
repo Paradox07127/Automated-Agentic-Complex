@@ -6,6 +6,7 @@ import { toast } from '../../shell/toast';
 import { ErrBar, Menu } from '../../ui';
 import { LoadBar, MicroLabel, TitleBar, TrainingRoom, WhiteCapsule } from '../../ui/game';
 import { usePageParams } from '../../features/character/feedback';
+import { saveSettings, useCharSettings } from '../character/settings';
 import { PLAY_REFUSED, playRefusedSeverity } from '../../features/character/labels';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
 import { useActionTransport } from '../../features/character/Transport';
@@ -97,6 +98,21 @@ export function MmdPage() {
   const ids = mine.map((a) => a.id);
   const setlist = useSetlist(current, ids, toast);
   const transport = useActionTransport(toast);
+  // 舞蹈播放: where the desktop plays a dance, a config.json row like the character page's.
+  const charSettings = useCharSettings(canAvatar);
+  const native = charSettings.q.data;
+  const trackRow = native?.rows['rnd.track'];
+  const track =
+    native && trackRow?.options
+      ? {
+          options: trackRow.options,
+          value: String(native.saved['rnd.track'] ?? trackRow.default),
+          onChange: (v: string) =>
+            void saveSettings({ 'rnd.track': v }, { ok: '已保存', fail: `未能保存「${trackRow.label}」` }, native.rows, toast).then(
+              (ok) => ok && charSettings.merge({ 'rnd.track': v }),
+            ),
+        }
+      : null;
   const desk = picked != null && transport.progress?.id === picked.id ? transport.progress : null;
   const controlStage = (c: PreviewControl) => void getBridge().avatar.preview.control(c).catch(() => {});
   const onDesk = desk != null || (looping?.character === current && looping.id === picked?.id);
@@ -194,6 +210,7 @@ export function MmdPage() {
                   loop={loopPick}
                   onLoop={setLoop}
                   onDesk={onDesk}
+                  track={track}
                   playOff={playOff}
                   onPlay={() => play(picked.id)}
                   onStop={stop}
