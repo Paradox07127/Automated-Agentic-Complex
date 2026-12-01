@@ -72,6 +72,27 @@ describe('角色页 · 总览', () => {
     expect(to).not.toHaveBeenCalled();
   });
 
+  it.each(['Escape', '取消', '关闭'])('returns focus to the roster after dismissing uninstall with %s', async (dismiss) => {
+    const remove = vi.spyOn(bridge.character, 'removePackage');
+    await mount();
+    const rosterKey = screen.getByRole('button', { name: /^切换角色/ });
+    await click(rosterKey);
+    const roster = within(screen.getByRole('dialog', { name: '全部角色' }));
+    const uninstall = roster.getByRole('button', { name: '卸载 示例甲' });
+    uninstall.focus();
+    await click(uninstall);
+    const confirm = screen.getByRole('dialog', { name: '卸载 示例甲？' });
+    expect(confirm.contains(document.activeElement)).toBe(true);
+    if (dismiss === 'Escape') {
+      await act(async () => void fireEvent.keyDown(document.activeElement!, { key: 'Escape' }));
+    } else {
+      await click(within(confirm).getByRole('button', { name: dismiss }));
+    }
+    expect(screen.queryByRole('dialog', { name: '卸载 示例甲？' })).toBeNull();
+    expect(document.activeElement).toBe(rosterKey);
+    expect(remove.mock.calls.filter(([request]) => typeof request === 'string')).toEqual([]);
+  });
+
   it('writes each rail item into the URL', async () => {
     const router = await mount();
     const steps: Array<[string, Record<string, string>]> = [

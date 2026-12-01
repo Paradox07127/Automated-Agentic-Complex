@@ -49,12 +49,12 @@ def revision(cid):
 
 
 def _stamps(paths):
-    """(st_ino, st_mtime_ns, st_size) of each path, None for a missing one."""
+    """File identity and timestamps of each path, None for a missing one."""
     result = []
     for path in paths:
         try:
             stat = path.stat()
-            result.append((stat.st_ino, stat.st_mtime_ns, stat.st_size))
+            result.append((stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size))
         except (FileNotFoundError, NotADirectoryError):
             result.append(None)
     return result
@@ -72,7 +72,7 @@ class Repository:
         self._checks = {}
         self._isolate_damage = isolate_damage
         self._verified = None  # (paths, stamps): the catalog, native bundle and definitions the last refresh hashed
-        self._cards = {}  # card path -> (st_mtime_ns, parsed card)
+        self._cards = {}  # card path -> (identity, parsed card, original bytes)
 
     def _refresh(self):
         verified = self._verified
@@ -81,7 +81,11 @@ class Repository:
         with self._refresh_lock:
             verified = self._verified
             if verified is None or _stamps(verified[0]) != verified[1]:
-                self._reload()
+                try:
+                    self._reload()
+                finally:
+                    paths = (package.root / package.card_ref["file"] for package in self._packages.values())
+                    self._cards = {path: cached for path in paths if (cached := self._cards.get(path)) is not None}
 
     def _reload(self):
         from character_library import Library, PackageError, contained
@@ -134,7 +138,7 @@ class Repository:
                     watch = list(dict.fromkeys((library.root / ref["file"], package.root / "character.json",
                                                 package.resolve(package.card_ref), package.resolve(package.lore_ref))))
                     seen = _stamps(watch)
-                    self._read_package_card(package)
+                    self._read_package_card(package, preparing=True)
                 except (ValueError, FileNotFoundError, NotADirectoryError, KeyError, TypeError, AttributeError, IndexError) as caught:
                     if str(caught).partition(":")[0] in {"runtime_symlink", "escaping_path", "invalid_path", "executable_payload",
                                                           "invalid_reference", "catalog_character_identity_mismatch"}:
@@ -212,14 +216,17 @@ class Repository:
 
     def _read_card(self, cid):
         """Parsed card from cache, parsed again (and validated) only when its file changed."""
-        return self._read_package_card(self.package(cid))
+        return self._read_package_card(self.package(cid))[1]
 
-    def _read_package_card(self, package):
+    def _read_package_card(self, package, *, preparing=False):
+        cards = self._cards
         path = package.resolve(package.card_ref)
-        stamp = path.stat().st_mtime_ns
-        cached = self._cards.get(path)
-        if cached is None or cached[0] != stamp:
-            card = json.loads(path.read_text(encoding="utf-8"))
+        # A new publication can reuse this path and its timestamps.
+        identity = (_stamps([path])[0], package.card_ref["sha256"])
+        cached = cards.get(path)
+        if cached is None or cached[0] != identity:
+            data = path.read_bytes()
+            card = json.loads(data.decode("utf-8"))
             lines = card.get("lines", {})
             if not isinstance(lines, dict):
                 raise ValueError("persona card lines must be an object mapping events to lists")
@@ -231,11 +238,14 @@ class Repository:
                             code in SUPPORTED and isinstance(text, str) and text.strip() for code, text in entry.items()):
                         raise ValueError(f"persona card lines.{event}[{index}] must map reply languages to non-empty text")
             validate_i18n(card)
-            cached = self._cards[path] = (stamp, card)
-        return cached[1]
+            cached = (identity, card, data)
+            # A reader that already holds a retired generation must not put it back in the cache.
+            if preparing or self._packages.get(package.id) is package:
+                cards[path] = cached
+        return cached
 
     def load_card(self, cid):
-        """A copy of the parsed card, parsed again (and its sha256 checked again) only when its file changed."""
+        """A copy of the parsed card."""
         return copy.deepcopy(self._read_card(cid))
 
     def named_cards(self):
@@ -255,7 +265,9 @@ class Repository:
         """All base and i18n character names, from the parsed cards without a copy."""
         return list(dict.fromkeys(name for card in self.named_cards().values() for name in
                                   [card["name"], *(entry["name"] for entry in card.get("i18n", {}).values() if "name" in entry)]))
-    def revision(self, cid): return hashlib.sha256(self.card_path(cid).read_bytes()).hexdigest()[:12]
+    def revision(self, cid):
+        """Hash the same card bytes used by the parser for the history revision."""
+        return hashlib.sha256(self._read_package_card(self.package(cid))[2]).hexdigest()[:12]
     def voice(self, cid):
         voice = self.package(cid).components.get("voice")
         return (voice["character"], voice["language"]) if voice else None

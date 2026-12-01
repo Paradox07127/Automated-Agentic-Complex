@@ -975,7 +975,11 @@ class Library:
         """What installing the package folder or archive at source would do, read from its character.json alone; nothing is
         extracted or written. relation is new, newer, older, same or same_version_different_content to the installed package."""
         source = Path(source)
-        if source.is_dir(): data = contained(source.resolve(), "character.json").read_bytes()
+        if source.is_dir():
+            definition = contained(source.resolve(), "character.json")
+            with definition.open("rb") as stream:
+                data = stream.read(MAX_DEFINITION_BYTES + 1)
+            need(len(data) <= MAX_DEFINITION_BYTES, "character_definition_too_large")
         else:
             need(source.is_file() and source.suffix.lower() == ".endfield-character", "unsupported_package_file")
             with zipfile.ZipFile(source) as archive:
@@ -1024,6 +1028,8 @@ class Library:
             need(isinstance(confirmation, str) and IMPORT_CONFIRMATION.fullmatch(confirmation), "invalid_payload")
             definition_sha, confirmed_target = confirmation.split(".")
         elif directory and host is None:
+            need(contained(source.resolve(), "character.json").stat().st_size <= MAX_DEFINITION_BYTES,
+                 "character_definition_too_large")
             return self.install(source, progress, replace=replace, repair=repair)
         need(directory or (source.is_file() and source.suffix.lower() == ".endfield-character"), "unsupported_package_file")
         selection = self._repair_selection(self.check(source)["id"]) if repair and confirmation is None else None
@@ -1062,6 +1068,8 @@ class Library:
                 with zipfile.ZipFile(source) as archive:
                     total = sum(item.file_size for item in archive.infolist() if not zip_file_manager_entry(item.filename))
                 safe_extract_zip(source, stage, max_files=MAX_FILES, max_bytes=MAX_BYTES, skip=zip_file_manager_entry, written=written)
+            staged = stage / "character.json"
+            need(not staged.is_file() or staged.stat().st_size <= MAX_DEFINITION_BYTES, "character_definition_too_large")
             package = Package(stage, digests=digests)
             expected = set(package.inventory) | {"character.json"}
             actual = {p.relative_to(stage).as_posix() for p in stage.rglob("*") if p.is_file()}

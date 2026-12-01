@@ -89,7 +89,7 @@ def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, back
     return doc
 
 
-def text_fixture(root, cid="aide"):
+def text_fixture(root, cid="aide", *, personality="brief"):
     """A package with only a persona: no render, game_data or ui components."""
     root.mkdir(parents=True)
     inventory = []
@@ -98,7 +98,7 @@ def text_fixture(root, cid="aide"):
         p = root / path; p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(data)
         ref = dict(file=path, sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data))
         inventory.append(ref); return ref
-    card = blob("persona/card.json", {"name": cid, "identity": "a desktop helper", "personality": "brief",
+    card = blob("persona/card.json", {"name": cid, "identity": "a desktop helper", "personality": personality,
         "relationship": "assistant", "knowledge": {"knows": "the supplied facts", "does_not_know": "unsupplied facts"},
         "tone_rules": [], "catchphrases": [], "do_dont": [], "canon": "fixture", "markers": "",
         "examples": [], "post_history_instructions": "stay brief"})
@@ -492,6 +492,81 @@ class CharacterLibraryTests(unittest.TestCase):
         path.write_bytes(after)
         os.utime(path, ns=(path.stat().st_atime_ns, path.stat().st_mtime_ns + 1_000_000))
         self.assertEqual(repository.names(), ["uno"])
+
+    def test_persona_and_revision_follow_a_same_path_reinstall_with_preserved_mtime(self):
+        from brain.characters import Repository
+
+        library = Library(self.root / "library")
+        first, second = self.root / "first", self.root / "second"
+        text_fixture(first)
+        definition = text_fixture(second, personality="stern")
+        card = second / "persona/card.json"
+        digest = definition["components"]["persona"]["card"]["sha256"]
+        same_mtime = (first / "persona/card.json").stat()
+        os.utime(card, ns=(same_mtime.st_atime_ns, same_mtime.st_mtime_ns))
+
+        result = self.install_command(first, library, sys.executable)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        repositories = [Repository(library.root / "current.json", isolate_damage=isolated) for isolated in (False, True)]
+        for repository in repositories:
+            self.assertEqual(repository.load_card("aide")["personality"], "brief")
+        installed = repositories[0].card_path("aide")
+        old_stamp = installed.stat()
+
+        removed = tool_command("character_tool.py", "remove", "aide", "--library", str(library.root))
+        self.assertEqual(removed.returncode, 0, removed.stderr)
+        result = self.install_command(second, library, sys.executable)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(repositories[0].card_path("aide"), installed)
+        # macOS clones preserve the source mtime. Keep the regression deterministic on other filesystems too.
+        if installed.stat().st_mtime_ns != old_stamp.st_mtime_ns:
+            os.utime(installed, ns=(old_stamp.st_atime_ns, old_stamp.st_mtime_ns))
+        self.assertEqual(installed.stat().st_mtime_ns, old_stamp.st_mtime_ns)
+        self.assertEqual(installed.stat().st_size, old_stamp.st_size)
+        for repository in repositories:
+            self.assertEqual(repository.load_card("aide")["personality"], "stern")
+            with mock.patch.object(Path, "read_bytes", side_effect=AssertionError("revision reread the parsed card")):
+                self.assertEqual(repository.revision("aide"), digest[:12])
+
+    def test_only_available_current_persona_generations_keep_cached_bytes(self):
+        from brain.characters import Repository
+
+        library = Library(self.root / "library")
+        first, second, sibling = (self.root / name for name in ("first", "second", "sibling"))
+        text_fixture(first)
+        definition = text_fixture(second, personality="careful")
+        definition["version"] = "2.0.0"
+        write_json(second / "character.json", definition)
+        text_fixture(sibling, "bravo")
+        library.install(first)
+        library.install(sibling)
+        repositories = [Repository(library.root / "current.json", isolate_damage=flag) for flag in (False, True)]
+        old_packages = [repository.package("aide") for repository in repositories]
+        old_card, sibling_card = (repositories[0].card_path(cid) for cid in ("aide", "bravo"))
+        for repository in repositories:
+            self.assertEqual(repository.load_card("aide")["personality"], "brief")
+            repository.load_card("bravo")
+            self.assertEqual(set(repository._cards), {old_card, sibling_card})
+        sibling_caches = [repository._cards[sibling_card] for repository in repositories]
+
+        library.upgrade(second, old_packages[0].sha256)
+        new_card = repositories[0].card_path("aide")
+        self.assertNotEqual(new_card, old_card)
+        self.assertTrue(old_card.is_file())  # Upgrade leaves the previous generation for startup cleanup.
+        for repository, previous, sibling_cache in zip(repositories, old_packages, sibling_caches):
+            self.assertEqual(repository.load_card("aide")["personality"], "careful")
+            self.assertEqual(set(repository._cards), {new_card, sibling_card})
+            self.assertIs(repository._cards[sibling_card], sibling_cache)
+            self.assertEqual(repository._read_package_card(previous)[1]["personality"], "brief")
+            self.assertNotIn(old_card, repository._cards)
+
+        library.remove("aide")
+        for repository, previous, sibling_cache in zip(repositories, old_packages, sibling_caches):
+            self.assertEqual(repository.ids(), ["bravo"])
+            with self.assertRaisesRegex(PackageError, "missing_or_escaping_file"):
+                repository._read_package_card(previous)
+            self.assertEqual(set(repository._cards), {sibling_card})
+            self.assertIs(repository._cards[sibling_card], sibling_cache)
 
     def test_live_import_cannot_change_an_existing_character_generation(self):
         library = Library(self.root / "library")
@@ -1713,6 +1788,103 @@ class CharacterLibraryTests(unittest.TestCase):
         archive = self.root / "big.endfield-character"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zip: zip.writestr("character.json", b" " * (17 * 1024 * 1024))
         with self.assertRaisesRegex(PackageError, "character_definition_too_large"): Library(self.root / "library").check(archive)
+
+    def test_package_check_has_the_same_definition_size_boundary_for_a_folder_and_zip(self):
+        source = self.root / "source"
+        text_fixture(source)
+        archive = self.root / "aide.endfield-character"
+        export_package(source, archive)
+        definition_size = (source / "character.json").stat().st_size
+        library = Library(self.root / "library")
+        for candidate in (source, archive):
+            with self.subTest(candidate=candidate.name):
+                with mock.patch.object(character_library, "MAX_DEFINITION_BYTES", definition_size):
+                    self.assertEqual(library.check(candidate)["relation"], "new")
+                with mock.patch.object(character_library, "MAX_DEFINITION_BYTES", definition_size - 1):
+                    with self.assertRaisesRegex(PackageError, "^character_definition_too_large$"):
+                        library.check(candidate)
+        self.assertFalse(library.root.exists())
+
+    def test_package_import_limits_only_the_candidate_definition_for_a_folder_and_zip(self):
+        source = self.root / "source"
+        text_fixture(source, "incoming")
+        definition = source / "character.json"
+        data = definition.read_bytes()
+        archive = self.root / "candidate.endfield-character"
+        old = self.root / "old"
+        text_fixture(old, "existing")
+        for use_archive in (False, True):
+            for over_limit in (False, True):
+                with self.subTest(archive=use_archive, over_limit=over_limit):
+                    definition.write_bytes(data + (b" " if over_limit else b""))
+                    if use_archive:
+                        archive.unlink(missing_ok=True)
+                        export_package(source, archive)
+                    candidate = archive if use_archive else source
+                    library = Library(self.root / f"library-{use_archive}-{over_limit}")
+                    library.install(old)
+                    pointer = library.root / library.catalog_name
+                    before = pointer.read_bytes()
+                    with mock.patch.object(character_library, "MAX_DEFINITION_BYTES", len(data)):
+                        if over_limit:
+                            with self.assertRaisesRegex(PackageError, "^character_definition_too_large$"):
+                                library.check(candidate)
+                            with mock.patch.object(character_library, "validate_pack") as validate:
+                                with self.assertRaisesRegex(PackageError, "^character_definition_too_large$"):
+                                    library.import_path(candidate, validate_with=sys.executable)
+                                validate.assert_not_called()
+                            self.assertEqual(pointer.read_bytes(), before)
+                            self.assertEqual(library.entries()[0]["id"], "existing")
+                        else:
+                            self.assertEqual(library.check(candidate)["relation"], "new")
+                            library.import_path(candidate, validate_with=sys.executable)
+                            self.assertEqual(library.check(candidate)["relation"], "same")
+                            self.assertEqual((library.package("incoming").root / "character.json").read_bytes(), data)
+                    self.assertEqual(list(library.root.glob(".importing-*")), [])
+
+    def test_folder_import_without_a_host_limits_the_definition_but_seed_and_export_keep_working(self):
+        source = self.root / "source"
+        text_fixture(source)
+        definition = source / "character.json"
+        data = definition.read_bytes()
+        library = Library(self.root / "library")
+        seed = Library(self.root / "seed")
+        with mock.patch.object(character_library, "MAX_DEFINITION_BYTES", len(data) - 1):
+            with self.assertRaisesRegex(PackageError, "^character_definition_too_large$"):
+                library.import_path(source)
+            self.assertFalse(library.root.exists())
+            seed.install(source)
+            self.assertEqual(seed.package("aide").id, "aide")
+            export_package(source, self.root / "aide.endfield-character")
+        with mock.patch.object(character_library, "MAX_DEFINITION_BYTES", len(data)):
+            library.import_path(source)
+            self.assertEqual((library.package("aide").root / "character.json").read_bytes(), data)
+
+    def test_full_import_rechecks_a_definition_that_grows_after_staging_starts(self):
+        for use_archive in (False, True):
+            with self.subTest(archive=use_archive):
+                source = self.root / f"source-{use_archive}"
+                text_fixture(source)
+                definition = source / "character.json"
+                data = definition.read_bytes()
+                archive = self.root / "selected.endfield-character"
+                if use_archive:
+                    export_package(source, archive)
+                candidate = archive if use_archive else source
+                library = Library(self.root / f"library-{use_archive}")
+                def changed(stage, fraction):
+                    if (stage, fraction) != ("read", 0.0):
+                        return
+                    definition.write_bytes(data + b" ")
+                    if use_archive:
+                        archive.unlink()
+                        export_package(source, archive)
+                with mock.patch.object(character_library, "MAX_DEFINITION_BYTES", len(data)):
+                    token = library.check(candidate, include_confirmation=True)["confirmation"]
+                    with self.assertRaisesRegex(PackageError, "^character_definition_too_large$"):
+                        library.import_path(candidate, validate_with=sys.executable, progress=changed, confirmation=token)
+                self.assertFalse((library.root / library.catalog_name).exists())
+                self.assertEqual(list(library.root.glob(".importing-*")), [])
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_folder_import_skips_file_manager_metadata(self):

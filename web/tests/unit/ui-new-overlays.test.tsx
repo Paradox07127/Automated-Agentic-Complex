@@ -1,21 +1,23 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Dialog } from '../../src/ui/Dialog';
+import { IconBtn } from '../../src/ui/IconBtn';
 import { InfoTip } from '../../src/ui/InfoTip';
+import { NumberField } from '../../src/ui/NumberField';
 import { Sheet } from '../../src/ui/Sheet';
 
 afterEach(cleanup);
 
 type Overlay = 'dialog' | 'sheet';
 
-function Harness({ kind, onClose }: { kind: Overlay; onClose?: () => void }) {
+function Harness({ kind, onClose, children }: { kind: Overlay; onClose?: () => void; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const close = () => {
     onClose?.();
     setOpen(false);
   };
-  const body = (
+  const body = children ?? (
     <>
       <input aria-label="名称" />
       <button type="button">选项</button>
@@ -72,6 +74,34 @@ for (const kind of ['dialog', 'sheet'] as const) {
         fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Tab' });
         expect(dialog.contains(document.activeElement)).toBe(true);
       }
+    });
+
+    it('respects negative tab indices and keeps disabled reasons reachable', () => {
+      render(
+        <Harness kind={kind}>
+          <button type="button" tabIndex={-2}>只用鼠标</button>
+          <NumberField label="分钟" value={30} min={1} max={60} onChange={() => {}} />
+          <IconBtn icon="refresh" label="重新读取" disabled disabledReason="后台没有运行" />
+        </Harness>,
+      );
+      const { trigger } = openFrom();
+      const input = screen.getByRole('spinbutton', { name: '分钟' });
+      const unavailable = screen.getByRole('button', { name: '重新读取' });
+      expect(document.activeElement).toBe(input);
+      fireEvent.keyDown(input, { key: 'Tab' });
+      expect(document.activeElement).toBe(unavailable);
+      expect(screen.getByRole('tooltip').textContent).toBe('后台没有运行');
+      fireEvent.keyDown(unavailable, { key: 'Tab', shiftKey: true });
+      expect(document.activeElement).toBe(input);
+      const step = screen.getByRole('button', { name: '增加分钟' });
+      step.focus();
+      fireEvent.keyDown(step, { key: 'Tab' });
+      expect(document.activeElement).toBe(unavailable);
+      step.focus();
+      fireEvent.keyDown(step, { key: 'Tab', shiftKey: true });
+      expect(document.activeElement).toBe(input);
+      fireEvent.keyDown(input, { key: 'Escape' });
+      expect(document.activeElement).toBe(trigger);
     });
 
     it('closes on Esc and gives focus back to the trigger', () => {

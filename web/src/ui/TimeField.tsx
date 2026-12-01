@@ -88,7 +88,10 @@ export function TimeField({ label, value, precision = 'minute', exclude, open: f
   const close = (save: boolean, next?: Parts) => {
     setOpen(false);
     if (save) commit(next);
-    else setDraft(null);
+    else {
+      setDraft(null);
+      typed.current = '';
+    }
   };
 
   const bump = (part: Part, by: number) => {

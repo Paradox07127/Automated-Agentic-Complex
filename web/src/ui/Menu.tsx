@@ -105,7 +105,8 @@ export function Menu({ label, items, icon, open: forced, align = 'left', narrowe
     };
   }, [openState, forced]);
 
-  useEffect(() => {
+  // Apply the highlighted item's focus before a click can close the menu and return focus to its trigger.
+  useLayoutEffect(() => {
     const el = focusOn != null && open && ready ? itemRefs.current[focusOn] : null;
     const box = pop.current;
     if (!el || !box) return;

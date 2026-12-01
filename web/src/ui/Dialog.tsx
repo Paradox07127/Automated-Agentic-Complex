@@ -23,6 +23,10 @@ export interface DialogProps {
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
+function tabStops(panel: HTMLElement): HTMLElement[] {
+  return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((control) => control.tabIndex >= 0);
+}
+
 // WebKit does not focus a clicked button, so activeElement at open time can be <body>; remember the pressed control instead.
 let lastPressed: HTMLElement | null = null;
 if (typeof document !== 'undefined') {
@@ -52,8 +56,7 @@ export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (
     const active = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     const prev = active ?? lastPressed;
     const el = panel.current;
-    const first = (el && initial?.(el))
-      ?? Array.from(el?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).find((n) => !n.closest('[data-part="head"], [data-stub="InfoTip"]'));
+    const first = el && (initial?.(el) ?? tabStops(el).find((n) => !n.closest('[data-part="head"], [data-stub="InfoTip"]')));
     (first ?? el)?.focus({ preventScroll: true });
     const self = {};
     openStack.push(self);
@@ -76,13 +79,16 @@ export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (
     if (e.key !== 'Tab' || !panel.current) return;
     // A nested overlay bubbles through this one in the React tree; it has already moved focus.
     if (e.defaultPrevented || !panel.current.contains(e.target as Node)) return;
-    const list = Array.from(panel.current.querySelectorAll<HTMLElement>(FOCUSABLE));
+    const list = tabStops(panel.current);
     e.preventDefault();
     if (list.length === 0) return;
     // Move focus ourselves on every Tab: WebKit's default order skips buttons and would leave the overlay.
-    const at = list.indexOf(document.activeElement as HTMLElement);
-    const next = e.shiftKey ? (at <= 0 ? list.length - 1 : at - 1) : (at + 1) % list.length;
-    list[next]?.focus({ preventScroll: true });
+    // A control reached by pointer can be outside the tab stops. Continue from its position in the DOM.
+    if (e.shiftKey) list.reverse();
+    const direction = e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+    const active = document.activeElement;
+    const next = active && list.find((control) => active.compareDocumentPosition(control) & direction);
+    (next ?? list[0])?.focus({ preventScroll: true });
   };
 }
 

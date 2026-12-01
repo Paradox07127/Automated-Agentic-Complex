@@ -163,6 +163,26 @@ describe('TimeField', () => {
     expect(onChange).toHaveBeenLastCalledWith(7 * 60 + 30);
   });
 
+  it.each([
+    { precision: 'minute', segment: '时', saved: 18 * 60 + 30, oldPart: 18, desired: 2 * 60 + 30 },
+    { precision: 'minute', segment: '分', saved: 18 * 60 + 30, oldPart: 30, desired: 18 * 60 + 2 },
+    { precision: 'hour', segment: '时', saved: 9 * 60, oldPart: 9, desired: 2 * 60 },
+  ] as const)('starts with a fresh digit after Escape in $precision $segment', ({ precision, segment, saved, oldPart, desired }) => {
+    const onChange = vi.fn();
+    render(<TimeField label="时间" value={saved} precision={precision} onChange={onChange} />);
+    const field = screen.getByRole('spinbutton', { name: `时间 ${segment}` });
+    field.focus();
+    fireEvent.keyDown(field, { key: '1' });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(field.getAttribute('aria-valuenow')).toBe(String(oldPart));
+    expect(document.activeElement).toBe(field);
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(field, { key: '2' });
+    expect(field.getAttribute('aria-valuenow')).toBe('2');
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(onChange.mock.calls).toEqual([[desired]]);
+  });
+
   it('changes the focused part with the arrow keys (Shift ×10) and saves when focus leaves', () => {
     const onChange = vi.fn();
     render(

@@ -35,6 +35,7 @@ export interface HeadStripProps {
 export function HeadStrip(p: HeadStripProps) {
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
+  const rosterKey = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => !boxRef.current?.contains(e.target as Node) && setOpen(false);
@@ -92,7 +93,7 @@ export function HeadStrip(p: HeadStripProps) {
       </div>
       <div ref={boxRef} className={styles.keys} data-g="bottomMenu">
         <span className={styles.list}>
-          <IconBtn icon="grid" label={cur ? `切换角色，当前 ${cur.name}` : '切换角色，当前无角色'} expanded={open} onClick={() => setOpen((v) => !v)} />
+          <IconBtn ref={rosterKey} icon="grid" label={cur ? `切换角色，当前 ${cur.name}` : '切换角色，当前无角色'} expanded={open} onClick={() => setOpen((v) => !v)} />
         </span>
         <span className={styles.bareKey}>
           <IconBtn icon="eye" label="隐藏界面" pressed={p.bare} onClick={() => (setOpen(false), p.onBare(!p.bare))} />
@@ -117,7 +118,12 @@ export function HeadStrip(p: HeadStripProps) {
               onPick={(c) => (setOpen(false), c.id !== p.current && p.onPick(c))}
               {...(p.onImport ? { onImport: () => (setOpen(false), p.onImport?.()) } : {})}
               {...(p.onImport && !getBridge().capabilities.filesOrFolderPicker ? { onImportFolder: () => (setOpen(false), p.onImport?.(true)) } : {})}
-              {...(p.onRemove ? { onRemove: (c: CharacterProfile) => (setOpen(false), p.onRemove?.(c)) } : {})}
+              {...(p.onRemove ? { onRemove: (c: CharacterProfile) => {
+                // The row disappears before confirmation opens. Give the dialog a connected return target.
+                rosterKey.current?.focus({ preventScroll: true });
+                setOpen(false);
+                p.onRemove?.(c);
+              } } : {})}
               {...(p.onExport ? { onExport: (c: CharacterProfile) => (setOpen(false), p.onExport?.(c)) } : {})}
             />
           </div>
