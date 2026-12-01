@@ -33,6 +33,22 @@ class MemoryCursorTests(unittest.TestCase):
         restarted.run_once();self.assertFalse(restarted.sources())
         self.assertEqual(int(self.server.memory.setting('agent_memory_history_cursor')),230)
 
+    def test_unavailable_owner_waits_without_blocking_the_next_owner(self):
+        now=time.time()
+        for ident,cid in (('held','birch'),('ready','aster')):
+            self.server.history.record(turn_id=ident,source='text',character_id=cid,persona_revision='v1',
+                user_text='记录具体安排'+ident,reply='收到',state='completed',started_at=now)
+        held=self.pipeline.sources()[0]['_history_id']
+        characters=self.server.characters;available=characters.available
+        with patch.object(characters,'available',side_effect=lambda cid:cid!='birch' and available(cid)):
+            self.assertIsNotNone(self.pipeline.run_once())
+            self.assertFalse(self.pipeline.sources())
+        self.assertLess(int(self.server.memory.setting('agent_memory_history_cursor') or 0),held)
+        self.assertEqual([row['source_id'] for row in self.pipeline.sources()],['history:held'])
+        self.assertIsNotNone(self.pipeline.run_once())
+        self.assertFalse(self.pipeline.sources())
+        self.assertEqual(int(self.server.memory.setting('agent_memory_history_cursor')),held+1)
+
     def test_cancelled_turn_keeps_user_words_but_never_cancelled_answer(self):
         self.server.history.record(turn_id='cancelled',source='text',character_id='aster',persona_revision='v1',
             user_text='请记住周五需要交付报告',reply='已经替你发送了',state='cancelled',started_at=time.time()-8*3600)

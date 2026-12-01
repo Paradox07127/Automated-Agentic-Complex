@@ -812,7 +812,54 @@ class CharacterLibraryTests(unittest.TestCase):
                 self.assertEqual(scene['file'].split('/')[1], 'bravo' if remove else 'alpha')
                 self.assertEqual(hashlib.sha256((library.root / scene['file']).read_bytes()).hexdigest(), scene['sha256'])
 
-    def test_repair_with_a_damaged_sibling_preserves_alias_and_normal_import_rules(self):
+    def test_damaged_packages_do_not_block_installing_replacing_or_removing_another_character(self):
+        for operation in ('add', 'replace', 'remove'):
+            with self.subTest(operation=operation):
+                root = self.root / operation
+                library, before, packages, _ = self.two_damaged_packages(root)
+                damaged = {cid: {file: file.read_bytes() for file in packages[cid].root.rglob('*') if file.is_file()}
+                           for cid in ('alpha', 'bravo')}
+                if operation == 'add':
+                    text_fixture(root / 'delta', 'delta')
+                    after = library.install(root / 'delta')
+                    ids = ['alpha', 'bravo', 'cedar', 'delta']
+                elif operation == 'replace':
+                    definition = text_fixture(root / 'incoming', 'cedar', personality='changed')
+                    definition['version'] = '1.1.0'
+                    write_json(root / 'incoming/character.json', definition)
+                    after = library.install(root / 'incoming', replace=True)
+                    self.assertEqual(library.package('cedar').version, '1.1.0')
+                    ids = ['alpha', 'bravo', 'cedar']
+                else:
+                    after = library.remove('cedar')
+                    ids = ['alpha', 'bravo']
+                self.assertEqual([row['id'] for row in after['characters']], ids)
+                self.assertEqual(after['characters'][:2], before['characters'][:2])
+                self.assertEqual(library.snapshot(), after)
+                for cid, files in damaged.items():
+                    self.assertEqual({file: file.read_bytes() for file in packages[cid].root.rglob('*') if file.is_file()}, files)
+                self.assertEqual([row['id'] for row in library.damaged_entries()], ['alpha', 'bravo'])
+                # The other roles are text-only, so the damaged roles' native projection is the whole aggregate.
+                self.assertEqual((library.root / after['native_bundle']['file']).read_bytes(),
+                                 (library.root / before['native_bundle']['file']).read_bytes())
+
+    def test_removing_a_rendered_character_keeps_its_damaged_sibling_unread(self):
+        library = Library(self.root / 'library')
+        for cid in ('one', 'two'):
+            fixture(self.root / cid, cid); library.install(self.root / cid)
+        damaged = library.package('one').root
+        (damaged / 'persona/card.json').write_bytes(b'{')
+        files = {file: file.read_bytes() for file in damaged.rglob('*') if file.is_file()}
+        before = library.snapshot()
+        after = library.remove('two')
+        self.assertEqual(after['characters'], before['characters'][:1])
+        self.assertEqual({file: file.read_bytes() for file in damaged.rglob('*') if file.is_file()}, files)
+        self.assertEqual([row['id'] for row in library.damaged_entries()], ['one'])
+        old, new = (json.loads((library.root / snapshot['native_bundle']['file']).read_bytes()) for snapshot in (before, after))
+        self.assertEqual(new['characters'], old['characters'][:1])
+        self.assertEqual(new['files'], [ref for ref in old['files'] if ref['file'].startswith('packages/one/')])
+
+    def test_repair_with_a_damaged_sibling_keeps_the_alias_rule(self):
         library, before, _, _ = self.two_damaged_packages(self.root)
         source = self.root / 'alpha'
         path = source / 'character.json'
@@ -821,10 +868,6 @@ class CharacterLibraryTests(unittest.TestCase):
         write_json(path, definition)
         with self.assertRaisesRegex(PackageError, 'alias_collision'):
             library.install(source, replace=True, repair=True)
-        other = self.root / 'another'
-        text_fixture(other, 'another')
-        with self.assertRaisesRegex(PackageError, 'file_length_mismatch'):
-            library.install(other)
         self.assertEqual(library.snapshot(), before)
 
     def test_damage_recovery_rejects_unknown_definition_or_native_scene(self):
@@ -1093,9 +1136,8 @@ class CharacterLibraryTests(unittest.TestCase):
                 if operation == "remove_with_cleanup":
                     self.assertEqual(character_library.read_json(library.uninstall_path("alpha"))["stage"], "facts")
 
-    def test_cli_keeps_ordinary_error_for_preparation_and_post_sync_faults(self):
-        cases = (("replace", "pointer_replace"), ("replace", "native_sync"), ("remove_with_cleanup", "authorization_sync"),
-                 ("repair", "post_sync_cleanup"), ("damaged_remove", "post_sync_cleanup"))
+    def test_cli_keeps_ordinary_error_for_preparation_faults(self):
+        cases = (("replace", "pointer_replace"), ("replace", "native_sync"), ("remove_with_cleanup", "authorization_sync"))
         for operation, phase in cases:
             with self.subTest(operation=operation, phase=phase):
                 library, before, packages, args = self.publication_case(self.root / f"{operation}-{phase}", operation)
@@ -1110,19 +1152,14 @@ class CharacterLibraryTests(unittest.TestCase):
                     if path == (library.root if phase == "native_sync" else library.uninstall_dir):
                         raise error
                     synchronize(path)
-                def fail_cleanup(owner, _recovery, published):
-                    self.assertEqual(owner.snapshot(), published)
-                    raise error
                 if phase == "pointer_replace":
                     fault = mock.patch.object(character_library.fsutil.os, "replace", side_effect=fail_replace)
-                elif phase == "post_sync_cleanup":
-                    fault = mock.patch.object(Library, "_recovery_still_owns_old_generation", fail_cleanup)
                 else:
                     fault = mock.patch.object(character_library, "sync_directory", side_effect=fail_sync)
                 with fault:
                     status, result, stderr = self.publication_tool(args)
                 self.assertEqual((status, result, stderr), (2, [], f"invalid_package: OSError: {error}\n"))
-                self.assertEqual(library.snapshot() == before, phase != "post_sync_cleanup")
+                self.assertEqual(library.snapshot(), before)
                 self.assertTrue(packages["alpha"].root.is_dir())
                 self.assertTrue((library.root / before["native_bundle"]["file"]).is_file())
 
@@ -1182,31 +1219,10 @@ class CharacterLibraryTests(unittest.TestCase):
                 write_json(library.root / 'current.json', newer)
             write_json(path, value)
         with mock.patch.object(character_library, 'write_json', side_effect=republish):
-            with self.assertRaisesRegex(PackageError, 'catalog changed during recovery'):
+            with self.assertRaisesRegex(PackageError, 'catalog changed during publication'):
                 library.remove('alpha', damaged_selection=selection)
         self.assertEqual(library.snapshot(), newer)
         self.assertTrue(packages['alpha'].root.exists())
-
-    def test_damage_recovery_does_not_remove_a_generation_replaced_after_publication(self):
-        for remove in (False, True):
-            with self.subTest(remove=remove):
-                root = self.root / str(remove)
-                library, _, packages, selection = self.two_damaged_packages(root)
-                previous = packages['alpha'].root
-                marker = previous / 'outside-writer'
-                def reuse_after_commit(path, value):
-                    write_json(path, value)
-                    if path.name == 'current.json':
-                        previous.rename(root / 'old')
-                        previous.mkdir()
-                        marker.write_bytes(b'bystander')
-                with mock.patch.object(character_library, 'write_json', side_effect=reuse_after_commit):
-                    if remove:
-                        final = library.remove('alpha', damaged_selection=selection)
-                    else:
-                        final = library.install(root / 'alpha', replace=True, repair=True)
-                self.assertEqual(library.snapshot(), final)
-                self.assertEqual(marker.read_bytes(), b'bystander')
 
     def test_damage_recovery_rejects_a_selected_generation_reused_while_staging(self):
         library, before, packages, _ = self.two_damaged_packages(self.root)
@@ -1222,20 +1238,6 @@ class CharacterLibraryTests(unittest.TestCase):
             library.import_path(archive, progress=replace_while_staging, replace=True, repair=True)
         self.assertEqual(library.snapshot(), before)
         self.assertEqual((previous / 'persona/card.json').read_bytes(), b'{')
-
-    def test_damage_recovery_refuses_publication_if_the_prepared_replacement_disappears(self):
-        library, before, packages, _ = self.two_damaged_packages(self.root)
-        original = packages['alpha'].root
-        def prune_prepared(path, value):
-            write_json(path, value)
-            if path.name.startswith('native-'):
-                new, = (candidate for candidate in original.parent.iterdir() if candidate != original)
-                shutil.rmtree(new)
-        with mock.patch.object(character_library, 'write_json', side_effect=prune_prepared):
-            with self.assertRaisesRegex(PackageError, 'missing_or_escaping_file'):
-                library.install(self.root / 'alpha', replace=True, repair=True)
-        self.assertEqual(library.snapshot(), before)
-        self.assertTrue(original.exists())
 
     def test_locked_remove_rejects_an_older_damage_selection_after_repair(self):
         for in_place in (False, True):

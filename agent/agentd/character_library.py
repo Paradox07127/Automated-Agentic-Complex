@@ -855,10 +855,13 @@ class Library:
         return SimpleNamespace(root=root, id=cid, aliases=aliases, render_enabled=native_ref is not None,
                                native_ref=native_ref, native=native, native_entry=native_entry)
 
-    def _recovery_survivors(self, before, target, selection):
-        entries = [entry for entry in before["characters"] if entry is not target]
-        survivors, unavailable = [], set()
-        for entry in entries:
+    def _survivors(self, before, target):
+        """Every catalog entry but target, loaded; a damaged one is carried forward with its row, its package unread.
+        Returns the survivors and the retained catalog rows by ID."""
+        survivors, retained = [], {}
+        for entry in before["characters"]:
+            if entry is target:
+                continue
             try:
                 survivors.append(self.load_entry(entry))
             except (ValueError, FileNotFoundError, NotADirectoryError, KeyError, TypeError, AttributeError, IndexError) as error:
@@ -869,20 +872,14 @@ class Library:
                     raise
                 root = self.damaged_root(entry)
                 survivors.append(self._retained_publication(entry, root))
-                unavailable.add(entry["id"])
-        recovery = None
-        if unavailable:
-            recovery = SimpleNamespace(before=before, entries=entries, target=target, selection=selection, survivors=survivors)
-            self._check_recovery(recovery)
-        return survivors, unavailable, recovery
+                retained[entry["id"]] = entry
+        if retained:
+            self._check_retained(before, survivors, retained)
+        return survivors, retained
 
-    def _check_recovery(self, recovery):
-        before = recovery.before
-        need(self.snapshot() == before, "invalid_package: catalog changed during recovery")
-        _, root = self.load_or_damage(recovery.target)
-        need(root is not None, "invalid_package: the selected package is no longer damaged")
-        need(self.damage_selection(recovery.target, root) == recovery.selection, "invalid_package: the selected package has changed")
-        _check_aliases(recovery.survivors)
+    def _check_retained(self, before, survivors, retained):
+        """A retained role republishes the native projection of its pinned manifest; it must be what the catalog published."""
+        _check_aliases(survivors)
         aggregate = _pinned_metadata(self.root, before["native_bundle"], "native_catalog_sha_mismatch")
         need(isinstance(aggregate, dict) and aggregate.get("schema") == "metal-native-character-bundle/v1"
              and set(aggregate).issubset({"schema", "characters", "files", "scene"})
@@ -923,9 +920,9 @@ class Library:
             need(_matches_ref(files.get(scene["file"], {}), scene), "native_reference_not_indexed")
             scene_owner = owner(scene["file"])
             need(scene_owner in entries, "invalid_native_scene")
-        for catalog_entry, survivor in zip(recovery.entries, recovery.survivors, strict=True):
-            kept = self._retained_publication(catalog_entry, survivor.root)
-            need(kept.aliases == survivor.aliases, "invalid_package: retained aliases changed during recovery")
+        for kept in survivors:
+            if kept.id not in retained:
+                continue
             entry, owned_files, declared_scene = self._native_projection(kept)
             need(entry == entries.get(kept.id) and owned_files == by_role.get(kept.id, {}),
                  "invalid_package: retained native manifest disagrees with the published catalog")
@@ -933,17 +930,6 @@ class Library:
                 need(scene is not None and scene["sha256"] == declared_scene["sha256"], "shared_scene_identity_mismatch")
             if scene_owner == kept.id:
                 need(declared_scene == scene, "invalid_native_scene")
-            # Compare against what will be published, including a contribution whose file was not chosen in the aggregate.
-            need(self._native_projection(survivor) == (entry, owned_files, declared_scene),
-                 "invalid_package: retained native manifest changed during recovery")
-
-    def _recovery_still_owns_old_generation(self, recovery, snapshot):
-        need(self.snapshot() == snapshot, "invalid_package: catalog changed after recovery publication")
-        try:
-            root = self.damaged_root(recovery.target)
-            return self.damage_selection(recovery.target, root) == recovery.selection
-        except (PackageError, OSError):
-            return False
 
     def damaged_entries(self):
         """The entries that the recovery UI can offer to replace or remove."""
@@ -1101,16 +1087,13 @@ class Library:
                 baseline = self._import_target_identity(package.id, target, current, damage_selection)
                 need(baseline == _confirmed_target, "character_changed: installed generation differs from confirmation")
                 selection = damage_selection
-            unavailable, recovery = set(), None
             if repair:
                 need(damaged is not None, 'invalid_package: the selected package is no longer damaged')
                 need(replace, 'character_installed_requires_replace')
                 need(damage_selection == selection, 'invalid_package: the selected package has changed')
-                old, unavailable, recovery = self._recovery_survivors(before, target, selection)
-            else:
-                old = [current if entry is target else self.load_entry(entry)
-                       for entry in entries if entry is not target or current is not None]
+            old, retained = self._survivors(before, target)
             if current is not None:
+                old.append(current)
                 if current.sha256 == package.sha256: return before
                 need(replace or current.version != package.version, "same_version_different_content")
                 need(replace, "character_installed_requires_replace")
@@ -1119,7 +1102,7 @@ class Library:
                 # Nothing in the damaged generation can serve as canonical bytes for its replacement.
                 self.resources = ResourceRepository()
             for existing in old:
-                if existing.id in unavailable:
+                if existing.id in retained:
                     continue
                 for ref in existing.inventory.values():
                     self.resources.register(contained(existing.root, ref['file']), ref)
@@ -1127,14 +1110,13 @@ class Library:
             packages = self.materialize(old, package, deep=verified is None, private=verified is not None,
                                         damaged=damaged)
             if progress: progress("publish", 0.95)
-            snapshot = self.publish(packages, recovery=recovery, target=package.id)
-            may_remove_old = recovery is None or self._recovery_still_owns_old_generation(recovery, snapshot)
+            snapshot = self.publish(packages, before=before, retained=retained, target=package.id)
             # The installed entry fences off old cleanup even if its receipt cannot be discarded here.
             with suppress(OSError):
                 self.discard_uninstall(package.id)
             # What a running process still holds open stays until the shell prunes the library at the next launch.
             previous = damaged if damaged is not None else current.root if current is not None else None
-            if previous is not None and may_remove_old: shutil.rmtree(previous, ignore_errors=True)
+            if previous is not None: shutil.rmtree(previous, ignore_errors=True)
             return snapshot
 
     def remove(self, character, cleanup=None, *, damaged_selection=None):
@@ -1151,12 +1133,10 @@ class Library:
                 need(root is not None, 'invalid_package: the selected package is no longer damaged')
                 need(self.damage_selection(target, root) == damaged_selection,
                      'invalid_package: the selected package has changed')
-                remaining, _, recovery = self._recovery_survivors(before, target, damaged_selection)
             else:
                 self.load_entry(target)
                 root = self.root / 'packages' / character
-                remaining = [self.load_entry(entry) for entry in entries if entry is not target]
-                recovery = None
+            remaining, retained = self._survivors(before, target)
             # Authorization must survive the catalog publication. A still-installed ID is never eligible for cleanup.
             # Every later removal replaces or discards this record before making the ID absent again.
             if cleanup is None:
@@ -1166,12 +1146,11 @@ class Library:
                 need(UNINSTALL_INTENT.fullmatch(intent) is not None, "invalid_payload")
                 write_json(self.uninstall_path(character), {"intent": intent, "stage": "facts",
                            "state_dir": os.path.normcase(str(Path(state_dir).resolve()))})
-            snapshot = self.publish(remaining, recovery=recovery, target=character)
+            snapshot = self.publish(remaining, before=before, retained=retained, target=character)
             # What a running process still holds open stays until the shell prunes the library at the next launch.
-            if recovery is None or self._recovery_still_owns_old_generation(recovery, snapshot):
-                shutil.rmtree(root, ignore_errors=True)
-                if damaged_selection is not None:
-                    with suppress(OSError): root.parent.rmdir()
+            shutil.rmtree(root, ignore_errors=True)
+            if damaged_selection is not None:
+                with suppress(OSError): root.parent.rmdir()
             return snapshot
 
     def upgrade(self, source, base_sha256):
@@ -1183,7 +1162,8 @@ class Library:
         package = Package(source)
         with (self.root / ".lock").open("a", encoding="utf-8") as lock:
             lock_file(lock)
-            old = self.packages()
+            before = self.snapshot()
+            old = [self.load_entry(entry) for entry in before["characters"]]
             current = next((x for x in old if x.id == package.id), None)
             need(current is not None, "unknown_character")
             need(current.sha256 == base_sha256, "upgrade_base_changed")
@@ -1191,7 +1171,7 @@ class Library:
             for existing in old:
                 for ref in existing.inventory.values():
                     self.resources.register(contained(existing.root, ref['file']), ref)
-            return self.publish(self.materialize(old, package, deep=False))
+            return self.publish(self.materialize(old, package, deep=False), before=before)
 
     def materialize(self, old, package, deep=True, private=False, damaged=None):
         """Copy package to a new packages/<id>/<version> under the held lock, or packages/<id>/<version>-<sha256 prefix> while the
@@ -1240,9 +1220,10 @@ class Library:
             scene = dict(scene["objects"], file=str(prefix / scene["objects"]["file"]))
         return entry, files, scene
 
-    def publish(self, packages, default=None, *, recovery=None, target=None):
+    def publish(self, packages, default=None, *, before=None, retained=None, target=None):
+        # before: the catalog this locked operation read; retained: the rows of carried-forward roles by ID.
         if default is not None: need(default in {p.id for p in packages}, "unknown_default_character")
-        retained = {entry["id"]: entry for entry in recovery.entries} if recovery is not None else {}
+        retained = retained or {}
         entries, native_entries, native_files, scene = [], [], {}, None
         for package in sorted(packages, key=lambda x: x.id):
             prefix = package.root.relative_to(self.root).as_posix()
@@ -1263,23 +1244,17 @@ class Library:
                       files=[native_files[k] for k in sorted(native_files)], **(dict(scene=scene) if scene else {}))
         native_bytes = json_bytes(native); sha = hashlib.sha256(native_bytes).hexdigest()
         native_file = "native-" + sha + ".json"; write_json(self.root / native_file, native)
-        if recovery is not None:
-            # A prepared replacement must still exist when the pointer is swapped.
-            for row in entries:
-                if row["id"] not in retained:
-                    self.load_entry(row)
-            _pinned_metadata(self.root, dict(file=native_file, sha256=sha, byte_count=len(native_bytes)), "native_catalog_sha_mismatch")
-            self._check_recovery(recovery)
         if default is None and packages:
-            previous_default = (recovery.before if recovery is not None else self.snapshot()).get('default_character')
+            previous_default = (before if before is not None else self.snapshot()).get('default_character')
             default=previous_default if previous_default in {p.id for p in packages} else packages[0].id
         # An empty library has no default_character.
         payload = dict(schema="endfield-character-library/v1", characters=entries,
                        native_bundle=dict(file=native_file, sha256=sha, byte_count=len(native_bytes)),
                        **(dict(default_character=default) if default is not None else {}))
         snapshot = dict(payload, revision=hashlib.sha256(json_bytes(payload)).hexdigest())
-        if recovery is not None:
-            need(self.snapshot() == recovery.before, "invalid_package: catalog changed during recovery")
+        if before is not None:
+            # Every publisher holds the library lock; only a writer outside it can have changed the catalog.
+            need(self.snapshot() == before, "invalid_package: catalog changed during publication")
         try:
             write_json(self.root / CURRENT_CATALOG, snapshot)
         except CatalogSyncUnconfirmed as error:

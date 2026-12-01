@@ -126,12 +126,14 @@ class MemoryPipeline:
         cutoff = float(s.memory.setting('agent_memory_since') or 0)
         result = []
         knowledge = c.knowledge()
+        # An installed owner whose package is unavailable keeps her sources pending until it is repaired.
+        held = {cid for cid in s.characters.ids() if not s.characters.available(cid)}
         if s.history:
             from personal.history import SELECT, COLUMNS
             cursor = int(s.memory.setting('agent_memory_history_cursor') or 0)
             # Ascending immutable row IDs survive restarts and arbitrary backlogs.
             # The cursor only passes unprocessed eligible rows in the commit below.
-            after = cursor
+            after, held_row = cursor, None
             while len(result) < 12:
                 with s.history.lock:
                     rows = s.history.db.execute(SELECT + ' WHERE id>? ORDER BY id LIMIT 200', (after,)).fetchall()
@@ -147,11 +149,17 @@ class MemoryPipeline:
                         processed = s.memory.db.execute('SELECT version FROM agent_memory_processed WHERE source_id=?', (item['source_id'],)).fetchone()
                     version = digest({k:v for k,v in knowledge.sanitize(item, part='memory_source').items() if k not in ('at','_history_id')})
                     if processed and processed[0] in ('forgotten', version, 'quarantined:'+version): continue
+                    if item['character_id'] in held:
+                        if held_row is None: held_row = row['id']
+                        continue
+                    # A line after a held one is recorded as processed but cannot move the cursor past the held line.
+                    if held_row is not None: del item['_history_id']
                     result.append(item)
                     if len(result) >= 12: break
                 if len(rows) < 200: break
-            if not result and after > cursor:
-                s.memory.set_setting('agent_memory_history_cursor', str(after))
+            reach = after if held_row is None else held_row - 1
+            if not result and reach > cursor:
+                s.memory.set_setting('agent_memory_history_cursor', str(reach))
         if c.jobs:
             for job in reversed(c.jobs.store.results_since(cutoff)):
                 if not job['payload']: continue
@@ -183,6 +191,7 @@ class MemoryPipeline:
                 versioned={**versioned,'content':content}
             version = digest(versioned)
             if processed.get(item['source_id']) in (version,'forgotten','quarantined:'+version): continue
+            if item.get('character_id') in held: continue
             # Stop at the first different owner so the committed cursor never skips her lines.
             if selected and selected[0].get('character_id') != item.get('character_id'):
                 break
