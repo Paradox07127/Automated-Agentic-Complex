@@ -46,6 +46,7 @@ inline const std::vector<Op>& ops() {
         {"shutdown", Platforms::both, {}, {}, {}},
         {"screens.list", Platforms::both, {}, {}, {}},
         {"windows.list", Platforms::both, {}, {{"pid", "int+"}, {"layer0_only", "bool"}, {"include_titles", "bool"}}, {}},
+        {"windows.nudge", Platforms::both, {{"pid", "int+"}, {"window_id", "int+"}, {"expected", "rect"}, {"direction", "int"}, {"contact_y", "num"}}, {}, {}},
         {"windows.at_point", Platforms::both, {{"point", "point"}}, {{"exclude_pids", "arr<int+>"}, {"layer0_only", "bool"}, {"include_titles", "bool"}}, {}},
         {"workspace.watch", Platforms::both, {{"enabled", "bool"}}, {}, {}},
         {"attention.sample", Platforms::both, {}, {{"include_titles", "bool"}, {"include_input", "bool"}, {"include_audio", "bool"}, {"signals_only", "bool"}, {"include_media", "bool"}}, {}},

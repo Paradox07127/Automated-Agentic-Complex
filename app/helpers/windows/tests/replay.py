@@ -740,6 +740,8 @@ def aim(request, helper, target, window):
             params['pid'] = os.getpid()
         else:
             params['app_id'] = ABSENT_APP
+    elif op == 'windows.nudge':
+        params.update(pid=helper.proc.pid, window_id=2147483647)
     elif op == 'windows.at_point' and params.get('include_titles'):
         bounds = (target or {}).get('bounds')
         params['point'] = ({'x': bounds['x'] + bounds['width'] // 2, 'y': bounds['y'] + bounds['height'] // 2}
@@ -853,6 +855,9 @@ def check_ocr(checks, name, request, got, target):
 
 def check_answer(checks, name, request, got, hello, helper, target, window):
     op, params = request['op'], request['params']
+    if op == 'windows.nudge':
+        checks.expect(got.get('error', {}).get('code') == 'window_gone', f'{name} refuses a stale window')
+        return
     if op in CAPTURES:
         return check_capture(checks, name, request, got, target, window)
     if op == 'ocr.recognize':
@@ -2077,6 +2082,26 @@ def desktop_surfaces(exe, checks, window):
 
     def at(order, hwnd):
         return order.index(hwnd) if hwnd in order else None
+
+    # A character only moves this replay's own standard window. Read back DWM bounds independently.
+    def frame():
+        reply = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'windows.list', 'params': {'pid': os.getpid()}})
+        return next((w['bounds'] for w in reply['result']['windows'] if w['window_id'] == window.hwnd), None)
+
+    def push(bounds, direction):
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'windows.nudge', 'params':
+            {'pid': os.getpid(), 'window_id': window.hwnd, 'direction': direction, 'expected': bounds, 'contact_y': bounds['y']+48}}) or {}
+
+    before = frame()
+    if before:
+        reply = push(before, 1)
+        time.sleep(0.15)
+        after = frame()
+        checks.expect(reply.get('result', {}).get('moved') and after and after['x'] > before['x'] and after['y'] == before['y'],
+                      'desktop push moves the replay window horizontally', str((reply, before, after)))
+        if after and after != before:
+            checks.expect(push(before, 1).get('error', {}).get('code') == 'window_gone', 'desktop push refuses stale bounds')
+            checks.expect(push(after, -1).get('result', {}).get('moved'), 'desktop push returns the replay window')
 
     second_first, first_first = raised(window.second), raised(window.hwnd)
     checks.expect(at(second_first, window.second) is not None and at(second_first, window.hwnd) is not None

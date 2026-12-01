@@ -48,7 +48,7 @@ describe('sections', () => {
     const titles = (tab: CharTab) => CHAR_SECTIONS.filter((s) => s.tab === tab).map((s) => s.title);
     expect(titles('behavior')).toEqual(['常用', '窗口互动', '触碰与注视', '表现', '桌面浮层']);
     expect(CHAR_SECTIONS.find((s) => s.title === '常用')?.rows).toEqual(['beh.stay', 'beh.framing', 'beh.range', 'avatar_click']);
-    expect(CHAR_SECTIONS.find((s) => s.title === '窗口互动')?.rows).toEqual(['beh.sit', 'beh.lean', 'beh.inertia']);
+    expect(CHAR_SECTIONS.find((s) => s.title === '窗口互动')?.rows).toEqual(['beh.depth', 'beh.sit', 'beh.lean', 'beh.push', 'beh.inertia']);
     expect(CHAR_SECTIONS.find((s) => s.title === '表现')?.rows).toEqual(['beh.watch', 'beh.physics', 'beh.face', 'beh.mood']);
     expect(titles('render')).toEqual(['画质与性能', '主光与轮廓', '阴影与景深', '环境光', '镜头', '天气', '场景']);
     expect(CHAR_SECTIONS.find((s) => s.title === '画质与性能')?.rows).toEqual(['rnd.fps', 'rnd.idle', 'rnd.batt', 'rnd.aa', 'rnd.shadow', 'rnd.size']);

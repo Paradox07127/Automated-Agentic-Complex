@@ -700,6 +700,9 @@ export function outboundProblem(m: C3Message, both: (c: string) => boolean): str
     case 'covered':
       if (m.window_id === null) return only(m, ['v', 'type', 'window_id']) ? null : 'field';
       return atLeast(m.window_id, 1) && atLeast(m.generation, 1) && rect(m.frame) ? null : 'field';
+    case 'window_play':
+      return both('window_play') && Array.isArray(m.rects) && m.rects.length <= 8 && m.rects.every(rect)
+        && [m.peek, m.push, m.climb].every(v => inRange(v, -1, 1)) ? null : 'window_play';
     case 'pass_through':
       return Array.isArray(m.rects) && m.rects.length <= 8 && m.rects.every(rect) ? null : 'rects';
     case 'attention_side':

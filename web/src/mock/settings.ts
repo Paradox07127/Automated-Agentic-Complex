@@ -67,7 +67,7 @@ const ROWS: Row[] = [
   ['beh.framing', '@character', '展示方式', 'full', 'none', [['full', '全身'], ['bust', '半身']]],
   ['beh.range', '@character', '活动范围', 'fullscreen', 'avatar', [['window', '小窗口'], ['fullscreen', '全屏']]],
   ['rnd.fps', '@character', '帧率上限', '60', 'none', [['60', '60 fps'], ['45', '45 fps'], ['30', '30 fps']]],
-  ['beh.sit', '@character', '允许坐在窗口顶部', true, 'none'], ['beh.lean', '@character', '允许扶靠窗口边缘', true, 'none'], ['beh.mouse', '@character', '注视鼠标指针', true, 'none'],
+  ['beh.sit', '@character', '允许坐在窗口顶部', true, 'none'], ['beh.depth', '@character', '窗口遮挡与探身', true, 'none'], ['beh.push', '@character', '允许角色轻推窗口', false, 'none'], ['beh.lean', '@character', '允许扶靠窗口边缘', true, 'none'], ['beh.mouse', '@character', '注视鼠标指针', true, 'none'],
   ['beh.touch', '@character', '分区域触碰响应', true, 'none'], ['beh.pat', '@character', '头部抚摸互动', true, 'none'],
   ['beh.pinch', '@character', '脸颊捏持互动（按住脸颊拖动）', false, 'none'], ['beh.greet', '@character', '唤醒或解锁时问候', true, 'none'],
   ['beh.inertia', '@character', '拖动惯性', true, 'none'], ['beh.physics', '@character', '头发与衣物物理模拟', true, 'avatar'],

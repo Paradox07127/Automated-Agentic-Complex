@@ -106,6 +106,12 @@
       "result": {"windows": "arr<window>"},
       "errors": []
     },
+    "windows.nudge": {
+      "group": "windows", "platforms": ["macos", "windows"], "timeout_ms": 2000,
+      "params": {"pid": "int+", "window_id": "int+", "expected": "rect", "direction": "int", "contact_y": "num"},
+      "result": {"moved": "bool"},
+      "errors": ["permission_denied", "window_gone", "ax_timeout"]
+    },
     "windows.at_point": {
       "group": "windows", "platforms": ["macos", "windows"], "timeout_ms": 2000,
       "params": {"point": "point"},

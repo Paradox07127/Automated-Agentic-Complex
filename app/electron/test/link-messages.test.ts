@@ -72,7 +72,7 @@ test('hello: without the new callbacks it is the same line as before; with them 
     const a = await attach(link, { pid: 99, capabilities: ['touch'] });
     assert.deepEqual(a.got[0]!.capabilities, [...BASE, 'presentation', 'drop', 'pass_through', 'render_live', 'ambient', 'touch', 'poses',
       'camera_free', 'camera_track', 'camera_gesture', 'capture', 'motion_overrides', 'play_chain', 'action_transport', 'photo', 'camera_bust',
-      'camera_lens', 'surfaces', 'opacity', 'layering']);
+      'camera_lens', 'surfaces', 'opacity', 'layering', 'window_play']);
     // touch_settings comes right after the fps tier.
     assert.ok(await until(1, () => a.got.length >= 3));
     assert.deepEqual(a.got.slice(1).map((m) => m.type), ['fps_tier', 'touch_settings']);

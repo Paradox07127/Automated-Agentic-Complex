@@ -369,12 +369,12 @@ export class HostLink {
   get companionCapabilities(): string[] {
     const o = this.options, offers: readonly string[] = o.offers ?? [];
     const given: Record<string, unknown> = { presentation: o.onPresentationState, drop: o.onDrop, reactions: o.onReaction, touch: o.touchSettings,
-      poses: o.onPoseState, camera_gesture: o.onCameraGesture, surfaces: o.onSurfaceTrack, opacity: o.onSurfaceTrack, layering: o.onSurfaceTrack,
+      poses: o.onPoseState, camera_gesture: o.onCameraGesture, surfaces: o.onSurfaceTrack, opacity: o.onSurfaceTrack, layering: o.onSurfaceTrack, window_play: o.onSurfaceTrack,
       right_drag: o.onRightDrag, moving: o.onMoving };
     const later = ['presentation', 'drop', 'reactions', 'pass_through', 'render_live', 'ambient', 'touch', 'poses', 'camera_free', 'camera_track',
       'camera_gesture', 'capture', 'motion_overrides', 'play_chain', 'action_transport', 'live_pose', 'photo', 'camera_bust', 'camera_lens',
       'surfaces', 'opacity',
-      'layering',
+      'layering', 'window_play',
       'right_drag', 'moving'];
     return [...COMPANION_CAPABILITIES, ...(o.onTrace ? ['trace'] : []), ...(o.onBehaviorReceipt ? ['behavior_receipt'] : []),
       ...(o.cursor ? ['pointer'] : []), ...(o.onMotionRequest ? ['motion_requests'] : []),
@@ -1076,7 +1076,7 @@ export class HostLink {
       this.options.log(e instanceof Error ? e.message : String(e));
       return false;
     }
-    const key = ['cursor', 'pointer', 'surfaces'].includes(m.type) ? m.type
+    const key = ['cursor', 'pointer', 'surfaces', 'window_play'].includes(m.type) ? m.type
       : m.type === 'surface' && typeof m.track_id === 'string' ? `surface:${m.track_id}` : null;
     if (key !== null) {
       for (const queued of c.out.filter((q) => q.key === key)) c.outBytes -= queued.bytes;
@@ -1624,6 +1624,11 @@ export class HostLink {
   sendCovered(w: { window_id: number; generation: number; frame: Box } | null): boolean {
     const c = this.listing('opacity');
     return c !== null && this.checked(c, { v: 1, type: 'covered', ...(w ?? { window_id: null }) }, 'write');
+  }
+
+  sendWindowPlay(pose: import('../../common/window-play.ts').WindowPose): boolean {
+    const c = this.listing('window_play');
+    return c !== null && this.checked(c, { v: 1, type: 'window_play', ...pose }, 'write');
   }
 
   /** All current rects in global points, `[]` to clear; in order. */

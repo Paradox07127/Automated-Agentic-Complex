@@ -1,8 +1,9 @@
 // Desktop surfaces from the platform helper: each link tick reads `windows.list` (and `screens.list` when the displays are
 // not known) at the rules' pace, sends `surfaces` / `surface` / `covered` / `pass_through` through the link, and answers
 // `track_surface`, `untrack_surface` and `attach`. `workspace.watch` events ask for a fresh read.
+import { restWindowPose, WindowPlay, type WindowPose } from '../../common/window-play.ts';
 import { appKitY, type AttentionSample, type HelperY } from '../../common/attention.ts';
-import { type Box, type Capsule, capsulesBox, CURSOR, readCapsules } from '../../common/c3.ts';
+import { type Box, type Capsule, boxContains, boxGrow, boxUnion, capsulesBox, CURSOR, MAX_COORDINATE, readCapsules } from '../../common/c3.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import {
   COVER, CoverState, DesktopSurfaces, firstInteractive, nearCapsules, PassThroughCache, readHitChain, readScreens, readWindows,
@@ -25,6 +26,7 @@ export interface SurfaceLink {
   sendSurface(s: SurfaceUpdate): boolean;
   sendCovered(w: { window_id: number; generation: number; frame: Box } | null): boolean;
   sendPassThrough(rects: Box[]): boolean;
+  sendWindowPlay?(pose: WindowPose): boolean;
   /** Where `cursor.hit` stays false. */
   setHitExclusions(rects: { above: Box[]; passThrough: Box[] }): boolean;
   /** The next cursor sample goes out even if the pointer stood still. */
@@ -47,6 +49,10 @@ export interface SurfacePorts {
   systemPaused?(): boolean;
   /** The 原地不动 switch (HostLink setStayInPlace). */
   stayInPlace?(): boolean;
+  pointerDown?(): boolean;
+  reduceMotion?(): boolean;
+  desktopPlay?(): boolean;
+  allowWindowPush?(): boolean;
   /** The helper's CG y → C3's (AppKit's when absent). */
   helperY?: HelperY;
   /** Monotonic milliseconds. */
@@ -78,6 +84,15 @@ class Connection {
   capsulesGlobal = false;
   frame: Box | null = null;
   dragging = false;
+  fullscreen = false;
+  displayId: number | null = null;
+  visual: Box | null = null;
+  readonly play = new WindowPlay();
+  playPose: WindowPose = restWindowPose;
+  dropped = false;
+  pointer: { x: number; y: number } | null = null;
+  geometryUntil = 0;
+  pendingPush: { id: number; generation: number; pid: number; bounds: Box; direction: number; handY: number; due: number } | null = null;
   constructor(avatarPid: number, surfaces: boolean) {
     this.avatarPid = avatarPid;
     this.tracking = surfaces ? new SurfaceTracking() : null;
@@ -140,7 +155,11 @@ export class SurfaceSource {
       this.frontWatched = false;
       this.frontKey = null;
       // No reads without the helper: the tracked windows stop and the renderer drops them after 250 ms.
-      if (this.conn) this.conn.input = null;
+      if (this.conn) {
+        this.conn.input = null;
+        this.conn.play.reset();
+        this.updatePlay(this.conn, null, this.seconds());
+      }
       return;
     }
     if (!this.workspaceWatched) void this.watchWorkspace();
@@ -176,6 +195,12 @@ export class SurfaceSource {
       this.frontWatched = true;
     }
     if (data.reason === 'screens') this.screens = null;
+    if (this.conn && (data.reason === 'space' || data.reason === 'screens')) {
+      this.conn.input = null;
+      this.conn.pendingPush = null;
+      this.conn.play.reset();
+      this.updatePlay(this.conn, null, this.seconds());
+    }
     this.changed();
   }
 
@@ -231,12 +256,23 @@ export class SurfaceSource {
     if (m.type === 'hit_capsules') {
       c.capsules = readCapsules(m.capsules);
       c.capsulesGlobal = m.space === 'global';
+      const v = m.visual;
+      c.visual = c.capsulesGlobal && Array.isArray(v) && v.length === 4 &&
+        v.every(n => Number.isFinite(n) && Math.abs(n) <= MAX_COORDINATE) && v[2] > 0 && v[3] > 0
+        ? { x: v[0], y: v[1], w: v[2], h: v[3] } : null;
     } else if (m.type === 'window_frame') {
+      if (typeof m.display_id === 'number' && m.display_id !== c.displayId) {
+        c.displayId = m.display_id;
+        c.play.reset(); c.pendingPush = null;
+      }
+      c.fullscreen = m.viewport === 'fullscreen';
       const f = m.frame as Record<string, number>;
       c.frame = { x: f.x!, y: f.y!, w: f.w!, h: f.h! };
+    } else if (m.type === 'character_changed') {
+      c.play.reset(); c.pendingPush = null; c.dropped = false;
     } else if (m.type === 'drag') {
-      if (m.phase === 'begin') c.dragging = true;
-      if (m.phase === 'end') c.dragging = false;
+      if (m.phase === 'begin') { c.dragging = true; c.pendingPush = null; }
+      if (m.phase === 'end') { c.dropped = c.dragging; c.dragging = false; }
     }
   }
 
@@ -262,6 +298,20 @@ export class SurfaceSource {
     const body = this.body(c);
     const coverPaused = (this.ports.systemPaused?.() ?? false) || c.dragging || link.hidden || c.tracking?.attached != null;
     let interval = this.ports.eventDriven || c.tracking === null ? Infinity : TRACKING.snapshotInterval;
+    if (c.fullscreen && body && this.ports.desktopPlay?.() !== false && link.capabilities.includes('window_play')) {
+      // Geometry notifications can be unavailable without Accessibility. Follow a moving pointer near her or a title bar.
+      const p = this.ports.cursor();
+      if (c.pointer && (p.x !== c.pointer.x || p.y !== c.pointer.y)) {
+        const near = boxContains(boxGrow(body, 60), p) || c.coverSurfaces.all.some(w => {
+          const r = w.frame;
+          return p.x >= r.x && p.x <= r.x + r.w && Math.min(Math.abs(p.y - r.y), Math.abs(p.y - r.y - r.h)) < 32;
+        });
+        if (near) c.geometryUntil = now + 0.16;
+      }
+      c.pointer = p;
+      if (now < c.geometryUntil || this.ports.pointerDown?.()) interval = TRACKING.trackInterval;
+      else if (c.playPose.rects.length) interval = Math.min(interval, 1);
+    }
     if (c.tracks.size > 0) interval = TRACKING.trackInterval;
     if (!this.ports.eventDriven && !coverPaused && body !== null) interval = Math.min(interval, COVER.readInterval);
     if (!link.hidden && !this.ports.systemPaused?.()) this.read(c, now, interval);
@@ -291,7 +341,48 @@ export class SurfaceSource {
     // `covered` on entering, again when another window takes over or it moves, and null on leaving.
     if (link.capabilities.includes('opacity')) this.covered(c, change, latest);
     this.passThrough(c, now);
-    link.setHitExclusions({ above: c.tracking?.attachedAbove ?? [], passThrough: c.passThrough.rects });
+    this.updatePlay(c, body, now);
+    link.setHitExclusions({ above: c.tracking?.attachedAbove ?? c.playPose.rects, passThrough: c.passThrough.rects });
+  }
+
+  private updatePlay(c: Connection, body: Box | null, now: number): void {
+    const link = this.ports.link;
+    if (!link.sendWindowPlay || !link.capabilities.includes('window_play')) return;
+    let pose = restWindowPose;
+    const enabled = body && c.input && c.fullscreen && this.ports.desktopPlay?.() !== false && !link.hidden && !this.ports.systemPaused?.() && !c.tracking?.attached;
+    if (enabled && body) {
+      const windows = c.coverSurfaces.all;
+      const quiet = !!this.ports.reduceMotion?.() || (this.ports.keyIdle?.() ?? Infinity) < COVER.typingPause;
+      if (c.dropped) {
+        const contact = c.play.drop(windows, body, now, !quiet && !!this.ports.allowWindowPush?.() && !this.ports.stayInPlace?.());
+        const raw = contact && c.input?.windows.find(w => w.id === contact.window.window_id);
+        if (contact && raw) {
+          c.pendingPush = { id: raw.id, generation: contact.window.generation, pid: raw.pid, bounds: raw.bounds,
+            direction: contact.direction, handY: (this.ports.helperY ?? appKitY)(contact.handY, 0, c.input!.mainHeight), due: now + 0.20 };
+        }
+      }
+      pose = c.play.frame(windows, body, c.dragging, now, quiet, c.visual ? boxUnion(body, c.visual) : body);
+      const p = c.pendingPush;
+      if (p && (!pose.push || this.ports.pointerDown?.())) c.pendingPush = null;
+      else if (p && now >= p.due) {
+        c.pendingPush = null;
+        const target = c.coverSurfaces.presence(p.id);
+        if (now < p.due + 0.35 && target.kind === 'listed' && target.window.generation === p.generation
+          && this.ports.allowWindowPush?.() && !this.ports.stayInPlace?.()) {
+          const { x, y, w, h } = p.bounds;
+          void this.ports.helper.request('windows.nudge', { pid: p.pid, window_id: p.id,
+            expected: { x, y, width: w, height: h }, direction: p.direction, contact_y: p.handY }).then(r => {
+            this.ports.log('SURFACES window push ' + (r.ok ? (r.result.moved ? 'moved' : 'stationary') : r.error.code));
+            this.changed();
+          });
+        }
+      }
+    } else { c.play.reset(); c.pendingPush = null; }
+    c.dropped = false;
+    if (JSON.stringify(pose) !== JSON.stringify(c.playPose) && link.sendWindowPlay(pose)) {
+      c.playPose = pose;
+      link.cursorMoved();
+    }
   }
 
   private covered(c: Connection, change: 'entered' | 'left' | null, latest: SurfaceInput | null): void {
@@ -360,7 +451,12 @@ export class SurfaceSource {
     const revision = c.readRevision;
     void this.readInput().then((input) => {
       this.reading = false;
-      if (input === null || this.conn !== c || !this.running) return;
+      if (this.conn !== c || !this.running) return;
+      if (input === null) {
+        c.input = null;
+        this.updatePlay(c, null, this.seconds());
+        return;
+      }
       c.input = input;
       c.inputRevision = revision;
       c.inputFresh = true;

@@ -1,7 +1,7 @@
 // Electron main process: serves web/dist (from the repo with `--dev-web-server`, the vite dev server's pages) at
 // agentic-complex-ui://app/, opens the main window, keeps a tray icon.
 import {
-  app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, screen,
+  app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, systemPreferences, net, Notification, powerMonitor, protocol, screen,
   shell, Tray, webContents,
   type NativeImage, type Rectangle, type WebContents,
 } from 'electron';
@@ -676,12 +676,18 @@ function syncAttentionDemand(): void {
 const readKeyIdle = () => attention?.lastSample?.input?.idles.key ?? powerMonitor.getSystemIdleTime();
 /** The surfaces and giving way over the helper (src/main/attention/watchers.ts), whatever the plug-ins; none with
  *  `--no-attention`. */
+let animationPreference = { at: -Infinity, reduced: false };
+function reducedDesktopMotion(): boolean {
+  const now = performance.now();
+  if (now - animationPreference.at >= 2000) animationPreference = { at: now, reduced: readSaved(configPath)?.reduce_motion === 'on' || systemPreferences.getAnimationSettings().prefersReducedMotion };
+  return animationPreference.reduced;
+}
 const watchers = config && hostLink && helper ? shellWatchers({
   argv: process.argv, platform: shellPlatform(), helper, ...(workspaceWatch && { workspace: workspaceWatch }), link: hostLink, saved: () => readSaved(configPath), plan,
   cursor: () => c3Cursor(cursorSpace ??= c3Space(screen), screen.getCursorScreenPoint()),
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   attention: () => attention,
-  keyIdle: readKeyIdle,
+  keyIdle: readKeyIdle, reduceMotion: reducedDesktopMotion,
   avatarHidden: () => hostLink.hidden, setHidden: (hidden, reason) => { setAvatarHidden(hidden, reason); },
   // FocusVisibility keeps its overlap state through its own renderer shutdown.
   setFocusHidden: (hidden) => {

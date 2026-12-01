@@ -48,6 +48,8 @@
         "plugins.motion_capture": false,
         "beh.sit": false,
         "beh.lean": false,
+        "beh.depth": true,
+        "beh.push": false,
         "beh.mouse": false,
         "beh.touch": false,
         "beh.pat": false,

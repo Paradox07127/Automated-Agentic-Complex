@@ -59,6 +59,7 @@ export interface WatcherOptions {
     readonly user: UserAnswer } | null;
   /** Seconds since the last input. */
   keyIdle(): number;
+  reduceMotion?(): boolean;
   /** She is hidden, for any reason. */
   avatarHidden(): boolean;
   /** setAvatarHidden with the fullscreen rule's reason. */
@@ -121,6 +122,16 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     return s?.stay_mode === 'stay' || s?.framing === 'bust';
   };
   const seconds = () => clock.now() / 1000;
+  let playChecked = -Infinity, playEnabled = true;
+  function desktopPlay(): boolean {
+    const t = seconds();
+    if (t >= playChecked + 0.5) {
+      const settings = o.saved();
+      playEnabled = settings?.desktop_window_depth !== false && settings?.scene_mode !== 'box' && settings?.scene_mode !== 'stage';
+      playChecked = t;
+    }
+    return playEnabled;
+  }
   const user = () => o.attention()?.user ?? NO_ANSWER;
   const link = o.link;
   // HostLink.Connection's: new at each hello.
@@ -143,6 +154,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     sendSurface: (s) => link.sendSurface(s),
     sendCovered: (w) => link.sendCovered(w),
     sendPassThrough: (rects) => link.sendPassThrough(rects),
+    sendWindowPlay: (pose) => link.sendWindowPlay?.(pose) ?? false,
     setHitExclusions: (rects) => {
       passThrough = rects.passThrough;
       return link.setHitExclusions(rects);
@@ -153,6 +165,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   const surfaces = startSurfaces({
     helper: o.helper, workspace, eventDriven: o.workspace !== undefined, link: surfaceLink, cursor: o.cursor, ownPids: o.ownPids, keyIdle: o.keyIdle,
     systemPaused: () => o.attention()?.systemPaused ?? false, stayInPlace, helperY: y,
+    desktopPlay, reduceMotion: () => o.reduceMotion?.() ?? false, pointerDown: () => mouse.buttonsDown, allowWindowPush: () => o.saved()?.allow_window_push === true,
     now: clock.now, every: clock.every, log: o.linkLog,
   });
   let rects: KeepClearRect[] = [];

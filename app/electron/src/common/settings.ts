@@ -70,6 +70,8 @@ const ITEMS: Item[] = [
   choice('stay_mode', '活动模式', [['stay', '原地停驻'], ['roam', '自由活动']], 'roam'),
   choice('framing', '展示方式', [['full', '全身'], ['bust', '半身']], 'full'),
   toggle('sit_on_windows', '允许坐在窗口顶部', true),
+  toggle('desktop_window_depth', '窗口遮挡与探身', true),
+  toggle('allow_window_push', '允许角色轻推窗口', false),
   toggle('lean_on_edges', '允许扶靠窗口边缘', true),
   toggle('look_at_cursor', '注视鼠标指针', true),
   toggle('drag_inertia', '拖动惯性', true),
@@ -179,7 +181,7 @@ const REGISTRY_ROWS: [string, string, string][] = [
 ];
 
 const CHARACTER_ROWS: [string, string][] = [
-  ['beh.sit', 'sit_on_windows'], ['beh.lean', 'lean_on_edges'], ['beh.mouse', 'look_at_cursor'],
+  ['beh.sit', 'sit_on_windows'], ['beh.lean', 'lean_on_edges'], ['beh.depth', 'desktop_window_depth'], ['beh.push', 'allow_window_push'], ['beh.mouse', 'look_at_cursor'],
   ['beh.touch', 'touch_regions'], ['beh.pat', 'head_pat'], ['beh.pinch', 'cheek_pinch'], ['beh.greet', 'greet_on_resume'],
   ['beh.inertia', 'drag_inertia'], ['beh.mood', 'state_affects_behavior'], ['beh.face', 'speech_expressions'], ['beh.watch', 'render_facing_mode'],
   ['beh.rail', 'desktop_presence'], ['beh.hint', 'desktop_hover_hints'],

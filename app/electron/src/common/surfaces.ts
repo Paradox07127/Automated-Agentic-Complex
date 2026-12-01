@@ -331,6 +331,11 @@ export function aboveRects(input: SurfaceInput, windowId: number, body: Box | nu
   const reach = boxGrow(body, TRACKING.aboveMargin);
   const rects = input.windows.slice(0, at).filter((w) => w.layer === 0 && w.alpha > 0 && !input.excludedPids.has(w.pid))
     .map((w) => flip(w.bounds, input.mainHeight, input.helperY)).filter((r) => r.w > 0 && r.h > 0 && intersects(r, reach));
+  return fitOccluders(rects);
+}
+
+/** Fit the display shader's slots while retaining coverage of all foreground windows. */
+export function fitOccluders(rects: Box[]): Box[] {
   while (rects.length > TRACKING.maxAbove) {
     let best = { i: 0, j: 1, cost: Infinity };
     for (let i = 0; i < rects.length; i += 1) {

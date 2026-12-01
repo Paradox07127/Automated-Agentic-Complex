@@ -84,6 +84,51 @@ enum Windows {
         return .success(["windows": windows])
     }
 
+    /// A short horizontal push on a character drop. Refuse a stale or ambiguous window rather than moving a neighbour.
+    static func nudge(_ params: [String: Any], _ request: Request) -> Outcome {
+        guard let direction = JSON.int(params["direction"]), [-1, 1].contains(direction) else {
+            return .failure(code: "bad_request", message: "direction must be -1 or 1")
+        }
+        guard AX.trusted else { return AX.denied }
+        let gone = Outcome.failure(code: "window_gone", message: "window changed before contact")
+        guard let pid = AX.livePid(params["pid"]), let id = JSON.int(params["window_id"]),
+              let r = params["expected"] as? [String: Any], let x = JSON.number(r["x"]), let y = JSON.number(r["y"]),
+              let width = JSON.number(r["width"]), let height = JSON.number(r["height"]) else { return gone }
+        let expected = CGRect(x: x, y: y, width: width, height: height)
+        let contact = CGPoint(x: direction > 0 ? expected.minX + 1 : expected.maxX - 1, y: JSON.number(params["contact_y"]) ?? .nan)
+        let listed = onScreen(titles: false).filter { $0.layer == 0 && $0.alpha > 0 }
+        let peers = listed.filter { $0.pid == pid && $0.bounds == expected }
+        guard peers.count == 1, peers[0].id == id, expected.contains(contact),
+              listed.first(where: { $0.bounds.contains(contact) })?.id == id else { return gone }
+        let reader = AXReader(pid: pid, limit: AX.probe)
+        let windows = reader.elements(reader.app(), kAXWindowsAttribute)
+        guard let index = AXRules.matchWindow(frames: windows.map(reader.frame), target: expected) else {
+            return reader.timedOut ? AX.timeout(AX.probe) : gone
+        }
+        let window = windows[index], fixed = Outcome.success(["moved": false])
+        let fields = reader.attributes(window, [kAXSubroleAttribute, "AXFullScreen", kAXMinimizedAttribute])
+        guard fields[0] as? String == kAXStandardWindowSubrole, fields[1] as? Bool != true, fields[2] as? Bool != true else { return fixed }
+        let work: CGRect? = DispatchQueue.main.sync {
+            let screens = NSScreen.screens, top = screens.first?.frame.height ?? 0
+            return screens.map { s in
+                let v = s.visibleFrame
+                return CGRect(x: v.minX, y: top - v.maxY, width: v.width, height: v.height)
+            }.first { $0.contains(CGPoint(x: expected.midX, y: expected.midY)) }
+        }
+        guard let work, expected.width < work.width, !CGEventSource.buttonState(.combinedSessionState, button: .left) else { return fixed }
+        let destination = min(work.maxX - width, max(work.minX, x + CGFloat(direction) * 24))
+        guard (destination - x) * CGFloat(direction) > 0, abs(destination - x) <= 24 else { return fixed }
+        var settable = DarwinBoolean(false), point = CGPoint(x: destination, y: y)
+        guard AXUIElementIsAttributeSettable(window, kAXPositionAttribute as CFString, &settable) == .success, settable.boolValue,
+              let value = AXValueCreate(.cgPoint, &point), reader.frame(window) == expected else { return fixed }
+        guard request.commit() else { return .cancelled }
+        let status = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value)
+        if status == .apiDisabled { return AX.denied }
+        if status == .cannotComplete { return AX.timeout(AX.probe) }
+        let after = status == .success ? reader.frame(window) : nil
+        return .success(["moved": after.map { abs($0.minX - destination) <= 1 } ?? false])
+    }
+
     /// The front-most visible window under `point` (CG global points); fully transparent windows are not under it.
     static func atPoint(_ params: [String: Any]) -> Outcome {
         let point = params["point"] as! [String: Any]

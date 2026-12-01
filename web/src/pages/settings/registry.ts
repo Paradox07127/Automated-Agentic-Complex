@@ -213,6 +213,8 @@ const RAW: Raw[] = [
   ['rnd.fps', '@character', '角色 › 画面', '帧率上限', 'fps 画面 渲染 显示 画质 分辨率 性能'],
   ['scn.mode', '@character', '角色 › 画面', '展示台', '场景 展示台 背景 显示'],
   ['beh.sit', '@character', '角色 › 行为', '允许坐在窗口顶部', '行为 窗口 坐 倚坐 窗顶'],
+  ['beh.depth', '@character', '角色 › 行为', '窗口遮挡与探身', '窗口 遮挡 纵深 探头'],
+  ['beh.push', '@character', '角色 › 行为', '允许角色轻推窗口', '行为 窗口 推动 拖动'],
   ['beh.lean', '@character', '角色 › 行为', '允许扶靠窗口边缘', '行为 窗沿 扶 扶靠 边缘'],
   ['beh.inertia', '@character', '角色 › 行为', '拖动惯性', '拖动 滑行 惯性'],
   ['beh.watch', '@character', '角色 › 行为', '伴随朝向', '朝向 侧身 转身 面向 注视'],

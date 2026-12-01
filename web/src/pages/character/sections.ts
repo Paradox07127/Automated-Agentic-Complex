@@ -18,7 +18,7 @@ export interface CharSection {
 
 export const CHAR_SECTIONS: readonly CharSection[] = [
   { tab: 'behavior', id: 'behavior/common', title: '常用', rows: ['beh.stay', 'beh.framing', 'beh.range', 'avatar_click'] },
-  { tab: 'behavior', id: 'behavior/window', title: '窗口互动', rows: ['beh.sit', 'beh.lean', 'beh.inertia'] },
+  { tab: 'behavior', id: 'behavior/window', title: '窗口互动', rows: ['beh.depth', 'beh.sit', 'beh.lean', 'beh.push', 'beh.inertia'] },
   { tab: 'behavior', id: 'behavior/touch', title: '触碰与注视', rows: ['beh.touch', 'beh.pat', 'beh.pinch', 'beh.greet', 'beh.mouse'] },
   { tab: 'behavior', id: 'behavior/show', title: '表现', rows: ['beh.watch', 'beh.physics', 'beh.face', 'beh.mood'] },
   { tab: 'behavior', id: 'behavior/overlay', title: '桌面浮层', rows: ['beh.rail', 'beh.hint'] },
@@ -82,6 +82,8 @@ export const DEV_ONLY_ROWS: ReadonlySet<string> = new Set();
 
 export const ROW_DESC: Readonly<Record<string, string>> = {
   'beh.sit': '坐在窗口顶部边缘',
+  'beh.depth': '前窗遮住角色，角色可从窗边探身',
+  'beh.push': '拖至窗边松手，Mac 需辅助功能权限',
   'beh.lean': '靠近窗口边缘时扶住窗口',
   'beh.mouse': '视线跟随光标',
   'beh.inertia': '松开后惯性滑行一段距离',

@@ -159,6 +159,8 @@ def wanted_error(op, params, trusted, helper=None):
     the op's own errors other than permission_denied). `helper.recording` holds the sessions mic.start opened."""
     if op == 'control.act':
         return act_params_error(params) or ('stale_snapshot' if trusted else 'permission_denied')
+    if op == 'windows.nudge':
+        return 'window_gone' if trusted else 'permission_denied'
     if op in NEEDS_AX and not trusted and not stops(op, params):
         return 'permission_denied'
     if op == 'control.observe':
@@ -193,6 +195,8 @@ def aim(request, helper):
             params.pop('ancestors', None)
         else:
             params['app_id'] = ABSENT_APP
+    elif op == 'windows.nudge':
+        params.update(pid=helper.proc.pid, window_id=2147483647)
     elif op == 'windows.at_point' and params.get('include_titles'):
         params['point'] = {'x': -100000, 'y': -100000}
     elif op == 'process.usage':

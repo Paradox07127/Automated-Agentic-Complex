@@ -45,6 +45,7 @@ enum Ops {
         var table: [String: Handler] = [
             "screens.list": Handler(onMain: true, run: Screens.list),
             "windows.list": Handler(onMain: false, run: Windows.list),
+            "windows.nudge": Handler(onMain: false, committing: Windows.nudge),
             "windows.at_point": Handler(onMain: false, run: Windows.atPoint),
             "workspace.watch": Handler(onMain: true, run: Workspace.watch, answered: Workspace.state.answered),
             "attention.sample": Handler(onMain: false, run: Attention.sample),

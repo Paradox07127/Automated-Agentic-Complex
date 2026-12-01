@@ -33,6 +33,7 @@ enum C12Ops {
         Op(name: "shutdown", platforms: .both, params: [], optional: [], oneOf: []),
         Op(name: "screens.list", platforms: .both, params: [], optional: [], oneOf: []),
         Op(name: "windows.list", platforms: .both, params: [], optional: [("pid", "int+"), ("layer0_only", "bool"), ("include_titles", "bool")], oneOf: []),
+        Op(name: "windows.nudge", platforms: .both, params: [("pid", "int+"), ("window_id", "int+"), ("expected", "rect"), ("direction", "int"), ("contact_y", "num")], optional: [], oneOf: []),
         Op(name: "windows.at_point", platforms: .both, params: [("point", "point")], optional: [("exclude_pids", "arr<int+>"), ("layer0_only", "bool"), ("include_titles", "bool")], oneOf: []),
         Op(name: "workspace.watch", platforms: .both, params: [("enabled", "bool")], optional: [], oneOf: []),
         Op(name: "attention.sample", platforms: .both, params: [], optional: [("include_titles", "bool"), ("include_input", "bool"), ("include_audio", "bool"), ("signals_only", "bool"), ("include_media", "bool")], oneOf: []),

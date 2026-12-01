@@ -8,6 +8,7 @@ import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import type { SurfaceWindow } from '../src/common/surfaces.ts';
 import type { LinkEvent, SurfaceUpdate } from '../src/main/renderer/link.ts';
 import { type SurfaceLink, startSurfaces } from '../src/main/surfaces/source.ts';
+import { WindowPlay, type WindowPose } from '../src/common/window-play.ts';
 import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
@@ -18,9 +19,9 @@ const windows = (list: W[]) => ok({ windows: list.map((w) => ({ window_id: w.id,
 
 
 type Sent = { type: 'surfaces'; seq: number; windows: SurfaceWindow[] } | { type: 'surface'; s: SurfaceUpdate }
-  | { type: 'covered'; w: { window_id: number; generation: number; frame: Box } | null } | { type: 'pass_through'; rects: Box[] };
+  | { type: 'covered'; w: { window_id: number; generation: number; frame: Box } | null } | { type: 'pass_through'; rects: Box[] } | { type: 'window_play'; pose: WindowPose };
 
-function setup(o: { capabilities?: string[]; keyIdle?: number; fail?: string; helperY?: HelperY; watch?: HelperAnswer } = {}) {
+function setup(o: { capabilities?: string[]; push?: boolean; keyIdle?: number; fail?: string; helperY?: HelperY; watch?: HelperAnswer } = {}) {
   let clock = 1000;
   let stay = false;
   let fire: (() => void) | null = null;
@@ -43,6 +44,7 @@ function setup(o: { capabilities?: string[]; keyIdle?: number; fail?: string; he
     sendSurfaces: (seq, w) => { sent.push({ type: 'surfaces', seq, windows: w }); return true; },
     sendSurface: (s) => { sent.push({ type: 'surface', s }); return true; },
     sendCovered: (w) => { sent.push({ type: 'covered', w }); return true; },
+    sendWindowPlay: (pose) => { sent.push({ type: 'window_play', pose }); return true; },
     sendPassThrough: (rects) => { sent.push({ type: 'pass_through', rects }); return true; },
     setHitExclusions: (rects) => { exclusions.push(rects); return true; },
     cursorMoved: () => { cursorMoves += 1; },
@@ -63,7 +65,7 @@ function setup(o: { capabilities?: string[]; keyIdle?: number; fail?: string; he
     },
     link, cursor: () => cursor, ownPids: () => [77],
     keyIdle: () => o.keyIdle ?? Infinity,
-    stayInPlace: () => stay,
+    stayInPlace: () => stay, allowWindowPush: () => o.push === true,
     ...(o.helperY && { helperY: o.helperY }),
     now: () => clock,
     every: (_ms, fn) => { fire = fn; return () => { fire = null; }; },
@@ -83,6 +85,59 @@ function setup(o: { capabilities?: string[]; keyIdle?: number; fail?: string; he
     covered: () => sent.flatMap((m) => (m.type === 'covered' ? [m.w && m.w.window_id] : [])),
     hold: () => { held = []; }, release: async (l: W[]) => { held!.shift()!(windows(l)); await settle(20); } };
 }
+
+test('a moving foreground window masks a free avatar, excludes hits, reveals her after pickup and only nudges on an enabled drop', async () => {
+  for (const push of [false, true]) {
+    const s = setup({ capabilities: ['surfaces', 'window_play'], push });
+    s.source.helper(true);
+    s.hello();
+    s.message({ type: 'window_frame', viewport: 'fullscreen', frame: { x: 0, y: 0, w: 1440, h: 900 } });
+    s.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [350, 500], b: [350, 680], r: 50 }] });
+    await s.step(600);
+    const bodyEdge = { id: 640, x: 342, y: 120, w: 600, h: 600 };
+    s.setWindows([bodyEdge, { id: 641, x: 200, y: 100, w: 900, h: 700 }]);
+    await s.step(600);
+    await s.step(310);
+    const pose = () => s.sent.filter(m => m.type === 'window_play').at(-1)?.pose;
+    assert.equal(pose()?.peek, -1);
+    assert.deepEqual(pose()?.rects, [{ x: 342, y: 180, w: 600, h: 600 }]);
+    assert.deepEqual(s.exclusions.at(-1)?.above, pose()?.rects);
+    s.message({ type: 'drag', phase: 'begin' });
+    await s.step(50);
+    assert.deepEqual(pose()?.rects, []);
+    s.message({ type: 'drag', phase: 'end' });
+    await s.step(20);
+    assert.equal(pose()?.push, Number(push));
+    assert.equal(s.ops().includes('windows.nudge'), false);
+    await s.step(220);
+    assert.equal(s.ops().filter(op => op === 'windows.nudge').length, Number(push));
+    await s.step(2000);
+    assert.equal(pose()?.push, 0);
+    if (push) assert.equal(s.requests.find(([op]) => op === 'windows.nudge')?.[1].window_id, 640);
+    s.source.stop();
+  }
+});
+
+test('free depth follows window identity through reorder, disappearance and pickup on a second display', () => {
+  const play = new WindowPlay();
+  const body = { x: -900, y: 100, w: 90, h: 220 };
+  const surface = (id: number, x: number, order: number): SurfaceWindow => ({
+    window_id: id, display_id: 2, generation: 1, order, frame: { x, y: 50, w: 300, h: 400 },
+    edges: [{ side: 'right', segments: [[50, 450]] }],
+  });
+  const rear = surface(1, -950, 2), first = surface(2, -400, 0), moved = surface(2, -1100, 0);
+  assert.deepEqual(play.frame([first, rear], body, false, 0, false).rects, []);
+  assert.deepEqual(play.frame([moved, rear], body, false, 1, false).rects, [moved.frame]);
+  const other = surface(3, -940, 0), lowered = { ...moved, order: 1 };
+  const reordered = [other, lowered, rear];
+  const hit = play.frame(reordered, body, false, 2, false);
+  assert.deepEqual(hit.rects, [other.frame, lowered.frame]);
+  assert.ok(!hit.rects.includes(rear.frame));
+  play.frame(reordered, body, true, 3, false);
+  play.drop(reordered, body, 4, false);
+  assert.deepEqual(play.frame(reordered, body, false, 4, false).rects, []);
+  assert.deepEqual(play.frame([], body, false, 5, false).rects, []);
+});
 
 test('nothing is read before the helper runs and a renderer has said hello; after hello one snapshot goes out', async () => {
   const s = setup();

@@ -13,6 +13,7 @@
     "actions": {"mac": "yes", "windows": "yes"},
     "surfaces": {"mac": "yes", "windows": "yes"},
     "opacity": {"mac": "yes", "windows": "yes"},
+    "window_play": {"mac": "yes", "windows": "yes"},
     "layering": {"mac": "yes", "windows": "yes"},
     "pointer": {"mac": "yes", "windows": "yes"},
     "pipeline": {"mac": "yes", "windows": "yes"},

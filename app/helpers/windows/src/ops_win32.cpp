@@ -13,6 +13,7 @@
 #include <tlhelp32.h>
 #include <winver.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cwchar>
 #include <map>
@@ -151,6 +152,44 @@ Outcome windows_list(const json::Value& params) {
     json::Value result = json::object();
     result.set("windows", std::move(windows));
     return success(std::move(result));
+}
+
+Outcome windows_nudge(const json::Value& params) {
+    const int64_t direction = params.get("direction")->i;
+    if (direction != -1 && direction != 1) return failure("bad_request", "direction must be -1 or 1");
+    auto moved = [](bool yes) {
+        json::Value result = json::object();
+        result.set("moved", json::boolean(yes));
+        return success(std::move(result));
+    };
+    const auto id = static_cast<uintptr_t>(params.get("window_id")->i);
+    const HWND hwnd = reinterpret_cast<HWND>(id);
+    const auto& expected = *params.get("expected");
+    const double hand_y = params.get("contact_y")->n;
+    const double hand_x = expected.get("x")->n + (direction > 0 ? 1 : expected.get("width")->n - 1);
+    for (const Window& w : screen_windows()) {
+        if (w.layer || w.alpha <= 0 || hand_x < w.bounds.left || hand_x >= w.bounds.right ||
+            hand_y < w.bounds.top || hand_y >= w.bounds.bottom) continue;
+        if (w.hwnd != hwnd || w.pid != params.get("pid")->i) break;
+        const RECT& b = w.bounds;
+        if (b.left != expected.get("x")->n || b.top != expected.get("y")->n ||
+            b.right-b.left != expected.get("width")->n || b.bottom-b.top != expected.get("height")->n) break;
+        if (!is_app_window(hwnd) || IsZoomed(hwnd) || GetAncestor(hwnd, GA_ROOT) != hwnd || (GetAsyncKeyState(VK_LBUTTON) & 0x8000))
+            return moved(false);
+        MONITORINFO info{sizeof(info)};
+        RECT r{};
+        if (!GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &info) || !GetWindowRect(hwnd, &r)) break;
+        LONG room = direction > 0 ? info.rcWork.right-b.right : b.left-info.rcWork.left;
+        if (room <= 0 || b.right-b.left >= info.rcWork.right-info.rcWork.left) return moved(false);
+        const LONG shift = static_cast<LONG>(direction) * std::min<LONG>(room, MulDiv(24, GetDpiForWindow(hwnd), 96));
+        if (!shift || owner_pid(hwnd) != w.pid) break;
+        if (!commit(*this_request())) return failure("cancelled", "push cancelled");
+        if (!SetWindowPos(hwnd, nullptr, r.left+shift, r.top, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER))
+            return GetLastError() == ERROR_ACCESS_DENIED ? failure("permission_denied", "window refused movement") : moved(false);
+        RECT after{};
+        return moved(GetWindowRect(hwnd, &after) && after.left == r.left + shift);
+    }
+    return failure("window_gone", "window changed before contact");
 }
 
 Outcome windows_at_point(const json::Value& params) {
@@ -456,6 +495,7 @@ Handler find_handler(const std::string& name) {
     static const std::map<std::string, Handler> handlers = {
         {"screens.list", screens_list},
         {"windows.list", windows_list},
+        {"windows.nudge", windows_nudge},
         {"windows.at_point", windows_at_point},
         {"clipboard.read", clipboard_read},
         {"apps.running", apps_running},

@@ -893,6 +893,13 @@ def check_covered(m, _):
     return errors
 
 
+def check_window_play(m, ctx):
+    errors = check_pass_through(m, ctx)
+    if any(not is_num(m.get(k)) or not -1 <= m[k] <= 1 for k in ("peek", "push", "climb")):
+        errors.append("window_play needs signed pose weights between -1 and 1")
+    return errors
+
+
 def check_pass_through(m, _):
     """The controls under her in global points; [] clears."""
     r = m.get("rects")
@@ -1201,7 +1208,7 @@ def check_motion_request(m, _):
     return errors
 
 
-CAPABILITY_OF = {("a2c", "attach"): "layering", ("a2c", "drop"): "drop", ("c2a", "set_opacity"): "opacity", ("c2a", "covered"): "opacity",
+CAPABILITY_OF = {("c2a", "window_play"): "window_play", ("a2c", "attach"): "layering", ("a2c", "drop"): "drop", ("c2a", "set_opacity"): "opacity", ("c2a", "covered"): "opacity",
                  ("c2a", "pointer"): "pointer", ("a2c", "pipeline"): "pipeline",
                  ("a2c", "motion_request"): "motion_requests", ("c2a", "pass_through"): "pass_through", ("c2a", "keep_clear"): "keep_clear",
                  ("c2a", "get_presentation"): "presentation", ("c2a", "set_presentation"): "presentation", ("a2c", "presentation_state"): "presentation",
@@ -1415,7 +1422,7 @@ CHECKS = {
             "set_placement": check_set_placement, "get_actions": check_get_actions,
             "set_action_switches": check_set_action_switches, "play_action": check_play_action,
             "surfaces": check_surfaces, "surface": check_surface,
-            "set_opacity": check_set_opacity, "covered": check_covered, "pointer": check_pointer,
+            "window_play": check_window_play, "set_opacity": check_set_opacity, "covered": check_covered, "pointer": check_pointer,
             "get_presentation": check_presentation_request, "set_presentation": check_presentation_request,
             "attention_side": check_attention_side, "present": check_present, "pass_through": check_pass_through,
             "keep_clear": check_keep_clear, "set_render": check_set_render, "ambient_sample": check_ambient_sample, "live_pose": check_live_pose,
