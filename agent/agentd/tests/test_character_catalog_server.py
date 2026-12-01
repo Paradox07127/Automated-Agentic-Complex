@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from test_character_library import fixture
-from character_library import Library
+from character_library import Library, PackageError, write_json
 from brain.characters import Repository
 from daemon.agentd_server import AgentdServer
 from infra.store import open_store
@@ -123,6 +123,31 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         file.write_bytes(original + b" ")
         with self.assertRaisesRegex(PackageError, "native_catalog_length_mismatch"):
             Repository(self.server.characters.catalog, isolate_damage=True).startup("")
+
+    def test_runtime_starts_the_public_content_addressed_sample(self):
+        sample = Path(__file__).resolve().parents[3] / "characters/sample-library/current.json"
+        repository = Repository(sample, isolate_damage=True)
+        self.assertEqual(repository.startup(), "aide")
+        self.assertFalse(repository.package("aide").render_enabled)
+
+    def test_runtime_reads_legacy_layout_without_authorizing_damage_recovery(self):
+        library = Library(self.server.characters.catalog.parent)
+        snapshot = library.snapshot()
+        owner = next(entry for entry in snapshot["characters"] if entry["id"] == "aster")
+        root = library.root / "legacy" / "aster" / "generation"
+        root.parent.mkdir(parents=True)
+        library.package("aster").root.rename(root)
+        owner["definition"]["file"] = (root / "character.json").relative_to(library.root).as_posix()
+        write_json(self.server.characters.catalog, snapshot)
+        repository = Repository(self.server.characters.catalog, isolate_damage=True)
+        self.assertEqual(repository.startup(), "aster")
+        card = repository.card_path("aster")
+        card.write_bytes(b"{")
+        with self.assertRaisesRegex(PackageError, "not in the selected character directory"):
+            repository.startup()
+        with self.assertRaisesRegex(PackageError, "not in the selected character directory"):
+            library.remove("aster", damaged_selection="stale")
+        self.assertTrue(root.is_dir())
 
 
 if __name__ == "__main__": unittest.main()

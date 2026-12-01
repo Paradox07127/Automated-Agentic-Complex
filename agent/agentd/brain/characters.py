@@ -123,16 +123,16 @@ class Repository:
         checks, packages, unavailable = {}, {}, {}
         for entry in snapshot["characters"]:
             cid, ref = entry["id"], entry["definition"]
-            root = library.damaged_root(entry)  # catalog ownership is a prerequisite, even for unavailable roles
             previous = self._checks.get(cid)
-            watch = previous[1] if previous is not None and previous[0] == ref else [root / "character.json"]
+            watch = previous[1] if previous is not None and previous[0] == ref else []
             seen = _stamps(watch)
             if previous is not None and previous[:3] == (ref, watch, seen):
                 package, error = previous[3:]
             else:
                 try:
                     package, error = library.load_entry(entry), None
-                    watch = [root / "character.json", package.resolve(package.card_ref), package.resolve(package.lore_ref)]
+                    watch = list(dict.fromkeys((library.root / ref["file"], package.root / "character.json",
+                                                package.resolve(package.card_ref), package.resolve(package.lore_ref))))
                     seen = _stamps(watch)
                     self._read_package_card(package)
                 except (ValueError, FileNotFoundError, NotADirectoryError, KeyError, TypeError, AttributeError, IndexError) as caught:
@@ -141,6 +141,12 @@ class Repository:
                         raise
                     if isinstance(caught.__cause__, OSError) and not isinstance(caught.__cause__, (FileNotFoundError, NotADirectoryError)):
                         raise
+                    # Supported packages use load_entry's containment and identity checks. Only a managed generation can
+                    # be treated as an owned, unavailable role after a package check fails.
+                    root = library.damaged_root(entry)
+                    if not watch:
+                        watch = [root / "character.json"]
+                        seen = _stamps(watch)
                     code, detail = package_failure(caught)
                     if isinstance(caught, (FileNotFoundError, NotADirectoryError)):
                         code = "missing_or_escaping_file"
