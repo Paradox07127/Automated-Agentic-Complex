@@ -7,9 +7,10 @@ const PRESETS = [
   { value: 'morning', label: '到明早 7 点' },
 ];
 
-/** 免打扰 › 自定义: the menu's durations again, then any number of minutes agentd takes (1–1440); `minutes` null is 到明早 7 点. */
+/** 免打扰 › 自定义: the menu's durations again, then any number of minutes agentd takes (1–1440); `minutes` null is 到明早 7 点.
+ *  `choice` null is 自定义 with no minutes yet: 开始 waits for them. */
 export function QuietDialog({ open, onClose, onStart }: { open: boolean; onClose: () => void; onStart: (minutes: number | null) => void }) {
-  const [choice, setChoice] = useState<string | number>(90);
+  const [choice, setChoice] = useState<string | number | null>(90);
   const start = () => {
     onClose();
     onStart(choice === 'morning' ? null : Number(choice));
@@ -22,7 +23,7 @@ export function QuietDialog({ open, onClose, onStart }: { open: boolean; onClose
       footer={
         <>
           <Btn onClick={onClose}>取消</Btn>
-          <Btn variant="primary" onClick={start}>
+          <Btn variant="primary" disabled={choice === null} disabledReason="先填分钟数" onClick={start}>
             开始免打扰
           </Btn>
         </>

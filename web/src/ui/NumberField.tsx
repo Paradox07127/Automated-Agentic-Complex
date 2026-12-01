@@ -108,10 +108,10 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
           <>
             {unit}
             <span className={styles.steps}>
-              <Btn variant="text" size="sm" label={`减少${label}`} disabled={disabled || atMin} onClick={() => by(-1)}>
+              <Btn variant="text" size="sm" label={`减少${label}`} tabIndex={-1} disabled={disabled || atMin} onClick={() => by(-1)}>
                 −
               </Btn>
-              <Btn variant="text" size="sm" label={`增加${label}`} disabled={disabled || atMax} onClick={() => by(1)}>
+              <Btn variant="text" size="sm" label={`增加${label}`} tabIndex={-1} disabled={disabled || atMax} onClick={() => by(1)}>
                 +
               </Btn>
             </span>

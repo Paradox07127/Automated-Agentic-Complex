@@ -11,8 +11,8 @@ export interface PresetFieldProps {
   label: string;
   /** 常用值 */
   presets: Array<{ value: string; label: string }>;
-  /** 当前值：某个预设的 value，或自定义的数 */
-  value: string | number;
+  /** 当前值：某个预设的 value，或自定义的数；null 是选了自定义还没填数 */
+  value: string | number | null;
   /** 自定义数的下限 */
   min: number;
   /** 自定义数的上限 */
@@ -25,8 +25,8 @@ export interface PresetFieldProps {
   int?: boolean;
   /** 禁用 */
   disabled?: boolean;
-  /** 选中预设时给它的 value，自定义保存时给数 */
-  onChange?: (value: string | number) => void;
+  /** 选中预设时给它的 value，自定义保存时给数；刚点自定义、还没有数时给 null */
+  onChange?: (value: string | number | null) => void;
 }
 
 export function PresetField({ label, presets, value, min, max, step, unit, int, disabled, onChange }: PresetFieldProps) {
@@ -46,6 +46,7 @@ export function PresetField({ label, presets, value, min, max, step, unit, int, 
           if (v === CUSTOM) {
             setCustom(true);
             setPicked(true);
+            if (typeof value !== 'number') onChange?.(null);
             return;
           }
           setCustom(false);

@@ -93,6 +93,8 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
     const sw = SWITCH_ROWS[id] ?? onOff(n.rows[id]!);
     const r = sw ? asSwitch(n.rows[id]!, sw, id in SWITCH_ROWS) : n.rows[id]!;
     const value = sw ? n.saved[id] === sw.on : n.saved[id];
+    // A 关闭 / on row drawn as a switch keeps its on option's label (总览任务进行时) as the row's line.
+    const when = sw && !(id in SWITCH_ROWS) ? n.rows[id]!.options?.find((o) => o.value === sw.on)?.label : undefined;
     const save = (v: SettingValue, quiet?: boolean) => set(id, sw ? (v === true ? sw.on : sw.off) : v, quiet);
     const changed = isChanged(n, id);
     const held = OFF_WHEN[id]?.(n.saved) ?? false;
@@ -113,7 +115,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
               </span>
             )
           }
-          desc={failed[id] ?? n.statuses[id] ?? (changed ? `默认：${valueText(r, r.default)}` : ROW_DESC[id])}
+          desc={failed[id] ?? n.statuses[id] ?? (changed ? `默认：${valueText(r, r.default)}` : (ROW_DESC[id] ?? when))}
           descTone={failed[id] ? 'bad' : undefined}
           modified={changed}
           control={

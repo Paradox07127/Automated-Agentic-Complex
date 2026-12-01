@@ -140,7 +140,7 @@ export function useControls() {
           int={o.int}
           unit={o.unit}
           disabled={lock(id) || dis}
-          onChange={(n) => model.set(id, n)}
+          onChange={(n) => n != null && model.set(id, n)}
         />
       );
     },

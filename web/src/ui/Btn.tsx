@@ -42,6 +42,8 @@ export interface BtnProps {
   tip?: string;
   /** 只能用鼠标点（危险批准）：不响应 ⏎ 和空格 */
   mouseOnly?: boolean;
+  /** -1：不进 Tab 顺序（旁边的输入框已能用键盘做同一件事） */
+  tabIndex?: number;
   /** 点击 */
   onClick?: () => void;
   /** 按钮文字 */
@@ -59,7 +61,7 @@ type Variant = NonNullable<BtnProps['variant']>;
 const TAIL: Partial<Record<Variant, IconName>> = { primary: 'check', secondary: 'chev', danger: 'del' };
 export const MOUSE_ONLY_HINT = '仅限鼠标点击';
 
-export function Btn({ variant: v = 'ghost', size: asked = 'md', dense, icon, tail, go, label, kbd, loading, pressed, disabled, disabledReason, tip, mouseOnly, onClick, children, ref, ...aria }: BtnProps) {
+export function Btn({ variant: v = 'ghost', size: asked = 'md', dense, icon, tail, go, label, kbd, loading, pressed, disabled, disabledReason, tip, mouseOnly, tabIndex, onClick, children, ref, ...aria }: BtnProps) {
   const [hint, setHint] = useState(false);
   const reasonId = useId();
   const size = v === 'link' ? 'sm' : asked;
@@ -95,6 +97,7 @@ export function Btn({ variant: v = 'ghost', size: asked = 'md', dense, icon, tai
       data-loading={loading || undefined}
       data-mouse-only={mouseOnly || undefined}
       aria-label={label}
+      tabIndex={tabIndex}
       {...aria}
       aria-pressed={pressed}
       aria-disabled={disabled || undefined}
