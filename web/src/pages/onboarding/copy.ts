@@ -1,5 +1,17 @@
 import type { IconName } from '../../ui';
 import type { OnboardingStep } from '../../bridge';
+import type { VisualStateKey } from '../../domain';
+import type { GuideBackendStatus } from './useGuideBackend';
+
+export const BACKEND_INDICATOR: Record<GuideBackendStatus, { tone: VisualStateKey; text: string }> = {
+  checking: { tone: 'running', text: '正在检查后台服务' },
+  ready: { tone: 'ok', text: '后台服务' },
+  offline: { tone: 'broken', text: '后台服务未运行' },
+  diagnosticsError: { tone: 'warning', text: '后台诊断暂不可用' },
+  refused: { tone: 'warning', text: '后台访问被拒绝' },
+  restarting: { tone: 'running', text: '正在重启后台服务' },
+  restartPending: { tone: 'warning', text: '后台服务尚未完成重启' },
+};
 
 export interface StepCopy {
   /** The step cell's name. */

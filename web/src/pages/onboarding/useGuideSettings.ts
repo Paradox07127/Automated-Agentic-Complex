@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBridge, type PermissionKind, type SettingValue } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { saveRefused } from '../../bridge/settings';
-import { readDiagState } from '../../data/diag';
 import type { WireRuntimePublic, WireRuntimeSettings } from '../../domain';
 import { useDemo } from '../../shell/demo';
 import { pluginKey } from '../../shell/plugins';
@@ -15,8 +14,9 @@ import { useSettingsModel } from '../settings/model';
 import type { Native } from '../settings/native';
 import { usePerms } from '../settings/perms';
 import { labelOf } from '../settings/registry';
-import type { WireDiagSlice, WireModelSettings } from '../settings/wire';
+import type { WireModelSettings } from '../settings/wire';
 import { demoAgentdOff, demoKernels, demoModels, demoPerms, demoSaved } from './demo';
+import { backendReachable, useGuideBackend, type GuideBackendStatus } from './useGuideBackend';
 
 /** 测试连接 of the account: idle until run, then testing, ok or bad with its line. */
 export interface ModelTest {
@@ -48,10 +48,8 @@ export const BLOCKER_TEXT: Record<NonNullable<Blocker>, string> = {
 
 export interface GuideSettings {
   ctx: SettingsCtxValue;
-  /** The backend restarts after 和她对话 went on; the account rows wait for it. */
-  restarting: boolean;
-  /** `/diag/state` did not answer. */
-  agentdOff: boolean;
+  backendStatus: GuideBackendStatus;
+  accountError: boolean;
   talks: boolean;
   /** The account the service on screen uses is there (a ChatGPT sign-in, or a saved key). */
   connected: boolean;
@@ -76,8 +74,6 @@ export interface GuideSettings {
 export const GUIDE_PERMS: readonly PermissionKind[] = ['microphone', 'inputMonitoring'];
 
 const IDLE: ModelTest = { state: 'idle', text: '' };
-const RESTART_POLL_MS = 1000;
-const RESTART_LIMIT_MS = 60_000;
 const PENDING_POLL_MS = 2000;
 
 /** The rows of the guide over the same values the settings page writes: config.json through the shell, the account through agentd. `goRow` is the
@@ -88,37 +84,44 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const preview = !window.agenticComplex;
   const [native, setNative] = useState<Native | null>(null);
   const [models, setModels] = useState<WireModelSettings | null>(null);
-  const [diag, setDiag] = useState<WireDiagSlice | null>(null);
-  const [agentdOff, setAgentdOff] = useState(false);
-  const [restarting, setRestarting] = useState(false);
+  const [accountError, setAccountError] = useState(false);
+  const accountRead = useRef<'missing' | 'loading' | 'loaded'>('missing');
+  const accountGeneration = useRef(0);
   // A result holds for the account read and the kernel it ran on; a change to either reads it as untested.
   const [tested, setTested] = useState<{ models: WireModelSettings | null; kernel: string; test: ModelTest } | null>(null);
   const [kernels, setKernels] = useState<LocalKernel[]>([]);
   const [savedKernel, setKernel] = useState('pi');
 
-  const loadModels = useCallback(
-    () =>
-      (preview && demoAgentdOff(demo) ? Promise.reject(new Error('demo')) : readModels()).then(
-        (m) => setModels(preview ? demoModels(demo, m) : m),
-        () => {},
-      ),
-    [preview, demo],
-  );
-  const loadDiag = useCallback(
-    () =>
-      (preview && demoAgentdOff(demo) ? Promise.reject(new Error('demo')) : readDiagState()).then(
-        (d) => {
-          setDiag(d);
-          setAgentdOff(false);
-          return d;
-        },
-        () => {
-          setAgentdOff(true);
-          return null;
-        },
-      ),
-    [preview, demo],
-  );
+  const mockOffline = preview && demoAgentdOff(demo);
+  const loadModels = useCallback(() => {
+    if (mockOffline) return;
+    const current = ++accountGeneration.current;
+    accountRead.current = 'loading';
+    void readModels().then(
+      (value) => {
+        if (current !== accountGeneration.current) return;
+        accountRead.current = 'loaded';
+        setAccountError(false);
+        setModels(preview ? demoModels(demo, value) : value);
+      },
+      () => {
+        if (current !== accountGeneration.current) return;
+        accountRead.current = 'missing';
+        setAccountError(true);
+      },
+    );
+  }, [preview, demo, mockOffline]);
+  const invalidateAccount = useCallback(() => {
+    accountGeneration.current += 1;
+    accountRead.current = 'missing';
+  }, []);
+  useEffect(() => invalidateAccount, [loadModels, invalidateAccount]);
+  const reloadAccount = useCallback((force: boolean) => {
+    if (force || accountRead.current === 'missing') loadModels();
+  }, [loadModels]);
+  const { status: backendStatus, diag, refresh, retry: retryAgentd, waitForRestart } = useGuideBackend(mockOffline, reloadAccount);
+  const reachable = backendReachable(backendStatus);
+  const agentdOff = backendStatus === 'offline';
 
   useEffect(() => {
     let live = true;
@@ -130,12 +133,10 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
       },
       () => {},
     );
-    void loadModels();
-    void loadDiag();
     return () => {
       live = false;
     };
-  }, [bridge, preview, demo, loadModels, loadDiag]);
+  }, [bridge, preview, demo]);
 
   const permBridge = useMemo(
     () => (preview ? { ...bridge, permissions: { ...bridge.permissions, status: () => bridge.permissions.status().then((s) => demoPerms(demo, s)) } } : bridge),
@@ -143,57 +144,18 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   );
   const { perms, recheckPerms } = usePerms(permBridge);
 
-  const merge = useCallback((target: Target, reply: unknown) => target === 'models' && setModels(reply as WireModelSettings), []);
-  const reloadTarget = useCallback((target: Target) => void (target === 'models' && loadModels()), [loadModels]);
+  const merge = useCallback((target: Target, reply: unknown) => {
+    if (target !== 'models') return;
+    accountGeneration.current += 1;
+    accountRead.current = 'loaded';
+    setAccountError(false);
+    setModels(reply as WireModelSettings);
+  }, []);
+  const reloadTarget = useCallback((target: Target) => {
+    if (target === 'models') loadModels();
+  }, [loadModels]);
   const view = useMemo(() => diagView(diag), [diag]);
   const model = useSettingsModel({ pending: [] }, { native, models, merge, reload: reloadTarget, agentdStartedAt: view.agentdStartedAt });
-
-  const mounted = useRef(true);
-  const waitTimer = useRef<number | null>(null);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      if (waitTimer.current != null) window.clearTimeout(waitTimer.current);
-    };
-  }, []);
-
-  // The shell restarts the backend itself after a guide save that needs it; poll until a new one answers.
-  const waitBackend = useCallback(
-    (before: number | null) => {
-      if (waitTimer.current != null) window.clearTimeout(waitTimer.current);
-      setRestarting(true);
-      const until = Date.now() + RESTART_LIMIT_MS;
-      const poll = () =>
-        void readDiagState().then(
-          (d) => {
-            if (!mounted.current) return;
-            const started = diagView(d).agentdStartedAt;
-            if (started != null && started !== before) {
-              setDiag(d);
-              setAgentdOff(false);
-              setRestarting(false);
-              void loadModels();
-            } else again();
-          },
-          () => {
-            if (mounted.current) again();
-          },
-        );
-      const again = () => {
-        if (!mounted.current) return;
-        if (Date.now() < until) waitTimer.current = window.setTimeout(poll, RESTART_POLL_MS);
-        else {
-          waitTimer.current = null;
-          setRestarting(false);
-          void loadDiag();
-          toast('后台服务尚未重启完成，账号配置暂为只读，可稍后点击「重新连接」', { severity: 'warning', persistent: true });
-        }
-      };
-      waitTimer.current = window.setTimeout(poll, RESTART_POLL_MS);
-    },
-    [loadModels, loadDiag],
-  );
 
   const { setVals, notify, save } = model;
   const startedAt = useRef(view.agentdStartedAt);
@@ -212,13 +174,16 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
             return;
           }
           setVals((vals) => ({ ...vals, [id]: v }));
-          if (res.restart === 'backend') waitBackend(startedAt.current);
+          if (res.restart === 'backend') {
+            invalidateAccount();
+            waitForRestart(startedAt.current);
+          }
           if (res.notApplied.length) notify({ message: `已保存，${res.notApplied.map(labelOf).join('、')}需重启 Agentic Complex 后生效`, severity: 'warning', persistent: true });
         },
         () => notify({ message: `未能保存「${labelOf(id)}」：配置服务无响应`, severity: 'danger', persistent: true }),
       );
     },
-    [bridge, save, setVals, notify, waitBackend],
+    [bridge, save, setVals, notify, invalidateAccount, waitForRestart],
   );
   const guideModel = useMemo(() => ({ ...model, set }), [model, set]);
 
@@ -234,7 +199,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const test = tested && tested.models === models && tested.kernel === kernel ? tested.test : IDLE;
 
   useEffect(() => {
-    if (!talks || agentdOff || restarting) return;
+    if (!talks || !reachable) return;
     let live = true;
     get<WireRuntimePublic>('/character/runtime').then(
       (r) => live && setKernel(r.backend === 'pi' ? 'pi' : kernelId(r)),
@@ -243,11 +208,11 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
     return () => {
       live = false;
     };
-  }, [talks, agentdOff, restarting]);
+  }, [talks, reachable]);
   // Probing the local kernels runs their CLIs for seconds: once per guide, its answer kept whatever changed meanwhile.
   const probed = useRef(false);
   useEffect(() => {
-    if (!talks || agentdOff || probed.current) return;
+    if (!talks || !reachable || probed.current) return;
     probed.current = true;
     get<{ kernels: LocalKernel[] }>('/character/local-kernels').then(
       (r) => setKernels(preview ? demoKernels(demo, r.kernels) : r.kernels),
@@ -255,7 +220,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
         probed.current = false;
       },
     );
-  }, [talks, agentdOff, preview, demo]);
+  }, [talks, reachable, preview, demo]);
 
   const pickKernel = useCallback(
     (id: string) => {
@@ -289,10 +254,10 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
 
   // While the browser sign-in is open, read the account until it comes back.
   useEffect(() => {
-    if (!gpt?.pending) return;
-    const t = window.setInterval(() => void loadModels(), PENDING_POLL_MS);
+    if (!gpt?.pending || !reachable) return;
+    const t = window.setInterval(loadModels, PENDING_POLL_MS);
     return () => window.clearInterval(t);
-  }, [gpt?.pending, loadModels]);
+  }, [gpt?.pending, reachable, loadModels]);
 
   // Back from the system settings: read the permissions again and say which one now works.
   const permsNow = useRef(perms);
@@ -305,19 +270,16 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
           if (GUIDE_PERMS.includes(p.kind) && p.state === 'granted' && before.get(p.kind) !== 'granted') toast(`${p.label}：已授予，${p.features.join('、')}现已可用`, { severity: 'success' });
         }
       });
-      if (!restarting) void loadDiag();
+      refresh();
     };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [recheckPerms, loadDiag, restarting]);
+  }, [recheckPerms, refresh]);
 
   const reload = useCallback<SettingsCtxValue['reload']>((what) => {
-    if (what === 'models') void loadModels();
-    if (what === 'diag') void loadDiag();
-  }, [loadModels, loadDiag]);
-  const retryAgentd = useCallback(() => {
-    void loadDiag().then((d) => d && void loadModels());
-  }, [loadDiag, loadModels]);
+    if (what === 'models') loadModels();
+    if (what === 'diag') refresh();
+  }, [loadModels, refresh]);
 
   const ctx = useMemo<SettingsCtxValue>(
     () => ({
@@ -347,5 +309,5 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   );
 
   const service = local ? (kernels.find((k) => kernelId(k) === kernel)?.name ?? kernel) : (SVC.find((o) => o.value === svc)?.label ?? (svc || null));
-  return { ctx, restarting, agentdOff, talks, connected, configured, blocker, test, runTest, kernels, kernel, pickKernel, service, retryAgentd };
+  return { ctx, backendStatus, accountError, talks, connected, configured, blocker, test, runTest, kernels, kernel, pickKernel, service, retryAgentd };
 }

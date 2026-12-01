@@ -10,7 +10,7 @@ import page from '../settings/Page.module.css';
 import type { GroupId } from '../settings/registry';
 import { Loading } from './Bits';
 import { contourUrl } from './contour';
-import { STEPS, STEP_IDS, pad2 } from './copy';
+import { BACKEND_INDICATOR, STEPS, STEP_IDS, pad2 } from './copy';
 import { GuideCard } from './GuideCard';
 import { MediaIn, Primary, useGuideMotion } from './guideMotion';
 import { Frame, StepChar, StepChat, StepDone } from './Steps';
@@ -157,7 +157,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
     );
   }
   const error = o.opError ?? s?.completionError ?? null;
-  const lamp = g.restarting ? (['running', '正在重启后台服务'] as const) : g.agentdOff ? (['broken', '后台服务未运行'] as const) : (['ok', '后台服务'] as const);
+  const lamp = BACKEND_INDICATOR[g.backendStatus];
 
   return (
     <div ref={root} className={styles.root} data-page="onboarding" data-step={s ? step : undefined} role="region" aria-label={`首次设置 │ ${s && step === 4 ? '完成' : C.title}`}>
@@ -181,8 +181,8 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
               )}
             </nav>
             <span className={styles.rt}>
-              <span className={styles.lamp} title="后台服务">
-                <StatusLamp state={lamp[0]} label={lamp[1]} onDark />
+              <span className={styles.lamp} title="后台服务" role="status" aria-atomic="true">
+                <StatusLamp state={lamp.tone} label={lamp.text} onDark />
               </span>
               <Btn disabled={!live} onClick={askSkip}>
                 跳过引导

@@ -20,9 +20,10 @@ import { SetRow } from '../settings/SetRow';
 import { SetSection } from '../settings/SetSection';
 import { Slab } from '../settings/Slab';
 import type { WireCatalog } from '../settings/wire';
-import { STEPS, doneCopy, pad2 } from './copy';
+import { BACKEND_INDICATOR, STEPS, doneCopy, pad2 } from './copy';
 import { KernelRow } from './KernelRow';
 import { BLOCKER_TEXT, type GuideSettings } from './useGuideSettings';
+import { backendReachable } from './useGuideBackend';
 import type { Desk, Onboarding } from './useOnboarding';
 import card from './GuideCard.module.css';
 import styles from './Steps.module.css';
@@ -231,21 +232,26 @@ function AccountRows({ connected, missingModel }: { connected: boolean; missingM
 
 /** 02 对话: 和她对话, then the service, its account and the test, read-only while agentd is down or restarting. */
 export function StepChat({ g }: { g: GuideSettings }) {
-  const { ctx, restarting, agentdOff, connected, test, runTest } = g;
-  const ro = agentdOff || restarting;
+  const { ctx, backendStatus, accountError, connected, test, runTest } = g;
+  const readable = backendReachable(backendStatus);
+  const lamp = BACKEND_INDICATOR[backendStatus];
+  const roReason = !readable ? lamp.text : accountError ? '未能读取账号配置' : ctx.models === null ? '正在读取账号配置' : undefined;
+  const ro = roReason !== undefined;
+  const waiting = backendStatus === 'checking' || backendStatus === 'restarting';
+  const notice = readable && accountError ? '未能读取账号配置' : backendStatus === 'ready' ? null : lamp.text;
   const testTone: VisualStateKey = test.state === 'ok' ? 'ok' : test.state === 'bad' ? 'broken' : test.state === 'testing' ? 'waiting' : 'idle';
   const testText = test.state === 'testing' ? '连接测试中…' : test.state === 'idle' ? (connected ? '尚未测试' : '未连接') : test.text;
   return (
     <Frame n={2}>
-      {agentdOff && !restarting && (
+      {notice && (
         <ErrBar
-          message="后台服务未运行，账号配置暂为只读"
-          extra={<Btn onClick={g.retryAgentd}>重新连接</Btn>}
+          message={!readable || accountError ? `${notice}，账号配置暂为只读` : notice}
+          tone={backendStatus === 'offline' ? 'danger' : 'warning'}
+          extra={waiting ? undefined : <Btn onClick={g.retryAgentd}>重新连接</Btn>}
         />
       )}
-      {restarting && <ErrBar tone="warning" message="正在重启后台服务，就绪后可恢复编辑账号配置" />}
       <Band plugin="light_ai" open={g.talks} fold="模型提供方、账号、测试连接">
-        <SettingsCtx.Provider value={{ ...ctx, ro, roReason: restarting ? '正在重启后台服务' : '后台服务未运行' }}>
+        <SettingsCtx.Provider value={{ ...ctx, ro, roReason }}>
           <KernelRow g={g} />
           {g.kernel === 'pi' && <AccountRows connected={connected} missingModel={g.blocker === 'missing_model'} />}
           <SetRow
@@ -257,7 +263,7 @@ export function StepChat({ g }: { g: GuideSettings }) {
             control={
               <>
                 <StatusLamp size="sm" state={testTone} label={testText} />
-                <Btn loading={test.state === 'testing'} disabled={ro || !connected} disabledReason="请先连接账号" onClick={runTest}>
+                <Btn loading={test.state === 'testing'} disabled={ro || !connected} disabledReason={roReason ?? '请先连接账号'} onClick={runTest}>
                   测试
                 </Btn>
               </>
