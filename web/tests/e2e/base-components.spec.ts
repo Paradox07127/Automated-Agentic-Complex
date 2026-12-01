@@ -35,15 +35,15 @@ test('Dialog: a long body scrolls while the footer stays on screen', async ({ pa
 
 test('Switch: Space and Enter each flip it exactly once', async ({ page }) => {
   await open(page, 'Switch', 'off');
-  const sw = page.getByRole('switch', { name: '窗口文字' });
+  const sw = page.getByRole('switch', { name: '系统通知' });
   await sw.focus();
   await page.keyboard.press('Space');
   await expect(sw).toHaveAttribute('aria-checked', 'true');
-  // Switch: pill track, dark knob (--ef-toggle-knob) over 开 (left) when on, over 关 (right) when off.
+  // Switch: pill track, knob (--ef-seg-knob) inset 3px, over 开 (left) when on, over 关 (right) when off.
   const knob = sw.locator('[data-part="knob"]');
   const look = await sw.evaluate((el) => {
     const probe = document.createElement('i');
-    probe.style.background = 'var(--ef-toggle-knob)';
+    probe.style.background = 'var(--ef-seg-knob)';
     el.after(probe);
     const tone = getComputedStyle(probe).backgroundColor;
     probe.remove();
@@ -57,10 +57,10 @@ test('Switch: Space and Enter each flip it exactly once', async ({ page }) => {
     const s = (await sw.boundingBox())!;
     return Math.round(side === 'left' ? k.x - s.x : s.x + s.width - (k.x + k.width));
   };
-  await expect.poll(() => edge('left')).toBe(0);
+  await expect.poll(() => edge('left')).toBe(3);
   await page.keyboard.press('Enter');
   await expect(sw).toHaveAttribute('aria-checked', 'false');
-  await expect.poll(() => edge('right')).toBe(0);
+  await expect.poll(() => edge('right')).toBe(3);
 });
 
 test('Table: ↑↓ move the selection, the header sticks and number cells are tnum right-aligned', async ({ page }) => {
