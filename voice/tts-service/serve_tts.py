@@ -1,5 +1,5 @@
 """HTTP adapter for renderer clients. Audio timing is sample-clock RMS."""
-import argparse,asyncio,collections,contextlib,gc,json,os,pathlib,queue,subprocess,sys,threading,traceback,uuid
+import argparse,asyncio,collections,contextlib,gc,json,os,pathlib,queue,shutil,subprocess,sys,threading,traceback,uuid
 def parse_args(argv=None):
     parser=argparse.ArgumentParser()
     parser.add_argument('port',type=int,nargs='?',default=9888)
@@ -9,8 +9,8 @@ if __name__=='__main__':args=parse_args()
 TOKEN_FILE=os.environ.get('AAC_TTS_TOKEN_FILE')
 if not TOKEN_FILE:raise SystemExit('Set AAC_TTS_TOKEN_FILE to the TTS token file (mode 0600)')
 import anyio
-from fastapi import FastAPI,HTTPException
-from fastapi.responses import Response,StreamingResponse
+from fastapi import FastAPI,HTTPException,Path,Request as HttpRequest
+from fastapi.responses import JSONResponse,Response,StreamingResponse
 from pydantic import BaseModel,Field,field_validator
 from gsv_shared import REPO,ROOT
 from tts_runtime import LexiconInstalled,Runtime
@@ -18,7 +18,7 @@ from model_residency import GpuAdmission,GpuBudgetUnavailable,ModelResidency,MAX
 from segment_meta import TOKEN_HOP_SAMPLES,C2Stream,clause_fields
 from cues import CueStream,MfaClient,load_vowel_map
 from auth import TokenAuth,load_token
-import postprocess
+import postprocess,voice_packs
 HERE=pathlib.Path(__file__).resolve().parent
 def gpt_sovits_commit(source):
     """The 8-digit short commit checked out at source, 'unknown' when git cannot tell."""
@@ -28,7 +28,7 @@ def gpt_sovits_commit(source):
 GPT_SOVITS_COMMIT=gpt_sovits_commit(REPO)
 # Deployed flat next to this file, copied from protocol/C2-speech-stream/.
 VOWEL_MAP=load_vowel_map(HERE/'phone-vowel-map.json')
-# Streams already carry the PCM; per-request WAV/timing/metrics files under output/<run>/ are written only with AAC_TTS_KEEP_FILES=1 (debugging).
+# Streams already carry the PCM; per-request WAV/timing/metrics files under output/<voice_id>/ are written only with AAC_TTS_KEEP_FILES=1 (debugging).
 KEEP_FILES=os.environ.get('AAC_TTS_KEEP_FILES')=='1'
 MFA=MfaClient([os.environ['AAC_MFA_PYTHON'],str(HERE/'mfa_worker.py')]) if os.environ.get('AAC_MFA_PYTHON') else None
 app=FastAPI(title='Endfield local character TTS',version='0.2-pilot')
@@ -48,7 +48,6 @@ class Request(BaseModel):
     character:str
     language:str
     text:str=Field(min_length=1,max_length=1500)
-    allow_unvalidated_pilot:bool=False
     accelerated:bool=False
     reference_id:str|None=None
     model_profile:str|None=Field(default=None,pattern=r'^[a-z0-9_-]+$')
@@ -84,48 +83,43 @@ class SpeechRequest(Request):
     interrupt_policy:str|None=None
     turn_generation:int|None=None
     trace_id:str|None=None
-def registry():
-    path=ROOT/'state/tts-registry.json'
-    return json.loads(path.read_text()) if path.exists() else {}
+def registry():return voice_packs.installed(ROOT)
 def find_entry(character,language,model_profile):
     entry=registry().get(character+':'+language+('@'+model_profile if model_profile else ''))
-    if not entry:raise HTTPException(409,'This character/language run is not ready.')
+    if not entry:raise HTTPException(409,'No installed voice pack has this character, language and profile.')
     return entry
-def reference_bank(entry):
-    path=ROOT/'data/adaptation-v1'/(entry['run']+'.json')
-    if not path.exists():raise HTTPException(409,'Reference bank is not ready for this character and language.')
-    bank=json.loads(path.read_text())
-    if bank['run']!=entry['run']:raise HTTPException(409,'Reference bank is for another run.')
-    return bank['reference_bank']
+def reference_bank(entry):return entry.references
 def resolve(request):
     entry=find_entry(request.character,request.language,request.model_profile)
-    if entry['quality_acceptance']!='passed' and not request.allow_unvalidated_pilot:raise HTTPException(409,'Pilot quality acceptance pending; explicitly allow the unvalidated pilot to preview it.')
-    reference_id=request.reference_id if request.reference_id is not None else entry.get('default_reference_id')
-    if reference_id is not None and reference_id not in {r['id'] for r in reference_bank(entry)}:raise HTTPException(409,'Unknown reference for this character and language.')
+    if request.reference_id is not None and request.reference_id not in {r['id'] for r in reference_bank(entry)}:raise HTTPException(409,'Unknown reference for this character and language.')
     return entry
-# Residency key (run, game_lexicon, variant) of the runtime loaded last.
-LAST_LOADED=ROOT/'state/tts-last-loaded.json'
+def residency_key(entry):return (entry.voice_id,entry['version'],entry.lang,entry['variant'],entry['game_lexicon'])
+# residency_key of the runtime loaded last.
+LAST_LOADED=ROOT/'voices/.last-loaded.json'
 def remember(key):
     tmp=LAST_LOADED.with_name(LAST_LOADED.name+'.tmp');tmp.write_text(json.dumps(key));os.replace(tmp,LAST_LOADED)
 def preload():
     """Loads the runtime the last process used last while the caller is still speaking or thinking. Only that one: preload
     holds the GPU lock per model, and a request waiting behind more loads would start later than loading its own model."""
     if not LAST_LOADED.exists():return
-    run,lexicon,variant=json.loads(LAST_LOADED.read_text())
+    key=tuple(json.loads(LAST_LOADED.read_text()))
+    # Nothing when that voice pack has been replaced or removed since.
+    entry=next((e for e in registry().values() if residency_key(e)==key),None)
+    if entry is None:return
     try:
         with gpu():
-            load_entry({'run':run,'game_lexicon':lexicon,'variant':variant})
+            load_entry(entry)
             # A runtime's first synthesis costs about a second more than later ones; pay it here.
             loaded.synthesize({'zh':'你好。','ja':'こんにちは。'}[loaded.lang],'preload-warmup',True,keep_files=False)
     except Exception:traceback.print_exc()
 def load_entry(entry):
     global loaded,loaded_key
-    key=(entry['run'],entry.get('game_lexicon',False),entry.get('variant','v5dev'))
+    key=residency_key(entry)
     if loaded_key==key:return
     # Remove the public strong reference before eviction and collection.
     loaded=None;loaded_key=None;gc.unfreeze()
     try:
-        loaded=residency.load(key,lambda:Runtime(key[0],variant=key[2],game_lexicon=key[1]))
+        loaded=residency.load(key,lambda:Runtime(entry.dir,entry.lang,variant=entry['variant'],game_lexicon=entry['game_lexicon']))
         loaded_key=key
         remember(key)
     except GpuBudgetUnavailable as error:
@@ -178,12 +172,53 @@ def health():return {'status':'running','gpt_sovits_commit':GPT_SOVITS_COMMIT,'r
 @app.get('/references')
 def references(character:str,language:str,model_profile:str|None=None):
     entry=find_entry(character,language,model_profile)
-    return {'default_reference_id':entry.get('default_reference_id'),'references':[{'id':r['id'],'duration_s':r['acoustic']['duration_seconds'],'text':r['text']} for r in reference_bank(entry)]}
+    return {'default_reference_id':entry['default_reference_id'],'references':[{'id':r['id'],'duration_s':r['duration_s'],'text':r['text']} for r in reference_bank(entry)]}
 @app.get('/reference_audio')
 def reference_audio(character:str,language:str,id:str,model_profile:str|None=None):
-    match=next((r for r in reference_bank(find_entry(character,language,model_profile)) if r['id']==id),None)
+    entry=find_entry(character,language,model_profile);match=next((r for r in reference_bank(entry) if r['id']==id),None)
     if match is None:raise HTTPException(404,'Unknown reference for this character and language.')
-    return Response(pathlib.Path(match['wav']).read_bytes(),media_type='audio/wav')
+    return Response((entry.dir/match['file']).read_bytes(),media_type='audio/wav')
+MIB=1<<20
+UPLOAD_MAX=4<<30
+PACK_STATUS={'invalid_pack':400,'voice_id_mismatch':400,'base_mismatch':409}
+PRETRAINED=REPO/'GPT_SoVITS/pretrained_models'
+# One upload at a time: each needs up to twice its size on disk.
+uploading=threading.Lock()
+def evict(voice_id):
+    """Closes every resident runtime of voice_id; the caller holds the GPU lock."""
+    global loaded,loaded_key
+    if loaded_key and loaded_key[0]==voice_id:loaded=None;loaded_key=None
+    gc.unfreeze()
+    for key in [k for k in resident if k[0]==voice_id]:
+        model=resident.pop(key)
+        try:model.close()
+        finally:del model;residency.cleanup()
+def swap(voice_id,incoming):
+    with gpu():evict(voice_id);voice_packs.replace(ROOT,voice_id,incoming)
+@app.get('/voices')
+def voices():return {'voices':[{'voice_id':path.name,'version':pack['version'],'languages':sorted(pack['languages']),'bytes':voice_packs.size(path)} for path,pack in voice_packs.packs(ROOT)]}
+@app.put('/voices/{voice_id}')
+async def install_voice(upload:HttpRequest,voice_id:str=Path(pattern=voice_packs.VOICE_ID)):
+    """Installs the endfield-voice-pack/v1 tar in the body as voices/<voice_id>/, replacing the installed version."""
+    if not uploading.acquire(blocking=False):return Response('Busy',status_code=503)
+    tar=None
+    try:
+        length=upload.headers.get('content-length')
+        if length is None:return JSONResponse({'error':'length_required'},411)
+        if int(length)>UPLOAD_MAX:return JSONResponse({'error':'too_large'},413)
+        incoming=ROOT/'voices/.incoming';incoming.mkdir(parents=True,exist_ok=True)
+        if shutil.disk_usage(incoming).free<2*int(length)+256*MIB:return JSONResponse({'error':'disk_full'},507)
+        tar=incoming/(uuid.uuid4().hex+'.tar')
+        with tar.open('xb') as f:
+            async for chunk in upload.stream():f.write(chunk)
+        try:unpacked=await anyio.to_thread.run_sync(voice_packs.install,ROOT,voice_id,tar,PRETRAINED)
+        except voice_packs.PackError as error:return JSONResponse({'error':error.code,'detail':error.detail},PACK_STATUS[error.code])
+        await anyio.to_thread.run_sync(swap,voice_id,unpacked)
+        path=ROOT/'voices'/voice_id;pack=json.loads((path/'voice.json').read_text())
+        return {'voice_id':voice_id,'version':pack['version'],'languages':{lang:{'profiles':sorted(spec['profiles'])} for lang,spec in pack['languages'].items()},'bytes':voice_packs.size(path)}
+    finally:
+        if tar is not None:tar.unlink(missing_ok=True)
+        uploading.release()
 @app.post('/speech_stream')
 def speech_stream(request:SpeechRequest):
     """C2 speech timeline (protocol/C2-speech-stream): speech.begin, then segment+audio+cues(revision 1) per sentence fragment; cues revision 2 as MFA replies arrive."""
@@ -199,11 +234,11 @@ def speech_stream(request:SpeechRequest):
     cues=CueStream(stream,request.language,VOWEL_MAP,MFA,cancelled)
     def worker():
         try:
-            stream.begin(request.language,{'gpt_sovits_commit':GPT_SOVITS_COMMIT,'variant':entry.get('variant','v5dev'),'run':entry['run'],'postprocess':post},request.expires_at_ms,clause=clause)
+            stream.begin(request.language,{'gpt_sovits_commit':GPT_SOVITS_COMMIT,'variant':entry['variant'],'voice_id':entry.voice_id,'version':entry['version'],'postprocess':post},request.expires_at_ms,clause=clause)
             with gpu():
                 load_entry(entry);artifact_id=uuid.uuid4().hex;runtime=loaded
                 fragment=lambda sr,chunk,elapsed:send_fragment(cues,runtime,post,sr,chunk,elapsed)
-                result=runtime.synthesize(request.text,'api-speech-'+artifact_id,request.accelerated,on_chunk=fragment,cancel=cancelled,keep_files=KEEP_FILES,reference_id=request.reference_id if request.reference_id is not None else entry.get('default_reference_id'),**parameters(entry,request))
+                result=runtime.synthesize(request.text,'api-speech-'+artifact_id,request.accelerated,on_chunk=fragment,cancel=cancelled,keep_files=KEEP_FILES,reference_id=request.reference_id,**parameters(entry,request))
                 if runtime.segments.ready:raise ValueError('Recorded text segments without audio')
             cues.complete(result)
         except Exception as exc:

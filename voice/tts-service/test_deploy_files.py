@@ -15,12 +15,12 @@ class DeployFilesTest(unittest.TestCase):
                     for prefix in ('/mnt/data','/home/'):
                         self.assertNotIn(prefix,text)
 
-    def test_the_service_serves_only_health_the_c2_speech_stream_and_reference_clips(self):
+    def test_the_service_serves_only_health_the_c2_speech_stream_reference_clips_and_voice_packs(self):
         tree=ast.parse((HERE/'serve_tts.py').read_text())
-        routes={(d.func.attr,d.args[0].value) for f in ast.walk(tree) if isinstance(f,ast.FunctionDef)
+        routes={(d.func.attr,d.args[0].value) for f in ast.walk(tree) if isinstance(f,(ast.FunctionDef,ast.AsyncFunctionDef))
                 for d in f.decorator_list if isinstance(d,ast.Call) and isinstance(d.func,ast.Attribute)
                 and isinstance(d.func.value,ast.Name) and d.func.value.id=='app'}
-        self.assertEqual(routes,{('get','/health'),('post','/speech_stream'),('get','/references'),('get','/reference_audio')})
+        self.assertEqual(routes,{('get','/health'),('post','/speech_stream'),('get','/references'),('get','/reference_audio'),('get','/voices'),('put','/voices/{voice_id}')})
 
     def test_cuda_image_uses_a_registry_digest(self):
         image=(HERE/'deploy/Dockerfile').read_text().splitlines()[0]
@@ -43,7 +43,7 @@ class DeployFilesTest(unittest.TestCase):
             self.assertEqual(service['user'],'1001:1002')
             mounts={v['source']:(v['target'],v.get('read_only',False)) for v in service['volumes']}
             self.assertEqual(mounts,{root+'/weights':('/srv/tts',True),root+'/state':('/srv/tts/state',True),
-                                     root+'/output':('/srv/tts/output',False)})
+                                     root+'/voices':('/srv/tts/voices',False),root+'/output':('/srv/tts/output',False)})
 
     def test_deploy_rejects_root_before_writing(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -77,24 +77,22 @@ class DeployFilesTest(unittest.TestCase):
         from unittest import mock
         with tempfile.TemporaryDirectory() as tmp:
             root=pathlib.Path(tmp)
-            pre=root/'GPT_SoVITS/pretrained_models'
-            (pre/'gsv-v5-pretrained').mkdir(parents=True)
-            (pre/'s1v3.ckpt').write_bytes(b'gpt')
-            (pre/'gsv-v5-pretrained/s2Gv5dev.pth').write_bytes(b'sovits')
-            run=root/'runs/plain'
-            (run/'train').mkdir(parents=True)
-            (run/'manifest.json').write_text('{}')
-            reference=dict(duration=4,review={'neutral_probability':1},language='chinese',wav='ref.wav',wav_sha256='abc')
-            (run/'train/source.jsonl').write_text(json.dumps(reference))
+            voice=root/'voices/plain'
+            (voice/'zh').mkdir(parents=True)
+            (voice/'zh/s1.ckpt').write_bytes(b'gpt')
+            (voice/'zh/s2.pth').write_bytes(b'sovits')
+            files={'s1':{'file':'zh/s1.ckpt','sha256':'a'},'s2':{'file':'zh/s2.pth','sha256':'b'}}
+            reference={'id':'r','file':'zh/r.wav','sha256':'c','text':'参考'}
+            (voice/'voice.json').write_text(json.dumps({'voice_id':'plain','version':'1','base':{},'languages':{'zh':{**files,'references':[reference],'default_reference_id':'r'}}}))
             modules={name:mock.MagicMock() for name in ('torch','numpy','soundfile','TTS_infer_pack.TTS','text','segment_meta','yaml')}
             modules['TTS_infer_pack.TTS'].TTS.return_value.configs.sampling_rate=48000
             modules['yaml'].safe_dump=json.dumps
             with contextlib.chdir(root),mock.patch.dict(os.environ,AAC_VOICE_ROOT=tmp,AAC_GPT_SOVITS=tmp), \
                     mock.patch.object(sys,'path',sys.path.copy()),mock.patch.dict(sys.modules,{**modules,'frontend_lexicon':None}):
                 sys.modules.pop('gsv_shared',None)  # it reads the two paths when first imported
-                runtime=runpy.run_path(str(HERE/'tts_runtime.py'))['Runtime']('plain',base=True)
+                runtime=runpy.run_path(str(HERE/'tts_runtime.py'))['Runtime'](voice,'zh')
             self.assertIsNone(runtime.identity['frontend_lexicon_sha256'])
-            self.assertTrue((root/'output/plain/runtime-base-v5dev.yaml').is_file())
+            self.assertTrue((root/'output/plain/runtime-zh-v5dev.yaml').is_file())
 
     def test_documented_token_commands_include_both_destinations(self):
         root=HERE.parents[1]

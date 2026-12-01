@@ -14,7 +14,8 @@
 | `auth.py` | 读令牌文件；ASGI 中间件 `TokenAuth` 检查 `Host` 和 Bearer 令牌 |
 | `model_residency.py` | 最多驻留 3 个模型，满了换出最久没用的；载入前检查 GPU 剩余显存，不够时请求回 HTTP 503，已驻留的模型保留 |
 | `postprocess.py` | `fix` 后处理（只用 numpy）：压 5–12 kHz 的电音谱线，最后一个片段再裁尾音 |
-| `tts_runtime.py` | 载入 `<TTS 根目录>/runs/<run>/` 里已选的权重并合成；装上 `SegmentRecorder` |
+| `voice_packs.py` | 声线包：校验上传的包并解到 `<TTS 根目录>/voices/`，从已装声线推出注册表。只依赖标准库 |
+| `tts_runtime.py` | 从一个已装声线的一种语言载入权重并合成；装上 `SegmentRecorder` |
 | `segment_meta.py` | 片段元数据记录（`SegmentRecorder`，含 MRTE 注意力抓取）和 C2 事件生成（`C2Stream`） |
 | `cues.py` | `cues` 事件：MRTE Viterbi（revision 1）、phone→元音映射、MFA 子进程客户端（`MfaClient`）和每条流的 cue 收发（`CueStream`）。只依赖标准库和 numpy |
 | `mfa_worker.py` | MFA 子进程（kalpy 进程内对齐，CPU，beam 10），stdin/stdout 一行一个 JSON |
@@ -31,18 +32,71 @@
 | `GET /health` | 服务状态；无有效令牌时只含 `status` |
 | `GET /references?character=&language=[&model_profile=]` | 该声音参考音库的 `id`、时长和文本，以及 `default_reference_id` |
 | `GET /reference_audio?character=&language=&id=[&model_profile=]` | 一条参考音的 WAV |
+| `GET /voices` | 已装声线：`{"voices":[{"voice_id","version","languages":[…],"bytes"}]}` |
+| `PUT /voices/<voice_id>` | 上传并安装一个声线包，见下文 |
+
+## 声线包
+
+一个角色的声线是一个声线包 `<voice_id>-<version>.endfield-voice`：未压缩的 POSIX tar，第一个成员是 `voice.json`，其余成员只有普通文件，正好是 `voice.json` 列出的那些文件：
+
+```text
+voice.json
+<lang>/s1.ckpt          AR 半精度权重
+<lang>/s2.pth           只在该语言有 v5dev 档位时有
+<lang>/ref/<id>.wav     参考音，3–9 s，单声道 16 bit
+```
+
+```json
+{
+  "schema": "endfield-voice-pack/v1",
+  "voice_id": "si",
+  "version": "20261130.1",
+  "gpt_sovits_commit": "1b47ca07",
+  "base": {"gsv-v5-pretrained/s2Gv5turbo.pth": "<sha256>"},
+  "languages": {
+    "zh": {
+      "s1": {"file": "zh/s1.ckpt", "sha256": "…", "bytes": 0},
+      "s2": {"file": "zh/s2.pth", "sha256": "…", "bytes": 0},
+      "game_lexicon": true,
+      "references": [{"id": "…", "file": "zh/ref/<id>.wav", "sha256": "…", "bytes": 0, "text": "…", "duration_s": 4.2}],
+      "default_reference_id": "…",
+      "profiles": {
+        "":    {"variant": "v5turbo", "postprocess": "fix", "inference_parameters": {"temperature": 0.7, "top_k": 5, "text_split_method": "cut3", "sample_steps": 4, "cfg_rate": 0}},
+        "dev": {"variant": "v5dev",   "postprocess": null,  "inference_parameters": {}}
+      }
+    }
+  }
+}
+```
+
+- `voice_id` 匹配 `^[a-z0-9_-]{1,64}$`，`version` 匹配 `^[0-9A-Za-z._-]{1,32}$`；`languages` 的键是 `zh`、`ja` 中的一个或两个；`gpt_sovits_commit` 只记录，不比对。
+- `base` 列出包依赖的共用底模（相对 GPT-SoVITS 的 `pretrained_models`）和它们的 sha256。底模随服务装，不进包。
+- `profiles` 的键匹配 `^[a-z0-9_-]{0,32}$`，必须有默认档位 `""`。`default_reference_id` 必须是 `references` 里的一个 `id`。
+
+`PUT /voices/<voice_id>` 的 body 是包本身，必须带 `Content-Length`。服务把它写到 `<TTS 根目录>/voices/.incoming/`，校验成员、每个文件的 sha256 和字节数、`voice.json` 的格式和 `base`（底模的 sha256 按路径、大小、修改时间缓存在 `voices/.base-sha256.json`），然后在 GPU 锁下逐出这个声线的常驻模型，把新目录换成 `<TTS 根目录>/voices/<voice_id>/`，删掉旧目录和上传的 tar。同一时间只装一个包。
+
+| 状态 | body | 原因 |
+|---|---|---|
+| 200 | `{"voice_id","version","languages":{"zh":{"profiles":["","dev"]}},"bytes"}` | 装好；`bytes` 是装好的目录大小 |
+| 400 | `{"error":"invalid_pack","detail":…}` | 不是 tar、成员或 `voice.json` 不合格式、sha256 或字节数不符 |
+| 400 | `{"error":"voice_id_mismatch","detail":…}` | URL 的 `voice_id` 和 `voice.json` 的不同 |
+| 409 | `{"error":"base_mismatch","detail":<底模路径>}` | 服务缺少 `base` 里的底模，或 sha256 不符 |
+| 411 | `{"error":"length_required"}` | 没有 `Content-Length` |
+| 413 | `{"error":"too_large"}` | 超过 4 GiB |
+| 503 | `Busy` | 另一个包正在安装 |
+| 507 | `{"error":"disk_full"}` | 空闲空间不到 2 × 长度 + 256 MiB |
 
 ## 声音、档位和后处理
 
-注册表 `<TTS 根目录>/state/tts-registry.json` 的键是 `<character>:<language>`，带档位时是 `<character>:<language>@<profile>`；请求的 `model_profile` 选档位。条目里：
+注册表由已装声线推出：每种语言的每个档位一项，键是 `<voice_id>:<language>`，非默认档位是 `<voice_id>:<language>@<profile>`；请求的 `character` 是 `voice_id`，`model_profile` 选档位。`/health` 的 `registry` 就是它，条目是 `{variant, postprocess, inference_parameters, game_lexicon, default_reference_id, version}`：
 
-- `variant`：`v5dev`（默认，32 步，cfg 1.3）或 `v5turbo`（4 步，cfg 0，SoVITS 用底模 `s2Gv5turbo.pth`，AR 用该 run 训好的 s1）。
+- `variant`：`v5dev`（32 步，cfg 1.3，SoVITS 用包里的 s2）或 `v5turbo`（4 步，cfg 0，SoVITS 用底模 `s2Gv5turbo.pth`）。两者的 AR 都用包里的 s1。
 - `inference_parameters`：`temperature`、`top_k`、`sample_steps`、`cfg_rate`、`text_split_method`。请求的 `inference_overrides` 按键替换前四个，越界回 HTTP 422。
-- `postprocess`：`fix` 或不设。请求的 `postprocess`（`fix` 或 `none`）优先。
+- `postprocess`：`fix` 或 `null`。请求的 `postprocess`（`fix` 或 `none`）优先。
 
-`speech.begin` 的 `engine` 带实际用的 `variant`、`run` 和 `postprocess`。
+装上的声线就能用，没有另外的验收开关。`speech.begin` 的 `engine` 带实际用的 `variant`、`voice_id`、`version` 和 `postprocess`。
 
-服务记下最后载入的模型（`state/tts-last-loaded.json`）。下次启动时后台载入这一个并合成一句短句热身，之后第一个请求不再等载入。只预载一个：预载持 GPU 锁，多载几个会让排在后面的请求更晚开始。
+服务记下最后载入的模型（`voices/.last-loaded.json`）。下次启动时后台载入这一个并合成一句短句热身，之后第一个请求不再等载入。只预载一个：预载持 GPU 锁，多载几个会让排在后面的请求更晚开始。
 
 ## 连接与令牌
 

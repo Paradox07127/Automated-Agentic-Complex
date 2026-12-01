@@ -14,7 +14,8 @@
 | `auth.py` | Reads the token file; the ASGI middleware `TokenAuth` checks `Host` and the Bearer token |
 | `model_residency.py` | Keeps up to 3 models resident and evicts the least recently used one when full; checks free GPU memory before a load and answers HTTP 503 when it is short, keeping the resident models |
 | `postprocess.py` | The `fix` post-processing (numpy only): suppresses 5–12 kHz tonal lines, and trims the tail on the last fragment |
-| `tts_runtime.py` | Loads the selected weights in `<TTS root>/runs/<run>/` and synthesizes; installs `SegmentRecorder` |
+| `voice_packs.py` | Voice packs: checks an uploaded pack, unpacks it into `<TTS root>/voices/`, and derives the registry from the installed voices. Standard library only |
+| `tts_runtime.py` | Loads the weights of one language of an installed voice and synthesizes; installs `SegmentRecorder` |
 | `segment_meta.py` | Segment metadata recording (`SegmentRecorder`, including MRTE attention capture) and C2 event generation (`C2Stream`) |
 | `cues.py` | `cues` events: MRTE Viterbi (revision 1), phone→vowel mapping, the MFA subprocess client (`MfaClient`) and per-stream cue handling (`CueStream`). Standard library and numpy only |
 | `mfa_worker.py` | MFA subprocess (kalpy in-process alignment, CPU, beam 10); one JSON object per line on stdin/stdout |
@@ -31,18 +32,71 @@
 | `GET /health` | Service status; without a valid token it holds only `status` |
 | `GET /references?character=&language=[&model_profile=]` | The `id`, duration and text of each clip in that voice's reference bank, and `default_reference_id` |
 | `GET /reference_audio?character=&language=&id=[&model_profile=]` | The WAV of one reference clip |
+| `GET /voices` | Installed voices: `{"voices":[{"voice_id","version","languages":[…],"bytes"}]}` |
+| `PUT /voices/<voice_id>` | Uploads and installs a voice pack; see below |
+
+## Voice packs
+
+A character's voice is a voice pack `<voice_id>-<version>.endfield-voice`: an uncompressed POSIX tar whose first member is `voice.json`; the other members are regular files only, exactly the files `voice.json` lists:
+
+```text
+voice.json
+<lang>/s1.ckpt          AR half-precision weights
+<lang>/s2.pth           only when the language has a v5dev profile
+<lang>/ref/<id>.wav     reference clip, 3–9 s, mono 16 bit
+```
+
+```json
+{
+  "schema": "endfield-voice-pack/v1",
+  "voice_id": "si",
+  "version": "20261130.1",
+  "gpt_sovits_commit": "1b47ca07",
+  "base": {"gsv-v5-pretrained/s2Gv5turbo.pth": "<sha256>"},
+  "languages": {
+    "zh": {
+      "s1": {"file": "zh/s1.ckpt", "sha256": "…", "bytes": 0},
+      "s2": {"file": "zh/s2.pth", "sha256": "…", "bytes": 0},
+      "game_lexicon": true,
+      "references": [{"id": "…", "file": "zh/ref/<id>.wav", "sha256": "…", "bytes": 0, "text": "…", "duration_s": 4.2}],
+      "default_reference_id": "…",
+      "profiles": {
+        "":    {"variant": "v5turbo", "postprocess": "fix", "inference_parameters": {"temperature": 0.7, "top_k": 5, "text_split_method": "cut3", "sample_steps": 4, "cfg_rate": 0}},
+        "dev": {"variant": "v5dev",   "postprocess": null,  "inference_parameters": {}}
+      }
+    }
+  }
+}
+```
+
+- `voice_id` matches `^[a-z0-9_-]{1,64}$` and `version` matches `^[0-9A-Za-z._-]{1,32}$`; the keys of `languages` are one or both of `zh` and `ja`; `gpt_sovits_commit` is recorded, not compared.
+- `base` lists the shared base models the pack depends on (relative to GPT-SoVITS's `pretrained_models`) with their sha256. Base models are installed with the service, not shipped in packs.
+- The keys of `profiles` match `^[a-z0-9_-]{0,32}$`, and the default profile `""` is required. `default_reference_id` must be the `id` of one of the `references`.
+
+The body of `PUT /voices/<voice_id>` is the pack itself, with a `Content-Length`. The service writes it to `<TTS root>/voices/.incoming/`, checks the members, each file's sha256 and byte count, the format of `voice.json` and its `base` (base model sha256 values are cached in `voices/.base-sha256.json` by path, size and modification time), then, under the GPU lock, evicts the voice's resident models, moves the new directory to `<TTS root>/voices/<voice_id>/`, and deletes the old directory and the uploaded tar. One pack installs at a time.
+
+| Status | Body | Reason |
+|---|---|---|
+| 200 | `{"voice_id","version","languages":{"zh":{"profiles":["","dev"]}},"bytes"}` | Installed; `bytes` is the size of the installed directory |
+| 400 | `{"error":"invalid_pack","detail":…}` | Not a tar, members or `voice.json` out of format, or a sha256 or byte count differs |
+| 400 | `{"error":"voice_id_mismatch","detail":…}` | The URL's `voice_id` differs from the one in `voice.json` |
+| 409 | `{"error":"base_mismatch","detail":<base model paths>}` | The service lacks a base model listed in `base`, or its sha256 differs |
+| 411 | `{"error":"length_required"}` | No `Content-Length` |
+| 413 | `{"error":"too_large"}` | Over 4 GiB |
+| 503 | `Busy` | Another pack is being installed |
+| 507 | `{"error":"disk_full"}` | Less free space than 2 × length + 256 MiB |
 
 ## Voices, profiles and post-processing
 
-The registry `<TTS root>/state/tts-registry.json` is keyed `<character>:<language>`, or `<character>:<language>@<profile>` for a profile; a request's `model_profile` selects the profile. In an entry:
+The registry is derived from the installed voices: one entry per profile of each language, keyed `<voice_id>:<language>`, or `<voice_id>:<language>@<profile>` for a non-default profile; a request's `character` is the `voice_id` and its `model_profile` selects the profile. The `registry` of `/health` is this registry, with entries `{variant, postprocess, inference_parameters, game_lexicon, default_reference_id, version}`:
 
-- `variant`: `v5dev` (the default, 32 steps, cfg 1.3) or `v5turbo` (4 steps, cfg 0; SoVITS is the base `s2Gv5turbo.pth`, the AR is the run's trained s1).
+- `variant`: `v5dev` (32 steps, cfg 1.3; SoVITS is the pack's s2) or `v5turbo` (4 steps, cfg 0; SoVITS is the base `s2Gv5turbo.pth`). Both run the pack's s1 as the AR.
 - `inference_parameters`: `temperature`, `top_k`, `sample_steps`, `cfg_rate`, `text_split_method`. A request's `inference_overrides` replaces the first four key by key; a value out of range gets HTTP 422.
-- `postprocess`: `fix` or absent. A request's `postprocess` (`fix` or `none`) wins.
+- `postprocess`: `fix` or `null`. A request's `postprocess` (`fix` or `none`) wins.
 
-The `engine` of `speech.begin` carries the `variant`, `run` and `postprocess` actually used.
+An installed voice is ready to use; there is no separate acceptance switch. The `engine` of `speech.begin` carries the `variant`, `voice_id`, `version` and `postprocess` actually used.
 
-The service records the model it loaded last (`state/tts-last-loaded.json`). At the next start it loads that one in the background and synthesizes one short warm-up line, so the first request does not wait for a load. It preloads only one: a preload holds the GPU lock, and more loads would make a waiting request start later.
+The service records the model it loaded last (`voices/.last-loaded.json`). At the next start it loads that one in the background and synthesizes one short warm-up line, so the first request does not wait for a load. It preloads only one: a preload holds the GPU lock, and more loads would make a waiting request start later.
 
 ## Connection and token
 

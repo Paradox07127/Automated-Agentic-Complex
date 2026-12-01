@@ -10,22 +10,30 @@ By default the port is published only on the service machine's loopback address,
 
 ## Preparing weights
 
-You supply the weights, reference audio, registry and base models yourself. Neither the repository nor the image contains them, and nothing downloads them. The full inference working set is needed; two checkpoints alone are not enough:
+You supply the shared base models yourself. Neither the repository nor the image contains them, and nothing downloads them. Character voices are voice packs, uploaded once the service runs (see "Installing voices" below):
 
 ```text
 <root>/
   weights/
-    pretrained_models/          # GPT-SoVITS base models, hubert, roberta
-    runs/<run>/                 # selected weights plus the training config and validation records the runtime reads
-    data/adaptation-v1/         # reference audio bank, needed when reference_id is used
+    pretrained_models/          # GPT-SoVITS base models, hubert, roberta, including gsv-v5-pretrained/s2Gv5turbo.pth
     models/nltk_data/
     tools/frontend_lexicon.py  # only for voices with game_lexicon enabled
   state/
-    tts-registry.json
     tts-token                   # created by deploy.sh when missing
+  voices/<voice_id>/            # installed voices, written by PUT /voices/<voice_id>
 ```
 
-In the container, `weights/` is `/srv/tts` and `state/` is `/srv/tts/state`. Absolute paths in the training config, validation records and reference audio list must also point at these container paths, including `output_dir` and `train.half_weights_save_dir` in `s1.yaml` and the reference audio's `wav`. Copy only the files the runtime needs; do not copy training sets or other evaluation models as deployment dependencies. The container mounts weights and state read-only. It writes inference configs, verification records and generated audio to `<root>/output/<run>/`.
+In the container, `weights/` is `/srv/tts` and `state/` is `/srv/tts/state` (both mounted read-only), and `voices/` is `/srv/tts/voices` (writable). Inference configs and debug audio go to `<root>/output/<voice_id>/`.
+
+## Installing voices
+
+The voice pack format (`<voice_id>-<version>.endfield-voice`) is described in [Speech synthesis service](../architecture/voice.en.md#voice-packs). Import it from a character page in Agentic Complex, or upload it directly:
+
+```sh
+curl -X PUT -H "Authorization: Bearer $(cat <root>/state/tts-token)" --data-binary @si-20261130.1.endfield-voice http://127.0.0.1:9888/voices/si
+```
+
+The service swaps a pack in only after checking all of it and the base models it depends on; uploading the same `voice_id` again replaces the old version. `GET /voices` lists the installed voices. During an upload, the disk holding `voices/` needs free space of twice the pack size plus 256 MiB.
 
 ## Starting
 
@@ -115,7 +123,7 @@ The acoustic models default to `<TTS root>/models/mfa_root`; `MFA_ROOT_DIR` chan
 
 ## Debugging
 
-With `AAC_TTS_KEEP_FILES=1`, the stream endpoint writes a WAV, `.timing.json` and `.metrics.json` per request into `output/<run>/`. By default it writes nothing.
+With `AAC_TTS_KEEP_FILES=1`, the stream endpoint writes a WAV, `.timing.json` and `.metrics.json` per request into `output/<voice_id>/`. By default it writes nothing.
 
 ## Limits
 

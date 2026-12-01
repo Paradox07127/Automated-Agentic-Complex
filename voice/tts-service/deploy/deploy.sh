@@ -24,7 +24,7 @@ if [ "$uid" -eq 0 ]; then
     echo 'Run deploy.sh as the non-root service account.' >&2
     exit 1
 fi
-mkdir -p -- "$root/weights/state" "$root/weights/output" "$root/state" "$root/output"
+mkdir -p -- "$root/weights/state" "$root/weights/output" "$root/state" "$root/voices" "$root/output"
 root=$(cd -- "$root" && pwd -P)
 python3 - "$root/state/tts-token" <<'PY'
 import os,secrets,sys

@@ -10,22 +10,30 @@ GPT-SoVITS 语音服务是独立于 Agentic Complex.app 的可选服务。应用
 
 ## 准备权重
 
-权重、参考音、注册表和底模需要自行准备；仓库和镜像不包含这些资源，也不自动下载它们。需要完整的推理工作集，单独两个 checkpoint 不够：
+共用底模需要自行准备；仓库和镜像不包含它们，也不自动下载。角色的声线是声线包，装好服务后再上传（见下文「安装声线」）：
 
 ```text
 <root>/
   weights/
-    pretrained_models/          # GPT-SoVITS 的底模、hubert、roberta
-    runs/<run>/                 # 已选权重及运行时读取的训练配置和验证记录
-    data/adaptation-v1/         # 使用 reference_id 时需要的参考音库
+    pretrained_models/          # GPT-SoVITS 的底模、hubert、roberta，含 gsv-v5-pretrained/s2Gv5turbo.pth
     models/nltk_data/
     tools/frontend_lexicon.py  # 仅启用 game_lexicon 的声音需要
   state/
-    tts-registry.json
     tts-token                   # deploy.sh 在缺失时创建
+  voices/<voice_id>/            # 已装声线，由 PUT /voices/<voice_id> 写入
 ```
 
-容器内 `weights/` 对应 `/srv/tts`，`state/` 对应 `/srv/tts/state`。训练配置、验证记录和参考音清单里的绝对路径也必须对应这些容器路径，包括 `s1.yaml` 的 `output_dir`、`train.half_weights_save_dir` 和参考音的 `wav`。只放运行时需要的文件，不要把训练集或其他评测模型当作部署依赖复制进去。容器只读挂载权重和状态目录，推理配置、checkpoint 验证记录和音频写入 `<root>/output/<run>/`。
+容器内 `weights/` 对应 `/srv/tts`，`state/` 对应 `/srv/tts/state`（这两个只读挂载），`voices/` 对应 `/srv/tts/voices`（可写）。推理配置和调试音频写入 `<root>/output/<voice_id>/`。
+
+## 安装声线
+
+声线包（`<voice_id>-<version>.endfield-voice`）的格式见[语音合成服务](../architecture/voice.md#声线包)。在 Agentic Complex 的角色页导入，或直接上传：
+
+```sh
+curl -X PUT -H "Authorization: Bearer $(cat <root>/state/tts-token)" --data-binary @si-20261130.1.endfield-voice http://127.0.0.1:9888/voices/si
+```
+
+服务校验整个包和它依赖的底模后才换入；同一 `voice_id` 再上传就替换旧版本。`GET /voices` 列出已装声线。上传时 `voices/` 所在的盘要有包大小两倍再加 256 MiB 的空闲空间。
 
 ## 启动
 
@@ -115,7 +123,7 @@ bash voice/tts-service/deploy/deploy.sh --root /srv/agentic-complex-tts --port 9
 
 ## 调试
 
-设 `AAC_TTS_KEEP_FILES=1` 时，流式端点每个请求在 `output/<run>/` 写 WAV、`.timing.json` 和 `.metrics.json`。默认不写。
+设 `AAC_TTS_KEEP_FILES=1` 时，流式端点每个请求在 `output/<voice_id>/` 写 WAV、`.timing.json` 和 `.metrics.json`。默认不写。
 
 ## 限制
 

@@ -7,6 +7,12 @@ import time
 import unittest
 
 from model_residency import GpuAdmission, GpuBudgetUnavailable, ModelResidency, MAX_MODELS, PEAK_MIB, RESERVED_MIB, HEADROOM_MIB, MIB
+from voice_packs import Entry
+
+
+def entry(voice_id, variant='v5dev', game_lexicon=False, version='1'):
+    """A zh registry entry of an installed voice, as voice_packs.installed builds it."""
+    return Entry({'version': version, 'variant': variant, 'game_lexicon': game_lexicon}, voice_id, 'zh', Path('voices') / voice_id, [])
 
 
 class ResidencyTest(unittest.TestCase):
@@ -142,13 +148,13 @@ class LoadEntryTest(unittest.TestCase):
         import ast
         from unittest import mock
         path = Path(__file__).with_name('serve_tts.py')
-        node = next(n for n in ast.parse(path.read_text()).body if isinstance(n, ast.FunctionDef) and n.name == 'load_entry')
+        nodes = [n for n in ast.parse(path.read_text()).body if isinstance(n, ast.FunctionDef) and n.name in ('load_entry', 'residency_key')]
         self.built = []
         built = self.built
         class Runtime:
-            def __init__(self, name, variant='v5dev', game_lexicon=False):
-                built.append((name, game_lexicon))
-                self.identity = {'run': name, 'frontend_lexicon_sha256': 'lexicon-sha' if game_lexicon else None}
+            def __init__(self, voice, lang, variant='v5dev', game_lexicon=False):
+                built.append((voice.name, game_lexicon))
+                self.identity = {'voice_id': voice.name, 'frontend_lexicon_sha256': 'lexicon-sha' if game_lexicon else None}
             def close(self):
                 pass
         class HTTPException(Exception):
@@ -158,29 +164,29 @@ class LoadEntryTest(unittest.TestCase):
         self.namespace = dict(gc=mock.Mock(), Runtime=Runtime, HTTPException=HTTPException, GpuBudgetUnavailable=GpuBudgetUnavailable, LexiconInstalled=LexiconInstalled,
                               residency=ModelResidency(GpuAdmission(lambda: 32 * 1024 * MIB), lambda: None), loaded=None, loaded_key=None,
                               remember=lambda key: None)
-        exec(compile(ast.Module([node], []), str(path), 'exec'), self.namespace)
+        exec(compile(ast.Module(nodes, []), str(path), 'exec'), self.namespace)
 
-    def test_entries_sharing_a_run_get_their_own_lexicon_runtime(self):
-        plain, lexicon = {'run': 'X'}, {'run': 'X', 'game_lexicon': True}
-        for entry, sha in ((plain, None), (lexicon, 'lexicon-sha'), (lexicon, 'lexicon-sha')):
-            self.namespace['load_entry'](entry)
+    def test_entries_sharing_a_voice_get_their_own_lexicon_runtime(self):
+        plain, lexicon = entry('X'), entry('X', game_lexicon=True)
+        for voice, sha in ((plain, None), (lexicon, 'lexicon-sha'), (lexicon, 'lexicon-sha')):
+            self.namespace['load_entry'](voice)
             self.assertEqual(self.namespace['loaded'].identity['frontend_lexicon_sha256'], sha)
         self.assertEqual(self.built, [('X', False), ('X', True)])
 
 
 class PreloadTest(unittest.TestCase):
     """serve_tts.load_entry, remember and preload, taken from the source as LoadEntryTest does."""
-    def namespace(self, last):
+    def namespace(self, last, installed=()):
         import ast, contextlib, json, os, traceback
         from unittest import mock
         path = Path(__file__).with_name('serve_tts.py')
         nodes = [n for n in ast.parse(path.read_text()).body
-                 if isinstance(n, ast.FunctionDef) and n.name in ('load_entry', 'remember', 'preload')]
+                 if isinstance(n, ast.FunctionDef) and n.name in ('load_entry', 'remember', 'preload', 'residency_key')]
         built = []
         class Runtime:
             lang = 'ja'
-            def __init__(self, name, variant='v5dev', game_lexicon=False):
-                built.append((name, variant))
+            def __init__(self, voice, lang, variant='v5dev', game_lexicon=False):
+                built.append((voice.name, variant))
             def synthesize(self, text, output_name, accelerated=False, keep_files=True):
                 built.append(('warm', text, accelerated, keep_files))
             def close(self):
@@ -188,21 +194,26 @@ class PreloadTest(unittest.TestCase):
         namespace = dict(gc=mock.Mock(), Runtime=Runtime, HTTPException=Exception, GpuBudgetUnavailable=GpuBudgetUnavailable,
                          LexiconInstalled=Exception, residency=ModelResidency(GpuAdmission(lambda: 32 * 1024 * MIB), lambda: None),
                          loaded=None, loaded_key=None, LAST_LOADED=last, json=json, os=os,
-                         gpu=contextlib.nullcontext, traceback=traceback, built=built)
+                         gpu=contextlib.nullcontext, traceback=traceback, built=built, registry=lambda: dict(enumerate(installed)))
         exec(compile(ast.Module(nodes, []), str(path), 'exec'), namespace)
         return namespace
 
     def test_a_new_process_preloads_only_the_runtime_the_last_one_used_last(self):
         with tempfile.TemporaryDirectory() as tmp:
             last = Path(tmp) / 'tts-last-loaded.json'
-            before = self.namespace(last)
-            for run, variant in (('A', 'v5turbo'), ('B', 'v5dev'), ('A', 'v5turbo'), ('C', 'v5turbo'), ('D', 'v5dev')):
-                before['load_entry']({'run': run, 'variant': variant})
-            after = self.namespace(last)
+            entries = {(voice_id, variant): entry(voice_id, variant) for voice_id, variant in (('A', 'v5turbo'), ('B', 'v5dev'), ('C', 'v5turbo'), ('D', 'v5dev'))}
+            before = self.namespace(last, entries.values())
+            for key in (('A', 'v5turbo'), ('B', 'v5dev'), ('A', 'v5turbo'), ('C', 'v5turbo'), ('D', 'v5dev')):
+                before['load_entry'](entries[key])
+            after = self.namespace(last, entries.values())
             after['preload']()
             self.assertEqual(after['built'], [('D', 'v5dev'), ('warm', 'こんにちは。', True, False)])
-            after['load_entry']({'run': 'D', 'variant': 'v5dev'})
+            after['load_entry'](entries['D', 'v5dev'])
             self.assertEqual(len(after['built']), 2)
+            # A replaced pack has another version, so the record no longer names an installed voice.
+            replaced = self.namespace(last, [entry('D', 'v5dev', version='2')])
+            replaced['preload']()
+            self.assertEqual(replaced['built'], [])
 
     def test_without_a_record_nothing_is_preloaded(self):
         with tempfile.TemporaryDirectory() as tmp:

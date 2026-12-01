@@ -9,77 +9,37 @@ sys.path[:0]=[str(REPO/'GPT_SoVITS'),str(REPO)];sys.path.append(str(ROOT/'tools'
 import torch
 torch.set_num_threads(8)
 from TTS_infer_pack.TTS import TTS,TTS_Config
+from voice_packs import TURBO
 from segment_meta import ModuleHook,SegmentRecorder,bind_accel_hook,wrap_infer_batch
 FRAGMENT_INTERVAL=0.2
 class Cancelled(Exception):pass
 class LexiconInstalled(Exception):pass
 
-def load_weight(path):return torch.load(path,map_location='cpu',weights_only=True)['weight']
-
 class Runtime:
-    def __init__(self,run_name,base=False,variant='v5dev',game_lexicon=False):
-        self.run=ROOT/'runs'/run_name;assert self.run.parent==ROOT/'runs'
-        self.manifest=json.loads((self.run/'manifest.json').read_text());self.base=base;self.variant=variant
+    def __init__(self,voice,lang,variant='v5dev',game_lexicon=False):
+        """voice: an installed voice pack directory (voice_packs.install checked its files); lang: one of its languages."""
+        assert variant in ('v5dev','v5turbo'),variant
+        pack=json.loads((voice/'voice.json').read_text());spec=pack['languages'][lang]
+        self.voice=voice;self.lang=lang;self.variant=variant
         pre=REPO/'GPT_SoVITS/pretrained_models'
-        self.output=ROOT/'output'/run_name;self.output.mkdir(parents=True,exist_ok=True)
-        if base:
-            s1=pre/'s1v3.ckpt';s2=pre/f'gsv-v5-pretrained/s2G{variant}.pth'
-        else:
-            assert variant in ('v5dev','v5turbo'),variant
-            evidence=json.loads((self.run/'gpt-weight-change.json').read_text())
-            assert evidence['changed_tensors']>0,'GPT checkpoint has no verified effective training update'
-            if variant=='v5turbo':s2=pre/'gsv-v5-pretrained/s2Gv5turbo.pth'
-            else:
-                s2vals=[json.loads(x) for x in (self.run/'train/validation.jsonl').read_text().splitlines() if json.loads(x)['epoch']>0]
-                e2=min(s2vals,key=lambda r:r['heldout_cfm_loss'])['epoch']
-                s2=next((self.run/'weights_s2').glob('*_e'+str(e2)+'_*.pth'))
-            s1cfg=yaml.safe_load((self.run/'s1.yaml').read_text())
-            s1vals=[json.loads(x) for x in (pathlib.Path(s1cfg['output_dir'])/'validation.jsonl').read_text().splitlines()]
-            e1=min(s1vals,key=lambda r:r['val_total_loss'])['epoch']
-            s1=next(pathlib.Path(s1cfg['train']['half_weights_save_dir']).glob('*-e'+str(e1)+'.ckpt'))
+        self.output=ROOT/'output'/pack['voice_id'];self.output.mkdir(parents=True,exist_ok=True)
+        s1=voice/spec['s1']['file'];s1sha=spec['s1']['sha256']
+        # v5turbo runs the pretrained SoVITS, whose sha256 install checked against the pack's base.
+        if variant=='v5turbo':s2=pre/TURBO;s2sha=pack['base'][TURBO]
+        else:s2=voice/spec['s2']['file'];s2sha=spec['s2']['sha256']
         assert s1.exists() and s2.exists()
-        s1sha=hashlib.sha256(s1.read_bytes()).hexdigest();s2sha=hashlib.sha256(s2.read_bytes()).hexdigest()
-        if not base:
-            proofpath=self.output/('selected-checkpoint-verification'+('' if variant=='v5dev' else '-'+variant)+'.json')
-            proof=json.loads(proofpath.read_text()) if proofpath.exists() else {}
-            if proof.get('gpt_sha256')!=s1sha or proof.get('sovits_sha256')!=s2sha:
-                original=load_weight(pre/'s1v3.ckpt')
-                selected=load_weight(s1)
-                changed=sum(not torch.equal(selected[k],original[k]) for k in selected)
-                assert changed>0,'Selected GPT checkpoint has no verified effective update'
-                proof={'gpt_checkpoint':str(s1),'gpt_sha256':s1sha,'gpt_changed_tensors':changed,'gpt_total_tensors':len(selected),'sovits_checkpoint':str(s2),'sovits_sha256':s2sha}
-                # v5turbo runs the untrained base SoVITS, so only the GPT update is proven.
-                if variant=='v5dev':
-                    from process_ckpt import load_sovits_new
-                    adapter=load_sovits_new(str(s2))['weight']
-                    lora_b=[v for k,v in adapter.items() if 'lora_B' in k]
-                    nonzero_b=sum(bool(v.count_nonzero()) for v in lora_b)
-                    assert lora_b and nonzero_b==len(lora_b),'Selected checkpoint has no verified effective update'
-                    proof.update(lora_b_nonzero_tensors=nonzero_b,lora_b_total_tensors=len(lora_b));del adapter,lora_b
-                proofpath.write_text(json.dumps(proof,indent=2));del original,selected
-        references=[json.loads(x) for x in (self.run/'train/source.jsonl').read_text().splitlines()]
-        references=[r for r in references if 3<=r['duration']<=9]
-        assert references
-        self.reference=max(references,key=lambda r:r['review']['neutral_probability'])
-        if self.manifest.get('parent_run'):
-            parent=ROOT/'runs'/self.manifest['parent_run'];assert parent.parent==ROOT/'runs'
-            oldrefs=[json.loads(x) for x in (parent/'train/source.jsonl').read_text().splitlines()]
-            expected=max((r for r in oldrefs if 3<=r['duration']<=9),key=lambda r:r['review']['neutral_probability'])
-            matches=[r for r in references if r['wav_sha256']==expected['wav_sha256']]
-            assert len(matches)==1,'Comparison run must preserve the parent baseline reference'
-            self.reference=matches[0]
-        self.lang='zh' if self.reference['language']=='chinese' else 'ja'
+        self.references={r['id']:r for r in spec['references']};self.default_reference_id=spec['default_reference_id']
         lexicon=sys.modules.get('frontend_lexicon')
         # frontend_lexicon patches the process-wide frontend and has no uninstall.
         if not game_lexicon and lexicon is not None and (lexicon.installed if self.lang=='zh' else lexicon.ja_installed):
-            raise LexiconInstalled(f'The game lexicon already patched this process\'s {self.lang} frontend; restart the TTS service to load {run_name} without it')
+            raise LexiconInstalled(f'The game lexicon already patched this process\'s {self.lang} frontend; restart the TTS service to load {pack["voice_id"]} {lang} without it')
         if game_lexicon:
             from frontend_lexicon import install,install_ja
             if self.lang=='zh':install()
             else:install_ja(ROOT)
         cfg={'custom':{'device':'cuda','is_half':True,'version':variant,'t2s_weights_path':str(s1),'vits_weights_path':str(s2),'cnhuhbert_base_path':str(pre/'chinese-hubert-base'),'bert_base_path':str(pre/'chinese-roberta-wwm-ext-large')}}
-        configpath=self.output/('runtime-'+('base-'+variant if base else 'trained')+'.yaml');configpath.write_text(yaml.safe_dump(cfg))
-        self.identity={'run':run_name,'mode':'untrained_base_reference' if base else 'fine_tuned_pilot','variant':variant,'gpt_checkpoint':str(s1),'gpt_checkpoint_sha256':s1sha,'sovits_checkpoint':str(s2),'sovits_checkpoint_sha256':s2sha,'reference':self.reference['wav'],'reference_sha256':self.reference['wav_sha256'],'quality_acceptance':'pending'}
+        configpath=self.output/f'runtime-{lang}-{variant}.yaml';configpath.write_text(yaml.safe_dump(cfg))
+        self.identity={'voice_id':pack['voice_id'],'version':pack['version'],'variant':variant,'gpt_checkpoint':str(s1),'gpt_checkpoint_sha256':s1sha,'sovits_checkpoint':str(s2),'sovits_checkpoint_sha256':s2sha}
         lexicon=sys.modules.get('frontend_lexicon')
         self.identity['frontend_lexicon_sha256']=None
         if lexicon is not None:
@@ -107,22 +67,16 @@ class Runtime:
         accel=getattr(self.engine,'t2s_accel',None)
         if accel is not None:accel.close()
     def resolve_reference(self,reference_id=None):
-        if reference_id is None:return self.reference,None,None
-        bankpath=ROOT/'data/adaptation-v1'/(self.run.name+'.json')
-        bank=json.loads(bankpath.read_text());assert bank['run']==self.run.name
-        matches=[r for r in bank['reference_bank'] if r['id']==reference_id]
-        if len(matches)!=1:raise ValueError('Unknown reference for this character and language')
-        ref=matches[0]
-        assert ref['character']==self.reference['character'] and ref['language']==self.reference['language']
-        assert ref['origin']=='frozen_training_split' and 3<=ref['acoustic']['duration_seconds']<=9
-        assert hashlib.sha256(pathlib.Path(ref['wav']).read_bytes()).hexdigest()==ref['wav_sha256']
-        return ref,reference_id,hashlib.sha256(bankpath.read_bytes()).hexdigest()
+        """The voice's reference clip reference_id, else its default, with its wav path resolved."""
+        ref=self.references.get(self.default_reference_id if reference_id is None else reference_id)
+        if ref is None:raise ValueError('Unknown reference for this character and language')
+        return {**ref,'wav':str(self.voice/ref['file'])}
     def synthesize(self,text,output_name,accelerated=False,segments=True,sample_steps=None,cfg_rate=None,on_chunk=None,temperature=1.,top_k=15,text_split_method='cut5',reference_id=None,seed=20261017,cancel=None,keep_files=True):
         """cancel: threading.Event; once set, raises Cancelled at the next T2S token, CFM step or fragment.
-        keep_files: write the WAV, timing and metrics files under the run's inference/; when False, result['audio'] and result['timing'] are None."""
+        keep_files: write the WAV, timing and metrics files under output/<voice_id>/; when False, result['audio'] and result['timing'] are None."""
         assert text.strip();assert pathlib.Path(output_name).name==output_name
         assert isinstance(seed,int) and not isinstance(seed,bool) and 0<=seed<2**32,'A reproducible unsigned 32-bit seed is required'
-        reference,reference_id,banksha=self.resolve_reference(reference_id)
+        reference=self.resolve_reference(reference_id)
         steps=(32 if self.variant=='v5dev' else 4) if sample_steps is None else int(sample_steps)
         cfg=(1.30 if self.variant=='v5dev' else 0.) if cfg_rate is None else float(cfg_rate)
         assert 1<=steps<=64 and 0<=cfg<=3
@@ -162,7 +116,7 @@ class Runtime:
         timing={'kind':'20ms_rms_envelope','clock':'audio_samples','sample_rate':sr,'phoneme_alignment':None,'note':'Amplitude-based mouth animation only. No exact phoneme or word alignment implied.','events':envelope}
         timingpath=path.with_suffix('.timing.json')
         if keep_files:timingpath.write_text(json.dumps(timing))
-        result={**self.identity,'reference':reference['wav'],'reference_sha256':reference['wav_sha256'],'reference_text':reference['text'],'reference_id':reference_id,'reference_bank_sha256':banksha,'emotion_acceptance':'pending','text':text,'audio':str(path) if keep_files else None,'audio_sha256':hashlib.sha256(path.read_bytes()).hexdigest() if keep_files else None,'timing':str(timingpath) if keep_files else None,'sample_rate':sr,'duration_seconds':len(audio)/sr,'model_load_seconds':self.load_seconds,'first_generated_segment_seconds':first,'synthesis_total_seconds':total,'rtf':total/(len(audio)/sr),'peak_cuda_allocated_bytes':torch.cuda.max_memory_allocated(),'chunks':chunk_timings,'acceleration_requested':accelerated,'true_token_streaming':False,'http_ttfa_seconds':None,'seed':seed}
+        result={**self.identity,'reference':reference['wav'],'reference_sha256':reference['sha256'],'reference_text':reference['text'],'reference_id':reference['id'],'emotion_acceptance':'pending','text':text,'audio':str(path) if keep_files else None,'audio_sha256':hashlib.sha256(path.read_bytes()).hexdigest() if keep_files else None,'timing':str(timingpath) if keep_files else None,'sample_rate':sr,'duration_seconds':len(audio)/sr,'model_load_seconds':self.load_seconds,'first_generated_segment_seconds':first,'synthesis_total_seconds':total,'rtf':total/(len(audio)/sr),'peak_cuda_allocated_bytes':torch.cuda.max_memory_allocated(),'chunks':chunk_timings,'acceleration_requested':accelerated,'true_token_streaming':False,'http_ttfa_seconds':None,'seed':seed}
         accel=getattr(self.engine,'t2s_accel',None)
         result.update(sample_steps=steps,cfg_rate=cfg,temperature=temperature,top_k=top_k,text_split_method=text_split_method,actual_ar_backend=getattr(accel,'backend',None),cuda_graph_enabled=bool(getattr(accel,'graph_enabled',False)),cuda_graph_failed=bool(getattr(accel,'graph_failed',False)))
         if keep_files:path.with_suffix('.metrics.json').write_text(json.dumps(result,ensure_ascii=False,indent=2))
@@ -170,5 +124,5 @@ class Runtime:
 
 if __name__=='__main__':
  import argparse
- p=argparse.ArgumentParser();p.add_argument('run');p.add_argument('--base',action='store_true');p.add_argument('--variant',default='v5dev');p.add_argument('--accelerated',action='store_true');p.add_argument('--text',required=True);p.add_argument('--name',default='unseen-smoke');p.add_argument('--seed',type=int,default=20261017);a=p.parse_args()
- runtime=Runtime(a.run,a.base,a.variant);print(json.dumps(runtime.synthesize(a.text,a.name,a.accelerated,seed=a.seed),ensure_ascii=False),flush=True)
+ p=argparse.ArgumentParser();p.add_argument('voice_id');p.add_argument('lang');p.add_argument('--variant',default='v5dev');p.add_argument('--accelerated',action='store_true');p.add_argument('--text',required=True);p.add_argument('--name',default='unseen-smoke');p.add_argument('--seed',type=int,default=20261017);a=p.parse_args()
+ runtime=Runtime(ROOT/'voices'/a.voice_id,a.lang,a.variant);print(json.dumps(runtime.synthesize(a.text,a.name,a.accelerated,seed=a.seed),ensure_ascii=False),flush=True)
