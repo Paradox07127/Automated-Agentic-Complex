@@ -1343,3 +1343,35 @@ test('character.exportPackage: cancelled runs nothing; a failed export keeps the
     await f.done();
   }
 });
+
+test('character.exportPackage keeps the original failure and releases the switch when temporary cleanup fails', async () => {
+  const f = fixture();
+  try {
+    catalog(f, ['aster', 'si'], 'si');
+    packageDir(f, 'aster');
+    const out = join(f.dir, 'kept.endfield-character');
+    writeFileSync(out, 'old');
+    f.picks = [out, out];
+    // A directory at the temporary path makes both rename over the chosen file and nonrecursive cleanup fail.
+    f.tool = (_script, args) => {
+      mkdirSync(args[3]!);
+      return { last: '{}', status: 0, stderr: '' };
+    };
+    const failed = await f.call('character.exportPackage', 'aster') as { error: { code: string; detail: string } };
+    assert.equal(f.switcher.held, false);
+    assert.equal(failed.error.code, 'failed');
+    assert.match(failed.error.detail, /rename/);
+    assert.equal(readFileSync(out, 'utf8'), 'old');
+    assert.ok(f.calls.some((line) => line.startsWith('log character export temporary package cleanup failed')));
+
+    f.tool = (_script, args) => {
+      writeFileSync(args[3]!, 'new');
+      return { last: '{}', status: 0, stderr: '' };
+    };
+    assert.deepEqual(await f.call('character.exportPackage', 'aster'), { ok: true, file: out, stripped: 0 });
+    assert.equal(readFileSync(out, 'utf8'), 'new');
+    assert.equal(f.switcher.held, false);
+  } finally {
+    await f.done();
+  }
+});

@@ -896,8 +896,13 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const { stripped_appearances: stripped } = JSON.parse(reply.last) as { stripped_appearances?: unknown };
         return { ok: true, file, stripped: Array.isArray(stripped) ? stripped.length : 0 };
       } finally {
-        rmSync(partial, { force: true });
         if (sw) sw.held = false;
+        try {
+          rmSync(partial, { force: true });
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException).code ?? 'unknown';
+          ctx.log(`character export temporary package cleanup failed: ${code}`);
+        }
       }
     },
     'character.importMotion': () => importMotion(ctx, picker, 'motion', MOTION_EXTENSIONS,
