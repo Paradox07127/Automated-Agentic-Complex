@@ -1,10 +1,12 @@
 """Chat history in the server: every mouth line lands in history_turns; the mouth's window survives a restart."""
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -74,6 +76,70 @@ class RestartTest(HistoryServerCase):
         self.line("第三句")
         # The reloaded window is what the live one was: replies with their markers.
         self.assertEqual(self.past(), ["第一句", "".join(REPLY), "第二句", "".join(REPLY), "第三句"])
+
+
+class TurnFinalizationTest(HistoryServerCase):
+    def assert_failed_settlement_releases_the_line(self, start_line, expected_reply):
+        server = self.server
+        store = server.history.db
+        settle = server._turn_settled
+        entered = threading.Event()
+        workers = []
+        failures = []
+
+        def deny_conversation_read(action, table, _column, _db, _trigger):
+            if action == sqlite3.SQLITE_READ and table == "conversations":
+                return sqlite3.SQLITE_DENY
+            return sqlite3.SQLITE_OK
+
+        def settle_with_read_failure(trace, *args, **kwargs):
+            self.assertTrue(trace.get("conversation_id"))
+            workers.append(threading.current_thread())
+            store.set_authorizer(deny_conversation_read)
+            try:
+                settle(trace, *args, **kwargs)
+            except sqlite3.DatabaseError as exc:
+                failures.append(str(exc))
+                raise
+            finally:
+                store.set_authorizer(None)
+                entered.set()
+
+        with patch.object(server, "_turn_settled", settle_with_read_failure), patch.object(threading, "excepthook") as escaped:
+            line_id = start_line()
+            self.assertTrue(entered.wait(2))
+            self.assertEqual(len(workers), 1)
+            workers[0].join(2)
+            self.assertFalse(workers[0].is_alive())
+
+        self.assertEqual(len(failures), 1)
+        self.assertIn("prohibited", failures[0])
+        lines = [item["data"] for item in server.feed.since(0)
+                 if item["event"] == "line" and item["data"].get("line_id") == line_id]
+        final = [line for line in lines if line["final"]]
+        self.assertEqual(len(final), 1)
+        self.assertFalse(final[0].get("error"))
+        self.assertEqual("".join(line["text_delta"] for line in lines), expected_reply)
+        self.assertEqual([(row["state"], row["reply"]) for row in server.history.export() if row["turn_id"] == line_id],
+                         [("completed", expected_reply)])
+        self.assertEqual(server._streaming_lines, 0)
+        self.assertFalse(server._live_lines)
+        self.assertFalse(server._line_consent)
+        escaped.assert_not_called()
+        self.assertTrue(server.claim_line("fixture-follow-up", "Synthetic proactive follow-up"))
+        wait_for(lambda: not server._live_lines)
+
+    def test_storage_error_at_model_settlement_releases_proactive_admission(self):
+        self.assert_failed_settlement_releases_the_line(lambda: self.line("Synthetic context")[0]["line_id"], SHOWN)
+
+    def test_storage_error_at_scripted_settlement_releases_proactive_admission(self):
+        def start():
+            self.server.start_line("fixture-scripted", "Synthetic context",
+                                   conversation_id=self.server.history.conversations.active,
+                                   scripted=("greeting_back", "欢迎回来。"))
+            return "fixture-scripted"
+
+        self.assert_failed_settlement_releases_the_line(start, "欢迎回来。")
 
 
 class CharacterSwitchTest(HistoryServerCase):

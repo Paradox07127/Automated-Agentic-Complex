@@ -328,19 +328,27 @@ class TurnsMixin:
             self._record(trace, source, text, "", "failed", time.time())
             self._line(trace, "", [], [], cancel, generation, source, final=True, error=code)
         finally:
-            state = trace.get("line_state") or ("cancelled" if cancel.is_set() else "failed")
-            if state == "completed" and trace.get("waiting_user"):
-                state = "waiting_user"
-            self._turn_settled(trace, state, started, trace.get("line_error"), trace.get("outcome"),
-                               trace.get("line_message"))
-            trace["done"] = True
-            self._unvoiced(trace, line_id, on_voiced)
-            self._live_lines.discard(cancel)
-            self._line_consent.pop(cancel, None)
-            if side:
-                self._line_context.pop(cancel, None)
-                self._side_lines.discard(cancel)
-            TURN_TRACE.reset(traced)
+            try:
+                state = trace.get("line_state") or ("cancelled" if cancel.is_set() else "failed")
+                if state == "completed" and trace.get("waiting_user"):
+                    state = "waiting_user"
+                self._settle_line_trace(trace, state, started, trace.get("line_error"), trace.get("outcome"),
+                                        trace.get("line_message"))
+                trace["done"] = True
+                self._unvoiced(trace, line_id, on_voiced)
+            finally:
+                self._live_lines.discard(cancel)
+                self._line_consent.pop(cancel, None)
+                if side:
+                    self._line_context.pop(cancel, None)
+                    self._side_lines.discard(cancel)
+                TURN_TRACE.reset(traced)
+
+    def _settle_line_trace(self, trace, state, started, error=None, outcome=None, message=None):
+        try:
+            self._turn_settled(trace, state, started, error, outcome, message)
+        except sqlite3.Error as exc:
+            LOG.error("turn settlement trace failed: %s", type(exc).__name__)
 
     def _unvoiced(self, trace, line_id, on_voiced):
         """A line given on_voiced that ended without calling it frees its claim (see start_line)."""
@@ -690,30 +698,33 @@ class TurnsMixin:
                 self._apply_window_ops()
         finally:
             try:
-                trace["line_state"], trace["line_error"] = state, error
+                try:
+                    trace["line_state"], trace["line_error"] = state, error
+                    if not trace.get("agent_line"):
+                        self._settle_line_trace(trace, state, started, error)
+                    if shown is not None:  # a started text_line ends even when its line went stale
+                        self._text_line(line_id, generation, trace["trace_id"], shown)
+                    self._window_changed()  # a receipt queued after the last apply, or on a path that never applied
+                finally:
+                    with self._mouth_cv:
+                        self._streaming_lines -= 1
+                        self._mouth_cv.notify_all()
+                if source == "ritual" and self.rituals is not None:
+                    try:  # while still live: a tap after it sees what it changed
+                        self.rituals.settled(line_id, state)
+                    except Exception as e:
+                        LOG.error("ritual settle failed: %s", type(e).__name__)
+                trace["done"] = True
                 if not trace.get("agent_line"):
-                    self._turn_settled(trace, state, started, error)
-                if shown is not None:  # a started text_line ends even when its line went stale
-                    self._text_line(line_id, generation, trace["trace_id"], shown)
-                self._window_changed()  # a receipt queued after the last apply, or on a path that never applied
+                    self._unvoiced(trace, line_id, on_voiced)
             finally:
-                with self._mouth_cv:
-                    self._streaming_lines -= 1
-                    self._mouth_cv.notify_all()
-            if source == "ritual" and self.rituals is not None:
-                try:  # while still live: a tap after it sees what it changed
-                    self.rituals.settled(line_id, state)
-                except Exception as e:  # a failed ritual_log write must not leave this line live, which blocks every later line
-                    LOG.error("ritual settle failed: %s", type(e).__name__)
-            trace["done"] = True
-            if not trace.get("agent_line"):  # _run_character_line ends a character line's liveness once its turn settles
-                self._unvoiced(trace, line_id, on_voiced)
-                self._live_lines.discard(cancel)
-            self._line_consent.pop(cancel, None)
-            self._line_material.pop(cancel, None)  # a line that ended before its context was assembled
-            self._context_cut.discard(cancel)
-            self._user_cut.discard(cancel)
-            TURN_TRACE.reset(traced)
+                if not trace.get("agent_line"):  # character lines stay live through _run_character_line's settlement
+                    self._live_lines.discard(cancel)
+                self._line_consent.pop(cancel, None)
+                self._line_material.pop(cancel, None)  # a line that ended before its context was assembled
+                self._context_cut.discard(cancel)
+                self._user_cut.discard(cancel)
+                TURN_TRACE.reset(traced)
 
     def _record(self, trace, source, text, reply, state, started_at, raw_reply=None):
         if self.history is None or not trace["remember"]:
