@@ -219,6 +219,15 @@ class PlayTest(WindowSceneCase):
                     self.assertAlmostEqual(before["recheck_s"], 0.01)
                 self.assertEqual(self.post(0.28, scene([w]))["pose"]["peek"], 0 if reduce else 1)
 
+    def test_a_window_that_does_not_reach_her_middle_line_brings_no_peek(self):
+        for right, peek in ((170, 0), (230, 1)):  # her middle line is x 200
+            with self.subTest(right=right):
+                self.setUp()
+                w = window(640, 0, 0, right, 800)
+                self.post(-1, scene([]))
+                self.post(0.0, scene([{**w, "changed": "new"}]))
+                self.assertEqual(self.post(0.5, scene([w]))["pose"]["peek"], peek)
+
     def test_drop_push_admission(self):
         w = window(640, 0, 0, 250, 800)
         for push, stay, reduce, typing in ((True, False, False, False), (False, False, False, False),

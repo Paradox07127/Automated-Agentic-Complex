@@ -322,7 +322,9 @@ class WindowScene:
     def _peek(self, scene, ctx, now, anchor, reply, recheck):
         body = scene["body"]
         boundary = anchor["order"] + (1 if self._behind else 0)
+        middle = body["x"] + body["w"] / 2
         contact = next(((w, s) for w in scene["windows"] if w["order"] <= anchor["order"]
+                        and w["frame"]["x"] <= middle <= w["frame"]["x"] + w["frame"]["w"]
                         for s in [side_contact(body, w)] if s is not None), None)
         if reply["why"] == "rest":
             reply["why"] = "behind" if self._behind else "front"
