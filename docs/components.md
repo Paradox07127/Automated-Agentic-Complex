@@ -236,7 +236,7 @@ osx-sign 的文件取自提交 `ca7726ffb7da556a20ba95ab9c013049afdda6fb`（[ent
 
 发行只带一个内核：Pi，在 `harness.pi` 组件里。不打包 Claude Agent SDK、Codex 包或 Claude、Codex 的 CLI；Claude 和 Codex 用用户机器上装好的 CLI。也不打包任何用户凭据。
 
-- Python 依赖按 `agent/agentd/requirements-character-agent.lock` 和 `app/packaging/requirements-content.lock`（给 VMD 导入用的 numpy）安装，必须带 wheel 哈希。每个平台 wheel 另带第二个 `--hash`（`win_amd64` 的 cp312 wheel）；`pywin32`（Windows 上 `mcp` 的依赖）和 `tzdata`（Windows 没有的 zoneinfo 时区库）带 `; sys_platform == "win32"`，macOS 上跳过。
+- Python 依赖按 `agent/agentd/requirements-character-agent.lock` 和 `app/packaging/requirements-content.lock`（给 VMD 导入用的 numpy）安装，必须带 wheel 哈希。每个平台 wheel 另带第二个 `--hash`（`win_amd64` 的 cp312 wheel）；`pywin32`（Windows 上 `mcp` 的依赖）带 `; sys_platform == "win32"`，macOS 上跳过。
 - 准备时总是装 Pi 锁定的 npm 依赖树（不跑生命周期脚本），用 esbuild 打包，再加上官方的独立 Node 二进制。Node 的版本和 SHA256 锁在 `app/packaging/node-runtime.lock.json`：顶层字段是 `darwin-arm64` 的 tarball，`platforms.win32-x64` 给出官方 `node-v<版本>-win-x64.zip` 的 `archive`、`url`、`sha256`。macOS 上检查版本和 Mach-O 依赖库，拒收 Homebrew 的启动器；Windows 上只查版本。
 - `npm ci` 之后删掉 `@earendil-works/*` 包和 `@aws-sdk`、`@smithy`、`@google` 这些服务商 SDK 里的 `docs/`、`examples/` 和 `CHANGELOG.md`。
 - 准备工具用一个临时的安装用 venv，不往开发用的解释器里装 pip 或包。缓存的载荷记录源锁的哈希和每个文件、链接的哈希；缺文件、权限被改、外部链接、过期的锁、包版本不对、缺 Node 或 Pi 树都校验失败。打包时只复制由哈希锁定的 wheel 安装生成的站点包。
