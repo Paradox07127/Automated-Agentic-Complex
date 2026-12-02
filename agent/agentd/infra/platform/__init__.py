@@ -27,6 +27,9 @@ await serve_ipc(handle_connection, prefix, limit=65536)
 connect_tcp(address, timeout, source_address=None)
                                    socket.create_connection; on Windows a loopback address is tried without the SYN
                                    retries that make a refused connect take 2 s.
+interrupt_socket(sock)             makes a recv waiting on sock in another thread return: shutdown on POSIX; on
+                                   Windows, where shutdown leaves such a recv waiting, closing the handle, after which
+                                   that recv raises OSError.
 connect_ipc(address)               a blocking connection to that address with write(data), readline(limit) and close();
                                    one thread may wait in readline while others write.
 child_environment(tmp)             the platform part of a runner's allowlisted environment, its temporary dir set to tmp.
@@ -85,20 +88,21 @@ else:
     def command_line(cmd): return shlex.split(cmd)
 
 if sys.platform == "win32":
-    from infra.platform.windows import (child_environment, connect_ipc, connect_tcp, launch_desktop_app, lock_file,
-                                        make_private_dir, make_private_tree, new_group_options, on_stop_signals,
-                                        open_private_file, owned_by_current_user, private_mode, release_group,
-                                        serve_ipc, set_private_mode, signal_group, stop_own_group,
-                                        store_app_folders, sync_directory, track_group, unlock_file, watch_parent)
+    from infra.platform.windows import (child_environment, connect_ipc, connect_tcp, interrupt_socket,
+                                        launch_desktop_app, lock_file, make_private_dir, make_private_tree,
+                                        new_group_options, on_stop_signals, open_private_file, owned_by_current_user,
+                                        private_mode, release_group, serve_ipc, set_private_mode, signal_group,
+                                        stop_own_group, store_app_folders, sync_directory, track_group, unlock_file,
+                                        watch_parent)
 else:
-    from infra.platform.posix import (child_environment, connect_ipc, connect_tcp, launch_desktop_app, lock_file,
-                                      make_private_dir, make_private_tree, new_group_options, on_stop_signals,
-                                      open_private_file, owned_by_current_user, private_mode, release_group,
-                                      serve_ipc, set_private_mode, signal_group, stop_own_group,
+    from infra.platform.posix import (child_environment, connect_ipc, connect_tcp, interrupt_socket, launch_desktop_app,
+                                      lock_file, make_private_dir, make_private_tree, new_group_options,
+                                      on_stop_signals, open_private_file, owned_by_current_user, private_mode,
+                                      release_group, serve_ipc, set_private_mode, signal_group, stop_own_group,
                                       store_app_folders, sync_directory, track_group, unlock_file, watch_parent)
 
-__all__ = ["child_environment", "command_line", "connect_ipc", "connect_tcp", "launch_desktop_app", "lock_file",
-           "long_path", "make_private_dir", "make_private_tree", "new_group_options", "on_stop_signals",
+__all__ = ["child_environment", "command_line", "connect_ipc", "connect_tcp", "interrupt_socket", "launch_desktop_app",
+           "lock_file", "long_path", "make_private_dir", "make_private_tree", "new_group_options", "on_stop_signals",
            "open_private_file", "owned_by_current_user", "plain_path", "private_mode", "release_group", "serve_ipc",
            "set_private_mode", "signal_group", "stop_own_group", "store_app_folders", "sync_directory", "track_group",
            "unlock_file", "watch_parent"]

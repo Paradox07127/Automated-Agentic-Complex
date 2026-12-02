@@ -1,10 +1,10 @@
 """The self-hosted GPT-SoVITS service as a TTS engine: POST <tts_url>/speech_stream, its C2 lines passed on as they come."""
 import http.client
 import json
-import socket
 import threading
 import time
 
+from infra.platform import interrupt_socket
 from voice.providers.base import C2Line, ClauseStream, EngineError
 from voice.speech import CUT_POLL, connect, health, request_stream
 
@@ -59,6 +59,8 @@ class _Stream(ClauseStream):
                 self._lines = self._open()
             return C2Line(json.loads(next(self._lines)))
         except OSError as e:
+            if self._closed:  # close() interrupted the read
+                raise StopIteration from None
             raise EngineError("unreachable") from e
         except (ValueError, http.client.HTTPException) as e:
             raise EngineError("bad_stream") from e
@@ -77,7 +79,7 @@ class _Stream(ClauseStream):
             self._release()
         elif sock is not None:
             try:
-                sock.shutdown(socket.SHUT_RDWR)  # unblocks the reading next() at once
+                interrupt_socket(sock)  # unblocks the reading next() at once
             except OSError:
                 pass
         return sock is not None

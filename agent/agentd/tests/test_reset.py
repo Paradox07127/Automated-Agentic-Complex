@@ -437,6 +437,8 @@ class ResetTest(unittest.TestCase):
         self.seed()
         controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
         self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
+        # The server's ticker would record the current periods' briefs after the reset, which the copy never gets.
+        self.enterContext(patch.object(controller.observation_briefs, "tick"))
         controller.store.begin('run', 'conversation', 'aster', 0)
         copy = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")))
         for path in self.state.rglob("*"):

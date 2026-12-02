@@ -695,6 +695,7 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertNotIn("default_character", snapshot)
         self.assertEqual(Library(library.root).entries(), [])
 
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_reimport_repairs_only_the_damaged_package_even_with_the_same_definition(self):
         library = Library(self.root / 'library')
         source = self.root / 'source'; fixture(source, 'one'); library.install(source)

@@ -362,9 +362,10 @@ def make_handler(worker, token):
                 return
 
             def run():
-                with tempfile.NamedTemporaryFile(suffix=ext, delete=True) as tmp:
+                # Closed before the backend opens it by name: Windows refuses a second open of an open temporary file.
+                with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
                     tmp.write(video_bytes)
-                    tmp.flush()
+                try:
                     return backend.analyze(
                         Path(tmp.name),
                         include_hands=include_hands,
@@ -372,6 +373,8 @@ def make_handler(worker, token):
                         max_seconds=max_seconds,
                         fps=FPS_DEFAULT,
                     )
+                finally:
+                    Path(tmp.name).unlink(missing_ok=True)
 
             job = worker.submit(run)
             if not job.done.wait(timeout=180.0):

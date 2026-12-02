@@ -13,11 +13,12 @@ from tool_gateway.ledger import EffectLedger
 
 class RunStoreTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(); self.path = Path(self.tmp.name) / 'runs.sqlite'
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name) / 'runs.sqlite'
         self.store = RunStore(self.path)
 
     def tearDown(self):
-        self.store.close(); self.tmp.cleanup()
+        self.store.close()
 
     def begin(self, ident='run'):
         self.store.begin(ident, 'conversation', 'character', 7, 'scope')

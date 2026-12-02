@@ -12,7 +12,8 @@ Differences from POSIX:
 - sync_directory does nothing: os.open cannot open a directory, and NTFS journals the rename itself.
 - stop_own_group does nothing: a runner is in agentd's job, which agentd ends.
 - on_stop_signals handles only Ctrl-Break; a runner started with CREATE_NO_WINDOW gets none, so it stops on stdin EOF.
-- watch_parent waits on the parent's process handle, and takes stdin EOF as the parent's stop request, as runners do.
+- watch_parent waits on the parent's process handle, and takes stdin EOF as the parent's stop request, as runners do;
+  a pipe stdin is peeked every STDIN_POLL_S, not read.
 - serve_ipc is a byte-mode named pipe \\.\pipe\<prefix><random>, local clients only, made with an explicit DACL;
   it serves on the ProactorEventLoop the way loop.start_serving_pipe does, whose own pipes have the default DACL.
   connect_ipc opens it for overlapped I/O: on a synchronous handle a pending read would block every write.
@@ -34,6 +35,7 @@ import socket
 import stat
 import subprocess
 import threading
+import time
 import winreg
 
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -49,6 +51,7 @@ PIPE_ACCESS_DUPLEX, FILE_FLAG_OVERLAPPED, FILE_FLAG_FIRST_PIPE_INSTANCE = 0x3, 0
 PIPE_REJECT_REMOTE_CLIENTS, PIPE_UNLIMITED_INSTANCES, PIPE_BUFFER = 0x8, 255, 65536
 INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 TCP_NOSYNRETRIES = 9  # ws2ipdef.h
+STDIN_POLL_S = 0.1
 KEEP = ("SystemRoot", "SYSTEMDRIVE", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PATHEXT", "COMSPEC")
 
 
@@ -367,6 +370,10 @@ def connect_tcp(address, timeout, source_address=None):
     raise error
 
 
+def interrupt_socket(sock):
+    socket.close(sock.detach())
+
+
 def connect_ipc(address):
     while True:
         try:
@@ -432,8 +439,22 @@ def watch_parent(pid, stop, *, hard=True):
         end()
 
     def stdin_eof():
-        while os.read(0, 4096):
-            pass
+        handle = msvcrt.get_osfhandle(0)
+        if _winapi.GetFileType(handle) == _winapi.FILE_TYPE_PIPE:
+            # A read waiting on a synchronous pipe blocks every other call on it, such as the GetFileType a DLL's C
+            # runtime makes on the standard handles as it loads (numpy's): the pipe is peeked until it breaks.
+            try:
+                while True:
+                    available = _winapi.PeekNamedPipe(handle)[0]
+                    if available:
+                        os.read(0, available)
+                    else:
+                        time.sleep(STDIN_POLL_S)
+            except BrokenPipeError:
+                pass
+        else:
+            while os.read(0, 4096):
+                pass
         end()
 
     threading.Thread(target=parent_exit, daemon=True).start()

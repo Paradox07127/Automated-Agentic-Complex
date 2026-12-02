@@ -142,6 +142,10 @@ def connect_ipc(address):
 connect_tcp = socket.create_connection
 
 
+def interrupt_socket(sock):
+    sock.shutdown(socket.SHUT_RDWR)
+
+
 def child_environment(tmp):
     return {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": str(tmp)}
 
