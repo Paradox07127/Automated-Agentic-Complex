@@ -1,4 +1,5 @@
 """GET /characters/<id>/mod-settings answers the settings of the installed pack's interaction/mod-settings.json."""
+import copy
 from pathlib import Path
 import sys
 import unittest
@@ -31,6 +32,13 @@ class ModSettingsRouteTest(BindingCase):
         self.assertEqual(self.request("GET", "/characters/fixture/mod-settings"),
                          (200, {"character": "fixture", "package_sha256": sha, "schema": "endfield-mod-settings/v1",
                                 "appearances": {"mod_a": {"settings": SETTINGS}}}))
+
+    def test_a_setting_s_icon_is_answered_with_it(self):
+        icon = "data:image/png;base64,iVBORw0KGgo="
+        table = copy.deepcopy(TABLE); table["appearances"]["mod_a"]["settings"][0]["icon"] = icon
+        self.install(table)
+        status, body = self.request("GET", "/characters/fixture/mod-settings")
+        self.assertEqual((status, body["appearances"]["mod_a"]["settings"]), (200, [dict(SETTINGS[0], icon=icon), SETTINGS[1]]))
 
     def test_a_pack_without_a_table(self):
         sha = self.install(None).sha256

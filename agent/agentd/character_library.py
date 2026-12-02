@@ -236,6 +236,8 @@ def _pinned_metadata(root, ref, mismatch):
 
 SETTING_ID = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 SETTING_CATEGORIES = ("clothing", "accessory", "hair", "color", "other")
+# A setting's `icon`: a PNG data URL of at most ICON_BYTES characters.
+ICON_PREFIX, ICON_BYTES = "data:image/png;base64,", 32768
 TEXTURE_FORMAT = ("dimension", "rd_format_name", "storage_color_space_raw")
 TEXTURE_SIZE = ("width", "height", "depth", "mip_count", "face_count", "array_length")
 
@@ -264,7 +266,8 @@ def check_mod_settings(table, appearances, source, indexed):
         for s in entry["settings"]:
             ok(isinstance(s, dict) and isinstance(s.get("id"), str) and SETTING_ID.fullmatch(s["id"]) and s["id"] not in settings and
                label(s.get("name")) and isinstance(s.get("values"), list) and s["values"] and
-               ("origin" not in s or isinstance(s["origin"], dict)) and s.get("category", "other") in SETTING_CATEGORIES, "shape")
+               ("origin" not in s or isinstance(s["origin"], dict)) and s.get("category", "other") in SETTING_CATEGORIES and
+               ("icon" not in s or isinstance(s["icon"], str) and s["icon"].startswith(ICON_PREFIX) and len(s["icon"]) <= ICON_BYTES), "shape")
             ok(len(s["values"]) <= 16, "limit")
             values = [v.get("value") if isinstance(v, dict) and label(v.get("name")) else None for v in s["values"]]
             ok(all(type(v) is int and 0 <= v <= 255 for v in values) and len(set(values)) == len(values), "shape")

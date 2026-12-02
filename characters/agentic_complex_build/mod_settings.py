@@ -7,10 +7,13 @@ evaluated alone, the others at their defaults, as efmi_mod evaluates the command
 runs. A switch named like underwear is not listed: it stays at the value whose draws hold the most indices.
 Standard library only: this module ships in the app's content.
 """
+import base64
 import copy
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 import re
+import struct
+import zlib
 
 from . import efmi_geometry, efmi_mod, mesh_codec, texture_mips
 
@@ -40,6 +43,10 @@ CATEGORY_WORDS = (('accessory', ('耳坠', '耳环', '头箍', '发箍', '角', 
 HAIR_MESH = re.compile(r'(?:^|_)hair', re.IGNORECASE)
 # The files of an in-game panel's icons (si-df68a's res_panel), as opposed to textures.
 IMAGES = ('.png', '.jpg', '.jpeg')
+# A menu icon's longest side in the table, in pixels, and the longest data URL of one kept.
+ICON_SIZE = 64
+ICON_BYTES = 32768
+EQUALS = re.compile(r'\$[\\\w.]+==(-?\d+)')
 # The table's warnings the import's own warnings carry too.
 REPORTED = ('setting_fixed', 'variant_unplaced', 'segment_unmappable')
 
@@ -54,6 +61,8 @@ class Setting:
     adult: bool = False
     # The stem of the panel icon shown for the switch, as `32_earrings`.
     icon: str | None = None
+    # The data URL of the PNG of the picture an in-game menu draws for the switch (menu_pictures).
+    picture: str | None = None
 
 
 @dataclass
@@ -191,15 +200,69 @@ def read(mod):
         out.append(Setting(sid, name, origin, states, any(adult(t) for t in (section.name, section.comment or '', icon or '', *variables)), icon))
     # What the keys set themselves is the menu's own state (open, dragged), no option of it.
     governed |= {e.key for s in mod.sections if s.name.lower().startswith('key') for e in s.entries if e.key.startswith('$')}
-    for variable, (where, values) in menu_options(mod).items():
+    options = menu_options(mod)
+    pictures = menu_pictures(mod, options)
+    for variable, (where, values) in options.items():
         default = mod.defaults.get(variable, 0.0)
         if variable in governed or default not in values or len(out) >= MAX_SETTINGS:continue
         sid = setting_id(variable, taken); taken.add(sid)
         icon = found.get(variable)
         name = label(re.sub(r'^\d+[_\s]*', '', icon or '').replace('_', ' ')) or label(variable.lstrip('$').split('\\')[-1]) or sid
         states = [{}]+[{variable: float(v)} for v in values if v != default]
-        out.append(Setting(sid, name, dict(section=where, variable=variable), states, any(adult(t) for t in (where, icon or '', variable)), icon))
+        out.append(Setting(sid, name, dict(section=where, variable=variable), states, any(adult(t) for t in (where, icon or '', variable)), icon,
+                           picture(mod.files[pictures[variable]]) if variable in pictures else None))
     return out
+
+
+def chain(conditions):
+    """Where in a menu's slots an entry sits: per enclosing branch, outermost first, the constant c of its `$x == c` test, or for
+    an else after only such tests ('else', their constants); other branches are left out."""
+    def constant(test):return (m := EQUALS.fullmatch(re.sub(r'\s+', '', test.lower()))) and int(m.group(1))
+    out = []
+    for earlier, test in conditions:
+        if test is not None and (c := constant(test)) is not None:out.append(c)
+        elif test is None and earlier and None not in (cs := tuple(constant(t) for t in earlier)):out.append(('else', *cs))
+    return tuple(out)
+
+
+def menu_pictures(mod, options):
+    """Variable -> the DDS file of each menu option of `options` (menu_options) whose lines changing it share one chain (chain):
+    the one DDS bound to a register of the mod's own shaders under the longest chain that ends that chain, the picture the menu
+    draws in the option's slot."""
+    images = {s.name.lower(): f for s in mod.sections if (f := (s.get('filename') or '').replace('\\', '/')) in mod.files and f.lower().endswith('.dds')}
+    drawn = {}
+    for s in mod.sections:
+        for e in s.entries:
+            if (m := re.fullmatch(r'ps-t(\d+)', e.key)) and int(m.group(1)) >= efmi_mod.TEMPLATE_REGISTERS and (f := images.get(efmi_mod.target(e.value))):
+                drawn.setdefault(chain(e.conditions), set()).add(f)
+    by_name = {s.name.lower(): s for s in mod.sections}
+    out = {}
+    for variable, (where, _) in options.items():
+        chains = {chain(e.conditions) for e in by_name[where.lower()].entries if e.key == variable}
+        if len(chains) != 1:continue
+        at = chains.pop()
+        ends = [c for c in drawn if c and at[len(at)-len(c):] == c]
+        if ends and len(files := drawn[max(ends, key=len)]) == 1:out[variable] = next(iter(files))
+    return out
+
+
+def picture(path):
+    """The data URL of a PNG of DDS `path`, halved until no side passes ICON_SIZE; None for a format texture_mips does not decode
+    or a PNG of more than ICON_BYTES."""
+    try:blob = efmi_mod.read_dds(path)
+    except ValueError:return None
+    fmt = blob.rd_format_name
+    if fmt not in texture_mips.CODECS or texture_mips.CODECS[fmt][5]:return None
+    m = next((m for m in blob.mips if max(m['width'], m['height']) <= ICON_SIZE), blob.mips[0])
+    data, w, h = blob.data[m['offset']:m['offset']+m['size']], m['width'], m['height']
+    if max(w, h) > ICON_SIZE and w % 4 == 0 and h % 4 == 0:texels, w, h = texture_mips.first_level(fmt, data, w, h)
+    else:texels = texture_mips.decode_level(fmt, data, w, h)
+    while max(w, h) > ICON_SIZE:texels, w, h = texture_mips.downsample(fmt, texels, w, h)
+    rows = b''.join(b'\0'+bytes(min(255, max(0, int(c+0.5))) for t in texels[y*w:(y+1)*w] for c in texture_mips.from_filter(fmt, t)) for y in range(h))
+    def chunk(kind, body):return struct.pack('>I', len(body))+kind+body+struct.pack('>I', zlib.crc32(kind+body))
+    png = b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR', struct.pack('>2I5B', w, h, 8, 6, 0, 0, 0))+chunk(b'IDAT', zlib.compress(rows, 9))+chunk(b'IEND', b'')
+    url = 'data:image/png;base64,'+base64.b64encode(png).decode()
+    return url if len(url) <= ICON_BYTES else None
 
 
 def menu_options(mod):
@@ -546,5 +609,5 @@ def entry(plan, segments, textures):
             if len(s.states) == 2 and len(hidden) == 1:return '隐藏' if v in hidden else '显示'
             return f'选项 {v+1}'
         settings.append(dict(id=s.id, name=s.name, category=category(s, mine), values=[dict(value=v, name=name(v)) for v in range(len(s.states))],
-                             default=0, origin=s.origin))
+                             default=0, origin=s.origin, **({'icon': s.picture} if s.picture else {})))
     return dict(settings=settings, segments=segments, textures=textures)

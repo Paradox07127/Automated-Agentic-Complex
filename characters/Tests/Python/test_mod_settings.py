@@ -1,4 +1,5 @@
 """The importer's mod settings table (endfield-mod-settings/v1) from synthetic EFMI mods: no byte of a user mod or of game data."""
+import base64
 import copy
 import hashlib
 import json
@@ -12,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_import_outfit import BODY, CLOTH, MOVED_POSITIONS, cloth_mod, dds, package_fixture, tools_mod
 from agentic_complex_build import efmi_mod, import_outfit, mod_settings, outfit_compose
-from character_library import Package, check_mod_settings, read_json
+from character_library import ICON_BYTES, Package, check_mod_settings, read_json
 
 RED, BLUE, GREEN = dds(8, 8, 99, fill=1), dds(8, 8, 99, fill=2), dds(8, 8, 99, fill=3)
 # Mod index buffer: always-drawn A, coat 0's B, coat 1's C, then the panties' P.
@@ -804,6 +805,48 @@ endif''')+'\n[ResourceBlue]\nfilename = Textures/blue.dds\n\n[ResourceGreen]\nfi
         self.assertEqual([(s.id, s.states) for s in settings if s.origin['section'] == 'CommandListMenu'],
                          [('hat', [{}, {'$hat': 0.0}]), ('style', [{}, {'$style': 1.0}, {'$style': 2.0}])])
 
+
+    def test_a_menu_option_carries_the_picture_bound_under_the_longest_chain_of_slot_tests_ending_its_own(self):
+        icons = """
+[CommandListIcons]
+if $item == 1
+    ps-t100 = ResourceHatIcon
+endif
+if $open == 1
+    if $item == 2
+        ps-t100 = ResourceStyleIcon
+    endif
+endif
+if $glow == 2
+    ps-t100 = ResourceGlow
+endif
+ps-t100 = ResourceGlow
+
+[ResourceHatIcon]
+filename = Textures/red.dds
+
+[ResourceStyleIcon]
+filename = Textures/blue.dds
+
+[ResourceGlow]
+filename = Textures/green.dds
+"""
+        mod = switch_mod(self.root/'mod'); (mod/'mod.ini').write_text(MENU_INI+icons)
+        (mod/'Textures/big.dds').write_bytes(dds(256, 128, 99, fill=1))
+        settings = {s.id: s.picture for s in mod_settings.read(efmi_mod.load_mod(mod))}
+        self.assertEqual((settings['hat'], settings['style']), (mod_settings.picture(mod/'Textures/red.dds'), mod_settings.picture(mod/'Textures/blue.dds')))
+        self.assertNotEqual(settings['hat'], settings['style'])
+        png = base64.b64decode(settings['hat'].removeprefix('data:image/png;base64,'))
+        self.assertEqual((png[:8], png[12:16], struct.unpack('>2I2B', png[16:26])), (b'\x89PNG\r\n\x1a\n', b'IHDR', (8, 8, 8, 6)))
+        big = base64.b64decode(mod_settings.picture(mod/'Textures/big.dds').removeprefix('data:image/png;base64,'))
+        self.assertEqual(struct.unpack('>2I', big[16:24]), (64, 32))
+        report, docs, table, runtime = self.imported(mod)
+        self.assertEqual({s['id']: s.get('icon') for s in table['appearances'][report['appearance']['id']]['settings']},
+                         dict(hat=settings['hat'], style=settings['style']))
+        indexed = {f['file']: f for f in read_json(runtime/'bundle.json')['files']}
+        check_mod_settings(table, {a['id'] for a in docs['pack']['appearances']}, docs['source'],
+                           lambda ref: 'source/'+ref['file'] in indexed and indexed['source/'+ref['file']]['sha256'] == ref['sha256'])
+        self.assertEqual(mod_settings.ICON_BYTES, ICON_BYTES)
 
 if __name__ == '__main__':
     unittest.main()

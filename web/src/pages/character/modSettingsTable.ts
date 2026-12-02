@@ -8,6 +8,8 @@ export interface ModSettingRow {
   category?: 'clothing' | 'accessory' | 'hair' | 'color' | 'other';
   default: number;
   values: Array<{ value: number; name: string }>;
+  /** A PNG data URL of the picture the mod's own menu shows for the setting. */
+  icon?: string;
 }
 
 export interface ModSettingsTable {

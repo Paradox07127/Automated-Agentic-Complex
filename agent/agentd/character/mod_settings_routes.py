@@ -6,7 +6,7 @@ from character_library import PackageError, pack_row, read_json
 from route_registry import CHARACTER_MOD_SETTINGS_PATH
 
 SCHEMA = "endfield-mod-settings/v1"
-FIELDS = ("id", "name", "category", "values", "default")
+FIELDS = ("id", "name", "category", "values", "default", "icon")
 
 
 def read(package):

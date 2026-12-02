@@ -286,6 +286,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
                     data-changed={moved(s) || undefined}
                     data-busy={busy || undefined}
                     data-fail={fail || undefined}
+                    data-icon={s.icon ? '' : undefined}
                     tabIndex={s.id === current ? 0 : -1}
                     onFocus={(e) => {
                       setCur(s.id);
@@ -294,6 +295,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
                     }}
                     onBlur={(e) => e.target === e.currentTarget && setFocused(null)}
                   >
+                    {s.icon && <img className={styles.icon} src={s.icon} alt="" />}
                     <SRow
                       id={`mod-${s.id}`}
                       title={s.name}

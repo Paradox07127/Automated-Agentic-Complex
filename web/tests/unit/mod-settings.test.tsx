@@ -220,6 +220,17 @@ describe('角色页 · 模组设置分组', () => {
     expect(groups()).toEqual(['衣服', '颜色']);
   });
 
+  it('draws the picture the mod menu shows for a setting before its row, and none for a setting without one', async () => {
+    const icon = 'data:image/png;base64,iVBORw0KGgo=';
+    table([
+      { id: 'cape', name: '披风', category: 'clothing', default: 0, values: [{ value: 0, name: 'A' }, { value: 1, name: 'B' }], icon },
+      { id: 'hat', name: '帽子', category: 'clothing', default: 0, values: [{ value: 0, name: 'A' }, { value: 1, name: 'B' }] },
+    ]);
+    await wear('imported_summer');
+    expect(row('cape').querySelector('img')?.getAttribute('src')).toBe(icon);
+    expect(row('hat').querySelector('img')).toBeNull();
+  });
+
   it('puts a category it does not know in 其他', async () => {
     table([
       { id: 'cape', name: '披风', category: 'cape', default: 0, values: [{ value: 0, name: 'A' }, { value: 1, name: 'B' }] },

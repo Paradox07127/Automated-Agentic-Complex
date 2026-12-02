@@ -9,7 +9,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from character_library import Library, Package, PackageError, write_json
+from character_library import ICON_BYTES, ICON_PREFIX, Library, Package, PackageError, write_json
 from test_character_library import fixture
 from test_pool_codec import header_only
 import pool_codec
@@ -128,6 +128,10 @@ class CharacterLibraryModSettingsTests(unittest.TestCase):
         self.rejected("duplicate_value", "shape", changed(lambda a: a["settings"][0]["values"].append({"value": 1, "name": "x"})))
         self.rejected("value_range", "shape", changed(lambda a: a["settings"][0]["values"].append({"value": 256, "name": "x"})))
         self.rejected("category", "shape", changed(lambda a: a["settings"][1].update(category="hat")))
+        self.rejected("icon_not_png", "shape", changed(lambda a: a["settings"][0].update(icon="data:image/jpeg;base64,AAAA")))
+        self.rejected("icon_too_long", "shape", changed(lambda a: a["settings"][0].update(icon=ICON_PREFIX + "A" * (ICON_BYTES - len(ICON_PREFIX) + 1))))
+        src = self.root / "icon"; modded(src, changed(lambda a: a["settings"][0].update(icon=ICON_PREFIX + "A" * (ICON_BYTES - len(ICON_PREFIX)))))
+        Package(src)
 
     def test_unknown_mesh(self):
         self.rejected("mesh", "unknown_mesh", changed(lambda a: a["segments"][0].update(mesh="outfit:mod_a/ghost")))

@@ -22,6 +22,23 @@
   outline: none;
 }
 
+/* The mod menu's picture of the setting, over the row's stripes before its title; the row's 6 px bottom margin is outside it. */
+.icon {
+  position: absolute;
+  z-index: 1;
+  top: calc(50% - 3px);
+  left: 12px;
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.slot[data-icon] > [data-stub='SRow'] {
+  padding-left: 56px;
+}
+
 .mods[data-off] .slot:not([data-busy]) {
   opacity: 0.72;
 }
