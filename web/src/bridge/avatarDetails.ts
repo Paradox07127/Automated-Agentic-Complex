@@ -62,7 +62,7 @@ export interface CharacterLayer {
   visible: boolean;
 }
 
-/** `character.getPlaylist`/`setPlaylist`: the current character's MMD list (config.json `motion_playlists`). */
+/** `character.getPlaylist`/`setPlaylist`: the one MMD list of every character (config.json `motion_playlist`). */
 export interface MotionPlaylist {
   /** Action ids, 1–64 bytes each, at most 128. */
   items: string[];
@@ -70,7 +70,7 @@ export interface MotionPlaylist {
   speed: 0.5 | 1 | 2;
 }
 
-/** `avatar.playPlaylist`: `reason` is `empty` (no item at `start`) or `not_started` (the avatar took nothing). */
+/** `avatar.playPlaylist`: `reason` is `empty` (no item she can play from `start` on) or `not_started` (the avatar took nothing). */
 export type PlaylistPlayResult = { ok: true } | { ok: false; reason: string };
 
 /** `avatar.playlistState`: the item playing now; `index` and `id` are null while the list is idle, and `index` is null when a single slot plays an action not in the list. */

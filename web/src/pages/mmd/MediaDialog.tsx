@@ -22,6 +22,7 @@ export function MediaDialog({ entry, onSave, onCancel }: MediaDialogProps) {
       open
       title="更换音频"
       onClose={onCancel}
+      keepOnScrim
       footer={
         <>
           <Btn variant="secondary" onClick={onCancel}>

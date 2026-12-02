@@ -81,7 +81,9 @@ const avatar: AvatarHost = {
     suspended: null, gpu: { allocated_mb: 1 }, frames: { submitted: 1, completed: 1 }, clip: 'idle', error: null },
   setVisible: () => true, stopSpeech: () => true, stopAction: () => {}, playAction: async () => {},
   actions: async () => ({ v: 1, type: 'actions', character: 'si', switches: { talk: true },
-    actions: [{ id: 'talk', name: 'Talk', section: 'talk', duration: 1, trigger: 'speech', required_reason: 'Required', missing: null }] }),
+    actions: [{ id: 'talk', name: 'Talk', section: 'talk', duration: 1, trigger: 'speech', required_reason: 'Required', missing: null },
+      // The fixtures' MMD list item, so avatar.playPlaylist has one she can play.
+      { id: 'mmd_0123456789abcdef', name: 'Dance', section: 'talk', duration: 1, trigger: 'speech', required_reason: 'Required', missing: null }] }),
   setMotionOverrides: async (character) => ({ req: 1, character, applied: { chains: 1, pools: 1, blend_in: 1 },
     adjusted: [{ kind: 'pool', key: 'session.thinking', reason: 'stance_mismatch' }], truncated: false }),
   playChain: (playId, _character, _start, _speed, onResult) => {

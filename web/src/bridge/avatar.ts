@@ -86,7 +86,7 @@ export type AvatarOps = MotionAvatarOps & {
   setAppearance(id: string): Promise<void>;
   /** Hides `hide` and shows `show`; her other layers, every appearance's, stay as they are; main surface only. */
   setLayers(character: string, change: { hide: string[]; show: string[] }): Promise<void>;
-  /** Plays the current character's MMD list from item `start` (default 0); not on onboarding. */
+  /** Plays the MMD list from item `start` (default 0), skipping the items the current character cannot play; not on onboarding. */
   playPlaylist(o?: { start?: number }): Promise<PlaylistPlayResult>;
   stopPlaylist(): Promise<{ ok: true }>;
   playlistState(): Promise<PlaylistState>;

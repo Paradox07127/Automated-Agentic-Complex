@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle } from '../src/common/bridge.ts';
-import type { Actions, AvatarHello, C3Message, MotionOverridesReceipt } from '../src/common/c3.ts';
+import type { ActionRow, Actions, AvatarHello, C3Message, MotionOverridesReceipt } from '../src/common/c3.ts';
 import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
@@ -17,6 +17,8 @@ import { ActionFailure, type CommandResult, type LinkEvent, type MotionOverrides
 import { sleep } from './wait.ts';
 
 const ALL = ['actions', 'ack', 'action_loop', 'motion_overrides', 'play_chain'];
+const row = (id: string, o: Partial<ActionRow> = {}): ActionRow =>
+  ({ id, name: id, section: 'idle', duration: 10, trigger: '', required_reason: null, missing: null, ...o });
 
 /** A handshaken renderer that lists `capabilities`; the test drives its receipts. */
 class FakeLink implements AvatarHost {
@@ -46,7 +48,9 @@ class FakeLink implements AvatarHost {
 
   setVisible() { return true; }
   stopSpeech() { return true; }
-  async actions(): Promise<Actions> { return { v: 1, type: 'actions', character: 'si', switches: {}, actions: [] }; }
+  /** Her action list: both list items, playable. */
+  rows: ActionRow[] = [row('mmd_a'), row('mmd_b')];
+  async actions(): Promise<Actions> { return { v: 1, type: 'actions', character: 'si', switches: {}, actions: this.rows }; }
   async playAction() {}
   stopAction() {}
   setMotionOverrides(character: string, overrides: MotionOverrides): Promise<MotionOverridesReceipt> {
@@ -372,7 +376,7 @@ test('avatar.motionChain.*: the tool failure line is the code, a bad proposal is
 const LIST = { items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 2 };
 
 test('avatar.playPlaylist plays the stored list item by item as she completes each; playlistState follows it', async () => {
-  const f = fixture({ config: { motion_playlists: { si: LIST } } });
+  const f = fixture({ config: { motion_playlist: LIST } });
   try {
     assert.deepEqual(await f.call('avatar.playlistState'), { playing: false, index: null, id: null });
     assert.deepEqual(await f.call('avatar.playPlaylist'), { ok: true });
@@ -393,8 +397,31 @@ test('avatar.playPlaylist plays the stored list item by item as she completes ea
   }
 });
 
+test('avatar.playPlaylist plays the one list of every character, skipping what she cannot play: not hers, missing or a move', async () => {
+  const f = fixture({ config: { motion_playlist: { items: ['mmd_x', 'mmd_a', 'mmd_gone', 'mmd_walk', 'mmd_b'], loop: 'off', speed: 1 } } });
+  try {
+    f.link!.rows = [row('mmd_a'), row('mmd_b'), row('mmd_gone', { missing: 'clip' }), row('mmd_walk', { section: 'move' })];
+    const ids = () => f.link!.sent.filter((m) => m.type === 'play_action').map((m) => m.id);
+    assert.deepEqual(await f.call('avatar.playPlaylist'), { ok: true });
+    assert.deepEqual(ids(), ['mmd_a']);
+    assert.deepEqual(await f.call('avatar.playlistState'), { playing: true, index: 1, id: 'mmd_a' });
+    f.link!.played(f.link!.lastPlay, 'completed');
+    assert.deepEqual(ids(), ['mmd_a', 'mmd_b']);
+    assert.deepEqual(await f.call('avatar.playlistState'), { playing: true, index: 4, id: 'mmd_b' });
+    f.link!.played(f.link!.lastPlay, 'completed');
+    assert.deepEqual(await f.call('avatar.playlistState'), { playing: false, index: null, id: null });
+    assert.deepEqual(await f.call('avatar.playPlaylist', { start: 2 }), { ok: true });
+    assert.deepEqual(ids(), ['mmd_a', 'mmd_b', 'mmd_b']);
+    f.link!.rows = [row('mmd_a')];
+    assert.deepEqual(await f.call('avatar.playPlaylist', { start: 2 }), { ok: false, reason: 'empty' });
+    assert.equal(ids().length, 3);
+  } finally {
+    f.done();
+  }
+});
+
 test('avatar.stopPlaylist stops the playing item; a loop of one plays it with loop; a character change ends the list', async () => {
-  const f = fixture({ config: { motion_playlists: { si: { ...LIST, loop: 'one' } } } });
+  const f = fixture({ config: { motion_playlist: { ...LIST, loop: 'one' } } });
   try {
     assert.deepEqual(await f.call('avatar.stopPlaylist'), { ok: true });
     assert.deepEqual(await f.call('avatar.playPlaylist', { start: 1 }), { ok: true });
@@ -415,7 +442,7 @@ test('avatar.stopPlaylist stops the playing item; a loop of one plays it with lo
 });
 
 test('avatar.playPlaylist: no item there is empty, no renderer to play on is not_started, a bad start is invalid_args', async () => {
-  const f = fixture({ config: { motion_playlists: { si: LIST } } });
+  const f = fixture({ config: { motion_playlist: LIST } });
   try {
     assert.deepEqual(await f.call('avatar.playPlaylist', { start: 2 }), { ok: false, reason: 'empty' });
     for (const value of [{ start: -1 }, { start: 0.5 }, { start: '0' }, { start: null }, 'x', []]) {
@@ -427,7 +454,7 @@ test('avatar.playPlaylist: no item there is empty, no renderer to play on is not
     f.done();
   }
   for (const link of [new FakeLink(['ack']), null]) {
-    const g = fixture({ link, config: { motion_playlists: { si: LIST } } });
+    const g = fixture({ link, config: { motion_playlist: LIST } });
     try {
       assert.deepEqual(await g.call('avatar.playPlaylist'), { ok: false, reason: 'not_started' });
       assert.deepEqual(await g.call('avatar.playlistState'), { playing: false, index: null, id: null });

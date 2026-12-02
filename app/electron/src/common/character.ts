@@ -1,5 +1,5 @@
 // The character library ops' values (`character.*`, `playlist.*`, `mmd.*`): character.list entries, motion_tool
-// lines and failures, config.json `motion_playlists`.
+// lines and failures, config.json `motion_playlist`.
 import { BridgeFailure } from './bridge.ts';
 import { characterDefinitionFromObject } from './config.ts';
 import { isObject } from './json.ts';
@@ -119,19 +119,14 @@ export interface Playlist { items: string[]; loop: 'off' | 'one' | 'all'; speed:
 const LOOPS = ['off', 'one', 'all'];
 const SPEEDS = [0.5, 1, 2];
 
-/** config.json `motion_playlists`: entries without an `items` array and invalid ids are
- *  dropped; an unknown `loop` is `off`, an unknown `speed` is 1. */
-export function decodePlaylists(value: unknown): Record<string, Playlist> {
-  if (!isObject(value)) return {};
-  const table: Record<string, Playlist> = {};
-  for (const [character, raw] of Object.entries(value)) {
-    if (!isObject(raw) || !Array.isArray(raw.items)) continue;
-    const items = raw.items.filter((i): i is string => motionID(i) !== null).slice(0, 128);
-    const loop = typeof raw.loop === 'string' && LOOPS.includes(raw.loop) ? raw.loop as Playlist['loop'] : 'off';
-    const speed = typeof raw.speed === 'number' && SPEEDS.includes(raw.speed) ? raw.speed : 1;
-    table[character] = { items, loop, speed };
-  }
-  return table;
+/** config.json `motion_playlist`, the one list of every character: without an `items` array it is empty; invalid ids are
+ *  dropped, an unknown `loop` is `off`, an unknown `speed` is 1. */
+export function decodePlaylist(raw: unknown): Playlist {
+  if (!isObject(raw) || !Array.isArray(raw.items)) return { items: [], loop: 'off', speed: 1 };
+  const items = raw.items.filter((i): i is string => motionID(i) !== null).slice(0, 128);
+  const loop = typeof raw.loop === 'string' && LOOPS.includes(raw.loop) ? raw.loop as Playlist['loop'] : 'off';
+  const speed = typeof raw.speed === 'number' && SPEEDS.includes(raw.speed) ? raw.speed : 1;
+  return { items, loop, speed };
 }
 
 /** `character.setPlaylist`'s argument: at most 128 action ids, `off|one|all`, 0.5, 1 or 2. */

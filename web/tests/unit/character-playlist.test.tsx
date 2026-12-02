@@ -139,6 +139,34 @@ describe('MMD list', () => {
     expect(play).toHaveBeenCalled();
   });
 
+  it('keeps the dances of the one list she does not have: not drawn, left in place by her edits', async () => {
+    await bridge.character.setPlaylist('si', { items: ['mmd_x', 'mmd_a', 'mmd_y', 'mmd_b'], loop: 'off', speed: 1 });
+    const set = vi.spyOn(bridge.character, 'setPlaylist');
+    await mount();
+    await list();
+    await waitFor(() => expect(row('mmd_b')).not.toBeNull());
+    expect(row('mmd_x')).toBeNull();
+    expect(row('mmd_a').textContent).toContain('01');
+    expect(row('mmd_b').textContent).toContain('02');
+    await press(row('mmd_b'), 'ArrowLeft', { altKey: true });
+    expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_x', 'mmd_b', 'mmd_y', 'mmd_a'], loop: 'off', speed: 1 });
+    await press(row('mmd_a'), 'Delete');
+    expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_x', 'mmd_b', 'mmd_y'], loop: 'off', speed: 1 });
+    await add('mmd_a');
+    expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_x', 'mmd_b', 'mmd_y', 'mmd_a'], loop: 'off', speed: 1 });
+    await click(within(screen.getByRole('radiogroup', { name: '循环' })).getByRole('radio', { name: '全部' }));
+    expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_x', 'mmd_b', 'mmd_y', 'mmd_a'], loop: 'all', speed: 1 });
+  });
+
+  it('numbers the card playing now in her dances, not in the whole list', async () => {
+    await bridge.character.setPlaylist('si', { items: ['mmd_x', 'mmd_a', 'mmd_y', 'mmd_b'], loop: 'off', speed: 1 });
+    vi.spyOn(bridge.avatar, 'playlistState').mockResolvedValue({ playing: true, index: 3, id: 'mmd_b' });
+    await mount();
+    await list();
+    await waitFor(() => expect(row('mmd_b').getAttribute('aria-current')).toBe('true'));
+    expect((await list()).textContent).toContain('桌面正在播放第 2 项');
+  });
+
   it('cannot start an empty list', async () => {
     await mount();
     const key = within(await list()).getByRole('button', { name: /连播/ }) as HTMLButtonElement;

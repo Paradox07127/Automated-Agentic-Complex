@@ -35,6 +35,7 @@ class FakeLink implements AvatarLink {
   lastPipeline = null;
   lastPlacement = null;
   clickThroughAll = false;
+  speaking = false;
 
   stopSpeech() { return true; }
   async actions(): Promise<Actions> { return { v: 1, type: 'actions', character: 'si', switches: {}, actions: [] }; }
@@ -83,15 +84,16 @@ function fixture(avatar: AvatarHost | null, extra: Partial<OpsContext> = {}): Fi
   };
 }
 
-test('avatar.state reports the link\'s click-through all', async () => {
+test('avatar.state reports the link\'s click-through all and speaking', async () => {
   const link = new FakeLink();
   const f = fixture(linkAvatarHost(link, () => true));
   try {
     assert.equal(((await f.call('avatar.state')) as Record<string, unknown>).clickThroughAll, false);
     link.clickThroughAll = true;
     assert.equal(((await f.call('avatar.state')) as Record<string, unknown>).clickThroughAll, true);
-    // `speaking` has no source.
     assert.equal(((await f.call('avatar.state')) as Record<string, unknown>).speaking, false);
+    link.speaking = true;
+    assert.equal(((await f.call('avatar.state')) as Record<string, unknown>).speaking, true);
   } finally {
     f.done();
   }

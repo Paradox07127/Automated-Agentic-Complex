@@ -10,7 +10,7 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, type Failure, MAX_DETAIL } from '../../common/c3.ts';
 import { recordError } from '../log.ts';
 import {
-  type ArtKind, artReference, characterEntry, decodePlaylists, importedMotions, mmdEntries, type MotionFailure,
+  type ArtKind, artReference, characterEntry, decodePlaylist, importedMotions, mmdEntries, type MotionFailure,
   MotionFailureError, motionID, motionReply, motionTitle, playlistArg, resultLine, toolFailure,
 } from '../../common/character.ts';
 import { silentSource } from '../../common/feed.ts';
@@ -1097,19 +1097,17 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'character.getPlaylist': async ([of]) => {
       const expected = characterArg(of);
       if (expected === null) throw new BridgeFailure('invalid_args', 'character id');
-      const character = await playlistCharacter(expected);
-      const list = decodePlaylists(readObject(ctx.config.path).motion_playlists)[character] ?? { items: [], loop: 'off', speed: 1 };
+      await playlistCharacter(expected);
+      const list = decodePlaylist(readObject(ctx.config.path).motion_playlist);
       return { items: list.items, loop: list.loop, speed: list.speed };
     },
     'character.setPlaylist': async ([of, value]) => {
       const expected = characterArg(of);
       if (expected === null) throw new BridgeFailure('invalid_args', 'character id');
       const list = playlistArg(value);
-      const character = await playlistCharacter(expected);
+      await playlistCharacter(expected);
       const config = readObject(ctx.config.path);
-      const table = decodePlaylists(config.motion_playlists);
-      table[character] = list;
-      config.motion_playlists = table;
+      config.motion_playlist = list;
       writeObject(ctx.config.path, config);
       return { ok: true };
     },

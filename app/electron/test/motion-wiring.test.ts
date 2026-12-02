@@ -35,7 +35,10 @@ class FakeLink implements AvatarLink {
   private listeners = new Set<(e: LinkEvent) => void>();
 
   stopSpeech() { return true; }
-  async actions(): Promise<Actions> { return { v: 1, type: 'actions', character: 'si', switches: {}, actions: [] }; }
+  async actions(): Promise<Actions> {
+    const row = (id: string) => ({ id, name: id, section: 'idle', duration: 10, trigger: '', required_reason: null, missing: null });
+    return { v: 1, type: 'actions', character: 'si', switches: {}, actions: [row('mmd_a'), row('mmd_b')] };
+  }
   async playAction() {}
   stopAction() {}
   actionProgress = null;
@@ -61,6 +64,7 @@ class FakeLink implements AvatarLink {
     return () => this.listeners.delete(listener);
   }
   clickThroughAll = false;
+  speaking = false;
   sendPhoto() { return false; }
   capture(): Promise<{ file: string; width: number; height: number }> { return Promise.reject(new Error('unsupported')); }
   emit(e: LinkEvent): void {
@@ -96,7 +100,7 @@ function fixture(config: Record<string, unknown>) {
 const OVERRIDES = { chains: { A_chain_start: false }, pools: {}, blend_in: {} };
 
 test('with the link given to the ops, motionOverrides.set, playChain and the playlist ops answer instead of not_implemented', async () => {
-  const f = fixture({ motion_playlists: { si: { items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 1 } } });
+  const f = fixture({ motion_playlist: { items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 1 } });
   try {
     assert.deepEqual(await f.call('avatar.motionOverrides.set', 'si', OVERRIDES),
       { applied: { chains: 1, pools: 0, blend_in: 0 }, adjusted: [] });

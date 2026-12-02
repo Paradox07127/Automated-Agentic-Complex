@@ -377,7 +377,7 @@ describe('MMD library', () => {
     await waitFor(() => expect(item('mmd_dance_1')).toBeNull());
   });
 
-  it('更换音频 keeps the dance selected under its id and reads its detail again for the new music', async () => {
+  it('更换音频 keeps the dance selected under its id and reads its detail again for the new music; a press on the scrim keeps what was entered', async () => {
     const setMedia = vi.spyOn(bridge.mmd, 'setMedia');
     const read = vi.spyOn(bridge.mmd, 'detail');
     await importOne();
@@ -387,8 +387,12 @@ describe('MMD library', () => {
     await waitFor(() => expect(fact('bgm')).not.toBeNull());
     const reads = read.mock.calls.length;
     await click(within(ops()).getByRole('button', { name: '更换音频' }));
+    const offset = within(screen.getByRole('dialog', { name: '更换音频' })).getByRole('textbox', { name: '音乐偏移' });
+    await act(async () => void fireEvent.change(offset, { target: { value: '1.5' } }));
+    await act(async () => void fireEvent.mouseDown(screen.getByRole('dialog', { name: '更换音频' }).parentElement!));
+    expect((within(screen.getByRole('dialog', { name: '更换音频' })).getByRole('textbox', { name: '音乐偏移' }) as HTMLInputElement).value).toBe('1.5');
     await click(within(screen.getByRole('dialog', { name: '更换音频' })).getByRole('button', { name: '选择音频' }));
-    expect(setMedia).toHaveBeenCalledWith('mmd_dance_1', { bgm: 'pick', bgmStartS: null });
+    expect(setMedia).toHaveBeenCalledWith('mmd_dance_1', { bgm: 'pick', bgmStartS: 1.5 });
     await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(reads), SLOW);
     expect(read.mock.calls.at(-1)).toEqual(['mmd_dance_1']);
     expect(rowKey('mmd_dance_1').getAttribute('aria-pressed')).toBe('true');
@@ -525,22 +529,22 @@ describe('MMD stage preview', () => {
 describe('MMD page · whose it is', () => {
   const B_ACTION: AvatarAction = { ...MMD_ACTION, id: 'mmd_b', label: '舞蹈乙' };
 
-  it('follows a switch the shell pushes: her name, her actions and her own list, which a change then writes', async () => {
+  it('follows a switch the shell pushes: her name, her actions and her dances of the one list, which a change writes whole', async () => {
     let who = 'si';
-    const lists: Record<string, string[]> = { si: ['mmd_a'], voice_a: ['mmd_b'] };
     let push: (s: Awaited<ReturnType<AgenticComplexBridge['app']['runtime']>>) => void = () => {};
     vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => {
       push = cb;
       return () => {};
     });
-    vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () => [{ ...MMD_ACTION }, { ...B_ACTION }]);
-    vi.spyOn(bridge.character, 'getPlaylist').mockImplementation(async () => ({ items: [...lists[who]!], loop: 'off', speed: 1 }));
+    vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () => (who === 'si' ? [{ ...MMD_ACTION }] : [{ ...B_ACTION }]));
+    vi.spyOn(bridge.character, 'getPlaylist').mockImplementation(async () => ({ items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 1 }));
     const set = vi.spyOn(bridge.character, 'setPlaylist').mockResolvedValue({ ok: true });
     const rt = await bridge.app.runtime();
     await mount();
     const list = await screen.findByRole('region', { name: 'MMD 列表' });
     expect(list.textContent).toContain('示例乙');
     await waitFor(() => expect(list.querySelector('[data-playlist-row="mmd_a"]')).not.toBeNull());
+    expect(list.querySelector('[data-playlist-row="mmd_b"]')).toBeNull();
     await bridge.character.switchTo('voice_a');
     who = 'voice_a';
     await act(async () => push({ ...rt, character: { ...rt.character, current: 'voice_a', shown: 'voice_a', agentd: 'voice_a' } }));
@@ -549,7 +553,7 @@ describe('MMD page · whose it is', () => {
     await waitFor(() => expect(after.querySelector('[data-playlist-row="mmd_b"]')).not.toBeNull());
     expect(after.querySelector('[data-playlist-row="mmd_a"]')).toBeNull();
     await click(within(within(after).getByRole('radiogroup', { name: '连播速度' })).getByRole('radio', { name: '2×' }));
-    expect(set).toHaveBeenLastCalledWith('voice_a', { items: ['mmd_b'], loop: 'off', speed: 2 });
+    expect(set).toHaveBeenLastCalledWith('voice_a', { items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 2 });
   });
 
   it('waits for the roster before it says how a dance stands for her, and offers no import meanwhile', async () => {

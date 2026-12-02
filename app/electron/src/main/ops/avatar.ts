@@ -7,9 +7,9 @@ import { dirname, join } from 'node:path';
 import type { ChildState } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import {
-  type ActionPlayed, type Actions, type AvatarHello, type C3Message, type MotionOverridesReceipt, type Stats,
+  type ActionPlayed, type ActionRow, type Actions, type AvatarHello, type C3Message, type MotionOverridesReceipt, type Stats,
 } from '../../common/c3.ts';
-import { decodePlaylists, type Playlist } from '../../common/character.ts';
+import { decodePlaylist, type Playlist } from '../../common/character.ts';
 import type { ShellPlatform } from '../../common/config.ts';
 import { asObject, isObject } from '../../common/json.ts';
 import {
@@ -58,6 +58,8 @@ export interface AvatarHost {
   on?(listener: (e: LinkEvent) => void): () => void;
   /** HostLink.clickThroughAll (临时全部点穿), reported by `avatar.state`. */
   readonly clickThroughAll?: boolean;
+  /** HostLink.speaking, reported by `avatar.state`. */
+  readonly speaking?: boolean;
   /** HostLink.sendPhoto, for 拍照's window: false when not sent (both sides list `render_live` and `photo`). */
   sendPhoto?(active: boolean, aperture: number, focus: number | null): boolean;
   /** HostLink.capture: her `captured` file name and size; without it `photo.capture` is `not_implemented`. */
@@ -86,12 +88,12 @@ export interface AvatarPlacement {
 const obj = (v: unknown): Record<string, unknown> => asObject(v) ?? {};
 const num = (v: unknown): number => (typeof v === 'number' ? v : 0);
 
-/** protocol.ts `AvatarState`; `speaking` has no source. */
+/** protocol.ts `AvatarState`. */
 export function avatarState(host: AvatarHost, renderer: ChildState, fallbackCharacter: string | null): Record<string, unknown> {
   const placement = host.lastPlacement;
   return { running: renderer.kind === 'running', visible: !host.hidden,
-    scale: typeof placement?.scale === 'number' ? placement.scale : 1, clickThroughAll: host.clickThroughAll ?? false, speaking: false,
-    characterId: host.currentCharacter ?? fallbackCharacter, appearanceId: host.currentAppearance };
+    scale: typeof placement?.scale === 'number' ? placement.scale : 1, clickThroughAll: host.clickThroughAll ?? false,
+    speaking: host.speaking ?? false, characterId: host.currentCharacter ?? fallbackCharacter, appearanceId: host.currentAppearance };
 }
 
 /** avatarDetails.ts `AvatarDetails` from the hello's build and the last `pipeline` and `placement`. */
@@ -304,14 +306,17 @@ function followCharacter(ctx: OpsContext, h: PlaylistHost): PlaylistHost {
   return h;
 }
 
-/** The character's `motion_playlists` entry; an empty list when there is none. */
-function savedPlaylist(ctx: OpsContext, character: string): Playlist {
-  let table: Record<string, Playlist> = {};
+/** config.json `motion_playlist`, the one list of every character; an empty list when there is none. */
+function savedPlaylist(ctx: OpsContext): Playlist {
   try {
-    table = decodePlaylists(readObject(ctx.config.path).motion_playlists);
-  } catch { /* an empty list */ }
-  return table[character] ?? { items: [], loop: 'off', speed: 1 };
+    return decodePlaylist(readObject(ctx.config.path).motion_playlist);
+  } catch {
+    return { items: [], loop: 'off', speed: 1 };
+  }
 }
+
+/** The desktop play panel's rule: move motions and ones lacking assets do not play alone. */
+const playsAlone = (a: ActionRow): boolean => a.missing === null && a.section !== 'move';
 
 export function avatarOps(ctx: OpsContext): Ops {
   const host = (): AvatarHost => {
@@ -439,7 +444,6 @@ export function avatarOps(ctx: OpsContext): Ops {
     if (!link.send || !link.on) throw new BridgeFailure('not_implemented', op);
     return playlistOf(ctx);
   };
-  const playlistConfig = (character: string): Playlist => savedPlaylist(ctx, character);
 
   return {
     'avatar.state': () => avatarState(host(), renderer(), fallback()),
@@ -467,12 +471,11 @@ export function avatarOps(ctx: OpsContext): Ops {
     },
     'avatar.actions': () => bridged(async () => {
       const table = await host().actions(current());
-      // The desktop play panel's rule: move motions and ones lacking assets do not play alone.
       return table.actions.map((a) => {
         const defaultEnabled = a.default_enabled ?? true;
         const row: Record<string, unknown> = { id: a.id, label: a.name, enabled: table.switches[a.id] ?? defaultEnabled, section: a.section,
           trigger: a.trigger === '' ? null : a.trigger, durationS: a.duration, isNew: false,
-          missingReason: a.missing, playable: a.missing === null && a.section !== 'move', defaultEnabled };
+          missingReason: a.missing, playable: playsAlone(a), defaultEnabled };
         if (a.missing !== null) row.missing = true;
         if (a.required_reason !== null) row.requiredReason = a.required_reason;
         if (a.media !== undefined) row.media = a.media;
@@ -634,17 +637,29 @@ export function avatarOps(ctx: OpsContext): Ops {
     },
     'avatar.motionChain.check': motionChain(true),
     'avatar.motionChain.apply': motionChain(false),
-    'avatar.playPlaylist': ([value]) => {
+    'avatar.playPlaylist': async ([value]) => {
       const o = asObject(value);
       const start = o?.start === undefined ? 0 : o.start;
       if ((value !== undefined && value !== null && o === null) || typeof start !== 'number' || !Number.isInteger(start) || start < 0) {
         throw new BridgeFailure('invalid_args', '{start?: item index}');
       }
-      const h = playlistHost('avatar.playPlaylist'), character = characterId();
-      if (h === null || character === null) return { ok: false, reason: 'not_started' };
-      if (start >= playlistConfig(character).items.length) return { ok: false, reason: 'empty' };
-      if (h.character !== null) h.player.start(playlistConfig(h.character), start);
-      return h.player.state.kind === 'playing' ? { ok: true } : { ok: false, reason: 'not_started' };
+      const h = playlistHost('avatar.playPlaylist'), link = ctx.avatar;
+      const notStarted = { ok: false, reason: 'not_started' };
+      if (h === null || !link || characterId() === null || h.character === null || link.hello === null) return notStarted;
+      let rows: ActionRow[];
+      try {
+        rows = (await link.actions(h.character)).actions;
+      } catch {
+        return notStarted;
+      }
+      // Items she cannot play are skipped; `start` counts in the whole list.
+      const hers = new Set(rows.filter(playsAlone).map((a) => a.id));
+      const saved = savedPlaylist(ctx);
+      const items = saved.items.filter((id) => hers.has(id));
+      const from = saved.items.slice(0, start).filter((id) => hers.has(id)).length;
+      if (from >= items.length) return { ok: false, reason: 'empty' };
+      h.player.start({ ...saved, items }, from);
+      return h.player.state.kind === 'playing' ? { ok: true } : notStarted;
     },
     'avatar.stopPlaylist': () => {
       playlistHost('avatar.stopPlaylist')?.player.stop();
@@ -652,7 +667,7 @@ export function avatarOps(ctx: OpsContext): Ops {
     },
     'avatar.playlistState': () => {
       const h = playlistHost('avatar.playlistState'), character = characterId();
-      const now = h === null || character === null ? null : h.player.position(playlistConfig(character).items);
+      const now = h === null || character === null ? null : h.player.position(savedPlaylist(ctx).items);
       return { playing: now !== null, index: now?.index ?? null, id: now?.id ?? null };
     },
     'avatar.onState': watch('avatar.onState', stateSource),

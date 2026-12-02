@@ -12,10 +12,11 @@ const failed = (what: string, toast: Toast) => (e: unknown) => {
 };
 
 export interface Setlist {
-  /** The list in her order, only ids she has. */
+  /** Her dances of the list, in its order. */
   items: string[];
   loop: MotionPlaylist['loop'];
   speed: MotionPlaylist['speed'];
+  /** `index` counts in `items`. */
   now: PlaylistState;
   put: (items: string[]) => void;
   move: (i: number, by: -1 | 1) => void;
@@ -25,10 +26,11 @@ export interface Setlist {
   toggle: () => void;
 }
 
-/** Her MMD list (`character.getPlaylist/setPlaylist`) and the desktop's run of it (`avatar.playPlaylist/stopPlaylist/playlistState`), read only while she has `mmd_` actions (`ids`). */
+/** The MMD list of every character (`character.getPlaylist/setPlaylist`) as far as it is hers, and the desktop's run of it
+ *  (`avatar.playPlaylist/stopPlaylist/playlistState`), read only while she has `mmd_` actions (`ids`). */
 export function useSetlist(character: string, ids: string[], toast: Toast): Setlist {
   const [saved, setSaved] = useState<MotionPlaylist>(EMPTY);
-  // Whose list `saved` is; edits wait for it, or a save would write over the list on disk.
+  // Whom `saved` was read for; edits wait for it, or a save would write over the list on disk.
   const [read, setRead] = useState<string | null>(null);
   // Only the latest save rolls back on failure.
   const last = useRef(0);
@@ -65,7 +67,6 @@ export function useSetlist(character: string, ids: string[], toast: Toast): Setl
     return () => clearInterval(t);
   }, [shown]);
 
-  // Ids she no longer has drop out of the list on the next save.
   const items = saved.items.filter((id) => ids.includes(id));
   const save = (next: MotionPlaylist) => {
     if (read !== character) return;
@@ -79,20 +80,26 @@ export function useSetlist(character: string, ids: string[], toast: Toast): Setl
         failed('修改 MMD 列表', toast)(e);
       });
   };
-  const put = (next: string[]) => save({ ...saved, items: next });
+  // Her new order fills her places in the list; the ids she lacks keep theirs, her added ones go last.
+  const put = (next: string[]) => {
+    const rest = [...next];
+    const kept = saved.items.flatMap((id) => (!ids.includes(id) ? [id] : rest.length > 0 ? [rest.shift()!] : []));
+    save({ ...saved, items: [...kept, ...rest] });
+  };
+  const at = now.id === null ? -1 : items.indexOf(now.id);
   return {
     items,
     loop: saved.loop,
     speed: saved.speed,
-    now,
+    now: { ...now, index: now.playing && at >= 0 ? at : null },
     put,
     move: (i, by) => {
       const next = [...items];
       [next[i], next[i + by]] = [next[i + by]!, next[i]!];
       put(next);
     },
-    setLoop: (loop) => save({ ...saved, items, loop }),
-    setSpeed: (speed) => save({ ...saved, items, speed }),
+    setLoop: (loop) => save({ ...saved, loop }),
+    setSpeed: (speed) => save({ ...saved, speed }),
     toggle: () =>
       void (now.playing
         ? getBridge().avatar.stopPlaylist().then(poll, failed('停止连播', toast))

@@ -350,6 +350,8 @@ export class HostLink {
   get hidden(): boolean { return this._hidden; }
   /** She walks, as her last `moving` on the current connection says. */
   get moving(): boolean { return this.conn?.moving ?? false; }
+  /** A speech she reported `started` on the current connection has not ended. */
+  get speaking(): boolean { return (this.conn?.openSpeech.size ?? 0) > 0; }
   /** HostLink.clickThroughAll: every `cursor` goes out with `hit` false while on, except during a drag. */
   get clickThroughAll(): boolean { return this._clickThroughAll; }
   set clickThroughAll(on: boolean) {

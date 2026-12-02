@@ -1,5 +1,5 @@
 // The MMD playlist player: one `play_action` at a
-// time, following the `action_played` of its own play ids. config.json `motion_playlists` is character.ts `decodePlaylists`.
+// time, following the `action_played` of its own play ids. config.json `motion_playlist` is character.ts `decodePlaylist`.
 import type { Playlist } from './character.ts';
 
 export type PlaylistState = { kind: 'idle' } | { kind: 'playing'; index: number; playId: string };

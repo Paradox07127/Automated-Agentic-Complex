@@ -34,7 +34,7 @@ export function linkAvatarHost(link: AvatarLink, setHidden: (hidden: boolean) =>
     setMotionOverrides: (character, overrides) => link.setMotionOverrides(character, overrides),
     playChain: (playId, character, start, speed, onResult) => link.playChain(playId, character, start, speed, onResult),
     send: (m) => link.send(m), on: (listener) => link.on(listener),
-    get clickThroughAll() { return link.clickThroughAll; },
+    get clickThroughAll() { return link.clickThroughAll; }, get speaking() { return link.speaking; },
     sendPhoto: (active, aperture, focus) => link.sendPhoto(active, aperture, focus),
     ...(captureDir === undefined ? {} : {
       capture: async (background: string) => {

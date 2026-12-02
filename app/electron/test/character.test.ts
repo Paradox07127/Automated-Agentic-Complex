@@ -92,7 +92,7 @@ function withDir(body: (dir: string, fake: Fake) => Promise<void>): () => Promis
     writeFileSync(join(dir, 'library', 'si', 'character.json'), JSON.stringify({ id: 'si', version: '1.2.2', display: { name: { 'zh-Hans': '斯', en: 'Si' } },
       components: { voice: { character: 'si', language: 'zh' } } }));
     writeFileSync(join(dir, 'library', 'cedar', 'character.json'), JSON.stringify({ id: 'cedar', display: { name: { 'zh-Hans': '陈' } } }));
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({ python: '/usr/bin/python3', motion_playlists: { cedar: { items: ['a'], loop: 'one', speed: 2 } } }));
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ python: '/usr/bin/python3', motion_playlist: { items: ['a'], loop: 'one', speed: 2 } }));
     const fake: Fake = { character: 'si', facts: [], writeStatus: 200, sent: [], tools: [], picked: null, restarts: 0, rosters: 0,
       heldAtState: [], avatarRestarts: 0, tool: () => ({ last: '{}', status: 0, stderr: '' }) };
     try {
@@ -330,7 +330,9 @@ test('motion ops check ids and titles, run motion_tool on the current character 
   assert.deepEqual(toolFailure('Traceback\n{"reason": "nope"}\n'), { reason: 'internal', detail: 'Traceback\n{"reason": "nope"}' });
 }));
 
-test('the playlist is config.json motion_playlists of the current character', withDir(async (dir, fake) => {
+test('the playlist is config.json motion_playlist, one for every character; the per-character motion_playlists is not read', withDir(async (dir, fake) => {
+  const old = { si: { items: ['x'], loop: 'all', speed: 2 } };
+  writeFileSync(join(dir, 'config.json'), JSON.stringify({ python: '/usr/bin/python3', motion_playlists: old }));
   const call = setUp(dir, fake);
   assert.deepEqual(await call('character.getPlaylist', 'si'), { ok: true, value: { items: [], loop: 'off', speed: 1 } });
   const invalid = { ok: false, error: { code: 'invalid_args', detail: '{items, loop: off|one|all, speed: 0.5|1|2}' } };
@@ -341,8 +343,11 @@ test('the playlist is config.json motion_playlists of the current character', wi
   assert.deepEqual(await call('character.setPlaylist', 'si', { items: ['b', 'c'], loop: 'all', speed: 0.5 }), { ok: true, value: { ok: true } });
   assert.deepEqual(await call('character.getPlaylist', 'si'), { ok: true, value: { items: ['b', 'c'], loop: 'all', speed: 0.5 } });
   const file = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')) as Record<string, unknown>;
-  assert.deepEqual(file.motion_playlists, { cedar: { items: ['a'], loop: 'one', speed: 2 }, si: { items: ['b', 'c'], loop: 'all', speed: 0.5 } });
+  assert.deepEqual(file.motion_playlist, { items: ['b', 'c'], loop: 'all', speed: 0.5 });
+  assert.deepEqual(file.motion_playlists, old);
   assert.equal(file.python, '/usr/bin/python3');
+  fake.character = 'cedar';
+  assert.deepEqual(await call('character.getPlaylist', 'cedar'), { ok: true, value: { items: ['b', 'c'], loop: 'all', speed: 0.5 } });
   fake.character = null;
   assert.deepEqual(await call('character.getPlaylist', 'si'), { ok: false, error: { code: 'failed', detail: '角色渲染进程尚未连接' } });
 }));
