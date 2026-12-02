@@ -51,7 +51,7 @@ test('dark shell screenshots for review', async ({ page }, info) => {
 });
 
 test("Q and E step through the page's own tabs and wrap, do nothing while typing, and Esc goes home", async ({ page }) => {
-  await page.goto('main.html#/settings?still=1');
+  await page.goto('main.html#/settings?view=all&still=1');
   const tabs = page.getByRole('tablist', { name: '设置分组' });
   const selected = () => tabs.getByRole('tab', { selected: true });
   await expect(selected()).toHaveAttribute('title', '交流');
@@ -80,7 +80,7 @@ test("Q and E step through the page's own tabs and wrap, do nothing while typing
 });
 
 test('focus follows the picked tab, so no tab that is not selected draws a ring after Q, E or another key', async ({ page }) => {
-  await page.goto('main.html#/settings?still=1');
+  await page.goto('main.html#/settings?view=all&still=1');
   const tabs = page.getByRole('tablist', { name: '设置分组' }).getByRole('tab');
   const ringed = () => tabs.evaluateAll((els) => els.filter((el) => el.getAttribute('aria-selected') !== 'true' && getComputedStyle(el).outlineStyle !== 'none').map((el) => el.getAttribute('title')));
   await tabs.filter({ has: page.getByText('显示', { exact: true }) }).click();
