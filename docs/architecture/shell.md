@@ -211,8 +211,8 @@ SIGTERM 和 SIGINT 每次收到都调 `app.quit()`，和托盘的「退出」走
 - 切角色：外壳给 efw 传每个可渲染角色的 `--package-of <id>=<角色目录>`，efw 在进程内应答 `set_character`，不重启渲染器；切到或切出纯文字角色时重启。
 - 「录屏时隐藏角色」（`hide_on_screen_capture`）在 Windows 上默认关，改了要重启渲染器。
 - 不带 `--config` 时的默认目录：支持目录 `%APPDATA%\Agentic Complex`，agentd 状态目录 `%LOCALAPPDATA%\Agentic Complex\agentd`，页面日志 `%LOCALAPPDATA%\Agentic Complex\Logs`。
-- Windows helper 只实现屏幕、窗口、剪贴板、应用、进程、权限、注意力采样、监视和截图类的 op。按住说话、电脑控制、辅助功能读取和 OCR 的 op 回 `unsupported`。
-- 没有角色页预览、安装器和签名。
+- Windows helper 用 Win32/UI Automation 实现全部 op 类别，包括按住说话（`ops_voice.cpp`）、电脑控制（`ops_control.cpp`）、辅助功能读取（`ops_uia.cpp`）和 OCR（`ops_ocr.cpp`）。
+- 角色页预览走 `native/win/preview.cpp` 的命名管道；安装器和更新由 Velopack（`vpk pack`）生成，不签名。
 
 ## 给 helper 加 op
 

@@ -76,7 +76,7 @@ A single action grant applies to the authorized window for up to 20 actions or 1
 
 ### Release and cancellation
 
-`desktop_release` returns desktop access quietly. `desktop_cancel` cancels the task. Older Companion versions that lack `desktop_release` fall back to `desktop_cancel`.
+`desktop_release` returns desktop access quietly. `desktop_cancel` cancels the task. A failed call is not retried.
 
 | Reason | Native call | Initiator |
 |---|---|---|
@@ -161,7 +161,7 @@ Own Claude and Codex sessions and the character's own runs use one set of deskto
 
 ### Wiring
 
-`app/electron/src/common/computer-control.ts` and `app/electron/src/main/control/{host,panel,shell}.ts` manage grants, interruptions, and the grant panel; the macOS executor is in `app/helpers/mac/Sources/HelperCore/{Control,ControlListen}.swift`. agentd's `--computer-control-socket` and `--computer-control-token-file` must be given together; without them no MCP is injected. Codex gets a per-process `mcp_servers.agentic_complex_desktop`, Claude a temporary 0600 `--mcp-config`. The session's own permission mode is unchanged.
+`app/electron/src/common/computer-control.ts` and `app/electron/src/main/control/{host,panel,shell}.ts` manage grants, interruptions, and the grant panel; the macOS executor is in `app/helpers/mac/Sources/HelperCore/{Control,ControlListen}.swift` and the Windows executor in `app/helpers/windows/src/{ops_control,ops_control_ui}.cpp`. agentd's `--computer-control-socket` and `--computer-control-token-file` must be given together; without them no MCP is injected. Codex gets a per-process `mcp_servers.agentic_complex_desktop`, Claude a temporary 0600 `--mcp-config`. The session's own permission mode is unchanged.
 
 Turning it off: turn the switch off in settings and restart the background services, and new sessions no longer get desktop tools; to stop at once, use 停止 (Stop) above the character. System permissions need not be revoked; to revoke everything, turn off the matching Agentic Complex permissions in System Settings.
 

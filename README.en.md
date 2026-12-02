@@ -27,7 +27,7 @@
 - **Memory**: The **记忆 (Memory)** page stores user-confirmed facts and sourced records; facts extracted from observed activity enter as candidates for your review.
 - **Switchable kernels & per-purpose routing**: Choose the active execution kernel in Settings › 内核 (Kernel): the bundled **Pi** runtime (default), locally installed **Codex** or **Claude Code**, or another local agent tool via **ACP**. You can also route individual purposes (chat, background tasks, proactive judge, screen understanding, memory/journal, computer control) to different kernels, models, and reasoning efforts. Character persona, conversation history, tasks, and memory stay in the app across kernel switches.
 - **Accounts & credentials**: Local kernels reuse their own CLI login by default; Codex can also use API credentials. Pi's providers are configured in Settings › 内核 (Kernel), supporting **Anthropic API**, **DeepSeek**, **Grok / xAI**, **OpenAI API**, **OpenAI-compatible APIs** (including keyless local loopback servers, also configurable as an LLM service in Settings › 服务), additional providers from Pi's offline catalog (**其他（Pi 目录）**), and **ChatGPT subscriptions**. Reply language is configurable in Settings › 交流 (Communication).
-- **Token & cost warning**: Screen awareness, briefs, proactive interaction, and multi-step runs trigger model calls. Monitor call counts, estimated costs, and turn traces in **诊断 (Diagnostics)** and run logs, set the per-run cost cap in Settings › 内核 › 限额 (Limits, shown when Pi is selected), and keep unused background observation/proactive toggles off during experimentation.
+- **Token & cost warning**: Screen awareness, briefs, proactive interaction, and multi-step runs trigger model calls. Monitor call counts, estimated costs, and turn traces in **诊断 (Diagnostics)** and run logs, set the per-run cost cap in Settings › 内核 › Pi 运行 (Pi run, shown when Pi is selected), set the daily cost and token caps for all model calls under Settings › 内核 › 用量上限, and keep unused background observation/proactive toggles off during experimentation.
 
 ### Companionship and awareness
 
@@ -40,7 +40,7 @@
 
 - **Native rendering**: Uses a native Metal pipeline (`metal-avatar-host`) on macOS with lighting and post-processing matched to the in-game character detail screen; Windows uses a work-in-progress Vulkan renderer (`efw.exe`).
 - **Desktop behavior**: Borderless transparent overlay draggable anywhere on screen; automatically steps aside when covered by windows (or stays fixed when **自由活动 (Free roam)** is unchecked in the context menu's 更多 (More) submenu); hides by default behind full-screen apps while staying at the edge for full-screen video or games.
-- **Hide while recording**: **录屏时隐藏角色 (Hide character while recording)** is on by default on macOS (the character hides when recording or sharing starts; press `⌃⌥H` on macOS or `Ctrl+Alt+H` on Windows to restore it) and off by default on Windows; change it under Settings › 交流 (Communication).
+- **Hide while recording**: **录屏时隐藏角色 (Hide character while recording)** is on by default on macOS (the character hides when recording or sharing starts; press `⌃⌥H` on macOS or `Ctrl+Alt+H` on Windows to restore it) and off by default on Windows; change it under Settings › 显示 (Display).
 
 ### Characters, appearance and motion
 
@@ -101,7 +101,7 @@ Shortcuts can be customized in Settings › 快捷键 (Shortcuts). Inside the ma
 ### Windows x64 (Experimental / WIP)
 
 - Windows x64, Visual Studio 2022 C++ Build Tools, Node.js ≥ `24.22.1`, Python `3.12`.
-- Built and packed into a portable directory via a private build script (not in the public repository) and `tools/release/package_windows.py`; still in active development.
+- Assembled into a directory by the public `tools/release/package_windows.py` on a Windows build host, with `vpk pack` making the installer and portable zip; still in active development.
 
 ## Development setup & Dev deployment
 
