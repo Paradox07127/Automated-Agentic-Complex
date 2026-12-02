@@ -85,6 +85,17 @@ describe('chipOf', () => {
   it('shows nothing for an interrupted line', () => {
     expect(kind(presenceOf(), barOf('interrupted', { left: 3800 }))).toBeNull();
   });
+
+  it('counts her lines and thoughts put away unread, below offline, waiting and error and above running and done', () => {
+    const none = new Set<string>();
+    expect(chipOf(presenceOf(), null, NOW, none, 2)).toMatchObject({ kind: 'unread', count: 2 });
+    expect(chipOf(presenceOf({ role: role('running_tool') }), barOf('thinking'), NOW, none, 1)).toMatchObject({ kind: 'unread', count: 1 });
+    expect(chipOf(presenceOf({ agent: { state: 'done', since: SAMPLED, count: 1 } }), null, NOW, none, 1)?.kind).toBe('unread');
+    expect(chipOf(presenceOf({ sessions: [{ id: 's1', title: 'Codex', state: 'error', status: 'error' }] }), null, NOW, none, 3)?.kind).toBe('error');
+    expect(chipOf(presenceOf({ role: role('awaiting_approval') }), null, NOW, none, 3)?.kind).toBe('waiting');
+    expect(chipOf({ offline: true }, null, NOW, none, 3)?.kind).toBe('offline');
+    expect(chipOf(presenceOf({ role: role('running_tool') }), null, NOW, none, 0)?.kind).toBe('running');
+  });
 });
 
 /** BubbleRoot on the fake bridge, with presence, cards, `/feed` and commands pushed by the test. */
@@ -289,6 +300,23 @@ describe('the status chip page', () => {
     await flush(async () => press());
     expect(c.action).toHaveBeenLastCalledWith('openStack');
     expect(chip()).toBeNull();
+  });
+
+  it('unread shows the message mark with its count, the newest one\'s first sentence as its tip, and a click reopens it', async () => {
+    const c = mountChip();
+    await c.push(presenceOf({ role: role('running_tool') }), { unread: { count: 2, text: '构建又红了！我看了下日志，是同一个超时。' } });
+    expect(chip()?.dataset.chip).toBe('unread');
+    expect(chip()?.textContent).toBe('2');
+    const mark = chip()!.querySelector('button')!;
+    expect(mark.getAttribute('aria-label')).toBe('未读 2 条');
+    expect(mark.querySelector('svg')?.getAttribute('data-shape')).toBe('message');
+    fireEvent.mouseEnter(chip()!);
+    expect(screen.getByRole('tooltip').textContent).toBe('构建又红了！');
+    press();
+    expect(c.action).toHaveBeenLastCalledWith('openUnread');
+    expect(c.openMain).not.toHaveBeenCalled();
+    await c.push(presenceOf({ role: role('running_tool') }), { unread: null });
+    expect(chip()?.dataset.chip).toBe('running');
   });
 
   it('hides while her hover buttons are open, or while she is docked, and shows nothing while she idles', async () => {

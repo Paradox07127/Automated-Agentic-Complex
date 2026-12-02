@@ -51,6 +51,8 @@ export type DesktopCommand =
   | { kind: 'window'; windowId: number; pid: number; app: string | null; title: string | null }
   /** A short line the bubble shows for a few seconds, such as why a click on her asked nothing. */
   | { kind: 'notice'; text: string }
+  /** The status chip's 未读 opened: the bubble shows it again, once. */
+  | { kind: 'reopen'; item: UnreadItem }
   /** The held right button that opened the wheel, in the wheel page's CSS px; `ms` since it went down. */
   | { kind: 'ringPointer'; phase: 'move'; x: number; y: number }
   | { kind: 'ringPointer'; phase: 'up'; x: number; y: number; ms: number };
@@ -83,7 +85,9 @@ export type DesktopActionName =
   /** 半身 / 全身: flips config.json `framing`. */
   | 'framing'
   /** 调整镜头: camera mode on her. */
-  | 'adjustCamera';
+  | 'adjustCamera'
+  /** The status chip's 未读: the newest unread line or thought again in the bubble. */
+  | 'openUnread';
 
 export interface DesktopState {
   hidden: boolean;
@@ -117,6 +121,8 @@ export interface DesktopState {
   /** Her voice in the latest utterances, by the utterance_id the `/feed` line carries: `playing` from a clause's started,
    *  `ended` at its ended, `stopped` at interrupted or failed. */
   playback?: Record<string, 'playing' | 'ended' | 'stopped'>;
+  /** Her lines and thoughts the bubble put away unseen: how many, and the newest one's text; null with none. */
+  unread?: { count: number; text: string } | null;
 }
 
 /** A slot's `id` is its pose row's, null when she has none; `reason` says why it cannot be chosen, null when it can. */
@@ -185,6 +191,8 @@ export interface DesktopOps {
   action(name: DesktopActionName, arg?: string): Promise<void>;
   /** One line, at most 200 characters, that her bubble shows for a few seconds as a `notice` command. */
   notice(text: string): void;
+  /** Her line or thought the bubble's timer put away before the user looked at it; the status chip counts it. */
+  unread(item: UnreadItem): void;
   /** 最近播报: the last 20 announcements, newest first. */
   onRecent(cb: (rows: RecentAnnouncement[]) => void): Unsubscribe;
   /** Marks one read and opens its session in the main window when it has one. */
@@ -198,4 +206,11 @@ export interface RecentAnnouncement {
   text: string;
   time: string;
   unread: boolean;
+}
+
+/** Her own line (`line_id`) or a thought (thought id), as the bubble showed it. */
+export interface UnreadItem {
+  kind: 'line' | 'thought';
+  id: string;
+  text: string;
 }

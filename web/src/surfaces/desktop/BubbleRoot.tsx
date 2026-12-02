@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { getBridge, type DesktopAnchor, type DesktopState, type DockReason, type SayReplyTo } from '../../bridge';
+import { getBridge, type DesktopAnchor, type DesktopState, type DockReason, type SayReplyTo, type UnreadItem } from '../../bridge';
 import { formatClock } from '../../domain';
 import { useSystemTheme } from '../../shell/useSystemTheme';
 import { navRoute, type NavTarget } from '../../shell/nav';
@@ -61,16 +61,19 @@ function keepShownThought(id: string): void {
   localStorage.setItem(SHOWN_THOUGHTS, JSON.stringify([...shownThoughts().filter((x) => x !== id), id].slice(-KEEP_THOUGHTS)));
 }
 
-/** The text of native's last `notice` command, for `NOTICE_MS`; `expandStack` unfolds a folded approval. */
-function useCommands(): { notice: { n: number; text: string } | null; unfold: number } {
+/** The text of native's last `notice` command, for `NOTICE_MS`; `expandStack` unfolds a folded approval; `again` is what the
+ *  status chip's 未读 opened, until it goes. */
+function useCommands(): { notice: { n: number; text: string } | null; unfold: number; again: UnreadItem | null; setAgain: (item: UnreadItem | null) => void } {
   const [notice, setNotice] = useState<{ n: number; text: string } | null>(null);
   const [unfold, setUnfold] = useState(0);
+  const [again, setAgain] = useState<UnreadItem | null>(null);
   const sent = useRef(0);
   useEffect(
     () =>
       getBridge().desktop.onCommand((c) => {
         if (c.kind === 'notice') setNotice({ n: (sent.current += 1), text: c.text });
         else if (c.kind === 'expandStack') setUnfold((n) => n + 1);
+        else if (c.kind === 'reopen') setAgain(c.item);
       }),
     [],
   );
@@ -79,7 +82,7 @@ function useCommands(): { notice: { n: number; text: string } | null; unfold: nu
     const t = setTimeout(() => setNotice(null), NOTICE_MS);
     return () => clearTimeout(t);
   }, [notice]);
-  return { notice, unfold };
+  return { notice, unfold, again, setAgain };
 }
 
 /** The bottom corner the tail leaves from, toward her head: the side her head is on, else the middle when she is below. */
@@ -116,9 +119,11 @@ export function BubbleRoot() {
   const cards = useBubbleCards(demoCards);
   const ritual = useRitual(null, view.ritual);
   const input = useQuickInput();
-  const { notice, unfold } = useCommands();
+  const { notice, unfold, again, setAgain } = useCommands();
   // Feedback stays attached to the originating line as the bubble content changes.
   const [voted, setVoted] = useState<{ id: string; value: Vote } | null>(null);
+  // The id of her own line or thought the user hovered, answered or voted on while it showed: it does not go unread.
+  const seen = useRef<string | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const { ref: hoverRef, hovered, handlers } = useHover<HTMLDivElement>();
   const hint = cards.voice ?? (cards.loading?.phase === 'failed' ? cards.loading : null);
@@ -160,6 +165,7 @@ export function BubbleRoot() {
   const voteOn = (id: string): ActsProps['vote'] => ({
     sent: voted?.id === id ? voted.value : null,
     send: (value) => {
+      seen.current = id;
       setFeedbackError(null);
       void feedback(id, value).then((res) => {
         if (res.status === 200) setVoted({ id, value });
@@ -186,11 +192,22 @@ export function BubbleRoot() {
   let replyTo: SayReplyTo | undefined;
   let onClose: (() => void) | null = null;
   let vote: ActsProps['vote'] = null;
+  /** Her own line or a thought: unread once its timer puts it away unseen. */
+  let own: UnreadItem | null = null;
   /** Her line from the reducer is what the bubble shows. */
   let line = false;
   /** A stack card the bubble shows: once put away it moves to native's history. */
   let card: string | null = null;
-  if (due) {
+  if (again) {
+    main = again.kind === 'thought'
+      ? <Thought thought={{ id: again.id, text: again.text, offer: null, reply: null }} ritual={null} composing={input.open != null} />
+      : <Speech bar={{ id: again.id, kind: 'main', text: again.text, phase: 'linger', reason: null, error: null, pinned: false, held: false, left: 0, total: 0, seq: 0 }}
+          name="" onOpen={() => openChat(again.id)} />;
+    text = again.text;
+    replyTo = { kind: again.kind, id: again.id };
+    onClose = () => setAgain(null);
+    away = { key: `again:${again.kind}:${again.id}`, text: again.text, ms: lingerMs(again.text) };
+  } else if (due) {
     kind = 'remind';
     main = <Reminder card={due} />;
     text = due.title;
@@ -269,6 +286,7 @@ export function BubbleRoot() {
       dispatch({ type: 'close', id: bar.id });
     };
     if (bar.phase === 'linger') away = { key: `line:${bar.id}`, text: bar.text, ms: lingerMs(bar.text) };
+    if (bar.phase === 'linger' && asksFeedback(bar.reason)) own = { kind: 'line', id: bar.id, text: bar.text };
   } else if (!bar && (thought || ritual)) {
     main = <Thought thought={thought} ritual={ritual} composing={input.open != null} />;
     if (thought) {
@@ -280,6 +298,7 @@ export function BubbleRoot() {
         setGoneThoughts((s) => new Set(s).add(thought.id));
       };
       away = { key: `thought:${thought.id}`, text: thought.text, ms: lingerMs(thought.text) };
+      own = { kind: 'thought', id: thought.id, text: thought.text };
     }
   }
   // A side session's answer shows under her line.
@@ -301,10 +320,16 @@ export function BubbleRoot() {
   useEffect(() => {
     if (!gone || awayKey == null) return;
     if (awayKey.startsWith('line:')) dispatch({ type: 'close', id: awayKey.slice('line:'.length) });
+    if (awayKey.startsWith('again:')) setAgain(null);
+    if (own && !docked && seen.current !== own.id) getBridge().desktop.unread(own);
     if (card && !demoCards) void getBridge().stack.collapse(card).catch(() => {});
-  }, [gone, awayKey, card, demoCards, dispatch]);
+  }, [gone, awayKey, card, demoCards, dispatch, setAgain]);
 
   const said = main != null && !gone;
+  const ownId = own?.id ?? null;
+  useEffect(() => {
+    if (said && ownId != null && (hovered || input.open != null)) seen.current = ownId;
+  }, [said, ownId, hovered, input.open]);
   // The reminder is seen only where a body below draws `main`: in the input, or when no approval covers it and she is on screen.
   useSeenReceipt(dueIds, !demoCards && due != null && said && (input.open != null || (!confirm && !docked)));
   // A thought shown once, then replaced or put away, does not come back.

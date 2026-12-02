@@ -23,6 +23,7 @@ import type { AvatarPlacement, Point, Rect, ScreenInfo } from '../../common/plac
 import { PushSource } from '../../common/push.ts';
 import { type Notify, StackDecisions, StackSource, type StackSourceOptions } from '../../common/stack-source.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
+import { parseUnread, UnreadLines } from '../../common/unread-lines.ts';
 import { supportDirOf } from '../config.ts';
 import { subscriptionId } from '../ops/events.ts';
 import type { WebGuardPorts } from '../web-guard.ts';
@@ -78,8 +79,8 @@ export interface DesktopOptions {
   hover(): { present: boolean; hovered: boolean; hints: boolean; within?(grow: number): boolean };
   /** `desktop.onState`'s value now; the assembly adds its `dock`. */
   state(): Record<string, unknown>;
-  /** The command layer's two, 复位浮窗, the sessions page and 去处理 are the assembly's own. */
-  actions: Omit<DesktopActionPorts, 'quickInput' | 'resetBoxes' | 'openStack'>;
+  /** The command layer's two, 复位浮窗, the sessions page, 去处理 and 未读 are the assembly's own. */
+  actions: Omit<DesktopActionPorts, 'quickInput' | 'resetBoxes' | 'openStack' | 'openUnread'>;
   /** HostLink.sendPresent; false when it did not go out. Absent, no panel waits for her. */
   present?(token: string, side: string, phase: 'open' | 'close'): boolean;
   playSound(): void;
@@ -132,6 +133,7 @@ export class DesktopAssembly {
     },
   };
   private readonly recent = new PushSource('recent');
+  private readonly unread = new UnreadLines();
   private bubbleStartup: DesktopCommand[] = [];
   private bubbleStartupUntil = 0;
   private readonly bubbleCommands: EventSource = {
@@ -315,7 +317,7 @@ export class DesktopAssembly {
     this.syncPresenceDemand();
     const dock = this.dockView();
     this.dockSent = JSON.stringify(dock);
-    this.state.send({ ...this.o.state(), dock });
+    this.state.send({ ...this.o.state(), dock, unread: this.unread.view() });
   }
 
   /** `desktop.onRecent` goes out with 最近播报's rows now. */
@@ -652,6 +654,13 @@ export class DesktopAssembly {
         this.kick();
       },
       openStack: () => (this.stackCards === 0 ? this.notice('现在没有要处理的') : this.bringToFront()),
+      openUnread: () => {
+        const item = this.unread.open();
+        if (!item) return;
+        this.wakeBubble([{ kind: 'reopen', item }]);
+        this.command.send({ kind: 'reopen', item });
+        this.pushState();
+      },
       ...(talk && { talk: (phase: 'start' | 'stop') => {
         this.talking = phase === 'start';
         talk(phase);
@@ -729,7 +738,11 @@ export class DesktopAssembly {
         else p.releaseKey();
         return null;
       }],
-      ['desktop.say', ([request]) => say(parseSay(request), this.o.request, this.o.log, this.o.marks)],
+      ['desktop.say', ([request]) => {
+        const r = parseSay(request);
+        if (r.replyTo && this.unread.drop(r.replyTo.id)) this.pushState();
+        return say(r, this.o.request, this.o.log, this.o.marks);
+      }],
       ['window.openMain', ([route]) => {
         if (typeof route !== 'string') throw new BridgeFailure('invalid_args', 'a route');
         this.o.openMain(route);
@@ -738,6 +751,12 @@ export class DesktopAssembly {
       ['window.logInfo', ([message]) => {
         if (typeof message !== 'string') throw new BridgeFailure('invalid_args', 'a message');
         this.o.log(`ui: ${message}`);
+        return null;
+      }],
+      ['desktop.unread', ([item]) => {
+        this.unread.add(parseUnread(item));
+        if (!this.o.avatarHidden()) this.panels.chip.start();
+        this.pushState();
         return null;
       }],
       ['desktop.notice', ([text]) => {

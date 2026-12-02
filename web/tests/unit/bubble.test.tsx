@@ -811,3 +811,77 @@ describe('her reply in the bubble: side answers, endings, errors and 停止', ()
     expect(request).not.toHaveBeenCalled();
   });
 });
+
+describe('her own line or thought put away unseen goes unread for the status chip', () => {
+  const OWN = { code: 'long_dwell', kind: 'comment', text: '你在这个窗口停了 12 分钟', dwell_min: 12 };
+  const ASK = '要不要我帮你把报错整理一下？';
+  const run = (ms: number) => flush(async () => vi.advanceTimersByTime(ms));
+
+  it('a thought or her own line its timer put away is reported; a reply to the user and a line in the subtitle bar are not', async () => {
+    vi.useFakeTimers();
+    const b = mountBubble();
+    const unread = vi.spyOn(b.bridge.desktop, 'unread');
+    await b.presence(presenceOf());
+    await run(lingerMs(THOUGHT.text) + 100);
+    expect(unread.mock.calls).toEqual([[{ kind: 'thought', id: 't1', text: THOUGHT.text }]]);
+    await b.line('d-pro', ASK, true, OWN);
+    await run(lingerMs(ASK) + 100);
+    await b.line('c1', '我先去看看日志。', true);
+    await run(lingerMs('我先去看看日志。') + 100);
+    expect(unread.mock.calls).toEqual([[{ kind: 'thought', id: 't1', text: THOUGHT.text }], [{ kind: 'line', id: 'd-pro', text: ASK }]]);
+    b.dock();
+    await b.line('d-2', ASK, true, OWN);
+    await run(lingerMs(ASK) + 100);
+    expect(unread).toHaveBeenCalledTimes(2);
+  });
+
+  it('one hovered, voted on, replied to or closed while it showed is not', async () => {
+    vi.useFakeTimers();
+    const b = mountBubble();
+    const unread = vi.spyOn(b.bridge.desktop, 'unread');
+    vi.spyOn(b.bridge.desktop, 'action').mockResolvedValue();
+    await b.presence(presenceOf({ thought: null }));
+
+    await b.line('h1', ASK, true, OWN);
+    const card = document.querySelector<HTMLElement>('[data-bubble]')!;
+    fireEvent.mouseEnter(card);
+    fireEvent.mouseLeave(card);
+    await run(lingerMs(ASK) + 100);
+    expect(said(ASK)).toBeNull();
+
+    await b.line('v1', '还要我盯着吗？', true, OWN);
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '有帮助' })));
+    await run(lingerMs('还要我盯着吗？') + 100);
+    expect(said('还要我盯着吗？')).toBeNull();
+
+    await b.line('r1', '要我先跑一遍测试吗？', true, OWN);
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '回复' })));
+    fireEvent.keyDown(within(screen.getByRole('dialog', { name: '快速输入' })).getByRole('textbox'), { key: 'Escape' });
+    await run(lingerMs('要我先跑一遍测试吗？') + 100);
+    expect(said('要我先跑一遍测试吗？')).toBeNull();
+
+    await b.line('x1', '我去看看日志？', true, OWN);
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '关闭' })));
+    await run(lingerMs('我去看看日志？') + 100);
+    expect(unread).not.toHaveBeenCalled();
+  });
+
+  it('a reopen command shows it again with a fresh timer, and its second time out is not reported', async () => {
+    vi.useFakeTimers();
+    const b = mountBubble();
+    const unread = vi.spyOn(b.bridge.desktop, 'unread');
+    await b.presence(presenceOf({ thought: null }));
+    await b.command({ kind: 'reopen', item: { kind: 'line', id: 'd-pro', text: ASK } });
+    screen.getByText(ASK);
+    expect(document.querySelector('[data-bubble-timer]')).not.toBeNull();
+    await run(lingerMs(ASK) - 300);
+    screen.getByText(ASK);
+    await run(600);
+    expect(said(ASK)).toBeNull();
+    await b.command({ kind: 'reopen', item: { kind: 'thought', id: 't1', text: THOUGHT.text } });
+    screen.getByText(THOUGHT.text);
+    await run(lingerMs(THOUGHT.text) + 100);
+    expect(said(THOUGHT.text)).toBeNull();
+    expect(unread).not.toHaveBeenCalled();
+  });
+});

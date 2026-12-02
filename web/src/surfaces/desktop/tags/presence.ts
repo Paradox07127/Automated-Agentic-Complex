@@ -163,12 +163,13 @@ export function nextPresence(last: unknown, raw: unknown): unknown {
   return obj(raw)?.offline === true ? { ...obj(last), offline: true } : raw;
 }
 
-/** The status mark's states, highest first: amber diamond, red cross, blue spinner (her run, or a line on its way), tick, unplugged. */
-export type ChipKind = 'running' | 'offline' | 'waiting' | 'done' | 'error';
+/** The status mark's states, highest first: amber diamond, red cross, blue spinner (her run, or a line on its way), tick, unplugged;
+ *  a message with its count for her lines and thoughts put away unread. */
+export type ChipKind = 'running' | 'offline' | 'waiting' | 'done' | 'error' | 'unread';
 
 export interface StatusChip {
   kind: ChipKind;
-  /** waiting: the approvals, questions and own-app waits; else 0. */
+  /** waiting: the approvals, questions and own-app waits; unread: her lines and thoughts put away unseen; else 0. */
   count: number;
   /** error: the errors it stands for, which stay until seen. */
   errors: string[];
@@ -183,9 +184,10 @@ export const CHIP_DONE_MS = 8000;
 
 /**
  * The status chip beside her for the states that carry no message of their own: null for idle, activity and
- * stale. `bar` is her main line, `now` agentd's clock in epoch ms, `seen` the errors the user has opened.
+ * stale. `bar` is her main line, `now` agentd's clock in epoch ms, `seen` the errors the user has opened, `unread` her lines
+ * and thoughts the bubble put away unseen.
  */
-export function chipOf(raw: unknown, bar: Bar | null, now: number, seen: ReadonlySet<string> = new Set()): StatusChip | null {
+export function chipOf(raw: unknown, bar: Bar | null, now: number, seen: ReadonlySet<string> = new Set(), unread = 0): StatusChip | null {
   const p = readPresence(raw);
   const chip = (kind: ChipKind, rest: Partial<StatusChip> = {}): StatusChip => ({ kind, count: 0, errors: [], until: null, ...rest });
   if (p.offline) return chip('offline');
@@ -200,6 +202,7 @@ export function chipOf(raw: unknown, bar: Bar | null, now: number, seen: Readonl
     role === 'error' ? `role:${p.role?.runId ?? p.role?.since ?? ''}` : null,
   ].filter((k): k is string => k != null && !seen.has(k));
   if (errors.length > 0) return chip('error', { errors });
+  if (unread > 0) return chip('unread', { count: unread });
   if (bar?.phase === 'thinking' || RUNNING.has(role)) return chip('running');
   const finished = [
     ...presenceSessions(raw).rows.filter((r) => r.status === 'done').map((r) => r.updatedAt),

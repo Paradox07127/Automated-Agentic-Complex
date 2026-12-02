@@ -149,6 +149,7 @@
     "desktop.say",
     "desktop.action",
     "desktop.notice",
+    "desktop.unread",
     "desktop.onRecent",
     "desktop.openAnnouncement",
     "desktop.markAllRead"
@@ -339,6 +340,7 @@
       "desktop.say",
       "desktop.action",
       "desktop.notice",
+      "desktop.unread",
       "desktop.onRecent",
       "desktop.openAnnouncement",
       "desktop.markAllRead",
@@ -404,7 +406,8 @@
       "window.setContentSize",
       "window.releaseKey",
       "window.logInfo",
-      "desktop.notice"
+      "desktop.notice",
+      "desktop.unread"
     ],
     "stream": [
       "feed.subscribe",
@@ -421,6 +424,7 @@
     "desktop.say",
     "desktop.action",
     "desktop.notice",
+    "desktop.unread",
     "desktop.onRecent",
     "desktop.openAnnouncement",
     "desktop.markAllRead"

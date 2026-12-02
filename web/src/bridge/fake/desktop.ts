@@ -95,12 +95,13 @@ export function createFakeDesktop(
       computerUseActive: computerUseActive(),
       plugins: PLUGINS.filter((p) => pluginState(demoPlugins(query().get('plugins')))[p.id]).map((p) => p.id),
       capture: true,
+      unread: demo() === 'chip-unread' ? { count: 2, text: '构建又红了！我看了下日志，是同一个超时。' } : null,
     };
   };
   // The shape of agentd's `/desktop/presence` (desktop_presence.py `snapshot`): epoch seconds, at most 3 rows per list.
   const presence = () => {
-    // `demo=chip-run|chip-done|chip-failed|chip-offline`: the status chip's states (`#/chip`), with nothing pending.
-    const chip = demo()?.match(/^chip-(run|done|failed|offline)$/)?.[1] ?? null;
+    // `demo=chip-run|chip-done|chip-failed|chip-offline|chip-unread`: the status chip's states (`#/chip`), with nothing pending.
+    const chip = demo()?.match(/^chip-(run|done|failed|offline|unread)$/)?.[1] ?? null;
     if (chip === 'offline') return { offline: true };
     const empty = demo() === 'empty' || chip != null;
     const sessions = empty ? [] : SESSIONS;
@@ -203,6 +204,7 @@ export function createFakeDesktop(
       openAnnouncement: async () => {},
       markAllRead: async () => {},
       notice: () => {},
+      unread: () => {},
       // `quickInput` sends 快速输入's opening to the subscribed pages, with the drop scope its `arg` names first, as native does.
       action: async (name, arg) => {
         if (name !== 'quickInput') return;

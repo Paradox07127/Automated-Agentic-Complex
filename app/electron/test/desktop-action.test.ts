@@ -29,6 +29,7 @@ function setup(quietFails = false, ritual: string | null = null) {
     framing: async () => { calls.push(['framing']); },
     adjustCamera: () => calls.push(['adjustCamera']),
     openStack: () => calls.push(['openStack']),
+    openUnread: () => calls.push(['openUnread']),
     resize: () => calls.push(['resize']),
     photo: () => calls.push(['photo']),
     talk: (phase) => calls.push(['talk', phase]),
@@ -56,7 +57,7 @@ async function failure(p: unknown): Promise<{ code: string; detail: string }> {
 test('the names are DesktopAction\'s', () => {
   assert.deepEqual([...DESKTOP_ACTIONS], ['look', 'hide', 'show', 'clickThroughAll', 'quiet', 'quietEnd', 'gift', 'freeRoam',
     'resetPosition', 'resize', 'photo', 'quit', 'resetBoxes', 'openStack', 'claimRitual', 'quickInput', 'talk', 'stopPlay', 'pose', 'framing',
-    'adjustCamera']);
+    'adjustCamera', 'openUnread']);
 });
 
 test('wired actions reach their function and answer null', async () => {
@@ -65,14 +66,14 @@ test('wired actions reach their function and answer null', async () => {
     ['resetPosition'], ['quit'], ['quickInput'], ['quickInput', '{"scopeId":"s1","files":2}'],
     ['resetBoxes'], ['clickThroughAll'], ['gift'], ['freeRoam'], ['openStack'],
     ['claimRitual'], ['resize'], ['photo'], ['talk', 'start'], ['talk', 'stop'], ['stopPlay'], ['pose', 'pose_sit'], ['pose'], ['framing'],
-    ['adjustCamera']] as [string, string?][]) {
+    ['adjustCamera'], ['openUnread']] as [string, string?][]) {
     assert.equal(await run(arg === undefined ? [name] : [name, arg], null), null, name);
   }
   assert.deepEqual(calls, [['look'], ['setHidden', true], ['setHidden', false], ['setQuiet', 1_800_000_000 + 1800], ['setQuiet', null],
     ['resetPosition'], ['quit'], ['quickInput', null],
     ['quickInput', { scopeId: 's1', files: 2 }], ['resetBoxes'],
     ['clickThroughAll'], ['gift'], ['freeRoam'], ['openStack'], ['claimRitual'], ['resize'], ['photo'], ['talk', 'start'],
-    ['talk', 'stop'], ['stopPlay'], ['pose', 'pose_sit'], ['pose', null], ['framing'], ['adjustCamera']]);
+    ['talk', 'stop'], ['stopPlay'], ['pose', 'pose_sit'], ['pose', null], ['framing'], ['adjustCamera'], ['openUnread']]);
 });
 
 test('claimRitual fails with why agentd took no tap, and a failed gift fails the action', async () => {
@@ -97,10 +98,10 @@ test('quickInput takes only a {scopeId, files} scope and talk only start or stop
 test('an action whose port the shell does not give is not_implemented', async () => {
   const { calls, ports } = setup();
   const { clickThroughAll: _a, gift: _b, freeRoam: _c, openStack: _e, claimRitual: _f, talk: _h, stopPlay: _i,
-    pose: _j, photo: _k, resize: _l, framing: _m, adjustCamera: _n, ...bare } = ports;
+    pose: _j, photo: _k, resize: _l, framing: _m, adjustCamera: _n, openUnread: _o, ...bare } = ports;
   const run = desktopAction(bare);
   for (const name of ['clickThroughAll', 'gift', 'freeRoam', 'openStack', 'claimRitual', 'resize', 'photo', 'stopPlay', 'pose', 'framing',
-    'adjustCamera']) {
+    'adjustCamera', 'openUnread']) {
     assert.deepEqual(await failure(run([name], null)), { code: 'not_implemented', detail: `desktop.action ${name}` });
   }
   assert.deepEqual(await failure(run(['talk', 'start'], null)), { code: 'not_implemented', detail: 'desktop.action talk' });

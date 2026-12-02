@@ -31,7 +31,7 @@ export const BRIDGE_OPS: readonly string[] = [
   'photo.close', 'window.setInteractiveRegions', 'window.close', 'window.openMain', 'window.onRoute',
   'window.onVisibility', 'window.onPointer', 'window.setContentSize', 'window.releaseKey', 'window.onAnchor',
   'window.logInfo', 'stack.onCards', 'stack.decide', 'stack.collapse', 'desktop.onState', 'desktop.onPresence',
-  'desktop.onCommand', 'desktop.say', 'desktop.action', 'desktop.notice', 'desktop.onRecent',
+  'desktop.onCommand', 'desktop.say', 'desktop.action', 'desktop.notice', 'desktop.unread', 'desktop.onRecent',
   'desktop.openAnnouncement', 'desktop.markAllRead', 'onboarding.state', 'onboarding.advance', 'onboarding.back',
   'onboarding.goto', 'onboarding.skip', 'onboarding.complete',
 ];
@@ -80,8 +80,8 @@ export const SURFACE_OPS: Readonly<Record<Surface, readonly string[]>> = {
     'window.setInteractiveRegions', 'window.close', 'window.openMain', 'window.onVisibility', 'window.onPointer',
     'window.setContentSize', 'window.releaseKey', 'window.onAnchor', 'window.logInfo', 'stack.onCards', 'stack.decide',
     'stack.collapse', 'desktop.onState', 'desktop.onPresence', 'desktop.onCommand', 'desktop.say', 'desktop.action',
-    'desktop.notice', 'desktop.onRecent', 'desktop.openAnnouncement', 'desktop.markAllRead', 'feed.unsubscribe',
-    'events.unsubscribe',
+    'desktop.notice', 'desktop.unread', 'desktop.onRecent', 'desktop.openAnnouncement', 'desktop.markAllRead',
+    'feed.unsubscribe', 'events.unsubscribe',
   ],
   onboarding: [
     'app.openQuickInput', 'agentd.request', 'settings.read', 'settings.save', 'settings.validateHotkey',
@@ -104,7 +104,7 @@ export const WATCH_OPS: readonly string[] = [
 /** Void ops sent without waiting for the reply. */
 export const SYNC_OPS: readonly string[] = [
   'window.setInteractiveRegions', 'window.close', 'window.openMain', 'window.setContentSize', 'window.releaseKey',
-  'window.logInfo', 'desktop.notice',
+  'window.logInfo', 'desktop.notice', 'desktop.unread',
 ];
 
 /** Event streams; `<name>.unsubscribe` ends them. */
@@ -115,7 +115,7 @@ export const STREAM_OPS: readonly string[] = [
 /** Ops served only when the native host has a desktop. */
 export const DESKTOP_OPS: readonly string[] = [
   'window.setContentSize', 'window.releaseKey', 'window.onAnchor', 'desktop.onState', 'desktop.onPresence',
-  'desktop.onCommand', 'desktop.say', 'desktop.action', 'desktop.notice', 'desktop.onRecent',
+  'desktop.onCommand', 'desktop.say', 'desktop.action', 'desktop.notice', 'desktop.unread', 'desktop.onRecent',
   'desktop.openAnnouncement', 'desktop.markAllRead',
 ];
 

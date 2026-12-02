@@ -13,6 +13,7 @@ import {
   type UserOffset, userOffset, WHEEL_PANEL, wheelFrame,
 } from './desktop-layout.ts';
 import type { Point, Rect, ScreenInfo } from './placement.ts';
+import type { UnreadItem } from './unread-lines.ts';
 
 /** One desktop panel as the follower drives it; frames are in the placement space. */
 export interface FollowPanel {
@@ -49,6 +50,7 @@ export function memoryOffsets(): OffsetStore {
  *  `ringPointer` is the held right button that opened the wheel in the same px, `ms` since it went down. */
 export type DesktopCommand = { kind: 'open'; mode: CmdMode; prefill?: string; at?: Point } | { kind: 'close' } | { kind: 'openConsole' }
   | { kind: 'scope'; scopeId: string; files: number } | SelectionCommand | { kind: 'expandStack' } | { kind: 'notice'; text: string }
+  | { kind: 'reopen'; item: UnreadItem }
   | { kind: 'ringPointer'; phase: 'move'; x: number; y: number } | { kind: 'ringPointer'; phase: 'up'; x: number; y: number; ms: number }
   | WindowCommand;
 

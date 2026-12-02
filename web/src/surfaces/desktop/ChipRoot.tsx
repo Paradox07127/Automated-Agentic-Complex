@@ -32,7 +32,13 @@ const MARK: Record<ChipKind, { state: VisualStateKey; label: string; cap?: strin
   running: { state: 'running', label: '执行中' },
   done: { state: 'done', label: '已完成' },
   offline: { state: 'unreachable', label: '未接入：无法连接后台服务，点击重启', cap: '未接入' },
+  unread: { state: 'idle', label: '未读' },
 };
+
+/** Up to the first 。！？!? or the line's end: the tip of 未读. */
+function firstSentence(text: string): string {
+  return /^.*?(?:[。！？!?]+|$)/m.exec(text.trim())![0];
+}
 
 /** Her main line, as the bubble picks it; an error line counts once the bubble has put it away, and stays until it is seen. */
 function useLine(still: boolean): Bar | null {
@@ -48,9 +54,10 @@ function useLine(still: boolean): Bar | null {
 
 /**
  * `stack.html#/chip`, the status mark beside her head for what has no bubble of its own, one at a time: waiting (with
- * 待批准 n), failed, busy, done or unplugged, the panel's only region. Hovered it shows the 正在做 line; clicked, what waits
- * on the user or failed unfolds in the bubble, busy and done open 任务, unplugged restarts agentd. Hidden while she is docked
- * or her hover buttons are open.
+ * 待批准 n), failed, unread (with n), busy, done or unplugged, the panel's only region. Hovered it shows the 正在做 line, or
+ * the newest unread one's first sentence; clicked, what waits on the user or failed unfolds in the bubble, unread opens the
+ * newest again in the bubble, busy and done open 任务, unplugged restarts agentd. Hidden while she is docked or her hover
+ * buttons are open.
  */
 export function ChipRoot() {
   const [q] = useState(stackQuery);
@@ -70,7 +77,7 @@ export function ChipRoot() {
   const sampledAt = readPresence(presence).sampledAt;
   const [, tick] = useReducer((n: number) => n + 1, 0);
   const now = sampledAt != null ? sampledAt * 1000 + Date.now() - received : Date.now();
-  const chip = chipOf(presence, bar, now, seen);
+  const chip = chipOf(presence, bar, now, seen, state?.unread?.count ?? 0);
   const until = chip?.until ?? null;
   useEffect(() => {
     if (until == null || still) return;
@@ -98,11 +105,13 @@ export function ChipRoot() {
     const bridge = getBridge();
     if (shown.kind === 'error') setSeen((s) => new Set([...s, ...shown.errors]));
     if (shown.kind === 'waiting' || shown.kind === 'error') void bridge.desktop.action('openStack').catch(() => {});
+    else if (shown.kind === 'unread') void bridge.desktop.action('openUnread').catch(() => {});
     else if (shown.kind === 'offline') void bridge.supervisor.restart('agentd').catch(() => {});
     else bridge.window.openMain('/tasks');
   };
   const mark = shown ? MARK[shown.kind] : null;
-  const tip = shown?.kind === 'running' ? doingOf(presence).text : null;
+  const tip = shown?.kind === 'running' ? doingOf(presence).text : shown?.kind === 'unread' && state?.unread ? firstSentence(state.unread.text) : null;
+  const counted = shown?.kind === 'waiting' || shown?.kind === 'unread';
 
   return (
     <div
@@ -114,9 +123,9 @@ export function ChipRoot() {
     >
       {shown && mark && (
         <span ref={hitRef} key={shown.kind} className={styles.hit} data-region="" data-chip={shown.kind} {...handlers}>
-          <StatusMark state={mark.state} cap={mark.cap} count={shown.kind === 'waiting' ? shown.count : undefined}
-            label={shown.kind === 'waiting' ? `${mark.label} ${shown.count} 项` : mark.label} plug={shown.kind === 'offline'}
-            mirror={tipSide === 'left'} onClick={open} />
+          <StatusMark state={mark.state} cap={mark.cap} count={counted ? shown.count : undefined}
+            label={counted ? `${mark.label} ${shown.count} ${shown.kind === 'unread' ? '条' : '项'}` : mark.label} plug={shown.kind === 'offline'}
+            message={shown.kind === 'unread'} mirror={tipSide === 'left'} onClick={open} />
         </span>
       )}
       {shown && hovered && tip && (

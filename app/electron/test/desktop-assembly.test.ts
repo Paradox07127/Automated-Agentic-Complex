@@ -177,7 +177,7 @@ test('pushState sends desktop.onState now; notice and openStack reach desktop.on
   h.desktop.start();
   const states = h.watchState();
   h.desktop.pushState();
-  assert.deepEqual(states, [{ n: 1, dock: { open: false, side: 'right', compact: false } }]);
+  assert.deepEqual(states, [{ n: 1, dock: { open: false, side: 'right', compact: false }, unread: null }]);
   h.desktop.notice('角色在忙，等这一轮做完');
   const commands = h.watch('/bubble', 'desktop.onCommand');
   // 去处理 with no card says so in the bubble; with one the stack expands.
@@ -199,6 +199,28 @@ test('desktop.notice from the wheel page reaches the bubble as a notice command;
   assert.deepEqual(commands, [{ kind: 'notice', text: '免打扰已开始 │ 14:30 恢复' }]);
   for (const bad of ['', '  ', 'x'.repeat(201), 3]) await assert.rejects(async () => h.call('/cmd', 'desktop.notice', [bad]), /invalid_args/);
   assert.equal(commands.length, 1);
+  h.done();
+});
+
+test('desktop.unread from the bubble starts the chip and counts in desktop.onState; openUnread reopens the newest in the bubble; a reply drops one', async () => {
+  const h = setup(['--no-attention'], { request: async () => ({ status: 202, body: JSON.stringify({ line_id: 'u1', trace_id: 't1', generation: 1 }) }) });
+  h.desktop.start();
+  h.desktop.notice('开始');
+  const states = h.watchState();
+  const unread = () => (states.at(-1) as { unread: unknown }).unread;
+  assert.equal(await h.call('/bubble', 'desktop.unread', [{ kind: 'line', id: 'l1', text: '第一句。' }]), null);
+  assert.equal(await h.call('/bubble', 'desktop.unread', [{ kind: 'thought', id: 't2', text: '想到一件事。' }]), null);
+  assert.deepEqual(unread(), { count: 2, text: '想到一件事。' });
+  assert.deepEqual(h.watch('/chip', 'desktop.onState').map((s) => (s as { unread: unknown }).unread), [{ count: 2, text: '想到一件事。' }]);
+  const commands = h.watch('/bubble', 'desktop.onCommand');
+  assert.equal(await h.call('/chip', 'desktop.action', ['openUnread']), null);
+  assert.deepEqual(commands.filter((c) => (c as { kind: string }).kind === 'reopen'), [{ kind: 'reopen', item: { kind: 'thought', id: 't2', text: '想到一件事。' } }]);
+  assert.deepEqual(unread(), { count: 1, text: '第一句。' });
+  assert.deepEqual(await h.call('/bubble', 'desktop.say', [{ text: '好', attachWindow: false, noMemory: false, replyTo: { kind: 'line', id: 'l1' } }]), { ok: true });
+  assert.equal(unread(), null);
+  assert.equal(await h.call('/chip', 'desktop.action', ['openUnread']), null);
+  assert.equal(commands.filter((c) => (c as { kind: string }).kind === 'reopen').length, 1);
+  await assert.rejects(async () => h.call('/bubble', 'desktop.unread', [{ kind: 'card', id: 'c1', text: 'x' }]), /invalid_args/);
   h.done();
 });
 
@@ -232,7 +254,7 @@ test('stateSource replays the last desktop.onState to a page outside the panels 
   h.desktop.pushState();
   const got: unknown[] = [];
   h.desktop.stateSource.subscribe(null, (e) => got.push(JSON.parse(e.data)), () => {});
-  assert.deepEqual(got, [{ n: 1, dock: { open: false, side: 'right', compact: false } }]);
+  assert.deepEqual(got, [{ n: 1, dock: { open: false, side: 'right', compact: false }, unread: null }]);
   h.done();
 });
 
@@ -280,7 +302,7 @@ test('the chip panel loads #/chip, shows with its circle\'s region beside her he
   const previous = states.at(-1) as { n: number } | undefined;
   h.desktop.pushState();
   assert.equal(states.length, received + 1);
-  assert.deepEqual(states.at(-1), { n: (previous?.n ?? 0) + 1, dock: { open: false, side: 'right', compact: false } });
+  assert.deepEqual(states.at(-1), { n: (previous?.n ?? 0) + 1, dock: { open: false, side: 'right', compact: false }, unread: null });
   h.done();
 });
 
