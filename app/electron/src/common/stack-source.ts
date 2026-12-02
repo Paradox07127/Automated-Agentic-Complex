@@ -180,7 +180,7 @@ export function approvalCard(a: Approval, fetchedAt: number): Json {
   return { id: a.request_id, kind: 'approval', item, session: own ? 'task' : 'terminal', task_id: null };
 }
 
-/** web surfaces/stack/sessions.ts `isChatCard`: the chat window shows these, the stack page leaves them out. */
+/** The chat window shows these, the stack page leaves them out. */
 function isChatCard(card: Json): boolean {
   return card.kind === 'notice' && card.variant !== 'computer';
 }

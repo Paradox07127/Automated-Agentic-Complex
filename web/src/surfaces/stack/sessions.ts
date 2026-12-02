@@ -1,5 +1,4 @@
-// Session stack model: presence session rows and the cards the chat window shows.
-import type { StackCard } from './model';
+// Session stack model: presence session rows.
 
 /** desktop_presence.py STATUSES, in the order agentd sorts the rows by. */
 export type SessionStatus = 'needs_you' | 'error' | 'done' | 'running' | 'stale';
@@ -51,9 +50,4 @@ export function presenceSessions(raw: unknown): { rows: SessionRow[]; more: numb
   });
   const more = typeof p.additional_sessions === 'number' && p.additional_sessions > 0 ? Math.floor(p.additional_sessions) : 0;
   return { rows, more };
-}
-
-/** Cards the chat window shows: every notice but 电脑操作. app/electron stack-source.ts `isChatCard` is the same rule. */
-export function isChatCard(c: StackCard): boolean {
-  return c.kind === 'notice' && c.variant !== 'computer';
 }
