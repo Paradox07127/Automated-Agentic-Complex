@@ -881,12 +881,19 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, mapping,
     for rank, _, i, row, places, blob, own, choice in sorted(placing, key=lambda p: p[:3]):
         filename = row['file']
         if filename in contested:warnings.append('texture_unbound:'+filename); continue
+        apart = {}
         if rank == 0:chosen = [choice]
         else:
             fits = choice
             left = [{n for n in c if free(p, n, blob)} for p, c in zip(places, fits)]
             # Only a unique match is accepted, the same resource in every place the texture is bound to.
             names = set.intersection(*left)
+            # Except that a program's draws read the file where its own row puts it, which another pass's row may name apart: the
+            # row's resource is then the one of the other places, or the one most programs read.
+            if not names and any(len(p) > 2 for p in places) and all(len(r) == 1 for p, r in zip(places, left) if len(p) > 2):
+                apart = {p: next(iter(r)) for p, r in zip(places, left) if len(p) > 2}
+                shared = [r for p, r in zip(places, left) if len(p) == 2]
+                names = set.intersection(*shared) if shared else {max(sorted(set(apart.values())), key=list(apart.values()).count)}
             lost = any(c and not rest for c, rest in zip(fits, left))
             if not names and rank == 1 and all(c and not rest for c, rest in zip(fits, left)):
                 warnings.append('texture_unbound:'+filename); continue
@@ -905,17 +912,16 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, mapping,
             chosen = sorted(names)
         row['resource'] = chosen[0]
         if len(chosen) > 1:row['resources'] = chosen
-        for name in chosen:
-            for p in places:
-                keys = free(p, name, blob)
-                if not keys:raise ValueError(f'texture_mismatch:{i}:{filename}: {name} of {p[0]} is taken')
-                assigned.setdefault(p, {}).update(dict.fromkeys(keys, blob))
-                # Every slot a file is placed in gets the one chain the longest of them needs: a setting's texture variants
-                # must find the file's slots alike.
-                if len(blob.mips) == 1:
-                    held = short.setdefault(filename, [1, []])
-                    for key in keys:
-                        held[0] = max(held[0], kinds(*p[::2])[name][key[0]]['mip_count']); held[1].append((assigned[p], key))
+        for name, p in [(n, p) for n in chosen for p in places if apart.get(p, n) == n]+[(n, p) for p, n in apart.items() if n not in chosen]:
+            keys = free(p, name, blob)
+            if not keys:raise ValueError(f'texture_mismatch:{i}:{filename}: {name} of {p[0]} is taken')
+            assigned.setdefault(p, {}).update(dict.fromkeys(keys, blob))
+            # Every slot a file is placed in gets the one chain the longest of them needs: a setting's texture variants
+            # must find the file's slots alike.
+            if len(blob.mips) == 1:
+                held = short.setdefault(filename, [1, []])
+                for key in keys:
+                    held[0] = max(held[0], kinds(*p[::2])[name][key[0]]['mip_count']); held[1].append((assigned[p], key))
         if rank and filename in guessed:warnings.append(f'texture_guessed:{filename}->{chosen[0]}')
         tag = re.search(r'bc7-srgb|bc7-linear|bc5-linear', Path(filename).name, re.IGNORECASE)
         if tag and FORMAT_TAGS[tag.group(0).lower()] != blob.rd_format_name:warnings.append('format_tag:'+filename)

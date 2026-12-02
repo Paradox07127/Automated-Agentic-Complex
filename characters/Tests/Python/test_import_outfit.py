@@ -1349,12 +1349,13 @@ this = ref ResourceZero
         report, _ = self.si_import(textures={'1': '_BaseMap'})
         self.assertEqual(report['textures'][1]['resource'], '_BaseMap')
 
-    def pass_import(self, draw, files, sections, out):
+    def pass_import(self, draw, files, sections, out, outline_t=None):
         """CLOTH drawn in a PreGBuffer pass of program CharacterNPR/e1 and an outline pass of e2, which the pack's pass table
-        describes, imported with the cloth_mod `draw` over `files` and `sections`: (report, the clone's draws)."""
+        describes (`outline_t` e2's ps_t), imported with the cloth_mod `draw` over `files` and `sections`: (report, the clone's draws)."""
         table = dict(schema=import_outfit.PASS_SCHEMA, programs={
             'CharacterNPR/e1': {'pass': 'PreGBuffer', 'ps_cb': {'0': 27, '2': 7}, 'vs_cb': {'3': 11}, 'ps_t': {'0': '_BaseMap', '1': '_BumpMap'}, 'ps_t_exact': True},
-            'CharacterNPR/e2': {'pass': 'CharacterOutline', 'ps_cb': {'2': 4086, '6': 15}, 'vs_cb': {'3': 14}, 'ps_t': {'13': '_BaseMap', '14': '_OutlineMask'},
+            'CharacterNPR/e2': {'pass': 'CharacterOutline', 'ps_cb': {'2': 4086, '6': 15}, 'vs_cb': {'3': 14},
+                                'ps_t': outline_t or {'13': '_BaseMap', '14': '_OutlineMask'},
                                 'ps_t_exact': True}})
         package = package_fixture(self.root/(out+'-pkg'), outline=True, programs={'PreGBuffer': 1, 'CharacterOutline': 2},
                                   tables={import_outfit.PASS_FILE: table})
@@ -1374,6 +1375,14 @@ this = ref ResourceZero
         bases = {d['pass_name']: next(r['sha256'] for r in d['resources'] if r['names'] == ['_BaseMap']) for d in clones}
         self.assertEqual(bases, {'PreGBuffer': placed(files['Textures/pre.dds'], 'BC7_SRGB_BLOCK'),
                                  'CharacterOutline': placed(files['Textures/line.dds'], 'BC7_SRGB_BLOCK')})
+
+    def test_a_file_bound_at_a_register_two_passes_name_apart_goes_to_each_pass_s_own_resource(self):
+        draw = 'ps-t0 = ResourceMask\ndrawindexedinstanced = 6,INSTANCE_COUNT,0,0,FIRST_INSTANCE'
+        files = {'Textures/mask.dds': dds(8, 8, 98, fill=9)}
+        report, clones = self.pass_import(draw, files, '\n[ResourceMask]\nfilename = Textures/mask.dds\n', 'apart',
+                                          outline_t={'0': '_OutlineMask', '13': '_BaseMap'})
+        held = {d['pass_name']: {r['names'][0]: r['sha256'] for r in d['resources'] if r.get('file')} for d in clones}
+        self.assertEqual((held['PreGBuffer']['_BaseMap'], held['CharacterOutline']['_OutlineMask']), (placed(files['Textures/mask.dds'], 'BC7_UNORM_BLOCK'),)*2)
 
     def test_a_switch_s_variant_of_a_resource_another_pass_binds_another_file_at_is_unplaced(self):
         draw = ('if ps->cb_size(0) == 27 && ps-t0->Format == 99 && ps-t1->Format == 83\n'
