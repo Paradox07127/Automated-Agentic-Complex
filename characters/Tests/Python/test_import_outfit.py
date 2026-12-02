@@ -15,8 +15,8 @@ import zlib
 
 CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS), str(CHARACTERS.parent/'agent/agentd/tests'), str(Path(__file__).resolve().parent)]
-from agentic_complex_build import efmi_geometry, efmi_mod, import_outfit, outfit_compose, texture_dhash
-from character_library import Package, read_json
+from agentic_complex_build import eff_mod, efmi_geometry, efmi_mod, import_outfit, mesh_codec, outfit_compose, texture_dhash, texture_mips
+from character_library import Package, check_mod_settings, read_json
 import native_bundle
 import neutral_package
 import package_format
@@ -42,6 +42,13 @@ def dds(width, height, dxgi=None, fourcc=b'DX10', fill=None):
     struct.pack_into('<2I4s', header, 72, 32, 0x4, fourcc)
     dx10 = struct.pack('<5I', dxgi, 3, 0, 1, 0) if fourcc == b'DX10' else b''
     return b'DDS '+bytes(header)+dx10+bytes([fill if fill is not None else dxgi or 7])*16*((width+3)//4)*((height+3)//4)
+
+
+def placed(raw, fmt, levels=2):
+    """The sha256 of the blocks of DX10 DDS `raw` read as `fmt` in a template slot of `levels` levels, which the import fills in."""
+    height, width = struct.unpack_from('<2I', raw, 12)
+    blob = outfit_compose.TextureBlob(raw[148:], width, height, fmt, texture_mips.chain(fmt, width, height, 1))
+    return hashlib.sha256(texture_mips.fill_all([(blob, levels)])[0].data).hexdigest()
 
 
 def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, skinned=False, tables={}, receipts=False, vulkan=False, texcoord5=False, outline=False, queues=None):
@@ -487,12 +494,22 @@ EFF_TEXTURES = {'textures/base.dds': dds(8, 8, 99, fill=21), 'textures/bump.dds'
                 'textures/gloss.dds': dds(8, 8, 98, fill=23)}
 
 
-def eff_mod_fixture(root, ini=EFF_INI, bones=None):
-    """EFF_INI with test_eff_mod's three-vertex mesh as both parts; `bones` replaces the bone name hashes of part A's mesh."""
+EFF_CONTROLS = '\n[ResourceControls]\ntype=controls\npath=controls.effres\n'
+
+
+def eff_switch_ini(ini=EFF_INI):
+    """`ini` with part A drawn while $switch_top is false and part B while it is true, and the controls file."""
+    return ini.replace('visible=true\nmaterial_slot=0\nmaterial=', 'visible=$switch_top == false\nmaterial_slot=0\nmaterial=').replace(
+        'visible=true\nmaterial_slot=0\n\n', 'visible=$switch_top == true\nmaterial_slot=0\n\n')+EFF_CONTROLS
+
+
+def eff_mod_fixture(root, ini=EFF_INI, bones=None, files=None):
+    """EFF_INI with test_eff_mod's three-vertex mesh as both parts; `bones` replaces the bone name hashes of part A's mesh;
+    `files` (path -> bytes) are added."""
     T = test_eff_mod
     files = {'textures/base.effres': T.effres(3), 'textures/bump.effres': T.effres(3), 'textures/gloss.effres': T.effres(3),
              'materials/cloth.effres': T.effres(2, b'm', b'format=EFFMAT'), 'meshes/a.effres': T.mesh_effres(), 'meshes/b.effres': T.mesh_effres(),
-             'mod.ini': ini.encode(), **EFF_TEXTURES}
+             'mod.ini': ini.encode(), **EFF_TEXTURES, **(files or {})}
     if bones:files['meshes/a.effres'] = files['meshes/a.effres'].replace(struct.pack('<2I', *T.BONES), struct.pack('<2I', *bones))
     for name, raw in files.items():
         (root/name).parent.mkdir(parents=True, exist_ok=True); (root/name).write_bytes(raw)
@@ -540,7 +557,7 @@ class ImportOutfitTests(unittest.TestCase):
         self.assertEqual(report['textures'], [dict(index=0, file='Textures/D.dds', meshes=[CLOTH], resource='_BaseMap'),
                                               dict(index=1, file='Textures/L.Dds', meshes=[CLOTH], resource='_MetallicGlossMap')])
         self.assertEqual(report['unused_textures'], ['Textures/unused.dds'])
-        self.assertIn('needs_mips:Textures/D.dds', report['warnings'])
+        self.assertFalse([w for w in report['warnings'] if w.startswith('needs_mips:')])
         new = 'outfit:'+aid+'/'+CLOTH
         [template] = [d for d in source['draws'] if d['mesh'] == CLOTH]
         [clone] = [d for d in source['draws'] if d['mesh'] == new]
@@ -548,9 +565,9 @@ class ImportOutfitTests(unittest.TestCase):
         self.assertEqual(clone['indices'], template['indices'])
         self.assertEqual(clone['attributes'], template['attributes'])
         replaced = {r['names'][0]: r for r in clone['resources']}
-        self.assertEqual(replaced['_BaseMap']['sha256'], hashlib.sha256(dds(8, 8, 99)[148:]).hexdigest())
-        self.assertEqual(replaced['_BaseMap']['texture']['width'], 8)
-        self.assertEqual(replaced['_MetallicGlossMap']['sha256'], hashlib.sha256(dds(8, 8, 98)[148:]).hexdigest())
+        self.assertEqual(replaced['_BaseMap']['sha256'], placed(dds(8, 8, 99), 'BC7_SRGB_BLOCK'))
+        self.assertEqual((replaced['_BaseMap']['texture']['width'], replaced['_BaseMap']['texture']['mip_count']), (8, 2))
+        self.assertEqual(replaced['_MetallicGlossMap']['sha256'], placed(dds(8, 8, 98), 'BC7_UNORM_BLOCK'))
         self.assertEqual(replaced['_BumpMap'], {r['names'][0]: r for r in template['resources']}['_BumpMap'])
         self.assertEqual(graph['passes'][0]['draws'], [0, 1, 2, 3, 4])
         meshes = {m['mesh']: m.get('appearances') for m in palette['meshes']}
@@ -687,14 +704,14 @@ class ImportOutfitTests(unittest.TestCase):
         position = next(a for a in clone['attributes'] if a['source_channel'] == 0)
         self.assertEqual((runtime/'source'/position['file']).read_bytes(), struct.pack('<12f', *[v for p in MOVED_POSITIONS for v in p]))
         base = next(r for r in clone['resources'] if r['names'] == ['_BaseMap'])
-        self.assertEqual(base['sha256'], hashlib.sha256(dds(8, 8, 99)[148:]).hexdigest())
+        self.assertEqual(base['sha256'], placed(dds(8, 8, 99), 'BC7_SRGB_BLOCK'))
         # The atlas entry casts the mod geometry from blobs beside the frame graph.
         [caster] = [e for p in graph['passes'] for e in p.get('geometry', []) if e['mesh'] == new]
         cast = next(a for a in caster['attributes'] if a['source_channel'] == 0)
         self.assertEqual((runtime/cast['file']).read_bytes(), (runtime/'source'/position['file']).read_bytes())
 
-    def eff_import(self, second_material=False, texcoord5=False, **fixture):
-        package = package_fixture(self.root/'skinned', skinned=True, second_material=second_material, texcoord5=texcoord5)
+    def eff_import(self, second_material=False, texcoord5=False, cloth_extra=(), **fixture):
+        package = package_fixture(self.root/'skinned', skinned=True, second_material=second_material, texcoord5=texcoord5, cloth_extra=cloth_extra)
         report = import_outfit.import_outfit(package.root, eff_mod_fixture(self.root/'eff', **fixture), self.root/'out')
         return report, *self.staged(self.root/'out')
 
@@ -708,8 +725,7 @@ class ImportOutfitTests(unittest.TestCase):
                                                    vertices=6, groups=2, bones_appended=0, warnings=[])])
         self.assertEqual([(r['section'], r['action']) for r in report['components']],
                          [('ReplaceCloth', 'geometry'), ('ReplaceBody', 'hidden'), ('ReplaceGone', 'ignored')])
-        self.assertEqual(report['warnings'], ['needs_mips:textures/base.dds', 'needs_mips:textures/bump.dds',
-                                              'texture_unbound:textures/gloss.dds', 'eff_target_absent:S_actor_test_gone_01_lod0'])
+        self.assertEqual(report['warnings'], ['texture_unbound:textures/gloss.dds', 'eff_target_absent:S_actor_test_gone_01_lod0'])
         self.assertEqual([(t['file'], t['meshes'], t['resource']) for t in report['textures']],
                          [('textures/base.dds', [CLOTH], '_BaseMap'), ('textures/bump.dds', [CLOTH], '_BumpMap'), ('textures/gloss.dds', [], None)])
         first, second = [d for d in source['draws'] if d['mesh'] == new]
@@ -723,8 +739,8 @@ class ImportOutfitTests(unittest.TestCase):
         [template] = [d for d in source['draws'] if d['mesh'] == CLOTH]
         own = {r['names'][0]: r for r in template['resources']}
         textures = {r['names'][0]: r for r in first['resources']}
-        self.assertEqual(textures['_BaseMap']['sha256'], hashlib.sha256(EFF_TEXTURES['textures/base.dds'][148:]).hexdigest())
-        self.assertEqual(textures['_BumpMap']['sha256'], hashlib.sha256(EFF_TEXTURES['textures/bump.dds'][148:]).hexdigest())
+        self.assertEqual(textures['_BaseMap']['sha256'], placed(EFF_TEXTURES['textures/base.dds'], 'BC7_SRGB_BLOCK'))
+        self.assertEqual(textures['_BumpMap']['sha256'], placed(EFF_TEXTURES['textures/bump.dds'], 'BC5_UNORM_BLOCK'))
         self.assertEqual(textures['_MetallicGlossMap'], own['_MetallicGlossMap'])
         meshes = {m['mesh']: m.get('appearances') for m in palette['meshes']}
         self.assertEqual(meshes, {CLOTH: ['default', 'top'], BODY: ['default', 'top'], TWIN: ['top'], new: [aid]})
@@ -741,13 +757,88 @@ class ImportOutfitTests(unittest.TestCase):
         self.assertFalse([d for d in source['draws'] if d['mesh'] == 'outfit:'+aid+'/'+BODY])
         self.assertNotIn(aid, next(m for m in palette['meshes'] if m['mesh'] == BODY)['appearances'])
 
-    def test_an_eff_material_of_another_template_material_textures_nothing(self):
-        report, _, _, _, source, _, _ = self.eff_import(ini=EFF_INI.replace('source.asset=M_cloth', 'source.asset=M_body'))
+    def eff_part_textures(self, report, runtime, source):
+        """Resource name -> the bytes of each texture of part A's draw."""
+        first, _ = [d for d in source['draws'] if d['mesh'] == 'outfit:'+report['appearance']['id']+'/'+CLOTH]
+        return {r['names'][0]: (runtime/'source'/r['file']).read_bytes() for r in first['resources']}
+
+    def test_an_eff_material_of_another_template_material_names_the_part_whose_slot_it_cannot_bind(self):
+        report, _, runtime, _, source, _, _ = self.eff_import(ini=EFF_INI.replace('source.asset=M_cloth', 'source.asset=M_body'))
         self.assertIn('eff_material_other:PartA', report['warnings'])
         self.assertFalse([w for w in report['warnings'] if w.startswith(('needs_mips:', 'texture_unbound:'))])
+        textures = self.eff_part_textures(report, runtime, source)
+        # The sRGB-read gloss map fits no _MetallicGlossMap of CLOTH; the other two take CLOTH's slots.
+        self.assertEqual(textures['_BaseMap'][:64], EFF_TEXTURES['textures/base.dds'][148:])
+        self.assertEqual(textures['_BumpMap'][:64], EFF_TEXTURES['textures/bump.dds'][148:])
+        self.assertEqual(textures['_MetallicGlossMap'], bytes([2])*32)
+
+    def test_an_eff_material_of_another_character_binds_its_textures_to_the_slots_the_part_draws_with(self):
+        ini = EFF_INI.replace('source.asset=M_cloth', 'source.asset=M_other_cloth').replace('dds=textures/gloss.dds\n', 'dds=textures/gloss.dds\nlinear=true\n')
+        report, _, runtime, _, source, _, _ = self.eff_import(ini=ini)
+        self.assertFalse([w for w in report['warnings'] if w.startswith(('eff_material_other:', 'texture_unbound:'))])
+        textures = self.eff_part_textures(report, runtime, source)
+        for slot, name in (('_BaseMap', 'base'), ('_BumpMap', 'bump'), ('_MetallicGlossMap', 'gloss')):
+            self.assertEqual(textures[slot][:64], EFF_TEXTURES[f'textures/{name}.dds'][148:])
+        self.assertEqual([(t['file'], t['meshes'], t['resource']) for t in report['textures']],
+                         [('textures/base.dds', [CLOTH], '_BaseMap'), ('textures/bump.dds', [CLOTH], '_BumpMap'),
+                          ('textures/gloss.dds', [CLOTH], '_MetallicGlossMap')])
+
+    def test_an_eff_material_of_another_character_without_textures_is_named(self):
+        ini = EFF_INI.replace('source.asset=M_cloth', 'source.asset=M_other_cloth')
+        for line in ('texture._BaseMap=TextureBase\n', 'texture._BumpMap=TextureBump\n', 'texture._MetallicGlossMap=TextureGloss\n'):ini = ini.replace(line, '')
+        report = self.eff_import(ini=ini)[0]
+        self.assertIn('eff_material_other:PartA', report['warnings'])
+
+    def test_an_eff_texture_of_one_level_gets_the_levels_of_its_slot(self):
+        glow = dds(8, 8, 95, fill=24)
+        ini = EFF_INI.replace('texture._MetallicGlossMap=TextureGloss', 'texture._MetallicGlossMap=TextureGloss\ntexture._EmissionMap=TextureGlow')
+        report, _, runtime, _, source, _, _ = self.eff_import(ini=ini+'\n[TextureGlow]\npath=textures/gloss.effres\ndds=textures/glow.dds\n',
+                                                              cloth_extra=[('_EmissionMap', 'BC6H_UFLOAT_BLOCK', False, 9)], files={'textures/glow.dds': glow})
+        # BC6H is a format texture_mips cannot encode.
+        self.assertEqual([w for w in report['warnings'] if w.startswith('needs_mips:')], ['needs_mips:textures/glow.dds'])
         first, _ = [d for d in source['draws'] if d['mesh'] == 'outfit:'+report['appearance']['id']+'/'+CLOTH]
-        [template] = [d for d in source['draws'] if d['mesh'] == CLOTH]
-        self.assertEqual(first['resources'], template['resources'])
+        textures = {r['names'][0]: r for r in first['resources']}
+        for slot, name, levels in (('_BaseMap', 'base', 2), ('_BumpMap', 'bump', 2), ('_EmissionMap', 'glow', 1)):
+            with self.subTest(slot=slot):
+                t = textures[slot]['texture']
+                self.assertEqual((t['mip_count'], [m['size'] for m in t['mips']]), (levels, [64, 16][:levels]))
+                raw = (runtime/'source'/textures[slot]['file']).read_bytes()
+                self.assertEqual((raw[:64], len(raw)), ((glow if name == 'glow' else EFF_TEXTURES[f'textures/{name}.dds'])[148:], 64+16*(levels-1)))
+
+    def eff_switch_import(self, default):
+        controls = test_eff_mod.controls_effres({'$switch_top': default}, [('KeySwitch1', '$switch_top', 'cycle', '上衣', [0, 1])])
+        report, _, runtime, pack, source, _, _ = self.eff_import(ini=eff_switch_ini(), files={'controls.effres': controls})
+        self.assertEqual([(g['vertices'], g['groups']) for g in report['geometry']], [(6, 2)])
+        [ref] = [r for r in pack['interaction']['data'] if r['file'] == 'mod-settings.json']
+        table = read_json(runtime/'interaction'/ref['file'])
+        check_mod_settings(table, {a['id'] for a in pack['appearances']}, source, lambda ref: True)
+        new = 'outfit:'+report['appearance']['id']+'/'+CLOTH
+        return report, table['appearances'][report['appearance']['id']], [d['indices']['sha256'] for d in source['draws'] if d['mesh'] == new]
+
+    def test_eff_parts_of_either_switch_value_are_groups_drawn_under_the_switch_as_a_setting(self):
+        report, entry, (a, b) = self.eff_switch_import(0.0)
+        new = 'outfit:'+report['appearance']['id']+'/'+CLOTH
+        self.assertEqual(entry['settings'], [dict(id='switch_top', name='上衣', category='clothing', values=[dict(value=0, name='选项 1'), dict(value=1, name='选项 2')],
+                                                  default=0, origin=dict(section='KeySwitch1', variable='$switch_top', type='cycle'))])
+        self.assertEqual(entry['segments'], [dict(mesh=new, indices_sha256=a, first=0, count=3, visible_when={'switch_top': [0]}),
+                                             dict(mesh=new, indices_sha256=b, first=0, count=3, visible_when={'switch_top': [1]})])
+        self.assertEqual(report['settings'], dict(settings=1, fixed=[], unused=[], segments=2, variants=0, variant_bytes=0, warnings=[]))
+
+    def test_an_eff_part_the_switch_default_hides_starts_hidden(self):
+        _, entry, _ = self.eff_switch_import(1.0)
+        # Value 0 is the default, $switch_top true.
+        self.assertEqual([s['visible_when'] for s in entry['segments']], [{'switch_top': [1]}, {'switch_top': [0]}])
+
+    def test_an_eff_switch_named_like_underwear_is_no_setting_and_stays_at_its_default(self):
+        controls = test_eff_mod.controls_effres({'$switch_top': 0.0}, [('KeySwitch1', '$switch_top', 'cycle', '内裤', [0, 1])])
+        report = self.eff_import(ini=eff_switch_ini(), files={'controls.effres': controls})[0]
+        self.assertEqual([(g['vertices'], g['groups']) for g in report['geometry']], [(3, 1)])
+        self.assertEqual(report['settings']['settings'], 0)
+
+    def test_an_eff_part_no_switch_value_draws_is_not_imported(self):
+        report = self.eff_import(ini=EFF_INI.replace('visible=true\nmaterial_slot=0\n\n', 'visible=$switch_top == 2\nmaterial_slot=0\n\n'))[0]
+        self.assertEqual([(g['vertices'], g['groups']) for g in report['geometry']], [(3, 1)])
+        self.assertEqual(report['settings']['settings'], 0)
 
     def test_an_eff_material_textures_only_the_draws_of_its_template_material(self):
         report, _, _, _, source, _, _ = self.eff_import(second_material=True, ini=EFF_INI.replace('source.asset=M_cloth', 'source.asset=M_cloth_b'))
@@ -756,7 +847,7 @@ class ImportOutfitTests(unittest.TestCase):
             [d] = [d for d in source['draws'] if d['mesh'] == mesh and d['material'] == material and sha in (None, d['indices']['sha256'])]
             return next(r for r in d['resources'] if r['names'][0] == '_BaseMap')['sha256']
         a = hashlib.sha256(struct.pack('<3H', 0, 1, 2)).hexdigest()
-        self.assertEqual(base('M_cloth_b', new, a), hashlib.sha256(EFF_TEXTURES['textures/base.dds'][148:]).hexdigest())
+        self.assertEqual(base('M_cloth_b', new, a), placed(EFF_TEXTURES['textures/base.dds'], 'BC7_SRGB_BLOCK'))
         self.assertEqual(base('M_cloth', new, a), base('M_cloth', CLOTH))
 
     def test_mod_geometry_writes_its_positions_where_the_template_has_its_positions_as_texcoord5(self):
@@ -764,6 +855,16 @@ class ImportOutfitTests(unittest.TestCase):
         first, _ = [d for d in source['draws'] if d['mesh'] == 'outfit:'+report['appearance']['id']+'/'+CLOTH]
         channel = {a['source_channel']: (runtime/'source'/a['file']).read_bytes() for a in first['attributes']}
         self.assertEqual(channel[9], channel[0])
+
+    def test_an_eff_part_of_a_float_normal_and_tangent_is_drawn_with_the_packed_word(self):
+        T = test_eff_mod
+        float_tbn = T.mesh_effres(T.serialized_file(T.mesh_object(float_tbn=True)))
+        report = self.eff_import(files={'meshes/b.effres': float_tbn})[0]
+        self.assertEqual([(g['vertices'], g['groups']) for g in report['geometry']], [(6, 2)])
+        mesh = eff_mod.read_mesh(self.root/'eff/meshes/b.effres')
+        words = mesh_codec.encode_tbn(T.NORMAL*3, T.TANGENT[:3]*3, [-1]*3)
+        self.assertEqual(import_outfit.packed_tbn(mesh)[1], eff_mod.Channel(0, 1, words.tobytes()))
+        self.assertEqual(mesh_codec.decode_tbn(words)[2].tolist(), [-1]*3)
 
     def test_an_eff_bone_the_rig_lacks_is_refused(self):
         unknown = zlib.crc32(b'Root/zz')
@@ -788,8 +889,7 @@ class ImportOutfitTests(unittest.TestCase):
         *_, source, _, _ = self.staged(self.root/'out')
         new = 'outfit:'+report['appearance']['id']+'/'+CLOTH
         bases = {d['material']: next(r['sha256'] for r in d['resources'] if r['names'] == ['_BaseMap']) for d in source['draws'] if d['mesh'] == new}
-        self.assertEqual(bases, {'M_cloth': hashlib.sha256(dds(4, 4, 99, fill=8)[148:]).hexdigest(),
-                                 'M_cloth_b': hashlib.sha256(dds(8, 8, 99, fill=9)[148:]).hexdigest()})
+        self.assertEqual(bases, {'M_cloth': placed(dds(4, 4, 99, fill=8), 'BC7_SRGB_BLOCK'), 'M_cloth_b': placed(dds(8, 8, 99, fill=9), 'BC7_SRGB_BLOCK')})
 
     def test_merged_ids_of_a_lod1_component_take_its_lod0_mesh_bones_in_the_lod1_order(self):
         # si-df68a's shape: component 0's vertices weigh vertex groups of LOD1 component 1, whose bone l is BODY's bone [2, 0, 1][l].
@@ -932,6 +1032,15 @@ filename = Textures/new.dds
         report = import_outfit.import_outfit(self.package.root, mod, self.root/'out', mapping=mapping)
         self.assertEqual(report['components'][0]['action'], 'textures')
 
+    def test_only_a_texture_of_a_format_texture_mips_cannot_encode_needs_mips(self):
+        mod = si_mod(self.root/'si'); (mod/'Textures/l.dds').write_bytes(dds(8, 8, 95))
+        report = import_outfit.import_outfit(self.package.root, mod, self.root/'out', mapping=write_map(self.root/'map.json', textures={'1': '_MetallicGlossMap'}))
+        self.assertEqual([w for w in report['warnings'] if w.startswith('needs_mips:')], ['needs_mips:Textures/L.Dds'])
+        *_, source, _, _ = self.staged(self.root/'out')
+        [clone] = [d for d in source['draws'] if d['mesh'] == 'outfit:'+report['appearance']['id']+'/'+CLOTH]
+        self.assertEqual({r['names'][0]: r['texture']['mip_count'] for r in clone['resources'] if r['names'][0] in ('_BaseMap', '_MetallicGlossMap')},
+                         {'_BaseMap': 2, '_MetallicGlossMap': 1})
+
     def test_a_mapping_may_put_a_bc7_normal_map_in_a_bc5_slot(self):
         mapping = write_map(self.root/'map.json', textures={'1': '_BumpMap'})
         report = import_outfit.import_outfit(self.package.root, si_mod(self.root/'si'), self.root/'out', mapping=mapping)
@@ -949,7 +1058,7 @@ filename = Textures/new.dds
         [clone] = [d for d in source['draws'] if d['mesh'] == 'outfit:'+report['appearance']['id']+'/'+CLOTH]
         mine, theirs = ({r['names'][0]: r['sha256'] for r in d['resources']} for d in (clone, template))
         self.assertEqual(mine['_MetallicGlossMap'], theirs['_MetallicGlossMap'])
-        self.assertEqual(mine['_ClearCoatMask'], hashlib.sha256(dds(8, 8, 98)[148:]).hexdigest())
+        self.assertEqual(mine['_ClearCoatMask'], placed(dds(8, 8, 98), 'BC7_UNORM_BLOCK'))
 
     def test_a_this_texture_unchanged_on_the_mesh_of_its_hash_is_placed_on_no_other_mesh_its_texture_check_runs_at(self):
         # EFMI-Tools ships every original texture of a character as a `this` override; the texture check of each component's
@@ -1162,7 +1271,7 @@ this = ref ResourceZero
         replaced = {r['names'][0]: r for r in clone['resources']}
         for name in ('_ClearCoatMask', '_EmissionMap'):
             self.assertEqual((replaced[name]['sha256'], replaced[name]['texture']['rd_format_name']),
-                             (hashlib.sha256(bytes(16)).hexdigest(), 'R8G8B8A8_UNORM'))
+                             (placed(dds(2, 2, 28, fill=0), 'R8G8B8A8_UNORM'), 'R8G8B8A8_UNORM'))
 
     def test_a_filter_slot_replaces_the_template_texture_of_the_nearest_dhash(self):
         # By format and shape alone new.dds could be _ClearCoatMask or _MetallicGlossMap.
@@ -1182,7 +1291,7 @@ this = ref ResourceZero
         *_, source, _, _ = self.staged(self.root/'out')
         [clone] = [d for d in source['draws'] if d['mesh'] == 'outfit:'+report['appearance']['id']+'/'+CLOTH]
         replaced = {r['names'][0]: r['sha256'] for r in clone['resources']}
-        self.assertEqual({replaced['_DetailMask'], replaced['_OcclusionMap']}, {hashlib.sha256(dds(4, 4, 98)[148:]).hexdigest()})
+        self.assertEqual({replaced['_DetailMask'], replaced['_OcclusionMap']}, {placed(dds(4, 4, 98), 'BC7_UNORM_BLOCK')})
 
     def test_a_filter_s_match_format_leaves_out_a_nearer_texture_of_another_format(self):
         # The filter's dHash is _BaseMap's; of the BC7_UNORM textures _ClearCoatMask is the nearest.
@@ -1358,7 +1467,7 @@ this = ref ResourceZero
         *_, source, _, _ = self.staged(self.root/'out')
         [clone] = [d for d in source['draws'] if d['mesh'] == 'outfit:'+report['appearance']['id']+'/'+CLOTH]
         base = next(r for r in clone['resources'] if r['names'] == ['_BaseMap'])
-        self.assertEqual((base['sha256'], base['texture']['rd_format_name']), (hashlib.sha256(dds(8, 8, 98)[148:]).hexdigest(), 'BC7_SRGB_BLOCK'))
+        self.assertEqual((base['sha256'], base['texture']['rd_format_name']), (placed(dds(8, 8, 98), 'BC7_SRGB_BLOCK'), 'BC7_SRGB_BLOCK'))
 
     def test_rabbitfx_slots_place_by_the_semantics_its_shaders_read_them_as(self):
         draw = 'ps-t70 = ResourceD\nps-t71 = ResourceL\nps-t72 = ResourceN\ndrawindexedinstanced = 6,INSTANCE_COUNT,0,0,FIRST_INSTANCE'

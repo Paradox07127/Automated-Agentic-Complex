@@ -16,7 +16,9 @@ import argparse
 import dataclasses
 from datetime import datetime, timezone
 from functools import partial
+import itertools
 import json
+import math
 import re
 import struct
 import zlib
@@ -29,7 +31,7 @@ import native_bundle
 import pool_codec
 import vulkan_outfit
 from .common import canonical_json, reference as ref, sha256_bytes, sha256_file
-from . import eff_mod, efmi_geometry, efmi_mod, mod_settings, outfit_compose, texture_dhash
+from . import eff_mod, efmi_geometry, efmi_mod, mesh_codec, mod_settings, outfit_compose, texture_dhash, texture_mips
 from .package_copy import bump_patch, bundle_files, cloned_ref, finish, new_output, staged
 
 # skins-R1 LAYOUT.json (endfield-efmi-layout/v1) without its per-sample measurements and evidence pointers.
@@ -758,7 +760,7 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, mapping,
         return bool(table and bound) and not hashes.get(filename) and not hashed(filename, mesh) and all(dead(s) for s in bound)
     # Of a format nothing here reads, a file only a mod shader samples is unused whatever its format.
     warnings += [('texture_unbound:' if all(unread(f, m) for m, _ in places) else 'texture_unsupported:')+f for f, places in unsupported.items()]
-    rows, assigned, placing, guessed = [], {}, [], set()
+    rows, assigned, placing, guessed, short = [], {}, [], set(), {}
     for i, filename in enumerate(sorted(targets)):
         places = sorted(targets[filename], key=place_key)
         # A hash override or a filter replaces a texture only on the meshes whose template has it, also where the file equals it.
@@ -820,12 +822,24 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, mapping,
                 keys = free(p, name, blob)
                 if not keys:raise ValueError(f'texture_mismatch:{i}:{filename}: {name} of {p[0]} is taken')
                 assigned.setdefault(p, {}).update(dict.fromkeys(keys, blob))
+                for key in keys:
+                    levels = kinds(p[0])[name][key[0]]['mip_count']
+                    if len(blob.mips) == 1 and levels > 1:short.setdefault((filename, levels), []).append((assigned[p], key))
         if rank and filename in guessed:warnings.append(f'texture_guessed:{filename}->{chosen[0]}')
-        # The template samplers may need the whole chain, which a block-compressed texture cannot be given here.
-        if len(blob.mips) == 1 and any(own[p][n]['mip_count'] > 1 for p in places for n in chosen):warnings.append('needs_mips:'+filename)
         tag = re.search(r'bc7-srgb|bc7-linear|bc5-linear', Path(filename).name, re.IGNORECASE)
         if tag and FORMAT_TAGS[tag.group(0).lower()] != blob.rd_format_name:warnings.append('format_tag:'+filename)
+    fill_mips(short, blobs.get, warnings)
     return rows, assigned, warnings
+
+
+def fill_mips(short, blob_of, warnings):
+    """Give the one-level texture of each (file, levels) of `short` the levels its template slots have, wherever it is held
+    (short's (dict, key) pairs); blob_of(file) is its TextureBlob. A format texture_mips cannot encode keeps its one level,
+    warned needs_mips."""
+    warnings += ['needs_mips:'+f for f in dict.fromkeys(f for f, _ in short) if blob_of(f).rd_format_name not in texture_mips.CODECS]
+    jobs = [k for k in short if blob_of(k[0]).rd_format_name in texture_mips.CODECS]
+    for k, blob in zip(jobs, texture_mips.fill_all([(blob_of(f), n) for f, n in jobs])):
+        for held, key in short[k]:held[key] = blob
 
 
 def has_geometry(mod, component):
@@ -955,14 +969,81 @@ EFF_ELEMENTS = {0: ('POSITION0', 0, 3, 'f', 'R32G32B32_FLOAT'), 1: ('ENCODEDDATA
                 12: ('BLENDWEIGHTS0', 4, 4, 'H', 'R16G16B16A16_UNORM'), 13: ('BLENDINDICES0', 6, 4, 'B', 'R32G32B32A32_UINT')}
 # Part k's u8 bone index b is BLENDINDICES id k*EFF_BONE_STRIDE+b.
 EFF_BONE_STRIDE = 256
-EFF_SCOPE = ('default state: the visible parts of each Replace, one after another, replace every draw of its target mesh, one draw per '
-             'part with the textures of its material; a skipped target is hidden; the mod\'s controls, other LODs, shape keys and '
-             'material settings are not applied')
+EFF_SCOPE = ('the parts of each Replace that some switch value draws, one after another, replace every draw of its target mesh, one draw '
+             'per part with the textures of its material, each drawn under the switch values that show it, at the defaults first; a '
+             'skipped target is hidden; other LODs, shape keys and material settings are not applied')
+# The most switch value combinations a part's `visible` is evaluated at.
+EFF_COMBINATIONS = 4096
+
+
+def eff_plan(mod, parts):
+    """(Plan of the switches of `parts`, part name -> its condition: None where every value draws it, False where none does, else
+    the endfield-mod-settings/v1 condition of the values that do).
+
+    A switch is a variable a part's `visible` reads; its value 0 is its default, the others its keys' values, or 0 and 1 where no
+    key of the controls sets it. A part drawn under no condition of each switch apart is drawn as at the defaults. Past
+    MAX_SETTINGS switches, and then while the conditions pass MAX_SEGMENTS, the last switches stay at their defaults."""
+    reads = {p.name: mod_settings.VARIABLE.findall(p.visible.lower()) for p in parts}
+    keys = {}
+    for s in mod.switches:keys.setdefault(s.variable, []).append(s)
+    named = dict.fromkeys(v for found in reads.values() for v in found)
+    settings, values, taken = [], {}, set()
+    for variable in [*(v for v in keys if v in named), *(v for v in named if v not in keys)]:
+        default, found = mod.defaults.get(variable, 0.0), keys.get(variable, [])
+        states = list(dict.fromkeys([default, *(v for s in found for v in s.values)] if found else [default, 0.0, 1.0]))[:mod_settings.MAX_VALUES]
+        # As in mod_settings, a switch named like underwear is no setting: its parts draw as at its default.
+        if len(states) < 2 or any(mod_settings.adult(t) for t in (found[0].label if found else '', variable)):continue
+        sid = mod_settings.setting_id(variable, taken); taken.add(sid)
+        name = mod_settings.label(found[0].label if found else '') or mod_settings.label(variable.lstrip('$')) or sid
+        origin = dict(section=found[0].section, variable=variable, **({'type': found[0].type} if found[0].type else {})) if found else dict(variable=variable)
+        settings.append(mod_settings.Setting(sid, name, origin, [{}]+[{variable: v} for v in states[1:]]))
+        values[sid] = (variable, states)
+    plan = mod_settings.Plan(settings)
+    def conditions(active):
+        out = {}
+        for p in parts:
+            used = [sid for sid in active if values[sid][0] in reads[p.name]]
+            grid = math.prod(len(values[sid][1]) for sid in used)
+            shown = [] if grid > EFF_COMBINATIONS else [
+                g for g in itertools.product(*(range(len(values[sid][1])) for sid in used))
+                if eff_mod.visible(p, dict(mod.defaults, **{values[sid][0]: values[sid][1][i] for sid, i in zip(used, g)}))]
+            axes = [sorted({g[k] for g in shown}) for k in range(len(used))]
+            if grid <= EFF_COMBINATIONS and not shown:out[p.name] = False
+            elif len(shown) == grid:out[p.name] = None
+            elif grid <= EFF_COMBINATIONS and len(shown) == math.prod(map(len, axes)):
+                out[p.name] = {sid: a for sid, a in zip(used, axes) if len(a) < len(values[sid][1])}
+            else:
+                plan.warn('condition_unsupported:'+p.name)
+                out[p.name] = None if eff_mod.visible(p, mod.defaults) else False
+        return out
+    active, first = [s.id for s in settings], None
+    while True:
+        found = conditions(active)
+        live = [sid for sid in active if any(c and sid in c for c in found.values())]
+        first = live if first is None else first
+        if len(live) > mod_settings.MAX_SETTINGS:active = live[:mod_settings.MAX_SETTINGS]
+        elif sum(bool(c) for c in found.values()) > mod_settings.MAX_SEGMENTS:active = live[:-1]
+        else:break
+    for sid in first:
+        if sid not in live:plan.fixed.append(sid); plan.warn('setting_fixed:'+sid)
+    return plan, found
+
+
+def packed_tbn(m):
+    """EffMesh `m`'s channels, a float normal (channel 1) and tangent (channel 2, w the bitangent sign) as the packed ch1 word."""
+    normal, tangent = m.channels.get(1), m.channels.get(2)
+    if not (normal and tangent and (normal.format, normal.dimension & 0xF, tangent.format, tangent.dimension & 0xF) == (0, 3, 0, 4)):return m.channels
+    n, t = array('f', normal.data), array('f', tangent.data)
+    # encode_tbn divides by the normal's length.
+    if not all(n[k] or n[k+1] or n[k+2] for k in range(0, len(n), 3)):return m.channels
+    words = mesh_codec.encode_tbn(n, [v for k, v in enumerate(t) if k % 4 != 3], [1 if w >= 0 else -1 for w in t[3::4]])
+    return {**m.channels, 1: eff_mod.Channel(0, 1, words.tobytes())}
 
 
 def eff_geometry(mesh, meshes, source, palette, read_blob, rig_ids, bones):
     """The GeometryResult replacing every draw of template `mesh` with `meshes` ((part name, EffMesh) each), one group each;
     `bones` is rig_bones'."""
+    meshes = [(name, dataclasses.replace(m, channels=packed_tbn(m))) for name, m in meshes]
     used = [c for c in EFF_ELEMENTS if c in meshes[0][1].channels]
     for name, m in meshes:
         if 0 not in m.channels or [c for c in EFF_ELEMENTS if c in m.channels] != used or \
@@ -1006,17 +1087,19 @@ def compose_eff(mod, copy, name):
     meshes = [m['mesh'] for m in palette['meshes'] if not m['mesh'].startswith('outfit:')]
     bones = rig_bones(copy.rig)
     warnings = []
-    rows, geometry, results, hidden, placed, blobs = [], [], {}, set(), {}, {}
+    rows, geometry, results, hidden, placed, blobs, short = [], [], {}, set(), {}, {}, {}
     def texture(t):
         if t.dds not in blobs:
             if t.dds.stat().st_size > efmi_mod.MAX_FILE_BYTES:raise ValueError('mod_too_large')
             blobs[t.dds] = efmi_mod.read_dds(t.dds, 'linear' if t.linear else 'srgb')
         return blobs[t.dds]
+    drawn = {p.name: p for r in mod.replaces if r.target_asset in meshes and not r.skip for p in r.parts}
+    plan, conditions = eff_plan(mod, list(drawn.values()))
     for r in mod.replaces:
         row = dict(section=r.name, component=None, mesh=r.target_asset); rows.append(row)
         if r.target_asset not in meshes:
             warnings.append('eff_target_absent:'+r.target_asset); row['action'] = 'ignored'; continue
-        parts = [p for p in r.parts if p.visible]
+        parts = [p for p in r.parts if not r.skip and conditions[p.name] is not False]
         # A Replace with nothing to draw leaves its target empty in the game.
         if r.skip or not parts:hidden.add(r.target_asset); row['action'] = 'hidden'; continue
         found = [(p, eff_mod.read_mesh(p.mesh)) for p in parts]
@@ -1027,17 +1110,25 @@ def compose_eff(mod, copy, name):
         groups = []
         for (p, _), g in zip(found, result.replacement.groups):
             bound = {}
-            if p.material is not None and p.material.source_asset not in materials:warnings.append('eff_material_other:'+p.name)
-            elif p.material is not None:
+            if p.material is not None:
+                other = p.material.source_asset not in materials
+                unbound = other and not p.material.textures
                 for slot, t in p.material.textures.items():
                     file = t.dds.relative_to(mod.root).as_posix(); meshes_of, resources = placed.setdefault(file, (set(), set()))
-                    own = variants.get(slot, {}).get(p.material.source_asset)
-                    if own is None or texture(t).rd_format_name != own['rd_format_name']:warnings.append('texture_unbound:'+file); continue
-                    # The part draws in each of the mesh's materials; the texture replaces only its own material's.
-                    bound[(p.material.source_asset, slot)] = texture(t); meshes_of.add(r.target_asset); resources.add(slot)
-                    # The template samplers may need the whole chain, which a block-compressed texture cannot be given here.
-                    if len(texture(t).mips) == 1 and own['mip_count'] > 1:warnings.append('needs_mips:'+file)
-            groups.append(dataclasses.replace(g, textures=bound))
+                    # The part draws in each of the mesh's materials; the texture replaces only its own material's, or of a
+                    # material of another mesh, the slot of each of them.
+                    held = variants.get(slot, {})
+                    fits = [m for m in (held if other else [p.material.source_asset]) if m in held and texture(t).rd_format_name == held[m]['rd_format_name']]
+                    if not fits:
+                        if other:unbound = True
+                        else:warnings.append('texture_unbound:'+file)
+                        continue
+                    meshes_of.add(r.target_asset); resources.add(slot)
+                    for m in fits:
+                        bound[(m, slot)] = texture(t)
+                        if len(texture(t).mips) == 1 and held[m]['mip_count'] > 1:short.setdefault((file, held[m]['mip_count']), []).append((bound, (m, slot)))
+                if unbound:warnings.append('eff_material_other:'+p.name)
+            groups.append(dataclasses.replace(g, textures=bound, condition=conditions[p.name]))
         results[r.target_asset] = dataclasses.replace(result.replacement, groups=groups)
         warnings += [w for w in result.warnings if w not in warnings]
         row.update(action='geometry', geometry='modified')
@@ -1045,6 +1136,7 @@ def compose_eff(mod, copy, name):
                              vertices=result.replacement.vertex_count, groups=len(groups), bones_appended=len(result.replacement.extra_bones),
                              warnings=result.warnings))
     if not results and not hidden:raise ValueError('unsupported_mod:nothing_to_import')
+    fill_mips(short, {t.dds.relative_to(mod.root).as_posix(): blobs[t.dds] for t in mod.textures.values() if t.dds in blobs}.get, warnings)
     # A file another part binds is used, whatever slot this part's target lacks.
     warnings = [w for w in warnings if not (w.startswith('texture_unbound:') and placed[w[16:]][0])]
     files = {mod.root/'mod.ini', *(f for t in mod.textures.values() for f in (t.effres, t.dds)), *(m.effres for m in mod.materials.values()),
@@ -1063,7 +1155,17 @@ def compose_eff(mod, copy, name):
                              **(dict(resources=sorted(resources)) if len(resources) > 1 else {})))
     referenced = {t.dds for t in mod.textures.values()}
     unused = sorted(p.relative_to(mod.root).as_posix() for p in mod.root.rglob('*') if p.suffix.lower() == '.dds' and p.resolve() not in referenced)
-    settings = dict(settings=0, fixed=[], unused=[], segments=0, variants=0, variant_bytes=0, warnings=[])
+    table = mod_settings.entry(plan, [s for c in clones for s in c['segments']], [])
+    if table['settings']:
+        folder = copy.pack_path.parent/'interaction'
+        listed = pack_rows.listed(pack, 'interaction', mod_settings.FILE)
+        document = read_json(folder/mod_settings.FILE) if listed else dict(schema=mod_settings.SCHEMA, appearances={})
+        document['appearances'][appearance['id']] = table; write_json(folder/mod_settings.FILE, document)
+        if not listed:pack['interaction']['data'].append(dict(file=mod_settings.FILE))
+    named = {s['id'] for s in table['settings']}
+    warnings += [w for w in plan.warnings if w.split(':', 1)[0] in mod_settings.REPORTED]
+    settings = dict(settings=len(named), fixed=plan.fixed, unused=[s.id for s in plan.settings if s.id not in named and s.id not in plan.fixed],
+                    segments=len(table['segments']), variants=0, variant_bytes=0, warnings=plan.warnings)
     return appearance, set(results), hidden, dict(scope=EFF_SCOPE, components=rows, geometry=geometry, textures=textures, unused_textures=unused,
                                                   warnings=list(dict.fromkeys(warnings)), clones=clones, settings=settings)
 

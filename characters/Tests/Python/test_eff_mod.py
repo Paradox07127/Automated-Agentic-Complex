@@ -26,6 +26,7 @@ BONES = [zlib.crc32(b'Root/a'), zlib.crc32(b'Root/a/b')]
 BINDPOSES = [[1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0],
              [1.0, 0.0, 0.0, 0.5, 0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 1.0, 2.0, 0.0, 0.0, 0.0, 1.0]]
 ROOT_HASH = zlib.crc32(b'Root')
+NORMAL, TANGENT = (0.0, 0.0, 1.0), (1.0, 0.0, 0.0, -1.0)
 
 
 def array_of(item, meta=ALIGN):
@@ -91,18 +92,21 @@ def sized(data):
     return aligned(struct.pack('<i', len(data))+data)
 
 
-def vertex_data():
-    """Channels 0 and 1 in stream 0, 4 in stream 1, 12 and 13 in stream 2; each stream padded to 16 bytes."""
-    streams = [b''.join(struct.pack('<3fI', *p, t) for p, t in zip(POSITIONS, TBN)), b''.join(struct.pack('<2f', *uv) for uv in UVS),
+def vertex_data(float_tbn=False):
+    """Channels 0 and 1 in stream 0, 4 in stream 1, 12 and 13 in stream 2; each stream padded to 16 bytes. With `float_tbn`
+    channel 1 is the float normal NORMAL and channel 2 the float tangent TANGENT, in stream 0 too."""
+    tbn = [struct.pack('<7f', *NORMAL, *TANGENT) if float_tbn else struct.pack('<I', t) for t in TBN]
+    streams = [b''.join(struct.pack('<3f', *p)+t for p, t in zip(POSITIONS, tbn)), b''.join(struct.pack('<2f', *uv) for uv in UVS),
                b''.join(struct.pack('<4H4B', *w, *i) for w, i in zip(WEIGHTS, BONE_INDICES))]
     data = b''.join(s+bytes(-len(s) % 16) for s in streams)
     channels = [(0, 0, 0, 0)]*14
     channels[0], channels[1], channels[4], channels[12], channels[13] = (0, 0, 0, 3), (0, 12, 0, 0x31), (1, 0, 0, 2), (2, 0, 4, 4), (2, 8, 6, 4)
+    if float_tbn:channels[1], channels[2] = (0, 12, 0, 3), (0, 24, 0, 4)
     return channels, data
 
 
-def mesh_object(index_format=0, indices=(7, 7, 0, 1, 2), first_byte=4, index_count=3, base_vertex=0):
-    channels, data = vertex_data()
+def mesh_object(index_format=0, indices=(7, 7, 0, 1, 2), first_byte=4, index_count=3, base_vertex=0, float_tbn=False):
+    channels, data = vertex_data(float_tbn)
     code = 'HI'[index_format]
     out = sized(b'Cloth')
     out += struct.pack('<i6I', 1, first_byte, index_count, 0, base_vertex, 0, len(POSITIONS))
@@ -157,6 +161,21 @@ def effres(kind, meta=b'', payload=b''):
 
 def mesh_effres(sf=None):
     return effres(1, b'\x1e\0\0\0\0\0\0\0EFF_AUTHOR_RESOURCE_METADATA/3', bytes(128)+(serialized_file() if sf is None else sf)+b'EFFMESH\0tail')
+
+
+def controls_effres(defaults, keys):
+    """A controls .effres declaring the variables `defaults` (name -> default), one shape slider and `keys` ((section, variable,
+    type, label, values) each), then part records this reader skips."""
+    def text(s):
+        raw = s.encode()
+        return struct.pack('<Q', len(raw))+raw
+    meta = text('EFF_AUTHOR_RESOURCE_METADATA/3')+struct.pack('<2Q', 6, 1)
+    meta += struct.pack('<Q', len(defaults))+b''.join(text(n)+struct.pack('<d', v) for n, v in defaults.items())
+    meta += struct.pack('<Q', len(defaults))+b''.join(text(n) for n in defaults)
+    meta += struct.pack('<Q', 1)+text('$shape_open')+text('Open')+struct.pack('<2d', 0, 1)
+    meta += struct.pack('<Q', len(keys))+b''.join(text(s)+text(v)+text(t)+struct.pack('<Q2d', 0x61, 0, 1)+text(label)+
+                                                 struct.pack(f'<Q{len(values)}d', len(values), *values) for s, v, t, label, values in keys)
+    return effres(6, meta+struct.pack('<Q', 1)+text('PartExtra'))
 
 
 MOD_INI = """[Mod]
@@ -247,11 +266,39 @@ class EffModTest(unittest.TestCase):
         self.assertIs(mod.parts['PartBody'].material, body)
         self.assertEqual(mod.parts['PartBody'].mesh, self.root/'meshes/body.effres')
         self.assertIsNone(mod.parts['PartExtra'].material)
-        self.assertEqual([(p.visible, p.material_slot) for p in mod.parts.values()], [(True, 0), (False, 1)])
+        self.assertEqual([(p.visible, p.material_slot) for p in mod.parts.values()], [('true', 0), ('false', 1)])
         self.assertEqual([(r.name, r.target_asset, [p.name for p in r.parts], r.skip) for r in mod.replaces],
                          [('ReplaceBody', 'S_actor_test_body_01_lod0', ['PartBody', 'PartExtra'], False),
                           ('ReplaceCloth', 'S_actor_test_cloth_01_lod0', [], True)])
         self.assertEqual(mod.controls_path, self.root/'controls.effres')
+
+    def test_a_part_keeps_its_visible_expression_and_the_controls_give_the_switches_and_defaults(self):
+        expression = '$Switch_A == false && !($switch_b != 1)'
+        mod_fixture(self.root, MOD_INI.replace('visible=false', 'visible='+expression))
+        (self.root/'controls.effres').write_bytes(controls_effres({'$Switch_A': 1.0, '$switch_b': 0.0, '$shape_open': 0.0},
+                                                                  [('KeySwitch1', '$Switch_A', 'cycle', '上衣', [0, 1])]))
+        mod = eff_mod.load_eff(self.root)
+        part = mod.parts['PartExtra']
+        self.assertEqual(part.visible, expression)
+        self.assertEqual(mod.defaults, {'$switch_a': 1.0, '$switch_b': 0.0, '$shape_open': 0.0})
+        self.assertEqual([(s.section, s.variable, s.type, s.label, s.values) for s in mod.switches],
+                         [('KeySwitch1', '$switch_a', 'cycle', '上衣', [0.0, 1.0])])
+        self.assertFalse(eff_mod.visible(part, mod.defaults))
+        self.assertTrue(eff_mod.visible(part, {'$switch_a': 0.0, '$switch_b': 1.0}))
+        self.assertTrue(eff_mod.visible(mod.parts['PartBody'], mod.defaults))
+
+    def test_a_switch_whose_default_the_controls_do_not_hold_is_0(self):
+        # The fixture's controls.effres holds no layout this reads.
+        mod_fixture(self.root, MOD_INI.replace('visible=false', 'visible=$switch_a == FALSE'))
+        mod = eff_mod.load_eff(self.root)
+        self.assertEqual((mod.defaults, mod.switches), ({}, []))
+        self.assertTrue(eff_mod.visible(mod.parts['PartExtra'], mod.defaults))
+
+    def test_rejects_a_visible_expression_it_cannot_evaluate(self):
+        for expression in ('$switch_a ==', 'time > 1', 'shown', ''):
+            with self.subTest(expression=expression):
+                mod_fixture(self.root, MOD_INI.replace('visible=false', 'visible='+expression))
+                with self.assertRaisesRegex(ValueError, r'^unsupported_mod:eff_visible:PartExtra$'):eff_mod.load_eff(self.root)
 
     def test_read_effres(self):
         kind, meta, payload = eff_mod.read_effres(self.root/'materials/body.effres')

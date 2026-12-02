@@ -8,16 +8,18 @@ import configparser
 from dataclasses import dataclass, field
 import hashlib
 from pathlib import Path
+import re
 import struct
 import sys
 
 from .efmi_geometry import MAX_INDICES, MAX_VERTICES
-from .efmi_mod import MAX_FILE_BYTES, checked_path
+from .efmi_mod import MAX_FILE_BYTES, calculate, checked_path
 
 MAGIC = b'EFF_AUTHOR_FILE3'
 # Magic, u32 version, u32 kind, u64 meta length, u64 payload length, sha256 of the meta.
 HEADER = struct.Struct('<16s2I2Q32s')
 KIND_MESH = 1
+KIND_CONTROLS = 6
 # A mesh payload: 128 bytes this reader does not interpret, then a Unity SerializedFile, then EFF's own `EFFMESH\0` data.
 MESH_PREFIX = 128
 SERIALIZED_VERSION = 22
@@ -33,6 +35,7 @@ ALIGN_FLAG = 0x4000
 # Unity 2021 VertexFormat -> bytes per component.
 VERTEX_FORMATS = {0: 4, 1: 2, 2: 1, 3: 1, 4: 2, 5: 2, 6: 1, 7: 1, 8: 2, 9: 2, 10: 4, 11: 4}
 STREAM_ALIGN = 16
+BOOLEAN = re.compile(r'(?<![\w$\\.])(true|false)(?![\w.])', re.IGNORECASE)
 
 
 @dataclass
@@ -59,8 +62,20 @@ class Part:
     mesh_section: str
     mesh: Path
     material: Material | None
-    visible: bool
+    # The expression of its `visible` key, as written.
+    visible: str
     material_slot: int
+
+
+@dataclass
+class Switch:
+    """A key of the controls file: each press sets `variable` to the next of `values`."""
+    section: str
+    # Lower-cased, as expressions look variables up.
+    variable: str
+    type: str
+    label: str
+    values: list
 
 
 @dataclass
@@ -82,6 +97,9 @@ class EffMod:
     parts: dict = field(default_factory=dict)
     replaces: list = field(default_factory=list)
     controls_path: Path | None = None
+    # Lower-cased variable -> its default, of the variables the controls file declares.
+    defaults: dict = field(default_factory=dict)
+    switches: list = field(default_factory=list)
 
 
 @dataclass
@@ -152,15 +170,55 @@ def load_eff(root):
         if n.startswith('Part'):
             material = section(out.materials, s['material']) if s.get('material', '').strip() else None
             if not ((slot := s.get('material_slot', '0').strip()).isascii() and slot.isdigit()):raise ValueError(f'unsupported_mod:eff_key:{n}.material_slot')
-            out.parts[n] = Part(n, key(s, 'mesh'), section(meshes, key(s, 'mesh')), material, truth(s.get('visible', 'true')), int(slot))
+            out.parts[n] = Part(n, key(s, 'mesh'), section(meshes, key(s, 'mesh')), material, s.get('visible', 'true').strip(), int(slot))
     for n in names:
         s = ini[n]
         if n.startswith('Replace'):
             parts = [section(out.parts, p) for p in s.get('parts', '').split(',') if p.strip()]
             out.replaces.append(Replace(n, key(s, 'target.asset'), s.get('target.path', '').strip(), s.get('target.bundle', '').strip(),
                                         parts, s.get('handling', '').strip().lower() == 'skip'))
-    if ini.has_section('ResourceControls'):out.controls_path = file(key(ini['ResourceControls'], 'path'))
+    if ini.has_section('ResourceControls'):
+        out.controls_path = file(key(ini['ResourceControls'], 'path'))
+        out.defaults, out.switches = read_controls(out.controls_path)
+    for p in out.parts.values():visible(p, out.defaults)
     return out
+
+
+def visible(part, values):
+    """Whether `part` is drawn where the variables have `values` (lower-cased variable -> number), any other variable 0."""
+    text = BOOLEAN.sub(lambda m: '1' if m.group(1).lower() == 'true' else '0', part.visible)
+    value, _ = calculate(text, lambda name: values.get(name, 0.0) if name.startswith('$') else None)
+    if value is None:raise ValueError('unsupported_mod:eff_visible:'+part.name)
+    return value != 0
+
+
+def read_controls(path):
+    """(variable -> default, Switch of each key) of a controls .effres, or ({}, []) where its metadata is not laid out as read
+    here: u64-length-prefixed UTF-8 texts, u64 counts and f64 numbers, little-endian; its name, two u64, the variables with
+    their defaults, their names again, the shape sliders (variable, label, minimum, maximum), then the keys (section, variable,
+    type, key code, two numbers, label, values); the per-part records after them are not read."""
+    kind, meta, _ = read_effres(path)
+    r = Reader(meta, 0, len(meta), '<')
+    def count():
+        n = r.unpack('Q')
+        if n > r.end-r.pos:raise Malformed('count')
+        return n
+    def text():return r.take(count()).decode('utf-8')
+    try:
+        if kind != KIND_CONTROLS or text() != 'EFF_AUTHOR_RESOURCE_METADATA/3':raise Malformed('controls')
+        r.unpack('2Q')
+        defaults = {}
+        for _ in range(count()):
+            name = text().lower(); defaults[name] = r.unpack('d')
+        for _ in range(count()):text()
+        for _ in range(count()):text(); text(); r.unpack('2d')
+        switches = []
+        for _ in range(count()):
+            section, variable, type_ = text(), text().lower(), text(); r.unpack('Q2d')
+            label = text()
+            switches.append(Switch(section, variable, type_, label, [r.unpack('d') for _ in range(count())]))
+    except (Malformed, UnicodeDecodeError):return {}, []
+    return defaults, switches
 
 
 def read_effres(path):
