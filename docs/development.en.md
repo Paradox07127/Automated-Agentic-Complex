@@ -115,7 +115,6 @@ bash app/helpers/mac/Tests/gate.sh                          # build, unit tests 
 
 `Tests/gate.sh` builds the helper and runs the package's unit tests and `Tests/replay.py`. The replay sends every C12 `examples/ok-*.ndjson` to the helper and checks the whole session with `validate.py`. It opens only its own test panel `ac-helper-testwindow`, shows no permission prompt and activates no other app; it reads a private pasteboard (`AC_HELPER_PASTEBOARD`), replaces the microphone with a 440 Hz synthetic tone (`AC_HELPER_MIC_SYNTHETIC`), and records click and scroll events without posting them, so it needs no system grant.
 
-`Tests/manual_ax.sh` runs every `ax.*` op against the front window by hand and prints counts, roles and lengths only, never a title or text it read. `Tests/manual_media.sh` captures the front window, reads it with OCR and records the microphone for 2 s before stopping with `discard`; it prints sizes, line counts, levels and timings only and saves nothing. Both read real windows and the microphone; run them by hand on your own machine only.
 
 ### Web
 

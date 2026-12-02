@@ -7,10 +7,6 @@ from pathlib import Path
 import support  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[1]
-DOMAIN = ("sessions", "observation", "personal", "character", "voice", "models", "motion", "traces", "tool_gateway",
-          "brain", "character_agent")
-# Read by test_stderr_prints.
-UPPER = {"daemon", "api", *DOMAIN}
 
 
 def load_imports(root=ROOT):

@@ -1,7 +1,6 @@
 // The macOS preview addon (native/mac/preview.m) in plain Node, built fresh into a temporary directory, against
 // test/native/preview-fake-host.c: a child that looks up the addon's rendezvous name as the renderer does, says hello, answers
-// `connected` with a JSON event and a 64x32 frame, and echoes every JSON it receives. Pixels are checked in a window
-// (preview-window.test.ts).
+// `connected` with a JSON event and a 64x32 frame, and echoes every JSON it receives.
 import assert from 'node:assert/strict';
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';

@@ -91,7 +91,7 @@ The Python tests of `characters/` need NumPy; use the pipeline environment from 
 cd characters/Tests/Python && ../../../.local/venvs/pipeline/bin/python3 -I -m unittest discover -s . -p 'test_*.py'
 ```
 
-Tests of the motion generation service; `test_lora.py` needs PyTorch and reports an import error without it:
+Tests of the motion generation service:
 
 ```sh
 cd motion && python3 -I -m unittest discover -s tests

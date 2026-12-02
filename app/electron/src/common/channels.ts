@@ -1,5 +1,4 @@
-// The Electron IPC channels between the main process and the preload (src/preload/index.ts); test/channels.test.ts keeps
-// their names out of every other file under src.
+// The Electron IPC channels between the main process and the preload (src/preload/index.ts).
 
 /** `window.agenticComplex`: the page's `Boot` (sync), its op calls, and the main process's stream pushes. */
 export const BRIDGE_BOOT = 'bridge:boot';

@@ -115,7 +115,6 @@ bash app/helpers/mac/Tests/gate.sh                          # 构建、单测和
 
 `Tests/gate.sh` 构建 helper、跑包的单测和 `Tests/replay.py`。回放把 C12 的每个 `examples/ok-*.ndjson` 发给 helper，用 `validate.py` 检查整段会话。回放只开自己的测试面板 `ac-helper-testwindow`，不弹权限框、不激活别的 app；读私有剪贴板（`AC_HELPER_PASTEBOARD`），麦克风换成 440 Hz 的合成音（`AC_HELPER_MIC_SYNTHETIC`），点击和滚动事件只记录不发出，所以不需要任何系统授权。
 
-`Tests/manual_ax.sh` 对前台窗口手动跑全部 `ax.*` op，只打印数量、角色和长度，不打印标题或读到的文字。`Tests/manual_media.sh` 截前台窗口、做 OCR、录 2 s 麦克风后以 `discard` 停止，只打印尺寸、行数、音量和耗时，不保存任何东西。这两个脚本读真实的窗口和麦克风，只在自己的机器上手动运行。
 
 ### 网页
 

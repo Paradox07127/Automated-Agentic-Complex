@@ -63,7 +63,7 @@ src/
   features/ 跨页复合件：approval kernel health delivery task plan trace
   domain/   状态联合类型、实体类型和时间格式等
   mock/fixtures/  共享的 mock 数据
-tests/      unit/（vitest）  e2e/（Playwright）  fixtures/catalog/（只给测试的组件目录挂载页）  route-contract.baseline.json
+tests/      unit/（vitest）  e2e/（Playwright）  fixtures/catalog/（只给测试的组件目录挂载页）
 scripts/    check-copy.mjs  check-boundary.mjs  route-contract.ts
 ```
 
@@ -91,7 +91,6 @@ export const routes: MockRoute[] = [
 共享的 mock 数据（`src/mock/fixtures/`）：
 
 - 「现在」固定在 2026-10-29 14:32:10 本地时间（`NOW`）。时间都是本地时间的毫秒数，用 `at(h, m, s)` 写。
-- 数据之间的约束由 `tests/unit/fixtures.test.ts` 检查，例如审批窗口不超过 55 s、`RUNS` 最多 50 条、valence 在 baseline ± 0.6 内、GPU 用毫秒、没有晚于 `NOW` 的时间。
 - 同一事实只写一处，别处派生：`PENDING`（审批、提问和复核）是总览、任务待处理和桌面卡片栈的唯一来源；`FACT_COUNTS`、`ATTENTION_SUMMARY` 从源数据算出。
 - 取单条用 `pick(LIST, id)` 和 `activeRunOf(taskId)`，找不到时抛错。
 
@@ -112,6 +111,4 @@ Noto Sans SC（`@fontsource/noto-sans-sc`）和 Saira（`@fontsource-variable/sa
 
 ## 路由契约
 
-`npm --prefix web run check:routes` 检查网页发给 agentd 的每个「方法 + 路径」（`src/mock/*.ts` 的 mock 路由，以及 `src/` 里 `agentd.request` 和已知包装函数的字面路径）：都在 `protocol/ui-bridge/routes.json` 里、所属的类不被桥拒绝、发起的面板在 `surfaces` 里。有基线外的问题时以 1 退出。
-
-已知问题记在 `tests/route-contract.baseline.json`。基线只能缩小：修好一条就从基线删掉（基线条目不再是问题时 `tests/unit/route-contract.test.ts` 也会失败），不要往里加新条目。
+`npm --prefix web run check:routes` 检查网页发给 agentd 的每个「方法 + 路径」（`src/mock/*.ts` 的 mock 路由，以及 `src/` 里 `agentd.request` 和已知包装函数的字面路径）：都在 `protocol/ui-bridge/routes.json` 里、所属的类不被桥拒绝、发起的面板在 `surfaces` 里。有任何问题时以 1 退出。

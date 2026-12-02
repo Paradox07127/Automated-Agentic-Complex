@@ -10,9 +10,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools/qa'))
 import gate
 
-ALLOWED = {
-    'motion/tests/test_lora.py': 'imports torch, which the motion-http suite python does not have',
-}
+ALLOWED = {}
 
 
 def unplaced(tracked, suites, repo, allowed):

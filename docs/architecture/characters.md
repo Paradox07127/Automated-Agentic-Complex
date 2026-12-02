@@ -91,7 +91,7 @@ python3 -I -u mocap/server.py --backend instant --host 127.0.0.1 --port 48840 --
 cd characters/Tests/Python && ../../../.local/venvs/pipeline/bin/python3 -I -m unittest discover -s . -p 'test_*.py'
 ```
 
-动作生成服务的测试；`test_lora.py` 需要 PyTorch，缺时这一项报导入错误：
+动作生成服务的测试：
 
 ```sh
 cd motion && python3 -I -m unittest discover -s tests

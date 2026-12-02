@@ -63,7 +63,7 @@ src/
   features/ composites shared across pages: approval kernel health delivery task plan trace
   domain/   state unions, entity types, time formats and the like
   mock/fixtures/  shared mock data
-tests/      unit/ (vitest)  e2e/ (Playwright)  fixtures/catalog/ (component catalog mount, for tests only)  route-contract.baseline.json
+tests/      unit/ (vitest)  e2e/ (Playwright)  fixtures/catalog/ (component catalog mount, for tests only)
 scripts/    check-copy.mjs  check-boundary.mjs  route-contract.ts
 ```
 
@@ -91,7 +91,6 @@ export const routes: MockRoute[] = [
 Shared mock data (`src/mock/fixtures/`):
 
 - "Now" is fixed at 2026-10-29 14:32:10 local time (`NOW`). Times are local milliseconds, written with `at(h, m, s)`.
-- `tests/unit/fixtures.test.ts` checks the constraints between the data, for example approval windows of at most 55 s, at most 50 `RUNS`, valence within baseline ± 0.6, GPU in milliseconds, and no time after `NOW`.
 - Each fact is written once and derived elsewhere: `PENDING` (approvals, questions and reviews) is the one source for the overview, pending tasks and the desktop card stack; `FACT_COUNTS` and `ATTENTION_SUMMARY` are computed from the source data.
 - Pick single records with `pick(LIST, id)` and `activeRunOf(taskId)`, which throw when nothing matches.
 
@@ -112,6 +111,4 @@ Noto Sans SC (`@fontsource/noto-sans-sc`) and Saira (`@fontsource-variable/saira
 
 ## Route contract
 
-`npm --prefix web run check:routes` checks every method and path the web sends to agentd (the mock routes in `src/mock/*.ts`, and the literal paths of `agentd.request` and known wrappers in `src/`): each is in `protocol/ui-bridge/routes.json`, its class is not refused by the bridge, and the calling surface is in its `surfaces`. Any problem outside the baseline exits 1.
-
-Known problems are listed in `tests/route-contract.baseline.json`. The baseline only shrinks: delete an entry once it is fixed (`tests/unit/route-contract.test.ts` also fails when a baseline entry is no longer a problem), and never add new entries.
+`npm --prefix web run check:routes` checks every method and path the web sends to agentd (the mock routes in `src/mock/*.ts`, and the literal paths of `agentd.request` and known wrappers in `src/`): each is in `protocol/ui-bridge/routes.json`, its class is not refused by the bridge, and the calling surface is in its `surfaces`. Any problem exits 1.

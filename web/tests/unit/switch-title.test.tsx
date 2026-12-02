@@ -1,5 +1,5 @@
 // 雷霆大字: the title page (`stack.html#/title`) shows the name from its URL with the English name under it or no line, and
-// 设置 › 显示 has its switch, which saves `switchTitle`. Its timeline is in tests/e2e/switch-title.spec.ts.
+// 设置 › 显示 has its switch, which saves `switchTitle`.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
