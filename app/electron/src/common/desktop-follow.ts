@@ -318,7 +318,10 @@ export class DesktopFollow {
     const phase = docked ? `docked(${docked})` : 'following';
     if (phase !== this.loggedPhase) {
       this.loggedPhase = phase;
-      this.log(`desk: anchor ${phase}`);
+      const n = Math.round, at = (p: { x: number; y: number } | null | undefined) => (p ? `${n(p.x)},${n(p.y)}` : 'none');
+      this.log(docked === 'offscreen'
+        ? `desk: anchor ${phase} head ${at(snapshot.head)} feet ${at(snapshot.column?.anchor)} screens ${screens.map((s) => `${at(s.frame)} ${n(s.frame.w)}x${n(s.frame.h)}`).join('; ')}`
+        : `desk: anchor ${phase}`);
     }
     const c = snapshot.column, b = snapshot.settledBody;
     if (snapshot.phase === 'settled' && c && b) {

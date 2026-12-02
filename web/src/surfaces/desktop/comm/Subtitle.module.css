@@ -1,4 +1,4 @@
-/* Subtitle strip: a 30 px deco column, her name between two rules, the newest three lines on a band with soft ends. */
+/* Subtitle strip: a 30 px deco column, her name between two rules, her whole line on a band with soft ends. */
 .bar {
   display: flex;
   color: var(--bubble-t1);
@@ -67,14 +67,11 @@
   background: var(--ef-hud-ink-rule);
 }
 
-/* The newest three lines: what does not fit overflows at the top. */
 .text {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   align-self: stretch;
-  max-height: calc(22px * 3 + 4px);
-  overflow: hidden;
 }
 
 .lines {

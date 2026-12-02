@@ -44,6 +44,22 @@ const NOTICE_MS = 4000;
 /** How long the last card stays, then fades (`.leaving`), once there is nothing left to say. */
 const LEAVE_MS = 500;
 const NO_PLAYBACK: NonNullable<DesktopState['playback']> = {};
+/** The ids of the thoughts already shown, newest last: the page is made anew each time native wakes the bubble. */
+const SHOWN_THOUGHTS = 'ef.bubble.shownThoughts';
+const KEEP_THOUGHTS = 32;
+
+function shownThoughts(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(SHOWN_THOUGHTS) ?? '[]');
+    return Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function keepShownThought(id: string): void {
+  localStorage.setItem(SHOWN_THOUGHTS, JSON.stringify([...shownThoughts().filter((x) => x !== id), id].slice(-KEEP_THOUGHTS)));
+}
 
 /** The text of native's last `notice` command, for `NOTICE_MS`; `expandStack` unfolds a folded approval. */
 function useCommands(): { notice: { n: number; text: string } | null; unfold: number } {
@@ -156,8 +172,8 @@ export function BubbleRoot() {
   // A `reminder_due` announce card may merge several commitments.
   const dueIds = due?.commitment_ids ?? (due?.commitment_id ? [due.commitment_id] : []);
 
-  // A thought pops up once: a thought already shown, or put away, does not come back.
-  const [goneThoughts, setGoneThoughts] = useState<ReadonlySet<string>>(new Set());
+  // A thought pops up once: a thought already shown, here or on an earlier page, or put away, does not come back.
+  const [goneThoughts, setGoneThoughts] = useState<ReadonlySet<string>>(() => new Set(shownThoughts()));
   const thought = view.thought && !goneThoughts.has(view.thought.id) ? view.thought : null;
 
   let kind: BubbleKind = 'speech';
@@ -267,7 +283,8 @@ export function BubbleRoot() {
     );
   }
 
-  const { collapsed, timer } = useCollapse(docked || confirm ? null : away, still, hovered || input.open != null);
+  // Docked, only her line shows (in the subtitle bar), so only it runs out.
+  const { collapsed, timer } = useCollapse(confirm || (docked && !line) ? null : away, still, hovered || input.open != null);
   // What went away stays away: a thought by its id, her line out of the reducer, a stack card in native's history.
   const awayKey = away?.key ?? null;
   // Her voiced line goes at its words' time or once her voice is done, whichever is later.
@@ -287,12 +304,15 @@ export function BubbleRoot() {
   useEffect(() => {
     const was = lastThought.current;
     lastThought.current = showingThought;
+    if (showingThought != null) keepShownThought(showingThought);
     if (was != null && was !== showingThought) setGoneThoughts((g) => new Set(g).add(was));
   }, [showingThought]);
   const extra = notice != null || cards.dropError != null || input.error != null || (replyTo?.id != null && feedbackError === replyTo.id);
   const tail = docked ? null : tailOf(anchor);
   const room = anchor?.room.width ?? 0;
-  const sizing = room > 0 ? ({ '--bubble-w': `${Math.max(160, Math.min(300, Math.floor(room) - 40))}px` } as CSSProperties) : undefined;
+  const sizing = room > 0
+    ? ({ '--bubble-w': `${Math.max(160, Math.min(300, Math.floor(room) - 40))}px`, '--bubble-say-h': `${Math.floor(anchor!.room.height / 2)}px` } as CSSProperties)
+    : undefined;
   const acts = replyTo || onClose ? (
     <Acts key={replyTo?.id ?? 'idle'} replyLabel="回复" onReply={() => input.reply(text, replyTo)} onClose={onClose} vote={vote} onStop={stop} />
   ) : stop ? <StopAct onStop={stop} /> : null;

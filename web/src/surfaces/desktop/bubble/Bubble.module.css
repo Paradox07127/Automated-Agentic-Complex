@@ -54,7 +54,7 @@
   background: var(--ef-hud-ink-rule);
 }
 
-/* Long replies, thoughts and reminders remain readable within the panel; her line shows three lines, then scrolls. */
+/* Long replies, thoughts and reminders remain readable within the panel; her line grows to half the screen, then scrolls. */
 .text,
 .say {
   min-width: 0;
@@ -72,7 +72,7 @@
 
 .say {
   isolation: isolate;
-  max-height: 66px;
+  max-height: var(--bubble-say-h, none);
   color: var(--bubble-t1);
 }
 

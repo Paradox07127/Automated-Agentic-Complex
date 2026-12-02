@@ -223,16 +223,18 @@ export class AnchorTracker {
     const placedColumn = pl && { anchor: { x: midX(pl), y: pl.y }, posture: this.posture,
       source: this.visualSamples[this.posture] ? 'visual' as const : this.samples[this.posture] ? 'capsules' as const : 'placement' as const };
     const head = settledBody && { x: settledBody.x + (this.box === null ? settledBody.w / 2 : this.headDX), y: maxY(settledBody), w: 0, h: 0 };
-    const headScreen = head ? input.screens.find((s) => contains(s.frame, head.x, head.y)) ?? null : null;
-    if (headScreen) this.lastScreenId = headScreen.id;
+    const on = (x: number, y: number) => input.screens.find((s) => contains(s.frame, x, y)) ?? null;
+    // Her feet on a screen keep her on it when her head is not: a bad visual sample can lift her column past its top.
+    const herScreen = (head && on(head.x, head.y)) ?? (pl && on(midX(pl), pl.y));
+    if (herScreen) this.lastScreenId = herScreen.id;
     const lastScreen = this.lastScreenId === null ? null : input.screens.find((s) => s.id === this.lastScreenId) ?? null;
-    const screen = headScreen ?? lastScreen ?? input.screens[0] ?? null;
+    const screen = herScreen ?? lastScreen ?? input.screens[0] ?? null;
 
     let phase: AnchorPhase;
     if (input.hidden) phase = { docked: 'hidden' };
     else if (input.frontFullscreen) phase = { docked: 'fullscreen' };
     else if (this.lastFreshAt === null || now - this.lastFreshAt >= STALE) phase = { docked: 'stale' };
-    else if (!headScreen) phase = { docked: 'offscreen' };
+    else if (!herScreen) phase = { docked: 'offscreen' };
     else phase = this.motion;
     return { phase, body: this.body, settledBody, head, screen, lastScreen, column: placedColumn };
   }

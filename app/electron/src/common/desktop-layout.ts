@@ -434,11 +434,12 @@ class Pass {
     return { x: cardX - lead, y: top + lead - h, w, h };
   }
 
-  /** Rules 3–5 when docked: the bubble becomes the subtitle bar when she is hidden or fullscreen, and the chip goes there
-   *  too, else either goes to a corner; the dock goes to a corner; the wheel and input open on the mouse's screen. */
+  /** Rules 3–5 when docked: the bubble becomes the subtitle bar under the menu bar when she is hidden, fullscreen, offscreen
+   *  or stale, and the chip goes there too, else either goes to a corner; the dock goes to a corner; the wheel and input
+   *  open on the mouse's screen. */
   dockedPlacement(r: PanelRequest, reason: DockReason): PanelPlacement {
     const w = r.size.w, h = r.size.h, v = this.v;
-    if ((r.kind === 'bubble' || r.kind === 'chip') && (reason === 'hidden' || reason === 'fullscreen')) {
+    if ((r.kind === 'bubble' || r.kind === 'chip') && reason !== 'noroom') {
       return { frame: { x: midX(v) - w / 2, y: maxY(v) - h, w, h }, side: 'menubar', docked: reason, far: false };
     }
     if (r.kind === 'cmd') {

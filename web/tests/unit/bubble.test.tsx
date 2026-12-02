@@ -19,6 +19,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   delete window.agenticComplex;
   window.location.hash = '';
+  localStorage.clear();
 });
 
 const SAMPLED = 1_800_000_000;
@@ -181,6 +182,21 @@ describe('the bubble', () => {
     screen.getByText('报错换了一行。');
     await flush(async () => fireEvent.click(screen.getByRole('button', { name: '关闭' })));
     expect(said('报错换了一行。')).toBeNull();
+  });
+
+  it('a thought shown once does not come back on a new page', async () => {
+    vi.useFakeTimers();
+    let b = mountBubble();
+    await b.presence(presenceOf());
+    screen.getByText(THOUGHT.text);
+    await flush(async () => vi.advanceTimersByTime(lingerMs(THOUGHT.text) + 600));
+    expect(said(THOUGHT.text)).toBeNull();
+    cleanup();
+    b = mountBubble();
+    await b.presence(presenceOf({ sampled_at: SAMPLED + 10 }));
+    expect(said(THOUGHT.text)).toBeNull();
+    await b.presence(presenceOf({ thought: { ...THOUGHT, id: 't2', text: '报错换了一行。' } }));
+    screen.getByText('报错换了一行。');
   });
 
   it('a thought her line cut short does not come back after the line', async () => {
@@ -634,6 +650,22 @@ describe('the bubble’s thought and acts', () => {
     await b.line('u1', '我看看。');
     expect(bar.isConnected && document.querySelector('[data-subtitle]')!.textContent).toContain('我看看。');
     expect(document.querySelector('[data-subtitle]')!.textContent).not.toContain('思考中');
+  });
+
+  it('offscreen, her finished line in the subtitle bar goes after its time', async () => {
+    vi.useFakeTimers();
+    const b = mountBubble();
+    vi.spyOn(b.bridge.window, 'onAnchor').mockImplementation((cb) => {
+      cb({ panel: 'bubble', state: 'docked', side: 'menubar', docked: 'offscreen', far: false, toHead: null, room: { width: 400, height: 200 } });
+      return () => {};
+    });
+    cleanup();
+    render(<BubbleRoot />);
+    const text = '回来啦？会话还在思考，接着忙吧。';
+    await b.line('l1', text, true);
+    expect(document.querySelector('[data-subtitle]')!.textContent).toContain(text);
+    await flush(async () => vi.advanceTimersByTime(lingerMs(text) + 500));
+    expect(document.querySelector('[data-subtitle]')).toBeNull();
   });
 
   it('a due reminder offers neither 关闭 nor 更多操作 of its own', async () => {

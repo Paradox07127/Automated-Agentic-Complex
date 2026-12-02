@@ -19,7 +19,7 @@ const bubble: PanelRequest = { kind: 'bubble', size: { w: 380, h: 200 }, cardIns
 const dock: PanelRequest = { kind: 'dock', size: { w: 212, h: 188 }, cardInsets: fallbackInsets('dock'), visible: true };
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 
-function layout(body: Rect | null, o: { screens?: ScreenInfo[]; docked?: 'hidden' | 'fullscreen' | 'stale'; requests?: PanelRequest[];
+function layout(body: Rect | null, o: { screens?: ScreenInfo[]; docked?: 'hidden' | 'fullscreen' | 'offscreen' | 'stale'; requests?: PanelRequest[];
   memory?: LayoutMemory; now?: number } = {}) {
   return place({ body, screens: o.screens ?? [main], docked: o.docked, mouse: { x: 700, y: 400 }, requests: o.requests ?? [bubble],
     memory: o.memory, now: o.now ?? 0 });
@@ -72,11 +72,10 @@ test('portrait without side room goes above; a tall body keeps it beside', () =>
   assert.deepEqual(p.bubble?.frame, r(768, 720, 380, 200));
 });
 
-test('docked: a stale corner avoids her; hidden or fullscreen the bubble is the subtitle under the menu bar', () => {
-  let { placements: p } = layout(r(1250, 500, 200, 400), { docked: 'stale', requests: [bubble, dock] });
-  assert.deepEqual(p.bubble, { frame: r(8, 749, 380, 200), side: 'corner', docked: 'stale', far: false });
-  assert.deepEqual(p.dock?.frame, r(1292, 8, 212, 188), 'clear of her and of the bubble');
-  for (const reason of ['hidden', 'fullscreen'] as const) {
+test('docked: the dock\'s corner avoids her; hidden, fullscreen, offscreen or stale the bubble is the subtitle under the menu bar', () => {
+  let { placements: p } = layout(r(1250, 500, 200, 400), { docked: 'stale', requests: [dock] });
+  assert.deepEqual(p.dock?.frame, r(8, 761, 212, 188), 'clear of her');
+  for (const reason of ['hidden', 'fullscreen', 'offscreen', 'stale'] as const) {
     const out = layout(r(600, 100, 200, 400), { docked: reason, requests: [bubble, dock] });
     p = out.placements;
     assert.deepEqual(p.bubble, { frame: r(566, 749, 380, 200), side: 'menubar', docked: reason, far: false });
@@ -225,7 +224,7 @@ test('the chip\'s circle beside her face on the side away from the bubble, its t
   ({ placements: p, memory: mem } = layout(body, { requests: [chip], memory: mem, now: 100 }));
   assert.deepEqual(p.chip, { frame: r(350, 464, 528, 36), side: 'left', docked: null, far: false });
   assert.equal(mem.bubble?.hiddenAt, null);
-  for (const reason of ['hidden', 'fullscreen'] as const) {
+  for (const reason of ['hidden', 'fullscreen', 'offscreen', 'stale'] as const) {
     ({ placements: p } = layout(body, { docked: reason, requests: [chip] }));
     assert.deepEqual(p.chip, { frame: r(492, 913, 528, 36), side: 'menubar', docked: reason, far: false });
   }
@@ -288,7 +287,7 @@ test('the follower places a shown panel at once, holds inside the dead zone and 
   f.tick(sample(null, 3.1), { x: 0, y: 0 });
   assert.equal(f.state, 'docked');
   assert.equal(b.anchors.at(-1)?.docked, 'stale');
-  assert.equal(b.anchors.at(-1)?.side, 'corner');
+  assert.equal(b.anchors.at(-1)?.side, 'menubar');
 });
 
 test('hidden, the bubble is the subtitle bar under the menu bar; a bubble page with nothing to show learns of the dock', () => {

@@ -18,6 +18,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   delete window.agenticComplex;
   window.location.hash = '';
+  localStorage.clear();
 });
 
 const SAMPLED = 1_800_000_000;
