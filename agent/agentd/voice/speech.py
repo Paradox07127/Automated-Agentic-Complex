@@ -5,23 +5,20 @@ A stream that agentd cuts short (cancel, superseded, upstream drop) is closed wi
 `cancelled` line, so the avatar host always sees an end."""
 from collections import OrderedDict, deque
 import http.client
-import json
 import re
 import secrets
-import socket
 import threading
 import time
 from urllib.parse import urlsplit
 
 from character.feed import Feed
 from traces.trace_store import new_trace_id
+from voice.providers.base import ClauseRequest, EngineError
 
 # How long the renderer may keep applying a speech's lines; covers synthesis plus playback of one line.
 EXPIRES_MS = 120_000
 # Seconds a TTS host gets to accept the connection: a host that is away answers nothing, and the line waits this long.
 CONNECT_S = 5
-# Seconds without a byte from a connected TTS before its stream counts as lost.
-STREAM_S = 120
 ENDS = ("complete", "cancelled")
 EVENTS = ("speech.begin", "segment", "audio", "cues") + ENDS
 REASONS = ("client_cancel", "superseded", "error")
@@ -40,9 +37,8 @@ RECEIPT_STALE = 10.0
 CUT_POLL = 0.25  # seconds; the longest a cut waits to end a wait on the ensure or on the utterance before
 
 
-def _line(raw, last_seq):
-    """One TTS stream line once it is a C2 line that follows last_seq; ValueError otherwise."""
-    line = json.loads(raw)
+def _line(line, last_seq):
+    """The engine's line once it is a C2 line that follows last_seq; ValueError otherwise."""
     if not isinstance(line, dict) or line.get("event") not in EVENTS or type(line.get("seq")) is not int \
             or line["seq"] != (0 if last_seq is None else last_seq + 1):
         raise ValueError("not the next C2 line")
@@ -67,7 +63,7 @@ class _Speech:
         self.played_samples = 0  # on the C2 clock
         self.receipt_at = None
         self.playback_ended_at = None  # clock time of the `ended` receipt (playback_ended)
-        self.sock = None
+        self.stream = None  # its engine's ClauseStream once requested
         self.done = threading.Event()
         self.v2 = None  # a clause's request fields; None for a whole line from speak()
         self.after = None  # the clause before it, which the renderer plays first
@@ -130,10 +126,12 @@ def request_stream(conn, base, token, body):
 
 class SpeechRelay:
     def __init__(self, tts_url, epoch, character, language, buffer=512, clock=time.monotonic, token=None,
-                 ensurer=None):
+                 ensurer=None, engine=None):
         """character, language: the TTS voice of the character on screen (its card's tts block).
         token: the TTS service's bearer token; None sends no Authorization header.
-        ensurer: a ServiceEnsurer that starts the TTS when it is unreachable; None reports unreachable at once."""
+        ensurer: a ServiceEnsurer that starts the TTS when it is unreachable; None reports unreachable at once.
+        engine: callable(relay) -> the Engine that synthesizes each clause; GsvRemoteEngine when None."""
+        from voice.providers.gsv_remote import GsvRemoteEngine  # gsv_remote imports this module
         parts = endpoint(tts_url)
         self.scheme = parts.scheme
         self.host, self.port, self.base = parts.hostname, port(parts), parts.path.rstrip("/")
@@ -152,6 +150,7 @@ class SpeechRelay:
         self.generation = None  # agentd's current turn_generation; None compares nothing
         self.on_event = None  # T1 trace: callable(kind, speech_id, attrs); whatever it raises is dropped
         self.tuning = None  # callable: the on-screen character's voice tuning request fields; None sends none
+        self.engine = (engine or GsvRemoteEngine)(self)
 
     def speak(self, turn_id, text, generation=None):
         """Start a new speech for a finished line; a running one ends as superseded first."""
@@ -464,12 +463,8 @@ class SpeechRelay:
         if speech is None or speech.done.is_set():
             return
         speech.reason = speech.reason or reason
-        if speech.sock is None:
-            return  # still connecting or ensuring: the worker sees the reason when that ends, before any line
-        try:
-            speech.sock.shutdown(socket.SHUT_RDWR)  # unblocks the worker's read at once
-        except OSError:
-            pass
+        if speech.stream is None or not speech.stream.close():
+            return  # still connecting or ensuring: the worker sees the close when that ends, before any line
         stopped.append(speech)
 
     def _settle(self, stopped):
@@ -481,56 +476,22 @@ class SpeechRelay:
 
     def _run(self, speech, text):
         ids = {"session_epoch": self.epoch, "turn_id": speech.turn_id, "speech_id": speech.speech_id}
-        expires_at_ms = int(time.time() * 1000) + EXPIRES_MS
-        body = json.dumps({"character": self.character, "language": self.language, "text": text,
-                           "accelerated": True,
-                           **(self.tuning() if self.tuning else {}), **ids, **(speech.v2 or {}),
-                           "expires_at_ms": expires_at_ms}).encode()
+        request = ClauseRequest(text, self.character, self.language, ids, speech.v2,
+                                int(time.time() * 1000) + EXPIRES_MS, self.tuning() if self.tuning else {})
         last_seq, sent, ended, first_audio, failure = None, 0, False, None, "empty_stream"
-        conn = None
-        token = self.token
+        stream = self.engine.synthesize_clause(request)
+        with self._lock:
+            speech.stream = stream
+            if speech.reason:
+                stream.close()
         try:
-            conn = self._connection(self.scheme, self.host, self.port)
-            for retried in (False, True):
-                try:
-                    conn.connect()
-                    conn.sock.settimeout(STREAM_S)
-                    speech.sock = conn.sock
-                    if speech.reason:
-                        return
-                    response = request_stream(conn, self.base, token, body)
-                    break
-                except OSError:
-                    # Over ssh -L a stopped ws TTS shows up here, after connect() succeeded, as a dropped connection.
-                    if retried or self.ensurer is None or speech.reason:
-                        raise
-                    speech.sock = None  # _stop leaves an ensuring worker to the reason check after it
-                    self.ensurer.request()
-                    deadline = time.monotonic() + min(60.0, expires_at_ms / 1000 - time.time())
-                    while True:
-                        step = min(CUT_POLL, max(0.0, deadline - time.monotonic()))
-                        waited = time.monotonic()
-                        ready = self.ensurer.wait_ready(step)
-                        if speech.reason:
-                            return
-                        if ready:
-                            break
-                        # wait_ready answers False before its timeout only once the ensure ended without ready;
-                        # half a step leaves room for timer slack.
-                        if time.monotonic() >= deadline or time.monotonic() - waited < step / 2:
-                            raise
-                    conn.close()
-                    conn = self._connection(self.scheme, self.host, self.port)
-            if response.status != 200:
-                failure = f"http_{response.status}"
-                return
-            for raw in response:
+            for item in stream:
                 if speech.generation is not None and self.generation is not None and not speech.keep \
                         and speech.generation != self.generation:
                     speech.reason = speech.reason or "superseded"
                 if speech.reason:
                     break
-                line = {**_line(raw, last_seq), **ids}
+                line = {**_line(item.line, last_seq), **ids}
                 if line["event"] == "speech.begin" and speech.v2 is not None:
                     line.update(turn_generation=speech.v2["turn_generation"], trace_id=speech.v2["trace_id"])
                 last_seq = line["seq"]
@@ -555,13 +516,12 @@ class SpeechRelay:
                         speech.playback_end = start + line["total_samples"] / SAMPLE_RATE
                     ended = True
                     break
-        except OSError:
-            failure = "unreachable"
-        except (ValueError, KeyError, http.client.HTTPException):
+        except EngineError as e:
+            failure = e.code
+        except (ValueError, KeyError):
             failure = "bad_stream"
         finally:
-            if conn is not None:
-                conn.close()
+            stream.close()
             if last_seq is None and not speech.reason:
                 # nothing reached /speech, so the renderer never saw a begin; the end goes out as an event.
                 self._event("speech.failed", speech, {"reason": failure})

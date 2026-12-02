@@ -2,17 +2,16 @@
 
 `step` and `observe` are pure; a VoiceProvider holds the current VoiceState and applies them."""
 from dataclasses import dataclass, replace
-import http.client
 import threading
 import time
 
-from voice.speech import SpeechRelay, connect, health
+from voice.providers.gsv_remote import GsvRemoteEngine
+from voice.speech import SpeechRelay
 from infra.service_ensure import ServiceEnsurer
 
 STATES = ("unknown", "probing", "ready", "cold", "unreachable", "off")
 IDLE = 3600.0  # seconds; ws stops the TTS after TTS_IDLE_S (local tool `tts_ondemand.sh`, not in the public repo), so an older success predicts `cold`
 _READY = ("ensure_ready", "speech_complete", "speech_cancelled", "probe_ready")
-PROBE_TIMEOUT = 3.0  # seconds for the startup GET <tts_url>/health
 
 
 @dataclass(frozen=True)
@@ -152,17 +151,8 @@ class RemoteWsVoice(VoiceProvider):
         return thread
 
     def _probe(self):
-        speech, why = self.speech, None
-        conn = connect(speech.scheme, speech.host, speech.port, PROBE_TIMEOUT)
-        try:
-            status = health(conn, speech.base, speech.token)
-            if status != 200:
-                why = f"http_{status}"
-        except (OSError, http.client.HTTPException) as e:
-            why = type(e).__name__
-        finally:
-            conn.close()
-        event = "probe_ready" if why is None else "probe_cold" if self.ensurer is not None else "probe_unreachable"
+        ok, why = self.speech.engine.health()
+        event = "probe_ready" if ok else "probe_cold" if self.ensurer is not None else "probe_unreachable"
         self._apply(lambda s, now: step(s, event, now, reason=why))
 
     def _on_ensure(self, event, why, retry_after):
@@ -177,5 +167,6 @@ def make_provider(args, bindings, epoch, token):
     ensurer = None
     if args.tts_ensure_host and args.tts_ensure_script:
         ensurer = ServiceEnsurer("tts", args.tts_ensure_host, args.tts_ensure_script)
-    speech = SpeechRelay(args.tts_url, epoch, character=voice, language=language, token=token, ensurer=ensurer)
+    speech = SpeechRelay(args.tts_url, epoch, character=voice, language=language, token=token, ensurer=ensurer,
+                         engine=GsvRemoteEngine)
     return RemoteWsVoice(speech, ensurer)
