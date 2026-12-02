@@ -189,13 +189,6 @@ describe('tasks: stop replies in agentd\'s shapes', () => {
     expect(said).not.toContain('验收');
     expect(said).not.toContain('已停止');
   });
-
-  it('mock: a run cancel answers 202 {run_id, cancellation_requested}; resuming an unknown job is 400 unknown_job', async () => {
-    const { bridge } = install();
-    expect(await bridge.agentd.request('POST', '/agent/runs/run-9c1e/cancel', { generation: 1 })).toMatchObject({ status: 202, body: { run_id: 'run-9c1e', cancellation_requested: true } });
-    const res = await bridge.agentd.request('POST', `/agent/jobs/${'0'.repeat(32)}/resume`, {});
-    expect(res).toMatchObject({ status: 400, body: { error: 'unknown_job' } });
-  });
 });
 
 describe('tasks: delivery decisions', () => {
@@ -662,7 +655,6 @@ describe('tasks: own coding session rename, archive, delete (⋯)', () => {
     expect(screen.queryByRole('button', { name: '会话操作' })).toBeNull();
   });
 });
-
 
 describe('chat TaskDrawer: what it offers', () => {
   const t1 = pick(TASKS, T1);

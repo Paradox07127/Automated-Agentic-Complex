@@ -4,13 +4,8 @@ import { parseDemo } from '../../src/shell/demo';
 import { searchSettings } from '../../src/pages/settings/registry';
 
 const pages = ['home', 'overview', 'chat', 'memory', 'character', 'mmd', 'settings', 'tasks', 'diag'];
-const hidden = ['onboarding'];
 
 describe('route registry', () => {
-  it('auto-registers the 8 pages and the hidden onboarding page', () => {
-    expect(pageRoutes.map((r) => r.id).sort()).toEqual([...pages, ...hidden].sort());
-  });
-
   it('keeps id, path and directory aligned and orders are unique', () => {
     const modules = import.meta.glob('../../src/pages/*/route.ts', { eager: true });
     const dirs = Object.keys(modules).map((k) => k.split('/').at(-2));

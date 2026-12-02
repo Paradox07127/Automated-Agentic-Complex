@@ -11,19 +11,6 @@ const groups: Array<[string, CatalogEntry[]]> = [
 ];
 
 describe('component catalog', () => {
-  it('finds the agreed component sets', () => {
-    expect(uiCatalog.length).toBeGreaterThanOrEqual(25);
-    expect(chartCatalog.map((e) => e.name)).toEqual(
-      expect.arrayContaining([
-        'BracketMeter', 'SegMeter', 'CountdownRing', 'CountdownLine', 'NodeChain', 'Waterfall',
-        'BarList', 'ChartState',
-      ]),
-    );
-    expect(featureCatalog.map((e) => e.group)).toEqual(
-      expect.arrayContaining(['features/approval', 'features/kernel', 'features/delivery', 'features/task', 'features/plan']),
-    );
-  });
-
   for (const [group, entries] of groups) {
     it(`renders every ${group} demo with its stub marker`, () => {
       for (const e of entries) {

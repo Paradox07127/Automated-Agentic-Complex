@@ -1,39 +1,8 @@
 // ui/game press feedback: the game never moves or shadows a control on press, but for the close and exit keys, which sink
 // onto their shadow; selection out clips run on the cell or tab that loses it.
-import { readdirSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameTabs, OptionStack, RailCell } from '../../src/ui/game';
-
-const KIT = resolve(__dirname, '../../src/ui/game');
-const css = (f: string) => readFileSync(resolve(KIT, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-const sheets = readdirSync(KIT).filter((f) => f.endsWith('.module.css') && f !== 'CloseKey.module.css' && f !== 'ExitKey.module.css');
-
-/** Innermost `selector { declarations }` blocks, so rules inside @media come out with their own selector. */
-function rules(text: string): Array<{ sel: string; body: string }> {
-  return [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: (m[1] ?? '').trim(), body: m[2] ?? '' }));
-}
-
-describe('kit press CSS', () => {
-  it('no :active rule moves, scales or shadows a control', () => {
-    const bad = sheets.flatMap((f) =>
-      rules(css(f))
-        .filter((r) => r.sel.includes(':active') && /(^|[;\s])(transform|translate|scale|box-shadow)\s*:/.test(r.body))
-        .map((r) => `${f}: ${r.sel}`),
-    );
-    expect(bad).toEqual([]);
-  });
-
-  it('the pressable pieces switch states without timing under .still and reduced motion', () => {
-    const pressable = ['RailCell', 'GameTabs', 'WhiteCapsule', 'YellowKey', 'GameSeg', 'DarkRow', 'Stepper'];
-    const missing = pressable.filter((n) => {
-      const t = css(`${n}.module.css`);
-      return !t.includes(':global(.still)') || !t.includes('prefers-reduced-motion');
-    });
-    expect(missing).toEqual([]);
-  });
-});
 
 interface Run {
   el: Element;

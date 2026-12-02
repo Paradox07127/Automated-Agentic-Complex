@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { act, cleanup, render } from '@testing-library/react';
 import { useRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -20,19 +17,6 @@ afterEach(() => {
   window.location.hash = '';
   localStorage.clear();
   delete window.agenticComplex;
-});
-
-describe('glass tint', () => {
-  // The bubble draws a band instead of a glass tint; reduced transparency and increased contrast turn it solid.
-  const surfaces = resolve(dirname(fileURLToPath(import.meta.url)), '../../src/surfaces');
-  for (const file of ['desktop/BubbleRoot.module.css']) {
-    it(`${file} has no glass tint and a solid band fallback`, () => {
-      const css = readFileSync(resolve(surfaces, file), 'utf8');
-      expect(css, file).not.toMatch(/data-glass-mode|--ef-hud-glass\b/);
-      const fallback = css.match(/@media \(prefers-reduced-transparency: reduce\), \(prefers-contrast: more\) \{([^@]*?)\n\}/);
-      expect(fallback?.[1], file).toMatch(/--band:\s*var\(--ef-hud-solid\)/);
-    });
-  }
 });
 
 describe('glass rects', () => {

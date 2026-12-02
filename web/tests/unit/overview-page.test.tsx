@@ -15,7 +15,6 @@ import { codeCounts, nextReminder, reminderTime, runRows, type RunRow } from '..
 import type { OverviewSnapshot } from '../../src/pages/overview/load';
 import { loadBrief, readMood, type MoodPoint, type OverviewBrief } from '../../src/pages/overview/loadBrief';
 import { PendingSection } from '../../src/pages/overview/PendingSection';
-import { demos } from '../../src/pages/overview/demos';
 import { RunningSection } from '../../src/pages/overview/RunningSection';
 import { loadOverview } from './overviewReads';
 
@@ -39,13 +38,6 @@ afterEach(() => {
   cleanup();
   // Folds remember their state for the session.
   sessionStorage.clear();
-});
-
-describe(' overview demos', () => {
-  it('lists default, sparse, light, loading, error and full', () => {
-    const names = demos.map((d) => d.name);
-    for (const n of ['default', 'sparse', 'light', 'loading', 'error', 'full']) expect(names).toContain(n);
-  });
 });
 
 describe(' brief reads', () => {

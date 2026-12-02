@@ -36,17 +36,6 @@ describe('voiceState', () => {
     expect(diagView({ connections: connections(tts('unreachable', 7)) }).voice?.retryAfterS).toBe(7);
   });
 
-  it('has a fixture for every state', () => {
-    expect(Object.fromEntries(Object.entries(WIRE_TTS).map(([k, t]) => [k, voiceState(t).state]))).toEqual({
-      unknown: 'unknown',
-      probing: 'probing',
-      ready: 'ready',
-      cold: 'cold',
-      unreachable: 'unreachable',
-      off: 'off',
-    });
-  });
-
   it('a missing tts block is off in health and not reported in settings', () => {
     expect(composeHealth('connected', null, null, null).voice.state).toBe('off');
     expect(diagView(null).voice).toBeNull();

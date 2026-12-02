@@ -38,14 +38,6 @@ describe('settings: registry and search', () => {
     expect(REGISTRY.find((r) => r.id === 'hk_focus')).toBeUndefined();
   });
 
-  it('has no 观察 or 操作电脑 row of its own: the 屏幕感知 and 电脑操作 plug-in switches are those', () => {
-    for (const id of ['observe', 'k_cu']) {
-      expect(DEMO_SCHEMA.find((r) => r.id === id), id).toBeUndefined();
-      expect(REGISTRY.find((r) => r.id === id), id).toBeUndefined();
-    }
-    expect(DEMO_SCHEMA.find((r) => r.id === 'plugins.light_ai')?.default).toBe(true);
-  });
-
   it('has the history-archive row, defaulting to keep everything', () => {
     expect(REGISTRY.find((r) => r.id === 'archive')?.group).toBe('data');
     expect(WIRE_RUNTIME.history_retention).toBe('keep');

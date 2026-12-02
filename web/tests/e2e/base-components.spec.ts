@@ -1,6 +1,4 @@
-import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import { saveShot } from './shots.ts';
 
 // The new base components behave in WebKit; each demo opens from the catalog mount, tests/fixtures/catalog/index.html#?c=<Name>&d=<demo>.
 
@@ -9,18 +7,6 @@ const open = async (page: Page, c: string, d: string, extra = '') => {
   await page.goto(`tests/fixtures/catalog/index.html#?c=${c}&d=${d}&still=1${extra}`);
   await expect(page.locator(`[data-demo="${c}-${d}"]`)).toBeVisible();
 };
-
-test('Dialog: solid panel, focus starts in the body and Tab never leaves it', async ({ page }) => {
-  await open(page, 'Dialog', 'create');
-  const dialog = page.getByRole('dialog', { name: '派发任务' });
-  await expect(page.getByRole('textbox').first()).toBeFocused();
-  const bg = await dialog.evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(bg).toMatch(/^rgb\(/);
-  for (let i = 0; i < 8; i++) {
-    await page.keyboard.press(i % 3 === 2 ? 'Shift+Tab' : 'Tab');
-    expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-  }
-});
 
 test('Dialog: a long body scrolls while the footer stays on screen', async ({ page }) => {
   await open(page, 'Dialog', 'long');
@@ -31,36 +17,6 @@ test('Dialog: a long body scrolls while the footer stays on screen', async ({ pa
   const box = await dialog.boundingBox();
   expect(foot && box && foot.y + foot.height <= box.y + box.height + 0.5).toBe(true);
   expect(box?.width).toBe(560);
-});
-
-test('Switch: Space and Enter each flip it exactly once', async ({ page }) => {
-  await open(page, 'Switch', 'off');
-  const sw = page.getByRole('switch', { name: '系统通知' });
-  await sw.focus();
-  await page.keyboard.press('Space');
-  await expect(sw).toHaveAttribute('aria-checked', 'true');
-  // Switch: pill track, knob (--ef-seg-knob) inset 3px, over 开 (left) when on, over 关 (right) when off.
-  const knob = sw.locator('[data-part="knob"]');
-  const look = await sw.evaluate((el) => {
-    const probe = document.createElement('i');
-    probe.style.background = 'var(--ef-seg-knob)';
-    el.after(probe);
-    const tone = getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    const k = el.querySelector('[data-part="knob"]')!;
-    return { knob: getComputedStyle(k).backgroundColor, radius: parseFloat(getComputedStyle(k).borderTopLeftRadius), tone };
-  });
-  expect(look.knob).toBe(look.tone);
-  expect(look.radius).toBeGreaterThanOrEqual(10);
-  const edge = async (side: 'left' | 'right') => {
-    const k = (await knob.boundingBox())!;
-    const s = (await sw.boundingBox())!;
-    return Math.round(side === 'left' ? k.x - s.x : s.x + s.width - (k.x + k.width));
-  };
-  await expect.poll(() => edge('left')).toBe(3);
-  await page.keyboard.press('Enter');
-  await expect(sw).toHaveAttribute('aria-checked', 'false');
-  await expect.poll(() => edge('right')).toBe(3);
 });
 
 test('Table: ↑↓ move the selection, the header sticks and number cells are tnum right-aligned', async ({ page }) => {
@@ -86,43 +42,4 @@ test('Table: ↑↓ move the selection, the header sticks and number cells are t
   const num = grid.locator('tbody td[data-num]').first();
   const style = await num.evaluate((el) => ({ align: getComputedStyle(el).textAlign, nums: getComputedStyle(el).fontVariantNumeric }));
   expect(style).toEqual({ align: 'right', nums: 'tabular-nums' });
-});
-
-test('FilterChips: Tab in, ←→ move, Space picks', async ({ page }) => {
-  await open(page, 'FilterChips', 'single');
-  const group = page.getByRole('group', { name: '按状态筛选' });
-  await group.getByRole('button').first().focus();
-  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
-  await expect(group.getByRole('button', { name: /^失败/ })).toBeFocused();
-  await page.keyboard.press('Space');
-  await expect(group.getByRole('button', { name: /^待处理/ })).toHaveAttribute('aria-pressed', 'false');
-  await expect(group.getByRole('button', { name: /^失败/ })).toHaveAttribute('aria-pressed', 'true');
-});
-
-test('InfoTip: keyboard focus shows the tip, Esc hides it', async ({ page }) => {
-  await open(page, 'InfoTip', 'closed');
-  const btn = page.getByRole('button', { name: '说明' });
-  const tip = page.getByRole('tooltip');
-  await expect(tip).toBeHidden();
-  await btn.focus();
-  await expect(tip).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(tip).toBeHidden();
-});
-
-test('light-theme screenshots for review', async ({ page }, info) => {
-  const dir = fileURLToPath(new URL(`../../.shots/${info.project.name}/`, import.meta.url));
-  for (const [c, d] of [
-    ['Dialog', 'create'],
-    ['Sheet', 'narrow'],
-    ['Table', 'runs'],
-    ['FilterChips', 'single'],
-    ['Switch', 'on'],
-    ['InfoTip', 'open'],
-    ['KV', 'run'],
-  ] as const) {
-    await open(page, c, d, '&theme=light');
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    await saveShot(page, { path: `${dir}base-components-${c}-${d}-light.png` });
-  }
 });

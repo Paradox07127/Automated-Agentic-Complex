@@ -64,19 +64,6 @@ describe('settings › 声音 › muted kinds', () => {
     expect(container.textContent?.match(/关联思考/g)).toHaveLength(1);
     expect(container.querySelector('[data-row="speakWhen"]')?.textContent).toContain('关联思考');
   });
-
-  it('has no row of muted kinds and never reads /proactive/mutes', async () => {
-    const request = vi.spyOn(window.agenticComplex!.agentd, 'request').mockResolvedValue({ status: 200, body: { muted: ['comment'] } });
-    const { container } = render(
-      <Harness>
-        <SpeakGroup />
-      </Harness>,
-    );
-    await act(async () => {});
-    expect(container.querySelector('[data-row="mutes"]')).toBeNull();
-    expect(screen.queryByText('已关闭的主动交互类别')).toBeNull();
-    expect(request.mock.calls.some(([, path]) => path === '/proactive/mutes')).toBe(false);
-  });
 });
 
 describe('settings › 声音 › 通知送达', () => {

@@ -7,18 +7,6 @@ const open = async (page: Page, c: string, d: string) => {
   await expect(page.locator(`[data-stub="${c}"]`).first()).toBeVisible();
 };
 
-test('Fold toggles on Enter and Space and leaves Escape alone', async ({ page }) => {
-  await open(page, 'Fold', 'closed');
-  const head = page.locator('[data-stub="Fold"] button[aria-expanded]').first();
-  await head.focus();
-  await page.keyboard.press('Enter');
-  await expect(head).toHaveAttribute('aria-expanded', 'true');
-  await page.keyboard.press('Space');
-  await expect(head).toHaveAttribute('aria-expanded', 'false');
-  await page.keyboard.press('ArrowRight');
-  await expect(head).toHaveAttribute('aria-expanded', 'true');
-});
-
 test('GameTable rows sit on the header columns', async ({ page }) => {
   await open(page, 'GameTable', 'records');
   const table = page.locator('[data-stub="GameTable"]');

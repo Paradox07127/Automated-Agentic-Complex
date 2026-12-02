@@ -1,11 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { collectErrors, saveShot } from './shots.ts';
+import { collectErrors } from './shots.ts';
 import { A1, T1 } from '../../src/mock/fixtures/ids';
 import { CODE_FAILED, CODE_REVIEW } from '../../src/mock/tasks';
 
 const THEMES = ['dark', 'light'] as const;
 const open = (page: Page, hash: string, theme: (typeof THEMES)[number]) => page.goto(`main.html#${hash}${hash.includes('?') ? '&' : '?'}still=1${theme === 'light' ? '&theme=light' : ''}`);
-const shot = (page: Page, name: string, theme: string) => saveShot(page, { path: `.shots/${test.info().project.name}/coding-task-review-${name}-${theme}.png` });
 
 for (const theme of THEMES) {
   test(`${theme}: a coding task waiting for 验收 settles in the detail`, async ({ page }) => {
@@ -17,7 +16,6 @@ for (const theme of THEMES) {
     await expect(bar.getByRole('button', { name: '驳回' })).toBeVisible();
     await expect(page.locator('main [data-variant="primary"]:visible')).toHaveCount(1);
     await expect(detail).not.toContainText('no_verify_cmd');
-    await shot(page, 'code-review', theme);
     await bar.getByRole('button', { name: '验收' }).click();
     await expect(page.getByText(/已验收「/)).toBeVisible();
     expect(errors).toEqual([]);
@@ -32,7 +30,6 @@ for (const theme of THEMES) {
     await expect(check).not.toContainText('XCTAssertEqual');
     await check.getByRole('button', { name: /^检查/ }).click();
     await expect(check).toContainText('XCTAssertEqual');
-    await shot(page, 'code-failed', theme);
     expect(errors).toEqual([]);
   });
 
@@ -42,7 +39,6 @@ for (const theme of THEMES) {
     await page.getByRole('region', { name: '详情' }).getByRole('button', { name: /^版本/ }).click();
     const chain = page.getByRole('radiogroup', { name: '版本链' });
     await expect(chain.getByRole('radio', { name: /v1/ })).toBeVisible();
-    await shot(page, 'versions', theme);
     expect(errors).toEqual([]);
   });
 
@@ -53,8 +49,6 @@ for (const theme of THEMES) {
     await page.locator(`main [data-item="${A1}"]`).getByRole('button', { name: /^详情/ }).click();
     await expect(page.locator('main').getByText('命中危险规则：强制递归删除')).toBeVisible();
     await expect(page.locator('main')).not.toContainText('rm_recursive');
-    await shot(page, 'danger-rule', theme);
     expect(errors).toEqual([]);
   });
-
 }

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Btn, IconBtn, RadioDot, RadioDotGroup, Row, SecHead, Slider, SRow, Switch, Tabs } from '../../src/ui';
+import { Btn, Field, IconBtn, RadioDot, RadioDotGroup, Row, SearchField, Slider, SRow, Switch, Tabs } from '../../src/ui';
 import { MOUSE_ONLY_HINT } from '../../src/ui/Btn';
 import { Select } from '../../src/ui/Select';
 
@@ -58,6 +58,67 @@ describe('IconBtn', () => {
     const b = screen.getByRole('button', { name: '固定' });
     expect(b.getAttribute('title')).toBe('固定');
     expect(b.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('stays focusable when disabled with a reason, says why on hover and focus, and ignores clicks', () => {
+    const onClick = vi.fn();
+    render(<IconBtn icon="refresh" label="重新检测" disabled disabledReason="后台没有运行" onClick={onClick} />);
+    const b = screen.getByRole('button', { name: '重新检测' }) as HTMLButtonElement;
+    expect(b.disabled).toBe(false);
+    expect(b.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(b);
+    expect(onClick).not.toHaveBeenCalled();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.mouseEnter(b);
+    const tip = screen.getByRole('tooltip');
+    expect(tip.textContent).toBe('后台没有运行');
+    expect(b.getAttribute('aria-describedby')).toBe(tip.id);
+    fireEvent.mouseLeave(b);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.focus(b);
+    expect(screen.getByRole('tooltip').textContent).toBe('后台没有运行');
+    fireEvent.blur(b);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+});
+
+describe('Field', () => {
+  it('says why it is disabled under the box and links the reason', () => {
+    render(<Field label="令牌" value="" disabled disabledReason="后台没有运行" />);
+    const box = screen.getByRole('textbox', { name: '令牌' }) as HTMLInputElement;
+    expect(box.disabled).toBe(true);
+    const why = screen.getByText('后台没有运行');
+    expect(box.getAttribute('aria-describedby')).toBe(why.id);
+  });
+
+  it('marks an invalid value and links its error text', () => {
+    render(<Field label="端口" value="abc" invalid error="端口要是数字" />);
+    const box = screen.getByRole('textbox', { name: '端口' });
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    const err = screen.getByText('端口要是数字');
+    expect(box.getAttribute('aria-describedby')).toBe(err.id);
+    expect(box.getAttribute('aria-errormessage')).toBe(err.id);
+  });
+});
+
+describe('SearchField', () => {
+  it('submits the text on Enter, but not while an input method is composing', () => {
+    const onSubmit = vi.fn();
+    render(<SearchField value="周报" label="搜索记忆" onSubmit={onSubmit} />);
+    const box = screen.getByRole('textbox', { name: '搜索记忆' });
+    fireEvent.keyDown(box, { key: 'Enter', isComposing: true });
+    expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(onSubmit).toHaveBeenCalledWith('周报');
+  });
+
+  it('focuses the box on its shortcut, and only on that chord', () => {
+    render(<SearchField value="" label="搜索记忆" shortcut="⌘F" />);
+    const box = screen.getByRole('textbox', { name: '搜索记忆' });
+    fireEvent.keyDown(window, { key: 'f', ctrlKey: true });
+    expect(document.activeElement).not.toBe(box);
+    fireEvent.keyDown(window, { key: 'f', metaKey: true });
+    expect(document.activeElement).toBe(box);
   });
 });
 
@@ -174,6 +235,27 @@ describe('Tabs', () => {
     fireEvent.keyDown(screen.getByRole('textbox', { name: '搜索' }), { key: 'q' });
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it('wraps Q / E at the ends by default and stops there with loop={false}', () => {
+    const abc = [
+      { id: 'a', label: '甲' },
+      { id: 'b', label: '乙' },
+      { id: 'c', label: '丙' },
+    ];
+    const onChange = vi.fn();
+    const { rerender } = render(<Tabs tabs={abc} value="a" onChange={onChange} />);
+    fireEvent.keyDown(window, { key: 'q' });
+    expect(onChange).toHaveBeenLastCalledWith('c');
+    onChange.mockClear();
+    rerender(<Tabs tabs={abc} value="a" loop={false} onChange={onChange} />);
+    fireEvent.keyDown(window, { key: 'q' });
+    expect(onChange).not.toHaveBeenCalled();
+    rerender(<Tabs tabs={abc} value="c" loop={false} onChange={onChange} />);
+    fireEvent.keyDown(window, { key: 'e' });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'q' });
+    expect(onChange).toHaveBeenLastCalledWith('b');
+  });
 });
 
 describe('Row', () => {
@@ -199,14 +281,6 @@ describe('Row', () => {
     rerender(<Row title="修 HostLink" selected />);
     expect(container.querySelector('[data-theme]')).toBeNull();
     expect(screen.getByRole('button').getAttribute('aria-pressed')).toBe('true');
-  });
-});
-
-describe('SecHead', () => {
-  it('has no fold button of its own; a folding group title is Fold variant="head"', () => {
-    render(<SecHead title="已完成" count={12} />);
-    expect(screen.queryByRole('button')).toBeNull();
-    expect(screen.queryByText(/展开|收起/)).toBeNull();
   });
 });
 

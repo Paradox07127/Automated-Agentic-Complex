@@ -1,11 +1,6 @@
-import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import { collectErrors, saveShot } from './shots.ts';
-import { DESKTOP_DEMOS } from '../../src/surfaces/desktop/demos.ts';
 
 // stack.html serves the desktop panels by hash path; each tells native its regions and content size.
-
-const shotsDir = fileURLToPath(new URL('../../.shots/', import.meta.url));
 
 type Op = { op: string; arg: unknown };
 type Box = { x: number; y: number; width: number; height: number; drag?: boolean };
@@ -26,23 +21,6 @@ async function watchOps(page: Page) {
 async function open(page: Page, path: string, params: Record<string, string>) {
   await page.goto('about:blank');
   await page.goto(`stack.html#${path}?${new URLSearchParams({ ...params, still: '1' }).toString()}`);
-}
-
-for (const theme of ['dark', 'light'] as const) {
-  for (const demo of DESKTOP_DEMOS) {
-    test(`${theme} ${demo.name}: the panel renders without errors`, async ({ page }, info) => {
-      const errors = collectErrors(page);
-      await open(page, demo.path, { ...demo.params, theme });
-      const root = page.locator(`[data-surface-root="${demo.path.slice(1)}"]`);
-      await expect(root).toBeAttached();
-      await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
-      if (demo.path === '/cmd') await expect(root.locator(`[data-slot="${demo.params.mode}"]`)).toBeVisible();
-      if (demo.path === '/console') await expect(root.locator('[data-slot="console"]')).toBeVisible();
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      await saveShot(page, { path: `${shotsDir}${info.project.name}/desktop-panels-${theme}-${demo.name}.png`, omitBackground: true });
-      expect(errors).toEqual([]);
-    });
-  }
 }
 
 test('cmd opens the layer the command names and nothing before it', async ({ page }) => {

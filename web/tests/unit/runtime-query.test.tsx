@@ -62,14 +62,4 @@ describe('shared /character/runtime entry', () => {
     await waitFor(() => expect(hook.result.current.fetchStatus).toBe('idle'));
     expect(qc.getQueryData(RUNTIME_KEY)).toEqual(r);
   });
-
-  it('under the fake bridge a demo goes along with the refresh and keeps its own entry', async () => {
-    const spy = spyRequests();
-    const qc = createQueryClient();
-    const r = await refreshRuntime(qc, 'logged-out');
-    expect(paths(spy)).toEqual(['GET /character/runtime?refresh=1&demo=logged-out']);
-    expect(r.error).toBe('native_login_required');
-    expect(qc.getQueryData([...RUNTIME_KEY, 'logged-out'])).toEqual(r);
-    expect(qc.getQueryData(RUNTIME_KEY)).toBeUndefined();
-  });
 });

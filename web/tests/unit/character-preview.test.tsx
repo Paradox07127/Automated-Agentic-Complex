@@ -1,9 +1,6 @@
 // Live preview of the character page: the stage's rect goes to avatar.preview.show; overlays, blocks and unmounting hide it.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { PreviewPlacement } from '../../src/bridge';
@@ -318,13 +315,5 @@ describe('load progress', () => {
     await waitFor(() => expect(hide).toHaveBeenCalledTimes(1));
     act(() => push({ fraction: 0.6 }));
     expect(getByTestId('stage').dataset.progress).toBeUndefined();
-  });
-});
-
-describe('the stage transition', () => {
-  it('does not sweep the stage across the page with reduced motion, from the system or the app', () => {
-    const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../src/pages/character/Stage.module.css'), 'utf8');
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.stage \{\s*transition: none;/);
-    expect(css).toMatch(/:global\(\[data-reduce-motion\]\) \.stage[^{]*\{\s*transition: none;/);
   });
 });

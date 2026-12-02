@@ -1,7 +1,4 @@
 import { expect, test } from '@playwright/test';
-import { saveShot } from './shots.ts';
-
-const shots = (name: string) => `.shots/${test.info().project.name}/computer-use-banner-${name}.png`;
 
 for (const theme of ['dark', 'light'] as const) {
   test(`the computer-use banner sits above the page content with one stop button (${theme})`, async ({ page }) => {
@@ -13,9 +10,7 @@ for (const theme of ['dark', 'light'] as const) {
     const header = await page.locator('[data-shell="content"]').boundingBox();
     const box = await banner.boundingBox();
     expect(box !== null && header !== null && box.y + box.height <= header.y).toBe(true);
-    await saveShot(page, { path: shots(`computer-use-${theme}`) });
   });
-
 }
 
 test('without a session acting there is no banner', async ({ page }) => {

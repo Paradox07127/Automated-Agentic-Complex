@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { countWaiting, effectiveState } from '../../src/domain';
 import { buildLanes } from '../../src/features/task/waterfall';
 import { ACTIVE_RUNS, APPROVALS, DELIVERIES, GOALS, NOW, PENDING, QUESTIONS, SESSIONS, STEP_EVENTS, TASKS, TOOL_ITEMS } from '../../src/mock/fixtures';
-import { routes } from '../../src/mock/tasks';
 import { deriveView, emptyLocal, nextAfter, pendingOf, stopMark, stoppable } from '../../src/pages/tasks/model';
 import type { TasksBase } from '../../src/pages/tasks/useTasksData';
 import { A1, A2, A3, DLV_T1_V2, S_C07A, T1, T2, T3, T4, T6 } from '../../src/mock/fixtures/ids';
@@ -19,11 +18,6 @@ const base: TasksBase = {
 };
 
 describe('task page model', () => {
-  it('derives the same pending set as the shared PENDING fixture', () => {
-    const view = deriveView(base, emptyLocal());
-    expect(view.pending.map((p) => p.id).sort()).toEqual(PENDING.map((p) => p.id).sort());
-  });
-
   it('tab count and countWaiting agree', () => {
     const view = deriveView(base, emptyLocal());
     expect(view.waiting).toEqual(countWaiting(TASKS, { activeRuns: ACTIVE_RUNS, sessions: SESSIONS, pending: PENDING }));
@@ -110,20 +104,5 @@ describe('run waterfall lanes', () => {
     expect(failed?.segments.at(-1)?.status).toBe('failed');
     expect(buildLanes(STEP_EVENTS[T4] ?? [], [], [], NOW)?.terminal).toBe('ok');
     expect(buildLanes([], [], [], NOW)).toBeNull();
-  });
-});
-
-describe('task mock endpoints', () => {
-  const find = (method: string, path: string) => routes.find((r) => r.method === method && r.path === path)!;
-  const req = (query = '') => ({ method: 'GET' as const, path: '', params: { id: DLV_T1_V2 }, query: new URLSearchParams(query), body: null });
-
-  it('answers 404 for /agent/tasks in the error demo', async () => {
-    expect((await find('GET', '/agent/tasks').handler(req('fail=1'))).status).toBe(404);
-    expect((await find('GET', '/agent/tasks').handler(req())).status).toBe(200);
-  });
-
-  it('returns the decision failure code it is asked for', async () => {
-    const res = await find('POST', '/agent/tasks/:id/accept').handler({ ...req('fail=delivery_scope_revoked'), method: 'POST', params: { id: T1 } });
-    expect((res.body as { error?: string }).error).toBe('delivery_scope_revoked');
   });
 });

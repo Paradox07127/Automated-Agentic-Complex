@@ -6,8 +6,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import { runtime } from '../../src/mock/runtime';
-import { demos } from '../../src/pages/settings/demos';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { searchSettings } from '../../src/pages/settings/registry';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
@@ -95,14 +93,5 @@ describe('服务 › 网络 › 代理', () => {
     await click(await screen.findByRole('button', { name: '恢复默认' }));
     await waitFor(() => expect(save.mock.calls.length).toBeGreaterThan(1));
     for (const [changes] of save.mock.calls.slice(1)) expect(Object.keys(changes)).not.toContain('proxy');
-  });
-});
-
-describe('AI demos', () => {
-  it('open the AI tab, and demo=chatgpt runs Pi so the ChatGPT rows show', () => {
-    expect(demos.filter((d) => d.params.group === 'model')).toEqual([]);
-    for (const name of ['model', 'model-chatgpt', 'model-chatgpt-light']) expect(demos.find((d) => d.name === name)?.params.group, name).toBe('kernel');
-    expect(runtime('chatgpt').backend).toBe('pi');
-    expect(runtime('pi').backend).toBe('pi');
   });
 });

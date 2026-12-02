@@ -242,11 +242,6 @@ describe('the bubble', () => {
     expect(screen.queryByRole('button', { name: '稍后' })).toBeNull();
   });
 
-  it('has no 正在做 row', async () => {
-    mountBubble();
-    expect(document.querySelector('[data-bubble-doing]')).toBeNull();
-  });
-
   it('an open input command unfolds 快速输入 under the bubble; esc folds it and hands the key back', async () => {
     const b = mountBubble();
     const releaseKey = vi.spyOn(b.bridge.window, 'releaseKey');

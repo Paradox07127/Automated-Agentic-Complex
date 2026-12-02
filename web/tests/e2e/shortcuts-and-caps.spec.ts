@@ -1,10 +1,7 @@
-import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { collectErrors, saveShot } from './shots.ts';
+import { collectErrors } from './shots.ts';
 
 // Shell shortcuts, Q/E caps on hover, readable effect tags, one title in the chat task sheet, one yellow button per view.
-
-const shotsDir = fileURLToPath(new URL('../../.shots/', import.meta.url));
 
 for (const from of ['chat', 'memory', 'settings', 'diag']) {
   test(`⌘N on ${from} opens the 派发任务 editor on the tasks page`, async ({ page }) => {
@@ -69,7 +66,6 @@ test('chat task column: one task title, one set of task actions and a tool secti
   const drawer = sheet.locator('[data-stub="TaskDrawer"]');
   expect((await drawer.boundingBox())?.x).toBe((await sheet.getByRole('heading', { name: '整理本周提交周报' }).boundingBox())?.x);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  await saveShot(page, { path: `${shotsDir}${test.info().project.name}/shortcuts-and-caps-chat-sheet.png` });
   expect(errors).toEqual([]);
 });
 

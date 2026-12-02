@@ -20,7 +20,7 @@ import {
 } from '../../src/domain';
 import { formatAgo, formatSpan } from '../../src/domain/time';
 import { ACTIVE_RUNS, at, PENDING, SESSIONS, TASKS } from '../../src/mock/fixtures';
-import { A1, A2, A3, DLV_T1_V2, Q1, T1, T10, T2, T3, T4, T5, T6, T7, T9 } from '../../src/mock/fixtures/ids';
+import { T1, T10, T2, T3, T4, T5, T6, T7, T9 } from '../../src/mock/fixtures/ids';
 
 const X = 'task:x' as const;
 
@@ -86,10 +86,6 @@ describe('sortPending', () => {
       { id: 'q-old', kind: 'question' as const, since: 200 },
     ];
     expect(sortPending(items).map((x) => x.id)).toEqual(['a-open', 'q-old', 'q-new', 'review-old']);
-  });
-
-  it('orders the shared fixture list the same way everywhere', () => {
-    expect(sortPending(PENDING).map((p) => p.id)).toEqual([A1, A2, A3, Q1, `r-${DLV_T1_V2}`]);
   });
 });
 

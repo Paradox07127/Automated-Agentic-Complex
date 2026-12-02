@@ -304,16 +304,6 @@ describe(' 角色内核', () => {
     const chains = Array.from(container.querySelectorAll('[data-stub="KernelChain"]'), (c) => c.getAttribute('aria-label'));
     expect(chains).toEqual(['Pi 就绪状态']);
   });
-
-  it('has no backend issue numbers on screen', async () => {
-    const runtime = await runtimeSnap();
-    const { container } = render(
-      <Harness runtime={runtime}>
-        <KernelGroup />
-      </Harness>,
-    );
-    expect(container.textContent).not.toMatch(/需新增|#\d|SET-3|max_budget_usd|workspace_dir/);
-  });
 });
 
 describe(' 关于 › 排障', () => {

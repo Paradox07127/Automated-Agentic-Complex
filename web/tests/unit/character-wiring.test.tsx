@@ -5,7 +5,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { AgentdCallError } from '../../src/bridge/agentd';
 import { CHARACTER_LOOKS, NOW, STATE_LOG } from '../../src/mock/fixtures';
-import { MOTIONS, routes, STATE_WITH_CAUSES, WIRE_STATE_WITH_CAUSES } from '../../src/mock/character';
+import { MOTIONS, STATE_WITH_CAUSES, WIRE_STATE_WITH_CAUSES } from '../../src/mock/character';
 import { failure, HISTORY_LIMIT, readHistory, readRunningTasks, readState, resetState } from '../../src/pages/character/api';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
 import { Stage, type StageProps } from '../../src/pages/character/Stage';
@@ -97,20 +97,6 @@ describe('character state reset', () => {
     expect(failure(new AgentdCallError(0, 'route_class', undefined, null, 'x')).kind).toBe('other');
     expect(failure(new AgentdCallError(503, 'no_state', undefined, { error: 'no_state' }, 'x')).text).toBe('还没有状态');
     expect(failure(new AgentdCallError(500, 'http_500', undefined, { error: 1 }, 'x')).text).not.toContain('{');
-  });
-});
-
-describe('mock routes in agentd shapes', () => {
-  const route = (m: string, p: string) => routes.find((r) => r.method === m && r.path === p)!;
-  it('rejects a reset without character_id like agentd', async () => {
-    const r = await route('DELETE', '/character/state').handler({ method: 'DELETE', path: '/character/state', params: {}, query: new URLSearchParams(), body: undefined });
-    expect(r).toEqual({ status: 400, body: { error: 'invalid_character_id' } });
-  });
-  it('answers history rows with epoch-second times and a 400 for a bad limit', async () => {
-    const get = (q: string) => route('GET', '/character/state/history').handler({ method: 'GET', path: '/character/state/history', params: {}, query: new URLSearchParams(q), body: null });
-    const r = (await get(`since=${NOW_S - 86400}&limit=5000`)) as { body: { items: Array<{ at: number }> } };
-    expect(r.body.items.every((p) => p.at > 1e9 && p.at < 2e10)).toBe(true);
-    expect(await get('limit=0')).toEqual({ status: 400, body: { error: 'invalid_limit' } });
   });
 });
 

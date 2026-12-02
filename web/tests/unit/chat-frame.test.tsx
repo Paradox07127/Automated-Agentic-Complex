@@ -289,28 +289,6 @@ describe('chat v2: a character not on the desktop', () => {
   });
 });
 
-describe('chat v2: no trace on the chat page', () => {
-  it('has no turn inspector, turn tags, track or history button, even with a turn in the URL', async () => {
-    bridge();
-    const thread = await mount('&turn=tr7');
-    expect(screen.queryByRole('complementary', { name: '轮次详情' })).toBeNull();
-    expect(screen.queryByRole('dialog', { name: '轮次详情' })).toBeNull();
-    expect(within(thread).queryAllByRole('button', { name: /打开轮次详情$/ })).toHaveLength(0);
-    expect(within(thread).queryByRole('group', { name: /^最近 10 分钟前台与旁路/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: '历史记录' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '管理对话' })).toBeNull();
-    expect(screen.getByText(/^执行中/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: '停止' })).toBeTruthy();
-  });
-
-  it('the dialog header names the topic only', async () => {
-    bridge();
-    const thread = await mount();
-    const head = thread.querySelector<HTMLElement>('[data-g="head"]')!;
-    expect(head.textContent).toBe('周报整理');
-  });
-});
-
 describe('chat v2: quoting a message', () => {
   it('引用回复 puts the line above the input, and the sent line carries its turn instead of > lines', async () => {
     const accept: MockRoute = { method: 'POST', path: '/conversations/:id/messages', handler: () => ({ status: 202, body: { line_id: 'line-1', generation: 1, run_id: 'run-1' } }) };

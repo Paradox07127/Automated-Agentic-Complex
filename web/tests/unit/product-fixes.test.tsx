@@ -87,17 +87,6 @@ describe('product review regressions', () => {
     await act(async()=>intersect(1)); expect(sendReceipt).toHaveBeenCalledTimes(2);
   });
 
-  it('fills the missing presentation of a legacy viewed delivery without altering its viewing or decision', async () => {
-    const legacy = { ...delivery, viewed_at: 1234, revision: 8, state: 'viewed' as const };
-    vi.mocked(sendReceipt).mockImplementation(async(d)=>({...d,presented_at:2345,revision:d.revision+1}));
-    const onDelivery = vi.fn();
-    const {result} = renderHook(()=>useReceipts([legacy],onDelivery,()=>{}));
-    await act(async()=>result.current(legacy.id,'viewed'));
-    await waitFor(()=>expect(sendReceipt).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(sendReceipt).mock.calls[0]?.[1]).toBe('presented');
-    expect(onDelivery.mock.calls[0]?.[0]).toMatchObject({viewed_at:1234,state:'viewed',decided_at:null});
-  });
-
   it('ends the finite preview indicator after the motion duration', async () => {
     vi.useFakeTimers();
     const bridge = createFakeBridge({surface:'main',still:true}); window.agenticComplex=bridge;

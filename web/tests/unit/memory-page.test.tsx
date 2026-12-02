@@ -12,7 +12,6 @@ import { v31Id } from '../../src/mock/memory-v31';
 import { added14, plateOf, useCount } from '../../src/pages/memory/model';
 import { readMemory } from '../../src/data/memory';
 import { MemoryPage } from '../../src/pages/memory/Page';
-import { demos } from '../../src/pages/memory/demos';
 import { UNDO_MS } from '../../src/pages/memory/Votes';
 import { NOW } from '../../src/mock/fixtures';
 import { ToastHost } from '../../src/shell/toast';
@@ -296,11 +295,6 @@ describe('memory › 档案', () => {
 });
 
 describe('memory › demos', () => {
-  it('lists the prototype demos', () => {
-    const names = demos.map((d) => d.name);
-    for (const n of ['default', 'sparse', 'empty', 'paused', 'loading', 'error', 'light', 'detail', 'projects', 'review']) expect(names).toContain(n);
-  });
-
   it('sparse: no asks, so it opens on 全部 without a 待确认 cell', async () => {
     mount('?still=1&demo=sparse');
     await waitFor(() => expect(rows().length).toBeGreaterThan(0), { timeout: 3000 });

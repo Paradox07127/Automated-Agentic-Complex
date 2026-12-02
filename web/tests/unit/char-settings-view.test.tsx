@@ -116,13 +116,6 @@ describe('CharacterSettings', () => {
     expect(onTab).toHaveBeenCalledWith('render');
   });
 
-  it('draws no barcode at the end of its rows', async () => {
-    view('behavior');
-    await screen.findByRole('tablist', { name: '设定' });
-    expect(document.querySelectorAll('[id^="set-"]').length).toBeGreaterThan(0);
-    expect(document.querySelectorAll('[id^="set-"] [data-stub="Barcode"]')).toHaveLength(0);
-  });
-
   it('draws the quality rows on 画面 even outside developer mode, without DEV', async () => {
     setDevMode(false);
     view('render');
@@ -276,11 +269,6 @@ describe('角色 page 设定 view', () => {
     await screen.findByRole('slider', { name: '水平旋转' });
     expect(screen.queryByRole('tablist', { name: '设定' })).toBeNull();
     expect(document.querySelector('[data-character-preview]')).not.toBeNull();
-  });
-
-  it('/character has no 设定 menu', async () => {
-    await character('');
-    expect(screen.queryByRole('tablist', { name: '设定' })).toBeNull();
   });
 });
 

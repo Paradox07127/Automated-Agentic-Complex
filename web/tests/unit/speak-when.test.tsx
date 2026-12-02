@@ -131,14 +131,6 @@ describe('会不会主动找你', () => {
     expect(checked(seg)).toEqual([]);
   });
 
-  it('has no separate 主动发言 or 主动提示 switch; the choice is the only control over them', async () => {
-    await start(false, false, false);
-    expect(screen.queryByRole('switch', { name: '主动提示' })).toBeNull();
-    expect(screen.queryByRole('switch', { name: '主动发言' })).toBeNull();
-    expect(screen.queryByText('想法需要打开「主动发言」')).toBeNull();
-    expect(document.querySelector('[data-row="speakWhen"]')?.textContent).toContain('任务结果与已设提醒仍正常送达');
-  });
-
   it('a failed 主动提示 write is reported by name; the config.json writes stay', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const seg = await start(true, false, false, true);

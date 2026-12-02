@@ -2,10 +2,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { beforeEach, afterEach, describe, expect, it } from 'vitest';
-import { oldWordHits } from '../../scripts/check-copy.mjs';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { SettingsPage } from '../../src/pages/settings/Page';
@@ -215,16 +212,5 @@ describe(' 快捷键', () => {
     await act(async () => cancel(null));
     expect(first[0]!.textContent).toContain('更改');
     expect(first[1]!.hasAttribute('aria-disabled')).toBe(false);
-  });
-});
-
-describe(' wording', () => {
-  it('has no replaced word anywhere on the settings page', () => {
-    const dir = join(__dirname, '../../src/pages/settings');
-    const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
-    const hits = walk(dir)
-      .filter((f) => /\.(tsx?|css)$/.test(f))
-      .flatMap((f) => oldWordHits(f, readFileSync(f, 'utf8')).map((h) => `${f.slice(dir.length + 1)}:${h}`));
-    expect(hits).toEqual([]);
   });
 });

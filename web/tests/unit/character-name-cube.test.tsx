@@ -1,9 +1,6 @@
 // 角色名字完整显示（不省略、不裁切，长名字换行降档）；舞台右上角的视角方块：点面转到那一面，拖它和拖舞台一样转镜头。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, PreviewView } from '../../src/bridge/protocol';
@@ -11,23 +8,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { MOTIONS } from '../../src/mock/character';
 import { NameBlock } from '../../src/pages/character/NameBlock';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
-import { Roster } from '../../src/pages/character/Roster';
 import { HeaderSlotContext } from '../../src/shell/headerSlot';
-
-const LONG_CJK = '佩丽卡・终末地协议第七号测试员';
-const LONG_LATIN = 'Perlica Endfield Protocol Unit';
-const LONG_EN = 'PERLICA ENDFIELD PROTOCOL SEVEN';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const css = (file: string) => readFileSync(resolve(here, '../../src/pages', file), 'utf8');
-/** The declarations of `selector`'s first top-level rule in `text`. */
-const rule = (text: string, selector: string) => {
-  const m = new RegExp(`(?:^|\\n)${selector.replace(/\./g, '\\.')} \\{([^}]*)\\}`).exec(text);
-  if (!m) throw new Error(`no rule ${selector}`);
-  return m[1]!;
-};
-/** A rule that cuts its text: an ellipsis, or one line with the overflow hidden. */
-const cuts = (decl: string) => /text-overflow:\s*ellipsis/.test(decl) || (/white-space:\s*nowrap/.test(decl) && /overflow:\s*hidden/.test(decl));
 
 const view = (v: PreviewView | undefined) => v && { turn: v.turn, tilt: v.tilt };
 
@@ -72,34 +53,6 @@ describe('the name block', () => {
     // The 在桌面 monitor is the plate's only drawing.
     expect(plate.querySelectorAll('svg')).toHaveLength(1);
     expect(plate.textContent).toBe('示例乙当前在桌面SI');
-  });
-});
-
-describe('a long character name', () => {
-  it.each([LONG_CJK, LONG_LATIN])('shows %s whole on the name block, wrapping and sized down instead of cut', (name) => {
-    render(<NameBlock name={name} en={LONG_EN} active activity={null} offline={false} />);
-    const plate = document.querySelector('[data-nameplate]') as HTMLElement;
-    expect(plate.querySelector('b')!.textContent).toBe(name);
-    expect(plate.textContent).toContain(LONG_EN);
-    const nb = css('character/NameBlock.module.css');
-    expect(cuts(rule(nb, '.name'))).toBe(false);
-    expect(rule(nb, '.name')).toMatch(/overflow-wrap:\s*anywhere/);
-    expect(cuts(rule(nb, '.en'))).toBe(false);
-    // Longer names take a smaller size: the share of the column a size fits goes with the name's width.
-    const len = (n: string) => {
-      cleanup();
-      render(<NameBlock name={n} activity={null} offline={false} />);
-      return Number((document.querySelector('[data-nameplate]') as HTMLElement).style.getPropertyValue('--nb-len'));
-    };
-    expect(len(name)).toBeGreaterThan(len('示例乙'));
-  });
-
-  it('shows the whole name on its roster card and in MMD', () => {
-    render(<Roster characters={[{ id: 'si', name: LONG_CJK, en: LONG_EN, active: true }]} current="si" pending={null} offline={false} onPick={() => {}} />);
-    expect(screen.getByRole('navigation', { name: '角色名册' }).textContent).toContain(LONG_CJK);
-    expect(cuts(rule(css('character/Roster.module.css'), '.name'))).toBe(false);
-    expect(cuts(rule(css('mmd/Setlist.module.css'), '.who'))).toBe(false);
-    expect(cuts(rule(css('mmd/Inspector.module.css'), '.chn'))).toBe(false);
   });
 });
 

@@ -238,6 +238,25 @@ describe('Menu', () => {
     fireEvent.keyDown(menu, { key: 'Home' });
     expect(menu.scrollTop).toBe(4);
   });
+
+  it('closes after a radio pick and stays open after a checkbox toggle', () => {
+    const pick = vi.fn();
+    const sort: MenuItem[] = [
+      { kind: 'item', label: '按时间', radio: true, checked: true, onSelect: pick },
+      { kind: 'item', label: '按名称', radio: true, checked: false, onSelect: pick },
+      { kind: 'sep' },
+      { kind: 'item', label: '显示已归档', checked: false, onSelect: pick },
+    ];
+    render(<Menu label="排序" items={sort} />);
+    const trigger = screen.getByRole('button', { name: /排序/ });
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '显示已归档' }));
+    expect(screen.getByRole('menu')).toBeTruthy();
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '按名称' }));
+    expect(pick).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
 });
 
 describe('Toast', () => {

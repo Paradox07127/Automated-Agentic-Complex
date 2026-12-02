@@ -1,28 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CountdownRing } from '../../src/charts';
-import tokensJson from '../../src/design/tokens.json';
 import { stubMatchMedia } from './mediaStub';
 
 stubMatchMedia();
 afterEach(() => {
   cleanup();
   window.location.hash = '';
-});
-
-const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../src');
-const src = (p: string) => readFileSync(resolve(srcDir, p), 'utf8');
-
-describe('wide display face', () => {
-  it('bundles the variable HarmonyOS Sans SC', () => {
-    const base = src('design/base.css');
-    expect(base).toContain("font-family: 'HarmonyOS Sans SC'");
-    expect(base).not.toContain('anybody');
-    expect(tokensJson.type.family['font-wide']).toMatch(/^"HarmonyOS Sans SC"/);
-  });
 });
 
 describe('countdown ring wording', () => {

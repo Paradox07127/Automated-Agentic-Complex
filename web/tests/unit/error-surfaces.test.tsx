@@ -7,7 +7,6 @@ import type { PreviewPlacement } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { Stage, type StageProps } from '../../src/pages/character/Stage';
-import * as ui from '../../src/ui';
 
 const ROW = Object.fromEntries(errors.errors.map((e) => [e.code, e]));
 const row = (code: string) => ROW[code]!;
@@ -31,13 +30,6 @@ afterEach(() => {
 
 const base: StageProps = { name: '示例乙', activity: null, offline: false, backoff: null, onRestart: noop, sw: { phase: 'idle' }, currentName: '示例乙', onRetry: noop, onDismiss: noop };
 const notices = () => Array.from(document.querySelectorAll<HTMLElement>('[data-stub="ErrorNotice"]'));
-
-describe('ui barrel', () => {
-  it('exports ErrorNotice and its demos for the catalog', () => {
-    expect(typeof ui.ErrorNotice).toBe('function');
-    expect(ui.ErrorNoticeDemos.length).toBeGreaterThan(0);
-  });
-});
 
 describe('preview failure', () => {
   it('detail: one status line under the stage with the table reason, whose 重试预览 shows again', async () => {

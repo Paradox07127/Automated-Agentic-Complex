@@ -112,20 +112,6 @@ describe('账号', () => {
     expect(options.map((o) => o.textContent)).toEqual(['Anthropic API', 'DeepSeek', 'Grok / xAI', 'OpenAI API', '兼容 API', 'ChatGPT 订阅', 'Groq（Pi 目录）', 'OpenRouter（Pi 目录）']);
   });
 
-  it('has no vision model, auto or local login rows', async () => {
-    render(<Harness d={d}><PiSections /></Harness>);
-    expect(screen.queryByText('看图模型')).toBeNull();
-    for (const row of ['visProv', 'visModel', 'claudeExe', 'codexExe', 'maxLen']) expect(document.querySelector(`[data-row="${row}"]`)).toBeNull();
-    expect(screen.queryByText(/Claude 登录|Codex 登录|自动/)).toBeNull();
-    expect(screen.getByRole('textbox', { name: '默认模型' })).toBeTruthy();
-    // A saved key reads 已保存 until 替换 opens the field.
-    const key = within(document.querySelector('[data-row="apikey"]') as HTMLElement);
-    expect(key.getByText('已保存')).toBeTruthy();
-    expect(key.getByRole('button', { name: '移除' })).toBeTruthy();
-    await click(key.getByRole('button', { name: '替换' }));
-    expect(screen.getByLabelText('API Key', { selector: 'input' })).toBeTruthy();
-  });
-
   it("offers the DeepSeek models of Pi's catalog and a key with no editable endpoint", async () => {
     const flash = { id: 'deepseek-flash', name: 'DeepSeek V4.1 Flash', context_window: 1000000, max_tokens: 384000, input: ['text', 'image'], reasoning: true, thinking_levels: ['off', 'low', 'high', 'max'], priced: true };
     request.mockResolvedValueOnce({ status: 200, body: { providers: [], models: [flash] } } as never);

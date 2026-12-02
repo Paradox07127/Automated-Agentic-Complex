@@ -17,7 +17,7 @@ import type { ChatTasks } from '../../src/pages/chat/useChatData';
 import { useChatReceipts } from '../../src/pages/chat/useChatTaskView';
 import { chatStream } from '../../src/pages/chat/stream';
 import { ToastHost } from '../../src/shell/toast';
-import { AgentdCallError, get } from '../../src/bridge/agentd';
+import { AgentdCallError } from '../../src/bridge/agentd';
 import { pluginsOn, pluginsReset } from './plugins';
 
 // Every plug-in on, so the page reads and shows what its plug-ins add.
@@ -169,13 +169,6 @@ describe('chat reads', () => {
     b.emit('plan', { run_id: 'run-8d03', conversation_id: C1, revision: 4, title: '周报', steps: [...steps.slice(0, 2), { text: '生成提交统计表', status: 'completed' }, { text: '自检', status: 'pending' }], status: 'in_progress', at: 0 });
     await waitFor(() => expect(status()).toBe('执行中 │ 第 4/4 步'));
     expect(inline()).toMatch(/3\/4/);
-  });
-
-  it('mock: the history conversation has as many turns as its row says', async () => {
-    bridge();
-    const c2 = WIRE_CONVERSATIONS.find((c) => c.id === C2)!;
-    const { turns } = await get<{ turns: WireTurn[] }>(`/conversations/${C2}/turns`);
-    expect(turns).toHaveLength(c2.turn_count);
   });
 
   it('opens the clicked historical task instead of the conversation’s active task', async () => {

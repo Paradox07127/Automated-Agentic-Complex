@@ -60,6 +60,5 @@ test('事件反应 has a cell for an event pool the pack has no member for, with
   await cell.click();
   const pool = page.locator('[data-pool="click.cheek"]');
   await expect(pool.locator('[data-proposal]')).toHaveCount(2);
-  await page.screenshot({ path: '../.local/output/empty-pools/click-cheek-1440x900.png' });
 });
 

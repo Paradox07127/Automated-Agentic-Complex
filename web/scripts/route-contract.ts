@@ -1,8 +1,8 @@
 // Checks every method + path the web sends to agentd against protocol/ui-bridge/routes.json: the route must exist,
 // its class must not be one the bridge refuses, and every surface that reaches the call must be in its `surfaces`.
 // Sources: the mock routes (src/mock/*.ts) and literal paths at agentd.request call sites (and known wrappers) in src/.
-// `node scripts/route-contract.ts` prints the issues and exits 1 on any issue not in tests/route-contract.baseline.json,
-// and on any call whose method or path it cannot read.
+// `node scripts/route-contract.ts` prints the issues and exits 1 on any issue, and on any call whose method or path it
+// cannot read.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,7 +38,6 @@ export interface DynamicCall {
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const ROUTES_JSON = join(ROOT, '../protocol/ui-bridge/routes.json');
-export const BASELINE_JSON = join(ROOT, 'tests/route-contract.baseline.json');
 
 const DENIED = new Set(['native_only', 'host_only', 'hook_only', 'integration_only', 'stream']);
 const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
@@ -197,17 +196,6 @@ export function checkAll(requests: Request[], surfaces: (r: Request) => string[]
     else for (const s of surfaces(r)) if (!hit.surfaces.includes(s)) out.push({ ...base, reason: `surface:${s}` });
   }
   return sortIssues(out);
-}
-
-/** Issues not in the baseline, and baseline entries that are no longer issues. */
-export function compareBaseline(current: Issue[], baseline: Issue[]): { added: Issue[]; gone: Issue[] } {
-  const now = new Set(current.map(key));
-  const before = new Set(baseline.map(key));
-  return { added: current.filter((i) => !before.has(key(i))), gone: baseline.filter((i) => !now.has(key(i))) };
-}
-
-export function loadBaseline(file: string = BASELINE_JSON): Issue[] {
-  return JSON.parse(readFileSync(file, 'utf8')) as Issue[];
 }
 
 // ---- static scan of src/ ----
@@ -516,32 +504,26 @@ async function main(): Promise<void> {
   const mocks = await loadMockRequests();
   const { files, requests, dynamic } = scanStatic();
   const issues = checkAll([...mocks, ...requests]);
-  const { added, gone } = compareBaseline(issues, loadBaseline());
   const lines = new Map<string, number[]>();
   for (const r of requests) lines.set(`${r.method} ${r.path} ${r.module}`, [...(lines.get(`${r.method} ${r.path} ${r.module}`) ?? []), r.line ?? 0]);
-  const fresh = new Set(added.map(key));
 
   const byReason = new Map<string, Issue[]>();
   for (const i of issues) byReason.set(i.reason, [...(byReason.get(i.reason) ?? []), i]);
-  console.log(`ROUTES: ${issues.length} issue(s), ${added.length} not in baseline, ${gone.length} baseline entr${gone.length === 1 ? 'y' : 'ies'} fixed`);
+  console.log(`ROUTES: ${issues.length} issue(s)`);
   for (const [reason, list] of [...byReason].sort()) console.log(`  ${reason.padEnd(18)} ${list.length}`);
   for (const [reason, list] of [...byReason].sort()) {
     console.log(`\n${reason}`);
     for (const i of list) {
       const at = lines.get(`${i.method} ${i.path} ${i.module}`);
-      console.log(`  ${fresh.has(key(i)) ? '+' : ' '} ${i.method.padEnd(6)} ${i.path.padEnd(44)} ${i.module}${at ? `:${at.join(',')}` : ''}`);
+      console.log(`  ${i.method.padEnd(6)} ${i.path.padEnd(44)} ${i.module}${at ? `:${at.join(',')}` : ''}`);
     }
   }
   console.log(`\nstatic: ${files} files scanned, ${requests.length} calls, ${dynamic.length} dynamic`);
   console.log(`dynamic: ${dynamic.length} call(s) without a literal method/path`);
   for (const d of dynamic) console.log(`  ${d.module}:${d.line}  ${d.text}`);
-  if (gone.length > 0) {
-    console.log('\nNo longer issues; delete from tests/route-contract.baseline.json:');
-    for (const i of gone) console.log(`  ${i.method} ${i.path} ${i.reason} ${i.module}`);
-  }
-  if (added.length > 0) console.error(`\nROUTES FAIL: ${added.length} issue(s) not in the baseline (marked +)`);
+  if (issues.length > 0) console.error(`\nROUTES FAIL: ${issues.length} issue(s); fix the call or the mock`);
   if (dynamic.length > 0) console.error(`\nROUTES FAIL: ${dynamic.length} call(s) whose method or path is not a literal; write it as one`);
-  if (added.length > 0 || dynamic.length > 0) process.exit(1);
+  if (issues.length > 0 || dynamic.length > 0) process.exit(1);
 }
 
 if (import.meta.main) await main();

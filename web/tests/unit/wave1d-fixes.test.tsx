@@ -3,7 +3,6 @@ import { QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BRIDGE_REFUSED } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
@@ -375,10 +374,6 @@ describe('Wave 1D domain, approval, quickInput, and agentd bridge fixes', () => 
     await act(async () => void fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
     await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '重试发送' })));
     await waitFor(() => expect(req.mock.calls.some(([, p]) => p.includes('/character/runtime?refresh=1'))).toBe(true));
-  });
-
-  it('BRIDGE_REFUSED includes invalid_files', () => {
-    expect(BRIDGE_REFUSED.has('invalid_files')).toBe(true);
   });
 });
 

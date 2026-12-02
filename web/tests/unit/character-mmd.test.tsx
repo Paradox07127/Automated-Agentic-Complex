@@ -1,7 +1,7 @@
 // 角色页 and MMD: the rail's MMD item opens the MMD page; the 动作 tab and the 导入 pane leave its dances out.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AvatarAction, AgenticComplexBridge } from '../../src/bridge/protocol';
@@ -34,7 +34,6 @@ async function mount(search = '') {
 }
 
 const click = (el: Element) => act(async () => void fireEvent.click(el));
-const tab = (name: string) => within(screen.getByRole('navigation', { name: '角色分区' })).getByRole('button', { name });
 
 beforeEach(install);
 afterEach(() => {
@@ -42,18 +41,6 @@ afterEach(() => {
   delete window.agenticComplex;
   vi.restoreAllMocks();
   window.location.hash = '';
-});
-
-describe('the 角色 rail', () => {
-  it('has no MMD item, MMD being a page of its own; ?view=mmd is no section of 角色', async () => {
-    await mount('');
-    expect(tab('设定')).toBeTruthy();
-    expect(within(screen.getByRole('navigation', { name: '角色分区' })).queryByRole('button', { name: 'MMD' })).toBeNull();
-    cleanup();
-    await mount('&view=mmd');
-    await act(async () => {});
-    expect(screen.queryByRole('region', { name: 'MMD 库' })).toBeNull();
-  });
 });
 
 describe('motion tabs without MMD dances', () => {

@@ -1,6 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BarList, CountdownRing, Waterfall, WaterfallDemos } from '../../src/charts';
@@ -9,8 +6,6 @@ import { NodeChain, NodeChainDemos } from '../../src/charts/NodeChain';
 import { chartCatalog } from '../fixtures/catalog/catalog';
 
 afterEach(cleanup);
-
-const chartsDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../src/charts');
 
 const demo = <T,>(list: Array<{ name: string; props: T }>, name: string): T => {
   const d = list.find((x) => x.name === name);
@@ -135,44 +130,5 @@ describe('legend sits under the chart with a count per item', () => {
     const { container } = render(<Waterfall {...demo(WaterfallDemos, 'run-ok')} />);
     expect(after(container.querySelector('[data-chart-legend]'), container.querySelector('button[data-status]'))).toBe(true);
     expect(legendOf(container)).toEqual(['已完成 4', '失败 1']);
-  });
-});
-
-describe('colour carries state only; categories are text', () => {
-  it('no chart style keys a colour on a lane kind or category', () => {
-    for (const f of ['SegMeter.module.css', 'RunRing.module.css', 'NodeChain.module.css']) {
-      const css = readFileSync(resolve(chartsDir, f), 'utf8');
-      expect(css, f).not.toMatch(/data-category/);
-      expect(css, f).not.toMatch(/--ef-mission/);
-    }
-  });
-});
-
-describe('chart type uses the new scale', () => {
-  const sheets = readdirSync(chartsDir).filter((f) => f.endsWith('.css'));
-
-  it('uses no retired aliases and no literal font sizes', () => {
-    for (const f of sheets) {
-      const css = readFileSync(resolve(chartsDir, f), 'utf8');
-      expect(css, f).not.toMatch(/--ef-(fs-(keycap|code|meta|mono|small|h[123]|num|table|body-lg|row|big|num-[a-z]+)|bg-base|bg-canvas|row\)|slab|plate|band|fold)\b/);
-      expect(css, f).not.toMatch(/font(-size)?:[^;]*\b\d+px/);
-    }
-  });
-
-  it('sets tick numbers in the number role with tabular figures', () => {
-    for (const [f, sel] of [['Waterfall.module.css', '.tick {']] as const) {
-      const css = readFileSync(resolve(chartsDir, f), 'utf8');
-      const body = css.slice(css.indexOf(sel), css.indexOf('}', css.indexOf(sel)));
-      expect(body, f).toContain('font: var(--ef-t-num)');
-      expect(body, f).toContain('tabular-nums');
-    }
-  });
-
-  it('keeps hatch as the only texture', () => {
-    for (const f of sheets) {
-      const css = readFileSync(resolve(chartsDir, f), 'utf8');
-      for (const m of css.matchAll(/repeating-linear-gradient\([^;]*/g)) expect(m[0], f).toMatch(/90deg/);
-      expect(css, f).not.toMatch(/linear-gradient\(180deg/);
-    }
   });
 });

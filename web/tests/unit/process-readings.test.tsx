@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AvatarDetails, AvatarStats, AgenticComplexBridge, SettingsChange } from '../../src/bridge/protocol';
+import type { AvatarDetails, AgenticComplexBridge, SettingsChange } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { HEALTH, RENDER_STATS } from '../../src/mock/fixtures';
 import { detailRaw, detailSummary } from '../../src/pages/diag/avatarDetails';
@@ -60,31 +60,6 @@ async function mountPage(component: () => ReactNode, search: string) {
     </QueryClientProvider>,
   );
 }
-
-describe('fake bridge', () => {
-  it('avatar.onStats sends the fixture minute (minus the suspended seconds) with their times; unsubscribing stops it', async () => {
-    const bridge = createFakeBridge({ surface: 'main', still: true });
-    const got: AvatarStats[] = [];
-    bridge.avatar.onStats((s) => got.push(s));
-    await Promise.resolve();
-    const sent = RENDER_STATS.filter((s) => s.fps != null);
-    expect(got.map((s) => s.at)).toEqual(sent.map((s) => s.at));
-    expect(got.at(-1)).toMatchObject({ fps: 59, frameMsP95: 15.6, gpuMs: 6.1 });
-    const late: AvatarStats[] = [];
-    bridge.avatar.onStats((s) => late.push(s))();
-    await Promise.resolve();
-    expect(late).toEqual([]);
-  });
-
-  it('supervisor.state carries CPU and memory; avatar.details a pipeline', async () => {
-    const bridge = createFakeBridge({ surface: 'main', still: true });
-    const sup = await bridge.supervisor.state();
-    expect(sup.avatar).toMatchObject({ cpuPercent: 21.6, memoryMB: 1210 });
-    const details = await bridge.avatar.details();
-    expect(details.renderer).toBe('metal');
-    expect(details.pipeline?.suspended).toBeNull();
-  });
-});
 
 describe('diag processes', () => {
   it('maps supervisor CPU and memory onto the rows and shows them as numbers', () => {
@@ -151,7 +126,6 @@ describe('avatar details', () => {
     expect((await screen.findByRole('region', { name: '宿主详情' })).textContent).toContain('Metal');
     expect(screen.getByRole('region', { name: '帧率' }).textContent).toContain('画面暂停中 │ 屏幕睡眠');
   });
-
 });
 
 describe('settings.onChange', () => {

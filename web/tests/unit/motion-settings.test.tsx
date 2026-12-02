@@ -7,14 +7,11 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
-import { demoNative } from '../../src/mock/settings';
 import type { Toast } from '../../src/features/character/feedback';
 import type { MotionGraph } from '../../src/pages/character/motions/graph';
 import { laneText } from '../../src/pages/character/motions/LoopMap';
 import { MotionSettings } from '../../src/pages/character/motions/MotionSettings';
 import { poolsOf } from '../../src/pages/character/motions/pools';
-import { CHAR_SECTIONS } from '../../src/pages/character/sections';
-import { SettingRows } from '../../src/pages/character/SettingRows';
 import { click, FIDGET, IDLE, mount, PAT, PONDER, pool, row, rows, save, setWeight, THINK, tierUse, toEvent, WAVE, weight } from './chainPage';
 
 let bridge: AgenticComplexBridge;
@@ -228,13 +225,5 @@ describe('编排', () => {
     expect(screen.getByRole('group', { name: '保存动作设置' }).textContent).toContain('角色进程未运行 │ 只读');
     await toEvent('click.head');
     expect(rows()).toEqual([PAT]);
-  });
-});
-
-describe('设定 → 行为', () => {
-  it('has no 动作 section: the chains live on the character page\'s 动作 pane', async () => {
-    expect(CHAR_SECTIONS.some((s) => s.title === '动作')).toBe(false);
-    render(<SettingRows n={await demoNative(null)} tab="behavior" set={vi.fn()} setMany={vi.fn()} pending={new Set()} failed={{}} offline={false} toast={vi.fn()} />);
-    expect(screen.queryByRole('region', { name: '动作' })).toBeNull();
   });
 });

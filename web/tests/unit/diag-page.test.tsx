@@ -9,10 +9,9 @@ import { DIAG_STATE_KEY } from '../../src/data/diag';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { Turn } from '../../src/domain';
 import { isoWithOffset } from '../../src/domain/units';
-import { DIAG_STATE, TRACE_TURNS } from '../../src/mock/diag';
+import { DIAG_STATE } from '../../src/mock/diag';
 import { ToastHost } from '../../src/shell/toast';
-import { NOW, WIRE_TURNS } from '../../src/mock/fixtures';
-import { C1_TURNS } from '../../src/mock/fixtures/chatDemo';
+import { NOW } from '../../src/mock/fixtures';
 import { flowOf, pathOf } from '../../src/pages/diag/flow';
 import { bucketsOf } from '../../src/pages/diag/HourBars';
 import { DiagPage } from '../../src/pages/diag/Page';
@@ -222,14 +221,6 @@ describe('diag restart', () => {
     await waitFor(() => expect(screen.getByText('■ 重启失败')).toBeTruthy());
     expect(document.body.textContent).not.toContain('已重启');
     expect(screen.getByText('后台服务未能重新启动')).toBeTruthy();
-  });
-});
-
-describe('diag mock', () => {
-  it('a /trace/turns row carries the same turn_id as the conversation turn', () => {
-    const ids = new Set(TRACE_TURNS.map((r) => r.turn_id));
-    for (const t of WIRE_TURNS) expect(ids).toContain(t.turn_id);
-    for (const t of C1_TURNS.filter((x) => x.source === 'text')) expect(ids).toContain(t.turn_id);
   });
 });
 

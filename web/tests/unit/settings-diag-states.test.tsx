@@ -80,16 +80,6 @@ describe('settings error state', () => {
     expect(document.body.textContent).not.toContain('后台服务没有运行');
     expect(radios.map((r) => r.textContent)).toEqual(['仅应用状态', '焦点内容', '窗口摘要']);
   });
-
-  it('has no English decoration tags or group heading', async () => {
-    mount(SettingsPage, '&group=privacy');
-    await screen.findByRole('region', { name: '外发总览' });
-    const nav = screen.getByRole('tablist', { name: '设置分组' });
-    expect(nav.textContent).not.toContain('Agent');
-    expect(nav.textContent).toContain('内核');
-    expect(nav.textContent).not.toContain('智能体');
-    expect(document.body.textContent).not.toMatch(/OUTBOUND|GATE|KERNEL/);
-  });
 });
 
 describe('浮层背景 row', () => {

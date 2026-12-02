@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApprovalCard, DecisionBar } from '../../src/features/approval';
 import { ArtifactList } from '../../src/features/delivery';
@@ -42,15 +42,6 @@ describe('DecisionBar', () => {
 });
 
 describe('ApprovalCard', () => {
-  it('drops the paper card, tape and eyebrow and keeps its buttons inside', () => {
-    const { container } = render(<ApprovalCard approval={pick(APPROVALS, A2)} position={{ index: 2, total: 3 }} />);
-    expect(container.querySelector('[data-stub="PaperCard"]')).toBeNull();
-    expect(container.textContent).not.toMatch(/APPROVAL|\/\/|悬停不暂停/);
-    const card = container.querySelector('[data-stub="ApprovalCard"]') as HTMLElement;
-    expect(within(card).getByRole('button', { name: /批准/ })).toBeTruthy();
-    expect(card.querySelector('[data-stub="DecisionBar"]')).not.toBeNull();
-  });
-
   it('labels the dangerous approve button just 批准', () => {
     render(<ApprovalCard approval={pick(APPROVALS, A1)} />);
     expect(screen.getByRole('button', { name: '批准' })).toBeTruthy();

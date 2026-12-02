@@ -1,17 +1,7 @@
-import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import { collectErrors, saveShot } from './shots.ts';
 
 // 控制台 on its own console panel. Demo states run on the fake bridge; the wiring tests swap in a bridge that records
 // every call, so each control is checked against the op it sends.
-
-const shotsDir = fileURLToPath(new URL('../../.shots/', import.meta.url));
-
-const DEMOS = [
-  { name: 'console', mode: 'console', path: '/console' },
-  { name: 'console-offline', mode: 'console', path: '/console' },
-  { name: 'empty', mode: 'console', path: '/console' },
-] as const;
 
 type Call = { op: string; args: unknown[] };
 
@@ -76,25 +66,6 @@ const CONSOLE_PRESENCE = {
   additional_sessions: 1,
   pending: { approvals: [{ id: 'a1' }, { id: 'a2' }], approvals_more: 0, questions: [{ id: 'q1' }], questions_more: 0 },
 };
-
-for (const theme of ['dark', 'light'] as const) {
-  for (const demo of DEMOS) {
-    test(`${theme} ${demo.name}: renders without errors`, async ({ page }, info) => {
-      const errors = collectErrors(page);
-      await open(page, { demo: demo.name, theme }, demo.path);
-      const slot = page.locator(`[data-surface-root="${demo.path.slice(1)}"] [data-slot="${demo.mode}"]`);
-      await expect(slot).toBeVisible();
-      await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
-      if (demo.mode === 'console') await expect(slot.locator('[lang="en"]')).toHaveCount(0);
-      if (demo.mode === 'console') await expect(slot.getByRole('button', { name: /打开主窗口/ })).toBeVisible();
-      if (demo.name === 'console') await expect(slot.locator('[data-sec="waiting"]')).toBeVisible();
-      if (demo.name === 'console-offline') await expect(slot.locator('[data-fix="后台"]')).toContainText('重启后台');
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      await saveShot(page, { path: `${shotsDir}${info.project.name}/tune-panel-${theme}-${demo.name}.png`, omitBackground: true });
-      expect(errors).toEqual([]);
-    });
-  }
-}
 
 test('menu bar: pending approvals, questions and reviews lead to the 每日简报 switch while only AI 对话 runs', async ({ page }) => {
   const calls = await recordBridge(page, { 'desktop.onCommand': { kind: 'openConsole' }, 'desktop.onState': desktopState(), 'desktop.onPresence': CONSOLE_PRESENCE });

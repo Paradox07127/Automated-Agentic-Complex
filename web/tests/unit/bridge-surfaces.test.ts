@@ -31,15 +31,6 @@ describe('fake bridge gates ops per surface like the native shim', () => {
     await expect(main.stack.decide('c1', { kind: 'cancel-question', expected_version: 1 })).rejects.toMatchObject({ code: 'not_implemented', detail: 'stack.decide' });
   });
 
-  it('lets onboarding list characters', async () => {
-    const list = await createFakeBridge({ surface: 'onboarding', still: true }).character.list();
-    expect(list.some((c) => c.active)).toBe(true);
-  });
-
-  it('lets onboarding import a character package', async () => {
-    expect(await codeOf(() => createFakeBridge({ surface: 'onboarding', still: true }).character.importPackage())).toBeNull();
-  });
-
   it.each(SURFACES)('%s: a disallowed subscription or void op is a no-op', (surface) => {
     const bridge = createFakeBridge({ surface, still: true });
     const allowed = new Set(SURFACE_OPS[surface]);

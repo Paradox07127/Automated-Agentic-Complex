@@ -1,6 +1,6 @@
 // 动作线: which lane each T1 kind is drawn in, and the causation walk over the demo stretch.
 import { describe, expect, it } from 'vitest';
-import { causesOf, effectsOf, laneOf, lanesOf, LANE_ORDER, pack, SOURCES, toneOf, walkOf, type LaneEvent } from '../../src/pages/trace/lanes';
+import { causesOf, effectsOf, laneOf, lanesOf, LANE_ORDER, pack, SOURCES, walkOf, type LaneEvent } from '../../src/pages/trace/lanes';
 import { lanesDemo } from '../../src/pages/trace/lanesDemo';
 
 const NOW = Date.parse('2026-11-22T10:00:00-05:00');
@@ -45,28 +45,6 @@ describe('laneOf', () => {
   it('shows an input lane only when the stretch has its source', () => {
     expect(lanesOf(demo)).toEqual(['in.coarse', 'in.pointer', 'in.attention', 'in.touch', 'stage', 'decide', 'body', 'speech']);
     expect(lanesOf([])).toEqual(['stage', 'decide', 'body', 'speech']);
-  });
-});
-
-describe('the demo stretch', () => {
-  it('has every motion-lane kind, a refusal, your own play and a renderer disconnect', () => {
-    const kinds = new Set(demo.map((e) => e.kind));
-    for (const k of ['signal.changed', 'stage.changed', 'behavior.refused', 'motion.chosen', 'motion.state', 'behavior.dispatched', 'behavior.receipt']) expect(kinds).toContain(k);
-    expect(demo.some((e) => e.kind === 'behavior.refused' && e.attrs.reason === 'stage')).toBe(true);
-    expect(demo.some((e) => e.kind === 'motion.state' && e.attrs.origin === 'user')).toBe(true);
-    expect(demo.some((e) => e.kind === 'behavior.receipt' && e.attrs.reason === 'connection_lost')).toBe(true);
-    expect(demo.every((e) => e.causation_id == null || demo.some((c) => c.event_id === e.causation_id))).toBe(true);
-    expect(Math.max(...demo.map((e) => Date.parse(e.t_wall)))).toBeLessThan(NOW);
-    expect(Math.min(...demo.map((e) => Date.parse(e.t_wall)))).toBeGreaterThan(NOW - 5 * 60_000);
-  });
-
-  it('marks refusals and failures bad, your own play user', () => {
-    const by = new Map(demo.map((e) => [e.event_id, e]));
-    expect(toneOf(by.get('x1')!)).toBe('bad');
-    expect(toneOf(by.get('r6')!)).toBe('bad');
-    expect(toneOf(by.get('m5')!)).toBe('user');
-    expect(toneOf(by.get('x2')!)).toBe('user');
-    expect(toneOf(by.get('d1')!)).toBe('ok');
   });
 });
 

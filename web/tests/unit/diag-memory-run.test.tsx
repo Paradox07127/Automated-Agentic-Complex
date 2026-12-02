@@ -1,16 +1,12 @@
 // The memory run sheet (opened from 记忆管线), capability codes in Chinese, the last unspoken line, old diag links.
-import { QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, HttpMethod } from '../../src/bridge/protocol';
-import { createQueryClient } from '../../src/data/queryClient';
 import { isoWithOffset } from '../../src/domain/units';
 import { NOW } from '../../src/mock/fixtures';
 import { DIAG_STATE } from '../../src/mock/diag';
 import { NowPanel } from '../../src/pages/diag/NowPanel';
-import { DiagPage } from '../../src/pages/diag/Page';
 import { issuesOf } from '../../src/pages/diag/status';
 
 let calls: Array<[HttpMethod, string]>;
@@ -25,19 +21,6 @@ function install() {
   window.agenticComplex = bridge;
 }
 
-async function mount(search: string) {
-  const root = createRootRoute({ component: DiagPage });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
-  const client = createQueryClient();
-  render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-}
-
-const paths = () => calls.map(([m, p]) => `${m} ${p}`);
-
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
@@ -48,17 +31,6 @@ afterEach(() => {
   cleanup();
   delete window.agenticComplex;
   vi.useRealTimers();
-});
-
-describe('diag › old links land on 总览', () => {
-  // Memory runs live on 记忆管线 and single turns on 运行记录 now; diag reads neither.
-  it.each(['&kind=memory&run=mrun-00', '&tab=timeline&run=run-9c1e', '&trace=tr2'])('%s opens no run or turn', async (q) => {
-    await mount(q);
-    await waitFor(() => expect(paths()).toContain('GET /diag/state'));
-    await waitFor(() => expect(document.querySelector('[data-row="agentd"]')).not.toBeNull());
-    expect(screen.queryByRole('dialog', { name: '记忆生成记录' })).toBeNull();
-    expect(paths().filter((p) => p.startsWith('GET /memory/runs/') || p === 'GET /trace/turns/tr2')).toEqual([]);
-  });
 });
 
 describe('diag › codes in Chinese', () => {

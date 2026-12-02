@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HeaderSlotContext, BottomBarSlot } from '../../src/shell/headerSlot';
 import { Fold, MoreLines, Sheet, Tabs } from '../../src/ui';
-import { ExpandRow, GameTable } from '../../src/ui/game';
+import { ExpandRow, GameTable, type GameTableColumn, type GameTableRow } from '../../src/ui/game';
+import { stubMatchMedia } from './mediaStub';
 
 afterEach(cleanup);
 
@@ -215,6 +216,56 @@ describe('Sheet', () => {
     } finally {
       window.matchMedia = was;
     }
+  });
+
+  it('keeps its children, and what was typed in them, when the window crosses dockFrom either way', () => {
+    const media = stubMatchMedia(new Set(['(min-width: 1100px)']));
+    render(
+      <Sheet open title="详情" dockFrom={1100}>
+        <input aria-label="备注" defaultValue="" />
+      </Sheet>,
+    );
+    const box = screen.getByRole<HTMLInputElement>('textbox', { name: '备注' });
+    fireEvent.change(box, { target: { value: 'abc' } });
+    act(() => media.set('(min-width: 1100px)', false));
+    expect(screen.getByRole('dialog', { name: '详情' }).contains(box)).toBe(true);
+    expect(box.value).toBe('abc');
+    act(() => media.set('(min-width: 1100px)', true));
+    expect(screen.getByRole('complementary', { name: '详情' }).contains(box)).toBe(true);
+    expect(box.value).toBe('abc');
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('GameTable controlled rows', () => {
+  const COLS: GameTableColumn[] = [{ key: 'what', label: '写了什么', width: 'minmax(0, 1fr)' }];
+  const ROWS: GameTableRow[] = [
+    { id: 'a', cells: { what: '第一行' }, body: '甲的展开体' },
+    { id: 'b', cells: { what: '第二行' }, body: '乙的展开体' },
+  ];
+
+  it('opens the rows `expanded` names and reports a toggle without opening by itself', () => {
+    const seen: string[][] = [];
+    const { rerender } = render(<GameTable label="记录" columns={COLS} rows={ROWS} expanded={['b']} onExpandedChange={(ids) => seen.push(ids)} />);
+    expect(screen.queryByText('甲的展开体')).toBeNull();
+    expect(screen.getByText('乙的展开体')).toBeTruthy();
+    fireEvent.click(screen.getByText('第一行'));
+    expect(seen).toEqual([['b', 'a']]);
+    expect(screen.queryByText('甲的展开体')).toBeNull();
+    rerender(<GameTable label="记录" columns={COLS} rows={ROWS} expanded={['a']} onExpandedChange={(ids) => seen.push(ids)} />);
+    expect(screen.getByText('甲的展开体')).toBeTruthy();
+    expect(screen.queryByText('乙的展开体')).toBeNull();
+  });
+
+  it('selects a row without a body by a click, and one with a body as it toggles', () => {
+    const onSelect = vi.fn();
+    const rows: GameTableRow[] = [{ id: 'plain', cells: { what: '没有展开体' } }, ...ROWS];
+    render(<GameTable label="记录" columns={COLS} rows={rows} onSelect={onSelect} />);
+    fireEvent.click(screen.getByText('没有展开体'));
+    expect(onSelect).toHaveBeenLastCalledWith('plain');
+    fireEvent.click(screen.getByText('第一行'));
+    expect(onSelect).toHaveBeenLastCalledWith('a');
+    expect(screen.getByText('甲的展开体')).toBeTruthy();
   });
 });
 

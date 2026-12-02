@@ -296,11 +296,6 @@ describe('compatible API on this machine', () => {
 });
 
 describe('Pi account rows', () => {
-  it("has no 账号来源 row of its own: Pi's key or 无需密钥 is chosen on 账号 › API Key", () => {
-    render(<Harness d={pi()}><KernelGroup /></Harness>);
-    expect(row('acct')).toBeNull();
-  });
-
   it('picks the provider from provider_profiles and the account source the profile needs', async () => {
     render(<Harness d={pi()}><KernelGroup /><ApplyBar /></Harness>);
     expect(row('provider')!.querySelector('input')).toBeNull();

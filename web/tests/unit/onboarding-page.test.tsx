@@ -4,7 +4,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, OnboardingOps, OnboardingState } from '../../src/bridge/protocol';
-import { demoOps } from '../../src/pages/onboarding/demo';
 import { stepMarks } from '../../src/pages/onboarding/marks';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
 import { CHATGPT, MODELS } from '../../src/mock/fixtures/modelSettings';
@@ -427,18 +426,6 @@ describe('onboarding page', () => {
     fail = false;
     fireEvent.click(within(alert.closest('[role="alert"]') as HTMLElement).getByRole('button', { name: '重试' }));
     await roster();
-  });
-});
-
-describe('onboarding demo layer', () => {
-  const base = () => createFakeBridge({ surface: 'onboarding', still: true }).onboarding;
-
-  it('opens later steps with the steps before them passed, and fails on state=error', async () => {
-    expect((await demoOps(base(), 'chat', null).state()).step).toBe(2);
-    const done = await demoOps(base(), 'done', null).state();
-    expect(done.step).toBe(4);
-    expect(done.steps.map((s) => s.result)).toEqual(['done', 'done', 'done', 'todo']);
-    await expect(demoOps(base(), null, 'error').state()).rejects.toMatchObject({ code: 'offline' });
   });
 });
 

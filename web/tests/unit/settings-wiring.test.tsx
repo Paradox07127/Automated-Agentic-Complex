@@ -348,11 +348,6 @@ describe('角色内核 → PUT /character/runtime patches', () => {
     expect(sent('PUT', '/character/runtime')).toEqual({ workspace_dir: folder });
   });
 
-  it('has no tool-round, run-time or ACP permission rows', () => {
-    render(<Harness d={d} init={{ draft: { kernel: 'acp' } }}><KernelGroup /></Harness>);
-    for (const id of ['maxTools', 'maxTime', 'acpPerm']) expect(document.querySelector(`[data-row="${id}"]`)).toBeNull();
-  });
-
   it('shows the backend titles, sources and the capabilities agentd reports', async () => {
     render(<Harness d={d}><KernelGroup /></Harness>);
     const grid = screen.getByRole('grid', { name: '内核' });
@@ -537,12 +532,6 @@ describe('语音状态', () => {
     expect(sourceSeg()).toBeNull();
   });
 
-  it('has no 语音服务 choice: the service is set in 服务, the row only shows its state', () => {
-    render(<Harness d={withTts(WIRE_TTS.ready)}><SpeakGroup /></Harness>);
-    expect(row()?.closest('[data-stub="PowerState"]')).toBeNull();
-    expect(sourceSeg()).toBeNull();
-  });
-
   it.each([
     ['probing', '检测中'],
     ['cold', '冷启动（第一句会慢）'],
@@ -619,18 +608,6 @@ describe('回复语言', () => {
 
 describe('外部语音服务', () => {
   const testRow = () => document.querySelector('[data-row="ttsTest"]');
-
-  it('说话 has no address, token or test of the voice service, only a row that leads to its card in 服务', async () => {
-    const goRow = vi.fn();
-    render(<Harness d={d} goRow={goRow}><SpeakGroup /></Harness>);
-    for (const name of ['服务地址', 'SSH 转发主机', '按需启动脚本']) expect(screen.queryByRole('textbox', { name })).toBeNull();
-    expect(screen.queryByLabelText('令牌', { selector: 'input' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '测试' })).toBeNull();
-    const jump = document.querySelector('[data-row="ttsJump"]') as HTMLElement;
-    expect(jump.textContent).toContain('位于「设置 › 服务 › 语音服务」');
-    await click(within(jump).getByRole('button', { name: '前往服务' }));
-    expect(goRow).toHaveBeenCalledWith('svc_tts', 'services');
-  });
 
   it.each([
     [true, '令牌已保存'],

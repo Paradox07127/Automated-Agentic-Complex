@@ -1,10 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { collectErrors, saveShot } from './shots.ts';
+import { collectErrors } from './shots.ts';
 
 // 已关闭 / 未接入: the board or strip reads as a status, its button takes focus and jumps to the settings row,
 // page content is inert, and the breathing rings stop under still.
-
-const shot = (page: Page, name: string) => saveShot(page, { path: `.shots/${test.info().project.name}/power-state-${name}.png` });
 
 const running = (page: Page) => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length);
 
@@ -22,7 +20,6 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(inert).toHaveCount(d.endsWith('page') ? 1 : 0);
       if (d.endsWith('page')) await expect(page.getByText('按项目分组，不要按日期。')).toBeVisible();
       expect(await running(page)).toBe(0);
-      await shot(page, `${d}-${theme}`);
       expect(errors).toEqual([]);
     });
   }

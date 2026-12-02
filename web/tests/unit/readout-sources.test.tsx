@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { act as flush, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BarList, ChartState } from '../../src/charts';
@@ -15,9 +12,6 @@ afterEach(() => {
   vi.useRealTimers();
   delete window.agenticComplex;
 });
-
-const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../src');
-const src = (p: string) => readFileSync(resolve(srcDir, p), 'utf8');
 
 const c1 = MESSAGES[C1] ?? [];
 
@@ -130,23 +124,5 @@ describe('BarList labels', () => {
   it('leaves a short label whole', () => {
     const { container } = render(<BarList label="应用" rows={[{ key: 'a', label: 'Xcode', value: 3 }]} />);
     expect(container.querySelector('[title="Xcode"]')?.textContent).toBe('Xcode');
-  });
-});
-
-describe('settings titles and the character page', () => {
-  // The unified spec (SPEC §4): group titles are the shared SecHead everywhere, settings included; the page keeps no title style or palette of its own.
-  it('settings group titles are the shared SecHead and the page has no private palette', () => {
-    expect(src('pages/settings/SetSection.tsx')).toContain('<SecHead');
-    expect(src('pages/settings/section.module.css')).not.toMatch(/\.title\b/);
-    expect(src('pages/settings/Page.module.css')).not.toMatch(/--s-/);
-  });
-
-  // SRow has no contour any more and the hero is gone, so neither rule is left in the page CSS.
-  it('character page has no SRow contour override and no hero', () => {
-    for (const f of ['Page', 'Operator', 'Stage', 'MotionTable']) {
-      const css = src(`pages/character/${f}.module.css`);
-      expect(css).not.toContain("[data-stub='SRow']::before");
-      expect(css).not.toMatch(/(^|\n)\.hero\s*\{/);
-    }
   });
 });

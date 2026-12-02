@@ -1,6 +1,4 @@
-import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import { saveShot } from './shots.ts';
 
 // Main and the desktop panels follow the system appearance; the shell header and sidebar carry no decoration.
 
@@ -31,23 +29,6 @@ test('main theme= in the URL wins over the system appearance', async ({ page }) 
   await page.goto('main.html#/overview?still=1&theme=dark');
   await expect(page.locator('main[data-route-id="overview"]')).toBeVisible();
   await expect.poll(() => theme(page)).toBe('dark');
-});
-
-test('dark shell screenshots for review', async ({ page }, info) => {
-  const dir = fileURLToPath(new URL(`../../.shots/${info.project.name}/`, import.meta.url));
-  await page.emulateMedia({ colorScheme: 'dark' });
-  for (const [name, hash] of [
-    ['b0-overview-dark', '#/overview?still=1'],
-    ['b0-chat-dark', '#/chat?plugins=all&still=1'],
-    ['b0-palette-dark', '#/overview?still=1&demo=palette'],
-  ] as const) {
-    await page.goto('about:blank');
-    await page.goto(`main.html${hash}`);
-    await expect(page.locator('main[data-route-id]')).toBeVisible();
-    await expect.poll(() => theme(page)).toBe('dark');
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    await saveShot(page, { path: `${dir}${name}.png` });
-  }
 });
 
 test("Q and E step through the page's own tabs and wrap, do nothing while typing, and Esc goes home", async ({ page }) => {

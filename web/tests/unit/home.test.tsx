@@ -8,7 +8,6 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { APPROVALS, pick } from '../../src/mock/fixtures';
 import { A2, A3, S_9A41 } from '../../src/mock/fixtures/ids';
-import { demos } from '../../src/pages/home/demos';
 import { Disc } from '../../src/pages/home/Disc';
 import { BANNER, BAR_SLOTS, CARD, CLOSE, COUNTERS, leftTiles, listKey, QUIT, STAGE, TOP_ICONS, type Box } from '../../src/pages/home/geometry';
 import { HomePage } from '../../src/pages/home/Page';
@@ -67,11 +66,6 @@ describe('home route', () => {
     expect(pageRoutes[0]?.id).toBe('home');
     expect(pageRoutes[0]?.hotkey).toBe('⌘0');
     expect(pageRoutes.find((r) => r.id === 'overview')?.hotkey).toBe('⌘1');
-  });
-
-  it('has the normal, loading, empty, error and still demos', () => {
-    const params = demos.map((d) => d.params);
-    for (const p of [{}, { state: 'loading' }, { state: 'empty' }, { state: 'error' }, { still: '1' }]) expect(params).toContainEqual(p);
   });
 });
 

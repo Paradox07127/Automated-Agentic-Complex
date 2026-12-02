@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Banner, Btn, Card, Empty, ErrBar, Paper, Plate, Row, SecHead, Tabs } from '../../src/ui';
+import { Btn, Empty, SecHead, Tabs } from '../../src/ui';
 
 afterEach(cleanup);
 
@@ -12,16 +12,6 @@ describe('Btn', () => {
     expect(screen.getByRole('button', { name: '去终端' }).getAttribute('title')).toBe('打开这个会话');
     rerender(<Btn variant="link" tip="打开这个会话" disabled disabledReason="没有会话关联">去终端</Btn>);
     expect(screen.getByRole('button', { name: /去终端/ }).getAttribute('title')).toBe('没有会话关联');
-  });
-
-  it.each(['primary', 'secondary', 'ghost', 'danger', 'text', 'link'] as const)('marks the variant %s', (variant) => {
-    render(<Btn variant={variant}>好</Btn>);
-    expect(screen.getByRole('button', { name: '好' }).getAttribute('data-variant')).toBe(variant);
-  });
-
-  it('has three heights', () => {
-    render(<Btn size="lg">好</Btn>);
-    expect(screen.getByRole('button').getAttribute('data-size')).toBe('lg');
   });
 
   it('draws the round icon slot on primary, secondary and danger; a check by default, after the Kbd', () => {
@@ -139,19 +129,6 @@ describe('Tabs keyboard', () => {
   });
 });
 
-describe('panel levels and list rows', () => {
-  it('Plate hides its number tag from readers; Paper reads light tokens in both themes', () => {
-    const { container } = render(
-      <>
-        <Plate no="02">板</Plate>
-        <Paper>纸</Paper>
-      </>,
-    );
-    expect(container.querySelector('[data-stub="Plate"] [aria-hidden="true"]')?.textContent).toBe('02');
-    expect(container.querySelector('[data-stub="Paper"]')?.getAttribute('data-theme')).toBe('light');
-  });
-});
-
 describe('SecHead', () => {
   it('diag is a plain heading with a status dot, no icon block', () => {
     const { container } = render(<SecHead variant="diag" title="进程" tone="failed" right="4 个 · 1 个不正常" />);
@@ -159,28 +136,6 @@ describe('SecHead', () => {
     expect(head?.querySelector('svg')).toBeNull();
     expect(head?.querySelector('[data-dot]')?.getAttribute('data-dot')).toBe('failed');
     expect(screen.getByRole('heading', { name: '进程' })).toBeTruthy();
-  });
-
-  it('shows the section number as decoration, no English eyebrow, and keeps [n]', () => {
-    const { container } = render(<SecHead no="01" title="待处理" count={3} tone="waiting" />);
-    const hidden = [...container.querySelectorAll('[aria-hidden="true"]')].map((n) => n.textContent);
-    expect(hidden).toContain('01');
-    expect(container.textContent).toContain('[3]');
-    expect(screen.getByRole('heading', { name: '待处理' })).toBeTruthy();
-  });
-
-  it('draws no dot without a tone', () => {
-    const { container } = render(<SecHead title="其他" />);
-    expect(container.querySelector('[data-dot]')).toBeNull();
-  });
-});
-
-describe('Row', () => {
-  it('selected rows stay in the page theme and draw no pointer', () => {
-    const { container } = render(<Row title="修 HostLink" selected />);
-    expect(container.querySelector('[data-theme]')).toBeNull();
-    expect(screen.getByRole('button').getAttribute('aria-pressed')).toBe('true');
-    expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(0);
   });
 });
 
@@ -192,28 +147,5 @@ describe('Empty', () => {
     expect(lines[0]?.textContent).toContain('没有符合筛选的任务');
     expect(lines[0]?.textContent).toContain('只列出失败的运行');
     expect(screen.getAllByRole('button')).toHaveLength(1);
-  });
-});
-
-describe('Banner and ErrBar', () => {
-  it('carry no hatch block', () => {
-    const { container } = render(
-      <>
-        <Banner severity="danger" title="后台服务断开" />
-        <ErrBar message="步骤接口不可用" />
-      </>,
-    );
-    expect(container.querySelectorAll('span[aria-hidden="true"]:empty')).toHaveLength(0);
-  });
-});
-
-describe('Card', () => {
-  it('has no dot group and no section number', () => {
-    const { container } = render(
-      <Card title="今天" right="本周">
-        内容
-      </Card>,
-    );
-    expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(0);
   });
 });

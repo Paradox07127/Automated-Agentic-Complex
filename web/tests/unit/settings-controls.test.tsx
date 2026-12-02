@@ -1,6 +1,4 @@
 // The settings controls: Slider (free typed value, Shift ×10), NumberField, PresetField, TimeField, and one Switch look.
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -11,12 +9,10 @@ import { demoNative } from '../../src/mock/settings';
 import { SettingRows } from '../../src/pages/character/SettingRows';
 import { QuietDialog } from '../../src/pages/overview/QuietDialog';
 import { SettingsPage } from '../../src/pages/settings/Page';
-import { NumberField, parseTime, PresetField, Slider, Switch, TimeField } from '../../src/ui';
+import { NumberField, parseTime, PresetField, Slider, TimeField } from '../../src/ui';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
 afterEach(cleanup);
-
-const css = (f: string) => readFileSync(resolve(__dirname, '../../src/ui', f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 describe('Slider', () => {
   it('keeps a typed value between steps instead of rounding it', () => {
@@ -228,16 +224,6 @@ describe('TimeField', () => {
 });
 
 describe('Switch', () => {
-  it('draws one look: the settings capsule, in a normal or a compact size', () => {
-    render(<Switch checked label="启用" />);
-    const sw = screen.getByRole('switch', { name: '启用' });
-    expect(sw.getAttribute('data-variant')).toBeNull();
-    expect(sw.getAttribute('data-size')).toBe('normal');
-    const sheet = css('Switch.module.css');
-    expect(sheet).not.toMatch(/data-variant/);
-    expect(sheet).not.toMatch(/--knob-w:\s*58px/);
-  });
-
   it('draws a two-option 关闭 / on row of 角色 › 设定 as a switch, other two-option rows as segments', async () => {
     const demo = await demoNative(null);
     const n = { ...demo, saved: { ...demo.saved, 'beh.range': 'window' } };

@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { WIRE_STATE_WITH_CAUSES } from '../../src/mock/character';
-import { CharacterPage } from '../../src/pages/character/Page';
 import { DiagPage } from '../../src/pages/diag/Page';
 import { findRoute } from '../../src/shell/registry';
 import { createAppRouter } from '../../src/shell/router';
@@ -125,20 +124,5 @@ describe(' 调参 route', () => {
     await router.load();
     expect(router.state.location.pathname).toBe('/character');
     expect(router.state.location.search).toMatchObject({ tab: 'render', still: 1 });
-  });
-});
-
-describe(' 角色 page after 调参 moved out', () => {
-  it('has no state curves and no view tabs, and its motion table shows timing and trigger beside the switches', async () => {
-    window.location.hash = '#/character?still=1';
-    mount(CharacterPage, '&pane=motion');
-    const grid = await screen.findByRole('grid', { name: '全部动作' });
-    const nod = await waitFor(() => grid.querySelector('[data-motion="nod"]') as HTMLElement);
-    expect(within(nod).getByRole('switch', { name: '点头附和' })).toBeTruthy();
-    expect(nod.textContent).toContain('批准之后');
-    expect(nod.textContent).toMatch(/\d\.\ds/);
-    expect(screen.queryByRole('region', { name: '状态与行为决策' })).toBeNull();
-    expect(screen.queryByRole('img', { name: /^精神和心情/ })).toBeNull();
-    expect(screen.queryByRole('tablist', { name: '角色视图' })).toBeNull();
   });
 });

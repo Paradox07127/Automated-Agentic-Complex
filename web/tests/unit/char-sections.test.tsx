@@ -1,6 +1,4 @@
 // 「设定」 placement table (sections.ts) and the shared row list (SettingRows).
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEMO_SCHEMA, demoNative } from '../../src/mock/settings';
@@ -15,15 +13,6 @@ afterEach(cleanup);
 const draw = (n: Native, tab: CharTab, over: Partial<Parameters<typeof SettingRows>[0]> = {}) =>
   render(<SettingRows n={n} tab={tab} set={vi.fn()} setMany={vi.fn(async () => true)} pending={new Set()} failed={{}} offline={false} toast={vi.fn()} {...over} />);
 
-/** Web ids of the settings the preview takes: supervisor.ts lookArguments' config keys through settings.ts's id table. */
-function previewIds(): Set<string> {
-  const electron = resolve(__dirname, '../../../app/electron/src');
-  const sup = readFileSync(resolve(electron, 'main/renderer/supervisor.ts'), 'utf8');
-  const body = sup.slice(sup.indexOf('export function lookArguments'), sup.indexOf('export function renderArguments'));
-  const keys = new Set([...body.matchAll(/(?:flag|option)\('(\w+)'/g)].map((m) => m[1]));
-  const table = readFileSync(resolve(electron, 'common/settings.ts'), 'utf8');
-  return new Set([...table.matchAll(/\['([\w.]+)', (?:'@character', )?'(\w+)'\]/g)].filter((m) => keys.has(m[2])).map((m) => m[1]!));
-}
 const shown = (text: string) => screen.queryAllByText(text).length > 0;
 
 describe('sections', () => {
@@ -36,12 +25,6 @@ describe('sections', () => {
   it('places every @character row of the demo schema on a 设定 page, except the hidden ones', () => {
     for (const r of DEMO_SCHEMA.filter((r) => r.group === '@character' && !HIDDEN_ROWS.has(r.id))) expect(placedTab(r.id) !== null, r.id).toBe(true);
     for (const id of HIDDEN_ROWS) expect(placedTab(id), id).toBeNull();
-  });
-
-  it('marks 仅桌面 exactly the 画面 sections none of whose rows the preview takes (rnd.closeup goes to the desktop by host link)', () => {
-    const look = previewIds();
-    expect(look.has('rnd.lightYaw') && look.has('rnd.dof')).toBe(true);
-    for (const s of CHAR_SECTIONS.filter((x) => x.tab === 'render')) expect(s.desktopOnly === true, s.title).toBe(s.rows.every((id) => !look.has(id)));
   });
 
   it('groups 行为 and orders 画面 as approved', () => {

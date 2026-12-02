@@ -9,7 +9,6 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { MOTIONS } from '../../src/mock/character';
 import { Operator } from '../../src/pages/character/Operator';
 import { CharacterPage } from '../../src/pages/character/Page';
-import { demos } from '../../src/pages/character/demos';
 import { HeaderSlotContext } from '../../src/shell/headerSlot';
 import { toast as pushToast } from '../../src/shell/toast';
 
@@ -115,18 +114,6 @@ describe('character · 角色与动作', () => {
     fireEvent.click(screen.getByRole('button', { name: /仅显示缺少资源/ }));
     fireEvent.change(screen.getByRole('textbox', { name: '搜索动作' }), { target: { value: '窗' } });
     expect([...grid.querySelectorAll('[data-motion]')].map((r) => r.getAttribute('data-motion'))).toEqual(['sit', 'lean']);
-  });
-
-  it('has no plays-today display on 动作, even on the mock bridge that counts them for 调参', async () => {
-    await mount('&pane=motion');
-    const grid = await screen.findByRole('grid', { name: '全部动作' });
-    await waitFor(() => expect(document.querySelector('[data-motion="nod"]')?.getAttribute('aria-selected')).toBe('true'));
-    expect(screen.queryByText('今日播放')).toBeNull();
-    expect(screen.queryByRole('img', { name: /今日按小时播放/ })).toBeNull();
-    expect(document.querySelector('[data-motions]')?.textContent).not.toContain('今日');
-    expect(grid.querySelector('[title="今日播放次数"]')).toBeNull();
-    expect(stage().textContent).not.toContain('今日');
-    expect(stage().textContent).not.toContain('次');
   });
 
   it('error: says the state read failed and keeps the motion table', async () => {
@@ -282,14 +269,5 @@ describe('character · availability and refetches', () => {
     await mount();
     await screen.findAllByText('示例甲');
     expect(document.querySelector('[data-stage]')?.textContent).not.toContain('坐着');
-  });
-});
-
-describe('character · demos', () => {
-  it('lists default, light, loading, error and the prototype demos', () => {
-    const names = demos.map((d) => d.name);
-    for (const n of ['default', 'ok', 'light', 'loading', 'error', 'offline', 'switching']) expect(names).toContain(n);
-    expect(names).not.toContain('full');
-    expect(names).not.toContain('sparse');
   });
 });

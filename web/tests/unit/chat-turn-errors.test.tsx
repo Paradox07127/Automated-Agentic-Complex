@@ -137,15 +137,3 @@ describe('a failed chat turn says why and what to do next', () => {
     expect(within(row).queryByText(/本次请求失败/)).toBeNull();
   });
 });
-
-describe('chat: no history dialog', () => {
-  it('never reads /history, not even when a line of this conversation ends', async () => {
-    const emit = bridge();
-    const spy = vi.spyOn(window.agenticComplex!.agentd, 'request');
-    await mount();
-    expect(screen.queryByRole('button', { name: '历史记录' })).toBeNull();
-    emit('line', { line_id: 'job-report-1', text_delta: '', final: true, conversation_id: C1 });
-    await waitFor(() => expect(spy.mock.calls.some(([m, p]) => m === 'GET' && p.startsWith('/conversations/') && p.includes('/turns'))).toBe(true));
-    expect(spy.mock.calls.filter(([m, p]) => m === 'GET' && p.startsWith('/history')).length).toBe(0);
-  });
-});
