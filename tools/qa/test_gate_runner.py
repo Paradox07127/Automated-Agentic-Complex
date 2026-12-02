@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import select
 import shutil
 import subprocess
@@ -547,12 +548,27 @@ class LoadSuites(unittest.TestCase):
                 self.assertEqual(locked, render if name in ('mac', 'release') else [])
                 self.assertFalse(set(render) & {item for item in items if isinstance(item, str)})
 
-    def test_dev_is_commit_without_windows_gpu_e2e_or_web_visual(self):
+    def test_dev_is_commit_with_web_smoke_for_web_visual(self):
         doc = gate.load_suites(gate.SUITES_FILE)
         dev = profile_ids(doc, 'dev')
-        self.assertEqual(dev, [sid for sid in profile_ids(doc, 'commit') if sid != 'web-visual'])
+        self.assertEqual(dev, [{'web-visual': 'web-smoke'}.get(sid, sid) for sid in profile_ids(doc, 'commit')])
         self.assertFalse([sid for sid in dev if doc['suites'][sid].get('needs')])
         self.assertEqual(doc['profiles']['dev']['empty_changes'], 'none')
+
+    def test_web_smoke_renders_home_chat_settings_and_character_on_a_web_change(self):
+        doc = gate.load_suites(gate.SUITES_FILE)
+        self.assertIn('web-smoke', gate.select(doc, ['web/src/pages/home/Home.tsx'])[0])
+        self.assertNotIn('web-smoke', gate.select(doc, ['agent/agentd/x.py'])[0])
+        run = ' '.join(doc['suites']['web-smoke']['run'])
+        grep = re.search(r"--grep '([^']+)'", run).group(1)
+        specs = re.findall(r'tests/e2e/([\w.-]+\.spec\.ts)', run)
+        self.assertEqual(specs, ['smoke.spec.ts', 'chat.spec.ts', 'settings.spec.ts', 'character.spec.ts'])
+        # One test of each spec; smoke.spec.ts's titles name the route (home is the main page).
+        for spec in specs:
+            titles = re.findall(r"^ *test\(['`]([^'`]+)['`]", (gate.RUNNER_ROOT / 'web/tests/e2e' / spec).read_text(), re.M)
+            with self.subTest(spec):
+                self.assertEqual(len([t for t in titles if re.search(grep, t.replace('${id}', 'home'))]), 1)
+        self.assertEqual(doc['suites']['web-smoke']['min_tests'], len(specs))
 
     def test_release_is_commit_then_the_mac_profile(self):
         # The private phases follow all public ones, so the merged release holds commit's and mac's suites, not their order;

@@ -1239,7 +1239,9 @@ def sweep(exe, checks, trusted):
         else:
             want = 'permission_denied' if op in NEEDS_AX and not trusted else None
         code = None if got.get('ok') else got.get('error', {}).get('code')
-        checks.expect(code == want, f'{op} with params {{}}', f'wanted {want or "success"}, got {code}')
+        # ax.focused {} reads whichever app has the system focus; one that does not answer (Universal Control) times out.
+        front = op == 'ax.focused' and want is None and code == 'ax_timeout'
+        checks.expect(code == want or front, f'{op} with params {{}}', f'wanted {want or "success"}, got {code}')
     checks.expect(helper.exit_code() == 0, 'sweep exit', '')
 
 
