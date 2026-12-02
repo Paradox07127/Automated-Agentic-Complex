@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fromInteraction, type StackCard } from '../../src/domain';
-import { approvalView, isApprovalCard, outcomeOfReceipt } from '../../src/features/approval';
+import { approvalView, isApprovalCard } from '../../src/features/approval';
 import { NOW, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTION_APPROVAL_AGENTD, WIRE_INTERACTION_APPROVAL_DANGER, WIRE_INTERACTIONS } from '../../src/mock/fixtures';
 import { A1, A2 } from '../../src/mock/fixtures/ids';
 import { stackScenario } from '../../src/mock/stack';
@@ -164,22 +164,14 @@ describe('approvalView', () => {
     ]);
   });
 
-  it('outcomeOfReceipt maps the role receipts', () => {
-    const at = NOW;
-    expect(outcomeOfReceipt('已允许', at)).toEqual({ kind: 'approved', at });
-    expect(outcomeOfReceipt('已回答：允许', at)).toEqual({ kind: 'approved', at });
-    expect(outcomeOfReceipt('已拒绝', at)).toEqual({ kind: 'denied', at, text: '已拒绝' });
-    expect(outcomeOfReceipt('已回答：拒绝', at)).toEqual({ kind: 'denied', at, text: '已回答：拒绝' });
-    expect(outcomeOfReceipt('已取消这个请求', at)).toEqual({ kind: 'denied', at, text: '已取消这个请求' });
-    expect(outcomeOfReceipt('已取消这次提问', at)).toEqual({ kind: 'denied', at, text: '已取消这次提问' });
-    expect(outcomeOfReceipt('已过期', at)).toEqual({ kind: 'expired', at });
-    expect(outcomeOfReceipt('已在别处处理', at)).toEqual({ kind: 'elsewhere', at, text: '已在别处处理' });
-    expect(outcomeOfReceipt('已回答：包含', at)).toBeNull();
-    expect(outcomeOfReceipt(undefined, at)).toBeNull();
-  });
-
   it('a role card falls back to its receipt for the outcome; its own outcome wins', () => {
-    expect(roleView(role(WIRE_INTERACTION_APPROVAL, { receipt: '已拒绝' })).outcome).toEqual({ kind: 'denied', at: NOW, text: '已拒绝' });
+    const of = (receipt: string | undefined) => roleView(role(WIRE_INTERACTION_APPROVAL, { receipt })).outcome;
+    expect(of('已允许')).toEqual({ kind: 'approved', at: NOW });
+    expect(of('已拒绝')).toEqual({ kind: 'denied', at: NOW, text: '已拒绝' });
+    expect(of('已过期')).toEqual({ kind: 'expired', at: NOW });
+    expect(of('已在其他位置处理')).toEqual({ kind: 'elsewhere', at: NOW, text: '已在其他位置处理' });
+    expect(of('已回答：包含')).toBeNull();
+    expect(of(undefined)).toBeNull();
     const outcome = { kind: 'approved' as const, at: NOW + 1 };
     expect(roleView(role(WIRE_INTERACTION_APPROVAL, { receipt: '已拒绝', outcome })).outcome).toEqual(outcome);
   });

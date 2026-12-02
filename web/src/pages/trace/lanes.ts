@@ -19,7 +19,7 @@ export interface LaneEvent {
 export const SOURCES = ['coarse', 'content', 'pointer', 'attention', 'present', 'touch', 'override', 'pause'] as const;
 export type Source = (typeof SOURCES)[number];
 export type LaneId = `in.${Source}` | 'stage' | 'decide' | 'body' | 'speech';
-export const LANE_ORDER: LaneId[] = [...SOURCES.map((s): LaneId => `in.${s}`), 'stage', 'decide', 'body', 'speech'];
+const LANE_ORDER: LaneId[] = [...SOURCES.map((s): LaneId => `in.${s}`), 'stage', 'decide', 'body', 'speech'];
 export const LANE_NAME: Readonly<Record<LaneId, string>> = {
   'in.coarse': '粗判', 'in.content': '内容', 'in.pointer': '指针', 'in.attention': '注意力', 'in.present': '展示', 'in.touch': '触碰',
   'in.override': '手动', 'in.pause': '暂停', stage: '舞台', decide: '决定', body: '渲染器', speech: '语音',

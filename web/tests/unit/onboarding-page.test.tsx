@@ -202,20 +202,6 @@ describe('onboarding page', () => {
     await waitFor(() => expect(asked.filter((k) => k === 'status').length).toBeGreaterThan(before));
   });
 
-  it('gives each permission row on 声音 an ⓘ that says more than its line', async () => {
-    install();
-    mount();
-    await roster();
-    await toStep(3);
-    for (const name of ['麦克风与语音识别', '输入监控']) {
-      const row = await screen.findByRole('group', { name });
-      const tip = row.querySelector('[role="tooltip"]')?.textContent ?? '';
-      const line = row.querySelector('[id$="-desc"]')?.textContent ?? '';
-      expect(tip.length, name).toBeGreaterThan(20);
-      expect(line, name).not.toContain(tip);
-    }
-  });
-
   it.each([
     [true, '已保存'],
     [false, '还没有保存'],
@@ -252,7 +238,7 @@ describe('onboarding page', () => {
     expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', true);
   });
 
-  it('a 测试 result belongs to the model it ran on: picking another model reads 尚未测试 again', async () => {
+  it('picking a ChatGPT model saves it without auto-testing and frees 下一步; a 测试 result belongs to that model', async () => {
     install({}, { chatgpt: true });
     mount();
     await roster();
@@ -264,8 +250,10 @@ describe('onboarding page', () => {
       fireEvent.click(within(await screen.findByRole('listbox', { name: '模型' })).getByRole('option', { name }));
     };
     await pick('GPT-6.2 Sol');
-    await waitFor(() => expect(modelPosts).toContainEqual(expect.objectContaining({ model: 'gpt-6.2-sol' })));
+    await waitFor(() => expect(modelPosts).toContainEqual(expect.objectContaining({ provider: 'chatgpt', model: 'gpt-6.2-sol' })));
     await within(guide()).findByText('尚未测试');
+    expect(modelTests).toBe(0);
+    expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', false);
     fireEvent.click(within(guide()).getByRole('button', { name: '测试' }));
     await within(guide()).findByText(/^已连接 │ 耗时/);
     await pick('GPT-6 Luna');
@@ -298,24 +286,6 @@ describe('onboarding page', () => {
     await waitFor(() => expect(document.querySelector('[data-row="svc"]')).toBeNull());
     await act(async () => {});
     expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', true);
-  });
-
-  it('a signed-in ChatGPT account with no model lists its models; picking one saves it without auto-testing, and 测试 runs /model/test', async () => {
-    install({}, { chatgpt: true });
-    mount();
-    await roster();
-    await toStep(2);
-    const row = () => document.querySelector('[data-row="chatModel"]') as HTMLElement;
-    await waitFor(() => expect(within(row()).getByRole('button', { name: '模型' })).toBeTruthy());
-    fireEvent.click(within(row()).getByRole('button', { name: '模型' }));
-    fireEvent.click(within(await screen.findByRole('listbox', { name: '模型' })).getByRole('option', { name: 'GPT-6.2 Sol' }));
-    await waitFor(() => expect(modelPosts).toContainEqual(expect.objectContaining({ provider: 'chatgpt', model: 'gpt-6.2-sol' })));
-    await within(guide()).findByText('尚未测试');
-    expect(modelTests).toBe(0);
-    expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', false);
-    fireEvent.click(within(guide()).getByRole('button', { name: '测试' }));
-    await within(guide()).findByText(/^已连接 │ 耗时/);
-    expect(modelTests).toBe(1);
   });
 
   it('offers no kernel row when no kernel is signed in on this machine', async () => {
@@ -404,13 +374,10 @@ describe('onboarding page', () => {
     expect(step()).toBe('4');
   });
 
-  it('waits for the guide state on the shared indeterminate LoadBar', async () => {
+  it('says it is loading while the guide state is on its way', async () => {
     install({ state: () => new Promise<OnboardingState>(() => {}) });
     mount();
     expect(await screen.findByText('正在加载首次设置…')).toBeTruthy();
-    const load = document.querySelector('[data-stub="LoadBar"]');
-    expect(load?.hasAttribute('data-indeterminate')).toBe(true);
-    expect(load?.getAttribute('aria-valuenow')).toBeNull();
   });
 
   it('reads an unreadable guide as an error with retry', async () => {

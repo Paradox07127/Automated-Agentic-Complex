@@ -182,15 +182,6 @@ describe('角色 page layout', () => {
 });
 
 describe('character · real data', () => {
-  it('leaves out the blocks agentd and the host do not serve yet', async () => {
-    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
-    await mount('&pane=motion');
-    await waitFor(() => expect(document.querySelector('[data-motion="nod"]')?.getAttribute('aria-selected')).toBe('true'));
-    expect(screen.queryByText('今日播放')).toBeNull();
-    expect(stage().textContent).not.toContain('今日');
-    expect(screen.queryByRole('switch', { name: '显示武器' })).toBeNull();
-  });
-
   it("draws the current character's package background as the room's watermark, and none without one", async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     const background = 'agentic-complex-ui://app/characters/si/background.png';

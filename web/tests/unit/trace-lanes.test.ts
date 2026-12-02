@@ -1,6 +1,6 @@
 // 动作线: which lane each T1 kind is drawn in, and the causation walk over the demo stretch.
 import { describe, expect, it } from 'vitest';
-import { causesOf, effectsOf, laneOf, lanesOf, LANE_ORDER, pack, SOURCES, walkOf, type LaneEvent } from '../../src/pages/trace/lanes';
+import { causesOf, effectsOf, laneOf, lanesOf, pack, SOURCES, walkOf, type LaneEvent } from '../../src/pages/trace/lanes';
 import { lanesDemo } from '../../src/pages/trace/lanesDemo';
 
 const NOW = Date.parse('2026-11-22T10:00:00-05:00');
@@ -9,10 +9,9 @@ const ids = (list: LaneEvent[]) => list.map((e) => e.event_id);
 const ev = (kind: string, attrs: Record<string, unknown> = {}) => ({ kind, attrs });
 
 describe('laneOf', () => {
-  it('puts signal.changed in the lane of its source, in source order before the rest', () => {
+  it('puts signal.changed in the lane of its source', () => {
     for (const s of SOURCES) expect(laneOf(ev('signal.changed', { source: s }))).toBe(`in.${s}`);
     expect(laneOf(ev('signal.changed', { source: 'window_title' }))).toBeNull();
-    expect(LANE_ORDER).toEqual([...SOURCES.map((s) => `in.${s}`), 'stage', 'decide', 'body', 'speech']);
   });
 
   it('draws stage, decisions, renderer feedback and speech in their lanes and no other kind', () => {

@@ -50,7 +50,7 @@ export function midEllipsis(text: string, max = LABEL_UNITS): string {
 }
 
 /** Rows as drawn: descending, top N, the rest merged into 「其他」 (with the merged names). */
-export function barListRows(rows: ReadonlyArray<BarListRow>, top: number, otherReadout?: (value: number) => string): Array<BarListRow & { merged?: string[] }> {
+function barListRows(rows: ReadonlyArray<BarListRow>, top: number, otherReadout?: (value: number) => string): Array<BarListRow & { merged?: string[] }> {
   const sorted = [...rows].sort((a, b) => b.value - a.value);
   const rest = sorted.slice(top);
   if (rest.length === 0) return sorted;

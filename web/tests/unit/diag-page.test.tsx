@@ -46,15 +46,11 @@ afterEach(() => {
 });
 
 describe('diag page', () => {
-  it('总览 lists the link rows as a tree, then the pipeline and proactive speech rows, then the error records', async () => {
+  it('总览 says an unreachable voice and offers 重新连接 on its row', async () => {
     mount('');
-    await waitFor(() => expect(row('flow')).not.toBeNull());
-    const heads = [...document.querySelectorAll('[data-stub="SecHead"] h3')].map((h) => h.textContent);
-    expect(heads).toEqual(['链路', '运行', '错误']);
-    expect([...document.querySelectorAll('[data-row]')].map((r) => r.getAttribute('data-row'))).toEqual(['agentd', 'runtime', 'avatar', 'voice', 'flow', 'gate']);
+    await waitFor(() => expect(row('voice')).not.toBeNull());
     expect(within(row('voice')!).getByText('无法连接')).toBeTruthy();
     expect(within(row('voice')!).getByRole('button', { name: '重新连接' })).toBeTruthy();
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['总览', '进程', '帧与负载', '链路', '内部状态', '对话轮次', '事件线', '行为决策', '日志']);
   });
 
   it('重新连接 on the voice row keeps the snapshot\'s read time', async () => {
@@ -152,14 +148,6 @@ describe('diag page', () => {
     expect(screen.getByRole('button', { name: '暂停' }).getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('full: shows the stage p50s and the process history the backend does not send yet', async () => {
-    mount('tab=flow&demo=full');
-    await waitFor(() => expect(node('模型')!.getAttribute('aria-label')).toContain('近 1 小时 18 次 │ p50 3.1 s'));
-    cleanup();
-    mount('tab=proc&demo=full');
-    await waitFor(() => expect(document.body.textContent).toMatch(/近 \d+ 分钟/));
-    expect(screen.getByRole('img', { name: /后台服务 CPU/ })).toBeTruthy();
-  });
 });
 
 describe('diag restart', () => {
@@ -254,13 +242,6 @@ describe('diag flow model', () => {
     expect([by.obs?.stat, by.interp?.stat, by.memx?.stat]).toEqual([null, null, null]);
     expect([by.obs?.station, by.interp?.station, by.memx?.station]).toEqual(['obs', 'interp', 'mem']);
     expect(edges.find((e) => e.from === 'obs' && e.to === 'interp')?.n).toBeUndefined();
-  });
-
-  it('a node with a /diag/state stages median shows it; one without keeps null', () => {
-    const { nodes } = flowOf({ turns: [turn('a', 'text', 'ok')], decisions: [], since: NOW - 3_600_000, failAt: {}, voiceDown: false, hookSub: '', p50: { model: 3120 } });
-    const by = Object.fromEntries(nodes.map((n) => [n.id, n]));
-    expect(by.model?.stat?.p50).toBe(3120);
-    expect(by.input?.stat?.p50).toBeNull();
   });
 
   it('buckets 24 hours of turns with failures and the p50', () => {

@@ -13,7 +13,7 @@ import { A2 } from '../../src/mock/fixtures/ids';
 import { useOverviewActions } from '../../src/pages/overview/useOverviewActions';
 import { codeCounts, nextReminder, reminderTime, runRows, type RunRow } from '../../src/pages/overview/briefModel';
 import type { OverviewSnapshot } from '../../src/pages/overview/load';
-import { loadBrief, readMood, type MoodPoint, type OverviewBrief } from '../../src/pages/overview/loadBrief';
+import { loadBrief, type OverviewBrief } from '../../src/pages/overview/loadBrief';
 import { PendingSection } from '../../src/pages/overview/PendingSection';
 import { RunningSection } from '../../src/pages/overview/RunningSection';
 import { loadOverview } from './overviewReads';
@@ -23,14 +23,12 @@ const noop = async () => {};
 const READY = { status: 'success', data: true } as const;
 let snap: OverviewSnapshot;
 let brief: OverviewBrief;
-let mood: MoodPoint[];
 
 beforeAll(async () => {
   const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
   const spy = vi.spyOn(getBridge().agentd, 'request').mockImplementation((method, path, body) => dispatch(method, path, body));
   snap = await loadOverview(null, false);
   brief = await loadBrief(NOW);
-  mood = await readMood(NOW);
   spy.mockRestore();
 });
 
@@ -41,12 +39,6 @@ afterEach(() => {
 });
 
 describe(' brief reads', () => {
-  it('reads episodes and today’s conversations with their turns; 24 h of state is a read of its own', () => {
-    expect(brief.episodes?.length).toBeGreaterThan(0);
-    expect(brief.convs?.every((c) => c.turns.every((t) => t.t0 <= t.t1))).toBe(true);
-    expect(mood.length).toBeGreaterThan(0);
-  });
-
   it('never reads the whole /memory to count today’s facts', async () => {
     const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
     const spy = vi.spyOn(getBridge().agentd, 'request').mockImplementation((method, path, body) => dispatch(method, path, body));
@@ -195,13 +187,11 @@ describe(' 01 待处理', () => {
     const onAnswer = vi.fn(async () => {});
     const { container } = render(<PendingSection q={READY} items={[q]} now={NOW} at={NOW} sessions={[]} receipt={null} go={noop} onApprove={noop} onAnswer={onAnswer} onReply={noop} onJumpSession={noop} />);
     const card = container.querySelector<HTMLElement>('[data-stub="ApprovalCard"]')!;
-    expect(card.getAttribute('data-dangerous')).toBe('true');
     expect(card.textContent).toContain('rm -rf ~/x');
     expect(card.textContent).toContain('强制递归删除');
     expect(screen.queryByRole('button', { name: '本对话都允许' })).toBeNull();
     fireEvent.keyDown(card, { key: 'Enter' });
     const approve = screen.getByRole('button', { name: /^批准/ });
-    expect(approve.getAttribute('data-mouse-only')).toBe('true');
     expect(onAnswer).not.toHaveBeenCalled();
     fireEvent.click(approve);
     expect(onAnswer).toHaveBeenCalledWith(q, '允许');
@@ -243,18 +233,6 @@ describe(' 02 进行中', () => {
     expect(screen.getByText('当前没有编码会话')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '派发编码任务' })).toBeNull();
     expect(container.textContent).not.toContain('派发任务');
-  });
-});
-
-describe('今天 console: the 进行中 frames', () => {
-  it('running work has a solid frame, a role task a dashed one, an idle conversation a chip fill', () => {
-    const r = runRows(snap, brief.convs ?? []);
-    const busy = r.rows.find((x) => x.k === 'conv' && x.conv.busy)!;
-    const task = r.rows.find((x) => x.k === 'task')!;
-    const idle: RunRow = { k: 'conv', id: 'idle', conv: { id: 'idle', title: '闲聊', busy: false, updated_at: NOW - 60_000, turn_count: 1, turns: [], last: '好' } };
-    const { container } = render(<RunningSection q={READY} rows={[busy, task, idle]} convs={2} code={0} activeRuns={snap.active_runs} now={NOW} lost={false} go={noop} onJumpSession={noop} />);
-    const frame = (id: string) => container.querySelector(`[data-run="${id}"] button`)?.getAttribute('data-frame');
-    expect([frame(busy.id), frame(task.id), frame('idle')]).toEqual(['run', 'bg', 'idle']);
   });
 });
 

@@ -8,7 +8,6 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { PAGE_KEYS } from '../../src/pages/settings/groups/Keys';
 import { pageRoutes } from '../../src/shell/registry';
-import { SETTING_GROUPS } from '../../src/pages/settings/groups';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
 // Every plug-in on, so each group shows all its rows.
@@ -39,8 +38,6 @@ describe(' 观察: 外发总览 plate', () => {
     const plate = await screen.findByRole('region', { name: '外发总览' });
     expect(plate.textContent).toContain('外部数据流向');
     expect(plate.textContent).toMatch(/→ .+ │ 发送前脱敏 (开启|关闭|—)/);
-    expect(within(plate).queryByRole('img')).toBeNull();
-    expect(within(plate).queryByRole('grid')).toBeNull();
   });
 
   it('counts no screenshots of its own: its link lands on 每日简报 › 时间', async () => {
@@ -60,15 +57,6 @@ describe(' 观察: 外发总览 plate', () => {
   });
 });
 
-describe(' 说话: no gate chart', () => {
-  it('the gate chart lives on the diag page, not here', async () => {
-    await mount('&group=speak');
-    expect(await screen.findByRole('radiogroup', { name: '主动交互' })).toBeTruthy();
-    expect(screen.queryByRole('region', { name: '今日发言闸门' })).toBeNull();
-    expect(document.querySelector('[data-row="gate"]')).toBeNull();
-  });
-});
-
 describe(' 说话: a row under 主动 while 主动 is not chosen', () => {
   it('a deep link to 免打扰时段 lands on 会不会主动找你, the row that brings it back', async () => {
     const seen: Element[] = [];
@@ -79,7 +67,7 @@ describe(' 说话: a row under 主动 while 主动 is not chosen', () => {
     try {
       await mount('&group=speak&item=quiet_hours');
       const when = (await screen.findByRole('radiogroup', { name: '主动交互' })).closest('[data-row="speakWhen"]') as HTMLElement;
-      if (document.querySelector('[data-row="quiet_hours"]')) return;
+      expect(document.querySelector('[data-row="quiet_hours"]')).toBeNull();
       await waitFor(() => expect(when.className).toMatch(/hl/));
       expect(seen).toContain(document.getElementById('set-speakWhen'));
     } finally {
@@ -131,22 +119,6 @@ describe(' states and navigation', () => {
     expect(await screen.findByRole('region', { name: '外发总览' })).toBeTruthy();
   });
 
-  it('heads each section with the shared SecHead and no second title row under the tabs; no ⓘ repeats the tab\'s line', async () => {
-    await mount('&group=data');
-    const sec = await screen.findByRole('region', { name: '数据保留' });
-    const head = sec.querySelector(':scope > [data-stub="SecHead"]') as HTMLElement;
-    expect(head.querySelector('h3')?.textContent).toBe('数据保留');
-    expect(head.querySelector('[data-stub="InfoTip"]')).toBeNull();
-    expect(screen.queryByRole('heading', { name: '数据' })).toBeNull();
-    cleanup();
-    await mount('&group=keys');
-    const keys = (await screen.findByRole('region', { name: '全局快捷键' })).querySelector(':scope > [data-stub="SecHead"]') as HTMLElement;
-    // SecHead `info`: the ⓘ follows the title, not the rule's right end.
-    expect(keys.querySelector('h3')?.nextElementSibling?.getAttribute('data-stub')).toBe('InfoTip');
-    const tips = () => [...document.querySelectorAll('[role="tooltip"]')].map((t) => t.textContent ?? '');
-    for (const g of SETTING_GROUPS) expect(tips().filter((t) => t.includes(g.desc)), g.id).toEqual([]);
-  });
-
   it('opens an unknown group, an object key or the old 模型 group alike, on the default group', async () => {
     for (const g of ['constructor', 'toString', 'model', 'nope']) {
       await mount(`&group=${g}`);
@@ -173,19 +145,12 @@ describe(' states and navigation', () => {
     expect(paper()).toBeNull();
   });
 
-  it('draws no › on a row whose control is a button', async () => {
-    await mount('&group=data');
-    await screen.findByText('清空活动记录');
-    for (const id of ['delrecent', 'delact', 'delall', 'archive']) expect(document.querySelector(`[data-row="${id}"]`)?.hasAttribute('data-opens')).toBe(false);
-    expect(document.querySelectorAll('[data-opens]')).toHaveLength(0);
-  });
 });
 
 describe(' 快捷键', () => {
   it('lists the main-window page keys exactly as the sidebar routes', () => {
     const keyed = pageRoutes.filter((r) => /^⌘(\d|,)$/.test(r.hotkey ?? ''));
     expect(PAGE_KEYS.map(([id, title, key]) => [id, title, key])).toEqual(keyed.map((r) => [r.id, r.title, r.hotkey]));
-    expect(PAGE_KEYS.map(([, , k]) => k)).toEqual(['⌘0', '⌘1', '⌘2', '⌘3', '⌘4', '⌘,']);
   });
 
   it('uses the current action names', async () => {

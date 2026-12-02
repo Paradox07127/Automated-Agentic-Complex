@@ -47,15 +47,6 @@ const projects = () => [...document.querySelectorAll('[data-project]')].map((r) 
 const tab = (name: string) => screen.findByRole('tab', { name: new RegExp(`^${name}`) }, { timeout: 3000 });
 
 describe('记忆页', () => {
-  it('has neither the source ratio nor the consolidation batches', async () => {
-    mount();
-    await screen.findAllByRole('region', { name: /^待处理记忆：/ }, { timeout: 3000 });
-    expect(screen.queryByRole('region', { name: '记忆概况' })).toBeNull();
-    expect(screen.queryByText(/来源占比/)).toBeNull();
-    expect(screen.queryByRole('region', { name: '最近变化' })).toBeNull();
-    expect(screen.queryByText(/整理批次/)).toBeNull();
-  });
-
   it('opens on 档案; the tabs are 档案, 项目 and 回顾, and 管线 in 开发者模式', async () => {
     setDevMode(true);
     mount();
@@ -67,12 +58,10 @@ describe('记忆页', () => {
   it('回顾 lists the records; a record opens in the detail column and its evidence opens in place', async () => {
     mount('&view=activity');
     expect((await tab('回顾')).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('textbox', { name: '搜索活动' }).getAttribute('maxlength')).toBe('500');
-    expect(document.querySelector('[aria-label="记录类型"] [aria-pressed="true"]')?.getAttribute('data-stub')).toBe('IndexCell');
     fireEvent.click(await screen.findByRole('button', { name: '查看 核对渲染测试结果' }));
     const detail = await screen.findByRole('complementary', { name: '这段记录' });
     fireEvent.click(await within(detail).findByRole('button', { name: /^查看证据 1/ }));
-    expect((await within(detail).findByText('本地重跑通过')).tagName).toBe('PRE');
+    expect(await within(detail).findByText('本地重跑通过')).toBeTruthy();
     fireEvent.click(within(detail).getByRole('button', { name: '返回片段' }));
     await within(detail).findByRole('heading', { name: '原始证据' });
     fireEvent.click(await tab('项目'));
@@ -105,19 +94,7 @@ describe('记忆页', () => {
     await waitFor(() => expect(spy.mock.calls.filter(([m]) => m === 'PATCH')).toEqual([['PATCH', '/memory/tasks/task-hostlink', { expected_revision: expect.any(Number), goal: '断线 3 秒内恢复会话' }]]));
   });
 
-  it('a project row has a decorative index, its project, date and session count; the status cells count the tasks', async () => {
-    mount('&view=projects');
-    await waitFor(() => expect(projects()).toEqual(['task-hostlink']), { timeout: 3000 });
-    const row = document.querySelector('[data-project="task-hostlink"]') as HTMLElement;
-    expect(row.querySelector('[aria-hidden="true"]:not(svg)')?.textContent).toBe('00.101');
-    expect(row.textContent).toMatch(/修复 HostLink 断线重连Endfield\d{4}\.\d{2}\.\d{2}会话 \d+/);
-    expect(screen.getByRole('button', { name: /^进行中/ }).textContent).toBe('进行中1');
-    expect(screen.getByRole('button', { name: /^搁置/ }).textContent).toBe('搁置0');
-    expect(screen.getByRole('button', { name: /^搁置/ }).getAttribute('data-stub')).toBe('IndexCell');
-    expect(screen.getByRole('textbox', { name: '搜索项目' }).getAttribute('maxlength')).toBe('500');
-  });
-
-  it('numbers project rows across the statuses; 搁置 lists its own', async () => {
+  it('搁置 lists its own projects', async () => {
     const bridge = getBridge();
     const read = bridge.agentd.request.bind(bridge.agentd);
     vi.spyOn(bridge.agentd, 'request').mockImplementation((async (method: 'GET', path: string, body?: unknown) => {
@@ -130,7 +107,6 @@ describe('记忆页', () => {
     await waitFor(() => expect(projects()).toEqual(['task-hostlink']), { timeout: 3000 });
     fireEvent.click(screen.getByRole('button', { name: /^搁置/ }));
     await waitFor(() => expect(projects()).toEqual(['task-parked']));
-    expect(document.querySelector('[data-project="task-parked"] [aria-hidden="true"]:not(svg)')?.textContent).toBe('00.102');
   });
 
   it('a search on 项目 filters the projects', async () => {

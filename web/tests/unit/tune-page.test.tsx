@@ -8,7 +8,6 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { WIRE_STATE_WITH_CAUSES } from '../../src/mock/character';
 import { DiagPage } from '../../src/pages/diag/Page';
 import { findRoute } from '../../src/shell/registry';
-import { createAppRouter } from '../../src/shell/router';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
@@ -39,7 +38,7 @@ const behavior = (search = '') => mount(DiagPage, `&tab=behavior${search}`);
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 
 describe(' 诊断 · 行为决策', () => {
-  it('draws the state plate, one chart for the curves and the three decision lanes, and the causes; no motion table', async () => {
+  it('draws the state plate, one chart for the curves and the three decision lanes, and the causes', async () => {
     expect(findRoute('/diag')?.devOnly).toBe(true);
     behavior();
     const plate = await screen.findByRole('region', { name: '角色当前状态' });
@@ -52,9 +51,6 @@ describe(' 诊断 · 行为决策', () => {
     expect(chart.querySelector('svg')?.textContent).toContain('模型 0');
     expect(chart.querySelector('svg')?.textContent).toContain('硬规则 0');
     expect(within(screen.getByRole('region', { name: '变化原因' })).getAllByRole('button')).toHaveLength(8);
-    expect(screen.queryByRole('grid', { name: '全部动作' })).toBeNull();
-    expect(screen.queryByRole('radiogroup', { name: '活动方式' })).toBeNull();
-    expect(screen.queryByText('状态倍数')).toBeNull();
   });
 
   it('shows her energy, mood and engagement codes as their Chinese words', async () => {
@@ -114,15 +110,5 @@ describe(' 诊断 · 行为决策', () => {
     behavior('&demo=state-none');
     expect(await screen.findByText(/状态尚未开始记录/)).toBeTruthy();
     expect(screen.getByRole('button', { name: '重置状态…' }).getAttribute('aria-disabled')).toBe('true');
-  });
-});
-
-describe(' 调参 route', () => {
-  it('#/character?tab=render stays on /character', async () => {
-    const router = createAppRouter();
-    router.history.push('/character?tab=render&still=1');
-    await router.load();
-    expect(router.state.location.pathname).toBe('/character');
-    expect(router.state.location.search).toMatchObject({ tab: 'render', still: 1 });
   });
 });

@@ -37,7 +37,7 @@ export interface NodeChainProps {
 }
 
 /** Effective node states: everything after the first break is unreachable. */
-export function chainStates(nodes: ReadonlyArray<Pick<ChainNode, 'state'>>): NodeState[] {
+function chainStates(nodes: ReadonlyArray<Pick<ChainNode, 'state'>>): NodeState[] {
   const broken = nodes.findIndex((n) => n.state === 'broken');
   return nodes.map((n, i) => (broken >= 0 && i > broken ? 'unreachable' : n.state));
 }

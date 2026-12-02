@@ -231,7 +231,7 @@ export function useSessionLines(sessionId: string | null, retry: number) {
 }
 
 /** `/feed` plan event (runtime.py plan sink) as a Plan; null when the data is not one. */
-export function parsePlanEvent(data: string): (Plan & { run_id: string }) | null {
+function parsePlanEvent(data: string): (Plan & { run_id: string }) | null {
   let v: unknown;
   try {
     v = JSON.parse(data);

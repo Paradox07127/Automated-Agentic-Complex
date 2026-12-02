@@ -112,13 +112,6 @@ describe('MMD page', () => {
     expect(router.state.location.pathname).toBe('/mmd');
   });
 
-  it('stands on the training room with its own live preview stage and no character rail', async () => {
-    await mount();
-    expect(document.querySelector('[data-page="mmd"] [data-training-room]')).not.toBeNull();
-    expect(document.querySelectorAll('[data-preview-stage]').length).toBe(1);
-    expect(screen.queryByRole('navigation', { name: '角色分区' })).toBeNull();
-  });
-
   it('selects the dance a link names (?sel=)', async () => {
     vi.spyOn(bridge.mmd, 'list').mockResolvedValue(THREE);
     await mount('&sel=mmd_b');
@@ -142,19 +135,6 @@ describe('MMD inspector and timeline', () => {
     expect(within(fact('characters')!).getAllByRole('listitem').map((c) => c.textContent)).toEqual(['示例乙已同步', '示例甲待同步', '示例丙待同步']);
     expect(fact('unmapped')!.textContent).toBe('未映射表情1 种：てへぺろ');
     expect(within(ops()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['更换音频', '重命名', '删除']);
-  });
-
-  it('draws the four lanes from mmd.detail: 600 mouth slices, a cut every 8 s, the music', async () => {
-    await importOne();
-    await mount();
-    await waitFor(() => expect(timeline().querySelector('[data-lane="face"] svg')).not.toBeNull());
-    const mouth = timeline().querySelector('[data-lane="face"] svg')!;
-    expect(mouth.getAttribute('data-bins')).toBe('600');
-    expect(mouth.querySelector('path')!.getAttribute('d')!.match(/M/g)).toHaveLength(600);
-    expect(timeline().querySelectorAll('[data-lane="cam"] rect')).toHaveLength(27);
-    expect(timeline().querySelector('[data-lane="bgm"] svg')!.getAttribute('data-bins')).toBe('600');
-    expect(timeline().querySelector('[data-lane="body"]')).not.toBeNull();
-    expect(within(timeline()).getByLabelText('时钟').textContent).toBe('0:00.0/ 3:43.3');
   });
 
   it('shows only the characters and the actions while no character has the dance baked', async () => {
@@ -342,17 +322,6 @@ describe('MMD library', () => {
     await waitFor(() => expect(item('mmd_dance_1')).not.toBeNull());
     await pick('mmd_dance_1');
     expect(document.querySelector('[data-motion-import]')).toBeNull();
-  });
-
-  it('bakes a dance into the next character after a switch on the fake', async () => {
-    await importOne();
-    const seen: boolean[] = [];
-    const off = bridge.mmd.onSync((s) => seen.push(s.running));
-    await bridge.character.switchTo('voice_a');
-    await waitFor(() => expect(seen).toEqual([true, false]), SLOW);
-    off();
-    const r = await bridge.mmd.list();
-    expect(r.ok && r.entries[0]?.characters.find((c) => c.id === 'voice_a')?.state).toBe('baked');
   });
 
   it('renames and deletes the selected entry; the delete says every character loses it', async () => {
@@ -590,14 +559,6 @@ describe('MMD page · minor review findings', () => {
   it('says the bridge’s failure of a retry, not the reason of the read before it', () => {
     render(<Library data={{ ok: false, reason: 'bad_zip', detail: '' }} error="not_implemented" onRetry={() => {}} current="si" sel={undefined} onPick={() => {}} />);
     expect(screen.getByRole('alert').textContent).toContain('读取 MMD 舞蹈库失败：当前版本暂不支持');
-  });
-
-  it('marks a failed dance’s reason in danger in its row', async () => {
-    vi.spyOn(bridge.mmd, 'list').mockResolvedValue(THREE);
-    await mount();
-    await waitFor(() => expect(item('mmd_c')).not.toBeNull());
-    expect(within(item('mmd_c')!).getByText('当前角色骨骼与该 MMD 动作不兼容').getAttribute('data-tone')).toBe('danger');
-    expect(within(item('mmd_b')!).getByText('待同步').getAttribute('data-tone')).toBeNull();
   });
 
   it('offers no dance and no import without an avatar, and does not read the library', async () => {

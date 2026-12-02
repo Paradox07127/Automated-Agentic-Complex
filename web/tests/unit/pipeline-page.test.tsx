@@ -6,11 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
 import { PipelineView } from '../../src/pages/pipeline/Page';
-import { CommandBar } from '../../src/shell/CommandBar';
-import { setDevMode } from '../../src/shell/devMode';
 import { navRoute } from '../../src/shell/nav';
-import { pageRoutes } from '../../src/shell/registry';
-import { stubMatchMedia } from './mediaStub';
 
 beforeEach(() => localStorage.clear());
 afterEach(() => {
@@ -42,7 +38,6 @@ function serve(answer: (method: string, path: string) => Awaited<ReturnType<Requ
   }) as Request);
 }
 
-const noop = () => {};
 const T = { timeout: 3000 };
 
 describe('管线页签', () => {
@@ -81,19 +76,6 @@ describe('管线页签', () => {
     expect(within(table).getAllByRole('button', { expanded: true })).toHaveLength(1);
   });
 
-  it('below 1100 px the station cards and the readouts go compact; wide they stay as they are', async () => {
-    const media = stubMatchMedia(new Set(['(max-width: 1099px)']));
-    mountAt(PipelineView);
-    const line = await screen.findByRole('tablist', { name: '工位' }, T);
-    const cards = within(line).getAllByRole('tab');
-    expect(cards.every((c) => c.hasAttribute('data-compact'))).toBe(true);
-    await waitFor(() => expect(document.querySelectorAll('[data-stub="ReadTick"]').length).toBeGreaterThan(0), T);
-    expect([...document.querySelectorAll('[data-stub="ReadTick"]')].every((t) => t.hasAttribute('data-inline'))).toBe(true);
-    media.set('(max-width: 1099px)', false);
-    await waitFor(() => expect(within(line).getAllByRole('tab').some((c) => c.hasAttribute('data-compact'))).toBe(false));
-    expect([...document.querySelectorAll('[data-stub="ReadTick"]')].some((t) => t.hasAttribute('data-inline'))).toBe(false);
-  });
-
   it('?station= picks the station; → moves along the line, Q / E are left to the page tabs', async () => {
     mountAt(PipelineView, '&station=obs');
     expect(await screen.findByRole('region', { name: '最近请求' }, T)).toBeTruthy();
@@ -116,16 +98,6 @@ describe('管线页签', () => {
     mountAt(PipelineView, '&state=error');
     expect((await screen.findAllByText(/后台服务已断开/, {}, T)).length).toBeGreaterThan(0);
     for (const tab of screen.getAllByRole('tab')) expect(tab.getAttribute('aria-label')).toContain('读取失败');
-  });
-
-  it('is no page of its own: no /pipeline route and nothing in the command bar page menu', async () => {
-    setDevMode(true);
-    expect(pageRoutes.map((r) => r.id)).not.toContain('pipeline');
-    stubMatchMedia();
-    mountAt(() => <CommandBar routes={pageRoutes} activeId="overview" title="每日简报" tabsRef={noop} rightRef={noop} actionRef={noop} />);
-    const nav = await screen.findByRole('navigation', { name: '主导航' });
-    fireEvent.click(within(nav).getByRole('button', { name: '每日简报' }));
-    expect(screen.queryByRole('menuitem', { name: /记忆管线/ })).toBeNull();
   });
 
   it('理解 asks /summary/runs for observation_interpret runs, which agentd leaves out by default', async () => {

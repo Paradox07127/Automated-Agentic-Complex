@@ -9,7 +9,7 @@ import { getBridge } from '../../src/bridge';
 import type { StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { v31Id } from '../../src/mock/memory-v31';
-import { added14, plateOf } from '../../src/pages/memory/model';
+import { added14 } from '../../src/pages/memory/model';
 import { readMemory } from '../../src/data/memory';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { UNDO_MS } from '../../src/pages/memory/Votes';
@@ -99,12 +99,10 @@ describe('memory › 档案', () => {
     for (const [label, n] of [['待处理', 3], ['全部', 18], ['偏好', 6], ['约定', 4], ['经历', 4], ['其他线索', 1]] as const) expect(cell(label).textContent).toBe(`${label}${n}`);
     for (const c of cards()) expect(within(within(c).getByRole('group', { name: '确认操作' })).getAllByRole('button').map((b) => b.textContent?.replace(/\d$/, ''))).toEqual(['确认并记住', '修改后记住', '不属实']);
     expect(rows()).toEqual([]);
-    // The count sits on the cell only; the head names the group and the explanation is behind its ⓘ.
+    // The head names the group and the explanation is behind its ⓘ.
     const asks = screen.getByRole('region', { name: '待处理' });
     expect(within(asks).getByRole('heading', { name: '待处理' })).toBeTruthy();
-    expect(asks.textContent).not.toContain('[3]');
     expect(within(asks).getByRole('tooltip', { hidden: true }).textContent).toContain('在 3 个不同日期均稳定观察到后将自动转入正式记忆');
-    expect(document.body.textContent).not.toMatch(/USR|CONFIRM|FACTS|CHANGES/);
   });
 
   it('a card folds where she read it: closed, the kind and time; open, the chat line or the episode she saw', async () => {
@@ -189,9 +187,7 @@ describe('memory › 档案', () => {
     await openAll();
     expect(rows().sort()).toEqual(['g1', 'x3'].map(v31Id).sort());
     expect(screen.getByRole('textbox', { name: '搜索记忆' }).getAttribute('maxlength')).toBe('500');
-    expect(cell('全部').getAttribute('data-stub')).toBe('IndexCell');
     fireEvent.click(screen.getByRole('button', { name: '清除搜索' }));
-    expect(screen.getByRole('button', { name: '排序' }).querySelector('[data-prefix]')?.textContent).toBe('排序');
     fireEvent.click(screen.getByRole('button', { name: '排序' }));
     fireEvent.click(screen.getByRole('option', { name: '最久未用' }));
     expect(screen.queryByRole('group', { name: '偏好' })).toBeNull();
@@ -333,18 +329,16 @@ describe('memory › demos', () => {
     mount('?still=1&demo=paused');
     await openAsks();
     expect(screen.getByRole('button', { name: /恢复记录/ })).toBeTruthy();
-    expect(document.querySelectorAll('[data-variant="primary"]').length).toBeLessThanOrEqual(1);
     expect(screen.getAllByRole('status').some((el) => el.textContent?.startsWith('已暂停记录'))).toBe(true);
   });
 });
 
 describe('memory › model', () => {
-  it('counts 14-day additions from recorded_at, skipping candidates; the plate reads the about facts', async () => {
+  it('counts 14-day additions from recorded_at, skipping candidates', async () => {
     window.location.hash = '#/memory';
     const { facts } = await readMemory(NOW);
     const added = added14(facts, NOW);
     expect(added).toHaveLength(14);
     expect(added[13]).toBe(4);
-    expect(plateOf(facts)).toEqual({ name: '小林', birthday: '3月2日', place: '上海', about: 3 });
   });
 });

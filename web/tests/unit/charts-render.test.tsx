@@ -1,8 +1,7 @@
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BracketMeter, HourArea, NodeChain, RunRing, SegMeter, Waterfall, WaterfallDemos } from '../../src/charts';
+import { BarList, BracketMeter, HourArea, NodeChain, RunRing, SegMeter, Waterfall, WaterfallDemos } from '../../src/charts';
 import { StateMark } from '../../src/charts/StateMark';
-import { stageDuration } from '../../src/charts/Waterfall';
 import { stateVisual, type VisualStateKey } from '../../src/domain';
 
 afterEach(cleanup);
@@ -66,6 +65,20 @@ describe('three state channels: colour + shape + text', () => {
     expect(level(70)).toEqual(['high', 'triangle', '额度 70/100，偏高']);
     expect(level(90)).toEqual(['over', 'square', '额度 90/100，接近上限']);
     expect(level(150)).toEqual(['over', 'square', '额度 150/100，超限']);
+    const tone = (value: number, t: 'usage' | 'level') => {
+      const { container, unmount } = render(<BracketMeter value={value} max={1} tone={t} label="心情" />);
+      const out = container.querySelector('[data-stub="BracketMeter"]')?.getAttribute('data-level');
+      unmount();
+      return out;
+    };
+    expect(tone(0.31, 'level')).toBe('level');
+    expect(tone(-0.12, 'level')).toBe('negative');
+    expect(tone(-1, 'usage')).toBe('negative');
+  });
+
+  it('ranks the top rows and merges the rest into 其他', () => {
+    const { container } = render(<BarList label="今日调用" top={2} rows={[{ key: 'a', label: 'A', value: 1 }, { key: 'b', label: 'B', value: 9 }, { key: 'c', label: 'C', value: 4 }, { key: 'd', label: 'D', value: 2 }]} />);
+    expect([...container.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['B9', 'C4', '其他3']);
   });
 
   it('marks waiting and failed steps with shape and text', () => {
@@ -117,7 +130,6 @@ describe('table view shows the same data as the drawing', () => {
     toggleTable(container);
     const rows = tableRows(container);
     expect(rows).toHaveLength(segs.length);
-    expect(rows.map((r) => r[3])).toEqual(segs.map(([, d]) => stageDuration(d as number)));
     expect(rows.map((r) => r[3])).toEqual(['20 s', '1 分', '15 s', '5 分', '1 分']);
     expect(rows.map((r) => r[4])).toEqual(segs.map(([s]) => (s === 'failed' ? '失败' : '已完成')));
   });

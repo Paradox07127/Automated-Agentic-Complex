@@ -94,7 +94,7 @@ function gate(bridge: AgenticComplexBridge, surface: Surface): AgenticComplexBri
 }
 
 /** Query parameters after `#/path?` in the current URL. */
-export function hashQuery(): URLSearchParams {
+function hashQuery(): URLSearchParams {
   const hash = globalThis.location?.hash ?? '';
   const i = hash.indexOf('?');
   return new URLSearchParams(i < 0 ? '' : hash.slice(i + 1));

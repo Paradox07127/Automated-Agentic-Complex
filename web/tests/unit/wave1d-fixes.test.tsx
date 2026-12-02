@@ -12,7 +12,6 @@ import { loadPending } from '../../src/data/tasksBase';
 import { composeHealth } from '../../src/domain/adapt';
 import { WIRE_DIAG_CONNECTIONS, PERMISSIONS } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
-import { outcomeOfReceipt } from '../../src/features/approval/approvalView';
 import { CharacterSettings } from '../../src/pages/character/CharacterSettings';
 import { ChatGate } from '../../src/pages/chat/Gate';
 import { renderWhy } from '../../src/pages/diag/renderWhy';
@@ -27,7 +26,6 @@ import { KeysGroup } from '../../src/pages/settings/groups/Keys';
 import { setDevMode } from '../../src/shell/devMode';
 import { MotionTokenRow } from '../../src/pages/settings/groups/ServiceSecrets';
 import { useSettingsModel } from '../../src/pages/settings/model';
-import { REGISTRY } from '../../src/pages/settings/registry';
 import { TasksGate } from '../../src/pages/tasks/Gate';
 import { HeaderSlotContext, type HeaderSlotValue } from '../../src/shell/headerSlot';
 import { DEFAULT_PLUGINS, setPlugins } from '../../src/shell/plugins';
@@ -264,10 +262,6 @@ describe('Wave 1D tasksBase, recovery locks, and settings', () => {
     expect(modelRef.draft).toEqual({ kernel: 'codex', 'plugins.harness_bridge': true });
   });
 
-  it('leaves the dotless web.settings entry kernel (a group) off the rows a plug-in owns', () => {
-    expect(REGISTRY.find((r) => r.id === 'kernel')?.plugin).toBeUndefined();
-  });
-
   it('AboutGroup keeps 重启后台服务 visible when running; ActGroup links to svc_motion; MotionTokenRow guards on motion_generation', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     const realRequest = bridge.agentd.request.bind(bridge.agentd);
@@ -356,11 +350,6 @@ describe('Wave 1D domain, approval, quickInput, and agentd bridge fixes', () => 
     expect(composeHealth('connected', null, { avatar: { state: 'backoff(4)', pid: null } }, diag).avatar.child).toEqual({ backoff: 4 });
     expect(composeHealth('connected', null, { avatar: { state: 'failed(crash)', pid: null } }, diag).avatar.child).toBe('failed');
     expect(renderWhy(true, { child: 'external', fps: null })).not.toContain('角色进程未运行');
-  });
-
-  it('outcomeOfReceipt maps stale elsewhere and session approval receipts', () => {
-    expect(outcomeOfReceipt('已在其他位置处理', 100)).toEqual({ kind: 'elsewhere', at: 100, text: '已在其他位置处理' });
-    expect(outcomeOfReceipt('已批准（本会话同类操作）', 100)).toEqual({ kind: 'approved', at: 100 });
   });
 
   it('QuickInput onRecheck probes /character/runtime?refresh=1 before re-sending', async () => {

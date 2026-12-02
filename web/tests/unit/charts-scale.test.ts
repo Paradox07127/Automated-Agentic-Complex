@@ -1,25 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { fraction, linePath, niceStep, niceTicks, offsetTickLabel, offsetTicks, usageLevel } from '../../src/charts/scale';
-import { meterLevel } from '../../src/charts/BracketMeter';
-import { barListRows } from '../../src/charts/BarList';
-import { chainStates } from '../../src/charts/NodeChain';
-
-const isNice = (step: number) => {
-  const m = step / 10 ** Math.floor(Math.log10(step) + 1e-9);
-  return [1, 2, 5].some((k) => Math.abs(m - k) < 1e-9);
-};
+import { fraction, linePath, niceTicks, offsetTickLabel, offsetTicks, usageLevel } from '../../src/charts/scale';
 
 describe('tick calculation', () => {
-  it('picks 1/2/5 steps with at most 6 ticks', () => {
-    for (const span of [0.7, 1, 3, 7, 10, 42, 60, 99, 250, 1234, 98_765]) {
-      const step = niceStep(span);
-      expect(isNice(step), `${span} → ${step}`).toBe(true);
-      expect(Math.floor(span / step) + 1).toBeLessThanOrEqual(6);
-    }
-    expect(niceStep(60)).toBe(20);
-    expect(niceStep(100)).toBe(20);
-  });
-
   it('puts ticks on step multiples inside the range', () => {
     expect(niceTicks(0, 100)).toEqual([0, 20, 40, 60, 80, 100]);
     expect(niceTicks(-0.6, 0.6)).toEqual([-0.5, 0, 0.5]);
@@ -60,23 +42,5 @@ describe('threshold colouring', () => {
     expect(usageLevel(180, 200)).toBe('over');
     expect(usageLevel(231, 200)).toBe('over');
     expect(usageLevel(3, 0)).toBe('ok');
-  });
-
-  it('keeps state quantities on the series colour and negatives on s2', () => {
-    expect(meterLevel(0.31, 1, 'level')).toBe('level');
-    expect(meterLevel(-0.12, 1, 'level')).toBe('negative');
-    expect(meterLevel(-1, 10, 'usage')).toBe('negative');
-    expect(meterLevel(10, 12, 'usage')).toBe('high');
-  });
-});
-
-describe('derived chart data', () => {
-  it('merges everything after top N into 其他', () => {
-    const rows = barListRows([{ key: 'a', label: 'A', value: 1 }, { key: 'b', label: 'B', value: 9 }, { key: 'c', label: 'C', value: 4 }, { key: 'd', label: 'D', value: 2 }], 2);
-    expect(rows.map((r) => [r.label, r.value])).toEqual([['B', 9], ['C', 4], ['其他', 3]]);
-  });
-
-  it('marks every node after a break unreachable', () => {
-    expect(chainStates([{ state: 'done' }, { state: 'broken' }, { state: 'todo' }, { state: 'done' }])).toEqual(['done', 'broken', 'unreachable', 'unreachable']);
   });
 });

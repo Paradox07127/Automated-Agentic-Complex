@@ -63,7 +63,7 @@ export function waterfallSegments(rows: ReadonlyArray<WaterfallRow>, marks: Read
 }
 
 /** Stage length: `ms`/`s` under a minute, `m` above (domain formatters). */
-export function stageDuration(ms: number): string {
+function stageDuration(ms: number): string {
   return ms < 60_000 ? formatMs(ms) : formatDuration(ms);
 }
 

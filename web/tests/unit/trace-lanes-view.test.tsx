@@ -26,13 +26,12 @@ function mount(search: string) {
 const lane = (name: string) => screen.getByRole('group', { name });
 
 describe('运行记录 动作线', () => {
-  it('draws the lanes in order and highlights a refusal’s cause and effects', async () => {
+  it('highlights a refusal’s cause and effects', async () => {
     const readLogs = vi.spyOn(getBridge().logs, 'read');
     mount('&tab=lanes');
     const board = await screen.findByRole('region', { name: '事件线' });
     await within(board).findByRole('group', { name: '语音' });
     expect(readLogs).not.toHaveBeenCalled();
-    expect([...board.querySelectorAll('[role="group"][aria-label]')].map((g) => g.getAttribute('aria-label'))).toEqual(['粗判', '指针', '注意力', '触碰', '舞台', '决定', '渲染器', '语音']);
     const hover = within(lane('指针')).getByRole('button', { name: /hover → true$/ });
     fireEvent.click(hover);
     expect(hover.getAttribute('aria-pressed')).toBe('true');

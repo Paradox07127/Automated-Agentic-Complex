@@ -13,7 +13,7 @@ export function fraction(value: number, max: number): number {
 }
 
 /** Smallest 1/2/5 × 10^k step that puts at most `maxTicks` ticks on a span. */
-export function niceStep(span: number, maxTicks = MAX_TICKS): number {
+function niceStep(span: number, maxTicks = MAX_TICKS): number {
   if (!(span > 0) || !Number.isFinite(span)) return 1;
   let k = Math.floor(Math.log10(span / maxTicks)) - 1;
   for (;;) {

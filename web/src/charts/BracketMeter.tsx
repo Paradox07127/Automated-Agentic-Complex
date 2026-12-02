@@ -33,7 +33,7 @@ export interface BracketMeterProps {
 const WIDTH = { mini: 48, sm: 80, md: 120, lg: 300 } as const;
 
 /** Meter level: usage thresholds, `level` for state quantities, `negative` below zero (s2 grey). */
-export function meterLevel(value: number, max: number, tone: 'usage' | 'level'): 'ok' | 'high' | 'over' | 'level' | 'negative' {
+function meterLevel(value: number, max: number, tone: 'usage' | 'level'): 'ok' | 'high' | 'over' | 'level' | 'negative' {
   if (value < 0) return 'negative';
   return tone === 'level' ? 'level' : usageLevel(value, max);
 }

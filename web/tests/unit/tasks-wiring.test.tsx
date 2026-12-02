@@ -26,7 +26,7 @@ import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/mo
 import { ApprovalPaper } from '../../src/pages/tasks/Papers';
 import { TaskDetail } from '../../src/pages/tasks/TaskDetail';
 import { useTaskDesk, type TaskDesk } from '../../src/pages/tasks/useTaskDesk';
-import { kernelName, loadSessionLines, loadTaskExtras, parsePlanEvent, useTasksFeed, watchTasksFeed } from '../../src/pages/tasks/useTasksData';
+import { kernelName, loadSessionLines, loadTaskExtras, useTasksFeed, watchTasksFeed } from '../../src/pages/tasks/useTasksData';
 import type { TasksBase } from '../../src/pages/tasks/useTasksData';
 import { ToastHost } from '../../src/shell/toast';
 
@@ -410,8 +410,9 @@ describe('tasks: reads', () => {
     emit({ event: 'agent_item', id: '7', data: JSON.stringify({ run_id: 'run-8d03', item_id: 'i1' }) });
     emit({ event: 'line', id: '8', data: '{}' });
     expect(onChange.mock.calls).toEqual([['base'], ['extras']]);
+    emit({ event: 'plan', id: '9', data: 'not json' });
+    expect(onPlan).toHaveBeenCalledTimes(1);
     off();
-    expect(parsePlanEvent('not json')).toBeNull();
   });
 });
 

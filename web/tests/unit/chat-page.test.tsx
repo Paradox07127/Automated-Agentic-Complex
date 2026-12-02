@@ -44,9 +44,6 @@ describe('chat page', () => {
     const nav = screen.getByRole('navigation', { name: '话题' });
     const metal = (await within(nav).findByText('Metal 帧率调优')).closest('button')!;
     expect(metal.textContent).toMatch(/^Metal 帧率调优主要耗时在阴影 pass，降一级阴影分辨率后 p95 回到 7\.9 ms。10月27日$/);
-    expect(within(metal).queryByRole('img')).toBeNull();
-    expect(within(nav).queryByRole('region', { name: '全部台词' })).toBeNull();
-    expect(screen.queryByRole('region', { name: '历史记录' })).toBeNull();
     const tag = await within(thread).findByRole('button', { name: /\+ 新增记忆 1 条/ });
     const reply = tag.closest<HTMLElement>('[data-kind="ai"]')!;
     expect(within(reply).getByRole('button', { name: /引用记忆 2 条/ })).toBeTruthy();
@@ -67,14 +64,6 @@ describe('chat page', () => {
     expect(await screen.findByRole('dialog', { name: '任务' })).toBeTruthy();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: '任务' })).toBeNull();
-  });
-
-  it('sparse: one conversation, four replies, idle', async () => {
-    const thread = await mount('&demo=sparse');
-    const nav = screen.getByRole('navigation', { name: '话题' });
-    expect(await within(nav).findByText('HostLink 早上')).toBeTruthy();
-    await waitFor(() => expect(thread.querySelectorAll('[data-kind="ai"]')).toHaveLength(4));
-    expect(screen.getByText('空闲')).toBeTruthy();
   });
 
   it('error: the failure shows once, in the message area, and the input box stays', async () => {

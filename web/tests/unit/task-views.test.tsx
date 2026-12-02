@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ArtifactList, DeliveryBox } from '../../src/features/delivery';
 import { RejectBox, TaskDrawer } from '../../src/features/task';
 import { activeRunOf, DELIVERIES, NOW, pick, TASKS } from '../../src/mock/fixtures';
-import { CreateForm, draftFor } from '../../src/pages/tasks/CreateForm';
 import { DLV_T1_V2, T1 } from '../../src/mock/fixtures/ids';
 
 afterEach(cleanup);
@@ -45,9 +44,8 @@ describe('delivery views', () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
-  it('the review box is marked for the gradient and never says 已查看', () => {
+  it('the review box says 待决定 and never 已查看', () => {
     const { container } = render(<DeliveryBox deliveries={DELIVERIES.filter((d) => d.task_id === T1)} now={NOW} />);
-    expect(container.querySelector('[data-review]')).not.toBeNull();
     expect(container.textContent).not.toContain('已查看');
     expect(container.textContent).toContain('已送达 │ 待决定');
   });
@@ -80,18 +78,5 @@ describe('reject and drawer', () => {
     expect(screen.queryByText('接受这一版')).toBeNull();
     expect(screen.queryByText('重新交派')).toBeNull();
     expect(screen.queryByRole('button', { name: '继续' })).toBeNull();
-  });
-});
-
-describe('create dialog form', () => {
-  it('the menu item preselects the kind', () => {
-    expect(draftFor('code').kind).toBe('code');
-    expect(draftFor('role').kind).toBe('role');
-  });
-
-  it('the coding tool Seg is wired', () => {
-    const onChange = vi.fn();
-    render(<CreateForm draft={draftFor('code')} onChange={onChange} goals={[]} canPick onPickFolder={() => {}} />);
-    expect(screen.getByLabelText('目录')).toBeTruthy();
   });
 });

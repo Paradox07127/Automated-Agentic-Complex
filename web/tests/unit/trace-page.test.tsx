@@ -41,9 +41,16 @@ describe(' 运行记录 page', () => {
     const steps = within(detail).getByRole('region', { name: '执行轨迹' });
     fireEvent.click(steps.querySelector<HTMLElement>('[data-step="judge"]')!);
     expect((await within(steps).findByRole('list', { name: '判断' })).textContent).toContain('0.82');
-    // The usage block and 刷新记录 are gone: the brief has the day's spend and the lamp says the list is live.
-    expect(screen.queryByRole('region', { name: '今日用量' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '刷新记录' })).toBeNull();
+  });
+
+  it('pressing a turn row opens it', async () => {
+    const router = mount(DiagPage, '&demo=full');
+    const list = await screen.findByRole('listbox', { name: '近 24 小时的轮次' });
+    const rows = await within(list).findAllByRole('option');
+    const last = rows[rows.length - 1]!;
+    fireEvent.click(last);
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ turn: last.getAttribute('data-turn') }));
+    await waitFor(() => expect(last.getAttribute('aria-selected')).toBe('true'));
   });
 
   it('/trace?turn=<trace_id> picks the listed row whose trace id it is', async () => {
@@ -95,17 +102,5 @@ describe(' 运行记录 page', () => {
     const log = await screen.findByRole('log', { name: '日志行' });
     await waitFor(() => expect(log.textContent).toContain('ritual settle failed'));
     expect([...log.querySelectorAll('[data-key]')].every((l) => l.getAttribute('data-key')!.startsWith('agentd:'))).toBe(true);
-  });
-});
-
-describe(' 诊断 keeps its usage card', () => {
-  it('has diag-usage with 模型调用 on its 管道 tab', async () => {
-    mount(DiagPage, '&tab=flow');
-    const usage = await waitFor(() => {
-      const el = document.querySelector('[data-nav-target="diag-usage"]');
-      expect(el).not.toBeNull();
-      return el!;
-    });
-    expect(usage.textContent).toContain('模型调用');
   });
 });

@@ -65,7 +65,7 @@ const RECEIPT_OUTCOME: Record<string, ApprovalOutcome['kind']> = {
   已在其他位置处理: 'elsewhere',
 };
 
-export function outcomeOfReceipt(receipt: string | undefined, at: number): ApprovalOutcome | null {
+function outcomeOfReceipt(receipt: string | undefined, at: number): ApprovalOutcome | null {
   const kind = receipt == null ? undefined : RECEIPT_OUTCOME[receipt];
   if (kind == null) return null;
   return kind === 'denied' || kind === 'elsewhere' ? { kind, at, text: receipt } : { kind, at };

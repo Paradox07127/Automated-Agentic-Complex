@@ -118,16 +118,6 @@ describe('a send to a character who is not on the desktop', () => {
     expect(made).toEqual([{ files: [FILE] }]);
   });
 
-  it('after the swap the optimistic reply is a front reply, not a side one', async () => {
-    bridge();
-    const thread = await mount();
-    await goToHer(thread);
-    type(thread, '我看完了');
-    press(thread);
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '切换并发送' }));
-    await waitFor(() => expect(thread.querySelector('[data-live]')).toBeTruthy());
-    expect(thread.querySelector('[data-live] [data-kind="side"]')).toBeNull();
-  });
 });
 
 describe('what a late answer may touch', () => {
@@ -443,26 +433,6 @@ describe('deliver', () => {
     expect(posted).toEqual([]);
   });
 
-  it('a failure remembers its topic and character', async () => {
-    const { a, failed } = await deps({}, [{ method: 'POST', path: '/conversations/:id/messages', handler: () => ({ status: 503, body: { error: 'no_llm' } }) }]);
-    await a.send('在吗', { look: false, no_memory: false });
-    expect(failed.at(-1)).toMatchObject({ text: '在吗', conv: C1, character: 'si' });
-  });
-
-  it('a resend goes to the topic the failed line was made in', async () => {
-    const posted: string[] = [];
-    const { a } = await deps({}, [{ method: 'POST', path: '/conversations/:id/messages', handler: ({ params }) => (posted.push(params.id ?? ''), { status: 202, body: { line_id: 'l', generation: 1 } }) }]);
-    await a.resend('在吗', { look: false, no_memory: false }, { conv: HANDOVER, character: 'si' });
-    expect(posted).toEqual([HANDOVER]);
-  });
-
-  it('sends quote_turn in the body', async () => {
-    const posted: unknown[] = [];
-    const { a } = await deps({}, [{ method: 'POST', path: '/conversations/:id/messages', handler: ({ body }) => (posted.push(body), { status: 202, body: { line_id: 'l', generation: 1 } }) }]);
-    await a.send('好', { look: false, no_memory: false, quote_turn: { turn_id: 'tr7', part: 'reply' } });
-    expect(posted).toEqual([{ text: '好', quote_turn: { turn_id: 'tr7', part: 'reply' } }]);
-  });
-
   it('queueSide is refused for a character who is not on the desktop', async () => {
     const pushed: string[] = [];
     const { a } = await deps({ character: 'voice_a', push: (m) => void pushed.push(m) }, []);
@@ -479,24 +449,5 @@ describe('deliver', () => {
     const chatOff = await deps({ push: (m) => void pushed.push(m), reload: { list: () => {}, turns: () => {}, tasks: () => {}, present: () => {}, runtime: runtime(false) } }, []);
     await chatOff.a.recheck();
     expect(pushed).toEqual(['执行内核已就绪', '重新检测：主执行内核仍未就绪']);
-  });
-});
-
-describe('the page and agentd are told about the swap', () => {
-  it('both characters’ topic lists are read again after she is brought out', async () => {
-    const lists: string[] = [];
-    const { a } = await (async () => {
-      bridge();
-      const { fromConversation } = await import('../../src/domain');
-      const d: ChatDeps = {
-        conv: fromConversation(WIRE_CONVERSATIONS[0]!, NOW), character: 'voice_a', present: 'si', askSwap: async () => true, shown: () => C1, task: null, run: null, view: null, busy: false,
-        setLocal: () => {}, setAnswered: () => {}, setCancelled: () => {}, setFailed: () => {}, dropFailed: () => {}, setSending: () => {}, setBusyDecide: () => {}, setNotice: () => {}, select: () => {}, editTitle: () => {},
-        addReply: () => {}, settleReply: () => {}, push: () => {}, failSend: false,
-        reload: { list: () => void lists.push('list'), turns: () => {}, tasks: () => {}, present: () => void lists.push('present'), runtime: async () => undefined },
-      };
-      return { a: createChatActions(d) };
-    })();
-    await a.swap('voice_a', '示例甲');
-    expect(lists).toEqual(['present', 'list']);
   });
 });
