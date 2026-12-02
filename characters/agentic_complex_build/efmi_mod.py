@@ -72,6 +72,8 @@ UNRUN = ('compute', 'pixel_effect', '2d_panel')
 OPERATORS = {'==': operator.eq, '!=': operator.ne, '<': operator.lt, '<=': operator.le, '>': operator.gt, '>=': operator.ge,
              '+': operator.add, '-': operator.sub, '*': operator.mul, '/': operator.truediv, '%': operator.mod}
 MAX_DEPTH = 48
+# CharacterNPR's D3D11 programs declare t0-t29; a mod binds a shader patch's own textures above them.
+TEMPLATE_REGISTERS = 30
 MAX_STEPS = 400000
 
 
@@ -949,7 +951,12 @@ def load_mod(root):
                 int(n) for e in s.entries for n in re.findall(r'\bt(\d+)\b', e.key+' '+e.value))
             texts[owner[s.name.lower()].name] = texts.get(owner[s.name.lower()].name, '')+'\n'.join(e.key+' '+e.value for e in s.entries)+'\n'
     cutouts = {name: c for name, text in texts.items() if (c := cutout(text))}
-    warnings = ['shader_patch_ignored:'+name for name in patches] + ['file_missing:'+name for name in missing]
+    def drawn(name):
+        """Whether a binding of a resource of file `name` is one a character draw can read: not only a mod shader's own register."""
+        owners = {s.name.lower() for s in sections if (s.get('filename') or '').replace('\\', '/') == name}
+        return any(not ((r := re.fullmatch(r'ps-t(\d+)', e.key)) and int(r.group(1)) >= TEMPLATE_REGISTERS)
+                   for s in sections for e in s.entries if target(e.value) in owners)
+    warnings = ['shader_patch_ignored:'+name for name in patches] + ['file_missing:'+name for name in missing if drawn(name)]
     mod = EfmiMod(root=root, ini=inis[0], inis=inis, sections=sections, name=name, buffers=buffers, entry_points=entry_points, draws=draws,
                   textures=textures, files=files, merged_skeleton=merged, overrides=overrides, slot_textures=slots,
                   external_textures=external, constants=constants, keys=keys, skeleton=skeleton,

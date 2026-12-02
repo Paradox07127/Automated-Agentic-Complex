@@ -66,6 +66,11 @@ class Semantics(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unsupported_mod:missing_file:Meshes/x.ib'):
             self.mod('[ResourceIB]\ntype = Buffer\nformat = DXGI_FORMAT_R32_UINT\nfilename = Meshes/x.ib\n', name='other')
 
+    def test_a_missing_file_only_a_mod_shader_register_reads_gives_no_warning(self):
+        ini = resources('A')[0]+'\n[ResourceIcon]\nfilename = .\\res\\icon.dds\n\n[CommandListMenu]\nps-t100 = ResourceIcon\n' + \
+            component(f'ps-t0 = ResourceA\n{CHECK}')
+        self.assertEqual([w for w in self.mod(ini, ['Textures/a.dds']).warnings if w.startswith('file_missing')], [])
+
     # 1. Texture overrides fire only at a texture check.
 
     def test_the_override_last_in_match_priority_then_section_name_order_decides_a_hash(self):

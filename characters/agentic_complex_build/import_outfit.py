@@ -201,8 +201,6 @@ EXTERNAL_NAME = re.compile(r'([0-9a-f]{8})-\d+-\d+-(diffuse|light|normal)map\.dd
 # The semantic a `this` texture's resource or file is named by (`Resource_Component4_LightMap`, `Components-4-8 Light.dds`).
 SEMANTIC_NAME = re.compile(r'(?<![a-z])(diffuse|light|normal)(?:map)?(?![a-z])', re.IGNORECASE)
 # The slots RabbitFX's rewritten character shaders read the material's maps from (its SetTextures: Diffuse, Lightmap, Normalmap).
-# CharacterNPR's D3D11 programs declare t0-t29; a mod binds a shader patch's own textures above them.
-TEMPLATE_REGISTERS = 30
 RABBITFX_SLOTS = {'ps-t70': 'diffusemap', 'ps-t71': 'lightmap', 'ps-t72': 'normalmap'}
 HINTS_FILE = 'efmi-slot-hints.json'
 HINTS_SCHEMA = 'endfield-efmi-slot-hints/v1'
@@ -839,7 +837,7 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, mapping,
             if program:return programs[program]['ps_t'].get(own[4:]) not in kinds(mesh, program)
             if s.startswith(('hash:', 'filter:')):return True
             # A register past the template programs' own is a shader patch's.
-            if s.startswith('ps-t'):return s not in table and slot_key(source, mesh, s) not in known and int(s[4:]) >= TEMPLATE_REGISTERS
+            if s.startswith('ps-t'):return s not in table and slot_key(source, mesh, s) not in known and int(s[4:]) >= efmi_mod.TEMPLATE_REGISTERS
             return s in RABBITFX_SLOTS.values() and s not in named and slot_key(source, mesh, s) not in known
         return bool((table or any('|' in s for s in bound)) and bound) and not hashes.get(filename) and not hashed(filename, mesh) and \
             all(dead(s) for s in bound)
@@ -1438,7 +1436,7 @@ def import_outfit(package_root, mod_dir, stage, name=None, mapping=None, progres
         # Of the rest, a file bound only past the template programs' registers is read only by a shader of the mod's own.
         own_shader = [w[16:] for w in warnings if w.startswith('texture_unbound:') and (read := [
             re.fullmatch(r'ps-t(\d+)', t.slot) for t in mod.slot_textures if t.filename == w[16:]]) and
-            all(r and int(r.group(1)) >= TEMPLATE_REGISTERS for r in read)]
+            all(r and int(r.group(1)) >= efmi_mod.TEMPLATE_REGISTERS for r in read)]
         if own_shader:warnings = [w for w in warnings if not (w.startswith('texture_unbound:') and w[16:] in own_shader)]+[
             ':'.join(['shader_textures_ignored', *own_shader])]
         referenced = set(mod.files.values())
