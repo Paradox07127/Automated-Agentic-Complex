@@ -390,7 +390,9 @@ test('a missing helper is a failure that names its path', async () => {
 });
 
 const REAL = resolve(import.meta.dirname, '../..', 'helpers/mac/.build/release/ac-helper');
-test('the real macOS helper: hello, screens.list, shutdown', { skip: process.platform !== 'darwin' || !existsSync(REAL) }, async () => {
+const REAL_MAC_HELPER = process.platform !== 'darwin' ? 'the macOS helper runs on macOS only'
+  : !existsSync(REAL) ? `no ac-helper at ${REAL}; the helper-mac gate suite (Tests/gate.sh) builds it` : false;
+test('the real macOS helper: hello, screens.list, shutdown', { skip: REAL_MAC_HELPER }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'h-')), support = join(dir, 's');
   const helper = new HelperSupervisor({ executable: helperExecutable(resolve(import.meta.dirname, '../..'), 'darwin'), supportDir: support,
     clientVersion: 'test' });

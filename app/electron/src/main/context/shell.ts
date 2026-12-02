@@ -23,11 +23,12 @@ export interface ShellContextOptions {
   settings(): Record<string, unknown>;
   /** The attention sampler, whose `user` the automatic reads follow; null without one. */
   attention(): { readonly user: UserAnswer } | null;
-  refreshAttention?(): void;
+  /** Asks the attention sampler for a beat now; the capturer reads on beats and AX notifications. */
+  refreshAttention(): void;
   ownPids(): readonly number[];
   log(line: string): void;
   /** Tests drive the timers; Unix milliseconds. */
-  clock?: Pick<ContextPorts, 'now' | 'every' | 'after'>;
+  clock?: Pick<ContextPorts, 'now' | 'after'>;
   /** ContextCapturer.onLook: each 屏幕识读 that ended, with the front window's title when it was asked (null when unknown). */
   onLook?(title: string | null, result: LookResult): void;
 }
@@ -87,10 +88,6 @@ export function shellContext(o: ShellContextOptions): ShellContext | null {
   if (o.argv.includes('--no-attention')) return null;
   const clock = o.clock ?? {
     now: Date.now,
-    every: (ms: number, fn: () => void) => {
-      const timer = setInterval(fn, ms);
-      return () => clearInterval(timer);
-    },
     after: (ms: number, fn: () => void) => {
       const timer = setTimeout(fn, ms);
       return () => clearTimeout(timer);
@@ -101,8 +98,8 @@ export function shellContext(o: ShellContextOptions): ShellContext | null {
     // `store.saved()` nil is the default policy, `contextPolicy({})`.
     policy: () => contextPolicy(o.settings()),
     user: () => o.attention()?.user ?? NO_ANSWER,
-    ...(o.refreshAttention && { refreshAttention: o.refreshAttention }),
-    ownPids: o.ownPids, newId: () => randomUUID().toUpperCase(), now: clock.now, every: clock.every, after: clock.after, log: o.log,
+    refreshAttention: o.refreshAttention,
+    ownPids: o.ownPids, newId: () => randomUUID().toUpperCase(), now: clock.now, after: clock.after, log: o.log,
   });
   return {
     agentd: (running) => { if (running) capturer.start(); else capturer.stop(); },

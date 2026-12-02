@@ -1,5 +1,5 @@
 // The screen context loop (src/main/context/): its request handling, automatic reads, failure
-// reports and selection reads, on a fake platform helper, a fake agentd and a fake clock. Nothing here reads the real
+// reports and selection reads, on a fake platform helper, a fake agentd, fake attention beats and a fake clock. Nothing here reads the real
 // system's windows, screen or clipboard.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -53,9 +53,9 @@ const ALL_ON: ContextPolicy = { allowText: true, allowImages: true, level: 'wind
 const WINDOW_TEXT: ContextPolicy = { ...TEXT_ON, level: 'window' };
 
 function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; blacklist?: BlacklistRules;
-  refreshAttention?(): void; post?: (path: string, body: Record<string, unknown>) => AgentdReply } = {}) {
+  post?: (path: string, body: Record<string, unknown>) => AgentdReply } = {}) {
   let clock = 1_763_539_200_000;
-  let tickFn: (() => void) | null = null;
+  let refreshes = 0;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const state = { policy: o.policy ?? TEXT_ON, user: NO_ANSWER as UserAnswer };
   const requests: [string, Record<string, unknown>][] = [];
@@ -67,8 +67,6 @@ function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; bla
     'permissions.status': ok({ accessibility: 'granted', screenRecording: 'granted', microphone: 'denied', automation: 'notDetermined',
       inputMonitoring: 'denied' }),
     'ax.window_text': axText('hello'),
-    'ax.focused': ok({ focus: { pid: 702, role: 'AXTextArea', native_role: 'AXTextArea', subrole: null,
-      frame: { x: 0, y: 0, width: 10, height: 10 }, caret: null, editable: true, element_key: 'k1' } }),
     'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid, watch_id: p.watch_id }),
     'capture.window': ok({ image: { format: 'jpeg', width: 800, height: 600, data: 'SlBFRw==' }, scale: 2 }),
     'ocr.recognize': ok({ text: 'seen', languages: ['zh-Hans', 'en-US'],
@@ -96,14 +94,10 @@ function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; bla
     blacklist: () => o.blacklist ?? NO_RULES,
     policy: () => state.policy,
     user: () => state.user,
-    ...(o.refreshAttention && { refreshAttention: o.refreshAttention }),
+    refreshAttention: () => { refreshes += 1; },
     ownPids: () => [4000, 4001],
     newId: () => 'ocr-snap',
     now: () => clock,
-    every: (_ms, fn) => {
-      tickFn = fn;
-      return () => { tickFn = null; };
-    },
     after: (ms, fn) => {
       const t = { at: clock + ms, fn, live: true };
       timers.push(t);
@@ -115,8 +109,8 @@ function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; bla
   return {
     c, requests, posts, logs, helper, state,
     ops: () => requests.map(([op]) => op),
-    tick: async () => { tickFn?.(); await settle(30); },
-    ticking: () => tickFn !== null,
+    reads: () => requests.filter(([op]) => op === 'ax.window_text').length,
+    refreshes: () => refreshes,
     /** One attention beat, then whatever it unblocked. */
     beat: async (s: AttentionSample = sample()) => { c.update(s); await settle(30); },
     /** The helper's `ax.notification` on the shared watch. */
@@ -136,11 +130,13 @@ function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; bla
   };
 }
 
-/** A started capturer with one beat in. */
+/** A started capturer whose first automatic read of the front window is done, with empty records. */
 async function running(o: Parameters<typeof setup>[0] = {}) {
   const s = setup(o);
   s.c.start();
   await s.beat();
+  await s.beat();
+  s.requests.length = s.posts.length = s.logs.length = 0;
   return s;
 }
 
@@ -295,7 +291,8 @@ test('requests: only between start and stop', async () => {
 
 test('requests: one read at a time', async () => {
   let release!: (a: HelperAnswer) => void;
-  const s = await running({ helper: { 'ax.window_text': () => new Promise<HelperAnswer>((r) => { release = r; }) } });
+  const s = await running();
+  s.helper['ax.window_text'] = () => new Promise<HelperAnswer>((r) => { release = r; });
   await s.request('text');
   await s.request('text', 640, 'judge', 'r2');
   assert.ok(s.logs.includes('CAPTURE request_dropped id=r2 reason=read_busy'));
@@ -376,7 +373,6 @@ test('image request: a background browser window reads as unknown, whatever it s
   const s = await running({ policy: ALL_ON, helper: { 'windows.list': list(TEXTEDIT, chrome) } });
   await s.beat(sample({ front: win({ app: 'Google Chrome', bundleId: 'com.google.Chrome', pid: 900, windowId: 90, title: 'Docs',
     urlHost: 'allowed.com' }) }));
-  await s.tick();
   await s.beat();
   await s.beat();
   await s.request('image', 90);
@@ -483,10 +479,11 @@ test('look_window: every refusal is reported so agentd can ask for an image', as
 // ---- automatic reads
 
 test('automatic: the front app is watched for value, title and focus and its text posted without a request id', async () => {
-  const s = await running();
-  await s.tick();
-  assert.deepEqual(s.requests.find(([op]) => op === 'ax.watch')?.[1], { watch_id: 'shared', pid: 702, notifications: ['focus', 'title', 'value'] });
+  const s = setup();
+  s.c.start();
   await s.beat();
+  assert.deepEqual(s.requests.find(([op]) => op === 'ax.watch')?.[1], { watch_id: 'shared', pid: 702, notifications: ['focus', 'title', 'value'] });
+  assert.equal(textPosts(s.posts).length, 0, 'waits for the beat after the read');
   await s.beat();
   const [body] = textPosts(s.posts);
   assert.equal(body?.request_id, null);
@@ -494,63 +491,31 @@ test('automatic: the front app is watched for value, title and focus and its tex
   assert.ok(s.logs.includes('CAPTURE text window=640 source=ax chars=5 result=accepted'));
 });
 
-test('automatic: the same text is not posted again, re-reads back off', async () => {
+test('automatic: an unchanged window is read again only on an AX notification of the shared watch, its same text not posted twice', async () => {
   const s = await running();
-  await s.tick();
+  await s.advance(60_000);
   await s.beat();
-  await s.beat();
-  await s.advance(1000);
-  await s.tick();
-  assert.equal(s.ops().filter((op) => op === 'ax.window_text').length, 1, 'no read before 5 s');
-  await s.advance(5000);
-  await s.tick();
-  await s.beat();
-  await s.beat();
-  assert.equal(s.ops().filter((op) => op === 'ax.window_text').length, 2);
-  assert.equal(textPosts(s.posts).length, 1, 'unchanged text is not sent twice');
-});
-
-test('automatic: an AX notification of the shared watch asks for a read', async () => {
-  const s = await running();
-  await s.tick();
-  await s.beat();
-  await s.beat();
-  await s.advance(5000);
-  await s.tick();
-  await s.beat();
-  await s.beat();
-  const reads = () => s.ops().filter((op) => op === 'ax.window_text').length;
-  assert.equal(reads(), 2);
+  assert.equal(s.reads(), 0, 'no repeating read');
   s.notify({ watch_id: 'other', pid: 702, notification: 'value' });
   await s.advance(5000);
-  await s.tick();
-  assert.equal(reads(), 2, 'another watch’s notification and a backoff of 10 s');
+  assert.equal(s.reads(), 0, 'another watch’s notification');
   s.notify({ pid: 702, notification: 'value' });
-  await s.advance(2000);
-  await s.tick();
-  assert.equal(reads(), 3);
+  await s.advance(1000);
+  assert.equal(s.reads(), 0, '2 s after the notification');
+  await s.advance(1001);
+  assert.equal(s.reads(), 1);
+  await s.beat();
+  assert.equal(textPosts(s.posts).length, 0, 'unchanged text is not sent twice');
 });
 
 test('automatic: no reads while agentd\'s answer says the user is away; the absence ending reads at once', async () => {
   const s = await running();
-  const reads = () => s.ops().filter((op) => op === 'ax.window_text').length;
-  await s.tick();
-  await s.beat();
-  await s.beat();
-  assert.equal(reads(), 1);
   s.state.user = { ...NO_ANSWER, presence: 'away', stage: 'offstage', absence: { id: '1795280400000-1', since: 0 } };
-  await s.advance(60_000);
-  await s.tick();
-  assert.equal(reads(), 1, 'away');
+  await s.beat(sample({ front: win({ windowId: 641, title: 'other.txt' }) }));
+  assert.equal(s.reads(), 0, 'away, even for another window');
   s.state.user = NO_ANSWER;
-  await s.advance(1000);
-  await s.tick();
-  assert.equal(reads(), 2, 'back');
-  // The sample's own idle seconds are no absence.
-  await s.beat(sample({ idleSeconds: 600 }));
-  await s.advance(5000);
-  await s.tick();
-  assert.equal(reads(), 3);
+  await s.beat(sample({ front: win({ windowId: 641, title: 'other.txt' }) }));
+  assert.equal(s.reads(), 1, 'back');
 });
 
 test('automatic: nothing without window text consent, locked, or for a blocked front window', async () => {
@@ -565,8 +530,6 @@ test('automatic: nothing without window text consent, locked, or for a blocked f
     const s = setup(o);
     s.c.start();
     await s.beat(s0);
-    await s.tick();
-    await s.beat(s0);
     await s.beat(s0);
     assert.ok(!s.ops().includes('ax.window_text'));
     assert.ok(!s.requests.some(([op, p]) => op === 'ax.watch' && p.pid !== null));
@@ -574,19 +537,25 @@ test('automatic: nothing without window text consent, locked, or for a blocked f
   }
 });
 
-test('automatic: without the Accessibility permission nothing is read', async () => {
-  const s = await running({ helper: { 'ax.focused': err('permission_denied') } });
-  await s.tick();
+test('automatic: without the Accessibility permission (no watch) nothing is read', async () => {
+  const s = setup({ helper: { 'ax.watch': err('permission_denied') } });
+  s.c.start();
+  await s.beat();
+  await s.beat();
+  assert.ok(s.logs.includes('CAPTURE ax.watch failed pid=702 code=permission_denied'));
   assert.ok(!s.ops().includes('ax.window_text'));
 });
 
-test('automatic: stop ends the watch and the ticks', async () => {
-  const s = await running();
-  await s.tick();
+test('automatic: start asks for a beat; stop ends the watch and the reads', async () => {
+  const s = setup();
+  s.c.start();
+  assert.equal(s.refreshes(), 1);
+  await s.beat();
   s.c.stop();
   await settle(30);
   assert.deepEqual(s.requests.at(-1), ['ax.watch', { watch_id: 'shared', pid: null, notifications: [] }]);
-  assert.equal(s.ticking(), false);
+  await s.beat(sample({ front: win({ windowId: 641, title: 'other.txt' }) }));
+  assert.equal(s.reads(), 1);
 });
 
 // ---- look and selection
@@ -658,27 +627,4 @@ test('selection: the front window is checked again before the clipboard is read'
   await s.beat();
   assert.deepEqual((await s.c.readSelection()).decision, { kind: 'refused', message: '当前处于安全输入状态，未读取内容' });
   assert.ok(!s.ops().includes('clipboard.read'));
-});
-
-test('automatic text in the shell follows focus and debounced AX events without a repeating read timer', async () => {
-  let refreshes = 0;
-  const s = setup({ refreshAttention: () => { refreshes += 1; } });
-  const reads = () => s.ops().filter((name) => name === 'ax.window_text').length;
-  s.c.start();
-  try {
-    await s.beat();
-    await s.beat();
-    assert.equal(reads(), 1);
-    assert.equal(s.ticking(), false);
-    assert.ok(refreshes >= 2, 'initial and post-read focus checks');
-    await s.advance(60_000);
-    await s.beat();
-    assert.equal(reads(), 1, 'an unchanged window is not re-read');
-    s.notify({ pid: 702, notification: 'value' });
-    await s.advance(2_001);
-    await s.beat();
-    assert.equal(reads(), 2);
-  } finally {
-    s.c.stop();
-  }
 });

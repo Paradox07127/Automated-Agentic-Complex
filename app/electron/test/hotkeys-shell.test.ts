@@ -89,7 +89,8 @@ function setup(o: { argv?: string[]; capturer?: boolean; settings?: Record<strin
     },
     settings: () => ({}), attention: () => null, ownPids: () => [4000], log: (line) => logs.push(line),
     onLook: lookReceipt(() => (state.desktop ? stack : null)),
-    clock: { now: () => 1_000, every: () => () => {}, after: () => () => {} },
+    refreshAttention: () => {},
+    clock: { now: () => 1_000, after: () => () => {} },
   });
   context?.sampled(sample());
   const hotkeys = shellHotkeys({

@@ -2,7 +2,7 @@
 // hiding her in fullscreen. The front window covering her is src/common/surfaces.ts's. Helper rects come in its
 // coordinates (the main display's top left, y down) and leave in C3 global points through a `HelperY`.
 // The helper already applies ScreenTargets.isEditable, caretRect, dialogButtons, bannerRects and imeRects (AX.swift AXRules).
-import { appKitY, type AttentionSample, decodeRect, type HelperY, type Rect as HelperRect, type ReflexState } from './attention.ts';
+import { type AttentionSample, decodeRect, type HelperY, type Rect as HelperRect, type ReflexState } from './attention.ts';
 import { asObject } from './json.ts';
 import type { KeepClearRect } from './keepclear.ts';
 import type { Rect } from './placement.ts';
@@ -12,7 +12,7 @@ import type { Rect } from './placement.ts';
 export const FEED = { fieldMax: { w: 800, h: 160 }, caretGrow: { w: 60, h: 8 } } as const;
 
 /** `mainHeight` is the main display's height. */
-export function fromHelper(r: HelperRect, mainHeight: number, y: HelperY = appKitY): Rect {
+export function fromHelper(r: HelperRect, mainHeight: number, y: HelperY): Rect {
   return { x: r.x, y: y(r.y, r.height, mainHeight), w: r.width, h: r.height };
 }
 
@@ -43,7 +43,7 @@ export function othersFocus(focus: Focus | null, ownPids: readonly number[]): Fo
 export interface FeedReading { focus: Focus | null; buttons: HelperRect[]; banners: HelperRect[]; ime: HelperRect[]; reflex: ReflexState | null }
 
 /** In C3 global points. */
-export function feedRects(r: FeedReading, mainHeight: number, y: HelperY = appKitY): KeepClearRect[] {
+export function feedRects(r: FeedReading, mainHeight: number, y: HelperY): KeepClearRect[] {
   const out: KeepClearRect[] = [];
   const at = (b: HelperRect) => fromHelper(b, mainHeight, y);
   const f = r.focus;

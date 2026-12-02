@@ -1,7 +1,7 @@
 // Desktop surfaces and pass-through: the platform helper's `screens.list`, `windows.list` and `ax.hit_chain` replies in,
 // the `surfaces`, `surface`, `covered` and `pass_through` contents out. Rects are C3 global points (AppKit's, y up, unless a
 // `HelperY` says otherwise) unless a field says CG (the helper's: main display's top-left origin, y down).
-import { appKitY, type HelperY } from './attention.ts';
+import type { HelperY } from './attention.ts';
 import { type Box, boxContains, boxGrow, boxIntersection, boxUnion } from './c3.ts';
 import { isObject } from './json.ts';
 
@@ -28,8 +28,8 @@ export interface SurfaceInput {
   mainHeight: number;
   /** The front app's pid; null when unknown. */
   frontPid: number | null;
-  /** The CG → global y (AppKit's when absent). */
-  helperY?: HelperY;
+  /** The CG → global y (`helperYFor`). */
+  helperY: HelperY;
 }
 
 /** `frame` in global points. */
@@ -41,7 +41,7 @@ const maxY = (r: Box) => r.y + r.h;
 const intersects = (a: Box, b: Box) => a.x < maxX(b) && b.x < maxX(a) && a.y < maxY(b) && b.y < maxY(a);
 const sameRects = (a: readonly Box[] | null, b: readonly Box[] | null) => JSON.stringify(a) === JSON.stringify(b);
 /** CG global bounds → global points. */
-const flip = (b: Box, mainHeight: number, y: HelperY = appKitY): Box => ({ x: b.x, y: y(b.y, b.h, mainHeight), w: b.w, h: b.h });
+const flip = (b: Box, mainHeight: number, y: HelperY): Box => ({ x: b.x, y: y(b.y, b.h, mainHeight), w: b.w, h: b.h });
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 /** A C12 `rect` as a Box; null when it is not one. */
@@ -51,7 +51,7 @@ function helperRect(v: unknown): Box | null {
 }
 
 /** Over `screens.list`: frames in global points, the primary display's height (0 without). */
-export function readScreens(result: Record<string, unknown>, y?: HelperY): { screens: SurfaceScreen[]; mainHeight: number } {
+export function readScreens(result: Record<string, unknown>, y: HelperY): { screens: SurfaceScreen[]; mainHeight: number } {
   const list = Array.isArray(result.screens) ? result.screens.filter(isObject) : [];
   const mainHeight = helperRect(list.find((s) => s.primary === true)?.frame)?.h ?? 0;
   const screens = list.flatMap((s) => {
@@ -73,7 +73,7 @@ export function readWindows(result: Record<string, unknown>): RawWindow[] {
 }
 
 /** Over `ax.hit_chain`: the hit element and its ancestors, frames in global points. */
-export function readHitChain(result: Record<string, unknown>, mainHeight: number, y?: HelperY): UnderlayElement[] {
+export function readHitChain(result: Record<string, unknown>, mainHeight: number, y: HelperY): UnderlayElement[] {
   const list = Array.isArray(result.chain) ? result.chain.filter(isObject) : [];
   return list.map((e) => {
     const frame = helperRect(e.frame);
@@ -109,7 +109,7 @@ function merge(ranges: Range[]): Range[] {
 }
 
 /** Whether `y` leaves the helper's y pointing down (Windows) instead of flipping it up (AppKit's). */
-const keepsDown = (y: HelperY = appKitY) => y(1, 0, 0) > y(0, 0, 0);
+const keepsDown = (y: HelperY) => y(1, 0, 0) > y(0, 0, 0);
 
 /** The uncovered parts of the top, left and right edges of `f`; `down`: global y points down, so the top line is `f.y`. */
 export function surfaceEdges(f: Box, covers: Box[], screens: Box[], down = false): SurfaceWindow['edges'] {

@@ -1,7 +1,7 @@
 // src/common/give-way.ts: the user's screen targets to keep clear and the fullscreen hide.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { AttentionSample } from '../src/common/attention.ts';
+import { appKitY, type AttentionSample } from '../src/common/attention.ts';
 import {
   decodeFocus, decodeRects, feedRects, type FeedReading, FullscreenHider, fullscreenStep, fullscreenWatching, captureHides,
   fromHelper, othersFocus,
@@ -12,7 +12,7 @@ const r = (x: number, y: number, width: number, height: number) => ({ x, y, widt
 const reading = (over: Partial<FeedReading> = {}): FeedReading => ({ focus: null, buttons: [], banners: [], ime: [], reflex: null, ...over });
 
 test('helper rects flip into the placement space against the main display height', () => {
-  assert.deepEqual(fromHelper(r(100, 50, 200, 30), MAIN), { x: 100, y: 820, w: 200, h: 30 });
+  assert.deepEqual(fromHelper(r(100, 50, 200, 30), MAIN, appKitY), { x: 100, y: 820, w: 200, h: 30 });
 });
 
 test('ax.focused decodes pid, frame, caret and editable; anything malformed reads as no focus', () => {
@@ -34,19 +34,19 @@ test('her own focus is no target', () => {
 });
 
 test('an editable field up to 800×160 is a text_input; a larger one counts by its caret only', () => {
-  const small = feedRects(reading({ focus: { pid: 1, frame: r(100, 100, 800, 160), caret: null, editable: true } }), MAIN);
+  const small = feedRects(reading({ focus: { pid: 1, frame: r(100, 100, 800, 160), caret: null, editable: true } }), MAIN, appKitY);
   assert.deepEqual(small, [{ kind: 'text_input', frame: { x: 100, y: 640, w: 800, h: 160 } }]);
-  assert.deepEqual(feedRects(reading({ focus: { pid: 1, frame: r(100, 100, 801, 160), caret: null, editable: true } }), MAIN), []);
-  assert.deepEqual(feedRects(reading({ focus: { pid: 1, frame: r(100, 100, 800, 161), caret: null, editable: true } }), MAIN), []);
+  assert.deepEqual(feedRects(reading({ focus: { pid: 1, frame: r(100, 100, 801, 160), caret: null, editable: true } }), MAIN, appKitY), []);
+  assert.deepEqual(feedRects(reading({ focus: { pid: 1, frame: r(100, 100, 800, 161), caret: null, editable: true } }), MAIN, appKitY), []);
 });
 
 test('the caret grows by 60 × 8 points on each side', () => {
-  const out = feedRects(reading({ focus: { pid: 1, frame: r(0, 0, 1000, 600), caret: r(300, 200, 2, 16), editable: true } }), MAIN);
+  const out = feedRects(reading({ focus: { pid: 1, frame: r(0, 0, 1000, 600), caret: r(300, 200, 2, 16), editable: true } }), MAIN, appKitY);
   assert.deepEqual(out, [{ kind: 'caret', frame: { x: 240, y: MAIN - 216 - 8, w: 122, h: 32 } }]);
 });
 
 test('a focus that is not editable gives neither a field nor a caret', () => {
-  assert.deepEqual(feedRects(reading({ focus: { pid: 1, frame: r(0, 0, 50, 20), caret: r(1, 1, 2, 10), editable: false } }), MAIN), []);
+  assert.deepEqual(feedRects(reading({ focus: { pid: 1, frame: r(0, 0, 50, 20), caret: r(1, 1, 2, 10), editable: false } }), MAIN, appKitY), []);
 });
 
 test('dialog buttons, banners, input method windows and the reflex follow, in that order', () => {
@@ -54,14 +54,14 @@ test('dialog buttons, banners, input method windows and the reflex follow, in th
     focus: { pid: 1, frame: r(0, 0, 100, 20), caret: null, editable: true },
     buttons: [r(500, 400, 80, 24)], banners: [r(1000, 40, 360, 80)], ime: [r(300, 300, 200, 40)],
     reflex: { kind: 'video', rect: r(0, 100, 1440, 700) },
-  }), MAIN);
+  }), MAIN, appKitY);
   assert.deepEqual(out.map((x) => x.kind), ['text_input', 'dialog', 'banner', 'ime', 'video']);
   assert.deepEqual(out[1]!.frame, { x: 500, y: 476, w: 80, h: 24 });
   assert.deepEqual(out[2]!.frame, { x: 1000, y: 780, w: 360, h: 80 });
   assert.deepEqual(out[3]!.frame, { x: 300, y: 560, w: 200, h: 40 });
   // The reflex rect is in AppKit points already (AttentionSampler.reflex).
   assert.deepEqual(out[4]!.frame, { x: 0, y: 100, w: 1440, h: 700 });
-  assert.deepEqual(feedRects(reading({ reflex: { kind: 'game', rect: r(0, 0, 10, 10) } }), MAIN)[0]!.kind, 'game');
+  assert.deepEqual(feedRects(reading({ reflex: { kind: 'game', rect: r(0, 0, 10, 10) } }), MAIN, appKitY)[0]!.kind, 'game');
 });
 
 // ---- Fullscreen

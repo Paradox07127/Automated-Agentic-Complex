@@ -40,7 +40,6 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
   const dir = mkdtempSync(join(tmpdir(), 'ctx-'));
   writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
   let clock = 1_763_539_200_000;
-  let tickFn: (() => void) | null = null;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const state = { settings: o.settings ?? { share_window_text: true, share_screenshots: true },
     attention: null as { user: UserAnswer } | null };
@@ -51,7 +50,6 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
     'windows.list': ok({ windows: [TEXTEDIT] }),
     'attention.sample': ok({ ts: 0, locked: false, secure_input: false, front: null }),
     'permissions.status': ok({ accessibility: 'granted' }),
-    'ax.focused': ok({ focus: { pid: 702, role: 'AXTextArea', element_key: 'k1' } }),
     'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid, watch_id: p.watch_id }),
     'ax.window_text': ok({ snapshot_id: 'snap', matched: true, text: 'hello',
       nodes: [{ id: 0, parent: -1, role: 'AXStaticText', native_role: 'AXStaticText', value: 'hello', bounds: { x: 1, y: 2, width: 300, height: 20 } }],
@@ -83,12 +81,9 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
     },
     settings: () => state.settings, ownPids: () => [4000], log: (line) => logs.push(line),
     attention: () => state.attention,
+    refreshAttention: () => {},
     clock: {
       now: () => clock,
-      every: (_ms, fn) => {
-        tickFn = fn;
-        return () => { tickFn = null; };
-      },
       after: (ms, fn) => {
         const t = { at: clock + ms, fn, live: true };
         timers.push(t);
@@ -101,8 +96,6 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
     /** The helper's hello (true) or exit (false), to the mux and the capturer as index.ts sends it. */
     helper: (running: boolean) => { axWatch.helper(running); context?.helper(running); },
     ops: () => requests.map(([op]) => op),
-    ticking: () => tickFn !== null,
-    tick: async () => { tickFn?.(); await settle(30); },
     beat: async () => { context?.sampled(sample()); await settle(30); },
     advance: async (ms: number) => {
       clock += ms;
@@ -135,6 +128,8 @@ test('ports: a feed request is answered through agentd\'s POST, under config.jso
   const s = setup();
   try {
     s.context!.agentd(true);
+    // The first beat starts the automatic read, the second sends it.
+    await s.beat();
     await s.beat();
     await s.request('image', 'r1');
     assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, jpeg_base64: 'SlBFRw==' }]);
@@ -157,12 +152,9 @@ test('agentd running starts it, stopped stops it: feed requests are answered onl
   const s = setup();
   try {
     await s.request('image', 'before');
-    assert.equal(s.ticking(), false);
     s.context!.agentd(true);
-    assert.equal(s.ticking(), true);
     await s.request('image', 'running');
     s.context!.agentd(false);
-    assert.equal(s.ticking(), false);
     await s.request('image', 'after');
     assert.deepEqual(imagePosts(s.posts).map((b) => b.request_id), ['running']);
     // A feed event that is not a request is not one.
@@ -182,27 +174,22 @@ test('each attention sample, the helper\'s hello and its ax.notification events 
   const reads = () => s.ops().filter((op) => op === 'ax.window_text').length;
   try {
     s.context!.agentd(true);
-    await s.tick();
     assert.deepEqual(watches(), [], 'no sample, no front window');
     await s.beat();
-    await s.tick();
     assert.deepEqual(watches(), [702]);
-    // A new helper has no watches: the next tick asks again.
+    await s.beat();
+    assert.equal(reads(), 1);
+    // A new helper has no watches: the next beat asks again.
     s.helper(false);
     s.helper(true);
-    await s.tick();
+    await s.beat();
     assert.deepEqual(watches(), [702, 702]);
-    await s.beat();
-    await s.beat();
     await s.advance(5000);
-    await s.tick();
     await s.beat();
-    await s.beat();
-    assert.equal(reads(), 2);
+    const before = reads();
     s.axWatch.event('ax.notification', { watch_id: 'shared', pid: 702, notification: 'value' });
-    await s.advance(5000);
-    await s.tick();
-    assert.equal(reads(), 3, 'the notification asks for a read before the 10 s backoff');
+    await s.advance(2000);
+    assert.equal(reads(), before + 1, 'the notification asks for a read');
     s.context!.stop();
     await settle(30);
     assert.deepEqual(watches().at(-1), null);
@@ -219,15 +206,10 @@ test('the automatic reads follow the attention sampler\'s answer; without a samp
     s.state.attention = { user: { ...NO_ANSWER, presence: 'locked', stage: 'offstage', absence: { id: '1795280400000-1', since: 0 } } };
     s.context!.agentd(true);
     await s.beat();
-    await s.tick();
-    assert.equal(reads(), 0, 'not even the first read of the window while locked');
     await s.beat();
-    await s.advance(60_000);
-    await s.tick();
-    assert.equal(reads(), 0, 'locked');
+    assert.equal(reads(), 0, 'not even the first read of the window while locked');
     s.state.attention = null;
-    await s.advance(1000);
-    await s.tick();
+    await s.beat();
     assert.equal(reads(), 1, 'no sampler: present, and the absence it saw is over');
   } finally {
     s.context!.stop();
@@ -325,9 +307,8 @@ test('a text read queued behind a slow POST is not sent once the screen locks wh
   try {
     s.context!.agentd(true);
     await s.beat();
-    await s.request('text', 'r1');
     await s.beat();
-    assert.deepEqual(texts(), ['r1']);
+    assert.deepEqual(texts(), [null], 'the automatic read\'s POST hangs');
     await s.request('text', 'r2');
     await s.beat();
     s.context!.sampled({ ...sample(), locked: true });
@@ -336,7 +317,7 @@ test('a text read queued behind a slow POST is not sent once the screen locks wh
     await settle(30);
     s.context!.sampled({ ...sample(), locked: true });
     await settle(30);
-    assert.deepEqual(texts(), ['r1']);
+    assert.deepEqual(texts(), [null]);
   } finally {
     release();
     s.context!.stop();

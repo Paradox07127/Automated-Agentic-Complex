@@ -678,15 +678,15 @@ export const appKitY: HelperY = (top, height, mainHeight) => mainHeight - top - 
 /** Windows: C3 is in the helper's own physical pixels, y down. */
 export const helperY: HelperY = (top) => top;
 
-/** A rect in helper coordinates in C3 global points (AppKit's by default); `mainHeight` is the main display's height. */
-export function toAppKit(r: Rect, mainHeight: number, y: HelperY = appKitY): Rect {
+/** A rect in helper coordinates in C3 global points; `mainHeight` is the main display's height. */
+export function toAppKit(r: Rect, mainHeight: number, y: HelperY): Rect {
   return { x: r.x, y: y(r.y, r.height, mainHeight), width: r.width, height: r.height };
 }
 
 export interface ReflexState { kind: 'video' | 'game'; rect: Rect }
 
 /** "video" while the front app plays one, "game" for a games-category app or a fullscreen window that kept the GPU busy for
- *  3 beats; null otherwise. Rects in C3 global points (AppKit's by default). */
+ *  3 beats; null otherwise. Rects in C3 global points. */
 export class Reflex {
   /** AttentionSampler.gameGpu: a saturating Metal loop reads about 0.4 of wall time on the Mac it was measured on. */
   static readonly GAME_GPU = 0.2;

@@ -2,7 +2,7 @@
 // fixed platform helper replies.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { helperY } from '../src/common/attention.ts';
+import { appKitY, helperY } from '../src/common/attention.ts';
 import {
   aboveRects, CoverState, coveringWindow, DesktopSurfaces, firstInteractive, PassThroughCache, readHitChain, readScreens,
   readWindows, type SurfaceInput, type SurfaceMessage, SurfaceTracking,
@@ -19,8 +19,9 @@ const windowsResult = (list: W[]) => ({
 });
 
 function input(list: W[], o: { excluded?: number[]; frontPid?: number | null } = {}): SurfaceInput {
-  const { screens, mainHeight } = readScreens(SCREENS);
-  return { windows: readWindows(windowsResult(list)), excludedPids: new Set(o.excluded ?? [4100]), screens, mainHeight, frontPid: o.frontPid ?? null };
+  const { screens, mainHeight } = readScreens(SCREENS, appKitY);
+  return { windows: readWindows(windowsResult(list)), excludedPids: new Set(o.excluded ?? [4100]), screens, mainHeight, frontPid: o.frontPid ?? null,
+    helperY: appKitY };
 }
 
 /** A SurfaceTracking over surfaces that each `read` updates, as the source does on each read. */
@@ -33,7 +34,7 @@ const surfaces = (out: SurfaceMessage[]) => out.flatMap((m) => (m.kind === 'surf
 const updates = (out: SurfaceMessage[]) => out.flatMap((m) => (m.kind === 'surface' ? [m.update] : []));
 
 test('C12 replies decode to global points: screens flip on the primary height, windows keep CG bounds and default layer and alpha', () => {
-  const s = readScreens(SCREENS);
+  const s = readScreens(SCREENS, appKitY);
   assert.equal(s.mainHeight, 900);
   assert.deepEqual(s.screens, [{ displayId: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visible: { x: 0, y: 0, w: 1440, h: 875 } }]);
   assert.deepEqual(readWindows({ windows: [{ window_id: 640, pid: 702, bounds: { x: 200, y: 120, width: 900, height: 600 } }, { pid: 1 }] }),
@@ -41,7 +42,7 @@ test('C12 replies decode to global points: screens flip on the primary height, w
   // examples/ok-ax.ndjson's chain, frames flipped, a null frame kept null.
   const chain = readHitChain({ pid: 611, chain: [
     { role: 'AXStaticText', native_role: 'AXStaticText', subrole: null, frame: { x: 480, y: 290, width: 200, height: 18 } },
-    { role: 'AXWebArea', native_role: 'AXWebArea', subrole: null, frame: null }] }, 900);
+    { role: 'AXWebArea', native_role: 'AXWebArea', subrole: null, frame: null }] }, 900, appKitY);
   assert.deepEqual(chain, [{ role: 'AXStaticText', subrole: null, frame: { x: 480, y: 592, w: 200, h: 18 } }, { role: 'AXWebArea', subrole: null, frame: null }]);
 });
 
