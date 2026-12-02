@@ -178,12 +178,9 @@ def chain_package(package_root, output, proposal):
         reference = partial(cloned_ref, package, stage)
         definition = read_json(stage/'character.json'); runtime = stage/Path(package.native_ref['file']).parent
         native_path = stage/package.native_ref['file']; native = read_json(native_path); entry = native['characters'][0]
-        pack_path = runtime/entry['presentation']['file']; pack = read_json(pack_path)
+        pack_path = runtime/entry['presentation']['file']
         for name, document in result['documents'].items(): write_document(pack_path.parent/name, document)
         if result['graph'] is not None: (pack_path.parent/'animation'/GRAPH).write_text(text(result['graph']), encoding='utf-8')
-        # The pack names its documents by file alone.
-        for section in ['animation', 'interaction']: pack[section]['data'] = [dict(file=x) for x in pack_rows.names(pack, section)]
-        write_json(pack_path, pack); entry['presentation'] = ref(pack_path, runtime)
         native_bundle.prune(runtime, native)
         previous = {x['file']: x for x in native['files']}
         native['files'] = [dict(previous[r['file']], **r) for r in bundle_files(runtime, native_path, reference)]

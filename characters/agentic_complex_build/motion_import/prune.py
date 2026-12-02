@@ -230,8 +230,6 @@ def prune_package(package_root, output):
         if 'animation/' + GRAPH in paths:
             graph = paths['animation/' + GRAPH]
             graph.write_text(text(pack_graph(package.id, pack_path, archive_path, previous=read_json(graph))), encoding='utf-8')
-        for section in ['animation', 'interaction']: pack[section]['data'] = [dict(file=x) for x in pack_rows.names(pack, section)]
-        pack['animation']['palette_contract'] = dict(file=palette)
         write_json(pack_path, pack); entry['presentation'] = ref(pack_path, runtime); entry['actor_archive'] = ref(archive_path, runtime)
         native_bundle.prune(runtime, native)
         rows_by_file = {x['file']: x for x in native['files']}

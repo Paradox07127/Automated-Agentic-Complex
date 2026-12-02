@@ -172,9 +172,7 @@ class BundleTests(unittest.TestCase):
  def recipeWithPreGBufferQueue(self,queue):
   recipe=self.recipe();r=n.load(recipe);e=r['characters'][0];source=self.inputs/'source/manifest.json';s=n.load(source)
   s['draws'].append(dict(s['draws'][0],queue=queue,pass_name='PreGBuffer'));source.write_bytes(n.json_bytes(s))
-  presentation=self.inputs/'presentation/pack.json';pack=n.load(presentation)
-  pack['render']['manifest'].update(sha256=n.digest(source),byte_count=source.stat().st_size);presentation.write_bytes(n.json_bytes(pack))
-  e['presentation'].update(sha256=n.digest(presentation),byte_count=presentation.stat().st_size);e['source'].update(sha256=n.digest(source),byte_count=source.stat().st_size)
+  e['source'].update(sha256=n.digest(source),byte_count=source.stat().st_size)
   graph=self.inputs/'graph/frame-graph.json';g=n.load(graph);g['manifest_sha256']=n.digest(source);g['passes'].insert(0,dict(g['passes'][0],id='pre-gbuffer',phase='pre-gbuffer',draws=[1]));g['frame_inputs']['visible_draws']=[1,0];graph.write_bytes(n.json_bytes(g))
   e['graph'].update(sha256=n.digest(graph),byte_count=graph.stat().st_size);recipe.write_bytes(n.json_bytes(r));return recipe
  def testATransparentDrawInThePreGBufferPassFails(self):

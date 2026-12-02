@@ -134,7 +134,7 @@ class ChainEditTests(unittest.TestCase):
         after=files(self.out)
         changed={x for x in set(before)|set(after) if before.get(x)!=after.get(x)}
         self.assertEqual({x for x in changed if not x.startswith('provenance/edit-')},
-                         {'runtime/animation/intent-motion-map.json','runtime/animation/'+GRAPH,'runtime/pack.json','runtime/bundle.json','character.json'})
+                         {'runtime/animation/intent-motion-map.json','runtime/animation/'+GRAPH,'runtime/bundle.json','character.json'})
 
     def test_the_intent_motion_map_keeps_its_clip_order(self):
         chain_package(self.pkg,self.out,self.proposal(dict(op='set',clip='wave_end',next='nod')))

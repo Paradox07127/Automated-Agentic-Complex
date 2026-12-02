@@ -484,14 +484,12 @@ def install_clips(package,output,clips,report_name,report):
                 write_json(media_path,media)
                 if not pack_rows.listed(pack,'animation','motion-media.json'):pack['animation']['data'].append(dict(file='motion-media.json'))
             installed.append((metadata,music_info))
-        write_json(palette_path,palette); pack['animation']['palette_contract']=dict(file=pack_rows.single(pack,'animation','palette_contract'))
+        write_json(palette_path,palette)
         if (animation/'supplemental-clips.json').exists():
             change(animation,'supplemental-clips.json',lambda d:d.pop('base_contract_sha256',None))
         if (animation/GRAPH).exists():
             # From the old graph's poses, as motion_import.edit does; the new clips are unmeasured.
             (animation/GRAPH).write_text(text(pack_graph(package.id,pack_path,archive_path,previous=read_json(animation/GRAPH))),encoding='utf-8',newline='\n')
-        # The pack names its documents by file alone.
-        for section in ['animation','interaction']:pack[section]['data']=[dict(file=x)for x in pack_rows.names(pack,section)]
         write_json(pack_path,pack);entry['presentation']=ref(pack_path,runtime);entry['actor_archive']=ref(archive_path,runtime)
         native_bundle.prune(runtime,native)
         roles={x['file']:x.get('roles',['runtime_imported_motion']) for x in native['files']}

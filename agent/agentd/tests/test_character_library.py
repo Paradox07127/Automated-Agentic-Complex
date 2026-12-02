@@ -53,10 +53,10 @@ def fixture(root, cid="fixture", voice=False, weapon=False, portrait=False, back
     appearances=[{"id":"default"}]+([{"id":"armed"}] if weapon else [])
     animation={}
     if weapon:
-        palette=component("animation/palette.json",{"meshes":[{"mesh":"body"},{"mesh":"weapon","appearances":["armed"]}]})
-        animation={"palette_contract":dict(palette,file="palette.json")}
+        component("animation/palette.json",{"meshes":[{"mesh":"body"},{"mesh":"weapon","appearances":["armed"]}]})
+        animation={"palette_contract":{"file":"palette.json"}}
     pack = component("pack.json", {"schema": "endfield-character-pack/v1", "id": cid,
-                                  "render": {"manifest": source}, "appearances": appearances,"animation":animation})
+                                  "render": {"manifest": {"file": source["file"]}}, "appearances": appearances,"animation":animation})
     archive = component("actor.json", {"schema": "metal-actor-source-export-v1", "clips": [{"name": "idle"}]})
     programs = [{"library": dict(component("artifacts/program.metallib", b"metal program bytes"), file="artifacts/program.metallib")}] if metallib else []
     library = component("programs.json", {"schema": "metal-program-library-v1", "programs": programs})

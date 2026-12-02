@@ -1340,13 +1340,11 @@ def write_package(package, copy, output, appearance, cloned, hidden, fields, pro
     write_json(source_path, source)
     frame_ref = entry.get(native_bundle.VULKAN[0])
     graph.pop('manifest_sha256', None); native_bundle.write_neutral(runtime, entry, graph)
-    write_json(palette_path, palette); pack['animation']['palette_contract'] = dict(file=pack_rows.single(pack, 'animation', 'palette_contract'))
+    write_json(palette_path, palette)
     if (animation/'supplemental-clips.json').exists():
         clips = read_json(animation/'supplemental-clips.json'); clips.pop('base_contract_sha256', None)
         write_json(animation/'supplemental-clips.json', clips)
-    # The pack names its documents by file alone.
-    for section in ['animation', 'interaction']:pack[section]['data'] = [dict(file=x) for x in pack_rows.names(pack, section)]
-    pack['render']['manifest'] = dict(file=pack_rows.single(pack, 'render', 'manifest')); write_json(pack_path, pack)
+    write_json(pack_path, pack)
     for key, path in (('source', source_path), ('graph', graph_path), ('presentation', pack_path)):entry[key] = ref(path, runtime)
     if frame_ref:
         # The Windows frame table gets the clones from its own records; without one the character has no Windows section.

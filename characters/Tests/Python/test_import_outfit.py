@@ -121,10 +121,11 @@ def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, sk
     palette = {'clips': [{'name': 'idle', 'loop': True, 'length': 1.0}],
                'meshes': [dict(mesh=CLOTH, bones=bones), dict(mesh=BODY, bones=bones), dict(mesh=TWIN, bones=bones, appearances=['top'])]+
                          ([dict(mesh=VEIL, bones=bones)] if transparent else [])}
-    pack = put('pack.json', {'schema': 'endfield-character-pack/v1', 'id': 'fixture', 'render': {'manifest': dict(source, file='source.json')},
+    named = lambda path, value, base: {'file': put(path, value, base)['file']}
+    pack = put('pack.json', {'schema': 'endfield-character-pack/v1', 'id': 'fixture', 'render': {'manifest': {'file': 'source.json'}},
         'appearances': [{'id': 'default', 'name': '默认'}, {'id': 'top', 'name': '满潜'}],
-        'animation': {'palette_contract': put('animation/palette.json', palette, 'animation/'), 'data': []},
-        'interaction': {'data': [put('interaction/'+name, document, 'interaction/') for name, document in tables.items()]}})
+        'animation': {'palette_contract': named('animation/palette.json', palette, 'animation/'), 'data': []},
+        'interaction': {'data': [named('interaction/'+name, document, 'interaction/') for name, document in tables.items()]}})
     graph = {'schema': 'metal-frame-graph-v1', 'manifest_sha256': source['sha256'], 'sampler_overrides': {}, 'targets': [], 'textures': [],
              'passes': [dict(id='pre-gbuffer', phase='pre-gbuffer', kind='render', colors=[], reads=[], texture_bindings={},
                              draws=sorted((i for i, d in enumerate(draws) if d['pass_name'] != 'ForwardLit' and d['mesh'] != VEIL), key=lambda i: (draws[i]['queue'], i)))],
@@ -643,10 +644,8 @@ class ImportOutfitTests(unittest.TestCase):
         bones = t['actors'][mesh['first']:mesh['first']+mesh['count']]
         self.assertEqual([(b['kind'], b['parent'], b['node']) for b in bones], [(K['bone'], mesh['index'], n) for n in range(3)])
 
-    def test_the_pack_names_its_documents_by_file_and_no_document_binds_another_by_sha(self):
-        self.si_import(textures={'1': '_MetallicGlossMap'}); runtime = self.root/'out/runtime'; pack = read_json(runtime/'pack.json')
-        rows = [pack['render']['manifest'], pack['animation']['palette_contract'], *pack['animation']['data'], *pack['interaction']['data']]
-        self.assertEqual({tuple(row) for row in rows}, {('file',)})
+    def test_no_document_binds_another_by_sha(self):
+        self.si_import(textures={'1': '_MetallicGlossMap'}); runtime = self.root/'out/runtime'
         self.assertNotIn('manifest_sha256', read_json(runtime/'graph.json'))
         self.assertNotIn('base_package_version', read_json(self.root/'out/character.json'))
 

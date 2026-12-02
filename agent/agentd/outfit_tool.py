@@ -152,13 +152,11 @@ def finish(output, d, definition, reference):
     frame = entry.get(native_bundle.VULKAN[0])
     write_json(d.source_path, d.source)
     d.graph.pop("manifest_sha256", None); native_bundle.write_neutral(runtime, entry, d.graph)
-    write_json(d.palette_path, d.palette); pack["animation"]["palette_contract"] = dict(file=pack_rows.single(pack, "animation", "palette_contract"))
+    write_json(d.palette_path, d.palette)
     if (animation / "supplemental-clips.json").exists():
         clips = read_json(animation / "supplemental-clips.json"); clips.pop("base_contract_sha256", None)
         write_json(animation / "supplemental-clips.json", clips)
-    # The pack names its documents by file alone.
-    for section in ["animation", "interaction"]: pack[section]["data"] = [dict(file=x) for x in pack_rows.names(pack, section)]
-    pack["render"]["manifest"] = dict(file=pack_rows.single(pack, "render", "manifest")); write_json(d.pack_path, pack)
+    write_json(d.pack_path, pack)
     for key, path in (("source", d.source_path), ("graph", d.graph_path), ("presentation", d.pack_path)): entry[key] = ref(path, runtime)
     if frame is not None: entry[native_bundle.VULKAN[0]] = extend_frame(d, runtime / frame["file"])
     native_bundle.prune(runtime, native)

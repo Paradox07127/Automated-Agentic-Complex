@@ -83,8 +83,7 @@ def references(doc,kind):
                 # render.manifest names the native source manifest; it is not a file under render/.
                 if p==('render','manifest'):continue
                 typed={'motion-media.json':'motion_media','facial-animations.json':'facial_library'} if section=='animation' else {'bone-physics.json':'bone_physics','composites.json':'composites'} if section=='interaction' else {}
-                # The pack names its documents by file; a sha256 a row still carries is not checked.
-                yield p,dict(file=r['file']),typed.get(r['file'],'opaque'),section
+                yield p,r,typed.get(r['file'],'opaque'),section
     elif kind=='facial_library':
         require(doc.get('schema')=='endfield-runtime-facial-library/v1','unknown facial library schema')
         for i,row in enumerate(doc['clips']):yield ('clips',i,'animation'),row['animation'],'opaque',''

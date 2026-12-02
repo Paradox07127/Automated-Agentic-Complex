@@ -65,12 +65,13 @@ def motion_fixture(root, cid="fixture", rows=1, rig=None, imported=(), motion=No
     interaction = {"actions.json": actions([]), "motion-metadata.json": {"clips": {}}, "blend-times.json": {"clips": {}},
                    **motion.get("interaction", {})}
     animation, interaction = ({k: v for k, v in data.items() if v is not None} for data in (animation, interaction))
-    pack = put("pack.json", {"schema": "endfield-character-pack/v1", "id": cid, "render": {"manifest": dict(source, file="source.json")},
+    named = lambda path, value, base: {"file": put(path, value, base)["file"]}
+    pack = put("pack.json", {"schema": "endfield-character-pack/v1", "id": cid, "render": {"manifest": {"file": "source.json"}},
         "appearances": [{"id": "default"}],
-        "animation": {"palette_contract": put("animation/palette.json", {"clips": [{"name": name, "loop": loop, "length": length}
-                                                                                   for name, (length, loop) in lengths.items()], "meshes": []}, "animation/"),
-                      "data": [put("animation/" + name, value, "animation/") for name, value in animation.items()]},
-        "interaction": {"data": [put("interaction/" + name, value, "interaction/") for name, value in interaction.items()]}})
+        "animation": {"palette_contract": named("animation/palette.json", {"clips": [{"name": name, "loop": loop, "length": length}
+                                                                                     for name, (length, loop) in lengths.items()], "meshes": []}, "animation/"),
+                      "data": [named("animation/" + name, value, "animation/") for name, value in animation.items()]},
+        "interaction": {"data": [named("interaction/" + name, value, "interaction/") for name, value in interaction.items()]}})
     entry = dict(id=cid, default_clip="idle", default_appearance="default", presentation=pack, actor_archive=archive, source=source,
         library=put("programs.json", {"schema": "metal-program-library-v1", "programs": []}),
         graph=put("graph.json", {"schema": "metal-frame-graph-v1", "manifest_sha256": source["sha256"], "passes": []}),
