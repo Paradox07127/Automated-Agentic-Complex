@@ -77,6 +77,7 @@ HISTORY = 16
 SEAT_BLEND = f32(0.25)
 SEAT_RETURN = f32(0.8)  # the least blend from a seated detour back to the seat's loop: HostSeat's offLoopReturnBlend
 SEAT_HOLD_S = f32(8)
+RESTART_AGAIN_S = 10.0  # a held request the renderer leaves again this soon after its restart is over, not restarted
 ONE_SHOT_HOLD_S = f32(6)  # speech waits for a one-shot with at most this many seconds left; a longer one is cut
 
 
@@ -715,7 +716,8 @@ class MotionChooser:
         """report_playhead after the renderer's base layer left what the chooser chose. When clip is none of the
         requested chain's clips (its chain, its loop's exit chain and idle variants, the detour it plays): a request
         that holds starts again from its start at the next safe exit, but an idle tier's pick is dropped, also one still
-        staged behind its base; one that stops or exits is over and what it left pending goes on."""
+        staged behind its base, and so is a held one left again within RESTART_AGAIN_S of its restart; one that stops
+        or exits is over and what it left pending goes on."""
         r = self.requested
         inside = r is not None and (clip in self._request_clips(r) or self.detour_loop is not None
                                     and clip == self.current)
@@ -729,7 +731,11 @@ class MotionChooser:
         if r is None or inside:
             return
         tier = r.owner[0] == "activity" and r.owner[1].startswith("idle.t")
-        pending = self.pending if r.stopping or r.exiting or tier else ("held", r.start, r.owner)
+        again = self.restarted is not None and self.restarted[0] == r.owner \
+            and self.t_s - self.restarted[1] < RESTART_AGAIN_S
+        pending = self.pending if r.stopping or r.exiting or tier or again else ("held", r.start, r.owner)
+        if pending is not self.pending:
+            self.restarted = (r.owner, self.t_s)
         self._clear_requested()
         self.pending = pending
 
@@ -824,6 +830,7 @@ class MotionChooser:
         self.activity, self.activity_start, self.last_intent_key, self.last_intent_start = "idle", None, None, None
         self.session_key = self.session_intent = self.waiting_until = None
         self.requested, self.pending = None, None
+        self.restarted = None  # (owner, t_s) of the held request interrupt last started again
         self.held_idle_at = self.exit_boundary = self.activity_mood = None
         self.completing = False
         self.departed_base = self.posture_base = self.posture_event = self.detour_loop = None

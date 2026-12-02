@@ -3902,6 +3902,19 @@ class HandoverTest(SpatialCase):
         self.assertEqual(self.thinks_after(loop)[:1], ["think1_start"])
         self.assertValid()
 
+    def test_a_sitting_loop_the_renderer_drops_again_right_after_its_restart_is_not_started_a_third_time(self):
+        self.sit_think()
+        self.run_clock(2)
+        loop = self.performs()[-1]
+        self.receipt(loop["behavior_id"], "cancelled", "replaced")
+        while not [m for m in self.after(loop) if m["clip"]["id"] == "think1_loop"]:
+            self.run_clock(0.1)
+        again = [m for m in self.after(loop) if m["clip"]["id"] == "think1_loop"][0]
+        self.receipt(again["behavior_id"], "cancelled", "replaced")
+        self.run_clock(12)
+        self.assertEqual(self.thinks_after(again).count("think1_start"), 0)
+        self.assertValid()
+
     def test_a_sitting_loop_the_renderer_rejects_busy_sits_her_down_again_from_its_chain_s_start(self):
         start = self.sit_think()
         self.run_clock(0.5)
