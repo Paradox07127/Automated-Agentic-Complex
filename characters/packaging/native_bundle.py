@@ -291,11 +291,6 @@ def write_neutral(root,entry,graph):
     root is the bundle directory; the caller lists the file in bundle.json."""
     # The Vulkan frame table was built from the old graph.
     entry.pop(VULKAN[0],None)
-    for p in graph['passes']:
-        for f in p.get('fullscreen') or []:
-            # A key-sorted graph has fragment_adapter first, which split refuses; emit_metal writes the adapters last.
-            for key in neutral_package.ADAPTER_KEYS:
-                if key in f:f[key]=f.pop(key)
     scene,metal,record=neutral_package.split(graph)
     (pathlib.Path(root)/entry['graph']['file']).write_bytes(emitted(scene,record,metal))
 
@@ -406,8 +401,8 @@ def verify(root,known=None,required=None):
 
 def prune(root,manifest):
     """For a tool that edits the bundle at root, before it lists root's files again: deletes each file under root that the runtime
-    documents of manifest (its bundle.json as the tool will write it) do not reach, its row in manifest['files'] and each character
-    field naming it, and each directory it leaves empty. Returns the deleted paths."""
+    documents of manifest (its bundle.json as the tool will write it) do not reach, its row in manifest['files'], and each directory
+    it leaves empty. Returns the deleted paths."""
     root=pathlib.Path(root)
     present={rel:dict(file=rel) for rel in (p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()) if rel!='bundle.json'}
     gone=set(present)-reached(root,manifest,present,lambda item,sha,size:True)
@@ -415,8 +410,6 @@ def prune(root,manifest):
         (root/rel).unlink();folder=(root/rel).parent
         while folder!=root and not any(folder.iterdir()):folder.rmdir();folder=folder.parent
     manifest['files']=[r for r in manifest['files'] if r['file'] not in gone]
-    for e in manifest['characters']:
-        for field in [k for k,v in e.items() if isinstance(v,dict) and v.get('file') in gone]:del e[field]
     return sorted(gone)
 
 def verify_isolated(root):

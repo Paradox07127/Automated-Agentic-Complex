@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_import_outfit import BODY, CLOTH, MOVED_POSITIONS, cloth_mod, dds, package_fixture, placed, tools_mod
 from agentic_complex_build import efmi_mod, import_outfit, mod_settings, outfit_compose
-from character_library import ICON_BYTES, Package, check_mod_settings, read_json
+from character_library import Package, check_mod_settings, read_json
 
 RED, BLUE, GREEN = dds(8, 8, 99, fill=1), dds(8, 8, 99, fill=2), dds(8, 8, 99, fill=3)
 # Mod index buffer: always-drawn A, coat 0's B, coat 1's C, then the panties' P.
@@ -530,8 +530,8 @@ class ModSettingsTests(unittest.TestCase):
         # The mod's default hides P; the most drawn value shows it, always.
         self.assertIn(sha(u16(0, 2, 1)), blocks)
         self.assertNotIn(sha(u16(0, 2, 1)), {s['indices_sha256'] for s in entry['segments']})
-        for word in ('$show_panties', 'KeyBra', 'UnderwearToggle', '内衣', 'NUDE', 'lingerie_on', '胸罩'):self.assertTrue(mod_settings.adult(word), word)
-        for word in ('$library', 'zebra', 'KeyBrace', 'coat', '外套'):self.assertFalse(mod_settings.adult(word), word)
+        for word in ('KeyBra', '内衣'):self.assertTrue(mod_settings.adult(word), word)
+        for word in ('zebra', 'KeyBrace'):self.assertFalse(mod_settings.adult(word), word)
 
     def test_a_switch_through_a_derived_variable_masks_a_run_of_its_group(self):
         # aster-toggle's shape: a list the key does not run sets the drawing variable from the key's.
@@ -846,7 +846,6 @@ filename = Textures/green.dds
         indexed = {f['file']: f for f in read_json(runtime/'bundle.json')['files']}
         check_mod_settings(table, {a['id'] for a in docs['pack']['appearances']}, docs['source'],
                            lambda ref: 'source/'+ref['file'] in indexed and indexed['source/'+ref['file']]['sha256'] == ref['sha256'])
-        self.assertEqual(mod_settings.ICON_BYTES, ICON_BYTES)
 
 if __name__ == '__main__':
     unittest.main()

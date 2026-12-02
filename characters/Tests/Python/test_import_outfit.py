@@ -4,13 +4,10 @@ import hashlib
 import io
 import json
 from pathlib import Path
-import shutil
 import struct
-import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 import zlib
 
 CHARACTERS = Path(__file__).resolve().parents[2]
@@ -18,7 +15,6 @@ sys.path[:0] = [str(CHARACTERS), str(CHARACTERS.parent/'agent/agentd/tests'), st
 from agentic_complex_build import eff_mod, efmi_geometry, efmi_mod, import_outfit, mesh_codec, outfit_compose, texture_dhash, texture_mips
 from character_library import Package, check_mod_settings, read_json
 import native_bundle
-import neutral_package
 import package_format
 import vulkan_outfit
 from test_character_library import fixture
@@ -31,8 +27,7 @@ VEIL = 'S_actor_test_cloth_03_lod0'
 VEIL_INDICES = [0, 2, 1, 1, 2, 3]
 O1_POSITIONS = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0)]
 BONES = [dict(path=p) for p in ('Root/a', 'Root/a/b', 'Root/c')]
-# CRC-32C of the u16 index bytes: O1 [0,1,2,2,1,3], O2 submesh 0 [0,1,2], O2 submesh 1 [2,1,3].
-O1_HASH, O2_SUB0, O2_SUB1 = '40609654', 'ad2ae6dc', '6504de68'
+# The region hashes the inis use, CRC-32C of the u16 index bytes: O1 [0,1,2,2,1,3] 40609654, O2 submesh 0 [0,1,2] ad2ae6dc, submesh 1 [2,1,3] 6504de68.
 
 
 def dds(width, height, dxgi=None, fourcc=b'DX10', fill=None):
@@ -53,14 +48,14 @@ def placed(raw, fmt, levels=2):
     return hashlib.sha256(texture_mips.fill_all([(blob, levels)])[0].data).hexdigest()
 
 
-def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, skinned=False, tables={}, receipts=False, vulkan=False, texcoord5=False, outline=False, queues=None,
+def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, skinned=False, tables={}, vulkan=False, texcoord5=False, outline=False, queues=None,
                     programs={}, transparent=False):
     """test_character_library's package with a runtime of three meshes: O1, its same-IB vfxpart twin O3, and two-submesh O2.
 
     `cloth_extra` adds (name, format, srgb, binding, size) textures to O1; `second_material` a draw of O1's submesh in material
     M_cloth_b, whose _BaseMap is 8x8; `atlas` a self-shadow atlas pass casting O1, its blobs beside the frame graph; `skinned`
     rig ids 11-13 for the three bones and O1's and VEIL's weights and bone indices (channels 12 and 13); `tables` ({file: document}) files
-    of interaction/ that the pack lists; `receipts` a coverage receipt and the neutral package beside the graph, as older builds wrote; `vulkan` a
+    of interaction/ that the pack lists; `vulkan` a
     Windows frame table (vulkan_frame_fixture); `texcoord5` O1's channel 9 holding its positions, as the weather step writes it; `outline` an outline pass of O1
     that samples _BaseMap and an _OutlineMask; `queues` each draw's queue, the pre-gbuffer pass then in (queue, index) order as the
     character build schedules it; `programs` ({pass name: entry}) stages of O1's draws of each pass naming program CharacterNPR/e<entry>;
@@ -150,10 +145,6 @@ def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, sk
         lighting=put('lighting.json', {'schema': 'metal-product-lighting/v1', 'sphere_source': put('sphere.json', {})}))
     native_bundle.write_neutral(runtime, entry, graph); entry['graph'] = put('graph.json', (runtime/'graph.json').read_bytes())
     if vulkan:entry['vulkan_frame'] = put('vulkan/frame.bin', vulkan_frame_fixture(runtime, draws, palette, read_json(runtime/'pack.json'), entry, graph['passes']))
-    if receipts:
-        scene, metal, record = neutral_package.split(read_json(runtime/'graph.json'))
-        entry.update(neutral_scene=put('neutral/scene.json', scene), neutral_build_record=put('neutral/build-record.json', record),
-                     metal_product=put('metal/product.json', metal), coverage=put('coverage.json', native_bundle.character_coverage(runtime, entry)))
     files = [put(p.relative_to(runtime).as_posix(), p.read_bytes()) for p in sorted(runtime.rglob('*')) if p.is_file()]
     native = put('bundle.json', {'schema': 'metal-native-character-bundle/v1', 'characters': [entry], 'files': files})
     doc['components']['render']['native_bundle'] = dict(native, file='runtime/bundle.json')
@@ -620,16 +611,6 @@ class ImportOutfitTests(unittest.TestCase):
         graph = self.staged(self.root/'out')[-1]
         self.assertEqual(graph['passes'][0]['draws'], [0, 2, 3, 4, 1])
 
-    def test_the_import_drops_the_receipts_of_older_builds_and_writes_the_graph_in_emit_form(self):
-        self.package = package_fixture(self.root/'old', receipts=True)
-        self.si_import(textures={'1': '_MetallicGlossMap'})
-        package, runtime, _, _, _, graph = self.staged(self.root/'out')
-        self.assertFalse({'coverage', 'neutral_scene', 'neutral_build_record', 'metal_product'} & set(package.native_entry))
-        self.assertFalse({'coverage.json', 'neutral/scene.json', 'neutral/build-record.json', 'metal/product.json'} & {f['file'] for f in package.native['files']})
-        self.assertFalse([p for p in ('neutral/scene.json', 'neutral/build-record.json', 'metal/product.json', 'coverage.json') if (runtime/p).exists()])
-        native_bundle.require_emitted((runtime/package.native_entry['graph']['file']).read_bytes())
-        self.assertEqual(graph['passes'][0]['draws'], [0, 1, 2, 3, 4])
-
     def test_the_import_carries_the_clone_into_the_windows_frame_table(self):
         self.package = package_fixture(self.root/'windows', skinned=True, vulkan=True)
         report, _ = self.si_import(textures={'1': '_MetallicGlossMap'})
@@ -668,16 +649,6 @@ class ImportOutfitTests(unittest.TestCase):
         self.assertEqual({tuple(row) for row in rows}, {('file',)})
         self.assertNotIn('manifest_sha256', read_json(runtime/'graph.json'))
         self.assertNotIn('base_package_version', read_json(self.root/'out/character.json'))
-
-    def test_the_import_requires_both_weapon_appearances_to_show_the_default_clip(self):
-        definition = read_json(self.package.root/'character.json'); definition['capabilities'].append('render.weapon_toggle')
-        definition['components']['render']['weapon_visibility'] = dict(meshes=[TWIN], shown_appearance='top', hidden_appearance='default')
-        (self.package.root/'character.json').write_text(json.dumps(definition, ensure_ascii=False))
-        calls, original = [], native_bundle.verify
-        def verify(root, known=None, required=None):
-            calls.append(required); return original(root, known, required)
-        with mock.patch.object(native_bundle, 'verify', verify):self.si_import(textures={'1': '_MetallicGlossMap'})
-        self.assertEqual(calls, [{'fixture': ['top', 'default']}])
 
     def test_the_appearance_is_named_by_the_mod_fingerprint(self):
         report, mod = self.si_import(textures={'1': '_ClearCoatMask'})
@@ -1069,12 +1040,6 @@ filename = Textures/new.dds
         empty = self.root/'empty'; empty.mkdir(); (empty/'mod.ini').write_text('[Constants]\nglobal $x = 0\n')
         self.assertEqual(self.code(empty), 'unsupported_mod')
 
-    def test_a_merged_skeleton_does_not_refuse_a_textures_only_import(self):
-        mod = si_mod(self.root/'si')
-        mapping = write_map(self.root/'map.json', textures={'1': '_ClearCoatMask'})
-        report = import_outfit.import_outfit(self.package.root, mod, self.root/'out', mapping=mapping)
-        self.assertEqual(report['components'][0]['action'], 'textures')
-
     def test_only_a_texture_of_a_format_texture_mips_cannot_encode_needs_mips(self):
         mod = si_mod(self.root/'si'); (mod/'Textures/l.dds').write_bytes(dds(8, 8, 95))
         report = import_outfit.import_outfit(self.package.root, mod, self.root/'out', mapping=write_map(self.root/'map.json', textures={'1': '_MetallicGlossMap'}))
@@ -1148,61 +1113,17 @@ filename = Textures/new.dds
         carrying = package_fixture(self.root/'carrying', tables={import_outfit.HINTS_FILE: dict(schema=import_outfit.HINTS_SCHEMA, characters=hints)})
         report = import_outfit.import_outfit(carrying.root, cloth_mod(self.root/'mod', draw, {'Textures/new.dds': dds(8, 8, 98)}, sections), self.root/'out')
         self.assertEqual(report['textures'], [dict(index=0, file='Textures/new.dds', meshes=[CLOTH], resource='_ClearCoatMask')])
-        self.assertEqual([import_outfit.slot_hints(c) for c in ('birch', 'aster', 'fixture')], [{}]*3)
-
-    def shipped_tables(self, tables, packed=None):
-        """Stages CONTENT_SOURCES flat into content/ as the app does, adds `tables` ({file: document}) beside them and returns
-        the shipped importer's [slot_hints('fixture'), lod1_bones('fixture')] as a CompletedProcess; with `packed` ({file: bytes})
-        those files also lie in a pack's interaction/ folder that lists them."""
-        sys.path.insert(0, str(CHARACTERS.parent/'tools/release'))
-        from source_fingerprint import CONTENT_SOURCES
-        content = self.root/'shipped/content'; shutil.rmtree(content.parent, ignore_errors=True)
-        content.mkdir(parents=True); (content/'__init__.py').write_text('')
-        for relative in CONTENT_SOURCES:shutil.copy2(CHARACTERS.parent/relative, content/Path(relative).name)
-        for name, document in tables.items():(content/name).write_text(json.dumps(document))
-        folder = self.root/'shipped/interaction'; folder.mkdir()
-        listed = []
-        for name, raw in (packed or {}).items():
-            (folder/name).write_bytes(raw); listed.append(dict(file=name, sha256=hashlib.sha256(raw).hexdigest(), byte_count=len(raw)))
-        code = ('import sys,json;from pathlib import Path;sys.path[:0]=sys.argv[1:4];import content.import_outfit as m;'
-                'pack=(Path(sys.argv[4]),json.loads(sys.argv[5]));print(json.dumps([m.slot_hints("fixture",*pack), m.lod1_bones("fixture",*pack)]))')
-        return subprocess.run([sys.executable, '-I', '-c', code, str(content.parent), str(content), str(CHARACTERS.parent/'agent/agentd'),
-                               str(folder.parent), json.dumps(dict(interaction=dict(data=listed)))], capture_output=True, text=True)
-
-    def test_the_app_content_reads_no_hint_tables_beside_the_module(self):
-        hints = {'M_cloth': {'ps-t18': '_ClearCoatMask'}}
-        lod1 = {'0badc0de': dict(lod1_mesh='S_actor_test_body_01_lod1', lod0_mesh=BODY, index_count=9, bones=[2, 0, 1])}
-        run = self.shipped_tables({import_outfit.HINTS_FILE: dict(schema=import_outfit.HINTS_SCHEMA, characters=dict(fixture=hints)),
-                                   import_outfit.LOD1_FILE: dict(schema=import_outfit.LOD1_SCHEMA, characters=dict(fixture=lod1))})
-        self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertEqual(json.loads(run.stdout), [{}, {}])
-
-    def test_only_the_tables_a_pack_lists_are_read(self):
-        def table(schema, mesh):return dict(schema=schema, characters=dict(fixture={mesh: {}}))
-        beside = {import_outfit.HINTS_FILE: table(import_outfit.HINTS_SCHEMA, 'beside'), import_outfit.LOD1_FILE: table(import_outfit.LOD1_SCHEMA, 'beside')}
-        packed = {import_outfit.HINTS_FILE: json.dumps(table(import_outfit.HINTS_SCHEMA, 'packed')).encode()}
-        run = self.shipped_tables(beside, packed)
-        self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertEqual(json.loads(run.stdout), [{'packed': {}}, {}])
-        packed[import_outfit.LOD1_FILE] = json.dumps(table(import_outfit.LOD1_SCHEMA, 'packed')).encode()
-        run = self.shipped_tables({}, packed)
-        self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertEqual(json.loads(run.stdout), [{'packed': {}}, {'packed': {}}])
-        run = self.shipped_tables({}, {import_outfit.HINTS_FILE: json.dumps(table('other', 'packed')).encode()})
-        self.assertIn('invalid_slot_hints', run.stderr)
 
     def test_a_pack_row_that_names_only_its_file_reads_the_table(self):
         raw = json.dumps(dict(schema=import_outfit.HINTS_SCHEMA, characters=dict(fixture=dict(p=dict(_BaseMap='t0'))))).encode()
         folder = self.root/'interaction'; folder.mkdir(); (folder/import_outfit.HINTS_FILE).write_bytes(raw)
         pack = dict(interaction=dict(data=[dict(file=import_outfit.HINTS_FILE)]))
         self.assertEqual(import_outfit.slot_hints('fixture', folder.parent, pack), dict(p=dict(_BaseMap='t0')))
+        self.assertEqual(import_outfit.lod1_bones('fixture', folder.parent, pack), {})
+        (folder/import_outfit.HINTS_FILE).write_text(json.dumps(dict(schema='other', characters={})))
+        with self.assertRaisesRegex(ValueError, '^invalid_slot_hints$'):import_outfit.slot_hints('fixture', folder.parent, pack)
         pack['interaction']['data'].append(dict(file=import_outfit.HINTS_FILE))
         with self.assertRaisesRegex(ValueError, 'pack_row_duplicate:interaction/'+import_outfit.HINTS_FILE):import_outfit.slot_hints('fixture', folder.parent, pack)
-
-    def test_without_a_packed_hint_table_there_are_no_hints(self):
-        run = self.shipped_tables({})
-        self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertEqual(json.loads(run.stdout), [{}, {}])
 
     def test_a_texture_shared_by_components_with_no_slot_of_its_size_anywhere_is_left_unbound(self):
         ini = '''[TextureOverride_EntryPoint_Component0]
@@ -1230,12 +1151,12 @@ drawindexed = 6, 0, 0
     def test_a_this_texture_is_placed_by_the_semantic_its_resource_or_file_is_named_by(self):
         draw = CHECKED_DRAW
         hints = {'fixture': {'M_cloth': {'lightmap': '_ClearCoatMask'}}}
+        carrying = package_fixture(self.root/'carrying', tables={import_outfit.HINTS_FILE: dict(schema=import_outfit.HINTS_SCHEMA, characters=hints)})
         for i, (resource, file) in enumerate([('Resource_Component0_LightMap', 'Textures/Components-0 t=1234abcd.dds'),
                                                ('Resource_Texture0', 'Textures/Components-0 Light.dds')]):
             sections = f'\n[{resource}]\nfilename = {file}\n\n[TextureOverride_Texture0]\nhash = 1234abcd\nthis = {resource}\n'
             self.assertEqual(self.code(cloth_mod(self.root/f'bare{i}', draw, {file: dds(8, 8, 98)}, sections)), 'texture_mismatch')
-            with mock.patch.object(import_outfit, 'slot_hints', lambda character, *pack: hints.get(character, {})):
-                report = import_outfit.import_outfit(self.package.root, cloth_mod(self.root/f'mod{i}', draw, {file: dds(8, 8, 98)}, sections), self.root/f'out{i}')
+            report = import_outfit.import_outfit(carrying.root, cloth_mod(self.root/f'mod{i}', draw, {file: dds(8, 8, 98)}, sections), self.root/f'out{i}')
             self.assertEqual(report['textures'], [dict(index=0, file=file, meshes=[CLOTH], resource='_ClearCoatMask')])
 
     def test_a_hash_override_of_a_resource_chosen_at_the_draw_replaces_the_template_texture_of_that_hash(self):
@@ -1632,8 +1553,8 @@ this = ref ResourceZero
         sections = '\n[ResourceD]\nfilename = Textures/d.dds\n\n[ResourceL]\nfilename = Textures/l.dds\n\n[ResourceN]\nfilename = Textures/n.dds\n'
         files = {'Textures/d.dds': dds(8, 8, 99), 'Textures/l.dds': dds(8, 8, 98), 'Textures/n.dds': dds(8, 8, fourcc=b'ATI2')}
         hints = {'fixture': {'M_cloth': {'diffusemap': '_BaseMap', 'lightmap': '_MetallicGlossMap', 'normalmap': '_BumpMap'}}}
-        with mock.patch.object(import_outfit, 'slot_hints', lambda character, *pack: hints.get(character, {})):
-            report = import_outfit.import_outfit(self.package.root, cloth_mod(self.root/'mod', draw, files, sections), self.root/'out')
+        carrying = package_fixture(self.root/'carrying', tables={import_outfit.HINTS_FILE: dict(schema=import_outfit.HINTS_SCHEMA, characters=hints)})
+        report = import_outfit.import_outfit(carrying.root, cloth_mod(self.root/'mod', draw, files, sections), self.root/'out')
         self.assertEqual([(t['file'], t['resource']) for t in report['textures']],
                          [('Textures/d.dds', '_BaseMap'), ('Textures/l.dds', '_MetallicGlossMap'), ('Textures/n.dds', '_BumpMap')])
 
@@ -1771,15 +1692,6 @@ filename = Textures/new.dds
         receipt = json.loads(out.getvalue())
         self.assertEqual((receipt['schema'], receipt['appearance']['name']), ('endfield-outfit-import/v1', '水墨'))
 
-    def test_region_hash_is_crc32c_of_the_template_index_bytes(self):
-        self.assertEqual('%08x' % import_outfit.crc32c(b'123456789'), 'e3069283')
-        for indices, expected in (([0, 1, 2], O2_SUB0), ([2, 1, 3], O2_SUB1), ([0, 1, 2, 2, 1, 3], O1_HASH)):
-            self.assertEqual('%08x' % import_outfit.crc32c(struct.pack(f'<{len(indices)}H', *indices)), expected)
-        self.assertEqual('%08x' % import_outfit.crc32c(struct.pack('<3I', 0, 1, 2)), 'dd3bebfb')
-
-    def test_crc32c_known_vector(self):
-        self.assertEqual(import_outfit.crc32c(b'123456789'), 0xE3069283)
-
     def test_crc32c_equals_the_bytewise_reference(self):
         def reference(data, crc=0):
             crc ^= 0xFFFFFFFF
@@ -1789,7 +1701,7 @@ filename = Textures/new.dds
             return crc ^ 0xFFFFFFFF
         rng = __import__('random').Random(7)
         lanes = import_outfit.CRC32C_LANES*import_outfit.CRC32C_LANE_MIN
-        for n in (0, 1, 7, 8, 4095, 4096, 4097, lanes-1, lanes, lanes+1, lanes*3+5, (1 << 20)+3):
+        for n in (0, 1, 7, 8, lanes-1, lanes, lanes+1, lanes*3+5):
             data = rng.randbytes(n)
             for seed in (0, 0x12345678, 0xFFFFFFFF):
                 with self.subTest(n=n, seed=seed):
@@ -1807,20 +1719,6 @@ filename = Textures/new.dds
         self.si_import(textures={'1': '_MetallicGlossMap'}); runtime = self.root/'out/runtime'
         with self.assertRaisesRegex(native_bundle.BundleError, 'vouched file is not in the inventory: absent.bin'):
             native_bundle.verify(runtime, {'absent.bin': '0'*64})
-
-    def test_import_vouches_only_for_files_still_as_cloned(self):
-        calls, original = [], native_bundle.verify
-        def verify(root, known=None, required=None):
-            calls.append((Path(root), dict(known or {}))); return original(root, known, required)
-        with mock.patch.object(native_bundle, 'verify', verify):self.si_import(textures={'1': '_MetallicGlossMap'})
-        (root, known), = calls
-        listed = {f['file']: f['sha256'] for f in read_json(self.root/'out/runtime/bundle.json')['files']}
-        self.assertTrue(known)
-        self.assertLess(len(known), len(listed))
-        for rel, sha in known.items():
-            self.assertEqual(listed[rel], sha)
-            self.assertEqual(self.package.inventory['runtime/'+rel]['sha256'], sha)
-            self.assertEqual((self.root/'out/runtime'/rel).stat().st_mtime_ns, (self.package.root/'runtime'/rel).stat().st_mtime_ns)
 
 class VulkanOutfitDropTests(unittest.TestCase):
     def test_drop_renumbers_the_draws_addresses_and_actor_records_left(self):

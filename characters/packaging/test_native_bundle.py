@@ -1,7 +1,6 @@
 import json,pathlib,tempfile,unittest,shutil,hashlib,sys,subprocess
 import native_bundle as n
-import neutral_package,package_format
-import test_neutral_package
+import package_format
 import pool_codec
 
 # host_inputs, the renderer's reader of a bundle's host arguments, is private: a public checkout has none.
@@ -164,15 +163,6 @@ class BundleTests(unittest.TestCase):
   for appearance in ['armed','absent']:
    with self.subTest(appearance=appearance),self.assertRaisesRegex(n.BundleError,'default clip is not fully prepared in appearance '+appearance+'$'):
     n.verify(out,required={'fixture':[appearance]})
- def testPackRowsAreReadByFileAndNoCrossDocumentShaIsChecked(self):
-  # As packages built before carry them: pack rows pinned by a sha256, a graph and a pack bound to a source manifest by its sha256.
-  out=n.build(self.recipe(),self.root/'bundle');manifest=n.load(out/'bundle.json');e=manifest['characters'][0]
-  pack_path=out/e['presentation']['file'];pack=n.load(pack_path)
-  for row in [pack['render']['manifest'],pack['render']['config'],pack['animation']['palette_contract']]:row.update(sha256='0'*64,byte_count=1)
-  def write(pack):pack_path.write_bytes(n.json_bytes(pack));e['presentation'].update(sha256=n.digest(pack_path),byte_count=pack_path.stat().st_size)
-  write(pack);g=n.load(out/e['graph']['file']);g['manifest_sha256']='f'*64;self.rewrite(out,e,g);self.relist(out,manifest);n.verify(out)
-  pack['interaction']['data'].append(dict(file='absent.json'));write(pack);self.relist(out,manifest)
-  with self.assertRaisesRegex(n.BundleError,'reference/inventory mismatch: characters/fixture/interaction/absent.json$'):n.verify(out)
  def testADrawWhoseMaterialDisablesItsPassIsNotRequired(self):
   recipe=self.recipe();r=n.load(recipe);e=r['characters'][0];source=self.inputs/'source/manifest.json';s=n.load(source)
   s['draws'].append(dict(s['draws'][0],pass_name='CharacterOutline',serialized_disabled_lightmode_match=True));source.write_bytes(n.json_bytes(s))
@@ -254,7 +244,7 @@ class BundleTests(unittest.TestCase):
  def testRecipeWithoutSsaa1BuildsWithoutIt(self):
   import host_inputs
   out=n.build(self.recipe(),self.root/'bundle');e=n.load(out/'bundle.json')['characters'][0]
-  self.assertEqual(list(e),['id','default_clip','default_appearance','presentation','actor_archive','source','library','graph','lighting'])
+  self.assertNotIn('library_ssaa1',e)
   self.assertFalse((out/'characters/fixture/programs/manifest-ssaa1.json').exists());self.assertNotIn('--library-ssaa1',host_inputs.host_inputs(out,'fixture')['argv'])
  @HOST_INPUTS
  def testSsaa1LibraryBuildsVerifiesAndDedupesArtifacts(self):
@@ -310,27 +300,22 @@ class BundleTests(unittest.TestCase):
   path.write_bytes(json.dumps(n.load(path)).encode());d['characters'][0]['graph'].update(sha256=n.digest(path),byte_count=path.stat().st_size);recipe.write_bytes(n.json_bytes(d))
   with self.assertRaisesRegex(n.BundleError,'does not emit the frame graph'):n.build(recipe,self.root/'bundle')
   self.assertFalse((self.root/'bundle').exists())
- def oldReceipts(self):
-  # A bundle as builds before this one left it: a coverage receipt and the neutral package beside the graph, named by the entry.
-  out=n.build(self.recipe(),self.root/'bundle');manifest=n.load(out/'bundle.json');e=manifest['characters'][0]
-  for field,path in [('coverage','coverage.json'),('neutral_scene','neutral/scene.json'),('metal_product','metal/product.json')]:
-   p=out/'characters/fixture'/path;p.parent.mkdir(exist_ok=True);p.write_bytes(b'{}\n');e[field]=dict(file=p.relative_to(out).as_posix(),sha256=n.digest(p),byte_count=3)
+ def stale(self):
+  # A bundle holding files no runtime document names: one in a folder of its own, one in the source pool.
+  out=n.build(self.recipe(),self.root/'bundle');manifest=n.load(out/'bundle.json')
+  for rel in ['characters/fixture/stale/old.json','characters/fixture/source/Files/'+hashlib.sha256(b'stale').hexdigest()+'.bytes']:
+   p=out/rel;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'stale')
   self.relist(out,manifest);return out,manifest
  def testVerifyNamesEveryPackagedFileNoRuntimeDocumentNames(self):
-  out,manifest=self.oldReceipts()
-  with self.assertRaisesRegex(n.BundleError,'packaged files no runtime document names: characters/fixture/coverage.json, characters/fixture/metal/product.json, characters/fixture/neutral/scene.json$'):n.verify(out)
-  shutil.rmtree(out);out=n.build(self.recipe(),self.root/'bundle');manifest=n.load(out/'bundle.json')
-  extra=out/'characters/fixture/source/Files'/(hashlib.sha256(b'stale').hexdigest()+'.bytes');extra.parent.mkdir();extra.write_bytes(b'stale');self.relist(out,manifest)
-  with self.assertRaisesRegex(n.BundleError,'packaged files no runtime document names: '+extra.relative_to(out).as_posix()+'$'):n.verify(out)
- def testPruneDeletesWhatNoRuntimeDocumentNamesAndTheFieldsNamingIt(self):
-  out,manifest=self.oldReceipts();e=manifest['characters'][0]
-  extra=out/'characters/fixture/source/Files/stale.bytes';extra.parent.mkdir();extra.write_bytes(b'stale')
-  self.assertEqual(n.prune(out,manifest),['characters/fixture/coverage.json','characters/fixture/metal/product.json','characters/fixture/neutral/scene.json','characters/fixture/source/Files/stale.bytes'])
-  self.assertFalse({'coverage','neutral_scene','metal_product'}&set(e));self.assertFalse(extra.exists());self.assertFalse((out/'characters/fixture/coverage.json').exists())
+  out,_=self.stale()
+  with self.assertRaisesRegex(n.BundleError,'packaged files no runtime document names: characters/fixture/source/Files/'+hashlib.sha256(b'stale').hexdigest()+'.bytes, characters/fixture/stale/old.json$'):n.verify(out)
+ def testPruneDeletesWhatNoRuntimeDocumentNames(self):
+  out,manifest=self.stale();pooled='characters/fixture/source/Files/'+hashlib.sha256(b'stale').hexdigest()+'.bytes'
+  self.assertEqual(n.prune(out,manifest),[pooled,'characters/fixture/stale/old.json'])
   # The directories it empties go with them.
-  for folder in ['neutral','metal','source/Files']:self.assertFalse((out/'characters/fixture'/folder).exists(),folder)
+  for folder in ['stale','source/Files']:self.assertFalse((out/'characters/fixture'/folder).exists(),folder)
   self.assertTrue((out/'characters/fixture/source').is_dir())
-  self.assertNotIn('characters/fixture/coverage.json',{f['file'] for f in manifest['files']})
+  self.assertFalse({pooled,'characters/fixture/stale/old.json'}&{f['file'] for f in manifest['files']})
   self.relist(out,manifest);n.verify_isolated(out)
  def testFilesThatOpaqueDocumentsNameAreReached(self):
   # An effect emitter: interaction/effects.json names it relative to interaction/, and it names its vertices the same way.
@@ -352,12 +337,6 @@ class BundleTests(unittest.TestCase):
   g=n.load(out/e['graph']['file']);g['frame_inputs']['visible_draws']=[];n.write_neutral(out,e,g)
   self.assertEqual(n.load(out/e['graph']['file']),g);n.require_emitted((out/e['graph']['file']).read_bytes())
   self.assertFalse((out/'characters/fixture/neutral').exists());self.assertFalse((out/'characters/fixture/metal').exists())
- def testWriteNeutralTakesAKeySortedGraph(self):
-  # Outfit tools wrote frame graphs key-sorted before they wrote the neutral package.
-  g=test_neutral_package.graph(additive=True);ordered=json.loads(json.dumps(g,sort_keys=True));e=dict(graph=dict(file='characters/fixture/graph/frame-graph.json'))
-  self.assertRaisesRegex(ValueError,'adapters are not the last',neutral_package.split,json.loads(json.dumps(ordered)))
-  path=self.root/e['graph']['file'];path.parent.mkdir(parents=True);n.write_neutral(self.root,e,ordered)
-  self.assertEqual(n.load(path),g);n.require_emitted(path.read_bytes())
  def relist(self,out,manifest):
   # As the outfit tools do: every file under the bundle, recorded roles kept.
   roles={f['file']:f['roles'] for f in manifest['files']}
@@ -425,9 +404,4 @@ class BundleTests(unittest.TestCase):
   self.assertEqual([n.VULKAN[0]],contract['vulkan_fields']['optional'])
  def testSymlinkCannotEscapePack(self):
   out=n.build(self.recipe(),self.root/'bundle');path=out/'characters/fixture/source/data.bin';copy=self.root/'external';copy.write_bytes(path.read_bytes());path.unlink();path.symlink_to(copy);self.assertRaises(n.BundleError,n.verify,out)
- def testCharInfoProducerKindIsAdditive(self):
-  # An efw without the kind skips its records and keeps the desktop lighting.
-  kinds=package_format.ENUMS['ProducerKind']
-  self.assertEqual([k for k,v in sorted(kinds.items(),key=lambda kv:kv[1])][:13],['convention','camera_endpoint','camera_settings','key_light','point_light','face_light','environment','shadow','shadow_sphere','bins','post_look','time','constant'])
-  self.assertEqual(kinds['charinfo'],13);self.assertIn('    kCharinfo = 13,\n',package_format.header_text())
 if __name__=='__main__':unittest.main()

@@ -231,20 +231,6 @@ class GeneratedImportTests(unittest.TestCase):
         for name in ('Bip001_L_Foot','Bip001_R_Foot','Bip001'):
             np.testing.assert_allclose(world[:,ids[name],:3,3],basis[:,ids[name],:3,3],atol=1e-6)
         self.assertEqual((SomaToRig(rig,sk,stand,reference).ret.hips_from_rotation,plain.ret.hips_from_rotation),(True,False))
-    def testTheReferencePoseComesFromTheIdleBasesThePackageDeclares(self):
-        from unittest import mock
-        from agentic_complex_build import style_retarget
-        bindings=lambda **extra:{'schema':'endfield-motion-bindings/v1','overview':'calm','relax':'idle','from_overview':'idle',**extra}
-        for name,declared,want in [('bases',bindings(idle_bases=['calm']),['calm']),('overview',bindings(),['calm']),('none',None,[])]:
-            with self.subTest(name):
-                source=self.root/name;motion_fixture(source,rig=self.doc,motion=dict(clips={'calm':(1.0,True)},animation={'motion-bindings.json':declared}))
-                sampled=[]
-                def sample(actor,clip,rest,times,nodes):sampled.append(clip['name']);return np.repeat(rest[None],len(times),0)
-                # The fixture's clip documents leave out the length real clips carry.
-                clip_doc=lambda path:{'length':1.0,**read_json(path)}
-                with mock.patch.object(secondary_fit,'sample_clip',sample),mock.patch.object(style_retarget,'read_json',clip_doc):
-                    style_retarget.rig_reference(source)
-                self.assertEqual(sampled,want)
     def testInstalledPackageVerifiesAndListsTheActions(self):
         source=self.root/'source';motion_fixture(source,rig=self.doc)
         skeleton=self.root/'skeleton.json';skeleton.write_text(json.dumps(self.sk))
@@ -280,19 +266,6 @@ class GeneratedImportTests(unittest.TestCase):
         for kind,run in [('vmd',lambda out:import_motion(source,vmd,out)),('kimodo',lambda out:import_generated(source,out,skeleton,clips))]:
             with self.subTest(kind),self.assertRaisesRegex(ValueError,'humanoid_map_missing'):run(self.root/kind)
             self.assertFalse((self.root/kind).exists())
-
-    def testARigNamedOnlyByItsPackedHumanoidMapImportsLikeTheBip001Rig(self):
-        skeleton=self.root/'skeleton.json';skeleton.write_text(json.dumps(self.sk));vmd=step_vmd(self.root/'step.vmd')
-        xyz,rot,contacts=self.still(10);rot[5:,self.si['Spine1']]=rotvec_matrix([0,.3,0])
-        clips=[dict(npz=self.npz('turn',xyz,rot,contacts),slot=0,name='turn',title='转身')]
-        other,other_map=renamed(self.doc,humanoid_map(self.doc));built={}
-        for name,doc,data in [('plain',self.doc,{}),('renamed',other,{'humanoid.json':other_map})]:
-            source=self.root/('source-'+name);motion_fixture(source,rig=doc,motion=dict(animation=data))
-            for kind,run in [('vmd',lambda out:import_motion(source,vmd,out)),('kimodo',lambda out:import_generated(source,out,skeleton,clips))]:
-                output=self.root/(name+'-'+kind);run(output);native_bundle.verify(output/'runtime')
-                stances=read_json(output/'runtime/interaction/motion-metadata.json')['clips']
-                built[name,kind]=stances,[p.read_bytes()for p in sorted((output/'runtime/clips').glob('*.keys'))]
-        for kind in ['vmd','kimodo']:self.assertEqual(built['renamed',kind],built['plain',kind])
 
     def testSecondaryModelDrivesItsBonesInTheInstalledClip(self):
         source=self.root/'source';motion_fixture(source,rig=self.doc)

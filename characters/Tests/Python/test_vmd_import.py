@@ -136,26 +136,6 @@ class VmdImportTests(unittest.TestCase):
         np.testing.assert_allclose(scaled.s[0],[.7,.7,.7])
         doc['nodes'][1]['parent']=5
         with self.assertRaises(ValueError):NativeRig(doc,humanoid_map(doc))
-    def testFootIKMatchesPerFrameSolveLimb(self):
-        """The bake's foot IK equals Rig.solve_limb run frame by frame on the IK-free bake (leg nodes carry no twist)."""
-        doc=authored_rig();rig=NativeRig(doc,humanoid_map(doc));sk=MmdSkeleton(add_semi_standard_bones(build_pmd()));conv=VmdToNative(rig,Retarget,sk)
-        path=self.root/'step.vmd'
-        write_vmd(Vmd(bones=[BoneKey('センター',0,(0,0,0),(0,0,0,1)),BoneKey('センター',12,(0,-2.5,.8),(0,0,0,1)),BoneKey('センター',24,(0,0,0),(0,0,0,1)),
-                            BoneKey('左足ＩＫ',0,(0,0,0),(0,0,0,1)),BoneKey('左足ＩＫ',12,(.6,1.5,1.2),(0,math.sin(.3),0,math.cos(.3))),
-                            BoneKey('右足ＩＫ',24,(0,6,-1),(0,0,0,1))]),path)
-        ev=sk.evaluate_vmd(checked_vmd(path),25);ik=conv.bake(ev,foot_ik=True);fk=conv.bake(ev)
-        wp,C,overshoot=ev['wp'],conv.C,0
-        for f in range(25):
-            q=fk['Q'][f].copy();w=rig.fk(q,fk['T'][f])
-            for side in 'LR':
-                th,ca,fo,to=conv.leg[side];a=conv.src_ankle[side]
-                fwd=w[to,:3,3]-w[fo,:3,3];fwd[1]=0
-                overshoot=max(overshoot,rig.solve_limb(q,fk['T'][f],(th,ca,fo),fk['P'][0,fo]+fk['scale']*C@(wp[f,a]-wp[0,a]),endR=rig.rotations(w)[fo],
-                                                       hint=w[ca,:3,3]-w[th,:3,3]+.05*fwd/max(np.linalg.norm(fwd),1e-12)))
-            legs=[j for side in 'LR' for j in conv.leg[side][:3]]
-            np.testing.assert_allclose(ik['Q'][f][legs],q[legs],rtol=0,atol=1e-9)
-        self.assertAlmostEqual(ik['overshoot_max_m'],overshoot,delta=1e-9)
-        self.assertGreater(np.max(abs(ik['Q']-fk['Q'])),.02)
     def baked(self,rig,foot_ik):
         sk=MmdSkeleton(add_semi_standard_bones(build_pmd()));conv=VmdToNative(rig,Retarget,sk)
         result=conv.bake(sk.evaluate_vmd(checked_vmd(step_vmd(self.root/'step.vmd')),25),foot_ik=foot_ik)

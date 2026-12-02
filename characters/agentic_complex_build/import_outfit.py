@@ -496,28 +496,28 @@ def hint_name(programs):
     return '|'.join(programs)
 
 
-def config_table(name, schema, reason, presentation_dir=None, pack=None):
+def config_table(name, schema, reason, presentation_dir, pack):
     """The config table in presentation_dir/interaction that `pack` (the presentation document there) lists; without one
     no hints."""
-    path = None if pack is None else pack_rows.find(presentation_dir, pack, 'interaction', name)
+    path = pack_rows.find(presentation_dir, pack, 'interaction', name)
     if path is None:return dict(characters={})
     table = json.loads(path.read_bytes())
     if table.get('schema') != schema:raise ValueError(reason)
     return table
 
 
-def slot_hints(character, presentation_dir=None, pack=None):
+def slot_hints(character, presentation_dir, pack):
     """Program (or shader family) name -> slot -> resource that sample mods showed for `character` (efmi_slot_hints.py)."""
     return config_table(HINTS_FILE, HINTS_SCHEMA, 'invalid_slot_hints', presentation_dir, pack)['characters'].get(character, {})
 
 
-def lod1_bones(character, presentation_dir=None, pack=None):
+def lod1_bones(character, presentation_dir, pack):
     """LOD1 submesh region hash -> {lod1_mesh, lod0_mesh, index_count, bones} of `character`, bone i of the lod1 mesh being
     bone bones[i] of the lod0 mesh's palette."""
     return config_table(LOD1_FILE, LOD1_SCHEMA, 'invalid_lod1_bones', presentation_dir, pack)['characters'].get(character, {})
 
 
-def pass_table(presentation_dir=None, pack=None):
+def pass_table(presentation_dir, pack):
     """Program (<family>/e<entry>) -> the D3D11 facts EFMI mods test of it (efmi_pass): its pass, ps_cb, vs_cb and ps_t; {}
     without a table."""
     return config_table(PASS_FILE, PASS_SCHEMA, 'invalid_efmi_pass_table', presentation_dir, pack).get('programs', {})

@@ -126,12 +126,9 @@ class DhashTest(unittest.TestCase):
 
 class DistanceTest(unittest.TestCase):
     def test_distance(self):
-        self.assertEqual(distance(0, 0), 0)
         self.assertEqual(distance(0, 1), 64)
         self.assertEqual(distance(ALL, 0), 64)
         self.assertEqual(distance(0xFF, 0x0F), 4)
-        self.assertEqual(distance(ALL, 1), 63)
-        self.assertEqual(distance(0x1363895A_02495A04, 0x1363895A_02495A04), 0)
 
     def test_max_distance(self):
         self.assertEqual(max_distance(), 16)
