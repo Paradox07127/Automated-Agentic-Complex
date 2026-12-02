@@ -507,8 +507,9 @@ class Scene:
 
     def file(self, name):
         section = self.by_name.get(name.split('[')[0]) if name else None
-        filename = section.get('filename') if section else None
-        return filename.replace('\\', '/') if filename else None
+        filename = (section.get('filename') or '').replace('\\', '/') if section else ''
+        # A file the mod does not ship (load_mod's file_missing) binds nothing, as the game binds a resource it could not load.
+        return filename if filename in self.mod.files else None
 
     def rw(self, name):
         section = self.by_name.get(name)

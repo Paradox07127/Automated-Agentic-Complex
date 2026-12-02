@@ -113,10 +113,12 @@ class OutfitToolTests(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_import_line_carries_the_report_warnings(self):
+        ini = next(self.mod.glob("*.ini"))
+        ini.write_text(ini.read_text() + "\n[ResourceGone]\nfilename = Textures/gone.dds\n")
         doc = self.success(tool_command("outfit_tool.py", *self.import_args(self.host())))
         [package] = Library(self.library.root).packages()
         report = read_json(package.root / "provenance" / ("outfit-" + doc["appearance"]["id"] + ".json"))
-        self.assertIn("needs_mips:Textures/D.dds", report["warnings"])
+        self.assertIn("file_missing:Textures/gone.dds", report["warnings"])
         self.assertEqual(doc["warnings"], report["warnings"])
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")

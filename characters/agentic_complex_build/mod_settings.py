@@ -204,7 +204,8 @@ def read(mod):
 
 def menu_options(mod):
     """Variable -> (section, values) of each variable the command lists keys run change only as an option of an in-game menu:
-    `$x = 1 - $x` (0, 1), or `$x = $x + step` wrapped by `if $x > M` `$x = 0` and `elif $x < 0` `$x = M` (0 to M)."""
+    `$x = 1 - $x` (0, 1), or `$x = $x + step` wrapped by `if $x > M` `$x = 0` and `elif $x < 0` `$x = M` (0 to M) or by
+    `$x = $x % N` (0 to N-1)."""
     lists = key_lists(mod)
     found = {}
     for section in mod.sections:
@@ -213,17 +214,20 @@ def menu_options(mod):
             if not e.key.startswith('$'):continue
             x, value = e.key, re.sub(r'\s+', '', e.value.lower())
             test = re.sub(r'\s+', '', (e.conditions[-1][1] or '').lower()) if e.conditions else ''
-            seen = found.setdefault(x, dict(section=section.name, kinds=set(), high=set(), low=set()))
+            seen = found.setdefault(x, dict(section=section.name, kinds=set(), high=set(), low=set(), rem=set()))
             if value == '1-'+x:seen['kinds'].add('toggle')
             elif value.startswith(x+'+') and len(value) > len(x)+1:seen['kinds'].add('step')
             elif value == '0' and (m := re.fullmatch(re.escape(x)+r'>(\d+)', test)):seen['high'].add(int(m.group(1)))
             elif value.isdigit() and test == x+'<0':seen['low'].add(int(value))
+            elif m := re.fullmatch(re.escape(x)+r'%(\d+)', value):seen['rem'].add(int(m.group(1)))
             else:seen['kinds'].add('other')
     out = {}
     for x, seen in found.items():
         if seen['kinds'] == {'toggle'} and not seen['high'] | seen['low']:out[x] = (seen['section'], [0, 1])
         elif seen['kinds'] == {'step'} and len(seen['high']) == 1 and seen['low'] <= seen['high'] and 1 <= (top := min(seen['high'])) < MAX_VALUES:
             out[x] = (seen['section'], list(range(top+1)))
+        elif seen['kinds'] == {'step'} and not seen['high'] | seen['low'] and len(seen['rem']) == 1 and 2 <= (n := min(seen['rem'])) <= MAX_VALUES:
+            out[x] = (seen['section'], list(range(n)))
     return out
 
 
@@ -293,6 +297,11 @@ class Switches:
             pinned.update(self.at(base, s.states[totals.index(max(totals))])); ids.append(s.id)
         return pinned, ids
 
+    def drawing(self, base):
+        """The ids of the components some value of a listed switch draws a segment of, the others at `base`."""
+        return {cid for s in self.settings if not s.adult for state in s.states[1:]
+                for cid, c in efmi_mod.components(self.mod, self.at(base, state)).items() if efmi_geometry.kept_segments(self.mod, c)}
+
     def plan(self, base, default, shown, evaluate):
         """The Plan of the listed switches over `base`: `default` is the import's evaluation (component id -> Component),
         `shown` the components it draws (id -> mesh) and evaluate(values) the same evaluation at other values."""
@@ -328,7 +337,8 @@ class Switches:
                 for k, seg in now.items():
                     seen.setdefault(k, {}).setdefault(s.id, set()).add(v); found.setdefault((k, s.id), seg)
                 for key, fs in bound(now).items():
-                    if not fs - files.get(key, set()):continue
+                    # A component the defaults do not draw has no texture to vary: its own groups bind its files.
+                    if not fs - files.get(key, set()) or not any(k[0] == key[0] for k in start):continue
                     # The segments drawn at the defaults too whose file for the slot changes: (default file, file) by span.
                     parts = {}
                     for k, seg in now.items():

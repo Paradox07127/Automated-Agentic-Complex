@@ -268,6 +268,55 @@ filename = Meshes/Body_IB.buf
 [ResourceRed]
 filename = Textures/red.dds
 '''
+# CLOTH drawn with a new _BaseMap; BODY's first submesh bound to the mod's own buffers at the defaults, drawn only under a switch.
+CAPE_INI = '''[Constants]
+global persist $cape = 0
+
+[KeyCape]
+key = VK_F1
+type = cycle
+$cape = 0, 1
+
+[TextureOverride_Cloth]
+hash = 40609654
+match_first_index = 0
+match_index_count = 6
+$\\EFMIv1\\component_id = 0
+run = CommandList_Cloth
+
+[CommandList_Cloth]
+ps-t0 = ResourceRed
+drawindexed = 6, 0, 0
+
+[TextureOverride_Body]
+hash = ad2ae6dc
+match_first_index = 0
+match_index_count = 3
+handling = skip
+$\\EFMIv1\\component_id = 1
+run = CommandList_Body
+
+[CommandList_Body]
+ib = Resource_Body_IB
+vb0 = Resource_Position
+ps-t0 = ResourceRed
+if $cape == 1
+    drawindexed = 3, 0, 0
+endif
+
+[Resource_Body_IB]
+type = Buffer
+format = DXGI_FORMAT_R16_UINT
+filename = Meshes/Body_IB.buf
+
+[Resource_Position]
+type = Buffer
+stride = 16
+filename = Meshes/Position.buf
+
+[ResourceRed]
+filename = Textures/red.dds
+'''
 
 
 # An in-game click menu: a key opens it, a click runs the hovered item, whose options toggle $hat (A's neighbour B) or cycle
@@ -697,6 +746,19 @@ filename = res_panel/toggle_on.png
         self.assertEqual([{k: s[k] for k in ('mesh', 'indices_sha256', 'first', 'count', 'visible_when')} for s in table['appearances'][aid]['segments']],
                          [dict(mesh=clone, indices_sha256=sha(u16(0, 1, 2)), first=0, count=3, visible_when=dict(tail=[0]))])
 
+    def test_a_component_only_a_switch_draws_is_imported_hidden_until_the_switch_shows_it(self):
+        mod = self.root/'mod'; (mod/'Textures').mkdir(parents=True); (mod/'Meshes').mkdir()
+        (mod/'mod.ini').write_text(CAPE_INI); (mod/'Textures/red.dds').write_bytes(RED); (mod/'Meshes/Body_IB.buf').write_bytes(u16(0, 1, 2))
+        (mod/'Meshes/Position.buf').write_bytes(b''.join(struct.pack('<3fI', *p, 0) for p in MOVED_POSITIONS))
+        report, docs, table, _ = self.imported(mod)
+        aid = report['appearance']['id']; clone = 'outfit:'+aid+'/'+BODY
+        self.assertEqual([(r['section'], r['action']) for r in report['components']], [('TextureOverride_Cloth', 'textures'), ('TextureOverride_Body', 'geometry')])
+        self.assertEqual((report['textures'][0]['meshes'], report['warnings']), ([BODY, CLOTH], []))
+        entry = table['appearances'][aid]
+        self.assertEqual([(s['id'], [v['name'] for v in s['values']]) for s in entry['settings']], [('cape', ['隐藏', '显示'])])
+        self.assertEqual([{k: s[k] for k in ('mesh', 'indices_sha256', 'first', 'count', 'visible_when')} for s in entry['segments']],
+                         [dict(mesh=clone, indices_sha256=sha(u16(0, 1, 2)), first=0, count=3, visible_when=dict(cape=[1]))])
+
     def test_options_a_click_menu_toggles_or_cycles_are_settings(self):
         mod = switch_mod(self.root/'mod'); (mod/'mod.ini').write_text(MENU_INI)
         settings = mod_settings.read(efmi_mod.load_mod(mod))
@@ -709,6 +771,14 @@ filename = res_panel/toggle_on.png
         self.assertEqual([(s['indices_sha256'], s['first'], s['visible_when']) for s in entry['segments'] if s['mesh'] == clone],
                          [(sha(u16(0, 1, 2, 2, 1, 3)), 3, dict(hat=[0])), (sha(u16(1, 2, 3)), 0, dict(style=[1])), (sha(u16(0, 2, 1)), 0, dict(style=[2]))])
         self.assertEqual((report['settings']['settings'], report['settings']['unused']), (2, ['open', 'step']))
+
+    def test_a_menu_option_wrapped_by_a_remainder_cycles_through_its_values(self):
+        wrap = '        $style = $style + $step\n        if $style > 2\n            $style = 0\n        elif $style < 0\n            $style = 2\n        endif\n'
+        self.assertIn(wrap, MENU_INI)
+        mod = switch_mod(self.root/'mod'); (mod/'mod.ini').write_text(MENU_INI.replace(wrap, '        $style = $style + 1\n        $style = $style % 3\n'))
+        settings = mod_settings.read(efmi_mod.load_mod(mod))
+        self.assertEqual([(s.id, s.states) for s in settings if s.origin['section'] == 'CommandListMenu'],
+                         [('hat', [{}, {'$hat': 0.0}]), ('style', [{}, {'$style': 1.0}, {'$style': 2.0}])])
 
 
 if __name__ == '__main__':

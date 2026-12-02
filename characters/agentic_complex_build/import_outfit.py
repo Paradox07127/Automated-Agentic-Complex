@@ -387,13 +387,15 @@ def fitting(materials, blob):
     return [m for m, t in materials.items() if sized(blob, t)] or [m for m, t in materials.items() if shaped(blob, t)] or list(materials)
 
 
-def match_components(mod, source, palette, read_blob, mapping, values, components=None):
+def match_components(mod, source, palette, read_blob, mapping, values, components=None, switched=()):
     """(receipt rows, mesh -> its drawn override, hidden meshes, component id -> mesh) of the mod's level-0 overrides.
 
     The hash of a level-0 override is a template region's CRC; a stale one, which the game no longer draws, is level 0 when its
     match_index_count is a template region's index count, and is placed by the CRC of the mod's own index buffer, then by the
     template mesh holding most of its positions. What a component draws and binds is its evaluated Component of `components`
-    (efmi_mod.components; the mod's own by default); an override without a component id is read by `values` alone."""
+    (efmi_mod.components; the mod's own by default); an override without a component id is read by `values` alone. A component
+    of mod geometry that draws nothing at the defaults and is in `switched` (drawn at a switch's value) hides its mesh, its row
+    marked switch_only."""
     components = mod.components if components is None else components
     meshes = [m['mesh'] for m in palette['meshes'] if not m['mesh'].startswith('outfit:')]
     regions, crcs, counts = {}, {}, {}
@@ -454,11 +456,12 @@ def match_components(mod, source, palette, read_blob, mapping, values, component
             row['action'] = 'ignored'
             if streams_only:row['reason'] = 'stream_only'
             continue
-        if streams_only:raise ValueError('unsupported_geometry:stream_only:'+o.section)
+        switch_only = streams_only and o.component in switched and has_geometry(mod, component)
+        if streams_only and not switch_only:raise ValueError('unsupported_geometry:stream_only:'+o.section)
         if calls and not real:row['action'] = 'skipped_cpu_posed'; continue
         reaches = any(e.key == 'run' or e.value.lower().startswith('ref commandlist') for e in o.lines)
-        if not real and (o.keys.get('handling') or '').lower() != 'skip' and not reaches:row['action'] = 'ignored'; continue
-        found = mod_positions(mod, o, values, component) if real else None
+        if not real and not switch_only and (o.keys.get('handling') or '').lower() != 'skip' and not reaches:row['action'] = 'ignored'; continue
+        found = mod_positions(mod, o, values, component) if real or switch_only else None
         equal = {m: sum(a == b for a, b in zip(found, points(m))) for m in candidates} if found and len(candidates) > 1 else {}
         mesh = choose(candidates, equal)
         if mesh is None:raise ValueError('unmapped_component:'+o.section)
@@ -468,6 +471,7 @@ def match_components(mod, source, palette, read_blob, mapping, values, component
             row.update(action='kept', geometry=geometry(found, points(mesh))); drawn.setdefault(mesh, o)
         else:
             row['action'] = 'hidden'; hidden.add(mesh)
+            if switch_only:row['reason'] = 'switch_only'
     return rows, drawn, hidden-set(drawn), by_component
 
 
@@ -1259,22 +1263,28 @@ def import_outfit(package_root, mod_dir, stage, name=None, mapping=None, progres
         tables = pack_path.parent, pack
         hints, base = slot_hints(package.id, *tables), efmi_mod.components(mod, lod0)
         # The slot formats a component is evaluated with are its mesh's, so the mesh is found first.
-        components = evaluate(mod, source, match_components(mod, source, palette, read_blob, mapping, values, base)[3], hints, base, lod0)
-        rows, drawn, hidden, by_component = match_components(mod, source, palette, read_blob, mapping, values, components)
+        switched = switches.drawing(lod0)
+        components = evaluate(mod, source, match_components(mod, source, palette, read_blob, mapping, values, base, switched)[3], hints, base, lod0)
+        rows, drawn, hidden, by_component = match_components(mod, source, palette, read_blob, mapping, values, components, switched)
         bones = bone_sources(components, by_component, lod1_bones(package.id, *tables))
-        shown = {r['component']: r['mesh'] for r in rows if r['action'] == 'kept' and r.get('component') is not None}
+        shown = {r['component']: r['mesh'] for r in rows if (r['action'] == 'kept' or r.get('reason') == 'switch_only') and r.get('component') is not None}
         plan = switches.plan(lod0, components, shown, lambda v: evaluate(mod, source, by_component, hints, efmi_mod.components(mod, v), v))
         # A segment a value textures apart from the others of its group is drawn in a group of its own.
         for cid in {c for c, _ in plan.split}:
             components[cid] = dataclasses.replace(components[cid], segments=[dataclasses.replace(s, split=plan.split.get((cid, (s.first, s.count)), ()))
                                                                              for s in components[cid].segments])
+        added = {}
+        for (cid, _), (sid, vals, segment) in plan.extras.items():
+            added.setdefault(cid, []).append(dataclasses.replace(segment, condition=(mod_settings.MARK, sid, tuple(vals)), custom_shader=None))
+        # A component only switch values draw is drawn of their segments alone; without one it stays hidden as at the defaults.
+        for row in rows:
+            if row.get('reason') == 'switch_only' and row['component'] in added:
+                components[row['component']] = dataclasses.replace(components[row['component']], segments=added.pop(row['component']))
+                row['action'] = 'kept'; hidden.discard(row['mesh'])
         results, geometry = geometries(mod, rows, components, source, palette, read_blob, rig_ids, bones)
         plan.fixed[:0] = pinned
         for sid in pinned:plan.warn('setting_fixed:'+sid)
         own = {c: len(r.replacement.groups) for c, r in results.items() if r is not None}
-        added = {}
-        for (cid, _), (sid, vals, segment) in plan.extras.items():
-            added.setdefault(cid, []).append(dataclasses.replace(segment, condition=(mod_settings.MARK, sid, tuple(vals)), custom_shader=None))
         drawn_with = dict(components)
         for cid, extra in sorted(added.items()):
             union = results.get(cid) and switch_geometry(mod, components[cid], extra, results[cid], shown[cid], source, palette, read_blob, rig_ids, bones)

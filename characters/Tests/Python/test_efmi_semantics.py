@@ -61,6 +61,8 @@ class Semantics(unittest.TestCase):
         self.assertEqual([w for w in mod.warnings if w.startswith('file_missing')], ['file_missing:Textures/b.dds'])
         self.assertNotIn('Textures/b.dds', mod.files)
         self.assertEqual(mod.slot_textures, [])
+        # A binding of the resource binds nothing, as the game binds a resource it could not load.
+        self.assertIsNone(efmi_mod.Scene(mod).file('resourceb'))
         with self.assertRaisesRegex(ValueError, 'unsupported_mod:missing_file:Meshes/x.ib'):
             self.mod('[ResourceIB]\ntype = Buffer\nformat = DXGI_FORMAT_R32_UINT\nfilename = Meshes/x.ib\n', name='other')
 
