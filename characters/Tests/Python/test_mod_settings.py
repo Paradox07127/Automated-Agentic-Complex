@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_import_outfit import BODY, CLOTH, MOVED_POSITIONS, cloth_mod, dds, package_fixture, tools_mod
+from test_import_outfit import BODY, CLOTH, MOVED_POSITIONS, cloth_mod, dds, package_fixture, placed, tools_mod
 from agentic_complex_build import efmi_mod, import_outfit, mod_settings, outfit_compose
 from character_library import ICON_BYTES, Package, check_mod_settings, read_json
 
@@ -433,8 +433,8 @@ class ModSettingsTests(unittest.TestCase):
         self.assertEqual([{k: s[k] for k in ('mesh', 'indices_sha256', 'first', 'count', 'visible_when')} for s in entry['segments']],
                          [dict(mesh=clone, indices_sha256=sha(u16(2, 1, 3)), first=0, count=3, visible_when=dict(coat=[0])),
                           dict(mesh=clone, indices_sha256=sha(u16(1, 2, 3)), first=0, count=3, visible_when=dict(coat=[1]))])
-        # The clone's blocks hold red at 2, 2 and 1 mip levels, so each block takes a variant of its own.
-        self.assertEqual([(t['mesh'], t['resource']) for t in entry['textures']], [(clone, '_BaseMap')]*3)
+        # Every block of the clone holds red at its slot's 2 mip levels, so one variant serves them all.
+        self.assertEqual([(t['mesh'], t['resource']) for t in entry['textures']], [(clone, '_BaseMap')])
         variants = {v['id']: v for v in docs['source']['texture_variants']}
         for texture in entry['textures']:
             self.assertEqual([v['when'] for v in texture['variants']], [dict(color=[1]), dict(color=[2])])
@@ -447,8 +447,8 @@ class ModSettingsTests(unittest.TestCase):
         indexed = {f['file']: f for f in native['files']}
         check_mod_settings(table, {a['id'] for a in docs['pack']['appearances']}, docs['source'],
                            lambda ref: 'source/'+ref['file'] in indexed and indexed['source/'+ref['file']]['sha256'] == ref['sha256'])
-        # Blue and green are stored once at 2 mip levels and once at 1.
-        self.assertEqual(report['settings'], dict(settings=2, fixed=[], unused=[], segments=2, variants=6, variant_bytes=2*(2*len(BLUE[148:])+16), warnings=[]))
+        # Blue and green are stored once each, at 2 mip levels.
+        self.assertEqual(report['settings'], dict(settings=2, fixed=[], unused=[], segments=2, variants=2, variant_bytes=2*(len(BLUE[148:])+16), warnings=[]))
 
     def test_the_defaults_draw_what_the_import_without_a_table_draws(self):
         mod = switch_mod(self.root/'mod')
@@ -482,7 +482,7 @@ class ModSettingsTests(unittest.TestCase):
                         palette=read_json(runtime/'animation'/pack['animation']['palette_contract']['file']))
         report, docs, table, _ = self.imported(switch_mod(self.root/'mod'))
         result = outfit_compose.remove_appearance(docs['source'], docs['graph'], docs['palette'], docs['pack'], report['appearance']['id'], mod_settings=table)
-        self.assertEqual((result['mod_settings'], len(result['texture_variants'])), ('removed', 6))
+        self.assertEqual((result['mod_settings'], len(result['texture_variants'])), ('removed', 2))
         for doc in ('source', 'palette'):self.assertEqual(docs[doc], original[doc])
         self.assertEqual({k: v for k, v in docs['graph'].items() if k != 'manifest_sha256'}, {k: v for k, v in original['graph'].items() if k != 'manifest_sha256'})
         self.assertEqual((docs['pack']['appearances'], [r['file'] for r in docs['pack']['interaction']['data']]),
@@ -782,7 +782,8 @@ endif''')+'\n[ResourceBlue]\nfilename = Textures/blue.dds\n\n[ResourceGreen]\nfi
         clone = 'outfit:'+report['appearance']['id']+'/'+BODY
         held = [r['sha256'] for d in docs['source']['draws'] if d['mesh'] == clone and d['material'] == 'M_body'
                 for r in d['resources'] if '_BaseMap' in r['names']]
-        self.assertEqual((len(set(held)), sha(GREEN[148:]) in held), (3, True))
+        # The switch's file gets its slot's levels, as the defaults' files do.
+        self.assertEqual((len(set(held)), placed(GREEN, 'BC7_SRGB_BLOCK') in held), (3, True))
 
     def test_options_a_click_menu_toggles_or_cycles_are_settings(self):
         mod = switch_mod(self.root/'mod'); (mod/'mod.ini').write_text(MENU_INI)

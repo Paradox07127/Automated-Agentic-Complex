@@ -1452,13 +1452,13 @@ def import_outfit(package_root, mod_dir, stage, name=None, mapping=None, progres
         def added_textures(c, mesh, k):
             """Resource name -> TextureBlob of a group only other switch values draw: a file the match placed at the mesh, else one
             bound where the defaults bind a placed file of its format."""
-            out = {}
+            out, files = {}, {}
             def placed(filename):
                 row = next((r for r in texture_rows if r['file'] == filename), None)
                 return row is not None and mesh in row['meshes']
             for slot, filename in results[c].group_textures[k].items():
                 if resource := resource_of(texture_rows, filename, mesh):
-                    if placed(filename):out[resource] = texture(filename)
+                    if placed(filename):out[resource] = texture(filename); files[resource] = filename
                     continue
                 before = {g[slot] for g in results[c].group_textures[:own[c]] if slot in g}
                 at = {b: r for b in before if (r := resource_of(texture_rows, b, mesh))}
@@ -1470,8 +1470,14 @@ def import_outfit(package_root, mod_dir, stage, name=None, mapping=None, progres
                 fmt = texture(default_file).rd_format_name if placed(default_file) else material_textures(source, mesh)[resource]['rd_format_name']
                 try:blob = texture(filename)
                 except ValueError:blob = None
-                if blob is not None and fmt == blob.rd_format_name:out[resource] = blob
+                if blob is not None and fmt == blob.rd_format_name:out[resource] = blob; files[resource] = filename
                 else:plan.warn('variant_unplaced:'+filename)
+            # A one-level file gets the levels of its slot, as match_textures gives the defaults' files.
+            levels, short, filled = material_textures(source, mesh), {}, []
+            for resource, blob in out.items():
+                if len(blob.mips) == 1 and (n := levels[resource]['mip_count']) > 1:short.setdefault((files[resource], n), []).append((out, resource))
+            fill_mips(short, texture, filled)
+            for w in filled:plan.warn(w)
             return out
         # The last item is None for every draw of the mesh, else (component, spans) of the segments it textures.
         wanted = [(sid, value, shown[cid], default_file, filename, None) for (cid, _), (default_file, changes) in plan.slots.items()
