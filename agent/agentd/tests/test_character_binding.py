@@ -129,7 +129,7 @@ class PackageDefaultsTest(BindingCase):
                 self.assertEqual(body["voice_profile_id"], ".".join((*expected, "default")))
                 self.assertEqual(lines, speech_helpers.upstream_lines(body, cues=True))
                 with mock.patch.object(relay.lines, "wait", side_effect=BrokenPipeError):
-                    status, raw = self.request_bytes("GET", "/speech?after=0")
+                    status, raw = self.request_bytes("GET", f"/speech?after={relay.lines.stream_epoch}-0")
                 self.assertEqual(status, 200)
                 hello, _, speech = raw.partition(b"\n")
                 self.assertEqual(json.loads(hello)["event"], "stream.hello")

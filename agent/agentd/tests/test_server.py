@@ -1237,17 +1237,6 @@ class FeedTest(FeedServerCase):
                          ("reset", {"reason": "other_process", "stream_epoch": feed.stream_epoch,
                                     "oldest_seq": 1, "latest_seq": base}))
         self.assertEqual(json.loads(live["data"])["kind"], "live")
-        # A bare seq (an older client) is this process's.
-        conn, response = self.open_feed({"Last-Event-ID": str(base - 1)})
-        resumed = self.next_event(response)
-        conn.close()
-        self.assertEqual((resumed["id"], json.loads(resumed["data"])["kind"]),
-                         (f"{feed.stream_epoch}-{base}", "early2"))
-        # A cursor past the newest item (an older client's id from before a restart) cannot resume here.
-        conn, response = self.open_feed({"Last-Event-ID": str(feed.seq + 500)})
-        ahead = self.next_event(response)
-        conn.close()
-        self.assertEqual((ahead["event"], json.loads(ahead["data"])["reason"]), ("reset", "other_process"))
         conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
         conn.request("GET", "/feed?after=nope", headers={"Authorization": f"Bearer {UI}"})
         response = conn.getresponse()

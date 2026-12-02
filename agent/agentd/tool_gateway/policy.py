@@ -10,19 +10,7 @@ from tool_gateway.registry import BUILTIN
 _VERIFY_PUNCTUATION = "();<>|&\n"
 _VERIFY_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 
-METHODS = ("none", "run_actions", "scope", "card", "native_panel", "exact_call", "observe_only")
 WINDOWS = {"dispatch": 600.0, "exact_call": 180.0}  # seconds; no hook is blocked on either
-# Enforced by the shell (computer-control.ts `CONSENT`); mirrored here so the policy can name them.
-# native_control_actions: acts per control grant; native_control_window: seconds.
-MIRRORS = {"native_grant_ttl": 600.0, "native_snapshot_ttl": 60.0, "native_wait": 180.0,
-           "native_control_actions": 20, "native_control_window": 120.0}
-REVOKE_ON = {"native_panel": frozenset({"run_end", "turn_cancelled", "user_cancelled_task", "context_changed",
-                                        "scope_revoked", "memory_changed", "history_cleared", "runtime_changed",
-                                        "shutdown", "own_delete", "own_interrupt", "own_idle",
-                                        "own_stop", "own_turn_end",
-                                        "conversation_idle", "conversation_switch"}),
-             "exact_call": frozenset({"call_returned", "expired", "run_invalidated", "shutdown"}),
-             "card": frozenset({"expired", "tool_event", "agent_stopped", "session_ended", "shutdown", "reset"})}
 # verify command a read_only task may store -> the git arguments run for it (sessions.git_state.run)
 READ_ONLY_PRESETS = {"git diff --stat": ("diff", "--no-ext-diff", "--stat"), "git status --short": ("status", "--short"),
                      "git log -1 --stat": ("log", "--no-ext-diff", "-1", "--stat")}
@@ -30,7 +18,7 @@ READ_ONLY_PRESETS = {"git diff --stat": ("diff", "--no-ext-diff", "--stat"), "gi
 
 @dataclass(frozen=True)
 class Verdict:
-    method: str  # one of METHODS
+    method: str  # none, card, native_panel or observe_only
     dangerous: bool = False
     rule: str | None = None  # the danger.classify rule that matched
     single_only: bool = False  # True refuses allow_session

@@ -57,12 +57,6 @@ class History:
         self.db, self.clock = db, clock
         self.lock = threading.Lock() if lock is None else lock
         self.conversations = Conversations(self, catalog.default() if character_id is _DEFAULT_CHARACTER else character_id)
-        with self.lock:  # rows written before the index existed
-            rows = self.db.execute(f"SELECT id, user_text, reply FROM history_turns WHERE {HEARD}"
-                                   " AND id NOT IN (SELECT rowid FROM history_fts)").fetchall()
-            self.db.executemany("INSERT INTO history_fts (rowid, body) VALUES (?, ?)",
-                                [(row_id, _body(user_text, reply)) for row_id, user_text, reply in rows])
-            self.db.commit()
 
     def record(self, *, turn_id, source, character_id, persona_revision, user_text, reply, state, started_at,
                raw_reply=None, conversation_id=None, resume_run_id=None):

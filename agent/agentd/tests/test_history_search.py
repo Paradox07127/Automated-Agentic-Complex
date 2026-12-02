@@ -1,6 +1,5 @@
 """History.search over a persistent FTS5 index, bigrams for CJK, words for the rest, ranked by bm25."""
 from pathlib import Path
-import sqlite3
 import sys
 import tempfile
 import unittest
@@ -8,7 +7,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from personal.history import History, terms  # noqa: E402
-from infra.store import SCHEMA, open_store  # noqa: E402
+from infra.store import open_store  # noqa: E402
 
 DAY = 86400.0
 FIELDS = {"id", "turn_id", "character_id", "source", "user_text", "reply", "started_at"}
@@ -143,25 +142,6 @@ class HistorySearchTest(unittest.TestCase):
             self.add(f"主动{i}", "好", source="proactive")
         self.assertEqual(self.turn_ids("部署", skip_recent=4, character_id="aster"), [deploy])
         self.assertEqual(self.turn_ids("部署", skip_recent=5, character_id="aster"), [])
-
-    def test_rows_from_before_the_index_are_backfilled(self):
-        self.db.close()
-        path = Path(self.tmp.name) / "old.db"
-        old = sqlite3.connect(str(path))
-        old.execute(SCHEMA[0])
-        for i, (user_text, state) in enumerate((("老的部署记录", "completed"), ("被打断的 E1203", "interrupted"),
-                                                ("撤回的部署", "cancelled"))):
-            old.execute("INSERT INTO history_turns (event_id, turn_id, source, character_id, user_text, reply,"
-                        " state, started_at, ended_at) VALUES (?, ?, 'text', 'aster', ?, '好', ?, ?, ?)",
-                        (f"e{i}", f"old-{i}", user_text, state, 100.0 + i, 101.0 + i))
-        old.commit()
-        old.close()
-        self.db = open_store(path)
-        history = History(self.db)
-        self.assertEqual([h["turn_id"] for h in history.search("部署", skip_recent=0)], ["old-0"])
-        self.assertEqual([h["turn_id"] for h in history.search("e1203", skip_recent=0)], ["old-1"])
-        History(self.db)  # a second start indexes nothing twice
-        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM history_fts").fetchone()[0], 2)
 
 
 if __name__ == "__main__":

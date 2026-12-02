@@ -17,7 +17,7 @@ class ToolSpec:
     name: str
     family: str        # knowledge|workspace|task|memory|orchestration|interaction|desktop|embodied|web
     effect: str        # read|write|external_write|desktop_input|embodied
-    grant: str         # one of policy.METHODS
+    grant: str         # none|run_actions|scope|card|native_panel
     callers: frozenset  # character|character_side|character_background|own_session
     modes: frozenset   # subset of MODES
     receipt: bool = False  # True: the handler runs inside EffectLedger.effect()

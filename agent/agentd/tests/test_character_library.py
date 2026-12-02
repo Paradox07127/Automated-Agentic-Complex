@@ -261,13 +261,13 @@ class CharacterLibraryTests(unittest.TestCase):
                 self.assertTrue(stale.is_dir())
                 self.assertEqual(library.snapshot(), before)
 
-    def test_prune_keeps_current_flat_and_full_digest_owners_and_ambiguous_or_linked_paths(self):
+    def test_prune_keeps_current_and_full_digest_owners_and_ambiguous_or_linked_paths(self):
         library = Library(self.root / "character-libraries/seed-fixture")
-        flat = library.root / "packages/alder"
+        current_root = library.root / "packages/alder/1.0.0"
         full_digest = library.root / "packages/birch" / ("1.0.0-" + "a" * 64)
-        text_fixture(flat, "alder")
+        text_fixture(current_root, "alder")
         fixture(full_digest, "birch")
-        library.publish([Package(flat), Package(full_digest)])
+        library.publish([Package(current_root), Package(full_digest)])
         current = library.snapshot()
         linked = library.root / "packages/linked"
         stale = library.root / "packages/birch/0.9.0"
@@ -960,7 +960,7 @@ class CharacterLibraryTests(unittest.TestCase):
                 incoming = root / "selected.endfield-character" if archive else folder
                 if archive:
                     export_package(folder, incoming)
-                token = library.check(incoming, include_confirmation=True)["confirmation"]
+                token = library.check(incoming)["confirmation"]
                 definition["source_identity"]["snapshot"] = "a different definition with the same version"
                 write_json(folder / "character.json", definition)
                 if archive:
@@ -977,7 +977,7 @@ class CharacterLibraryTests(unittest.TestCase):
     def test_import_confirmation_keeps_existing_payload_checks_and_rejects_bad_confirmation(self):
         library, source = Library(self.root / "library"), self.root / "incoming"
         text_fixture(source, "alpha")
-        token = library.check(source, include_confirmation=True)["confirmation"]
+        token = library.check(source)["confirmation"]
         for invalid in ("", token[:64], token.upper()):
             with self.subTest(invalid=invalid):
                 with self.assertRaisesRegex(PackageError, "invalid_payload"):
@@ -985,7 +985,7 @@ class CharacterLibraryTests(unittest.TestCase):
         lore = source / "persona/lore.json"
         data = lore.read_bytes()
         lore.write_bytes(data.replace(b"500", b"501"))
-        self.assertEqual(library.check(source, include_confirmation=True)["confirmation"], token)
+        self.assertEqual(library.check(source)["confirmation"], token)
         with self.assertRaisesRegex(PackageError, "file_sha_mismatch: persona/lore.json"):
             library.import_path(source, confirmation=token)
         self.assertEqual(library.snapshot()["characters"], [])
@@ -993,7 +993,7 @@ class CharacterLibraryTests(unittest.TestCase):
     def test_import_confirmation_refuses_a_role_installed_after_a_new_candidate_check(self):
         library, source = Library(self.root / "library"), self.root / "incoming"
         text_fixture(source, "alpha")
-        token = library.check(source, include_confirmation=True)["confirmation"]
+        token = library.check(source)["confirmation"]
         def install_during_host_validation(_host, _package):
             Library(library.root).install(source)
         with mock.patch.object(character_library, "validate_pack", side_effect=install_during_host_validation):
@@ -1007,7 +1007,7 @@ class CharacterLibraryTests(unittest.TestCase):
         library, source = Library(self.root / "library"), self.root / "incoming"
         text_fixture(source, "alpha")
         initial = library.install(source)
-        token = library.check(source, include_confirmation=True)["confirmation"]
+        token = library.check(source)["confirmation"]
         role = library.package("alpha").root
         previous = self.root / "previous"
         role.rename(previous)
@@ -1016,7 +1016,7 @@ class CharacterLibraryTests(unittest.TestCase):
         with self.assertRaisesRegex(PackageError, "character_changed: installed generation"):
             library.import_path(source, confirmation=token)
         self.assertEqual(library.snapshot(), initial)
-        fresh = library.check(source, include_confirmation=True)["confirmation"]
+        fresh = library.check(source)["confirmation"]
         self.assertEqual(library.import_path(source, confirmation=fresh), initial)
 
     def test_import_confirmation_permits_unrelated_publications(self):
@@ -1028,9 +1028,9 @@ class CharacterLibraryTests(unittest.TestCase):
         definition = text_fixture(incoming, "alpha")
         definition["version"] = "1.1.0"
         write_json(incoming / "character.json", definition)
-        token = library.check(incoming, include_confirmation=True)["confirmation"]
+        token = library.check(incoming)["confirmation"]
         sibling_revision = Library(library.root).install(self.root / "bravo")
-        self.assertEqual(library.check(incoming, include_confirmation=True)["confirmation"], token)
+        self.assertEqual(library.check(incoming)["confirmation"], token)
         final = library.import_path(incoming, replace=True, confirmation=token)
         self.assertNotEqual(final["revision"], sibling_revision["revision"])
         self.assertEqual(final["characters"][1], sibling_revision["characters"][1])
@@ -1044,7 +1044,7 @@ class CharacterLibraryTests(unittest.TestCase):
                 root = self.root / modification
                 library, before, packages, _ = self.two_damaged_packages(root)
                 source = root / "alpha"
-                token = library.check(source, include_confirmation=True)["confirmation"]
+                token = library.check(source)["confirmation"]
                 target = packages["alpha"].root
                 sibling = packages["bravo"].root / "persona/card.json"
                 sibling_bytes = sibling.read_bytes()
@@ -1859,7 +1859,7 @@ class CharacterLibraryTests(unittest.TestCase):
                         archive.unlink()
                         export_package(source, archive)
                 with mock.patch.object(character_library, "MAX_DEFINITION_BYTES", len(data)):
-                    token = library.check(candidate, include_confirmation=True)["confirmation"]
+                    token = library.check(candidate)["confirmation"]
                     with self.assertRaisesRegex(PackageError, "^character_definition_too_large$"):
                         library.import_path(candidate, validate_with=sys.executable, progress=changed, confirmation=token)
                 self.assertFalse((library.root / library.catalog_name).exists())

@@ -72,7 +72,6 @@ def main():
     sub.add_argument('--damaged-selection', metavar='SELECTION')
     sub = commands.add_parser("check", help="what install would do with each package among the sources (package_sources); writes nothing")
     sub.add_argument("sources", type=Path, nargs="+"); sub.add_argument("--library", type=Path, required=True)
-    sub.add_argument("--include-confirmation", action="store_true", help="include candidate and target fingerprints")
     sub = commands.add_parser("compose")
     sub.add_argument("--package", type=Path, action="append", default=[])
     sub.add_argument("--default")
@@ -106,7 +105,7 @@ def main():
                 except OSError as error: sources = []; result.append(dict(source=str(picked), error=reason(error, picked)))
                 for source in [s for s in sources if s not in seen]:
                     seen.add(source)
-                    try: result.append(dict(source=str(source), **library.check(source, include_confirmation=args.include_confirmation)))
+                    try: result.append(dict(source=str(source), **library.check(source)))
                     except BAD_PACKAGE as error: result.append(dict(source=str(source), error=reason(error, source)))
             # One install per character: of the versions picked, the highest, a copy of the installed one last; the rest are refused
             # here, not by the install after it.

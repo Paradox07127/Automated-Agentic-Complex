@@ -6,7 +6,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 
 | 模块 | 内容 |
 |---|---|
-| [policy.py](../../agent/agentd/tool_gateway/policy.py) | `ApprovalPolicy`（单例 `POLICY`）、`Verdict`、`METHODS`、`WINDOWS`、`MIRRORS`、`REVOKE_ON`；唯一调用 `danger.classify` 的模块 |
+| [policy.py](../../agent/agentd/tool_gateway/policy.py) | `ApprovalPolicy`（单例 `POLICY`）、`Verdict`、`WINDOWS`；唯一调用 `danger.classify` 的模块 |
 | [registry.py](../../agent/agentd/tool_gateway/registry.py) | `ToolSpec`、`BUILTIN`（每个内置工具的元数据）、`ToolRegistry.offer()`、`mcp_tools()` |
 | [ledger.py](../../agent/agentd/tool_gateway/ledger.py) | `EffectLedger`：`runs.sqlite`（`infra.paths.runs_db()`）里 `character_effects` 表的唯一读写入口 |
 | [desktop.py](../../agent/agentd/tool_gateway/desktop.py) | `DesktopLeases`（角色 run 的桌面租约）；own 会话用的 `release_session` / `status` / `session_client`；唯一构造 `ComputerControlClient` 的地方 |
@@ -53,15 +53,15 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 |---|---|---|---|---|
 | `dispatch` | 600 | s | `WINDOWS` | 派活卡片等用户的时间 |
 | `exact_call` | 180 | s | `WINDOWS` | 逐次审批等用户的时间 |
-| `native_grant_ttl` | 600 | s | `MIRRORS`（Companion 执行） | 一次窗口授权的最长寿命 |
-| `native_snapshot_ttl` | 60 | s | `MIRRORS`（Companion 执行） | 一次观察的快照寿命 |
-| `native_wait` | 180 | s | `MIRRORS`（Companion 执行） | 原生小窗等用户的时间 |
-| `native_control_actions` | 20 | 次 | `MIRRORS`（Companion 执行） | 一次控制许可可用的动作数 |
-| `native_control_window` | 120 | s | `MIRRORS`（Companion 执行） | 一次控制许可的寿命 |
-| `IDLE_RELEASE` | 120 | s | `policy.py` MIRRORS `native_control_window` | 对话最后一个 run 结束后，角色租约保留的时间 |
+| `native_grant_ttl` | 600 | s | `CONSENT.grantSeconds`（Companion 执行） | 一次窗口授权的最长寿命 |
+| `native_snapshot_ttl` | 60 | s | `CONSENT.snapshotSeconds`（Companion 执行） | 一次观察的快照寿命 |
+| `native_wait` | 180 | s | `WAIT_SECONDS`（Companion 执行） | 原生小窗等用户的时间 |
+| `native_control_actions` | 20 | 次 | `CONSENT.controlActions`（Companion 执行） | 一次控制许可可用的动作数 |
+| `native_control_window` | 120 | s | `CONSENT.controlSeconds`（Companion 执行） | 一次控制许可的寿命 |
+| `IDLE_RELEASE` | 120 | s | `desktop.py`，与 `native_control_window` 相同 | 对话最后一个 run 结束后，角色租约保留的时间 |
 | `ACQUIRE_WAIT` | 3 | s | `desktop.py` | 新租约等仍在进行的释放的上限 |
 
-`WINDOWS` 由 `POLICY.window(name)` 读取；`MIRRORS` 的值由 Companion（[computer-control.ts](../../app/electron/src/common/computer-control.ts) 的 `ControlConsent`）执行，agentd 只镜像。
+`WINDOWS` 由 `POLICY.window(name)` 读取；`native_*` 是 [computer-control.ts](../../app/electron/src/common/computer-control.ts) 的常量，由 Companion 的 `ControlConsent` 执行。
 
 ### 控制许可
 

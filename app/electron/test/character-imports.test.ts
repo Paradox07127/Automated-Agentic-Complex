@@ -837,7 +837,7 @@ test('character.importPackage check: a folder\'s packages and the picked files, 
     assert.deepEqual(f.asked, [{ title: '导入角色',
       message: '选择 .endfield-character 角色包、角色目录里的 character.json、包含 character.json 的目录，或存放多个角色的文件夹；支持多选',
       extensions: ['endfield-character', 'json'], folder: false }]);
-    assert.deepEqual(f.tools, [['character_tool.py', 'check', b.dir, b.x, b.notes, '--library', LIBRARY(f), '--include-confirmation']]);
+    assert.deepEqual(f.tools, [['character_tool.py', 'check', b.dir, b.x, b.notes, '--library', LIBRARY(f)]]);
     assert.equal(reply.ok, true);
     assert.equal(typeof reply.token, 'string');
     assert.deepEqual(reply.candidates, [
@@ -882,9 +882,9 @@ test('character.importPackage install: the chosen candidates in turn as 第 i/N 
       { index: 4, source: b.notes, name: 'notes.txt', id: null, outcome: 'failed', reason: 'unsupported_package_file' },
     ] });
     assert.deepEqual(f.tools, [
-      ['character_tool.py', 'check', b.sources[0], '--library', LIBRARY(f), '--include-confirmation'],
+      ['character_tool.py', 'check', b.sources[0], '--library', LIBRARY(f)],
       ['character_tool.py', 'install', b.sources[0], '--library', LIBRARY(f), '--validate-with', 'host-bin', '--confirmation', b.confirmation(b.listed[0]!)],
-      ['character_tool.py', 'check', b.sources[1], '--library', LIBRARY(f), '--include-confirmation'],
+      ['character_tool.py', 'check', b.sources[1], '--library', LIBRARY(f)],
       ['character_tool.py', 'install', b.sources[1], '--library', LIBRARY(f), '--validate-with', 'host-bin', '--confirmation', b.confirmation(b.listed[1]!), '--replace']]);
     assert.equal(f.rosters, 1);
     assert.deepEqual(f.calls, ['tool held=true', 'tool held=true', `log character import ${b.sources[0]} failed: pack_rejected: host: FAIL exit 78`,
@@ -1725,7 +1725,7 @@ test('D36 onboarding import refreshes the visible role and reports sync-unconfir
     const reply = await f.call('character.importPackage') as { ok: boolean; reason: string };
     assert.equal(reply.ok, false);
     assert.equal(reply.reason, SYNC_UNCONFIRMED);
-    assert.deepEqual(f.tools.at(-1), ['character_tool.py', 'check', picked, '--library', LIBRARY(f), '--include-confirmation']);
+    assert.deepEqual(f.tools.at(-1), ['character_tool.py', 'check', picked, '--library', LIBRARY(f)]);
     assert.deepEqual(changes(), [1, 1, 0, false]);
   } finally {
     await f.done();

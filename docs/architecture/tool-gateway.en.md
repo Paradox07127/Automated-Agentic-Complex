@@ -6,7 +6,7 @@ For each tool call offered to a model, `agent/agentd/tool_gateway/` selects the 
 
 | Module | Contents |
 |---|---|
-| [policy.py](../../agent/agentd/tool_gateway/policy.py) | `ApprovalPolicy` (the `POLICY` singleton), `Verdict`, `METHODS`, `WINDOWS`, `MIRRORS`, and `REVOKE_ON`. The only module that calls `danger.classify`. |
+| [policy.py](../../agent/agentd/tool_gateway/policy.py) | `ApprovalPolicy` (the `POLICY` singleton), `Verdict`, and `WINDOWS`. The only module that calls `danger.classify`. |
 | [registry.py](../../agent/agentd/tool_gateway/registry.py) | `ToolSpec`, `BUILTIN` (metadata for every built-in tool), `ToolRegistry.offer()`, and `mcp_tools()`. |
 | [ledger.py](../../agent/agentd/tool_gateway/ledger.py) | `EffectLedger`, the only read and write API for the `character_effects` table in `runs.sqlite` (`infra.paths.runs_db()`). |
 | [desktop.py](../../agent/agentd/tool_gateway/desktop.py) | `DesktopLeases` for character runs, plus `release_session`, `status`, and `session_client` for app-owned sessions. This module is the only constructor of `ComputerControlClient`. |
@@ -53,15 +53,15 @@ Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/se
 |---|---|---|---|---|
 | `dispatch` | 600 | s | `WINDOWS` | Time for the user to answer a dispatch card |
 | `exact_call` | 180 | s | `WINDOWS` | Time for the user to answer an individual approval |
-| `native_grant_ttl` | 600 | s | `MIRRORS` (enforced by Companion) | Maximum window grant lifetime |
-| `native_snapshot_ttl` | 60 | s | `MIRRORS` (enforced by Companion) | Lifetime of an observation snapshot |
-| `native_wait` | 180 | s | `MIRRORS` (enforced by Companion) | Time for the user to answer the native prompt |
-| `native_control_actions` | 20 | actions | `MIRRORS` (enforced by Companion) | Maximum actions in one control grant |
-| `native_control_window` | 120 | s | `MIRRORS` (enforced by Companion) | Lifetime of one control grant |
-| `IDLE_RELEASE` | 120 | s | `policy.py` MIRRORS `native_control_window` | Time to retain the character lease after the last conversation run ends |
+| `native_grant_ttl` | 600 | s | `CONSENT.grantSeconds` (enforced by Companion) | Maximum window grant lifetime |
+| `native_snapshot_ttl` | 60 | s | `CONSENT.snapshotSeconds` (enforced by Companion) | Lifetime of an observation snapshot |
+| `native_wait` | 180 | s | `WAIT_SECONDS` (enforced by Companion) | Time for the user to answer the native prompt |
+| `native_control_actions` | 20 | actions | `CONSENT.controlActions` (enforced by Companion) | Maximum actions in one control grant |
+| `native_control_window` | 120 | s | `CONSENT.controlSeconds` (enforced by Companion) | Lifetime of one control grant |
+| `IDLE_RELEASE` | 120 | s | `desktop.py`, equal to `native_control_window` | Time to retain the character lease after the last conversation run ends |
 | `ACQUIRE_WAIT` | 3 | s | `desktop.py` | Maximum time for a new lease to wait for release in progress |
 
-`POLICY.window(name)` reads `WINDOWS`. `ControlConsent` in [computer-control.ts](../../app/electron/src/common/computer-control.ts) enforces the values that agentd mirrors in `MIRRORS`.
+`POLICY.window(name)` reads `WINDOWS`. The `native_*` values are constants in [computer-control.ts](../../app/electron/src/common/computer-control.ts) that Companion's `ControlConsent` enforces.
 
 ### Control grants
 

@@ -639,16 +639,16 @@ class Library:
         if not _plain_entry(catalog, stat.S_ISREG):
             return "skipped"
         current = self.snapshot()
-        # Validate the references before deleting anything. A flat role owns its whole directory.
+        # Validate the references before deleting anything.
         kept = {}
         for entry in current["characters"]:
             ref = entry["definition"]
             validate_ref(ref)
             parts = ref["file"].split("/")
-            if (len(parts) not in (3, 4) or parts[:2] != ["packages", entry["id"]]
+            if (len(parts) != 4 or parts[:2] != ["packages", entry["id"]]
                     or parts[-1] != "character.json"):
                 return "skipped"
-            kept[entry["id"].casefold()] = parts[2].casefold() if len(parts) == 4 else None
+            kept[entry["id"].casefold()] = parts[2].casefold()
         native = current["native_bundle"]["file"]
         if "/" in native or not _plain_entry(self.root / native, stat.S_ISREG):
             return "skipped"
@@ -691,7 +691,7 @@ class Library:
                 name = role.name.casefold()
                 if name not in kept:
                     remove(role, directory=True)
-                elif kept[name] is not None:
+                else:
                     for generation in role.iterdir():
                         if generation.name.casefold() != kept[name]:
                             remove(generation, directory=True)
@@ -938,9 +938,10 @@ class Library:
             identity = ["absent"]
         return hashlib.sha256(json_bytes(["import-confirmation/v1", os.path.normcase(plain_path(self.root)), cid, identity])).hexdigest()
 
-    def check(self, source, *, include_confirmation=False):
+    def check(self, source):
         """What installing the package folder or archive at source would do, read from its character.json alone; nothing is
-        extracted or written. relation is new, newer, older, same or same_version_different_content to the installed package."""
+        extracted or written. relation is new, newer, older, same or same_version_different_content to the installed package;
+        confirmation: the candidate and target fingerprints an install with --confirmation requires unchanged."""
         source = Path(source)
         if source.is_dir():
             definition = contained(source.resolve(), "character.json")
@@ -967,7 +968,7 @@ class Library:
         entry = next((e for e in self.snapshot()['characters'] if e['id'] == d['id']), None)
         installed, damaged = self.load_or_damage(entry) if entry is not None else (None, None)
         incoming = d["version"]
-        definition_sha = hashlib.sha256(data).hexdigest() if installed is not None or include_confirmation else None
+        definition_sha = hashlib.sha256(data).hexdigest()
         if damaged is not None: relation = "damaged"
         elif installed is None: relation = "new"
         elif installed.sha256 == definition_sha: relation = "same"
@@ -976,10 +977,9 @@ class Library:
         installed_version = damaged.name.split('-', 1)[0] if damaged is not None else installed.version if installed else None
         result = dict(id=d["id"], name=names.get("zh-Hans") or names[sorted(names)[0]], incoming_version=incoming,
                       installed_version=installed_version, relation=relation)
-        if include_confirmation:
-            selection = self.damage_selection(entry, damaged) if damaged is not None else None
-            baseline = self._import_target_identity(d["id"], entry, installed, selection)
-            result["confirmation"] = f"{definition_sha}.{baseline}"
+        selection = self.damage_selection(entry, damaged) if damaged is not None else None
+        baseline = self._import_target_identity(d["id"], entry, installed, selection)
+        result["confirmation"] = f"{definition_sha}.{baseline}"
         return result
 
     def import_path(self, source, validate_with=None, progress=None, replace=False, repair=False, *, confirmation=None):

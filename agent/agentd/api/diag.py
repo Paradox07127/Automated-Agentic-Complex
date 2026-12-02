@@ -103,14 +103,13 @@ class DiagMixin:
 
     def _stream_cursor(self, buffer, raw):
         """(seq to resume after, buffer.stream_state(), None or ("reset" | "gap", data)) for a
-        `<stream_epoch>-<seq>` cursor; a bare seq is this epoch's. ValueError when malformed."""
+        `<stream_epoch>-<seq>` cursor. ValueError when malformed."""
         state = buffer.stream_state()
         if raw is None:
             return state["latest_seq"], state, None
         epoch, _, after = raw.rpartition("-")
         after = int(after)
-        # A seq past the newest one was handed out by another process (a bare id from before a restart).
-        if epoch and epoch != state["stream_epoch"] or after > state["latest_seq"]:
+        if epoch != state["stream_epoch"]:
             return state["latest_seq"], state, ("reset", {"reason": "other_process", **state})
         if after < state["oldest_seq"] - 1:
             return after, state, ("gap", {"reason": "cursor_expired", "from": after + 1,

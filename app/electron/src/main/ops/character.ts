@@ -619,7 +619,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     if (paths.length === 0) return { ok: false, reason: 'cancelled' };
     try {
       // character_tool finds the packages in a picked folder.
-      const reply = await ctx.library!.runTool('character_tool.py', ['check', ...paths, '--library', library, '--include-confirmation']);
+      const reply = await ctx.library!.runTool('character_tool.py', ['check', ...paths, '--library', library]);
       if (reply.status !== 0) throw new ToolError(reply.stderr);
       const candidates = checkedPackages(reply.last);
       if (candidates.length === 0) return { ok: false, reason: '所选位置没有角色包' };
@@ -639,7 +639,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   /** The picked package's ID when its failed install still published it; a check of the package names its ID and definition. */
   async function pickedPublication(catalog: string, source: string, reply: ToolResult, before: CatalogEntry[] | null): Promise<string | null> {
     if (reply.status !== 2 || before === null) return null;
-    const again = await ctx.library!.runTool('character_tool.py', ['check', source, '--library', dirname(catalog), '--include-confirmation']);
+    const again = await ctx.library!.runTool('character_tool.py', ['check', source, '--library', dirname(catalog)]);
     let picked: PackageCandidate | undefined;
     try { picked = again.status === 0 ? checkedPackages(again.last)[0] : undefined; } catch { /* nothing to compare */ }
     if (picked === undefined || 'error' in picked) return null;
@@ -699,7 +699,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           try {
             await imports(ctx).tracker.run('package', `第 ${i + 1}/${todo.length} 个：${c.name}`, async (progress) => {
               // Recheck before copying. The installer verifies this original confirmation again on the staged package and locked target.
-              const again = await ctx.library!.runTool('character_tool.py', ['check', c.source, '--library', library, '--include-confirmation']);
+              const again = await ctx.library!.runTool('character_tool.py', ['check', c.source, '--library', library]);
               if (again.status !== 0) throw new ToolError(again.stderr);
               const now = checkedPackages(again.last)[0];
               if (now === undefined || 'error' in now || now.confirmation !== c.confirmation) throw new Error(STALE_PACKAGE_CHECK);
