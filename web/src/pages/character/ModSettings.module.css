@@ -23,20 +23,25 @@
 }
 
 /* The mod menu's picture of the setting, over the row's stripes before its title; the row's 6 px bottom margin is outside it. */
+.slot[data-icon] {
+  --icon-x: 12px;
+  --icon-size: 34px;
+}
+
 .icon {
   position: absolute;
   z-index: 1;
   top: calc(50% - 3px);
-  left: 12px;
-  width: 34px;
-  height: 34px;
+  left: var(--icon-x);
+  width: var(--icon-size);
+  height: var(--icon-size);
   object-fit: contain;
   transform: translateY(-50%);
   pointer-events: none;
 }
 
 .slot[data-icon] > [data-stub='SRow'] {
-  padding-left: 56px;
+  padding-left: calc(var(--icon-x) * 2 + var(--icon-size));
 }
 
 .mods[data-off] .slot:not([data-busy]) {
