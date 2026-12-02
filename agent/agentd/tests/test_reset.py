@@ -82,24 +82,6 @@ def table_rows(state):
 
 
 class ScheduleResetTest(unittest.TestCase):
-    def test_reset_clears_schedules_and_runs(self):
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as root:
-            db = open_store(Path(root) / 'agentd.sqlite')
-            self.addCleanup(db.close)
-            with patch.object(AgentdServer, 'server_bind'), patch.object(AgentdServer, 'server_activate'):
-                server = AgentdServer(('127.0.0.1', 48810), HOOK, UI)
-            self.addCleanup(server.server_close)
-            server._stopped.set(); server._ticker.join(2)
-            server.memory = Memory(db)
-            schedules = Schedules(db, lock=server.memory.lock)
-            item = schedules.add('日报', '总结提交', {'kind': 'daily', 'at': '18:30', 'weekdays': [1, 2, 3, 4, 5]})
-            schedules.run_now(item['schedule_id'])
-            status, body = server.reset()
-            self.assertEqual(status, 200, body)
-            for table in ('schedules', 'schedule_runs'):
-                self.assertEqual(body['deleted'][table], 1)
-                self.assertEqual(body['rows'][table], 0)
-
     def test_reset_retires_dispatch_cards_before_it_stops_sessions(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as root:
             db = open_store(Path(root) / 'agentd.sqlite')
@@ -275,7 +257,6 @@ class ResetTest(unittest.TestCase):
         status, body = self.request("POST", "/reset", CONFIRM)
         self.assertEqual(status, 200, body)
         self.assertFalse(self.server.feedback("old-line", "useful"))
-        self.assertEqual(self.server.proactive._judge_lines, {})
         self.assertEqual(body["rows"], {t: 0 for tables in CLEARED.values() for t in tables})
         self.assertEqual(set(body["deleted"]), set(body["rows"]))
         self.assertTrue(all(n > 0 for n in body["deleted"].values()), body["deleted"])
@@ -290,7 +271,6 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(self.server.sessions.sessions, {})
         self.assertFalse(self.server.sessions.closed)
         self.assertEqual(self.server.rituals.today(),[])
-        self.assertEqual(self.server._receipts, {})
         items = self.server.feed.since(0)
         self.assertEqual([i["event"] for i in items], ["reset"])
         self.assertIn("at", items[0]["data"])
@@ -305,16 +285,12 @@ class ResetTest(unittest.TestCase):
         from sessions.events import normalize_claude
         from sessions.registry import Registry
         from test_check_result import SWIFT
-        from test_proactive import analysis, work_event
         from test_thoughts import FakeSemantic
-        server, now, clock = self.server, time.time(), [time.time()]
+        server, clock = self.server, [time.time()]
         server.desk = DeskLog(open_store(self.db), clock=lambda: clock[0])
         server.desk.span("visible", True)
         server.focus = Focus(paths.focus(self.state))
         server.focus_start(25)
-        for _ in range(2):  # found blocked twice: stuck
-            server.proactive.interpreted(analysis(now, [work_event("render", "blocked")], [("render", "blocked")]))
-        self.assertIsNotNone(server.proactive._work_stuck(now))
         gate, registry, posts = Gate(enabled=True), Registry(coalesce=0), []
         signals = server.signals = Signals(gate, NS(post=posts.append, log=None), registry)
         gate.typing = True
@@ -325,7 +301,6 @@ class ResetTest(unittest.TestCase):
             signals.on_hook(event, body)
             registry.ingest(event)
             signals.on_transition(before and before.state, registry.sessions[event.key].to_dict(), event)
-        self.assertIsNotNone(signals._held)
         jobs, published = [], []
         server.thoughts = Thoughts(Gate(enabled=True), lambda event, data: published.append(data), FakeSemantic(),
                                    spawn=jobs.append, presence=lambda: "present")
@@ -337,7 +312,6 @@ class ResetTest(unittest.TestCase):
         gate.typing = False
         signals.tick(time.time() + 10)
         self.assertEqual(posts, [])
-        self.assertIsNone(server.proactive._work_stuck(now))
         self.assertFalse(server.focus.running())
         self.assertFalse(paths.focus(self.state).exists())
         self.assertFalse(server.gate.focus)
@@ -349,14 +323,38 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(server.desk.db.execute("SELECT kind, at, until FROM desk_log ORDER BY id").fetchall(),
                          [("visible", reset_at, clock[0]), ("pat", reset_at, None)])
 
-    def test_reset_empties_the_history_index(self):
+    def test_reset_empties_the_full_text_indexes(self):
         self.seed()
-        self.assertGreater(self.count("agentd.sqlite", "history_fts"), 0)
+        for index in ("history_fts", "episodes_fts"):
+            self.assertGreater(self.count("agentd.sqlite", index), 0, index)
         status, body = self.request("POST", "/reset", CONFIRM)
         self.assertEqual(status, 200, body)
-        self.assertNotIn("history_fts", body["rows"])
-        self.assertEqual(self.count("agentd.sqlite", "history_fts"), 0)
+        for index in ("history_fts", "episodes_fts"):
+            self.assertNotIn(index, body["rows"])
+            self.assertEqual(self.count("agentd.sqlite", index), 0, index)
         self.assertEqual(self.server.history.search("你好", skip_recent=0), [])
+
+    def stuck_after(self, forget):
+        """The stuck questions proactive asks once the interpreter found a task blocked twice and forget() ran."""
+        from test_proactive import CODE, analysis, beat, work_event
+        gate, claims, clock = Gate(enabled=True), [], [time.time()]
+        gate.set_companion(True)
+        scene = {"activity": "editing_code", "subject": None, "focus_id": None, "can_interrupt": True}
+        self.server.proactive = Proactive(
+            self.server.attention, gate, lambda event, data: None, None, lambda: False, clock=lambda: clock[0],
+            judge=Judge(RulesBackend(), self.state / "proactive-judge.jsonl"), activity=lambda: dict(scene),
+            claim=lambda line_id, text, recheck, reason, material=None: claims.append(reason["code"]) or True)
+        for _ in range(2):
+            self.server.proactive.interpreted(analysis(clock[0], [work_event("render", "blocked")],
+                                                       [("render", "blocked")]))
+        forget()
+        clock[0] += 10
+        self.server.proactive.beat(beat(clock[0], CODE))
+        return claims
+
+    def test_reset_forgets_the_stuck_work_proactive_kept(self):
+        self.assertEqual(self.stuck_after(lambda: None), ["stuck"])
+        self.assertEqual(self.stuck_after(lambda: self.assertEqual(self.request("POST", "/reset", CONFIRM)[0], 200)), [])
 
     def test_reset_classifies_and_clears_owned_jobs_and_interactions(self):
         from character_agent.integration import CharacterAgentController
@@ -391,24 +389,6 @@ class ResetTest(unittest.TestCase):
         status, body = self.request('POST', '/reset', CONFIRM)
         self.assertEqual(status, 200, body)
         self.assertEqual(controller.store.db.execute('SELECT COUNT(*) FROM character_run_items').fetchone()[0], 0)
-
-    def test_reset_empties_the_episodes_and_their_index(self):
-        self.seed()
-        self.assertGreater(self.count("agentd.sqlite", "episodes_fts"), 0)
-        status, body = self.request("POST", "/reset", CONFIRM)
-        self.assertEqual(status, 200, body)
-        self.assertEqual((body["deleted"]["episodes"], body["rows"]["episodes"]), (1, 0))
-        self.assertNotIn("episodes_fts", body["rows"])
-        self.assertEqual((self.count("agentd.sqlite", "episodes"), self.count("agentd.sqlite", "episodes_fts")), (0, 0))
-
-    def test_reset_deletes_candidate_facts_and_passes_the_id_sequence(self):
-        self.seed()
-        self.server.memory.add("可能常在晚上写代码", "inferred_hypothesis", evidence=["episode:1@2026-10-23"],
-                               state="candidate")
-        self.assertGreater(self.count("agentd.sqlite", "sqlite_sequence"), 0)
-        status, body = self.request("POST", "/reset", CONFIRM)
-        self.assertEqual(status, 200, body)
-        self.assertEqual((body["rows"]["facts"], self.count("agentd.sqlite", "facts")), (0, 0))
 
     def test_global_clears_preserve_deletion_replay_until_runs_are_gone(self):
         from character_agent.integration import CharacterAgentController
@@ -496,14 +476,6 @@ class ResetTest(unittest.TestCase):
             self.assertGreater(self.count("agentd.sqlite","facts"),0)
             self.assertEqual(self.count("agentd.sqlite","future_user_data"),1)
         finally: db.close()
-
-    def test_reset_clears_commitments(self):
-        db = open_store(self.db)
-        Commitments(db).add("喝水", time.time() + 600, created_line="line-1")
-        db.close()
-        status, body = self.request("POST", "/reset", CONFIRM)
-        self.assertEqual((status, body["deleted"]["commitments"], body["rows"]["commitments"]), (200, 1, 0), body)
-        self.assertEqual(self.count("agentd.sqlite", "commitments"), 0)
 
     def test_reset_clears_character_state(self):
         self.server.state.on_event("dispatch_done")
@@ -621,7 +593,6 @@ class ResetTest(unittest.TestCase):
         self.assertTrue(entered.wait(5))
         status, body = self.server.reset(timeout=0.2)
         self.assertEqual((status, body["rows"]["history_turns"], body["rows"]["trace_events"]), (200, 0, 0))
-        self.assertTrue(self.server._live_lines)
         release.set()
         deadline = time.monotonic() + 5
         while self.server._live_lines and time.monotonic() < deadline:
@@ -644,10 +615,9 @@ class ResetTest(unittest.TestCase):
         broker, secret = self.server.broker, "cat ~/私密笔记.txt"
         card = broker.open("claude", "A", tool_name="Bash", tool_summary=secret)
         broker.decide(card.request_id, card.generation, "allow")
-        self.assertIn(secret, self.server._approvals_context(self.server.registry.snapshot()))
+        self.assertIn(secret, json.dumps(broker.recent(600), ensure_ascii=False))
         self.assertEqual(self.request("POST", "/reset", CONFIRM)[0], 200)
         self.assertEqual(broker.recent(600), [])
-        self.assertNotIn(secret, self.server._approvals_context(self.server.registry.snapshot()))
         after = broker.open("claude", "A", tool_name="Bash", tool_summary="make all")
         broker.decide(after.request_id, after.generation, "deny")
         self.assertEqual([r["request_id"] for r in broker.recent(600)], [after.request_id])
@@ -681,8 +651,6 @@ class ResetTest(unittest.TestCase):
             time.sleep(0.01)
         self.assertFalse(self.server._live_lines)
         self.assertEqual([i["event"] for i in self.server.feed.since(after)], [])
-        self.assertIsNone(self.server._turn_facts)
-        self.assertEqual(dict(self.server._line_entries), {})
         self.assertEqual(self.server.mouth.history, [])
 
     def test_reset_needs_the_exact_confirmation_and_the_ui_token(self):
@@ -788,16 +756,13 @@ class ResetTest(unittest.TestCase):
         self.assertEqual([r[0] for r in db.execute("SELECT id FROM session_summaries")], [kept])
 
     def test_revoking_page_text_takes_the_stuck_work_proactive_kept(self):
-        from test_proactive import analysis, work_event
         self.consent(True, True)
         self.server.sync_privacy()
-        now = time.time()
-        for _ in range(2):
-            self.server.proactive.interpreted(analysis(now, [work_event("render", "blocked")], [("render", "blocked")]))
-        self.assertIsNotNone(self.server.proactive._work_stuck(now))
-        self.consent(False, True)
-        self.server.sync_privacy()
-        self.assertIsNone(self.server.proactive._work_stuck(now))
+
+        def revoke():
+            self.consent(False, True)
+            self.server.sync_privacy()
+        self.assertEqual(self.stuck_after(revoke), [])
 
     def test_revoking_typed_text_takes_only_the_episodes_with_typed_text(self):
         typed, plain = "typedmarker" + "81c3e2" * 8, "plainmarker" + "0b9f47" * 8

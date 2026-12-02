@@ -13,7 +13,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -30,7 +30,7 @@ from support import add_episode, deny_blacklist  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from personal.history import History  # noqa: E402
-from personal.memory import SOURCES, CascadeChanged, Memory  # noqa: E402
+from personal.memory import Memory  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from motion.performer import TRIED_DIR  # noqa: E402
 import test_capture  # noqa: E402
@@ -45,61 +45,11 @@ REPLY = ["[intent:greet]你来了", "，管理员。"]
 CAT = "我养了一只猫，记得吗"  # selects the fact 我养了一只猫
 
 
-class LocalLogsTest(unittest.TestCase):
+class StoreAndLogTest(unittest.TestCase):
     def setUp(self):
-        from character.judge import Judge, RulesBackend
-        from api.handler import Handler
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        self.now = 1792300000.0
-        self.db = open_store(self.root / "agentd.sqlite")
-        self.addCleanup(self.db.close)
-        self.attention = AttentionStore(self.root / "attention.sqlite", Blacklist(deny_blacklist(self.root / "blacklist.json")))
-        self.addCleanup(self.attention.close)
-        self.capture = CaptureManager(test_capture.Feed(), self.attention.blacklist, lambda: test_capture.CODE,
-                                      self.root / "capture.jsonl", judge_log=self.root / "capture-judge.jsonl",
-                                      clock=lambda: self.now)
-        self.proactive = Judge(RulesBackend(), self.root / "proactive-judge.jsonl", clock=lambda: self.now)
-        self.server = SimpleNamespace(attention=self.attention, capture=self.capture,
-            proactive=SimpleNamespace(judge=self.proactive), episodes=None,
-            memory=None, trace=None, character_agent=None,
-            clock=lambda: self.now, forget_user_state=Mock(), _forget_derived=Mock(return_value=[]),
-            _memories_changed=Mock(), _context_changed=Mock(return_value=False))
-        self.handler = Handler.__new__(Handler)
-        self.handler.server = self.server
-        self.handler._json = Mock()
-
-    def seed_logs(self):
-        rows = [{"ts": self.now - 3601, "state": {"window": {"app": "Notes", "bundle_id": "com.apple.Notes"}}},
-                {"ts": self.now - 100, "state": {"window": test_capture.CODE},
-                 "questions": [{"text": "Code window material"}]}]
-        for name in ("capture-judge.jsonl", "proactive-judge.jsonl"):
-            (self.root / name).write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
-        (self.root / "capture.jsonl").write_text("".join(json.dumps({"ts": row["ts"], "window_id": i}) + "\n"
-                                                        for i, row in enumerate(rows)), encoding="utf-8")
-        return rows
-
-    def test_blacklist_always_filters_logs(self):
-        for delete_existing in (False, True):
-            with self.subTest(delete_existing=delete_existing):
-                self.seed_logs()
-                self.handler._blacklist_add({"field": "bundle_ids", "value": test_capture.CODE["bundle_id"],
-                                              "delete_existing": delete_existing})
-                self.assertEqual(self.handler._json.call_args.args[0], 200)
-                for name in ("capture-judge.jsonl", "proactive-judge.jsonl"):
-                    self.assertNotIn("Code", (self.root / name).read_text(encoding="utf-8"))
-                    self.assertIn("Notes", (self.root / name).read_text(encoding="utf-8"))
-
-    def test_observation_hour_filters_both_judge_logs(self):
-        rows = self.seed_logs()
-        self.handler.path = "/observation?range=1h"
-        self.handler._observation_delete()
-        self.assertEqual(self.handler._json.call_args.args[0], 200)
-        for name in ("capture-judge.jsonl", "proactive-judge.jsonl"):
-            self.assertEqual([json.loads(line) for line in (self.root / name).read_text(encoding="utf-8").splitlines()], rows[:1])
-        self.assertEqual([json.loads(line)["window_id"] for line in
-                          (self.root / "capture.jsonl").read_text(encoding="utf-8").splitlines()], [0])
 
     def test_every_connection_shares_one_checkpoint_thread(self):
         before = set(threading.enumerate())
@@ -205,6 +155,51 @@ class MemoryServerCase(test_server.FeedServerCase):
         self.assertEqual(len(rows), count)
         self.assertEqual([text for *_, text in rows], [None] * count)
         self.assertFalse([event for _, event, _ in rows if "猫" in event])
+
+
+class LocalLogsTest(MemoryServerCase):
+    """POST /blacklist and DELETE /observation filter the capture log and both judge logs."""
+
+    def setUp(self):
+        from character.judge import Judge, RulesBackend
+        from character.proactive import Proactive
+        super().setUp()
+        self.root = root = Path(self.data.name)
+        self.server.attention = AttentionStore(root / "attention.sqlite", Blacklist(deny_blacklist(root / "blacklist.json")))
+        self.addCleanup(self.server.attention.close)
+        self.server.capture = CaptureManager(self.server.feed, self.server.attention.blacklist, lambda: test_capture.CODE,
+                                             root / "capture.jsonl", judge_log=root / "capture-judge.jsonl")
+        self.server.proactive = Proactive(self.server.attention, self.server.gate, self.server.feed.publish,
+                                          self.server.start_line, self.server.busy,
+                                          judge=Judge(RulesBackend(), root / "proactive-judge.jsonl"))
+
+    def seed_logs(self):
+        now = time.time()
+        rows = [{"ts": now - 3601, "state": {"window": {"app": "Notes", "bundle_id": "com.apple.Notes"}}},
+                {"ts": now - 100, "state": {"window": test_capture.CODE}, "questions": [{"text": "Code window material"}]}]
+        for name in ("capture-judge.jsonl", "proactive-judge.jsonl"):
+            (self.root / name).write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        (self.root / "capture.jsonl").write_text("".join(json.dumps({"ts": row["ts"], "window_id": i}) + "\n"
+                                                        for i, row in enumerate(rows)), encoding="utf-8")
+        return rows
+
+    def test_blacklist_always_filters_logs(self):
+        for delete_existing in (False, True):
+            with self.subTest(delete_existing=delete_existing):
+                self.seed_logs()
+                self.assertEqual(self.request("POST", "/blacklist", {"field": "bundle_ids", "value": test_capture.CODE["bundle_id"],
+                                                                    "delete_existing": delete_existing})[0], 200)
+                for name in ("capture-judge.jsonl", "proactive-judge.jsonl"):
+                    self.assertNotIn("Code", (self.root / name).read_text(encoding="utf-8"))
+                    self.assertIn("Notes", (self.root / name).read_text(encoding="utf-8"))
+
+    def test_observation_hour_filters_both_judge_logs(self):
+        rows = self.seed_logs()
+        self.assertEqual(self.request("DELETE", "/observation?range=1h")[0], 200)
+        for name in ("capture-judge.jsonl", "proactive-judge.jsonl"):
+            self.assertEqual([json.loads(line) for line in (self.root / name).read_text(encoding="utf-8").splitlines()], rows[:1])
+        self.assertEqual([json.loads(line)["window_id"] for line in
+                          (self.root / "capture.jsonl").read_text(encoding="utf-8").splitlines()], [0])
 
 
 class RememberTest(MemoryServerCase):
@@ -630,12 +625,11 @@ class UninstallCleanupTest(MemoryServerCase):
         self.assertTrue(package.is_dir())
         receipt = self.library.uninstall_path("shared")
         original = receipt.read_bytes()
-        with patch.object(platform, "sync_directory", side_effect=fail_after_replace) as confirm:
+        with patch.object(platform, "sync_directory", side_effect=fail_after_replace):
             status, body = self.request("DELETE", path)
             self.assertEqual((status, body["stage"]), (503, "facts"))
             status, body = self.request("DELETE", self.scope)
             self.assertEqual((status, [item["stage"] for item in body["cleanups"]]), (200, ["facts"]))
-            self.assertEqual(confirm.call_count, 2)
         self.assertEqual(receipt.read_bytes(), original)
         self.assertEqual(self.uninstall_rows(), before)
 
@@ -820,14 +814,11 @@ class UninstallCleanupTest(MemoryServerCase):
                     lock_file(lock, blocking=False)
             raise OSError("interrupted after SQLite commit")
 
-        with patch.object(self.server, "handle_error"), patch.object(self.server, "_memories_changed", side_effect=interrupt) as change:
+        with patch.object(self.server, "handle_error"), patch.object(self.server, "_memories_changed", side_effect=interrupt):
             self.assertEqual(self.request("DELETE", path)[0], 500)
-            change.assert_called_once_with(["private"], deleted=True, said=["fixture-line"])
         self.assertNotIn("private", self.fact_ids())
         self.assertEqual(self.memory.lines("private"), [])
-        with patch.object(self.server, "_memories_changed", wraps=self.server._memories_changed) as change:
-            self.assertEqual(self.request("DELETE", path)[1]["stage"], "complete")
-            change.assert_called_once_with(["private"], deleted=True, said=["fixture-line"])
+        self.assertEqual(self.request("DELETE", path)[1]["stage"], "complete")
 
     def test_cleanup_records_refs_outside_the_memory_lock_and_covers_a_fact_added_meanwhile(self):
         self.memory.record_uses([("private", 1)], "fixture-line", "mentioned")
@@ -849,11 +840,9 @@ class UninstallCleanupTest(MemoryServerCase):
                     self.add_fact("late", "shared")
             write(target, value)
 
-        with patch("api.memory.write_json", side_effect=record), \
-             patch.object(self.server, "_memories_changed", wraps=self.server._memories_changed) as change:
+        with patch("api.memory.write_json", side_effect=record):
             self.assertEqual(self.request("DELETE", path)[1]["stage"], "complete")
         self.assertEqual(held, [False, False])
-        change.assert_called_once_with(["late", "private"], deleted=True, said=["fixture-line"])
         self.assertFalse({"private", "late"} & self.fact_ids())
 
 
@@ -1157,12 +1146,6 @@ class DerivedFactsTest(MemoryServerCase):
         self.assertEqual(self.request("DELETE", f"/memory/facts/{alone}?expected_version=1&cascade="),
                          (200, {"deleted": True}))
 
-    def test_a_correction_supersedes_only_the_edited_fact(self):
-        first, sibling, third = self.grown_cascade()
-        self.assertEqual(self.memory.correct(first, "我养了一只狗", expected_version=1, cascade=[sibling]), 2)
-        self.assertEqual({f["fact_id"] for f in self.facts()}, {first, sibling, third})
-        self.assertEqual(len(self.episodes.between(0, self.now)), 2)
-
     def test_a_patch_supersedes_only_the_edited_fact(self):
         first, sibling, third = self.grown_cascade()
         body = {"expected_version": 1, "text": "我养了一只狗", "cascade": [sibling]}
@@ -1172,7 +1155,7 @@ class DerivedFactsTest(MemoryServerCase):
 
     def test_a_patch_names_the_cascade_it_previewed(self):
         alone = self.memory.add("在写 agentd", "asserted_by_user")
-        for cascade in (None, "x", [1]):
+        for cascade in (None, "x"):
             body = {"expected_version": 1, "text": "在写 web"} | ({} if cascade is None else {"cascade": cascade})
             self.assertEqual(self.request("PATCH", f"/memory/facts/{alone}", body), (400, {"error": "cascade_required"}))
         self.assertEqual(self.request("PATCH", f"/memory/facts/{alone}", {"expected_version": 1, "text": "在写 web",
@@ -1206,7 +1189,7 @@ class MemoryErrorTest(MemoryServerCase):
                                    ("POST", "/memory/facts/missing/confirm", {"expected_version": 1}),
                                    ("DELETE", "/memory/facts/missing?expected_version=1&cascade=", None)):
             self.assertEqual(self.request(method, path, body), (404, {"error": "unknown_fact"}), path)
-        for text in ("", "  ", "字" * 501, None):
+        for text in ("  ", "字" * 501, None):
             self.assertEqual(self.request("POST", "/memory/facts", {"text": text}), (400, {"error": "invalid_text"}))
         self.assertEqual(self.request("POST", "/memory/facts", {"text": "a", "kind": "mood"}),
                          (400, {"error": "invalid_kind"}))

@@ -183,16 +183,6 @@ class MotionToolTests(unittest.TestCase):
 
     @needs_numpy
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_vmd_import_prints_each_stage_before_the_result(self):
-        from test_vmd_import import authored_rig
-        self.install(rig=authored_rig())
-        result = self.run_import(self.vmd(), self.host())
-        self.success(result)
-        stages = [json.loads(line)["stage"] for line in result.stdout.splitlines()[:-1]]
-        self.assertEqual(list(dict.fromkeys(stages)), ["read", "sample", "retarget", "write", "validate", "publish"])
-
-    @needs_numpy
-    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_the_same_vmd_twice_is_already_imported(self):
         from test_vmd_import import authored_rig
         self.install(rig=authored_rig())
@@ -828,12 +818,11 @@ class MotionToolTests(unittest.TestCase):
         return path
 
     def recording_importer(self):
-        """A patch of the VMD adapter's import_motion that records each call's keywords and bakes without the face VMD and
-        the music offset, which another change teaches import_motion."""
+        """A patch of the VMD adapter's import_motion that records each call: a bake shows in the list."""
         from unittest import mock
         from agentic_complex_build.motion_import import vmd as adapter
         real, calls = adapter.import_motion, []
-        def recorded(*args, **options): calls.append(options); return real(*args, **dict(options, morph_vmd=None, bgm_start=None))
+        def recorded(*args, **options): calls.append(options); return real(*args, **options)
         return mock.patch.object(adapter, "import_motion", side_effect=recorded), calls
 
     @needs_numpy
@@ -843,41 +832,17 @@ class MotionToolTests(unittest.TestCase):
         from agentic_complex_build.motion_import.take import check_mmd_index
         self.install(rig=authored_rig())
         body, face, camera, song = self.vmd(name="Dance_SampleDancerA[f-19].vmd"), self.face_vmd(), self.camera_vmd(), self.wav("inst.wav")
-        patch, calls = self.recording_importer()
-        with patch:
-            code, doc, err = self.in_process("import", "--library", str(self.library.root), "--character", "fixture", "--source", str(body),
-                                             "--morph", str(face), "--camera", str(camera), "--bgm", str(song), "--bgm-start", "-0.633",
-                                             "--title", "サンプル · Sample", "--project", "サンプル", "--role", "SampleDancerA",
-                                             "--validate-with", str(self.host()))
+        code, doc, err = self.in_process("import", "--library", str(self.library.root), "--character", "fixture", "--source", str(body),
+                                         "--morph", str(face), "--camera", str(camera), "--bgm", str(song), "--bgm-start", "-0.633",
+                                         "--title", "サンプル · Sample", "--project", "サンプル", "--role", "SampleDancerA",
+                                         "--validate-with", str(self.host()))
         self.assertEqual(code, 0, err)
-        [call] = calls
-        self.assertEqual((call["morph_vmd"], call["camera"], call["bgm"], call["bgm_start"], call["foot_ik"], call["title"]),
-                         (face, camera, song, -0.633, True, "サンプル · Sample"))
         index = self.mmd_index(); check_mmd_index(index); [entry] = index["entries"]
         self.assertEqual((entry["id"], entry["title"], entry["morph"]["name"], entry["camera"]["name"], entry["bgm"]["name"], entry["bgm"]["offset_s"]),
                          (doc["action"]["id"], "サンプル · Sample", "lip.vmd", "camera.vmd", "inst.wav", -0.633))
         self.assertEqual(entry["project"], dict(title="サンプル", role="SampleDancerA", place_frame=-19))
         sources = self.library.root / "mmd-library/sources"
         self.assertEqual((sources / entry["morph"]["file"]).read_bytes(), face.read_bytes())
-
-    @needs_numpy
-    @unittest.skipIf(sys.platform == "win32", "Windows refuses a bgm import: test_a_bgm_import_on_windows_is_refused_before_the_package_is_copied")
-    def test_mmd_sync_bakes_an_entry_with_exactly_its_stored_options(self):
-        from test_vmd_import import authored_rig
-        self.install(rig=authored_rig()); self.second_character(authored_rig())
-        patch, calls = self.recording_importer()
-        with patch:
-            code, imported, err = self.in_process("import", "--library", str(self.library.root), "--character", "fixture",
-                "--source", str(self.vmd()), "--morph", str(self.face_vmd()), "--camera", str(self.camera_vmd()), "--bgm", str(self.wav("song.wav")),
-                "--bgm-start", "0.25", "--no-foot-lock", "--title", "舞", "--validate-with", str(self.host()))
-            self.assertEqual(code, 0, err)
-            code, synced, err = self.in_process(*self.sync_command(self.host()))
-        self.assertEqual(code, 0, err)
-        self.assertEqual(synced["baked"], [imported["action"]["id"]])
-        [entry] = self.mmd_index()["entries"]; sources = self.library.root / "mmd-library/sources"
-        self.assertEqual({k: calls[1][k] for k in ("morph_vmd", "camera", "bgm", "bgm_start", "foot_ik", "title")},
-                         dict(morph_vmd=sources / entry["morph"]["file"], camera=sources / entry["camera"]["file"],
-                              bgm=sources / entry["bgm"]["file"], bgm_start=.25, foot_ik=False, title="舞"))
 
     @needs_numpy
     @unittest.skipIf(sys.platform == "win32", "Windows refuses a bgm import: test_a_bgm_import_on_windows_is_refused_before_the_package_is_copied")

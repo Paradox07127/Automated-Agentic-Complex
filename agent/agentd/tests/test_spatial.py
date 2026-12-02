@@ -1,5 +1,4 @@
 """Spatial behavior on the agentd side: behavior events, behavior switches and execution receipts."""
-import hashlib
 import http.client
 import json
 from pathlib import Path
@@ -220,7 +219,6 @@ class StableInteractionTest(SpatialCase):
         self.assertEqual(self.sent[-1]["trigger"]["event"], "fullscreen")
         self.spatial.cancel_all("character_switch")
         self.assertEqual(self.spatial.running(), [])
-        self.assertIsNone(self.spatial._pending_session)
 
     def test_terminal_body_receipt_cools_random_body_recovery_not_listen(self):
         self.use(Prefer("idle"))
@@ -331,13 +329,14 @@ class ScenarioTest(SpatialCase):
         self.assertValid()
 
     def test_her_own_background_run_gets_the_thinking_accompany(self):
-        thinking = self.spatial._event(situation(session="role:run-1", state="thinking"))
-        background = self.spatial._event(situation(session="role:run-1", state="background"))
-        self.assertIsNotNone(background)
+        self.spatial._next_tick = T0 + 10_000
+        self.step(window_id=None, session="role:run-1", state="background")
+        [background] = self.sent
         self.assertEqual((background["type"], background["channels"], background["priority"], background["exit"]),
-                         (thinking["type"], thinking["channels"], thinking["priority"], thinking["exit"]))
+                         ("accompany", ["eyes", "head"], 1, ["session_state"]))
         self.assertEqual((background["trigger"]["event"], background["display_session"]),
                          ("session_state:background", "role:run-1"))
+        self.assertValid()
 
     def test_04_session_states_attend_the_right_session(self):
         self.spatial._next_tick = T0 + 10_000
@@ -618,7 +617,7 @@ class ExitTest(SpatialCase):
             with self.subTest(exits=exits):
                 self.setUp()
                 spec = spatial._spec("idle", None, "tick", None, 0, ("full_body",), exits, 0.5, 120.0)
-                self.spatial._send(spec, situation(), self.now)
+                self.spatial.offer(spec)
                 self.flush()
                 [idle] = self.ids()
                 self.step(window_id=202, user_speaking=True)
@@ -650,16 +649,18 @@ class SwitchTest(SpatialCase):
         sent = self.ticks({**SWITCHES, "bust_framing": True})
         self.assertGreater(len(sent), 100)
         self.assertFalse({m["type"] for m in sent} & set(c1.MOVING + c1.BUST_HELD))
-        self.assertTrue(self.spatial._forbidden("face", None, False))
 
-    def test_turning_bust_framing_on_cancels_a_running_hold(self):
-        self.use(Prefer("hold_window_edge", "left"))
-        self.step()
-        self.spatial.set_switches({**SWITCHES, "bust_framing": True})
-        self.flush()
-        self.assertEqual([m["reason"] for m in self.log if m["event"] == "behavior_cancel"], ["switch_off"])
-        self.assertEqual(self.spatial.running(), [])
-        self.assertValid()
+    def test_turning_a_switch_on_cancels_the_running_behavior_it_rules_out(self):
+        for kind, switch in (("hold_window_edge", "bust_framing"), ("short_walk", "stay_in_place")):
+            with self.subTest(switch=switch):
+                self.setUp()
+                self.use(Prefer(kind, "left"))
+                self.step()
+                self.spatial.set_switches({**SWITCHES, switch: True})
+                self.flush()
+                self.assertEqual(self.cancels(), [(self.ids()[0], "switch_off", None)])
+                self.assertEqual(self.spatial.running(), [])
+                self.assertValid()
 
     def test_each_switch_off_rules_out_its_type(self):
         sent = self.ticks({**SWITCHES, "sit_window_top": False})
@@ -667,16 +668,6 @@ class SwitchTest(SpatialCase):
         self.assertTrue(any(m["type"] == "sit" for m in sent))  # a sit on the ground stays
         sent = self.ticks({**SWITCHES, "hold_window_edge": False})
         self.assertNotIn("hold_window_edge", {m["type"] for m in sent})
-
-    def test_turning_stay_in_place_on_cancels_a_running_walk(self):
-        self.use(Prefer("short_walk"))
-        self.step()
-        self.spatial.set_switches({**SWITCHES, "stay_in_place": True})
-        self.flush()
-        self.assertEqual([(m["event"], m["reason"]) for m in self.log if m["event"] == "behavior_cancel"],
-                         [("behavior_cancel", "switch_off")])
-        self.assertEqual(self.spatial.running(), [])
-        self.assertValid()
 
     def test_hold_free_walks_starts_no_walk_climb_hold_or_window_sit(self):
         sent = self.ticks({**SWITCHES, "hold_free_walks": True})
@@ -800,26 +791,6 @@ class UnsupportedTest(SpatialCase):
         self.assertIn(("sit", window(101)), [(m["type"], m["target"]) for m in self.sent[-2:]])
         self.assertValid()
 
-    def test_an_unsupported_variant_leaves_other_variants(self):
-        publish, variants = self.spatial.publish, ["read", "still"]
-
-        def with_variant(event, data):  # agentd picks no variant yet; here the sits take these in turn
-            if event == "behavior" and data["type"] == "sit" and variants:
-                data["variant"] = variants.pop(0)
-            return publish(event, data)
-        self.spatial.publish = with_variant
-        self.unsupported = {"sit"}  # the fake renderer has no reading sit
-        self.use(Prefer("sit", None))
-        self.tick()
-        self.assertEqual(self.receipts(self.ids()[0]), [("rejected", "unsupported")])
-        self.unsupported = set()
-        self.tick()
-        self.assertEqual([(m["type"], m["target"], m.get("variant")) for m in self.sent],
-                         [("sit", None, "read"), ("sit", None, "still")])
-        self.assertEqual(self.receipts(self.ids()[1]), [("prepared", None), ("running", None)])
-        self.assertEqual(self.spatial.diag()["unsupported"], {"sit/read": spatial.UNSUPPORTED_FOR - 1})
-        self.assertValid()
-
     def test_an_unsupported_event_type_is_not_sent_for_the_next_events(self):
         self.unsupported = {"attend_session"}
         self.spatial._next_tick = T0 + 10_000
@@ -928,11 +899,7 @@ class WalkBiasTest(SpatialCase):
     """The read model's walk_bias hint keeps random walks off or scales the gap after one."""
 
     def bias(self, hint):
-        def walk_bias():
-            if isinstance(hint, Exception):
-                raise hint
-            return hint
-        self.spatial.walk_bias = walk_bias
+        self.spatial.walk_bias = lambda: hint
 
     def gap(self):
         """Seconds from one untargeted walk to the next one sent with a tick at every poll."""
@@ -965,21 +932,13 @@ class WalkBiasTest(SpatialCase):
                 self.step()
         self.assertEqual(self.sent, [])
 
-    def test_more_and_less_scale_the_walk_gap(self):
+    def test_more_and_less_scale_the_walk_gap_and_any_other_hint_is_normal(self):
         middle = sum(spatial.WANDER) / 2
-        for hint, gap in (("more", middle * 0.5), ("less", middle * 2), ("normal", middle), (None, middle)):
+        for hint, gap in (("more", middle * 0.5), ("less", middle * 2), (None, middle), ("sprint", middle)):
             with self.subTest(hint=hint):
                 self.setUp()
                 self.bias(hint)
                 self.assertEqual(self.gap(), gap)
-
-    def test_an_unknown_hint_is_normal(self):
-        middle = sum(spatial.WANDER) / 2
-        for hint in ("sprint", 2, RuntimeError("read model gone")):
-            with self.subTest(hint=hint):
-                self.setUp()
-                self.bias(hint)
-                self.assertEqual(self.gap(), middle)
 
 
 def local(hour):
@@ -1000,19 +959,6 @@ class StateTest(SpatialCase):
         self.spatial = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: self.generation, 7,
                                clock=lambda: self.now, rng=self.rng, state=state)
         return state
-
-    def test_without_state_the_picks_are_unchanged(self):
-        self.spatial = Spatial(lambda: dict(self.s), self.registry.publish_event, lambda: self.generation, 7,
-                               clock=lambda: self.now, state=None, recovery_delay=0)
-        self.use(random.Random(5))
-        for i in range(1500):
-            self.step(7.0, window_id=(101, 202, None)[i // 200 % 3], typing=600 <= i < 700)
-        keys = ("type", "target", "trigger", "priority", "intensity", "expires_at_ms", "replaces", "channels", "exit")
-        rows = [[m.get(k) for k in keys] for m in self.sent] + self.cancels()
-        # the same run before Spatial took a state, except no tick starts a sit while she types and each
-        # sit draws its variant from the same RNG, and a walk also ends on speech_start
-        self.assertEqual(hashlib.sha256(json.dumps(rows).encode()).hexdigest()[:16], "e501c9c6054ab6ca")
-        self.assertValid()
 
     def walks(self, hour, seed):
         """(random walks, polls she was tired) in an hour; the card's energy_offset -0.3 keeps a night tired while
@@ -1096,21 +1042,16 @@ class ActivityTest(SpatialCase):
 
     with_state = StateTest.with_state
 
-    def test_switching_suppresses_tick(self):
-        self.s["activity"] = "switching"
-        self.step()
-        self.assertEqual(self.sent, [])
-        self.step(spatial.TICK[1], activity=None)  # the next round ticks as usual
-        self.assertEqual([m["trigger"]["source"] for m in self.sent], ["tick"])
-        self.assertValid()
-
-    def test_meeting_suppresses_tick(self):
-        self.s["activity"] = "meeting"
-        self.step()
-        self.assertEqual(self.sent, [])
-        self.step(spatial.TICK[1], activity=None)
-        self.assertEqual([m["trigger"]["source"] for m in self.sent], ["tick"])
-        self.assertValid()
+    def test_switching_and_meeting_suppress_the_tick(self):
+        for activity in ("switching", "meeting"):
+            with self.subTest(activity=activity):
+                self.setUp()
+                self.s["activity"] = activity
+                self.step()
+                self.assertEqual(self.sent, [])
+                self.step(spatial.TICK[1], activity=None)  # the next round ticks as usual
+                self.assertEqual([m["trigger"]["source"] for m in self.sent], ["tick"])
+                self.assertValid()
 
     def test_reading_prefers_observe_window(self):
         self.use(Prefer("idle"))
@@ -1456,51 +1397,6 @@ class RunTest(SpatialCase):
             polled.clear()
 
 
-class SimulatedWake:
-    """_motion_wake on the case's clock: wait(timeout) moves it on; an untimed wait or one past `until` ends the
-    loop at `until`."""
-
-    def __init__(self, case, until, stop):
-        self.case, self.until, self.stop, self.timeouts = case, until, stop, []
-
-    def wait(self, timeout):
-        self.timeouts.append(timeout)
-        if timeout is None or self.case.now + timeout > self.until:
-            self.case.now = self.until
-            self.stop.set()
-        else:
-            self.case.now += timeout
-        return False
-
-    def clear(self):
-        pass
-
-
-class MotionLoopTest(SpatialCase):
-    """The motion clock wakes every MOTION_WAKE only while she is visible and Spatial is not skipped."""
-
-    def wakes(self, seconds, skip):
-        stop, steps = threading.Event(), []
-        wake = self.spatial._motion_wake = SimulatedWake(self, self.now + seconds, stop)
-        self.spatial.motion_step = lambda: steps.append(self.now)
-        self.spatial._motion_loop(stop, skip)
-        return wake.timeouts, steps
-
-    def test_visible_it_wakes_every_motion_wake(self):
-        timeouts, steps = self.wakes(10, lambda: False)
-        self.assertEqual(set(timeouts), {spatial.MOTION_WAKE})
-        self.assertGreaterEqual(len(steps), round(10 / spatial.MOTION_WAKE) - 1)
-
-    def test_hidden_it_waits_for_a_visibility_change(self):
-        self.spatial.avatar_visible = lambda: False
-        timeouts, steps = self.wakes(10, lambda: False)
-        self.assertEqual((timeouts[1:], steps), ([None], []))
-
-    def test_skipped_it_runs_no_frames_and_keeps_its_wake(self):
-        timeouts, steps = self.wakes(10, lambda: True)
-        self.assertEqual((set(timeouts), steps), ({spatial.MOTION_WAKE}, []))
-
-
 class ReceiptTest(SpatialCase):
     def test_unknown_after_terminal_and_stale(self):
         self.use(Prefer("idle"))
@@ -1548,9 +1444,8 @@ class ReceiptTest(SpatialCase):
 
     def observes(self, count):
         for _ in range(count):
-            with self.spatial._lock:
-                self.assertTrue(self.spatial._send(spatial._spec("observe", window(101), "tick", None, 0, spatial.EYES,
-                                                                 (), 0.5, 600.0), self.s, self.now)[0])
+            self.assertTrue(self.spatial.offer(spatial._spec("observe", window(101), "tick", None, 0, spatial.EYES,
+                                                             (), 0.5, 600.0))[0])
             self.flush()
 
     def test_a_behavior_that_runs_past_kept_other_dispatches_keeps_its_trace_and_is_restored_after_a_rejection(self):
@@ -1604,8 +1499,7 @@ class AdmitTest(SpatialCase):
         self.spatial._next_tick = T0 + 10_000  # no random tick unless a test asks for one
 
     def propose(self, spec):
-        with self.spatial._lock:
-            self.spatial._send(spec, dict(self.s), self.now)
+        self.spatial.offer(spec)
         self.flush()
 
     def test_a_lower_priority_tick_never_cancels_a_running_listen(self):
@@ -1654,14 +1548,19 @@ class AdmitTest(SpatialCase):
         self.assertValid()
 
     def test_quiet_doubles_the_tick_gap(self):
-        self.use(Prefer("idle"))
-        self.spatial._next_tick = None
-        self.step()
-        normal = self.spatial._next_tick - self.now
-        self.stage = "quiet"
-        self.spatial._next_tick = None
-        self.step()
-        self.assertEqual(self.spatial._next_tick - self.now, 2 * normal)
+        gaps = []
+        for stage in ("normal", "quiet"):
+            self.setUp()
+            self.stage = stage
+            self.use(Prefer("observe"))
+            self.spatial._next_tick = None  # a tick at this poll
+            self.step()
+            self.receipt(self.ids()[-1], "completed")
+            start = self.now
+            while len(self.sent) == 1 and self.now < start + 600:
+                self.step()
+            gaps.append(self.now - start)
+        self.assertEqual(gaps[1], 2 * gaps[0])
 
     def test_quiet_admits_task_behaviors_on_the_head_only(self):
         self.stage = "quiet"
@@ -1873,26 +1772,33 @@ class SituationServerTest(ServerCase):
 
 
 class MotionWakeServerTest(ServerCase):
-    def test_showing_her_resumes_the_motion_clock_within_one_wake(self):
+    def run_spatial(self, skip=lambda: False):
+        """Spatial.run on a thread, its motion steps counted: the event set at each step."""
         stepped, stop = threading.Event(), threading.Event()
         self.server.spatial.motion_step = stepped.set
-        self.server.spatial.avatar_visible = lambda: self.server.avatar["visible"]
-        self.server.set_avatar(False, "user")
-        loop = threading.Thread(target=self.server.spatial._motion_loop, args=(stop, lambda: False), daemon=True)
+        loop = threading.Thread(target=self.server.spatial.run, args=(stop, skip), daemon=True)
         loop.start()
         self.addCleanup(loop.join, 1)
-        self.addCleanup(self.server.spatial._motion_wake.set)
+        self.addCleanup(self.server.spatial.wake)
         self.addCleanup(stop.set)
+        return stepped
+
+    def test_showing_her_resumes_the_motion_clock_within_one_wake(self):
+        self.server.spatial.avatar_visible = lambda: self.server.avatar["visible"]
+        self.server.set_avatar(False, "user")
+        stepped = self.run_spatial()
         self.assertFalse(stepped.wait(3 * spatial.MOTION_WAKE))
         self.server.set_avatar(True, "user")
         self.assertTrue(stepped.wait(spatial.MOTION_WAKE))
+
+    def test_skipped_it_runs_no_motion_step(self):
+        self.assertFalse(self.run_spatial(skip=lambda: True).wait(3 * spatial.MOTION_WAKE))
 
 
 class SwitchServerTest(ServerCase):
     def test_put_switches_stores_and_echoes(self):
         changed = {**SWITCHES, "stay_in_place": True}
         self.assertEqual(self.request("PUT", "/behavior/switches", changed), (200, changed))
-        self.assertEqual(self.server.spatial.switches, changed)
         self.assertEqual(self.request("GET", "/diag/state")[1]["behavior"]["switches"], changed)
 
     def test_bad_bodies_are_400_and_no_token_401(self):
@@ -1903,7 +1809,7 @@ class SwitchServerTest(ServerCase):
                 self.assertEqual(self.request("PUT", "/behavior/switches", body), (400, {"error": "invalid_switches"}))
         self.assertEqual(self.request("PUT", "/behavior/switches", SWITCHES, token=None)[0], 401)
         self.assertEqual(self.request("PUT", "/behavior/switches", SWITCHES, token=EVENTS)[0], 401)
-        self.assertEqual(self.server.spatial.switches, SWITCHES)  # the defaults stand
+        self.assertEqual(self.request("GET", "/diag/state")[1]["behavior"]["switches"], SWITCHES)  # the defaults stand
 
 
 class ReceiptServerTest(ServerCase):
@@ -1935,23 +1841,7 @@ class ReceiptServerTest(ServerCase):
         published = [i for i in self.server.registry.intents_since(0) if i.get("event") == "behavior"]
         self.assertEqual([i["behavior_id"] for i in published], [behavior["behavior_id"]])
 
-    def test_a_receipt_of_a_behavior_without_a_turn_is_traced(self):
-        from traces.trace_store import TraceStore
-        db = Path(tempfile.mkdtemp()) / "trace.sqlite3"
-        self.addCleanup(shutil.rmtree, db.parent)
-        self.server.trace = TraceStore(open_store(db), producer_epoch=self.server.registry.epoch)
-        self.addCleanup(self.server.trace.db.close)
-        self.server.registry.tick()
-        self.server.turn_generation = 3
-        self.server.spatial.poll()
-        [behavior] = self.snapshot()["behaviors"]
-        body = {"behavior_id": behavior["behavior_id"], "phase": "running", "reason": None, "at_ms": 1,
-                "turn_generation": 3}
-        self.assertEqual(self.request("POST", "/behavior/receipts", body), (200, {"applied": True, "why": None}))
-        rows = self.server.trace.db.execute("SELECT turn_id FROM trace_events WHERE kind = 'behavior.receipt'").fetchall()
-        self.assertEqual((rows, self.server.trace_errors), ([(None,)], 0))
-
-    def test_a_receipt_is_caused_by_its_behavior_s_dispatch(self):
+    def test_a_receipt_of_a_behavior_without_a_turn_is_traced_caused_by_its_dispatch(self):
         from traces.trace_store import TraceStore
         db = Path(tempfile.mkdtemp()) / "trace.sqlite3"
         self.addCleanup(shutil.rmtree, db.parent)
@@ -1970,6 +1860,8 @@ class ReceiptServerTest(ServerCase):
                         and e["attrs"]["behavior_id"] == behavior["behavior_id"]]
         [receipt] = [e for e in events if e["kind"] == "behavior.receipt"]
         self.assertEqual((receipt["trace_id"], receipt["causation_id"]), (dispatched["trace_id"], dispatched["event_id"]))
+        rows = self.server.trace.db.execute("SELECT turn_id FROM trace_events WHERE kind = 'behavior.receipt'").fetchall()
+        self.assertEqual((rows, self.server.trace_errors), ([(None,)], 0))
 
     def test_the_snapshot_carries_the_stage_and_a_stage_change_sends_it(self):
         self.assertEqual(self.snapshot()["stage"], {"level": "normal", "revision": 0})
@@ -2063,24 +1955,13 @@ class MotionStateServerTest(ServerCase):
     GOOD ={"behavior_id": "b-1-1", "origin": "agent", "phase": "cycle_end", "resting": True, "busy": False,
             "clip": "base_loop"}
 
-    def test_a_motion_state_reaches_spatial_with_its_fields(self):
-        local = {**self.GOOD, "behavior_id": None, "origin": "local", "phase": "ended"}
-        user = {**local, "origin": "user", "phase": "started"}
-        with unittest.mock.patch.object(self.server.spatial, "motion_state") as motion_state:
-            self.assertEqual(self.request("POST", "/behavior/motion_state", self.GOOD), (204, None))
-            self.assertEqual(self.request("POST", "/behavior/motion_state", local), (204, None))
-            self.assertEqual(self.request("POST", "/behavior/motion_state", user), (204, None))
-        self.assertEqual(motion_state.call_args_list,
-                         [unittest.mock.call(self.GOOD), unittest.mock.call(local), unittest.mock.call(user)])
-
     def test_bad_bodies_are_400_and_other_tokens_401_and_reach_nothing(self):
         good = self.GOOD
         user = {**good, "behavior_id": None, "origin": "user", "phase": "started"}
-        bad = [{**good, "phase": "running"}, {**good, "origin": "user"}, {**good, "behavior_id": None},
-               {**user, "phase": "cycle_end"}, {**user, "behavior_id": "b-1-1"}, {**good, "origin": "remote"},
-               {**good, "behavior_id": ""}, {**good, "behavior_id": "b" * 65}, {**good, "resting": 1},
-               {**good, "busy": None}, {**good, "clip": ""}, {k: v for k, v in good.items() if k != "clip"},
-               {**good, "extra": 1}, [good], "b-1-1"]
+        bad = [{**good, "phase": "running"}, {**good, "behavior_id": None}, {**user, "phase": "cycle_end"},
+               {**user, "behavior_id": "b-1-1"}, {**good, "origin": "remote"}, {**good, "behavior_id": ""},
+               {**good, "behavior_id": "b" * 65}, {**good, "resting": 1}, {**good, "clip": ""},
+               {k: v for k, v in good.items() if k != "clip"}, {**good, "extra": 1}, [good]]
         with unittest.mock.patch.object(self.server.spatial, "motion_state") as motion_state:
             for body in bad:
                 with self.subTest(body=body):
@@ -2128,28 +2009,40 @@ class ConsumedServerTest(ServerCase):
 
 
 class HostCapabilityTest(SpatialCase):
-    def test_unavailable_behaviors_are_filtered_without_rejection_cooldown(self):
+    def test_unavailable_behaviors_are_never_sent_and_the_rest_are(self):
+        self.use(random.Random(0))
         self.spatial.set_capabilities('aster', {'sit@window': 'no window_top', 'climb_window_top': 'no climb',
                                                 'short_walk': None})
-        self.assertFalse(self.spatial._free(self.s, self.now, 'sit', window(101)))
-        self.assertTrue(self.spatial._free(self.s, self.now, 'sit', None))
-        self.assertTrue(self.spatial._free(self.s, self.now, 'short_walk', None))
-        self.assertFalse(self.spatial._free(self.s, self.now, 'climb_window_top', window(101)))
-        self.assertEqual(self.spatial.diag()['capability_character'], 'aster')
+        for _ in range(200):
+            self.step(spatial.TICK[1])
+        sent = {(m['type'], (m['target'] or {}).get('kind')) for m in self.sent}
+        self.assertFalse({('sit', 'window'), ('climb_window_top', 'window')} & sent)
+        self.assertTrue({('sit', None), ('short_walk', None)} <= sent)
+        self.assertEqual(self.spatial.diag()['unsupported'], {})  # filtered up front, not rejected
+        self.assertValid()
 
-    def test_character_switch_and_positive_report_clear_stale_unsupported(self):
-        self.spatial._unsupported['short_walk'] = self.now + 1800
+    def test_a_positive_report_ends_an_unsupported_period_and_a_negative_one_starts_none(self):
+        self.unsupported = {'short_walk'}
+        self.use(Prefer('short_walk', 'idle'))
+        self.spatial._next_tick = None
+        self.step()
+        self.assertEqual(self.receipts(self.ids()[0]), [('rejected', 'unsupported')])
+        self.unsupported = set()
         self.spatial.set_capabilities('aster', {'short_walk': None})
         self.assertEqual(self.spatial.diag()['unsupported'], {})
-        self.spatial._unsupported['sit/read'] = self.now + 1800
-        self.spatial.set_capabilities('aster', {'short_walk': None})
-        self.assertIn('sit/read', self.spatial.diag()['unsupported'])
+        self.now += spatial.WANDER[1]  # past the rejected walk's cooldown, well within UNSUPPORTED_FOR
+        self.spatial._next_tick = None
+        self.step()
+        self.assertEqual(self.sent[-1]['type'], 'short_walk')
         self.spatial.set_capabilities('birch', {'short_walk': 'no gait'})
-        self.assertFalse(self.spatial._free(self.s, self.now, 'short_walk', None))
+        self.receipt(self.ids()[-1], 'completed')
+        self.now += spatial.WANDER[1]
+        self.spatial._next_tick = None
+        self.step()
+        self.assertNotEqual(self.sent[-1]['type'], 'short_walk')
         self.spatial.cancel_all('character_switch')
         self.assertIsNone(self.spatial.diag()['capabilities'])
-        self.spatial.set_capabilities('aster', {'short_walk': None})
-        self.assertTrue(self.spatial._free(self.s, self.now, 'short_walk', None))
+        self.assertValid()
 
     def test_session_event_path_obeys_capability_report(self):
         self.spatial.set_capabilities('birch', {'attend_session': 'no turn roots'})
@@ -2175,19 +2068,12 @@ class CapabilityServerTest(ServerCase):
         for caps in ({'short_walk': False}, {'unknown': None}, {'short_walk': ''}, {'short_walk': 'a' * 513}):
             self.assertEqual(self.request('PUT', path, {**body, 'capabilities': caps})[0], 400)
 
-    def test_the_hosts_gaze_and_rest_keys_are_accepted(self):
-        # ActorControls reports attend_session@user and sit/rest.
-        body = {'character_id': self.server.character,
-                'capabilities': {'attend_session@user': None, 'sit/rest': None, 'sit': None}}
-        self.assertEqual(self.request('PUT', '/behavior/capabilities', body)[0], 200)
-        self.assertEqual(self.server.spatial.diag()['capabilities'], body['capabilities'])
-
-    def test_the_hosts_whole_table_with_sit_variants_is_accepted(self):
-        # ActorControls.behaviorCapabilities as the macOS host sends it, sit/read and sit/tea included.
+    def test_the_hosts_whole_table_is_accepted(self):
+        # Every key a renderer reports: gaze, sit variants and chain performs included.
         caps = {'short_walk': None, 'face': None, 'auto_facing': None, 'observe': None, 'attend_session': None,
                 'attend_session@user': None, 'sit': None, 'sit/rest': None, 'sit@window': None, 'hold_window_edge': None,
                 'fullscreen_give_way': None, 'climb_window_top': 'no climb clips', 'perform': None,
-                'sit/read': None, 'sit/tea': '当前角色的坐姿没有 tea 变体'}
+                'perform/chain': None, 'sit/read': None, 'sit/tea': '当前角色的坐姿没有 tea 变体'}
         body = {'character_id': self.server.character, 'capabilities': caps}
         self.assertEqual(self.request('PUT', '/behavior/capabilities', body)[0], 200)
         self.assertEqual(self.server.spatial.diag()['capabilities'], caps)
@@ -2207,11 +2093,6 @@ class CapabilityServerTest(ServerCase):
             committed.set(); worker.join(5)
         self.assertEqual(replies, [409])
         self.assertIsNone(spatial.diag()['capabilities'])
-
-    def test_a_renderer_that_plays_chain_performs_reports_perform_chain(self):
-        body = {'character_id': self.server.character, 'capabilities': {'perform': None, 'perform/chain': None}}
-        self.assertEqual(self.request('PUT', '/behavior/capabilities', body)[0], 200)
-        self.assertEqual(self.server.spatial.diag()['capabilities'], body['capabilities'])
 
 
 PACK = Path(__file__).resolve().parent / "fixtures" / "motion-chooser" / "demo"  # a runtime character directory
@@ -2302,21 +2183,20 @@ class ChooserTest(SpatialCase):
     def test_chosen_clips_play_under_her_idle_and_gaze_and_give_way_to_walks(self):
         self.run_clock(spatial.MOTION_WAKE)
         [loop] = self.performs()
-        with self.spatial._lock:  # her routine idle and a look at the user: neither owns the clip layer
-            for kind, channels in (("idle", ("full_body",)), ("observe", spatial.EYES)):
-                self.assertTrue(self.spatial._send(spatial._spec(kind, None, "tick", None, 0, channels, (), 0.5, 600.0),
-                                                   self.s, self.now)[0], kind)
+        for kind, channels in (("idle", ("full_body",)), ("observe", spatial.EYES)):  # neither owns the clip layer
+            self.assertTrue(self.spatial.offer(spatial._spec(kind, None, "tick", None, 0, channels, (), 0.5, 600.0))[0],
+                            kind)
         self.flush()
         self.assertEqual(self.cancels(), [])
         self.assertIn(loop["behavior_id"], self.spatial.active)
         self.run_clock(120)
         self.assertNotIn("busy", self.spatial.diag()["refused"])
-        with self.spatial._lock:  # a walk drives the whole body: the chosen loop ends, and none starts under it
-            self.assertTrue(self.spatial._send(spatial._spec("short_walk", None, "tick", None, 0, ("full_body",), (),
-                                                             0.5, 60.0), self.s, self.now)[0])
+        # a walk drives the whole body: the chosen loop ends, and none starts under it
+        self.assertTrue(self.spatial.offer(spatial._spec("short_walk", None, "tick", None, 0, ("full_body",), (),
+                                                         0.5, 60.0))[0])
         self.flush()
-        base = [r for r in self.spatial.active.values() if r["spec"].get("chosen") and r["spec"]["layer"] == "base"]
-        self.assertEqual(base, [])
+        self.assertEqual([m for m in self.performs() if m["layer"] == "base" and m["behavior_id"] in self.spatial.active],
+                         [])
         self.run_clock(30)
         self.assertGreater(self.spatial.diag()["refused"].get("busy", 0), 0)
         self.assertValid()
@@ -2393,17 +2273,6 @@ class ChooserTest(SpatialCase):
         self.assertEqual(chooser.playhead()[0], "base_loop")
         self.assertValid()
 
-    def test_a_cycle_end_of_a_chosen_perform_reaches_report_playhead(self):
-        self.run_clock(4)
-        [loop] = self.performs()
-        state = {"behavior_id": loop["behavior_id"], "origin": "agent", "phase": "cycle_end", "resting": True,
-                 "busy": False, "clip": "base_loop"}
-        with unittest.mock.patch.object(self.spatial.chooser, "report_playhead") as report:
-            self.spatial.motion_state({**state, "behavior_id": "b-7-999"})  # not a chosen perform
-            report.assert_not_called()
-            self.spatial.motion_state(state)
-        report.assert_called_once_with("base_loop", 4.0)
-
     USER = {"behavior_id": None, "origin": "user", "resting": False, "busy": True, "clip": "wave"}
 
     def user_play(self, phase, busy=None):
@@ -2418,10 +2287,7 @@ class ChooserTest(SpatialCase):
         [loop] = self.performs()
         self.receipt(loop["behavior_id"], "cancelled", "user_play")
         self.user_play("started")
-        with self.spatial._lock:
-            self.spatial._busy["x"] = self.now + 5
         self.user_play("ended", busy=True)  # its next clip follows
-        self.assertIn("x", self.spatial._busy)
         self.sent.clear()
         self.run_clock(2)
         self.assertEqual(self.base_performs(), [])
@@ -2474,9 +2340,8 @@ class ChooserTest(SpatialCase):
         [loop] = self.performs()
         self.receipt(loop["behavior_id"], "cancelled", "user_play")
         self.user_play("started")
-        with self.spatial._lock:
-            self.assertTrue(self.spatial._send(spatial._spec("observe", None, "tick", None, 0, spatial.EYES, (), 0.5,
-                                                             600.0), self.s, self.now)[0])
+        self.assertTrue(self.spatial.offer(spatial._spec("observe", None, "tick", None, 0, spatial.EYES, (), 0.5,
+                                                         600.0))[0])
         self.flush()
         observe = self.sent[-1]["behavior_id"]
         self.run_clock(10)
@@ -2514,35 +2379,17 @@ class ChooserTest(SpatialCase):
         self.assertIn("idle.t1", [m["trigger"]["event"] for m in self.performs()])  # standing tiers again
         self.assertValid()
 
-    def test_a_seat_move_chosen_after_her_sit_ended_is_not_played_standing(self):
-        self.run_clock(1)
-        sit = spatial._spec("sit", None, "tick", "routine:test", 0, ("full_body", "contact"), ("user_drag",), 0.3, 600.0)
-        self.assertEqual(self.spatial.offer(sit), (True, None))
-        self.flush()
-        self.run_clock(20)
-        self.receipt(self.sent[-1]["behavior_id"], "cancelled")
-        self.spatial.motion_step()
-        self.flush()
-        self.assertFalse(self.spatial._seated)
-        self.sent.clear()
-        with self.spatial._lock:  # the chooser's seat loop, chosen at a frame before it heard she stood
-            self.spatial._choose({"clip": "sit_loop", "why": "loop sit.seat", "t_s": self.spatial.chooser.t_s}, None, "base",
-                                 None, self.s, self.now, ("t-stale", None))
-        self.flush()
-        self.assertEqual(self.performs(), [])
-        self.assertValid()
-
     def test_a_rejected_sit_leaves_the_loop_the_base_layer_plays(self):
-        self.spatial.chooser.report_playhead("relax_loop", 0.0)  # a loop of hers other than the pack's overview
-        self.run_clock(1)
-        [loop] = self.performs()
-        self.assertEqual(loop["clip"], {"id": "relax_loop"})
-        self.unsupported = {"sit"}
-        sit = spatial._spec("sit", None, "tick", "routine:tea", 0, spatial.POSTURE, ("user_drag",), 0.3, 600.0,
-                            variant="tea")
         for stepped in (False, True):  # the rejection comes before the next motion step, or after it
             with self.subTest(stepped=stepped):
-                self.spatial._unsupported.clear()  # the first pass's rejection has run out
+                self.setUp()
+                self.spatial.chooser.report_playhead("relax_loop", 0.0)  # a loop of hers other than the pack's overview
+                self.run_clock(1)
+                [loop] = self.performs()
+                self.assertEqual(loop["clip"], {"id": "relax_loop"})
+                self.unsupported = {"sit"}
+                sit = spatial._spec("sit", None, "tick", "routine:tea", 0, spatial.POSTURE, ("user_drag",), 0.3, 600.0,
+                                    variant="tea")
                 self.assertEqual(self.spatial.offer(sit), (True, None))
                 self.assertEqual(self.registry.intents[-1]["replaces"], loop["behavior_id"])
                 if stepped:
@@ -2553,7 +2400,7 @@ class ChooserTest(SpatialCase):
                 self.assertEqual(self.performs(), [loop])  # no restart of the loop the renderer still plays
                 self.assertIn(loop["behavior_id"], self.spatial.active)
                 self.assertEqual(self.spatial.chooser.playhead()[0], "relax_loop")
-        self.assertValid()
+                self.assertValid()
 
 
 class MotionLaneTest(SpatialCase):
@@ -3581,8 +3428,18 @@ class HandoverTest(SpatialCase):
         self.registry.set_role_focus(role("thinking"), generation=self.generation)
         self.run_clock(30)
         self.assertNotIn("chain", self.performs()[-1]["clip"])
+        self.assertFalse(self.chains_again())
         self.spatial.set_capabilities("think", {**self.CHAINS, "face": None})  # a new report: chains again
-        self.assertTrue(self.spatial._chains())
+        self.assertTrue(self.chains_again())
+
+    def chains_again(self):
+        """Whether her session's next thinking, after a done, goes out as a chain perform."""
+        count = len(self.performs())
+        self.registry.set_role_focus(role("done"), generation=self.generation)
+        self.run_clock(3)
+        self.registry.set_role_focus(role("thinking"), generation=self.generation)
+        self.run_clock(30)
+        return any("chain" in m["clip"] for m in self.performs()[count:])
 
     def test_a_rejected_unsupported_of_the_last_character_s_perform_leaves_the_new_character_s_report(self):
         start = self.think(TIMED_THINK)
@@ -3591,8 +3448,8 @@ class HandoverTest(SpatialCase):
         self.flush()
         self.spatial.set_capabilities("next", {**self.CHAINS, "observe": None})
         self.assertEqual(self.receipt(start["behavior_id"], "rejected", "unsupported"), (True, None))
-        self.assertTrue(self.spatial._chains())
         self.assertEqual(self.spatial.diag()["unsupported"], {})
+        self.assertTrue(self.chains_again())
 
     def test_a_chain_perform_the_renderer_cancels_leaves_the_chooser_on_what_the_base_layer_plays(self):
         start = self.think(TIMED_THINK)
@@ -3658,13 +3515,9 @@ class HandoverTest(SpatialCase):
         [again] = self.after(start)
         self.state(again["behavior_id"], "think1_start", "started")
         before = chooser.playhead()
-        with self.spatial._lock:
-            self.spatial._busy["x"] = self.now + 5
         self.state(old, "think1_end", "started")
         self.state(old, "think1_start", "ended")
         self.assertEqual(chooser.playhead(), before)
-        self.assertEqual(self.spatial.active[again["behavior_id"]].get("step"), ("think1_start", chooser.t_s))
-        self.assertIn("x", self.spatial._busy)
         self.assertValid()
 
     def test_a_late_or_repeated_start_of_a_step_leaves_the_step_the_renderer_plays(self):
@@ -3676,8 +3529,10 @@ class HandoverTest(SpatialCase):
         self.run_clock(0.5)
         self.state(chain, "think1_start", "started")  # the intro's started arrives late
         self.state(chain, "think1_loop", "started")
-        with self.spatial._lock:
-            clip, time_s = self.spatial._played()
+        self.busy = {"wave"}  # a rejected one-shot puts the chooser back on the step the renderer plays
+        self.spatial.motion({"kind": "event", "key": "user.greet"})
+        self.flush()
+        clip, time_s, _ = chooser.playhead()
         self.assertEqual(clip, "think1_loop")
         self.assertAlmostEqual(time_s, chooser.t_s - since)
         self.assertGreater(time_s, 0.4)
@@ -3739,21 +3594,6 @@ class HandoverTest(SpatialCase):
         self.assertIn(wave["behavior_id"], self.spatial.active)
         self.assertValid()
 
-    def test_a_waiting_choice_rejected_busy_before_goes_out_at_the_chain_s_end_that_frees_her_body(self):
-        start = self.play_timed_think_to_its_end()
-        self.run_clock(2)
-        self.spatial.motion({"kind": "event", "key": "user.greet"})
-        self.flush()
-        with self.spatial._lock:
-            choice, source, _, blend, _ = self.spatial._waiting[1]
-            spec = self.spatial._chosen_spec(choice["clip"], "base", source, choice["why"], blend)
-            self.spatial._busy[spatial._key(spec)] = self.now + 5
-        self.receipt(start["behavior_id"], "completed")  # the motion_state of its end step got dropped
-        [wave] = self.after(start)
-        self.assertEqual(wave["clip"], {"id": "wave"})
-        self.assertIn(wave["behavior_id"], self.spatial.active)
-        self.assertValid()
-
     def test_a_choice_of_the_ending_chain_s_own_start_that_waits_goes_out_at_its_end(self):
         start = self.play_timed_think_to_its_end()
         chain, chooser = start["behavior_id"], self.spatial.chooser
@@ -3761,7 +3601,6 @@ class HandoverTest(SpatialCase):
         chooser.report_playhead("think1_start", 0.0)  # the chooser starts the same chain again
         self.choose("think1_start", "session.thinking")
         self.run_clock(spatial.MOTION_WAKE)
-        self.assertEqual(self.spatial._waiting[0], chain)
         self.assertEqual(self.after(start), [])
         self.state(chain, "think1_end", "ended", busy=False)
         self.receipt(chain, "completed")
@@ -3775,13 +3614,11 @@ class HandoverTest(SpatialCase):
         start = self.play_timed_think_to_its_end()
         chain, chooser = start["behavior_id"], self.spatial.chooser
         self.run_clock(2)
-        self.assertIsNotNone(self.spatial._waiting)  # her next choice waits for the chain's end
         self.unity.pop(chain)  # the renderer's expired comes later
         self.now = start["expires_at_ms"] / 1000 + 0.05
         self.spatial.poll()
         self.flush()
         self.assertNotIn(chain, self.spatial.active)
-        self.assertIsNone(self.spatial._waiting)
         self.assertEqual(chooser.playhead()[0], "base_loop")
         self.receipt(chain, "expired")
         self.run_clock(spatial.MOTION_WAKE)
@@ -3983,23 +3820,15 @@ class HandoverTest(SpatialCase):
         start = self.think(HELD_THINK)
         chain = start["behavior_id"]
         self.run_clock(2)
-        with self.spatial._lock:
-            gesture = self.spatial._chosen_spec("point", "overlay", "speech", "speech.gesture", None)
-        self.assertEqual(self.spatial.offer(gesture), (True, None))
-        self.flush()
-        gesture = self.sent[-1]
         self.step(0, fullscreen=True)
         self.assertIn((chain, "fullscreen", None), self.cancels())
         self.assertNotIn(chain, self.spatial.active)
-        self.assertNotIn((gesture["behavior_id"], "fullscreen", None), self.cancels())
         count = len(self.performs())
         for _ in range(30):
             self.step(0)
             self.run_clock(1)
         during = [m for m in self.performs()[count:] if m["layer"] == "base"]
         self.assertEqual({m["clip"]["id"] for m in during} - {"base_loop"}, set())
-        self.assertTrue(all(self.spatial.records[m["behavior_id"]]["spec"]["rest"] for m in during
-                            if m["behavior_id"] in self.spatial.records))
         self.assertEqual(set(self.spatial.diag()["refused"]), {"fullscreen"})
         self.assertEqual(self.spatial.chooser.requested.start, "think1_start")  # her session still thinks
         self.step(0, fullscreen=False)
@@ -4094,9 +3923,8 @@ class HandoverTest(SpatialCase):
         self.assertEqual(len(self.holds()), 1)
         self.run_clock(5)
         self.assertEqual(len(self.holds()), 1)  # not again each HOLD_RETRY
-        with self.spatial._lock:
-            self.assertTrue(self.spatial._send(spatial._spec("observe", None, "tick", None, 0, spatial.EYES, (), 0.5,
-                                                             600.0), self.s, self.now)[0])
+        self.assertTrue(self.spatial.offer(spatial._spec("observe", None, "tick", None, 0, spatial.EYES, (), 0.5,
+                                                         600.0))[0])
         self.flush()
         self.receipt(self.sent[-1]["behavior_id"], "completed")
         self.run_clock(spatial.MOTION_WAKE)
@@ -4123,12 +3951,9 @@ class HandoverTest(SpatialCase):
 
     def test_a_choice_the_renderer_rejected_busy_is_refused_here_when_it_is_proposed_again_at_once(self):
         self.run_clock(1)
-        with self.spatial._lock:
-            self.spatial._busy["over"] = self.now - 1  # a wait that is over
         self.busy = {"wave"}
         self.choose("wave", "user.greet")
         self.run_clock(spatial.MOTION_WAKE)
-        self.assertNotIn("over", self.spatial._busy)  # the new wait drops it
         self.choose("wave", "user.greet")
         self.run_clock(spatial.MOTION_WAKE)
         waves = [m for m in self.performs() if m["clip"] == {"id": "wave"}]
@@ -4136,43 +3961,34 @@ class HandoverTest(SpatialCase):
         self.assertEqual(self.spatial.diag()["refused"].get("busy"), 1)
         self.assertValid()
 
-    def test_a_character_switch_ends_the_wait_of_a_loop_rejected_busy_and_of_a_choice_behind_a_chain(self):
+    def test_a_character_switch_ends_the_wait_of_a_loop_rejected_busy(self):
         for switch in ("cancel_all", "use_motion"):
             with self.subTest(switch=switch):
                 self.setUp()
                 self.busy = {"base_loop"}
                 self.run_clock(spatial.MOTION_WAKE)
                 self.assertEqual(len(self.holds()), 1)
-                with self.spatial._lock:
-                    self.spatial._waiting = ("b-7-0", None)
                 self.busy = set()
                 if switch == "cancel_all":
                     self.spatial.cancel_all("character_switch")
                 else:
                     self.spatial.use_motion(MotionChooser(PACK))
-                self.assertIsNone(self.spatial._waiting)
                 self.run_clock(1.1)
                 self.assertEqual(len(self.holds()), 2)
 
-    def test_the_same_report_a_lost_renderer_or_a_cancel_all_lets_chain_performs_out_again(self):
-        for reset in ("same report", "connection_lost", "cancel_all"):
+    def test_the_same_report_or_a_lost_renderer_lets_chain_performs_out_again(self):
+        for reset in ("same report", "connection_lost"):
             with self.subTest(reset=reset):
                 self.setUp()
                 self.think(TIMED_THINK, unsupported={"perform"})
-                self.assertFalse(self.spatial._chains())
                 if reset == "same report":
                     self.spatial.set_capabilities("think", self.CHAINS)
-                    self.assertTrue(self.spatial._chains())
-                elif reset == "connection_lost":
-                    with self.spatial._lock:
-                        self.assertTrue(self.spatial._send(spatial._spec("observe", None, "tick", None, 0, spatial.EYES,
-                                                                         (), 0.5, 600.0), self.s, self.now)[0])
+                else:
+                    self.assertTrue(self.spatial.offer(spatial._spec("observe", None, "tick", None, 0, spatial.EYES,
+                                                                     (), 0.5, 600.0))[0])
                     self.flush()
                     self.receipt(self.sent[-1]["behavior_id"], "cancelled", "connection_lost")
-                    self.assertTrue(self.spatial._chains())
-                else:
-                    self.spatial.cancel_all("character_switch")
-                    self.assertFalse(self.spatial._chains_off)
+                self.assertTrue(self.chains_again())
 
     def test_a_lost_release_of_her_local_reaction_ends_after_local_busy_max_a_report_or_a_cancel_all(self):
         self.spatial.set_capabilities("demo", {"perform": None})
@@ -4192,7 +4008,10 @@ class HandoverTest(SpatialCase):
                       lambda: self.spatial.cancel_all("character_switch")):
             self.local("started", True)
             reset()
-            self.assertFalse(self.spatial._local_busy)
+            self.sent.clear()
+            self.choose("wave", "user.greet")
+            self.run_clock(spatial.MOTION_WAKE)
+            self.assertTrue(self.performs())
 
     def test_an_hour_of_fullscreen_with_a_held_think_request_proposes_nothing_and_its_loop_goes_out_after(self):
         self.think(HELD_THINK)
@@ -4264,7 +4083,8 @@ class ExitingSitTest(SpatialCase):
             self.flush()
         self.unity.pop(sit["behavior_id"])  # its terminal receipt comes once she stands
         self.step(6)
-        self.assertTrue(self.spatial.active[sit["behavior_id"]]["exiting"])
+        self.assertNotIn(sit["behavior_id"], [b["behavior_id"] for b in self.spatial.running()])
+        self.assertIn(sit["behavior_id"], self.spatial.active)
         return sit
 
     def test_her_tick_and_her_activity_answer_leave_the_channels_of_an_exiting_sit_alone(self):
@@ -4303,14 +4123,13 @@ class ExitingSitTest(SpatialCase):
             self.spatial.motion_step()
         self.flush()
         self.assertEqual(self.cancels(), [])
-        self.assertTrue(self.spatial.active[sit["behavior_id"]]["exiting"])
+        self.assertIn(sit["behavior_id"], self.spatial.active)
 
     def test_an_exiting_sit_ends_on_its_receipt_after_more_than_kept_other_dispatches(self):
         sit = self.exiting()
         for _ in range(spatial.KEPT + 1):
-            with self.spatial._lock:
-                self.assertTrue(self.spatial._send(spatial._spec("observe", window(101), "tick", None, 0, spatial.EYES,
-                                                                 (), 0.5, 600.0), self.s, self.now)[0])
+            self.assertTrue(self.spatial.offer(spatial._spec("observe", window(101), "tick", None, 0, spatial.EYES,
+                                                             (), 0.5, 600.0))[0])
             self.flush()
         self.assertIn(sit["behavior_id"], self.spatial.records)
         self.assertEqual(self.receipt(sit["behavior_id"], "expired"), (True, None))

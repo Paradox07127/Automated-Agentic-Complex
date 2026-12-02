@@ -1869,11 +1869,8 @@ class Spatial:
             or switches.get("bust_framing", False) and kind in c1.MOVING + c1.BUST_HELD
 
     def _walk_bias(self):
-        """The read model's hint, "normal" when it fails or names none of WALK_BIAS."""
-        try:
-            bias = self.walk_bias()
-        except Exception:
-            return "normal"
+        """The read model's hint, "normal" when it names none of WALK_BIAS."""
+        bias = self.walk_bias()
         return bias if isinstance(bias, str) and bias in WALK_BIAS else "normal"
 
     def _engaged(self):

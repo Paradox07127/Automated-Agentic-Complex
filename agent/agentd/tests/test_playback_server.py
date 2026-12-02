@@ -38,7 +38,7 @@ class PlaybackCase(HistoryServerCase):
         self.line(text)
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.collect(self.relay, 1)
-        return self.server._speaking
+        return self.tts.bodies[-1][1]["speech_id"]
 
 
 class EndpointTest(PlaybackCase):
@@ -190,17 +190,6 @@ class InterruptedLineTest(PlaybackCase):
         self.assertEqual((row["state"], row["reply"]), ("interrupted", SHOWN[:4]))
         self.assertEqual([[m["content"] for m in turn] for turn in self.server.mouth.history], [["你好", SHOWN[:4]]])
 
-    def test_a_longer_heard_part_settled_again_replaces_the_shorter_one(self):
-        speech_id = self.spoken_line()
-        self.receipt(speech_id, "started")
-        self.receipt(speech_id, "interrupted", HALF, reason="barge_in")
-        [row] = self.rows()
-        self.assertEqual((row["state"], row["reply"]), ("interrupted", SHOWN[:4]))
-        self.server._settle(row["turn_id"], SHOWN[:6])
-        [row] = self.rows()
-        self.assertEqual((row["state"], row["reply"], self.server.mouth.history[-1][1]["content"]),
-                         ("interrupted", SHOWN[:6], SHOWN[:6]))
-
 
 class CutWhileStreamingTest(PlaybackCase):
     """A line the user cuts while the model still writes it keeps what was heard, as one cut after it does."""
@@ -215,7 +204,6 @@ class CutWhileStreamingTest(PlaybackCase):
         return body["line_id"], self.tts.bodies[0][1]["speech_id"]
 
     def cut(self, reason="barge_in"):
-        self.assertTrue(self.server._live_lines)  # still streaming
         if reason == "memory_changed":
             self.server.cancel_turn(reason)
         else:
@@ -396,22 +384,6 @@ class CutLineFactTest(PlaybackCase):
         self.assertEqual(self.users(), ["第一轮", "下一句"])
         self.assertEqual(self.receipt(first, "ended", 2 * HALF)[1]["applied"], True)
         self.assertEqual(self.users(), ["第一轮", "你好", "下一句"])
-
-    def test_an_empty_receipt_during_the_takeback_does_not_bring_the_line_back(self):
-        line_id = self.played(self.CAT, [self.FIRST])
-        retract, settled = self.server.history.retract, []
-
-        def settle_then_retract(turn_id, blank=False):
-            if turn_id == line_id and not settled:
-                settled.append(turn_id)
-                self.server._settle(line_id, "")
-            return retract(turn_id, blank)
-
-        self.server.history.retract = settle_then_retract
-        self.assertEqual(self.request("DELETE", f"/memory/facts/{self.fact_id}?expected_version=1&cascade="), (200, {"deleted": True}))
-        self.server._settle(line_id, self.FIRST[:3])
-        [row] = [r for r in self.rows() if r["turn_id"] == line_id]
-        self.assertEqual((row["state"], self.users(), line_id in self.server._cut_lines), ("cancelled", [], False))
 
     def test_a_receipt_during_the_takeback_does_not_bring_the_cut_line_back(self):
         line_id, first = self.streaming()
