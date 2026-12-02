@@ -29,6 +29,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | 内核自带工具（含用户自己的 MCP 服务）的审批 | 内核 runner 的权限请求 → `integration.py` `_harness_permission` → `interactions.approve` | 无；Pi 开审批时 `bash`、`powershell`、`write`、`edit` 和每个 `mcp__*` 调用都发请求，codex、claude、acp 按各自 CLI 的请求 | `exact_call` | 逐次审批收件箱 | 收件箱条目 |
 | own 会话的 `desktop_*`（MCP facade） | `tools/computer_use_mcp.py` | 无；Companion 决定 | `native_panel` | Companion 原生小窗 | `desktop_act` 进账本，`run_id` 为 `own:<session_id>` |
 | 角色的其它内置工具 | `runtime.py` → `tools.registry.offer(mode, ...)` | 无；传入的定义都提供，调用时按模式拒绝（`tool_not_allowed_in_mode`）；记忆、编排、提问工具只在有对应会话的 run 里传入 | `none`, `run_actions`, `scope` | 无 | 无 |
+| 角色的 `web_search`、`web_fetch` | `runtime.py` → `tool_gateway/web.py` `WebTurn.call` → `interactions.approved` | `POLICY.web`；搜索不发卡，抓取在一次 run 里每个新主机发一次卡（`single_only`），不跟往别的主机的跳转 | `none`, `card` | 逐次审批收件箱 | `tool.verdict`、收件箱条目 |
 | 任务验证命令 | `sessions/tasks.py` `check_verify` | `POLICY.verify_command` | `none` | 无 | 无 |
 | Codex hook、带 `X-Agentd-Observe: 1` 的用户 hook | `api/hooks.py` hook 分支，直接返回 | 无 | `observe_only` | CLI 自己的审批 | 无 |
 
@@ -127,11 +128,12 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 | `knowledge` | `personal_profile`, `knowledge_search`, `knowledge_read`, `task_context`, `behavior_context`, `observation_status`, `observation_search`, `observation_read`, `observation_changes`, `observation_image`, `observation_refresh` | `none` | `character`, `character_side`, `character_background` | 全部 |
 | `desktop` | `desktop_status`, `desktop_observe`, `desktop_act`, `desktop_verify`, `desktop_cancel`, `desktop_task` | `none`, `native_panel` | `character`, `own_session` | `actions` |
 | `embodied` | `avatar_face`, `avatar_facing_status`, `avatar_motions_list`, `avatar_motion`, `avatar_outfits_list`, `avatar_outfit` | `none` | `character` | `actions`, `embodied_only` |
-| `workspace` | `artifact_write`, `artifact_read`, `artifact_verify` | `scope` | `character`, `character_background` | `actions`, `background` |
+| `workspace` | `artifact_write`, `artifact_read`, `artifact_verify`, `document_read` | `scope` | `character`, `character_background` | `actions`, `background` |
 | `task` | `task_plan`, `artifact_read_previous` | `run_actions`, `scope` | `character`, `character_background` | `actions`, `background` |
 | `memory` | `memory_propose` | `run_actions` | `character` | `actions` |
 | `orchestration` | `dispatch_session`, `dispatch_status`, `reminders_list`, `reminder_create`, `reminder_update`, `goals_list`, `goal_create`, `goal_update`, `background_start`, `background_status`, `background_cancel`, `task_continue`, `schedule_propose`, `schedules_list`, `schedule_update`, `settings_read`, `settings_update` | `none`, `card`, `run_actions` | `character` | `actions` |
 | `interaction` | `ask_user` | `none` | `character`, `character_background` | `actions`, `background` |
+| `web` | `web_search`, `web_fetch` | `none`, `card` | `character`, `character_background` | `actions`, `read_only`, `background` |
 
 `desktop_task` 只提供给 `character`，不会进入 own 会话的 MCP 工具清单。`desktop_act`、`desktop_task` 带 `receipt`；循环结束并不确认 UI 效果，`desktop_task` 的聚合回执保留为 `unverifiable`。
 

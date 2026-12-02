@@ -1,4 +1,4 @@
-"""Web access setting: kept and validated, but no remaining kernel implements it."""
+"""Web access setting: kept and validated; agentd's own web tools implement it, never a kernel's own web."""
 from pathlib import Path
 import sys
 import tempfile
@@ -23,16 +23,16 @@ class WebSettingsTests(unittest.TestCase):
                 with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, 'invalid_web_access'):
                     settings.save({'web_access': mode})
 
-    def test_codex_and_pi_report_unsupported_without_enabling_web(self):
+    def test_codex_and_pi_report_the_bridge_web_tools_enabled_unless_off(self):
         for values in ({'backend': 'codex', 'runtime_source': 'local'}, {'backend': 'pi'}):
             for mode in ('off', 'search', 'search_and_fetch'):
                 with self.subTest(values=values, mode=mode):
                     config = RuntimeSettings.validate({**values, 'web_access': mode})
                     feature = describe(config)['features']['web_access']
-                    self.assertFalse(feature['implemented'])
-                    self.assertFalse(feature['enabled'])
+                    self.assertTrue(feature['implemented'])
+                    self.assertEqual(feature['enabled'], mode != 'off')
                     self.assertEqual(feature['mode'], mode)
-                    self.assertEqual(feature['reason'], 'unsupported_by_runtime')
+                    self.assertIsNone(feature['reason'])
 
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_controller_passes_web_setting_to_no_kernel(self):

@@ -488,7 +488,8 @@ def main(secret_store=None):
     startup_privacy(server)
     server.startup_stage = "character_agent"
     if needs_runtime:
-        server.character_agent = CharacterAgentController(server, state_dir, harness_sites=args.harness_sites)
+        server.character_agent = CharacterAgentController(server, state_dir, harness_sites=args.harness_sites,
+                                                          secrets=secret_store)
         usage.limits = server.character_agent.settings.snapshot  # the daily caps and the unpriced rate
     else:
         conversation_deletion.recover(store_db, store_lock, paths.runs_db(state_dir))

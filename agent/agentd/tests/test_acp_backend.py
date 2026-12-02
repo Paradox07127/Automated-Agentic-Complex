@@ -68,7 +68,7 @@ class AcpSettingsTest(unittest.TestCase):
     def test_capabilities_offer_the_agents_own_shell_behind_approval_cards(self):
         features = describe({**DEFAULTS, **ACP})["features"]
         self.assertEqual(features["native_shell"], {"implemented": True, "enabled": True, "reason": "approval_cards"})
-        self.assertEqual(features["web_access"]["reason"], "unsupported_by_runtime")
+        self.assertEqual(features["web_access"]["reason"], None)
         self.assertEqual(features["domain_tools"], {"implemented": True, "reason": None})
         self.assertFalse(features["builtin_tools"]["verified"])
         self.assertEqual(HARNESSES["acp"].provider, "acp")

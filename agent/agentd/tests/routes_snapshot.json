@@ -510,6 +510,13 @@
   ],
   [
     "GET",
+    "/agent/web-search",
+    [
+      "ui_token"
+    ]
+  ],
+  [
+    "GET",
     "/agent/runs",
     [
       "ui_token"
@@ -1421,6 +1428,13 @@
   [
     "PUT",
     "/character/runtime",
+    [
+      "ui_token"
+    ]
+  ],
+  [
+    "PUT",
+    "/agent/web-search",
     [
       "ui_token"
     ]

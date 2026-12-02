@@ -565,6 +565,39 @@ class WorkspaceService:
             self.write_artifact(scope_id, run_id, path, content, expected_version=expected_version)
             return self._public(self._artifact(run_id, path))
 
+    def _selected_file(self, scope, value):
+        """The scope's file at value: a dropped file by its own path, or a path under a selected folder, absolute or
+        relative to it."""
+        if not isinstance(value, str) or not value or '\x00' in value:
+            raise WorkspaceError('invalid_path')
+        path = Path(value)
+        if path.is_absolute():
+            resolved = path.resolve()
+            if any(resolved == Path(dropped['path']) for dropped in scope.get('files', [])):
+                return resolved
+            for root in scope['roots']:
+                if path.is_relative_to(root['path']):
+                    return _resolve(root['path'], path.relative_to(root['path']).as_posix())
+            raise WorkspaceError('path_not_allowed', 'The path is not in the selected material')
+        candidates = [_resolve(root['path'], value) for root in scope['roots']]
+        if not candidates:
+            raise WorkspaceError('path_not_allowed', 'The path is not in the selected material')
+        return next((candidate for candidate in candidates if candidate.exists()), candidates[0])
+
+    def read_document(self, scope_id, path, first=None, last=None):
+        """Text of a PDF, Word, Excel or PowerPoint file in the scope; first and last pick 1-based pages, sheets or slides,
+        last defaulting to first and first to 1."""
+        from character_agent.services import documents
+        target = self._selected_file(self.validate_scope(scope_id), path)
+        pages = None if first is None and last is None else (first or 1, first if last is None else last)
+        try:
+            value = documents.extract(target, pages=pages, max_chars=MAX_TEXT)
+        except documents.DocumentError as error:
+            raise WorkspaceError(error.code) from error
+        return {**value, 'path': str(target), 'title': value['title'] and self._export(value['title']),
+                'sections': [{**section, 'name': section['name'] and self._export(section['name']), 'text': self._export(section['text'])}
+                             for section in value['sections']]}
+
     def run_artifacts(self, run_id):
         with self.lock:
             return [self._public(row) for row in self.db.execute('SELECT * FROM artifacts WHERE run_id=? ORDER BY path', (run_id,))]
@@ -663,12 +696,23 @@ class WorkspaceService:
                 'and the CSV column, row and calculation checks apply only to .csv files. Returns ok with each check; fix reported failures and verify again. '
                 'Structural checks do not prove semantic truth.',
              'input_schema': _schema({'path': text, 'checks': CHECKS_SCHEMA}, ['path'])},
+            {'name': 'document_read', 'description': 'Read the text of a PDF, Word (.docx), Excel (.xlsx) or PowerPoint (.pptx) file the user selected for this conversation. '
+                'path is the file\'s absolute path as listed in the selected material, or a path relative to a selected folder. '
+                'first and last pick a 1-based range of pages, sheets or slides (last defaults to first); omit both for the whole file. '
+                'Returns the title, the page, sheet or slide count and the text of each; truncated true means the text was cut off, so read a later range. '
+                'It only reads; other formats are refused.',
+             'input_schema': _schema({'path': {'type': 'string', 'maxLength': 4096},
+                                     'first': {'type': 'integer', 'minimum': 1}, 'last': {'type': 'integer', 'minimum': 1}}, ['path'])},
         ]
 
     def call(self, name, args, *, scope_id, run_id, is_current=lambda: True, effect_id=None):
         definitions = {d['name']: d for d in self.tool_definitions()}
         if name not in definitions: raise WorkspaceError('unknown_tool')
         _validate_arguments(args, definitions[name]['input_schema'])
+        if name == 'document_read':
+            # Parsing a large file takes a while; it holds no lock.
+            with self.lock: self._current(run_id, is_current)
+            return self.read_document(scope_id, **args)
         with self.lock:
             self._current(run_id, is_current); self.validate_scope(scope_id)
             if name == 'artifact_write': return self.write_artifact(scope_id, run_id, is_current=is_current, effect_id=effect_id, **args)

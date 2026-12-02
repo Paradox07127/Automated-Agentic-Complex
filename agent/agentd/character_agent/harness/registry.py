@@ -15,7 +15,6 @@ class Harness:
     discovery_name: Optional[str]
     # Appended to the discovered executable to sign in; None: no login command.
     login_suffix: Optional[str]
-    web_access: bool
     cost_limit_supported: bool
     # Whether its session has prewarm(), which starts the runtime before the first query; the others start on that query.
     warm_start: bool
@@ -130,15 +129,15 @@ def _acp_session(integration, config, common, definitions):
 
 HARNESSES = {
     "codex": Harness(title="Codex", default_model="default", provider="openai", discovery_name="codex",
-        login_suffix=" login", web_access=False, cost_limit_supported=False, warm_start=True, session=_codex_session),
+        login_suffix=" login", cost_limit_supported=False, warm_start=True, session=_codex_session),
     "pi": Harness(title="Pi", default_model="", provider=None, discovery_name=None, login_suffix=None,
-        web_access=False, cost_limit_supported=True, warm_start=True, session=_pi_session),
+        cost_limit_supported=True, warm_start=True, session=_pi_session),
     # The agent holds its own login and model connection; tools reach it over stdio MCP.
     "acp": Harness(title="ACP", default_model="", provider="acp", discovery_name=None, login_suffix=None,
-        web_access=False, cost_limit_supported=False, warm_start=False, session=_acp_session),
+        cost_limit_supported=False, warm_start=False, session=_acp_session),
     # The local CLI over stream-json; an empty model is the CLI's own.
     "claude": Harness(title="Claude Code", default_model="", provider="anthropic", discovery_name="claude",
-        login_suffix=" auth login", web_access=False, cost_limit_supported=False, warm_start=False,
+        login_suffix=" auth login", cost_limit_supported=False, warm_start=False,
         session=_claude_session),
 }
 

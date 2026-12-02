@@ -17,11 +17,13 @@ FetchResult = namedtuple("FetchResult", "url status content_type body")
 
 
 class NetGuardError(ValueError):
-    """code: invalid_url, url_blocked, resolve_failed, too_many_redirects, response_too_large, timeout, fetch_failed."""
+    """code: invalid_url, url_blocked, resolve_failed, too_many_redirects, response_too_large, timeout, fetch_failed,
+    redirected (location: the absolute URL on another host that a same_host_only request did not follow)."""
 
-    def __init__(self, code, message=None):
+    def __init__(self, code, message=None, *, location=None):
         self.code = code
         self.message = message or code
+        self.location = location
         super().__init__(self.message)
 
 
@@ -96,9 +98,17 @@ def _check_peer(response):
         raise NetGuardError("url_blocked")
 
 
+def _host(url):
+    try:
+        return (urllib.parse.urlsplit(url).hostname or "").rstrip(".")
+    except ValueError:
+        return None  # check_url refuses the URL when it is fetched
+
+
 @contextlib.contextmanager
-def open_stream(url, *, timeout=15.0, headers=None):
-    """Yield the final httpx response after at most MAX_REDIRECTS checked redirects, its peer checked and its body unread."""
+def open_stream(url, *, timeout=15.0, headers=None, same_host_only=False):
+    """Yield the final httpx response after at most MAX_REDIRECTS checked redirects, its peer checked and its body unread.
+    same_host_only: a redirect to another host raises NetGuardError('redirected') instead of being followed."""
     current = check_url(url)
     try:
         # identity: read_body's cap counts bytes as they arrive, which a compressed body would multiply.
@@ -111,7 +121,10 @@ def open_stream(url, *, timeout=15.0, headers=None):
                     if response.status_code in REDIRECT_CODES and location:
                         if hop == MAX_REDIRECTS:
                             raise NetGuardError("too_many_redirects")
-                        current = check_url(urllib.parse.urljoin(str(response.url), location))
+                        target = urllib.parse.urljoin(str(response.url), location)
+                        if same_host_only and _host(target) != _host(current):
+                            raise NetGuardError("redirected", location=target)
+                        current = check_url(target)
                         continue
                     yield response
                     return
@@ -137,8 +150,8 @@ def read_body(response, max_bytes):
     return b"".join(chunks)
 
 
-def fetch(url, *, max_bytes, timeout=15.0, headers=None):
+def fetch(url, *, max_bytes, timeout=15.0, headers=None, same_host_only=False):
     """GET url through open_stream; FetchResult(final url, status, content type, body of at most max_bytes)."""
-    with open_stream(url, timeout=timeout, headers=headers) as response:
+    with open_stream(url, timeout=timeout, headers=headers, same_host_only=same_host_only) as response:
         ctype = (response.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
         return FetchResult(str(response.url), response.status_code, ctype, read_body(response, max_bytes))

@@ -5,6 +5,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from character_agent.services.workspace import WorkspaceError, _check_spec_for_path
 from character_agent.services.deliveries import DeliveryError
 from character_agent.integration import KernelNotReady
+from infra.secrets import ModelError
 from route_registry import (AGENT_HTTP, CANONICAL_TASK_DECISION_PATH, CANONICAL_TASK_FILES_PATH, CANONICAL_TASK_PATH,
                             CHARACTER_TASK_PATH, DELIVERY_OPENED_PATH, DELIVERY_RECEIPT_PATH, GOAL_PATH,
                             INTERACTION_PATH, JOB_ACTION_PATH, JOB_PATH, MEMORY_RUN_PATH, RUN_CANCEL_PATH,
@@ -162,6 +163,8 @@ def route(handler, method, path):
                 return reply(200, value)
             if path == "/agent/scopes":
                 return reply(200, {"scopes": controller.workspace.list_scopes()})
+            if path == "/agent/web-search":
+                return reply(200, controller.web_search.public())
             if path == "/agent/runs":
                 query = parse_qs(urlparse(h.path).query)
                 if set(query) - {'run_id'}: return reply(400, {'error': 'invalid_query'})
@@ -227,6 +230,11 @@ def route(handler, method, path):
             return reply(405, {'error': 'method_not_allowed'})
         if path == "/character/runtime" and method == "PUT":
             return reply(200, controller.configure(body))
+        if path == "/agent/web-search" and method == "PUT":
+            try:
+                return reply(200, controller.web_search.update(body))
+            except ModelError:
+                return reply(503, {"error": "secret_store_unavailable"})
         if path == "/agent/scopes" and method == "POST":
             if set(body) - {"roots", "output_root", "files"} or not {"roots", "files"} & set(body):
                 return reply(400, {"error": "invalid_scope"})

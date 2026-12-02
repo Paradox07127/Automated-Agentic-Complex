@@ -19,6 +19,7 @@ from tool_gateway import net_guard  # noqa: E402
 from tool_gateway.net_guard import NetGuardError  # noqa: E402
 
 PUBLIC_HOST = "public.test"
+OTHER_HOST = "other.test"  # a second public name for the same server
 REAL_GETADDRINFO = socket.getaddrinfo
 
 
@@ -46,6 +47,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._send(200, b"<html>hello</html>", [("Content-Type", "text/html; charset=utf-8")])
         elif self.path == "/secret":
             self._send(200, b"<html>secret</html>", [("Content-Type", "text/html")])
+        elif self.path == "/to-other":
+            self._send(302, headers=[("Location", f"http://{OTHER_HOST}:{srv.server_address[1]}/page")])
+        elif self.path == "/to-same":
+            self._send(302, headers=[("Location", f"http://{PUBLIC_HOST.upper()}:{srv.server_address[1]}/page")])
         elif self.path == "/to-loopback":
             self._send(302, headers=[("Location", f"http://127.0.0.1:{srv.secret_port}/secret")])
         elif self.path.startswith("/hop/"):
@@ -78,7 +83,7 @@ def _serve(server_cls, address):
 
 
 def _public_to_v6_loopback(host, port, *args, **kwargs):
-    if host == PUBLIC_HOST:
+    if host in (PUBLIC_HOST, OTHER_HOST):
         return [(socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("::1", int(port), 0, 0))]
     return REAL_GETADDRINFO(host, port, *args, **kwargs)
 
@@ -146,6 +151,25 @@ class NetGuardFetchTests(_LocalServers):
         self.assertEqual(self._code(self.base + "/big", max_bytes=1000), "response_too_large")
         self.assertEqual(self._code(self.base + "/big-unsized", max_bytes=1000), "response_too_large")
         self.assertEqual(len(net_guard.fetch(self.base + "/big-unsized", max_bytes=4096).body), 4096)
+
+
+class SameHostRedirectTests(_LocalServers):
+    def test_same_host_only_stops_at_a_redirect_to_another_host_and_names_it(self):
+        with self.assertRaises(NetGuardError) as ctx:
+            net_guard.fetch(self.base + "/to-other", max_bytes=1024, same_host_only=True)
+        self.assertEqual(ctx.exception.code, "redirected")
+        self.assertEqual(ctx.exception.location, f"http://{OTHER_HOST}:{self.public.server_address[1]}/page")
+        self.assertEqual(self.public.hits, ["/to-other"])
+
+    def test_same_host_only_still_follows_a_redirect_on_the_same_host(self):
+        result = net_guard.fetch(self.base + "/to-same", max_bytes=1024, same_host_only=True)
+        self.assertEqual(result.body, b"<html>hello</html>")
+        self.assertEqual(net_guard.fetch(self.base + "/hop/2", max_bytes=64, same_host_only=True).body, b"end")
+
+    def test_by_default_a_redirect_to_another_host_is_followed(self):
+        result = net_guard.fetch(self.base + "/to-other", max_bytes=1024)
+        self.assertEqual(result.url, f"http://{OTHER_HOST}:{self.public.server_address[1]}/page")
+        self.assertEqual(self.public.hits, ["/to-other", "/page"])
 
 
 class NetGuardUrlTests(unittest.TestCase):

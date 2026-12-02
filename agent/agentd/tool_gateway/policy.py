@@ -77,6 +77,14 @@ class ApprovalPolicy:
             return Verdict("none", reason="no_window_access")
         return Verdict("native_panel", reason="companion_grant")
 
+    def web(self, name, host=None, allowed=frozenset()):
+        """web_search sends only the query and never asks; web_fetch asks once for each host a run has not been allowed."""
+        if name == "web_search":
+            return Verdict("none", reason="search_query")
+        if host in allowed:
+            return Verdict("none", reason="host_allowed_in_run")
+        return Verdict("card", single_only=True, reason="new_host")
+
     def verify_command(self, mode, cmd):
         if mode == "read_only":
             return cmd in READ_ONLY_PRESETS

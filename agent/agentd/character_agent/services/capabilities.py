@@ -1,11 +1,10 @@
 """Implementation facts, separate from discovery, login and real-task evidence."""
-from character_agent.harness.registry import HARNESSES, harness
+from character_agent.harness.registry import HARNESSES
 
 
 def describe(config, selected=None, *, computer_use_ready=False):
     backend = config["backend"]
     native = backend in HARNESSES
-    web = native and harness(backend).web_access
     value = {
         "backend": backend,
         "discovered": selected is not None,
@@ -16,10 +15,11 @@ def describe(config, selected=None, *, computer_use_ready=False):
         "tool_inventory_verified": None,
         "task_verified": None,
         "features": {
-            "web_access": {"implemented": web,
-                "enabled": web and config.get("web_access", "off") != "off",
+            # agentd's own web_search and web_fetch reach every kernel over the tool bridge; each kernel's own web stays off.
+            "web_access": {"implemented": native,
+                "enabled": native and config.get("web_access", "off") != "off",
                 "mode": config.get("web_access", "off"),
-                "reason": None if web else "unsupported_by_runtime"},
+                "reason": None if native else "native_harness_required"},
             "domain_tools": {"implemented": native, "reason": None if native else "native_harness_required"},
             "automatic_memory_observation_proactive": {"implemented": native, "reason": None if native else "native_harness_required"},
             "observation_briefs": {"implemented": native, "reason": "evidence_bound_daily_weekly_backend" if native else "native_harness_required"},

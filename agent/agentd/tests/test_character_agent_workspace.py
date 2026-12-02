@@ -47,9 +47,9 @@ class WorkspaceTests(WorkspaceCase):
         self.service.clock = lambda: scope['expires_at'] + 1
         self.assertCode('scope_expired', lambda: self.service.validate_scope(scope['scope_id']))
 
-    def test_only_the_artifact_tools_are_offered(self):
+    def test_only_the_artifact_tools_and_the_document_reader_are_offered(self):
         self.assertEqual([d['name'] for d in self.service.tool_definitions()],
-                         ['artifact_write', 'artifact_read', 'artifact_verify'])
+                         ['artifact_write', 'artifact_read', 'artifact_verify', 'document_read'])
         self.assertCode('unknown_tool', lambda: self.call('workspace_list', {}))
 
     def test_artifact_read_applies_egress(self):

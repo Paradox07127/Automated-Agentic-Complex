@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 KNOWLEDGE = ['personal_profile', 'knowledge_search', 'knowledge_read', 'task_context', 'behavior_context',
              'observation_status', 'observation_search', 'observation_read', 'observation_changes',
              'observation_image', 'observation_refresh']
-# Every kernel reads the selected material with its own tools: no workspace readers.
-WORKSPACE = ['artifact_write', 'artifact_read', 'artifact_verify', 'task_plan', 'artifact_read_previous']
+# Every kernel reads the selected text material with its own tools; document_read reads PDF and Office files.
+WORKSPACE = ['artifact_write', 'artifact_read', 'artifact_verify', 'document_read', 'task_plan', 'artifact_read_previous']
 DESKTOP = ['desktop_status', 'desktop_observe', 'desktop_act', 'desktop_verify', 'desktop_cancel']
 EMBODIED = ['avatar_face', 'avatar_facing_status', 'avatar_motions_list', 'avatar_motion', 'avatar_outfits_list', 'avatar_outfit']
 ORCHESTRATION = ['reminders_list', 'reminder_create', 'reminder_update', 'dispatch_session', 'dispatch_status', 'schedule_propose', 'schedules_list', 'schedule_update', 'settings_read', 'settings_update', 'goals_list', 'goal_create', 'goal_update',

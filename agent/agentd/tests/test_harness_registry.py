@@ -45,12 +45,12 @@ UNKNOWN_FEATURES = {
 
 # (backend, web_access) -> web_access feature
 WEB = {
-    ("codex", "off"): {"implemented": False, "enabled": False, "mode": "off", "reason": "unsupported_by_runtime"},
-    ("codex", "search"): {"implemented": False, "enabled": False, "mode": "search", "reason": "unsupported_by_runtime"},
-    ("pi", "off"): {"implemented": False, "enabled": False, "mode": "off", "reason": "unsupported_by_runtime"},
-    ("pi", "search"): {"implemented": False, "enabled": False, "mode": "search", "reason": "unsupported_by_runtime"},
-    ("acp_unknown", "off"): {"implemented": False, "enabled": False, "mode": "off", "reason": "unsupported_by_runtime"},
-    ("acp_unknown", "search"): {"implemented": False, "enabled": False, "mode": "search", "reason": "unsupported_by_runtime"},
+    ("codex", "off"): {"implemented": True, "enabled": False, "mode": "off", "reason": None},
+    ("codex", "search"): {"implemented": True, "enabled": True, "mode": "search", "reason": None},
+    ("pi", "off"): {"implemented": True, "enabled": False, "mode": "off", "reason": None},
+    ("pi", "search"): {"implemented": True, "enabled": True, "mode": "search", "reason": None},
+    ("acp_unknown", "off"): {"implemented": False, "enabled": False, "mode": "off", "reason": "native_harness_required"},
+    ("acp_unknown", "search"): {"implemented": False, "enabled": False, "mode": "search", "reason": "native_harness_required"},
 }
 
 COMPUTER_USE_READY = {"implemented": True, "via": "kernel_sub_run"}
@@ -92,7 +92,7 @@ class DescribeGuardTest(unittest.TestCase):
     def test_web_access_defaults_off_when_unset(self):
         actual = describe({"backend": "pi", "auth_source": "existing_login"})
         self.assertEqual(actual["features"]["web_access"],
-                         {"implemented": False, "enabled": False, "mode": "off", "reason": "unsupported_by_runtime"})
+                         {"implemented": True, "enabled": False, "mode": "off", "reason": None})
         self.assertEqual(actual["features"]["native_computer_use"], COMPUTER_USE_BLOCKED)
 
 

@@ -27,7 +27,7 @@ const CAPABILITIES = {
     native_resume: feature(false, 'product_checkpoints_only'),
     parallel_background_tasks: feature(true),
     native_computer_use: feature(false, 'computer_route_unavailable'),
-    web_access: { implemented: false, enabled: false, mode: WIRE_RUNTIME.web_access, reason: 'unsupported_by_runtime' },
+    web_access: { implemented: true, enabled: WIRE_RUNTIME.web_access !== 'off', mode: WIRE_RUNTIME.web_access, reason: null },
   },
 };
 

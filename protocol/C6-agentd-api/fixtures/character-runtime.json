@@ -74,7 +74,7 @@
       "persistent_reminder_tools": {"implemented": true, "reason": "explicit_user_instruction_and_versioned_receipts"},
       "embodied_response": {"implemented": true, "reason": "request_and_actor_receipt_separate"},
       "memory_write_and_journal": {"implemented": true, "reason": null},
-      "web_access": {"implemented": false, "enabled": false, "mode": "off", "reason": "unsupported_by_runtime"},
+      "web_access": {"implemented": true, "enabled": false, "mode": "off", "reason": null},
       "native_shell": {"implemented": true, "enabled": true, "reason": "kernel_own_tools"},
       "clarification_and_approval": {"implemented": true, "enabled": true, "reason": "product_request_inbox"},
       "native_resume": {"implemented": false, "reason": "product_checkpoints_only"},

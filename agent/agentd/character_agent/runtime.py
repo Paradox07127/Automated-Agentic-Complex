@@ -235,13 +235,14 @@ class PersonalAgentRuntime:
 
     def run(self, *, run_id, text, system_prompt, history, character_id, generation,
             scope_id=None, context="", directives="", unheard=None, before_input="", cancelled=None, is_current=lambda: True, expected_outputs=None, resume_run_id=None, allow_actions=True, knowledge_service=None, memory_session=None, orchestration_session=None, question_session=None, conversation_id=None, remember=True, mode=None,
-            setup_ms=None, on_first_token=None, on_tool=None, language=None, harness_tools=True):
+            setup_ms=None, on_first_token=None, on_tool=None, language=None, harness_tools=True, web_session=None):
         """before_input: lines the prompt carries after the context, right before the user's text.
         unheard: context lines on the turns this session has not seen; only a reused session gets them, a new one replays history.
         harness_tools: whether the session factory turns the harness's own tools on for this turn.
         setup_ms: the caller's own preparation times in ms, recorded on the running event.
         on_first_token() runs when the harness reports the first text.
-        language: the reply language code for the check notes this adds to the reply."""
+        language: the reply language code for the check notes this adds to the reply.
+        web_session: the run's tool_gateway.web.WebTurn; None offers no web tool."""
         enqueued_at = time.monotonic()
         cancel = cancelled or threading.Event()
         answer = getattr(cancel, 'answer', None)  # a StreamedReply its line delivers while this run writes it
@@ -393,7 +394,8 @@ class PersonalAgentRuntime:
                 *task_tools,
                 *(memory_session.tool_definitions() if memory_session is not None else []),
                 *(orchestration_session.tool_definitions() if orchestration_session is not None else []),
-                *(question_session.tool_definitions() if question_session is not None else [])])
+                *(question_session.tool_definitions() if question_session is not None else []),
+                *(web_session.tool_definitions() if web_session is not None else [])])
             segments["tools_offer_ms"] = round((time.monotonic()-at)*1000)
             definitions = offer.definitions
             projection = _hash(history)
@@ -480,6 +482,8 @@ class PersonalAgentRuntime:
                         memory_session.context(knowledge.dependencies())
                 elif family == "orchestration":
                     value = orchestration_session.call(name, args, tool_call_id)
+                elif family == "web":
+                    value = web_session.call(name, args, report=lambda verdict: self.tools.verdict(run_id, name, verdict))
                 elif name == "artifact_read_previous":
                     if not previous or not isinstance(args, dict) or set(args) != {"path"}:
                         return {"error": {"code": "checkpoint_artifact_unavailable"}}

@@ -15,7 +15,7 @@ def tool_error(code):
 @dataclass(frozen=True)
 class ToolSpec:
     name: str
-    family: str        # knowledge|workspace|task|memory|orchestration|interaction|desktop|embodied
+    family: str        # knowledge|workspace|task|memory|orchestration|interaction|desktop|embodied|web
     effect: str        # read|write|external_write|desktop_input|embodied
     grant: str         # one of policy.METHODS
     callers: frozenset  # character|character_side|character_background|own_session
@@ -47,7 +47,8 @@ BUILTIN = {
         ("avatar_motions_list", "read", "none", False), ("avatar_motion", "embodied", "none", False),
         ("avatar_outfits_list", "read", "none", False), ("avatar_outfit", "embodied", "none", False)]),
     **_family("workspace", ("actions", "background"), _WORK, [
-        ("artifact_write", "write", "scope", False), ("artifact_read", "read", "scope", False), ("artifact_verify", "read", "scope", False)]),
+        ("artifact_write", "write", "scope", False), ("artifact_read", "read", "scope", False), ("artifact_verify", "read", "scope", False),
+        ("document_read", "read", "scope", False)]),
     **_family("task", ("actions", "background"), _WORK, [
         ("task_plan", "write", "run_actions", False), ("artifact_read_previous", "read", "scope", False)]),
     **_family("memory", ("actions",), _FOREGROUND, [("memory_propose", "write", "run_actions", False)]),
@@ -61,6 +62,9 @@ BUILTIN = {
         ("background_start", "write", "run_actions", False), ("background_status", "read", "none", False),
         ("background_cancel", "write", "run_actions", False), ("task_continue", "write", "run_actions", False)]),
     **_family("interaction", ("actions", "background"), _WORK, [("ask_user", "read", "none", False)]),
+    # web_fetch asks once per host in a run (policy.web).
+    **_family("web", ("actions", "read_only", "background"), _WORK, [
+        ("web_search", "read", "none", False), ("web_fetch", "read", "card", False)]),
 }
 
 

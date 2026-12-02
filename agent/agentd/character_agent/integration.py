@@ -20,7 +20,7 @@ from brain.markers import MarkerStream
 from brain.persona import localized, render_brief_persona
 from character.binding import bound, effective
 from character_agent.services.knowledge import DERIVED, KnowledgeService
-from character_agent.services.interactions import InteractionService, QuestionTurn
+from character_agent.services.interactions import InteractionService, QuestionTurn, approved
 from character_agent.services.memory_service import MemoryJournal
 from character_agent.services.capabilities import describe as describe_capabilities
 from character_agent.services.jobs import JobCoordinator, JobStore
@@ -40,12 +40,14 @@ from character_agent.harness.transport import HarnessError
 from character_agent.services.workspace import WorkspaceService
 from infra import paths, plugins
 from infra.localtime import local_time
+from infra.secrets import MemorySecrets
 from infra.store import checkpoint
 from infra.urls import api_url_problem
 from personal.worklog import work_row_allowed
 from sessions.danger import COMMAND_TOOLS, FILE_TOOLS
 from tool_gateway.gateway import SessionKey, ToolGateway
 from tool_gateway.policy import POLICY
+from tool_gateway.web import WebSearchSettings, WebTurn
 from traces.trace_store import TURN_TRACE, new_span_id, new_trace_id
 
 # Failure codes a failed job reports as its readable reason.
@@ -86,7 +88,9 @@ class KernelNotReady(ValueError):
 
 
 class CharacterAgentController:
-    def __init__(self, server, state_dir, *, python=None, session_factory=None, credential=None, harness_sites=None):
+    def __init__(self, server, state_dir, *, python=None, session_factory=None, credential=None, harness_sites=None,
+                 secrets=None):
+        """secrets: the daemon's secret store, which keeps the web search key; None keeps it in memory."""
         self.server, self.state_dir = server, Path(state_dir)
         self.harness_sites = harness_sites or {}
         from character_agent.harness.profile_cleanup import purge_runner_indexes, purge_idle_runner_actors
@@ -98,6 +102,7 @@ class CharacterAgentController:
             from character_agent.harness.codex_runner import discard_log_db
             discard_log_db(runner_root / 'codex')
         self.settings = RuntimeSettings(state_dir)
+        self.web_search = WebSearchSettings(state_dir, MemorySecrets() if secrets is None else secrets)
         self.python = python or sys.executable
         self.session_factory_override, self.credential_override = session_factory, credential
         self._auto_chosen = False
@@ -393,6 +398,8 @@ class CharacterAgentController:
                 knowledge_service=knowledge, mode='background',
                 question_session=QuestionTurn(self.interactions, config['interactive_tools'], job["run_id"], cid,
                                               p["user_request"], p["scope_id"], job["job_id"]),
+                web_session=self._web_turn(config['web_access'], job['run_id'], cid, p['scope_id'], current, s.egress,
+                                           job_id=job['job_id']),
                 on_first_token=lambda: s._step(trace, "model.first_token", span),
                 on_tool=lambda *event: s._trace_tool(trace, *event))
             adapter = harness(runtime.backend)
@@ -772,6 +779,13 @@ class CharacterAgentController:
         """The user's 安装 click: a global npm/uv install of one registry agent, so it lists as local afterwards."""
         from character_agent.harness import acp_agents
         return acp_agents.install(agent_id)
+
+    def _web_turn(self, web_access, run_id, character_id, scope_id, current, egress, job_id=None):
+        """The run's web tools under web_access and the saved search backend; a fetch card goes to the request inbox."""
+        language = self.semantic.reply()
+        return WebTurn(web_access, self.web_search.backend(), observed=egress.observed, language=language,
+                       approve=lambda title, raw_input: approved(self.interactions, run_id, title, raw_input, valid=current,
+                           character_id=character_id, scope_id=scope_id, language=language, job_id=job_id))
 
     def _harness_permission(self, request, source, agent_name):
         """One harness permission request as an approval card; the allow_once option id once the user allows it.
@@ -1938,6 +1952,8 @@ class CharacterAgentController:
                     question_session=QuestionTurn(self.interactions, self.settings.snapshot()['interactive_tools'], line_id,
                                                   server.character, egress.user_text(text), scope_id)
                         if main_session and trace.get("remember", True) else None,
+                    web_session=self._web_turn(self.settings.snapshot()['web_access'], line_id, server.character, scope_id,
+                                               current, egress) if main_session and trace.get("remember", True) else None,
                     conversation_id=trace.get("conversation_id") or (server.history.conversations.active if server.history else None),
                     on_first_token=lambda: server._step(trace, "model.first_token", span),
                     on_tool=lambda *event: server._trace_tool(trace, *event),
