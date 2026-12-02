@@ -363,9 +363,10 @@ def make_handler(worker, token):
 
             def run():
                 # Closed before the backend opens it by name: Windows refuses a second open of an open temporary file.
-                with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
-                    tmp.write(video_bytes)
+                tmp = tempfile.NamedTemporaryFile(suffix=ext, delete=False)
                 try:
+                    with tmp:
+                        tmp.write(video_bytes)
                     return backend.analyze(
                         Path(tmp.name),
                         include_hands=include_hands,

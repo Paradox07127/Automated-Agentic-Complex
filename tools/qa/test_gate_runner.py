@@ -55,6 +55,7 @@ SUITES = {
         'fatal': shell('fatal', 'false', paths=['fatal/'], fatal=True),
         'abort': shell('abort', 'false', paths=['abort/'], fatal='gate'),
         'next': shell('next', 'true', paths=['next/']),
+        'win': shell('win', 'true', paths=['win/'], os=['windows']),
     },
     'profiles': {
         'p': {'phases': [{'lanes': [['unit']]}]},
@@ -62,6 +63,7 @@ SUITES = {
         'requires': {'phases': [{'lanes': [['build', 'consumer']]}]},
         'lane': {'phases': [{'lanes': [['fatal', 'next']]}]},
         'abort': {'phases': [{'lanes': [['abort']]}, {'lanes': [['next']]}]},
+        'win': {'phases': [{'lanes': [['win']]}]},
     },
 }
 
@@ -156,6 +158,12 @@ class StubTree(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertEqual(result.stdout.splitlines(), ['ABORT fail', f'receipt: {self.logs}/gate-receipt.json', 'GATE FAIL'])
         self.assertEqual(self.receipt()['skipped_suites'], [{'id': 'next', 'reason': 'after fatal abort'}])
+
+    def test_a_profile_with_no_suite_for_this_system_is_refused(self):
+        result = self.gate('--profile', 'win')
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('no suite that runs on macos', result.stderr)
+        self.assertNotIn('GATE PASS', result.stdout)
 
     def test_changed_skips_a_suite_the_diff_does_not_reach(self):
         write(self.root / 'docs/n.md', 'note\n')
@@ -410,12 +418,15 @@ class LoadSuites(unittest.TestCase):
             load('win-ci', host='win')
 
     def test_a_derived_profile_takes_the_phases_of_its_base_with_its_swaps(self):
-        suites = {sid: {'run': ['true'], 'parse': 'exit'} for sid in ('a', 'b', 'c')}
-        doc = self.load(suites, {'base': {'phases': [{'lanes': [['a', 'b']]}]},
+        suites = {sid: {'run': ['true'], 'parse': 'exit', **({'needs': ['gpu']} if sid != 'a' else {})} for sid in 'abc'}
+        gpu = lambda sid: {'lock': 'gpu', 'label': 'x', 'suites': [sid]}
+        doc = self.load(suites, {'base': {'phases': [{'lanes': [['a', gpu('b')]]}]},
                                  'swapped': {'from': 'base', 'swap': {'b': 'c'}}, 'same': {'from': 'base'}},
-                        private={'suites': {}, 'profiles': {'same': {'phases': [{'lanes': [['c']]}]}}})
+                        private={'suites': {}, 'profiles': {'same': {'phases': [{'lanes': [[gpu('c')]]}]},
+                                                            'new': {'empty_changes': 'none', 'phases': [{'lanes': [['a']]}]}}})
         self.assertEqual((profile_ids(doc, 'base'), profile_ids(doc, 'swapped'), profile_ids(doc, 'same')),
                          (['a', 'b'], ['a', 'c'], ['a', 'b', 'c']))
+        self.assertEqual(doc['profiles']['new']['empty_changes'], 'none')
 
     def test_private_suites_join_and_their_phases_follow_the_public_ones(self):
         doc = self.load({'a': {'run': ['true'], 'parse': 'exit'}}, {'p': {'phases': [{'lanes': [['a']]}]}},

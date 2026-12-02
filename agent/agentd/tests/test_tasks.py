@@ -168,12 +168,14 @@ class TaskLedgerTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "illegal_transition"):
                     self.ledger.transition(task_id, "succeeded")
 
-    def test_list_is_newest_first(self):
-        self.ledger.create("d-1", "claude", self.tmp.name, "a", "read_only", now=1.0)
-        self.ledger.create("d-2", "claude", self.tmp.name, "b", "read_only", now=2.0)
-        self.ledger.transition("d-1", "approved", now=3.0)
-        self.assertEqual([t["task_id"] for t in self.ledger.list()], ["d-1", "d-2"])
-        self.assertEqual([t["task_id"] for t in self.ledger.list(limit=1)], ["d-1"])
+    def test_list_is_last_changed_first(self):
+        for times in ((1.0, 2.0, 3.0), (4.0, 4.0, 4.0)):  # the second: all within one clock tick
+            with self.subTest(times=times):
+                a, b = f"a-{times[0]}", f"b-{times[0]}"
+                self.ledger.create(a, "claude", self.tmp.name, "a", "read_only", now=times[0])
+                self.ledger.create(b, "claude", self.tmp.name, "b", "read_only", now=times[1])
+                self.ledger.transition(a, "approved", now=times[2])
+                self.assertEqual([t["task_id"] for t in self.ledger.list(limit=2)], [a, b])
 
     def test_check_verify(self):
         self.assertIsNone(check_verify("read_only", None))

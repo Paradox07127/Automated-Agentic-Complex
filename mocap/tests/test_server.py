@@ -2,10 +2,13 @@
 import base64
 import io
 import json
+import os
 from pathlib import Path
 import sys
+import tempfile
 import threading
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -82,6 +85,19 @@ class MocapServerTests(unittest.TestCase):
         with np.load(io.BytesIO(raw2), allow_pickle=False) as npz2:
             self.assertNotIn('hands_left', npz2)
             self.assertNotIn('face_controls_json', npz2)
+
+    def test_an_upload_that_fails_to_write_leaves_no_temporary_file(self):
+        real = tempfile.NamedTemporaryFile
+
+        def full_disk(*args, **kwargs):
+            stream = real(*args, **kwargs)
+            stream.write = mock.Mock(side_effect=OSError(28, 'No space left on device'))
+            return stream
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(tempfile, 'tempdir', tmp), \
+                mock.patch.object(tempfile, 'NamedTemporaryFile', full_disk):
+            code, _, raw = self._req('POST', '/v1/analyze?ext=.mp4', body=b'fake-mp4-payload')
+            self.assertEqual(code, 500, raw)
+            self.assertEqual(os.listdir(tmp), [])
 
     def test_rejects_bad_request(self):
         code, _, _ = self._req('POST', '/v1/analyze?engine=nonexistent', body=b'abc')

@@ -141,6 +141,26 @@ class PathTests(unittest.TestCase):
                 make_private_dir(Path(tmp) / "link")
 
 
+class ConnectTests(unittest.TestCase):
+    def test_an_address_whose_socket_cannot_be_made_falls_through_to_the_next(self):
+        import socket
+        from infra.platform import connect_tcp
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            port = server.getsockname()[1]
+            candidates = [(socket.AF_INET6, socket.SOCK_STREAM, 0, "", ("::1", port, 0, 0)),
+                          (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("127.0.0.1", port))]
+            make = socket.socket
+
+            def no_ipv6(family=socket.AF_INET, *args):
+                if family == socket.AF_INET6:
+                    raise OSError("address family not supported")
+                return make(family, *args)
+            with unittest.mock.patch("socket.getaddrinfo", return_value=candidates), \
+                    unittest.mock.patch("socket.socket", no_ipv6):
+                with connect_tcp(("localhost", port), 5) as sock:
+                    self.assertEqual(sock.getpeername()[:2], ("127.0.0.1", port))
+
+
 class MachineWordTests(unittest.TestCase):
     """The prompts name the machine she runs on: a Mac on macOS, a computer on Windows."""
 

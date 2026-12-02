@@ -251,8 +251,9 @@ class TaskLedger:
 
     def list(self, limit=50):
         with self.lock:
-            # rowid breaks ties of tasks created or updated within one Windows clock tick.
-            rows = self.db.execute(f"{SELECT} ORDER BY updated_at DESC, rowid DESC LIMIT ?", (limit,)).fetchall()
+            # The latest event breaks ties of tasks changed within one Windows clock tick: every change writes one.
+            rows = self.db.execute(f"{SELECT} ORDER BY updated_at DESC, (SELECT MAX(e.rowid) FROM task_events e"
+                                   " WHERE e.task_id = tasks.task_id) DESC LIMIT ?", (limit,)).fetchall()
         return [_row(row) for row in rows]
 
     def agent_dispatches(self, character_id, *, task_id=None, limit=5, since=None):

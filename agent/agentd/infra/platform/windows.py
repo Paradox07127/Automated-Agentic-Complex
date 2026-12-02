@@ -355,8 +355,9 @@ def connect_tcp(address, timeout, source_address=None):
     host, port = address
     error = OSError(f"no address for {host}")
     for family, kind, proto, _, sockaddr in socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM):
-        sock = socket.socket(family, kind, proto)
+        sock = None
         try:
+            sock = socket.socket(family, kind, proto)
             if ipaddress.ip_address(sockaddr[0].partition("%")[0]).is_loopback:
                 sock.setsockopt(socket.IPPROTO_TCP, TCP_NOSYNRETRIES, 1)
             sock.settimeout(timeout)
@@ -365,7 +366,8 @@ def connect_tcp(address, timeout, source_address=None):
             sock.connect(sockaddr)
             return sock
         except OSError as caught:
-            sock.close()
+            if sock is not None:
+                sock.close()
             error = caught
     raise error
 

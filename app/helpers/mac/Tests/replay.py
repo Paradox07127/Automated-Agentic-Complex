@@ -846,10 +846,15 @@ def window_checks(exe, checks, trusted):
         def find(result, role):
             return next((e for e in result.get('elements', []) if e['role'] == role), {})
 
-        result, got = observe()
-        target = result.get('target', {})
+        for _ in range(20):
+            result, got = observe()
+            target = result.get('target', {})
+            if target.get('bounds', {}).get('width') == 220:
+                break
+            # On a busy machine the panel is 218 wide as it appears; a snapshot taken then is stale once it settles.
+            helper.events_named('control.request', 0.1)
         field, button = find(result, 'AXTextField'), find(result, 'AXButton')
-        if not checks.expect(target.get('pid') == pid and target.get('window_id') == wid and target.get('bounds', {}).get('width', 0) > 0
+        if not checks.expect(target.get('pid') == pid and target.get('window_id') == wid and target.get('bounds', {}).get('width') == 220
                              and field.get('value') == 'c12 replay' and button.get('title') == 'Press'
                              and 'AXPress' in button.get('actions', []) and result.get('truncated') is False,
                              'control.observe reads the replay window: its text field and its button', f'answer {shape(got)!r:.300}'):

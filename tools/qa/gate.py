@@ -229,7 +229,9 @@ def load_suites(path=SUITES_FILE, private=PRIVATE_SUITES_FILE):
     for profile in doc['profiles'].values():
         if 'from' in profile:
             swap = profile.pop('swap', {})
-            profile['phases'] = [dict(phase, lanes=[[swap.get(sid, sid) for sid in lane] for lane in phase['lanes']])
+            sub = lambda item: (dict(item, suites=[swap.get(sid, sid) for sid in item['suites']])
+                                if isinstance(item, dict) else swap.get(item, item))
+            profile['phases'] = [dict(phase, lanes=[[sub(item) for item in lane] for lane in phase['lanes']])
                                  for phase in doc['profiles'][profile.pop('from')]['phases']]
     if Path(private).exists():
         extra = json.loads(Path(private).read_text())
@@ -240,7 +242,7 @@ def load_suites(path=SUITES_FILE, private=PRIVATE_SUITES_FILE):
                 raise ValueError(f'{private}: suite {sid} is already in {path}')
             doc['suites'][sid] = suite
         for name, profile in extra['profiles'].items():
-            doc['profiles'].setdefault(name, {'phases': []})['phases'] += profile['phases']
+            doc['profiles'].setdefault(name, {**profile, 'phases': []})['phases'] += profile['phases']
     if FORBIDDEN_PORT in json.dumps(doc):
         raise ValueError(f'{path}: port {FORBIDDEN_PORT} is Companion\'s; gate suites may not use it')
     for sid, suite in doc['suites'].items():
@@ -797,6 +799,8 @@ def main(argv=None):
         known |= {s['id'] for lanes in phases for items in lanes for e in items if e[0] == 'block' for s in e[2]}
         if named - known:
             parser.error(f'--only names suites not in {args.profile}: {", ".join(sorted(named - known))}')
+        if only is None and not any(e[0] != 'skip' for lanes in phases for items in lanes for e in items):
+            parser.error(f'profile {args.profile} has no suite that runs on {SYSTEM}')
         head = []
         if selection:
             head = [f'SELECT: full profile, {selection["full"]}' if selection['full'] else
