@@ -13,6 +13,7 @@ export type VoiceCard = Extract<StackCard, { variant: 'voice' }>;
 export type LoadingCard = Extract<StackCard, { variant: 'loading' }>;
 type LookCard = Extract<StackCard, { variant: NoticeVariant }> & { variant: 'look' };
 export type DoneCard = Extract<StackCard, { variant: NoticeVariant }> & { variant: 'done' };
+type UsageCard = Extract<StackCard, { variant: NoticeVariant }> & { variant: 'usage' };
 export type ErrorCard = Extract<StackCard, { kind: 'error' }>;
 
 const isReminder = (c: StackCard): c is ReminderCard => c.kind === 'notice' && c.variant === 'reminder' && !c.collapsed;
@@ -21,6 +22,7 @@ const isVoice = (c: StackCard): c is VoiceCard => c.kind === 'notice' && c.varia
 const isLoading = (c: StackCard): c is LoadingCard => c.kind === 'notice' && c.variant === 'loading' && !c.collapsed;
 const isLook = (c: StackCard): c is LookCard => c.kind === 'notice' && c.variant === 'look' && !c.collapsed;
 const isDone = (c: StackCard): c is DoneCard => c.kind === 'notice' && c.variant === 'done' && !c.collapsed;
+const isUsage = (c: StackCard): c is UsageCard => c.kind === 'notice' && c.variant === 'usage' && !c.collapsed;
 const isError = (c: StackCard): c is ErrorCard => c.kind === 'error' && !c.collapsed;
 const newest = <T extends StackCard>(cards: T[]): T | null => cards.reduce<T | null>((a, c) => (a && a.at >= c.at ? a : c), null);
 
@@ -49,7 +51,7 @@ async function askAbout(card: DropCard) {
 
 /**
  * What the bubble takes from `stack.onCards`: the approvals waiting on the user (oldest first; `folded` the ones ✕ put
- * away), the newest due reminder (`rem-*`), result and failed task, the newest open voice hint, avatar loading card and
+ * away), the newest due reminder (`rem-*`), result, failed task and 80% usage notice, the newest open voice hint, avatar loading card and
  * 屏幕识读 receipt, and each new drop card, which opens 快速输入 once and leaves native's stack.
  */
 export function useBubbleCards(demo: StackPayload | null) {
@@ -86,10 +88,11 @@ export function useBubbleCards(demo: StackPayload | null) {
   const look = newest(cards.filter(isLook));
   const done = newest(cards.filter(isDone));
   const failed = newest(cards.filter(isError));
+  const usage = newest(cards.filter(isUsage));
   const approvals = cards.filter((c): c is ApprovalStackItem => isStackApproval(c) && !c.outcome).sort((a, b) => a.at - b.at);
 
   return {
-    reminder, voice, loading, look, done, failed,
+    reminder, voice, loading, look, done, failed, usage,
     approvals: approvals.filter((c) => !c.collapsed),
     folded: approvals.filter((c) => c.collapsed),
     all: cards, dropError,

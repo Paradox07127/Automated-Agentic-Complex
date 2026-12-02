@@ -34,8 +34,9 @@ interface CardBase {
   receipt?: string;
 }
 
-/** `done` / `brief` come from feed announces; `resume` follows a role-approval answer that agentd saved with `resume_required`. */
-export type NoticeVariant = 'reminder' | 'look' | 'done' | 'brief' | 'resume';
+/** `done` / `brief` come from feed announces; `resume` follows a role-approval answer that agentd saved with `resume_required`;
+ *  `usage` is the day's first crossing of 80% of the cost cap or of the token cap, once for each. */
+export type NoticeVariant = 'reminder' | 'look' | 'done' | 'brief' | 'resume' | 'usage';
 
 export type StackCard =
   | (CardBase & {

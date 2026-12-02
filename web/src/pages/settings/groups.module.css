@@ -232,3 +232,19 @@
     display: none;
   }
 }
+
+/* 用量上限: today's use before the cap's field, the bar as wide as the field's number. */
+.used {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-2);
+  color: var(--ef-text-2);
+}
+
+.used [data-stub='LoadBar'] {
+  width: 96px;
+}
+
+.used[data-near] {
+  color: var(--ef-attention-text);
+}

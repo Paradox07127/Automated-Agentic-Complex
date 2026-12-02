@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { getBridge } from '../../../bridge';
-import { type RuntimeInfo } from '../../../domain';
+import { formatTokens, type RuntimeInfo } from '../../../domain';
 import { KernelChain, kernelBreak } from '../../../features/kernel';
 import { usePlugins } from '../../../shell/plugins';
 import { Btn, Fold, Missing, RadioDot, Select, Skel, Switch, Table, TableCell, TableHead, TableRow } from '../../../ui';
-import { StatusLamp } from '../../../ui/game';
+import { LoadBar, StatusLamp } from '../../../ui/game';
 import { BAND } from '../Band';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -261,16 +261,50 @@ function ProviderRow() {
 /** 「用量上限」: agentd's daily caps over every kernel's calls (models/usage.py), saved at once; the unpriced rate folded. */
 function CapsSection() {
   const c = useControls();
+  const { model, diag } = useSettings();
   const rate = '每百万 Token';
+  const used = diag.usage;
+  const cap = (id: string) => (typeof model.vals[id] === 'number' ? (model.vals[id] as number) : null);
   return (
     <SetSection title="用量上限">
-      <SetRow id="capUsd" title={labelOf('capUsd')} control={c.num('capUsd', { min: 0.01, max: 10000, nullable: true, prefix: '$' })} />
-      <SetRow id="capTokens" title={labelOf('capTokens')} control={c.num('capTokens', { min: 1, max: 1e12, step: 100000, nullable: true, int: true })} />
+      <SetRow
+        id="capUsd"
+        title={labelOf('capUsd')}
+        control={
+          <>
+            {used && <Used label="今日已用费用" used={used.usd} cap={cap('capUsd')} text={`$${used.usd.toFixed(2)}`} />}
+            {c.num('capUsd', { min: 0.01, max: 10000, nullable: true, prefix: '$' })}
+          </>
+        }
+      />
+      <SetRow
+        id="capTokens"
+        title={labelOf('capTokens')}
+        control={
+          <>
+            {used && <Used label="今日已用 Token" used={used.tokens} cap={cap('capTokens')} text={formatTokens(used.tokens)} />}
+            {c.num('capTokens', { min: 1, max: 1e12, step: 100000, nullable: true, int: true })}
+          </>
+        }
+      />
       <Fold label="未计价模型估价">
         <SetRow id="unpricedIn" title={labelOf('unpricedIn')} control={c.num('unpricedIn', { min: 0, max: 1000, prefix: '$', unit: rate })} />
         <SetRow id="unpricedOut" title={labelOf('unpricedOut')} control={c.num('unpricedOut', { min: 0, max: 1000, prefix: '$', unit: rate })} />
       </Fold>
     </SetSection>
+  );
+}
+
+/** Today's use left of its cap's field: the amount, and against a set cap a quota bar ticked where the 80% reminder fires. */
+export function Used({ label, used, cap, text }: { label: string; used: number; cap: number | null; text: string }) {
+  const f = cap ? used / cap : 0;
+  return (
+    <span className={styles.used} data-near={(cap != null && f >= 0.8) || undefined}>
+      {cap != null && <LoadBar variant="port" fraction={f} label={label} thresholds={[0.8]} />}
+      <span className="num" aria-label={`${label} ${text}`}>
+        {text}
+      </span>
+    </span>
   );
 }
 

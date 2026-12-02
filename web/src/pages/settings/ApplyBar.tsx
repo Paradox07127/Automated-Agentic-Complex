@@ -8,11 +8,12 @@ import { serviceOf } from './servicesDraft';
 import styles from './ApplyBar.module.css';
 
 /**
- * The page's line in the shell's bottom bar: drafts「未应用 N 项 [撤销] [应用]」; saved changes that wait for a backend restart;
+ * The page's line in the shell's bottom bar: drafts「未应用 N 项 [撤销] [应用]」; saved changes that wait for a backend restart,
+ * each name opening its row in 全部 (the one place 常用 and every group show them);
  * the backend gone; else how changes take effect.
  */
 export function ApplyBar() {
-  const { model, ro, agentdOff } = useSettings();
+  const { model, ro, agentdOff, goRow } = useSettings();
   const drafts = Object.keys(model.draft).length;
   // The service cards save through the shell, which runs without agentd.
   const needsAgentd = Object.keys(model.draft).some((id) => !serviceOf(id));
@@ -23,7 +24,15 @@ export function ApplyBar() {
       {pending.length > 0 && (
         <span className={styles.tip}>
           <StatusLamp state="waiting" size="sm" label="" />
-          <span className="num">{pending.length}</span> 项重启后台服务后生效：{pending.map(labelOf).join('、')}
+          <span className="num">{pending.length}</span> 项重启后台服务后生效：
+          {pending.map((id, i) => (
+            <span key={id}>
+              {i > 0 && '、'}
+              <Btn variant="link" size="sm" onClick={() => goRow(id)}>
+                {labelOf(id)}
+              </Btn>
+            </span>
+          ))}
         </span>
       )}
       {drafts > 0 && (

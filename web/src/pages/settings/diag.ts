@@ -25,6 +25,8 @@ export interface DiagView {
   muted: boolean | null;
   /** When the running agentd started, epoch ms. */
   agentdStartedAt: number | null;
+  /** Today's model use against the daily caps (models/usage.py `today`): priced and estimated USD, every token kind. */
+  usage: { usd: number; tokens: number } | null;
 }
 
 const hook = (h: { installed: boolean | null; last_at: string | null } | undefined): Hook => ({
@@ -51,5 +53,11 @@ export function diagView(d: WireDiagSlice | null): DiagView {
     voiceTokenSet: tts?.token_set === true,
     muted: typeof d?.mouth_voice?.muted === 'boolean' ? d.mouth_voice.muted : null,
     agentdStartedAt: typeof d?.connections?.agentd?.started_at === 'string' ? isoToMsOrNull(d.connections.agentd.started_at) : null,
+    usage: budget?.model
+      ? {
+          usd: budget.model.cost_usd + (budget.model.estimated_usd ?? 0),
+          tokens: budget.model.input_tokens + budget.model.cache_creation_input_tokens + budget.model.cache_read_input_tokens + budget.model.output_tokens,
+        }
+      : null,
   };
 }

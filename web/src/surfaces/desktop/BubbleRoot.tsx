@@ -197,6 +197,15 @@ export function BubbleRoot() {
     time = formatClock(due.at);
     card = due.id;
     away = { key: `card:${due.id}`, text, ms: lingerMs(text) };
+  } else if (cards.usage) {
+    const u = cards.usage;
+    kind = 'remind';
+    main = <p className={bubble.text}>{u.title}</p>;
+    text = u.title;
+    time = formatClock(u.at);
+    card = u.id;
+    one = <Btn variant="text" size="sm" onClick={() => go({ page: 'settings', group: 'kernel', item: 'capUsd' })}>调整上限</Btn>;
+    away = { key: `card:${u.id}`, text, ms: lingerMs(text) };
   } else if (hint) {
     kind = hint.variant === 'loading' ? 'error' : 'notice';
     main = hint.variant === 'voice'

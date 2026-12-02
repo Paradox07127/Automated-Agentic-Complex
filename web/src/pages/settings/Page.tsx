@@ -12,12 +12,13 @@ import { isDevMode } from '../../shell/devMode';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
 import { Btn, ErrBar, Region, type RegionSource } from '../../ui';
-import { PowerState } from '../../ui/game';
+import { GameSeg, PowerState } from '../../ui/game';
 import { playClip } from '../../ui/ToggleClip';
 import { ApplyBar } from './ApplyBar';
 import { runtimeView, SettingsCtx, type Reloadable, type SettingsCtxValue } from './ctx';
 import type { Target } from './fields';
 import { AboutGroup } from './groups/About';
+import { CommonGroup } from './groups/Common';
 import { ActGroup } from './groups/Act';
 import { DataGroup } from './groups/Data';
 import { DisplayGroup } from './groups/Display';
@@ -69,7 +70,9 @@ function useSearchParams() {
     const g = p.get('group');
     const item = p.get('item');
     const group = isGroup(g) ? g : DEFAULT_GROUP;
-    return { group, item, q: p.get('q') ?? '' };
+    // 常用 unless a group, a row or 全部 is asked for.
+    const common = g == null && !item && p.get('view') !== 'all';
+    return { group, item, q: p.get('q') ?? '', common };
   }, [search]);
 }
 
@@ -89,7 +92,7 @@ export function SettingsPage() {
 
 function SettingsBody() {
   const { state, demo, still } = useDemo();
-  const { group, item, q: urlQ } = useSearchParams();
+  const { group, item, q: urlQ, common } = useSearchParams();
   const navigate = useNavigate();
   const bridge = getBridge();
   const qc = useQueryClient();
@@ -220,7 +223,7 @@ function SettingsBody() {
     ? searchSettings(q).filter((r) => !(r.group === '@character' && ((DEV_ONLY_ROWS.has(r.id) && !isDevMode()) || SHOWN_WHEN[r.id]?.(model.vals) === false)) && !(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && shownRow(r.id)
       && (r.section !== '系统权限' || r.id === 'perms' || perms.some((p) => p.kind === r.id)))
     : null;
-  const view = results ? 'search' : group;
+  const view = results ? 'search' : common ? 'common' : group;
 
   // gamesetting_in on mount; gamesetting_change on the list whenever another group or the search takes it.
   const shown = useRef(view);
@@ -230,7 +233,7 @@ function SettingsBody() {
     shown.current = view;
     playClip(gameClips.settingChange, main.current);
   }, [view]);
-  const Group = GROUPS[group];
+  const Group = common ? CommonGroup : GROUPS[group];
   const openConfig = () =>
     void bridge.app.action('open_config').then(
       () => model.notify({ message: '已打开配置文件' }),
@@ -266,8 +269,24 @@ function SettingsBody() {
         <div className={styles.wall} data-theme="dark" aria-hidden="true" />
         <PageHeaderSlot
           sub={results ? '搜索' : undefined}
-          tabs={<SetNav group={group} searching={!!results} marks={marks} drafts={drafts} onGroup={goGroup} />}
-          right={<SetSearch q={q} onQ={setQ} onEnter={() => results?.[0] && pickResult(results[0])} />}
+          tabs={!common && <SetNav group={group} searching={!!results} marks={marks} drafts={drafts} onGroup={goGroup} />}
+          right={
+            <>
+              <GameSeg
+                label="设置范围"
+                value={common ? 'common' : 'all'}
+                options={[
+                  { value: 'common', label: '常用' },
+                  { value: 'all', label: '全部' },
+                ]}
+                onChange={(v) => {
+                  setQ('');
+                  go(v === 'all' ? { view: 'all' } : {});
+                }}
+              />
+              <SetSearch q={q} onQ={setQ} onEnter={() => results?.[0] && pickResult(results[0])} />
+            </>
+          }
         />
         <div className={styles.main} ref={main}>
           <div className={styles.inner} data-g="content">

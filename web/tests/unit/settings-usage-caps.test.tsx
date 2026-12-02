@@ -21,6 +21,7 @@ afterEach(() => pluginsReset());
 const WIRE: WireRuntimePublic = { ...WIRE_RUNTIME, daily_budget_usd: 5, daily_token_cap: null, unpriced_usd_per_mtok: { input: 3, output: 15 } };
 
 let native: Native;
+let diag = diagView(null);
 let request: MockInstance<AgenticComplexBridge['agentd']['request']>;
 
 function Harness({ children }: { children: ReactNode }) {
@@ -29,7 +30,7 @@ function Harness({ children }: { children: ReactNode }) {
   const ctx: SettingsCtxValue = {
     model, ro: false, agentdOff: false, hl: null, demo: null, item: null,
     caps: window.agenticComplex!.capabilities, native, runtime, runtimeChecking: false,
-    recheckRuntime: async () => runtime, models: null, diag: diagView(null),
+    recheckRuntime: async () => runtime, models: null, diag,
     blacklist: null, scopes: [], reload: () => {}, perms: PERMISSIONS,
     recheckPerms: async () => 'granted', goRow: () => {}, goPage: () => {},
   };
@@ -54,6 +55,22 @@ const type = async (label: string, value: string) => {
 const puts = () => request.mock.calls.filter((c) => c[0] === 'PUT' && c[1] === '/character/runtime').map((c) => c[2]);
 
 describe('settings › 内核 › 用量上限', () => {
+  it("shows today's use before each cap: a quota bar against a set cap, the amount alone without one, and the 80% mark", () => {
+    const usage = { calls: 9, input_tokens: 600_000, cache_creation_input_tokens: 0, cache_read_input_tokens: 10_000, output_tokens: 90_000, cost_usd: 4.0, unpriced: 0, estimated_usd: 0.12 };
+    diag = diagView({ budget: { screenshots: null, redactions: null, model: { ...usage, by_call: {}, by_channel: {} } } });
+    try {
+      render(<Harness><KernelGroup /></Harness>);
+      const usd = screen.getByRole('meter', { name: '今日已用费用' });
+      expect(usd.getAttribute('aria-valuenow')).toBe('82');
+      expect(usd.closest('[data-near]')).not.toBeNull();
+      expect(screen.getByLabelText('今日已用费用 $4.12')).toBeTruthy();
+      expect(screen.queryByRole('meter', { name: '今日已用 Token' })).toBeNull();
+      expect(screen.getByLabelText('今日已用 Token 700k')).toBeTruthy();
+    } finally {
+      diag = diagView(null);
+    }
+  });
+
   it('shows the saved caps, an empty one as no cap', () => {
     render(<Harness><KernelGroup /></Harness>);
     expect(screen.getByRole('region', { name: '用量上限' })).toBeTruthy();

@@ -1,4 +1,4 @@
-// Browser-preview data of `stack.html#/bubble` (`demo=speech|thought|offer|reminder|done|error|look|confirm|confirm-danger|voice|mic|loading|hidden`,
+// Browser-preview data of `stack.html#/bubble` (`demo=speech|thought|offer|reminder|done|error|look|usage|confirm|confirm-danger|voice|mic|loading|hidden`,
 // `mode=input`); native never reads it.
 import type { StackPayload } from '../../../bridge';
 import type { useComm } from '../comm/useComm';
@@ -52,6 +52,7 @@ export function bubbleCards(demo: string | null): StackPayload | null {
     mic: { id: 'voice-hint', kind: 'notice', variant: 'voice', at: now, phase: 'mic_denied', title: '麦克风被拒', text: 'Agentic Complex 没有麦克风权限，按住说话用不了' },
     loading: { id: 'avatar-loading', kind: 'notice', variant: 'loading', at: now, phase: 'failed', title: '角色进程没能启动' },
     look: { id: `look-${now}`, kind: 'notice', variant: 'look', at: now, title: '已识读：Xcode — AppDelegate.swift' },
+    usage: { id: 'usage-d1', kind: 'notice', variant: 'usage', at: now, title: '今日费用 $4.12 / $5.00，已到上限的 82%' },
     confirm: approval(now),
     'confirm-danger': approval(now, true),
   };

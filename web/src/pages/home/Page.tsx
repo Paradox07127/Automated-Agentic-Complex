@@ -14,10 +14,10 @@ import { look, openQuickInput, stopSpeech, useDesktopOff } from '../../shell/des
 import { OPEN_PALETTE } from '../../shell/Layout';
 import { useGo, type PageId } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { offReason, routeOff, useVisibleRoutes } from '../../shell/registry';
+import { offReason, routeOff, switchRoute, useVisibleRoutes } from '../../shell/registry';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { Btn, Dialog, fxCalm, Stage3D, useGameClip } from '../../ui';
-import { CharCard, CloseKey, NewsBanner, PowerMark, TopIcon, WatchKey, type NewsItem } from '../../ui/game';
+import { CharCard, CloseKey, NewsBanner, TopIcon, WatchKey, type NewsItem } from '../../ui/game';
 import { nextReminder, reminderTime, runRows } from '../overview/briefModel';
 import { useNow } from '../overview/nav';
 import { isExpired } from '../overview/pending';
@@ -143,10 +143,16 @@ export function HomePage() {
   }, [watchIn]);
 
   const pages = (keys: readonly string[]) =>
-    keys.flatMap((id) => {
+    keys.flatMap((id): ListKey[] => {
       const r = listed(id);
       const closed = r && routeOff(r, plugins);
-      return r?.icon && !(closed && hideOff) ? [{ id, icon: r.icon, title: r.title, hotkey: r.hotkey, off: undefined, mark: closed ? <PowerMark state="off" compact reason={closed} /> : undefined, onClick: () => go({ page: id as PageId }) }] : [];
+      if (!r?.icon || (closed && hideOff)) return [];
+      const base = { id, icon: r.icon, title: r.title, hotkey: r.hotkey };
+      if (!closed) return [{ ...base, dormant: undefined, onClick: () => go({ page: id as PageId }) }];
+      // 任务 with 个人代理 off: today's runs are on 每日简报, which is on whenever this key shows.
+      if (id === 'tasks') return [{ ...base, dormant: undefined, onClick: () => go(resolveWorkRoute(plugins, { kind: 'jobs' })) }];
+      const plugin = (r.plugin ?? r.pluginsAny?.[0])!;
+      return [{ ...base, dormant: closed, onClick: () => go(switchRoute(plugin)) }];
     });
   const acts: Record<ActId, () => void> = {
     dispatch: () => setDraft(draftFor('role')),
@@ -158,14 +164,17 @@ export function HomePage() {
   const left = pages(LEFT);
   // A disabled read still returns what it cached while 档案 was on.
   const asks = plugins.light_ai ? (facts.data?.facts.filter(isCandidate).length ?? 0) : 0;
-  const right: ListKey[] = RIGHT.flatMap((k): ListKey[] => {
-    const { to } = k;
+  const keys: ListKey[] = RIGHT.flatMap((k): ListKey[] => {
+    const { to, plugin } = k;
     if ((k.dev && !dev) || (to && !listed(to.page)) || (k.id === 'time' && !plugins.screen_awareness)) return [];
-    const closed = k.plugin && !plugins[k.plugin] ? offReason(k.plugin) : undefined;
     const base = { id: k.id, icon: k.icon, title: k.title, hotkey: k.hotkey };
-    if (k.act) return [{ ...base, off: closed ?? (k.act in off ? off[k.act as keyof typeof off] : undefined), onClick: acts[k.act] }];
-    return [{ ...base, mark: closed ? <PowerMark state="off" compact reason={closed} /> : undefined, dot: k.id === 'facts' && asks > 0 ? `${asks} 条待处理` : undefined, onClick: () => to && go(to) }];
+    const cant = k.act && k.act in off ? off[k.act as keyof typeof off] : undefined;
+    if (plugin && !plugins[plugin] && !cant) return [{ ...base, dormant: offReason(plugin), onClick: () => go(switchRoute(plugin)) }];
+    if (k.act) return [{ ...base, off: cant, onClick: acts[k.act] }];
+    return [{ ...base, dot: k.id === 'facts' && asks > 0 ? `${asks} 条待处理` : undefined, onClick: () => to && go(to) }];
   });
+  // The keys of switched-off plug-ins go to the list's end, under what can be used now.
+  const right = [...keys.filter((k) => !k.dormant), ...keys.filter((k) => k.dormant)];
   const next = remindersOn && q.data ? nextReminder(snap.reminders, now) : null;
   const t0 = localMidnight(now);
   const delivered = deliveriesOn && q.data ? snap.deliveries.filter((d) => !d.redacted && d.produced_at >= t0).sort((a, b) => b.produced_at - a.produced_at)[0] : undefined;
@@ -266,7 +275,7 @@ export function HomePage() {
             <div className={styles.layer} style={z(40)} role="group" aria-label="主要页面">
               {left.map((t, i) => {
                 const k = leftKeys[i]!;
-                return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big icon={t.icon} title={t.title} hotkey={t.hotkey} mark={t.mark} g={LEFT_G[i]} onClick={t.onClick} />;
+                return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} g={LEFT_G[i]} onClick={t.onClick} />;
               })}
             </div>
             <RightList keys={right} scale={k} style={z(40)} />

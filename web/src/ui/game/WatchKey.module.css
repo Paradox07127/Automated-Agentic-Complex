@@ -61,6 +61,11 @@
   cursor: default;
 }
 
+/* Its plug-in is off: as dim as a disabled key at rest, lit like any key under the pointer. */
+.key[data-dormant]:not(:hover, :focus-visible) {
+  --dim: 0.45;
+}
+
 .key:focus-visible {
   outline: none;
 }

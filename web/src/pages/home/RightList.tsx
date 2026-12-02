@@ -15,6 +15,8 @@ export interface ListKey {
   off?: string | undefined;
   /** PowerMark compact: its plug-in is off, the key still opens the page. */
   mark?: ReactNode;
+  /** Its plug-in is off: drawn dim at the list's end, it opens the switch; the text says so on hover and to screen readers. */
+  dormant?: string | undefined;
   /** A red dot on the key, and on the line over or under the list while the key is out of view. */
   dot?: string | undefined;
   onClick: () => void;
@@ -130,6 +132,7 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
               title={key.title}
               hotkey={key.hotkey}
               off={key.off}
+              dormant={key.dormant}
               mark={key.mark}
               dot={key.dot}
               clip={{ top: C.y + LIST.top - box.top, bottom: C.y + LIST.bottom - box.top, fade: LIST.fade }}

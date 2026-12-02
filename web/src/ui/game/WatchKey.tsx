@@ -58,6 +58,8 @@ export interface WatchKeyProps {
   pressed?: boolean;
   /** 这台机器上做不了的原因；给了键就禁用 */
   off?: string | undefined;
+  /** 能力关着：键画暗、照样能点（去开关那一行）；字是悬停提示和读屏说明 */
+  dormant?: string | undefined;
   /** 名字后的小标（PowerMark compact：能力关着、键照样能点）；键上放不下状态词，只画图标 */
   mark?: ReactNode;
   /** 右上角的红点；字是它的读屏说明（如「3 条待确认」） */
@@ -78,7 +80,7 @@ const KEY_DEPTH = 24;
 const SHIFT_BIG = [1.85, 1.2] as const;
 const SHIFT_SQUARE = [-2.5, 0.25] as const;
 
-export function WatchKey({ box, pts, mid, big, compact, icon, title, hotkey, sub, pressed, off, mark, dot, clip, out, g, onClick }: WatchKeyProps) {
+export function WatchKey({ box, pts, mid, big, compact, icon, title, hotkey, sub, pressed, off, dormant, mark, dot, clip, out, g, onClick }: WatchKeyProps) {
   const hover = useKeyHover<HTMLButtonElement>();
   const [mx, my] = mid ?? [box.width / 2, box.height / 2];
   const place = placeAt(box);
@@ -92,8 +94,10 @@ export function WatchKey({ box, pts, mid, big, compact, icon, title, hotkey, sub
         data-compact={compact || undefined}
         aria-label={title}
         aria-pressed={pressed}
-        title={off}
+        aria-description={dormant}
+        title={off ?? dormant}
         disabled={!!off}
+        data-dormant={dormant ? '' : undefined}
         onClick={onClick}
         data-g="btn"
         {...hover}

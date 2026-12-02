@@ -224,18 +224,22 @@ describe('home right list keys', () => {
     }
   });
 
-  it('marks a page key 已关闭 while its plug-in is off and still opens it; leaves 时间 out without 屏幕感知', async () => {
+  it('draws a page key dim at the list end while its plug-in is off, opening its switch; leaves 时间 out without 屏幕感知', async () => {
     pluginsReset();
     setDevMode(false);
     const list = await mount();
+    const all = within(list).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
     for (const name of ['定时', '回顾', '角色当日动态']) {
       const b = key(list, name);
       expect(b.hasAttribute('disabled'), name).toBe(false);
-      expect(b.querySelector('[data-stub="PowerMark"]')?.getAttribute('aria-label'), name).toBe('已关闭');
+      expect(b.hasAttribute('data-dormant'), name).toBe(true);
+      expect(b.querySelector('[data-stub="PowerMark"]'), name).toBeNull();
+      expect(all.indexOf(name), name).toBeGreaterThan(all.indexOf('感知'));
     }
-    for (const name of ['档案', '外观', '能力']) expect(key(list, name).querySelector('[data-stub="PowerMark"]'), name).toBeNull();
+    for (const name of ['档案', '外观', '能力']) expect(key(list, name).hasAttribute('data-dormant'), name).toBe(false);
     expect(within(list).queryByRole('button', { name: '时间' })).toBeNull();
     fireEvent.click(key(list, '回顾'));
-    expect(query().get('view')).toBe('activity');
+    expect(query().get('group')).toBe('privacy');
+    expect(query().get('item')).toBe('plugins.screen_awareness');
   });
 });

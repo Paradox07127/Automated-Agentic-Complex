@@ -77,6 +77,16 @@ describe('the bubble draws native voice and loading cards', () => {
     expect(collapse).toHaveBeenCalledWith('voice-hint');
   });
 
+  it("shows the day's 80% usage notice as a 提醒 whose one button opens the cap's row", async () => {
+    const b = mountBubble();
+    const open = vi.spyOn(b.bridge.window, 'openMain').mockImplementation(() => {});
+    await b.cards([{ id: 'usage-1', kind: 'notice', variant: 'usage', at: NOW, title: '今日费用 $4.12 / $5.00，已到上限的 82%' }]);
+    const bubble = document.querySelector('[data-bubble][data-kind="remind"]') as HTMLElement;
+    within(bubble).getByText('今日费用 $4.12 / $5.00，已到上限的 82%');
+    fireEvent.click(within(bubble).getByRole('button', { name: '调整上限' }));
+    expect(open.mock.calls[0]![0]).toMatch(/settings\?group=kernel&item=capUsd/);
+  });
+
   it('shows a failed avatar with 重新启动', async () => {
     const b = mountBubble();
     const restart = vi.spyOn(b.bridge.supervisor, 'restart');

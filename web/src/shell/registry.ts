@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useDevMode } from './devMode';
-import type { PluginId, PluginState } from './plugins';
+import type { NavTarget } from './nav';
+import { pluginKey, type PluginId, type PluginState } from './plugins';
 import type { Demo, PageRoute } from './types';
 
 // Pages register themselves: adding src/pages/<id>/route.ts is enough, no shared file to edit.
@@ -38,6 +39,24 @@ export const SWITCH_NAME: Record<PluginId, string> = {
 
 /** Why an entry is 已关闭 while its plug-in is off. */
 export const offReason = (id: PluginId) => `已关闭：请在设置中开启「${SWITCH_NAME[id]}」`;
+
+/** The 设置 group holding each plug-in's switch. */
+const SWITCH_GROUP: Record<PluginId, 'perm' | 'privacy' | 'kernel'> = {
+  light_ai: 'kernel',
+  harness_bridge: 'kernel',
+  screen_awareness: 'privacy',
+  screen_reading: 'privacy',
+  daily_brief: 'privacy',
+  coding_sessions: 'privacy',
+  personal_agent: 'perm',
+  computer_use: 'perm',
+  external_access: 'perm',
+  motion_generation: 'perm',
+  motion_capture: 'perm',
+};
+
+/** The row of a plug-in's switch in 设置. */
+export const switchRoute = (id: PluginId): NavTarget => ({ page: 'settings', group: SWITCH_GROUP[id], item: pluginKey(id) });
 
 /** The reason a page's menu entry carries while its plug-in is off. */
 export function routeOff(r: PageRoute, plugins: PluginState): string | undefined {

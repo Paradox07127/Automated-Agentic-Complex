@@ -57,6 +57,10 @@ const RIGHT = [...ACTIONS, '定时', '档案', '回顾', '外观', '动作表', 
 /** Appended in 开发者模式. */
 const RIGHT_DEV = ['诊断', '对话轮次', '日志', '管线'];
 const noTime = RIGHT.filter((n) => n !== '时间');
+/** `list` with the keys of switched-off plug-ins moved to its end, as the home lists them. */
+const offLast = (list: string[], off: string[]) => [...list.filter((n) => !off.includes(n)), ...list.filter((n) => off.includes(n))];
+/** The keys each default-off plug-in owns. */
+const OWNED = { personal_agent: ['派发任务', '定时'], screen_reading: ['屏幕识读'], screen_awareness: ['回顾'], daily_brief: ['角色当日动态'] };
 
 describe('home route', () => {
   it('is the first page, so / lands on it, with ⌘0', () => {
@@ -462,12 +466,20 @@ describe('home with the plug-ins at their defaults', () => {
     setDevMode(false);
   });
 
-  it('keeps every action key, 派发任务 and 屏幕识读 off, and leaves out the 任务 key, 待处理, the banner, the report and the 每日简报 slot', async () => {
+  it('keeps every action key, moves 派发任务 and 屏幕识读 dim to the list end where they open their switches, and leaves out the 任务 key, 待处理, the banner, the report and the 每日简报 slot', async () => {
     mount();
     const main = await screen.findByRole('group', { name: '主要页面' });
     expect(names(main)).toEqual(LEFT('character', 'chat', 'memory'));
-    expect(names(screen.getByRole('group', { name: '工具' }))).toEqual(noTime);
-    for (const name of ['派发任务', '屏幕识读']) expect(screen.getByRole('button', { name }).hasAttribute('disabled')).toBe(true);
+    expect(names(screen.getByRole('group', { name: '工具' }))).toEqual(offLast(noTime, Object.values(OWNED).flat()));
+    for (const name of ['派发任务', '屏幕识读']) {
+      const b = screen.getByRole('button', { name });
+      expect(b.hasAttribute('disabled'), name).toBe(false);
+      expect(b.hasAttribute('data-dormant'), name).toBe(true);
+      expect(b.getAttribute('aria-description'), name).toMatch(/^已关闭：请在设置中开启/);
+    }
+    fireEvent.click(screen.getByRole('button', { name: '派发任务' }));
+    expect(window.location.hash).toMatch(/^#\/settings\?group=perm&item=plugins\.personal_agent/);
+    window.location.hash = '';
     expect(screen.getByRole('button', { name: title('settings') })).toBeTruthy();
     for (const gone of [/^待处理/, /^提醒：/, /^交付：/, '没有新消息', /^今日任务/, title('overview')]) expect(screen.queryByRole('button', { name: gone })).toBeNull();
     expect(screen.getByRole('button', { name: '打开对话' })).toBeTruthy();
@@ -520,7 +532,7 @@ describe('home with the plug-ins at their defaults', () => {
     for (const word of ['已连接', '读取中', '读取失败']) expect(within(clock).queryByText(word)).toBeNull();
   });
 
-  it('leaves the 任务 key out while 个人代理 and 每日简报 are off; with 每日简报 on it is marked 已关闭 by its icon alone and still opens; with 个人代理 on the mark goes', async () => {
+  it('leaves the 任务 key out while 个人代理 and 每日简报 are off; with 每日简报 on it carries no mark and opens 每日简报; with 个人代理 on it opens 任务', async () => {
     mount();
     expect(names(await screen.findByRole('group', { name: '主要页面' }))).toEqual(LEFT('character', 'chat', 'memory'));
     cleanup();
@@ -529,9 +541,11 @@ describe('home with the plug-ins at their defaults', () => {
     const main = await screen.findByRole('group', { name: '主要页面' });
     const key = within(main).getByRole('button', { name: title('tasks') });
     expect(key.hasAttribute('disabled')).toBe(false);
-    const mark = key.querySelector('[data-stub="PowerMark"]');
-    expect(mark?.getAttribute('aria-label')).toBe('已关闭');
-    expect(mark?.textContent).toBe('');
+    expect(key.querySelector('[data-stub="PowerMark"]')).toBeNull();
+    expect(key.hasAttribute('data-dormant')).toBe(false);
+    fireEvent.click(key);
+    expect(window.location.hash).toMatch(/^#\/overview/);
+    window.location.hash = '';
     for (const other of ['character', 'chat', 'memory']) expect(within(main).getByRole('button', { name: title(other) }).querySelector('[data-stub="PowerMark"]')).toBeNull();
     cleanup();
     pluginsOn('personal_agent');
@@ -543,8 +557,8 @@ describe('home with the plug-ins at their defaults', () => {
   it('offers 派发任务 with 个人代理 on and 日报与简报 off, and opens the dispatch dialog in place', async () => {
     pluginsOn('personal_agent');
     mount();
-    expect(names(await screen.findByRole('group', { name: '工具' }))).toEqual(noTime);
-    expect(screen.getByRole('button', { name: '派发任务' }).hasAttribute('disabled')).toBe(false);
+    expect(names(await screen.findByRole('group', { name: '工具' }))).toEqual(offLast(noTime, [...OWNED.screen_reading, ...OWNED.screen_awareness, ...OWNED.daily_brief]));
+    expect(screen.getByRole('button', { name: '派发任务' }).hasAttribute('data-dormant')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: '派发任务' }));
     const dialog = await screen.findByRole('dialog', { name: '新建任务' });
     expect(within(dialog).getByRole('button', { name: /派发/ })).toBeTruthy();
@@ -558,11 +572,12 @@ describe('home with the plug-ins at their defaults', () => {
     expect(screen.getByRole('button', { name: '提醒' })).toBeTruthy();
     expect(screen.getByRole('button', { name: title('overview') })).toBeTruthy();
     expect(await screen.findByRole('button', { name: /^今日任务/ }, { timeout: 3000 })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '派发任务' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: '派发任务' }).hasAttribute('data-dormant')).toBe(true);
     cleanup();
     pluginsOn('daily_brief', 'personal_agent', 'screen_reading');
     mount();
-    expect(names(await screen.findByRole('group', { name: '工具' }))).toEqual(noTime);
+    expect(names(await screen.findByRole('group', { name: '工具' }))).toEqual(offLast(noTime, OWNED.screen_awareness));
+    expect(screen.getByRole('button', { name: '派发任务' }).hasAttribute('data-dormant')).toBe(false);
     expect(names(screen.getByRole('group', { name: '主要页面' }))).toEqual(LEFT('character', 'chat', 'memory', 'tasks'));
   });
 

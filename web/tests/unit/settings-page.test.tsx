@@ -118,8 +118,15 @@ describe(' states and navigation', () => {
     expect(await screen.findByRole('region', { name: '当前内核' })).toBeTruthy();
   });
 
-  it('opens on 交流, marks the open group and switches group from the tabs', async () => {
+  it('opens on 常用 without the group tabs; 全部 opens on 交流, marks the open group and switches group from the tabs', async () => {
     await mount('');
+    const scope = await screen.findByRole('radiogroup', { name: '设置范围' });
+    expect(screen.queryByRole('tablist', { name: '设置分组' })).toBeNull();
+    for (const name of ['交流', '功能', 'AI', '显示与启动']) expect(await screen.findByRole('region', { name })).toBeTruthy();
+    const features = screen.getByRole('region', { name: '功能' });
+    expect(within(features).getByRole('button', { name: '前往「排除名单与允许名单」' })).toBeTruthy();
+    expect(within(features).queryByText('编码会话')).toBeNull();
+    await act(async () => fireEvent.click(within(scope).getByRole('radio', { name: '全部' })));
     const nav = await screen.findByRole('tablist', { name: '设置分组' });
     expect(within(nav).getByRole('tab', { name: /交流/ }).getAttribute('aria-selected')).toBe('true');
     expect(within(nav).getAllByRole('tab').map((t) => t.textContent?.replace(/[^一-龥A-Z]/g, '').slice(0, 3))).toEqual(['交流', '能力', '感知', '显示', '内核', '服务', '快捷键', '数据', '关于']);
