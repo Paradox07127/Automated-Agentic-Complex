@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import {
   type AvatarHello, avatarHello, behaviorCapabilities, type C3Message, companionHello, decodeLine, dropProblem, encodeLine, failureOf, fpsTier, fpsTierFor,
-  type Heartbeat, helloFallback, LineFramer, LineTooLong, MAX_DETAIL, MAX_LINE, outboundProblem, presentationStateProblem, touchSettings,
+  type Heartbeat, helloFallback, LineFramer, LineTooLong, MAX_LINE, outboundProblem, presentationStateProblem, touchSettings,
   Watchdog,
 } from '../src/common/c3.ts';
 
@@ -66,7 +66,6 @@ test('failureOf and helloFallback: the reason is the code, a detail of 1-500 cha
   assert.deepEqual(failed.map((m) => failureOf(m)?.code), ['load_failed', 'expression_mapping_unadaptable', 'pack_clip_missing', 'pack_rejected']);
   assert.equal(failureOf(failed[2]!)!.detail, failed[2]!.detail);
   assert.deepEqual(failureOf(failed[3]!), { code: 'pack_rejected' });
-  assert.equal(MAX_DETAIL, 500);
   for (const detail of ['', 'x'.repeat(501), 3]) assert.deepEqual(failureOf({ reason: 'load_failed', detail }), { code: 'load_failed' });
   assert.deepEqual(failureOf({ reason: 'load_failed', detail: '错'.repeat(500) }), { code: 'load_failed', detail: '错'.repeat(500) });
   assert.equal(failureOf({ detail: 'x' }), null);

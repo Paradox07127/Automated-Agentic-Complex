@@ -5,7 +5,7 @@ import { BridgeFailure, type Handler } from './bridge.ts';
 import type { ActionPlayed, ActionRow, C3Message } from './c3.ts';
 import { asObject } from './json.ts';
 
-export const DESKTOP_ACTIONS = ['look', 'hide', 'show', 'clickThroughAll', 'quiet', 'quietEnd', 'gift', 'freeRoam', 'resetPosition', 'resize', 'photo', 'quit',
+const DESKTOP_ACTIONS = ['look', 'hide', 'show', 'clickThroughAll', 'quiet', 'quietEnd', 'gift', 'freeRoam', 'resetPosition', 'resize', 'photo', 'quit',
   'resetBoxes', 'openStack', 'claimRitual', 'quickInput', 'talk', 'stopPlay', 'pose', 'framing', 'adjustCamera', 'openUnread'] as const;
 export type DesktopActionName = (typeof DESKTOP_ACTIONS)[number];
 

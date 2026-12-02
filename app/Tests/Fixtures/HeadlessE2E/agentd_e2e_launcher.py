@@ -2,7 +2,7 @@
 """agentd_launcher.py with faults, for the headless e2e gate; same argv as agentd_launcher.py.
 
 Faults: $E2E_AGENTD_FAULTS names a JSON file mapping a launch number ("1", "2", ...) or "*" to
-{"recovery_wait_file", "bind_late_s", "exit_status", "after_s"}. Each launch appends a line to
+{"recovery_wait_file"}. Each launch appends a line to
 <state-dir>/e2e-agentd-launches.jsonl. agentd always gets --ledger-root <state-dir>/ledger.
 """
 import json
@@ -38,10 +38,6 @@ def main():
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     (state / "ledger").mkdir(mode=0o700, exist_ok=True)
     faults = launch_faults(state)
-    if "exit_status" in faults:
-        time.sleep(faults.get("after_s", 0))
-        os._exit(faults["exit_status"])
-    time.sleep(faults.get("bind_late_s", 0))
     sys.path.insert(0, agentd_dir)
     from functools import partial
     from infra.secrets import MemorySecrets

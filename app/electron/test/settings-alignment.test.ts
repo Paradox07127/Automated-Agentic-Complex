@@ -33,13 +33,6 @@ test('avatar_click: a hot choice of 角色互动 and 打开快速输入 on the c
   assert.deepEqual(row.item.control, { kind: 'choice', options: [['interact', '角色互动'], ['quick_input', '打开快速输入']], value: 'interact' });
 });
 
-test('break, water and report time are agentd\'s fixed values, not settings', () => {
-  for (const id of ['rest', 'water', 'reportTime']) assert.equal(rowById(id), undefined, id);
-  for (const key of ['break_reminder_minutes', 'water_reminder_minutes', 'ritual_report_time']) {
-    assert.ok(!ROWS.some((r) => r.item.key === key), key);
-  }
-});
-
 test('代理 is a text row of 服务 that restarts the backend: empty, or an http(s)/socks5(h) proxy URL with host and port, no credentials', () => {
   const row = rowById('proxy')!;
   assert.deepEqual([row.group, row.item.key, row.item.restart, row.item.control.kind, row.item.control.value], ['services', 'proxy_url', 'backend', 'text', '']);

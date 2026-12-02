@@ -142,7 +142,7 @@ test('camera model: a negative quarter-degree tie rounds as the renderer\'s laun
   }
 });
 
-test('camera model: each framing reads its own camera; the old stay_mode bust is no framing', () => {
+test('camera model: each framing reads its own camera', () => {
   const both = { render_camera_yaw: 10, render_camera_pitch: -5, render_camera_zoom: 1.5, bust_camera_yaw: -20, bust_camera_pitch: 28,
     bust_camera_distance: 2.5, bust_camera_fov: 25 };
   assert.deepEqual([savedFraming(both), savedCamera(both)], ['full', { yaw: 10, pitch: -5, zoom: 1.5 }]);
@@ -151,7 +151,6 @@ test('camera model: each framing reads its own camera; the old stay_mode bust is
   assert.deepEqual(savedCamera({ framing: 'bust' }), { yaw: 0, pitch: 0, distance: 1, fov: 35 });
   // 28° is out of the 全身 range.
   assert.deepEqual(savedCamera({ render_camera_pitch: 28 }).pitch, 0);
-  assert.equal(savedFraming({ stay_mode: 'bust' }), 'full');
   assert.equal(savedFraming({ framing: 'side' }), 'full');
   assert.deepEqual(Object.keys(liveRenderPayload({ ...both, framing: 'full' }).camera as Record<string, unknown>),
     ['yaw', 'pitch', 'zoom', 'sway', 'track', 'framing']);

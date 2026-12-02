@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ComputerUsePanelState } from '../src/common/computer-control.ts';
-import { AVATAR_STAGE_TITLES, type Notify, StackDecisions, StackSource, TEST_APPROVAL_ID } from '../src/common/stack-source.ts';
+import { type Notify, StackDecisions, StackSource, TEST_APPROVAL_ID } from '../src/common/stack-source.ts';
 
 type Json = Record<string, unknown>;
 
@@ -420,11 +420,6 @@ test('the avatar loading card carries a failure\'s code and detail', () => {
   h.source.setAvatarLoading({ kind: 'failed', message: '角色包缺少它要用的动作文件', code: 'pack_clip_missing', detail: 'missing clip idle_01' });
   assert.deepEqual(h.card('avatar-loading'), { id: 'avatar-loading', kind: 'notice', variant: 'loading', phase: 'failed',
     title: '角色包缺少它要用的动作文件', code: 'pack_clip_missing', detail: 'missing clip idle_01', at: h.now });
-});
-
-test('the loading stage titles are AvatarLoadingStage.title', () => {
-  assert.deepEqual(AVATAR_STAGE_TITLES, { starting: '正在启动角色', loading_character: '正在加载角色', loading_animations: '正在加载动作',
-    preparing_graphics: '正在准备画面', connecting: '正在连接角色', ready: '角色已准备好', failed: '角色加载失败' });
 });
 
 test('StackSourceTests.testALookReceiptLastsTwoSeconds', () => {

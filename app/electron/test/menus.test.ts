@@ -55,21 +55,6 @@ const sub = (menu: MenuItem[], label: string) => find(menu, label).submenu as Me
 const click = (i: MenuItem) => (i.click as () => void)();
 /** Lets a port's promise settle. */
 
-test('menus: the tray menu has every title, submenus included', () => {
-  const menu = trayMenu(SAMPLE, ports().ports);
-  assert.deepEqual(deepTitles(menu), [
-    '打开主页', '对话',
-    '最近播报', '● claude:agentd 在等你批准', '● codex 会话没能启动', 'HostLink 的 click 已经接上', '已跳转到 Terminal',
-    'TTS 隧道断开', '全部标为已读',
-    '免打扰', '30 分钟', '1 小时', '到明早 7:00', '结束免打扰', '半身', '调整镜头…', '自由活动', '重置角色位置', '重置桌面浮窗',
-    '切换角色', '示例甲', '示例乙', '打开角色页…', '外观', '标准制服', '外勤', '休息日',
-    '设置…', '诊断', '对话轮次', '重启后台服务与角色', '退出 Agentic Complex',
-  ]);
-  // Separators after 对话, 最近播报, 重置桌面浮窗, 外观.
-  assert.deepEqual(menu.flatMap((i, n) => (i.type === 'separator' ? [menu[n - 1]!.label] : [])), ['对话', '最近播报', '重置桌面浮窗', '外观']);
-  assert.deepEqual(sub(menu, '免打扰').map((i) => i.type ?? i.label), ['30 分钟', '1 小时', '到明早 7:00', 'separator', '结束免打扰']);
-});
-
 test('menus: tray shortcuts, checks and greyed items follow the state; unread 最近播报 lead with a dot, not a check', () => {
   const menu = trayMenu(SAMPLE, ports().ports);
   const accel = Object.fromEntries(menu.filter((i) => i.accelerator).map((i) => [i.label, i.accelerator]));

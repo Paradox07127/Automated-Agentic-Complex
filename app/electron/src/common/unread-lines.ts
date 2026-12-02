@@ -3,7 +3,7 @@
 import { BridgeFailure } from './bridge.ts';
 import { asObject } from './json.ts';
 
-export const UNREAD_LIMIT = 5;
+const UNREAD_LIMIT = 5;
 
 /** protocol.ts `UnreadItem`. */
 export interface UnreadItem { kind: 'line' | 'thought'; id: string; text: string }

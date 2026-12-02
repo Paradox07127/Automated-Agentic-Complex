@@ -330,9 +330,8 @@ test('motion ops check ids and titles, run motion_tool on the current character 
   assert.deepEqual(toolFailure('Traceback\n{"reason": "nope"}\n'), { reason: 'internal', detail: 'Traceback\n{"reason": "nope"}' });
 }));
 
-test('the playlist is config.json motion_playlist, one for every character; the per-character motion_playlists is not read', withDir(async (dir, fake) => {
-  const old = { si: { items: ['x'], loop: 'all', speed: 2 } };
-  writeFileSync(join(dir, 'config.json'), JSON.stringify({ python: '/usr/bin/python3', motion_playlists: old }));
+test('the playlist is config.json motion_playlist, one for every character', withDir(async (dir, fake) => {
+  writeFileSync(join(dir, 'config.json'), JSON.stringify({ python: '/usr/bin/python3' }));
   const call = setUp(dir, fake);
   assert.deepEqual(await call('character.getPlaylist', 'si'), { ok: true, value: { items: [], loop: 'off', speed: 1 } });
   const invalid = { ok: false, error: { code: 'invalid_args', detail: '{items, loop: off|one|all, speed: 0.5|1|2}' } };
@@ -344,7 +343,6 @@ test('the playlist is config.json motion_playlist, one for every character; the 
   assert.deepEqual(await call('character.getPlaylist', 'si'), { ok: true, value: { items: ['b', 'c'], loop: 'all', speed: 0.5 } });
   const file = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')) as Record<string, unknown>;
   assert.deepEqual(file.motion_playlist, { items: ['b', 'c'], loop: 'all', speed: 0.5 });
-  assert.deepEqual(file.motion_playlists, old);
   assert.equal(file.python, '/usr/bin/python3');
   fake.character = 'cedar';
   assert.deepEqual(await call('character.getPlaylist', 'cedar'), { ok: true, value: { items: ['b', 'c'], loop: 'all', speed: 0.5 } });

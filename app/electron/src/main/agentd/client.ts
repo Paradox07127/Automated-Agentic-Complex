@@ -38,7 +38,7 @@ export function health(port: number): Promise<Health> {
 }
 
 /** Seconds without a byte before a request fails (C6 names no timeout of its own). */
-export const REQUEST_IDLE_TIMEOUT = 60;
+const REQUEST_IDLE_TIMEOUT = 60;
 
 export interface Reply {
   status: number;

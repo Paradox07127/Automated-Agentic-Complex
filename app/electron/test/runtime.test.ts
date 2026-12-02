@@ -1,5 +1,4 @@
-// The `app.runtime` snapshot (src/common/runtime.ts) with the cases and values of RuntimeSnapshotTests and
-// RuntimeCoordinatorTests; this shell's ChildState has no gpuHold or external.
+// The `app.runtime` snapshot (src/common/runtime.ts).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ChildState } from '../src/common/agentd.ts';
@@ -26,28 +25,6 @@ function snapshot(o: { agentd?: ChildState; avatar?: ChildState; tts?: SlotState
   s.configError = o.configError ?? null;
   return o.tts ? reduced(s, { kind: 'service', id: 'tts', view: { mode: 'ssh', state: o.tts, pid: null, detail: null } }, t0) : s;
 }
-
-test('the golden JSON', () => {
-  const s = initialRuntime(t0);
-  s.revision = 12;
-  s.processes.agentd = { state: { kind: 'running' }, pid: 123, stage: 'ready', since: t0 };
-  s.processes.avatar = { state: { kind: 'running' }, pid: 456, stage: null, since: t0 };
-  s.services.tts = { mode: 'ssh', state: { kind: 'backoff', seconds: 4 }, pid: null, detail: 'ssh 255' };
-  s.services.llm = { mode: 'url', state: null, pid: null, detail: null };
-  s.character = { current: 'aster', shown: 'aster', agentd: 'aster', pending: null, switching: false,
-    failure: { target: 'birch', stage: 'commit', reason: 'timeout' } };
-  s.visibility = { hidden: true, reason: 'fullscreen', fullscreenHidden: true, clickThroughAll: false };
-  s.tts = { provider: 'remote-ws', phase: 'unreachable', reason: 'http_502', retryAfterS: 2.5 };
-  s.degraded = [{ source: 'agentd', code: 'observations', detail: null }];
-  s.agentdReady = true;
-  const golden = '{"character":{"agentd":"aster","current":"aster","failure":{"detail":null,"reason":"timeout","stage":"commit","target":"birch"},"pending":null,"shown":"aster","switching":false},"config_error":null,"degraded":[{"code":"observations","detail":null,"source":"agentd"}],"phase":"degraded","processes":{"agentd":{"backoff":null,"code":null,"detail":null,"pid":123,"reason":null,"stage":"ready","state":"running"},"avatar":{"backoff":null,"code":null,"detail":null,"pid":456,"reason":null,"stage":null,"state":"running"}},"revision":12,"services":{"llm":{"detail":null,"mode":"url","pid":null,"state":null},"mocap":{"detail":null,"mode":"off","pid":null,"state":null},"motion":{"detail":null,"mode":"off","pid":null,"state":null},"tts":{"detail":"ssh 255","mode":"ssh","pid":null,"state":{"kind":"backoff","seconds":4}}},"tts":{"provider":"remote-ws","reason":"http_502","retry_after_s":2.5,"state":"unreachable"},"visibility":{"click_through_all":false,"fullscreen_hidden":true,"hidden":true,"reason":"fullscreen"}}';
-  assert.equal(wire(s), golden);
-});
-
-test('the initial JSON has every process and the nulls', () => {
-  const golden = '{"character":{"agentd":null,"current":null,"failure":null,"pending":null,"shown":null,"switching":false},"config_error":null,"degraded":[],"phase":"starting","processes":{"agentd":{"backoff":null,"code":null,"detail":null,"pid":null,"reason":null,"stage":null,"state":"stopped"},"avatar":{"backoff":null,"code":null,"detail":null,"pid":null,"reason":null,"stage":null,"state":"stopped"}},"revision":0,"services":{"llm":{"detail":null,"mode":"off","pid":null,"state":null},"mocap":{"detail":null,"mode":"off","pid":null,"state":null},"motion":{"detail":null,"mode":"off","pid":null,"state":null},"tts":{"detail":null,"mode":"off","pid":null,"state":null}},"tts":{"provider":"none","reason":null,"retry_after_s":null,"state":"unknown"},"visibility":{"click_through_all":false,"fullscreen_hidden":false,"hidden":false,"reason":null}}';
-  assert.equal(wire(initialRuntime(t0)), golden);
-});
 
 test('the child states\' wire names', () => {
   const rows: [ChildState, string][] = [

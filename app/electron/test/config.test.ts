@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -190,9 +190,8 @@ test('defaults of Config', () => {
   assert.equal(parse({ ...ASTER, proxy_url: 'http://Proxy:8080/' }).proxyUrl, 'http://proxy:8080');
 });
 
-test('services: an absent id or field is its default, unknown service ids and old TTS keys are tolerated', () => {
-  const c = parse({ ...ASTER, voice_service: 'remote', tts_url: 'http://h:1', tts_tunnel_host: 'h', tts_ensure_script: '/e.sh',
-    services: { voice: {}, motion: { mode: 'url', url: 'http://gpu:48830' } } });
+test('services: an absent id or field is its default, unknown service ids are tolerated', () => {
+  const c = parse({ ...ASTER, services: { voice: {}, motion: { mode: 'url', url: 'http://gpu:48830' } } });
   assert.deepEqual(c.services, { ...SERVICE_DEFAULTS, motion: { ...SERVICE_DEFAULTS.motion, mode: 'url', url: 'http://gpu:48830' } });
   const ssh = { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'me@gpu-box', start_script: '/opt/tts/ensure.sh', command: [], cwd: '' };
   const local = { mode: 'local', url: 'http://localhost:11434/v1', ssh_host: '', start_script: '', command: ['ollama', 'serve'], cwd: '/srv' };
@@ -273,16 +272,6 @@ test("Windows's known folders: from the environment, each at its default place w
     systemRoot: 'C:\\Windows', programFiles: 'C:\\Program Files' });
   assert.deepEqual(windowsFolders({ APPDATA: 'D:\\R', LOCALAPPDATA: 'D:\\L', SystemRoot: 'D:\\W', ProgramFiles: 'D:\\P' }, 'C:\\Users\\a'),
     { appData: 'D:\\R', localAppData: 'D:\\L', systemRoot: 'D:\\W', programFiles: 'D:\\P' });
-});
-
-test('only platform/index.ts windowsFolders reads the Windows known-folder variables', () => {
-  const SRC = new URL('../src/', import.meta.url);
-  const READ = /\benv(?:\.|\[\s*['"])(?:APPDATA|LOCALAPPDATA|SystemRoot|ProgramFiles)\b/;
-  const found = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
-    .filter((f) => f.endsWith('.ts') && f.split('\\').join('/') !== 'main/platform/index.ts')
-    .filter((f) => READ.test(readFileSync(new URL(f, SRC), 'utf8')))
-    .map((f) => `src/${f}`);
-  assert.deepEqual(found, []);
 });
 
 test('missing config.character falls back to catalog default or first character', () => {

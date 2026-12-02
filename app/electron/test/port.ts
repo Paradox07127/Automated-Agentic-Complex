@@ -19,7 +19,5 @@ async function claimPort(base: number, span: number): Promise<number> {
   throw new Error(`every test port of ${base}–${base + span - 1} is taken`);
 }
 
-/** agentd.integration.test.ts: 48970–49044. */
-export const integrationPort = (): Promise<number> => claimPort(48970, 75);
 /** e2e-headless.test.ts: 49045–49119. */
 export const e2ePort = (): Promise<number> => claimPort(49045, 75);

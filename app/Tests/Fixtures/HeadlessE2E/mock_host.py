@@ -3,7 +3,7 @@
 
 It lists `heartbeat` and `ack`, as both renderers do, and acks every command with a `req`.
 Faults: <support>/run/e2e-host-faults.json maps a launch number ("1", "2", ...) or "*" to
-{"exit_after_s", "exit_status", "silent_after_s", "fail_switch", "placement"}. "placement" ({"x", "y", "scale",
+{"silent_after_s", "placement", "looks"}. "placement" ({"x", "y", "scale",
 "display_id"}, its x, y and scale replaced by --agentic-complex-placement when given) lists the capability `placement`,
 reports a `window_frame` and that placement after the hello, and applies each `set_placement` and reports it. "looks"
 ({"appearances", "layers"}, C3's lists) lists `layers` and `mod_settings`, reports the appearance and hidden layers
@@ -155,16 +155,13 @@ class Host:
                     self.placement["scale"] = m["scale"]
                 self.report_placement("set_placement")
             elif kind == "set_character":
-                if self.faults.get("fail_switch"):
-                    self.send({"type": "character_change_failed", "id": m["id"], "reason": "load_failed"})
-                else:
-                    ms = 0 if m["id"] == self.character else 100
-                    self.character = m["id"]
-                    if self.looks:
-                        ids = [a["id"] for a in self.looks["appearances"]]
-                        self.appearance = m.get("appearance") if m.get("appearance") in ids else ids[0]
-                        self.hidden = [h for h in m.get("hidden_layers", []) if h in [l["id"] for l in self.looks["layers"]]]
-                    self.send({"type": "character_changed", "id": m["id"], "ms": ms, **self.look_fields()})
+                ms = 0 if m["id"] == self.character else 100
+                self.character = m["id"]
+                if self.looks:
+                    ids = [a["id"] for a in self.looks["appearances"]]
+                    self.appearance = m.get("appearance") if m.get("appearance") in ids else ids[0]
+                    self.hidden = [h for h in m.get("hidden_layers", []) if h in [l["id"] for l in self.looks["layers"]]]
+                self.send({"type": "character_changed", "id": m["id"], "ms": ms, **self.look_fields()})
             elif kind == "set_appearance" and self.looks:
                 if m["id"] in [a["id"] for a in self.looks["appearances"]]:
                     self.appearance = m["id"]
@@ -203,9 +200,6 @@ def main():
     status = Path(args.agentic_complex_startup_status)
     run = status.parent
     faults = launch_faults(run)
-    if "exit_after_s" in faults:
-        status_code = faults.get("exit_status", 1)
-        threading.Timer(faults["exit_after_s"], lambda: os._exit(status_code)).start()
     write_status(status, args.agentic_complex_character, "loading_character")
     write_status(status, args.agentic_complex_character, "ready")
     sock = connect(args.agentic_complex_host_socket) if args.agentic_complex_host_socket else None

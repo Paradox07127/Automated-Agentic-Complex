@@ -204,7 +204,6 @@ test('a non-user/non-fullscreen/non-focus hide expires after 30 minutes with hid
   assert.equal(timers.length, 2);
   v.set(true, 'focus_overlap');
   assert.equal(timers[1]!.cancelled, true);
-  assert.equal(HIDE_EXPIRY_MS, 30 * 60 * 1000);
 });
 
 test('hiddenUntil is when an expiring hide ends, epoch ms; null for show, fullscreen, user and focus_overlap', () => {

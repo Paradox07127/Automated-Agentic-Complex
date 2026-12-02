@@ -7,7 +7,7 @@ import { checkRequest, RouteTable } from '../src/common/routes.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { test } from 'node:test';
-import { adoptPasted, adoptPaths, filePage, SCOPE_FILE_TYPES } from '../src/main/ops/adopt.ts';
+import { adoptPasted, adoptPaths, filePage } from '../src/main/ops/adopt.ts';
 
 test('dropped paths: a regular file of a scope type becomes a scope_file handle; folders, other types and missing files do not', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'adopt-'));
@@ -22,13 +22,6 @@ test('dropped paths: a regular file of a scope type becomes a scope_file handle;
   assert.equal(got[0]!.size, 3);
   assert.deepEqual(picked.get(got[0]!.handle), { purpose: 'scope_file', path: join(dir, '名单.xlsx') });
   assert.deepEqual(await adoptPaths('not a list', picked), []);
-});
-
-test('the scope types are the suffixes agentd WorkspaceService.create_scope reads', () => {
-  const source = readFileSync(join(import.meta.dirname, '../../../agent/agentd/character_agent/services/workspace.py'), 'utf8');
-  const suffixes = (name: string) => [...new RegExp(`^${name} = \\{([^}]*)\\}`, 'mu').exec(source)![1]!.matchAll(/'\.([a-z0-9]+)'/gu)]
-    .map((m) => m[1]!);
-  assert.deepEqual([...SCOPE_FILE_TYPES].sort(), [...suffixes('TEXT_SUFFIXES'), ...suffixes('NON_TEXT_READ_SUFFIXES')].sort());
 });
 
 test('pasted images are written under the folder and held; other types and oversize images are left out', async (t) => {

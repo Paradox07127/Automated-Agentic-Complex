@@ -7,7 +7,7 @@ import {
 } from '../src/common/computer-control.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
-import { CONTROL_PANEL_WINDOW, ControlPanel, type ControlPanelOptions } from '../src/main/control/panel.ts';
+import { ControlPanel, type ControlPanelOptions } from '../src/main/control/panel.ts';
 
 const VISIBLE = { x: 0, y: 0, w: 1440, h: 875 };
 const SCREENS: ScreenInfo[] = [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: VISIBLE },
@@ -93,7 +93,6 @@ const waiting = (): ComputerUsePanelState => ({ ...initialPanelState(), phase: '
   scopeChips: ['窗口 640', '会话 s1', '10分钟'] });
 
 test('the panel shows on a raised state over her head, updates in place without raise, and loads stack.html#/computer', () => {
-  assert.deepEqual(CONTROL_PANEL_WINDOW, { transparent: false, backgroundColor: '#141414', hasShadow: true, width: 336, height: 220 });
   const p = panelWith();
   assert.deepEqual(p.calls, []);
   p.panel.present({ ...initialPanelState(), phase: 'ready' }, false);

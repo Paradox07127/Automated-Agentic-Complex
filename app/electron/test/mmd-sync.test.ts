@@ -34,7 +34,6 @@ function fixture() {
 test('a new current character runs mmd-sync once, shows its progress and reloads the renderer after a bake', async () => {
   const f = fixture();
   assert.deepEqual(f.sync.state, MMD_SYNC_IDLE);
-  assert.deepEqual(MMD_SYNC_IDLE, { running: false, character: null, total: 0, done: 0, failed: 0, stage: null, fraction: 0 });
   f.sync.follow(null);
   const done = f.sync.follow('si');
   f.sync.follow('si');

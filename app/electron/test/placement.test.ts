@@ -384,7 +384,7 @@ test('a display change sends the window back to its place, the default once its 
   }
 });
 
-test("testViewportAndPlacementPassedToUnity: fullscreen passes the launch display's placement between the viewport and the scale", () => {
+test("the renderer's arguments: fullscreen passes the launch display's placement between the viewport and the scale", () => {
   const s = placer([main, side]);
   const dir = mkdtempSync(join(tmpdir(), 'a-'));
   try {

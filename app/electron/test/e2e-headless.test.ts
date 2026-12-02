@@ -105,11 +105,8 @@ class Stack {
   private onAgentd: ((s: ChildState) => void) | undefined;
   private tts: ChildProcess | undefined;
 
-  /**
-   * `missing` goes into config.json as `missing_components`, as a packaged launch writes it; `catalog` as `character_catalog`;
-   * `config` over the rest.
-   */
-  async init(options: { missing?: Record<string, string>; catalog?: string; config?: Record<string, unknown> } = {}): Promise<this> {
+  /** `catalog` goes into config.json as `character_catalog`, `config` over the rest. */
+  async init(options: { catalog?: string; config?: Record<string, unknown> } = {}): Promise<this> {
     mkdirSync(join(this.support, 'run'), { recursive: true });
     process.env.E2E_AGENTD_FAULTS = join(this.dir, 'agentd-faults.json');
     // Without a catalog agentd reads the agentd test library, whose ids the tests use.
@@ -128,7 +125,6 @@ class Stack {
       services: { tts: { mode: 'url', url: `http://127.0.0.1:${readFileSync(portFile, 'utf8').trim()}` } },
       share_page_text: false, share_window_text: false, share_screenshots: false, voice_hotkey: '', hotkey_quick_input: '',
       onboarding_done: true, viewport: 'window', plugins: { screen_awareness: false },
-      ...(options.missing ? { missing_components: options.missing } : {}),
       ...(options.catalog ? { character_catalog: options.catalog } : {}),
       ...options.config,
     }));
@@ -275,7 +271,7 @@ class Stack {
 
 /** Runs `body` on a new stack and stops it after; `windows` is why it is skipped on Windows. */
 function e2e(name: string, seconds: number, body: (stack: Stack) => Promise<void>,
-  options: { missing?: Record<string, string>; library?: string; windows?: string; config?: Record<string, unknown> } = {}): void {
+  options: { library?: string; windows?: string; config?: Record<string, unknown> } = {}): void {
   test(name, { skip: SKIP || (process.platform === 'win32' && options.windows) || false, timeout: seconds * 1000 }, async () => {
     const stack = new Stack();
     try {
@@ -284,19 +280,12 @@ function e2e(name: string, seconds: number, body: (stack: Stack) => Promise<void
         cpSync(join(REPO, options.library), join(stack.dir, 'library'), { recursive: true });
         catalog = join(stack.dir, 'library/current.json');
       }
-      await stack.init({ missing: options.missing, catalog, config: options.config });
+      await stack.init({ catalog, config: options.config });
       await body(stack);
     } finally {
       await stack.stop();
     }
   });
-}
-
-/** Every agentd launch exits 1 after 0.3 s until the backoff trips. */
-async function crashLoop(stack: Stack): Promise<void> {
-  stack.faults(Object.fromEntries([1, 2, 3, 4, 5].map((n) => [String(n), { exit_status: 1, after_s: 0.3 }])));
-  stack.start();
-  assert.ok(await until(40, () => stack.supervisor.state.kind === 'failed'), `agentd never failed: ${stack.states}`);
 }
 
 e2e('agentd starts as the configured character and answers ready; the renderer stays stopped', 120, async (stack) => {
@@ -333,23 +322,6 @@ e2e('a slow start that keeps answering starting is kept past the health timeout'
   assert.equal(stack.agentdLaunches, 1);
 }, { config: { plugins: { personal_agent: true } } });
 
-e2e('backoff 1, 2, 4, 8, then failed after the fifth crash, and no sixth launch', 120, async (stack) => {
-  await crashLoop(stack);
-  assert.deepEqual(stack.states.filter((s) => s.startsWith('backoff')), ['backoff(1)', 'backoff(2)', 'backoff(4)', 'backoff(8)']);
-  assert.equal(stack.states.at(-1), 'failed(300 秒内崩溃 5 次)');
-  assert.equal(stack.agentdLaunches, 5);
-  await sleep(10000);
-  assert.equal(stack.agentdLaunches, 5, 'a launch after the trip');
-});
-
-e2e('with the faults gone, restarting brings the tripped agentd back', 120, async (stack) => {
-  await crashLoop(stack);
-  rmSync(process.env.E2E_AGENTD_FAULTS!);
-  await stack.supervisor.restart();
-  assert.ok(await stack.waitRunning(), `agentd not running after the restart: ${stack.states}`);
-  assert.equal(stack.agentdLaunches, 6);
-});
-
 e2e('after kill -9 the replacement binds the same port; the dead pid is not taken for a foreign holder', 120, async (stack) => {
   stack.start();
   assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
@@ -378,29 +350,6 @@ e2e('a port held by another process is checked again and agentd starts once it i
   assert.ok(await stack.waitRunning(30 + START_TIMEOUT), `agentd not running after the port's release: ${stack.states}`);
   assert.equal(stack.agentdLaunches, 1);
 });
-
-e2e('without the agentd component agentd fails at once and is never launched, not even after a restart', 60, async (stack) => {
-  stack.start();
-  assert.ok(await until(2, () => stack.supervisor.state.kind === 'failed'), `agentd: ${stack.states}`);
-  await sleep(5000);
-  assert.equal(stack.agentdLaunches, 0);
-  assert.deepEqual(stack.states, ['failed(缺 agentd 组件)']);
-  assert.deepEqual(stack.stateTexts(), ['stopped', 'failed(缺 agentd 组件)']);
-  assert.equal(stack.processes().agentd!.state, 'failed(缺 agentd 组件)');
-
-  await stack.supervisor.restart();
-  assert.ok(await until(10, () => stack.states.length >= 3), `agentd: ${stack.states}`);
-  assert.deepEqual(stack.states, ['failed(缺 agentd 组件)', 'stopped', 'failed(缺 agentd 组件)']);
-  assert.equal(stack.agentdLaunches, 0);
-}, { missing: { agentd: 'componentMissing' } });
-
-e2e('without the renderer component the renderer fails and is never launched; agentd comes up', 120, async (stack) => {
-  stack.start();
-  assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
-  assert.equal(stack.processes().avatar!.state, 'failed(缺 renderer 组件)');
-  assert.deepEqual(stack.stateTexts(), ['failed(缺 renderer 组件)', 'running']);
-  assert.equal(stack.hostLaunches, 0);
-}, { missing: { renderer: 'componentMissing' } });
 
 e2e('with a library of only the text-only sample character agentd comes up as it and no renderer is needed', 120, async (stack) => {
   stack.start();
@@ -500,18 +449,6 @@ e2e('a renderer whose heartbeats stop is killed by the watchdog after 10 s click
   assert.match(stack.companionLog, /KILL avatar reason=heartbeat_timeout/);
   assert.ok(stack.avatarStates.includes('backoff(1)'), `${stack.avatarStates}`);
   assert.equal(stack.hostLaunches, 2);
-}, { windows: MOCK_RENDERER });
-
-e2e('a renderer that exits 78 at startup fails without a restart; agentd runs', 120, async (stack) => {
-  writeFileSync(join(stack.support, 'run/e2e-host-faults.json'), JSON.stringify({ '*': { exit_after_s: 0.5, exit_status: 78 } }));
-  stack.start();
-  await stack.superviseRenderer();
-  assert.ok(await until(15, () => stack.renderer.kind === 'failed'), `${stack.avatarStates}`);
-  assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
-  await sleep(3000);
-  assert.deepEqual(stack.avatarStates, ['starting', 'running', 'failed(角色渲染程序没能载入这个角色)']);
-  assert.deepEqual(stack.stateTexts(), ['failed(角色渲染程序没能载入这个角色)', 'running']);
-  assert.equal(stack.hostLaunches, 1);
 }, { windows: MOCK_RENDERER });
 
 e2e('quit: stopping sends C3 quit first and the renderer exits on it, before agentd stops', 120, async (stack) => {

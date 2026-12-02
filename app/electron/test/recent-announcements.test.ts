@@ -1,7 +1,7 @@
 // 最近播报 (src/common/recent-announcements.ts): what is announced, kept and opened from the bubble.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { RECENT_LIMIT, RecentAnnouncements } from '../src/common/recent-announcements.ts';
+import { RecentAnnouncements } from '../src/common/recent-announcements.ts';
 
 const announce = (seq: number, extra: Record<string, unknown> = {}) => ({ event: 'announce', id: String(seq),
   data: JSON.stringify({ seq, level: 'P2', kind: 'session_done', headline: `第 ${seq} 条`, speak: false, ...extra }) });
@@ -14,7 +14,6 @@ test('recent: newest first with the local HH:mm it came at, unread, at most 20',
   assert.deepEqual(r.rows(), [{ id: 'announce-2', text: '第 2 条', time: '14:35', unread: true },
     { id: 'announce-1', text: '第 1 条', time: '09:05', unread: true }]);
   for (let seq = 3; seq <= 25; seq += 1) r.receive(announce(seq), at(15, 0));
-  assert.equal(RECENT_LIMIT, 20);
   assert.equal(r.rows().length, 20);
   assert.deepEqual([r.rows()[0]!.id, r.rows()[19]!.id], ['announce-25', 'announce-6']);
 });

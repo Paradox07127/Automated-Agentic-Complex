@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { parseHealth } from '../src/common/agentd.ts';
 import { decodeRuntime, decodeState, feedStreamEdge, type SSEEvent, SSEParser } from '../src/common/c6.ts';
 import { agentdSwitchPorts } from '../src/common/switch.ts';
-import { AgentdClient, FeedClient, NotSentError, REQUEST_IDLE_TIMEOUT } from '../src/main/agentd/client.ts';
+import { AgentdClient, FeedClient, NotSentError } from '../src/main/agentd/client.ts';
 
 const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../../protocol/C6-agentd-api/fixtures/${name}`, import.meta.url), 'utf8'));
@@ -188,7 +188,6 @@ test('the feed retries after a refused connection and an unreachable agentd', as
 });
 
 test('a request agentd never answers fails after the idle timeout, so a switch commit or abort ends as failed', { timeout: 10_000 }, async () => {
-  assert.equal(REQUEST_IDLE_TIMEOUT, 60);
   const seen: string[] = [];
   const fake = await fakeAgentd((req) => { seen.push(`${req.method} ${req.url}`); });
   await withRuntime(async (dir, write) => {

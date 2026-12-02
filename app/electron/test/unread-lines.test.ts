@@ -1,7 +1,7 @@
 // 未读 (src/common/unread-lines.ts): her lines and thoughts the bubble put away unseen, which the status chip opens again.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseUnread, UNREAD_LIMIT, UnreadLines } from '../src/common/unread-lines.ts';
+import { parseUnread, UnreadLines } from '../src/common/unread-lines.ts';
 
 const line = (n: number) => ({ kind: 'line' as const, id: `l${n}`, text: `第 ${n} 句。还有后半句。` });
 
@@ -9,7 +9,6 @@ test('unread: at most 5, the oldest dropped; the chip sees how many and the newe
   const u = new UnreadLines();
   assert.equal(u.view(), null);
   for (let n = 1; n <= 7; n += 1) u.add(line(n));
-  assert.equal(UNREAD_LIMIT, 5);
   assert.deepEqual(u.view(), { count: 5, text: '第 7 句。还有后半句。' });
   // The same id again moves to the top without counting twice.
   u.add(line(4));

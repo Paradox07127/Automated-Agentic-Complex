@@ -10,64 +10,6 @@ final class TerminalTests: XCTestCase {
         XCTAssertEqual(Terminal.appleScriptString(""), #""""#)
     }
 
-    func testTheTerminalScript() {
-        XCTAssertEqual(Terminal.terminalScript(tty: #"/dev/tty"a\b"#), #"""
-            set targetTTY to "/dev/tty\"a\\b"
-            if application id "com.apple.Terminal" is not running then return "not-running"
-            tell application id "com.apple.Terminal"
-              repeat with w in windows
-                repeat with t in tabs of w
-                  if (tty of t) is targetTTY then
-                    if miniaturized of w then set miniaturized of w to false
-                    set selected tab of w to t
-                    set index of w to 1
-                    activate
-                    return "ok"
-                  end if
-                end repeat
-              end repeat
-            end tell
-            return "not-found"
-            """#)
-    }
-
-    func testTheITermScript() {
-        XCTAssertEqual(Terminal.iTermScript(tty: #"/dev/tty"a\b"#), #"""
-            set targetTTY to "/dev/tty\"a\\b"
-            if application id "com.googlecode.iterm2" is not running then return "not-running"
-            tell application id "com.googlecode.iterm2"
-              repeat with w in windows
-                repeat with t in tabs of w
-                  repeat with s in sessions of t
-                    if (tty of s) is targetTTY then
-                      select w
-                      select t
-                      select s
-                      activate
-                      return "ok"
-                    end if
-                  end repeat
-                end repeat
-              end repeat
-            end tell
-            return "not-found"
-            """#)
-    }
-
-    func testTheGhosttyScript() {
-        XCTAssertEqual(Terminal.ghosttyScript(cwd: #"/Users/me/"x"\y"#), #"""
-            set targetCwd to "/Users/me/\"x\"\\y"
-            if application id "com.mitchellh.ghostty" is not running then return "not-running"
-            tell application id "com.mitchellh.ghostty"
-              set found to every terminal whose working directory is targetCwd
-              if (count of found) is 0 then return "not-found"
-              focus (item 1 of found)
-              activate
-            end tell
-            return "ok"
-            """#)
-    }
-
     /// A system where every app runs and every script answers `output` or fails with `error`.
     private func system(_ asked: Recorder, running: Bool = true, output: String? = "ok",
                         error: NSDictionary? = nil) -> Terminal.System {

@@ -3,7 +3,7 @@
 import type { MenuAnnouncement } from './menus.ts';
 import type { StreamEvent } from './page.ts';
 
-export const RECENT_LIMIT = 20;
+const RECENT_LIMIT = 20;
 
 interface Entry { id: string; text: string; at: number; sessionId: string | null; unread: boolean }
 

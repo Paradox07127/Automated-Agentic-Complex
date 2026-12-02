@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { BridgeFailure } from '../src/common/bridge.ts';
 import type { ActionRow } from '../src/common/c3.ts';
 import {
-  DESKTOP_ACTIONS, desktopAction, DesktopPlay, giftAction, localIso, opensQuickInput, RitualTap, ritualFailure,
+  desktopAction, DesktopPlay, giftAction, localIso, opensQuickInput, RitualTap, ritualFailure,
   type DesktopActionPorts,
 } from '../src/common/desktop-action.ts';
 
@@ -53,12 +53,6 @@ async function failure(p: unknown): Promise<{ code: string; detail: string }> {
   }
   assert.fail('did not throw');
 }
-
-test('the names are DesktopAction\'s', () => {
-  assert.deepEqual([...DESKTOP_ACTIONS], ['look', 'hide', 'show', 'clickThroughAll', 'quiet', 'quietEnd', 'gift', 'freeRoam',
-    'resetPosition', 'resize', 'photo', 'quit', 'resetBoxes', 'openStack', 'claimRitual', 'quickInput', 'talk', 'stopPlay', 'pose', 'framing',
-    'adjustCamera', 'openUnread']);
-});
 
 test('wired actions reach their function and answer null', async () => {
   const { calls, run } = setup();

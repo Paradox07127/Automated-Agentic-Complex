@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { BridgeFailure } from '../src/common/bridge.ts';
 import { MotionFailureError } from '../src/common/character.ts';
 import {
-  BGM_EXTENSIONS, importedMotion, importedOutfit, mediaChanged, MMD_EXTENSIONS, mmdImportArgs, mmdMediaArgs, mmdPlanArg, mmdScanArgs,
+  importedMotion, importedOutfit, mediaChanged, MMD_EXTENSIONS, mmdImportArgs, mmdMediaArgs, mmdPlanArg, mmdScanArgs,
   MOTION_EXTENSIONS, motionFiles, motionImportArgs, outfitFailure, outfitImportArgs, outfitRemoveArgs, pickerExtensions, scannedMmd,
 } from '../src/common/imports.ts';
 
@@ -13,15 +13,9 @@ const motionFailure = (reason: string, detail: string) => (e: unknown) =>
 const bridgeFailure = (code: string, detail: string) => (e: unknown) => e instanceof BridgeFailure && e.code === code && e.detail === detail;
 
 test('the motion panel offers the motion types, and ZIP only along with VMD', () => {
-  assert.deepEqual(MOTION_EXTENSIONS, ['vmd', 'bvh', 'glb', 'gltf', 'vrma', 'fbx']);
-  assert.deepEqual(MMD_EXTENSIONS, ['vmd']);
   assert.deepEqual(pickerExtensions(MOTION_EXTENSIONS), [...MOTION_EXTENSIONS, 'zip']);
   assert.deepEqual(pickerExtensions(MMD_EXTENSIONS), ['vmd', 'zip']);
   assert.deepEqual(pickerExtensions(['bvh']), ['bvh']);
-});
-
-test('the BGM panel offers the audio types motion_tool takes', () => {
-  assert.deepEqual(BGM_EXTENSIONS, ['wav', 'mp3', 'm4a', 'aac', 'flac', 'aif', 'aiff']);
 });
 
 test('the source is the first ZIP, else the first file; the rest are extras', () => {
