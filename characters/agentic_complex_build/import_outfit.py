@@ -835,13 +835,19 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, mapping,
     return rows, assigned, warnings
 
 
+def mip_limit(blob):
+    """The most mip levels a texture of `blob`'s size has, down to 1x1."""
+    return max(blob.width, blob.height).bit_length()
+
+
 def fill_mips(short, blob_of, warnings):
     """Give the one-level texture of each (file, levels) of `short` the levels its template slots have, wherever it is held
     (short's (dict, key) pairs); blob_of(file) is its TextureBlob. A format texture_mips cannot encode keeps its one level,
     warned needs_mips."""
     warnings += ['needs_mips:'+f for f in dict.fromkeys(f for f, _ in short) if blob_of(f).rd_format_name not in texture_mips.CODECS]
     jobs = [k for k in short if blob_of(k[0]).rd_format_name in texture_mips.CODECS]
-    for k, blob in zip(jobs, texture_mips.fill_all([(blob_of(f), n) for f, n in jobs])):
+    # A texture smaller than its slot's template has fewer levels than the template's chain.
+    for k, blob in zip(jobs, texture_mips.fill_all([(blob_of(f), min(n, mip_limit(blob_of(f)))) for f, n in jobs])):
         for held, key in short[k]:held[key] = blob
 
 

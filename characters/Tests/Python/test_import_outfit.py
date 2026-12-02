@@ -789,6 +789,13 @@ class ImportOutfitTests(unittest.TestCase):
         report = self.eff_import(ini=ini)[0]
         self.assertIn('eff_material_other:PartA', report['warnings'])
 
+    def test_a_texture_smaller_than_its_slot_gets_no_more_levels_than_its_size_has(self):
+        path = self.root/'small.dds'; path.write_bytes(dds(4, 4, 99, fill=24))
+        blob = efmi_mod.read_dds(path, 'srgb'); held, warnings = {'slot': blob}, []
+        # A 4x4 texture has 3 levels (4, 2, 1) whatever its slot's template holds.
+        import_outfit.fill_mips({('small.dds', 5): [(held, 'slot')]}, {'small.dds': blob}.get, warnings)
+        self.assertEqual(([m['width'] for m in held['slot'].mips], warnings), ([4, 2, 1], []))
+
     def test_an_eff_texture_of_one_level_gets_the_levels_of_its_slot(self):
         glow = dds(8, 8, 95, fill=24)
         ini = EFF_INI.replace('texture._MetallicGlossMap=TextureGloss', 'texture._MetallicGlossMap=TextureGloss\ntexture._EmissionMap=TextureGlow')
