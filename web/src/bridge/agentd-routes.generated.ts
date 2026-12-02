@@ -94,7 +94,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/character/local-kernels', templates: ['/character/local-kernels'], class: 'read', surfaces: ['main', 'onboarding'] },
   { method: 'GET', path: '/character/acp/agents', templates: ['/character/acp/agents'], class: 'read', surfaces: ['main'], plugin: 'harness_bridge' },
   { method: 'GET', path: '/agent/scopes', templates: ['/agent/scopes'], class: 'read', surfaces: ['main', 'stack'], plugin: 'personal_agent' },
-  { method: 'GET', path: '/agent/web-search', templates: ['/agent/web-search'], class: 'read', surfaces: ['main'] },
+  { method: 'GET', path: '/agent/web-search', templates: ['/agent/web-search'], class: 'read', surfaces: ['main'], response: 'agent-web-search.json' },
   { method: 'GET', path: '/agent/runs', templates: ['/agent/runs'], class: 'read', surfaces: ['main'], plugin: 'personal_agent' },
   { method: 'GET', path: '^/agent/runs/([A-Za-z0-9_-]{1,128})/items$', templates: ['/agent/runs/:run_id/items'], class: 'read', surfaces: ['main'], plugin: 'personal_agent' },
   { method: 'GET', path: '/memory/runs', templates: ['/memory/runs'], class: 'read', surfaces: ['main'], plugin: 'light_ai' },
@@ -1544,6 +1544,9 @@ export interface CharacterRuntimeResponse {
   }>;
 }
 
+/** protocol/C6-agentd-api/fixtures/agent-web-search.json */
+export interface AgentWebSearchResponse { provider: string | null; url: string | null; key_set: boolean }
+
 /** protocol/C6-agentd-api/fixtures/agent-goals.json */
 export interface AgentGoalsResponse {
   goals: Array<{
@@ -1856,6 +1859,7 @@ export interface AgentdResponses {
   'GET /conversations': ConversationsResponse;
   'GET /conversations/:conversation_id/turns': ConversationsTurnsResponse;
   'GET /character/runtime': CharacterRuntimeResponse;
+  'GET /agent/web-search': AgentWebSearchResponse;
   'GET /agent/goals': AgentGoalsResponse;
   'GET /agent/jobs': AgentJobsResponse;
   'GET /agent/tasks': AgentTasksResponse;

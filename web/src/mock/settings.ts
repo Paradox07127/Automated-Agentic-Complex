@@ -338,6 +338,7 @@ export const routes: MockRoute[] = [
     },
   },
   { method: 'GET', path: '/agent/scopes', handler: () => ok({ scopes: SCOPES }) },
+  { method: 'GET', path: '/agent/web-search', handler: () => ok({ provider: null, url: null, key_set: false }) },
   {
     method: 'POST',
     path: '/agent/scopes',

@@ -1,5 +1,6 @@
 {
   "nullable": {
+    "agent-web-search.json": ["provider", "url"],
     "user-now.json": ["snapshot.typing", "snapshot.flags.focused", "snapshot.overrides.dnd_until", "snapshot.absence"],
     "diag-state.json": [
       "hooks.*.installed", "hooks.*.last_at", "turn.turn_id", "turn.trace_id", "turn.source", "turn.generation",
