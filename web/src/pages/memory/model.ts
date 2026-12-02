@@ -78,7 +78,6 @@ export function useSpark(f: Fact, now: number): number[] {
 
 /** agentd keeps the latest RECENT_USES (5) uses per fact; a full list means 5 or more. */
 export const RECENT_CAP = 5;
-export const useCount = (f: Fact) => (f.uses.length >= RECENT_CAP ? `${RECENT_CAP}+` : String(f.uses.length));
 /** 「近 14 天用到 N 次」's N: uses of the last 14 days, 5+ once the kept list is full; null when there are none. */
 export function recentText(f: Fact, now: number): string | null {
   const n = sum(useSpark(f, now));

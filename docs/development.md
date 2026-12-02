@@ -128,7 +128,7 @@ npm --prefix web run check             # tsc --noEmit（strict）
 npm --prefix web run build             # 产出 dist/main.html、dist/stack.html
 npm --prefix web test                  # vitest 单测
 npm --prefix web run check:copy        # 上屏文字检查
-npm --prefix web run check:boundary    # 演示边界检查
+npm --prefix web run check:boundary    # 演示边界检查（门禁里由 web-unit 的 tests/unit/check-boundary.test.ts 跑）
 npm --prefix web run check:routes      # 路由契约检查
 npm --prefix web run e2e:smoke         # Playwright（Chromium）；设 EF_SHOTS=1 才截图到 .shots/
 npm --prefix web run e2e               # 全部 e2e

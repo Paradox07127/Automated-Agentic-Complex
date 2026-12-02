@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { clockTickLabel, fraction, linePath, logPos, niceStep, niceTicks, offsetTickLabel, offsetTicks, timeStep, timeTicks, usageLevel } from '../../src/charts/scale';
+import { fraction, linePath, niceStep, niceTicks, offsetTickLabel, offsetTicks, usageLevel } from '../../src/charts/scale';
 import { meterLevel } from '../../src/charts/BracketMeter';
 import { barListRows } from '../../src/charts/BarList';
 import { chainStates } from '../../src/charts/NodeChain';
 
-const at = (h: number, m: number) => new Date(2026, 9, 29, h, m).getTime();
 const isNice = (step: number) => {
   const m = step / 10 ** Math.floor(Math.log10(step) + 1e-9);
   return [1, 2, 5].some((k) => Math.abs(m - k) < 1e-9);
@@ -30,30 +29,12 @@ describe('tick calculation', () => {
     for (const v of t) expect(v >= 3 && v <= 47).toBe(true);
   });
 
-  it('aligns time ticks to local clock steps', () => {
-    const ticks = timeTicks(at(8, 0), at(15, 0));
-    expect(ticks.length).toBeLessThanOrEqual(6);
-    expect(ticks.map((t) => clockTickLabel(t, timeStep(at(15, 0) - at(8, 0))))).toEqual(['08:00', '10:00', '12:00', '14:00']);
-    for (const t of ticks) expect(new Date(t).getMinutes()).toBe(0);
-    const day = timeTicks(at(0, 0), at(14, 32));
-    expect(day.length).toBeLessThanOrEqual(6);
-    expect(day.every((t) => t >= at(0, 0) && t <= at(14, 32))).toBe(true);
-  });
-
   it('labels relative axes in ms/s under a minute and mm:ss above', () => {
     expect(offsetTicks(3100)).toEqual([0, 1000, 2000, 3000]);
     expect(offsetTickLabel(0, 3100)).toBe('0 ms');
     expect(offsetTickLabel(1000, 3100)).toBe('1.0 s');
     expect(offsetTickLabel(120_000, 180_000)).toBe('02:00');
     expect(offsetTicks(180_000).length).toBeLessThanOrEqual(6);
-  });
-
-  it('maps durations on the log axis and clamps outside 100 ms – 1 min', () => {
-    expect(logPos(100)).toBe(0);
-    expect(logPos(60_000)).toBe(1);
-    expect(logPos(10)).toBe(0);
-    expect(logPos(10 ** 6)).toBe(1);
-    expect(logPos(1000)).toBeGreaterThan(logPos(900));
   });
 
   it('paints an isolated value of a broken line as a zero-length dot', () => {

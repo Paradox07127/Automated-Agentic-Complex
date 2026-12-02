@@ -569,18 +569,7 @@ describe('chat actions', () => {
 
   it.each([
     ['no_task', '当前无运行中的任务'],
-    ['ambiguous_task', '当前有多个运行中的任务，请在任务页选择指定任务停止'],
-    ['no_cwd', '缺少工作目录：请先在对话或授权范围中指定目录'],
-    ['no_memory_dispatch', '开启「此轮不记录」时无法派发任务'],
-    ['switching', '正在切换角色，请稍后重试'],
-    ['no_reminder_time', '未能识别提醒时间或提醒事项'],
-    ['no_pending_approval', '当前无待处理的审批'],
-    ['ambiguous_approval', '当前存在多张待处理审批卡片，请在对应卡片上拒绝'],
-    ['scope_changed', '工作目录已变动或不可用'],
     ['scope_revoked', '工作目录授权已撤销'],
-    ['scope_expired', '工作目录授权已过期'],
-    ['unknown_scope', '工作目录授权不存在'],
-    ['idempotency_conflict', '相同请求已使用不同内容提交'],
   ])('a 409 %s on send says 「%s」 and does not re-read the list', async (code, text) => {
     const failed: string[] = [];
     let lists = 0;

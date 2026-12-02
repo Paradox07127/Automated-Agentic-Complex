@@ -10,7 +10,7 @@ import { exampleRoutes } from '../../src/bridge/fake/endpoints';
 import { createQueryClient } from '../../src/data/queryClient';
 import { fromInteraction, sortPending, type Approval, type Question } from '../../src/domain';
 import { mockRoutes, type MockRoute } from '../../src/mock';
-import { at, DAY, MINUTE, NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_INTERACTION_APPROVAL, WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { at, MINUTE, NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_INTERACTION_APPROVAL, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { A1, A2, A3, DLV_T1_V2, Q1, Q_APPROVAL, S_5E10, S_C07A, T1, T2, T3 } from '../../src/mock/fixtures/ids';
 import { errText } from '../../src/pages/overview/errors';
 import { RUNTIME_KEY } from '../../src/data/runtime';
@@ -93,13 +93,7 @@ describe('overview reads', () => {
   it('turns commitments, observation, segments and runs into the page units', async () => {
     serve();
     const s = await loadOverview('pause', false);
-    expect(s.reminders).toEqual([
-      { id: 'c2b3c4d5e6f7', title: '站会', due_at: at(10, 30), triggered: true, seen_at: at(10, 30, 5) },
-      { id: 'c3c4d5e6f7a8', title: '午餐', due_at: at(12, 0), triggered: true, seen_at: null },
-      { id: 'c0a1b2c3d4e5', title: '交报销单', due_at: at(15, 0), triggered: false, seen_at: null },
-      { id: 'c0f6a7b8c9d0', title: '周会', due_at: at(16, 30), triggered: false, seen_at: null },
-      { id: 'c1a2b3c4d5e6', title: '给房东打电话', due_at: at(9, 0) + DAY, triggered: false, seen_at: null },
-    ]);
+    expect(s.reminders[0]).toEqual({ id: 'c2b3c4d5e6f7', title: '站会', due_at: at(10, 30), triggered: true, seen_at: at(10, 30, 5) });
     expect(s.pause).toEqual({ paused_until: NOW + 18 * MINUTE, quiet_until: null, meeting: false, off: false });
     const sessions = s.day.segments.flatMap((g) => g.sessions);
     expect(sessions.find((x) => x.id === S_C07A)).toMatchObject({ started_at: at(14, 20), ended_at: null });

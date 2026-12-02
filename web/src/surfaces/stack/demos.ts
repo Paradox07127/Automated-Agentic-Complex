@@ -37,9 +37,3 @@ const DEFAULT_PRESET: StackUiPreset = { scenario: 'default' };
 export function presetFor(name: string | null): StackUiPreset {
   return (name && STACK_PRESETS[name]) || DEFAULT_PRESET;
 }
-
-/** One entry per state, for screenshots: name plus the hash query that opens it. */
-export const STACK_DEMOS: Array<{ name: string; params: Record<string, string> }> = Object.keys(STACK_PRESETS).map((name): { name: string; params: Record<string, string> } => ({
-  name,
-  params: name === 'default' ? {} : { demo: name },
-}));

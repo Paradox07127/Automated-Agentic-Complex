@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import { formatTrigger, fromSchedule, scheduleItemView, WEEKDAYS } from '../../src/domain/schedules';
+import { fromSchedule } from '../../src/domain/schedules';
 import { NOW } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
 import { resetSchedules } from '../../src/mock/schedules';
@@ -59,31 +59,8 @@ function mountTasks(search = '', bottom: HTMLElement | null = null) {
   return router;
 }
 
-describe('domain/schedules adapt and formatting', () => {
-  it('marks agent_proposal with 角色提议 and enabled=false with the enable button', () => {
-    const proposal = fromSchedule({
-      schedule_id: 'schedule-2',
-      title: '每周五整理周报',
-      instruction: '汇总本周完成的任务与草稿',
-      trigger: { kind: 'weekly', weekday: 5, at: '17:00' },
-      enabled: false,
-      created_from: 'agent_proposal',
-      conversation_id: null,
-      next_run_at: null,
-      last_run_at: null,
-      last_job_id: null,
-      created_at: 1793811600,
-      updated_at: 1793811600,
-      accepted_at: null,
-    });
-    expect(proposal.accepted_at).toBeNull();
-    expect(proposal.created_from).toBe('agent_proposal');
-    expect(proposal.enabled).toBe(false);
-    const view = scheduleItemView(proposal);
-    expect(view.proposalTag).toBe('角色提议');
-    expect(view.actionKind).toBe('enable_button');
-    expect(view.actionLabel).toBe('启用');
-
+describe('domain/schedules adapt', () => {
+  it('reads agentd epoch seconds as ms', () => {
     const userEnabled = fromSchedule({
       schedule_id: 'schedule-1',
       title: '日报',
@@ -99,20 +76,9 @@ describe('domain/schedules adapt and formatting', () => {
       updated_at: 1793811600,
       accepted_at: 1793811600,
     });
-    const enabledView = scheduleItemView(userEnabled);
-    expect(enabledView.proposalTag).toBeNull();
-    expect(enabledView.actionKind).toBe('toggle');
     expect(userEnabled.next_run_at).toBe(1793835000 * 1000);
     expect(userEnabled.last_run_at).toBe(1793811600 * 1000);
     expect(userEnabled.accepted_at).toBe(1793811600 * 1000);
-  });
-
-  it('formats weekdays as 一…日 and local trigger descriptions', () => {
-    expect(WEEKDAYS.map((w) => w.label)).toEqual(['一', '二', '三', '四', '五', '六', '日']);
-    expect(formatTrigger({ kind: 'daily', at: '18:30', weekdays: [1, 2, 3, 4, 5] })).toBe('周一、二、三、四、五 18:30');
-    expect(formatTrigger({ kind: 'weekly', weekday: 7, at: '09:00' })).toBe('每周日 09:00');
-    expect(formatTrigger({ kind: 'session_done', target: 'codex', project: 'Endfield' })).toContain('Codex');
-    expect(formatTrigger({ kind: 'session_done', target: 'codex', project: 'Endfield' })).toContain('Endfield');
   });
 });
 

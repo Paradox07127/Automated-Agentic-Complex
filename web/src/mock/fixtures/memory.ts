@@ -1,7 +1,7 @@
-import type { AppTime, AttentionSummary, Episode, Fact, FactCounts, PresenceSpan } from '../../domain';
-import { fromAttention, fromEpisode, fromFact } from '../../domain/adapt';
+import type { AppTime, AttentionSummary, Fact, FactCounts, PresenceSpan } from '../../domain';
+import { fromAttention, fromFact } from '../../domain/adapt';
 import { at, NOW } from './clock';
-import { WIRE_ATTENTION_APP, WIRE_ATTENTION_DOMAIN, WIRE_EPISODES, WIRE_FACTS } from './wire/memory';
+import { WIRE_ATTENTION_APP, WIRE_ATTENTION_DOMAIN, WIRE_FACTS } from './wire/memory';
 
 /** `GET /memory` facts read at NOW. Candidates get「确认 / 删除」by state, not by source. */
 export const FACTS: Fact[] = WIRE_FACTS.map((f) => fromFact(f, NOW));
@@ -14,8 +14,6 @@ export const FACT_COUNTS: FactCounts = {
   inferred_hypothesis: FACTS.filter((f) => f.source === 'inferred_hypothesis').length,
 };
 
-/** `/episodes?date=` for today. */
-export const EPISODES: Episode[] = WIRE_EPISODES.map(fromEpisode);
 
 /** Presence bands (lower track). */
 export const PRESENCE_SPANS: PresenceSpan[] = [
@@ -33,5 +31,3 @@ export const ATTENTION_SUMMARY: AttentionSummary = attention.summary;
 /** Foreground time per app; the backend only counts overlap with active spans, so the sum stays ≤ active_s. */
 export const APP_TIME: AppTime[] = attention.apps;
 
-/** Browser hosts with foreground time (same rule as APP_TIME, a subset of Safari's time). */
-export const HOST_TIME: AppTime[] = attention.hosts;

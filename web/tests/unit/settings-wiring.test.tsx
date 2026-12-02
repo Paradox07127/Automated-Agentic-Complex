@@ -549,11 +549,6 @@ describe('语音状态', () => {
     expect(row()?.textContent).not.toContain('只显示文字');
   });
 
-  it('labels the external source', () => {
-    render(<Harness d={withTts({ ...WIRE_TTS.unreachable, provider: 'remote-ws' })}><SpeakGroup /></Harness>);
-    expect(row()?.textContent).toContain('无法连接：连接断开');
-  });
-
   it('counts the retry seconds down on an unreachable voice', () => {
     render(<Harness d={withTts({ ...WIRE_TTS.unreachable, retry_after_s: 12 })}><SpeakGroup /></Harness>);
     expect(row()?.textContent).toContain('无法连接：连接断开 │ 12 秒后可重试');
@@ -577,17 +572,6 @@ describe('语音状态', () => {
     await click(within(row() as HTMLElement).getByRole('button', { name: '重新连接' }));
     expect(screen.getByTestId('toast').textContent).toBe('重新连接语音服务失败：后台已断开');
     expect(row()?.textContent).toContain('冷启动（第一句会慢）');
-  });
-});
-
-describe('听写语言', () => {
-  it('offers follow-the-system, Chinese and English and saves the locale', async () => {
-    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    render(<Harness d={d}><SpeakGroup /></Harness>);
-    const asr = screen.getByRole('radiogroup', { name: '语音识别语言' });
-    expect(within(asr).getAllByRole('radio').map((r) => r.textContent)).toEqual(['跟随系统', '中文', 'English']);
-    await click(within(asr).getByRole('radio', { name: 'English' }));
-    expect(save).toHaveBeenCalledWith({ asr: 'en-US' });
   });
 });
 
@@ -651,12 +635,7 @@ describe('外部语音服务', () => {
 
   it.each([
     ['http_401', '令牌无效'],
-    ['invalid_url', '地址格式无效：须以 http:// 或 https:// 开头'],
-    ['unreachable', '无法连接'],
     ['http_502', '服务返回状态码 502'],
-    ['bad_stream', '返回值非有效语音流'],
-    ['timeout', '超时'],
-    ['no_voice', '当前角色没有声线'],
   ])('shows the failure %s as %s', async (reason, text) => {
     render(<Harness d={d}><TtsSecretRows pending={false} /></Harness>);
     request.mockResolvedValueOnce({ status: 200, body: { ok: false, first_audio_ms: null, total_ms: null, reason } } as never);

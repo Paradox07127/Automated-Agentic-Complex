@@ -62,13 +62,3 @@ export const TOOL_ITEMS: Record<string, ToolItem[]> = Object.fromEntries(
   Object.keys(WIRE_STEPS).map((k) => [k, runIdsOf(k).flatMap((r) => (WIRE_ITEMS[r] ?? []).flatMap((x) => fromToolItem(x) ?? []))]),
 );
 
-/** Approval lane (`/trace/decisions?kind=approval`); every wait is within the 55 s window. */
-export const APPROVAL_DECISIONS: Array<{ opened_at: number; duration_ms: number; decision: 'allow' | 'deny' | 'timeout' }> = [
-  { opened_at: at(9, 40), duration_ms: 12_000, decision: 'allow' },
-  { opened_at: at(10, 22), duration_ms: 31_000, decision: 'allow' },
-  { opened_at: at(11, 5), duration_ms: 55_000, decision: 'timeout' },
-  { opened_at: at(12, 30), duration_ms: 8_000, decision: 'deny' },
-  { opened_at: at(13, 2), duration_ms: 22_000, decision: 'allow' },
-  { opened_at: at(14, 2), duration_ms: 40_000, decision: 'allow' },
-  { opened_at: at(14, 30), duration_ms: 18_000, decision: 'allow' },
-];

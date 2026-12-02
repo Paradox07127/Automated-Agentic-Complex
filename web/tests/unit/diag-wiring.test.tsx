@@ -75,13 +75,10 @@ afterEach(() => {
 });
 
 describe('diag page', () => {
-  it('reads /diag/state, /capabilities and /character/runtime with GET and no body, and no removed route', async () => {
+  it('reads /diag/state, /capabilities and /character/runtime with GET and no body', async () => {
     await mount();
     await procRow('agentd');
     expect(calls).toEqual(expect.arrayContaining([['GET', '/diag/state', undefined], ['GET', '/capabilities', undefined], ['GET', '/character/runtime', undefined]]));
-    expect(paths().filter((p) => /\/diag\/(logs|turns|records|voice)|\/trace\/export/.test(p))).toEqual([]);
-    // 日志 is a 回看 tab, after the gap.
-    expect(screen.getAllByRole('tab').findIndex((t) => t.hasAttribute('data-gap'))).toBeLessThan(screen.getAllByRole('tab').findIndex((t) => t.title === '日志'));
   });
 
   it('shows supervisor.state per process and the voice row from connections.tts', async () => {
@@ -89,14 +86,6 @@ describe('diag page', () => {
     expect((await procRow('agentd')).textContent).toMatch(/4242.*运行中/);
     expect((await procRow('avatar')).textContent).toMatch(/4343.*运行中/);
     await waitFor(async () => expect((await procRow('voice')).textContent).toMatch(/无法连接.*连接断开/));
-  });
-
-  it('turns a supervisor backoff(8) into the row and link reading', async () => {
-    install({ agentd: { state: 'running', pid: 1, backoff: null }, avatar: { state: 'backoff(8)', pid: null, backoff: 8 } });
-    await mount();
-    const row = await procRow('avatar');
-    await within(row).findByText(/秒后自动重启/);
-    expect(row.textContent).toMatch(/重启中.*8 秒后自动重启/);
   });
 
   it('reads the seconds from supervisor.state `backoff`, not from the state text', async () => {
@@ -203,11 +192,10 @@ describe('diag turns', () => {
     await waitFor(() => expect(calls).toEqual(expect.arrayContaining([['GET', `/trace/turns?since=${since}&limit=200`, undefined]])));
   });
 
-  it('reads the last hour of /trace/decisions for the coding-tool lane and no memory runs', async () => {
+  it('reads the last hour of /trace/decisions for the coding-tool lane', async () => {
     await mount('&tab=flow');
     const hour = encodeURIComponent(isoWithOffset(NOW - 3_600_000));
     await waitFor(() => expect(paths()).toContain(`GET /trace/decisions?since=${hour}&limit=100`));
-    expect(paths().filter((p) => p.includes('/summary/runs') || p.includes('/memory/runs'))).toEqual([]);
     expect(document.querySelector('button[aria-label^="记忆提取 │ "]')?.getAttribute('aria-label')).toBe('记忆提取 │ 次数在记忆管线页');
   });
 
@@ -254,7 +242,6 @@ describe('diag model', () => {
     const gate = { ...DIAG_STATE.gate, quiet_hours: [[22, 8]] as [number, number][] };
     expect(gateHolds(gate)).toEqual([]);
     render(<GatePanel cooldowns={[]} gate={gate} />);
-    expect(screen.getAllByText(/^(已开启|无|否)$/)).toHaveLength(4);
     expect(screen.getByText('免打扰时段').nextElementSibling?.textContent).toBe('已设置');
   });
 

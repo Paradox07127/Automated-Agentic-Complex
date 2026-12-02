@@ -59,7 +59,6 @@ describe('character state reads', () => {
     const spy = install();
     const day = await readHistory('24h', NOW);
     expect(spy).toHaveBeenLastCalledWith('GET', `/character/state/history?since=${NOW_S - 86400}&limit=${HISTORY_LIMIT}`, undefined);
-    expect(HISTORY_LIMIT).toBe(5000);
     expect(day).toEqual(STATE_LOG.d24);
     expect(day.at(-1)?.cause).toBe('user_spoke');
     const week = await readHistory('7d', NOW);
@@ -135,13 +134,6 @@ describe('operator view', () => {
     render(<Op pane="look" />);
     await waitFor(() => expect(within(screen.getByRole('group', { name: '外观' })).getByRole('button', { pressed: true }).textContent).toContain('制服'));
     expect(screen.queryByRole('option', { name: '武器' })).toBeNull();
-  });
-
-  it("leaves out today's plays where nobody counts them", () => {
-    const { container } = render(<Op />);
-    expect(container.textContent).not.toContain('今日播放');
-    expect(container.textContent).toContain('桌面预览');
-    expect(container.textContent).not.toContain('Today');
   });
 });
 

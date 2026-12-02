@@ -4,7 +4,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, typ
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
-import { fpsReadout, msReadout, type Fact, type RenderSample } from '../../src/domain';
+import { fpsReadout, type Fact, type RenderSample } from '../../src/domain';
 import { TextMessage } from '../../src/pages/chat/TextMessage';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { Resources } from '../../src/pages/diag/Resources';
@@ -59,12 +59,7 @@ describe(' frame readouts', () => {
     expect(changes).toBeLessThanOrEqual(1);
   });
 
-  it('formats ms with one decimal and fps as a whole number, — without a value', () => {
-    expect(msReadout(null)).toBe('—');
-    expect(msReadout(undefined)).toBe('—');
-    expect(msReadout(Number.NaN)).toBe('—');
-    expect(msReadout(0)).toBe('0.0 ms');
-    expect(msReadout(99.94)).toBe('99.9 ms');
+  it('formats fps as a whole number, — without a value', () => {
     expect(fpsReadout(null)).toBe('—');
     expect(fpsReadout(Number.NaN)).toBe('—');
     expect(fpsReadout(59.7)).toBe('60');

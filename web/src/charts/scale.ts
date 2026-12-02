@@ -1,5 +1,5 @@
 // Pure scale, tick and threshold helpers shared by the charts.
-import { formatClock, formatElapsed, formatMs, localMidnight } from '../domain';
+import { formatElapsed, formatMs } from '../domain';
 
 export const MAX_TICKS = 6;
 
@@ -45,27 +45,8 @@ const H = 60 * MIN;
 /** Time steps: 1/2/5 multiples of ms, then clock-friendly second, minute, hour and day steps. */
 const TIME_STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, S, 2 * S, 5 * S, 10 * S, 20 * S, 30 * S, MIN, 2 * MIN, 5 * MIN, 10 * MIN, 20 * MIN, 30 * MIN, H, 2 * H, 3 * H, 6 * H, 12 * H, 24 * H];
 
-export function timeStep(span: number, maxTicks = MAX_TICKS): number {
+function timeStep(span: number, maxTicks = MAX_TICKS): number {
   return TIME_STEPS.find((s) => Math.floor(span / s + 1e-9) + 1 <= maxTicks) ?? Math.ceil(span / (maxTicks - 1));
-}
-
-/** Local-time ticks for an absolute axis (epoch ms), aligned to local midnight. */
-export function timeTicks(start: number, end: number, maxTicks = MAX_TICKS): number[] {
-  if (!(end > start)) return [start];
-  const step = timeStep(end - start, maxTicks);
-  const base = localMidnight(start);
-  const out: number[] = [];
-  for (let t = base + Math.ceil((start - base) / step) * step; t <= end; t += step) out.push(t);
-  return out.slice(0, maxTicks);
-}
-
-/** Axis label for an absolute time: `HH:mm`, `HH:mm:ss` below one-minute steps, `M/D` for day steps. */
-export function clockTickLabel(t: number, step: number): string {
-  if (step >= 24 * H) {
-    const d = new Date(t);
-    return `${d.getMonth() + 1}/${d.getDate()}`;
-  }
-  return formatClock(t, { seconds: step < MIN });
 }
 
 /** Ticks for a relative axis starting at 0 (ms offsets). */
@@ -86,13 +67,6 @@ export function offsetTickLabel(ms: number, totalMs: number): string {
 export function linear(lo: number, hi: number): (v: number) => number {
   const span = hi - lo;
   return (v) => (span === 0 ? 0.5 : clamp((v - lo) / span, 0, 1));
-}
-
-/** Log map for durations (100 ms … 1 min) to 0..1. */
-export function logPos(ms: number): number {
-  const lo = Math.log10(100);
-  const hi = Math.log10(60_000);
-  return (Math.log10(clamp(ms, 100, 60_000)) - lo) / (hi - lo);
 }
 
 export type UsageLevel = 'ok' | 'high' | 'over';

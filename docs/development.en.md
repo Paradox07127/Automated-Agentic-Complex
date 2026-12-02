@@ -128,7 +128,7 @@ npm --prefix web run check             # tsc --noEmit (strict)
 npm --prefix web run build             # writes dist/main.html and dist/stack.html
 npm --prefix web test                  # vitest unit tests
 npm --prefix web run check:copy        # on-screen copy check
-npm --prefix web run check:boundary    # demo boundary check
+npm --prefix web run check:boundary    # demo boundary check (the gate runs it in web-unit, through tests/unit/check-boundary.test.ts)
 npm --prefix web run check:routes      # route contract check
 npm --prefix web run e2e:smoke         # Playwright (Chromium); EF_SHOTS=1 writes screenshots to .shots/
 npm --prefix web run e2e               # all e2e tests

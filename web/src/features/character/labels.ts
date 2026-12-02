@@ -77,9 +77,6 @@ export const BEHAVIOR: Record<string, string> = {
 /** Who settled a behavior tick, in lane order. */
 export const BEAT_SOURCE = { model: '模型', rules: '规则', hard: '硬规则' } as const;
 
-/** Said for a code of the host's motion and action answers this page has no words for. */
-export const NO_REASON = '角色渲染进程未返回原因';
-
 /** A host reason (`<code>` or `<code>: <detail>`) in words from the shared failure table; a code it lacks reads as the
  *  renderer not finishing, with the code. */
 export const hostReason = (reason: string | undefined): string => failureLine(parseFailure(reason), 'renderer');

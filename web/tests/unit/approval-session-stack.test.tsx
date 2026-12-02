@@ -25,10 +25,8 @@ it('sends 本对话都允许 through stack.decide under the offered option label
   const native = vi.spyOn(bridge.stack, 'decide').mockResolvedValue(undefined);
   const request = vi.spyOn(bridge.agentd, 'request').mockResolvedValue({ status: 200, body: {} });
   window.agenticComplex = bridge;
-  const dispatch = vi.fn();
-  const { result } = renderHook(() => useStackActions(dispatch, () => NOW, true, { toast: vi.fn(), setPause: vi.fn() }, () => card));
+  const { result } = renderHook(() => useStackActions({ toast: vi.fn() }, () => card));
   result.current.act(action!);
   await waitFor(() => expect(native).toHaveBeenCalledWith(item.id, { kind: 'answer', expected_version: item.revision, answers: { decision: ['本对话都允许'] } }));
   expect(request).not.toHaveBeenCalled();
-  await waitFor(() => expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ patch: expect.objectContaining({ outcome: expect.objectContaining({ kind: 'approved' }) }) })));
 });

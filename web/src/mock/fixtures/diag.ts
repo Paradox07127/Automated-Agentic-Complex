@@ -166,19 +166,6 @@ export const PROCESSES: ProcessRow[] = [
 /** Diag budget (`/diag/state` budget + gate blocks). by_call tokens sum to 1.24 M; character runs are unpriced. */
 export const BUDGET: Budget = fromDiagBudget(WIRE_DIAG_BUDGET, WIRE_DIAG_GATE);
 
-const MODEL = BUDGET.model ?? { by_call: {}, cost_usd: 0, unpriced: 0 };
-const SHOTS_USED = BUDGET.screenshots?.used ?? 0;
-
-/** Today's total tokens in millions, from by_call. */
-export const TOKENS_TODAY_M =
-  Object.values(MODEL.by_call).reduce((n, c) => n + c.input_tokens + c.cache_tokens + c.output_tokens, 0) / 1e6;
-
-/** Screenshots per hour today; sums to BUDGET.screenshots.used. */
-export const SHOTS_BY_HOUR: number[] = Array.from({ length: 24 }, (_, h) => ({ 9: 4, 10: 6, 11: 5, 12: 3, 13: 2, 14: 17 })[h] ?? 0);
-
-/** Screenshots per day, last point is today. */
-export const SHOTS_7D: number[] = [41, 28, 52, 33, 47, 12, SHOTS_USED];
-
 /** Gate cooldowns and 7-day trend; the last day is today's count. */
 export const GATE: { cooldowns: Cooldown[]; d7: number[] } = {
   cooldowns: fromCooldowns(WIRE_DIAG_GATE),

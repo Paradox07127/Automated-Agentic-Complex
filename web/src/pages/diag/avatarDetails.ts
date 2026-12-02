@@ -1,4 +1,4 @@
-// avatar.details as text: the render card's summary lines and the folded key-value list.
+// avatar.details as text: the render card's folded key-value list.
 import type { AvatarDetails } from '../../bridge/protocol';
 
 const SUSPENDED: Readonly<Record<string, string>> = {
@@ -14,17 +14,6 @@ export const suspendedText = (code: string): string => (SUSPENDED[code] ? `画�
 const UNSUPPORTED: Readonly<Record<string, string>> = { ssaa: 'SSAA 已关闭', display_resolution: '按显示器分辨率' };
 
 export const rendererName =(r: string | null): string => (r == null ? '未知' : r === 'metal' ? 'Metal' : r);
-
-/** Up to three lines: renderer and build, character and quality, frame rate and video memory. */
-export function detailSummary(d: AvatarDetails): string[] {
-  const lines = [`渲染器 ${rendererName(d.renderer)} │ 构建 ${d.build ? d.build.slice(0, 8) : '—'}`];
-  const p = d.pipeline;
-  if (!p) return lines;
-  lines.push(`${p.character} │ ${p.appearance} │ SSAA ${p.ssaa}× │ 阴影 ${p.shadowResolution} │ 描边 ${p.outline}`);
-  const fps = p.suspended != null ? suspendedText(p.suspended) : p.fpsRequested === 0 ? '画面暂停中' : `目标 ${p.fpsTarget} / 请求 ${p.fpsRequested} fps`;
-  lines.push(`${fps} │ 显存 ${Math.round(p.gpuAllocatedMB)} MB`);
-  return lines;
-}
 
 /** Every reported value, one `名称  值` line each; long ones (build, errors) live only here. */
 export function detailRaw(d: AvatarDetails): string {

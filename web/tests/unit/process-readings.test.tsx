@@ -8,7 +8,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AvatarDetails, AgenticComplexBridge, SettingsChange } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { HEALTH, RENDER_STATS } from '../../src/mock/fixtures';
-import { detailRaw, detailSummary } from '../../src/pages/diag/avatarDetails';
+import { detailRaw } from '../../src/pages/diag/avatarDetails';
 import { DiagPage } from '../../src/pages/diag/Page';
 import { Processes } from '../../src/pages/diag/Processes';
 import { cpuText, memText } from '../../src/pages/diag/procText';
@@ -84,12 +84,7 @@ describe('diag processes', () => {
 });
 
 describe('avatar details', () => {
-  it('summarises in three lines and folds the long values', () => {
-    expect(detailSummary(SUSPENDED)).toEqual([
-      '渲染器 Metal │ 构建 3f9c2a71',
-      'voice_a │ default │ SSAA 2× │ 阴影 2048 │ 描边 on',
-      '画面暂停中 │ 屏幕睡眠 │ 显存 412 MB',
-    ]);
+  it('folds the long values', () => {
     const raw = detailRaw(SUSPENDED);
     expect(raw).toContain('3f9c2a71d0b4e8c5');
     expect(raw).toContain('voice_a │ default（summer 不可用）');
@@ -98,7 +93,6 @@ describe('avatar details', () => {
     expect(raw).toContain('1520, 84');
     expect(raw).toContain('1.25×');
     expect(raw).not.toMatch(/[{}"]/);
-    expect(detailSummary({ renderer: null, build: null, pipeline: null, placement: null })).toEqual(['渲染器 未知 │ 构建 —']);
   });
 
   it('a suspended host explains the missing render data', () => {

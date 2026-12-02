@@ -39,16 +39,6 @@ export function formatDuration(ms: number, opts: { seconds?: boolean } = {}): st
   return `${Math.floor(m / 60)} 小时 ${m % 60} 分`;
 }
 
-/** Running span in its largest whole unit: `42 秒`, `7 分`, `2 小时`, `3 天`. Floors. */
-export function formatSpan(ms: number): string {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  if (s < 60) return `${s} 秒`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m} 分`;
-  const h = Math.floor(m / 60);
-  return h < 24 ? `${h} 小时` : `${Math.floor(h / 24)} 天`;
-}
-
 /** Time ago in its largest whole unit: `刚刚`, `6 分前`, `3 小时前`, `22 天前`. Floors. */
 export function formatAgo(ms: number): string {
   const m = Math.floor(Math.max(0, ms) / 60_000);
@@ -76,18 +66,4 @@ export function formatRemaining(secondsLeft: number | null | undefined): string 
 /** Remaining time is short enough to switch to danger (≤ 10 s). */
 export function isUrgent(secondsLeft: number | null | undefined): boolean {
   return secondsLeft != null && secondsLeft <= 10;
-}
-
-/**
- * Elapsed time of a run and stall time of its current step, from the same clock.
- * A step cannot start before its run, so `stall_ms <= elapsed_ms` always holds.
- */
-export function runTiming(
-  runStartedAt: number,
-  stepSince: number | null,
-  now: number,
-): { elapsed_ms: number; stall_ms: number | null } {
-  const elapsed = Math.max(0, now - runStartedAt);
-  if (stepSince == null) return { elapsed_ms: elapsed, stall_ms: null };
-  return { elapsed_ms: elapsed, stall_ms: Math.max(0, now - Math.max(stepSince, runStartedAt)) };
 }

@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  countByEffectiveState,
   countWaiting,
   effectiveState,
   formatClock,
@@ -12,13 +11,12 @@ import {
   formatMs,
   formatRemaining,
   isUrgent,
-  runTiming,
   sortPending,
   stateVisual,
   type EffectiveContext,
   type VisualStateKey,
 } from '../../src/domain';
-import { formatAgo, formatSpan } from '../../src/domain/time';
+import { formatAgo } from '../../src/domain/time';
 import { ACTIVE_RUNS, at, PENDING, SESSIONS, TASKS } from '../../src/mock/fixtures';
 import { T1, T10, T2, T3, T4, T5, T6, T7, T9 } from '../../src/mock/fixtures/ids';
 
@@ -46,16 +44,12 @@ describe('effectiveState', () => {
     expect(effectiveState({ id: X, status: 'running' }, { sessions: [{ task_id: X, state: 'error' }] })).toBe('failed');
   });
 
-  it('gives the same "等你" count in the task legend, the 待处理 tab and the overview badge', () => {
-    // Task legend: tasks grouped by effectiveState.
-    const legend = countByEffectiveState(TASKS, ctx).waiting;
+  it('gives the same "等你" count in the 待处理 tab and the overview badge', () => {
     // 待处理 tab: pending items deduplicated by task; an approval carries no task, so its session stands in.
     const tab = new Set(sortPending(PENDING.filter((p) => !p.resolved)).map((p) => (p.kind === 'approval' ? (p.task_id ?? p.display_session) : p.task_id))).size;
     // Overview / sidebar / desktop badge: the shared counter.
     const badge = countWaiting(TASKS, ctx).tasks;
-    expect(legend).toBe(3);
-    expect(tab).toBe(legend);
-    expect(badge).toBe(legend);
+    expect(badge).toBe(tab);
     expect(countWaiting(TASKS, ctx).items).toBe(PENDING.length);
   });
 
@@ -124,15 +118,6 @@ describe('time formatting', () => {
     expect(formatAgo((541 * 60 + 12) * 60_000)).toBe('22 天前');
   });
 
-  it('formats a running span in its largest whole unit', () => {
-    expect(formatSpan(-5)).toBe('0 秒');
-    expect(formatSpan(59_999)).toBe('59 秒');
-    expect(formatSpan(7 * 60_000 + 59_000)).toBe('7 分');
-    expect(formatSpan(95 * 60_000)).toBe('1 小时');
-    expect(formatSpan(24 * 3_600_000 - 1)).toBe('23 小时');
-    expect(formatSpan(3 * 24 * 3_600_000 + 5 * 3_600_000)).toBe('3 天');
-  });
-
   it('formats remaining time and urgency', () => {
     expect(formatRemaining(41)).toBe('剩余 41 秒');
     expect(formatRemaining(125)).toBe('剩余 2 分 05 秒');
@@ -144,14 +129,6 @@ describe('time formatting', () => {
     expect(isUrgent(10)).toBe(true);
     expect(isUrgent(11)).toBe(false);
     expect(isUrgent(null)).toBe(false);
-  });
-
-  it('never reports a step stall longer than its run', () => {
-    const now = at(14, 32);
-    expect(runTiming(at(14, 22, 5), at(14, 26, 20), now)).toEqual({ elapsed_ms: 595_000, stall_ms: 340_000 });
-    const early = runTiming(at(14, 30), at(14, 20), now);
-    expect(early.stall_ms).toBe(early.elapsed_ms);
-    expect(runTiming(at(14, 30), null, now).stall_ms).toBeNull();
   });
 });
 

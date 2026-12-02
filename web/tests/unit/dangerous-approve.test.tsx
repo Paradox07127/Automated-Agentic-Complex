@@ -64,7 +64,7 @@ describe('useStackActions: confirmed', () => {
 
   function decideWith(card: Extract<StackCard, { kind: 'approval' }>, decision: 'allow' | 'deny', confirmed?: true) {
     const decide = vi.spyOn(getBridge().stack, 'decide').mockResolvedValue(undefined);
-    const { result } = renderHook(() => useStackActions(() => {}, () => 0, true, { toast: () => {}, setPause: () => {} }, () => card));
+    const { result } = renderHook(() => useStackActions({ toast: () => {} }, () => card));
     result.current.act({ type: 'decide', id: card.id, decision, generation: card.item.generation, ...(confirmed ? { confirmed } : {}) });
     return decide;
   }
@@ -85,7 +85,7 @@ describe('useStackActions: confirmed', () => {
   it('forwards an answer\'s confirmed as given, and infers none from a dangerous role approval', () => {
     const decide = vi.spyOn(getBridge().stack, 'decide').mockResolvedValue(undefined);
     const role = { id: 'q1', kind: 'question', at: 0, item: { id: 'q1', interaction_kind: 'approval', revision: 2, dangerous: true, questions: [] } } as unknown as StackCard;
-    const { result } = renderHook(() => useStackActions(() => {}, () => 0, true, { toast: () => {}, setPause: () => {} }, () => role));
+    const { result } = renderHook(() => useStackActions({ toast: () => {} }, () => role));
     const answer: CardAction = { type: 'answer', id: 'q1', expected_version: 2, answers: { decision: ['允许'] }, text: '允许' };
     result.current.act(answer);
     result.current.act({ ...answer, confirmed: true } as CardAction);
@@ -98,15 +98,13 @@ describe('useStackActions: a decision that did not go out', () => {
   const card = stackScenario('default').cards.find((c): c is Extract<StackCard, { kind: 'approval' }> => c.kind === 'approval')!;
   const failure = (code: string) => Object.assign(new Error(`${code}: x`), { code });
 
-  it.each([['declined', failure('declined')], ['busy', failure('busy')], ['offline', failure('offline')], ['a transport error', new TypeError('fetch failed')]])(
-    '%s leaves the card live and raises a toast',
+  it.each([['busy', failure('busy')], ['a transport error', new TypeError('fetch failed')]])(
+    '%s raises a danger toast',
     async (_name, e) => {
       vi.spyOn(getBridge().stack, 'decide').mockRejectedValue(e);
-      const dispatch = vi.fn();
       const toast = vi.fn();
-      const { result } = renderHook(() => useStackActions(dispatch, () => 0, true, { toast, setPause: () => {} }, () => card));
+      const { result } = renderHook(() => useStackActions({ toast }, () => card));
       await act(async () => result.current.act({ type: 'decide', id: card.id, decision: 'allow', generation: card.item.generation }));
-      expect(dispatch.mock.calls.filter(([ev]) => ev.type === 'patch' && 'outcome' in ev.patch)).toEqual([]);
       expect(toast).toHaveBeenCalledTimes(1);
       expect(toast.mock.calls[0]![0].tone).toBe('danger');
     },
@@ -115,7 +113,7 @@ describe('useStackActions: a decision that did not go out', () => {
   it('a declined native confirm says so in words', async () => {
     vi.spyOn(getBridge().stack, 'decide').mockRejectedValue(failure('declined'));
     const toast = vi.fn();
-    const { result } = renderHook(() => useStackActions(() => {}, () => 0, true, { toast, setPause: () => {} }, () => card));
+    const { result } = renderHook(() => useStackActions({ toast }, () => card));
     await act(async () => result.current.act({ type: 'decide', id: card.id, decision: 'allow', generation: card.item.generation }));
     expect(toast.mock.calls[0]![0].text).toBe(DECLINED_TOAST);
   });

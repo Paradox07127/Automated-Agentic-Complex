@@ -58,16 +58,6 @@ export function effectiveState(task: Pick<Task, 'id' | 'status'>, ctx: Effective
   }
 }
 
-/** Per-group task counts (task legend, tab badges). */
-export function countByEffectiveState(
-  tasks: ReadonlyArray<Pick<Task, 'id' | 'status'>>,
-  ctx: EffectiveContext = {},
-): Record<EffectiveState, number> {
-  const out: Record<EffectiveState, number> = { waiting: 0, running: 0, idle: 0, done: 0, failed: 0, stopped: 0 };
-  for (const t of tasks) out[effectiveState(t, ctx)] += 1;
-  return out;
-}
-
 /** The single "等你" count: waiting tasks and unresolved items. Sidebar, overview, tasks and desktop all use it. */
 export function countWaiting(
   tasks: ReadonlyArray<Pick<Task, 'id' | 'status'>>,

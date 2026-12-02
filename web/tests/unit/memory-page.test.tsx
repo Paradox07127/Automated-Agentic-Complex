@@ -9,7 +9,7 @@ import { getBridge } from '../../src/bridge';
 import type { StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { v31Id } from '../../src/mock/memory-v31';
-import { added14, plateOf, useCount } from '../../src/pages/memory/model';
+import { added14, plateOf } from '../../src/pages/memory/model';
 import { readMemory } from '../../src/data/memory';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { UNDO_MS } from '../../src/pages/memory/Votes';
@@ -346,6 +346,5 @@ describe('memory › model', () => {
     expect(added).toHaveLength(14);
     expect(added[13]).toBe(4);
     expect(plateOf(facts)).toEqual({ name: '小林', birthday: '3月2日', place: '上海', about: 3 });
-    expect(useCount(facts.find((f) => f.id === v31Id('a1'))!)).toBe('5+');
   });
 });

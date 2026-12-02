@@ -99,41 +99,8 @@ export function fromSchedule(w: WireSchedule): Schedule {
   };
 }
 
-export function formatTrigger(trigger: ScheduleTrigger): string {
-  if (trigger.kind === 'daily') {
-    const days = [...new Set(trigger.weekdays)].sort((a, b) => a - b).map(weekdayLabel);
-    return `周${days.join('、')} ${trigger.at}`;
-  }
-  if (trigger.kind === 'weekly') {
-    return `每周${weekdayLabel(trigger.weekday)} ${trigger.at}`;
-  }
-  const target = trigger.target === 'claude' ? 'Claude Code' : trigger.target === 'codex' ? 'Codex' : '编码';
-  const project = trigger.project ? ` │ ${trigger.project}` : '';
-  return `${target}${project} 会话结束后`;
-}
-
 export function formatScheduleTime(ms: number | null): string | null {
   if (ms == null) return null;
   const d = new Date(ms);
   return `${d.getMonth() + 1}月${d.getDate()}日 ${formatClock(ms)}`;
-}
-
-export interface ScheduleItemView {
-  proposalTag: '角色提议' | null;
-  actionKind: 'enable_button' | 'toggle';
-  actionLabel: string;
-  triggerText: string;
-  nextRunText: string | null;
-  lastRunText: string | null;
-}
-
-export function scheduleItemView(s: Schedule): ScheduleItemView {
-  return {
-    proposalTag: s.created_from === 'agent_proposal' ? '角色提议' : null,
-    actionKind: s.enabled ? 'toggle' : 'enable_button',
-    actionLabel: s.enabled ? '已启用' : '启用',
-    triggerText: formatTrigger(s.trigger),
-    nextRunText: formatScheduleTime(s.next_run_at),
-    lastRunText: formatScheduleTime(s.last_run_at),
-  };
 }
