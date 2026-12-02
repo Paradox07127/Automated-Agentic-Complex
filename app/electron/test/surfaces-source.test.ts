@@ -279,6 +279,12 @@ test('a mouse press away from windows does not raise the read rate; a press on a
   s.setWindows([{ id: 640, x: 230, y: 100, w: 900, h: 700 }]);
   await s.step(40);
   assert.equal(s.scenes.at(-1)?.scene?.window_drag, true);
+  // the window follows the pointer down, away from where the press began: still the same drag
+  const posted = s.scenes.length;
+  s.setWindows([{ id: 640, x: 230, y: 220, w: 900, h: 700 }]);
+  for (let i = 0; i < 6; i += 1) await s.step(40);
+  const moved = s.scenes.slice(posted).find((x) => x.scene?.windows.some((w) => w.window_id === 640 && w.frame.y !== 100));
+  assert.equal(moved?.scene?.window_drag, true, 'a window dragged off the press point');
 });
 
 test('y-down helper (Windows): scene geometry stays in helper pixels and a push goes out 0.2 s after its reply', async () => {

@@ -82,6 +82,11 @@ class Connection {
   /** Window ids and generations over every read of this connection, for the snapshot, the scene and `covered`. */
   readonly coverSurfaces = new DesktopSurfaces();
   coveredWindow: { window_id: number; generation: number; frame: Box } | null = null;
+  /** The press `pressedWindow` last saw (a new object per press), the window it began on and whether that window has moved
+   *  since: then it is in the user's hand until the press ends. */
+  press: { x: number; y: number } | null = null;
+  pressedId: number | null = null;
+  pressMoved = false;
   readonly passThrough = new PassThroughCache();
   passSent: Box[] = [];
   capsules: Capsule[] = [];
@@ -387,11 +392,19 @@ export class SurfaceSource {
     return c.fullscreen && this.ports.desktopPlay?.() !== false && !!link.sendWindowPlay && link.capabilities.includes('window_play');
   }
 
-  /** The listed window the press that is down began on, on its frame or title band within reach of her; null without. */
+  /** The listed window the press that is down began on, on its frame or title band within reach of her; null without.
+   *  Chosen when the press begins: the window then moves away from the press point while it is dragged. */
   private pressedWindow(c: Connection, body: Box): SurfaceWindow | null {
     const p = this.ports.press?.() ?? null;
-    if (p === null || !boxContains(boxGrow(body, body.h), p)) return null;
-    return c.coverSurfaces.all.find((w) => onFrame(w.frame, p)) ?? null;
+    if (p !== c.press) {
+      c.press = p;
+      c.pressMoved = false;
+      c.pressedId = p !== null && boxContains(boxGrow(body, body.h), p)
+        ? c.coverSurfaces.all.find((w) => onFrame(w.frame, p))?.window_id ?? null : null;
+    }
+    const w = c.pressedId === null ? null : c.coverSurfaces.all.find((x) => x.window_id === c.pressedId) ?? null;
+    if (w !== null && c.coverSurfaces.changed.has(w.window_id)) c.pressMoved = true;
+    return w;
   }
 
   /** Posts the scene when agentd should see it, then applies agentd's latest decision. */
@@ -433,7 +446,7 @@ export class SurfaceSource {
     return {
       display_id: c.displayId, y_down: y(1, 0, 0) > y(0, 0, 0), play, body, visual, her,
       attached_visible: attached ? visibleShare(body, c.tracking?.attachedAbove ?? []) : null,
-      window_drag: pressed !== null && c.coverSurfaces.changed.has(pressed.window_id),
+      window_drag: pressed !== null && c.pressMoved,
       front: this.front(c, input, body),
       windows: sceneWindows(c.coverSurfaces.all, c.changes, body, visual),
     };
