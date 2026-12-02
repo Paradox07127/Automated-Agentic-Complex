@@ -312,7 +312,6 @@ def skin(parts, palette, rig_ids, bone, warnings):
         found = cache.get(g)
         if found is None:found = cache[g] = resolve(g)
         out[k] = found
-    if extra:warnings.append(f'bones_appended:{parts.mesh}:{len(extra)}')
     return weights, out, extra
 
 

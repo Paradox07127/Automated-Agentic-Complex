@@ -219,6 +219,7 @@ const OUTFIT_IMPORT_WARNING: Record<string, (n: string) => string> = {
   morph_ignored: () => '模组的变形效果未应用',
   weights_renormalized: () => '模组模型骨骼权重之和异常，已自动按比例归一化',
   zero_weights_fixed: () => '模组模型部分顶点缺少骨骼权重，已自动补全',
+  file_missing: (n) => `模组引用的文件「${n}」不存在，已跳过`,
   bones_appended: (n) => `模组为「${n.split(':')[0]}」追加了骨骼`,
   normals_recomputed: () => '模组模型法线已重新计算，光影效果可能与原模组略有差异',
   outline_normals_recomputed: () => '模组模型描边法线已重新计算，描边效果可能与原模组略有差异',

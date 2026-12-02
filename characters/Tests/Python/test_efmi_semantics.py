@@ -55,6 +55,15 @@ class Semantics(unittest.TestCase):
     def spans(self, components, cid=0):
         return [(s.first, s.count) for s in components[cid].segments]
 
+    def test_a_texture_file_the_mod_does_not_ship_is_absent_with_a_warning_and_a_missing_buffer_is_refused(self):
+        ini = resources('A')[0]+'\n[ResourceB]\nfilename = Textures/b.dds\n'+component(f'ps-t0 = ResourceB\n{CHECK}')
+        mod = self.mod(ini, ['Textures/a.dds'])
+        self.assertEqual([w for w in mod.warnings if w.startswith('file_missing')], ['file_missing:Textures/b.dds'])
+        self.assertNotIn('Textures/b.dds', mod.files)
+        self.assertEqual(mod.slot_textures, [])
+        with self.assertRaisesRegex(ValueError, 'unsupported_mod:missing_file:Meshes/x.ib'):
+            self.mod('[ResourceIB]\ntype = Buffer\nformat = DXGI_FORMAT_R32_UINT\nfilename = Meshes/x.ib\n', name='other')
+
     # 1. Texture overrides fire only at a texture check.
 
     def test_the_override_last_in_match_priority_then_section_name_order_decides_a_hash(self):

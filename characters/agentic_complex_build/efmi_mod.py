@@ -852,16 +852,19 @@ def load_mod(root):
         sections += own
     # An EFF mod (import_outfit.is_eff) below the chosen folder.
     if any(s.name.lower() == 'mod' and s.get('format') is not None for s in sections):raise ValueError(EFF_INSIDE)
-    files = {}
+    files, missing = {}, []
     for s in sections:
         for e in s.entries:
-            if e.key != 'filename' or e.value.replace('\\', '/') in files:continue
+            if e.key != 'filename' or e.value.replace('\\', '/') in files or e.value.replace('\\', '/') in missing:continue
             name = e.value.replace('\\', '/')
-            files[name] = checked_path(root, name)
-            size = files[name].stat().st_size; total += size
+            path = checked_path(root, name)
+            # 3DMigoto leaves a resource whose file is not there unloaded.
+            if not path.is_file():missing.append(name); continue
+            files[name] = path
+            size = path.stat().st_size; total += size
             if size > MAX_FILE_BYTES or total > MAX_TOTAL_BYTES:raise ValueError('mod_too_large')
     by_name = {s.name.lower(): s for s in sections}
-    resources = {s.name.lower(): s.get('filename').replace('\\', '/') for s in sections if s.get('filename')}
+    resources = {s.name.lower(): s.get('filename').replace('\\', '/') for s in sections if s.get('filename') and s.get('filename').replace('\\', '/') not in missing}
     filters = filter_keys(sections)
     buffers, entry_points, draws, textures, name = {}, {}, {}, [], None
     constants, keys, skeleton, overrides, slots, external = {}, [], {}, [], [], []
@@ -873,6 +876,7 @@ def load_mod(root):
         if lower == 'resourcemodname':name = (s.get('data') or '').strip('"')
         elif lower.startswith('resource') and ((s.get('type') or '').lower() == 'buffer' or
                                                (s.get('filename') or '').lower().endswith(('.buf', '.ib', '.vb'))):
+            if (s.get('filename') or '').replace('\\', '/') in missing:raise ValueError('unsupported_mod:missing_file:'+s.get('filename').replace('\\', '/'))
             buffers[s.name[len('resource_' if lower.startswith('resource_') else 'resource'):]] = Buffer(
                 s.get('type') or '', s.get('format') or '', int(s.get('stride') or 0), (s.get('filename') or '').replace('\\', '/'))
         if lower == 'constants':
@@ -929,7 +933,7 @@ def load_mod(root):
                 int(n) for e in s.entries for n in re.findall(r'\bt(\d+)\b', e.key+' '+e.value))
             texts[owner[s.name.lower()].name] = texts.get(owner[s.name.lower()].name, '')+'\n'.join(e.key+' '+e.value for e in s.entries)+'\n'
     cutouts = {name: c for name, text in texts.items() if (c := cutout(text))}
-    warnings = ['shader_patch_ignored:'+name for name in patches]
+    warnings = ['shader_patch_ignored:'+name for name in patches] + ['file_missing:'+name for name in missing]
     mod = EfmiMod(root=root, ini=inis[0], inis=inis, sections=sections, name=name, buffers=buffers, entry_points=entry_points, draws=draws,
                   textures=textures, files=files, merged_skeleton=merged, overrides=overrides, slot_textures=slots,
                   external_textures=external, constants=constants, keys=keys, skeleton=skeleton,
