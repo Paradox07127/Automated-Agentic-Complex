@@ -43,10 +43,11 @@ test('ScreenContextPolicy: config.json keys, defaults and an unknown level as fo
   assert.equal(contextPolicy({ screen_context_level: 'everything' }).level, 'focused');
 });
 
-test('ScreenContextPolicy.allowsRequest: text needs text and a level above status; OCR needs text and window, not images; image needs images', () => {
+test('ScreenContextPolicy.allowsRequest: text and OCR need text and a level above status, OCR not images; image needs images', () => {
   assert.equal(allowsRequest(policy({ allowText: true }), 'text'), true);
   assert.equal(allowsRequest(policy({ allowText: true, level: 'status' }), 'text'), false);
-  assert.equal(allowsRequest(policy({ allowText: true, allowImages: true }), 'ocr'), false);
+  assert.equal(allowsRequest(policy({ allowText: true }), 'ocr'), true);
+  assert.equal(allowsRequest(policy({ allowText: true, allowImages: true, level: 'status' }), 'ocr'), false);
   assert.equal(allowsRequest(policy({ allowText: true, allowImages: true, level: 'window' }), 'ocr'), true);
   assert.equal(allowsRequest(policy({ allowText: true, allowImages: false, level: 'window' }), 'ocr'), true);
   assert.equal(allowsRequest(policy({ allowText: false, allowImages: true, level: 'window' }), 'ocr'), false);

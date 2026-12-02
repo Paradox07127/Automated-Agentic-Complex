@@ -100,7 +100,7 @@ class PrivacyReaderTest(unittest.TestCase):
         capabilities = dict.fromkeys(("window_text", "page_text", "screenshots", "typed_text", "agent_sessions"), True)
         self.assertEqual(saved_consent(path, capabilities),
                          ({"window_text": True, "page_text": True, "screenshots": False, "typed_text": False,
-                           "agent_sessions": True}, "window"))
+                           "agent_sessions": False}, "window"))
         self.assertIs(saved_switch(path, "share_page_text"), True)
 
     def test_agentd_reads_the_example_keys_with_the_settings_table_defaults(self):

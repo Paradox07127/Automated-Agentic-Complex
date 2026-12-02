@@ -191,7 +191,7 @@ test('text request: our own window is never read', async () => {
   assert.ok(!s.ops().includes('ocr.recognize'));
 });
 
-test('text request: not the front window and no OCR consent is refused, never broadened', async () => {
+test('text request: a window behind at the focused level is refused, never read by OCR instead', async () => {
   const s = await running();
   await s.request('text', 77);
   assert.ok(s.logs.includes('CAPTURE request_blocked id=r1 reason=ax_unavailable'));
@@ -410,10 +410,14 @@ test('ocr request: runs with text consent and screenshots off, never without tex
   assert.ok(!t.ops().includes('ocr.recognize'));
 });
 
-test('ocr request: not allowed below the window level; a helper failure is only logged', async () => {
-  const s = await running({ policy: { ...ALL_ON, level: 'focused' } });
+test('ocr request: not allowed at the status level, nor for a window behind at the focused level; a helper failure is only logged', async () => {
+  const s = await running({ policy: { ...ALL_ON, level: 'status' } });
   await s.request('ocr');
   assert.ok(s.logs.includes('CAPTURE request_blocked id=r1 reason=local_policy'));
+  const f = await running({ policy: { ...ALL_ON, level: 'focused' } });
+  await f.request('ocr', 77);
+  assert.ok(f.logs.includes('CAPTURE request_blocked id=r1 reason=local_policy'));
+  assert.ok(!f.ops().includes('ocr.recognize'));
   const t = await running({ policy: ALL_ON, helper: { 'ocr.recognize': err('ocr_unavailable') } });
   await t.request('ocr');
   assert.ok(t.logs.includes('CAPTURE request_failed id=r1 mode=ocr error=ocr_unavailable'));

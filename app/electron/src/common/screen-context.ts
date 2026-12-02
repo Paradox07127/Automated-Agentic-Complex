@@ -39,7 +39,7 @@ export function allowsAutomaticText(p: ContextPolicy, axTrusted: boolean): boole
 }
 
 export function allowsOCR(p: ContextPolicy): boolean {
-  return p.allowText && p.level === 'window';
+  return p.allowText && p.level !== 'status';
 }
 
 /** A feed request's `mode`: `text`, `ocr` or `image`; anything else is refused. */

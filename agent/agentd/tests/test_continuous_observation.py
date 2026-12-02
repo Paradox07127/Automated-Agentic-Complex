@@ -351,6 +351,15 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual([row['id'] for row in self.o.search(title, limit=2, kind='raw')['items']],
                          sorted(raw, reverse=True))
 
+    def test_search_all_leaves_out_coding_agent_hook_frames_raw_keeps_them(self):
+        self.ready();now=time.time()
+        user=self.o.ingest('native_ax','deploy notes',source_key='editor',metadata={'app':'TextEdit','title':'deploy'},at=now-10)
+        hook=self.o.ingest('input_event',dump({'tool_response':'deploy done'}),source_key='hook',at=now-5,
+            metadata={'kind':'live_hook','app':'claude','label':'s1','role':'tool_end','subrole':'Bash'})
+        self.assertNotIn(None,(user,hook))
+        self.assertEqual([r['id'] for r in self.o.search('deploy')['items']],[user])
+        self.assertEqual([r['id'] for r in self.o.search('deploy',kind='raw')['items']],[hook,user])
+
     def test_backlog_drains_newest_first_within_the_freshness_window(self):
         self.ready();now=time.time()
         fresh=[self.o.ingest('native_ax','Compile failed '+str(i),source_key='editor-'+str(i),at=now-3600+i*60) for i in range(25)]

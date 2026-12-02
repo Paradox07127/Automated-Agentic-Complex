@@ -471,11 +471,13 @@ export class ContextCapturer {
       case 'text':
         // AX reads the app's focused window, which is the requested one only when it is the front window.
         if (!isFront || !(await this.axTrusted())) {
-          if (allowsOCR(this.policy)) return this.answerWithOCR(request, window);
+          if (allowsOCR(this.policy) && (isFront || this.policy.level === 'window')) return this.answerWithOCR(request, window);
           return log(`CAPTURE request_blocked id=${id} reason=ax_unavailable`);
         }
         return this.answerWithText(request, window, pid);
       case 'ocr':
+        // The focused level reads only the front window, by AX or by OCR.
+        if (!isFront && this.policy.level !== 'window') return log(`CAPTURE request_blocked id=${id} reason=local_policy`);
         return this.answerWithOCR(request, window);
       case 'image':
         return this.answerWithImage(request, window);

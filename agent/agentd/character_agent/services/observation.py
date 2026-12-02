@@ -750,10 +750,11 @@ class ObservationService:
                         "SELECT f.id,f.at FROM observation_frames f JOIN observation_content c ON f.content_hash=c.hash "
                         "WHERE f.character_id=? AND f.at>=? AND (f.at,f.id)<(?,?) "
                         "AND COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0 "
+                        "AND (?='raw' OR COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt')) "
                         "AND (?='' OR instr(lower(c.text),lower(?))>0 "
                         "OR instr(lower(json_extract(f.metadata,'$.title')),lower(?))>0) "
                         "ORDER BY f.at DESC,f.id DESC LIMIT ?",
-                        (character, max(now-TEXT_KEEP_S, since or 0), before, ident, query, query, query, batch_size)))
+                        (character, max(now-TEXT_KEEP_S, since or 0), before, ident, kind, query, query, query, batch_size)))
                 if kind in ('all', 'work_events'):
                     candidates.extend(self.db.execute(
                         "SELECT id,at FROM observation_work_events WHERE character_id=? AND at>=? AND (at,id)<(?,?) "
