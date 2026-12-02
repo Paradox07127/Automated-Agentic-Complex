@@ -1343,6 +1343,9 @@ class KernelLines:
         self.reply_language = ReplyLanguage()
         self.memory_pipeline = SimpleNamespace(tick=lambda now: None, clock=time.time)  # each attention beat ticks it
 
+    def character_switched(self):
+        pass  # no spare runtime and no prewarm here
+
     def public(self, discover=False, *, wait=True):
         ready = {"ready": True, "error": None, "backend": "pi"}
         return {**ready, "routes": {"chat": ready, "background": ready}}

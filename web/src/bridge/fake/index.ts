@@ -340,12 +340,10 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         mine(c);
         hiddenLayers = [...new Set([...hiddenLayers.filter((id) => !show.includes(id)), ...hide])];
       },
-      // As native, items she cannot play are skipped.
       playPlaylist: async (o) => {
-        const hers = new Set([...MOTIONS, ...imports.actions()].filter((a) => a.playable).map((a) => a.id));
-        const at = playlist.items.findIndex((id, i) => i >= (o?.start ?? 0) && hers.has(id));
-        if (at < 0) return { ok: false, reason: 'empty' };
-        playing = at;
+        const start = o?.start ?? 0;
+        if (playlist.items[start] === undefined) return { ok: false, reason: 'empty' };
+        playing = start;
         return { ok: true };
       },
       stopPlaylist: async () => {
