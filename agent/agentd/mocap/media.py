@@ -1,19 +1,15 @@
 """Safe URL validation and bounded video fetching (direct stream, yt-dlp, or HTML video extraction) for agentd mocap."""
 import html.parser
-import ipaddress
 import re
 import shutil
-import socket
 import subprocess
 import tempfile
-import urllib.error
 import urllib.parse
-import urllib.request
 from pathlib import Path
 
 from mocap.service import MAX_VIDEO_BYTES, MIN_SECONDS, MAX_SECONDS, ServiceError
+from tool_gateway import net_guard
 
-MAX_URL_LEN = 2048
 ALLOWED_SCHEMES = {"http", "https"}
 DIRECT_VIDEO_EXTS = (".mp4", ".mov", ".webm", ".mkv", ".m4v", ".m3u8")
 HTML_LIMIT = 512 * 1024
@@ -23,49 +19,12 @@ YTDLP_TIMEOUT = 30.0
 USER_AGENT = "AgenticComplexMocap/1.0"
 
 
-def _blocked_ip(ip_obj):
-    return (
-        ip_obj.is_private
-        or ip_obj.is_loopback
-        or ip_obj.is_link_local
-        or ip_obj.is_multicast
-        or ip_obj.is_reserved
-        or ip_obj.is_unspecified
-    )
-
-
 def validate_video_url(raw_url):
-    """Return normalized http(s) URL after SSRF IP check, or raise ServiceError('invalid_url' | 'url_blocked')."""
-    if not isinstance(raw_url, str):
-        raise ServiceError("invalid_url")
-    url = raw_url.strip()
-    if not url or len(url) > MAX_URL_LEN:
-        raise ServiceError("invalid_url")
-    parsed = urllib.parse.urlsplit(url)
-    if parsed.scheme.lower() not in ALLOWED_SCHEMES or not parsed.hostname or parsed.username or parsed.password:
-        raise ServiceError("invalid_url")
-    host = parsed.hostname
-    if host.lower() == "localhost":
-        raise ServiceError("url_blocked")
+    """Return normalized http(s) URL after net_guard's checks, or raise ServiceError('invalid_url' | 'url_blocked' | 'video_download_failed')."""
     try:
-        ip_literal = ipaddress.ip_address(host)
-        if _blocked_ip(ip_literal):
-            raise ServiceError("url_blocked")
-    except ValueError:
-        try:
-            infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme.lower() == "https" else 80), type=socket.SOCK_STREAM)
-        except OSError as exc:
-            raise ServiceError("video_download_failed") from exc
-        if not infos:
-            raise ServiceError("video_download_failed")
-        for _, _, _, _, sockaddr in infos:
-            addr = sockaddr[0].split("%", 1)[0]
-            try:
-                if _blocked_ip(ipaddress.ip_address(addr)):
-                    raise ServiceError("url_blocked")
-            except ValueError:
-                pass
-    return url
+        return net_guard.check_url(raw_url)
+    except net_guard.NetGuardError as exc:
+        raise ServiceError(exc.code if exc.code in ("invalid_url", "url_blocked") else "video_download_failed") from exc
 
 
 def _find_tool(name, mac_fallbacks=()):
@@ -111,21 +70,26 @@ def _probe_content_type(url):
     path_lower = urllib.parse.urlsplit(url).path.lower()
     if any(path_lower.endswith(ext) for ext in DIRECT_VIDEO_EXTS):
         return "video/direct", None
-    req = urllib.request.Request(url, method="GET", headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+        with net_guard.open_stream(url, timeout=HTTP_TIMEOUT, headers={"User-Agent": USER_AGENT}) as resp:
+            if resp.status_code in (401, 403, 404, 410):
+                raise ServiceError("video_download_failed")
+            if resp.status_code >= 400:
+                return "", None
             ctype = (resp.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
             if ctype.startswith("video/") or "mpegurl" in ctype or ctype == "application/octet-stream":
                 return ctype, None
             if "html" in ctype or not ctype:
-                raw = resp.read(HTML_LIMIT)
-                return "text/html", raw.decode("utf-8", errors="replace")
+                raw = b""
+                for chunk in resp.iter_bytes():
+                    raw += chunk
+                    if len(raw) >= HTML_LIMIT:
+                        break
+                return "text/html", raw[:HTML_LIMIT].decode("utf-8", errors="replace")
             return ctype, None
-    except urllib.error.HTTPError as exc:
-        if exc.code in (401, 403, 404, 410):
-            raise ServiceError("video_download_failed") from exc
-        return "", None
-    except Exception:
+    except net_guard.NetGuardError as exc:
+        if exc.code == "url_blocked":
+            raise ServiceError("url_blocked") from exc
         return "", None
 
 

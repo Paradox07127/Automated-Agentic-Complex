@@ -1,0 +1,144 @@
+"""Guard shared by every outbound agentd fetch: URL and address checks on each hop, the peer checked before any body byte, a bounded body."""
+import contextlib
+import ipaddress
+import socket
+import urllib.parse
+from collections import namedtuple
+
+import httpx
+
+MAX_URL_LEN = 2048
+MAX_REDIRECTS = 5
+ALLOWED_SCHEMES = {"http", "https"}
+ALLOWED_PORTS = {80, 443}
+REDIRECT_CODES = {301, 302, 303, 307, 308}
+
+FetchResult = namedtuple("FetchResult", "url status content_type body")
+
+
+class NetGuardError(ValueError):
+    """code: invalid_url, url_blocked, resolve_failed, too_many_redirects, response_too_large, timeout, fetch_failed."""
+
+    def __init__(self, code, message=None):
+        self.code = code
+        self.message = message or code
+        super().__init__(self.message)
+
+
+def blocked_ip(ip_obj):
+    """True for an address no fetch may reach."""
+    if getattr(ip_obj, "ipv4_mapped", None) is not None:
+        return True
+    return (
+        ip_obj.is_private
+        or ip_obj.is_loopback
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_reserved
+        or ip_obj.is_unspecified
+        or not ip_obj.is_global  # shared address space 100.64.0.0/10 is none of the above
+    )
+
+
+def _ip(value):
+    try:
+        return ipaddress.ip_address(str(value).split("%", 1)[0])
+    except ValueError:
+        return None
+
+
+def _resolve(host, port):
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise NetGuardError("resolve_failed") from exc
+    return [_ip(sockaddr[0]) for _, _, _, _, sockaddr in infos]
+
+
+def check_url(raw_url):
+    """Return the stripped URL when it is http(s) on port 80/443 and its host resolves only to allowed addresses."""
+    if not isinstance(raw_url, str):
+        raise NetGuardError("invalid_url")
+    url = raw_url.strip()
+    if not url or len(url) > MAX_URL_LEN:
+        raise NetGuardError("invalid_url")
+    try:
+        parts = urllib.parse.urlsplit(url)
+        port = parts.port
+    except ValueError as exc:
+        raise NetGuardError("invalid_url") from exc
+    scheme = parts.scheme.lower()
+    host = (parts.hostname or "").rstrip(".")
+    if scheme not in ALLOWED_SCHEMES or not host or "@" in parts.netloc:
+        raise NetGuardError("invalid_url")
+    port = port or (443 if scheme == "https" else 80)
+    if port not in ALLOWED_PORTS:
+        raise NetGuardError("url_blocked")
+    literal = _ip(host)
+    if literal is not None:
+        addrs = [literal]
+    elif host == "localhost" or host.endswith(".localhost") or "." not in host:
+        raise NetGuardError("url_blocked")
+    else:
+        addrs = _resolve(host, port)
+    if not addrs:
+        raise NetGuardError("resolve_failed")
+    if any(addr is None or blocked_ip(addr) for addr in addrs):
+        raise NetGuardError("url_blocked")
+    return url
+
+
+def _check_peer(response):
+    stream = response.extensions.get("network_stream")
+    peer = stream.get_extra_info("server_addr") if stream is not None else None
+    addr = _ip(peer[0]) if peer else None
+    if addr is None or blocked_ip(addr):
+        raise NetGuardError("url_blocked")
+
+
+@contextlib.contextmanager
+def open_stream(url, *, timeout=15.0, headers=None):
+    """Yield the final httpx response after at most MAX_REDIRECTS checked redirects, its peer checked and its body unread."""
+    current = check_url(url)
+    try:
+        # identity: read_body's cap counts bytes as they arrive, which a compressed body would multiply.
+        with httpx.Client(trust_env=False, follow_redirects=False, timeout=timeout,
+                          headers={"Accept-Encoding": "identity", **(headers or {})}) as client:
+            for hop in range(MAX_REDIRECTS + 1):
+                with client.stream("GET", current) as response:
+                    _check_peer(response)
+                    location = response.headers.get("location")
+                    if response.status_code in REDIRECT_CODES and location:
+                        if hop == MAX_REDIRECTS:
+                            raise NetGuardError("too_many_redirects")
+                        current = check_url(urllib.parse.urljoin(str(response.url), location))
+                        continue
+                    yield response
+                    return
+    except httpx.TimeoutException as exc:
+        raise NetGuardError("timeout") from exc
+    except httpx.InvalidURL as exc:
+        raise NetGuardError("invalid_url") from exc
+    except (httpx.HTTPError, httpx.StreamError) as exc:
+        raise NetGuardError("fetch_failed") from exc
+
+
+def read_body(response, max_bytes):
+    """The whole body, or NetGuardError('response_too_large') as soon as it passes max_bytes."""
+    declared = response.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > max_bytes:
+        raise NetGuardError("response_too_large")
+    chunks, size = [], 0
+    for chunk in response.iter_bytes():
+        size += len(chunk)
+        if size > max_bytes:
+            raise NetGuardError("response_too_large")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def fetch(url, *, max_bytes, timeout=15.0, headers=None):
+    """GET url through open_stream; FetchResult(final url, status, content type, body of at most max_bytes)."""
+    with open_stream(url, timeout=timeout, headers=headers) as response:
+        ctype = (response.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+        return FetchResult(str(response.url), response.status_code, ctype, read_body(response, max_bytes))

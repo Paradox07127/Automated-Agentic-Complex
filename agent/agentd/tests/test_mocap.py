@@ -179,7 +179,7 @@ class MocapRoutesTests(unittest.TestCase):
             with self.subTest(bad=bad):
                 with self.assertRaises(ServiceError):
                     validate_video_url(bad)
-        with patch("mocap.media.socket.getaddrinfo", return_value=[(2, 1, 6, "", ("93.184.216.34", 443))]):
+        with patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("93.184.216.34", 443))]):
             self.assertEqual(validate_video_url("https://example.com/dance.mp4"), "https://example.com/dance.mp4")
         html_doc = '<html><head><meta property="og:video" content="/stream/clip.mp4"></head></html>'
         self.assertEqual(extract_video_url_from_html(html_doc, "https://example.com/watch"), "https://example.com/stream/clip.mp4")
