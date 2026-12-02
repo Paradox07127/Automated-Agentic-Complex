@@ -270,6 +270,84 @@ filename = Textures/red.dds
 '''
 
 
+# An in-game click menu: a key opens it, a click runs the hovered item, whose options toggle $hat (A's neighbour B) or cycle
+# $style through 0..2 (none, C, P); no key sets either.
+MENU_INI = '''[Constants]
+global persist $open = 0
+global $hover = 0
+global $item = 0
+global $step = 0
+global persist $hat = 1
+global persist $style = 0
+
+[KeyMenu]
+key = VK_F1
+type = cycle
+$open = 0, 1
+
+[KeyClick]
+condition = $open == 1
+key = VK_LBUTTON
+run = CommandListClick
+
+[CommandListClick]
+$item = $hover
+$step = 1
+run = CommandListMenu
+
+[CommandListMenu]
+if $open == 1
+    if $item == 1
+        $hat = 1 - $hat
+    elif $item == 2
+        $style = $style + $step
+        if $style > 2
+            $style = 0
+        elif $style < 0
+            $style = 2
+        endif
+    endif
+endif
+
+[Present]
+$hover = cursor_x * 3
+
+[TextureOverride_EntryPoint_LOD0.40609654_6_0]
+hash = 40609654
+match_first_index = 0
+match_index_count = 6
+$\\EFMIv1\\component_id = 0
+run = CommandList_Draw
+
+[CommandList_Draw]
+ib = Resource_IB
+vb0 = Resource_Position
+ps-t0 = ResourceRed
+drawindexed = 3, 0, 0
+if $hat == 1
+    drawindexed = 3, 3, 0
+endif
+if $style == 1
+    drawindexed = 3, 6, 0
+elif $style == 2
+    drawindexed = 3, 9, 0
+endif
+
+[Resource_IB]
+type = Buffer
+format = DXGI_FORMAT_R16_UINT
+filename = Meshes/IB.buf
+
+[Resource_Position]
+type = Buffer
+stride = 16
+filename = Meshes/Position.buf
+
+[ResourceRed]
+filename = Textures/red.dds
+'''
+
+
 def u16(*indices):return struct.pack(f'<{len(indices)}H', *indices)
 
 
@@ -435,6 +513,17 @@ class ModSettingsTests(unittest.TestCase):
         raw = stored[entry['sha256']]
         self.assertEqual((len(raw), size), (offset, offset))
         self.assertEqual(raw[:2048//4*16], dds(2048, 4, 99, fill=2)[148:])
+
+    def test_components_of_one_mesh_binding_one_file_give_one_variant(self):
+        mips = [dict(level=0, width=8, height=8, offset=0, size=64)]
+        slot = dict(category='separate_images', names=['_BaseMap'], texture=dict(name='T_hair', dimension='2D', width=8, height=8, mip_count=1,
+                                                                                    storage_color_space_raw=1, rd_format_name='BC7_SRGB_BLOCK', mips=mips))
+        source = dict(draws=[dict(mesh='outfit:a/'+CLOTH, resources=[slot])])
+        path = self.root/'blue.dds'; path.write_bytes(BLUE)
+        def put(raw):return dict(file='Files/'+sha(raw)+'.bytes', sha256=sha(raw), byte_count=len(raw))
+        item = ('color', 1, 'outfit:a/'+CLOTH, '_BaseMap', 'blue.dds', None)
+        entries, textures, size = mod_settings.place_variants('a', source, [item, item], lambda f: efmi_mod.read_dds(self.root/f), put, self.fail)
+        self.assertEqual(([e['id'] for e in entries], [len(t['variants']) for t in textures], size), (['a/'+CLOTH+'/_BaseMap/color/1'], [1], len(BLUE[148:])))
 
     def test_a_mesh_the_defaults_leave_as_the_template_is_cloned_for_its_variants(self):
         mod = self.root/'mod'; (mod/'Textures').mkdir(parents=True); (mod/'mod.ini').write_text(BODY_INI)
@@ -603,6 +692,19 @@ filename = res_panel/toggle_on.png
         aid = report['appearance']['id']; clone = 'outfit:'+aid+'/'+BODY
         self.assertEqual([{k: s[k] for k in ('mesh', 'indices_sha256', 'first', 'count', 'visible_when')} for s in table['appearances'][aid]['segments']],
                          [dict(mesh=clone, indices_sha256=sha(u16(0, 1, 2)), first=0, count=3, visible_when=dict(tail=[0]))])
+
+    def test_options_a_click_menu_toggles_or_cycles_are_settings(self):
+        mod = switch_mod(self.root/'mod'); (mod/'mod.ini').write_text(MENU_INI)
+        settings = mod_settings.read(efmi_mod.load_mod(mod))
+        self.assertEqual([(s.id, s.states) for s in settings if s.origin['section'] == 'CommandListMenu'],
+                         [('hat', [{}, {'$hat': 0.0}]), ('style', [{}, {'$style': 1.0}, {'$style': 2.0}])])
+        report, docs, table, _ = self.imported(mod)
+        aid = report['appearance']['id']; clone = 'outfit:'+aid+'/'+CLOTH
+        entry = table['appearances'][aid]
+        self.assertEqual([(s['id'], [v['value'] for v in s['values']]) for s in entry['settings']], [('hat', [0, 1]), ('style', [0, 1, 2])])
+        self.assertEqual([(s['indices_sha256'], s['first'], s['visible_when']) for s in entry['segments'] if s['mesh'] == clone],
+                         [(sha(u16(0, 1, 2, 2, 1, 3)), 3, dict(hat=[0])), (sha(u16(1, 2, 3)), 0, dict(style=[1])), (sha(u16(0, 2, 1)), 0, dict(style=[2]))])
+        self.assertEqual((report['settings']['settings'], report['settings']['unused']), (2, ['open', 'step']))
 
 
 if __name__ == '__main__':

@@ -1,7 +1,8 @@
 """Read an EFMI mod's switches as data for the importer's endfield-mod-settings/v1 table: which segments of the imported
 appearance each value of a switch draws, and which textures it binds instead.
 
-A switch is a [Key*] section; its values are the states repeated presses of its key reach, value 0 the defaults. Each switch is
+A switch is a [Key*] section; its values are the states repeated presses of its key reach, value 0 the defaults. A switch is also
+a variable a menu the keys drive toggles or cycles, its values the ones it takes. Each switch is
 evaluated alone, the others at their defaults, as efmi_mod evaluates the command lists; none of the mod's shaders or scripts
 runs. A switch named like underwear is not listed: it stays at the value whose draws hold the most indices.
 Standard library only: this module ships in the app's content.
@@ -171,7 +172,8 @@ def icons(mod):
 
 def read(mod):
     """The mod's switches in section order; a key whose presses change nothing, or a variable an earlier key sets, is left out.
-    A switch is named by the comment of its key, else its panel icon, else its variable."""
+    A switch is named by the comment of its key, else its panel icon, else its variable. Then the options of an in-game menu
+    (menu_options) no key sets, named by their panel icon, else their variable."""
     scene = efmi_mod.Scene(mod)
     found = icons(mod)
     out, taken, governed = [], set(), set()
@@ -187,6 +189,41 @@ def read(mod):
             label(variables[0].lstrip('$').split('\\')[-1]) or sid
         origin = dict(section=section.name, variable=variables[0], **{k: section.get(k) for k in ('key', 'type') if section.get(k)})
         out.append(Setting(sid, name, origin, states, any(adult(t) for t in (section.name, section.comment or '', icon or '', *variables)), icon))
+    # What the keys set themselves is the menu's own state (open, dragged), no option of it.
+    governed |= {e.key for s in mod.sections if s.name.lower().startswith('key') for e in s.entries if e.key.startswith('$')}
+    for variable, (where, values) in menu_options(mod).items():
+        default = mod.defaults.get(variable, 0.0)
+        if variable in governed or default not in values or len(out) >= MAX_SETTINGS:continue
+        sid = setting_id(variable, taken); taken.add(sid)
+        icon = found.get(variable)
+        name = label(re.sub(r'^\d+[_\s]*', '', icon or '').replace('_', ' ')) or label(variable.lstrip('$').split('\\')[-1]) or sid
+        states = [{}]+[{variable: float(v)} for v in values if v != default]
+        out.append(Setting(sid, name, dict(section=where, variable=variable), states, any(adult(t) for t in (where, icon or '', variable)), icon))
+    return out
+
+
+def menu_options(mod):
+    """Variable -> (section, values) of each variable the command lists keys run change only as an option of an in-game menu:
+    `$x = 1 - $x` (0, 1), or `$x = $x + step` wrapped by `if $x > M` `$x = 0` and `elif $x < 0` `$x = M` (0 to M)."""
+    lists = key_lists(mod)
+    found = {}
+    for section in mod.sections:
+        if section.name.lower() not in lists or section.name.lower() == 'constants' or section.name.lower().startswith('key'):continue
+        for e in section.entries:
+            if not e.key.startswith('$'):continue
+            x, value = e.key, re.sub(r'\s+', '', e.value.lower())
+            test = re.sub(r'\s+', '', (e.conditions[-1][1] or '').lower()) if e.conditions else ''
+            seen = found.setdefault(x, dict(section=section.name, kinds=set(), high=set(), low=set()))
+            if value == '1-'+x:seen['kinds'].add('toggle')
+            elif value.startswith(x+'+') and len(value) > len(x)+1:seen['kinds'].add('step')
+            elif value == '0' and (m := re.fullmatch(re.escape(x)+r'>(\d+)', test)):seen['high'].add(int(m.group(1)))
+            elif value.isdigit() and test == x+'<0':seen['low'].add(int(value))
+            else:seen['kinds'].add('other')
+    out = {}
+    for x, seen in found.items():
+        if seen['kinds'] == {'toggle'} and not seen['high'] | seen['low']:out[x] = (seen['section'], [0, 1])
+        elif seen['kinds'] == {'step'} and len(seen['high']) == 1 and seen['low'] <= seen['high'] and 1 <= (top := min(seen['high'])) < MAX_VALUES:
+            out[x] = (seen['section'], list(range(top+1)))
     return out
 
 
@@ -433,7 +470,8 @@ def place_variants(appearance, source, items, read, put, warn):
     placed, count, stored, size = [], 0, {}, 0
     for sid in dict.fromkeys(i[0] for i in items):
         mine, files = [], {}
-        for _, v, mesh, resource, f, block in (i for i in items if i[0] == sid):
+        # Components of one mesh binding the same file list it once each.
+        for _, v, mesh, resource, f, block in dict.fromkeys(i for i in items if i[0] == sid):
             try:blob = read(f)
             except ValueError:warn('variant_unplaced:'+f); continue
             slots = [r for d in source['draws'] if d['mesh'] == mesh and (block is None or d['indices']['sha256'] == block) for r in d['resources']
