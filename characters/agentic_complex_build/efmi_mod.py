@@ -168,6 +168,8 @@ class Segment:
     # The (slot, setting id, value) of each switch value binding another file at this call than at others of its textures: a
     # key that draws it in a group of its own (mod_settings.Plan.split).
     split: tuple = ()
+    # The innermost custom shader of EfmiMod.shader_states the call is drawn under.
+    state: str | None = None
 
 
 @dataclass
@@ -230,6 +232,10 @@ class EfmiMod:
     shader_patches: dict = field(default_factory=dict)
     # Ini file name -> (register, channel, threshold) of each patch `cutout` reads as a mask that drops pixels.
     cutouts: dict = field(default_factory=dict)
+    # CustomShader section -> its shader_state, of those that have one.
+    shader_states: dict = field(default_factory=dict)
+    # CustomShader section of a `clip` state -> (register, channel, threshold) of the mask hlsl_cutout reads in its pixel shader.
+    clip_masks: dict = field(default_factory=dict)
 
 
 def parse_ini(text):
@@ -497,6 +503,10 @@ class Scene:
         self.key_vars = {v for k in mod.keys for v in k['values']}
         geometry = {resource_name(e.value).split('[')[0] for s in mod.sections for e in s.entries if STREAM.fullmatch(phase_key(e.key))}
         self.kinds = {s.name.lower(): shader_kind(s, geometry) for s in mod.sections if s.name.lower().startswith('customshader')}
+        self.states = {n.lower() for n in mod.shader_states}
+        # Variables a ShaderOverride sets: the game's shader at the draw decides them, so they stay unknown.
+        self.routed = {words[-1] for s in mod.sections if s.name.lower().startswith('shaderoverride')
+                       for e in reach(s.entries, self.by_name, {s.name.lower()}) if (words := phase_key(e.key).split()) and words[-1].startswith('$')}
         # RW resource -> the custom shaders writing it; custom shader -> what it reads as cs-t0, the positions it starts from.
         self.writers, self.inputs = {}, {}
         for s in mod.sections:
@@ -634,6 +644,16 @@ def shader_kind(section, geometry):
     return 'pixel_effect' if stage('ps') else 'state'
 
 
+def shader_state(section, ps_text):
+    """'blend' for a custom shader that blends into its first render target and writes no depth; 'clip' for one whose pixel
+    shader, `ps_text` its hlsl (None when it has none the mod ships), writes no color and drops pixels; else None."""
+    blend = (section.get('blend[0]') or section.get('blend') or '').split()
+    # 3DMigoto's `blend = <op> <source> <destination>`: a destination factor of ZERO overwrites.
+    if blend and blend[-1].upper() not in ('ZERO', 'DISABLE') and (section.get('depth_write_mask') or '').strip().upper() == 'ZERO':return 'blend'
+    if ps_text and 'sv_target' not in ps_text.lower() and re.search(r'\b(clip\s*\(|discard\b)', ps_text):return 'clip'
+    return None
+
+
 def chain_tests(entries):
     """(if's entry index, depth) -> the tests of its chain's branches up to the last holding one of `entries`, None for else."""
     out = {}
@@ -653,6 +673,7 @@ class Run:
         self.scene, self.values, self.slot_formats, self.override, self.cb_sizes = scene, dict(values), slot_formats, override, cb_sizes
         self.lists, self.bound, self.slots, self.saved, self.element_formats = {}, {}, {}, {}, {}
         self.segments, self.ran, self.shader, self.drawn, self.steps, self.shaded = [], [], [], None, 0, False
+        self.states = []
         # `hash:<h>` -> candidates of the `this` of texture hash h a texture check decided; `this` is the hash being checked.
         self.hashes, self.this = {}, None
 
@@ -721,7 +742,7 @@ class Run:
         elif words and words[-1].startswith('$') and set(words[:-1]) <= {'global', 'local', 'persist'}:
             if '[' in words[-1]:return
             number = calculate(value, self.lookup)[0] if value else 0.0
-            if number is None:self.values.pop(words[-1], None)
+            if number is None or words[-1] in self.scene.routed:self.values.pop(words[-1], None)
             else:self.values[words[-1]] = number
         elif key.startswith('commandlist'):self.lists[key] = None if value.strip().lower() == 'null' else target(value)
         elif key.startswith('resource'):
@@ -749,9 +770,11 @@ class Run:
         if kind is not None:self.ran.append(name)
         if kind in UNRUN and self.cb_sizes is not None:self.shaded = True
         if kind not in (None, 'state'):self.shader.append(section.name)
+        if name in self.scene.states:self.states.append(section.name)
         try:self.section(section.entries, conditions, fork, depth+1)
         finally:
             if kind not in (None, 'state'):self.shader.pop()
+            if name in self.scene.states:self.states.pop()
 
     def buffer(self, value):
         name = resource_name(value)
@@ -800,7 +823,8 @@ class Run:
         shader = self.shader[-1] if self.shader else None
         textures = dict(self.slots, **self.hashes)
         self.segments.append(Segment(None if first is None else int(first), None if count is None else int(count),
-                                     tuple(c for c in conditions if self.scene.marks(c)), textures, shader))
+                                     tuple(c for c in conditions if self.scene.marks(c)), textures, shader,
+                                     state=self.states[-1] if self.states else None))
         self.shaded = False
         if shader is None and self.drawn is None:self.drawn = (dict(self.bound), dict(self.element_formats))
 
@@ -951,6 +975,16 @@ def load_mod(root):
                 int(n) for e in s.entries for n in re.findall(r'\bt(\d+)\b', e.key+' '+e.value))
             texts[owner[s.name.lower()].name] = texts.get(owner[s.name.lower()].name, '')+'\n'.join(e.key+' '+e.value for e in s.entries)+'\n'
     cutouts = {name: c for name, text in texts.items() if (c := cutout(text))}
+    states, masks = {}, {}
+    for s in (s for s in sections if s.name.lower().startswith('customshader')):
+        ps, text = (s.get('ps') or '').strip().replace('\\', '/'), None
+        folder = owner[s.name.lower()].parent.relative_to(root).as_posix()
+        # A shader file outside the mod folder is not read.
+        try:path = checked_path(root, ps if folder == '.' else folder+'/'+ps) if ps.lower().endswith('.hlsl') else None
+        except ValueError:path = None
+        if path and path.is_file() and path.stat().st_size <= MAX_FILE_BYTES:text = path.read_text(encoding='utf-8-sig', errors='replace')
+        if state := shader_state(s, text):states[s.name] = state
+        if state == 'clip' and (mask := hlsl_cutout(text)):masks[s.name] = mask
     def drawn(name):
         """Whether a binding of a resource of file `name` is one a character draw can read: not only a mod shader's own register."""
         owners = {s.name.lower() for s in sections if (s.get('filename') or '').replace('\\', '/') == name}
@@ -961,7 +995,7 @@ def load_mod(root):
                   textures=textures, files=files, merged_skeleton=merged, overrides=overrides, slot_textures=slots,
                   external_textures=external, constants=constants, keys=keys, skeleton=skeleton,
                   bones_count=int(bones) if bones and bones.isdigit() else None, layouts=layouts if isinstance(layouts, dict) else {},
-                  warnings=warnings, color_spaces=color_spaces, shader_patches=patches, cutouts=cutouts)
+                  warnings=warnings, color_spaces=color_spaces, shader_patches=patches, cutouts=cutouts, shader_states=states, clip_masks=masks)
     scene = Scene(mod)
     mod.custom_shaders = {by_name[n].name: kind for n, kind in scene.kinds.items()}
     mod.defaults = startup(scene)
@@ -991,6 +1025,15 @@ def cutout(text):
     test = load and re.search(r'\blt\s+(\S+)\.x,\s*'+re.escape(load.group(1))+r'\.'+load.group(2)+r',\s*l\(([0-9.]+)\)', text)
     if not test or not re.search(r'\bdiscard_nz\s+'+re.escape(test.group(1))+r'\.x\b', text):return None
     return int(declared.group(1)), 'xyzw'.index(load.group(2)), float(test.group(2))
+
+
+def hlsl_cutout(text):
+    """(register, channel, threshold) of an hlsl pixel shader that clips where one channel of a texture it declares, read at the
+    texel frac(uv) falls in, is below a constant, as `cutout` reads a patch; None for any other shader."""
+    for name, register in re.findall(r'\bTexture2D\s*(?:<[^>]*>)?\s+(\w+)\s*:\s*register\s*\(\s*t(\d+)\s*\)', text):
+        test = re.search(r'\bclip\s*\(\s*'+name+r'\.Load\s*\([^;]*?\)\s*\.([xyzwrgba])\s*-\s*(\d*\.?\d+)\s*\)\s*;', text)
+        if test and re.search(r'\bfrac\s*\(', text):return int(register), 'xyzwrgba'.index(test.group(1)) % 4, float(test.group(2))
+    return None
 
 
 def read_dds(path, color_space=None):

@@ -197,7 +197,8 @@ def extend(character_dir, data, manifest, graph, palette, pack, rig, read):
             if d in source:order.append(source[d]); continue
             if d not in added:continue
             new = manifest['draws'][d]; template_mesh = new['mesh'].split('/', 1)[1]
-            candidates = [(s, manifest['draws'][s]) for s in source if mesh_of.get(s) == template_mesh]
+            # A group drawn with another mesh's draws (outfit_compose.lend) finds its template among that mesh's; its own mesh's come first.
+            candidates = sorted(((s, manifest['draws'][s]) for s in source), key=lambda c: mesh_of.get(c[0]) != template_mesh)
             s, old = template_of(candidates, new, new['mesh'])
             order.append(dict(clone_draw(t, source[s], d, old, new, 'source', overrides.get(d, {}), new['mesh']), source_draw=d))
         geometry = p.get('geometry') or []

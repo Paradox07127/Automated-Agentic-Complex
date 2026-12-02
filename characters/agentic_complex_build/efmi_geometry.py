@@ -55,6 +55,8 @@ class GeometryResult:
     # ps-tN slot -> mod texture file of each of replacement.groups, whose own textures stay empty.
     group_textures: list[dict[str, str]]
     warnings: list[str] = field(default_factory=list)
+    # The Segment.state each of replacement.groups is drawn under.
+    group_states: list = field(default_factory=list)
 
 
 @dataclass
@@ -75,6 +77,8 @@ class Parts:
     outline: bool
     unmodified: bool
     warnings: list
+    # The Segment.state of each group.
+    states: list = field(default_factory=list)
 
 
 def element(raw, stride, offset, fmt, resource):
@@ -162,7 +166,8 @@ def kept_segments(mod, component):
 
 
 def index_groups(mod, component, vertex_count):
-    """(u32 indices, slot -> file) of each group of the component's kept segments, keyed by textures, toggle condition and split."""
+    """((u32 indices, slot -> file) of each group of the component's kept segments, keyed by textures, toggle condition and split,
+    the indices they draw, the Segment.state of each group)."""
     ib = component.ib
     if not ib or not ib.get('file') or ib.get('format') not in INDEX_FORMATS or ib['file'] not in mod.files:
         raise ValueError('unsupported_geometry:buffer_layout:'+component.section)
@@ -179,7 +184,7 @@ def index_groups(mod, component, vertex_count):
     groups = {}
     for s in keep:groups.setdefault((tuple(sorted(s.textures.items())), s.condition, s.split), []).append(s)
     return [(mesh_codec.concat_ranges(indices, [(s.first, s.count, 0) for s in segments], vertex_count), slot_files(segments[0].textures))
-            for segments in groups.values()], drawn
+            for segments in groups.values()], drawn, [segments[0].state for segments in groups.values()]
 
 
 def template_submesh(component, draws, read_blob):
@@ -213,7 +218,7 @@ def read_component(mod, component, mesh, source, read_blob):
     found, counts, color = read_streams(mod, component, warnings)
     # Streams may differ in length when the draws index only the vertices the shortest one holds; the rest is never fetched.
     n = min(counts)
-    try:groups, drawn = index_groups(mod, component, n)
+    try:groups, drawn, states = index_groups(mod, component, n)
     except ValueError as e:
         if len(set(counts)) > 1 and str(e).startswith('geometry_invalid:index_range:'):
             raise ValueError('geometry_invalid:stream_count:'+component.section) from None
@@ -223,12 +228,13 @@ def read_component(mod, component, mesh, source, read_blob):
     if component.deform and not component.deform['active'] and any(mod.custom_shaders.get(w) == 'geometry' for w in writers):
         warnings.append('morph_ignored')
     for name, kind, ran in component.custom_shaders:
-        if ran and kind != 'state' and name not in writers:warnings.append('custom_shader_ignored:'+name)
+        # A shader whose state a group is drawn under is the import's to approximate.
+        if ran and kind != 'state' and name not in writers and name not in states:warnings.append('custom_shader_ignored:'+name)
     t_positions = floats_of(read_blob(template[0]))
     t_uvs = floats_of(read_blob(template[4])) if (template.get(4, {}).get('format'), template.get(4, {}).get('stride')) == WRITTEN[4] else None
     unmodified = found['POSITION0'][0] == t_positions and drawn == mesh_codec.widen_indices(read_blob(hit['indices']), hit['index_component_bytes'])
     return Parts(mesh, submesh, n, found, color, groups, template, t_positions, t_uvs,
-                 any(d['pass_name'] == 'CharacterOutline' for d in draws), unmodified, warnings)
+                 any(d['pass_name'] == 'CharacterOutline' for d in draws), unmodified, warnings, states)
 
 
 def match(parts, template_words=None):
@@ -384,7 +390,8 @@ def build(parts, palette, read_blob, rig_ids, bone):
     channels = {c: channels[c] for c in sorted(t)}
     width = 2 if n <= 0xFFFF else 4
     groups = [SegmentGroup(array('H' if width == 2 else 'I', g).tobytes(), width, {}) for g, _ in parts.groups]
-    return GeometryResult(GeometryReplacement(parts.mesh, parts.submesh, n, channels, groups, extra), [s for _, s in parts.groups], warnings)
+    return GeometryResult(GeometryReplacement(parts.mesh, parts.submesh, n, channels, groups, extra), [s for _, s in parts.groups], warnings,
+                          list(parts.states))
 
 
 def component_geometry(mod, component, mesh, source, palette, read_blob, rig_ids, mesh_of_component):

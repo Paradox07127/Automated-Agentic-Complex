@@ -27,6 +27,8 @@ import test_eff_mod
 CLOTH = 'S_actor_test_cloth_01_lod0'
 BODY = 'S_actor_test_body_01_lod0'
 TWIN = 'S_actor_test_vfxpart_01_lod0'
+VEIL = 'S_actor_test_cloth_03_lod0'
+VEIL_INDICES = [0, 2, 1, 1, 2, 3]
 O1_POSITIONS = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0)]
 BONES = [dict(path=p) for p in ('Root/a', 'Root/a/b', 'Root/c')]
 # CRC-32C of the u16 index bytes: O1 [0,1,2,2,1,3], O2 submesh 0 [0,1,2], O2 submesh 1 [2,1,3].
@@ -52,16 +54,18 @@ def placed(raw, fmt, levels=2):
 
 
 def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, skinned=False, tables={}, receipts=False, vulkan=False, texcoord5=False, outline=False, queues=None,
-                    programs={}):
+                    programs={}, transparent=False):
     """test_character_library's package with a runtime of three meshes: O1, its same-IB vfxpart twin O3, and two-submesh O2.
 
     `cloth_extra` adds (name, format, srgb, binding, size) textures to O1; `second_material` a draw of O1's submesh in material
     M_cloth_b, whose _BaseMap is 8x8; `atlas` a self-shadow atlas pass casting O1, its blobs beside the frame graph; `skinned`
-    rig ids 11-13 for the three bones and O1's weights and bone indices (channels 12 and 13); `tables` ({file: document}) files
+    rig ids 11-13 for the three bones and O1's and VEIL's weights and bone indices (channels 12 and 13); `tables` ({file: document}) files
     of interaction/ that the pack lists; `receipts` a coverage receipt and the neutral package beside the graph, as older builds wrote; `vulkan` a
     Windows frame table (vulkan_frame_fixture); `texcoord5` O1's channel 9 holding its positions, as the weather step writes it; `outline` an outline pass of O1
     that samples _BaseMap and an _OutlineMask; `queues` each draw's queue, the pre-gbuffer pass then in (queue, index) order as the
-    character build schedules it; `programs` ({pass name: entry}) stages of O1's draws of each pass naming program CharacterNPR/e<entry>."""
+    character build schedules it; `programs` ({pass name: entry}) stages of O1's draws of each pass naming program CharacterNPR/e<entry>;
+    `transparent` a ForwardLit draw of O1 and one of VEIL that blends, both in a pass `forward` with skin and instance buffers of their
+    own, and a transparent-queue PreGBuffer draw of VEIL that no pass draws."""
     doc = fixture(root, 'fixture')
     runtime = root/'runtime'
     for p in sorted(runtime.rglob('*'), reverse=True):p.unlink() if p.is_file() else p.rmdir()
@@ -84,7 +88,7 @@ def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, sk
                                        *(texture(*extra) for extra in cloth_extra)]
         attributes = [dict(location=0, source_channel=0, format='R32G32B32_SFLOAT', stride=12, **blob(b''.join(struct.pack('<3f', *p) for p in positions))),
                       dict(location=1, source_channel=4, format='R32G32_SFLOAT', stride=8, **blob(bytes(8*len(positions))))]
-        if skinned and mesh == CLOTH:
+        if skinned and mesh in (CLOTH, VEIL):
             attributes += [dict(location=2, source_channel=12, format='R32G32B32A32_SFLOAT', stride=16, **blob(struct.pack('<4f', 1, 0, 0, 0)*len(positions))),
                            dict(location=3, source_channel=13, format='R32G32B32A32_UINT', stride=16, **blob(bytes(16*len(positions))))]
         if texcoord5 and mesh == CLOTH:attributes.append(dict(attributes[0], location=4, source_channel=9))
@@ -99,6 +103,16 @@ def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, sk
     if second_material:
         draws.append(draw(CLOTH, 'M_cloth_b', [0, 1, 2, 2, 1, 3], O1_POSITIONS))
         draws[-1]['resources'][0] = texture('_BaseMap', 'BC7_SRGB_BLOCK', True, 7, 8)
+    overrides = []
+    if transparent:
+        for k, (mesh, material, blend) in enumerate(((CLOTH, 'M_cloth', 0), (VEIL, 'M_veil', 10))):
+            forward = dict(draw(mesh, material, VEIL_INDICES if blend else [0, 1, 2, 2, 1, 3], O1_POSITIONS), pass_name='ForwardLit', queue=2000+1000*k,
+                           native_state=dict(blend=dict(rtBlend0=dict(srcBlend=1, destBlend=blend))))
+            forward['resources'] += [dict(set=0, binding=17, category='ssbos', names=['_VertexSkinMatrices'], **blob(bytes([k+1])*48*4)),
+                                     dict(set=2, binding=0, category='ubos', names=['UnityInstancing_SRP_UnityPerDraw'], **blob(bytes([k+3])*64))]
+            overrides.append(dict(draw_index=len(draws), resource=dict(forward['resources'][-1], **blob(bytes([k+5])*64, ''))))
+            draws.append(forward)
+        draws.append(dict(draw(VEIL, 'M_veil', VEIL_INDICES, O1_POSITIONS), queue=3000))
     for d, queue in zip(draws, queues or ()):d['queue'] = queue
     for d in draws:
         if d['mesh'] == CLOTH and d['pass_name'] in programs:
@@ -110,15 +124,20 @@ def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, sk
         'rig': put('rig.json', {'schema': 'metal-actor-rig-v1', 'nodes': [dict(index=i, parent=-1, path=b['path'], source_id=str(11+i)) for i, b in enumerate(BONES)] if skinned else []}), 'clips': [dict(clip, name='idle', length=1.0, loop=True)]})
     bones = [dict(b, source_transform_id=str(11+i), bindpose_row_major=[float(k % 5 == 0) for k in range(16)]) if skinned else b for i, b in enumerate(BONES)]
     palette = {'clips': [{'name': 'idle', 'loop': True, 'length': 1.0}],
-               'meshes': [dict(mesh=CLOTH, bones=bones), dict(mesh=BODY, bones=bones), dict(mesh=TWIN, bones=bones, appearances=['top'])]}
+               'meshes': [dict(mesh=CLOTH, bones=bones), dict(mesh=BODY, bones=bones), dict(mesh=TWIN, bones=bones, appearances=['top'])]+
+                         ([dict(mesh=VEIL, bones=bones)] if transparent else [])}
     pack = put('pack.json', {'schema': 'endfield-character-pack/v1', 'id': 'fixture', 'render': {'manifest': dict(source, file='source.json')},
         'appearances': [{'id': 'default', 'name': '默认'}, {'id': 'top', 'name': '满潜'}],
         'animation': {'palette_contract': put('animation/palette.json', palette, 'animation/'), 'data': []},
         'interaction': {'data': [put('interaction/'+name, document, 'interaction/') for name, document in tables.items()]}})
     graph = {'schema': 'metal-frame-graph-v1', 'manifest_sha256': source['sha256'], 'sampler_overrides': {}, 'targets': [], 'textures': [],
-             'passes': [dict(id='pre-gbuffer', phase='pre-gbuffer', kind='render', colors=[], reads=[], draws=sorted(range(len(draws)), key=lambda i: (draws[i]['queue'], i)), texture_bindings={})],
-             'frame_inputs': dict(visible_draws=list(range(len(draws))), state_overrides=[], overrides=[]),
+             'passes': [dict(id='pre-gbuffer', phase='pre-gbuffer', kind='render', colors=[], reads=[], texture_bindings={},
+                             draws=sorted((i for i, d in enumerate(draws) if d['pass_name'] != 'ForwardLit' and d['mesh'] != VEIL), key=lambda i: (draws[i]['queue'], i)))],
+             'frame_inputs': dict(visible_draws=list(range(len(draws))), state_overrides=[], overrides=overrides),
              'output': 'l1', 'source_coordinate_policy': 'unity-reversed-z-msl-boundary'}
+    if transparent:
+        graph['passes'].append(dict(id='forward', phase='forward', kind='render', colors=[], reads=[], texture_bindings={},
+                                    draws=sorted((i for i, d in enumerate(draws) if d['pass_name'] == 'ForwardLit'), key=lambda i: (draws[i]['queue'], i))))
     if atlas:
         def moved(ref):return dict(ref, **blob(stored[ref['sha256']], ''))
         cloth = draws[0]
@@ -130,7 +149,7 @@ def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, sk
         library=put('programs.json', {'schema': 'metal-program-library-v1', 'programs': []}), graph=put('graph.json', graph),
         lighting=put('lighting.json', {'schema': 'metal-product-lighting/v1', 'sphere_source': put('sphere.json', {})}))
     native_bundle.write_neutral(runtime, entry, graph); entry['graph'] = put('graph.json', (runtime/'graph.json').read_bytes())
-    if vulkan:entry['vulkan_frame'] = put('vulkan/frame.bin', vulkan_frame_fixture(runtime, draws, palette, read_json(runtime/'pack.json'), entry))
+    if vulkan:entry['vulkan_frame'] = put('vulkan/frame.bin', vulkan_frame_fixture(runtime, draws, palette, read_json(runtime/'pack.json'), entry, graph['passes']))
     if receipts:
         scene, metal, record = neutral_package.split(read_json(runtime/'graph.json'))
         entry.update(neutral_scene=put('neutral/scene.json', scene), neutral_build_record=put('neutral/build-record.json', record),
@@ -143,27 +162,31 @@ def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, sk
     return Package(root)
 
 
-def vulkan_frame_fixture(runtime, draws, palette, pack, entry):
-    """A frame table of one render pass `pre-gbuffer` drawing every source draw: vertex buffers by attribute location, its
-    indices, a texture binding per image resource; the appearance records and a mesh record per palette mesh with its bones."""
+def vulkan_frame_fixture(runtime, draws, palette, pack, entry, passes):
+    """A frame table of a render pass per frame graph pass of `passes` drawing source draws, each of them: vertex buffers by
+    attribute location, its indices, a texture binding per image resource; the appearance records and a mesh record per palette
+    mesh with its bones."""
     E, NONE = package_format.ENUMS, package_format.NONE
     tables = {t: [] for t in package_format.TABLES}; tables['strings'] = bytearray(b'\0')
     pkg = vulkan_outfit.Table.__new__(vulkan_outfit.Table)
     pkg.header, pkg.t, pkg.dir, pkg.written, pkg.blob_index, pkg.string_index = {}, tables, runtime, {}, {}, {'': 0}
     pkg.read = lambda r, where: (runtime/'source'/r['file']).read_bytes()
-    for i, d in enumerate(draws):
-        first_element, first_vb = len(tables['input_elements']), len(tables['vertex_buffers'])
-        for slot, a in enumerate(sorted(d['attributes'], key=lambda a: a['location'])):
-            pkg.add('input_elements', dict(location=a['location'], input_slot=slot))
-            pkg.add('vertex_buffers', dict(blob=pkg.blob(pkg.read(a, 'source')), stride=a['stride'], byte_count=a['byte_count']))
-        layout = pkg.add('input_layouts', dict(first_element=first_element, element_count=len(d['attributes'])))
-        first_binding = len(tables['bindings'])
-        for r in d['resources']:
-            pkg.add('bindings', dict(stage=1, set=r['set'], binding=r['binding'], source=E['BindingSource']['texture'], index=pkg.texture(r, 'source')))
-        pkg.add('draws', dict(kind=E['DrawKind']['source'], input_layout=layout, first_vertex_buffer=first_vb, vertex_buffer_count=len(d['attributes']),
-                              index_blob=pkg.blob(pkg.read(d['indices'], 'source')), index_format=57, index_count=d['index_count'], vertex_count=d['vertex_count'],
-                              mesh=pkg.string(d['mesh']), source_draw=i, first_binding=first_binding, binding_count=len(d['resources'])))
-    pkg.add('passes', dict(name=pkg.string('pre-gbuffer'), first_draw=0, draw_count=len(draws)))
+    for p in (p for p in passes if p.get('draws')):
+        first_draw = len(tables['draws'])
+        for i in p['draws']:
+            d = draws[i]
+            first_element, first_vb = len(tables['input_elements']), len(tables['vertex_buffers'])
+            for slot, a in enumerate(sorted(d['attributes'], key=lambda a: a['location'])):
+                pkg.add('input_elements', dict(location=a['location'], input_slot=slot))
+                pkg.add('vertex_buffers', dict(blob=pkg.blob(pkg.read(a, 'source')), stride=a['stride'], byte_count=a['byte_count']))
+            layout = pkg.add('input_layouts', dict(first_element=first_element, element_count=len(d['attributes'])))
+            first_binding = len(tables['bindings'])
+            for r in (r for r in d['resources'] if 'texture' in r):
+                pkg.add('bindings', dict(stage=1, set=r['set'], binding=r['binding'], source=E['BindingSource']['texture'], index=pkg.texture(r, 'source')))
+            pkg.add('draws', dict(kind=E['DrawKind']['source'], input_layout=layout, first_vertex_buffer=first_vb, vertex_buffer_count=len(d['attributes']),
+                                  index_blob=pkg.blob(pkg.read(d['indices'], 'source')), index_format=57, index_count=d['index_count'], vertex_count=d['vertex_count'],
+                                  mesh=pkg.string(d['mesh']), source_draw=i, first_binding=first_binding, binding_count=len(tables['bindings'])-first_binding))
+        pkg.add('passes', dict(name=pkg.string(p['id']), first_draw=first_draw, draw_count=len(tables['draws'])-first_draw))
     for ai, a in enumerate(pack['appearances']):
         pkg.add('actors', dict(kind=E['ActorKind']['appearance'], name=pkg.string(a['id']), index=ai, first=pkg.string(a['name']), parent=NONE, node=NONE))
     looks = [a['id'] for a in pack['appearances']]
@@ -397,6 +420,15 @@ if_nz ${ccflag}.x\n
   endif\n
 endif\n
 """
+
+
+# A custom shader's pixel shader that only drops the pixels where its t110 alpha, read at the texel frac(uv) falls in, is below one half.
+CLIP_HLSL = '''Texture2D<float4> mask : register(t110);
+void main(float2 uv : TEXCOORD0) {
+    uint w, h; mask.GetDimensions(w, h);
+    clip(mask.Load(int3(int2(frac(uv) * float2(w, h)), 0)).a - 0.5);
+}
+'''
 
 
 # Two sub-draws of CLOTH bind one slot: first the template's own _MetallicGlossMap (filled with its binding 2), then a new texture.
@@ -1516,6 +1548,68 @@ this = ref ResourceZero
         _, t = vulkan_outfit.read_table((runtime/package.native_entry['vulkan_frame']['file']).read_bytes())
         rows = [x for x in t['textures'] if t['blobs'][x['blob']]['sha256'].hex() == hashlib.sha256(mask[148:]).hexdigest()]
         self.assertEqual([(x['format'], x['width'], x['height'], x['mip_count']) for x in rows], [(28, 2, 2, 1)])
+
+    def veil_import(self, shader, package):
+        """Into `package`, mod geometry of CLOTH whose first triangle draws new.dds at ps-t17 and whose second, under
+        CustomShader<shader> (Veil blends without depth writes, Cut clips by CLIP_HLSL), sheer.dds at ps-t17 and for Cut mask.dds at
+        ps-t110: (report, runtime, graph, (index, draw) of each draw of the clone)."""
+        sections = ('\n[Resource_IB]\ntype = Buffer\nformat = DXGI_FORMAT_R16_UINT\nfilename = Meshes/IB.buf\n'
+                    + ''.join(f'\n[Resource{n.title()}]\nfilename = Textures/{n}.dds\n' for n in ('new', 'sheer', 'mask'))
+                    + '\n[CustomShaderVeil]\nblend[0] = ADD ONE ONE\nblend[1] = ADD ZERO INV_SRC_COLOR\ndepth_write_mask = ZERO\ndrawindexed = 3, 3, 0\n'
+                    + '\n[CustomShaderCut]\nps = hlsl/cut.hlsl\ncull = none\ndrawindexed = 3, 3, 0\n')
+        mask = 'ps-t110 = ResourceMask\n' if shader == 'Cut' else ''
+        draw = f'ib = Resource_IB\nps-t17 = ResourceNew\ndrawindexed = 3, 0, 0\nps-t17 = ResourceSheer\n{mask}run = CustomShader{shader}'
+        files = {'Textures/new.dds': dds(8, 8, 99, fill=9), 'Textures/sheer.dds': dds(8, 8, 99, fill=10), 'Textures/mask.dds': dds(2, 2, 28, fill=11)}
+        mod = cloth_mod(self.root/shader.lower(), draw, files, sections)
+        (mod/'Meshes/IB.buf').write_bytes(struct.pack('<6H', 0, 1, 2, 2, 1, 3))
+        (mod/'Meshes/Position.buf').write_bytes(b''.join(struct.pack('<3fI', *p, 0) for p in MOVED_POSITIONS))
+        (mod/'hlsl').mkdir(); (mod/'hlsl/cut.hlsl').write_text(CLIP_HLSL)
+        out = self.root/(shader.lower()+'-out')
+        report = import_outfit.import_outfit(package.root, mod, out)
+        _, runtime, _, source, _, graph = self.staged(out)
+        new = 'outfit:'+report['appearance']['id']+'/'+CLOTH
+        return report, runtime, graph, [(i, d) for i, d in enumerate(source['draws']) if d['mesh'] == new]
+
+    def test_the_windows_frame_table_draws_a_group_lent_another_mesh_s_draws_from_that_mesh_s_frame_table_draw(self):
+        report, runtime, _, clone = self.veil_import('Veil', package_fixture(self.root/'veiled', transparent=True, vulkan=True, skinned=True))
+        [(n, _)] = [(i, d) for i, d in clone if d['material'] == 'M_veil']
+        package = Package(self.root/'veil-out')
+        _, t = vulkan_outfit.read_table((runtime/package.native_entry['vulkan_frame']['file']).read_bytes())
+        self.assertIn(n, {d['source_draw'] for d in t['draws'] if d['kind'] == vulkan_outfit.E['DrawKind']['source']})
+
+    def test_a_group_under_a_blending_custom_shader_draws_with_the_scheduled_draws_of_the_template_s_transparent_material(self):
+        report, _, graph, clone = self.veil_import('Veil', package_fixture(self.root/'veiled', transparent=True))
+        self.assertIn('custom_shader_approximated:blend:CustomShaderVeil', report['warnings'])
+        # VEIL's PreGBuffer draw, which no pass draws, has no clone.
+        self.assertEqual(sorted((d['material'], d['pass_name'], d['index_count']) for _, d in clone),
+                         [('M_cloth', 'ForwardLit', 3), ('M_cloth', 'PreGBuffer', 3), ('M_veil', 'ForwardLit', 3)])
+        [(n, veil)] = [(i, d) for i, d in clone if d['material'] == 'M_veil']
+        [(m, own)] = [(i, d) for i, d in clone if d['material'] == 'M_cloth' and d['pass_name'] == 'ForwardLit']
+        self.assertEqual(veil['native_state']['blend']['rtBlend0']['destBlend'], 10)
+        theirs, mine = ({r['names'][0]: r['sha256'] for r in d['resources']} for d in (veil, own))
+        self.assertEqual((theirs['_BaseMap'], mine['_BaseMap']), (placed(dds(8, 8, 99, fill=10), 'BC7_SRGB_BLOCK'), placed(dds(8, 8, 99, fill=9), 'BC7_SRGB_BLOCK')))
+        # The mesh's own skin and instance buffers, and its own texture of a name both materials sample.
+        self.assertEqual([theirs[k] for k in ('_VertexSkinMatrices', 'UnityInstancing_SRP_UnityPerDraw', '_BumpMap')],
+                         [mine[k] for k in ('_VertexSkinMatrices', 'UnityInstancing_SRP_UnityPerDraw', '_BumpMap')])
+        overrides = {o['draw_index']: o['resource']['sha256'] for o in graph['frame_inputs']['overrides']}
+        self.assertEqual(overrides[n], overrides[m])
+        [forward] = [p for p in graph['passes'] if p['id'] == 'forward']
+        self.assertTrue({n, m} <= set(forward['draws']))
+
+    def test_without_a_transparent_template_material_a_blending_group_stays_opaque_and_says_so(self):
+        report, _, _, clone = self.veil_import('Veil', self.package)
+        self.assertIn('custom_shader_approximated:none:CustomShaderVeil', report['warnings'])
+        self.assertEqual([(d['material'], d['index_count']) for _, d in clone], [('M_cloth', 3), ('M_cloth', 3)])
+
+    def test_a_group_under_a_clipping_custom_shader_is_cut_out_by_the_mask_its_pixel_shader_reads(self):
+        hints = {'fixture': {'M_cloth': {'ps-t17': '_BaseMap'}}}
+        package = package_fixture(self.root/'hinted', tables={import_outfit.HINTS_FILE: dict(schema=import_outfit.HINTS_SCHEMA, characters=hints)})
+        report, _, _, clone = self.veil_import('Cut', package)
+        self.assertIn('custom_shader_approximated:clip:CustomShaderCut', report['warnings'])
+        self.assertFalse([w for w in report['warnings'] if w.startswith('custom_shader_ignored:') or 'mask.dds' in w])
+        cut = [d['cutout'] for _, d in clone if 'cutout' in d]
+        self.assertEqual((len(clone), [(c['sha256'], c['channel'], c['threshold']) for c in cut]),
+                         (2, [(hashlib.sha256(dds(2, 2, 28, fill=11)[148:]).hexdigest(), 3, 0.5)]))
 
     def test_a_patch_that_drops_pixels_by_another_test_is_no_cutout(self):
         self.assertIsNotNone(efmi_mod.cutout(CUTOUT_INI.lower()))

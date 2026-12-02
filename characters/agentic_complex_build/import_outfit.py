@@ -635,10 +635,10 @@ def texture_targets(mod, drawn, hidden, by_component, values, components=None, g
     groups = groups or {}
     shown = {c: m for c, m in by_component.items() if m not in hidden}
     targets, slots, hashes, warnings = {}, {}, {}, []
-    masks = {f'ps-t{register}' for register, _, _ in mod.cutouts.values()}
+    masks = {f'ps-t{register}' for register, _, _ in [*mod.cutouts.values(), *mod.clip_masks.values()]}
     def bind(filename, place, slot):
         program, _, own = slot.rpartition('|')
-        # A cutout patch's mask is the patch's own resource, no texture of the template.
+        # A cutout patch's or clipping custom shader's mask is its own resource, no texture of the template.
         if own in masks:return
         place = (*place, program) if program else place
         targets.setdefault(filename, set()).add(place); slots.setdefault((filename, place[0]), set()).add(slot)
@@ -994,7 +994,7 @@ def switch_geometry(mod, component, extra, result, mesh, source, palette, read_b
         for i in used:out[i*stride:(i+1)*stride] = mine[i*stride:(i+1)*stride]
         channels[c] = bytes(out)
     return efmi_geometry.GeometryResult(dataclasses.replace(new, channels=channels, extra_bones=old.extra_bones), union.group_textures,
-                                        list(dict.fromkeys(result.warnings+union.warnings)))
+                                        list(dict.fromkeys(result.warnings+union.warnings)), union.group_states)
 
 
 def resource_of(texture_rows, filename, mesh):
@@ -1002,6 +1002,28 @@ def resource_of(texture_rows, filename, mesh):
     row = next((r for r in texture_rows if r['file'] == filename), None)
     if row is None:return None
     return row['resource'] if mesh in row['meshes'] else row.get('unchanged', {}).get(mesh)
+
+
+def stated(segment):
+    """`segment` with its Segment.state in its split, so that it is drawn in a group of its own."""
+    return dataclasses.replace(segment, split=segment.split+(('state', segment.state),)) if segment.state else segment
+
+
+def blend_template(source, graph, mesh):
+    """The template mesh whose transparent material draws a group of `mesh` under a blending custom shader, or None: of the
+    meshes with a ForwardLit draw a pass draws that blends into its first target, of the shader family and vertex attributes
+    of `mesh`'s ForwardLit draw, the one sampling most of that draw's texture names, the first in draw order of a tie."""
+    scheduled = {i for p in graph['passes'] for i in p.get('draws', [])}
+    forward = [(i, d) for i, d in enumerate(source['draws']) if i in scheduled and d['pass_name'] == 'ForwardLit']
+    own = next((d for _, d in forward if d['mesh'] == mesh), None)
+    if own is None:return None
+    def family(d):return {Path(s['source_spirv']).parent.name for s in d.get('stages', [])}
+    def attributes(d):return sorted((a['source_channel'], a['format'], a['stride']) for a in d['attributes'])
+    def names(d):return {r['names'][0] for r in d['resources'] if r['category'] == 'separate_images' and r.get('file')}
+    found = [(len(names(d) & names(own)), -i, d['mesh']) for i, d in forward
+             if d['mesh'] != mesh and not d['mesh'].startswith('outfit:') and d.get('native_state', {}).get('blend', {}).get('rtBlend0', {}).get('destBlend', 0)
+             and family(d) == family(own) and attributes(d) == attributes(own)]
+    return max(found)[2] if found else None
 
 
 def bind_programs(source, graph, clone, textures, put):
@@ -1392,9 +1414,10 @@ def import_outfit(package_root, mod_dir, stage, name=None, mapping=None, progres
         for cid in {c for c, _ in plan.split}:
             components[cid] = dataclasses.replace(components[cid], segments=[dataclasses.replace(s, split=plan.split.get((cid, (s.first, s.count)), ()))
                                                                              for s in components[cid].segments])
+        components = {cid: dataclasses.replace(c, segments=[stated(s) for s in c.segments]) for cid, c in components.items()}
         added = {}
         for (cid, _), (sid, vals, segment) in plan.extras.items():
-            added.setdefault(cid, []).append(dataclasses.replace(segment, condition=(mod_settings.MARK, sid, tuple(vals)), custom_shader=None))
+            added.setdefault(cid, []).append(stated(dataclasses.replace(segment, condition=(mod_settings.MARK, sid, tuple(vals)), custom_shader=None)))
         # A component only switch values draw is drawn of their segments alone; without one it stays hidden as at the defaults.
         for row in rows:
             if row.get('reason') == 'switch_only' and row['component'] in added:
@@ -1510,11 +1533,11 @@ def import_outfit(package_root, mod_dir, stage, name=None, mapping=None, progres
             found = mod_settings.block_runs(mod, components[cid], int(first_index) if first_index.isdigit() else 0,
                                             [d for d in source['draws'] if d['mesh'] == mesh], read_blob, spans, plan.warn)
             if found is not None:template_runs[cid] = found; cloned.add(mesh)
-        clones, group_blocks = [], {}
+        clones, group_blocks, approximated = [], {}, []
         for mesh in [m['mesh'] for m in palette['meshes'] if m['mesh'] in cloned]:
             textures = assigned.get((mesh, None), {})
             # A group of mod geometry draws with the mesh's textures, then the ones bound at its own segments.
-            replacements, owners = [], []
+            replacements, owners, other = [], [], None
             for c, r in sorted(geometric.items()):
                 if r.replacement.mesh != mesh:continue
                 owners.append(c)
@@ -1522,7 +1545,17 @@ def import_outfit(package_root, mod_dir, stage, name=None, mapping=None, progres
                 for k, g in enumerate(r.replacement.groups):
                     bound = assigned.get((mesh, (c, k)), {}) if k < own[c] else added_textures(c, mesh, k)
                     shared = {key: b for key, b in textures.items() if (key[1] if isinstance(key, tuple) else key) not in bound} if k >= own[c] else textures
-                    groups.append(dataclasses.replace(g, textures={**shared, **bound}, condition=layouts[c][k][0], runs=layouts[c][k][1]))
+                    bound, state = {**shared, **bound}, mod.shader_states.get(r.group_states[k])
+                    if state == 'blend':
+                        other = other or blend_template(source, graph, mesh)
+                        approximated.append(('blend' if other else 'none', r.group_states[k]))
+                    if state == 'blend' and other:
+                        # The files placed at the mesh's ForwardLit program go to the other material by resource name.
+                        program = pass_program(programs, next(d for d in source['draws'] if d['mesh'] == mesh and d['pass_name'] == 'ForwardLit'))
+                        bound = {(key[1] if isinstance(key, tuple) else key): b for key, b in
+                                 {**bound, **assigned.get((mesh, None, program), {}), **assigned.get((mesh, (c, k), program), {})}.items()}
+                    groups.append(dataclasses.replace(g, textures=bound, condition=layouts[c][k][0], runs=layouts[c][k][1],
+                                                      draws=other if state == 'blend' else None))
                 replacements.append(dataclasses.replace(r.replacement, groups=groups))
             # clone_mesh appends the appearance and refuses one already listed, so each later mesh starts without it.
             if clones:pack['appearances'].pop()
@@ -1537,21 +1570,29 @@ def import_outfit(package_root, mod_dir, stage, name=None, mapping=None, progres
             bind_programs(source, graph, clones[-1], by_program, put)
         if not clones:pack['appearances'].append({k: appearance[k] for k in ('id', 'name', 'kind', 'source')})
         segments = [s for c in clones for s in c['segments']]
+        def cut_out(c, k, sha, register, channel, threshold):
+            """Whether group k of component c, drawn as index block `sha`, binds a mask at ps-t<register>, which then cuts its draws."""
+            if not (mask := next((f for s, f in results[c].group_textures[k].items() if s.rpartition('|')[2] == f'ps-t{register}'), None)):return False
+            blob = texture(mask); level = blob.mips[0]
+            if blob.rd_format_name not in outfit_compose.TEXTURE_FORMATS:return False
+            record = dict(**put(blob.data[level['offset']:level['offset']+level['size']]), channel=channel, threshold=threshold,
+                          texture=dict(width=level['width'], height=level['height'], rd_format_name=blob.rd_format_name, mip_count=1,
+                                       mips=[dict(level, offset=0)]))
+            new = 'outfit:'+appearance['id']+'/'+results[c].replacement.mesh
+            for d in source['draws']:
+                if d['mesh'] == new and d['indices']['sha256'] == sha:d['cutout'] = record
+            return True
         # A cutout patch is reproduced on the draws of each group of mod geometry that binds its mask.
         cut = set()
-        for patch, (register, channel, threshold) in mod.cutouts.items():
+        for patch, mask in mod.cutouts.items():
             for (c, k), sha in group_blocks.items():
-                if not (mask := next((f for s, f in results[c].group_textures[k].items() if s.rpartition('|')[2] == f'ps-t{register}'), None)):continue
-                blob = texture(mask); level = blob.mips[0]
-                if blob.rd_format_name not in outfit_compose.TEXTURE_FORMATS:continue
-                record = dict(**put(blob.data[level['offset']:level['offset']+level['size']]), channel=channel, threshold=threshold,
-                              texture=dict(width=level['width'], height=level['height'], rd_format_name=blob.rd_format_name, mip_count=1,
-                                           mips=[dict(level, offset=0)]))
-                new = 'outfit:'+appearance['id']+'/'+results[c].replacement.mesh
-                for d in source['draws']:
-                    if d['mesh'] == new and d['indices']['sha256'] == sha:d['cutout'] = record
-                cut.add(patch)
+                if cut_out(c, k, sha, *mask):cut.add(patch)
+        # So is a clipping custom shader on the groups drawn under it.
+        for (c, k), sha in group_blocks.items():
+            if mod.shader_states.get(name := results[c].group_states[k]) == 'clip':
+                approximated.append(('clip' if name in mod.clip_masks and cut_out(c, k, sha, *mod.clip_masks[name]) else 'none', name))
         warnings = [w for w in warnings if not (w.startswith('shader_patch_ignored:') and w.split(':')[1] in cut)]
+        warnings += [f'custom_shader_approximated:{how}:{name}' for how, name in dict.fromkeys(approximated)]
         blocks = {(d['mesh'], d['indices']['sha256']) for d in source['draws']}
         for cid, (sha, runs) in sorted(template_runs.items()):
             new = 'outfit:'+appearance['id']+'/'+shown[cid]

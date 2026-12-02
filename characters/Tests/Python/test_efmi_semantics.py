@@ -34,6 +34,17 @@ def resources(*names):
     return ''.join(f'\n[Resource{n}]\nfilename = Textures/{n.lower()}.dds\n' for n in names), [f'Textures/{n.lower()}.dds' for n in names]
 
 
+# A pixel shader that only drops the pixels where its mask's alpha, read at the texel frac(uv) falls in, is below one half.
+CLIP_HLSL = '''Texture2D<float4> mask : register(t110);
+void main(float2 uv : TEXCOORD0) {
+    uint w, h; mask.GetDimensions(w, h);
+    clip(mask.Load(int3(int2(frac(uv) * float2(w, h)), 0)).a - 0.5);
+}
+'''
+# Additive into the first target and a weight into the second, without depth writes: weighted blended transparency.
+BLEND = 'blend[0] = ADD ONE ONE\nblend[1] = ADD ZERO INV_SRC_COLOR\ndepth_write_mask = ZERO\n'
+
+
 class Semantics(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
@@ -366,6 +377,33 @@ filename = Textures/c.dds
         self.assertEqual(self.spans(self.mod(ini).components), [(0, 3)])
 
     # 9. Untrusted sizes are refused before what they would allocate.
+
+    def test_a_custom_shader_s_state_is_read_from_its_blend_and_depth_keys_and_its_pixel_shader(self):
+        shaders = {'Veil': BLEND, 'Solid': 'blend = ADD ONE ZERO\ndepth_write_mask = ZERO\n', 'Deep': 'blend = ADD ONE ONE\n',
+                   'Off': 'blend = disable\ndepth_write_mask = ZERO\n', 'Cut': 'ps = hlsl\\cut.hlsl\ncull = none\n',
+                   'Paint': 'ps = hlsl/paint.hlsl\n', 'Gone': 'ps = hlsl/gone.hlsl\n'}
+        ini = ''.join(f'\n[CustomShader{n}]\n{body}drawindexed = 3, 0, 0\n' for n, body in shaders.items())
+        paint = CLIP_HLSL.replace('void main(float2 uv : TEXCOORD0)', 'float4 main(float2 uv : TEXCOORD0) : SV_Target')
+        mod = self.mod(ini, extra=[('hlsl/cut.hlsl', CLIP_HLSL), ('hlsl/paint.hlsl', paint)])
+        self.assertEqual(mod.shader_states, {'CustomShaderVeil': 'blend', 'CustomShaderCut': 'clip'})
+        self.assertEqual(mod.clip_masks, {'CustomShaderCut': (110, 3, 0.5)})
+
+    def test_a_clip_reads_as_a_cutout_only_at_the_texel_of_frac_uv_below_a_constant(self):
+        self.assertEqual(efmi_mod.hlsl_cutout(CLIP_HLSL.replace('.a - 0.5', '.r - 0.25')), (110, 0, 0.25))
+        self.assertIsNone(efmi_mod.hlsl_cutout(CLIP_HLSL.replace('frac(uv)', 'uv')))
+        self.assertIsNone(efmi_mod.hlsl_cutout(CLIP_HLSL.replace('.a - 0.5', '.a * 0.5')))
+
+    def test_a_draw_under_a_custom_shader_of_a_state_names_it(self):
+        ini = (f'\n[CustomShaderVeil]\n{BLEND}run = CommandListVeil\n\n[CommandListVeil]\ndrawindexed = 3, 3, 0\n'
+               '\n[CustomShaderCut]\nps = hlsl/cut.hlsl\ndrawindexed = 3, 6, 0\n'
+               + component('drawindexed = 3, 0, 0\nrun = CustomShaderVeil\nrun = CustomShaderCut'))
+        mod = self.mod(ini, extra=[('hlsl/cut.hlsl', CLIP_HLSL)])
+        self.assertEqual([(s.first, s.state) for s in mod.components[0].segments], [(0, None), (3, 'CustomShaderVeil'), (6, 'CustomShaderCut')])
+
+    def test_a_variable_a_shader_override_sets_is_the_game_shader_s_so_the_draws_it_guards_are_drawn(self):
+        ini = ('\n[Present]\n$route = 0\n\n[ShaderOverrideRoute]\nhash = 0123456789abcdef\n$route = 1\npost $route = 0\n'
+               + component('if $route == 1\n    drawindexed = 3, 3, 0\nendif\ndrawindexed = 3, 0, 0'))
+        self.assertEqual(self.spans(self.mod(ini).components), [(3, 3), (0, 3)])
 
     def test_a_dds_declaring_more_mips_than_its_size_holds_or_no_size_is_refused_at_the_header(self):
         levels = []

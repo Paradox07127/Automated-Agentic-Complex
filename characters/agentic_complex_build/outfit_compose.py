@@ -17,6 +17,8 @@ DXGI_FORMATS = {98: 'BC7_UNORM_BLOCK', 99: 'BC7_SRGB_BLOCK', 83: 'BC5_UNORM_BLOC
                 77: 'BC3_UNORM_BLOCK', 78: 'BC3_SRGB_BLOCK', 28: 'R8G8B8A8_UNORM', 29: 'R8G8B8A8_SRGB'}
 TEXTURE_FORMATS = frozenset(DXGI_FORMATS.values())
 MIP_FIELDS = ('level', 'width', 'height', 'offset', 'size')
+# A draw's resources of its mesh rather than its material: the renderer writes one bone palette and one instance record a mesh.
+MESH_RESOURCES = ('_VertexSkinMatrices', 'UnityInstancing_SRP_UnityPerDraw', 'UnityPerDraw')
 
 
 @dataclass
@@ -51,6 +53,9 @@ class SegmentGroup:
     condition: dict[str, list[int]] | None = None
     # (first, count, condition) of each run of the group's indices drawn only under its condition.
     runs: list = field(default_factory=list)
+    # Another template mesh whose scheduled draws draw the group in place of this mesh's, which casts no shadow: their material,
+    # programs and state, with this mesh's per-mesh buffers and its textures of the names both sample (lend).
+    draws: str | None = None
 
 
 @dataclass
@@ -95,6 +100,24 @@ def clone_draw(template, name, vertex_count, channels, indices, index_bytes, tex
         resource['texture'].update(width=blob.width, height=blob.height, mip_count=len(blob.mips), rd_format_name=blob.rd_format_name, mips=copy.deepcopy(blob.mips))
         replaced.append(f"separate_images:{resource['set']}:{resource['binding']}")
     return new, replaced
+
+
+def lent(record, own):
+    """Resource `record` of a draw holding the content of `own`, the resource of the same name of another draw, at its own slot."""
+    return {**copy.deepcopy(own), **{k: record[k] for k in ('set', 'binding', 'reflected_type') if k in record}}
+
+
+def lend(template, own):
+    """(a copy of draw `template` with the MESH_RESOURCES and the textures of the names both sample of draw `own`, the
+    separate_images:<set>:<binding> slots of those textures)."""
+    new = copy.deepcopy(template); theirs = {r['names'][0]: r for r in own['resources'] if r.get('file') and r['names']}
+    slots = []
+    for k, r in enumerate(new['resources']):
+        mine = theirs.get(r['names'][0]) if r['names'] else None
+        if mine is None or (r['names'][0] not in MESH_RESOURCES and not (r['category'] == mine['category'] == 'separate_images')):continue
+        new['resources'][k] = lent(r, mine)
+        if r['category'] == 'separate_images':slots.append(f"separate_images:{r['set']}:{r['binding']}")
+    return new, slots
 
 
 def copy_draw_keys(table, t, n, skip=()):
@@ -143,7 +166,8 @@ def clone_mesh(source, graph, palette, pack, put, replacement, appearance, read_
     of it; `mesh` names the mesh of an empty list. `put(raw)` stores a blob beside the source manifest and `put_graph(raw)` one
     beside the frame graph; without `put_graph` the atlas entries only reuse blobs the graph holds and keep their template's
     textures. `read_blob(ref)` reads a source blob. Each extra bone must be in `rig_ids`; one that several replacements append
-    gets one palette index. The result's `blocks` holds, per replacement, the indices sha256 of each group's draws."""
+    gets one palette index. A group with `draws` is drawn by clones of that mesh's draws a pass draws (SegmentGroup.draws). The
+    result's `blocks` holds, per replacement, the indices sha256 of each group's draws."""
     if isinstance(replacement, MeshReplacement):
         replacement = GeometryReplacement(replacement.mesh, None, replacement.vertex_count, replacement.channels,
                                           [SegmentGroup(replacement.indices, replacement.index_bytes, replacement.textures)])
@@ -190,13 +214,24 @@ def clone_mesh(source, graph, palette, pack, put, replacement, appearance, read_
     def parts(d):
         k = owner(d)
         if k is not None:
-            return [(*shift((k, i), g.indices, g.index_bytes, offsets[k]), g.textures, g.condition, g.runs, (k, i)) for i, g in enumerate(replacements[k].groups)]
+            return [(*shift((k, i), g.indices, g.index_bytes, offsets[k]), g.textures, g.condition, g.runs, (k, i))
+                    for i, g in enumerate(replacements[k].groups) if g.draws is None]
         key = d['indices']['sha256']
         if key not in shifted:
             raw = read_blob(d['indices'])
             shifted[key] = shift_indices(raw, d['index_component_bytes'], mod_vertices, total) if mod_vertices else (raw, d['index_component_bytes'])
         return [(*shifted[key], textures or {}, None, (), None)]
-    clones = [(t, *clone_draw(draws[t], name, total, channels, *part[:3], put), *part[3:]) for t in templates for part in parts(draws[t])]
+    # Each clone: (template draw, the draw, its replaced texture slots, condition, runs, group, the draw of this mesh lending to it).
+    clones = [(t, *clone_draw(draws[t], name, total, channels, *part[:3], put), *part[3:], None) for t in templates for part in parts(draws[t])]
+    scheduled = {i for p in graph['passes'] for i in p.get('draws', [])}
+    for k, r in enumerate(replacements):
+        own = [t for t in templates if owner(draws[t]) == k]
+        for i, g in enumerate(r.groups):
+            for t in [t for t, d in enumerate(draws) if g.draws is not None and d['mesh'] == g.draws and t in scheduled]:
+                lender = next((o for o in own if draws[o]['pass_name'] == draws[t]['pass_name']), own[0])
+                template, slots = lend(draws[t], draws[lender])
+                new, replaced = clone_draw(template, name, total, channels, *shift((k, i), g.indices, g.index_bytes, offsets[k]), g.textures, put)
+                clones.append((t, new, replaced+slots, g.condition, g.runs, (k, i), lender))
     known = {r['sha256']: r for p in graph['passes'] for e in p.get('geometry', [])
              for r in [e['indices'], *e['attributes'], *e['resources']] if r.get('file')}
     def graph_put(raw):
@@ -211,7 +246,7 @@ def clone_mesh(source, graph, palette, pack, put, replacement, appearance, read_
                 new, _ = clone_draw(e, name, total, channels, indices, width, bound if put_graph else {}, graph_put)
                 grow_skin(new['resources'], bones, len(extra), graph_put); casters.append((p, new))
     added, segments, blocks = [], [], {}
-    for t, new, replaced, condition, runs, group in clones:
+    for t, new, replaced, condition, runs, group, lender in clones:
         grow_skin(new['resources'], bones, len(extra), put)
         n = len(draws); draws.append(new); added.append(n)
         block = new['indices']['sha256']
@@ -232,6 +267,12 @@ def clone_mesh(source, graph, palette, pack, put, replacement, appearance, read_
         if t in inputs['visible_draws']:inputs['visible_draws'].append(n)
         for key in ('state_overrides', 'overrides'):
             copies = [dict(copy.deepcopy(o), draw_index=n) for o in inputs[key] if o['draw_index'] == t]
+            if key == 'overrides' and lender is not None:
+                # The per-mesh resources are the lender's overrides of them, at this draw's slots.
+                slots = {r['names'][0]: r for r in new['resources'] if r['names'] and r['names'][0] in MESH_RESOURCES}
+                copies = [o for o in copies if not set(o['resource']['names'][:1]) & set(MESH_RESOURCES)]+[
+                    dict(copy.deepcopy(o), draw_index=n, resource=lent(slots[o['resource']['names'][0]], o['resource'])) for o in inputs[key]
+                    if o['draw_index'] == lender and set(o['resource']['names'][:1]) & set(slots)]
             if key == 'overrides':grow_skin([o['resource'] for o in copies], bones, len(extra), graph_put)
             inputs[key] += copies
     atlas = {}
