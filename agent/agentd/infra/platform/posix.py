@@ -139,6 +139,9 @@ def connect_ipc(address):
     return _SocketConnection(sock)
 
 
+connect_tcp = socket.create_connection
+
+
 def child_environment(tmp):
     return {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": str(tmp)}
 

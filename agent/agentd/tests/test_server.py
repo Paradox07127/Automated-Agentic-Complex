@@ -2035,8 +2035,8 @@ class TaskCommandTest(FeedServerCase):
         self.server.broker.decide(request_id, card["generation"], "allow")
         return self.task(request_id, "running")
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_context_names_the_latest_tasks(self):
+        self.server.tasks.clock = lambda: 1000.0  # every task in one tick, as Windows' 15.6 ms clock often gives
         self.assertNotIn("Recent tasks", self.server.context())
         request_id = self.propose("改一下 README")
         self.assertIn("Recent tasks: \"改一下 README\" awaiting approval", self.server.context())
@@ -2146,7 +2146,6 @@ class AnnounceSlotTest(unittest.TestCase):
     def visibility(self, visible):
         return self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_announcements_are_cards_only_while_hidden(self):
         self.server.speech.playing = False
         self.assertEqual(self.visibility(False), 200)
@@ -2158,7 +2157,6 @@ class AnnounceSlotTest(unittest.TestCase):
             self.server._announce_due()
         self.assertEqual(self.spoken(), [])
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_a_slot_waits_while_hidden_and_is_voiced_once_shown_within_its_ttl(self):
         a = self.announce("gate_fail", "A", "A 门禁失败")  # speech busy: slotted
         self.assertEqual(self.visibility(False), 200)

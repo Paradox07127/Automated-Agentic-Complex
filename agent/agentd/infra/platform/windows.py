@@ -24,11 +24,13 @@ import ctypes
 from ctypes import wintypes
 import errno
 import functools
+import ipaddress
 import msvcrt
 import os
 from pathlib import Path
 import secrets
 import signal
+import socket
 import stat
 import subprocess
 import threading
@@ -46,6 +48,7 @@ DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, SDDL_REVISION_1 
 PIPE_ACCESS_DUPLEX, FILE_FLAG_OVERLAPPED, FILE_FLAG_FIRST_PIPE_INSTANCE = 0x3, 0x40000000, 0x00080000
 PIPE_REJECT_REMOTE_CLIENTS, PIPE_UNLIMITED_INSTANCES, PIPE_BUFFER = 0x8, 255, 65536
 INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
+TCP_NOSYNRETRIES = 9  # ws2ipdef.h
 KEEP = ("SystemRoot", "SYSTEMDRIVE", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PATHEXT", "COMSPEC")
 
 
@@ -341,6 +344,27 @@ class _PipeConnection:
 
     def close(self):
         _winapi.CloseHandle(self.handle)
+
+
+def connect_tcp(address, timeout, source_address=None):
+    """socket.create_connection, but after a refusal Windows sends its SYN twice more, 2 s an address: a loopback
+    address, which loses no SYN, is tried once."""
+    host, port = address
+    error = OSError(f"no address for {host}")
+    for family, kind, proto, _, sockaddr in socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM):
+        sock = socket.socket(family, kind, proto)
+        try:
+            if ipaddress.ip_address(sockaddr[0].partition("%")[0]).is_loopback:
+                sock.setsockopt(socket.IPPROTO_TCP, TCP_NOSYNRETRIES, 1)
+            sock.settimeout(timeout)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(sockaddr)
+            return sock
+        except OSError as caught:
+            sock.close()
+            error = caught
+    raise error
 
 
 def connect_ipc(address):

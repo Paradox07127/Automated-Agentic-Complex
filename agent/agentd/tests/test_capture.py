@@ -1,6 +1,7 @@
 import base64
 import http.client
 import json
+import os
 from pathlib import Path
 import sqlite3
 import sys
@@ -940,7 +941,6 @@ class CaptureTest(unittest.TestCase):
         m.tick()
         self.assertEqual(m.observation(body["request_id"])["status"], "ready")
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_policy_change_cancels_requests_in_flight(self):
         m = self.manager(FakeVision())
         _, body = m.look()
@@ -952,7 +952,9 @@ class CaptureTest(unittest.TestCase):
         _, body = m.look()
         self.assertEqual(m.observation(body["request_id"])["policy_epoch"], 1)
         path = Path(self.tmp.name) / "blacklist.json"
+        before = path.stat()
         path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "title_patterns": ["病历"]}), encoding="utf-8")
+        os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))  # a write within one Windows clock tick keeps the mtime
         self.assertIsNone(m.view())
         self.assertEqual(m.result(body["request_id"]), "cancelled")  # a reloaded blacklist is a policy change
 
@@ -990,7 +992,6 @@ class CaptureTest(unittest.TestCase):
         self.assertIsNone(m.view())
         self.assertEqual(m.observation(body["request_id"])["status"], "cancelled")
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_a_window_blacklisted_while_vision_runs_is_not_read(self):
         vision = GatedVision({b"png": "用户在看代码"})
         m = self.manager(vision)

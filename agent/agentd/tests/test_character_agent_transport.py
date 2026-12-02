@@ -168,7 +168,6 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertEqual([e["result"] for e in second if e["type"] == "tool_finished"], [{"scope": "two"}])
         self.assertTrue(second[-1]["success"])
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_interrupt_reaches_runner_while_tool_is_blocked(self):
         session = self.session()
         entered, release, cancel = threading.Event(), threading.Event(), threading.Event()

@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 import signal
 import stat
-import subprocess
 import sys
 import tempfile
 import threading
@@ -101,7 +100,7 @@ import os, signal, subprocess, sys
 folder, kind = sys.argv[1:3]
 pids = [os.getpid()]
 if kind == "grandchild":
-    pids.append(subprocess.Popen(["sleep", "60"]).pid)
+    pids.append(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"]).pid)
 else:
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
 path = os.path.join(folder, str(os.getpid()))
@@ -285,7 +284,6 @@ class SessionsTest(unittest.TestCase):
         self.assertEqual(status, 201)
         return body["session_id"]
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_same_idempotency_key_runs_a_command_once(self):
         body = {"target": "claude", "cwd": self.tmp.name, "prompt": "第一问"}
         first = self.request("POST", "/sessions", body, key="k-create")
@@ -305,7 +303,6 @@ class SessionsTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/sessions", body)[0], 201)
         self.assertEqual(len(self.server.sessions.sessions), 2)
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_two_follow_up_turns_in_one_session(self):
         for target in ("claude", "codex"):
             with self.subTest(target=target):
@@ -322,7 +319,6 @@ class SessionsTest(unittest.TestCase):
                 session = self.own(sid)
                 self.assertEqual((session["own"], session["target"], session["cwd"]), (True, target, self.tmp.name))
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_a_dispatched_first_turn_is_returned_not_done(self):
         manager = self.server.sessions
         tasks = self.dispatched_task("r1")
@@ -338,7 +334,6 @@ class SessionsTest(unittest.TestCase):
         time.sleep(0.2)
         self.assertEqual([a["kind"] for a in self.announcements()], ["dispatch_review"])
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_exit_of_codex_cancels_its_pending_card(self):
         errors = []
         with unittest.mock.patch("threading.excepthook", errors.append):
@@ -353,7 +348,6 @@ class SessionsTest(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual([a["kind"] for a in self.announcements()], ["session_failed"])
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_lines_show_the_whole_conversation(self):
         for target in ("claude", "codex"):
             with self.subTest(target=target):
@@ -371,7 +365,6 @@ class SessionsTest(unittest.TestCase):
                 self.assertEqual([l["text"] for l in more["lines"]], ["第二问", "答：第二问"])
                 self.assertEqual(self.own(sid)["title"], "第一问")
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_tool_lines_and_card_display_session(self):
         for target in ("claude", "codex"):
             with self.subTest(target=target):
@@ -390,7 +383,6 @@ class SessionsTest(unittest.TestCase):
         [external] = self.request("GET", "/sessions")[1]["sessions"]
         self.assertIsNone(external["title"])
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_interrupt_mid_turn(self):
         for target in ("claude", "codex"):
             with self.subTest(target=target):
@@ -405,7 +397,6 @@ class SessionsTest(unittest.TestCase):
                                  (202, {"state": "accepted"}))
                 self.assertEqual(self.idle(sid)["last_line"], "答：还在吗")
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_write_request_opens_a_card_and_deny_stops_it(self):
         for target in ("claude", "codex"):
             with self.subTest(target=target):
@@ -416,7 +407,6 @@ class SessionsTest(unittest.TestCase):
                 self.assertEqual(self.request("POST", f"/approvals/{card['request_id']}/decision", deny)[0], 200)
                 self.assertEqual(self.idle(sid)["last_line"], "没有写：被拒绝了")
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_late_progress_does_not_reopen_a_finished_turn(self):
         manager = self.server.sessions
         progress = manager.progress
@@ -441,7 +431,6 @@ class SessionsTest(unittest.TestCase):
         self.assertTrue(landed.wait(10))
         self.assertEqual(self.own(sid)["state"], "done")
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_allowed_write_runs(self):
         sid = self.create("codex", "写文件")
         card = self.wait(lambda: self.request("GET", "/approvals")[1]["approvals"])[0]
@@ -450,7 +439,6 @@ class SessionsTest(unittest.TestCase):
         self.request("POST", f"/approvals/{card['request_id']}/decision", allow)
         self.assertEqual(self.idle(sid)["last_line"], "已写入 x.txt")
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_idle_session_is_reclaimed_and_resumed(self):
         for target in ("claude", "codex"):
             with self.subTest(target=target):
@@ -476,7 +464,6 @@ class SessionsTest(unittest.TestCase):
                     time.sleep(0.01)
                 self.assertEqual((proc.stdin.closed, proc.stdout.closed), (True, True))
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_dispatch_card_allow_creates_an_own_session(self):
         enable_plugins(self, "personal_agent")  # a dispatch command
         tasks = self.ledger()
@@ -496,7 +483,6 @@ class SessionsTest(unittest.TestCase):
         self.assertEqual((task["state"], task["session_id"]), ("needs_review", own[0]["session_id"]))
         self.assertEqual(own[0]["task_id"], card["request_id"])
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_own_session_survives_a_restart(self):
         path = Path(self.tmp.name) / "agentd.db"
         first = self.stored_manager(path)
@@ -524,7 +510,6 @@ class SessionsTest(unittest.TestCase):
         self.assertTrue(second.resumed(session.session_id))
         self.assertEqual(restored.last_line, "答：第二问")
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_restored_session_continues_the_transcript_seq(self):
         path = Path(self.tmp.name) / "agentd.db"
         first = self.stored_manager(path)
@@ -540,7 +525,6 @@ class SessionsTest(unittest.TestCase):
         lines, _ = second.lines(session.session_id, cursor)  # Companion polls on with its old cursor
         self.assertEqual([line["text"] for line in lines], ["第二问", "答：第二问"])
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_stored_seq_keeps_up_with_lines_added_mid_turn(self):
         path = Path(self.tmp.name) / "agentd.db"
         first = self.stored_manager(path)
@@ -551,7 +535,6 @@ class SessionsTest(unittest.TestCase):
         second = self.stored_manager(path)  # the first one never got to end the turn
         self.assertGreaterEqual(second.sessions[session.session_id].seq, handed)
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_session_cut_off_mid_turn_comes_back_as_error(self):
         path = Path(self.tmp.name) / "agentd.db"
         first = self.stored_manager(path)
@@ -563,7 +546,6 @@ class SessionsTest(unittest.TestCase):
         restored = second.sessions[session.session_id]
         self.assertEqual((restored.state, restored.last_line), ("error", "答：第一问"))
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_dispatched_session_keeps_the_card_request_id_as_origin(self):
         manager = self.stored_manager(Path(self.tmp.name) / "agentd.db")
         self.server.dispatcher.sessions = manager
@@ -605,7 +587,6 @@ class SessionsTest(unittest.TestCase):
         self.assertIn("origin", announced)
         self.assertIsNone(announced["origin"])
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_external_sessions_are_listed_and_own_claude_is_not_doubled(self):
         self.request("POST", "/hook/claude", {"hook_event_name": "UserPromptSubmit", "session_id": "ext",
                                               "cwd": "/repo", "prompt": "hi"}, token=HOOK)
@@ -654,7 +635,6 @@ class SessionsTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/sessions/own:00/interrupt"), (404, {"error": "unknown_session"}))
         self.assertEqual(self.request("GET", "/sessions", token=HOOK)[0], 401)
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_backend_that_fails_to_start_ends_the_turn(self):
         self.server.sessions.argv = lambda target, settings=None, resume=None, mode="read_only": [
             "/nonexistent/agentd-test-cli"]
@@ -675,7 +655,6 @@ class SessionsTest(unittest.TestCase):
         self.assertEqual(self.request("POST", f"/sessions/{session_id}/messages", {"text": "再试"})[0], 202)
         self.assertEqual(self.idle(session_id)["state"], "done")
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_start_failure_words_follow_the_reply_language(self):
         self.server.sessions.argv = lambda target, settings=None, resume=None, mode="read_only": [
             "/nonexistent/agentd-test-cli"]
@@ -691,7 +670,6 @@ class SessionsTest(unittest.TestCase):
                 self.assertEqual([line["text"] for line in lines], [text])
                 self.assertEqual(self.announcements()[-1]["headline"], headline)
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_codex_that_fails_its_handshake_is_stopped(self):
         pid_file = Path(self.tmp.name) / "codex.pid"
         script = (f"import os, sys, time; open({str(pid_file)!r}, 'w').write(str(os.getpid())); "
@@ -703,8 +681,7 @@ class SessionsTest(unittest.TestCase):
         [session_id] = self.server.sessions.sessions
         self.assertEqual(self.own(session_id)["state"], "error")
         pid = int(pid_file.read_text(encoding="utf-8"))
-        self.wait(lambda: subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True,
-                                         text=True, encoding="utf-8").stdout.strip() in ("", "Z"))
+        self.wait(lambda: not exists(pid))
 
     def scripted(self, mode):
         tmp = Path(self.tmp.name)
@@ -836,7 +813,6 @@ class SessionsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             manager.create("codex", self.tmp.name, "x", mode="bypassPermissions")
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_mode_survives_a_restart(self):
         path = Path(self.tmp.name) / "agentd.db"
         first = self.stored_manager(path)
@@ -931,7 +907,6 @@ class SessionsTest(unittest.TestCase):
         self.assertEqual(broker.decide(card["request_id"], card["generation"], "deny"), (True, None))
         go.touch()
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_codex_command_card_offers_no_session_choice(self):
         sid = self.create("codex", "写文件")
         card = self.wait(lambda: self.request("GET", "/approvals")[1]["approvals"])[0]
@@ -942,16 +917,17 @@ class SessionsTest(unittest.TestCase):
         self.request("POST", decide, {"decision": "allow", "generation": card["generation"]})
         self.assertEqual(self.idle(sid)["last_line"], "已写入 x.txt")
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_relative_state_dir_gives_an_absolute_settings_path(self):
-        relative = Path(os.path.relpath(self.tmp.name))
+        # Relative to its own parent: Windows has no relative path from another drive.
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(Path(self.tmp.name).parent)
+        relative = Path(Path(self.tmp.name).name)
         manager = SessionManager(self.server.broker, self.server.announce, relative, "http://127.0.0.1:1", HOOK,
                                  hook_timeout=10, argv=fake_argv)
         for mode, path in manager.settings_paths.items():
             self.assertTrue(path.is_absolute())
             self.assertEqual(path, Path(self.tmp.name).resolve() / f"own-claude-settings-{mode}.json")
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_barge_in_on_an_announcement_leaves_the_session_running(self):
         relay = self.server.speech = test_server.FakeRelay()
         sid = self.create("claude", "慢慢说")
@@ -968,13 +944,13 @@ class SessionsTest(unittest.TestCase):
         self.assertTrue(self.server.sessions.alive(sid))
         self.assertEqual(self.own(sid)["state"], "thinking")
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_settings_file_is_private_and_child_env_is_scrubbed(self):
         self.idle(self.create("claude", "第一问"))
         files = sorted(Path(self.tmp.name).glob("own-claude-settings-*.json"))
         self.assertEqual(len(files), 2)
         for settings in files:
-            self.assertEqual(stat.S_IMODE(settings.stat().st_mode), 0o600)
+            if sys.platform != "win32":  # on Windows the state directory's DACL protects it
+                self.assertEqual(stat.S_IMODE(settings.stat().st_mode), 0o600)
             hooks = json.loads(settings.read_text(encoding="utf-8"))["hooks"]
             self.assertEqual(hooks["PermissionRequest"][0]["hooks"][0]["timeout"], 10)
         env = {"PATH": "/bin", "ANTHROPIC_API_KEY": "k", "AGENTD_HOOK_TOKEN": "t", "AGENTD_PORT": "1",
@@ -1100,8 +1076,9 @@ class CloseTest(unittest.TestCase):
     def kill(pids):
         for pid in pids:
             try:
-                os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
+                if exists(pid):
+                    os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))  # Windows ends it at once on SIGTERM
+            except OSError:
                 pass
 
     def assertGone(self, pids, within=1.0):
@@ -1111,7 +1088,6 @@ class CloseTest(unittest.TestCase):
             time.sleep(0.02)
         self.assertEqual(alive, [])
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_close_stops_the_child_and_what_it_started(self):
         manager, pids = self.started("grandchild", 1)
         self.assertEqual(len(pids), 2)
@@ -1126,7 +1102,6 @@ class CloseTest(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 1.6)
         self.assertGone(pids)
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_nothing_starts_once_closed(self):
         manager, pids = self.started("grandchild", 1)
         manager.close(2)
@@ -1137,6 +1112,17 @@ class CloseTest(unittest.TestCase):
 
 
 def exists(pid):
+    if sys.platform == "win32":  # os.kill(pid, 0) would end the process there
+        import ctypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.restype = ctypes.c_void_p
+        handle = kernel32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+        if not handle:
+            return False
+        try:
+            return kernel32.WaitForSingleObject(ctypes.c_void_p(handle), 0) == 0x102  # WAIT_TIMEOUT: still running
+        finally:
+            kernel32.CloseHandle(ctypes.c_void_p(handle))
     try:
         os.kill(pid, 0)
     except ProcessLookupError:

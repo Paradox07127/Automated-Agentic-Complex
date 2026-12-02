@@ -95,7 +95,8 @@ def stats(label, samples):
 
 
 class PruneTests(unittest.TestCase):
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
+    @unittest.skipIf(sys.platform == "win32", "SQLite 3.49 of Windows' Python 3.12 bounds the strip mark's index "
+                     "range by at alone, and the fixture gives thousands of frames one at")
     def test_prune_keeps_the_tiers_in_batches_and_idle_work_is_bounded(self):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:

@@ -23,7 +23,8 @@ class ResourceStoreTests(unittest.TestCase):
             (root/'view').write_bytes(b'edited')
             self.assertEqual(source.read_bytes(),b'original')
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
+    @unittest.skipIf(sys.platform == "win32", "on Windows the reused file is a hard link of the canonical one, so the "
+                     "edit reaches it too, and an edit within one clock tick keeps the mtime the verified stamp holds")
     def test_content_identity_ignores_name_but_checks_hash_and_canonical_changes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);repo=ResourceRepository();data=b'same';r=ref(data)

@@ -12,6 +12,7 @@ import time
 from urllib.parse import urlsplit
 
 from character.feed import Feed
+from infra.platform import connect_tcp
 from traces.trace_store import new_trace_id
 from voice.providers.base import ClauseRequest, EngineError
 
@@ -100,7 +101,9 @@ def port(parts):
 def connect(scheme, host, port, timeout):
     # HTTPSConnection's default context verifies the peer certificate and hostname.
     connection = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
-    return connection(host, port, timeout=timeout)
+    conn = connection(host, port, timeout=timeout)
+    conn._create_connection = connect_tcp  # a TTS that is down is reported at once on Windows too
+    return conn
 
 
 def auth_headers(token):

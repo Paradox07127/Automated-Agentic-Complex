@@ -863,7 +863,6 @@ class EnsureTest(unittest.TestCase):
         self.assertEqual(len(connects), 1)
         self.assertEqual(len(self.run.calls), 1)
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_a_speech_after_a_failed_ensure_fails_at_once_without_another_ensure(self):
         relay = self.relay(lambda: ("fail gpu busy\n", 1))
         seen = self.failures(relay)
@@ -901,7 +900,6 @@ class EnsureTest(unittest.TestCase):
         return ensurer, SpeechRelay(f"http://127.0.0.1:{self.port}", epoch=1, character="voice_a", language="zh",
                                     ensurer=ensurer)
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_a_speech_cut_while_ensuring_ends_at_once(self):
         ensurer, relay = self.stuck_relay()
         speech_id = relay.speak("line-1", "你好")
@@ -910,7 +908,6 @@ class EnsureTest(unittest.TestCase):
         self.assertTrue(relay._speeches[speech_id].done.wait(1))
         self.assertEqual(relay._speeches[speech_id].state, "cancelled")
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_an_utterance_cut_while_waiting_for_the_one_before_ends_at_once(self):
         ensurer, relay = self.stuck_relay()
         first = relay.begin_utterance("line-1", interrupt_policy="clause_end")
@@ -923,7 +920,6 @@ class EnsureTest(unittest.TestCase):
         self.assertFalse(relay._utterances[first].finished.is_set())
         self.assertIsNone(relay.utterance(first)[0]["state"])
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_the_utterance_after_a_cut_waiter_still_waits_for_the_one_it_waited_for(self):
         ensurer, relay = self.stuck_relay()
         first = relay.begin_utterance("line-1", interrupt_policy="clause_end")
@@ -941,7 +937,6 @@ class EnsureTest(unittest.TestCase):
         self.assertTrue(relay._utterances[first].finished.wait(2))
         self.assertTrue(wait_for(lambda: not relay._utterances[third].queue, timeout=2.0))
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_without_an_ensurer_unreachable_is_reported_at_once(self):
         relay = self.relay(lambda: self.fail("no ensurer runs"), ensurer=False)
         seen = self.failures(relay)

@@ -56,7 +56,7 @@ class Blacklist:
         if not path.exists():
             with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as stream:
                 stream.write(json.dumps(DEFAULTS, ensure_ascii=False, indent=2) + "\n")
-        self._mtime = None
+        self._stamp = None
         self.revision = 0  # +1 each time the file is read
         # One add() reads and rewrites the file at a time; a reload publishes its lists under it.
         self._lock = threading.RLock()
@@ -66,8 +66,9 @@ class Blacklist:
         """The current lists, read again when the file changed; a caller judges a window by one result."""
         with self._lock:
             stat = self.path.stat()
-            mtime = stat.st_mtime_ns
-            if mtime == self._mtime:
+            # Size and inode too: a write within one Windows clock tick keeps the mtime.
+            stamp = (stat.st_ino, stat.st_size, stat.st_mtime_ns)
+            if stamp == self._stamp:
                 return self._rules
             if stat.st_mode & 0o077:  # it lists what the user hides: private like the other state files
                 self.path.chmod(0o600)
@@ -101,7 +102,7 @@ class Blacklist:
                                        detail=f"{self.path}: {error}")
                 data, invalid, rules = {}, [], HIDE_ALL
             self.data, self.mode, self._rules, self.invalid_patterns = data, rules["mode"], rules, invalid
-            self._mtime = mtime
+            self._stamp = stamp
             self.revision += 1
             return rules
 
@@ -171,7 +172,7 @@ class Blacklist:
             raise RuntimeError("blacklist_unreadable")
         atomic_write_json(self.path, {**data, "schema": DEFAULTS["schema"]}, 0o600, newline=True, ensure_ascii=False,
                           indent=2)
-        self._mtime = None  # reload even when the new file's mtime equals the old one's
+        self._stamp = None  # reload even when the new file's stamp equals the old one's
         self._load()
 
     def hides(self, window):

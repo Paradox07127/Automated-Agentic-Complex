@@ -489,10 +489,12 @@ class SemanticTests(unittest.TestCase):
         sources=self.pipeline.sources()
         self.assertEqual(len(sources),1);self.assertEqual(sources[0]['assistant'],text)
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
     def test_pause_resume_does_not_backfill_paused_history(self):
-        self.server.memory.set_paused(True);self.source()
-        self.server.memory.set_paused(False)
+        def tick():  # a user's turn and resume are ticks apart; Windows' 15.6 ms clock gives back-to-back calls one time
+            start=time.time()
+            while time.time()==start: pass
+        self.server.memory.set_paused(True);self.source();tick()
+        self.server.memory.set_paused(False);tick()
         self.assertFalse(self.pipeline.sources())
         self.source(ident='after-resume')
         self.assertEqual(len(self.pipeline.sources()),1)
