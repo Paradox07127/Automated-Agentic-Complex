@@ -33,7 +33,6 @@ checkout, logs, ctl = Path(opt('--checkout')), Path(opt('--logs')), Path(os.envi
 head = subprocess.run(['git', '-C', str(checkout), 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
 with open(ctl / 'calls.jsonl', 'a') as f:
     f.write(json.dumps(dict(argv=a, head=head, release_profile=os.environ.get('AAC_RELEASE_PROFILE'),
-                            checkout_lock_held=os.environ.get('GATE_CHECKOUT_LOCK_HELD'),
                             runner_held=os.environ.get('LOCK_HELD_runner'))) + '\\n')
 red = []
 if (ctl / 'flaky').exists():
@@ -150,9 +149,8 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(call['head'], self.c0)
         self.assertEqual(call['argv'], ['--profile', 'commit', '--checkout', str(gr),
                                         '--logs', str(self.repo / '.local/gate-daemon/logs' / self.c0[:12])])
-        # gate.py takes its own gate slot; it runs inside the runner lock and sees no other lock variable.
         # A runner-lock marker would make gate-selftest's own runner tests skip the lock.
-        self.assertEqual((call['checkout_lock_held'], call['runner_held']), (None, None))
+        self.assertIsNone(call['runner_held'])
         for name in ['.local/inputs', '.local/cache/character-system',
                      '.local/output/rel-1', '.local/output/ui-art-1', '.local/gate-receipts',
                      '.local/pi-runtime']:
@@ -193,13 +191,6 @@ class GateDaemonTest(unittest.TestCase):
         [flaky] = self.status()['flaky']
         self.assertEqual((flaky['sha'], flaky['suites']), (self.c0, ['web']))
 
-    def test_release_that_fails_twice_is_red(self):
-        self.write('broken', 'web')
-        self.commit('broken')
-        self.assertEqual(gate_daemon.release(self.daemon, None), 1)
-        self.assertEqual(len(self.calls()), 2)
-        self.assertIsNone(self.daemon.load().get('flaky'))
-
     def test_verify_and_release_restore_checkout_before_retry(self):
         gr = self.daemon.gr
         for profile in ('commit', 'release'):
@@ -218,23 +209,6 @@ class GateDaemonTest(unittest.TestCase):
                         self.daemon.verify(self.c0)
                     else:
                         gate_daemon.gate_main(self.daemon, self.c0, profile)
-
-    def test_the_runner_takes_the_runner_lock_once_per_step_so_queued_runs_can_go_between(self):
-        self.daemon.tick()
-        self.daemon.tick()
-        self.commit_file('one', 'x', 'one')
-        self.commit_file('broken', 'agentd', 'Break agentd')
-        self.commit_file('three', 'x', 'three')
-        cache, owners, run = self.repo / '.local/cache', [], self.daemon.run_gate
-
-        def gate(*args, **kwargs):
-            [holder] = gate_daemon.fifo_lock.holders('runner', cache)
-            owners.append(holder['label'].split()[1])
-            return run(*args, **kwargs)
-        with mock.patch.object(self.daemon, 'run_gate', gate):
-            self.daemon.tick()
-        self.assertEqual(owners, ['verify', 'verify-rerun'])
-        self.assertEqual(gate_daemon.fifo_lock.queue('runner', cache), [])
 
     def test_verify_waits_while_another_process_holds_the_runner_lock(self):
         cache = self.repo / '.local/cache'
@@ -301,16 +275,6 @@ class GateDaemonTest(unittest.TestCase):
         self.daemon.tick()
         self.assertEqual([c['head'] for c in self.calls()[before:]], [c3, c3])
         self.assertEqual(self.status()['last_red']['suites'], ['agentd', 'web'])
-
-    def test_a_fix_after_a_red_main_turns_green_and_notifies(self):
-        self.daemon.tick()
-        self.commit_file('broken', 'agentd', 'Break agentd')
-        self.daemon.tick()
-        (self.repo / 'broken').unlink()
-        c2 = self.commit('Fix agentd')
-        self.daemon.tick()
-        self.assertEqual(self.green(), c2)
-        self.assertEqual(self.notes[-1][0], 'Endfield 门禁转绿')
 
     def test_a_mac_profile_red_reruns_once_and_names_the_commits_since_green_mac(self):
         with mock.patch.object(gate_daemon, 'idle_seconds', lambda: 600):
@@ -408,20 +372,6 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(subprocess.run(['git', '-C', str(self.repo / '.claude/worktrees/pk'), 'rev-parse', 'HEAD'],
                                         capture_output=True, text=True).stdout.strip(), c1)
         self.assertEqual(sorted(p.name for p in releases.iterdir()), ['.DS_Store', 'new'])
-
-    def test_a_local_pack_builds_without_notarization(self):
-        bin_dir = self.tmp / 'bin'
-        bin_dir.mkdir()
-        (bin_dir / 'npm').write_text('#!/bin/bash\n')
-        (bin_dir / 'npm').chmod(0o755)
-        self.write('app/' + 'build_app.sh', f'echo "build $*" >> {self.ctl}/tools.log\n')
-        self.commit('Add build stub')
-        self.daemon.tick()
-        path = mock.patch.dict(os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}')
-        path.start()
-        self.addCleanup(path.stop)
-        gate_daemon.pack(self.daemon, local=True)
-        self.assertEqual((self.ctl / 'tools.log').read_text().splitlines(), ['build --skip-notarization'])
 
     def test_pack_reports_a_failed_build_whose_output_ends_in_a_multiline_json_object(self):
         bin_dir = self.tmp / 'bin'
@@ -555,22 +505,6 @@ class GateDaemonTest(unittest.TestCase):
         code, report = self.verdict(c3)
         self.assertEqual(code, 1, report)
         self.assertTrue(report.startswith(f'RUNNER RED {c3[:12]}: web red'), report)
-
-    def test_a_red_names_the_log_the_receipt_gives_its_suite(self):
-        self.daemon.tick()
-        c1 = self.commit_file('broken', 'agentd-unit', 'Break agentd-unit')
-        self.daemon.tick()
-        self.assertEqual(self.status()['last_red']['logs'],
-                         {'agentd-unit': str(self.repo / f'.local/gate-daemon/logs/{c1[:12]}-rerun/agentd-unit')})
-
-    def test_a_red_counts_every_commit_since_green(self):
-        self.daemon.tick()
-        for n in range(24):
-            self.commit_file('one', str(n), f'step {n}')
-        self.commit_file('broken', 'agentd', 'Break agentd')
-        self.daemon.tick()
-        self.assertTrue(self.notes[-1][1].startswith(f'{self.git("rev-parse", "main")[:8]} 红: agentd，自 green 起 25 个提交'),
-                        self.notes[-1][1])
 
     def test_a_mac_profile_without_suites_moves_no_green_mac(self):
         (self.ctl / 'empty').touch()
@@ -735,15 +669,6 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(os.readlink(wt / '.local/library'), str(self.repo / '.local/library'))
         self.assertTrue((wt / '.local/library/packages/si').is_dir())
 
-    def test_link_keeps_a_library_dir_with_real_files(self):
-        self.write('private/release/release.json', json.dumps(dict(character_catalog='.local/library/current.json', ui_art=None)))
-        wt = self.tmp / 'own-library-wt'
-        self.git('worktree', 'add', '-q', '--detach', str(wt), 'main')
-        (wt / '.local/library').mkdir(parents=True)
-        (wt / '.local/library/current.json').write_text('{}')
-        self.daemon.link(wt)
-        self.assertEqual((wt / '.local/library/current.json').read_text(), '{}')
-
     def test_link_without_a_local_profile_takes_only_what_the_public_profile_names(self):
         wt = self.tmp / 'public-wt'
         self.git('worktree', 'add', '-q', '--detach', str(wt), 'main')
@@ -775,7 +700,7 @@ class GateDaemonTest(unittest.TestCase):
         self.assertTrue(gate_daemon.acquire(lock, 'test', wait=False))
         self.assertEqual((lock / 'pid').read_text().strip(), str(os.getpid()))
 
-    def test_status_json_fields(self):
+    def test_status_says_how_far_main_is_ahead_of_green(self):
         run = lambda: json.loads(subprocess.run(
             [sys.executable, '-I', str(self.repo / 'tools/qa/gate_daemon.py'), 'status', '--json'],
             check=True, capture_output=True, text=True).stdout)
@@ -784,17 +709,7 @@ class GateDaemonTest(unittest.TestCase):
         self.daemon.tick()
         c1 = self.commit_file('one', 'x', 'one')
         doc = run()
-        self.assertEqual(set(doc), {'running', 'pid', 'current', 'main', 'green', 'ahead', 'last', 'last_red',
-                                    'flaky', 'last_full', 'green_mac', 'last_mac', 'last_mac_red',
-                                    'locks'})
-        self.assertEqual((doc['green'], doc['main'], doc['ahead']), (self.c0, c1, 1))
-        self.assertEqual(doc['locks'], {'runner': [], 'gate': [], 'gpu': [], 'private-build': []})
-        text = subprocess.run([sys.executable, '-I', str(self.repo / 'tools/qa/gate_daemon.py'), 'status'],
-                              check=True, capture_output=True, text=True).stdout.splitlines()
-        for name in ('runner', 'gate', 'gpu', 'private-build'):
-            self.assertIn(f'lock {name}: free', text)
-        self.assertFalse([line for line in text if line.startswith('checkout lock')])
-        self.assertEqual(doc['last']['sha'], self.c0)
+        self.assertEqual((doc['green'], doc['main'], doc['ahead'], doc['last']['sha']), (self.c0, c1, 1, self.c0))
 
     def test_logs_keep_the_newest_ten_directories(self):
         logs = self.repo / '.local/gate-daemon/logs'

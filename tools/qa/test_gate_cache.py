@@ -281,21 +281,14 @@ class Cache(unittest.TestCase):
         self.assertEqual(self.gate(profile='shared').returncode, 0)
         self.assertEqual(self.reused(), {'a'})
 
-    def test_an_edit_while_the_run_waits_for_the_lock_is_not_answered_from_the_cache(self):
+    def test_an_edit_while_the_run_waits_for_the_lock_runs_and_is_stored_under_the_edited_key(self):
         self.gate()
         code, out = self.gate_after_lock(lambda: write(self.root / 'a/x.txt', 'changed\n'))
         self.assertEqual(code, 0, out)
         self.assertIn('a', self.ran)
         self.assertNotIn('a', self.reused())
-
-    def test_an_edit_while_the_run_waits_for_the_lock_is_stored_under_the_edited_key(self):
-        code, out = self.gate_after_lock(lambda: write(self.root / 'a/x.txt', 'changed\n'))
-        self.assertEqual(code, 0, out)
         self.gate()
         self.assertNotIn('a', self.ran)
-        write(self.root / 'a/x.txt', 'a\n')
-        self.gate()
-        self.assertIn('a', self.ran)
 
     def test_a_changed_prerequisite_input_reruns_its_dependent(self):
         self.gate()

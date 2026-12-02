@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Claude Code Bash hook.
 
-PreToolUse: blocks commit/release/host gate runs and packaging in sessions. Those run only through
+PreToolUse: blocks commit/release gate runs and packaging in sessions. Those run only through
 tools/qa/gate_daemon.py (one runner for main, packs from the green commit). Exits 2 with one line on stderr for a
 blocked command, else 0 silently. Commands that queue (gate.py, gpu-lock.sh, gate_daemon.py pack/release/wait) must
 also run with run_in_background: true.
@@ -25,12 +25,8 @@ HEREDOC = re.compile(r'^([^\n]*?)<<-?\s*([\'"]?)(\w+)\2([^\n]*\n).*?^\s*\3[ \t]*
 SHELL = re.compile(r'(?:^|[\s;&|(/])(?:bash|sh|zsh)(?=\s|$)')
 DAEMON = 'python3 -I tools/qa/gate_daemon.py'
 RULES = [
-    (re.compile(RUNS.format(script=r'gate\.py')), re.compile(r'--profile(?:=|\s+)["\']?(?:commit|release|host)\b'),
-     f'commit/release/host 门禁只由执行器跑：合入 main 后用 `{DAEMON} ensure` 和 `{DAEMON} status` 看结果，发包或阶段收尾用 `{DAEMON} release`'),
-    (re.compile(RUNS.format(script=r'Tests/gate\.sh')), None,
-     f'app/Tests/gate.sh 只由执行器跑：用 `{DAEMON} ensure` 和 `{DAEMON} status`'),
-    (re.compile(RUNS.format(script=r'mac_gate\.sh')), None,
-     f'mac_gate.sh 只由执行器跑：用 `{DAEMON} ensure` 和 `{DAEMON} status`'),
+    (re.compile(RUNS.format(script=r'gate\.py')), re.compile(r'--profile(?:=|\s+)["\']?(?:commit|release)\b'),
+     f'commit/release 门禁只由执行器跑：合入 main 后用 `{DAEMON} ensure` 和 `{DAEMON} status` 看结果，发包或阶段收尾用 `{DAEMON} release`'),
     (re.compile(RUNS.format(script=r'build_app\.sh')), None,
      f'打包只取最近一次全绿的提交：用 `{DAEMON} pack`'),
     (re.compile(RUNS.format(script=r'release/release\.py')), None,
@@ -41,7 +37,7 @@ RULES = [
 QUEUE_MESSAGE = '门禁和 GPU 锁要排队：用 Bash 的 run_in_background: true 跑，跑完会通知你；不要轮询，也不要前台等'
 # (runs, unless): a foreground run queues unless `unless` matches.
 QUEUED = [
-    (re.compile(RUNS.format(script=r'gate\.py')), re.compile(r'--dry-run|--list')),
+    (re.compile(RUNS.format(script=r'gate\.py')), re.compile(r'--dry-run')),
     (re.compile(RUNS.format(script=r'gpu-lock\.sh')), None),
     (re.compile(RUNS.format(script=r'gate_daemon\.py') + r'["\']?\s+(?:-\S+\s+)*["\']?(?:pack|release|wait)\b'), None),
 ]

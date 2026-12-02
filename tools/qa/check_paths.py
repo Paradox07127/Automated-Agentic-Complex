@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Static path checks for a tree move. Exits 1 if any check fails.
+"""Static path checks. Exits 1 if any check fails.
 
-usage: check_paths.py [--old PREFIX ...] [--links] [--components]
-  --old     PREFIX must not appear in tracked code or config (*.md files are skipped).
+usage: check_paths.py [--links] [--components]
   --links   also list Markdown links outside third-party vendor/ and references/ docs whose relative target does not exist.
   --components  also check that shipped source names another component's paths only where protocol/cross-paths.json allows it.
 Always checks: every tracked symlink resolves, and nothing tracked under docs/ or in code links into notes/.
@@ -122,17 +121,10 @@ def components():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--old', action='append', default=[])
     ap.add_argument('--links', action='store_true')
     ap.add_argument('--components', action='store_true')
     a = ap.parse_args()
     bad = 0
-    for prefix in a.old:
-        hits = [h for h in git('grep', '-n', '-I', '-F', prefix).splitlines() if not SKIP.search(h.split(':', 1)[0])]
-        print(f'old path {prefix}: {len(hits)} in code/config')
-        for h in hits[:40]:
-            print('  ' + h[:200])
-        bad |= bool(hits)
     staged = git('ls-files', '-s').splitlines()
     links = [l.split('\t', 1)[1] for l in staged if l.startswith('120000')]
     dead = [l for l in links if not (ROOT / l).exists()]

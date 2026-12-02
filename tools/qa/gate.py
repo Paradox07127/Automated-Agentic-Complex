@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Runs one profile of tools/qa/suites.json and writes a gate receipt (tools/release/gate_receipt.py).
-When private/suites.json exists, its suites join the gate and its phases follow those of the same-named profile.
+A profile with "from" takes the phases of that profile, each suite named in its "swap" replaced by the one it maps to.
+When private/suites.json exists, its suites join the gate and its phases follow those of the same-named profile (a
+profile only it names is its own).
 
-Usage: gate.py --profile <name> [--checkout <dir>] [--logs <dir>] [--perf] [--jobs N] [--only a,b | --changed <base>]
-       [--no-cache] [--dry-run] | --list
+Usage: gate.py --profile <name> [--checkout <dir>] [--logs <dir>] [--only a,b | --changed <base>] [--no-cache] [--dry-run]
 --only also runs the suites those require. --changed runs only the suites whose paths hold a file changed since <base> (committed, staged, unstaged or untracked,
 or under a suite path git ignores and modified after <base>'s commit time), plus the suites they require; a changed
 file that no suite and no_suite lists runs the full profile, and so does no changed file unless the profile sets
@@ -13,11 +14,11 @@ Phases run one after another, the lanes of a phase at once. Prints each suite's 
 A suite with paths, outside a lock block and not fatal reuses a stored PASS of the same inputs (see cache_keys) unless
 another suite that runs requires it; --no-cache reads no stored result. A run whose sources did not change stores the
 PASS of each such suite it ran under <main checkout>/.local/cache/gate-results/, shared by all worktrees.
-A suite's "os" lists the systems it runs on (default macos). A suite with "host": "win" runs on the Windows build host:
-outside Windows, gate.py runs it through HOST_RUNNER test (private; absent in a public checkout), which runs it there in the win-ci profile; only
-win-* profiles may hold such a suite, and it reuses no stored result.
-A suite that runs longer than its "timeout" seconds (default 1800; each module of a suite with modules) is killed with
-its process group and fails.
+A suite's "os" lists the systems it runs on (default macos); elsewhere it is skipped. A suite with "host": "win" runs on
+the Windows build host: outside Windows, gate.py runs it through HOST_RUNNER test (private; absent in a public checkout),
+which runs it there in the win-ci profile; only win-* profiles may hold such a suite, and it reuses no stored result.
+A suite that runs longer than SUITE_TIMEOUT seconds (each module of a suite with modules) is killed with its process
+group and fails.
 Outside Windows a run holds one of the two `gate` slots of tools/platform/fifo_lock.py in the main checkout, and a suite
 whose cwd is in the directory of private/suites.json (one directory for every worktree) or that needs a window or the gpu runs in its one-slot
 `private-build` lock. Locks are taken in the order gate, gpu, private-build: a suite holding private-build takes no gpu lock.
@@ -58,11 +59,11 @@ HOST_RUNNER = 'private/remote/winhost.py'
 NZ = 'FAIL: suite above exited non-zero'
 VERDICT = re.compile(r'FAIL|[1-9][0-9]* (failure|failed)')
 LOCKED_NEEDS = {'window', 'gpu'}
-NEEDS = LOCKED_NEEDS | {'private_assets', 'model'}
 PRIVATE_BUILD = 'private-build'
 # The directory of PRIVATE_SUITES_FILE as a cwd prefix.
 PRIVATE_CWD = PRIVATE_SUITES_FILE.parent.name + '/'
 SYSTEMS = {'macos', 'windows'}
+SYSTEM = 'windows' if os.name == 'nt' else 'macos'
 # Companion's own agentd port; no gate suite may use it.
 FORBIDDEN_PORT = '48800'
 # A stored suite result older than this many days is deleted when its suite stores a new one.
@@ -71,8 +72,12 @@ CACHE_DAYS = 14
 DRIFT_LIMIT = 20
 # Build output under a path git ignores (private/renderer/core/build): keying on it would change the key on every build.
 UNHASHED_DIRS = {*source_fingerprint.EXCLUDED_PARTS, 'build', 'obj', '.venv'}
-# Seconds a suite (each module of a suite with modules) may run when it sets no "timeout".
+# Seconds a suite (each module of a suite with modules) may run.
 SUITE_TIMEOUT = 1800
+# Module processes a suite with modules runs at once.
+JOBS = 6
+# Failing cases a parser prints ahead of its count line.
+CASE_LINES = 8
 
 
 @dataclasses.dataclass
@@ -120,8 +125,8 @@ def parse_last_passfail(suite, output, code, modules):
 
 
 def parse_xctest_sum(suite, output, code, modules):
-    """gate.sh's metal() awk: per-bundle Executed totals summed, after the first case_lines failing cases."""
-    label, limit = suite['label'], suite.get('case_lines', 8)
+    """Per-bundle Executed totals summed, after the first CASE_LINES failing cases."""
+    label, limit = suite['label'], CASE_LINES
     lines, shown, n, f, s, bundle = [], 0, 0, 0, 0, False
     for line in output.splitlines():
         if re.search(r'error: -\[', line) and shown < limit:
@@ -144,7 +149,7 @@ def parse_xctest_sum(suite, output, code, modules):
 
 
 def parse_unittest_modules(suite, output, code, modules):
-    """agentd_gate.sh's summary over one unittest process per module."""
+    """The summary over one unittest process per module."""
     ran = sum(sum(_numbers(r'(?m)^Ran ([0-9]+) tests?', text)) for _, _, text in modules)
     bad = [name for name, rc, _ in modules if rc != 0]
     text = ''.join(text for _, _, text in modules)
@@ -157,19 +162,19 @@ def parse_unittest_modules(suite, output, code, modules):
 
 
 def parse_checks(suite, output, code, modules):
-    """The last '<label>: <n> checks, <m> failed' line after the first case_lines 'FAIL ' lines; without it, the
+    """The last '<label>: <n> checks, <m> failed' line after the first CASE_LINES 'FAIL ' lines; without it, the
     output's tail (a failed build)."""
     label, lines = suite['label'], output.splitlines()
     found = [line for line in lines if re.fullmatch(rf'{re.escape(label)}: [0-9]+ checks, [0-9]+ failed', line)][-1:]
     if not found:
         return dict(lines=lines[-20:] + [f'{label}: FAIL no checks ran'], ok=False)
     checks, failed = map(int, re.findall(r'[0-9]+', found[0][len(label):]))
-    cases = [line for line in lines if line.startswith('FAIL ')][:suite.get('case_lines', 8)]
+    cases = [line for line in lines if line.startswith('FAIL ')][:CASE_LINES]
     return dict(lines=cases + found, tests=checks, failures=failed, ok=checks > 0)
 
 
 def _count(output, word, pattern):
-    """web_gate.sh's count(): the number before <word> on the last line matching pattern, else 0."""
+    """The number before <word> on the last line matching pattern, else 0."""
     last = [line for line in output.splitlines() if re.search(pattern, line)][-1:]
     found = re.search(rf'([0-9]+) {word}', last[0]) if last else None
     return int(found.group(1)) if found else 0
@@ -209,7 +214,7 @@ PARSERS = dict(exit=parse_exit, tail1=parse_tail1, last_passfail=parse_last_pass
                unittest_modules=parse_unittest_modules, vitest_count=parse_vitest_count,
                playwright_count=parse_playwright_count, host_link=parse_host_link, build=parse_build,
                remote=parse_remote)
-# Parsers whose gate.sh step printed NZ after a non-zero exit; a suite's "nz" overrides this.
+# Parsers whose suites print NZ after a non-zero exit; a suite's "nz" overrides this.
 NZ_PARSERS = {'tail1', 'last_passfail', 'xctest_sum', 'host_link'}
 
 
@@ -221,6 +226,11 @@ def load_suites(path=SUITES_FILE, private=PRIVATE_SUITES_FILE):
     doc = json.loads(Path(path).read_text())
     if doc.get('schema') != SCHEMA:
         raise ValueError(f'{path}: schema is not {SCHEMA}')
+    for profile in doc['profiles'].values():
+        if 'from' in profile:
+            swap = profile.pop('swap', {})
+            profile['phases'] = [dict(phase, lanes=[[swap.get(sid, sid) for sid in lane] for lane in phase['lanes']])
+                                 for phase in doc['profiles'][profile.pop('from')]['phases']]
     if Path(private).exists():
         extra = json.loads(Path(private).read_text())
         if extra.get('schema') != SCHEMA:
@@ -230,16 +240,14 @@ def load_suites(path=SUITES_FILE, private=PRIVATE_SUITES_FILE):
                 raise ValueError(f'{private}: suite {sid} is already in {path}')
             doc['suites'][sid] = suite
         for name, profile in extra['profiles'].items():
-            if name not in doc['profiles']:
-                raise ValueError(f'{private}: profile {name} is not in {path}')
-            doc['profiles'][name]['phases'] += profile['phases']
+            doc['profiles'].setdefault(name, {'phases': []})['phases'] += profile['phases']
     if FORBIDDEN_PORT in json.dumps(doc):
         raise ValueError(f'{path}: port {FORBIDDEN_PORT} is Companion\'s; gate suites may not use it')
     for sid, suite in doc['suites'].items():
         suite['id'] = sid
         if suite.get('parse') not in PARSERS:
             raise ValueError(f'{sid}: unknown parse {suite.get("parse")!r}')
-        if not set(suite.get('needs', [])) <= NEEDS:
+        if not set(suite.get('needs', [])) <= LOCKED_NEEDS:
             raise ValueError(f'{sid}: unknown needs {suite["needs"]}')
         if not set(suite.get('requires', [])) <= set(doc['suites']):
             raise ValueError(f'{sid}: requires unknown suites {suite["requires"]}')
@@ -266,9 +274,6 @@ def load_suites(path=SUITES_FILE, private=PRIVATE_SUITES_FILE):
                         seen.append(sid)
         if len(seen) != len(set(seen)):
             raise ValueError(f'profile {name}: a suite appears twice')
-        for sid in profile.get('overrides', {}):
-            if sid not in seen:
-                raise ValueError(f'profile {name}: override for {sid}, which it does not run')
     return doc
 
 
@@ -347,7 +352,7 @@ def delegated(suite):
     if suite.get('host') != 'win' or os.name == 'nt':
         return suite
     rest = {key: value for key, value in suite.items() if key not in ('modules', 'cwd', 'env', 'nice', 'line')}
-    return dict(rest, run=[sys.executable, '-I', '{repo}/' + HOST_RUNNER, 'test', '--checkout', '{repo}',
+    return dict(rest, os=[SYSTEM], run=[sys.executable, '-I', '{repo}/' + HOST_RUNNER, 'test', '--checkout', '{repo}',
                            suite['id']], parse='remote')
 
 
@@ -404,14 +409,14 @@ def run_one(suite, ctx):
     logs = Path(ctx['logs'])
     env = dict(suite_environ(), AGENTD_PYTHON=ctx['agentd_python'])
     env.update({key: fill(value, ctx) for key, value in suite.get('env', {}).items()})
-    timeout, modules = suite.get('timeout', SUITE_TIMEOUT), None
+    timeout, modules = SUITE_TIMEOUT, None
     if 'modules' in suite:
         def one(entry):
             name, directory, module = entry
             code, text = run_command(command(suite, dict(ctx, module=module)), directory, env,
                                      logs / suite['id'] / f'{name}.log', timeout)
             return name, code, text
-        with ThreadPoolExecutor(int(ctx['jobs'])) as pool:
+        with ThreadPoolExecutor(JOBS) as pool:
             modules = list(pool.map(one, module_names(suite, ctx)))
         code, output, log = max([rc for _, rc, _ in modules], default=0), '', f'{suite["id"]}/'
     else:
@@ -419,7 +424,7 @@ def run_one(suite, ctx):
         code, output = run_command(command(suite, ctx), Path(ctx['repo']) / fill(suite.get('cwd', '.'), ctx), env,
                                    logs / log, timeout)
     result = evaluate(suite, output, code, modules)
-    if code == 124 and timeout:
+    if code == 124:
         result.lines.append(f'{suite["id"]}: FAIL timed out after {timeout} s')
         result.status = 'FAIL'
     result.seconds, result.log = round(time.time() - start, 1), log
@@ -435,12 +440,7 @@ def evaluate(suite, output, code, modules=None):
     passed = lambda: (code == 0 and parsed.get('ok', True) and not any(VERDICT.search(line) for line in lines)
                       and (tests or 0) >= suite.get('min_tests', 0)
                       and (skipped or 0) <= suite.get('max_skipped', skipped or 0))
-    # nz: true appends NZ after a non-zero exit or the parser's nz; "exit" puts it first, on a non-zero exit only;
-    # "fail" appends it whenever the suite fails.
-    mode = suite.get('nz', suite['parse'] in NZ_PARSERS)
-    if mode == 'exit' and code != 0:
-        lines.insert(0, NZ)
-    elif (mode == 'fail' and not passed()) or (mode is True and (code != 0 or parsed.get('nz'))):
+    if suite.get('nz', suite['parse'] in NZ_PARSERS) and (code != 0 or parsed.get('nz')):
         lines.append(NZ)
     return SuiteResult(suite['id'], lines, 'PASS' if passed() else 'FAIL', code, tests, parsed.get('failures'), skipped)
 
@@ -479,22 +479,19 @@ def exec_block(spec_path):
     return 0
 
 
-def plan(doc, profile_name, perf, only, only_reason='not in --only'):
+def plan(doc, profile_name, only, only_reason='not in --only'):
     """The profile's phases of lanes of items: ('suite', suite), ('block', block, [suite]) or ('skip', suite, reason, [id])."""
-    profile = doc['profiles'][profile_name]
-    perf = perf or profile.get('perf', False)
-    overrides = profile.get('overrides', {})
-    resolve = lambda sid: delegated(dict(doc['suites'][sid], **overrides.get(sid, {})))
+    resolve = lambda sid: delegated(doc['suites'][sid])
 
     def item(suite):
         if only is not None and suite['id'] not in only:
             return ('skip', suite, only_reason, [suite['id']])
-        if suite.get('perf_only') and not perf:
-            return ('skip', suite, 'no --perf', [suite['id']])
+        if SYSTEM not in suite.get('os', ['macos']):
+            return ('skip', suite, f'not on {SYSTEM}', [suite['id']])
         return ('suite', suite)
 
     phases = []
-    for phase in profile['phases']:
+    for phase in doc['profiles'][profile_name]['phases']:
         lanes = []
         for lane in phase['lanes']:
             items = []
@@ -531,11 +528,11 @@ def run_lane(items, ctx, hits):
     return done
 
 
-def run_profile(phases, ctx, nz_phases=(), hits=None):
-    """(lines, results, skipped suites, passed, seconds per phase); a phase whose index is in nz_phases ends with NZ if
-    one of its suites failed. hits: {suite id: SuiteResult} reused in place of running the suite."""
+def run_profile(phases, ctx, hits=None):
+    """(lines, results, skipped suites, passed, seconds per phase). hits: {suite id: SuiteResult} reused in place of
+    running the suite."""
     outcome, abort, phase_seconds = [], None, []
-    for index, lanes in enumerate(phases):
+    for lanes in phases:
         if abort:
             for items in lanes:
                 for entry in items:
@@ -543,30 +540,21 @@ def run_profile(phases, ctx, nz_phases=(), hits=None):
                     outcome.append((('skip', None, f'after fatal {abort.id}', names), []))
             phase_seconds.append(0.0)
             continue
-        start, begun = len(outcome), time.monotonic()
+        begun = time.monotonic()
         with ThreadPoolExecutor(max(1, len(lanes))) as pool:
             for done in pool.map(lambda items: run_lane(items, ctx, hits or {}), lanes):
                 outcome += done
         phase_seconds.append(round(time.monotonic() - begun, 1))
-        if index in nz_phases and any(r.status == 'FAIL' for _, done in outcome[start:] for r in done):
-            outcome.append((('line', NZ), []))
         for entry, results in outcome:
             for result in results:
                 if result.status == 'FAIL' and entry[0] == 'suite' and entry[1].get('fatal') == 'gate':
                     abort = abort or result
-    chunks, results, skipped = [], [], []  # chunks: (suite id or None, lines)
+    lines, results, skipped = [], [], []
     for entry, done in outcome:
-        if entry[0] == 'line':
-            chunks.append((None, [entry[1]]))
-        elif entry[0] == 'skip':
+        if entry[0] == 'skip':
             skipped += [dict(id=sid, reason=entry[2]) for sid in entry[3]]
-            if entry[2] == 'no --perf' and entry[1].get('skip_line'):
-                # skip_line_before: the suite whose lines the skip line precedes; else it follows the lines so far.
-                at = [i for i, (sid, _) in enumerate(chunks) if sid == entry[1].get('skip_line_before')]
-                chunks.insert(at[0] if at else len(chunks), (None, [entry[1]['skip_line']]))
         results += done
-        chunks += [(result.id, result.lines) for result in done]
-    lines = [line for _, chunk in chunks for line in chunk]
+        lines += [line for result in done for line in result.lines]
     if abort:
         lines = list(abort.lines)
     return lines, results, skipped, verdict(results), phase_seconds
@@ -772,24 +760,14 @@ def main(argv=None):
     parser.add_argument('--profile')
     parser.add_argument('--checkout', type=Path, default=RUNNER_ROOT)
     parser.add_argument('--logs', type=Path)
-    parser.add_argument('--perf', action='store_true')
-    parser.add_argument('--jobs', type=int, default=6)
     parser.add_argument('--only')
     parser.add_argument('--changed', metavar='BASE')
     parser.add_argument('--no-cache', action='store_true', help='read no stored suite result (still store new ones)')
     parser.add_argument('--dry-run', action='store_true')
-    parser.add_argument('--list', action='store_true')
     parser.add_argument('--exec-block', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.exec_block:
         return exec_block(args.exec_block)
-    if args.list:
-        doc = load_suites()
-        for name, profile in doc['profiles'].items():
-            ids = [s['id'] for lanes in plan(doc, name, True, None) for items in lanes for e in items
-                   for s in ([e[1]] if e[0] != 'block' else e[2])]
-            print(f'{name}: {" ".join(ids)}')
-        return 0
     if args.only and args.changed:
         parser.error('--only and --changed exclude each other')
     repo = args.checkout.resolve()
@@ -814,7 +792,7 @@ def main(argv=None):
             if not changed_files and doc['profiles'][args.profile].get('empty_changes') == 'none':
                 only, full = set(), None
             selection = dict(base=args.changed, changed=changed_files[:200], full=full)
-        phases = plan(doc, args.profile, args.perf, only, 'not reached by the changes' if args.changed else 'not in --only')
+        phases = plan(doc, args.profile, only, 'not reached by the changes' if args.changed else 'not in --only')
         known = {e[1]['id'] for lanes in phases for items in lanes for e in items if e[0] != 'block'}
         known |= {s['id'] for lanes in phases for items in lanes for e in items if e[0] == 'block' for s in e[2]}
         if named - known:
@@ -829,8 +807,7 @@ def main(argv=None):
         # As agentd-python.sh does first; Windows has no bash to run it.
         agentd_python = os.environ.get('AGENTD_PYTHON') or subprocess.run(
             ['bash', str(RUNNER_ROOT / 'tools/platform/agentd-python.sh')], capture_output=True, text=True, check=True).stdout.strip()
-        ctx = dict(repo=str(repo), logs=str(logs), agentd_python=agentd_python,
-                   jobs=args.jobs, name=repo.name, runner=str(Path(__file__).resolve()))
+        ctx = dict(repo=str(repo), logs=str(logs), agentd_python=agentd_python, name=repo.name)
         tools = toolchain()
         initial_inputs = {}
         keys = cache_keys(doc, phases, repo, ctx, tools, inputs=None if args.dry_run else initial_inputs)
@@ -852,9 +829,8 @@ def main(argv=None):
         guard = release.source_state(repo)
         changed = set(git(repo, 'diff', '--name-only', 'HEAD').splitlines()) | set(
             git(repo, 'ls-files', '--others', '--exclude-standard').splitlines())
-        nz_phases = {i for i, phase in enumerate(doc['profiles'][args.profile]['phases']) if phase.get('nz')}
         setup_s = round(time.monotonic() - clock - queued, 1)
-        lines, results, skipped, passed, phases_s = run_profile(phases, ctx, nz_phases, hits)
+        lines, results, skipped, passed, phases_s = run_profile(phases, ctx, hits)
         ended = time.monotonic()
         lines = head + lines
         final_files, f1 = source_fingerprint.compute(repo)

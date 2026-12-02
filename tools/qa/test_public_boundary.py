@@ -21,7 +21,6 @@ ALLOWED_REFERENCES = (
     'private/remote',  # the Windows build-host runner
 )
 ALLOWED_FILES = (
-    'app/Tests/t_gate.sh',  # builds stub private suites for the gate's self-test
     'tools/qa/test_public_boundary.py',
 )
 

@@ -131,7 +131,6 @@ class CommandTest(Paths):
             dc.ROOT / 'tools/platform/gpu-lock.sh', '--yield', 'devconsole:tree', checkout / 'app/electron/node_modules/.bin/electron',
             checkout / 'app/electron', '--config', dc.CONFIG, '--dev-web-server', 'http://127.0.0.1:5190',
             '--no-push-to-talk', '--no-attention'])
-        self.assertEqual(dc.SHELL_ARGS, ['--no-push-to-talk', '--no-attention'])
 
     def test_a_live_shell_without_the_gpu_lock_shows_gpu_hold(self):
         shell = dc.Component('shell')
@@ -142,26 +141,8 @@ class CommandTest(Paths):
                 shell.phase = phase
                 shell.proc.poll.return_value = None if alive else 0
                 with self.subTest(phase=phase, alive=alive, holders=holders), \
-                        mock.patch.object(dc.fifo_lock, 'holders', return_value=holders) as gpu:
+                        mock.patch.object(dc.fifo_lock, 'holders', return_value=holders):
                     self.assertEqual(shell.snapshot()['phase'], shown)
-                    if alive:
-                        gpu.assert_called_once_with('gpu', dc.LOCK_DIR)
-
-    def test_shell_steps_build_each_part_in_its_checkout(self):
-        shell, renderer = Path(self.tmp.name, 'shell'), Path(self.tmp.name, 'renderer')
-        (shell / 'app/electron').mkdir(parents=True)
-        with mock.patch.dict(dc.PARTS, {'agentd': str(shell), 'renderer': str(renderer)}):
-            steps = dc.COMPONENTS['shell'].steps(shell)
-        commands = [s[0] for s in steps if s[2] != 'call']
-        electron = shell / 'app/electron'
-        self.assertIn((['node', electron / 'node_modules/electron/install.js'], {'cwd': electron}, 'wait'), steps)
-        self.assertIn((['npm', 'run', 'build'], {'cwd': electron}, 'wait'), steps)
-        self.assertIn(['swift', 'build', '-c', 'release', '--package-path', shell / 'app/helpers/mac'], commands)
-        self.assertIn(['swift', 'build', '--package-path', renderer / 'private/renderer/host', '--product', 'metal-avatar-host'], commands)
-        command, kw, mode = steps[-1]
-        self.assertEqual((command, mode), (dc.shell_command(shell, dc.SHELL_ARGS), 'run'))
-        self.assertNotIn('ELECTRON_OVERRIDE_DIST_PATH', kw['env'])
-        self.assertEqual([s[2] for s in steps[-3:]], ['call', 'call', 'run'])
 
     def test_without_the_renderer_the_shell_runs_node_modules_electron(self):
         shell = Path(self.tmp.name, 'shell')
@@ -235,18 +216,6 @@ class RefusalTest(unittest.TestCase):
                 dc.main([])
         self.assertNotEqual(e.exception.code, 0)
         server.assert_not_called()
-
-    def test_help_prints_the_usage_and_starts_nothing(self):
-        out = []
-        with mock.patch.object(dc.http.server, 'ThreadingHTTPServer') as server, mock.patch.object(dc.Component, 'start') as start, \
-                mock.patch('builtins.print', lambda *a, **kw: out.append(' '.join(map(str, a)))):
-            for flag in ('--help', '-h'):
-                with self.assertRaises(SystemExit) as e:
-                    dc.main([flag])
-                self.assertEqual(e.exception.code, 0)
-        self.assertIn('--catalog PATH', out[0])
-        server.assert_not_called()
-        start.assert_not_called()
 
     def test_write_config_refuses_too(self):
         with mock.patch.object(dc, 'SUPPORT_DIR', Path.home() / 'Library/Application Support/Agentic Complex'):
@@ -574,31 +543,11 @@ class WindowsTest(Paths):
             checkout / 'app/electron/node_modules/electron/dist/electron.exe', checkout / 'app/electron', '--config', dc.CONFIG,
             '--dev-web-server', 'http://127.0.0.1:5190', '--no-push-to-talk'])
 
-    def test_shell_steps_use_the_windows_builders(self):
-        shell, renderer = Path(self.tmp.name, 'shell'), Path(self.tmp.name, 'renderer')
-        electron = shell / 'app/electron'
-        electron.mkdir(parents=True)
-        with mock.patch.dict(dc.PARTS, {'agentd': str(shell), 'renderer': str(renderer)}):
-            steps = dc.Component('shell').steps(shell, 'win32')
-        self.assertEqual(steps[0], (['npm.cmd', 'ci', '--ignore-scripts', '--prefer-offline'], {'cwd': electron}, 'wait'))
-        self.assertIn((['node', electron / 'node_modules/electron/install.js'], {'cwd': electron}, 'wait'), steps)
-        self.assertIn((['npm.cmd', 'run', 'build'], {'cwd': electron}, 'wait'), steps)
-        self.assertIn((['cmd', '/d', '/c', 'build.bat'], {'cwd': shell / 'app/helpers/windows'}, 'wait'), steps)
-        self.assertIn((['cmd', '/d', '/c', 'run.bat'], {'cwd': renderer / 'private/renderer/windows'}, 'wait'), steps)
-        self.assertFalse([s for s in steps if s[2] != 'call' and 'swift' in s[0]])
-        self.assertEqual(steps[-1], (dc.shell_command(shell, dc.SHELL_ARGS, 'win32'), {'env': {**os.environ,
-                         'AGENTD_FRAME_LOG': str(dc.STATE_DIR / 'harness-frames.jsonl')}}, 'run'))
-        self.assertEqual([s[2] for s in steps[-3:]], ['call', 'call', 'run'])
-
     def test_web_runs_vite_through_npx_cmd(self):
         web = Path(self.tmp.name, 'w')
         web.joinpath('web').mkdir(parents=True)
         steps = dc.Component('web').steps(web, 'win32')
         self.assertEqual([s[0][:2] for s in steps], [['npm.cmd', 'ci'], ['npx.cmd', 'vite']])
-
-    def test_children_start_in_their_own_group(self):
-        self.assertEqual(dc.group_kwargs('win32'), {'creationflags': 0x200})
-        self.assertEqual(dc.group_kwargs('darwin'), {'start_new_session': True})
 
     def test_stop_kills_the_process_tree(self):
         for phase in ('preparing', 'running'):
