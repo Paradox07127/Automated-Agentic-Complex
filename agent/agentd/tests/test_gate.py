@@ -79,6 +79,20 @@ class GateTest(unittest.TestCase):
         self.assertEqual(g.admit("guard_block", "P1", at(seconds=29)), (False, "cross_cooldown"))
         self.assertEqual(g.admit("guard_block", "P1", at(seconds=30)), (True, None))
 
+    def test_a_thought_and_a_spoken_line_keep_the_bubble_gap_either_way(self):
+        g = self.gate(same_cooldown=0, cross_cooldown=0)
+        self.assertEqual(g.admit("back", "P2", NOON, commit=False), (True, None))
+        self.assertEqual(g.check("thought", at(seconds=9), "P2"), "bubble_gap")
+        self.assertIsNone(g.check("comment", at(seconds=9)))  # spoken lines keep their own cooldowns
+        g.commit("back", at(seconds=5))  # voiced a moment later: the gap counts from then
+        self.assertEqual(g.check("thought", at(seconds=49), "P2"), "bubble_gap")
+        self.assertIsNone(g.check("thought", at(seconds=50), "P2"))
+        g.thought_shown(at(seconds=50))
+        self.assertEqual(g.admit("comment", "P2", at(seconds=59)), (False, "bubble_gap"))
+        self.assertIsNone(g.check("guard_block", at(seconds=59), "P1"))
+        self.assertIsNone(g.check("comment", at(seconds=95)))
+        self.assertEqual(Gate.BUBBLE_GAP, 45.0)
+
     def test_daily_limit_resets_on_a_new_local_day(self):
         g = self.gate(daily_limit=2, cross_cooldown=0)
         self.assertTrue(g.admit("a", "P1", NOON)[0])

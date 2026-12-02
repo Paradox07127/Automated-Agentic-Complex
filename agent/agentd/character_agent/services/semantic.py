@@ -46,6 +46,8 @@ REPAIR = ('The previous output failed validation: code is the reason and path po
           'no such text; drop a conclusion the material does not support or reword it to what the material supports. '
           'Add no new source, permission or content the material does not hold.')
 IMAGE = '\nCall observation_image first to see the screenshot authorized for this run, then answer from what you see.'
+THOUGHT_EXAMPLES = 4  # persona examples a thought's persona carries
+MARKER = re.compile(r'\[(?:intent|emotion|motion|point):[^\]]*\]')  # brain.markers' kinds; a bubble shows none
 
 
 def room(limit, reply):
@@ -54,13 +56,20 @@ def room(limit, reply):
 
 
 def thought_persona(card):
-    """Who she is and how she talks, for a line shown as her bubble: no examples, canon, markers or motion."""
+    """Who she is and how she talks, for a line shown as her bubble: her first THOUGHT_EXAMPLES examples without
+    markers, no canon, markers or motion."""
     tone = "\n".join(f"- {rule}" for rule in card["tone_rules"])
     phrases = "\n".join(f"- {c['phrase']}: {c['when']}" for c in card["catchphrases"])
+    examples = "\n".join(f"<example>\n{card.get('user_title', 'User')}: {e['user']}\n{card['name']}: "
+                         f"{MARKER.sub('', e['reply']).strip()}\n</example>" for e in card["examples"][:THOUGHT_EXAMPLES])
+    style = card.get("post_history_instructions")
     return (f"You are {card['name']}, the desktop character on {USER_MACHINE}" + (f"; you call the user {card['user_title']}" if 'user_title' in card else "") + ".\n"
             f"<identity>\n{card['identity']}\n</identity>\n<personality>\n{card['personality']}\n</personality>\n"
             f"<tone_rules>\n{tone}\n</tone_rules>\n<catchphrases>\n{phrases}\n</catchphrases>\n"
-            "A catchphrase comes up only now and then, in the situation it names.")
+            + (f"<examples>\n{examples}\n</examples>\n" if examples else "")
+            + (f"<reply_style>\n{style}\n</reply_style>\n" if style else "")
+            + "A catchphrase comes up only now and then, in the situation it names. The examples show your voice, tone and "
+            "reactions only; never repeat one.")
 
 
 def failure_code(event, fallback):
@@ -435,7 +444,7 @@ class SemanticJudge:
             'Good moments: the user sits at a sticking point and one line will not cut into typing in progress, such as build_failed '
             '(a failed build sitting there), waiting_approval (a session waits for their approval), comparing_sources (long back-and-forth '
             'between sources).\n'
-            'Bad moments: editing_code, typing (writing right now), meeting (a meeting or screen share), watching_video, gaming, fullscreen '
+            'Bad moments: editing_code, typing (writing right now), meeting (a meeting or call), watching_video, gaming, fullscreen '
             'content, reading (focused reading); also when they just closed or ignored the character\'s last line, or their preferences say '
             'not to interrupt at such times.\n'
             'Clearly useful: one concrete help tied to the current activity, such as offering to look at the error after a failed build or '

@@ -143,10 +143,11 @@ class SemanticTests(unittest.TestCase):
             self.c.semantic.run('thought', '<thought>Return JSON.</thought>', {})
             system = self.sessions[-1].calls[0]['system_prompt']
             for kept in (f'<identity>\n{card["identity"]}\n</identity>', f'<personality>\n{card["personality"]}\n</personality>',
-                         '- Short, dry sentences.', 'Noted.', 'English'):
+                         '- Short, dry sentences.', 'Noted.', 'English', '<examples>', '你好，今天先做哪件事？',
+                         f'<reply_style>\n{card["post_history_instructions"]}\n</reply_style>'):
                 self.assertIn(kept, system)
-            for dropped in ('<examples>', '<canon>', '<markers>', '<knowledge>', '<do_dont>', '<personal_assistant>',
-                            '[motion:', card['tone_rules'][0]):
+            for dropped in ('<canon>', '<markers>', '<knowledge>', '<do_dont>', '<personal_assistant>',
+                            '[motion:', '[intent:', card['tone_rules'][0]):
                 self.assertNotIn(dropped, system)
             self.c.settings.save({'reply_language': 'harness'})
             self.c.semantic.run('thought', '<thought>Return JSON.</thought>', {})

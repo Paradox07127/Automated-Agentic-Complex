@@ -572,7 +572,8 @@ def main(secret_store=None):
                                      break_minutes=60, water_minutes=90,
                                      log=server.proactive_log, user=server.user_title,
                                      language=server.character_agent.semantic.reply,
-                                     absence=lambda: server.user_now.snapshot()["absence"])
+                                     absence=lambda: server.user_now.snapshot()["absence"],
+                                     work=(lambda cwds: thought_work(server, lambda row: work_row_allowed(server, row), cwds)) if server.worklog else None)
 
     if light:
         server.thoughts = Thoughts(server.gate, server._proactive_publish, server.character_agent.semantic,

@@ -12,6 +12,7 @@ class Gate:
 
     COMPANION = ("comment", "stuck")
     MAX_COMMENT_SCALE = 3.0
+    BUBBLE_GAP = 45.0  # seconds between a thought bubble and a non-P1 spoken line, whichever came first
 
     def __init__(self, enabled=False, same_cooldown=None, cross_cooldown=30.0,
                  daily_limit=20, state_scale=None, interaction_preset="balanced", db=None, db_lock=None):
@@ -33,6 +34,7 @@ class Gate:
         self.muted = frozenset()  # categories the user turned off; their P0 and P1 lines still pass
         self._last = {}
         self._last_any = None
+        self._spoken = self._thought = None  # last non-P0 line admitted or voiced, last thought shown
         self._day, self._count = None, 0
         self._blocked = 0  # non-P0 lines refused on self._day
         self.scale = {}  # category -> factor on same_cooldown
@@ -122,6 +124,8 @@ class Gate:
         now = now or datetime.datetime.now()
         with self._settings_lock:
             reason = None if level == "P0" else self._settled_reason(category, now, level)
+            if level != "P0" and reason is None:
+                self._spoken = now
             if commit and level != "P0" and reason is None:
                 self._commit_locked(category, now)
             if reason is not None:
@@ -147,10 +151,15 @@ class Gate:
         with self._settings_lock:
             self._commit_locked(category, now)
 
+    def thought_shown(self, now=None):
+        """A thought bubble went up: spoken lines keep BUBBLE_GAP to it; counts nothing."""
+        with self._settings_lock:
+            self._thought = now or datetime.datetime.now()
+
     def _commit_locked(self, category, now):
         if self._day != now.date():
             self._day, self._count, self._blocked = now.date(), 0, 0
-        self._last[category] = self._last_any = now
+        self._last[category] = self._last_any = self._spoken = now
         self._count += 1
         self._save()
 
@@ -192,6 +201,10 @@ class Gate:
         if any((start <= now.hour or now.hour < end) if start > end else start <= now.hour < end
                for start, end in self.quiet):
             return "quiet_hours"
+        # Before the budget reasons, which a thought does not keep.
+        other = self._spoken if category == "thought" else None if level == "P1" else self._thought
+        if other and (now - other).total_seconds() < self.BUBBLE_GAP:
+            return "bubble_gap"
         if self._day != now.date():
             self._day, self._count, self._blocked = now.date(), 0, 0
         if self._count >= self.daily_limit:

@@ -1,6 +1,7 @@
 import datetime
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import threading
@@ -768,6 +769,38 @@ class ProactiveTest(unittest.TestCase):
         self.assertNotIn(f"Before leaving, {PROMPT_USER} was", text)
         self.assertIn("giving only the names and states of these sessions", text)
         self.assertEqual(reason["before"], False)
+
+    def test_back_after_something_else_welcomes_from_work_memory_without_filler(self):
+        asked = []
+        for work, material in ((lambda cwds: asked.append(cwds) or "- Active task: 修登录页; next step: 补测试",
+                                "Work memory:\n- Active task: 修登录页; next step: 补测试"),
+                               (None, None), (lambda cwds: "", None)):
+            with self.subTest(material=material):
+                registry, left = self.returning(60)
+                registry.ingest(claude("UserPromptSubmit", left - 300, cwd="/w/agentd"))
+                self.p.work = work
+                self.p.activity()["before_away"].update(mode="other", thread=None, blocker=None)
+                self.p.back(1200.0)
+                [(text, reason, got)] = self.claims
+                self.assertEqual(got, material)
+                self.assertNotIn(MODE_NAMES["other"], text)
+                self.assertNotIn("Before leaving", text)
+                self.assertIn("one or two short sentences", text)
+                self.assertTrue(reason["before"])
+        self.assertEqual(asked, [["/w/agentd"]])
+
+    def test_back_names_a_session_by_its_project_root(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
+            root = Path(tmp) / "Endfield"
+            cwd = root / "agent" / "agentd" / "tests"
+            cwd.mkdir(parents=True)
+            subprocess.run(["git", "init", "-q", str(root)], check=True, capture_output=True)
+            registry, left = self.returning(None)
+            registry.ingest(claude("UserPromptSubmit", left + 10, cwd=str(cwd)))
+            registry.ingest(claude("Stop", left + 100, cwd=str(cwd)))
+            self.p.back(1200.0)
+        [(text, _, _)] = self.claims
+        self.assertIn('"Endfield" finished', text)
 
     def breaking(self, **kwargs):
         """A proactive without a judge whose claims are kept in self.claims as (line_id, text, reason)."""

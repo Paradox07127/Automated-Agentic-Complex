@@ -66,6 +66,12 @@ class ProactiveLog:
                                    " ORDER BY shown_at DESC LIMIT ?", (trigger, count)).fetchall()
         return [outcome for (outcome,) in rows]
 
+    def recent(self, channel, count):
+        """(shown_at, text) of the `count` newest entries of channel, newest first."""
+        with self._lock:
+            return self.db.execute("SELECT shown_at, text FROM proactive_log WHERE channel = ? AND text IS NOT NULL"
+                                   " ORDER BY shown_at DESC LIMIT ?", (channel, count)).fetchall()
+
     def less(self):
         """The 少说点 factor on line and thought gaps; 1 until set."""
         with self._lock:

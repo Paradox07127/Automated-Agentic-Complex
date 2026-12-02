@@ -1,6 +1,7 @@
 import datetime
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import threading
@@ -21,15 +22,20 @@ from sessions.events import normalize_claude  # noqa: E402
 
 T0 = datetime.datetime(2026, 11, 2, 12, 0).timestamp()  # local noon
 REPLY = json.dumps({"thought": "这个会话跑得挺顺。", "offer": "要我看看报错吗？", "reply": "好，帮我看看报错"}, ensure_ascii=False)
+# Default thoughts after REPLY's, unlike each other so none is held as a repeat of a recent one.
+OTHERS = ("编译器又在抱怨类型，耐心点吧！", "看来测试快要全部通过了。", "窗口切换好多次，像在找什么东西。",
+          "日志很长，我帮你盯着错误行。", "午后阳光不错，代码也写得稳。", "那个渲染问题终于有眉目了？", "刚才的提交说明写得清楚。")
 
 
 class FakeSemantic:
     """SemanticService.run as a thought sees it: each call's purpose, instructions and evidence; the reply parsed as
-    the service parses it and checked by the caller's validate_output."""
+    the service parses it and checked by the caller's validate_output. Without replies queued, REPLY and then OTHERS
+    in turn."""
 
     def __init__(self):
         self.calls, self.replies, self.error, self.outcomes = [], [], None, []
         self.language = "zh-Hans"
+        self._defaults = 0
 
     def reply(self):
         return self.language
@@ -40,8 +46,13 @@ class FakeSemantic:
             error, self.error = self.error, None
             self.outcomes.append(str(error))
             raise error
+        if self.replies:
+            text = self.replies.pop(0)
+        else:
+            n, self._defaults = self._defaults % (len(OTHERS) + 1), self._defaults + 1
+            text = REPLY if n == 0 else json.dumps({**json.loads(REPLY), "thought": OTHERS[n - 1]}, ensure_ascii=False)
         try:
-            value = json.loads(self.replies.pop(0) if self.replies else REPLY)
+            value = json.loads(text)
             if not isinstance(value, dict):
                 raise ValueError("semantic_object_required")
             if validate_output is not None:
@@ -126,9 +137,9 @@ class ThoughtsTest(unittest.TestCase):
 
     def test_slightly_long_thoughts_are_clipped_and_very_long_ones_rejected(self):
         for language, length, shown, clipped in (
-                ("zh-Hans", 60, True, False), ("zh-Hans", 61, True, True), ("zh-Hans", 121, False, False),
-                (None, 61, True, True), ("ja", 61, True, True),
-                ("en", 150, True, False), ("en", 151, True, True), ("en", 301, False, False)):
+                ("zh-Hans", 120, True, False), ("zh-Hans", 121, True, True), ("zh-Hans", 241, False, False),
+                (None, 121, True, True), ("ja", 121, True, True),
+                ("en", 300, True, False), ("en", 301, True, True), ("en", 601, False, False)):
             with self.subTest(language=language, length=length):
                 self.setUp()
                 self.client.language = language
@@ -136,7 +147,23 @@ class ThoughtsTest(unittest.TestCase):
                 self.assertEqual(self.notice(0), shown)
                 if clipped:
                     self.assertTrue(self.t.latest()["text"].endswith("…"))
-                    self.assertLessEqual(len(self.t.latest()["text"]), 150 if language == "en" else 60)
+                    self.assertLessEqual(len(self.t.latest()["text"]), 300 if language == "en" else 120)
+
+    def test_a_three_sentence_thought_is_shown_whole(self):
+        thought = ("又是遮挡判定那块，改了三轮还没收住，看得出你有点烦了。别急，先把触发条件和测试对一遍吧，"
+                   "我陪你一起看看哪里漏了！要是还卡着就叫我一声。")
+        self.assertEqual(len(thought), 67)
+        self.client.replies = [json.dumps({"thought": thought, "offer": None, "reply": None}, ensure_ascii=False)]
+        self.assertTrue(self.notice(0))
+        self.assertEqual(self.t.latest()["text"], thought)
+
+    def test_the_ask_wants_one_to_three_sentences_in_her_voice(self):
+        self.assertTrue(self.notice(0))
+        instructions = self.client.calls[0]["instructions"]
+        self.assertNotIn("at most 20 characters", instructions)
+        self.assertNotIn("discarded whole", instructions)
+        self.assertIn("1-3 short sentences", instructions)
+        self.assertIn("我看见", instructions)  # the narration opening she is asked not to use
 
     def test_coming_back_is_no_thought(self):
         present = dict(self.scene)
@@ -479,7 +506,7 @@ class ThoughtsTest(unittest.TestCase):
 
     def test_proactive_lines_budget_does_not_hold_thoughts(self):
         for _ in range(self.gate.daily_limit):
-            self.gate.commit("comment", datetime.datetime.fromtimestamp(T0))
+            self.gate.commit("comment", datetime.datetime.fromtimestamp(T0 - Gate.BUBBLE_GAP))
         self.assertTrue(self.notice(0))
 
     def test_no_thought_while_user_nows_presence_is_away(self):
@@ -571,7 +598,7 @@ class ThoughtsTest(unittest.TestCase):
                 self.assertEqual(self.client.calls[0], before)
 
     def test_invalid_model_output_is_rejected(self):
-        for reply in ("", "不是 JSON", "[]", json.dumps({"thought": ""}), json.dumps({"thought": "长" * 121}),
+        for reply in ("", "不是 JSON", "[]", json.dumps({"thought": ""}), json.dumps({"thought": "长" * 241}),
                       json.dumps({"thought": "好", "offer": 3}), "```json\n" + REPLY + "\n```"):
             with self.subTest(reply=reply):
                 self.setUp()
@@ -627,6 +654,87 @@ class ThoughtsTest(unittest.TestCase):
         self.assertEqual(self.client.outcomes, ["completed", "semantic_busy"])
         self.assertTrue(self.notice(GAP + 1, "error", "error"))  # the next trigger may try again
         self.assertEqual(len(self.client.calls), 3)
+
+    def test_a_session_start_right_after_the_users_prompt_is_no_thought(self):
+        self.rows = [{**session("claude:A", "thinking", "/work/SECRET-PROJECT"), "started_at": T0 - 2}]
+        self.assertFalse(self.notice(0))
+        self.assertEqual(self.client.calls, [])
+        self.rows[0]["started_at"] = T0 - 600  # a turn going on again without a new prompt
+        self.assertTrue(self.notice(1))
+
+    def test_a_near_repeat_of_a_recent_thought_is_not_shown(self):
+        self.client.replies = [json.dumps({"thought": t, "offer": None}, ensure_ascii=False)
+                               for t in ("遮挡触发条件又在改了，别太累。", "遮挡触发条件又在改了，别太累啊。")]
+        self.assertTrue(self.notice(0))
+        self.assertFalse(self.notice(GAP, "done", "finished"))
+        self.assertEqual(len(self.client.calls), 2)
+        self.assertEqual([d["text"] for d in self.thoughts()], ["遮挡触发条件又在改了，别太累。"])
+
+    def test_the_recent_thoughts_go_with_the_observed_material(self):
+        self.assertTrue(self.notice(0))
+        self.assertNotIn("这个会话跑得挺顺。", self.client.calls[0]["evidence"]["observed"])
+        self.assertTrue(self.notice(GAP, "done", "finished"))
+        self.assertIn("这个会话跑得挺顺。", self.client.calls[1]["evidence"]["observed"])
+        self.allowed = False
+        self.assertTrue(self.notice(2 * GAP, "error", "error"))
+        self.assertNotIn("这个会话跑得挺顺。", json.dumps(self.client.calls[2], ensure_ascii=False))
+
+    def test_the_gap_and_the_recent_thoughts_outlast_a_restart(self):
+        from character.proactive_log import ProactiveLog
+        from infra.store import open_store
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
+            db = open_store(Path(tmp) / "agentd.sqlite")
+            self.addCleanup(db.close)
+            log = ProactiveLog(db)
+
+            def publish(event, data):  # as AgentdServer._proactive_publish logs it
+                log.shown(data["id"], "thought", data["reason"], data.get("session_id"), data["text"], data["offer"],
+                          data["reply"], datetime.datetime.fromisoformat(data["at"]).timestamp())
+                self.published.append((event, data))
+
+            def start():
+                return Thoughts(self.gate, publish, self.client, scene=lambda: self.scene, context=self.context,
+                                sessions=lambda: {"sessions": self.rows}, consent=lambda: self.allowed,
+                                clock=lambda: self.now, spawn=lambda f: f(), log=log)
+
+            self.t = start()
+            self.assertTrue(self.notice(0))
+            self.t = start()
+            self.assertFalse(self.notice(GAP - 1, "done", "finished"))
+            self.assertEqual(len(self.client.calls), 1)
+            self.assertTrue(self.notice(GAP, "error", "error"))
+            self.assertIn("这个会话跑得挺顺。", self.client.calls[1]["evidence"]["observed"])
+
+    def test_a_thought_keeps_the_bubble_gap_to_a_spoken_line_either_way(self):
+        self.assertEqual(self.gate.admit("back", "P2", datetime.datetime.fromtimestamp(T0), commit=False), (True, None))
+        self.assertFalse(self.notice(9))
+        self.assertEqual(self.client.calls, [])
+        self.assertTrue(self.notice(Gate.BUBBLE_GAP))
+        shown = datetime.datetime.fromtimestamp(self.now)
+        self.assertEqual(self.gate.check("comment", shown + datetime.timedelta(seconds=9)), "bubble_gap")
+        self.assertIsNone(self.gate.check("comment", shown + datetime.timedelta(seconds=Gate.BUBBLE_GAP)))
+
+    def test_unreadable_or_switching_is_no_activity_trigger(self):
+        self.see("unknown", 0.0)
+        for activity in ("unreadable", "switching"):
+            self.see(activity, 1.0)
+        self.assertEqual(self.client.calls, [])
+        self.see("editing_code", 0.8)
+        self.assertEqual(len(self.thoughts()), 1)
+        self.now += 10 * GAP
+        self.see("unreadable", 1.0)
+        self.see("editing_code", 0.8)  # back from a hidden window: nothing changed
+        self.assertEqual(len(self.client.calls), 1)
+
+    def test_a_session_is_named_by_its_project_root(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
+            root = Path(tmp) / "Endfield"
+            cwd = root / "agent" / "agentd" / "tests"
+            cwd.mkdir(parents=True)
+            subprocess.run(["git", "init", "-q", str(root)], check=True, capture_output=True)
+            self.rows = [session("claude:A", "thinking", str(cwd))]
+            self.assertTrue(self.notice(0))
+        self.assertIn("Tracked sessions: Endfield (thinking)", self.client.calls[0]["evidence"]["observed"])
 
 
 def work_event(key, state, title="检查编译结果", summary="编译失败：缺少 RenderTarget 声明"):

@@ -2,7 +2,6 @@
 import collections
 import datetime
 import json
-import os
 import re
 import secrets
 import threading
@@ -11,7 +10,7 @@ import time
 from brain.language import localized
 from brain.persona import PROMPT_USER, cue
 from character.behavior import CATEGORY_NAMES, category
-from character.thoughts import _thread
+from character.thoughts import _thread, project
 from observation.activity import INTERPRETED_FRESH
 from observation.blacklist import HIDDEN
 from sessions.registry import own_app_wait
@@ -85,7 +84,7 @@ def _version(scene):
 class Proactive:
     def __init__(self, store, gate, publish, start_line, busy, judge=None, clock=time.time, spawn=_thread,
                  activity=None, claim=None, sessions=None, break_minutes=0, water_minutes=0, log=None,
-                 user=lambda: PROMPT_USER, language=lambda: None, absence=lambda: None):
+                 user=lambda: PROMPT_USER, language=lambda: None, absence=lambda: None, work=None):
         """publish(event, data) -> /feed; start_line(line_id, text, reason=, material=) runs a mouth line, material
         (observed text or None) going to its live context only; busy() -> a line or speech is in progress; judge
         None turns comments off. activity() -> activity.assemble's result or None; claim(line_id, text, recheck,
@@ -99,9 +98,10 @@ class Proactive:
         user() -> the shown character's user_title, which the lines and judge questions name the user by.
         language() -> the reply language code, None under "harness"; the lines' reason texts are in it.
         absence() -> user_now's open absence or None: the break and water clocks stand still through it and start
-        over at its return (back)."""
+        over at its return (back). work(cwds) -> a short work-memory text for the sessions' cwds, or "", which a back
+        line without a concrete before_away welcomes from; None: none."""
         self.store, self.gate, self.publish, self.start_line, self.busy = store, gate, publish, start_line, busy
-        self.user, self.language, self.absence = user, language, absence
+        self.user, self.language, self.absence, self.work = user, language, absence, work
         self.judge, self.clock, self.spawn = judge, clock, spawn
         self.activity, self.claim, self.sessions = activity, claim, sessions
         self._back = None  # line_id of the last started back report; voiced() starts the back cooldown
@@ -269,8 +269,7 @@ class Proactive:
         now = self.clock()
         since = now - away_s
         snapshot = self.sessions()
-        names = {s["display_session"]: os.path.basename(s["cwd"] or "") or s["display_session"]
-                 for s in snapshot["sessions"]}
+        names = {s["display_session"]: project(s["cwd"] or "") or s["display_session"] for s in snapshot["sessions"]}
         news = {o["display_session"]: ENDED[o["kind"]] for o in snapshot["outcomes"]
                 if o["kind"] in ENDED and o["ts"] >= since}
         news.update({s["display_session"]: own_app_wait(s) or WAITING[s["effective_state"]] for s in snapshot["sessions"]
@@ -287,24 +286,35 @@ class Proactive:
         material = before and "; ".join(([f"Doing before leaving: {before['thread']}"] if before["thread"] else [])
                                         + ([f"stuck on \"{before['blocker']}\""] if before["blocker"] else [])) or None
         user = self.user()
-        was = before and (f"Before leaving, {user} was {MODE_NAMES[before['mode']]}"
-                          + (". What exactly they were doing before leaving is in the live material" if material else ""))
+        # "doing something else" names nothing to pick up; a line built on it is filler.
+        was = ". ".join(([f"Before leaving, {user} was {MODE_NAMES[before['mode']]}"]
+                         if before is not None and before["mode"] != "other" else [])
+                        + (["What exactly they were doing before leaving is in the live material"] if material else []))
         head = f"{user} was away for {round(away_s / 60)} minutes and just came back to the computer."
-        if not news:
+        if not news and was:
             text = cue("back", f"{head} {was}.",
-                       "Welcome them back in one sentence; you may pick up what they were doing before leaving in "
-                       "passing, like \"you were just…\", to help them get their train of thought back; do not ask "
-                       "where they went or say how long they were away.")
+                       "Welcome them back in one or two short sentences; you may pick up what they were doing before "
+                       "leaving in passing, like \"you were just…\", to help them get their train of thought back; do not "
+                       "ask where they went or say how long they were away.")
+        elif not news:
+            work = self.work([s["cwd"] for s in snapshot["sessions"] if s["cwd"]]) if self.work is not None else ""
+            material = f"Work memory:\n{work}" if work else None
+            text = cue("back", head,
+                       "Welcome them back in one or two short sentences in your own voice"
+                       + ("; you may bring up in passing the work memory in the live material, such as a next step "
+                          "waiting" if work else "")
+                       + "; do not guess what they were doing before leaving, ask where they went or say how long they "
+                       "were away.")
         else:
             report = "; ".join(f"{json.dumps(names.get(session, session)[:SESSION_NAME_MAX], ensure_ascii=False)} {state}"
                                for session, state in news.items())
             text = (cue("back", f"{head} While away: {report}. {was}.",
-                        "Welcome them back in one short sentence: first the names and states of these sessions, then a "
-                        "few words on what they were doing before leaving; like a message handed over in passing, not "
-                        "a list read out.") if before else
+                        "Welcome them back in one or two short sentences: first the names and states of these sessions, "
+                        "then a few words on what they were doing before leaving; like a message handed over in passing, "
+                        "not a list read out.") if was else
                     cue("back", f"{head} While away: {report}.",
-                        "Welcome them back in one short sentence, giving only the names and states of these sessions, "
-                        "like a message handed over in passing."))
+                        "Welcome them back in one or two short sentences, giving only the names and states of these "
+                        "sessions, like a message handed over in passing."))
         line_reason = {"code": "back", "kind": "back", "text": self._reason("back", minutes=round(away_s / 60)),
                        "away_min": round(away_s / 60), "before": before is not None}
 
@@ -413,8 +423,8 @@ class Proactive:
         user = self.user()
         text = cue("water", f"{user} has been sitting for quite a while, and you remember it is time they had some "
                             "water.",
-                   "Gently remind them to drink water in one sentence, like a passing word of care; do not give the "
-                   "time, do not ask questions.")
+                   "Gently remind them to drink water in one or two short sentences, like a passing word of care; do "
+                   "not give the time, do not ask questions.")
         if self._offer_rest(now, text, {"code": "water", "kind": "water", "text": self._reason("water")}):
             self._water_s = 0.0
 
@@ -453,8 +463,8 @@ class Proactive:
         # thread and blocker reach the model through the scene in the line's live context, as consent allows.
         user = self.user()
         text = cue("stuck", f"{user} seems to have been stuck on a problem for a while; where is in the live material.",
-                   "In one short sentence, gently ask whether they want you to help take a look; you may name the "
-                   "sticking point from the material in a few words so they know what you are looking at; do not "
+                   "In one or two short sentences, gently ask whether they want you to help take a look; you may name "
+                   "the sticking point from the material in a few words so they know what you are looking at; do not "
                    "guess the cause, do not lecture, do not push.")
         material = work and f"What continuous observation saw them stuck on: {work['title']} — {work['summary']}"
         minutes = round((now - since) / 60)
@@ -565,8 +575,8 @@ class Proactive:
 
         user = self.user()
         text = cue("result", f"Something {user} was waiting for just got a result; what it is is in the live material.",
-                   "In one short sentence be glad for them, or mention in passing what they could do next; name only "
-                   "that thing from the material, do not retell it, do not take credit.")
+                   "In one or two short sentences be glad for them, or mention in passing what they could do next; "
+                   "name only that thing from the material, do not retell it, do not take credit.")
         material = f"Result continuous observation saw: {event['title']} — {event['summary']}"
         line_reason = {"code": "result", "kind": "comment", "text": self._reason("result")}
         speak = False
@@ -719,8 +729,8 @@ class Proactive:
         text = cue("long_dwell", f"{user} has stayed in the same window for {state['dwell_min']} minutes, activity: "
                                  f"{CATEGORY_NAMES[state['category']]}.",
                    "You want to speak up on your own: pick one concrete thing from the live material tied to what they "
-                   "are doing right now and say it; one short sentence is enough; do not say how long they have "
-                   "stayed.")
+                   "are doing right now and say it; one or two short sentences are enough; do not say how long they "
+                   "have stayed.")
         line_reason = {"code": "long_dwell", "kind": "comment",
                        "text": self._reason("long_dwell", minutes=state["dwell_min"]),
                        "activity": state["activity"], "dwell_min": state["dwell_min"]}
