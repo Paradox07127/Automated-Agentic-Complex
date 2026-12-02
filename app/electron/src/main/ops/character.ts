@@ -1160,25 +1160,15 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       }
     },
     'mocap.captureVideo': async ([opts], page) => {
-      if (!isObject(opts) || (opts.handle === undefined && opts.url === undefined) || (opts.handle !== undefined && opts.url !== undefined)) {
-        throw new BridgeFailure('invalid_args', '{handle | url, engine?, includeHands?, includeFace?, animeStyle?, maxSeconds?}');
+      if (!isObject(opts) || opts.handle === undefined) {
+        throw new BridgeFailure('invalid_args', '{handle, engine?, includeHands?, includeFace?, animeStyle?, maxSeconds?}');
       }
-      const payload: Record<string, unknown> = {};
-      if (opts.handle !== undefined) {
-        if (typeof opts.handle !== 'string') throw new BridgeFailure('invalid_args', 'handle: string');
-        const picked = page.picked.get(opts.handle);
-        if (!picked || picked.purpose !== 'mocap_video') {
-          return { ok: false, reason: 'invalid_handle' };
-        }
-        payload.video_path = picked.path;
-      } else {
-        if (typeof opts.url !== 'string') throw new BridgeFailure('invalid_args', 'url: string');
-        const trimmed = opts.url.trim();
-        if (!/^https?:\/\/\S+$/i.test(trimmed) || trimmed.length > 2048) {
-          return { ok: false, reason: 'invalid_url' };
-        }
-        payload.video_url = trimmed;
+      if (typeof opts.handle !== 'string') throw new BridgeFailure('invalid_args', 'handle: string');
+      const picked = page.picked.get(opts.handle);
+      if (!picked || picked.purpose !== 'mocap_video') {
+        return { ok: false, reason: 'invalid_handle' };
       }
+      const payload: Record<string, unknown> = { video_path: picked.path };
       if (opts.engine !== undefined && !['auto', 'instant', 'gemx_fah'].includes(String(opts.engine))) {
         throw new BridgeFailure('invalid_args', 'engine: auto | instant | gemx_fah');
       }

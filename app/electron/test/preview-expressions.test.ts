@@ -365,11 +365,11 @@ test('mocap.captureVideo sends picked video handle to POST /mocap/capture and pl
 
   const badHandle = await call(ctx, 'mocap.captureVideo', [{ handle: 'missing' }], page);
   assert.deepEqual(badHandle, { ok: true, value: { ok: false, reason: 'invalid_handle' } });
-  const badUrl = await call(ctx, 'mocap.captureVideo', [{ url: 'ftp://example.com/v.mp4' }], page);
-  assert.deepEqual(badUrl, { ok: true, value: { ok: false, reason: 'invalid_url' } });
-  const urlOk = await call(ctx, 'mocap.captureVideo', [{ url: 'https://example.com/dance.mp4', engine: 'auto' }], page);
-  assert.equal((urlOk as { value: { ok: boolean } }).value.ok, true);
-  assert.deepEqual(JSON.parse(asked.at(-1)!.body), { video_url: 'https://example.com/dance.mp4', engine: 'auto' });
+  const urlOnly = await call(ctx, 'mocap.captureVideo', [{ url: 'https://example.com/dance.mp4' }], page) as { ok: boolean; error?: { code: string } };
+  assert.equal(urlOnly.error?.code, 'invalid_args');
+  const withUrl = await call(ctx, 'mocap.captureVideo', [{ handle: 'vid-1', url: 'https://example.com/dance.mp4', engine: 'auto' }], page);
+  assert.equal((withUrl as { value: { ok: boolean } }).value.ok, true);
+  assert.deepEqual(JSON.parse(asked.at(-1)!.body), { video_path: '/tmp/dance.mp4', engine: 'auto' });
   answers.set('POST /mocap/capture', { status: 409, body: { error: 'plugin_off' } });
   assert.deepEqual(await call(ctx, 'mocap.captureVideo', [{ handle: 'vid-1' }], page), { ok: true, value: { ok: false, reason: 'plugin_off' } });
 });

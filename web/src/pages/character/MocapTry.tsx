@@ -11,7 +11,7 @@ import {
 import type { Toast } from '../../features/character/feedback';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { Btn, Field, Switch } from '../../ui';
+import { Btn, Switch } from '../../ui';
 import { DarkRow, GameSeg, LoadBar, WhiteCapsule, YellowKey } from '../../ui/game';
 import { failed } from './operatorScene';
 import styles from './MocapTry.module.css';
@@ -22,7 +22,7 @@ export interface MocapTryProps {
   toast: Toast;
 }
 
-type SourceMode = 'live' | 'file' | 'url';
+type SourceMode = 'live' | 'file';
 
 interface LiveStats {
   fps: number;
@@ -44,7 +44,6 @@ type Run =
 const SOURCE_OPTIONS: Array<{ value: SourceMode; label: string }> = [
   { value: 'live', label: '实时跟跳' },
   { value: 'file', label: '本地视频' },
-  { value: 'url', label: '网页链接' },
 ];
 
 const ENGINE_OPTIONS: Array<{ value: MocapEngine; label: string }> = [
@@ -57,11 +56,6 @@ export function mocapReason(reason: string): string {
   if (reason === 'no_service') return '后台未连接动捕服务';
   if (reason === 'offline') return '后台服务未连通';
   if (reason === 'invalid_handle') return '请重新选择视频文件';
-  if (reason === 'invalid_url') return '请输入有效的视频或网页链接';
-  if (reason === 'url_blocked') return '该地址无法访问';
-  if (reason === 'yt_dlp_required') return '该网页链接需要本机安装 yt-dlp 解析后才可抓取';
-  if (reason === 'ffmpeg_missing') return '未检测到 ffmpeg，暂不可裁剪网页视频';
-  if (reason === 'video_download_failed') return '未能下载或读取该链接中的视频流';
   if (reason === 'capture_unavailable') return '未能获取屏幕或窗口画面';
   if (reason === 'retarget_failed') return '提取的动作未能套用至当前角色';
   if (reason === 'plugin_off') return '请先在设置中开启视频动捕';
@@ -72,7 +66,6 @@ export function MocapTry(p: MocapTryProps) {
   const [off, setOff] = useState<boolean | null>(null);
   const [sourceMode, setSourceMode] = useState<SourceMode>('live');
   const [video, setVideo] = useState<PickedHandle | null>(null);
-  const [videoUrl, setVideoUrl] = useState('');
   const [engine, setEngine] = useState<MocapEngine>('auto');
   const [includeHands, setIncludeHands] = useState(true);
   const [includeFace, setIncludeFace] = useState(true);
@@ -162,7 +155,7 @@ export function MocapTry(p: MocapTryProps) {
   }, [enabled, off, sourceMode]);
 
   const now = run.character === p.character ? run.run : ({ phase: 'idle' } as const);
-  const canCapture = sourceMode === 'file' ? Boolean(video) : sourceMode === 'url' ? Boolean(videoUrl.trim()) : true;
+  const canCapture = sourceMode === 'file' ? Boolean(video) : true;
 
   const startLive = async () => {
     if (liveActiveRef.current) {
@@ -302,7 +295,7 @@ export function MocapTry(p: MocapTryProps) {
     const mine = () => live.current && k === asked.current;
     setRun({ character, run: { phase: 'busy' } });
     const opts: MocapCaptureOptions = {
-      ...(sourceMode === 'file' ? { handle: video!.handle } : { url: videoUrl.trim() }),
+      handle: video!.handle,
       engine,
       includeHands,
       includeFace,
@@ -414,18 +407,12 @@ export function MocapTry(p: MocapTryProps) {
         </>
       ) : (
         <>
-          {sourceMode === 'file' ? (
-            <div className={styles.row}>
-              <span className={styles.file}>{video ? video.displayName : '未选择视频'}</span>
-              <Btn disabled={busy} onClick={pickVideo}>
-                选择视频
-              </Btn>
-            </div>
-          ) : (
-            <div className={styles.row}>
-              <Field label="网页或视频链接" placeholder="输入直链或网页视频地址" value={videoUrl} disabled={busy} spellCheck={false} onChange={setVideoUrl} />
-            </div>
-          )}
+          <div className={styles.row}>
+            <span className={styles.file}>{video ? video.displayName : '未选择视频'}</span>
+            <Btn disabled={busy} onClick={pickVideo}>
+              选择视频
+            </Btn>
+          </div>
           <div className={styles.row}>
             <span className={styles.label}>推理引擎</span>
             <GameSeg variant="setting" label="动捕推理引擎" value={engine} options={ENGINE_OPTIONS} disabled={busy} onChange={(v) => setEngine(v as MocapEngine)} />

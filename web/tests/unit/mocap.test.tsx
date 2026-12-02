@@ -107,38 +107,11 @@ describe('视频动捕', () => {
     expect(alert.textContent).toContain('后台服务未连通');
   });
 
-  it('switches to 网页链接, accepts URL input, and invokes mocap.captureVideo with url', async () => {
+  it('offers only 实时跟跳 and 本地视频 as video sources', async () => {
     mocapService('url');
-    const capture = vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue({
-      ok: true,
-      id: 'mc-fedcba9876543210',
-      seconds: 3.0,
-      frames: 90,
-      engine: 'instant',
-      hasHands: true,
-      hasFace: true,
-      faceFrames: 82,
-      quality: { finger_lateral_max_deg: 1.2, self_collision_frames: 0, contact_transitions: 2, leg_max_step_deg: 9.5 },
-      timingMs: { total_ms: 510 },
-    });
-
     render(<MocapTry character="pelica" toast={toast} />);
     const srcGroup = await screen.findByRole('radiogroup', { name: '视频来源' });
-    await click(within(srcGroup).getByRole('radio', { name: '网页链接' }));
-    const input = await screen.findByRole('textbox', { name: '网页或视频链接' });
-    fireEvent.change(input, { target: { value: 'https://example.com/dance.mp4' } });
-    await click(screen.getByRole('button', { name: /开始提取/ }));
-
-    expect(capture).toHaveBeenCalledWith({
-      url: 'https://example.com/dance.mp4',
-      engine: 'auto',
-      includeHands: true,
-      includeFace: true,
-      animeStyle: true,
-      maxSeconds: 15,
-    });
-    const result = await screen.findByRole('group', { name: '提取的动作' });
-    expect(result.textContent).toContain('3.0 秒');
+    expect(within(srcGroup).getAllByRole('radio').map((r) => r.textContent)).toEqual(['实时跟跳', '本地视频']);
   });
 
   it('defaults to 实时跟跳, lists sources, streams frames via pushFrame, and calls stopLive', async () => {

@@ -68,7 +68,7 @@ python3 -I -u motion/server.py --token-file <token> --host 127.0.0.1 --port 4883
 
 ## 视频动捕服务（可选扩展）
 
-`mocap/` 是外置视频动作捕捉服务，不随 `Agentic Complex.app` 打包；默认插件 `motion_capture` 为关闭、默认配置 `services.mocap` 为 `off`，按需在设置中像 `tts` 与 `motion` 一样启用并配置直连地址、SSH 或本机命令。角色页「动作 → 动捕」支持实时屏幕/窗口共享跟跳、本地视频与网页链接抓取。
+`mocap/` 是外置视频动作捕捉服务，不随 `Agentic Complex.app` 打包；默认插件 `motion_capture` 为关闭、默认配置 `services.mocap` 为 `off`，按需在设置中像 `tts` 与 `motion` 一样启用并配置直连地址、SSH 或本机命令。角色页「动作 → 动捕」支持实时屏幕/窗口共享跟跳与本地视频。
 
 | 文件 | 内容 |
 |---|---|

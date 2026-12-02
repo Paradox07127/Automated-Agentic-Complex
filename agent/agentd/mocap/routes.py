@@ -27,8 +27,7 @@ def _capture(h, svc):
         return
     try:
         clip = svc.capture_video(
-            body["video_path"].strip() if isinstance(body.get("video_path"), str) else None,
-            video_url=body["video_url"].strip() if isinstance(body.get("video_url"), str) else None,
+            body["video_path"].strip(),
             engine=body.get("engine"),
             include_hands=body.get("include_hands"),
             include_face=body.get("include_face"),
@@ -38,10 +37,8 @@ def _capture(h, svc):
     except ServiceError as error:
         if error.reason == "no_service":
             status = 409
-        elif error.reason in ("video_not_found", "unsupported_video_format", "invalid_video_size", "invalid_url", "url_blocked"):
+        elif error.reason in ("video_not_found", "unsupported_video_format", "invalid_video_size"):
             status = 400
-        elif error.reason in ("yt_dlp_required", "ffmpeg_missing"):
-            status = 422
         else:
             status = 502
         h.json(status, {"error": error.reason})

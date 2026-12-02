@@ -1,4 +1,4 @@
-"""Tests for tool_gateway/net_guard.py against local http.server instances, and for mocap URL probing through it."""
+"""Tests for tool_gateway/net_guard.py against local http.server instances."""
 import http.server
 import ipaddress
 import socket
@@ -13,8 +13,6 @@ AGENTD = Path(__file__).resolve().parents[1]
 if str(AGENTD) not in sys.path:
     sys.path.insert(0, str(AGENTD))
 
-from mocap import media  # noqa: E402
-from mocap.service import ServiceError  # noqa: E402
 from tool_gateway import net_guard  # noqa: E402
 from tool_gateway.net_guard import NetGuardError  # noqa: E402
 
@@ -211,22 +209,6 @@ class NetGuardUrlTests(unittest.TestCase):
         with patch("socket.getaddrinfo", return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]):
             self.assertEqual(net_guard.check_url(" https://example.com/a?b=1 "), "https://example.com/a?b=1")
             self.assertEqual(net_guard.check_url("http://example.com:80/"), "http://example.com:80/")
-
-
-class MocapUrlProbeTests(_LocalServers):
-    """mocap's URL probe must not follow a redirect to a private address."""
-
-    def test_probe_refuses_a_redirect_to_a_private_address(self):
-        try:
-            media._probe_content_type(self.base + "/to-loopback")
-            reason = None
-        except ServiceError as exc:
-            reason = exc.reason
-        self.assertEqual(self.secret.hits, [], "the probe followed the redirect to 127.0.0.1")
-        self.assertEqual(reason, "url_blocked")
-
-    def test_probe_reads_an_allowed_page(self):
-        self.assertEqual(media._probe_content_type(self.base + "/page"), ("text/html", "<html>hello</html>"))
 
 
 if __name__ == "__main__":

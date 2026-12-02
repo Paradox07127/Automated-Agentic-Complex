@@ -140,7 +140,6 @@ export type MocapEngine = 'auto' | 'instant' | 'gemx_fah';
 
 export interface MocapCaptureOptions {
   handle?: string;
-  url?: string;
   engine?: MocapEngine;
   includeHands?: boolean;
   includeFace?: boolean;

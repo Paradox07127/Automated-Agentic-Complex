@@ -193,16 +193,10 @@ def check_capture_body(body):
     """Validate POST /mocap/capture JSON payload; returns None if valid else an error string."""
     if not isinstance(body, dict):
         return "invalid_mocap_request"
-    allowed = {"video_path", "video_url", "engine", "include_hands", "include_face", "anime_style", "max_seconds"}
+    allowed = {"video_path", "engine", "include_hands", "include_face", "anime_style", "max_seconds"}
     if set(body) - allowed:
         return "invalid_mocap_request"
-    has_path = isinstance(body.get("video_path"), str) and bool(body["video_path"].strip())
-    has_url = isinstance(body.get("video_url"), str) and bool(body["video_url"].strip())
-    if has_path == has_url:
-        return "invalid_mocap_request"
-    if "video_path" in body and not has_path:
-        return "invalid_mocap_request"
-    if "video_url" in body and not has_url:
+    if not isinstance(body.get("video_path"), str) or not body["video_path"].strip():
         return "invalid_mocap_request"
     if "engine" in body and body["engine"] not in ENGINES:
         return "invalid_engine"
@@ -270,26 +264,20 @@ class MocapService:
             **pub,
         }
 
-    def capture_video(self, video_path=None, *, video_url=None, engine=None, include_hands=None, include_face=None,
+    def capture_video(self, video_path, *, engine=None, include_hands=None, include_face=None,
                       anime_style=None, max_seconds=15.0):
-        if video_url:
-            if self.service_url is None:
-                raise ServiceError("no_service")
-            from mocap.media import fetch_video_url
-            video_bytes, ext = fetch_video_url(video_url, max_seconds=max_seconds, max_bytes=MAX_VIDEO_BYTES)
-        else:
-            path = Path(video_path).expanduser()
-            if not path.is_file():
-                raise ServiceError("video_not_found")
-            ext = path.suffix.lower() or ".mp4"
-            if ext not in ALLOWED_VIDEO_EXTS:
-                raise ServiceError("unsupported_video_format")
-            size = path.stat().st_size
-            if size <= 0 or size > MAX_VIDEO_BYTES:
-                raise ServiceError("invalid_video_size")
-            if self.service_url is None:
-                raise ServiceError("no_service")
-            video_bytes = path.read_bytes()
+        path = Path(video_path).expanduser()
+        if not path.is_file():
+            raise ServiceError("video_not_found")
+        ext = path.suffix.lower() or ".mp4"
+        if ext not in ALLOWED_VIDEO_EXTS:
+            raise ServiceError("unsupported_video_format")
+        size = path.stat().st_size
+        if size <= 0 or size > MAX_VIDEO_BYTES:
+            raise ServiceError("invalid_video_size")
+        if self.service_url is None:
+            raise ServiceError("no_service")
+        video_bytes = path.read_bytes()
 
         cfg = self.settings.public()
         eff_engine = engine if engine in ENGINES else cfg["engine"]

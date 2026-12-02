@@ -24,8 +24,7 @@ from api.handler import Handler  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
-from mocap.media import extract_video_url_from_html, validate_video_url  # noqa: E402
-from mocap.service import MocapService, ServiceError, check_capture_body  # noqa: E402
+from mocap.service import MocapService, check_capture_body  # noqa: E402
 from mocap.settings import MocapSettings  # noqa: E402
 from test_motion_tool import motion_fixture  # noqa: E402
 
@@ -172,23 +171,16 @@ class MocapRoutesTests(unittest.TestCase):
             bcode, _ = _req(self.server, "POST", "/mocap/capture", {"video_path": "/nonexistent/file.mp4"})
             self.assertEqual(bcode, 400)
 
-    def test_video_url_validation_html_extract_and_route(self):
-        self.assertIsNotNone(check_capture_body({"video_path": "/a.mp4", "video_url": "https://example.com/a.mp4"}))
-        self.assertIsNone(check_capture_body({"video_url": "https://example.com/a.mp4"}))
-        for bad in ("ftp://example.com/a.mp4", "http://127.0.0.1/a.mp4", "http://localhost/a.mp4", "http://169.254.169.254/a.mp4"):
-            with self.subTest(bad=bad):
-                with self.assertRaises(ServiceError):
-                    validate_video_url(bad)
-        with patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("93.184.216.34", 443))]):
-            self.assertEqual(validate_video_url("https://example.com/dance.mp4"), "https://example.com/dance.mp4")
-        html_doc = '<html><head><meta property="og:video" content="/stream/clip.mp4"></head></html>'
-        self.assertEqual(extract_video_url_from_html(html_doc, "https://example.com/watch"), "https://example.com/stream/clip.mp4")
+    def test_capture_refuses_video_url_as_unknown_field(self):
+        url_body = {"video_url": "https://example.com/a.mp4"}
+        self.assertEqual(check_capture_body(url_body), check_capture_body({"video_path": "/a.mp4", "unknown": 1}))
         with patch.dict(plugins.resolved, motion_capture=True):
             _req(self.server, "PUT", "/mocap/settings", {"token": self.token})
-            with patch("mocap.media.fetch_video_url", return_value=(b"\x00\x00\x00\x18ftypmp42web-video", ".mp4")):
-                code, raw = _req(self.server, "POST", "/mocap/capture", {"video_url": "https://example.com/watch"})
-                self.assertEqual(code, 200, raw)
-                self.assertRegex(json.loads(raw)["clip"]["id"], r"^mc-[0-9a-f]{16}$")
+            for body in (url_body, {"video_path": "/a.mp4", **url_body}):
+                with self.subTest(body=body):
+                    code, raw = _req(self.server, "POST", "/mocap/capture", body)
+                    self.assertEqual(code, 400, raw)
+                    self.assertEqual(json.loads(raw), {"error": "invalid_mocap_request"})
 
     def test_live_frame_and_stop_roundtrip(self):
         with patch.dict(plugins.resolved, motion_capture=True):

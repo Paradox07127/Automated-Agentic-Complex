@@ -532,7 +532,7 @@ REGISTRY = (
           templates=("/agent/jobs/:job_id/cancel", "/agent/jobs/:job_id/resume"),
           owner=AGENT_HTTP, summary="Cancel or resume a background job"),
     Route("POST", "/mocap/capture", UI, "write", ("main",),
-          owner=MOCAP, summary="Analyze a local video or URL via the mocap service and retarget onto the active character"),
+          owner=MOCAP, summary="Analyze a local video via the mocap service and retarget onto the active character"),
     Route("POST", "/mocap/live/frame", UI, "write", ("main",),
           owner=MOCAP, summary="Analyze one live video frame and return a causal Unity-space body and facial pose"),
     Route("POST", "/mocap/live/stop", UI, "write", ("main",),

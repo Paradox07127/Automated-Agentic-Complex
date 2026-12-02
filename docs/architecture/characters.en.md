@@ -68,7 +68,7 @@ The backend needs the environment variables `CHECKPOINT_DIR`, `CHECKPOINTS_DIR`,
 
 ## Video motion capture service (optional add-on)
 
-`mocap/` is an external video motion capture HTTP service that is not bundled inside `Agentic Complex.app`. Both the `motion_capture` plugin and `services.mocap` default to `off`, and are enabled and connected under Settings → Services using the same direct URL / SSH / local-command interface as `tts` and `motion`. The Character Motion tab exposes live screen/window share imitation, local video capture, and URL capture under this add-on.
+`mocap/` is an external video motion capture HTTP service that is not bundled inside `Agentic Complex.app`. Both the `motion_capture` plugin and `services.mocap` default to `off`, and are enabled and connected under Settings → Services using the same direct URL / SSH / local-command interface as `tts` and `motion`. The Character Motion tab exposes live screen/window share imitation and local video capture under this add-on.
 
 | File | Contents |
 |---|---|

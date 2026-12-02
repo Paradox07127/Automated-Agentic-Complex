@@ -408,8 +408,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     },
     mocap: {
       captureVideo: async (options) => {
-        if (!options.handle && !options.url) return { ok: false, reason: 'invalid_handle' };
-        if (options.url && !/^https?:\/\//i.test(options.url)) return { ok: false, reason: 'invalid_url' };
+        if (!options.handle) return { ok: false, reason: 'invalid_handle' };
         if (!still) await new Promise((r) => setTimeout(r, 800));
         tries += 1;
         return {
