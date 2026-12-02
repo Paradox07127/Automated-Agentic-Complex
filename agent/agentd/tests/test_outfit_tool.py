@@ -20,11 +20,35 @@ from infra.platform import lock_file
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(REPO / "characters"), str(REPO / "characters/Tests/Python")]
-from test_import_outfit import CLOTH, TWIN, eff_mod_fixture, geometry_mod, package_fixture, si_mod, write_map
+from test_import_outfit import CLOTH, TWIN, dds, eff_mod_fixture, geometry_mod, package_fixture, si_mod, write_map
 # protocol/C3-host-ipc has a test_mod_settings module of its own.
 spec = importlib.util.spec_from_file_location("pipeline_test_mod_settings", REPO / "characters/Tests/Python/test_mod_settings.py")
 pipeline_mod_settings = importlib.util.module_from_spec(spec); spec.loader.exec_module(pipeline_mod_settings)
 switch_mod = pipeline_mod_settings.switch_mod
+
+
+def frame(package):
+    """The Windows frame table of package with record references resolved to strings and blob digests, and the files of its
+    vulkan/blobs folder: equal for tables that draw the same, whatever record order or unused records they hold."""
+    import package_format
+    import vulkan_outfit
+    runtime = package.root / "runtime"; path = runtime / package.native_entry["vulkan_frame"]["file"]
+    _, t = vulkan_outfit.read_table(path.read_bytes()); E = package_format.ENUMS; B = E["BindingSource"]
+    def text(o): return None if o == package_format.NONE else t["strings"][o:t["strings"].index(b"\0", o)].decode()
+    def blob(i): return None if i == package_format.NONE else t["blobs"][i]["sha256"].hex()
+    def texture(i): x = t["textures"][i]; return blob(x["blob"]), x["format"], x["width"], x["height"], x["mip_count"]
+    def address(i): a = t["dynamic_addresses"][i]; return dict(a, default_blob=blob(a["default_blob"]), mesh=text(a["mesh"]), name=text(a["name"]))
+    def bound(b): return b["set"], b["binding"], b["source"], texture(b["index"]) if b["source"] == B["texture"] else address(b["index"]) if b["source"] == B["dynamic"] else b["index"]
+    def draw(d):
+        return (d["kind"], text(d["mesh"]), d["source_draw"], blob(d["index_blob"]),
+                [blob(v["blob"]) for v in t["vertex_buffers"][d["first_vertex_buffer"]:d["first_vertex_buffer"] + d["vertex_buffer_count"]]],
+                [bound(b) for b in t["bindings"][d["first_binding"]:d["first_binding"] + d["binding_count"]]])
+    def actor(r):
+        strings = ("name", "first", "parent", "node") if r["kind"] == E["ActorKind"]["appearance"] else ("name",)
+        return dict(r, **{k: text(r[k]) for k in strings}, blob=blob(r["blob"]), aux_blob=blob(r["aux_blob"]), oracle_blob=blob(r["oracle_blob"]))
+    return dict(passes=[(text(p["name"]), [draw(d) for d in t["draws"][p["first_draw"]:p["first_draw"] + p["draw_count"]]]) for p in t["passes"]],
+                actors=[actor(r) for r in t["actors"]], textures=sorted(texture(i) for i in range(len(t["textures"]))),
+                blobs=sorted(blob(i) for i in range(len(t["blobs"]))), files=sorted(p.name for p in (runtime / vulkan_outfit.OWN).iterdir()))
 
 
 class OutfitToolTests(unittest.TestCase):
@@ -360,22 +384,30 @@ class OutfitToolTests(unittest.TestCase):
                 self.assertEqual(sentinel.read_text(encoding="utf-8"), "keep")
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
-    def test_graft_rebuilds_the_windows_frame_table_and_strip_refuses_one(self):
+    def test_graft_rebuilds_the_windows_frame_table_and_remove_drops_an_appearance_from_it(self):
         import outfit_tool
-        from motion.zip_import import Failure
         package_fixture(self.root / "windows", skinned=True, vulkan=True)
-        library = Library(self.root / "windows-library"); library.install(self.root / "windows")
-        [original] = library.packages()
-        args = ["import", "--library", str(library.root), "--character", "fixture", "--source", str(self.mod),
-                "--map", str(write_map(self.root / "windows-map.json", textures={"1": "_MetallicGlossMap"})), "--validate-with", str(self.host())]
-        aid = self.success(tool_command("outfit_tool.py", *args))["appearance"]["id"]
-        [imported] = Library(library.root).packages()
+        mapping = write_map(self.root / "windows-map.json", textures={"1": "_MetallicGlossMap"})
+        other = si_mod(self.root / "si-other"); (other / "Textures/D.dds").write_bytes(dds(8, 8, 99, fill=5))
+        def library(name):
+            lib = Library(self.root / name); lib.install(self.root / "windows"); return lib
+        def add(lib, mod):
+            args = ["import", "--library", str(lib.root), "--character", "fixture", "--source", str(mod), "--map", str(mapping),
+                    "--validate-with", str(self.host())]
+            return self.success(tool_command("outfit_tool.py", *args))["appearance"]["id"]
+        both, alone = library("windows-library"), library("alone-library")
+        [original] = both.packages()
+        first = add(both, self.mod)
+        [imported] = Library(both.root).packages()
         self.assertIn("vulkan_frame", imported.native_entry)
-        grafted = outfit_tool.graft(original.root, imported.root, self.root / "grafted", [aid], "1.0.1")
+        grafted = outfit_tool.graft(original.root, imported.root, self.root / "grafted", [first], "1.0.1")
         def files(root): return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
         self.assertEqual(files(grafted.root), files(imported.root))
-        with self.assertRaises(Failure) as caught: outfit_tool.strip(imported.root, self.root / "stripped", [aid], bump=True)
-        self.assertEqual(caught.exception.reason, "unsupported_character")
+        second = add(both, other); self.assertEqual(add(alone, other), second)
+        self.success(tool_command("outfit_tool.py", "remove", "--library", str(both.root), "--character", "fixture", "--appearance", first,
+                                  "--validate-with", str(self.host())))
+        [removed], [expected] = Library(both.root).packages(), Library(alone.root).packages()
+        self.assertEqual(frame(removed), frame(expected))
 
     def test_remove_of_an_original_appearance_is_not_imported(self):
         snapshot = self.library.snapshot()

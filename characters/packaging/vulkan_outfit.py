@@ -6,7 +6,8 @@ program, state and sampler they draw with is already in the table, so this copie
 the game's SPIR-V again: a clone's draw takes the template draw's programs, layout, states and samplers, and its own vertex
 buffers, indices, textures and dynamic address defaults; its palette mesh gets a mesh record and bone records, the new
 appearance an appearance record, and every mesh's appearance gate follows the palette. Each variant texture gets a Texture
-row, found by its blob's SHA-256.
+row, found by its blob's SHA-256. drop takes an imported appearance out again; prune then drops the texture rows and blobs
+nothing uses.
 """
 import hashlib
 import struct
@@ -220,6 +221,78 @@ def extend(character_dir, data, manifest, graph, palette, pack, rig, read):
     # No reader checks these two header digests.
     t.header.update(manifest_sha256=bytes(32), scene_sha256=bytes(32))
     return write_table(t.header, t.t), t.written
+
+
+def drop(data, appearance, removed, geometry):
+    """The bytes of frame table `data` without imported `appearance`, renumbered as outfit_compose.remove_appearance renumbers the
+    frame graph: its `outfit:<appearance>/` draws with their vertex buffers, bindings and dynamic addresses, its appearance record
+    and its meshes' mesh and bone records. removed: the manifest draw indices remove_appearance removed; geometry: each pass id's
+    geometry meshes before it. extend then gates the meshes again and prune drops the textures and blobs left unused."""
+    header, t = read_table(data); K, A, B = E['DrawKind'], E['ActorKind'], E['BindingSource']; s = t['strings']
+    def text(o):return None if o == NONE else s[o:s.index(b'\0', o)].decode()
+    def mine(o):return o != NONE and text(o).startswith('outfit:'+appearance+'/')
+    def after(i, gone):return i-sum(g < i for g in gone)
+    gone = {p: [j for j, m in enumerate(meshes) if m.startswith('outfit:'+appearance+'/')] for p, meshes in geometry.items()}
+    names = [text(p['name']) for p in t['passes']]
+    # draw_index is the manifest draw of a source draw's address and the pass's geometry entry of an auxiliary one's.
+    renumber = {K['source']: lambda a: after(a['draw_index'], removed), K['auxiliary']: lambda a: after(a['draw_index'], gone.get(names[a['pass']], ()))}
+    moved, addresses = {}, []
+    for i, a in enumerate(t['dynamic_addresses']):
+        if mine(a['mesh']):continue
+        moved[i] = len(addresses); addresses.append(dict(a, draw_index=renumber[a['draw_kind']](a) if a['draw_kind'] in renumber else a['draw_index']))
+    draws, buffers, bindings, copied = [], [], [], {}
+    def copy(table, out, first, count, change=dict):
+        key = (table, first, count)
+        if key not in copied:copied[key] = len(out); out += [change(r) for r in t[table][first:first+count]]
+        return copied[key]
+    for p in t['passes']:
+        rows = [d for d in t['draws'][p['first_draw']:p['first_draw']+p['draw_count']] if not mine(d['mesh'])]
+        p.update(first_draw=len(draws), draw_count=len(rows))
+        for d in rows:
+            draws.append(dict(d, first_vertex_buffer=copy('vertex_buffers', buffers, d['first_vertex_buffer'], d['vertex_buffer_count']),
+                              first_binding=copy('bindings', bindings, d['first_binding'], d['binding_count'],
+                                                 lambda b: dict(b, index=moved[b['index']]) if b['source'] == B['dynamic'] else dict(b)),
+                              source_draw=after(d['source_draw'], removed) if d['kind'] == K['source'] else d['source_draw']))
+    meshes = sorted(r['index'] for r in t['actors'] if r['kind'] == A['mesh'] and mine(r['name']))
+    position, records = {}, []
+    for i, r in enumerate(t['actors']):
+        if (r['kind'] == A['appearance'] and text(r['name']) == appearance or r['kind'] == A['mesh'] and r['index'] in meshes
+                or r['kind'] == A['bone'] and r['parent'] in meshes):continue
+        position[i] = len(records); records.append(dict(r))
+    looks = 0
+    for r in records:
+        if r['kind'] == A['appearance']:r['index'] = looks; looks += 1
+        elif r['kind'] == A['mesh']:r['index'] = after(r['index'], meshes)
+        elif r['kind'] == A['bone']:r['parent'] = after(r['parent'], meshes)
+        # first of a mesh and a face_control is the record position of its bones and face_delta records.
+        if r['kind'] in (A['mesh'], A['face_control']) and r['count']:r['first'] = position[r['first']]
+    t.update(draws=draws, vertex_buffers=buffers, bindings=bindings, dynamic_addresses=addresses, actors=records)
+    return write_table(header, t)
+
+
+def prune(data, manifest):
+    """The bytes of frame table `data` without the texture rows and blobs nothing uses. A texture row is used when a draw binds it,
+    a pass reads it or a texture variant or cutout of `manifest` names its blob (the renderer finds those by SHA-256)."""
+    header, t = read_table(data); B, R = E['BindingSource'], E['ReadSource']
+    named = {v['sha256'] for v in manifest.get('texture_variants') or []} | {d['cutout']['sha256'] for d in manifest['draws'] if 'cutout' in d}
+    rows = sorted({b['index'] for b in t['bindings'] if b['source'] == B['texture']} | {r['index'] for r in t['pass_reads'] if r['source'] == R['texture']}
+                  | {i for i, x in enumerate(t['textures']) if t['blobs'][x['blob']]['sha256'].hex() in named})
+    row, textures, subresources = {old: new for new, old in enumerate(rows)}, [], []
+    for old in rows:
+        x = t['textures'][old]; textures.append(dict(x, first_subresource=len(subresources)))
+        subresources += t['subresources'][x['first_subresource']:x['first_subresource']+x['subresource_count']]
+    for r in [b for b in t['bindings'] if b['source'] == B['texture']]+[r for r in t['pass_reads'] if r['source'] == R['texture']]:r['index'] = row[r['index']]
+    t.update(textures=textures, subresources=subresources)
+    fields = [(table, f) for table in fmt.TABLES if table != 'strings' for f, _, _ in fmt.table_struct(table).fields if f.endswith('blob')]
+    static = [b for b in t['bindings'] if b['source'] == B['static_blob']]
+    used = sorted({r[f] for table, f in fields for r in t[table] if r[f] != NONE} | {b['index'] for b in static})
+    blob = {old: new for new, old in enumerate(used)}
+    t['blobs'] = [t['blobs'][i] for i in used]
+    for table, f in fields:
+        for r in t[table]:
+            if r[f] != NONE:r[f] = blob[r[f]]
+    for b in static:b['index'] = blob[b['index']]
+    return write_table(header, t)
 
 
 def actors(t, palette, pack, rig):

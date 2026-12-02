@@ -1828,5 +1828,36 @@ filename = Textures/new.dds
         self.assertEqual(import_outfit.LAYOUT['schema'], 'endfield-efmi-layout/v1')
 
 
+class VulkanOutfitDropTests(unittest.TestCase):
+    def test_drop_renumbers_the_draws_addresses_and_actor_records_left(self):
+        E = package_format.ENUMS; K, A = E['DrawKind'], E['ActorKind']
+        tables = {t: [] for t in package_format.TABLES}; tables['strings'] = bytearray(b'\0')
+        pkg = vulkan_outfit.Table.__new__(vulkan_outfit.Table); pkg.t, pkg.string_index = tables, {'': 0}
+        meshes = ['body', 'outfit:x/body', 'outfit:y/body']
+        # Source draw i draws manifest draw i, auxiliary draw j geometry entry j; each binds its own address.
+        for kind in (K['source'], K['auxiliary']):
+            for i, m in enumerate(meshes):
+                a = pkg.add('dynamic_addresses', dict(draw_kind=kind, draw_index=i, mesh=pkg.string(m)))
+                b = pkg.add('bindings', dict(source=E['BindingSource']['dynamic'], index=a))
+                pkg.add('draws', dict(kind=kind, mesh=pkg.string(m), source_draw=i if kind == K['source'] else -1, first_binding=b, binding_count=1))
+        pkg.add('passes', dict(name=pkg.string('p'), first_draw=0, draw_count=6))
+        for i, look in enumerate(['default', 'x', 'y']):pkg.add('actors', dict(kind=A['appearance'], name=pkg.string(look), index=i))
+        for i, m in enumerate(meshes):
+            pkg.add('actors', dict(kind=A['mesh'], name=pkg.string(m), index=i, first=len(tables['actors'])+1, count=1))
+            pkg.add('actors', dict(kind=A['bone'], parent=i, node=i))
+        _, t = vulkan_outfit.read_table(vulkan_outfit.drop(vulkan_outfit.write_table({}, tables), 'x', [1], {'p': meshes}))
+        def text(o):return t['strings'][o:t['strings'].index(b'\0', o)].decode()
+        def address(d):return t['dynamic_addresses'][t['bindings'][d['first_binding']]['index']]
+        self.assertEqual([(d['kind'], text(d['mesh']), d['source_draw'], address(d)['draw_index'], text(address(d)['mesh'])) for d in t['draws']],
+                         [(K['source'], 'body', 0, 0, 'body'), (K['source'], 'outfit:y/body', 1, 1, 'outfit:y/body'),
+                          (K['auxiliary'], 'body', -1, 0, 'body'), (K['auxiliary'], 'outfit:y/body', -1, 1, 'outfit:y/body')])
+        self.assertEqual((t['passes'][0]['draw_count'], len(t['dynamic_addresses']), len(t['bindings'])), (4, 4, 4))
+        looks = [(text(r['name']), r['index']) for r in t['actors'] if r['kind'] == A['appearance']]
+        self.assertEqual(looks, [('default', 0), ('y', 1)])
+        mesh = [(text(r['name']), r['index'], t['actors'][r['first']]['parent']) for r in t['actors'] if r['kind'] == A['mesh']]
+        self.assertEqual(mesh, [('body', 0, 0), ('outfit:y/body', 1, 1)])
+        self.assertEqual([r['node'] for r in t['actors'] if r['kind'] == A['bone']], [0, 2])
+
+
 if __name__ == '__main__':
     unittest.main()

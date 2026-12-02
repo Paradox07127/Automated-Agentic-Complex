@@ -97,6 +97,8 @@ def documents(root, package):
     # A blob name is relative to the folder of the document naming it: the source manifest or the graph.
     d.folders = {d.source_path.parent: [d.source]}
     d.folders.setdefault(d.graph_path.parent, []).append(d.graph)
+    # (appearance, manifest draw indices removed, each pass id's geometry meshes before) of each appearance strip removed, in order.
+    d.dropped = []
     return d
 
 
@@ -116,8 +118,8 @@ def clone(package_root, output):
 
 
 def extend_frame(d, frame_path):
-    """Carry the appearances d's documents gained into the Windows frame table at frame_path, as import_outfit does, and delete
-    the vulkan/blobs files the table no longer names; returns its new reference."""
+    """Carry the appearances d's documents gained and lost into the Windows frame table at frame_path, the gained as import_outfit
+    does, and delete the vulkan/blobs files the table no longer names; returns its new reference."""
     native_bundle, pool_codec, vulkan_outfit = map(importlib.import_module, ("native_bundle", "pool_codec", "vulkan_outfit"))
     character_dir = frame_path.parent.parent
     def read(r, where):
@@ -128,7 +130,10 @@ def extend_frame(d, frame_path):
         return raw
     archive = d.runtime / d.entry["actor_archive"]["file"]
     rig = read_json(archive.parent / read_json(archive)["rig"]["file"])
-    table, written = vulkan_outfit.extend(character_dir, frame_path.read_bytes(), d.source, d.graph, d.palette, d.pack, rig, read)
+    table = frame_path.read_bytes()
+    for appearance, removed, geometry in d.dropped: table = vulkan_outfit.drop(table, appearance, removed, geometry)
+    table, written = vulkan_outfit.extend(character_dir, table, d.source, d.graph, d.palette, d.pack, rig, read)
+    if d.dropped: table = vulkan_outfit.prune(table, d.source)
     blobs = character_dir / vulkan_outfit.OWN; blobs.mkdir(parents=True, exist_ok=True)
     for name, raw in written.items(): (blobs / name).write_bytes(raw)
     named = {name for name, _, _ in native_bundle.vulkan_blobs(table)}
@@ -174,12 +179,12 @@ def strip(package_root, output, appearances, bump):
     and their import reports; bump raises the patch version so the result can replace the package in its library."""
     compose = outfit_module("outfit_compose")
     output = Path(output); d, reference = clone(package_root, output)
-    # vulkan_outfit can only add an appearance to the Windows frame table.
-    if "vulkan_frame" in d.entry: fail("unsupported_character", "the Windows frame table of %s cannot drop an appearance" % package_root)
     before = {folder: named_files(docs) for folder, docs in d.folders.items()}
     settings = d.settings
     for appearance in appearances:
-        state = compose.remove_appearance(d.source, d.graph, d.palette, d.pack, appearance, mod_settings=settings)["mod_settings"]
+        geometry = {p["id"]: [g["mesh"] for g in p.get("geometry") or []] for p in d.graph["passes"]}
+        result = compose.remove_appearance(d.source, d.graph, d.palette, d.pack, appearance, mod_settings=settings)
+        d.dropped.append((appearance, result["draws"], geometry)); state = result["mod_settings"]
         inside(output / "provenance", "outfit-" + appearance + ".json").unlink(missing_ok=True)
         if state == "removed": d.settings_path.unlink(); settings = None
     if settings is not None: write_json(d.settings_path, settings)
