@@ -499,6 +499,26 @@ class CodexPrewarmTests(unittest.TestCase):
         self.assertEqual((written[1]["system_prompt"], written[1]["tools"]), ("Synthetic personal assistant.", definitions))
         self.assertIsNone(c8.check([json.dumps({"v": 1, **message}) + "\n" for message in written]))
 
+    def test_a_prewarmed_runner_no_query_reaches_retires_after_the_idle_wait(self):
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory, True)
+        cli = directory / "codex"
+        cli.write_text("#!" + sys.executable + " -I\n" + FAKE_CODEX, encoding="utf-8")
+        cli.chmod(0o755)
+        session = ManagedCodexSession(CodexConfig(directory / "state", "gpt-6.1-sol", "synthetic-key", cli_path=str(cli),
+                                                  workspace_dir=str(directory), native_tools=True), [])
+        self.addCleanup(session.close)
+        session.IDLE_SECONDS = .2
+        with patch.dict(os.environ, {"FAKE_CODEX_USER_HOME": str(directory / "user-codex-home")}):
+            session.prewarm()
+            child = session._proc
+            self.assertIsNotNone(child)
+            deadline = time.monotonic() + 5
+            while session.pid is not None and time.monotonic() < deadline:
+                time.sleep(.02)
+        self.assertIsNone(session.pid)
+        child.wait(timeout=5)
+
 
 # An app server that answers turn/start late ("slow-start"), with 600 notifications behind it ("flood") or with the
 # turn's end ("complete"), and ends the turn once turn/interrupt names it. turn/steer is taken, or refused as a review

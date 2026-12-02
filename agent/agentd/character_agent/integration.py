@@ -162,7 +162,8 @@ class CharacterAgentController:
         # (route config, character, runtime) started with its session ahead of the next side line on a warm-start
         # harness; else None.
         self._side_spare = None
-        # () -> None, after a settings change closed the chat runtime; agentd prewarms its replacement there.
+        # () -> None, after a settings change or a character switch closed the chat runtime; agentd prewarms its
+        # replacement there.
         self.on_configured = None
         # The runtime her own lines share (runner actor 'embodied-…'), and the route config and conversation it was built for.
         self._embodied, self._embodied_config, self._embodied_conversation = None, None, None
@@ -1293,7 +1294,8 @@ class CharacterAgentController:
         finally:
             del self._turn.native_tools
         with self._lock:
-            keep = not self._closing and self._side_spare is None \
+            # A switch drops only the spare already held; one started for the character before it lands here.
+            keep = not self._closing and self._side_spare is None and self.server.character == character \
                 and RuntimeSettings.route(self.settings.snapshot(), 'chat') == config
             if keep:
                 self._side_spare = (config, character, runtime)
@@ -1316,6 +1318,13 @@ class CharacterAgentController:
             spare, self._side_spare = self._side_spare, None
         if spare is not None:
             spare[2].close()
+
+    def character_switched(self):
+        """After a character switch retired the chat runtime: close the spare started for the character before, and
+        prewarm the new character's as after a settings change."""
+        self._drop_side_spare()
+        if self.on_configured:
+            self.on_configured()
 
     def _ensure_runtime(self, purpose="chat", current=None):
         if purpose == "chat":

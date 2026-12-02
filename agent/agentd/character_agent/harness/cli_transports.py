@@ -138,6 +138,7 @@ class ManagedCodexSession(ManagedClaudeSession):
             except BaseException:
                 self.close()
                 raise
+            self._schedule_idle()
         finally:
             self._stream_lock.release()
 

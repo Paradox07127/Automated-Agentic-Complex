@@ -166,6 +166,8 @@ class CharacterSwitchMixin:
             self.retire_foreground()
         except Exception as error:
             LOG.error("character switch to %s: retiring foreground failed: %s", cid, exception_detail(error))
+        if self.character_agent is not None:
+            self.character_agent.character_switched()
         self.spatial.use_motion(chooser, reactions=reactions)
         if done is not None:
             self.switch = None

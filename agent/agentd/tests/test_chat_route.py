@@ -130,6 +130,47 @@ class ChatRouteTests(unittest.TestCase):
         self.say('早上好')
         self.assertEqual(len(self.sessions), 3)
 
+    def test_a_character_switch_closes_the_old_spare_and_prewarms_for_the_new_character(self):
+        from daemon import main as daemon
+        daemon.warm_chat(self.c).join(5)
+        main, spare = self.sessions
+        self.assertEqual(self.c._side_spare[1], 'aster')
+        started, start = [], self.c.on_configured
+        self.c.on_configured = lambda: started.append(start()) or started[-1]
+        self.assertTrue(self.server.set_character('birch'))
+        self.assertGreater(main.closed, 0)
+        self.assertGreater(spare.closed, 0)
+        self.assertEqual(len(started), 1)
+        started[0].join(5)
+        self.assertEqual([session.prewarm.call_count for session in self.sessions[2:]], [1, 1])
+        self.assertIs(self.c.runtime._session, self.sessions[2])
+        self.assertEqual(self.c._side_spare[1], 'birch')
+
+    def test_a_spare_the_old_character_started_before_a_switch_is_not_kept_after_it(self):
+        entered, release = threading.Event(), threading.Event()
+        factory = self.c.session_factory_override
+
+        def held(definitions):
+            session = factory(definitions)
+            if len(self.sessions) == 2:  # the spare the prewarm below starts for aster
+                session.prewarm.side_effect = lambda: (entered.set(), release.wait(5))
+            return session
+        self.c.session_factory_override = held
+        hooks = []
+        self.c.on_configured = lambda: hooks.append(None)
+        warm = threading.Thread(target=self.c.prewarm)
+        warm.start()
+        self.assertTrue(entered.wait(5))
+        self.assertTrue(self.server.set_character('birch'))
+        release.set()
+        warm.join(5)
+        old = self.sessions[1]
+        self.assertIsNone(self.c._side_spare)
+        self.assertGreater(old.closed, 0)
+        self.assertEqual(hooks, [None])
+        self.c.prewarm()
+        self.assertEqual(self.c._side_spare[1], 'birch')
+
     def test_stale_prepare_never_replaces_runtime(self):
         runtime = self.c._ensure_runtime()
         self.c.prepare('old', 'hi', threading.Event(), self.server.turn_generation - 1, 'text', {'route': 'chat'})
