@@ -822,13 +822,16 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, mapping,
                 keys = free(p, name, blob)
                 if not keys:raise ValueError(f'texture_mismatch:{i}:{filename}: {name} of {p[0]} is taken')
                 assigned.setdefault(p, {}).update(dict.fromkeys(keys, blob))
-                for key in keys:
-                    levels = kinds(p[0])[name][key[0]]['mip_count']
-                    if len(blob.mips) == 1 and levels > 1:short.setdefault((filename, levels), []).append((assigned[p], key))
+                # Every slot a file is placed in gets the one chain the longest of them needs: a setting's texture variants
+                # must find the file's slots alike.
+                if len(blob.mips) == 1:
+                    held = short.setdefault(filename, [1, []])
+                    for key in keys:
+                        held[0] = max(held[0], kinds(p[0])[name][key[0]]['mip_count']); held[1].append((assigned[p], key))
         if rank and filename in guessed:warnings.append(f'texture_guessed:{filename}->{chosen[0]}')
         tag = re.search(r'bc7-srgb|bc7-linear|bc5-linear', Path(filename).name, re.IGNORECASE)
         if tag and FORMAT_TAGS[tag.group(0).lower()] != blob.rd_format_name:warnings.append('format_tag:'+filename)
-    fill_mips(short, blobs.get, warnings)
+    fill_mips({(f, n): held for f, (n, held) in short.items() if n > 1}, blobs.get, warnings)
     return rows, assigned, warnings
 
 

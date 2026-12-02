@@ -474,18 +474,25 @@ def place_variants(appearance, source, items, read, put, warn):
         for _, v, mesh, resource, f, block in dict.fromkeys(i for i in items if i[0] == sid):
             try:blob = read(f)
             except ValueError:warn('variant_unplaced:'+f); continue
-            slots = [r for d in source['draws'] if d['mesh'] == mesh and (block is None or d['indices']['sha256'] == block) for r in d['resources']
-                     if r['category'] == 'separate_images' and r.get('texture') and resource in r['names']]
-            levels = slots[0]['texture']['mip_count'] if slots else 0
-            mips = texture_mips.chain(blob.rd_format_name, blob.width, blob.height, levels) \
-                if len(blob.mips) < levels and blob.rd_format_name in texture_mips.CODECS else blob.mips
-            spec = dict(slots[0]['texture'], width=blob.width, height=blob.height, mip_count=len(mips), rd_format_name=blob.rd_format_name,
-                        mips=copy.deepcopy(mips)) if slots else None
-            if spec is None or any({k: r['texture'].get(k) for k in ('rd_format_name', 'width', 'height', 'mip_count')} !=
-                                   {k: spec[k] for k in ('rd_format_name', 'width', 'height', 'mip_count')} for r in slots):
-                warn('variant_unplaced:'+f); continue
-            # A file placed in slots of other mip counts is stored once a count.
-            mine.append((v, mesh, resource, (f, len(mips)), spec, slots[0]['names'], block)); files[f, len(mips)] = blob
+            draws = [d for d in source['draws'] if d['mesh'] == mesh and (block is None or d['indices']['sha256'] == block)]
+            def slots_of(ds):
+                return [r for d in ds for r in d['resources'] if r['category'] == 'separate_images' and r.get('texture') and resource in r['names']]
+            spans = [(block, slots_of(draws))]
+            # A variant must equal every slot it covers; slots of one mesh whose mip counts differ take one variant per index block.
+            if block is None and len({r['texture']['mip_count'] for r in spans[0][1]}) > 1:
+                spans = [(b, s) for b in dict.fromkeys(d['indices']['sha256'] for d in draws)
+                         if (s := slots_of([d for d in draws if d['indices']['sha256'] == b]))]
+            for at, slots in spans:
+                levels = slots[0]['texture']['mip_count'] if slots else 0
+                mips = texture_mips.chain(blob.rd_format_name, blob.width, blob.height, levels) \
+                    if len(blob.mips) < levels and blob.rd_format_name in texture_mips.CODECS else blob.mips
+                spec = dict(slots[0]['texture'], width=blob.width, height=blob.height, mip_count=len(mips), rd_format_name=blob.rd_format_name,
+                            mips=copy.deepcopy(mips)) if slots else None
+                if spec is None or any({k: r['texture'].get(k) for k in ('rd_format_name', 'width', 'height', 'mip_count')} !=
+                                       {k: spec[k] for k in ('rd_format_name', 'width', 'height', 'mip_count')} for r in slots):
+                    warn('variant_unplaced:'+f); continue
+                # A file placed in slots of other mip counts is stored once a count.
+                mine.append((v, mesh, resource, (f, len(mips)), spec, slots[0]['names'], at)); files[f, len(mips)] = blob
         new = {f: x for f, x in files.items() if f not in stored}
         grown = sum(m['size'] for (_, n), b in new.items() for m in texture_mips.chain(b.rd_format_name, b.width, b.height, n))
         if count+len(mine) > MAX_VARIANTS or size+grown > MAX_VARIANT_BYTES:

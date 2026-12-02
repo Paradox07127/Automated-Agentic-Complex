@@ -383,19 +383,22 @@ class ModSettingsTests(unittest.TestCase):
         self.assertEqual([{k: s[k] for k in ('mesh', 'indices_sha256', 'first', 'count', 'visible_when')} for s in entry['segments']],
                          [dict(mesh=clone, indices_sha256=sha(u16(2, 1, 3)), first=0, count=3, visible_when=dict(coat=[0])),
                           dict(mesh=clone, indices_sha256=sha(u16(1, 2, 3)), first=0, count=3, visible_when=dict(coat=[1]))])
-        [texture] = entry['textures']
-        self.assertEqual((texture['mesh'], texture['resource']), (clone, '_BaseMap'))
-        self.assertEqual([v['when'] for v in texture['variants']], [dict(color=[1]), dict(color=[2])])
+        # The clone's blocks hold red at 2, 2 and 1 mip levels, so each block takes a variant of its own.
+        self.assertEqual([(t['mesh'], t['resource']) for t in entry['textures']], [(clone, '_BaseMap')]*3)
         variants = {v['id']: v for v in docs['source']['texture_variants']}
-        self.assertEqual([variants[v['variant']]['sha256'] for v in texture['variants']], [sha(BLUE[148:]), sha(GREEN[148:])])
+        for texture in entry['textures']:
+            self.assertEqual([v['when'] for v in texture['variants']], [dict(color=[1]), dict(color=[2])])
+            self.assertEqual([(runtime/'source'/variants[v['variant']]['file']).read_bytes()[:64] for v in texture['variants']],
+                             [BLUE[148:212], GREEN[148:212]])
         for v in variants.values():
             self.assertEqual((v['mesh'], v['resource_names']), (clone, ['_BaseMap']))
-            self.assertEqual((runtime/'source'/v['file']).read_bytes()[:16], (BLUE if v['sha256'] == sha(BLUE[148:]) else GREEN)[148:164])
+            self.assertIn((runtime/'source'/v['file']).read_bytes()[:64], (BLUE[148:212], GREEN[148:212]))
         native = read_json(runtime/'bundle.json')
         indexed = {f['file']: f for f in native['files']}
         check_mod_settings(table, {a['id'] for a in docs['pack']['appearances']}, docs['source'],
                            lambda ref: 'source/'+ref['file'] in indexed and indexed['source/'+ref['file']]['sha256'] == ref['sha256'])
-        self.assertEqual(report['settings'], dict(settings=2, fixed=[], unused=[], segments=2, variants=2, variant_bytes=2*len(BLUE[148:]), warnings=[]))
+        # Blue and green are stored once at 2 mip levels and once at 1.
+        self.assertEqual(report['settings'], dict(settings=2, fixed=[], unused=[], segments=2, variants=6, variant_bytes=2*(2*len(BLUE[148:])+16), warnings=[]))
 
     def test_the_defaults_draw_what_the_import_without_a_table_draws(self):
         mod = switch_mod(self.root/'mod')
@@ -429,7 +432,7 @@ class ModSettingsTests(unittest.TestCase):
                         palette=read_json(runtime/'animation'/pack['animation']['palette_contract']['file']))
         report, docs, table, _ = self.imported(switch_mod(self.root/'mod'))
         result = outfit_compose.remove_appearance(docs['source'], docs['graph'], docs['palette'], docs['pack'], report['appearance']['id'], mod_settings=table)
-        self.assertEqual((result['mod_settings'], len(result['texture_variants'])), ('removed', 2))
+        self.assertEqual((result['mod_settings'], len(result['texture_variants'])), ('removed', 6))
         for doc in ('source', 'palette'):self.assertEqual(docs[doc], original[doc])
         self.assertEqual({k: v for k, v in docs['graph'].items() if k != 'manifest_sha256'}, {k: v for k, v in original['graph'].items() if k != 'manifest_sha256'})
         self.assertEqual((docs['pack']['appearances'], [r['file'] for r in docs['pack']['interaction']['data']]),
@@ -677,7 +680,8 @@ filename = res_panel/toggle_on.png
         self.assertEqual([(t['mesh'], t['indices_sha256'], t['resource'], [v['when'] for v in t['variants']]) for t in entry['textures']],
                          [(clone, sha(u16(2, 1, 3)), '_BaseMap', [dict(upper=[1])]), (clone, sha(u16(1, 2, 3)), '_BaseMap', [dict(lower=[1])])])
         variants = {v['id']: v for v in docs['source']['texture_variants']}
-        self.assertEqual({variants[v['variant']]['sha256'] for t in entry['textures'] for v in t['variants']}, {sha(BLUE[148:])})
+        self.assertEqual({(runtime/'source'/variants[v['variant']]['file']).read_bytes()[:64] for t in entry['textures'] for v in t['variants']},
+                         {BLUE[148:212]})
         native = read_json(runtime/'bundle.json')
         indexed = {f['file']: f for f in native['files']}
         check_mod_settings(table, {a['id'] for a in docs['pack']['appearances']}, docs['source'],
