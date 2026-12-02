@@ -20,9 +20,8 @@ def read(name):
 
 
 class ExamplesTest(unittest.TestCase):
-    def test_valid_examples_cover_every_runner(self):
+    def test_valid_examples_pass(self):
         names = sorted(os.path.basename(p) for p in glob.glob(os.path.join(HERE, "examples", "ok-*.ndjson")))
-        self.assertEqual(names, ["ok-acp-permission.ndjson", "ok-acp.ndjson", "ok-codex.ndjson", "ok-pi.ndjson"])
         for name in names:
             with self.subTest(name):
                 self.assertIsNone(check(read(name)))

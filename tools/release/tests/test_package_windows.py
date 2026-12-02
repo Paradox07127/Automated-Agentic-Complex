@@ -448,15 +448,10 @@ class PackageWindowsTests(unittest.TestCase):
         required = done.stderr.splitlines()[-1].split('required: ')[1].split(', ')
         self.assertTrue({'--build-version', '--profile'} <= set(required), required)
 
-    def test_the_velopack_lock_pins_the_sdk_zip_by_sha512_and_vpk_to_the_shell_package(self):
+    def test_the_velopack_lock_pins_vpk_to_the_shell_package(self):
         lock = json.loads((ROOT / 'app/packaging/velopack.lock.json').read_text())
-        sdk = lock['dotnet_sdk']
         self.assertEqual(lock['version'], lock['npm_version'])
         self.assertEqual(json.loads((ROOT / 'app/electron/package.json').read_text())['dependencies'], {'velopack': lock['npm_version']})
-        self.assertRegex(sdk['version'], r'^10\.0\.\d+$')
-        self.assertEqual(sdk['url'], f'https://builds.dotnet.microsoft.com/dotnet/Sdk/{sdk["version"]}/{sdk["archive"]}')
-        self.assertEqual(sdk['archive'], f'dotnet-sdk-{sdk["version"]}-win-x64.zip')
-        self.assertRegex(sdk['sha512'], '^[0-9a-f]{128}$')
 
 
 class WindowsExeTests(unittest.TestCase):

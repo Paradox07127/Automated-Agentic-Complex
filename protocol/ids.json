@@ -36,7 +36,7 @@
     "ports.tts": ["voice/tts-service/serve_tts.py", "voice/tts-service/deploy/Dockerfile", "app/electron/src/common/config.ts"],
     "ports.motion": ["motion/server.py", "app/electron/src/common/config.ts"],
     "urls.tts": ["app/electron/src/common/config.ts"],
-    "ports.dev.console": ["tools/dev/dev_console.py", "docs/development.md"],
+    "ports.dev.console": ["tools/dev/dev_console.py"],
     "ports.dev.agentd": ["tools/dev/dev_console.py"],
     "ports.dev.web": ["tools/dev/dev_console.py"]
   }

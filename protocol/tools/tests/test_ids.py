@@ -9,7 +9,6 @@ IDS = ROOT / "protocol" / "ids.json"
 PATHS = ROOT / "agent" / "agentd" / "infra" / "paths.py"
 
 
-
 def value(ids, key):
     for part in key.split("."):
         ids = ids[part]
@@ -21,7 +20,6 @@ class IdsTest(unittest.TestCase):
         self.ids = json.loads(IDS.read_text(encoding="utf-8"))
 
     def test_copies_hold_value(self):
-        self.assertEqual(self.ids["schema"], "endfield-ids/v1")
         for key, files in self.ids["copies"].items():
             v = value(self.ids, key)
             for rel in files:

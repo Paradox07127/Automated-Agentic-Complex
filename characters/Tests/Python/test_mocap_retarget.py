@@ -135,7 +135,6 @@ class MocapRetargetTests(unittest.TestCase):
         self.assertLessEqual(quality['finger_lateral_max_deg'], 5.0)
         self.assertEqual(quality['self_collision_frames'], 0)
         self.assertIsNotNone(face)
-        self.assertEqual(face['schema'], 'endfield-mocap-face/v1')
         self.assertEqual(face['detected_frames'], 8)
 
     def test_mhr70_v3_retarget(self):

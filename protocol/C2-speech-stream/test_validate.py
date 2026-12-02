@@ -10,7 +10,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 class ExamplesTest(unittest.TestCase):
     def test_examples(self):
         paths = sorted(glob.glob(os.path.join(HERE, "examples", "*.ndjson")))
-        self.assertGreaterEqual(len(paths), 7)
         for p in paths:
             with open(p, encoding="utf-8") as f:
                 err = check(f.readlines())

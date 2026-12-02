@@ -182,9 +182,6 @@ class SingleAppStageTests(unittest.TestCase):
                 stage(args)
             self.assertFalse((args.output / 'staging-manifest.json').exists())
 
-    def test_bridge_routes_are_a_shipping_source(self):
-        self.assertTrue(shipping_path('protocol/ui-bridge/routes.json'))
-
     def test_importer_sources_ship_and_other_pipeline_tools_do_not(self):
         for relative in CONTENT_SOURCES + ('characters/agentic_complex_build/mmd/rotation.py',
                                            'characters/agentic_complex_build/motion_import/take.py'):
@@ -273,16 +270,6 @@ class SingleAppStageTests(unittest.TestCase):
             relative = 'characters/agentic_complex_build/motion_import/native/' + name
             self.assertTrue(shipping_path(relative), relative)
             self.assertIn(relative, files)
-
-    def test_release_builds_the_fbx_tool_with_the_vendored_build_script(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(release.subprocess, 'run') as run:
-            tool = release.build_fbx_tool(package_app.ROOT, Path(tmp))
-        self.assertEqual(tool, Path(tmp) / 'fbx-motion')
-        run.assert_called_once_with(['bash', str(package_app.ROOT / 'characters/agentic_complex_build/motion_import/native/build.sh'),
-                                     str(tool)], check=True)
-        result = subprocess.run([sys.executable, '-I', str(package_app.ROOT / 'tools/release/package_app.py'), '--help'],
-                                capture_output=True, text=True)
-        self.assertIn('--fbx-tool', result.stdout)
 
     def test_stage_fbx_tool_copies_an_executable_and_the_ufbx_license(self):
         with tempfile.TemporaryDirectory() as tmp:

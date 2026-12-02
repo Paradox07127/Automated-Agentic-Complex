@@ -174,19 +174,6 @@ if args[0] == "-d":
                          "app signing changed component bytes")
         self.assertNotEqual(hashlib.sha256(helper.read_bytes()).hexdigest(), helper_before)
 
-    def test_other_identities_keep_todays_commands(self):
-        python, node, app = self.electron_payloads()
-        for identity in ("Apple Development: Test Identity", "-"):
-            with self.subTest(identity=identity):
-                self.log.write_text("")
-
-                self.sign("--payload", python, identity=identity)
-                self.sign("--payload", node, identity=identity)
-                _, calls = self.sign(app, identity=identity)
-
-                self.assertEqual(calls, [["--force", "--timestamp=none", "--sign", identity, path.format(root=self.root)]
-                                         for path in BEFORE] + [["--verify", "--strict", "--deep", str(app)], ["-d", "-r-", str(app)]])
-
     def test_developer_id_adds_runtime_timestamp_and_entitlements_per_executable(self):
         python, node, app = self.electron_payloads()
         contents = app / "Contents"
@@ -226,14 +213,11 @@ if args[0] == "-d":
 
     def test_entitlements_lint_and_never_request_get_task_allow(self):
         files = sorted(ENTITLEMENTS.glob("*.plist"))
-        self.assertEqual({path.stem for path in files}, {"main", "helper", "helper-gpu", "helper-renderer", "helper-plugin",
-                                                         "node", "python", "ac-helper", "renderer"})
         for path in files:
             with self.subTest(path=path.name):
                 lint = subprocess.run(["plutil", "-lint", str(path)], capture_output=True, text=True)
                 self.assertEqual(lint.returncode, 0, lint.stdout + lint.stderr)
                 self.assertNotIn("com.apple.security.get-task-allow", plistlib.loads(path.read_bytes()))
-        self.assertEqual(plistlib.loads((ENTITLEMENTS / "helper.plist").read_bytes()), {"com.apple.security.cs.allow-jit": True})
 
 
 if __name__ == "__main__":

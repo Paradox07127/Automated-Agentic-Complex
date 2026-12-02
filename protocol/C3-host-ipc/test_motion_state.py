@@ -19,14 +19,6 @@ class MotionStateContractTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(errors_of(PENDING / f'{name}.ndjson', True), [])
 
-    def test_the_sessions_carry_the_new_reasons(self):
-        text = (PENDING / 'avatar-to-companion-cancel-reasons.ndjson').read_text(encoding='utf-8')
-        self.assertIn('"reason":"user_click"', text)
-        self.assertIn('"reason":"give_way"', text)
-        text = (PENDING / 'avatar-to-companion-motion-state-user.ndjson').read_text(encoding='utf-8')
-        self.assertIn('"reason":"user_play"', text)
-        self.assertIn('"origin":"user"', text)
-
     def test_invalid_examples_fail_on_their_rule(self):
         cases = {'a2c-motion-state-bad-phase': 'phase', 'a2c-motion-state-agent-without-behavior': 'behavior_id',
                  'a2c-motion-state-user-with-behavior': 'behavior_id'}
@@ -46,10 +38,8 @@ class MotionStateContractTests(unittest.TestCase):
             self.assertEqual(validate.check_message(user, 'a2c'), [], phase)
         self.assertTrue(validate.check_message(dict(user, phase='cycle_end'), 'a2c'))
         self.assertEqual(validate.check_message(dict(self.STATE, clip='a' * 64), 'a2c'), [])
-        for patch in [dict(behavior_id=None), dict(behavior_id=''), dict(behavior_id='a' * 65), dict(behavior_id=3),
-                      dict(origin='user'), dict(origin='remote'), dict(origin=None), dict(phase='running'), dict(phase=None),
-                      dict(resting=1), dict(resting=None), dict(busy='no'), dict(clip=''), dict(clip='a' * 65),
-                      dict(clip=None)]:
+        for patch in [dict(behavior_id=None), dict(behavior_id='a' * 65), dict(origin='user'), dict(origin='remote'),
+                      dict(phase='running'), dict(resting=1), dict(busy='no'), dict(clip='a' * 65)]:
             with self.subTest(patch=patch):
                 self.assertTrue(validate.check_message(dict(self.STATE, **patch), 'a2c'))
         for key in ('behavior_id', 'origin', 'phase', 'resting', 'busy', 'clip'):

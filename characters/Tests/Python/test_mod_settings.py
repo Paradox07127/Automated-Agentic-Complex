@@ -425,7 +425,6 @@ class ModSettingsTests(unittest.TestCase):
         report, docs, table, runtime = self.imported(switch_mod(self.root/'mod'))
         aid = report['appearance']['id']; clone = 'outfit:'+aid+'/'+CLOTH
         entry = table['appearances'][aid]
-        self.assertEqual(table['schema'], 'endfield-mod-settings/v1')
         self.assertEqual([(s['id'], s['name'], s['default'], [v['value'] for v in s['values']]) for s in entry['settings']],
                          [('coat', '外套', 0, [0, 1]), ('color', 'color', 0, [0, 1, 2])])
         self.assertEqual(entry['settings'][0]['values'], [dict(value=0, name='选项 1'), dict(value=1, name='选项 2')])

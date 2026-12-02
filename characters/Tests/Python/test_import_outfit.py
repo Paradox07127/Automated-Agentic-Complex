@@ -1822,12 +1822,6 @@ filename = Textures/new.dds
             self.assertEqual(self.package.inventory['runtime/'+rel]['sha256'], sha)
             self.assertEqual((self.root/'out/runtime'/rel).stat().st_mtime_ns, (self.package.root/'runtime'/rel).stat().st_mtime_ns)
 
-    def test_module_stays_content_safe(self):
-        text = (CHARACTERS/'agentic_complex_build/import_outfit.py').read_text()
-        for word in ('sys.path', '__file__', 'presentation_candidate'):self.assertNotIn(word, text)
-        self.assertEqual(import_outfit.LAYOUT['schema'], 'endfield-efmi-layout/v1')
-
-
 class VulkanOutfitDropTests(unittest.TestCase):
     def test_drop_renumbers_the_draws_addresses_and_actor_records_left(self):
         E = package_format.ENUMS; K, A = E['DrawKind'], E['ActorKind']

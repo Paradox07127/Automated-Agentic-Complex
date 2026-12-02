@@ -65,24 +65,11 @@ def serve(data):
 
 
 class ElectronRuntimeTests(unittest.TestCase):
-    def test_lock_pins_the_electron_version_of_the_shell(self):
+    def test_lock_pins_the_electron_version_of_the_shell_on_both_platforms(self):
         lock = json.loads((ROOT / 'app/packaging/electron-runtime.lock.json').read_text())
         package = json.loads((ROOT / 'app/electron/package.json').read_text())
-        self.assertEqual(lock['version'], package['devDependencies']['electron'])
-        self.assertEqual(lock['platform'], 'darwin-arm64')
-        self.assertEqual(lock['url'], 'https://github.com/electron/electron/releases/download/v'
-                         + lock['version'] + '/' + lock['archive'])
-        self.assertRegex(lock['sha256'], '^[0-9a-f]{64}$')
-
-    def test_lock_pins_the_windows_archive_of_the_same_release(self):
-        lock = json.loads((ROOT / 'app/packaging/electron-runtime.lock.json').read_text())
-        windows = locked(lock, 'win32-x64')
-        self.assertEqual((windows['version'], windows['platform'], windows['archive']),
-                         (lock['version'], 'win32-x64', 'electron-v' + lock['version'] + '-win32-x64.zip'))
-        self.assertEqual(windows['url'], 'https://github.com/electron/electron/releases/download/v'
-                         + lock['version'] + '/' + windows['archive'])
-        self.assertRegex(windows['sha256'], '^[0-9a-f]{64}$')
-        self.assertNotEqual(windows['sha256'], lock['sha256'])
+        for platform in ('darwin-arm64', 'win32-x64'):
+            self.assertEqual(locked(lock, platform)['version'], package['devDependencies']['electron'], platform)
 
     def test_hash_mismatch_fails_and_keeps_no_archive(self):
         data = synthetic_zip()

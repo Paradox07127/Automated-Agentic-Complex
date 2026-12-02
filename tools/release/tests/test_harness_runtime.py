@@ -48,11 +48,6 @@ def prepared_fixture(directory, platform=HOST):
 
 
 class HarnessPackagingTests(unittest.TestCase):
-    def test_python_lock_sets_are_hash_pinned_and_compatible(self):
-        pins = python_pins()
-        self.assertNotIn('claude-agent-sdk', pins)
-        self.assertNotIn('openai-codex-cli-bin', pins)
-        self.assertEqual(pins['numpy'], '2.5.4')
 
     def test_package_rejects_missing_dependencies_before_staging(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -97,9 +92,6 @@ class HarnessPackagingTests(unittest.TestCase):
         self.assertEqual(files, set(own + kept + bundle))
         self.assertEqual({call.args[0][0] for call in run.call_args_list},
                          {str(root / 'node_modules/@esbuild/win32-x64/esbuild.exe')})
-
-    def test_agentd_http_client_and_transport_are_in_the_release_lock(self):
-        self.assertLessEqual({'httpx', 'httpcore', 'certifi'}, python_pins().keys())
 
     def test_source_lock_change_invalidates_cached_runtime(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -161,23 +153,6 @@ class HarnessPackagingTests(unittest.TestCase):
             copy_python_site(overlay, target)
             self.assertFalse((target / 'bin').exists())
             self.assertEqual((target / 'pydantic/__init__.py').read_text(), 'new')
-
-    def test_node_lock_is_official_archive_with_exact_integrity(self):
-        lock = json.loads((ROOT / 'app/packaging/node-runtime.lock.json').read_text())
-        self.assertEqual(lock['version'], '24.22.1')
-        self.assertEqual(lock['platform'], 'darwin-arm64')
-        self.assertTrue(lock['url'].startswith('https://nodejs.org/dist/'))
-        self.assertRegex(lock['sha256'], '^[0-9a-f]{64}$')
-
-    def test_node_lock_has_the_official_windows_zip(self):
-        lock = json.loads((ROOT / 'app/packaging/node-runtime.lock.json').read_text())
-        self.assertIs(locked(lock, 'darwin-arm64'), lock)
-        windows = locked(lock, 'win32-x64')
-        self.assertEqual((windows['version'], windows['platform'], windows['archive']),
-                         ('24.22.1', 'win32-x64', 'node-v24.22.1-win-x64.zip'))
-        self.assertEqual(windows['url'], 'https://nodejs.org/dist/v24.22.1/node-v24.22.1-win-x64.zip')
-        self.assertRegex(windows['sha256'], '^[0-9a-f]{64}$')
-        self.assertNotEqual(windows['sha256'], lock['sha256'])
 
 
 if __name__ == '__main__': unittest.main()

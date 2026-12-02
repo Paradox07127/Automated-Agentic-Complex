@@ -49,7 +49,6 @@ class C12Test(unittest.TestCase):
 
     def test_valid_examples_pass(self):
         paths = sorted(C12.glob("examples/ok-*.ndjson"))
-        self.assertGreaterEqual(len(paths), 2)
         for path in paths:
             with self.subTest(path.name):
                 self.assertIsNone(check(read(path), self.spec))

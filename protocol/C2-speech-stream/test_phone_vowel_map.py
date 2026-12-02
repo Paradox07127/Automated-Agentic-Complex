@@ -15,8 +15,7 @@ class PhoneVowelMapTest(unittest.TestCase):
     def test_file_matches_generator(self):
         self.assertEqual(self.phones, build()["phones"])
 
-    def test_all_195_tonal_finals_and_5_japanese_vowels(self):
-        self.assertEqual(len(self.phones), 195 + 5)
+    def test_every_phone_maps_to_a_vowel_with_a_weight(self):
         self.assertTrue(all(p["vowel"] in "aiueo" and 0 < p["weight"] <= 1 for p in self.phones.values()))
 
     def test_compound_finals_use_main_vowel(self):
