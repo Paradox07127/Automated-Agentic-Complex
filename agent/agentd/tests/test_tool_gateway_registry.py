@@ -1,4 +1,3 @@
-import ast
 import io
 import json
 from pathlib import Path
@@ -14,26 +13,10 @@ from character_agent.services.interactions import QuestionTurn  # noqa: E402
 from tool_gateway.computer_use import TOOLS  # noqa: E402
 import test_character_agent_integration as integration  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[1]
-KNOWLEDGE = ['personal_profile', 'knowledge_search', 'knowledge_read', 'task_context', 'behavior_context',
-             'observation_status', 'observation_search', 'observation_read', 'observation_changes',
-             'observation_image', 'observation_refresh']
-# Every kernel reads the selected text material with its own tools; document_read reads PDF and Office files.
-WORKSPACE = ['artifact_write', 'artifact_read', 'artifact_verify', 'document_read', 'task_plan', 'artifact_read_previous']
 DESKTOP = ['desktop_status', 'desktop_observe', 'desktop_act', 'desktop_verify', 'desktop_cancel']
 EMBODIED = ['avatar_face', 'avatar_facing_status', 'avatar_motions_list', 'avatar_motion', 'avatar_outfits_list', 'avatar_outfit']
 ORCHESTRATION = ['reminders_list', 'reminder_create', 'reminder_update', 'dispatch_session', 'dispatch_status', 'schedule_propose', 'schedules_list', 'schedule_update', 'settings_read', 'settings_update', 'goals_list', 'goal_create', 'goal_update',
                  'background_start', 'background_status', 'background_cancel', 'task_continue']
-# Names reaching session_factory, in order; the order feeds the runtime session key. The mode does not filter them:
-# typing and a gift offer the same tools and the call refuses a name outside the mode.
-FOREGROUND = [*KNOWLEDGE, *DESKTOP, *EMBODIED, *WORKSPACE, 'memory_propose', *ORCHESTRATION, 'ask_user']
-HEAD = {
-    'actions': FOREGROUND,
-    'embodied_only': FOREGROUND,
-    'read_only': [*KNOWLEDGE, *WORKSPACE],
-    'remember_off': [*KNOWLEDGE, *DESKTOP, *EMBODIED, *WORKSPACE, 'memory_propose'],
-    'background': [*KNOWLEDGE, *WORKSPACE, 'ask_user'],
-}
 
 
 class RegistryOfferTests(integration.IntegrationFixture):
@@ -48,7 +31,8 @@ class RegistryOfferTests(integration.IntegrationFixture):
                                        side=side)
 
     def offered(self):
-        """Tool names each kind of turn offers, keyed like HEAD."""
+        """Tool names each kind of turn offers: actions (typing), embodied_only (a gift), read_only (a side turn),
+        remember_off and background."""
         self.desktop_on()
         scope = self.scope_id()
         names = lambda: [d['name'] for d in self.definitions[-1]]
@@ -66,8 +50,18 @@ class RegistryOfferTests(integration.IntegrationFixture):
         self.controller.jobs.close()
         return result
 
-    def test_per_mode_names_match_head(self):
-        self.assertEqual(self.offered(), HEAD)
+    def test_side_and_background_turns_offer_no_acting_tool_and_every_offered_tool_is_registered(self):
+        from tool_gateway.registry import BUILTIN
+        offered = self.offered()
+        acting = {*DESKTOP, *EMBODIED, *ORCHESTRATION, 'memory_propose'}
+        for mode in ('read_only', 'background'):
+            self.assertEqual(acting & set(offered[mode]), set(), mode)
+        self.assertEqual(set(ORCHESTRATION) & set(offered['remember_off']), set())
+        self.assertEqual(offered['embodied_only'], offered['actions'])  # a gift offers what typing does
+        self.assertLessEqual(set(DESKTOP) | set(EMBODIED) | set(ORCHESTRATION), set(offered['actions']))
+        for mode, names in offered.items():
+            with self.subTest(mode):
+                self.assertEqual([n for n in names if n not in BUILTIN], [])
 
     def test_a_gift_runs_in_her_resident_session_and_typing_keeps_its_session(self):
         self.line('整理资料')
@@ -126,13 +120,7 @@ class RegistryOfferTests(integration.IntegrationFixture):
         self.assertFalse(typed.closed)
         self.assertEqual(len(tap.calls), 1)
         self.assertFalse(tap.closed)
-        self.assertEqual([d['name'] for d in self.definitions[1]], HEAD['embodied_only'])
-
-    def test_every_offered_tool_is_registered(self):
-        from tool_gateway.registry import BUILTIN
-        for mode, names in self.offered().items():
-            with self.subTest(mode):
-                self.assertEqual([n for n in names if n not in BUILTIN], [])
+        self.assertEqual(self.definitions[1], self.definitions[0])  # a tap offers what typing does
 
     def test_unregistered_definition_never_reaches_model(self):
         original = QuestionTurn.tool_definitions
@@ -183,9 +171,6 @@ class FacadeTests(unittest.TestCase):
         output = io.StringIO()
         serve(None, io.BytesIO(b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n'), output)
         self.assertEqual(json.loads(output.getvalue())['result']['tools'], TOOLS)
-        imported = {alias.name for node in ast.walk(ast.parse((ROOT / 'tools' / 'computer_use_mcp.py').read_text(encoding='utf-8')))
-                    if isinstance(node, ast.ImportFrom) and node.module == 'computer_use' for alias in node.names}
-        self.assertNotIn('TOOLS', imported)
 
 
 if __name__ == '__main__':

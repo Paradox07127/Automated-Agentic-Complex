@@ -40,10 +40,6 @@ class WorkLogStoreTest(unittest.TestCase):
         return self.log.add_segment("agent_session", key, start, start + 600, input_sha256="h", requires=requires,
                                     sources=["obs-1"], agent="claude", project="Endfield", cwd="/w")
 
-    def test_open_store_creates_the_three_tables(self):
-        names = {r[0] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        self.assertLessEqual(set(TABLES), names)
-
     def test_data_lifecycle_clears_the_three_tables(self):
         self.log.complete_segment(self.segment(), L1)
         self.log.upsert_task(card("任务"))

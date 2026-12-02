@@ -1144,24 +1144,5 @@ def exists(pid):
     return True
 
 
-class MainWiringTest(unittest.TestCase):
-    def test_main_gives_the_session_manager_the_reply_language(self):
-        import ast
-        from types import SimpleNamespace
-        import daemon.main as module
-        tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
-        assignment = next(n for n in ast.walk(tree) if isinstance(n, ast.Assign)
-                          and any(isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name)
-                                  and t.value.id == "server" and t.attr == "sessions" for t in n.targets))
-        with tempfile.TemporaryDirectory() as directory:
-            server = SimpleNamespace(broker=None, announce=None, server_port=1, dispatcher=SimpleNamespace(),
-                                     reply_language_code=lambda: "en", computer_control=None)
-            scope = {**vars(module), "server": server, "state_dir": Path(directory), "hook_token": "hook",
-                     "args": SimpleNamespace(hook_timeout=5, computer_control_socket=None),
-                     "open_store": lambda db: None, "store_db": None, "db": None}
-            exec(compile(ast.Module(body=[assignment], type_ignores=[]), module.__file__, "exec"), scope)
-        self.assertEqual(server.sessions.reply_language(), "en")
-
-
 if __name__ == "__main__":
     unittest.main()

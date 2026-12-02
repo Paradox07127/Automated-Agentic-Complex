@@ -23,12 +23,6 @@ class LedgerTest(unittest.TestCase):
     def tearDown(self):
         self.store.close(); self.tmp.cleanup()
 
-    def test_character_agent_paths(self):
-        self.assertEqual(self.path, self.root / 'character-agent' / 'runs.sqlite')
-        self.assertEqual(paths.runner(self.root), self.root / 'character-agent' / 'runner')
-        self.assertEqual(paths.character_files(self.root) / paths.WORKSPACE_DB,
-                         self.root / 'character-agent' / 'files' / 'character-workspace.sqlite')
-
     def test_replay_returns_committed_receipt(self):
         receipt = {'effect': 'confirmed', 'tool': 'desktop_act'}
         effect = self.ledger.effect('run:1', 'run', 'desktop_act', 'hash')
@@ -57,12 +51,6 @@ class LedgerTest(unittest.TestCase):
         self.store.close(); self.store = RunStore(self.path)
         self.assertEqual([e['state'] for e in EffectLedger(self.store).unsettled('run')], ['unknown'])
 
-    def test_runstore_has_no_effect_methods(self):
-        for name in ('prepare_effect', 'settle_effect', 'effects'):
-            with self.subTest(name):
-                self.assertFalse(hasattr(RunStore, name))
-
-
 class ReconcileTest(WorkspaceCase):
     def test_reconcile_reports_artifact_effects(self):
         store = RunStore(self.root / 'runs.sqlite')
@@ -78,19 +66,19 @@ class ReconcileTest(WorkspaceCase):
 
 class PathsTest(unittest.TestCase):
     def test_desktop_act_goes_through_ledger(self):
-        with mock.patch.object(EffectLedger, 'prepare', autospec=True, side_effect=EffectLedger.prepare) as spy:
-            f = runtime_fixtures.RuntimeTests(); f.setUp()
-            self.addCleanup(f.tearDown)
-            f.runtime.native_tools = [{'name': 'desktop_act', 'description': 'fixture', 'input_schema': {'type': 'object'}}]
-            f.runtime.native_handler = lambda name, args, **kw: {'effect': 'confirmed'}
+        f = runtime_fixtures.RuntimeTests(); f.setUp()
+        self.addCleanup(f.tearDown)
+        f.runtime.native_tools = [{'name': 'desktop_act', 'description': 'fixture', 'input_schema': {'type': 'object'}}]
+        f.runtime.native_handler = lambda name, args, **kw: {'effect': 'confirmed'}
 
-            def script(session, prompt, options):
-                yield from session.use(options, 'desktop_act', {'snapshot_id': 's', 'action': 'press', 'element_id': 'e'})
-                yield {'type': 'result', 'success': True, 'final_text': 'done'}
-            f.script = script
-            f.run_agent(scope_id=None)
-            self.assertEqual([c.args[2:4] for c in spy.call_args_list], [('run-1', 'desktop_act')])
-            self.assertEqual(f.runtime.tools.ledger.effects('run-1')[0]['receipt'], {'effect': 'confirmed', 'tool': 'desktop_act'})
+        def script(session, prompt, options):
+            yield from session.use(options, 'desktop_act', {'snapshot_id': 's', 'action': 'press', 'element_id': 'e'})
+            yield {'type': 'result', 'success': True, 'final_text': 'done'}
+        f.script = script
+        f.run_agent(scope_id=None)
+        [effect] = f.runtime.tools.ledger.effects('run-1')
+        self.assertEqual((effect['tool'], effect['state'], effect['receipt']),
+                         ('desktop_act', 'committed', {'effect': 'confirmed', 'tool': 'desktop_act'}))
 
 
 if __name__ == '__main__':

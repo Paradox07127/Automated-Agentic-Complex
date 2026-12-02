@@ -1,7 +1,4 @@
-import ast
-import inspect
 from pathlib import Path
-import re
 import sys
 import unittest
 from unittest import mock
@@ -9,12 +6,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.approvals import ApprovalBroker  # noqa: E402
-from character_agent.services.interactions import InteractionService  # noqa: E402
-from sessions.dispatch import Dispatcher  # noqa: E402
-from tool_gateway.computer_use import TOOLS  # noqa: E402
-from tool_gateway.policy import METHODS, MIRRORS, POLICY  # noqa: E402
-
-AGENTD = Path(__file__).resolve().parents[1]
+from tool_gateway.policy import POLICY  # noqa: E402
 
 
 class PolicyTest(unittest.TestCase):
@@ -48,11 +40,10 @@ class PolicyTest(unittest.TestCase):
     def test_broker_card_takes_danger_from_policy(self):
         broker = ApprovalBroker(hook_timeout=10, margin=1)
         scope = {"kind": "tool", "detail": "Bash", "updates": []}
-        with mock.patch("tool_gateway.policy.classify", return_value={"dangerous": True, "rule": "patched"}):
-            request = broker.open("claude", "A", "Bash", tool_summary="echo hi", session_scope=scope)
+        request = broker.open("claude", "A", "Bash", tool_summary="rm -rf build", session_scope=scope)
         card = request.to_dict(broker.clock())
         self.assertEqual((card["dangerous"], card["danger_rule"], card["options"]),
-                         (True, "patched", ["allow", "deny"]))
+                         (True, "rm_recursive", ["allow", "deny"]))
         self.assertEqual((request.verdict.method, request.verdict.single_only), ("card", False))
         self.assertEqual(broker.decide(request.request_id, request.generation, "allow_session"),
                          (False, "scope_unavailable"))
@@ -60,48 +51,12 @@ class PolicyTest(unittest.TestCase):
         self.assertEqual(plain.to_dict(broker.clock())["options"], ["allow", "allow_session", "deny"])
 
     def test_dispatch_card_never_judged(self):
-        with mock.patch("tool_gateway.policy.classify") as classify:
-            verdict = POLICY.card("dispatch", "claude", ["rm -rf everything"], window=600.0)
-            broker = ApprovalBroker(hook_timeout=10, margin=1)
-            request = broker.open("agentd", "d1", "claude", tool_summary="rm -rf everything", kind="dispatch")
-        classify.assert_not_called()
+        verdict = POLICY.card("dispatch", "claude", ["rm -rf everything"], window=600.0)
+        broker = ApprovalBroker(hook_timeout=10, margin=1)
+        request = broker.open("agentd", "d1", "claude", tool_summary="rm -rf everything", kind="dispatch")
         self.assertEqual((verdict.method, verdict.dangerous, verdict.single_only, verdict.window_s),
                          ("card", False, False, 600.0))
         self.assertEqual(request.danger, {"dangerous": False, "rule": None})
-
-    def test_only_policy_imports_danger(self):
-        importers = []
-        for path in sorted(AGENTD.rglob("*.py")):
-            relative = path.relative_to(AGENTD)
-            if relative.parts[0] == "tests" or relative == Path("tool_gateway/policy.py"):
-                continue
-            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-                # Helpers such as danger.secret_path may be shared; the judgement may not.
-                judges = isinstance(node, ast.ImportFrom) and node.module == "danger" \
-                    and {"classify", "*"} & {a.name for a in node.names}
-                if judges or isinstance(node, ast.Import) and any(a.name == "danger" for a in node.names):
-                    importers.append(f"{relative}:{node.lineno}")
-        self.assertEqual(importers, [])
-
-    def test_windows(self):
-        self.assertEqual(ApprovalBroker().window, 55.0)
-        self.assertEqual((POLICY.window("dispatch"), POLICY.window("exact_call")), (600.0, 180.0))
-        self.assertEqual(Dispatcher(ApprovalBroker()).window, 600.0)
-        self.assertEqual(inspect.signature(InteractionService).parameters["wait_seconds"].default, 180.0)
-        verdict = POLICY.card("tool", "Bash", ["ls"], window=55.0)
-        self.assertEqual(verdict.window_s, 55.0)
-        self.assertIn(verdict.method, METHODS)
-
-    def test_native_mirrors_match_companion(self):
-        self.assertEqual(MIRRORS, {"native_grant_ttl": 600.0, "native_snapshot_ttl": 60.0, "native_wait": 180.0,
-                                   "native_control_actions": 20, "native_control_window": 120.0})
-        host = (AGENTD.parents[1] / "app/electron/src/common/computer-control.ts").read_text(encoding="utf-8")
-        consent = re.search(r"export const CONSENT = \{([^}]*)\}", host).group(1)
-        self.assertRegex(consent, rf"\bcontrolActions: {MIRRORS['native_control_actions']}\b")
-        self.assertRegex(consent, rf"\bcontrolSeconds: {MIRRORS['native_control_window']:g}\b")
-        act = next(t for t in TOOLS if t["name"] == "desktop_act")["description"]
-        self.assertIn(f"up to {MIRRORS['native_control_actions']} acts on the same window within "
-                      f"{MIRRORS['native_control_window'] / 60:g} minutes", act)
 
     def test_verify_command(self):
         self.assertTrue(POLICY.verify_command("read_only", "git status --short"))

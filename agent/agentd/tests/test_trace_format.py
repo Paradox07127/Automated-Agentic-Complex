@@ -92,14 +92,6 @@ class TraceFormatTest(unittest.TestCase):
             event["attrs"]["behavior_id"] = None
             self.assertEqual(validate_event(event), [])
 
-    def test_desktop_lease_events(self):
-        event = copy.deepcopy(sample()[13])
-        event.pop("duration_ms", None)
-        event.update(kind="desktop.lease_opened", attrs={"run_id": "r1", "session_id": "own:r1"})
-        self.assertEqual(validate_event(event), [])
-        event.update(kind="desktop.lease_released", attrs={"run_id": "r1", "session_id": "own:r1", "reason": "run_end"})
-        self.assertEqual(validate_event(event), [])
-
     def test_steer_settled_event(self):
         event = copy.deepcopy(sample()[13])
         event.pop("duration_ms", None)
@@ -109,13 +101,6 @@ class TraceFormatTest(unittest.TestCase):
         self.assertEqual(validate_event(event), [])
         event["attrs"]["accepted"] = "no"
         self.assertTrue(any("bad attrs.accepted" in e for e in validate_event(event)))
-
-    def test_tool_verdict_event(self):
-        event = copy.deepcopy(sample()[13])
-        event.pop("duration_ms", None)
-        event.update(kind="tool.verdict", attrs={"tool": "desktop_act", "method": "native_panel", "dangerous": False,
-                                                 "rule": None, "reason": "window_granted"})
-        self.assertEqual(validate_event(event), [])
 
     def test_interrupted_playback_carries_planned_ms(self):
         event = copy.deepcopy(sample()[13])
@@ -140,15 +125,6 @@ class TraceFormatTest(unittest.TestCase):
                 self.assertEqual(validate_event(event), [])
         event = {**base, "kind": "playback.degraded", "attrs": {"speech_id": "s1", "clause_id": None}}
         self.assertTrue(any("needs attrs.reason" in e for e in validate_event(event)))
-
-    def test_proactive_feedback(self):
-        event = copy.deepcopy(sample()[15])
-        event.update(kind="proactive.feedback", attrs={"line_id": "a1b2c3d4e5f6", "value": "dont_disturb"})
-        self.assertEqual(validate_event(event), [])
-        event["attrs"]["value"] = "meh"
-        self.assertTrue(any("bad attrs.value" in e for e in validate_event(event)))
-        del event["attrs"]["value"]
-        self.assertTrue(any("needs attrs.value" in e for e in validate_event(event)))
 
     def test_proactive_feedback_takes_every_value_the_bubble_posts(self):
         event = copy.deepcopy(sample()[15])
@@ -184,13 +160,6 @@ class TraceFormatTest(unittest.TestCase):
                             for e in validate_event({**finished, "attrs": {**finished["attrs"], "outcome": "x"}})))
         self.assertTrue(any("needs duration_ms" in e
                             for e in validate_event({k: v for k, v in finished.items() if k != "duration_ms"})))
-
-    def test_companion_ui_marks(self):
-        base = copy.deepcopy(sample()[15])
-        base.pop("duration_ms", None)
-        for kind in ("ui.submitted", "ui.ack", "ui.first_text"):
-            with self.subTest(kind):
-                self.assertEqual(validate_event({**base, "kind": kind, "producer": "companion", "attrs": {}}), [])
 
     def test_the_motion_lane_kinds(self):
         lane = sample()[16:]

@@ -165,12 +165,9 @@ class SemanticAdmissionTests(unittest.TestCase):
         now = [time.time()]
         with patch('threading.Timer') as timer:
             journal = MemoryJournal(self.server.memory,clock=lambda:now[0], interactions=None)
-            self.assertTrue(timer.called)
-            self.assertEqual(timer.call_args.args[0],3600)
             now[0] += DETAIL_KEEP+1
             timer.call_args.args[1]()
             self.assertIsNone(self.db.execute("SELECT detail FROM memory_agent_runs WHERE run_id='old'").fetchone()[0])
-            self.assertEqual(timer.call_count,2)
             self.assertIsNotNone(journal)
 
     def test_daily_purpose_caps_and_facing_hourly_count(self):

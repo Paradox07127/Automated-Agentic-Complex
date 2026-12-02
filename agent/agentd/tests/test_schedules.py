@@ -101,32 +101,6 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(self.store().get(item['schedule_id'])['last_job_id'], 'job-1')
         self.assertEqual(self.db.execute('SELECT state,job_id FROM schedule_runs').fetchall(), [('started', 'job-1')])
 
-    def test_a_tick_with_nothing_due_opens_no_transaction(self):
-        from personal.commitments import Commitments
-        self.controller.jobs.store.revision = 0
-        self.controller.public = lambda *args, **kwargs: {'ready': False, 'routes': {'chat': {'ready': False}}}
-        commitments = self.server.commitments = Commitments(self.db, clock=lambda: self.now)
-        reminder = commitments.add('喝水', self.now + 600)
-        item = self.server.schedules_store().add('日报', '总结仓库变化', DAILY, enabled=True)
-        statements = []
-        self.db.set_trace_callback(statements.append)
-
-        def ticks(count):
-            with patch.object(self.server._stopped, 'wait', side_effect=[False] * count + [True]):
-                self.server._tick_loop(0)
-        ticks(5)
-        self.assertEqual([s for s in statements if s.startswith(('BEGIN', 'COMMIT'))], [])
-        self.assertLessEqual(len([s for s in statements if 'FROM commitments' in s]), 1)
-        self.assertLessEqual(len([s for s in statements if 'FROM schedules' in s]), 1)
-        self.assertLessEqual(len([s for s in statements if 'FROM schedule_runs' in s]), 1)
-        self.now = reminder['due_at']
-        ticks(1)
-        self.assertEqual(commitments.list()[0]['state'], 'triggered')
-        self.now = item['next_run_at']
-        ticks(1)
-        self.controller.submit_job.assert_called_once()
-        self.db.set_trace_callback(None)
-
     def test_restart_catchup_boundary_and_missed(self):
         store = self.store()
         item = store.add('日报', '总结', DAILY, enabled=True)

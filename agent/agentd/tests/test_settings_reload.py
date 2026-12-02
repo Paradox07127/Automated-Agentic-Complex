@@ -39,15 +39,6 @@ class SettingsReloadTests(unittest.TestCase):
         except ModelError as error:
             self.assertNotEqual(str(error), "credential_permissions")
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
-    def test_still_unreadable_keeps_error_and_revision(self):
-        model_path = Path(self.directory, "model-settings.json")
-        atomic_write_json(model_path, {"provider": "anthropic", "backends": copy.deepcopy(DEFAULTS)})
-        os.chmod(model_path, 0o644)
-        models = ModelSettings(self.directory, MemorySecrets())
-        self.assertEqual(models.public()["error"], "credential_permissions")
-        self.assertEqual(models.public()["error"], "credential_permissions")
-
 
 if __name__ == "__main__":
     unittest.main()

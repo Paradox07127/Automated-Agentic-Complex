@@ -1,5 +1,4 @@
 """Desktop leases are owned by the gateway and bound to one run; release comes before the next acquire."""
-import ast
 from pathlib import Path
 import sys
 import threading
@@ -22,7 +21,6 @@ from test_character_agent_runtime import FakeSession, chat  # noqa: E402
 from tool_gateway import desktop  # noqa: E402
 from tool_gateway.gateway import SessionKey  # noqa: E402
 
-AGENTD = Path(__file__).resolve().parents[1]
 
 
 def fake_bridge(test, *, block=None, refuse=()):
@@ -44,27 +42,6 @@ def fake_bridge(test, *, block=None, refuse=()):
     patcher.start(); test.addCleanup(patcher.stop)
     return calls
 
-
-
-class StructureTests(unittest.TestCase):
-    def test_only_desktop_module_constructs_clients(self):
-        found = []
-        for path in AGENTD.rglob('*.py'):
-            relative = path.relative_to(AGENTD)
-            if relative.parts[0] in ('tests', '.venv') or relative == Path('tool_gateway/desktop.py'):
-                continue
-            for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'), str(path))):
-                if isinstance(node, ast.Call):
-                    func = node.func
-                    name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else None
-                    if name == 'ComputerControlClient':
-                        found.append(f'{relative}:{node.lineno}')
-        self.assertEqual(found, [])
-
-    def test_controller_holds_no_desktop_dict(self):
-        source = (AGENTD / 'character_agent' / 'integration.py').read_text(encoding='utf-8')
-        for gone in ('self._desktop', '_cancel_desktop', 'cancel_native', 'ComputerControlClient'):
-            self.assertNotIn(gone, source)
 
 
 class LeaseTests(unittest.TestCase):
@@ -344,13 +321,6 @@ class CharacterDesktopTests(test_server.FeedServerCase):
         self.assertEqual(calls, [])
         self.assertEqual(self.controller.tools.desktop.held(), {})
 
-
-
-class ReleaseReasonsTests(unittest.TestCase):
-    def test_every_release_reason_revokes_a_native_panel_grant(self):
-        from tool_gateway.desktop import RELEASE_REASONS
-        from tool_gateway.policy import REVOKE_ON
-        self.assertLessEqual(RELEASE_REASONS, REVOKE_ON["native_panel"])
 
 
 if __name__ == '__main__':

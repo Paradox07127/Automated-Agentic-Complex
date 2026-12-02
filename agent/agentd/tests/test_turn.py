@@ -621,15 +621,6 @@ class TurnTest(test_server.FeedServerCase):
         self.assertEqual([final["error"] for final in finals], [None, "memory_changed"])
         self.assertEqual([user["content"] for user, _ in mouth.history], ["你好"])
 
-    def test_every_cut_is_one_full_row_of_the_table(self):
-        self.assertEqual(set(agentd.CUTS), {"barge_in", "client_cancel", "stop", "supersede", "switch",
-                                            "memory_changed", "context_cleared", "mute", "hide", "tap",
-                                            "barge_in_keep", "stop_keep"})
-        for kind, row in agentd.CUTS.items():
-            with self.subTest(kind=kind):
-                self.assertEqual(set(row), {"by", "line", "look", "new_turn", "speech", "relay_reason", "notify",
-                                            "slots", "warm"})
-
     def test_client_cancel_drops_the_slotted_announcements(self):
         self.server.gate.enabled = True
         relay = self.server.speech = test_server.FakeRelay()

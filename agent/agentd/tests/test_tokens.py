@@ -10,6 +10,16 @@ from infra.tokens import TokenError, ensure_state_dir, read_token, write_secret
 
 
 class SecretPathTests(unittest.TestCase):
+    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
+    def test_secret_is_written_private_and_a_readable_one_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "hook.token"
+            write_secret(path, "t\n")
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            path.chmod(0o644)
+            with self.assertRaises(TokenError):
+                read_token(path)
+
     def test_symlink_is_neither_read_nor_truncated(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "other"

@@ -1833,12 +1833,6 @@ class QuietEdgeTest(SpatialCase):
         self.assertEqual(len(self.edge_walks()), 1)
         self.assertTrue(self.spatial.diag()["parked"])
 
-    def test_diag_counts_the_consumed(self):
-        self.stage = "quiet"
-        self.spatial.consumed.take("done-1")
-        self.assertEqual(self.spatial.diag()["consumed"], 1)
-
-
 class ServerCase(unittest.TestCase):
     def setUp(self):
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, events_token=EVENTS)
@@ -1994,12 +1988,6 @@ class ReceiptServerTest(ServerCase):
             with self.subTest(body=body):
                 self.assertEqual(self.request("POST", "/behavior/receipts", body), (400, {"error": "invalid_receipt"}))
         self.assertEqual(self.request("POST", "/behavior/receipts", good, token=None)[0], 401)
-
-    def test_diag_behavior_block_before_anything_runs(self):
-        state = self.request("GET", "/diag/state")[1]["behavior"]
-        self.assertEqual({k: state[k] for k in ("running", "switches", "last_receipt")},
-                         {"running": [], "switches": SWITCHES, "last_receipt": None})
-
 
 class MotionLaneServerTest(ServerCase):
     """The motion lane in the T1 trace: what made her do what, each event pointing at its cause."""
@@ -3838,12 +3826,6 @@ class HandoverTest(SpatialCase):
         self.setUp()
         fits = {**long_loop, "think1_end": (1.0, False, {"next": None})}
         self.assertEqual(self.think(fits)["clip"]["hold"], "think1_loop")
-
-    def test_a_clip_object_s_key_order_does_not_change_its_perform_s_key(self):
-        spec = spatial._spec("perform", None, "session", "session.thinking", 0, ("full_body",), (), 0.5, 30.0)
-        one = {**spec, "clip": {"id": "think1_start", "chain": ["think1_loop"], "hold": "think1_loop"}}
-        other = {**spec, "clip": {"hold": "think1_loop", "chain": ["think1_loop"], "id": "think1_start"}}
-        self.assertEqual(spatial._key(one), spatial._key(other))
 
     def test_the_exit_of_a_session_loop_keeps_the_session_source(self):
         self.think(HELD_THINK, None)

@@ -139,11 +139,6 @@ class IngestMixin:
         if lock is not None:
             self._receipts_lock = lock
         with self._receipts_lock:
-            with db:
-                # Rows written before requests were kept as digests hold the request text.
-                db.execute("DELETE FROM idempotency_receipts WHERE NOT (length(request) = 64 AND request NOT GLOB '*[^0-9a-f]*')"
-                           " AND NOT (key GLOB 'character-reminder:*' AND length(request) = 71 AND request GLOB 'sha256:*'"
-                           " AND substr(request, 8) NOT GLOB '*[^0-9a-f]*')")
             rows = db.execute("SELECT key, request, answer FROM (SELECT rowid AS n, * FROM idempotency_receipts"
                               " WHERE length(request) = 64 ORDER BY n DESC LIMIT ?) ORDER BY n", (RECEIPTS_KEPT,)).fetchall()
             self.receipts_db = db

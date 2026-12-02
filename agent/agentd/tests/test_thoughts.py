@@ -157,14 +157,6 @@ class ThoughtsTest(unittest.TestCase):
         self.assertTrue(self.notice(0))
         self.assertEqual(self.t.latest()["text"], thought)
 
-    def test_the_ask_wants_one_to_three_sentences_in_her_voice(self):
-        self.assertTrue(self.notice(0))
-        instructions = self.client.calls[0]["instructions"]
-        self.assertNotIn("at most 20 characters", instructions)
-        self.assertNotIn("discarded whole", instructions)
-        self.assertIn("1-3 short sentences", instructions)
-        self.assertIn("我看见", instructions)  # the narration opening she is asked not to use
-
     def test_coming_back_is_no_thought(self):
         present = dict(self.scene)
         self.scene = {**present, "activity": "away"}

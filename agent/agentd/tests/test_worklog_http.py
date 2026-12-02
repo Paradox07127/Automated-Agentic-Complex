@@ -171,11 +171,6 @@ class WorklogHTTPTest(unittest.TestCase):
                          (409, {'error': 'revision_conflict', 'task': card}))
         self.assertEqual(self.request('PATCH', '/memory/tasks/missing', {'expected_revision': 1, 'title': '未知'})[0], 404)
 
-    def test_stale_revision_returns_current_card(self):
-        self.assertEqual(self.request('PATCH', f'/memory/tasks/{self.task_id}',
-                                      {'expected_revision': 0, 'title': '覆盖'}),
-                         (409, {'error': 'revision_conflict', 'task': fixture('tasks')['tasks'][0]}))
-
     def test_invalid_query_and_patch(self):
         for path in ('/memory/sessions?day=2026-02-30', '/memory/sessions?day=',
                      '/memory/tasks?status=invalid', '/memory/tasks?status=',

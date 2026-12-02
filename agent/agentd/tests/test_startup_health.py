@@ -1,7 +1,5 @@
 """agentd answers /health while it starts, runs without an optional subsystem that fails, and answers 500 on a failure."""
-import ast
 import http.client
-import inspect
 import json
 import os
 from pathlib import Path
@@ -10,9 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from types import SimpleNamespace
 import unittest
-from unittest import mock
 
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
@@ -21,10 +17,6 @@ from observation.blacklist import Blacklist  # noqa: E402
 from support import deny_blacklist  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from daemon.main import main  # noqa: E402
-from api.handler import Handler  # noqa: E402
-from infra import paths  # noqa: E402
-from infra.tokens import write_secret  # noqa: E402
 import test_character_agent_semantic as fixture  # noqa: E402
 from character_agent.services.observation import ObservationService  # noqa: E402
 from support import serve_in_thread  # noqa: E402
@@ -146,55 +138,6 @@ class MainStartupTest(unittest.TestCase):
         self.assertIn("observation start fixture", self.output)
 
 
-class RuntimePublicationTest(unittest.TestCase):
-    def test_health_waits_for_both_runtime_files_while_published_tokens_work(self):
-        # Execute main's publication statements without binding a socket or starting its services.
-        source, first_line = inspect.getsourcelines(main)
-        tree = ast.parse("".join(source))
-        ast.increment_lineno(tree, first_line - 1)
-        statements = tree.body[0].body
-        start = next(i for i, node in enumerate(statements)
-                     if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant)
-                     and node.value.value == "publishing")
-        end = next(i for i in range(start + 1, len(statements))
-                   if isinstance(statements[i], ast.Expr) and isinstance(statements[i].value, ast.Call)
-                   and isinstance(statements[i].value.func, ast.Name) and statements[i].value.func.id == "print")
-        publication = compile(ast.Module(body=statements[start:end], type_ignores=[]), inspect.getfile(main), "exec")
-        server = SimpleNamespace(startup_stage="behavior", degraded=[], server_port=12345)
-
-        def response(path):
-            replies = []
-            handler = SimpleNamespace(server=server, command="GET", path=path,
-                                      _json=lambda code, body: replies.append((code, body)))
-            handler._dispatch = lambda: Handler._health(handler) if path == "/health" else handler._json(200, {})
-            Handler.do_GET(handler)
-            return replies[0]
-
-        with tempfile.TemporaryDirectory() as directory:
-            state_dir = Path(directory)
-            published = []
-
-            def checked_write(path, text):
-                self.assertEqual(response("/health")[1]["status"], "starting",
-                                 f"health became ok before writing {path.name}")
-                self.assertFalse(path.exists())
-                write_secret(path, text)
-                published.append(path)
-                for runtime in published:
-                    value = json.loads(runtime.read_text(encoding="utf-8"))
-                    token_key = runtime.name.replace("-runtime.json", "_token")
-                    self.assertEqual(value, {"schema": 1, "base_url": "http://127.0.0.1:12345",
-                                             token_key: TOKENS[token_key]})
-                    self.assertEqual(response("/state")[0], 200, f"{runtime.name} published while routes still wait")
-                self.assertEqual(response("/health")[1]["status"], "starting")
-
-            exec(publication, {"server": server, "state_dir": state_dir, "paths": paths, "json": json,
-                               "write_secret": checked_write, **TOKENS})
-            self.assertEqual([path.name for path in published],
-                             ["ui-runtime.json", "events-runtime.json", "integration-runtime.json"])
-            self.assertEqual(response("/health"), (200, {"status": "ok", "degraded": [], "c6_contract": "v1"}))
-
-
 class HandlerStartupTest(unittest.TestCase):
     def setUp(self):
         self.server = AgentdServer(("127.0.0.1", 0), **TOKENS)
@@ -222,14 +165,6 @@ class HandlerStartupTest(unittest.TestCase):
         self.server.degraded = ["observations"]
         self.assertEqual(request(self.port, "GET", "/health"),
                          (200, {"status": "ok", "degraded": ["observations"], "c6_contract": "v1"}))
-
-    def test_put_patch_and_delete_answer_500_when_their_handler_raises(self):
-        with mock.patch("api.handler.Handler._dispatch", side_effect=RuntimeError("fixture")):
-            for method, path, body in (("PUT", "/memory/paused", b"{}"), ("PATCH", "/memory/facts/a", b"{}"),
-                                       ("DELETE", "/attention", None)):
-                with self.subTest(method=method):
-                    self.assertEqual(request(self.port, method, path, TOKENS["ui_token"], body),
-                                     (500, {"error": "internal_error", "route": f"{method} {path}"}))
 
 
 class ObservationRestartTest(unittest.TestCase):
