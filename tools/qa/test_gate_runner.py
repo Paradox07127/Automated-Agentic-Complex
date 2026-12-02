@@ -558,6 +558,7 @@ class LoadSuites(unittest.TestCase):
     def test_web_smoke_renders_home_chat_settings_and_character_on_a_web_change(self):
         doc = gate.load_suites(gate.SUITES_FILE)
         self.assertIn('web-smoke', gate.select(doc, ['web/src/pages/home/Home.tsx'])[0])
+        self.assertIn('web-smoke', gate.select(doc, ['protocol/C6-agentd-api/routes.json'])[0])
         self.assertNotIn('web-smoke', gate.select(doc, ['agent/agentd/x.py'])[0])
         run = ' '.join(doc['suites']['web-smoke']['run'])
         grep = re.search(r"--grep '([^']+)'", run).group(1)
