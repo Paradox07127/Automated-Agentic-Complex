@@ -345,6 +345,8 @@ class Switches:
                         if k[0] != key[0] or k not in start:continue
                         d, f = (efmi_geometry.slot_files(x.textures).get(key[1]) for x in (start[k], seg))
                         if f != d:parts[k[1]] = (d, f)
+                    # A new file only segments the defaults do not draw bind is their groups' own.
+                    if not parts and len(fs) > 1:continue
                     slots.setdefault(key, []).append((s.id, v, fs, parts))
                 for section, (first, f) in this_files(mod, dict(mod.defaults, **values)).items():
                     if f != overrides[section][1]:this.setdefault(section, []).append((s.id, v, f))

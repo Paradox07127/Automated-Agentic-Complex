@@ -759,6 +759,30 @@ filename = res_panel/toggle_on.png
         self.assertEqual([{k: s[k] for k in ('mesh', 'indices_sha256', 'first', 'count', 'visible_when')} for s in entry['segments']],
                          [dict(mesh=clone, indices_sha256=sha(u16(0, 1, 2)), first=0, count=3, visible_when=dict(cape=[1]))])
 
+    def test_a_switch_only_group_binds_its_file_where_the_default_groups_bind_theirs_to_one_resource(self):
+        ini = CAPE_INI.replace('''ps-t0 = ResourceRed
+if $cape == 1
+    drawindexed = 3, 0, 0
+endif''', '''ps-t0 = ResourceRed
+drawindexed = 3, 0, 0
+ps-t0 = ResourceBlue
+drawindexed = 3, 3, 0
+if $cape == 1
+    ps-t0 = ResourceGreen
+    drawindexed = 3, 6, 0
+endif''')+'\n[ResourceBlue]\nfilename = Textures/blue.dds\n\n[ResourceGreen]\nfilename = Textures/green.dds\n'
+        mod = self.root/'mod'; (mod/'Textures').mkdir(parents=True); (mod/'Meshes').mkdir()
+        (mod/'mod.ini').write_text(ini, encoding='utf-8')
+        for name, raw in (('red', RED), ('blue', BLUE), ('green', GREEN)):(mod/f'Textures/{name}.dds').write_bytes(raw)
+        (mod/'Meshes/Body_IB.buf').write_bytes(u16(0, 1, 2, 1, 2, 3, 0, 2, 3))
+        (mod/'Meshes/Position.buf').write_bytes(b''.join(struct.pack('<3fI', *p, 0) for p in MOVED_POSITIONS))
+        report, docs, _, _ = self.imported(mod)
+        self.assertEqual(report['warnings'], [])
+        clone = 'outfit:'+report['appearance']['id']+'/'+BODY
+        held = [r['sha256'] for d in docs['source']['draws'] if d['mesh'] == clone and d['material'] == 'M_body'
+                for r in d['resources'] if '_BaseMap' in r['names']]
+        self.assertEqual((len(set(held)), sha(GREEN[148:]) in held), (3, True))
+
     def test_options_a_click_menu_toggles_or_cycles_are_settings(self):
         mod = switch_mod(self.root/'mod'); (mod/'mod.ini').write_text(MENU_INI)
         settings = mod_settings.read(efmi_mod.load_mod(mod))

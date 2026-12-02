@@ -1463,9 +1463,12 @@ def import_outfit(package_root, mod_dir, stage, name=None, mapping=None, progres
                     if placed(filename):out[resource] = texture(filename)
                     continue
                 before = {g[slot] for g in results[c].group_textures[:own[c]] if slot in g}
-                resource = resource_of(texture_rows, next(iter(before)), mesh) if len(before) == 1 else None
-                if resource is None:plan.warn('variant_unplaced:'+filename); continue
-                [default_file] = before
+                at = {b: r for b in before if (r := resource_of(texture_rows, b, mesh))}
+                # A hash override is global: one of a texture this mesh does not sample changes nothing here.
+                if not at and slot.startswith('hash:'):continue
+                if len(set(at.values())) != 1:plan.warn('variant_unplaced:'+filename); continue
+                resource = next(iter(at.values()))
+                default_file = next((b for b in at if placed(b)), next(iter(at)))
                 fmt = texture(default_file).rd_format_name if placed(default_file) else material_textures(source, mesh)[resource]['rd_format_name']
                 try:blob = texture(filename)
                 except ValueError:blob = None
