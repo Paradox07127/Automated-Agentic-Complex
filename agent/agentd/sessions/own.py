@@ -107,7 +107,7 @@ class OwnSession:
         self.lines, self.seq = deque(maxlen=LINES_KEPT), 0
         self.state, self.last_line, self.text = "idle", None, ""
         self.started_at = self.updated_at = time.time()
-        self.busy, self.backend, self.native_id, self.resumes = False, None, None, 0
+        self.busy, self.backend, self.native_id = False, None, None
         self.idle_since = time.monotonic()
         self.origin = None  # request_id of the dispatch card that started it
         self.dispatch_turn = False  # the turn that card started is still to end; its end is the dispatch's result
@@ -690,8 +690,6 @@ class SessionManager:
         created = False
         try:
             if backend is None or not backend.alive():
-                if session.native_id:
-                    session.resumes += 1
                 if session.target == "codex":
                     self.check_codex_version()
                 backend = (ClaudeProcess if session.target == "claude" else CodexProcess)(self, session)
@@ -937,10 +935,6 @@ class SessionManager:
         with self.lock:
             backend = self.sessions[session_id].backend
         return backend is not None and backend.alive()
-
-    def resumed(self, session_id):
-        with self.lock:
-            return self.sessions[session_id].resumes > 0
 
     def native_ids(self):
         with self.lock:

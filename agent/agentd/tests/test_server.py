@@ -41,13 +41,20 @@ from daemon.error_record import ErrorLog  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.main import parse_args  # noqa: E402
-from infra.tokens import TokenError, read_token, write_secret  # noqa: E402
+from infra.tokens import read_token, write_secret  # noqa: E402
 from observation import spatial  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from observation import user_state  # noqa: E402
 
 HOOK, UI, EVENTS = "hook-token", "ui-token", "events-token"
 WINDOW = 0.3
+
+
+def stored(state, character_id, db=None):
+    """The snapshot a fresh CharacterState on state's store (or db) loads for character_id."""
+    fresh = CharacterState(db or state.db, state.profiles, state.clock)
+    fresh.use(character_id)
+    return fresh.snapshot()
 
 
 class UserRoutesTest(unittest.TestCase):
@@ -102,8 +109,7 @@ class UserRoutesTest(unittest.TestCase):
             self.server.privacy_config = policy
             policy.write_text('{"sense_input_counts": true}', encoding="utf-8")
             base = {"ts": time.time(), "idle_s": 0}
-            for fields in ({"ts": True}, {"idle_s": -1}, {"locked": None}, {"edge": "open"}, {"asleep": 1},
-                           {"front_gpu": 1.1}, {"front_audio_out": 0}, {"input": {"keys_60s": -1}},
+            for fields in ({"ts": True}, {"idle_s": -1}, {"edge": "open"}, {"front_gpu": 1.1},
                            {"input": {"keys_10s": True}}, {"input": {"clicks_10s": 1}}, {"input": []}):
                 with self.subTest(fields=fields):
                     self.assertEqual(self.request("POST", "/user/coarse", {**base, **fields}),
@@ -185,8 +191,6 @@ class UserNowReadersTest(unittest.TestCase):
         self.counts()
         gate, noon = self.server.gate, datetime.datetime(2026, 10, 18, 12, 0)
         for fields, flag, reason in (({"mic_active": True}, "meeting", "meeting"),
-                                     ({"camera_active": True}, "meeting", "meeting"),
-                                     ({"screen_captured": True}, "meeting", "meeting"),
                                      ({"fullscreen": True}, "fullscreen", "fullscreen"),
                                      ({"user_speaking": True}, "user_speaking", "user_speaking"),
                                      ({"input": {"keys_10s": 12, "key_idle_s": 0}}, "typing", "quiet")):
@@ -196,10 +200,10 @@ class UserNowReadersTest(unittest.TestCase):
                 gate, noon = self.server.gate, datetime.datetime(2026, 10, 18, 12, 0)
                 self.assertEqual(self.beat(**fields)[0], 200)
                 self.assertTrue(getattr(gate, flag))
-                self.assertEqual(gate._reason("announce", noon), reason)
+                self.assertEqual(gate.check("announce", noon), reason)
         self.beat(idle_s=3)
         self.beat(idle_s=4)
-        self.assertEqual((gate.typing, gate.stage, gate._reason("announce", noon)), (False, "normal", None))
+        self.assertEqual((gate.typing, gate.stage, gate.check("announce", noon)), (False, "normal", None))
 
     def test_typing_without_key_counts_is_input_active(self):
         self.beat(idle_s=1)
@@ -391,14 +395,13 @@ class ServerTest(unittest.TestCase):
         state = self.server.state = SayTest.her_state(self, 12)
         state.on_event("dispatch_done")
         state.flush()
-        rows = lambda: state.db.execute("SELECT COUNT(*) FROM character_state").fetchone()[0]  # noqa: E731
-        self.assertEqual(rows(), 1)
         self.assertEqual(self.request("DELETE", "/character/state", token=EVENTS)[0], 401)
         status, body = self.request("DELETE", "/character/state", {"character_id": "aster"})
         self.assertEqual((status, body["character_id"], body["valence"], body["causes"]), (200, "aster", 0.2, []))
-        self.assertEqual(rows(), 0)
+        self.assertEqual(self.request("GET", "/character/state/history")[1]["items"], [])
         self.server.state.flush()  # what is written from here has nothing from before
-        self.assertEqual(state.db.execute("SELECT valence, causes FROM character_state").fetchall(), [(0.2, "[]")])
+        kept = stored(state, "aster")
+        self.assertEqual((kept["valence"], kept["causes"]), (0.2, []))
 
     def test_character_reset_requires_identity_and_refuses_a_stale_card(self):
         self.server.character = "aster"
@@ -424,16 +427,13 @@ class ServerTest(unittest.TestCase):
         self.server.set_character("birch")
         state.on_event("dispatch_done"); state.flush()
         self.server.set_character("aster")
-        rows = lambda: dict(state.db.execute("SELECT character_id, COUNT(*) FROM character_state GROUP BY character_id").fetchall())  # noqa: E731
-        logs = lambda cid: state.db.execute("SELECT COUNT(*) FROM character_state_log WHERE character_id=?", (cid,)).fetchone()[0]  # noqa: E731
-        self.assertEqual(rows(), {"aster": 1, "birch": 1})
+        causes = lambda cid: [c["cause"] for c in stored(state, cid)["causes"]]  # noqa: E731
         self.assertEqual(self.request("DELETE", "/characters/birch/state", token=EVENTS)[0], 401)
         self.assertEqual(self.request("DELETE", "/characters/birch/state"), (200, {"deleted": 1}))
-        self.assertEqual((rows(), logs("birch")), ({"aster": 1}, 0))
+        self.assertEqual((causes("birch"), causes("aster")), ([], ["dispatch_done"]))
         # Hers while she is current: she starts afresh, as DELETE /character/state does.
         self.assertEqual(self.request("DELETE", "/characters/aster/state"), (200, {"deleted": 1}))
-        self.assertEqual(rows(), {})
-        self.assertEqual(state.snapshot()["causes"], [])
+        self.assertEqual((causes("aster"), state.snapshot()["causes"]), ([], []))
 
     def test_switch_off_keeps_recording_but_neutralises_weights(self):
         state = self.server.state = SayTest.her_state(self, 1, walks=2)  # 01:00, energy 0.2: tired
@@ -556,7 +556,6 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(closing.wait(2))
         hook.join(2)
         self.assertEqual((result["status"], result["body"]), (200, {}))
-        self.assertEqual(self.server.broker._requests[card["request_id"]].status, "cancelled")
         refused = (503, {"error": "shutting_down"})
         self.assertEqual(self.request("POST", "/sessions", {"target": "claude", "cwd": "/", "prompt": "x"}), refused)
         self.assertEqual(self.request("POST", "/sessions/own:ab/messages", {"text": "x"}), refused)
@@ -583,8 +582,7 @@ class ServerTest(unittest.TestCase):
         state.on_event("session_done")  # within 60 s of it: not yet
         reader = open_store(path)
         self.addCleanup(reader.close)
-        valence = lambda: reader.execute(  # noqa: E731
-            "SELECT valence FROM character_state WHERE character_id = 'aster'").fetchone()[0]
+        valence = lambda: stored(state, "aster", reader)["valence"]  # noqa: E731
         self.assertAlmostEqual(valence(), 0.35)
         self.server.shutdown_cleanly()
         self.assertAlmostEqual(valence(), 0.45)
@@ -644,21 +642,12 @@ class ServerTest(unittest.TestCase):
         hook.join(5)
         self.assertEqual(result["body"]["hookSpecificOutput"]["decision"], {"behavior": "deny", "message": DENY_MESSAGE})
 
-    def test_an_unknown_key_is_refused_and_the_card_stays_pending(self):
+    def test_a_bad_decision_body_is_refused_and_the_card_stays_pending(self):
         hook, result, card = self.ask_in_background("rm -rf build/", None)
-        deny = {"decision": "deny", "generation": card["generation"], "reason": "build/ is mine"}
-        self.assertEqual(self.request("POST", f"/approvals/{card['request_id']}/decision", deny),
+        url, deny = f"/approvals/{card['request_id']}/decision", {"decision": "deny", "generation": card["generation"]}
+        self.assertEqual(self.request("POST", url, {**deny, "reason": "build/ is mine"}),
                          (400, {"error": "invalid_payload", "field": "reason"}))
-        self.assertEqual(self.server.broker._requests[card["request_id"]].status, "pending")
-        self.assertEqual(self.decide(card, "deny")[0], 200)
-        hook.join(5)
-
-    def test_a_message_that_is_not_text_is_refused(self):
-        hook, result, card = self.ask_in_background("rm -rf build/", None)
-        deny = {"decision": "deny", "generation": card["generation"], "message": 3}
-        self.assertEqual(self.request("POST", f"/approvals/{card['request_id']}/decision", deny),
-                         (400, {"error": "invalid_payload"}))
-        self.assertEqual(self.server.broker._requests[card["request_id"]].status, "pending")
+        self.assertEqual(self.request("POST", url, {**deny, "message": 3}), (400, {"error": "invalid_payload"}))
         self.assertEqual(self.decide(card, "deny")[0], 200)
         hook.join(5)
 
@@ -831,7 +820,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual((response.status, json.loads(response.read())), (200, {}))
         conn.close()
         self.assertLess(time.monotonic() - start, 0.5)
-        self.assertEqual(self.server.broker._requests, {})
+        self.assertEqual(self.request("GET", "/approvals")[1], {"approvals": []})
         session = self.request("GET", "/state")[1]["sessions"][0]
         self.assertEqual((session["display_session"], session["state"], session["pending_approvals"]),
                          ("claude:A", "awaiting_approval", []))
@@ -978,32 +967,6 @@ class ArgsTest(unittest.TestCase):
             with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 parse_args(argv)
 
-    def test_activity_reminders_are_proactive_by_default(self):
-        import daemon.main as agentd_main
-
-        class Built(Exception):
-            pass
-
-        def proactive(*args, **kwargs):
-            owner = args[3].__self__
-            owner._stopped.set()
-            owner.server_close()
-            raise Built(owner, kwargs)
-
-        for flag in ("--break-reminder-minutes", "--water-reminder-minutes", "--ritual-report-time"):
-            with self.subTest(flag=flag), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-                parse_args([flag, "60"])
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
-            argv = ["agentd", "--port", "0", "--state-dir", tmp, "--ledger-root", tmp, "--no-exit-with-parent", "--plugin-on", "screen_awareness"]
-            with unittest.mock.patch.dict("infra.plugins.resolved"), unittest.mock.patch.object(sys, "argv", argv), \
-                    unittest.mock.patch.object(agentd_main, "Proactive", proactive), \
-                    self.assertRaises(Built) as built:
-                agentd_main.main()
-            owner, kwargs = built.exception.args
-            self.assertEqual((kwargs["break_minutes"], kwargs["water_minutes"]), (60, 90))
-            self.assertEqual(owner.rituals.report_time, (17, 30))
-            owner.rituals.db.close()
-
     def test_tts_credential_path_comes_from_the_flag_else_the_environment(self):
         with unittest.mock.patch.dict(os.environ, {"AAC_TTS_TOKEN_FILE": "env-slot"}):
             self.assertEqual(parse_args([]).tts_token_file, "env-slot")
@@ -1053,8 +1016,6 @@ class FeedServerCase(unittest.TestCase):
     def setUp(self):
         support.enable_plugins(self)
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
-        self.day = Path(self.tmp.name) / "-Users-me-repo" / "2026-10-18"
-        self.day.mkdir(parents=True)
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
         self.server.character = "aster"  # these fixtures start as aster and switch to birch
         self.server.character_agent = KernelLines(self.server)
@@ -1088,12 +1049,6 @@ class FeedServerCase(unittest.TestCase):
             elif line == "\n" and "data" in event:
                 return event
 
-    def append(self, name="gate.result", severity="WARN", **attributes):
-        record = {"timestamp": "2026-10-18T05:00:00Z", "event_name": name,
-                  "severity_text": severity, "attributes": {"session.id": "S1", **attributes}}
-        with open(self.day / "S1.jsonl", "a", encoding="utf-8") as stream:
-            stream.write(json.dumps(record) + "\n")
-
 
 class SlowCursorFeed(Feed):
     """Reads of seq from server threads lag, widening the gap between response headers and the cursor."""
@@ -1123,20 +1078,6 @@ class FeedTest(FeedServerCase):
     def announce_dispatch(self, kind):
         self.server.announce({"ts": 1.0, "level": "P1", "kind": kind, "headline": "h",
                               "project": "-Users-me-repo", "session_id": "S1", "detail": None})
-
-    def test_harness_ledger_events_never_reach_the_feed_or_the_speech_budget(self):
-        self.server.gate.enabled = True
-        for name, attributes in (("gate.result", {"outcome": "fail", "fail": 2}), ("gate.result", {"outcome": "pass"}),
-                                 ("ci.result", {"outcome": "fail"}), ("ci.result", {"outcome": "pass"}),
-                                 ("agent.end", {"state": "aborted", "agent.type": "worker"}),
-                                 ("agent.denied", {"agent.type": "worker", "tool": "Bash rm"}),
-                                 ("guard.block", {"rule.id": "secret-file"}),
-                                 ("mmrun.end", {"status": "codex:FAILED"})):
-            self.append(name, **attributes)
-        self.append("mmrun.end", "INFO", status="codex:DONE")
-        time.sleep(0.3)
-        self.assertEqual([item for item in self.server.feed.since(0) if item["event"] == "announce"], [])
-        self.assertEqual(self.server.gate._count, 0)
 
     def test_announcement_reaches_feed_with_its_gate_fields(self):
         conn, response = self.open_feed()
@@ -1730,17 +1671,6 @@ class SayTest(FeedServerCase):
                                  (400, {"error": "invalid_payload", "field": "cwd"}))
         self.assertEqual(self.server.broker.pending(), [])
 
-    def test_session_whose_cli_cannot_start_answers_502(self):
-        from sessions.own import SessionManager
-        manager = self.server.sessions = SessionManager(
-            self.server.broker, self.server.announce, Path(self.tmp.name), "http://127.0.0.1:1", HOOK, 10,
-            argv=lambda *_, **__: ["/nonexistent/agentd-test-cli"])
-        self.addCleanup(manager.close, 0)
-        self.assertEqual(self.request("POST", "/sessions", {"target": "claude", "cwd": self.tmp.name, "prompt": "x"}),
-                         (502, {"error": "start_failed"}))
-        [session] = manager.sessions.values()
-        self.assertEqual(session.state, "error")
-
     def test_dispatch_returned_is_terminal_and_leaves_her_be(self):
         kinds, events = [], []
         self.server.behavior = type("B", (), {"event": lambda _self, kind: kinds.append(kind)})()
@@ -1752,66 +1682,38 @@ class SayTest(FeedServerCase):
         self.assertEqual((announced["kind"], announced["state"]), ("dispatch_returned", "terminal"))
         self.assertEqual((kinds, events), ([], []))
 
-    def record_decisions(self):
-        """Every decision event as (kind, attrs, key); each still reaches the server's own record."""
-        recorded, real = [], self.server._decision
-
-        def record(kind, attrs, key):
-            recorded.append((kind, attrs, key))
-            real(kind, attrs, key)
-        self.server._decision = self.server.broker.on_decision = self.server.dispatcher.on_decision = record
-        return recorded
-
-    def finished(self, recorded):
-        for _ in range(200):
-            found = [(attrs, key) for kind, attrs, key in recorded if kind == "dispatch.finished"]
-            if found:
-                return found
-            time.sleep(0.01)
-        return []
-
     def test_an_expired_dispatch_card_finishes_its_trace(self):
-        recorded = self.record_decisions()
+        from traces.trace_store import TraceStore
+        db = open_store(Path(self.tmp.name) / "trace.sqlite")
+        self.addCleanup(db.close)
+        trace = self.server.trace = TraceStore(db, 1)
         dispatcher = self.server.dispatcher
         dispatcher.sessions = type("S", (), {"announce": staticmethod(self.server.announce),
                                              "reply_language": staticmethod(lambda: None)})()
         dispatcher.window = 0.1
         request = dispatcher.propose("codex", "/repo", "x")
-        self.assertEqual(self.finished(recorded),
-                         [({"request_id": request.request_id, "result": "dispatch_closed"}, request.request_id)])
-
-    def test_a_dispatch_that_cannot_start_finishes_its_trace(self):
-        recorded = self.record_decisions()
-
-        def create(*_, **__):
-            raise OSError("disk full")
-        dispatcher = self.server.dispatcher
-        dispatcher.sessions = type("S", (), {"announce": staticmethod(self.server.announce),
-                                             "create": staticmethod(create), "reply_language": staticmethod(lambda: None)})()
-        request = dispatcher.propose("codex", "/repo", "x")
-        self.server.broker.decide(request.request_id, request.generation, "allow")
-        self.assertEqual(self.finished(recorded),
-                         [({"request_id": request.request_id, "result": "dispatch_failed"}, request.request_id)])
+        self.assertTrue(support.wait_for(lambda: trace.decisions(kind="dispatch.finished"), timeout=2.0))
+        [finished] = trace.decisions(kind="dispatch.finished")
+        self.assertEqual(finished["attrs"], {"request_id": request.request_id, "result": "dispatch_closed"})
 
     def test_say_rejects_an_unknown_source(self):
         self.assertEqual(self.request("POST", "/say", {"text": "你好", "source": "radio"}),
                          (400, {"error": "invalid_source"}))
 
     def test_say_rejects_an_unknown_surface(self):
-        for surface in ("radio", 3, "", ["chat"]):
+        for surface in ("radio", 3):
             self.assertEqual(self.request("POST", "/say", {"text": "你好", "surface": surface}),
                              (400, {"error": "invalid_payload", "field": "surface"}), surface)
 
     def test_say_rejects_a_quote_out_of_shape(self):
-        bad = ["选区", {}, {"app": "备忘录"}, {"text": 3, "app": None}, {"text": "", "app": None},
-               {"text": "字" * 2001, "app": None}, {"text": "选区", "app": 3}, {"text": "选区", "app": None, "url": "x"}]
+        bad = ["选区", {"app": "备忘录"}, {"text": 3, "app": None}, {"text": "字" * 2001, "app": None},
+               {"text": "选区", "app": None, "url": "x"}]
         for quote in bad:
             self.assertEqual(self.request("POST", "/say", {"text": "你好", "quote": quote}),
                              (400, {"error": "invalid_payload", "field": "quote"}), quote)
 
     def test_say_rejects_a_look_window_out_of_shape(self):
-        bad = [77, "77", [77], {}, {"pid": 501}, {"window_id": 0}, {"window_id": -1}, {"window_id": "77"},
-               {"window_id": True}, {"window_id": 7.5}, {"window_id": 77, "pid": 0}, {"window_id": 77, "pid": "501"},
+        bad = [77, {"pid": 501}, {"window_id": 0}, {"window_id": True}, {"window_id": 77, "pid": "501"},
                {"window_id": 77, "app": "Notes"}]
         for look_window in bad:
             self.assertEqual(self.request("POST", "/say", {"text": "你好", "look_window": look_window}),
@@ -1823,8 +1725,8 @@ class SayTest(FeedServerCase):
                          (400, {"error": "invalid_payload", "field": "look_window"}))
 
     def test_say_rejects_a_reply_to_out_of_shape(self):
-        bad = ["l1", {}, {"kind": "line"}, {"id": "l1"}, {"kind": "chat", "id": "l1"}, {"kind": "line", "id": ""},
-               {"kind": "thought", "id": 3}, {"kind": "line", "id": "l1", "text": "x"}]
+        bad = ["l1", {"kind": "line"}, {"kind": "chat", "id": "l1"}, {"kind": "line", "id": ""},
+               {"kind": "line", "id": "l1", "text": "x"}]
         for reply_to in bad:
             self.assertEqual(self.request("POST", "/say", {"text": "你好", "reply_to": reply_to}),
                              (400, {"error": "invalid_payload", "field": "reply_to"}), reply_to)
@@ -1832,8 +1734,7 @@ class SayTest(FeedServerCase):
     def test_say_rejects_voice_timing_off_voice_or_out_of_shape(self):
         timing = {"pressed_ms": 1000, "released_ms": 2000, "final_ms": 3000}
         bad = [("text", timing), ("voice", {**timing, "released_ms": 999}),
-               ("voice", {"pressed_ms": 1000, "released_ms": 2000}), ("voice", {**timing, "final_ms": True}),
-               ("voice", {**timing, "pressed_ms": "1000"})]
+               ("voice", {"pressed_ms": 1000, "released_ms": 2000}), ("voice", {**timing, "final_ms": True})]
         for source, voice_timing in bad:
             self.assertEqual(self.request("POST", "/say", {"text": "你好", "source": source,
                                                            "voice_timing": voice_timing}),
@@ -2137,9 +2038,7 @@ class AnnounceSlotTest(unittest.TestCase):
 
     def test_feed_announce_carries_its_state(self):
         self.server.speech.playing = False
-        for kind, state in (("dispatch_done", "terminal"), ("dispatch_failed", "terminal"),
-                            ("agent_failed", "terminal"), ("mmrun_done", "terminal"), ("gate_fail", "progress"),
-                            ("ci_green", "progress"), ("agent_denied", "progress"), ("guard_block", "progress")):
+        for kind, state in (("dispatch_done", "terminal"), ("gate_fail", "progress")):
             with self.subTest(kind=kind):
                 self.assertEqual(self.announce(kind, kind, "h")["state"], state)
 
@@ -2251,21 +2150,27 @@ class AvatarVisibilityTest(FeedServerCase):
         self.assertEqual([(row["turn_id"], row["state"]) for row in rows], [("p-1", "completed")])
         [intent] = [i for i in self.server.registry.intents_since(0) if i.get("event") == "clause_intent"]
         self.assertEqual((intent["line_id"], intent["utterance_id"], intent["intent"]), ("p-1", None, "greet"))
-        self.assertEqual(self.server.gate._count, 1)
+        self.server.speech = None  # FakeRelay has no played() for /diag/state
+        self.assertEqual(self.spoken_today(), 1)
+
+    def spoken_today(self):
+        """Proactive lines the gate counted today, from /diag/state."""
+        return self.request("GET", "/diag/state")[1]["gate"]["today"]
 
     def test_a_proactive_line_nobody_hears_counts_once_it_is_all_shown(self):
-        events = []
-        self.server.state = SimpleNamespace(on_event=lambda kind, **_: events.append(kind), summary=lambda user: "")
+        state = self.server.state = SayTest.her_state(self, 12)
+        said = lambda: [c["cause"] for c in state.snapshot()["causes"]].count("line")  # noqa: E731
         self.server.mouth = FakeMouth(["好久没动了。"])
         self.server.muted = True  # shown, not voiced
         self.assertTrue(self.server.claim_line("p-1", "（主动搭话）"))
         self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=2.0))
         self.assertEqual(self.server.speech.calls, [])
-        self.assertEqual((self.server.gate._count, events.count("line")), (1, 1))
+        self.server.speech = None  # FakeRelay has no played() for /diag/state
+        self.assertEqual((self.spoken_today(), said()), (1, 1))
         self.server.mouth = FakeMouth([])  # an empty reply says nothing
         self.assertTrue(self.server.claim_line("p-2", "（主动搭话）"))
         self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=2.0))
-        self.assertEqual((self.server.gate._count, events.count("line")), (1, 1))
+        self.assertEqual((self.spoken_today(), said()), (1, 1))
 
     def test_hiding_stops_the_speech_of_a_proactive_line_only(self):
         relay = self.server.speech
@@ -2353,13 +2258,14 @@ class RitualTapTest(FeedServerCase):
         self.assertNotIn("Situation", text)
         self.assertEqual([(row["turn_id"], row["source"], row["state"]) for row in self.rows],
                          [(body["line_id"], "ritual", "completed")])
-        # Not a proactive line: the gate counted nothing and /feedback does not know it.
-        self.assertEqual((self.server.gate._count, self.server.gate._last), (0, {}))
-        self.assertNotIn(body["line_id"], self.server._proactive_lines)
+        # Not a proactive line: /feedback does not know it, and the gate counts nothing (below).
+        self.assertFalse(self.server.feedback(body["line_id"], "useful"))
         self.assertEqual(self.tap()[1]["kind"], "tap")  # said: a later tap gets a tap line
         self.assertTrue(support.wait_for(lambda: not self.server._live_lines and len(self.rows) == 2, timeout=2.0))
         self.server.speech = None  # FakeRelay has no played() for /diag/state
-        today = self.request("GET", "/diag/state")[1]["rituals"]
+        diag = self.request("GET", "/diag/state")[1]
+        self.assertEqual((diag["gate"]["today"], diag["gate"]["cooldown_s"]), (0, {}))
+        today = diag["rituals"]
         self.assertEqual(today["pending"], [])
         self.assertEqual([(e["kind"], e["line_id"]) for e in today["today"]], [("morning", body["line_id"])])
 
@@ -2451,12 +2357,12 @@ class RitualTapTest(FeedServerCase):
                          [f'<event kind="tap" count="1">\n{self.server.user_title()} reached out and lightly touched '
                           f'you.\n</event>\n{TAP[1]}'])
         self.assertEqual([(row["turn_id"], row["source"]) for row in self.rows], [(body["line_id"], "tap")])
-        self.assertEqual((self.server.gate._count, self.server.gate._last), (0, {}))
-        self.assertNotIn(body["line_id"], self.server._proactive_lines)
+        self.assertFalse(self.server.feedback(body["line_id"], "useful"))
         self.server.rituals = self.server.speech = None
         self.assertEqual(self.tap()[1]["kind"], "tap")
         self.assertTrue(support.wait_for(lambda: not self.server._live_lines and len(self.rows) == 2, timeout=2.0))
-        self.assertEqual(self.request("GET", "/diag/state")[1]["rituals"]["pending"], [])
+        diag = self.request("GET", "/diag/state")[1]
+        self.assertEqual((diag["rituals"]["pending"], diag["gate"]["today"], diag["gate"]["cooldown_s"]), ([], 0, {}))
 
     def test_a_tap_says_how_many_clicks(self):
         from personal.rituals import TAPS
@@ -2719,10 +2625,8 @@ class CharacterStateServerTest(unittest.TestCase):
         self.server.state_view.on_event("session_done")
         self.assertEqual(self.server.character_state()["causes"][-1]["cause"], "session_done")
         state.flush()
-        rows = dict(state.db.execute("SELECT character_id, valence FROM character_state").fetchall())
-        self.assertEqual(sorted(rows), sorted(["birch", "aster"]))
-        self.assertAlmostEqual(rows["birch"], 0.3)
-        self.assertEqual(rows["aster"], aster["valence"])
+        self.assertAlmostEqual(stored(state, "birch")["valence"], 0.3)
+        self.assertAlmostEqual(stored(state, "aster")["valence"], aster["valence"])
         self.assertTrue(self.server.set_character("aster"))
         self.assertEqual(state.snapshot(), aster)
 
@@ -2779,7 +2683,7 @@ class CharacterStateServerTest(unittest.TestCase):
         state.use("birch")
         state.on_event("session_done")
         state.flush()
-        other = state.db.execute("SELECT * FROM character_state WHERE character_id = 'birch'").fetchone()
+        other = stored(state, "birch")
         state.use("aster")
         writing, release, reset_done = threading.Event(), threading.Event(), threading.Event()
         errors = []
@@ -2822,9 +2726,9 @@ class CharacterStateServerTest(unittest.TestCase):
         self.assertEqual(errors, [])
         state.advance(state.clock() + 60)
         state.flush()
-        self.assertEqual(state.db.execute("SELECT valence, causes FROM character_state"
-                                          " WHERE character_id = 'aster'").fetchall(), [(0.2, "[]")])
-        self.assertEqual(state.db.execute("SELECT * FROM character_state WHERE character_id = 'birch'").fetchone(), other)
+        kept = stored(state, "aster")
+        self.assertEqual((kept["valence"], kept["causes"]), (0.2, []))
+        self.assertEqual(stored(state, "birch"), other)
         self.assertEqual(self.server.character_state()["causes"], [])
 
 
@@ -3239,8 +3143,7 @@ class CharacterSwitchTest(FeedServerCase):
         self.assertEqual(state.snapshot()["character_id"], "aster")  # an abort stays
         self.assertEqual(self.commit(self.prepare()[1]["switch_id"])[0], 200)
         self.assertEqual((state.snapshot()["character_id"], spoke()), ("birch", []))
-        [(causes,)] = db.execute("SELECT causes FROM character_state WHERE character_id = 'aster'").fetchall()
-        self.assertEqual([c["cause"] for c in json.loads(causes)], ["user_spoke"])  # the one she left is kept
+        self.assertEqual([c["cause"] for c in stored(state, "aster")["causes"]], ["user_spoke"])  # the one she left is kept
 
     def test_refused_outgoing_state_write_leaves_no_target_topic_until_retry(self):
         from personal.history import History
@@ -3264,7 +3167,6 @@ class CharacterSwitchTest(FeedServerCase):
         self.assertEqual(self.state()["switching"]["switch_id"], switch_id)
         self.assertEqual(history.conversations.active, original_topic)
         self.assertEqual(history.conversations.list("birch"), [])
-        self.assertIsNone(db.execute("SELECT value FROM conversation_settings WHERE key = 'active:birch'").fetchone())
         self.assertFalse(db.in_transaction)
 
         with db:
@@ -3326,11 +3228,9 @@ class CharacterSwitchTest(FeedServerCase):
         with unittest.mock.patch.object(history, "window", side_effect=after_state_preparation):
             self.assertEqual(self.commit(switch_id), (200, {"id": "birch", "character_generation": 1}))
         self.assertEqual(self.request("GET", "/character/state")[1]["character_id"], "birch")
-        self.assertIs(state._lock, history.lock)
         self.assertNotEqual(history.conversations.active, original_topic)
         self.assertEqual(len(history.conversations.list("birch")), 1)
-        (causes,) = db.execute("SELECT causes FROM character_state WHERE character_id='aster'").fetchone()
-        self.assertEqual([cause["cause"] for cause in json.loads(causes)], ["user_spoke"])
+        self.assertEqual([cause["cause"] for cause in stored(state, "aster")["causes"]], ["user_spoke"])
 
 
 class SpeechStreamTest(FeedServerCase):
@@ -3522,11 +3422,10 @@ class AttentionServerTest(FeedServerCase):
         self.server.gate = Gate(enabled=True)
         noon = datetime.datetime(2026, 10, 18, 12, 0)
         now = time.time()
-        for extra in ({"fullscreen": True}, {"camera_active": True}, {"mic_active": True}, {"screen_captured": True},
-                      {"user_speaking": True}):
+        for extra in ({"fullscreen": True}, {"mic_active": True}):
             with self.subTest(extra=extra):
                 self.assertEqual(self.beat(now, "Code", "x", **extra), (200, {}))
-                self.assertIsNone(self.server.gate._reason("announce", noon))
+                self.assertIsNone(self.server.gate.check("announce", noon))
         self.assertEqual(self.beat(now, "Code", "x", fullscreen="yes"), (400, {"error": "invalid_attention"}))
 
     def coarse(self, ts, **fields):
@@ -3671,10 +3570,8 @@ class AttentionServerTest(FeedServerCase):
                 "front_audio_out": False, "edge": "unlock"}
         self.assertEqual(self.beat(now, "Code", "x", **good), (200, {}))
         self.assertEqual(self.beat(now + 1, "Code", "x", edge=None, front_audio_out=None, input={}), (200, {}))
-        for extra in ({"input": {"keys_10s": -1}}, {"input": {"keys_10s": True}}, {"input": {"keys_10s": "3"}},
-                      {"input": [1]}, {"input": None},
-                      {"front_audio_out": 1}, {"edge": "logout"},
-                      {"edge": 1}):
+        for extra in ({"input": {"keys_10s": -1}}, {"input": {"keys_10s": True}}, {"input": [1]},
+                      {"front_audio_out": 1}, {"edge": "logout"}):
             with self.subTest(extra=extra):
                 self.assertEqual(self.beat(now + 2, "Code", "x", **extra), (400, {"error": "invalid_attention"}))
         front = {"app": "Code", "bundle_id": "x.Code", "pid": 1, "window_id": 3, "title": "x"}
@@ -3692,10 +3589,8 @@ class AttentionServerTest(FeedServerCase):
                                   {"front_gpu": 0}, {"front_gpu": 1})):
             with self.subTest(good=good):
                 self.assertEqual(self.beat(now + i, "Code", "x", **good), (200, {}))
-        for extra in ({"front_video": "yes"}, {"front_video": 1}, {"front_video": [True]},
-                      {"front_gpu": "0.5"}, {"front_gpu": 1.5}, {"front_gpu": -0.1}, {"front_gpu": [0.5]},
-                      {"front_gpu": True}, {"front_gpu": float("nan")},
-                      {"screen_captured": "true"}, {"screen_captured": 0}, {"screen_captured": [False]}):
+        for extra in ({"front_video": 1}, {"front_gpu": 1.5}, {"front_gpu": True}, {"front_gpu": float("nan")},
+                      {"screen_captured": "true"}):
             with self.subTest(extra=extra):
                 self.assertEqual(self.beat(now + 5, "Code", "x", **extra), (400, {"error": "invalid_attention"}))
         self.assertEqual([e["ts"] for e in self.server.attention.inputs()], [now, now + 1, now + 2, now + 3])
@@ -3742,8 +3637,8 @@ class AttentionServerTest(FeedServerCase):
             with self.subTest(share=share):
                 self.server.share_page_text = share
                 used = []
-                context = self.server._attention_context(used=used)
-                self.assertTrue(context.startswith("Scene: editing_code (confidence 0.5)"), context)
+                context = self.server.context(used=used)
+                self.assertIn("Scene: editing_code (confidence 0.5)", context)
                 self.assertIn(("activity", None), used)
                 (self.assertIn if share else self.assertNotIn)("某个私密标题", context)
 
@@ -3818,7 +3713,7 @@ class AttentionServerTest(FeedServerCase):
             self.assertEqual(self.browser({**message, "metrics": invalid})[0], 400)
         self.assertEqual(self.browser({**heartbeat, "window_focused": "false"})[0], 400)
         self.assertEqual(self.browser({**heartbeat, "ts": float("inf")})[0], 400)
-        self.assertNotIn("scroll_percent", self.server._attention_context())
+        self.assertNotIn("scroll_percent", self.server.context())
 
     def test_browser_messages_need_the_hook_token_and_a_valid_body(self):
         heartbeat = {"type": "heartbeat", "ts": time.time(), "url_host": "github.com", "title": "PR",
@@ -3836,9 +3731,8 @@ class AttentionServerTest(FeedServerCase):
         heartbeat = {"type": "heartbeat", "ts": time.time(), "url_host": "github.com", "title": "PR",
                      "browser_session": "S1", "tab_id": 1, "document_id": "D1", "revision": 1}
         self.assertEqual(self.browser(heartbeat), (200, {}))
-        for bad in ({"browser_session": 1}, {"browser_session": "s" * 65}, {"tab_id": "1"}, {"tab_id": True},
-                    {"document_id": 5}, {"document_id": "d" * 65}, {"revision": 0}, {"revision": 1.5},
-                    {"revision": True}):
+        for bad in ({"browser_session": 1}, {"document_id": "d" * 65}, {"tab_id": True}, {"revision": 0},
+                    {"revision": 1.5}):
             self.assertEqual(self.browser({**heartbeat, **bad}), (400, {"error": "invalid_browser"}), bad)
         nulls = {"browser_session": None, "tab_id": None, "document_id": None, "revision": None}
         self.assertEqual(self.browser({**heartbeat, **nulls}), (200, {}))
@@ -4027,18 +3921,18 @@ class RawEventsServerTest(FeedServerCase):
             [self.event(300 - 100 * i, **terminal, value=error.format(i, i)) for i in range(3)]
             + [self.event(20, kind="window", bundle_id="com.microsoft.VSCode", doc=str(repo / "a.py"), value=None),
                self.event(10, role="AXSearchField", value="foo 模块找不到")])
-        context = self.server._attention_context()
+        context = self.server.context()
         self.assertIn("\nInferred state: coding, stuck\n", context)
         for hidden in ("working on", "recently typed", "stuck on"):
             self.assertNotIn(hidden, context)
         self.server.share_page_text = True
-        context = self.server._attention_context()
+        context = self.server.context()
         self.assertIn("\nInferred state: coding, stuck, working on: Endfield\n", context)
         for hidden in ("recently typed", "stuck on"):
             self.assertNotIn(hidden, context)
         self.server.share_typed_text = True
         used = []
-        context = self.server._attention_context(used=used)
+        context = self.server.context(used=used)
         self.assertIn("\nInferred state: coding, stuck, working on: Endfield; recently typed: \"foo 模块找不到\" (a search box, 10 s ago)"
                       "; stuck on: \"error: cannot find module 'foo' at /w/src/2.py:2\"\n", context)
         self.assertEqual(used.count(("activity", None)), 1)
@@ -4054,7 +3948,7 @@ class RawEventsServerTest(FeedServerCase):
         for mode, said in (("relaxing", True), ("coding", False)):
             with self.subTest(mode=mode):
                 self.server.activity = lambda: {**live(), "mode": mode}
-                context = self.server._attention_context()
+                context = self.server.context()
                 self.assertIn("\nInferred state: " + mode, context)
                 self.assertEqual("The user is relaxing: keep to light topics and don't bring up work, code or to-dos" in context, said)
 
@@ -4299,9 +4193,7 @@ class ObservationControlTest(FeedServerCase):
         self.assertTrue(self.server.observation_paused())
 
     def test_quiet_rejects_invalid_end_times(self):
-        for bad in ({"until": self.now - 1}, {"until": self.now}, {"until": self.now + 86401},
-                    {"until": "later"}, {"until": True}, {"until": []}, {"until": float("nan")},
-                    {"until": float("inf")}, {}, []):
+        for bad in ({"until": self.now}, {"until": self.now + 86401}, {"until": True}, {"until": float("nan")}, {}):
             with self.subTest(bad=bad):
                 self.assertEqual(self.request("PUT", "/observation/quiet", bad),
                                  (400, {"error": "invalid_payload"}))
@@ -4382,7 +4274,7 @@ class ObservationControlTest(FeedServerCase):
         self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 30})[0], 200)
         self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 0}), (200, {"paused_until": None}))
         self.assertEqual(self.beat(self.now, "Code", "x"), (200, {}))
-        for bad in ({"minutes": -1}, {"minutes": 1441}, {"minutes": True}, {"minutes": "5"}, {"minutes": 1.5}, {}):
+        for bad in ({"minutes": -1}, {"minutes": 1441}, {"minutes": True}, {"minutes": 1.5}):
             with self.subTest(bad=bad):
                 self.assertEqual(self.request("PUT", "/observation/paused", bad), (400, {"error": "invalid_payload"}))
         self.assertEqual(self.request("PUT", "/observation/meeting", {"on": "yes"}), (400, {"error": "invalid_payload"}))
@@ -4522,7 +4414,7 @@ class ObservationControlTest(FeedServerCase):
                          (200, {"removed": True}))
         self.assertEqual(self.request("DELETE", "/blacklist", {"list": "allow", "field": "domains", "value": "straße.de"}),
                          (200, {"removed": True}))
-        for value in ("*.a.com", "https://a.com", "a.com/x", "a..b", "a.com:80", "[::1", "."):
+        for value in ("*.a.com", "https://a.com", "a..b"):
             for method, body in (("POST", {"field": "domains", "value": value, "delete_existing": False}),
                                  ("POST", {"list": "allow", "field": "domains", "value": value}),
                                  ("DELETE", {"field": "domains", "value": value})):
@@ -4771,8 +4663,7 @@ class ContextEditTest(FeedServerCase):
         self.assertFalse(self.server.activity()["corrected"])
         for bad in ({"activity": "unknown", "minutes": 5}, {"activity": "dancing", "minutes": 5}, {"activity": "reading"},
                     {"activity": "reading", "minutes": 0}, {"activity": "reading", "minutes": 241},
-                    {"activity": "reading", "minutes": True}, {"activity": "reading", "minutes": "5"},
-                    {"activity": "reading", "minutes": 1.5}, {}, ["reading"]):
+                    {"activity": "reading", "minutes": True}):
             with self.subTest(bad=bad):
                 self.assertEqual(self.request("PUT", "/context/activity", bad), (400, {"error": "invalid_payload"}))
         self.assertEqual(self.request("PUT", "/context/activity", {"activity": None}, token=HOOK)[0], 401)

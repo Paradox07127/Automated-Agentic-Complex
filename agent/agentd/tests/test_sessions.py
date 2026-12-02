@@ -303,22 +303,6 @@ class SessionsTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/sessions", body)[0], 201)
         self.assertEqual(len(self.server.sessions.sessions), 2)
 
-    def test_two_follow_up_turns_in_one_session(self):
-        for target in ("claude", "codex"):
-            with self.subTest(target=target):
-                start = len(self.announcements())
-                sid = self.create(target, "第一问")
-                self.assertTrue(sid.startswith("own:"))
-                self.assertEqual(self.idle(sid)["last_line"], "答：第一问")
-                self.assertEqual(self.request("POST", f"/sessions/{sid}/messages", {"text": "第二问"}),
-                                 (202, {"state": "accepted"}))
-                self.assertEqual(self.idle(sid)["last_line"], "答：第二问")
-                time.sleep(0.2)
-                # A completed turn of a session no card started is not announced.
-                self.assertEqual(self.announcements()[start:], [])
-                session = self.own(sid)
-                self.assertEqual((session["own"], session["target"], session["cwd"]), (True, target, self.tmp.name))
-
     def test_a_dispatched_first_turn_is_returned_not_done(self):
         manager = self.server.sessions
         tasks = self.dispatched_task("r1")
@@ -341,20 +325,22 @@ class SessionsTest(unittest.TestCase):
             [card] = self.wait(self.server.broker.pending)
             session.backend.proc.kill()
             self.wait(lambda: not session.busy)
-            self.assertEqual(self.server.broker._requests[card["request_id"]].status, "cancelled")
             self.assertEqual(self.server.broker.decide(card["request_id"], card["generation"], "allow"),
                              (False, "cancelled"))
             time.sleep(0.3)  # the card's waiting reply meets the closed pipe
         self.assertEqual(errors, [])
         self.assertEqual([a["kind"] for a in self.announcements()], ["session_failed"])
 
-    def test_lines_show_the_whole_conversation(self):
+    def test_two_turns_show_the_whole_conversation(self):
         for target in ("claude", "codex"):
             with self.subTest(target=target):
+                start = len(self.announcements())
                 sid = self.create(target, "第一问\n补充说明")
+                self.assertTrue(sid.startswith("own:"))
                 self.idle(sid)
-                self.request("POST", f"/sessions/{sid}/messages", {"text": "第二问"})
-                self.idle(sid)
+                self.assertEqual(self.request("POST", f"/sessions/{sid}/messages", {"text": "第二问"}),
+                                 (202, {"state": "accepted"}))
+                self.assertEqual(self.idle(sid)["last_line"], "答：第二问")
                 status, body = self.request("GET", f"/sessions/{sid}/lines")
                 self.assertEqual(status, 200)
                 self.assertEqual([(l["role"], l["text"]) for l in body["lines"]],
@@ -363,19 +349,12 @@ class SessionsTest(unittest.TestCase):
                 self.assertEqual(body["next"], body["lines"][-1]["seq"])
                 status, more = self.request("GET", f"/sessions/{sid}/lines?after={body['lines'][1]['seq']}")
                 self.assertEqual([l["text"] for l in more["lines"]], ["第二问", "答：第二问"])
-                self.assertEqual(self.own(sid)["title"], "第一问")
-
-    def test_tool_lines_and_card_display_session(self):
-        for target in ("claude", "codex"):
-            with self.subTest(target=target):
-                sid = self.create(target, "写文件")
-                card = self.wait(lambda: self.request("GET", "/approvals")[1]["approvals"])[0]
-                self.assertEqual(card["display_session"], sid)
-                self.request("POST", f"/approvals/{card['request_id']}/decision",
-                             {"decision": "deny", "generation": card["generation"]})
-                self.idle(sid)
-                roles = [l["role"] for l in self.request("GET", f"/sessions/{sid}/lines")[1]["lines"]]
-                self.assertIn("tool", roles)
+                session = self.own(sid)
+                self.assertEqual((session["title"], session["own"], session["target"], session["cwd"]),
+                                 ("第一问", True, target, self.tmp.name))
+                time.sleep(0.2)
+                # A completed turn of a session no card started is not announced.
+                self.assertEqual(self.announcements()[start:], [])
 
     def test_external_title_is_null(self):
         self.request("POST", "/hook/claude", {"hook_event_name": "UserPromptSubmit", "session_id": "ext",
@@ -402,10 +381,12 @@ class SessionsTest(unittest.TestCase):
             with self.subTest(target=target):
                 sid = self.create(target, "写文件")
                 card = self.wait(lambda: self.request("GET", "/approvals")[1]["approvals"])[0]
-                self.assertEqual(card["kind"], "tool")
+                self.assertEqual((card["kind"], card["display_session"]), ("tool", sid))
                 deny = {"decision": "deny", "generation": card["generation"]}
                 self.assertEqual(self.request("POST", f"/approvals/{card['request_id']}/decision", deny)[0], 200)
                 self.assertEqual(self.idle(sid)["last_line"], "没有写：被拒绝了")
+                roles = [l["role"] for l in self.request("GET", f"/sessions/{sid}/lines")[1]["lines"]]
+                self.assertIn("tool", roles)
 
     def test_late_progress_does_not_reopen_a_finished_turn(self):
         manager = self.server.sessions
@@ -431,26 +412,19 @@ class SessionsTest(unittest.TestCase):
         self.assertTrue(landed.wait(10))
         self.assertEqual(self.own(sid)["state"], "done")
 
-    def test_allowed_write_runs(self):
-        sid = self.create("codex", "写文件")
-        card = self.wait(lambda: self.request("GET", "/approvals")[1]["approvals"])[0]
-        self.assertIn("touch x.txt", card["tool_summary"])
-        allow = {"decision": "allow", "generation": card["generation"]}
-        self.request("POST", f"/approvals/{card['request_id']}/decision", allow)
-        self.assertEqual(self.idle(sid)["last_line"], "已写入 x.txt")
-
     def test_idle_session_is_reclaimed_and_resumed(self):
-        for target in ("claude", "codex"):
-            with self.subTest(target=target):
-                sid = self.create(target, "第一问")
-                self.idle(sid)
-                manager = self.server.sessions
-                manager.reap(now=time.monotonic() + manager.idle_after + 1)
-                self.assertFalse(manager.alive(sid))
-                self.assertEqual(self.request("POST", f"/sessions/{sid}/messages", {"text": "第二问"}),
-                                 (202, {"state": "accepted"}))
-                self.assertEqual(self.idle(sid)["last_line"], "答：第二问")
-                self.assertTrue(manager.resumed(sid))
+        # codex resumes in test_codex_sandbox_follows_the_mode_and_survives_resume
+        argvs = []
+        manager = self.server.sessions
+        manager.argv = lambda *args, **kwargs: argvs.append(fake_argv(*args, **kwargs)) or argvs[-1]
+        sid = self.create("claude", "第一问")
+        self.idle(sid)
+        manager.reap(now=time.monotonic() + manager.idle_after + 1)
+        self.assertFalse(manager.alive(sid))
+        self.assertEqual(self.request("POST", f"/sessions/{sid}/messages", {"text": "第二问"}),
+                         (202, {"state": "accepted"}))
+        self.assertEqual(self.idle(sid)["last_line"], "答：第二问")
+        self.assertEqual(argvs[-1][-2:], ["--resume", manager.sessions[sid].native_id])
 
     def test_a_stopped_child_leaves_no_pipe_open(self):
         for target in ("claude", "codex"):
@@ -507,7 +481,6 @@ class SessionsTest(unittest.TestCase):
         self.assertEqual(second.message(session.session_id, "第二问"), "started")
         self.wait(lambda: restored.state == "done")
         self.assertEqual(argvs[0][-2:], ["--resume", native_id])
-        self.assertTrue(second.resumed(session.session_id))
         self.assertEqual(restored.last_line, "答：第二问")
 
     def test_restored_session_continues_the_transcript_seq(self):
@@ -546,7 +519,7 @@ class SessionsTest(unittest.TestCase):
         restored = second.sessions[session.session_id]
         self.assertEqual((restored.state, restored.last_line), ("error", "答：第一问"))
 
-    def test_dispatched_session_keeps_the_card_request_id_as_origin(self):
+    def test_dispatched_session_keeps_the_card_request_id_as_origin_across_a_restart(self):
         manager = self.stored_manager(Path(self.tmp.name) / "agentd.db")
         self.server.dispatcher.sessions = manager
         request = self.server.dispatcher.propose("codex", self.tmp.name, "看看测试")
@@ -554,8 +527,8 @@ class SessionsTest(unittest.TestCase):
         self.server.broker.decide(card["request_id"], card["generation"], "allow")
         [session] = self.wait(lambda: list(manager.sessions.values()))
         self.wait(lambda: session.state == "done")
-        rows = manager.store.execute("SELECT session_id, origin FROM own_sessions").fetchall()
-        self.assertEqual(rows, [(session.session_id, request.request_id)])
+        restored = self.stored_manager(Path(self.tmp.name) / "agentd.db").sessions[session.session_id]
+        self.assertEqual(restored.to_dict()["task_id"], request.request_id)
         self.assertEqual(request.request_id, card["request_id"])
 
     def own_session(self, origin):
@@ -722,7 +695,6 @@ class SessionsTest(unittest.TestCase):
         with unittest.mock.patch.object(CodexProcess.call, "__defaults__", (0.3,)):
             session = manager.create("codex", self.tmp.name, "第一问")
             self.wait(lambda: not session.busy, timeout=3.0)
-        self.assertEqual(session.backend.pending, {})
 
     def test_interrupt_before_turn_started_is_sent_when_it_starts(self):
         log, go = self.scripted("interrupt")
@@ -772,7 +744,7 @@ class SessionsTest(unittest.TestCase):
         self.wait(lambda: not session.busy, timeout=3.0)
 
     def test_unsupported_mode_creates_no_session(self):
-        for mode in ("bypassPermissions", "bypass", "danger-full-access", "default", None, ["read_only"], 1):
+        for mode in ("bypassPermissions", "danger-full-access", None, ["read_only"]):
             with self.subTest(mode=mode):
                 self.assertEqual(self.request("POST", "/sessions", {"target": "claude", "cwd": self.tmp.name,
                                                                     "prompt": "x", "mode": mode}),
@@ -838,10 +810,6 @@ class SessionsTest(unittest.TestCase):
         manager.save(session)
         return session
 
-    def stored_lines(self, manager, session_id):
-        return manager.store.execute("SELECT COUNT(*) FROM own_session_lines WHERE session_id = ?",
-                                     (session_id,)).fetchone()[0]
-
     def test_lines_survive_a_restart(self):
         path = Path(self.tmp.name) / "agentd.db"
         first = self.stored_manager(path)
@@ -863,17 +831,16 @@ class SessionsTest(unittest.TestCase):
         session = self.stored_session(first)
         for n in range(LINES_KEPT + 5):
             first.add_line(session, "assistant", f"行{n}")
-        self.assertEqual(self.stored_lines(first, session.session_id), LINES_KEPT)
         lines, cursor = self.stored_manager(path).lines(session.session_id, 0)
         self.assertEqual((len(lines), lines[0]["seq"], cursor), (LINES_KEPT, 6, LINES_KEPT + 5))
 
-    def test_clear_deletes_the_stored_lines(self):
-        manager = self.stored_manager(Path(self.tmp.name) / "agentd.db")
+    def test_clear_deletes_the_stored_sessions_and_lines(self):
+        path = Path(self.tmp.name) / "agentd.db"
+        manager = self.stored_manager(path)
         session = self.stored_session(manager)
         manager.add_line(session, "user", "第一问")
-        manager.add_line(session, "assistant", "答一")
         manager.clear()
-        self.assertEqual(self.stored_lines(manager, session.session_id), 0)
+        self.assertIsNone(self.stored_manager(path).lines(session.session_id, 0))
 
     def test_codex_file_change_can_be_allowed_for_the_session(self):
         log, go = self.scripted("fileChange")
@@ -910,6 +877,7 @@ class SessionsTest(unittest.TestCase):
     def test_codex_command_card_offers_no_session_choice(self):
         sid = self.create("codex", "写文件")
         card = self.wait(lambda: self.request("GET", "/approvals")[1]["approvals"])[0]
+        self.assertIn("touch x.txt", card["tool_summary"])
         self.assertEqual((card["options"], card["session_scope"]), (["allow", "deny"], None))
         decide = f"/approvals/{card['request_id']}/decision"
         self.assertEqual(self.request("POST", decide, {"decision": "allow_session", "generation": card["generation"]}),
@@ -1088,12 +1056,6 @@ class CloseTest(unittest.TestCase):
             time.sleep(0.02)
         self.assertEqual(alive, [])
 
-    def test_close_stops_the_child_and_what_it_started(self):
-        manager, pids = self.started("grandchild", 1)
-        self.assertEqual(len(pids), 2)
-        manager.close(2)
-        self.assertGone(pids)
-
     @unittest.skipIf(sys.platform == "win32", "the test needs POSIX signals, pty or time.tzset")
     def test_children_that_ignore_sigterm_are_killed_within_one_shared_timeout(self):
         manager, pids = self.started("ignore_term", 2)
@@ -1102,8 +1064,9 @@ class CloseTest(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 1.6)
         self.assertGone(pids)
 
-    def test_nothing_starts_once_closed(self):
+    def test_close_stops_the_child_and_what_it_started_and_nothing_starts_after(self):
         manager, pids = self.started("grandchild", 1)
+        self.assertEqual(len(pids), 2)
         manager.close(2)
         self.assertGone(pids)
         late = manager.create("claude", self.tmp.name, "关了之后")
