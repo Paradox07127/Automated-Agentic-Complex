@@ -11,7 +11,7 @@ export interface ShellAttentionOptions {
   /** The shell's arguments: `--no-attention` (test and host runs) starts no sampler, so no window title is read. */
   argv: readonly string[];
   helper: AttentionPorts['helper'];
-  workspace?: AttentionPorts['workspace'];
+  workspace: AttentionPorts['workspace'];
   axWatch?: AttentionPorts['axWatch'];
   media?(): boolean;
   agentd: Pick<AgentdApi, 'json'>;
@@ -45,7 +45,7 @@ export function shellAttention(o: ShellAttentionOptions): AttentionSampler | nul
   const post = agentdPost(o.agentd);
   return startAttention({
     helper: o.helper,
-    ...(o.workspace && { workspace: o.workspace }),
+    workspace: o.workspace,
     ...(o.axWatch && { axWatch: o.axWatch }),
     ...(o.media && { media: o.media }),
     post: async (body) => (await post('/context/attention', body)).status,

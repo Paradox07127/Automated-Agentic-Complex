@@ -11,6 +11,7 @@ import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
 import { shellAttention } from '../src/main/attention/shell.ts';
 import { agentdLook, anyOwnCapture, shellContext } from '../src/main/context/shell.ts';
+import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
@@ -267,7 +268,7 @@ test('the attention sampler does not count a screenshot of the context capturer 
       }
       return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported' } };
     } };
-    const sampler = shellAttention({ argv: ['electron', '.'], helper, agentdStateDir: '/nonexistent', settings: () => ({}),
+    const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper), agentdStateDir: '/nonexistent', settings: () => ({}),
       plan: () => shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true }),
       agentd: { json: async (_method, path, json) => {
         if (path === '/context/attention') posts.push(json as Record<string, unknown>);

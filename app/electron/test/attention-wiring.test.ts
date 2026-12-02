@@ -11,6 +11,7 @@ import { DEFAULT_PLUGINS, shellPlan } from '../src/common/plugins.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { shellAttention } from '../src/main/attention/shell.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
+import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { until } from './wait.ts';
 
 /** TextEdit in front of one 1440×900 display. */
@@ -28,8 +29,9 @@ process.stdin.on('data', (chunk) => {
     const { id, op, params } = JSON.parse(line);
     if (op === 'hello') {
       send({ id, ok: true, result: { protocol: 1, platform: 'macos', helper_version: 'fake', os_version: 'x', arch: 'arm64', pid: process.pid,
-        ops: ['hello', 'cancel', 'shutdown', 'presence.watch', 'attention.sample', 'screens.list'], events: ['presence.edge'] } });
-    } else if (op === 'presence.watch') {
+        ops: ['hello', 'cancel', 'shutdown', 'presence.watch', 'workspace.watch', 'attention.sample', 'screens.list'],
+        events: ['presence.edge', 'workspace.changed'] } });
+    } else if (op === 'presence.watch' || op === 'workspace.watch') {
       send({ id, ok: true, result: { watching: params.enabled } });
     } else if (op === 'attention.sample') {
       send({ id, ok: true, result: { ts: Date.now() / 1000, idle_s: 1, locked: false, secure_input: false,
@@ -58,7 +60,8 @@ const ANSWER = { presence: 'present', stage: 'quiet', doing: 'idle', absence: nu
 const AWARE = shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true });
 
 test('--no-attention starts no sampler', () => {
-  const options = { helper: { request: async () => ({ ok: false as const, error: { code: 'unused' } }) }, agentd: unused, agentdStateDir: '/nonexistent',
+  const helper = { request: async () => ({ ok: false as const, error: { code: 'unused' } }) };
+  const options = { helper, workspace: new WorkspaceWatch(helper), agentd: unused, agentdStateDir: '/nonexistent',
     settings: () => ({}), plan: () => AWARE, ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {} };
   assert.equal(shellAttention({ ...options, argv: ['electron', '.', '--config', 'c.json', '--no-push-to-talk', '--no-attention'] }), null);
   const sampler = shellAttention({ ...options, argv: ['electron', '.', '--config', 'c.json', '--no-push-to-talk'] });
@@ -89,7 +92,7 @@ test('the helper says hello and agentd runs: beats POST /context/attention and /
   let sampler: ReturnType<typeof shellAttention> = null;
   const helper = new HelperSupervisor({ executable: process.execPath, prefix: [script, received], supportDir: join(dir, 's'),
     clientVersion: 'test', onStatus: (s) => sampler?.helper(s.kind === 'running'), onEvent: (e) => sampler?.event(e.event, e.data) });
-  sampler = shellAttention({ argv: ['electron', '.'], helper, agentd: new AgentdClient(join(state, 'ui-runtime.json')), agentdStateDir: state,
+  sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper), agentd: new AgentdClient(join(state, 'ui-runtime.json')), agentdStateDir: state,
     settings: () => ({ sense_input_counts: false }), plan: () => AWARE, ownPids: () => [process.pid], userSpeaking: () => true, log: () => {},
     onSystemPaused: (p) => pauses.push(p) });
   const ops = () => readFileSync(received, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { op: string; params: Record<string, unknown> });
@@ -105,7 +108,8 @@ test('the helper says hello and agentd runs: beats POST /context/attention and /
     const front = posts[0]!.front as Record<string, unknown>;
     assert.equal(front.title, 'notes.txt');
     assert.equal(posts[0]!.user_speaking, true);
-    assert.deepEqual(ops().find((m) => m.op === 'attention.sample')!.params, { include_titles: true, include_input: false, include_audio: true });
+    assert.deepEqual(ops().find((m) => m.op === 'attention.sample')!.params,
+      { include_titles: true, include_input: false, include_audio: true, signals_only: false, include_media: true });
     writeFileSync(join(state, 'blacklist.json'), JSON.stringify({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] }));
     const before = posts.length;
     assert.ok(await until(5, () => posts.length > before));
@@ -130,7 +134,7 @@ test('our own screen capture is not the user recording the screen: ownCaptureRec
       }
       return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported' } };
     } };
-    const sampler = shellAttention({ argv: ['electron', '.'], helper, agentdStateDir: '/nonexistent', settings: () => ({}), plan: () => AWARE,
+    const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper), agentdStateDir: '/nonexistent', settings: () => ({}), plan: () => AWARE,
       agentd: { json: async (_method, path, json) => {
         if (path === '/context/attention') posts.push(json as Record<string, unknown>);
         return { status: 200, body: {} };
@@ -160,7 +164,7 @@ test('without screen awareness the beats still sample for give-way and the surfa
     }
     return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported' } };
   } };
-  const sampler = shellAttention({ argv: ['electron', '.'], helper, agentdStateDir: '/nonexistent', settings: () => ({ sense_input_counts: false }),
+  const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper), agentdStateDir: '/nonexistent', settings: () => ({ sense_input_counts: false }),
     plan: () => shellPlan(DEFAULT_PLUGINS),
     agentd: { json: async (method, path, json) => { posts.push([method, path, json as Record<string, unknown>]); return { status: 200, body: {} }; } },
     ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {}, onSample: (s) => samples.push(s) });
@@ -187,7 +191,7 @@ test('the clicks near her reach the beat as `near_clicks_10s`; without the port 
       }
       return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported' } };
     } };
-    const sampler = shellAttention({ argv: ['electron', '.'], helper, agentdStateDir: '/nonexistent', settings: () => ({}), plan: () => AWARE,
+    const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper), agentdStateDir: '/nonexistent', settings: () => ({}), plan: () => AWARE,
       agentd: { json: async (_method, path, json) => {
         if (path === '/context/attention') posts.push(json as Record<string, unknown>);
         return { status: 200, body: {} };
@@ -219,7 +223,7 @@ test('redact_sensitive is read from the saved settings at each beat, as the sens
     }
     return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported' } };
   } };
-  const sampler = shellAttention({ argv: ['electron', '.'], helper, agentdStateDir: dir, settings: () => saved, plan: () => AWARE,
+  const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper), agentdStateDir: dir, settings: () => saved, plan: () => AWARE,
     agentd: { json: async (_method, path, json) => {
       if (path === '/context/attention') posts.push(json as Record<string, unknown>);
       return { status: 200, body: {} };

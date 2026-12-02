@@ -15,8 +15,8 @@ export interface ActivityPorts {
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
   /** Shared `ax.watch` mux; direct `helper.request` used if omitted. */
   axWatch?: AxWatchMux;
-  /** Shared `workspace.watch` broadcaster; direct `helper.request` used if omitted. */
-  workspace?: WorkspaceWatch;
+  /** Shared `workspace.watch` broadcaster. */
+  workspace: WorkspaceWatch;
   /** `POST /context/events`; the HTTP status, 0 when agentd could not be reached. */
   post(body: { events: Record<string, unknown>[] }): Promise<number>;
   /** `<agentd_state_dir>/blacklist.json`'s rules now. */
@@ -91,7 +91,7 @@ export class ActivityRecorder {
     if (this.running) return;
     this.lastPost = this.seconds();
     this.cancelTick = this.ports.every(TICK_MS, () => this.tick());
-    this.stopWorkspace ??= this.ports.workspace?.subscribe((data) => this.workspaceChanged(data)) ?? null;
+    this.stopWorkspace ??= this.ports.workspace.subscribe((data) => this.workspaceChanged(data));
     void this.watchWorkspace();
   }
 
@@ -115,14 +115,10 @@ export class ActivityRecorder {
     else if (this.watched === null) void this.attachFront();
   }
 
-  /** A helper event; `workspace.changed` for a new front app and `ax.notification` are read. */
+  /** A helper event; only `ax.notification` is read. */
   event(name: string, data: Record<string, unknown>): void {
     if (!this.running) return;
-    if (name === 'workspace.changed') {
-      if (!this.ports.workspace) this.workspaceChanged(data);
-    } else if (name === 'ax.notification' && (data.watch_id === undefined || data.watch_id === WATCH_ID)) {
-      this.handle(data);
-    }
+    if (name === 'ax.notification' && (data.watch_id === undefined || data.watch_id === WATCH_ID)) this.handle(data);
   }
 
   private workspaceChanged(data: Record<string, unknown>): void {
@@ -141,9 +137,7 @@ export class ActivityRecorder {
   }
 
   private async watchWorkspace(): Promise<void> {
-    const reply = this.ports.workspace
-      ? await this.ports.workspace.ensure()
-      : await this.ports.helper.request('workspace.watch', { enabled: true });
+    const reply = await this.ports.workspace.ensure();
     if (reply.ok) this.workspaceWatched = true;
     else this.ports.log(`ACTIVITY workspace.watch failed code=${reply.error.code}`);
     await this.attachFront();

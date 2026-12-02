@@ -1,16 +1,15 @@
-// Giving way over the platform helper: the screen targets every 0.5 s (`ax.focused`, `ax.dialog_buttons`, `ax.overlays`)
-// and the fullscreen hiding after each attention sample. `screens.list` gives the main display height for the helper's rects.
+// Giving way over the platform helper: after each attention sample with a fresh workspace the screen targets
+// (`ax.focused`, `ax.dialog_buttons`, `ax.overlays`), and after each sample the fullscreen hiding. `screens.list` gives the main display height for the helper's rects.
 import { type AttentionSample, decodeRect, type HelperY, type ReflexState } from '../../common/attention.ts';
-import { decodeFocus, decodeRects, FEED, feedRects, type Focus, FullscreenHider, othersFocus } from '../../common/give-way.ts';
+import { decodeFocus, decodeRects, feedRects, type Focus, FullscreenHider, othersFocus } from '../../common/give-way.ts';
 import type { KeepClearRect } from '../../common/keepclear.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
 
 export interface GiveWayPorts {
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
-  /** Shared `workspace.watch` broadcaster; direct `helper.request` used if omitted. */
-  workspace?: WorkspaceWatch;
-  eventDriven?: boolean;
+  /** Shared `workspace.watch` broadcaster. */
+  workspace: WorkspaceWatch;
   /** This shell's processes (main and helper): their focus never counts. */
   ownPids(): readonly number[];
   /** AttentionSampler.reflex. */
@@ -28,8 +27,6 @@ export interface GiveWayPorts {
   systemPaused?(): boolean;
   /** Hides or shows her for this rule; the caller does not call userSetHidden for these two reasons. */
   setHidden(hidden: boolean, reason: 'fullscreen' | 'fullscreen_exit'): void;
-  /** Runs `fn` every `ms` until the returned function is called. */
-  every(ms: number, fn: () => void): () => void;
   log(line: string): void;
   /** The helper rects' C3 y (AppKit's when absent). */
   helperY?: HelperY;
@@ -37,7 +34,6 @@ export interface GiveWayPorts {
 
 export class GiveWay {
   private readonly ports: GiveWayPorts;
-  private timers: (() => void)[] = [];
   private mainHeight: number | null = null;
   private rects: KeepClearRect[] = [];
   private feeding = false;
@@ -54,7 +50,7 @@ export class GiveWay {
 
   constructor(ports: GiveWayPorts) {
     this.ports = ports;
-    if (ports.workspace) this.unsubWorkspace = ports.workspace.subscribe((data) => this.workspaceChanged(data));
+    this.unsubWorkspace = ports.workspace.subscribe((data) => this.workspaceChanged(data));
   }
 
   /** The front app's window covers her. */
@@ -69,7 +65,6 @@ export class GiveWay {
 
   /** The helper said hello (true) or went (false). */
   helper(running: boolean): void {
-    this.stopTimers();
     this.running = running;
     if (!running) {
       this.mainHeight = null;
@@ -77,20 +72,11 @@ export class GiveWay {
       return;
     }
     if (!this.workspaceWatched) {
-      const req = this.ports.workspace
-        ? this.ports.workspace.ensure()
-        : this.ports.helper.request('workspace.watch', { enabled: true });
-      void req.then((r) => {
+      void this.ports.workspace.ensure().then((r) => {
         if (this.answered('workspace.watch', r)) this.workspaceWatched = true;
       });
     }
     void this.readScreens();
-    if (!this.ports.eventDriven) this.timers = [this.ports.every(FEED.interval * 1000, () => { void this.feed(); })];
-  }
-
-  /** A helper event; only `workspace.changed` for the displays is read. */
-  event(name: string, data: Record<string, unknown>): void {
-    if (name === 'workspace.changed' && !this.ports.workspace) this.workspaceChanged(data);
   }
 
   private workspaceChanged(data: Record<string, unknown>): void {
@@ -99,7 +85,7 @@ export class GiveWay {
 
   /** After each attention sample. */
   sampled(s: AttentionSample, freshWorkspace = true): void {
-    if (this.ports.eventDriven && freshWorkspace) void this.feed();
+    if (freshWorkspace) void this.feed();
     const p = this.ports;
     const step = this.hider.sampled(s, p.reflex() !== null, p.avatarHidden(),
       { behavior: () => p.fullscreenBehavior(), hideOnScreenCapture: () => p.hideOnScreenCapture() });
@@ -115,14 +101,8 @@ export class GiveWay {
 
   stop(): void {
     this.running = false;
-    this.stopTimers();
     this.unsubWorkspace?.();
     this.unsubWorkspace = null;
-  }
-
-  private stopTimers(): void {
-    for (const stop of this.timers) stop();
-    this.timers = [];
   }
 
   /** Logs a failed op once until it answers again; true when it answered. */
@@ -151,7 +131,7 @@ export class GiveWay {
   private async feed(): Promise<void> {
     if (!this.running) return;
     if (this.feeding) {
-      this.feedAgain = this.ports.eventDriven === true;
+      this.feedAgain = true;
       return;
     }
     if (this.ports.systemPaused?.() || this.ports.avatarHidden()) {

@@ -41,9 +41,8 @@ export interface SurfaceLink {
 
 export interface SurfacePorts {
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
-  /** Shared `workspace.watch` broadcaster; direct `helper.request` used if omitted. */
-  workspace?: WorkspaceWatch;
-  eventDriven?: boolean;
+  /** Shared `workspace.watch` broadcaster. */
+  workspace: WorkspaceWatch;
   link: SurfaceLink;
   /** The pointer in C3 global points. */
   cursor(): { x: number; y: number };
@@ -157,7 +156,7 @@ export class SurfaceSource {
   constructor(ports: SurfacePorts) {
     this.ports = ports;
     this.stops.push(ports.link.on((e) => this.linkEvent(e)));
-    if (ports.workspace) this.stops.push(ports.workspace.subscribe((data) => this.workspaceChanged(data)));
+    this.stops.push(ports.workspace.subscribe((data) => this.workspaceChanged(data)));
   }
 
   stop(): void {
@@ -177,7 +176,7 @@ export class SurfaceSource {
    *  until the watch speaks. */
   sampled(s: AttentionSample, freshWorkspace = true): void {
     if (!this.frontWatched) this.frontPid = s.front?.pid ?? null;
-    if (!this.ports.eventDriven || !freshWorkspace) return;
+    if (!freshWorkspace) return;
     const key = JSON.stringify([s.front?.pid, s.front?.windowId, s.frontBounds, s.front?.title]);
     if (this.frontKey !== key) {
       this.frontKey = key;
@@ -204,9 +203,7 @@ export class SurfaceSource {
   }
 
   private async watchWorkspace(): Promise<void> {
-    const r = this.ports.workspace
-      ? await this.ports.workspace.ensure()
-      : await this.ports.helper.request('workspace.watch', { enabled: true });
+    const r = await this.ports.workspace.ensure();
     if (!r.ok) {
       this.ports.log(`SURFACES workspace.watch failed code=${r.error.code}`);
       return;
@@ -218,12 +215,6 @@ export class SurfaceSource {
       this.frontWatched = true;
       this.changed();
     }
-  }
-
-  /** A helper event; only `workspace.changed` is read. */
-  event(name: string, data: Record<string, unknown>): void {
-    if (name !== 'workspace.changed' || this.ports.workspace) return;
-    this.workspaceChanged(data);
   }
 
   private workspaceChanged(data: Record<string, unknown>): void {
@@ -334,7 +325,7 @@ export class SurfaceSource {
     let latest: SurfaceInput | null = null;
     const body = this.body(c);
     const coverPaused = (this.ports.systemPaused?.() ?? false) || c.dragging || link.hidden || c.tracking?.attached != null;
-    let interval = this.ports.eventDriven || c.tracking === null ? Infinity : TRACKING.snapshotInterval;
+    let interval = Infinity;
     if (this.playing(c) && body) {
       // Geometry notifications can be unavailable without Accessibility. Follow a moving pointer near her or a title bar.
       const p = this.ports.cursor();
@@ -350,7 +341,6 @@ export class SurfaceSource {
       else if (c.playPose.rects.length) interval = Math.min(interval, SCENE.maskedRead);
     }
     if (c.tracks.size > 0) interval = TRACKING.trackInterval;
-    if (!this.ports.eventDriven && !coverPaused && body !== null) interval = Math.min(interval, COVER.readInterval);
     if (now >= c.recheckAt) {
       c.recheckAt = Infinity;
       c.recheckDue = c.readRequested = true;
@@ -367,7 +357,7 @@ export class SurfaceSource {
         // The first read after none, or after a null scene, has nothing to differ from.
         if (c.observed) for (const [id, change] of c.coverSurfaces.changed) c.changes.set(id, change);
       }
-      if ((fresh || this.ports.eventDriven) && !coverPaused && body !== null) latest = full;
+      if (!coverPaused && body !== null) latest = full;
       for (const m of c.tracking?.tick(now, body, () => (c.inputRevision === c.readRevision ? full : null)) ?? []) {
         if (m.kind === 'surface' && m.update.state === 'gone') c.tracks.delete(m.update.track_id);
         this.send(m);

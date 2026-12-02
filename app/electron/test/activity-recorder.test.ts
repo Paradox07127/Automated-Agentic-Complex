@@ -6,6 +6,7 @@ import type { ActivityPolicy } from '../src/common/activity.ts';
 import { type AttentionSample, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { type ActivityPorts, startActivity } from '../src/main/activity/recorder.ts';
+import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { settle } from './wait.ts';
 
 // Deny mode with no rules: every window but our own is read.
@@ -61,15 +62,16 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }),
     ...o.helper,
   };
+  const request = async (op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> => {
+    requests.push([op, params]);
+    const a = helper[op];
+    if (a === undefined) return err('unsupported');
+    return typeof a === 'function' ? a(params) : a;
+  };
+  const workspace = new WorkspaceWatch({ request });
   const ports: ActivityPorts = {
-    helper: {
-      request: async (op, params = {}) => {
-        requests.push([op, params]);
-        const a = helper[op];
-        if (a === undefined) return err('unsupported');
-        return typeof a === 'function' ? a(params) : a;
-      },
-    },
+    helper: { request },
+    workspace,
     ...(o.axWatch ? { axWatch: o.axWatch } : {}),
     post: async (body) => { posts.push(body.events as Record<string, unknown>[]); return o.post ? o.post() : 200; },
     blacklist: () => o.blacklist ?? NO_RULES,
@@ -81,7 +83,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   };
   const recorder = startActivity(ports);
   return {
-    recorder, helper, requests, posts, logs,
+    recorder, helper, requests, posts, logs, workspace,
     get interval() { return interval; },
     get running() { return fire !== null; },
     set policy(p: ActivityPolicy) { policy = p; },
@@ -202,10 +204,10 @@ test('a front app change watches the new app; other apps notifications are ignor
   const t = setup();
   await t.start();
   t.helper['attention.sample'] = frontOf(NOTES);
-  t.recorder.event('workspace.changed', { reason: 'space', front_pid: 800 });
+  t.workspace.event('workspace.changed', { reason: 'space', front_pid: 800 });
   await settle(20);
   assert.equal(t.watches().length, 1);
-  t.recorder.event('workspace.changed', { reason: 'front_app', front_pid: 800 });
+  t.workspace.event('workspace.changed', { reason: 'front_app', front_pid: 800 });
   await settle(20);
   assert.equal(t.watches().at(-1)!.pid, 800);
   t.notify('focus', element(), 702);
@@ -225,7 +227,7 @@ test('our own process, a blacklisted app or no front app is not watched', async 
   }
   const t = setup();
   await t.start();
-  t.recorder.event('workspace.changed', { reason: 'front_app', front_pid: null });
+  t.workspace.event('workspace.changed', { reason: 'front_app', front_pid: null });
   await settle(20);
   assert.deepEqual(t.watches().at(-1), UNWATCH);
   t.notify('focus');
@@ -287,7 +289,7 @@ test('stop ends the watch and the ticks; the queue waits for the next start', as
   assert.equal(t.running, false);
   assert.deepEqual(t.watches().at(-1), UNWATCH);
   t.notify('value');
-  t.recorder.event('workspace.changed', { reason: 'front_app', front_pid: 800 });
+  t.workspace.event('workspace.changed', { reason: 'front_app', front_pid: 800 });
   await settle(20);
   assert.equal(t.watches().length, 2);
   t.recorder.start();

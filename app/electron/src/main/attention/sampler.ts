@@ -43,7 +43,7 @@ export interface AttentionPorts {
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
   /** `POST /context/attention`; the HTTP status, 0 when agentd could not be reached. */
   post(body: Record<string, unknown>): Promise<number>;
-  workspace?: WorkspaceWatch;
+  workspace: WorkspaceWatch;
   axWatch?: AxWatchMux;
   media?(): boolean;
   /** `POST /user/coarse`; the HTTP status (0 when agentd could not be reached) and the JSON body. */
@@ -119,7 +119,7 @@ export class AttentionSampler {
   constructor(ports: AttentionPorts) {
     this.ports = ports;
     this.reflexes = new Reflex(ports.helperY);
-    this.beats = new AttentionBeats(() => this.tick(true), () => { void this.pollLock(); }, ports.every, ports.workspace ? SIGNALS_MS : undefined);
+    this.beats = new AttentionBeats(() => this.tick(true), () => { void this.pollLock(); }, ports.every, SIGNALS_MS);
   }
 
   /** The last beat's sample. */
@@ -157,7 +157,7 @@ export class AttentionSampler {
     this.mediaSample = null;
     this.workspaceDirty = true;
     if (!running) return;
-    if (this.ports.workspace) void this.ports.workspace.ensure().then(() => this.refresh());
+    void this.ports.workspace.ensure().then(() => this.refresh());
     // A new helper counts input from zero; the deltas start over.
     this.inputActivity = new InputActivity();
     // A helper that says hello runs on an awake machine; a wake sent while none was running is lost. The lock has its poll.
@@ -176,7 +176,7 @@ export class AttentionSampler {
     if (running) {
       if (this.beats.running) return;
       this.beats.start();
-      if (this.ports.workspace) this.refresh();
+      this.refresh();
     } else {
       this.beatGeneration += 1;
       this.beats.stop();
@@ -209,7 +209,7 @@ export class AttentionSampler {
   event(name: string, data: Record<string, unknown>): void {
     if (name === 'workspace.changed') {
       if (data.reason === 'screens') this.cachedScreens = null;
-      if (this.ports.workspace) this.refresh();
+      this.refresh();
       return;
     }
     if (name !== 'presence.edge') return;
@@ -272,7 +272,7 @@ export class AttentionSampler {
     if (this.polling) return;
     this.polling = true;
     try {
-      const reply = await this.ports.helper.request('attention.sample', this.ports.workspace ? { signals_only: true, include_media: false } : {});
+      const reply = await this.ports.helper.request('attention.sample', { signals_only: true, include_media: false });
       if (!reply.ok) return;
       const locked = reply.result.locked === true;
       const was = this.polledLocked;
@@ -284,7 +284,7 @@ export class AttentionSampler {
   }
 
   private tick(heartbeat = false): void {
-    if (heartbeat && this.ports.workspace) this.mediaDue = true;
+    if (heartbeat) this.mediaDue = true;
     // Set before sampling: ending a pause from inside this beat must not start a second one.
     if (this.sending) return;
     this.sending = true;
@@ -347,7 +347,7 @@ export class AttentionSampler {
     } finally {
       this.sending = false;
       // A failed coarse POST keeps its edge for the next beat rather than retrying at once.
-      if (this.ports.workspace && this.workspaceDirty && (posted || revision !== this.workspaceRevision)) this.queueRefresh();
+      if (this.workspaceDirty && (posted || revision !== this.workspaceRevision)) this.queueRefresh();
       if (posted && (this.pendingEdges.length > 0 || (coarseSent && this.coarseEdges.length > 0))) this.tick();
       else if (this.mediaDue && this.beats.running && !this.paused) this.tick();
     }
@@ -358,14 +358,14 @@ export class AttentionSampler {
     sensing: { input: boolean; redact: boolean }; mainHeight: number | null; videoRect: Rect | null; full: boolean } | null> {
     const generation = this.beatGeneration, revision = this.workspaceRevision;
     const sensing = this.ports.sensing();
-    const full = !this.ports.workspace || this.workspaceDirty || this.workspaceSample === null;
+    const full = this.workspaceDirty || this.workspaceSample === null;
     if (full) this.workspaceDirty = false;
-    const mediaNeeded = (this.ports.media?.() ?? true) && (!this.ports.workspace || !this.paused);
+    const mediaNeeded = (this.ports.media?.() ?? true) && !this.paused;
     if (!mediaNeeded) this.mediaSample = null;
-    const media = mediaNeeded && (!this.ports.workspace || mediaDue || this.mediaSample === null);
+    const media = mediaNeeded && (mediaDue || this.mediaSample === null);
     const reply = await this.ports.helper.request('attention.sample', {
       include_titles: full && aware, include_input: sensing.input, include_audio: media,
-      ...(this.ports.workspace && { signals_only: !full, include_media: media }),
+      signals_only: !full, include_media: media,
     });
     if (!reply.ok) {
       if (full) this.workspaceDirty = true;
@@ -376,7 +376,7 @@ export class AttentionSampler {
     this.loggedFailure = null;
     if (generation !== this.beatGeneration) return null;
     const signals = decodeAttention(reply.result);
-    if (media && this.ports.workspace && !this.paused && (this.ports.media?.() ?? true)) {
+    if (media && !this.paused && (this.ports.media?.() ?? true)) {
       const { audioClients, cameraActive, micActive, videoPids, frontGpuBusy, captureIndicator } = signals;
       const front = full ? signals.front : this.workspaceSample?.front;
       const frontPid = revision === this.workspaceRevision ? front?.pid ?? null : null;
@@ -384,7 +384,7 @@ export class AttentionSampler {
         frontPid, at: this.ports.now() };
     }
     if (revision !== this.workspaceRevision) return null;
-    if (full && this.ports.workspace && this.beats.running) {
+    if (full && this.beats.running) {
       this.workspaceSample = signals;
       const pid = signals.front?.pid;
       void this.ports.axWatch?.set('attention', pid ? {
@@ -396,13 +396,11 @@ export class AttentionSampler {
     const saved = this.workspaceSample;
     const raw = !full && saved ? { ...signals, front: saved.front, focusRole: saved.focusRole,
       focusWindowRole: saved.focusWindowRole, focusWindowSubrole: saved.focusWindowSubrole } : signals;
-    if (this.ports.workspace) {
-      const held = this.mediaSample;
-      const age = held ? this.ports.now() - held.at : Infinity;
-      const previous = age >= 0 && age < MEDIA_MAX_AGE_MS ? held : null;
-      if (previous && !media) Object.assign(raw, previous.signals);
-      if (previous?.frontPid !== raw.front?.pid) raw.frontGpuBusy = null;
-    }
+    const held = this.mediaSample;
+    const age = held ? this.ports.now() - held.at : Infinity;
+    const previous = age >= 0 && age < MEDIA_MAX_AGE_MS ? held : null;
+    if (previous && !media) Object.assign(raw, previous.signals);
+    if (previous?.frontPid !== raw.front?.pid) raw.frontGpuBusy = null;
     const front = raw.front;
     const bundleId = front?.appId ?? null;
     const nowMs = this.ports.now();

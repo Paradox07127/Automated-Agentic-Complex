@@ -7,6 +7,7 @@ import type { Box } from '../src/common/c3.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import type { SurfaceWindow } from '../src/common/surfaces.ts';
 import type { LinkEvent, SurfaceUpdate } from '../src/main/renderer/link.ts';
+import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { type SurfaceLink, startSurfaces } from '../src/main/surfaces/source.ts';
 import { restDecision, type WindowDecision, type WindowPose, type WindowScene } from '../src/common/window-scene.ts';
 import { settle } from './wait.ts';
@@ -24,7 +25,7 @@ type Sent = { type: 'surfaces'; seq: number; windows: SurfaceWindow[] } | { type
 /** agentd's reply to a scene: a partial decision over rest, or a status. */
 type Decide = (scene: WindowScene) => Partial<WindowDecision> | number;
 
-function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; watch?: HelperAnswer; eventDriven?: boolean } = {}) {
+function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; watch?: HelperAnswer } = {}) {
   let clock = 1000;
   let stay = false;
   let fire: (() => void) | null = null;
@@ -66,19 +67,20 @@ function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; w
   const scenes: { seq: number; scene: WindowScene | null }[] = [];
   /** While set, each scene post waits here for `answer`. */
   let posts: (() => void)[] | null = null;
-  const source = startSurfaces({
-    helper: {
-      request: async (op, params = {}) => {
-        requests.push([op, params]);
-        if (op === 'screens.list') return SCREENS;
-        if (op === 'windows.list' && o.fail) return { ok: false, error: { code: o.fail } };
-        if (op === 'windows.list') return held ? new Promise<HelperAnswer>((r) => held!.push(r)) : windows(windowList);
-        if (op === 'workspace.watch') return o.watch ?? ok({ watching: true });
-        if (op === 'ax.hit_chain') return ok({ pid: 702, chain });
-        return { ok: false, error: { code: 'unsupported' } };
-      },
+  const helper = {
+    request: async (op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> => {
+      requests.push([op, params]);
+      if (op === 'screens.list') return SCREENS;
+      if (op === 'windows.list' && o.fail) return { ok: false, error: { code: o.fail } };
+      if (op === 'windows.list') return held ? new Promise<HelperAnswer>((r) => held!.push(r)) : windows(windowList);
+      if (op === 'workspace.watch') return o.watch ?? ok({ watching: true });
+      if (op === 'ax.hit_chain') return ok({ pid: 702, chain });
+      return { ok: false, error: { code: 'unsupported' } };
     },
-    ...(o.eventDriven && { eventDriven: true }),
+  };
+  const workspace = new WorkspaceWatch(helper);
+  const source = startSurfaces({
+    helper, workspace,
     link, cursor: () => cursor, ownPids: () => [77],
     windowScene: async (seq, scene) => {
       scenes.push({ seq, scene });
@@ -99,8 +101,17 @@ function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; w
   const message = (m: Record<string, unknown>) => emit({ kind: 'message', message: { v: 1, ...m } as never });
   const step = async (ms: number) => { clock += ms; fire?.(); await settle(20); };
   const ops = () => requests.map(([op]) => op);
-  return { source, sent, logs, requests, ops, hello, message, step, emit, exclusions, scenes, get cursorMoves() { return cursorMoves; },
-    setWindows: (l: W[]) => { windowList = l; }, setChain: (c: Record<string, unknown>[]) => { chain = c; },
+  /** The helper's `workspace.changed`, as index.ts hands it to the shared watch. */
+  const changed = (data: Record<string, unknown>) => workspace.event('workspace.changed', data);
+  return { source, changed, sent, logs, requests, ops, hello, message, step, emit, exclusions, scenes, get cursorMoves() { return cursorMoves; },
+    setWindows: (l: W[]) => { windowList = l; },
+    /** The windows change and the next attention sample shows it, as the front window's AX geometry notification brings. */
+    moved: (l: W[]) => {
+      windowList = l;
+      const w = l[0];
+      source.sampled({ front: w ? { pid: w.pid ?? 702, windowId: w.id } : null,
+        frontBounds: w ? { x: w.x, y: w.y, width: w.w, height: w.h } : null } as AttentionSample);
+    }, setChain: (c: Record<string, unknown>[]) => { chain = c; },
     setCursor: (p: { x: number; y: number }) => { cursor = p; }, clear: () => { sent.length = 0; requests.length = 0; },
     setStay: (on: boolean) => { stay = on; }, decide: (d: Decide) => { decide = d; },
     setPress: (p: { x: number; y: number } | null) => { press = p; },
@@ -125,7 +136,7 @@ test('stay mode with a window over her posts a scene and applies agentd\'s front
   playing(s);
   await s.step(200);
   s.decide((scene) => ({ mask: scene.windows.map((w) => w.window_id), why: 'full_cover_wait', recheck_s: 0.1 }));
-  s.setWindows([{ id: 641, x: 200, y: 100, w: 900, h: 700 }]);
+  s.moved([{ id: 641, x: 200, y: 100, w: 900, h: 700 }]);
   await s.step(200);
   await s.step(200);
   assert.deepEqual(s.pose()?.rects, [{ x: 200, y: 100, w: 900, h: 700 }]);
@@ -157,7 +168,7 @@ test('a reply\'s mask ids follow the window\'s frame on later reads; a drag show
   await s.step(200);
   assert.deepEqual(s.pose()?.rects, [{ x: 200, y: 100, w: 900, h: 700 }]);
   const posted = s.scenes.length;
-  s.setWindows([{ id: 640, x: 260, y: 100, w: 900, h: 700 }]);
+  s.moved([{ id: 640, x: 260, y: 100, w: 900, h: 700 }]);
   await s.step(100);
   assert.deepEqual(s.pose()?.rects, [{ x: 260, y: 100, w: 900, h: 700 }]);
   assert.deepEqual(s.scenes.slice(posted).map((p) => p.scene?.windows[0]?.changed), ['moved']);
@@ -224,7 +235,7 @@ test('a restart\'s null scene waiting behind an in-flight post goes out before a
 });
 
 test('while she is masked windows are read every 0.25 s and at agentd\'s recheck_s; unmasked the idle rate stays', async () => {
-  const s = setup({ capabilities: ['surfaces', 'window_play'], eventDriven: true });
+  const s = setup({ capabilities: ['surfaces', 'window_play'] });
   s.decide(() => ({ mask: [640], why: 'behind' }));
   s.setWindows([{ id: 640, x: 200, y: 100, w: 900, h: 700 }]);
   playing(s);
@@ -247,7 +258,7 @@ test('while she is masked windows are read every 0.25 s and at agentd\'s recheck
 });
 
 test('walking with no window change posts at most 4 scenes a second', async () => {
-  const s = setup({ capabilities: ['surfaces', 'window_play'], eventDriven: true });
+  const s = setup({ capabilities: ['surfaces', 'window_play'] });
   s.setWindows([{ id: 640, x: 900, y: 100, w: 400, h: 300 }]);
   playing(s);
   await s.step(200);
@@ -264,9 +275,9 @@ test('cover and tracking share generations: a window gone for one read keeps one
   const s = setup();
   const window: W = { id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 };
   await coveredBy(s, [window]);
-  s.setWindows([]);
+  s.moved([]);
   await s.step(100);
-  s.setWindows([window]);
+  s.moved([window]);
   for (let i = 0; i < 12; i += 1) await s.step(100);
   const snapshot = s.sent.filter((m) => m.type === 'surfaces').at(-1);
   const covered = s.sent.filter((m) => m.type === 'covered' && m.w).at(-1);
@@ -275,7 +286,7 @@ test('cover and tracking share generations: a window gone for one read keeps one
 });
 
 test('a mouse press away from windows does not raise the read rate; a press on a title band near her reads at 30 Hz', async () => {
-  const s = setup({ capabilities: ['surfaces', 'window_play'], eventDriven: true });
+  const s = setup({ capabilities: ['surfaces', 'window_play'] });
   s.setWindows([{ id: 640, x: 200, y: 100, w: 900, h: 700 }]);
   playing(s);
   s.setCursor({ x: 1400, y: 880 });
@@ -363,29 +374,11 @@ test('without the helper nothing is read; a failed read sends nothing and is log
   failing.source.helper(true);
   failing.hello();
   await failing.step(20);
-  failing.source.event('workspace.changed', { reason: 'front_app', front_pid: 702 });
+  failing.changed({ reason: 'front_app', front_pid: 702 });
   await failing.step(20);
   assert.deepEqual(failing.ops(), ['workspace.watch', 'screens.list', 'windows.list', 'windows.list']);
   assert.equal(failing.sent.length, 0);
   assert.deepEqual(failing.logs, ['SURFACES windows.list failed code=internal']);
-});
-
-test('The snapshot is polled every 0.5 s without tracks or a body and sent only when it changed', async () => {
-  const s = setup();
-  s.source.helper(true);
-  s.hello();
-  await s.step(17);
-  s.clear();
-  for (let i = 0; i < 29; i += 1) await s.step(1000 / 60);
-  assert.deepEqual(s.ops(), [], 'not before 0.5 s');
-  await s.step(20);
-  assert.deepEqual(s.ops(), ['windows.list']);
-  assert.equal(s.sent.length, 0, 'unchanged');
-  s.setWindows([{ id: 640, x: 300, y: 120, w: 900, h: 600 }]);
-  await s.step(500);
-  assert.equal(s.sent.length, 0, 'the snapshot is checked on the cached read; the new one is checked 0.5 s later');
-  await s.step(500);
-  assert.deepEqual(s.sent.map((m) => m.type === 'surfaces' && m.seq), [1]);
 });
 
 test('Workspace.changed reads again at once; a screens change reads the displays too', async () => {
@@ -394,10 +387,10 @@ test('Workspace.changed reads again at once; a screens change reads the displays
   s.hello();
   await s.step(17);
   s.clear();
-  s.source.event('workspace.changed', { reason: 'front_app', front_pid: 702 });
+  s.changed({ reason: 'front_app', front_pid: 702 });
   await s.step(17);
   assert.deepEqual(s.ops(), ['windows.list']);
-  s.source.event('workspace.changed', { reason: 'screens', front_pid: 702 });
+  s.changed({ reason: 'screens', front_pid: 702 });
   await s.step(17);
   assert.deepEqual(s.ops(), ['windows.list', 'screens.list', 'windows.list']);
 });
@@ -431,7 +424,7 @@ test('A request that arrives during a read waits for the next read', async () =>
   await s.step(17);
   s.clear();
   s.hold();
-  s.source.event('workspace.changed', { reason: 'front_app', front_pid: 702 });
+  s.changed({ reason: 'front_app', front_pid: 702 });
   await s.step(17);
   s.source.track({ kind: 'track', trackId: 'a', windowId: 640, generation: null });
   await s.release([]);
@@ -494,7 +487,7 @@ test('Entering or leaving a cover lets the next cursor sample through', async ()
   const s = setup();
   s.source.helper(true);
   s.setWindows([{ id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 }]);
-  s.source.event('workspace.changed', { reason: 'front_app', front_pid: 702 });
+  s.changed({ reason: 'front_app', front_pid: 702 });
   s.hello();
   s.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [200, 400], b: [200, 600], r: 50 }] });
   for (let i = 0; i < 25; i += 1) await s.step(20);
@@ -510,14 +503,14 @@ test('agentd\'s `covered` for the front app\'s window over her goes to the rende
   const s = setup();
   s.source.helper(true);
   s.setWindows([{ id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 }]);
-  s.source.event('workspace.changed', { reason: 'front_app', front_pid: 702 });
+  s.changed({ reason: 'front_app', front_pid: 702 });
   s.hello();
   s.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [200, 400], b: [200, 600], r: 50 }] });
   for (let i = 0; i < 25; i += 1) await s.step(20);
   assert.deepEqual(s.sent.filter((m) => m.type === 'covered'), [{ type: 'covered', w: { window_id: 6, generation: 1, frame: { x: 0, y: 300, w: 600, h: 600 } } }]);
   assert.ok(s.logs.includes('SURFACES cover entered'));
   s.clear();
-  s.setWindows([{ id: 6, pid: 702, x: 900, y: 0, w: 400, h: 400 }]);
+  s.moved([{ id: 6, pid: 702, x: 900, y: 0, w: 400, h: 400 }]);
   for (let i = 0; i < 25; i += 1) await s.step(20);
   assert.deepEqual(s.sent.filter((m) => m.type === 'covered'), [{ type: 'covered', w: null }]);
 });
@@ -527,7 +520,7 @@ test('No covered when she does not list opacity', async () => {
     const s = setup(o);
     s.source.helper(true);
     s.setWindows([{ id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 }]);
-    s.source.event('workspace.changed', { reason: 'front_app', front_pid: 702 });
+    s.changed({ reason: 'front_app', front_pid: 702 });
     s.hello();
     s.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [200, 400], b: [200, 600], r: 50 }] });
     for (let i = 0; i < 25; i += 1) await s.step(20);
@@ -536,7 +529,7 @@ test('No covered when she does not list opacity', async () => {
 });
 
 /** Her body at global (150..250, 350..650), under the front app's window `id` over the main display's top left. */
-async function coveredBy(s: ReturnType<typeof setup>, list: W[], front: () => void = () => s.source.event('workspace.changed', { reason: 'front_app', front_pid: 702 })) {
+async function coveredBy(s: ReturnType<typeof setup>, list: W[], front: () => void = () => s.changed({ reason: 'front_app', front_pid: 702 })) {
   s.source.helper(true);
   s.setWindows(list);
   front();
@@ -571,7 +564,7 @@ test('A reply without `covered` withdraws it and sends none while it lasts; the 
 test('Another front window over her sends `covered` again; a window the surfaces do not list sends none', async () => {
   const s = setup();
   await coveredBy(s, [{ id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 }]);
-  s.setWindows([{ id: 7, pid: 702, x: 0, y: 0, w: 600, h: 600 }, { id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 }]);
+  s.moved([{ id: 7, pid: 702, x: 0, y: 0, w: 600, h: 600 }, { id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 }]);
   for (let i = 0; i < 5; i += 1) await s.step(20);
   assert.deepEqual(s.covered(), [6, 7]);
   const hidden = setup();
@@ -583,12 +576,12 @@ test('Another front window over her sends `covered` again; a window the surfaces
 test('The covering window moved or resized over her sends `covered` again with its frame; a small move sends none', async () => {
   const s = setup();
   await coveredBy(s, [{ id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 }]);
-  s.setWindows([{ id: 6, pid: 702, x: 4, y: 0, w: 600, h: 600 }]);
+  s.moved([{ id: 6, pid: 702, x: 4, y: 0, w: 600, h: 600 }]);
   for (let i = 0; i < 10; i += 1) await s.step(20);
   assert.deepEqual(s.covered(), [6], 'under 16 pt');
-  s.setWindows([{ id: 6, pid: 702, x: 40, y: 0, w: 600, h: 600 }]);
+  s.moved([{ id: 6, pid: 702, x: 40, y: 0, w: 600, h: 600 }]);
   for (let i = 0; i < 10; i += 1) await s.step(20);
-  s.setWindows([{ id: 6, pid: 702, x: 40, y: 0, w: 900, h: 600 }]);
+  s.moved([{ id: 6, pid: 702, x: 40, y: 0, w: 900, h: 600 }]);
   for (let i = 0; i < 10; i += 1) await s.step(20);
   const frames = s.sent.flatMap((m) => (m.type === 'covered' && m.w ? [m.w.frame] : []));
   assert.deepEqual(frames, [{ x: 0, y: 300, w: 600, h: 600 }, { x: 40, y: 300, w: 600, h: 600 }, { x: 40, y: 300, w: 900, h: 600 }]);
@@ -597,7 +590,7 @@ test('The covering window moved or resized over her sends `covered` again with i
 test('The covering window\'s far side moving 16 pt sends `covered` again though its origin and size each moved less', async () => {
   const s = setup();
   await coveredBy(s, [{ id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 }]);
-  s.setWindows([{ id: 6, pid: 702, x: 10, y: 0, w: 610, h: 600 }]);
+  s.moved([{ id: 6, pid: 702, x: 10, y: 0, w: 610, h: 600 }]);
   for (let i = 0; i < 10; i += 1) await s.step(20);
   assert.deepEqual(s.covered(), [6, 6]);
 });
@@ -605,7 +598,7 @@ test('The covering window\'s far side moving 16 pt sends `covered` again though 
 test("The avatar's own window in front is never a cover", async () => {
   const s = setup();
   await coveredBy(s, [{ id: 6, pid: 4100, x: 0, y: 0, w: 600, h: 600 }],
-    () => s.source.event('workspace.changed', { reason: 'front_app', front_pid: 4100 }));
+    () => s.changed({ reason: 'front_app', front_pid: 4100 }));
   assert.deepEqual(s.covered(), []);
   assert.ok(!s.logs.includes('SURFACES cover entered'));
 });
@@ -617,7 +610,7 @@ test('Without front_pid (Windows), before the first workspace.changed the front 
   // Once the watch has spoken, a sample no longer moves the front app.
   const w = setup();
   await coveredBy(w, [{ id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 }], () => {
-    w.source.event('workspace.changed', { reason: 'front_app', front_pid: 800 });
+    w.changed({ reason: 'front_app', front_pid: 800 });
     w.source.sampled({ front: { pid: 702 } } as AttentionSample);
   });
   assert.deepEqual(w.covered(), []);
@@ -625,9 +618,13 @@ test('Without front_pid (Windows), before the first workspace.changed the front 
 
 test('Workspace.watch\'s front_pid is the front app at start; samples no longer stand in for it', async () => {
   const s = setup({ watch: ok({ watching: true, front_pid: 702 }) });
+  s.source.helper(true);
+  await settle(20);
   await coveredBy(s, [{ id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 }], () => s.source.sampled({ front: { pid: 800 } } as AttentionSample));
   assert.deepEqual(s.covered(), [6]);
   const none = setup({ watch: ok({ watching: true, front_pid: null }) });
+  none.source.helper(true);
+  await settle(20);
   await coveredBy(none, [{ id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 }], () => none.source.sampled({ front: { pid: 702 } } as AttentionSample));
   assert.deepEqual(none.covered(), [], 'no front app is a front app too');
 });

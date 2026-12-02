@@ -13,6 +13,7 @@ import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
 import { helperYFor, type RecorderOptions, shellRecorders, shellWatchers, surfaceLinkOptions, type WatcherOptions }
   from '../src/main/attention/watchers.ts';
+import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { placementSpace } from '../src/main/platform/screens.ts';
 import type { LinkEvent } from '../src/main/renderer/link.ts';
 import { settle } from './wait.ts';
@@ -70,9 +71,13 @@ function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; pla
   const listeners = new Set<(e: LinkEvent) => void>();
   let capabilities: string[] = [];
   let hidden = false;
+  const helper = { request: async (op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> => {
+    requests.push([op, params]);
+    return answers[op] ?? { ok: false, error: { code: 'unsupported' } };
+  } };
+  const workspace = new WorkspaceWatch(helper);
   const options: WatcherOptions & RecorderOptions = {
-    argv: o.argv ?? [], platform: o.platform ?? 'mac',
-    helper: { request: async (op, params = {}) => { requests.push([op, params]); return answers[op] ?? { ok: false, error: { code: 'unsupported' } }; } },
+    argv: o.argv ?? [], platform: o.platform ?? 'mac', helper, workspace,
     link: {
       hello: { pid: 4100 }, get capabilities() { return capabilities; }, get hidden() { return hidden; }, get lastCursorHit() { return lastCursorHit; },
       on: (l) => { listeners.add(l); return () => listeners.delete(l); },
@@ -127,7 +132,7 @@ function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; pla
   };
   const message = (m: Record<string, unknown>) => { for (const l of listeners) l({ kind: 'message', message: { v: 1, ...m } as never }); };
   const lost = () => { for (const l of listeners) l({ kind: 'lost' } as never); };
-  return { watchers, recorders, requests, posts, sent, hides, step, hello, message, lost, timers, ops: () => requests.map(([op]) => op), answers, focusHides,
+  return { watchers, recorders, workspace, requests, posts, sent, hides, step, hello, message, lost, timers, ops: () => requests.map(([op]) => op), answers, focusHides,
     point: (p: { x: number; y: number }) => { cursor = p; }, cursorHit: (hit: boolean) => { lastCursorHit = hit; },
     setHidden: (h: boolean) => { hidden = h; }, answer: (over: Partial<UserAnswer>) => { user = { ...NO_ANSWER, ...over }; } };
 }
@@ -139,6 +144,8 @@ test('the helper up: the surfaces send their first snapshot, give-way its first 
   rec.helper(true);
   t.hello();
   rec.agentd(true);
+  await t.step(20);
+  w.sampled(sample());
   await t.step(600);
   assert.deepEqual(t.sent.filter((m) => m.type === 'surfaces').map((m) => (m.body as { seq: number }).seq), [0]);
   const mac = placementSpace({ getAllDisplays: () => [], getPrimaryDisplay: () => ({ bounds: { height: 900 } }) as never }, 'mac');
@@ -156,6 +163,8 @@ test('without screen awareness the surfaces and give-way still start, and the re
   t.recorders!.helper(true);
   t.hello();
   t.recorders!.agentd(true);
+  await t.step(20);
+  t.watchers!.sampled(sample());
   await t.step(600);
   assert.deepEqual(t.sent.filter((m) => m.type === 'surfaces').map((m) => (m.body as { seq: number }).seq), [0]);
   assert.ok(t.ops().includes('ax.focused'), 'give-way reads the focused field');
@@ -217,6 +226,8 @@ test('the helper\'s coordinates: macOS flips into AppKit points; Windows keeps i
   assert.equal(helperYFor('windows')(100, 24, 900), 100);
   const t = setup({ platform: 'windows' });
   t.watchers!.helper(true);
+  await t.step(20);
+  t.watchers!.sampled(sample());
   await t.step(500);
   const screen = { getAllDisplays: () => [], getPrimaryDisplay: () => ({}) as never };
   const space = placementSpace(screen, 'windows');
@@ -417,6 +428,7 @@ test('focus visibility: covered 1.2 s in the window viewport hides her; uncovere
   // Hidden, she sends no capsules; the cover is still judged on her last body.
   t.message({ type: 'hit_capsules', space: 'global', capsules: [] });
   t.answers['windows.list'] = ok({ windows: [{ window_id: 640, pid: 702, layer: 0, alpha: 1, bounds: r(1000, 120, 400, 300) }] });
+  w.sampled(sample({ frontBounds: r(1000, 120, 400, 300) }));
   await t.step(2500);
   assert.deepEqual(t.focusHides, [true], 'not before 3 s hidden');
   await t.step(600);

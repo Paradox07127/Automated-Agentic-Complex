@@ -7,6 +7,7 @@ import { type AttentionSample, type BlacklistRules, parseBlacklist } from '../sr
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import type { TimelinePolicy, TimelineRecord } from '../src/common/timeline.ts';
 import { startActivity } from '../src/main/activity/recorder.ts';
+import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { TimelineRecorder, type TimelinePorts } from '../src/main/timeline/recorder.ts';
 import { settle } from './wait.ts';
 
@@ -566,10 +567,11 @@ test('ActivityRecorder hands each event it queues to its timeline port', async (
   const mirrored: ActivityEvent[] = [];
   let clock = 1_763_539_200_000;
   let fire: (() => void) | null = null;
+  const helper = { request: async (op: string, p: Record<string, unknown> = {}) => (op === 'attention.sample'
+    ? ok({ ts: 0, locked: false, front: { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit', window: null } })
+    : ok({ watching: true, pid: p.pid })) };
   const activity = startActivity({
-    helper: { request: async (op, p = {}) => (op === 'attention.sample'
-      ? ok({ ts: 0, locked: false, front: { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit', window: null } })
-      : ok({ watching: true, pid: p.pid })) },
+    helper, workspace: new WorkspaceWatch(helper),
     post: async () => 200, blacklist: () => NO_RULES, policy: () => ({ allowTypedText: true, senseCounts: true, redact: false }),
     ownPids: () => [], now: () => clock, every: (_ms, fn) => { fire = fn; return () => { fire = null; }; }, log: () => {},
     timeline: (e) => mirrored.push(e),

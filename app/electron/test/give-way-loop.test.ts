@@ -1,11 +1,12 @@
 // The give-way loop (src/main/give-way/): the keep-clear feed's reads and the fullscreen
-// hiding, on a fake platform helper and fake timers. Nothing here reads the real system's windows.
+// hiding, on a fake platform helper. Nothing here reads the real system's windows.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type AttentionSample, helperY, type ReflexState } from '../src/common/attention.ts';
 import type { KeepClearRect } from '../src/common/keepclear.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { type GiveWayPorts, startGiveWay } from '../src/main/give-way/loop.ts';
+import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
@@ -24,7 +25,6 @@ function later<T>() {
 
 
 function setup(o: { helper?: Record<string, Answer> } = {}) {
-  const timers = new Map<number, () => void>();
   const requests: [string, Record<string, unknown>][] = [];
   const keepClear: KeepClearRect[][] = [];
   const hides: [boolean, string][] = [];
@@ -34,15 +34,16 @@ function setup(o: { helper?: Record<string, Answer> } = {}) {
     'screens.list': SCREENS, 'workspace.watch': (p) => ok({ watching: p.enabled }), 'ax.focused': ok({ focus: FIELD }),
     'ax.dialog_buttons': ok({ buttons: [] }), 'ax.overlays': ok({ banners: [], ime: [] }), ...o.helper,
   };
+  const request = async (op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> => {
+    requests.push([op, params]);
+    const a = helper[op];
+    if (a === undefined) return err('unsupported');
+    return typeof a === 'function' ? a(params) : a;
+  };
+  const workspace = new WorkspaceWatch({ request });
   const ports: GiveWayPorts = {
-    helper: {
-      request: async (op, params = {}) => {
-        requests.push([op, params]);
-        const a = helper[op];
-        if (a === undefined) return err('unsupported');
-        return typeof a === 'function' ? a(params) : a;
-      },
-    },
+    helper: { request },
+    workspace,
     ownPids: () => [4000, 4001],
     reflex: () => state.reflex,
     keepClear: (rects) => keepClear.push(rects),
@@ -51,26 +52,27 @@ function setup(o: { helper?: Record<string, Answer> } = {}) {
     hideOnScreenCapture: () => true,
     avatarHidden: () => state.hidden,
     setHidden: (hidden, reason) => { hides.push([hidden, reason]); state.hidden = hidden; },
-    every: (ms, fn) => { timers.set(ms, fn); return () => { timers.delete(ms); }; },
     log: (line) => logs.push(line),
   };
   const giveWay = startGiveWay(ports);
-  const fire = async (ms: number) => { timers.get(ms)?.(); await settle(20); };
   return {
-    giveWay, ports, helper, requests, keepClear, hides, logs, state, timers,
+    giveWay, ports, helper, requests, keepClear, hides, logs, state, workspace,
     ops: () => requests.map(([op]) => op),
-    feed: () => fire(500),
+    /** An attention sample with a fresh workspace, which feeds. */
+    async feed() { giveWay.sampled(sample({})); await settle(20); },
     async start() { giveWay.helper(true); await settle(20); },
   };
 }
 
-test('nothing is read before the helper says hello; then the screens, the workspace watch and a 0.5 s feed', async () => {
+test('nothing is read before the helper says hello; then the screens and the workspace watch, and the targets at a sample', async () => {
   const t = setup();
-  assert.equal(t.timers.size, 0);
+  await t.feed();
+  assert.deepEqual(t.ops(), []);
   await t.start();
-  assert.deepEqual(t.ops().slice(0, 2).sort(), ['screens.list', 'workspace.watch']);
+  assert.deepEqual(t.ops().sort(), ['screens.list', 'workspace.watch']);
   assert.deepEqual(t.requests.find(([op]) => op === 'workspace.watch')![1], { enabled: true });
-  assert.equal(t.timers.has(500), true);
+  await t.feed();
+  assert.equal(t.ops().includes('ax.focused'), true);
   assert.equal(t.ops().includes('windows.list'), false, 'the surface source checks for covering windows');
 });
 
@@ -86,7 +88,8 @@ test('Windows: helper rects keep their y in C3 (physical pixels, y down)', async
   const w = startGiveWay({ ...t.ports, helperY: helperY });
   w.helper(true);
   await settle(20);
-  await t.feed();
+  w.sampled(sample({}));
+  await settle(20);
   assert.deepEqual(t.keepClear.at(-1)!.map((k) => k.frame), [{ x: 100, y: 100, w: 300, h: 24 }, { x: 500, y: 400, w: 80, h: 24 }]);
   w.stop();
 });
@@ -155,7 +158,6 @@ test('workspace.watch is asked for once; a restarted helper gets it from the sup
   t.giveWay.helper(false);
   await t.start();
   assert.equal(t.ops().filter((op) => op === 'workspace.watch').length, 1);
-  assert.equal(t.timers.has(500), true, 'the feed runs again');
   const failed = setup({ helper: { 'workspace.watch': err('helper_exited') } });
   await failed.start();
   failed.giveWay.helper(false);
@@ -172,16 +174,16 @@ test('a failed read counts as nothing there, and is logged once per error code',
   assert.deepEqual(t.logs.filter((l) => l.includes('ax.focused')), ['GIVEWAY ax.focused failed code=ax_timeout']);
 });
 
-test('a read still in flight is not started again', async () => {
+test('samples during a read in flight start one more read after it, not one each', async () => {
   const slow = later<HelperAnswer>();
   const t = setup({ helper: { 'ax.focused': () => slow.promise } });
   await t.start();
   await t.feed();
   await t.feed();
+  await t.feed();
   assert.equal(t.ops().filter((op) => op === 'ax.focused').length, 1);
   slow.resolve(ok({ focus: null }));
   await settle(20);
-  await t.feed();
   assert.equal(t.ops().filter((op) => op === 'ax.focused').length, 2);
 });
 
@@ -191,7 +193,7 @@ test('the main display height comes from screens.list, read again when the displ
   await t.start();
   await t.feed();
   height = 1000;
-  t.giveWay.event('workspace.changed', { reason: 'screens', front_pid: 702 });
+  t.workspace.event('workspace.changed', { reason: 'screens', front_pid: 702 });
   await settle(20);
   await t.feed();
   assert.deepEqual(t.keepClear.map((x) => x[0]!.frame.y), [776, 876]);
@@ -202,8 +204,10 @@ test('the helper going away stops the reads and clears the targets', async () =>
   await t.start();
   await t.feed();
   t.giveWay.helper(false);
-  assert.equal(t.timers.size, 0);
   assert.deepEqual(t.keepClear.at(-1), []);
+  t.requests.length = 0;
+  await t.feed();
+  assert.deepEqual(t.ops(), []);
 });
 
 // ---- Fullscreen

@@ -49,7 +49,7 @@ const LOCKED = { presence: 'locked', stage: 'offstage', doing: 'idle', absence: 
 
 /** `postCoarse` gives the status, `answer` the body of a 200 (LOCKED when absent). */
 function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; postCoarse?: () => Promise<number>; answer?: () => unknown;
-  eventDriven?: boolean; aware?: boolean; sensing?: { input: boolean; redact: boolean }; blacklist?: BlacklistRules } = {}) {
+  aware?: boolean; sensing?: { input: boolean; redact: boolean }; blacklist?: BlacklistRules } = {}) {
   let clock = 1_763_539_200_000;
   let fire: (() => void) | null = null;
   let interval = 0;
@@ -63,15 +63,15 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     'attention.sample': ok(sampleResult()), 'screens.list': SCREENS, 'presence.watch': (p) => ok({ watching: p.enabled }),
     ...o.helper,
   };
+  const request = async (op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> => {
+    requests.push([op, params]);
+    const a = helper[op];
+    if (a === undefined) return err('unsupported');
+    return typeof a === 'function' ? a(params) : a;
+  };
   const ports: AttentionPorts = {
-    helper: {
-      request: async (op, params = {}) => {
-        requests.push([op, params]);
-        const a = helper[op];
-        if (a === undefined) return err('unsupported');
-        return typeof a === 'function' ? a(params) : a;
-      },
-    },
+    helper: { request },
+    workspace: new WorkspaceWatch({ request }),
     post: async (body) => { posts.push(body); return o.post ? o.post() : 200; },
     postCoarse: async (body) => {
       coarse.push(body);
@@ -88,7 +88,6 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     onSample: (s) => samples.push(s),
     onSystemPaused: (p) => pauses.push(p),
   };
-  if (o.eventDriven) ports.workspace = new WorkspaceWatch(ports.helper);
   const sampler = startAttention(ports);
   return {
     sampler, helper, requests, posts, coarse, logs, samples, pauses,
@@ -101,13 +100,13 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   };
 }
 
-test('no beat before agentd runs; a sample and a POST each second while it runs; none after it stops (AgentdReadyPlan, AttentionBeats)', async () => {
+test('no beat before agentd runs; a sample and a POST each 2 s while it runs; none after it stops (AgentdReadyPlan, AttentionBeats)', async () => {
   const t = setup();
   t.sampler.helper(true);
   await t.second();
   assert.equal(t.posts.length, 0);
   t.sampler.agentd(true);
-  assert.equal(t.interval, 1000);
+  assert.equal(t.interval, 2000);
   await t.second();
   await t.second();
   assert.equal(t.posts.length, 2);
@@ -132,12 +131,14 @@ test('the sample asks for titles and audio always, input counts only while sense
   const on = setup();
   on.sampler.agentd(true);
   await on.second();
-  assert.deepEqual(on.requests.find(([op]) => op === 'attention.sample')![1], { include_titles: true, include_input: true, include_audio: true });
+  assert.deepEqual(on.requests.find(([op]) => op === 'attention.sample')![1],
+    { include_titles: true, include_input: true, include_audio: true, signals_only: false, include_media: true });
   const off = setup({ sensing: { input: false, redact: true },
     helper: { 'attention.sample': ok(sampleResult({ audio_clients: [{ pid: 9, app_id: 'us.zoom.xos', name: 'zoom', running_input: true, running_output: null }] })) } });
   off.sampler.agentd(true);
   await off.second();
-  assert.deepEqual(off.requests.find(([op]) => op === 'attention.sample')![1], { include_titles: true, include_input: false, include_audio: true });
+  assert.deepEqual(off.requests.find(([op]) => op === 'attention.sample')![1],
+    { include_titles: true, include_input: false, include_audio: true, signals_only: false, include_media: true });
   assert.equal('input' in off.posts[0]!, false);
 });
 
@@ -158,16 +159,16 @@ test('input counts come from the helper counters, and restart from zero when the
   assert.equal((t.posts[2]!.input as Record<string, unknown>).keys_10s, 0);
 });
 
-test('a beat still in flight skips the next second', async () => {
+test('heartbeats during a beat in flight start one beat right after it, not one each', async () => {
   const post = later<number>();
   const t = setup({ post: () => post.promise });
   t.sampler.agentd(true);
   await t.second();
   await t.second();
+  await t.second();
   assert.equal(t.ops().filter((op) => op === 'attention.sample').length, 1);
   post.resolve(200);
   await settle(20);
-  await t.second();
   assert.equal(t.ops().filter((op) => op === 'attention.sample').length, 2);
 });
 
@@ -223,7 +224,7 @@ test('lock: a beat with edge lock at once, paused polls that post nothing, then 
   assert.equal(t.posts[1]!.locked, true);
   await t.second();
   assert.equal(t.posts.length, 2);
-  assert.deepEqual(t.requests.at(-1), ['attention.sample', {}]);
+  assert.deepEqual(t.requests.at(-1), ['attention.sample', { signals_only: true, include_media: false }]);
   t.advance(5000);
   locked = false;
   await t.second();
@@ -412,7 +413,8 @@ test('screen awareness off: no titles, no browser tab, no audio app ids, and eac
   await t.second();
   await t.second();
   assert.deepEqual(t.requests.filter(([op]) => op === 'attention.sample').map(([, p]) => p),
-    [{ include_titles: false, include_input: true, include_audio: true }, { include_titles: false, include_input: true, include_audio: true }]);
+    [{ include_titles: false, include_input: true, include_audio: true, signals_only: false, include_media: true },
+      { include_titles: false, include_input: true, include_audio: true, signals_only: true, include_media: true }]);
   assert.equal(t.ops().includes('browser.front_tab'), false);
   assert.equal(t.posts.length, 0);
   assert.equal(t.coarse.length, 2);
@@ -497,7 +499,6 @@ test('BlacklistFile: none is the empty allow list; reread when the mtime changes
 
 test('workspace events refresh the full window snapshot; quiet beats query signals only', async () => {
   const t = setup({
-    eventDriven: true,
     helper: { 'workspace.watch': ok({ watching: true }), 'attention.sample': (p) => ok(p.signals_only ? sampleResult({ front: null }) : sampleResult()) },
   });
   const queries = () => t.requests.filter(([op]) => op === 'attention.sample').map(([, p]) => p.signals_only);
@@ -521,7 +522,6 @@ test('workspace events refresh the full window snapshot; quiet beats query signa
 test('window events reuse recent device data and never carry GPU activity across a front process change', async () => {
   let front = sampleResult().front as Record<string, unknown>;
   const t = setup({
-    eventDriven: true,
     helper: { 'attention.sample': (p) => ok(sampleResult({
       front: p.signals_only ? null : front,
       camera_active: p.include_media ? true : null,

@@ -723,8 +723,8 @@ const baseOwnCapture = anyOwnCapture((): AmbientSampler | null => ambient, (): S
 let mocapLiveActive = false;
 let mocapLiveEndedAt = 0;
 /** AttentionSampler over the helper; none with `--no-attention`. */
-const attention = config && helper && agentdClient !== null ? shellAttention({
-  argv: process.argv, helper, ...(workspaceWatch && { workspace: workspaceWatch }), ...(axWatch && { axWatch }),
+const attention = config && helper && agentdClient !== null && workspaceWatch ? shellAttention({
+  argv: process.argv, helper, workspace: workspaceWatch, ...(axWatch && { axWatch }),
   ...(sharedBlacklist && { blacklist: sharedBlacklist }), agentd: agentdClient, agentdStateDir: config.agentdStateDir,
   settings: () => readObject(configPath), plan, media: attentionMediaNeeded,
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
@@ -762,8 +762,8 @@ const sceneClient = agentdClient && new AgentdClient(agentdClient.runtimePath, 0
 const sceneSession = randomUUID();
 /** The surfaces and giving way over the helper (src/main/attention/watchers.ts), whatever the plug-ins; none with
  *  `--no-attention`. */
-const watchers = config && hostLink && helper ? shellWatchers({
-  argv: process.argv, platform: shellPlatform(), helper, ...(workspaceWatch && { workspace: workspaceWatch }), link: hostLink, saved: () => readSaved(configPath), plan,
+const watchers = config && hostLink && helper && workspaceWatch ? shellWatchers({
+  argv: process.argv, platform: shellPlatform(), helper, workspace: workspaceWatch, link: hostLink, saved: () => readSaved(configPath), plan,
   cursor: () => c3Cursor(cursorSpace ??= c3Space(screen), screen.getCursorScreenPoint()),
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   attention: () => attention,
@@ -782,8 +782,8 @@ const watchers = config && hostLink && helper ? shellWatchers({
 }) : null;
 /** The activity and timeline recorders (src/main/attention/watchers.ts), each running while agentd runs with its subsystem in
  *  the plan; none with `--no-attention`. */
-const recorders = config && helper && agentdClient !== null ? shellRecorders({
-  argv: process.argv, helper, ...(axWatch && { axWatch }), ...(workspaceWatch && { workspace: workspaceWatch }), ...(sharedBlacklist && { blacklist: sharedBlacklist }), agentd: agentdClient, agentdStateDir: config.agentdStateDir,
+const recorders = config && helper && agentdClient !== null && workspaceWatch ? shellRecorders({
+  argv: process.argv, helper, ...(axWatch && { axWatch }), workspace: workspaceWatch, ...(sharedBlacklist && { blacklist: sharedBlacklist }), agentd: agentdClient, agentdStateDir: config.agentdStateDir,
   saved: () => readSaved(configPath), ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]), plan,
   log: (line) => appendLog(config!.supportDir, 'companion', line),
 }) : null;
