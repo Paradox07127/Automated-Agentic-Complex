@@ -247,11 +247,11 @@ export function HomePage() {
             {today && (
               <>
                 {!hideOff && <TopIcon box={TOP_ICONS[1]} icon="bell" label="提醒" named g="topBtn3" onClick={() => go(resolveWorkRoute(plugins, { kind: 'reminders' }))} />}
-                {(pendingOn || !hideOff) && (
+                {pendingOn && (
                   <TopIcon
                     box={TOP_ICONS[2]}
                     icon="warn"
-                    label={pendingOn ? `待处理 ${counts.pending ?? '—'}` : '待处理 已关闭'}
+                    label={`待处理 ${counts.pending ?? '—'}`}
                     named
                     dot={waiting ? (attended ? 'live' : 'still') : undefined}
                     g="topBtn4"

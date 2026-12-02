@@ -565,11 +565,11 @@ describe('home with the plug-ins at their defaults', () => {
     expect(window.location.hash).not.toMatch(/overview/);
   });
 
-  it('counts 待处理 and adds the report once 日报与简报 is on, and turns 派发任务 on once 个人代理 is on too', async () => {
+  it('adds 提醒 and the report once 日报与简报 is on, and 待处理 and 派发任务 once 个人代理 is on too', async () => {
     pluginsOn('daily_brief');
     mount();
-    expect(await screen.findByRole('button', { name: /^待处理 / })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '提醒' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '提醒' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^待处理/ })).toBeNull();
     expect(screen.getByRole('button', { name: title('overview') })).toBeTruthy();
     expect(await screen.findByRole('button', { name: /^今日任务/ }, { timeout: 3000 })).toBeTruthy();
     expect(screen.getByRole('button', { name: '派发任务' }).hasAttribute('data-dormant')).toBe(true);
@@ -578,6 +578,7 @@ describe('home with the plug-ins at their defaults', () => {
     mount();
     expect(names(await screen.findByRole('group', { name: '工具' }))).toEqual(offLast(noTime, OWNED.screen_awareness));
     expect(screen.getByRole('button', { name: '派发任务' }).hasAttribute('data-dormant')).toBe(false);
+    expect(screen.getByRole('button', { name: /^待处理 / })).toBeTruthy();
     expect(names(screen.getByRole('group', { name: '主要页面' }))).toEqual(LEFT('character', 'chat', 'memory', 'tasks'));
   });
 
