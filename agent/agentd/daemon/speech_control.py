@@ -131,6 +131,9 @@ class SpeechControlMixin:
         self.retire_foreground()
         if self.mouth is not None and self.history is not None:
             self.load_window()
+        controller = self.character_agent
+        if controller is not None and controller.on_configured:
+            controller.on_configured()
 
     def fence_conversation(self):
         self._line_entries.clear()

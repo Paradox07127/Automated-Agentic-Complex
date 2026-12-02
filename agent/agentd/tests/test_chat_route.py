@@ -146,6 +146,21 @@ class ChatRouteTests(unittest.TestCase):
         self.assertIs(self.c.runtime._session, self.sessions[2])
         self.assertEqual(self.c._side_spare[1], 'birch')
 
+    def test_a_character_switch_closes_the_runtime_her_own_lines_share(self):
+        self.c.on_configured = None
+        embodied = self.c._embodied = Mock()
+        self.assertTrue(self.server.set_character('birch'))
+        embodied.close.assert_called_once()
+        self.assertIsNone(self.c._embodied)
+
+    def test_a_conversation_reload_prewarms_the_retired_chat_runtime(self):
+        self.c.prewarm()
+        hooks = []
+        self.c.on_configured = lambda: hooks.append(None)
+        self.server.reload_conversation()
+        self.assertGreater(self.sessions[0].closed, 0)
+        self.assertEqual(hooks, [None])
+
     def test_a_spare_the_old_character_started_before_a_switch_is_not_kept_after_it(self):
         entered, release = threading.Event(), threading.Event()
         factory = self.c.session_factory_override

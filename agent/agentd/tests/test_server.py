@@ -1334,7 +1334,7 @@ class MouthReply:
 
 class KernelLines:
     """A ready character agent whose turns stream the server's mouth double (MouthReply)."""
-    jobs = None
+    jobs = on_configured = None  # no prewarm here
 
     def __init__(self, server):
         self.server = server
@@ -1344,7 +1344,7 @@ class KernelLines:
         self.memory_pipeline = SimpleNamespace(tick=lambda now: None, clock=time.time)  # each attention beat ticks it
 
     def character_switched(self):
-        pass  # no spare runtime and no prewarm here
+        pass  # no spare runtime
 
     def public(self, discover=False, *, wait=True):
         ready = {"ready": True, "error": None, "backend": "pi"}

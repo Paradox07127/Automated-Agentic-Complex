@@ -242,7 +242,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.addCleanup(runs.close)
         runs.begin('turn-original', runs.conversation_id, 'voice_a', 1)
         runs.checkpoint('turn-original', 'task1', {'task_id': 'task1', 'text': 'secret'})
-        self.server.character_agent = SimpleNamespace(store=runs, busy=lambda: False, _lock=threading.RLock(), runtime=None, _runtime_config=None)
+        self.server.character_agent = SimpleNamespace(store=runs, busy=lambda: False, _lock=threading.RLock(), runtime=None, _runtime_config=None, on_configured=None)
         self.server.trace = TraceStore(self.history.db, producer_epoch=self.server.registry.epoch, lock=self.history.lock)
         trace = self.server._open_trace('turn-original', 1, 'text', 'deleted trace', detached=True)
         code, _ = self.request('DELETE', '/conversations/' + item['id'], {'expected_version': item['revision']})
@@ -261,7 +261,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.addCleanup(runs.close)
         runs.begin('turn-original', item['id'], self.server.character, 1)
         self.server.character_agent = SimpleNamespace(store=runs, busy=lambda: False, _lock=threading.RLock(),
-            runtime=None, _runtime_config=None, close=lambda: None)
+            runtime=None, _runtime_config=None, on_configured=None, close=lambda: None)
         self.addCleanup(setattr, self.server, 'character_agent', None)
         self.server.trace = TraceStore(self.history.db, producer_epoch=self.server.registry.epoch, lock=self.history.lock)
         trace = self.server._open_trace('turn-original', 1, 'text', 'deleted trace', detached=True)
@@ -314,7 +314,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         runs = RunStore(Path(self.tmp.name) / 'runs.sqlite')
         self.addCleanup(runs.close)
         self.server.character_agent = SimpleNamespace(store=runs, busy=lambda: False, _lock=threading.RLock(),
-            runtime=None, _runtime_config=None, close=lambda: None)
+            runtime=None, _runtime_config=None, on_configured=None, close=lambda: None)
         self.addCleanup(setattr, self.server, 'character_agent', None)
         together = threading.Barrier(2, timeout=3)
         def delete():
@@ -335,7 +335,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         runs.begin('run', conversation['id'], 'voice_a', 1)
         runs.item(run_item())
         self.server.character_agent = SimpleNamespace(store=runs, busy=lambda: False,
-            _lock=threading.RLock(), runtime=None, _runtime_config=None)
+            _lock=threading.RLock(), runtime=None, _runtime_config=None, on_configured=None)
         code, _ = self.request('DELETE', '/conversations/' + conversation['id'], {'expected_version': 1})
         self.assertEqual(code, 200)
         self.assertEqual(runs.db.execute('SELECT COUNT(*) FROM character_run_items').fetchone()[0], 0)
@@ -358,7 +358,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.server.tasks = tasks = TaskLedger(task_db)
         deliveries = DeliveryService(memory, runs, tasks, jobs)
         self.server.character_agent = SimpleNamespace(store=runs, deliveries=deliveries, busy=lambda: False,
-            _lock=threading.RLock(), runtime=None, _runtime_config=None, close=lambda: None)
+            _lock=threading.RLock(), runtime=None, _runtime_config=None, on_configured=None, close=lambda: None)
         self.addCleanup(setattr, self.server, 'character_agent', None)
 
         def create_task(ident, title, owner, target='character'):

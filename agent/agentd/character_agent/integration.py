@@ -1334,8 +1334,9 @@ class CharacterAgentController:
             spare[2].close()
 
     def character_switched(self):
-        """After a character switch retired the chat runtime: close the spare started for the character before, and
-        prewarm the new character's as after a settings change."""
+        """After a character switch retired the chat runtime: close her own lines' runtime and the spare started for the
+        character before, and prewarm the new character's as after a settings change."""
+        self._drop_embodied()
         self._drop_side_spare()
         if self.on_configured:
             self.on_configured()
