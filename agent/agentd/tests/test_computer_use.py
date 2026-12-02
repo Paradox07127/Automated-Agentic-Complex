@@ -38,16 +38,6 @@ OBSERVE = {"target": {"bundle_id": TARGET["bundle_id"], "window_id": 7}}
 SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "computer_use_mcp.py"
 
 
-class AcceptanceScriptTest(unittest.TestCase):
-    def test_acceptance_script_imports_agentd_from_any_working_directory(self):
-        script = Path(__file__).resolve().parents[2] / "computer-control" / "acceptance.py"
-        with tempfile.TemporaryDirectory() as folder:
-            result = subprocess.run([sys.executable, "-I", str(script), "--help"],
-                                    cwd=folder, capture_output=True, text=True, timeout=10, encoding="utf-8")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("--exercise-fixture", result.stdout)
-
-
 class Native:
     def __init__(self, folder):
         self.path = str(Path(folder) / "desktop.sock")

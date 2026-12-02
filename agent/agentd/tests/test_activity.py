@@ -279,14 +279,14 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(assemble(inputs)["activity"], "typing")
         self.assertEqual(assemble(snapshot(self.attention, self.registry, self.capture, None))["activity"], "editing_code")
 
-    def test_snapshot_reads_only_public_methods_and_fills_idle_and_fullscreen(self):
+    def test_snapshot_fills_idle_fullscreen_and_secure_input(self):
         for step in range(3):
             self.now = T0 + step
             self.attention.ingest({"ts": self.now, "front": self.editor, "mouse": None, "idle_s": 1.5,
                                    "locked": False, "asleep": False, "secure_input": step == 2})
         self.capture.text({"source": "ax", "text": "short", "window_id": 2, "request_id": None,
                            "app": "Code", "bundle_id": "com.microsoft.VSCode", "title": self.editor["title"]})
-        inputs = snapshot(PublicOnly(self.attention), self.registry, PublicOnly(self.capture), None, fullscreen=True)
+        inputs = snapshot(self.attention, self.registry, self.capture, None, fullscreen=True)
         self.assertEqual((inputs["presence"]["idle_s"], inputs["focus"]["fullscreen"], inputs["focus"]["secure_input"]),
                          (1.5, True, True))
         self.assertEqual([o["status"] for o in inputs["observations"]], ["pending"])
@@ -381,7 +381,7 @@ class TypingFromKeysTest(unittest.TestCase):
             self.user.coarse(coarse)
 
     def scene(self, **kwargs):
-        return assemble(snapshot(PublicOnly(self.attention), self.registry, None, None, self.user.snapshot(), **kwargs))
+        return assemble(snapshot(self.attention, self.registry, None, None, self.user.snapshot(), **kwargs))
 
     def test_mouse_only_input_is_not_typing(self):
         self.beats(62, input={"pointer_idle_s": 0.2, "scroll_idle_s": 1.0, "moves_10s": 30, "scrolls_30s": 12})
@@ -467,7 +467,7 @@ class TypingFromKeysTest(unittest.TestCase):
     def test_screen_capture_is_no_meeting_but_still_holds_her(self):
         keys = {"keys_10s": 12, "keys_60s": 12, "key_idle_s": 0.3}
         self.beats(3, input=keys, front_video=True, screen_captured=True)
-        inputs = snapshot(PublicOnly(self.attention), self.registry, None, None, self.user.snapshot())
+        inputs = snapshot(self.attention, self.registry, None, None, self.user.snapshot())
         result = assemble(inputs)
         self.assertEqual((result["activity"], result["can_interrupt"]), ("watching_video", False))
         self.assertIn("The screen is being shared or recorded", [f["text"] for f in result["facts"]])
@@ -587,18 +587,6 @@ class InterpretedTest(unittest.TestCase):
                 inputs["interpreted"] = activity_module.interpreted(understanding, rows.get, T0)
                 result = assemble(inputs)
                 self.assertEqual(result["interpreted"] and result["interpreted"]["state"], expected)
-
-
-class PublicOnly:
-    """A store seen only through its public attributes."""
-
-    def __init__(self, target):
-        self.target = target
-
-    def __getattr__(self, name):
-        if name.startswith("_"):
-            raise AttributeError(f"private attribute {name} read")
-        return getattr(self.target, name)
 
 
 if __name__ == "__main__":

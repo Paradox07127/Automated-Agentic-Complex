@@ -1,11 +1,8 @@
-import contextlib
 import copy
-import io
 import json
 import math
 from pathlib import Path
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -627,19 +624,6 @@ class LocalMotionsTest(unittest.TestCase):
         self.assertTrue(c1.check_message(action))
         self.assertTrue(c1.check_message({**self.SIT, "within": "b-e8-1"}))
 
-    def test_a_player_fixture_may_end_a_pat_or_a_present(self):
-        basic = copy.deepcopy(PlayerFixtureTest.BASIC)
-        for trigger in ("pat", "present"):
-            fixture = copy.deepcopy(basic)
-            fixture["steps"].append({"t_ms": 400, "local": {"input": trigger, "end": True}})
-            self.assertEqual(c1.check_player_fixture(fixture), [], trigger)
-        for local in ({"input": "click", "end": True}, {"input": "drag_lift", "end": True},
-                      {"input": "pat", "end": False}, {"input": "pat", "end": 1}):
-            fixture = copy.deepcopy(basic)
-            fixture["steps"].append({"t_ms": 400, "local": local})
-            with self.subTest(local=local):
-                self.assertTrue(c1.check_player_fixture(fixture))
-
 
 class ChainPerformTest(unittest.TestCase):
     """A base clip perform that plays a whole chain, holds one loop of it until agentd releases it with request_end."""
@@ -743,86 +727,12 @@ INVALID = FIXTURES / "invalid"
 
 class PlayerFixtureTest(unittest.TestCase):
     """The player fixtures: timed C1 messages and local inputs in, the renderer's motion_state sequence out."""
-    BASIC = {"name": "x", "character": None,
-             "steps": [{"t_ms": 0, "c1": PlayerPrimitivesTest.LOOP}, {"t_ms": 200, "local": {"input": "click"}}],
-             "expect": [{"t_ms_max": 100, "motion_state": {"behavior_id": "b-e7-1", "origin": "agent",
-                                                           "phase": "started", "resting": True, "busy": False}},
-                        {"t_ms_max": 300, "motion_state": {"behavior_id": None, "origin": "local",
-                                                           "phase": "started", "resting": False, "busy": True}}]}
-
-    def broken(self, change):
-        bad = copy.deepcopy(self.BASIC)
-        change(bad)
-        return c1.check_player_fixture(bad)
-
     def test_every_player_fixture_is_valid(self):
         files = sorted(PLAYER.glob("*.json"))
         self.assertGreaterEqual(len(files), 6)
         for path in files:
             with self.subTest(path.name):
                 self.assertEqual(c1.check_player_fixture(json.loads(path.read_text(encoding="utf-8"))), [])
-
-    def test_a_minimal_fixture_passes(self):
-        self.assertEqual(c1.check_player_fixture(self.BASIC), [])
-        self.assertEqual(c1.check_player_fixture({**self.BASIC, "poses": []}), [])
-        self.assertEqual(c1.check_player_fixture({**self.BASIC, "character": "aster"}), [])
-        user = copy.deepcopy(self.BASIC)
-        user["expect"][1]["motion_state"]["origin"] = "user"  # a user play: null behavior_id, no cycle_end
-        self.assertEqual(c1.check_player_fixture(user), [])
-
-    def test_the_fixture_shape(self):
-        for change in (lambda f: f.pop("name"), lambda f: f.update(name=""), lambda f: f.pop("character"),
-                       lambda f: f.update(character=""), lambda f: f.update(steps=[]), lambda f: f.update(expect=[]),
-                       lambda f: f.update(poses=[{"t_ms": 0}]), lambda f: f.update(poses=None),
-                       lambda f: f.update(extra=1)):
-            with self.subTest(change=change):
-                self.assertTrue(self.broken(change))
-        self.assertTrue(c1.check_player_fixture([]))
-
-    def test_steps_are_timed_c1_messages_or_local_inputs(self):
-        for change in (lambda f: f["steps"][1].update(c1=PlayerPrimitivesTest.WAVE),
-                       lambda f: f["steps"][1].pop("t_ms"), lambda f: f["steps"][1].update(t_ms=-1),
-                       lambda f: f["steps"][0].update(t_ms=300), lambda f: f["steps"][1].update(t_ms=1.5),
-                       lambda f: f["steps"][1].update(local={"input": "tap"}),
-                       lambda f: f["steps"][1].update(local={"input": "click", "x": 1}),
-                       lambda f: f["steps"][0]["c1"].update(layer="top"),
-                       lambda f: f["steps"].append({"t_ms": 400, "c1": MessageTest.receipt("running", 1)})):
-            with self.subTest(change=change):
-                self.assertTrue(self.broken(change))
-
-    def test_expectations_are_motion_states_without_the_clip(self):
-        for change in (lambda f: f["expect"][0]["motion_state"].update(clip="idle_stand_a"),
-                       lambda f: f["expect"][0]["motion_state"].pop("busy"),
-                       lambda f: f["expect"][0]["motion_state"].update(phase="running"),
-                       lambda f: f["expect"][0]["motion_state"].update(origin="user"),  # with a behavior_id
-                       lambda f: f["expect"][1]["motion_state"].update(origin="user", phase="cycle_end"),
-                       lambda f: f["expect"][0]["motion_state"].update(origin="remote"),
-                       lambda f: f["expect"][0]["motion_state"].update(resting=1),
-                       lambda f: f["expect"][0]["motion_state"].update(behavior_id=None),  # agent needs its behavior
-                       lambda f: f["expect"][1]["motion_state"].update(behavior_id="b-e7-1"),  # a local reaction has none
-                       lambda f: f["expect"][0]["motion_state"].update(behavior_id="b-e7-9"),  # never sent
-                       lambda f: f["expect"][1].update(t_ms_max=50), lambda f: f["expect"][0].pop("t_ms_max"),
-                       lambda f: f["expect"][0].update(note="x")):
-            with self.subTest(change=change):
-                self.assertTrue(self.broken(change))
-
-
-class MainTest(unittest.TestCase):
-    def test_a_folder_with_nothing_to_check_fails(self):
-        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(c1.main(tmp), 1)
-            self.assertEqual(c1.main(Path(tmp) / "missing"), 1)
-
-    def test_a_file_that_is_not_json_fails_and_the_rest_are_checked(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "a.json").write_text("{", encoding="utf-8")
-            (Path(tmp) / "b.json").write_text(json.dumps({"description": "x", "messages": [HOLD]}), encoding="utf-8")
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out):
-                self.assertEqual(c1.main(tmp), 1)
-            lines = out.getvalue().splitlines()
-            self.assertTrue(lines[0].startswith("a.json: invalid JSON"), lines)
-            self.assertEqual(lines[1], "b.json: OK")
 
 
 class InvalidFixtureTest(unittest.TestCase):

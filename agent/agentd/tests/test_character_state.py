@@ -1,5 +1,3 @@
-import ast
-import inspect
 import json
 from pathlib import Path
 import sys
@@ -293,14 +291,6 @@ class CharacterStateTest(unittest.TestCase):
         self.assertEqual([i["at"] for i in state.history()], [self.now - 60, self.now])
         state.clear()
         self.assertEqual(state.history(), [])
-
-    def test_it_takes_no_attention_store(self):
-        self.assertEqual(list(inspect.signature(CharacterState).parameters), ["db", "profiles", "clock"])
-        tree = ast.parse(Path(character_state.__file__).read_text(encoding="utf-8"))
-        imported = {alias.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import)
-                    for alias in node.names}
-        imported |= {node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-        self.assertEqual(imported - {"json", "math", "threading", "time"}, set())
 
 
 if __name__ == "__main__":

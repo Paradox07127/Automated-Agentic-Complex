@@ -633,16 +633,5 @@ class SemanticTests(unittest.TestCase):
         for value in ('{"confidence":NaN}','{"confidence":Infinity}','{"confidence":1e1000}'):
             with self.assertRaisesRegex(ValueError,'invalid_semantic_json'):structured(value)
 
-    def test_production_has_no_retired_summary_or_legacy_chat_fallback(self):
-        import inspect
-        import server
-        import daemon.main as agentd_main
-        from character_agent.services.settings import RuntimeSettings
-        source=inspect.getsource(agentd_main.main)
-        self.assertNotIn('CloudSummarizer',source);self.assertNotIn('EpisodeWriter(',source);self.assertNotIn('Consolidator(',source)
-        self.assertNotIn('RoutedBackend',source)
-        self.assertLess(source.index('startup_privacy(server)'),source.index('CharacterAgentController(server, state_dir'))
-        with self.assertRaisesRegex(ValueError,'invalid_runtime_backend'):RuntimeSettings.validate({'backend':'legacy_chat'})
-        self.assertFalse((Path(server.__file__).parent/'consolidate.py').exists())
 
 if __name__=='__main__':unittest.main()

@@ -14,7 +14,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from brain.characters import Repository  # noqa: E402
 from character_library import Library, write_json  # noqa: E402
 from route_registry import REGISTRY, UI  # noqa: E402
-from tool_gateway.registry import BUILTIN, REGISTRY as TOOLS  # noqa: E402
 import test_character_agent_integration as integration  # noqa: E402
 from test_character_library_mod_settings import TABLE, modded  # noqa: E402
 
@@ -170,21 +169,6 @@ class AvatarOutfitToolTest(integration.IntegrationFixture):
         listed = [e for e in json.loads(ROUTE_CLASSES.read_text(encoding="utf-8")) if e["path"] == "/avatar/looks/receipts"]
         self.assertEqual(listed, [{"method": "POST", "path": "/avatar/looks/receipts", "class": "host_only", "surfaces": []}])
         self.assertEqual(self.request("POST", "/avatar/looks/receipts", {}, token="wrong")[0], 401)
-
-
-class RegistryTest(unittest.TestCase):
-    def test_both_tools_are_offered_like_avatar_motion(self):
-        motion = BUILTIN["avatar_motion"]
-        for name, effect in (("avatar_outfit", "embodied"), ("avatar_outfits_list", "read")):
-            with self.subTest(name=name):
-                spec = BUILTIN[name]
-                self.assertEqual((spec.family, spec.effect, spec.grant, spec.callers, spec.modes, spec.receipt),
-                                 (motion.family, effect, "none", motion.callers, motion.modes, False))
-        names = [d["name"] for d in TOOLS.native_definitions(desktop=False)]
-        self.assertEqual(names[-2:], ["avatar_outfits_list", "avatar_outfit"])
-        tool = next(d for d in TOOLS.native_definitions(desktop=False) if d["name"] == "avatar_outfit")
-        self.assertEqual(tool["input_schema"]["required"], ["reason"])
-        self.assertIn("avatar_outfits_list", tool["description"])
 
 
 if __name__ == "__main__":

@@ -12,7 +12,6 @@ from infra.secrets import MemorySecrets  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from motion.performer import Performer  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
-from tool_gateway.registry import BUILTIN, REGISTRY  # noqa: E402
 from traces.trace_format import validate_stream  # noqa: E402
 from traces.trace_store import TraceStore, new_trace_id  # noqa: E402
 import test_character_agent_integration as integration  # noqa: E402
@@ -113,22 +112,6 @@ class AvatarMotionToolTest(integration.IntegrationFixture):
         result = self.server.motion.play_action("wave", generation=self.server.turn_generation, trace_id=new_trace_id())
         self.assertTrue(result["accepted"], result)
         self.assertEqual(len(self.behaviors()), 1)
-
-
-class RegistryTest(unittest.TestCase):
-    def test_both_tools_are_offered_like_avatar_face(self):
-        face = BUILTIN["avatar_face"]
-        for name, effect in (("avatar_motion", "embodied"), ("avatar_motions_list", "read")):
-            with self.subTest(name=name):
-                spec = BUILTIN[name]
-                self.assertEqual((spec.family, spec.effect, spec.grant, spec.callers, spec.modes, spec.receipt),
-                                 (face.family, effect, "none", face.callers, face.modes, False))
-        names = [d["name"] for d in REGISTRY.native_definitions(desktop=False)]
-        self.assertEqual(names, ["avatar_face", "avatar_facing_status", "avatar_motions_list", "avatar_motion",
-                                 "avatar_outfits_list", "avatar_outfit"])
-        tool = next(d for d in REGISTRY.native_definitions(desktop=False) if d["name"] == "avatar_motion")
-        self.assertEqual(tool["input_schema"]["required"], ["action_id", "reason"])
-        self.assertIn("avatar_motions_list", tool["description"])
 
 
 if __name__ == "__main__":

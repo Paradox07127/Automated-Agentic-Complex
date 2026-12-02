@@ -182,8 +182,6 @@ class ObservationService:
         self.listeners=[]  # callables(character_id, body) told of each committed analysis; shared with the scopes
         self.reading=frozenset()  # ids of the frames the running analysis reads; set on the owner
         self._restore_permissions()
-        self._restore_input_identity()
-        self._restore_hook_previews()
         with self.lock:
             old=self.db.execute('SELECT body FROM observation_analyses WHERE character_id=? ORDER BY rowid DESC LIMIT 1',(self.character,)).fetchone()
             pending=self.db.execute('SELECT 1 FROM observation_frames WHERE character_id=? LIMIT 1',(self.character,)).fetchone()
@@ -381,18 +379,6 @@ class ObservationService:
         if origin not in ('input_event','selection') or metadata.get('id') is None: return None
         return digest([character,origin,key,metadata,content_hash])
 
-    def _restore_input_identity(self):
-        with self.lock:
-            rows=self.db.execute("SELECT f.id,f.character_id,f.origin,f.source_key,f.metadata,f.content_hash FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE f.origin IN ('input_event','selection') ORDER BY (p.id IS NULL),f.rowid").fetchall()
-            for ident,character,origin,key,raw,content_hash in rows:
-                fingerprint=self._input_fingerprint(character,origin,key,json.loads(raw),content_hash)
-                if fingerprint is None: continue
-                self.db.execute('INSERT OR IGNORE INTO observation_input_identity VALUES(?,?)',(fingerprint,ident))
-                canonical=self.db.execute('SELECT observation_id FROM observation_input_identity WHERE fingerprint=?',(fingerprint,)).fetchone()[0]
-                if canonical!=ident: self.db.execute('INSERT OR REPLACE INTO observation_aliases VALUES(?,?)',(ident,canonical))
-            self._settle_aliases()
-            self.db.commit()
-
     def _settle_aliases(self):
         # Raw revisions and original analysis receipts remain intact. Only
         # exact replays share the already completed interpretation receipt.
@@ -408,20 +394,12 @@ class ObservationService:
                 ident=row[0]
         return ident
 
-    def _restore_hook_previews(self):
-        with self.lock:
-            rows=self.db.execute("SELECT f.id,f.character_id,f.metadata,c.text FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash WHERE json_extract(f.metadata,'$.kind') IN ('agent','prompt') AND NOT EXISTS (SELECT 1 FROM observation_aliases a WHERE a.id=f.id)").fetchall()
-        for ident,character,raw,text in rows:
-            try: metadata=json.loads(raw)
-            except ValueError: continue  # SQLite also accepts JSON5 that json.loads refuses; one bad row must not stop startup
-            self._link_hook_preview(ident,{**metadata,'value':text},character=character)
-
-    def _link_hook_preview(self, ident, event, *, character=None):
+    def _link_hook_preview(self, ident, event):
         kind={'tool':'tool_end','stop':'stop','subagent':'subagent_stop'}.get(event.get('role')) if event.get('kind')=='agent' else 'prompt_submit' if event.get('kind')=='prompt' else None
         if kind is None: return
         key=digest(['live_hook',event.get('app'),event.get('label'),kind,event.get('subrole') if kind=='tool_end' else None])
         with self.lock:
-            rows=self.db.execute('SELECT f.id,c.text FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash WHERE f.character_id=? AND f.source_key=? AND f.at=?',(character or self.character,key,event['ts'])).fetchall()
+            rows=self.db.execute('SELECT f.id,c.text FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash WHERE f.character_id=? AND f.source_key=? AND f.at=?',(self.character,key,event['ts'])).fetchall()
             if len(rows)!=1 or rows[0][0]==ident: return
             value=event['value']
             def contains_prefix(obj):

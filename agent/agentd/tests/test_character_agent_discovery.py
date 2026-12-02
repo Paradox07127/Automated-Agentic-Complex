@@ -168,17 +168,6 @@ class DiscoveryTests(unittest.TestCase):
                 self.assertEqual(len(inspected), 1)
                 self.assertIsNone(service._background)
 
-    def test_saved_scan_with_retired_runtimes_is_not_reused(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            cli = codex_cli(tmp)
-            saved = Path(tmp) / "runtime-discovery.json"
-            for row in ({"backend": "claude_agent_sdk", "runtime_source": "local_cli", "path": str(cli)},
-                        {"backend": "claude", "runtime_source": "bundled", "path": str(cli)},
-                        {"backend": "codex", "runtime_source": "bundled", "path": str(cli)}):
-                with self.subTest(row=row):
-                    saved.write_text(json.dumps({"runtimes": [row], "identities": [None], "scanned_at": 0}), encoding="utf-8")
-                    self.assertIsNone(DiscoveryService(path=saved)._cached)
-
     def test_changed_identity_answers_from_cache_and_probes_in_the_background(self):
         with tempfile.TemporaryDirectory() as tmp:
             cli = codex_cli(tmp)

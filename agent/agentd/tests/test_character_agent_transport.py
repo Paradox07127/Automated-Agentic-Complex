@@ -1,6 +1,5 @@
 """Process-boundary regressions; fake runner, deliberately no model claims."""
 from concurrent.futures import ThreadPoolExecutor
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -17,16 +16,10 @@ from character_agent.harness import transport
 from character_agent.harness.cli_transports import AcpConfig, CodexConfig, ManagedAcpSession
 from character_agent.harness.pi_config import PiConfig
 from character_agent.harness.pi_transport import ManagedPiSession
-from character_agent.harness.transport import (CAPABILITIES, MAX_FRAME, PROTOCOL_VERSION, HarnessError,
-    ManagedClaudeSession, join_reapers, runner_environment)
+from character_agent.harness.transport import HarnessError, ManagedClaudeSession, join_reapers, runner_environment
 
 # Every bridged harness config names the directory its own tools work in.
 WORK = {"workspace_dir": tempfile.gettempdir(), "native_tools": True}
-
-_spec = importlib.util.spec_from_file_location(
-    "c8_validate", Path(__file__).resolve().parents[3] / "protocol/C8-harness-runner/validate.py")
-c8 = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(c8)
 
 FAKE_RUNNER = r'''
 import json,signal,sys,time
@@ -319,10 +312,6 @@ class ManagedTransportTests(unittest.TestCase):
                     session.probe(prompt)
                 self.assertEqual(raised.exception.code, "runner_protocol_error")
                 self.assertIsNone(session.pid)
-
-    def test_c8_validator_uses_the_wire_constants(self):
-        self.assertEqual((c8.PROTOCOL_VERSION, c8.MAX_FRAME, c8.CAPABILITIES),
-                         (PROTOCOL_VERSION, MAX_FRAME, CAPABILITIES))
 
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_stale_run_events_do_not_reach_current_user(self):

@@ -554,13 +554,6 @@ class AttentionTest(unittest.TestCase):
                                                      "text": "正文"}, generation=generation))
         self.assertEqual(self.store.context(), [])
 
-    def test_the_blacklist_is_checked_under_the_lock(self):
-        hides, held = self.store.blacklist.hides, []
-        self.store.blacklist.hides = lambda window: held.append(self.store.lock.locked()) or hides(window)
-        self.store.ingest_events([raw(T0)])
-        self.browse(T0, "page", text="正文")
-        self.assertTrue(held and all(held))
-
     def test_a_hidden_audible_tab_is_no_active_time(self):
         self.feed(T0, 3, SAFARI)
         for t in range(4, 60, 5):

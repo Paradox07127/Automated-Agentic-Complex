@@ -417,22 +417,6 @@ class ObservationTests(unittest.TestCase):
         restarted=ObservationService(self.c);restarted.ingest_inputs(events)
         self.assertEqual(restarted.backlog_count(),26)
 
-    def test_upgrade_aliases_exact_old_replays_without_deleting_evidence(self):
-        self.ready();event={'id':4,'ts':time.time(),'kind':'value','app':'Editor','value':'Compile failed'}
-        self.o.ingest_inputs([event]);first=self.o.latest()[0]['id']
-        # Reproduce old releases' A,B,A replay rows, including a processed copy.
-        duplicate='obs-'+'b'*32
-        self.db.execute('INSERT INTO observation_frames SELECT ?,character_id,at,origin,source_key,revision,consent_epoch,requires,metadata,content_hash,previous_id FROM observation_frames WHERE id=?',(duplicate,first))
-        self.db.execute('INSERT INTO observation_processed VALUES(?,?,?)',(duplicate,'old-analysis',time.time()))
-        self.db.execute('DELETE FROM observation_input_identity');self.db.commit()
-        restarted=ObservationService(self.c)
-        self.assertEqual(restarted.backlog_count(),0)
-        self.assertEqual(restarted.get(first)['text'],restarted.get(duplicate)['text'])
-        self.assertEqual(self.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0],2)
-        self.assertEqual(self.db.execute('SELECT count(*) FROM observation_processed').fetchone()[0],2)
-        restarted.clear();self.assertEqual(self.db.execute('SELECT count(*) FROM observation_input_identity').fetchone()[0],0)
-        self.assertEqual(self.db.execute('SELECT count(*) FROM observation_aliases').fetchone()[0],0)
-
     def test_input_batch_uses_budget_and_full_short_events_instead_of_eight_slots(self):
         self.ready();now=time.time()
         for i in range(100): self.o.ingest_inputs([{'id':i,'ts':now,'kind':'value','app':'Editor','value':f'Compile failed at step {i}'}])
@@ -619,10 +603,6 @@ class ObservationTests(unittest.TestCase):
             previews=[r for r in self.o.latest() if r['metadata']['kind']=='agent']
             self.assertEqual(self.o.evidence_unit(previews[0]['id']),sources[0]['id'])
             self.assertTrue(self.o.read(previews[0]['id'])['text'].startswith('echo '))
-            self.db.execute('DELETE FROM observation_aliases');self.db.commit()
-            restarted=ObservationService(self.c)
-            self.assertEqual(restarted.evidence_unit(previews[0]['id']),sources[0]['id'])
-            self.assertEqual(self.actions(),1)
             attention._secure=True
             self.server.record_agent_event(normalize_codex({**body,'hook_event_name':'PostToolUse','session_id':'secure'}),body)
             self.assertEqual(len(self.o.latest()),2)
@@ -691,42 +671,6 @@ class ObservationTests(unittest.TestCase):
                 self.assertEqual(self.db.execute('SELECT count(*) FROM '+table).fetchone()[0],0,table)
             self.assertIsNone(self.o.ingest_hook(event,body,typed_generation=attention.typed_generation))
         finally: attention.db.close();self.server.attention=None
-
-    def test_restart_skips_hook_body_that_is_not_json(self):
-        self.ready();attention=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
-        body={'session_id':'live-test','cwd':str(self.root),'tool_name':'exec_command',
-            'tool_input':{'command':'echo done'},'tool_response':'ok'}
-        try:
-            self.server.record_agent_event(normalize_codex({**body,'hook_event_name':'PostToolUse'}),body)
-            self.o.ingest_inputs(attention.recent_events(time.time()-600))
-            source=next(r for r in self.o.latest() if r['metadata']['kind']!='agent')
-            self.db.execute('DELETE FROM observation_aliases')
-            self.db.execute('UPDATE observation_content SET text=? WHERE hash=(SELECT content_hash FROM observation_frames WHERE id=?)',('{"x": "bad \\q escape"}',source['id']))
-            self.db.commit()
-            restarted=ObservationService(self.c)
-            self.assertEqual(self.db.execute('SELECT count(*) FROM observation_aliases').fetchone()[0],0)
-            self.assertEqual(self.actions(),2)
-        finally: attention.db.close();self.server.attention=None
-
-    def test_historical_invalid_hook_json_does_not_block_start_or_remove_evidence(self):
-        self.ready();attention=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
-        body={'session_id':'legacy-invalid','cwd':str(self.root),'tool_name':'exec_command',
-              'tool_input':{'command':'echo retained'},'tool_response':'line\nalice@example.com\nEND'}
-        try:
-            self.server.record_agent_event(normalize_codex({**body,'hook_event_name':'PostToolUse'}),body)
-            full=self.o.latest()[0]
-            self.assertEqual(json.loads(full['text'])['tool_response'],'line\n[已遮蔽:邮箱]\nEND')
-            self.o.ingest_inputs(attention.recent_events(time.time()-600))
-            preview=next(r for r in self.o.latest() if r['metadata']['kind']=='agent')
-            legacy='{"tool_response":"retained\\[已遮蔽:邮箱] END"}'
-            self.db.execute('UPDATE observation_content SET text=? WHERE hash=?',(legacy,full['content_hash']))
-            self.db.execute('DELETE FROM observation_aliases');self.db.commit()
-            restarted=ObservationService(self.c)
-            self.assertEqual(restarted.get(full['id'])['text'],legacy)
-            self.assertEqual(restarted.get(preview['id'])['text'],preview['text'])
-            self.assertEqual(self.actions(),2)
-            self.assertEqual(restarted.evidence_unit(preview['id']),preview['id'])
-        finally:attention.db.close();self.server.attention=None
 
     def test_switched_away_queue_finishes_in_its_own_role_without_mutating_selection(self):
         self.ready();old_character=self.server.character;old=self.source()

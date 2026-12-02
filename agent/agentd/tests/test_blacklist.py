@@ -1,7 +1,6 @@
 import json
 import os
 from pathlib import Path
-import re
 import sys
 import tempfile
 import threading
@@ -83,9 +82,7 @@ class BlacklistTest(unittest.TestCase):
         self.assertEqual(blacklist.scrub({"app": "Endfield", "bundle_id": bundle, "title": "private"}), HIDDEN)
         self.assertFalse(blacklist.hides({"app": "Fixture", "bundle_id": "local.agenticcomplex.controlfixture"}))
         # On Windows the helper's app_id of the packaged exe: its lower-case name.
-        packager = (Path(__file__).resolve().parents[3] / "tools/release/package_windows.py").read_text(encoding="utf-8")
-        [executable] = re.findall(r"^EXECUTABLE = '([^']+)'$", packager, re.M)
-        windows = {"app": "Agentic Complex", "bundle_id": executable.lower(), "title": "private"}
+        windows = {"app": "Agentic Complex", "bundle_id": "agentic complex.exe", "title": "private"}
         self.assertTrue(blacklist.hides(windows))
         self.assertEqual(blacklist.scrub(windows), HIDDEN)
         self.assertEqual(self.path.read_bytes(), before, "existing user blacklist is not rewritten")

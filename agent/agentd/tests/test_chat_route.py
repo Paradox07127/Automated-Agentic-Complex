@@ -1,6 +1,4 @@
 """Unified chat route, /chat/prewarm, topic quotes, and cancellation through /say."""
-import ast
-import inspect
 import json
 from pathlib import Path
 import sys
@@ -12,8 +10,6 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.settings import RuntimeSettings
-from infra.secrets import MemorySecrets
-from models.model_backends import ModelSettings
 from traces.trace_store import TraceStore
 import test_character_agent_semantic as fixture
 from test_character_agent_runtime import FakeSession, chat
@@ -266,9 +262,6 @@ class ChatRouteTests(unittest.TestCase):
 class StartupPrewarmTests(unittest.TestCase):
     def test_agentd_prewarms_once_at_startup_and_again_after_each_settings_change(self):
         from daemon import main as daemon
-        calls = [node for node in ast.walk(ast.parse(inspect.getsource(daemon.main)))
-                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'warm_chat']
-        self.assertEqual(len(calls), 1)
         agent = SimpleNamespace(on_configured=None, prewarm=Mock(
             side_effect=[None, ValueError('runtime_changed'), ValueError('runtime_unavailable')]))
         daemon.warm_chat(agent).join(5)

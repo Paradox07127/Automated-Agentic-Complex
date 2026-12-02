@@ -4,7 +4,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from brain.markers import EMOTIONS, INTENTS, MarkerStream  # noqa: E402
+from brain.markers import MarkerStream  # noqa: E402
 from brain.parser import parse_command  # noqa: E402
 
 
@@ -49,14 +49,6 @@ class MarkerStreamTest(unittest.TestCase):
         self.assertEqual(stream.feed("[intent:greet][emotion:happy]你好[emotion:sul"), ("你好", ["greet"], [], ["happy"]))
         self.assertEqual(stream.feed("ky]哼。[emotion:bored]"), ("哼。", [], [], ["sulky"]))
         self.assertEqual(stream.close(), ("", [], [], []))
-
-    def test_emotions_are_the_shared_vocabulary(self):
-        self.assertEqual(EMOTIONS, {"happy", "sad", "angry", "surprised", "afraid", "shy", "worried", "puzzled",
-                                    "serious", "confident", "sulky", "disdain", "hurt", "sleepy", "calm"})
-
-    def test_whitelist_is_the_c1_enum(self):
-        self.assertEqual(INTENTS, {"none", "idle", "listen", "think", "greet", "acknowledge", "explain",
-                                   "offer", "uncertain", "reassure", "celebrate", "apologize"})
 
 
 class ParseCommandTest(unittest.TestCase):

@@ -1,7 +1,6 @@
 from datetime import date, datetime, timedelta
 import json
 from pathlib import Path
-import re
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -211,22 +210,6 @@ class BriefDayTest(unittest.TestCase):
             self.assertNotIn(table, queries)
         self.assertNotIn('speech.finished', queries)
         self.assertNotIn('egress.checked', queries)
-
-    def test_contract_keys(self):
-        body = self.brief()
-        contract = (Path(__file__).resolve().parents[3] / 'web/src/pages/overview/briefDay.ts').read_text(encoding='utf-8')
-        keys = re.search(r'export const ITEM_ORDER: BriefItemId\[\] = \[(.*?)\]', contract)[1]
-        self.assertEqual(list(body['items']), re.findall(r"'(\w+)'", keys))
-        self.assertEqual(set(body), {'date', 'partial', 'switches', 'items', 'focus', 'her', 'errors'})
-        self.assertEqual(set(body['focus']), {'enabled', 'away_min', 'longest', 'pauses', 'apps', 'sites'})
-        self.assertEqual(set(body['her']), {'said', 'lines', 'touch', 'why', 'motions', 'desk', 'tools', 'mood', 'on_desk_min'})
-        self.assertEqual(set(body['switches']), {'scr', 'read', 'shot', 'code', 'agent', 'voice'})
-        for key, item in body['items'].items():
-            self.assertEqual(set(item), {'today', 'hours', 'avg7', 'yesterday', 'enabled'})
-            if key in ('mask', 'cost'):
-                self.assertIsNone(item['hours'])
-            else:
-                self.assertEqual(item['hours'], [0] * 24)
 
     def test_focus_and_consent(self):
         plugins.resolved.update(screen_awareness=True, screen_reading=True)

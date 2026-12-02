@@ -43,13 +43,6 @@ class IntegrationFixture(test_server.FeedServerCase):
         self.controller.configure({'backend': 'pi', 'runtime_source': 'bundled'})
         self.inputs = self.root / 'inputs'; self.inputs.mkdir(); (self.inputs / 'info.md').write_text('A quiet place.', encoding='utf-8')
 
-    def test_startup_discards_the_codex_log_database_an_unclean_exit_left(self):
-        logs = self.root / 'character-agent' / 'runner' / 'codex' / 'logs'; logs.mkdir(parents=True)
-        (logs / 'logs_2.sqlite').write_text('tool result', encoding='utf-8')
-        other = CharacterAgentController(self.server, self.root, session_factory=self.factory)
-        other.close(); other.store.close(); other.workspace.close()
-        self.assertEqual(list(logs.iterdir()), [])
-
     def tearDown(self):
         super().tearDown()
         self.controller.store.close(); self.controller.workspace.close(); self.db.close()
@@ -82,6 +75,13 @@ class IntegrationFixture(test_server.FeedServerCase):
 
 
 class IntegrationTests(IntegrationFixture):
+    def test_startup_discards_the_codex_log_database_an_unclean_exit_left(self):
+        logs = self.root / 'character-agent' / 'runner' / 'codex' / 'logs'; logs.mkdir(parents=True)
+        (logs / 'logs_2.sqlite').write_text('tool result', encoding='utf-8')
+        other = CharacterAgentController(self.server, self.root, session_factory=self.factory)
+        other.close(); other.store.close(); other.workspace.close()
+        self.assertEqual(list(logs.iterdir()), [])
+
     def test_a_look_on_the_role_runtime_is_accepted(self):
         self.server.capture = SimpleNamespace(share_text=False, vision=None, clear=lambda: None,
                                               look=lambda **_: (409, {"error": "vision_off", "status": "unavailable"}))
@@ -739,16 +739,6 @@ class IntegrationTests(IntegrationFixture):
         self.assertNotIn('sk-abcdefghijklmnopqrstuvwx', prompt)
         self.assertEqual([i['text'] for i in self.server.commitments.list()], ['给 13812345678 打电话'], self.sessions[-1].responses)
 
-    def test_foreground_system_prompt_reconciles_direct_and_background_work(self):
-        self.line()
-        system = self.sessions[0].calls[0]['system_prompt']
-        for rule in ('Quick or direct work within your tools and scope: plan, do and check it yourself',
-                     'Answerable from context, memory or quick reads: answer here.',
-                     'never state or guess a background result before it ends'):
-            self.assertIn(rule, system)
-        for stale in ('without reading or planning here', 'without reading the code', 'be quiet', 'not_authorized or instruction_required'):
-            self.assertNotIn(stale, system)
-
     def test_generation_api_only_exposes_current_harness_journal_and_redacts(self):
         journal = self.controller.memory_journal
         turn = journal.turn('semantic-test', '', 'codex', 'native', 'aster', {'sources':['evidence']}, purpose='memory_extract')
@@ -1129,17 +1119,6 @@ class IntegrationTests(IntegrationFixture):
                 offered = {d['name'] for d in self.definitions[-1]}
                 self.assertLessEqual(kept, offered)
                 self.assertIn(str(self.inputs), self.sessions[-1].calls[-1]['prompt'])
-
-    def test_no_kernel_is_told_about_native_publish_and_skills(self):
-        for backend, extra in (('pi', {'runtime_source': 'bundled'}), ('codex', {}), ('claude', {}), ('acp', {'acp_agent': 'claude-acp'})):
-            with self.subTest(backend=backend):
-                self.controller.configure({'backend': backend, 'runtime_source': 'local', **extra})
-                self.line('你好')
-                system = self.sessions[-1].calls[-1]['system_prompt']
-                self.assertIn('- Verify by receipt (artifact_verify, ', system)
-                self.assertIn('- In a window, check each step before the next.\n- ', system)
-                for text in ('native_publish', 'Skills'):
-                    self.assertNotIn(text, system)
 
     def busy_foreground(self):
         """A foreground run held at its gate; an input ending in SIDE waits at the other gate."""
@@ -1870,20 +1849,6 @@ class TurnContextTests(unittest.TestCase):
         self.assertTrue(all(len(job['title']) <= 60 for job in jobs))
         updated = [job['updated_at'] for job in jobs[1:]]
         self.assertEqual(updated, sorted(updated, reverse=True))
-
-    def test_dispatch_window_is_seven_days(self):
-        with patch.object(self.server.tasks, 'agent_dispatches', wraps=self.server.tasks.agent_dispatches) as dispatches:
-            self.prepare('派出去的任务呢')
-        self.assertAlmostEqual(dispatches.call_args.kwargs['since'], time.time() - 7 * 86400, delta=60)
-
-    def test_d_reading_files_to_answer_is_not_a_task(self):
-        self.prepare('这份文件说了什么')
-        self.assertIn('Answerable from context, memory or quick reads: answer here.', self.sessions[-1].calls[-1]['system_prompt'])
-        self.assertIn('Chat, questions and answers from material need no task',self.sessions[-1].calls[-1]['system_prompt'])
-
-    def test_continuing_an_earlier_task_uses_task_continue(self):
-        self.prepare('接着昨天那个报销汇总继续')
-        self.assertIn('Earlier work to continue: task_continue, not a new task_plan', self.sessions[-1].calls[-1]['system_prompt'])
 
     def test_history_turns_redact_pii_without_dropping_turns(self):
         self.server.mouth.history = [

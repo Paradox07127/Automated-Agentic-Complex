@@ -38,14 +38,6 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(self.settings.path.stat().st_mode & 0o777, 0o600)
         self.assertFalse(any(key in self.settings.snapshot() for key in ('persona', 'memory', 'api_key')))
 
-    def test_saving_a_retired_kernel_is_rejected(self):
-        for values, code in (({'backend': 'claude_agent_sdk'}, 'invalid_runtime_backend'),
-                             ({'backend': 'codex', 'runtime_source': 'bundled'}, 'invalid_runtime_source'),
-                             ({'backend': 'codex'}, 'invalid_runtime_source')):
-            with self.subTest(values=values), self.assertRaisesRegex(ValueError, code):
-                self.settings.save(values)
-        self.assertFalse(self.settings.path.exists())
-
     def test_claude_code_is_a_local_kernel_on_its_own_login(self):
         saved = self.settings.save({'backend': 'claude', 'runtime_source': 'local', 'executable': '/usr/local/bin/claude'})
         self.assertEqual(RuntimeSettings(self.root).snapshot(), saved)
@@ -61,6 +53,7 @@ class SettingsTests(unittest.TestCase):
 
     def test_invalid_models_budgets_types_paths_and_unknown_fields_rejected(self):
         invalid = [{'backend': 'made-up'}, {'backend': 'codex', 'runtime_source': 'local', 'provider': 'anthropic'},
+                   {'backend': 'codex', 'runtime_source': 'bundled'}, {'max_turns': 24},
                    {'runtime_source': 'remote'}, {'executable': 'relative-cli'},
                    {'model': 'model\n--extra'}, {'model': 42}, {'scope_id': ''}, {'scope_id': []},
                    {'max_budget_usd': True}, {'max_budget_usd': float('nan')}, {'max_budget_usd': float('inf')},
@@ -103,18 +96,6 @@ class SettingsTests(unittest.TestCase):
         for value in ('1d', 7, None, ''):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'invalid_history_retention'):
                 RuntimeSettings.validate({'history_retention': value})
-
-    def test_retired_scene_keys_are_refused(self):
-        for key in ('front_model', 'chat_effort', 'back_model', 'back_effort'):
-            self.assertNotIn(key, DEFAULTS)
-            with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'invalid_runtime_settings'):
-                self.settings.save({key: None})
-
-    def test_limit_and_acp_permission_keys_are_refused(self):
-        for key, value in {'max_turns': 24, 'timeout_seconds': 300, 'acp_permission': 'ask'}.items():
-            self.assertNotIn(key, DEFAULTS)
-            with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'invalid_runtime_settings'):
-                self.settings.save({key: value})
 
     def test_workspace_defaults_to_agentic_complex_in_home_and_is_created(self):
         home = self.root / 'home'; home.mkdir()

@@ -56,8 +56,7 @@ class History:
     def __init__(self, db, lock=None, clock=time.time, *, character_id=_DEFAULT_CHARACTER, catalog=characters):
         self.db, self.clock = db, clock
         self.lock = threading.Lock() if lock is None else lock
-        default_character = catalog.default()
-        self.conversations = Conversations(self, default_character if character_id is _DEFAULT_CHARACTER else character_id, default_character)
+        self.conversations = Conversations(self, catalog.default() if character_id is _DEFAULT_CHARACTER else character_id)
         with self.lock:  # rows written before the index existed
             rows = self.db.execute(f"SELECT id, user_text, reply FROM history_turns WHERE {HEARD}"
                                    " AND id NOT IN (SELECT rowid FROM history_fts)").fetchall()
@@ -192,22 +191,12 @@ class History:
 
 # Persisted role conversations.
 class Conversations:
-    def __init__(self, history, character_id, default_character):
+    def __init__(self, history, character_id):
         self.history = history
         self.db, self.lock = history.db, history.lock
         self.character_id = character_id
-        with self.lock, self.db:
-            if 'character_id' not in {r[1] for r in self.db.execute('PRAGMA table_info(conversations)')}:
-                self.db.execute("ALTER TABLE conversations ADD COLUMN character_id TEXT")
-                self.db.execute("UPDATE conversations SET character_id=COALESCE(("
-                                "SELECT h.character_id FROM conversation_turns t JOIN history_turns h USING(event_id)"
-                                " WHERE t.conversation_id=conversations.id GROUP BY h.character_id"
-                                " ORDER BY COUNT(*) DESC,h.character_id LIMIT 1),?) WHERE character_id IS NULL",
-                                (default_character,))
-            self.db.execute("INSERT OR REPLACE INTO conversation_settings SELECT 'active:' || c.character_id,c.id"
-                            " FROM conversations c JOIN conversation_settings s ON s.value=c.id WHERE s.key='active'")
-            self.db.execute("DELETE FROM conversation_settings WHERE key='active'")
-            if character_id is not None:
+        if character_id is not None:
+            with self.lock, self.db:
                 self._active(character_id)
 
     def _selected(self, character_id):

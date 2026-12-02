@@ -1,16 +1,11 @@
 """Character-owned topics and shared or private user facts at their product boundaries."""
 import json
-from pathlib import Path
 import sqlite3
-import tempfile
 import threading
 import unittest
 from unittest.mock import Mock, patch
 
 import test_character_agent_semantic as semantic
-from brain import characters
-from infra.store import open_store
-from personal.history import History
 from test_plugin_routes import request
 
 
@@ -277,32 +272,3 @@ class OwnershipTest(unittest.TestCase):
                          [('our private joke', 'birch'), ('I take the train', None)])
 
 
-class MigrationTest(unittest.TestCase):
-    def test_old_conversations_acquire_owners_on_open(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / 'old.sqlite'
-            db = sqlite3.connect(path)
-            db.executescript("""
-                CREATE TABLE conversations(id TEXT PRIMARY KEY,title TEXT NOT NULL,pinned INTEGER DEFAULT 0,
-                    archived INTEGER DEFAULT 0,revision INTEGER DEFAULT 1,created_at REAL NOT NULL);
-                CREATE TABLE conversation_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
-                CREATE TABLE conversation_turns(event_id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL);
-                CREATE TABLE history_turns(id INTEGER PRIMARY KEY,event_id TEXT UNIQUE,turn_id TEXT,source TEXT,
-                    character_id TEXT,persona_revision TEXT,user_text TEXT,reply TEXT,state TEXT,started_at REAL,
-                    ended_at REAL,raw_reply TEXT,resume_run_id TEXT);
-                INSERT INTO conversations(id,title,created_at) VALUES ('mixed','mixed',1),('empty','empty',1);
-                INSERT INTO conversation_settings VALUES ('active','mixed');
-                INSERT INTO history_turns(event_id,character_id) VALUES ('1','aster'),('2','aster'),('3','birch');
-                INSERT INTO conversation_turns VALUES ('1','mixed'),('2','mixed'),('3','mixed');
-            """)
-            db.close()
-            db = open_store(path)
-            try:
-                history = History(db, character_id="aster")
-                self.assertEqual(history.conversations.active, "mixed")
-                self.assertIn('character_id', [r[1] for r in db.execute('PRAGMA table_info(conversations)')])
-                self.assertEqual(dict(db.execute("SELECT id,character_id FROM conversations WHERE id IN ('mixed','empty')")),
-                                 {'mixed': 'aster', 'empty': characters.default()})
-                self.assertIsNone(db.execute("SELECT value FROM conversation_settings WHERE key='active'").fetchone())
-            finally:
-                db.close()

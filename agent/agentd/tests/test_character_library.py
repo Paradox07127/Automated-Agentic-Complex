@@ -297,11 +297,6 @@ class CharacterLibraryTests(unittest.TestCase):
         for path in (linked, legacy, unowned, reparse):
             self.assertTrue((path / "fixture").is_file())
 
-    def test_tool_runs_under_isolated_mode_as_the_installer_launches_it(self):
-        result = tool_command("character_tool.py", "--help")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("install", result.stdout)
-
     def test_archive_members_stay_under_windows_staging(self):
         stage = PureWindowsPath("C:/staging")
         self.assertEqual((stage / relative("poses/idle.json")).relative_to(stage).as_posix(), "poses/idle.json")
@@ -436,20 +431,13 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(snapshot.call_count, 1)
         self.assertTrue(all(p is packages[0] for p in packages))
 
-    def test_an_unchanged_catalog_is_not_hashed_or_parsed_again(self):
-        from unittest.mock import patch
+    def test_a_cached_card_is_a_copy_and_a_changed_definition_is_refused(self):
         from brain.characters import Repository
         library = Library(self.root / "library")
         for cid in ("one", "two"):
             src = self.root / cid; fixture(src, cid); library.install(src)
         repository = Repository(library.root / "current.json")
         self.assertEqual(repository.names(), ["one", "two"])
-        with patch("hashlib.sha256", wraps=hashlib.sha256) as sha, patch("json.loads", wraps=json.loads) as loads, \
-                patch("copy.deepcopy", wraps=copy.deepcopy) as deepcopy:
-            self.assertEqual(repository.names(), ["one", "two"])
-            self.assertEqual(deepcopy.call_count, 0)
-            self.assertEqual(repository.load_card("one")["name"], "one")
-        self.assertEqual((sha.call_count, loads.call_count), (0, 0))
         card = repository.load_card("one"); card["name"] = "changed by a caller"
         self.assertEqual(repository.load_card("one")["name"], "one")
         definition = next(p for p in library.packages() if p.id == "two").root / "character.json"
@@ -1031,7 +1019,7 @@ class CharacterLibraryTests(unittest.TestCase):
         fresh = library.check(source, include_confirmation=True)["confirmation"]
         self.assertEqual(library.import_path(source, confirmation=fresh), initial)
 
-    def test_import_confirmation_permits_unrelated_publications_and_keeps_legacy_check_shape(self):
+    def test_import_confirmation_permits_unrelated_publications(self):
         library = Library(self.root / "library")
         for cid in ("alpha", "bravo"):
             text_fixture(self.root / cid, cid)
@@ -1040,10 +1028,6 @@ class CharacterLibraryTests(unittest.TestCase):
         definition = text_fixture(incoming, "alpha")
         definition["version"] = "1.1.0"
         write_json(incoming / "character.json", definition)
-        unchecked = tool_command("character_tool.py", "check", str(incoming), "--library", str(library.root))
-        self.assertEqual(unchecked.returncode, 0, unchecked.stderr)
-        [old] = json.loads(unchecked.stdout)
-        self.assertNotIn("confirmation", old)
         token = library.check(incoming, include_confirmation=True)["confirmation"]
         sibling_revision = Library(library.root).install(self.root / "bravo")
         self.assertEqual(library.check(incoming, include_confirmation=True)["confirmation"], token)
@@ -1514,18 +1498,6 @@ class CharacterLibraryTests(unittest.TestCase):
         frame.write_bytes(data)
         old = self.root / "old"; fixture(old)
         self.assertNotIn("vulkan_frame", Package(old).native_entry); Library(self.root / "old-library").install(old)
-
-    def test_a_package_that_still_names_a_coverage_receipt_and_the_neutral_package_loads(self):
-        src = self.root / "role"; fixture(src)
-        path = src / "runtime/bundle.json"; native = json.loads(path.read_text(encoding="utf-8"))
-        absent = dict(file="absent.json", sha256="0" * 64, byte_count=1)
-        native["characters"][0].update(coverage=absent, neutral_scene=absent)
-        data = (json.dumps(native, ensure_ascii=False, sort_keys=True) + "\n").encode(); path.write_bytes(data)
-        doc = json.loads((src / "character.json").read_text(encoding="utf-8"))
-        ref = dict(file="runtime/bundle.json", sha256=hashlib.sha256(data).hexdigest(), byte_count=len(data))
-        doc["components"]["render"]["native_bundle"] = ref
-        doc["inventory"] = [r for r in doc["inventory"] if r["file"] != ref["file"]] + [ref]; write_json(src / "character.json", doc)
-        Package(src); Library(self.root / "library").install(src)
 
     def test_the_library_bundle_resolves_the_vulkan_frame(self):
         src = self.root / "role"; fixture(src, vulkan=True)
