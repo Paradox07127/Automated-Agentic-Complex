@@ -35,7 +35,7 @@ interface CardBase {
 }
 
 /** `done` / `brief` come from feed announces; `resume` follows a role-approval answer that agentd saved with `resume_required`;
- *  `usage` is the day's first crossing of 80% of the cost cap or of the token cap, once for each. */
+ *  `usage` is the day's first crossing of 80% of the cost cap or the token cap, whichever comes first. */
 export type NoticeVariant = 'reminder' | 'look' | 'done' | 'brief' | 'resume' | 'usage';
 
 export type StackCard =

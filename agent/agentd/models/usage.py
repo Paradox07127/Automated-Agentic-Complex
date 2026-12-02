@@ -86,7 +86,7 @@ class UsageMeter:
         """limits() -> the daily caps and the unpriced rate, as in NO_LIMITS."""
         self.db, self.clock, self.limits = db, clock, limits
         self.lock = threading.Lock() if lock is None else lock
-        self.on_near_cap = None  # (headline) once a call takes the day's cost or tokens past 80% of its cap
+        self.on_near_cap = None  # (headline) once a day, when a call takes the cost or the tokens past 80% of its cap first
 
     def record(self, model, call, usage, status="completed", local=False, *, provider=None, channel=None, attempt_id=None,
                cost_usd=None, cost_source=None):
@@ -167,19 +167,26 @@ class UsageMeter:
                 self.db.rollback()
                 raise
         if self.on_near_cap is not None:
-            for headline in self._near_cap(before, after):
+            headline = self._near_cap(before, after)
+            if headline is not None:
                 self.on_near_cap(headline)
 
     def _near_cap(self, before, after):
-        """A headline per daily cap whose 80% this call crossed."""
+        """The headline of the first daily cap whose 80% this call crossed; None once one was crossed today. Where both
+        cross in one call, the one further on."""
         limits = self.limits()
         budget, tokens = limits["daily_budget_usd"], limits["daily_token_cap"]
         spent = [total["cost_usd"] + total["estimated_usd"] for total in (before, after)]
         used = [sum(total[name] for name in TOKENS) for total in (before, after)]
-        if budget is not None and spent[0] < 0.8 * budget <= spent[1]:
-            yield f"今日费用 ${spent[1]:.2f} / ${budget:.2f}，已到上限的 {math.floor(spent[1] / budget * 100)}%"
-        if tokens is not None and used[0] < 0.8 * tokens <= used[1]:
-            yield f"今日 Token {_tokens(used[1])} / {_tokens(tokens)}，已到上限的 {math.floor(used[1] / tokens * 100)}%"
+        caps = [(name, cap, value) for name, cap, value in (("cost", budget, spent), ("tokens", tokens, used)) if cap is not None]
+        if not caps or any(value[0] >= 0.8 * cap for _, cap, value in caps):
+            return None
+        ratio, name = max((value[1] / cap, name) for name, cap, value in caps)
+        if ratio < 0.8:
+            return None
+        if name == "cost":
+            return f"今日费用 ${spent[1]:.2f} / ${budget:.2f}，已到上限的 {math.floor(ratio * 100)}%"
+        return f"今日 Token {_tokens(used[1])} / {_tokens(tokens)}，已到上限的 {math.floor(ratio * 100)}%"
 
     @staticmethod
     def _details(raw):
