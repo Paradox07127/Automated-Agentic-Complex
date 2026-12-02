@@ -303,6 +303,35 @@ endif
         self.assertEqual(self.spans(efmi_mod.components(mod, None, {'ps-t0': 98})), [(0, 3), (3, 3), (6, 3)])
         self.assertEqual(self.spans(efmi_mod.components(mod, None, {'ps-t7': 98})), [(0, 3)])
 
+    def test_a_cb_size_test_takes_the_branch_of_the_pass_whose_programs_are_given(self):
+        sections, files = resources('Pre', 'Lit', 'Line', 'Dead')
+        body = ('if ps->cb_size(0) == 27 && ps->cb_size(2) == 7 && ps-t0->Format == 99 && ps-t1->Format == 83\n    ps-t0 = ResourcePre\n'
+                'elif ps->cb_size(6) == 17 && ps-t17->Format == 99 && ps-t18->Format == 98\n    ps-t17 = ResourceLit\n'
+                'elif ps->cb_size(6) == 15 && vs->cb_size(3) == 14 && ps-t13->Format == 99 && ps-t14->Format != 83\n    ps-t13 = ResourceLine\nendif\n'
+                'if ps->cb_size(1) == 7\n    ps-t1 = ResourceDead\nendif\ndrawindexed = 30, 0, 0')
+        mod = self.mod(component(body)+sections, files)
+        passes = {'pre': ({'ps-t0': 99, 'ps-t1': 83}, {'ps': {0: 27, 1: 4086, 2: 7}, 'vs': {3: 11}}),
+                  'lit': ({'ps-t17': 99, 'ps-t18': 98, 'ps-t19': 83}, {'ps': {0: 45, 2: 4094, 6: 17}, 'vs': {3: 11}}),
+                  # A slot the pass binds to a texture of no known format.
+                  'line': ({'ps-t13': 99, 'ps-t14': None}, {'ps': {2: 4086, 6: 15}, 'vs': {3: 14}})}
+        bound = {k: efmi_geometry.slot_files(efmi_mod.components(mod, None, *facts)[0].segments[0].textures) for k, facts in passes.items()}
+        self.assertEqual(bound, {'pre': {'ps-t0': 'Textures/pre.dds'}, 'lit': {'ps-t17': 'Textures/lit.dds'}, 'line': {'ps-t13': 'Textures/line.dds'}})
+        # Without the pass's programs every branch stays a candidate under its untaken tests.
+        [textures] = self.textures(mod)
+        self.assertEqual(sorted(textures), ['ps-t0', 'ps-t1', 'ps-t13', 'ps-t17'])
+        self.assertEqual(efmi_mod.calculate('ps->cb_size(6) == 17', lambda name: None), (None, False))
+
+    def test_with_the_pass_s_programs_a_slot_bound_after_a_custom_shader_ran_keeps_its_earlier_file(self):
+        sections, files = resources('Atlas', 'Quad', 'Gloss', 'Next')
+        body = ('ps-t17 = ResourceAtlas\nrun = CustomShaderUV\nps-t17 = ResourceQuad\nps-t18 = ResourceGloss\ndrawindexed = 3, 0, 0\n'
+                'ps-t17 = ResourceNext\ndrawindexed = 3, 3, 0')
+        mod = self.mod(component(body)+sections+'\n[CustomShaderUV]\ncs = uv.hlsl\ndispatch = 1, 1, 1\n', files)
+        facts = ({'ps-t17': 99, 'ps-t18': 98}, {'ps': {6: 17}, 'vs': {3: 11}})
+        segments = efmi_mod.components(mod, None, *facts)[0].segments
+        self.assertEqual([efmi_geometry.slot_files(s.textures) for s in segments],
+                         [{'ps-t17': 'Textures/atlas.dds', 'ps-t18': 'Textures/gloss.dds'}, {'ps-t17': 'Textures/next.dds', 'ps-t18': 'Textures/gloss.dds'}])
+        self.assertEqual([efmi_geometry.slot_files(t)['ps-t17'] for t in self.textures(mod)], ['Textures/quad.dds', 'Textures/next.dds'])
+
     # 8. Color space.
 
     def test_a_resource_s_color_space_is_kept_by_its_file(self):

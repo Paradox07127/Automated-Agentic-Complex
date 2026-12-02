@@ -65,6 +65,10 @@ ELEMENT_FORMAT = re.compile(r'(vb\d+)->elementformat\(\s*([a-z]+)\s*,\s*(\d+)\s*
 TOKEN = re.compile(r'\s*(?:(\d+(?:\.\d*)?|\.\d+)|([a-z]{2}-t\d+)->format\b|(\$[\\\w.]+(?:\[[^\]]*\])?)|(==|!=|<=|>=|&&|\|\||[-+*/%<>!()])'
                    r'|([a-z_]\w*(?:(?:->|-)\w+)*(?:\([^)]*\))?))', re.IGNORECASE)
 BINARY = (('||',), ('&&',), ('==', '!='), ('<', '<=', '>', '>='), ('+', '-'), ('*', '/', '%'))
+# The vec4 count of a constant buffer the draw's pixel or vertex program declares, -1 for one it does not.
+CB_SIZE = re.compile(r'([pv]s)->cb_size\((\d+)\)', re.IGNORECASE)
+# Custom shader kinds whose output the import does not reproduce, so a binding made for it is not the game shader's.
+UNRUN = ('compute', 'pixel_effect', '2d_panel')
 OPERATORS = {'==': operator.eq, '!=': operator.ne, '<': operator.lt, '<=': operator.le, '>': operator.gt, '>=': operator.ge,
              '+': operator.add, '-': operator.sub, '*': operator.mul, '/': operator.truediv, '%': operator.mod}
 MAX_DEPTH = 48
@@ -458,8 +462,8 @@ def calculate(text, lookup):
             value = lookup(word.lower()+'->format')
             if value is None:state['unsure'] = True
             return value
-        # A pool element or another of the game's values (vb0, DRAW_TYPE, ps->cb_size(6), time) is unknown.
-        return lookup(word.lower()) if group == 3 and '[' not in word else None
+        # A pool element or another of the game's values (vb0, DRAW_TYPE, time) is unknown; a cb_size is what lookup knows of the pass.
+        return lookup(word.lower()) if (group == 3 and '[' not in word) or (group == 5 and CB_SIZE.fullmatch(word)) else None
     def level(n):
         if n == len(BINARY):return atom()
         left = level(n+1)
@@ -640,22 +644,29 @@ def chain_tests(entries):
 class Run:
     """One pass over the mod's command lists as data: variables, bindings and draw calls; no shader or file of the mod runs."""
 
-    def __init__(self, scene, values, slot_formats=None, override=None):
-        """`override` is the component override whose pass this is: a texture check tests the match_* keys against its draw."""
-        self.scene, self.values, self.slot_formats, self.override = scene, dict(values), slot_formats, override
+    def __init__(self, scene, values, slot_formats=None, override=None, cb_sizes=None):
+        """`override` is the component override whose pass this is: a texture check tests the match_* keys against its draw.
+        `cb_sizes` ({'ps' or 'vs': {register: vec4 count}}) are the pass's programs' constant buffers; with them a slot the
+        mod binds after a custom shader of UNRUN ran, since the last draw, keeps the file the mod bound it to before."""
+        self.scene, self.values, self.slot_formats, self.override, self.cb_sizes = scene, dict(values), slot_formats, override, cb_sizes
         self.lists, self.bound, self.slots, self.saved, self.element_formats = {}, {}, {}, {}, {}
-        self.segments, self.ran, self.shader, self.drawn, self.steps = [], [], [], None, 0
+        self.segments, self.ran, self.shader, self.drawn, self.steps, self.shaded = [], [], [], None, 0, False
         # `hash:<h>` -> candidates of the `this` of texture hash h a texture check decided; `this` is the hash being checked.
         self.hashes, self.this = {}, None
 
     def lookup(self, name):
+        if match := CB_SIZE.fullmatch(name):
+            return None if self.cb_sizes is None else float(self.cb_sizes[match.group(1)].get(int(match.group(2)), -1))
         if not name.endswith('->format'):return self.values.get(name)
         bound = self.slots.get(name[:-len('->format')])
         if bound and len(bound) == 1 and not bound[0][1]:
             # A slot holding one of the mod's textures has that texture's format; an unbound one is -2 (RESOURCE_NOT_FOUND).
             return -2.0 if bound[0][0] is None else self.scene.dxgi(bound[0][0])
         if self.slot_formats is None:return None
-        return float(self.slot_formats[name[:-len('->format')]]) if name[:-len('->format')] in self.slot_formats else -2.0
+        if name[:-len('->format')] not in self.slot_formats:return -2.0
+        # None: a slot the pass binds to a texture of no known format.
+        found = self.slot_formats[name[:-len('->format')]]
+        return None if found is None else float(found)
 
     def test(self, text):
         value, unsure = calculate(text, self.lookup)
@@ -734,6 +745,7 @@ class Run:
         if section is None or depth >= MAX_DEPTH:return
         kind = self.scene.kinds.get(name)
         if kind is not None:self.ran.append(name)
+        if kind in UNRUN and self.cb_sizes is not None:self.shaded = True
         if kind not in (None, 'state'):self.shader.append(section.name)
         try:self.section(section.entries, conditions, fork, depth+1)
         finally:
@@ -765,6 +777,7 @@ class Run:
         return True
 
     def bind(self, slot, value, fork, into):
+        if self.shaded and into is self.slots and slot in self.slots:return
         name = resource_name(value)
         state = self.slots.get(name, ORIGINAL) if SLOT.fullmatch(name) else self.saved.get(name, name)
         if isinstance(state, str):state = ((None if state == 'null' else self.scene.file(state), ()),)
@@ -786,6 +799,7 @@ class Run:
         textures = dict(self.slots, **self.hashes)
         self.segments.append(Segment(None if first is None else int(first), None if count is None else int(count),
                                      tuple(c for c in conditions if self.scene.marks(c)), textures, shader))
+        self.shaded = False
         if shader is None and self.drawn is None:self.drawn = (dict(self.bound), dict(self.element_formats))
 
 
@@ -807,9 +821,10 @@ def startup(scene, values=None):
     return run.values
 
 
-def components(mod, values=None, slot_formats=None):
+def components(mod, values=None, slot_formats=None, cb_sizes=None):
     """Component id -> Component of each component's override with the largest match_index_count, evaluated at the defaults with
-    `values` (variable -> number) over them; `slot_formats` (ps-tN -> DXGI code, others unbound) decides the game's slot formats."""
+    `values` (variable -> number) over them; `slot_formats` (ps-tN -> DXGI code or None for one not known, others unbound)
+    decides the game's slot formats and `cb_sizes` (Run's) its programs' constant buffer sizes."""
     scene = Scene(mod)
     start = startup(scene, values)
     chosen = {}
@@ -818,7 +833,7 @@ def components(mod, values=None, slot_formats=None):
             chosen[o.component] = o
     shape_keys, out = scene.shape_keys(start), {}
     for cid, o in sorted(chosen.items()):
-        run = Run(scene, start, slot_formats, o)
+        run = Run(scene, start, slot_formats, o, cb_sizes)
         try:run.section(scene.by_name[o.section.lower()].entries, (), (), 0)
         except Overrun:pass
         out[cid] = scene.component(o, run, shape_keys)

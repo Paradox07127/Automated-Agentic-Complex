@@ -51,7 +51,8 @@ def placed(raw, fmt, levels=2):
     return hashlib.sha256(texture_mips.fill_all([(blob, levels)])[0].data).hexdigest()
 
 
-def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, skinned=False, tables={}, receipts=False, vulkan=False, texcoord5=False, outline=False, queues=None):
+def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, skinned=False, tables={}, receipts=False, vulkan=False, texcoord5=False, outline=False, queues=None,
+                    programs={}):
     """test_character_library's package with a runtime of three meshes: O1, its same-IB vfxpart twin O3, and two-submesh O2.
 
     `cloth_extra` adds (name, format, srgb, binding, size) textures to O1; `second_material` a draw of O1's submesh in material
@@ -60,7 +61,7 @@ def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, sk
     of interaction/ that the pack lists; `receipts` a coverage receipt and the neutral package beside the graph, as older builds wrote; `vulkan` a
     Windows frame table (vulkan_frame_fixture); `texcoord5` O1's channel 9 holding its positions, as the weather step writes it; `outline` an outline pass of O1
     that samples _BaseMap and an _OutlineMask; `queues` each draw's queue, the pre-gbuffer pass then in (queue, index) order as the
-    character build schedules it."""
+    character build schedules it; `programs` ({pass name: entry}) stages of O1's draws of each pass naming program CharacterNPR/e<entry>."""
     doc = fixture(root, 'fixture')
     runtime = root/'runtime'
     for p in sorted(runtime.rglob('*'), reverse=True):p.unlink() if p.is_file() else p.rmdir()
@@ -99,6 +100,9 @@ def package_fixture(root, cloth_extra=(), atlas=False, second_material=False, sk
         draws.append(draw(CLOTH, 'M_cloth_b', [0, 1, 2, 2, 1, 3], O1_POSITIONS))
         draws[-1]['resources'][0] = texture('_BaseMap', 'BC7_SRGB_BLOCK', True, 7, 8)
     for d, queue in zip(draws, queues or ()):d['queue'] = queue
+    for d in draws:
+        if d['mesh'] == CLOTH and d['pass_name'] in programs:
+            d['stages'] = [dict(stage=k, source_spirv=f'programs/CharacterNPR/lod0-p18-e{programs[d["pass_name"]]}-slot{k}.spv') for k in (0, 1)]
     source = put('source/source.json',{'schema': 'endfield-native-character-manifest-v1', 'draws': draws})
     clip = put('clips/idle.json', {'schema': 'metal-actor-clip-v1', 'name': 'idle',
         'keys': put('clips/idle.keys', b'EFKEY001'), 'oracle': put('clips/idle.oracle', b'EFPOSE01')})
@@ -1344,6 +1348,50 @@ this = ref ResourceZero
         # A mapping, too, may put a file of another color space in place.
         report, _ = self.si_import(textures={'1': '_BaseMap'})
         self.assertEqual(report['textures'][1]['resource'], '_BaseMap')
+
+    def pass_import(self, draw, files, sections, out):
+        """CLOTH drawn in a PreGBuffer pass of program CharacterNPR/e1 and an outline pass of e2, which the pack's pass table
+        describes, imported with the cloth_mod `draw` over `files` and `sections`: (report, the clone's draws)."""
+        table = dict(schema=import_outfit.PASS_SCHEMA, programs={
+            'CharacterNPR/e1': {'pass': 'PreGBuffer', 'ps_cb': {'0': 27, '2': 7}, 'vs_cb': {'3': 11}, 'ps_t': {'0': '_BaseMap', '1': '_BumpMap'}, 'ps_t_exact': True},
+            'CharacterNPR/e2': {'pass': 'CharacterOutline', 'ps_cb': {'2': 4086, '6': 15}, 'vs_cb': {'3': 14}, 'ps_t': {'13': '_BaseMap', '14': '_OutlineMask'},
+                                'ps_t_exact': True}})
+        package = package_fixture(self.root/(out+'-pkg'), outline=True, programs={'PreGBuffer': 1, 'CharacterOutline': 2},
+                                  tables={import_outfit.PASS_FILE: table})
+        report = import_outfit.import_outfit(package.root, cloth_mod(self.root/out, draw, files, sections), self.root/(out+'-out'))
+        source = self.staged(self.root/(out+'-out'))[3]
+        return report, [d for d in source['draws'] if d['mesh'] == 'outfit:'+report['appearance']['id']+'/'+CLOTH]
+
+    def test_each_pass_s_draws_bind_what_the_branch_its_programs_take_binds(self):
+        draw = ('if ps->cb_size(0) == 27 && ps-t0->Format == 99 && ps-t1->Format == 83\n    ps-t0 = ResourcePre\n'
+                'elif ps->cb_size(6) == 15 && ps-t13->Format == 99\n    ps-t13 = ResourceLine\nendif\n'
+                'drawindexedinstanced = 6,INSTANCE_COUNT,0,0,FIRST_INSTANCE')
+        sections = '\n[ResourcePre]\nfilename = Textures/pre.dds\n\n[ResourceLine]\nfilename = Textures/line.dds\n'
+        files = {'Textures/pre.dds': dds(8, 8, 99, fill=9), 'Textures/line.dds': dds(8, 8, 99, fill=10)}
+        report, clones = self.pass_import(draw, files, sections, 'passes')
+        self.assertEqual(report['textures'], [dict(index=0, file='Textures/line.dds', meshes=[CLOTH], resource='_BaseMap'),
+                                              dict(index=1, file='Textures/pre.dds', meshes=[CLOTH], resource='_BaseMap')])
+        bases = {d['pass_name']: next(r['sha256'] for r in d['resources'] if r['names'] == ['_BaseMap']) for d in clones}
+        self.assertEqual(bases, {'PreGBuffer': placed(files['Textures/pre.dds'], 'BC7_SRGB_BLOCK'),
+                                 'CharacterOutline': placed(files['Textures/line.dds'], 'BC7_SRGB_BLOCK')})
+
+    def test_a_switch_s_variant_of_a_resource_another_pass_binds_another_file_at_is_unplaced(self):
+        draw = ('if ps->cb_size(0) == 27 && ps-t0->Format == 99 && ps-t1->Format == 83\n'
+                '    if $tone == 0\n        ps-t0 = ResourcePre\n        ps-t1 = ResourceBump\n'
+                '    else\n        ps-t0 = ResourceDark\n        ps-t1 = ResourceDent\n    endif\n'
+                'elif ps->cb_size(6) == 15 && ps-t13->Format == 99\n    ps-t13 = ResourceLine\nendif\n'
+                'drawindexedinstanced = 6,INSTANCE_COUNT,0,0,FIRST_INSTANCE')
+        names = ('pre', 'dark', 'line', 'bump', 'dent')
+        sections = '\n[Constants]\nglobal persist $tone = 0\n\n[KeyTone]\nkey = VK_F1\ntype = cycle\n$tone = 0, 1\n' + \
+            ''.join(f'\n[Resource{n.title()}]\nfilename = Textures/{n}.dds\n' for n in names)
+        files = {f'Textures/{n}.dds': dds(8, 8, 99, fill=9+k) for k, n in enumerate(names[:3])}
+        files.update({f'Textures/{n}.dds': dds(8, 8, fourcc=b'ATI2', fill=12+k) for k, n in enumerate(names[3:])})
+        report, clones = self.pass_import(draw, files, sections, 'tone')
+        aid = report['appearance']['id']
+        table = read_json(self.root/'tone-out/runtime/interaction/mod-settings.json')['appearances'][aid]
+        # Only the pre-gbuffer pass samples _BumpMap; its _BaseMap is the outline's line.dds there.
+        self.assertEqual([(t['resource'], [v['when'] for v in t['variants']]) for t in table['textures']], [('_BumpMap', [dict(tone=[1])])])
+        self.assertIn('variant_unplaced:Textures/dark.dds', report['settings']['warnings'])
 
     def placeholder_import(self, draw, out):
         """CLOTH with an _EmissionMap, hinted ps-t17 and ps-t20 _BaseMap and ps-t18 _MetallicGlossMap, imported with `draw` over

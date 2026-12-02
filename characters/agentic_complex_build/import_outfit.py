@@ -215,6 +215,10 @@ DXGI_NAMES = {'BC7_UNORM': 'BC7_UNORM_BLOCK', 'BC7_UNORM_SRGB': 'BC7_SRGB_BLOCK'
               'R8G8B8A8_UNORM_SRGB': 'R8G8B8A8_SRGB'}
 LOD1_FILE = 'efmi-lod1-bones.json'
 LOD1_SCHEMA = 'endfield-efmi-lod1-bones/v1'
+PASS_FILE = 'efmi-pass-table.json'
+PASS_SCHEMA = 'endfield-efmi-pass-table/v1'
+# A draw stage's SPIR-V file: <family>/lod0-p<platform>-e<entry>-slot<stage>.spv.
+PROGRAM_ENTRY = re.compile(r'-e(\d+)-slot\d+\.spv$')
 
 
 # Slicing-by-4 folded into two 16-bit tables: one step takes a little-endian word into the register.
@@ -359,10 +363,11 @@ def mod_regions(mod, override, values, draws, component=None):
     return crcs
 
 
-def material_variants(source, mesh):
-    """Resource name -> material -> texture record of every encoded texture `mesh`'s draws sample, in draw order."""
+def material_variants(source, mesh, draws=None):
+    """Resource name -> material -> texture record of every encoded texture `mesh`'s draws (of `draws`, by default the
+    source's) sample, in draw order."""
     out = {}
-    for d in source['draws']:
+    for d in source['draws'] if draws is None else draws:
         if d['mesh'] != mesh:continue
         for r in d['resources']:
             if r['category'] == 'separate_images' and r.get('file') and r.get('texture', {}).get('rd_format_name'):
@@ -514,6 +519,56 @@ def lod1_bones(character, presentation_dir=None, pack=None):
     return config_table(LOD1_FILE, LOD1_SCHEMA, 'invalid_lod1_bones', presentation_dir, pack)['characters'].get(character, {})
 
 
+def pass_table(presentation_dir=None, pack=None):
+    """Program (<family>/e<entry>) -> the D3D11 facts EFMI mods test of it (efmi_pass): its pass, ps_cb, vs_cb and ps_t; {}
+    without a table."""
+    return config_table(PASS_FILE, PASS_SCHEMA, 'invalid_efmi_pass_table', presentation_dir, pack).get('programs', {})
+
+
+def pass_program(table, draw):
+    """The `table` program `draw` runs: the row of its stages' SPIR-V digests, else the <family>/e<entry> their files name;
+    None for one the table does not hold."""
+    stages = draw.get('stages', [])
+    digests = sorted(s['source_spirv_sha256'] for s in stages if s.get('source_spirv_sha256'))
+    found = [k for k, row in table.items() if digests and sorted(row.get('source_spirv_sha256', ())) == digests]
+    if len(found) == 1:return found[0]
+    names = {Path(s['source_spirv']).parent.name+'/e'+m.group(1) for s in stages if (m := PROGRAM_ENTRY.search(s.get('source_spirv') or ''))}
+    return names.pop() if len(names) == 1 and next(iter(names)) in table else None
+
+
+def pass_facts(source, mesh, table):
+    """Program -> (ps-tN -> DXGI code of the template texture its row names there, None for one of no known format; the
+    efmi_mod.Run cb_sizes of its row) of each `table` program `mesh`'s draws run."""
+    out = {}
+    for d in source['draws']:
+        program = pass_program(table, d) if d['mesh'] == mesh else None
+        if program is None or program in out:continue
+        own = {r['names'][0]: DXGI_CODES.get(r.get('texture', {}).get('rd_format_name')) for r in d['resources']
+               if r['category'] == 'separate_images' and r.get('file')}
+        row = table[program]
+        out[program] = ({'ps-t'+n: own.get(name) for n, name in row['ps_t'].items()},
+                        {stage: {int(n): size for n, size in row[stage+'_cb'].items()} for stage in ('ps', 'vs')})
+    return out
+
+
+def pass_segments(component, passes, plain):
+    """`component` whose segments also hold the ps-t slots each program's evaluation (program -> Component) binds at the same
+    draw call, the n-th of its (first, count), as `<program>|ps-tN`; their own ps-t slots stay only where `plain`, a draw of
+    the mesh running no program of the table."""
+    calls = {p: {} for p in passes}
+    for p, c in passes.items():
+        for s in c.segments:calls[p].setdefault((s.first, s.count), []).append(s)
+    seen, segments = {}, []
+    for s in component.segments:
+        n = seen[s.first, s.count] = seen.get((s.first, s.count), -1)+1
+        textures = {slot: c for slot, c in s.textures.items() if plain or not slot.startswith('ps-t')}
+        for p, found in calls.items():
+            if n < len(found.get((s.first, s.count), ())):
+                textures.update({p+'|'+slot: c for slot, c in found[s.first, s.count][n].textures.items() if slot.startswith('ps-t')})
+        segments.append(dataclasses.replace(s, textures=textures))
+    return dataclasses.replace(component, segments=segments)
+
+
 def bone_sources(components, by_component, lod1):
     """Component id -> its template mesh, or (lod0 mesh, bone order) for a LOD1 component that `lod1` (lod1_bones) knows, for
     merged-skeleton bone ids; a LOD1 component is never drawn."""
@@ -549,14 +604,25 @@ def dds_format(path):
     return None
 
 
-def evaluate(mod, source, by_component, hints, base, values=LOD0):
+def evaluate(mod, source, by_component, hints, base, values=LOD0, table=None):
     """Component id -> Component at the defaults with `values` over them, each component of a mesh in `by_component` with the
-    slot formats of its mesh, the others as in `base` (evaluated with no slot format known)."""
+    slot formats of its mesh, the others as in `base` (evaluated with no slot format known); one of a mesh whose draws run
+    programs of `table` (pass_table) also binds what each program's evaluation with its row's facts binds (pass_segments)."""
     out = dict(base)
     formats = {cid: slot_formats(source, mesh, hints) for cid, mesh in by_component.items()}
     for key in {tuple(sorted(f.items())) for f in formats.values() if f}:
         found = efmi_mod.components(mod, values, dict(key))
         out.update({cid: found[cid] for cid, f in formats.items() if f and tuple(sorted(f.items())) == key})
+    runs = {}
+    for cid, mesh in by_component.items():
+        facts = pass_facts(source, mesh, table or {})
+        if not facts or cid not in out:continue
+        passes = {}
+        for program, (slots, sizes) in facts.items():
+            key = json.dumps([sorted(slots.items()), sizes], sort_keys=True)
+            if key not in runs:runs[key] = efmi_mod.components(mod, values, slots, sizes)
+            if cid in runs[key]:passes[program] = runs[key][cid]
+        out[cid] = pass_segments(out[cid], passes, any(pass_program(table, d) is None for d in source['draws'] if d['mesh'] == mesh))
     return out
 
 
@@ -564,16 +630,19 @@ def texture_targets(mod, drawn, hidden, by_component, values, components=None, g
     """(file -> places it is bound to, (file, mesh) -> slots, file -> original texture hash, warnings) of the mod's textures.
 
     A place is (mesh, None) for every draw of the mesh, or (mesh, (component, group)) for one group of a component whose geometry
-    is imported, which `groups` (component id -> slot -> file of each of its groups) lists; a slot binding is the one file that
-    holds the slot at a draw of the evaluated `components` (the mod's own by default)."""
+    is imported, which `groups` (component id -> slot -> file of each of its groups) lists, and of a `<program>|ps-tN` slot
+    (pass_segments) the place with the program after it, for the draws running it; a slot binding is the one file that holds the
+    slot at a draw of the evaluated `components` (the mod's own by default)."""
     components = mod.components if components is None else components
     groups = groups or {}
     shown = {c: m for c, m in by_component.items() if m not in hidden}
     targets, slots, hashes, warnings = {}, {}, {}, []
     masks = {f'ps-t{register}' for register, _, _ in mod.cutouts.values()}
     def bind(filename, place, slot):
+        program, _, own = slot.rpartition('|')
         # A cutout patch's mask is the patch's own resource, no texture of the template.
-        if slot in masks:return
+        if own in masks:return
+        place = (*place, program) if program else place
         targets.setdefault(filename, set()).add(place); slots.setdefault((filename, place[0]), set()).add(slot)
         if slot in RABBITFX_SLOTS:slots[filename, place[0]].add(RABBITFX_SLOTS[slot])
     for c, mesh in shown.items():
@@ -591,7 +660,7 @@ def texture_targets(mod, drawn, hidden, by_component, values, components=None, g
         hashes.setdefault(filename, h)
         # The semantic stands in for a slot, as an external namespace texture's does.
         if semantic := SEMANTIC_NAME.search(resources.get(filename, '')) or SEMANTIC_NAME.search(Path(filename).stem):
-            for mesh, _ in targets.get(filename, ()):slots.setdefault((filename, mesh), set()).add(semantic.group(1).lower()+'map')
+            for p in targets.get(filename, ()):slots.setdefault((filename, p[0]), set()).add(semantic.group(1).lower()+'map')
     by_hash = {}
     for o in mod.overrides:
         if o.component in shown:by_hash.setdefault(o.hash, shown[o.component])
@@ -672,7 +741,7 @@ def learn_textures(mod, source, read_blob, targets, slots, hashes):
     for filename in sorted(targets):
         if not targets[filename]:continue
         blob = efmi_mod.read_dds(mod.files[filename], mod.color_spaces.get(filename)); m0 = blob.mips[0]; data = blob.data[m0['offset']:m0['offset']+m0['size']]
-        meshes = sorted({mesh for mesh, _ in targets[filename]})
+        meshes = sorted({p[0] for p in targets[filename]})
         for mesh in meshes:
             same = [(m, n) for n, materials in material_variants(source, mesh).items() for m, t in materials.items()
                     if (t['rd_format_name'], t['width'], t['height']) == (blob.rd_format_name, blob.width, blob.height) and template_level0(refs[mesh, m, n]) == data]
@@ -685,24 +754,32 @@ def learn_textures(mod, source, read_blob, targets, slots, hashes):
     return blobs, unchanged, known, claimed
 
 
-def match_textures(mod, source, read_blob, drawn, hidden, by_component, mapping, values, hints, components=None, groups=None):
+def match_textures(mod, source, read_blob, drawn, hidden, by_component, mapping, values, hints, components=None, groups=None, programs=None):
     """(receipt rows, place -> {(material, resource name): TextureBlob}, warnings) for every texture file the mod binds.
 
     A file whose level 0 equals a template texture of a mesh is that texture unchanged there and is not applied; it teaches this
     mod's tables of original texture hash and of (program, slot) -> resource, which place the other files before the shape rule.
     `hints` (slot_hints) places by its slot a file that this mod's tables do not. Places are texture_targets'; of a resource
-    name that several materials of a mesh sample, a file replaces the materials it fits (fitting)."""
+    name that several materials of a mesh sample, a file replaces the materials it fits (fitting). At a place of a program of
+    `programs` (pass_table) a file takes the resources the program's row names at its registers there."""
     targets, slots, hashes, warnings = texture_targets(mod, drawn, hidden, by_component, values, components, groups)
     # A slot of a mod shader's own may hold a format no template texture has.
     unsupported = {f: targets.pop(f) for f in sorted(targets) if dds_format(mod.files[f]) is None}
     blobs, unchanged, known, claimed = learn_textures(mod, source, read_blob, targets, slots, hashes)
     variants = {}
-    def kinds(mesh):
-        if mesh not in variants:variants[mesh] = material_variants(source, mesh)
-        return variants[mesh]
-    def own_of(mesh, blob):
-        """Resource name -> the texture of the first material whose texture `blob` would replace."""
-        return {n: materials[fitting(materials, blob)[0]] for n, materials in kinds(mesh).items()}
+    def kinds(mesh, program=None):
+        """material_variants of `mesh`'s draws, of those running `program` when one is given."""
+        if (mesh, program) not in variants:
+            variants[mesh, program] = material_variants(source, mesh, None if program is None else
+                                                        [d for d in source['draws'] if d['mesh'] == mesh and pass_program(programs, d) == program])
+        return variants[mesh, program]
+    def own_of(place, blob):
+        """Resource name -> the texture of the first material at `place` whose texture `blob` would replace."""
+        return {n: materials[fitting(materials, blob)[0]] for n, materials in kinds(*place[::2]).items()}
+    def programmed(filename, place):
+        """The resources of `place`'s draws that its program's row names at the registers the file is bound to there."""
+        return {programs[place[2]]['ps_t'].get(own[4:]) for s in slots.get((filename, place[0]), ())
+                for program, _, own in [s.rpartition('|')] if program == place[2]} & set(kinds(*place[::2]))
     def other_hash(mesh, key, h):
         found = claimed.get(mesh, {}).get(key)
         return bool(h and found and found != h)
@@ -745,45 +822,54 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, mapping,
         return {n for n in fits if sized(blob, own[n])} or fits, False
     def free(place, name, blob):
         """The (material, name) keys `blob` would replace at `place` that no other file took."""
-        return [(m, name) for m in fitting(kinds(place[0])[name], blob) if (m, name) not in assigned.get(place, {})]
-    def place_key(place):return place[0], place[1] is not None, place[1] or ()
+        return [(m, name) for m in fitting(kinds(*place[::2])[name], blob) if (m, name) not in assigned.get(place, {})]
+    def place_key(place):return place[0], place[1] is not None, place[1] or (), place[2:]
     def unread(filename, mesh):
         """Whether the file is bound at `mesh` only to ps-t registers that the hint table, which knows the slots of the mesh's
         programs, leaves out and this mod teaches nothing about: a patched shader's own, which the template programs never read;
-        to RabbitFX semantics the mesh's shader has no resource for; and to hashes of textures that `mesh` does not have.
+        to RabbitFX semantics the mesh's shader has no resource for; to hashes of textures that `mesh` does not have; and to
+        registers of a program whose row names no texture of its draws there.
         A file bound only by filters is unread where they name no template texture, whatever the table."""
         named = program_hints(source, mesh, hints)
         table = {s for s in named if s.startswith('ps-t')}
         bound = slots.get((filename, mesh), set())
         if bound and all(s.startswith('filter:') for s in bound):return not hashed(filename, mesh)
         def dead(s):
+            program, _, own = s.rpartition('|')
+            if program:return programs[program]['ps_t'].get(own[4:]) not in kinds(mesh, program)
             if s.startswith(('hash:', 'filter:')):return True
             # A register past the template programs' own is a shader patch's.
             if s.startswith('ps-t'):return s not in table and slot_key(source, mesh, s) not in known and int(s[4:]) >= TEMPLATE_REGISTERS
             return s in RABBITFX_SLOTS.values() and s not in named and slot_key(source, mesh, s) not in known
-        return bool(table and bound) and not hashes.get(filename) and not hashed(filename, mesh) and all(dead(s) for s in bound)
+        return bool((table or any('|' in s for s in bound)) and bound) and not hashes.get(filename) and not hashed(filename, mesh) and \
+            all(dead(s) for s in bound)
     # Of a format nothing here reads, a file only a mod shader samples is unused whatever its format.
-    warnings += [('texture_unbound:' if all(unread(f, m) for m, _ in places) else 'texture_unsupported:')+f for f, places in unsupported.items()]
+    warnings += [('texture_unbound:' if all(unread(f, p[0]) for p in places) else 'texture_unsupported:')+f for f, places in unsupported.items()]
     rows, assigned, placing, guessed, short = [], {}, [], set(), {}
     for i, filename in enumerate(sorted(targets)):
         places = sorted(targets[filename], key=place_key)
         # A hash override or a filter replaces a texture only on the meshes whose template has it, also where the file equals it.
-        if any(hashed(filename, m) for m, _ in places):
+        if any(hashed(filename, p[0]) for p in places):
             places = [p for p in places if hashed(filename, p[0]) or
                       any(not s.startswith(('hash:', 'filter:')) for s in slots.get((filename, p[0]), ()))]
         places = [p for p in places if p[0] not in unchanged.get(filename, {})]
-        meshes = sorted({m for m, _ in places})
+        # At a program's draws, a register its row names no texture of them at is a mod shader's own.
+        dead = [p for p in places if len(p) > 2 and not programmed(filename, p)]
+        places = [p for p in places if p not in dead]
+        meshes = sorted({p[0] for p in places})
         row = dict(index=i, file=filename, meshes=meshes, resource=None); rows.append(row)
         if filename in unchanged:row['unchanged'] = dict(sorted(unchanged[filename].items()))
-        if not places:continue
+        if not places:
+            if dead:warnings.append('texture_unbound:'+filename)
+            continue
         blob = blobs[filename]
-        own = {p: own_of(p[0], blob) for p in places}
+        own = {p: own_of(p, blob) for p in places}
         name = mapping.get('textures', {}).get(str(i))
         if name is None and all(unread(filename, m) for m in meshes):warnings.append('texture_unbound:'+filename); continue
         if name is not None:
             if not all(name in own[p] for p in places):raise ValueError(f'texture_mismatch:{i}:{filename}')
             placing.append((0, 0, i, row, places, blob, own, name)); continue
-        found = [candidates(filename, p[0], own[p], blob) for p in places]
+        found = [(programmed(filename, p), True) if len(p) > 2 else candidates(filename, p[0], own[p], blob) for p in places]
         fits = [c for c, _ in found]
         # Two files cannot replace one resource; a table's word, then the template's size, decides which file is placed first.
         rank = 1 if all(named for _, named in found) else 2 if all(any(sized(blob, own[p][n]) for n in c) for p, c in zip(places, fits)) else 3
@@ -806,7 +892,7 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, mapping,
             lost = any(c and not rest for c, rest in zip(fits, left))
             if not names and rank == 1 and all(c and not rest for c, rest in zip(fits, left)):
                 warnings.append('texture_unbound:'+filename); continue
-            if not names and (lost or len({m for m, _ in targets[filename]}) > 1 and hashes.get(filename)) and not all(
+            if not names and (lost or len({p[0] for p in targets[filename]}) > 1 and hashes.get(filename)) and not all(
                     any(sized(blob, own[p][n]) for n in c) for p, c in zip(places, fits)):
                 # An original texture with none of its size in one of its meshes, which several components share or whose
                 # candidates other files took, is one that no slot of this character holds (a global one of the game).
@@ -831,7 +917,7 @@ def match_textures(mod, source, read_blob, drawn, hidden, by_component, mapping,
                 if len(blob.mips) == 1:
                     held = short.setdefault(filename, [1, []])
                     for key in keys:
-                        held[0] = max(held[0], kinds(p[0])[name][key[0]]['mip_count']); held[1].append((assigned[p], key))
+                        held[0] = max(held[0], kinds(*p[::2])[name][key[0]]['mip_count']); held[1].append((assigned[p], key))
         if rank and filename in guessed:warnings.append(f'texture_guessed:{filename}->{chosen[0]}')
         tag = re.search(r'bc7-srgb|bc7-linear|bc5-linear', Path(filename).name, re.IGNORECASE)
         if tag and FORMAT_TAGS[tag.group(0).lower()] != blob.rd_format_name:warnings.append('format_tag:'+filename)
@@ -912,6 +998,34 @@ def resource_of(texture_rows, filename, mesh):
     row = next((r for r in texture_rows if r['file'] == filename), None)
     if row is None:return None
     return row['resource'] if mesh in row['meshes'] else row.get('unchanged', {}).get(mesh)
+
+
+def bind_programs(source, graph, clone, textures, put):
+    """Give each draw of `clone` (clone_mesh's result) the textures(draw) ({(material, resource name): TextureBlob}) over those
+    clone_mesh gave it, as clone_mesh binds them."""
+    for n in clone['draws']:
+        d = source['draws'][n]; own = textures(d)
+        for r in d['resources']:
+            blob = next((own[d['material'], x] for x in r['names'] if (d['material'], x) in own), None) if r['category'] == 'separate_images' else None
+            if blob is None:continue
+            if blob.rd_format_name not in outfit_compose.TEXTURE_FORMATS:raise ValueError('unsupported_texture_format')
+            r.update(put(blob.data))
+            r['texture'].update(width=blob.width, height=blob.height, mip_count=len(blob.mips), rd_format_name=blob.rd_format_name, mips=[dict(m) for m in blob.mips])
+            # A replaced slot gets no binding, so the draw samples its own new blob.
+            for schedule in graph['passes']:schedule.get('texture_bindings', {}).pop(f"draw:{n}:separate_images:{r['set']}:{r['binding']}", None)
+
+
+def mixed_files(source, mesh, clone, resource, block=None):
+    """Whether draws of one material and index block of `clone` (of block `block`) sample different files as `resource`, of
+    those that are not template `mesh`'s own."""
+    template = {(d['material'], r.get('sha256')) for d in source['draws'] if d['mesh'] == mesh for r in d['resources'] if resource in r['names']}
+    held = {}
+    for d in source['draws']:
+        if d['mesh'] != clone or block not in (None, d['indices']['sha256']):continue
+        for r in d['resources']:
+            if resource in r['names'] and r.get('sha256') and (d['material'], r['sha256']) not in template:
+                held.setdefault((d['material'], d['indices']['sha256']), set()).add(r['sha256'])
+    return any(len(s) > 1 for s in held.values())
 
 
 def store(*folders):
@@ -1261,14 +1375,15 @@ def import_outfit(package_root, mod_dir, stage, name=None, mapping=None, progres
         lod0, pinned = switches.pin(LOD0)
         values.update(lod0)
         tables = pack_path.parent, pack
-        hints, base = slot_hints(package.id, *tables), efmi_mod.components(mod, lod0)
+        hints, base, programs = slot_hints(package.id, *tables), efmi_mod.components(mod, lod0), pass_table(*tables)
         # The slot formats a component is evaluated with are its mesh's, so the mesh is found first.
         switched = switches.drawing(lod0)
-        components = evaluate(mod, source, match_components(mod, source, palette, read_blob, mapping, values, base, switched)[3], hints, base, lod0)
+        components = evaluate(mod, source, match_components(mod, source, palette, read_blob, mapping, values, base, switched)[3], hints, base, lod0,
+                              programs)
         rows, drawn, hidden, by_component = match_components(mod, source, palette, read_blob, mapping, values, components, switched)
         bones = bone_sources(components, by_component, lod1_bones(package.id, *tables))
         shown = {r['component']: r['mesh'] for r in rows if (r['action'] == 'kept' or r.get('reason') == 'switch_only') and r.get('component') is not None}
-        plan = switches.plan(lod0, components, shown, lambda v: evaluate(mod, source, by_component, hints, efmi_mod.components(mod, v), v))
+        plan = switches.plan(lod0, components, shown, lambda v: evaluate(mod, source, by_component, hints, efmi_mod.components(mod, v), v, programs))
         # A segment a value textures apart from the others of its group is drawn in a group of its own.
         for cid in {c for c, _ in plan.split}:
             components[cid] = dataclasses.replace(components[cid], segments=[dataclasses.replace(s, split=plan.split.get((cid, (s.first, s.count)), ()))
@@ -1295,12 +1410,12 @@ def import_outfit(package_root, mod_dir, stage, name=None, mapping=None, progres
             next(g for g in geometry if g['component'] == cid)['groups'] = len(union.replacement.groups)
         geometric = {c: r for c, r in results.items() if r is not None}
         texture_rows, assigned, warnings = match_textures(mod, source, read_blob, drawn, hidden, by_component, mapping, values, hints,
-                                                          components, {c: r.group_textures[:own[c]] for c, r in geometric.items()})
+                                                          components, {c: r.group_textures[:own[c]] for c, r in geometric.items()}, programs)
         warnings = mod.warnings+warnings
         if not assigned and not hidden and not geometric:raise ValueError('unsupported_mod:nothing_to_import')
         if not assigned and not geometric and not any(r.get('geometry') in ('subset_of_original', 'modified') for r in rows):
             raise ValueError('nothing_to_import:只隐藏了组件 '+', '.join(sorted(hidden))+'，贴图都没套上')
-        cloned = {mesh for mesh, _ in assigned} | {r.replacement.mesh for r in geometric.values()}
+        cloned = {p[0] for p in assigned} | {r.replacement.mesh for r in geometric.values()}
         for row in rows:
             if row['action'] == 'kept' and row.get('component') in geometric:row['action'] = 'geometry'
             elif row['action'] == 'kept' and row.get('mesh') in cloned:row['action'] = 'textures'
@@ -1401,13 +1516,19 @@ def import_outfit(package_root, mod_dir, stage, name=None, mapping=None, progres
             clones.append(outfit_compose.clone_mesh(source, graph, palette, pack, put, replacements, appearance, read_blob=read_blob,
                                                     put_graph=put_graph, rig_ids=rig_ids, textures=textures, mesh=mesh))
             group_blocks.update({(c, k): sha for c, shas in zip(owners, clones[-1]['blocks']) for k, sha in enumerate(shas)})
+            group_of = {sha: (c, k) for c, shas in zip(owners, clones[-1]['blocks']) for k, sha in enumerate(shas)}
+            def by_program(d):
+                program = pass_program(programs, d)
+                return {**assigned.get((mesh, None, program), {}), **assigned.get((mesh, group_of.get(d['indices']['sha256']), program), {})} \
+                    if program else {}
+            bind_programs(source, graph, clones[-1], by_program, put)
         if not clones:pack['appearances'].append({k: appearance[k] for k in ('id', 'name', 'kind', 'source')})
         segments = [s for c in clones for s in c['segments']]
         # A cutout patch is reproduced on the draws of each group of mod geometry that binds its mask.
         cut = set()
         for patch, (register, channel, threshold) in mod.cutouts.items():
             for (c, k), sha in group_blocks.items():
-                if not (mask := results[c].group_textures[k].get(f'ps-t{register}')):continue
+                if not (mask := next((f for s, f in results[c].group_textures[k].items() if s.rpartition('|')[2] == f'ps-t{register}'), None)):continue
                 blob = texture(mask); level = blob.mips[0]
                 if blob.rd_format_name not in outfit_compose.TEXTURE_FORMATS:continue
                 record = dict(**put(blob.data[level['offset']:level['offset']+level['size']]), channel=channel, threshold=threshold,
@@ -1424,14 +1545,15 @@ def import_outfit(package_root, mod_dir, stage, name=None, mapping=None, progres
             # Another component's geometry on the mesh moves the template's indices.
             if (new, sha) not in blocks:plan.warn('segment_unmappable:'+components[cid].section)
             else:segments += [dict(mesh=new, indices_sha256=sha, first=f, count=n, visible_when=w) for f, n, w in runs]
-        items = []
+        items, program_meshes = [], {p[0] for p in assigned if len(p) > 2}
         for sid, value, mesh, default_file, filename, part in wanted:
             resource = resource_of(texture_rows, default_file, mesh)
             if resource is None:plan.warn('variant_unplaced:'+filename); continue
             new = 'outfit:'+appearance['id']+'/'+mesh
-            if part is None:items.append((sid, value, new, resource, filename, None)); continue
-            c, spans = part
-            items += [(sid, value, new, resource, filename, group_blocks[c, k]) for k, layout in enumerate(layouts[c]) if spans & set(layout[2])]
+            found = [None] if part is None else [group_blocks[part[0], k] for k, layout in enumerate(layouts[part[0]]) if part[1] & set(layout[2])]
+            # A variant replaces its resource in every draw of its mesh or block, also where a program binds it to another file.
+            if mesh in program_meshes and any(mixed_files(source, mesh, new, resource, b) for b in found):plan.warn('variant_unplaced:'+filename); continue
+            items += [(sid, value, new, resource, filename, b) for b in found]
         order = {s.id: i for i, s in enumerate(plan.settings)}
         variants, variant_textures, variant_bytes = mod_settings.place_variants(appearance['id'], source, sorted(items, key=lambda i: order[i[0]]),
                                                                                  texture, put, plan.warn)
