@@ -137,6 +137,18 @@ test('stay mode with a window over her posts a scene and applies agentd\'s front
   assert.ok(s.logs.includes('SURFACES window_scene why=full_cover_front'));
 });
 
+test('agentd\'s peek goes to the renderer as its lean between the signs; one past 1 is no reply', async () => {
+  const s = setup({ capabilities: ['surfaces', 'window_play'] });
+  s.setWindows([{ id: 641, x: 200, y: 100, w: 380, h: 700 }]);
+  playing(s);
+  s.decide(() => ({ mask: [641], pose: { peek: 0.65, push: 0 }, why: 'peek' }));
+  await s.step(200);
+  assert.equal(s.pose()?.peek, 0.65);
+  s.decide(() => ({ mask: [641], pose: { peek: 1.5, push: 0 }, why: 'peek', recheck_s: 0.1 }));
+  await s.step(2200);
+  assert.equal(s.pose()?.peek, 0, 'an invalid reply rests her');
+});
+
 test('a reply\'s mask ids follow the window\'s frame on later reads; a drag shows her at once', async () => {
   const s = setup({ capabilities: ['surfaces', 'window_play'] });
   s.decide(() => ({ mask: [640], why: 'behind' }));

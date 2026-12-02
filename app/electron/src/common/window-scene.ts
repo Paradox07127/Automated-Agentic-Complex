@@ -122,11 +122,12 @@ export function sceneKey(scene: WindowScene | null): string {
 
 const isBox = (v: unknown): v is Box => isObject(v) && [v.x, v.y, v.w, v.h].every(n => typeof n === 'number' && Number.isFinite(n));
 const isSign = (v: unknown) => v === -1 || v === 0 || v === 1;
+const isLean = (v: unknown) => typeof v === 'number' && v >= -1 && v <= 1;
 
 /** agentd's 200 reply; null when it is not one. */
 export function readDecision(body: unknown): WindowDecision | null {
   if (!isObject(body) || !Array.isArray(body.mask) || !body.mask.every(Number.isInteger) || !isObject(body.pose)
-    || !isSign(body.pose.peek) || !isSign(body.pose.push) || typeof body.drag_gesture !== 'boolean' || typeof body.why !== 'string') return null;
+    || !isLean(body.pose.peek) || !isSign(body.pose.push) || typeof body.drag_gesture !== 'boolean' || typeof body.why !== 'string') return null;
   const covered = body.covered, push = body.push, recheck = body.recheck_s;
   if (covered !== null && !(isObject(covered) && Number.isInteger(covered.window_id) && Number.isInteger(covered.generation) && isBox(covered.frame))) return null;
   if (push !== null && !(isObject(push) && Number.isInteger(push.window_id) && Number.isInteger(push.generation)

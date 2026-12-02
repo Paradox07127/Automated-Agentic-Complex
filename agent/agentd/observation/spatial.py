@@ -421,6 +421,12 @@ class Spatial:
                     "stay": switches["stay_in_place"], "bust": switches.get("bust_framing", False),
                     "reduce_motion": switches.get("reduce_motion", False), "push": switches.get("window_push", False)}
 
+    def trace_window(self, attrs):
+        """window.decided: what window_scene decided, at each change of its why."""
+        with self._lock:
+            if self._began:
+                self.lane.write("window.decided", self.trace_id(), None, attrs)
+
     def end_window_seat(self):
         """A window covers her where she sits on or climbs a window: that behavior gets behavior_cancel."""
         with self._lock:
