@@ -398,6 +398,21 @@ test('StackDecisionsTests.testCancelQuestionDismissesThatRevision and testACance
   assert.equal(h.history[0]!.title, '已取消这个请求');
 });
 
+// MARK: Usage
+
+test('a usage_near_cap announcement is a usage notice for 30 s and never a system notification', () => {
+  const h = new Harness();
+  h.fullscreen = true;
+  assert.equal(h.source.announce(JSON.stringify({ seq: 7, level: 'P2', kind: 'usage_near_cap', headline: '今日费用 $4.12 / $5.00，已到上限的 82%',
+    detail: null, speak: false, gate: null, project: null, session_id: null, origin: null, silent: true, state: 'progress' })), true);
+  assert.deepEqual(h.posted, []);
+  assert.deepEqual(h.card('announce-7'), { id: 'announce-7', kind: 'notice', variant: 'usage', title: '今日费用 $4.12 / $5.00，已到上限的 82%',
+    at: h.now });
+  h.now += 31_000;
+  h.source.sweep();
+  assert.equal(h.card('announce-7'), undefined);
+});
+
 // MARK: Reminders
 
 test('StackSourceTests.testADueReminderIsAReminderCardForItsCommitmentAndSilentOnlyMutesIt', () => {

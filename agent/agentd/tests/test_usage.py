@@ -122,6 +122,39 @@ class UsageMeterTest(unittest.TestCase):
         self.assertTrue(meter.admit("judge"))
         self.assertFalse(meter.today()["over_daily_cap"])
 
+    def near_cap(self, meter):
+        heard = []
+        meter.on_near_cap = lambda headline: heard.append((headline, meter.lock.locked()))
+        return heard
+
+    def test_crossing_80_percent_of_each_daily_cap_is_announced_once_per_metric(self):
+        meter = self.meter(daily_budget_usd=5, daily_token_cap=2_000_000)
+        heard = self.near_cap(meter)
+        meter.record("gateway-model", "review", usage(1_000_000, 0), provider="compatible")  # $3.00, 1M tokens
+        self.assertEqual(heard, [])
+        meter.record("gateway-model", "review", usage(0, 75_000), provider="compatible")  # $4.125
+        self.assertEqual(heard, [("今日费用 $4.12 / $5.00，已到上限的 82%", False)])
+        meter.record("gateway-model", "review", usage(525_000, 0), provider="compatible")  # $5.70, 1.6M tokens
+        self.assertEqual(heard[1:], [("今日 Token 1.6M / 2M，已到上限的 80%", False)])
+        meter.record("gateway-model", "review", usage(0, 10_000), provider="compatible")
+        self.assertEqual(len(heard), 2)
+        self.now += 86400
+        meter.record("gateway-model", "review", usage(1_710_000, 0), provider="compatible")  # $5.13
+        self.assertEqual(heard[2:], [("今日费用 $5.13 / $5.00，已到上限的 102%", False),
+                                     ("今日 Token 1.7M / 2M，已到上限的 85%", False)])
+
+    def test_a_token_cap_below_a_million_reads_in_k(self):
+        meter = self.meter(daily_token_cap=500_000)
+        heard = self.near_cap(meter)
+        meter.record("elephant-1", "judge", usage(450_000, 0), local=True)
+        self.assertEqual(heard, [("今日 Token 450k / 500k，已到上限的 90%", False)])
+
+    def test_without_a_cap_nothing_is_announced(self):
+        meter = self.meter()
+        heard = self.near_cap(meter)
+        meter.record("gateway-model", "review", usage(10**9, 10**9), provider="compatible")
+        self.assertEqual(heard, [])
+
     def test_deepseek_prices_peak_off_peak_and_weekend(self):
         from datetime import datetime, timezone
         meter = self.meter()

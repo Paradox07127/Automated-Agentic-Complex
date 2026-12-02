@@ -640,8 +640,8 @@ export class StackSource implements EventSource {
 
   /** Feed `announce` data. A `reminder_*` is a reminder (`reminder_due` the card that snoozes or completes its commitment,
    *  silent while quiet), the P1 `focus_done` recap a done notice, else P1 is an error card, a terminal one a done notice,
-   *  the rest brief notices. Returns true when a card or a system notification shows it, or its kind is set to 不提示; the
-   *  same `seq` again returns the first answer. */
+   *  the P2 `usage_near_cap` a usage notice notified as a brief one, the rest brief notices. Returns true when a card or a
+   *  system notification shows it, or its kind is set to 不提示; the same `seq` again returns the first answer. */
   announce(data: string): boolean {
     const a = parse<Announce>(data);
     if (!a || typeof a.seq !== 'number' || typeof a.level !== 'string' || typeof a.headline !== 'string') return false;
@@ -667,7 +667,7 @@ export class StackSource implements EventSource {
       const withdrawn = this.notified.filter((x) => gone.includes(x));
       this.notified = this.notified.filter((x) => !withdrawn.includes(x));
       this.options.notifier?.withdraw(withdrawn);
-    } else if (kind === 'brief') {
+    } else if (kind === 'brief' && a.kind !== 'usage_near_cap') {
       this.progress.set(slot, [...(this.progress.get(slot) ?? []), id]);
     }
     const settings = this.options.notify();
@@ -703,6 +703,9 @@ export class StackSource implements EventSource {
       if (due.length > 0) card.commitment_ids = due;
       // It takes the place of its commitment's listed card.
       if (a.origin != null && this.entries.delete(`rem-${a.origin}`)) this.order = this.order.filter((x) => x !== `rem-${a.origin}`);
+    } else if (a.kind === 'usage_near_cap') {
+      card = { id, kind: 'notice', variant: 'usage', title: a.headline };
+      until = now + BRIEF_LIFE_MS;
     } else {
       card = { id, kind: 'notice', variant: 'brief', title: a.headline };
       until = now + BRIEF_LIFE_MS;

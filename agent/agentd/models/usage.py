@@ -1,5 +1,6 @@
 """Each model call's tokens and cost, summed per local day, model and call in the shared store."""
 import json
+import math
 import threading
 import time
 
@@ -45,6 +46,12 @@ def _count(usage, name):
     return value if type(value) is int and value >= 0 else 0
 
 
+def _tokens(n):
+    """1.6M, 2M, 450k: one decimal at most."""
+    value, unit = (n / 1e6, "M") if n >= 1_000_000 else (n / 1e3, "k")
+    return f"{value:.1f}".rstrip("0").rstrip(".") + unit
+
+
 def failure(error):
     """The status of a call that raised error: a reply that stopped short is incomplete, anything else failed."""
     return "incomplete" if isinstance(error, ModelError) and str(error) == "inference_not_completed" else "failed"
@@ -79,6 +86,7 @@ class UsageMeter:
         """limits() -> the daily caps and the unpriced rate, as in NO_LIMITS."""
         self.db, self.clock, self.limits = db, clock, limits
         self.lock = threading.Lock() if lock is None else lock
+        self.on_near_cap = None  # (headline) once a call takes the day's cost or tokens past 80% of its cap
 
     def record(self, model, call, usage, status="completed", local=False, *, provider=None, channel=None, attempt_id=None,
                cost_usd=None, cost_source=None):
@@ -125,6 +133,7 @@ class UsageMeter:
         with self.lock:
             self.db.execute("BEGIN IMMEDIATE")
             try:
+                before = self._total()[0]
                 existing = self.db.execute("SELECT channel_json FROM model_usage WHERE day = ? AND model = ? AND call = ?",
                                            (day, model, call)).fetchone()
                 details = self._details(existing[0] if existing else "{}")
@@ -152,10 +161,25 @@ class UsageMeter:
                 if call in BACKGROUND and not local and attempt_id is None:
                     self.db.execute("INSERT INTO semantic_attempts(purpose,outcome,at,day,counted,conversation) VALUES(?,?,?,?,1,0)",
                                     (call, "succeeded" if status == "completed" else status, self.clock(), day))
+                after = self._total()[0]
                 self.db.commit()
             except BaseException:
                 self.db.rollback()
                 raise
+        if self.on_near_cap is not None:
+            for headline in self._near_cap(before, after):
+                self.on_near_cap(headline)
+
+    def _near_cap(self, before, after):
+        """A headline per daily cap whose 80% this call crossed."""
+        limits = self.limits()
+        budget, tokens = limits["daily_budget_usd"], limits["daily_token_cap"]
+        spent = [total["cost_usd"] + total["estimated_usd"] for total in (before, after)]
+        used = [sum(total[name] for name in TOKENS) for total in (before, after)]
+        if budget is not None and spent[0] < 0.8 * budget <= spent[1]:
+            yield f"今日费用 ${spent[1]:.2f} / ${budget:.2f}，已到上限的 {math.floor(spent[1] / budget * 100)}%"
+        if tokens is not None and used[0] < 0.8 * tokens <= used[1]:
+            yield f"今日 Token {_tokens(used[1])} / {_tokens(tokens)}，已到上限的 {math.floor(used[1] / tokens * 100)}%"
 
     @staticmethod
     def _details(raw):

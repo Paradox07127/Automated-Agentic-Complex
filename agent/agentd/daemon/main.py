@@ -475,6 +475,9 @@ def main(secret_store=None):
     if mouth is not None:
         server.load_window()
     server.egress, server.usage = egress, usage
+    usage.on_near_cap = lambda headline: server.announce({  # a bubble card only, never voiced
+        "ts": server.clock(), "level": "P2", "kind": "usage_near_cap", "headline": headline, "project": None,
+        "session_id": None, "detail": None, "origin": None, "silent": True})
     from observation.activity import ActivityDecisions
     from character_agent.integration import CharacterAgentController
     from character_agent.services.semantic import SemanticJudge
