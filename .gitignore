@@ -86,6 +86,7 @@ module-cache/
 *.pptx
 *.pages
 *.numbers
+!agent/agentd/tests/fixtures/documents/*
 
 # Logs, temp and merge leftovers
 *.log
