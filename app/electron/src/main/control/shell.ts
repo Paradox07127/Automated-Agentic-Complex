@@ -1,11 +1,10 @@
 // The computer control host as index.ts starts it: its ports over the helper, config.json and the blacklist file.
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
-import { join } from 'node:path';
 import { controlEndpoint } from '../../common/agentd.ts';
 import type { ComputerUsePanelState } from '../../common/computer-control.ts';
 import type { Plugins } from '../../common/plugins.ts';
-import { BlacklistFile } from '../attention/blacklist.ts';
+import type { BlacklistFile } from '../attention/blacklist.ts';
 import { shellPlatform } from '../platform/index.ts';
 import { ControlHost, type ControlPorts } from './host.ts';
 
@@ -13,12 +12,10 @@ export interface ShellControlOptions {
   /** The shell's arguments: `--no-attention` (test and host runs) starts no control, so no window is read or acted on. */
   argv: readonly string[];
   helper: ControlPorts['helper'];
-  /** Shared blacklist file; created if omitted. */
-  blacklist?: BlacklistFile;
+  /** Shared blacklist file. */
+  blacklist: BlacklistFile;
   supportDir: string;
   configPath: string;
-  /** `agentd_state_dir`, which holds blacklist.json. */
-  agentdStateDir: string;
   /** config.json at `path` as validated now (loadConfig); throws while it does not load. */
   saved(path: string): { plugins: Plugins };
   /** This shell's processes, never a target. */
@@ -60,10 +57,9 @@ export function savedComputerUse(path: string, saved: ShellControlOptions['saved
 /** Idle until the helper's first hello, which asks for the endpoint; null with `--no-attention`. */
 export function shellControl(o: ShellControlOptions): ControlHost | null {
   if (o.argv.includes('--no-attention')) return null;
-  const blacklist = o.blacklist ?? new BlacklistFile(join(o.agentdStateDir, 'blacklist.json'));
   const host = new ControlHost({
     helper: o.helper, endpoint: controlEndpoint(o.supportDir, shellPlatform(), process.getuid?.() ?? 0), enabled: savedComputerUse(o.configPath, o.saved),
-    blacklist: () => blacklist.rules(), ownPids: o.ownPids, now: Date.now,
+    blacklist: () => o.blacklist.rules(), ownPids: o.ownPids, now: Date.now,
     after: (ms, fn) => {
       const timer = setTimeout(fn, ms);
       return () => clearTimeout(timer);

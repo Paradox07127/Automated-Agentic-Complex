@@ -1,11 +1,14 @@
-// Runs `node --test` over the files given (default test/**/*.test.ts) with the TAP reporter, prints its output, then one
-// line `<label> <n> passed <n> failed <n> skipped`; exits 1 when one failed or none passed. No --test-force-exit: the
-// forced exit drops results still on their way to stdout, with exit 0.
+// Runs `node --test` over the files given (default test/**/*.test.ts but e2e-headless.test.ts, which the e2e suites name)
+// with the TAP reporter, prints its output, then one line `<label> <n> passed <n> failed <n> skipped`; exits 1 when one
+// failed or none passed. No --test-force-exit: the forced exit drops results still on their way to stdout, with exit 0.
 // Usage: node test/count.mjs <label> [file...]
 import { spawnSync } from 'node:child_process';
+import { globSync } from 'node:fs';
+import { basename } from 'node:path';
 
 const [label = 'ELECTRON-UNIT', ...files] = process.argv.slice(2);
-const run = spawnSync(process.execPath, ['--test', '--test-reporter=tap', ...(files.length > 0 ? files : ['test/**/*.test.ts'])],
+const unit = () => globSync('test/**/*.test.ts').filter((f) => basename(f) !== 'e2e-headless.test.ts');
+const run = spawnSync(process.execPath, ['--test', '--test-reporter=tap', ...(files.length > 0 ? files : unit())],
   { encoding: 'utf8', maxBuffer: 1 << 28 });
 const out = `${run.stdout ?? ''}${run.stderr ?? ''}`;
 process.stdout.write(out);

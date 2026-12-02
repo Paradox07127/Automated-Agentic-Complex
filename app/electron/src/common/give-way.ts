@@ -7,9 +7,9 @@ import { asObject } from './json.ts';
 import type { KeepClearRect } from './keepclear.ts';
 import type { Rect } from './placement.ts';
 
-/** Seconds between reads; a focused field larger than `fieldMax` is a document view, of
- *  which only the caret counts; the points the caret grows by on each side. */
-export const FEED = { interval: 0.5, fieldMax: { w: 800, h: 160 }, caretGrow: { w: 60, h: 8 } } as const;
+/** A focused field larger than `fieldMax` is a document view, of which only the caret counts; the points the caret grows by
+ *  on each side. */
+export const FEED = { fieldMax: { w: 800, h: 160 }, caretGrow: { w: 60, h: 8 } } as const;
 
 /** `mainHeight` is the main display's height. */
 export function fromHelper(r: HelperRect, mainHeight: number, y: HelperY = appKitY): Rect {

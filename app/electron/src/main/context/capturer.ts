@@ -19,7 +19,7 @@ import type { UserAnswer } from '../attention/sampler.ts';
 export interface ContextPorts {
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
   /** Shared `ax.watch` mux so ContextCapturer reuses ActivityRecorder's AXObserver. */
-  axWatch?: AxWatchMux;
+  axWatch: AxWatchMux;
   /** A POST to agentd; status 0 when agentd could not be reached. */
   post(path: string, body: Record<string, unknown>): Promise<AgentdReply>;
   /** `<agentd_state_dir>/blacklist.json`'s rules now. */
@@ -144,12 +144,6 @@ export class ContextCapturer {
     this.walk = null;
   }
 
-  /** A helper event; only the `context` watch's `ax.notification` is read. */
-  event(name: string, data: Record<string, unknown>): void {
-    if (name !== 'ax.notification' || data.watch_id !== WATCH_ID || this.observedPid === null || data.pid !== this.observedPid) return;
-    this.textChanged();
-  }
-
   private textChanged(): void {
     this.triggers.axNotified(this.seconds());
     this.scheduleRead();
@@ -239,16 +233,11 @@ export class ContextCapturer {
     if (pid === this.observedPid) return;
     this.observedPid = pid;
     this.watchAvailable = this.observesValue = false;
-    if (this.ports.axWatch) {
-      const r = await this.ports.axWatch.set('context', pid === null ? null : {
-        pid,
-        notifications: NOTIFICATIONS,
-        onNotification: () => { if (this.observedPid === pid) this.textChanged(); },
-      });
-      this.watchResult(pid, r);
-      return;
-    }
-    const r = await this.ports.helper.request('ax.watch', { watch_id: WATCH_ID, pid, notifications: pid === null ? [] : NOTIFICATIONS });
+    const r = await this.ports.axWatch.set(WATCH_ID, pid === null ? null : {
+      pid,
+      notifications: NOTIFICATIONS,
+      onNotification: () => { if (this.observedPid === pid) this.textChanged(); },
+    });
     this.watchResult(pid, r);
   }
 

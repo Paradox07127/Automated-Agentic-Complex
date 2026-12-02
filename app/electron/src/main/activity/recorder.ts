@@ -13,8 +13,8 @@ import type { WorkspaceWatch } from '../helper/workspace.ts';
 
 export interface ActivityPorts {
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
-  /** Shared `ax.watch` mux; direct `helper.request` used if omitted. */
-  axWatch?: AxWatchMux;
+  /** Shared `ax.watch` mux. */
+  axWatch: AxWatchMux;
   /** Shared `workspace.watch` broadcaster. */
   workspace: WorkspaceWatch;
   /** `POST /context/events`; the HTTP status, 0 when agentd could not be reached. */
@@ -36,7 +36,7 @@ export interface ActivityPorts {
 
 /** The AX notifications under the helper's names. */
 const NOTIFICATIONS = ['focus', 'window', 'title', 'value', 'selection'];
-/** The recorder's own `ax.watch`, beside the screen context's. */
+/** The recorder's subscription on the shared `ax.watch`, beside the screen context's. */
 const WATCH_ID = 'activity';
 /** Electron and Chromium apps build their AX tree only when asked. */
 const MANUAL_ACCESSIBILITY = new Set(['com.microsoft.VSCode', 'com.todesktop.230313mzl4w4u92', 'com.openai.codex',
@@ -45,12 +45,6 @@ const TICK_MS = 500;
 const POST_SECONDS = 5;
 
 interface Front { pid: number; name: string | null; bundleId: string | null }
-
-/** `ax.watch` of `front`; `typed` is share_typed_text, which the selected text and the value are read for. */
-function watchParams(front: Front, typed: boolean): Record<string, unknown> {
-  return { pid: front.pid, notifications: NOTIFICATIONS, read_selected_text: typed, read_value: typed,
-    ...(front.bundleId !== null && MANUAL_ACCESSIBILITY.has(front.bundleId) && { manual_accessibility: true }), watch_id: WATCH_ID };
-}
 
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
@@ -113,12 +107,6 @@ export class ActivityRecorder {
     if (!running || !this.running) return;
     if (!this.workspaceWatched) void this.watchWorkspace();
     else if (this.watched === null) void this.attachFront();
-  }
-
-  /** A helper event; only `ax.notification` is read. */
-  event(name: string, data: Record<string, unknown>): void {
-    if (!this.running) return;
-    if (name === 'ax.notification' && (data.watch_id === undefined || data.watch_id === WATCH_ID)) this.handle(data);
   }
 
   private workspaceChanged(data: Record<string, unknown>): void {
@@ -202,11 +190,7 @@ export class ActivityRecorder {
 
   private async unwatch(): Promise<void> {
     this.watched = null;
-    if (this.ports.axWatch) {
-      await this.ports.axWatch.set('activity', null);
-      return;
-    }
-    await this.ports.helper.request('ax.watch', { pid: null, notifications: [], watch_id: WATCH_ID });
+    await this.ports.axWatch.set(WATCH_ID, null);
   }
 
   /** ActivityRecorder.handle. The helper sends the focused element and, with `source_key`, the key of the one notified: a
@@ -277,18 +261,16 @@ export class ActivityRecorder {
     });
   }
 
+  /** `selected` is share_typed_text, which the selected text and the value are read for. */
   private requestWatch(front: Front, selected: boolean): Promise<HelperAnswer> {
-    if (this.ports.axWatch) {
-      return this.ports.axWatch.set('activity', {
-        pid: front.pid,
-        notifications: NOTIFICATIONS,
-        readSelectedText: selected,
-        readValue: selected,
-        manualAccessibility: front.bundleId !== null && MANUAL_ACCESSIBILITY.has(front.bundleId),
-        onNotification: (data) => this.handle(data),
-      }).then((r) => r ?? { ok: false as const, error: { code: 'unavailable', message: 'axWatch' } });
-    }
-    return this.ports.helper.request('ax.watch', watchParams(front, selected));
+    return this.ports.axWatch.set(WATCH_ID, {
+      pid: front.pid,
+      notifications: NOTIFICATIONS,
+      readSelectedText: selected,
+      readValue: selected,
+      manualAccessibility: front.bundleId !== null && MANUAL_ACCESSIBILITY.has(front.bundleId),
+      onNotification: (data) => this.handle(data),
+    }).then((r) => r ?? { ok: false as const, error: { code: 'unavailable', message: 'axWatch' } });
   }
 
   private async rewatch(front: Front, selected: boolean): Promise<void> {

@@ -5,9 +5,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import type { AttentionSample } from '../src/common/attention.ts';
+import { appKitY, type AttentionSample } from '../src/common/attention.ts';
 import { DEFAULT_PLUGINS, shellPlan } from '../src/common/plugins.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
+import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
 import { shellAttention } from '../src/main/attention/shell.ts';
 import { agentdLook, anyOwnCapture, shellContext } from '../src/main/context/shell.ts';
@@ -57,16 +59,18 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
     'capture.window': ok({ image: { format: 'jpeg', width: 800, height: 600, data: 'SlBFRw==' }, scale: 2 }),
     ...o.helper,
   };
+  const request = async (op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> => {
+    requests.push([op, params]);
+    const a = answers[op];
+    if (a === undefined) return err('unsupported');
+    return typeof a === 'function' ? a(params) : a;
+  };
+  const axWatch = new AxWatchMux({ request });
   const context = shellContext({
     argv: o.argv ?? ['electron', '.'],
-    helper: {
-      request: async (op, params = {}) => {
-        requests.push([op, params]);
-        const a = answers[op];
-        if (a === undefined) return err('unsupported');
-        return typeof a === 'function' ? a(params) : a;
-      },
-    },
+    helper: { request },
+    axWatch,
+    blacklist: new BlacklistFile(join(dir, 'blacklist.json')),
     agentd: {
       json: async (method, path, json) => {
         assert.equal(method, 'POST');
@@ -77,7 +81,7 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
         return { status: r.status, body: r.body };
       },
     },
-    agentdStateDir: dir, settings: () => state.settings, ownPids: () => [4000], log: (line) => logs.push(line),
+    settings: () => state.settings, ownPids: () => [4000], log: (line) => logs.push(line),
     attention: () => state.attention,
     clock: {
       now: () => clock,
@@ -93,7 +97,9 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
     },
   });
   return {
-    context, dir, state, requests, posts, logs,
+    context, dir, state, requests, posts, logs, axWatch,
+    /** The helper's hello (true) or exit (false), to the mux and the capturer as index.ts sends it. */
+    helper: (running: boolean) => { axWatch.helper(running); context?.helper(running); },
     ops: () => requests.map(([op]) => op),
     ticking: () => tickFn !== null,
     tick: async () => { tickFn?.(); await settle(30); },
@@ -182,7 +188,8 @@ test('each attention sample, the helper\'s hello and its ax.notification events 
     await s.tick();
     assert.deepEqual(watches(), [702]);
     // A new helper has no watches: the next tick asks again.
-    s.context!.helper(true);
+    s.helper(false);
+    s.helper(true);
     await s.tick();
     assert.deepEqual(watches(), [702, 702]);
     await s.beat();
@@ -192,7 +199,7 @@ test('each attention sample, the helper\'s hello and its ax.notification events 
     await s.beat();
     await s.beat();
     assert.equal(reads(), 2);
-    s.context!.event('ax.notification', { watch_id: 'context', pid: 702, notification: 'value' });
+    s.axWatch.event('ax.notification', { watch_id: 'shared', pid: 702, notification: 'value' });
     await s.advance(5000);
     await s.tick();
     assert.equal(reads(), 3, 'the notification asks for a read before the 10 s backoff');
@@ -268,7 +275,8 @@ test('the attention sampler does not count a screenshot of the context capturer 
       }
       return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported' } };
     } };
-    const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper), agentdStateDir: '/nonexistent', settings: () => ({}),
+    const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper), axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY,
+      blacklist: new BlacklistFile('/nonexistent/blacklist.json'), settings: () => ({}),
       plan: () => shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true }),
       agentd: { json: async (_method, path, json) => {
         if (path === '/context/attention') posts.push(json as Record<string, unknown>);

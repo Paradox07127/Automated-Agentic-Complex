@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { controlEndpoint } from '../src/common/agentd.ts';
 import { DEFAULT_PLUGINS } from '../src/common/plugins.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { shellControl } from '../src/main/control/shell.ts';
 import { computerUseOps } from '../src/main/ops/computer-use.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
@@ -40,7 +41,7 @@ function setup(o: { argv?: string[]; config?: string } = {}) {
         return { ok: false, error: { code: 'unsupported' } };
       },
     },
-    supportDir: dir, configPath, agentdStateDir: dir,
+    supportDir: dir, configPath, blacklist: new BlacklistFile(join(dir, 'blacklist.json')),
     saved: (path) => {
       loads += 1;
       const v = JSON.parse(readFileSync(path, 'utf8')) as { plugins?: { computer_use?: unknown } };

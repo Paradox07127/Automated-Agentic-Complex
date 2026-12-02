@@ -673,7 +673,6 @@ const helper = config && new HelperSupervisor({
     watchers?.event(e.event, e.data);
     recorders?.event(e.event, e.data);
     ambient?.event(e.event, e.data);
-    context?.event(e.event, e.data);
     control?.event(e.event, e.data);
   },
 });
@@ -723,9 +722,9 @@ const baseOwnCapture = anyOwnCapture((): AmbientSampler | null => ambient, (): S
 let mocapLiveActive = false;
 let mocapLiveEndedAt = 0;
 /** AttentionSampler over the helper; none with `--no-attention`. */
-const attention = config && helper && agentdClient !== null && workspaceWatch ? shellAttention({
-  argv: process.argv, helper, workspace: workspaceWatch, ...(axWatch && { axWatch }),
-  ...(sharedBlacklist && { blacklist: sharedBlacklist }), agentd: agentdClient, agentdStateDir: config.agentdStateDir,
+const attention = config && helper && agentdClient !== null && workspaceWatch && axWatch && sharedBlacklist ? shellAttention({
+  argv: process.argv, helper, workspace: workspaceWatch, axWatch,
+  blacklist: sharedBlacklist, agentd: agentdClient,
   settings: () => readObject(configPath), plan, media: attentionMediaNeeded,
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   userSpeaking: () => pushToTalk?.held ?? null,
@@ -782,14 +781,14 @@ const watchers = config && hostLink && helper && workspaceWatch ? shellWatchers(
 }) : null;
 /** The activity and timeline recorders (src/main/attention/watchers.ts), each running while agentd runs with its subsystem in
  *  the plan; none with `--no-attention`. */
-const recorders = config && helper && agentdClient !== null && workspaceWatch ? shellRecorders({
-  argv: process.argv, helper, ...(axWatch && { axWatch }), workspace: workspaceWatch, ...(sharedBlacklist && { blacklist: sharedBlacklist }), agentd: agentdClient, agentdStateDir: config.agentdStateDir,
+const recorders = config && helper && agentdClient !== null && workspaceWatch && axWatch && sharedBlacklist ? shellRecorders({
+  argv: process.argv, helper, axWatch, workspace: workspaceWatch, blacklist: sharedBlacklist, agentd: agentdClient,
   saved: () => readSaved(configPath), ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]), plan,
   log: (line) => appendLog(config!.supportDir, 'companion', line),
 }) : null;
 /** Ambient colours from the helper (src/main/ambient/shell.ts); none with `--no-attention`. */
-const ambient = config && hostLink && helper ? shellAmbient({
-  argv: process.argv, platform: shellPlatform(), helper, link: hostLink, ...(sharedBlacklist && { blacklist: sharedBlacklist }), agentdStateDir: config.agentdStateDir,
+const ambient = config && hostLink && helper && sharedBlacklist ? shellAmbient({
+  argv: process.argv, platform: shellPlatform(), helper, link: hostLink, blacklist: sharedBlacklist,
   settings: () => readObject(configPath), attention: () => attention,
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   excludePids: () => (renderer?.pid === undefined ? [process.pid] : [process.pid, renderer.pid]),
@@ -809,8 +808,8 @@ function syncAmbient(): void {
 }
 /** ContextCapturer over the helper (src/main/context/shell.ts), running while agentd runs with `context` in the plan; none
  *  with `--no-attention`. */
-const context = config && helper && agentdClient !== null ? shellContext({
-  argv: process.argv, helper, ...(axWatch && { axWatch }), ...(sharedBlacklist && { blacklist: sharedBlacklist }), agentd: agentdClient, agentdStateDir: config.agentdStateDir,
+const context = config && helper && agentdClient !== null && axWatch && sharedBlacklist ? shellContext({
+  argv: process.argv, helper, axWatch, blacklist: sharedBlacklist, agentd: agentdClient,
   settings: () => readObject(configPath), attention: () => attention, refreshAttention: () => attention?.refresh(),
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   log: (line) => appendLog(config!.supportDir, 'companion', line),
@@ -823,8 +822,8 @@ const windowHandover = config && helper ? shellWindowHandover({ argv: process.ar
   helperY: helperYFor(shellPlatform()), mainHeight: () => screen.getPrimaryDisplay().bounds.height, desktop: () => desktop }) : null;
 /** The computer control host over the helper (src/main/control/shell.ts), for agentd's desktop tools, whatever the plug-ins:
  *  it refuses requests while computer_use is off in config.json; none with `--no-attention`. */
-const control = config && helper ? shellControl({
-  argv: process.argv, helper, ...(sharedBlacklist && { blacklist: sharedBlacklist }), supportDir: config.supportDir, configPath, agentdStateDir: config.agentdStateDir,
+const control = config && helper && sharedBlacklist ? shellControl({
+  argv: process.argv, helper, blacklist: sharedBlacklist, supportDir: config.supportDir, configPath,
   saved: (path) => loadConfig(path),
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   isPanelInput: (kind) => controlPanel?.ownsInput(kind) ?? false,

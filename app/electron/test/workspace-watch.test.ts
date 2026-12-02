@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { DEFAULT_PLUGINS, shellPlan } from '../src/common/plugins.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
+import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { NO_ANSWER } from '../src/main/attention/sampler.ts';
 import { shellRecorders, shellWatchers } from '../src/main/attention/watchers.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
@@ -92,7 +94,6 @@ test('shellWatchers and shellRecorders share one workspace.watch registration an
     platform: 'mac' as const,
     helper,
     workspace,
-    agentdStateDir: STATE_DIR,
     saved: () => ({}),
     ownPids: () => [77],
     plan: () => shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true }),
@@ -116,6 +117,7 @@ test('shellWatchers and shellRecorders share one workspace.watch registration an
   })!;
   const recorders = shellRecorders({
     ...common,
+    axWatch: new AxWatchMux(helper), blacklist: new BlacklistFile(join(STATE_DIR, 'blacklist.json')),
     agentd: { request: async () => ({ status: 202, body: Buffer.alloc(0) }) },
   })!;
   watchers.helper(true);

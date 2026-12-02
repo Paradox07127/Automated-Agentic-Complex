@@ -7,8 +7,11 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { appKitY } from '../src/common/attention.ts';
 import { DEFAULT_PLUGINS, shellPlan } from '../src/common/plugins.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
+import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
+import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { shellAttention } from '../src/main/attention/shell.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
@@ -61,7 +64,8 @@ const AWARE = shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true });
 
 test('--no-attention starts no sampler', () => {
   const helper = { request: async () => ({ ok: false as const, error: { code: 'unused' } }) };
-  const options = { helper, workspace: new WorkspaceWatch(helper), agentd: unused, agentdStateDir: '/nonexistent',
+  const options = { helper, workspace: new WorkspaceWatch(helper), agentd: unused,
+    axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY, blacklist: new BlacklistFile('/nonexistent/blacklist.json'),
     settings: () => ({}), plan: () => AWARE, ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {} };
   assert.equal(shellAttention({ ...options, argv: ['electron', '.', '--config', 'c.json', '--no-push-to-talk', '--no-attention'] }), null);
   const sampler = shellAttention({ ...options, argv: ['electron', '.', '--config', 'c.json', '--no-push-to-talk'] });
@@ -92,7 +96,8 @@ test('the helper says hello and agentd runs: beats POST /context/attention and /
   let sampler: ReturnType<typeof shellAttention> = null;
   const helper = new HelperSupervisor({ executable: process.execPath, prefix: [script, received], supportDir: join(dir, 's'),
     clientVersion: 'test', onStatus: (s) => sampler?.helper(s.kind === 'running'), onEvent: (e) => sampler?.event(e.event, e.data) });
-  sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper), agentd: new AgentdClient(join(state, 'ui-runtime.json')), agentdStateDir: state,
+  sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper), agentd: new AgentdClient(join(state, 'ui-runtime.json')),
+      axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY, blacklist: new BlacklistFile(join(state, 'blacklist.json')),
     settings: () => ({ sense_input_counts: false }), plan: () => AWARE, ownPids: () => [process.pid], userSpeaking: () => true, log: () => {},
     onSystemPaused: (p) => pauses.push(p) });
   const ops = () => readFileSync(received, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { op: string; params: Record<string, unknown> });
@@ -134,7 +139,8 @@ test('our own screen capture is not the user recording the screen: ownCaptureRec
       }
       return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported' } };
     } };
-    const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper), agentdStateDir: '/nonexistent', settings: () => ({}), plan: () => AWARE,
+    const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper),
+      axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY, blacklist: new BlacklistFile('/nonexistent/blacklist.json'), settings: () => ({}), plan: () => AWARE,
       agentd: { json: async (_method, path, json) => {
         if (path === '/context/attention') posts.push(json as Record<string, unknown>);
         return { status: 200, body: {} };
@@ -164,7 +170,8 @@ test('without screen awareness the beats still sample for give-way and the surfa
     }
     return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported' } };
   } };
-  const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper), agentdStateDir: '/nonexistent', settings: () => ({ sense_input_counts: false }),
+  const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper),
+      axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY, blacklist: new BlacklistFile('/nonexistent/blacklist.json'), settings: () => ({ sense_input_counts: false }),
     plan: () => shellPlan(DEFAULT_PLUGINS),
     agentd: { json: async (method, path, json) => { posts.push([method, path, json as Record<string, unknown>]); return { status: 200, body: {} }; } },
     ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {}, onSample: (s) => samples.push(s) });
@@ -191,7 +198,8 @@ test('the clicks near her reach the beat as `near_clicks_10s`; without the port 
       }
       return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported' } };
     } };
-    const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper), agentdStateDir: '/nonexistent', settings: () => ({}), plan: () => AWARE,
+    const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper),
+      axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY, blacklist: new BlacklistFile('/nonexistent/blacklist.json'), settings: () => ({}), plan: () => AWARE,
       agentd: { json: async (_method, path, json) => {
         if (path === '/context/attention') posts.push(json as Record<string, unknown>);
         return { status: 200, body: {} };
@@ -223,7 +231,8 @@ test('redact_sensitive is read from the saved settings at each beat, as the sens
     }
     return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported' } };
   } };
-  const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper), agentdStateDir: dir, settings: () => saved, plan: () => AWARE,
+  const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper),
+      axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY, blacklist: new BlacklistFile(join(dir, 'blacklist.json')), settings: () => saved, plan: () => AWARE,
     agentd: { json: async (_method, path, json) => {
       if (path === '/context/attention') posts.push(json as Record<string, unknown>);
       return { status: 200, body: {} };

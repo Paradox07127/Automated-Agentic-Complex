@@ -2,7 +2,7 @@
 // handling, on a fake platform helper, a fake link and a fake clock. Nothing here reads the real system's windows.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type AttentionSample, type HelperY, helperY } from '../src/common/attention.ts';
+import { appKitY, type AttentionSample, type HelperY, helperY } from '../src/common/attention.ts';
 import type { Box } from '../src/common/c3.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import type { SurfaceWindow } from '../src/common/surfaces.ts';
@@ -89,7 +89,7 @@ function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; w
       return typeof r === 'number' ? { status: r, body: null } : { status: 200, body: { ...restDecision, ...r, seq } };
     },
     pointerDown: () => press !== null, press: () => press,
-    ...(o.helperY && { helperY: o.helperY }),
+    helperY: o.helperY ?? appKitY,
     now: () => clock,
     every: (_ms, fn) => { fire = fn; return () => { fire = null; }; },
     log: (line) => logs.push(line),

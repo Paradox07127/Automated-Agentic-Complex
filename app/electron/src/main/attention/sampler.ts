@@ -44,8 +44,9 @@ export interface AttentionPorts {
   /** `POST /context/attention`; the HTTP status, 0 when agentd could not be reached. */
   post(body: Record<string, unknown>): Promise<number>;
   workspace: WorkspaceWatch;
-  axWatch?: AxWatchMux;
-  media?(): boolean;
+  axWatch: AxWatchMux;
+  /** Read at each beat: whether the media probes (`include_media`, `include_audio`) run. */
+  media(): boolean;
   /** `POST /user/coarse`; the HTTP status (0 when agentd could not be reached) and the JSON body. */
   postCoarse(body: Record<string, unknown>): Promise<{ status: number; body: unknown }>;
   /** Read at each beat: screen awareness is on, so the sample reads titles, the browser tab and the audio apps, and goes to `post`. */
@@ -71,8 +72,8 @@ export interface AttentionPorts {
   onSample?(sample: AttentionSample, freshWorkspace: boolean): void;
   /** True when the screen locks or the display or system sleeps, false once unlocked and awake. */
   onSystemPaused?(paused: boolean): void;
-  /** The reflex rect's C3 y (AppKit's when absent). */
-  helperY?: HelperY;
+  /** The reflex rect's C3 y (`helperYFor`). */
+  helperY: HelperY;
 }
 
 export class AttentionSampler {
@@ -186,7 +187,7 @@ export class AttentionSampler {
       this.workspaceSample = null;
       this.mediaSample = null;
       this.mediaDue = false;
-      void this.ports.axWatch?.set('attention', null);
+      void this.ports.axWatch.set('attention', null);
       this.pendingEdges = [];
       this.coarseEdges = [];
       this.polledLocked = null;
@@ -360,7 +361,7 @@ export class AttentionSampler {
     const sensing = this.ports.sensing();
     const full = this.workspaceDirty || this.workspaceSample === null;
     if (full) this.workspaceDirty = false;
-    const mediaNeeded = (this.ports.media?.() ?? true) && !this.paused;
+    const mediaNeeded = this.ports.media() && !this.paused;
     if (!mediaNeeded) this.mediaSample = null;
     const media = mediaNeeded && (mediaDue || this.mediaSample === null);
     const reply = await this.ports.helper.request('attention.sample', {
@@ -376,7 +377,7 @@ export class AttentionSampler {
     this.loggedFailure = null;
     if (generation !== this.beatGeneration) return null;
     const signals = decodeAttention(reply.result);
-    if (media && !this.paused && (this.ports.media?.() ?? true)) {
+    if (media && !this.paused && this.ports.media()) {
       const { audioClients, cameraActive, micActive, videoPids, frontGpuBusy, captureIndicator } = signals;
       const front = full ? signals.front : this.workspaceSample?.front;
       const frontPid = revision === this.workspaceRevision ? front?.pid ?? null : null;
@@ -387,7 +388,7 @@ export class AttentionSampler {
     if (full && this.beats.running) {
       this.workspaceSample = signals;
       const pid = signals.front?.pid;
-      void this.ports.axWatch?.set('attention', pid ? {
+      void this.ports.axWatch.set('attention', pid ? {
         pid, notifications: ['focus', 'window', 'title', 'geometry'], onNotification: (data) => {
           if (['focus', 'window', 'title', 'geometry'].includes(String(data.notification))) this.refresh();
         },

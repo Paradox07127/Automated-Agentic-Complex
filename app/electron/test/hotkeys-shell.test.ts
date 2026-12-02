@@ -13,6 +13,8 @@ import { GlobalHotkeys, HOTKEY_IDS, type SelectionCommand } from '../src/common/
 import { DEFAULT_PLUGINS } from '../src/common/plugins.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { StackSource } from '../src/common/stack-source.ts';
+import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
+import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { lookReceipt, shellContext } from '../src/main/context/shell.ts';
 import { shellControl } from '../src/main/control/shell.ts';
 import { shellHotkeys, unregisteredHotkeys } from '../src/main/hotkeys/shell.ts';
@@ -65,18 +67,19 @@ function setup(o: { argv?: string[]; capturer?: boolean; settings?: Record<strin
   const ring: string[] = [];
   const stack = new StackSource({ request: async () => ({ status: 404, body: '' }), notify: () => ({ modes: {} }), avatarHidden: () => false,
     frontFullscreen: () => false, playSound: () => {} });
+  const helper = {
+    request: async (op: string): Promise<HelperAnswer> => {
+      requests.push(op);
+      if (op === 'attention.sample') return ok({ secure_input: o.secure ?? false, front: { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit',
+        window: { window_id: 640, pid: 702, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'notes.txt' } } });
+      if (op === 'ax.selected_text') return ok({ text: o.selected === undefined ? 'selected words' : o.selected });
+      if (op === 'clipboard.read') return ok({ items: [] });
+      return { ok: false, error: { code: 'unsupported' } };
+    },
+  };
   const context = shellContext({
     argv: o.argv ?? ['electron', '.'],
-    helper: {
-      request: async (op) => {
-        requests.push(op);
-        if (op === 'attention.sample') return ok({ secure_input: o.secure ?? false, front: { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit',
-          window: { window_id: 640, pid: 702, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'notes.txt' } } });
-        if (op === 'ax.selected_text') return ok({ text: o.selected === undefined ? 'selected words' : o.selected });
-        if (op === 'clipboard.read') return ok({ items: [] });
-        return { ok: false, error: { code: 'unsupported' } };
-      },
-    },
+    helper, axWatch: new AxWatchMux(helper), blacklist: new BlacklistFile(join(dir, 'blacklist.json')),
     agentd: {
       json: async (_method, path) => {
         requests.push(`POST ${path}`);
@@ -84,7 +87,7 @@ function setup(o: { argv?: string[]; capturer?: boolean; settings?: Record<strin
         return { status: r.status, body: r.body };
       },
     },
-    agentdStateDir: dir, settings: () => ({}), attention: () => null, ownPids: () => [4000], log: (line) => logs.push(line),
+    settings: () => ({}), attention: () => null, ownPids: () => [4000], log: (line) => logs.push(line),
     onLook: lookReceipt(() => (state.desktop ? stack : null)),
     clock: { now: () => 1_000, every: () => () => {}, after: () => () => {} },
   });
@@ -341,7 +344,7 @@ test('computer control: each published state reaches the stack card and computer
         return { ok: false, error: { code: 'unsupported' } };
       },
     },
-    supportDir: dir, configPath, agentdStateDir: dir, saved: () => ({ plugins: { ...DEFAULT_PLUGINS, computer_use: true } }), ownPids: () => [process.pid],
+    supportDir: dir, configPath, blacklist: new BlacklistFile(join(dir, 'blacklist.json')), saved: () => ({ plugins: { ...DEFAULT_PLUGINS, computer_use: true } }), ownPids: () => [process.pid],
     log: () => {},
     onState: (s) => {
       stack.setComputerUse(s);

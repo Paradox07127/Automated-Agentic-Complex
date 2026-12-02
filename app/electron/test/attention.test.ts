@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  AttentionBeats, AttentionSleepState, type AttentionSample, attentionPayload, type BlacklistRules, browserAsks,
+  AttentionSleepState, type AttentionSample, attentionPayload, type BlacklistRules, browserAsks,
   browserState, CallMic, CALL_MIC_AFTER, CaptureTracker, chooseTitle, coarseBeat, composeSample, coversDisplay, decodeAttention, EMPTY_BLACKLIST, focusLine, frontAudioOut,
   gateLine, isBrowser, helperEdge, hides, InputActivity, type InputSnapshot, parseBlacklist, PresenceEdges, redactText, Reflex, sensedFields, appKitY,
   helperY,
@@ -448,7 +448,7 @@ test('composeSample: front_gpu is the helper\'s front_gpu_busy, nil without a fr
 });
 
 test('Reflex: video when the front app plays one, at its AX video rect or else the window frame, in AppKit points', () => {
-  const r = new Reflex();
+  const r = new Reflex(appKitY);
   const s = sample(textEdit({ video_pids: [702] }));
   assert.deepEqual(r.update(s, 900, { x: 10, y: 20, width: 300, height: 200 }), { kind: 'video', rect: { x: 10, y: 680, width: 300, height: 200 } });
   assert.deepEqual(r.update(s, 900, null), { kind: 'video', rect: { x: 200, y: 180, width: 900, height: 600 } });
@@ -462,11 +462,11 @@ test('Reflex: Windows keeps the helper\'s y (C3 in physical pixels, y down)', ()
 
 test('Reflex: game for a games-category app', () => {
   const s = sample(textEdit({ front: { pid: 7, name: 'G', app_id: 'g', category: 'public.app-category.action-games', window: { window_id: 5, pid: 7, bounds: { x: 0, y: 0, width: 100, height: 100 } } } }));
-  assert.deepEqual(new Reflex().update(s, 900, null), { kind: 'game', rect: { x: 0, y: 800, width: 100, height: 100 } });
+  assert.deepEqual(new Reflex(appKitY).update(s, 900, null), { kind: 'game', rect: { x: 0, y: 800, width: 100, height: 100 } });
 });
 
 test('Reflex: game after 3 beats in a row fullscreen at a GPU share of at least 0.2', () => {
-  const r = new Reflex();
+  const r = new Reflex(appKitY);
   const full = (gpu: number) => sample(textEdit({ front_gpu_busy: gpu, front: { pid: 7, name: 'G', app_id: 'g', window: { window_id: 5, pid: 7, bounds: { x: 0, y: 0, width: 1440, height: 900 } } } }));
   assert.equal(r.update(full(0.2), 900, null), null);
   assert.equal(r.update(full(0.5), 900, null), null);
@@ -572,28 +572,6 @@ test('PresenceEdges: the same edge on its pair within 2 s goes through once; the
   assert.equal(e.observe('unlock', 2), 'unlock');
   assert.equal(e.observe('lock', 2.1), 'lock');
   assert.equal(e.observe('lock', 4.25), 'lock');
-});
-
-test('AttentionBeats: a beat each second while running, a poll while paused, a beat at once when the pause ends', () => {
-  const calls: string[] = [];
-  let fire: (() => void) | null = null;
-  let interval = 0;
-  const beats = new AttentionBeats(() => calls.push('beat'), () => calls.push('poll'),
-    (ms, fn) => { interval = ms; fire = fn; return () => { fire = null; }; });
-  assert.equal(beats.running, false);
-  beats.start();
-  beats.start();
-  assert.equal(interval, 1000);
-  fire!();
-  beats.setPaused(true);
-  fire!();
-  beats.setPaused(false);
-  assert.deepEqual(calls, ['beat', 'poll', 'beat']);
-  beats.stop();
-  assert.equal(fire, null);
-  beats.setPaused(true);
-  beats.setPaused(false);
-  assert.deepEqual(calls, ['beat', 'poll', 'beat']);
 });
 
 // ---- The coarse beat

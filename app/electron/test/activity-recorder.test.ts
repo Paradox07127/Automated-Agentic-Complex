@@ -6,6 +6,7 @@ import type { ActivityPolicy } from '../src/common/activity.ts';
 import { type AttentionSample, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { type ActivityPorts, startActivity } from '../src/main/activity/recorder.ts';
+import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { settle } from './wait.ts';
 
@@ -18,11 +19,11 @@ type Answer = HelperAnswer | ((params: Record<string, unknown>) => HelperAnswer 
 
 const TEXTEDIT = { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit' };
 const VSCODE = { pid: 900, name: 'Code', app_id: 'com.microsoft.VSCode' };
-const NOTIFICATIONS = ['focus', 'window', 'title', 'value', 'selection'];
-/** The `ax.watch` params ActivityRecorder.attach watches with. */
-const watchOf = (pid: number, typed = false, manual = false) => ({ pid, notifications: NOTIFICATIONS, read_selected_text: typed,
-  read_value: typed, ...(manual && { manual_accessibility: true }), watch_id: 'activity' });
-const UNWATCH = { pid: null, notifications: [], watch_id: 'activity' };
+const NOTIFICATIONS = ['focus', 'selection', 'title', 'value', 'window'];
+/** The shared `ax.watch` params ActivityRecorder.attach watches with. */
+const watchOf = (pid: number, typed = false, manual = false) => ({ watch_id: 'shared', pid, notifications: NOTIFICATIONS,
+  ...(typed && { read_selected_text: true, read_value: true }), ...(manual && { manual_accessibility: true }) });
+const UNWATCH = { watch_id: 'shared', pid: null, notifications: [] };
 const NOTES = { pid: 800, name: 'Notes', app_id: 'com.apple.Notes' };
 const frontOf = (front: Record<string, unknown> | null) => ok({ ts: 0, locked: false, front: front && { ...front, window: null } });
 
@@ -48,8 +49,7 @@ function later<T>() {
 }
 
 
-function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; policy?: ActivityPolicy; blacklist?: BlacklistRules;
-  axWatch?: ActivityPorts['axWatch'] } = {}) {
+function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; policy?: ActivityPolicy; blacklist?: BlacklistRules } = {}) {
   let clock = 1_763_539_200_000;
   let fire: (() => void) | null = null;
   let interval = 0;
@@ -69,10 +69,11 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     return typeof a === 'function' ? a(params) : a;
   };
   const workspace = new WorkspaceWatch({ request });
+  const axWatch = new AxWatchMux({ request });
   const ports: ActivityPorts = {
     helper: { request },
     workspace,
-    ...(o.axWatch ? { axWatch: o.axWatch } : {}),
+    axWatch,
     post: async (body) => { posts.push(body.events as Record<string, unknown>[]); return o.post ? o.post() : 200; },
     blacklist: () => o.blacklist ?? NO_RULES,
     policy: () => policy,
@@ -88,10 +89,12 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     get running() { return fire !== null; },
     set policy(p: ActivityPolicy) { policy = p; },
     async start() { recorder.update(sample()); recorder.start(); await settle(20); },
+    /** The helper's hello (true) or exit (false), to the mux and the recorder as index.ts sends it. */
+    helperRunning(running: boolean) { axWatch.helper(running); recorder.helper(running); },
     /** Half-second ticks for `seconds`. */
     async run(seconds: number) { for (let i = 0; i < seconds * 2; i += 1) { clock += 500; fire?.(); await settle(20); } },
     notify(notification: string, el: unknown = element(), pid = 702, more: Record<string, unknown> = {}) {
-      recorder.event('ax.notification', { pid, notification, element: el, ...more });
+      axWatch.event('ax.notification', { watch_id: 'shared', pid, notification, element: el, ...more });
     },
     watches: () => requests.filter(([op]) => op === 'ax.watch').map(([, p]) => p),
     kinds: () => posts.flat().map((e) => e.kind),
@@ -301,8 +304,8 @@ test('stop ends the watch and the ticks; the queue waits for the next start', as
 test('a restarted helper gets the watches from the supervisor; the recorder asks again only for what never answered', async () => {
   const t = setup();
   await t.start();
-  t.recorder.helper(false);
-  t.recorder.helper(true);
+  t.helperRunning(false);
+  t.helperRunning(true);
   await settle(20);
   assert.deepEqual(t.requests.map(([op]) => op), ['workspace.watch', 'attention.sample', 'ax.watch']);
   t.notify('focus', element({ label: 'After' }));
@@ -312,8 +315,8 @@ test('a restarted helper gets the watches from the supervisor; the recorder asks
   const failed = setup({ helper: { 'ax.watch': (p) => (exited ? err('helper_exited') : ok({ watching: true, pid: p.pid })) } });
   await failed.start();
   exited = false;
-  failed.recorder.helper(false);
-  failed.recorder.helper(true);
+  failed.helperRunning(false);
+  failed.helperRunning(true);
   await settle(20);
   assert.deepEqual(failed.requests.map(([op]) => op), ['workspace.watch', 'attention.sample', 'ax.watch', 'attention.sample', 'ax.watch']);
 });
@@ -378,7 +381,7 @@ test('share_typed_text on: the watch reads the value, and a value event carries 
 });
 
 test('the watch\'s element and window are the first read: a window and a focus event after the app', async () => {
-  const t = setup({ helper: { 'ax.watch': (p) => ok({ watching: true, pid: p.pid, watch_id: 'activity', element: keyed('a81f3c'),
+  const t = setup({ helper: { 'ax.watch': (p) => ok({ watching: true, pid: p.pid, watch_id: 'shared', element: keyed('a81f3c'),
     window: { title: 'notes.txt', doc: '/Users/me/notes.txt' } }) } });
   await t.start();
   await t.run(5);
@@ -410,29 +413,12 @@ test('apps that build their AX tree only when asked are watched with manual_acce
   assert.deepEqual(t.watches(), [watchOf(900, false, true)]);
 });
 
-test('notifications of another watch_id are not the recorder\'s; without one they are', async () => {
+test('notifications of another watch_id are not the shared watch\'s; without one they are', async () => {
   const t = setup();
   await t.start();
-  t.notify('focus', element({ label: 'Theirs' }), 702, { watch_id: 'context' });
-  t.notify('focus', element({ label: 'Ours' }), 702, { watch_id: 'activity' });
-  t.notify('focus', element({ label: 'Default' }));
+  t.notify('focus', element({ label: 'Theirs' }), 702, { watch_id: 'other' });
+  t.notify('focus', element({ label: 'Ours' }));
+  t.notify('focus', element({ label: 'Default' }), 702, { watch_id: undefined });
   await t.run(5);
   assert.deepEqual(t.posts.flat().map((e) => e.label), [null, 'Ours', 'Default']);
-});
-
-test('rewatch routes through axWatch mux rather than calling helper ax.watch directly', async () => {
-  const mux: { watchId: string; readSelectedText: boolean | undefined }[] = [];
-  const t = setup({
-    axWatch: {
-      set: async (watchId, watch) => {
-        mux.push({ watchId, readSelectedText: watch?.readSelectedText });
-        return ok({ watching: watch !== null, pid: watch?.pid ?? null, watch_id: watchId });
-      },
-    } as NonNullable<ActivityPorts['axWatch']>,
-  });
-  await t.start();
-  t.policy = { allowTypedText: true, senseCounts: true, redact: true };
-  await t.run(0.5);
-  assert.deepEqual(mux, [{ watchId: 'activity', readSelectedText: false }, { watchId: 'activity', readSelectedText: true }]);
-  assert.deepEqual(t.watches(), []);
 });

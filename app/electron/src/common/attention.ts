@@ -382,10 +382,9 @@ export class PresenceEdges {
   }
 }
 
-/** AttentionBeats: a beat each second while running, none while paused, where each second only polls the lock, and one at
- *  once when the pause ends. `every` runs `fn` each `ms` until the returned function is called. */
+/** AttentionBeats: a beat each `interval` ms while running, none while paused, where each `PAUSED_INTERVAL_MS` only polls the lock, and one
+ *  at once when the pause ends. `every` runs `fn` each `ms` until the returned function is called. */
 export class AttentionBeats {
-  static readonly INTERVAL_MS = 1000;
   static readonly PAUSED_INTERVAL_MS = 15_000;
   paused = false;
   private readonly beat: () => void;
@@ -394,7 +393,7 @@ export class AttentionBeats {
   private readonly interval: number;
   private cancel: (() => void) | null = null;
 
-  constructor(beat: () => void, poll: () => void, every: (ms: number, fn: () => void) => () => void, interval = AttentionBeats.INTERVAL_MS) {
+  constructor(beat: () => void, poll: () => void, every: (ms: number, fn: () => void) => () => void, interval: number) {
     this.beat = beat;
     this.poll = poll;
     this.every = every;
@@ -694,7 +693,7 @@ export class Reflex {
   private gpuBeats = 0;
   private readonly y: HelperY;
 
-  constructor(y: HelperY = appKitY) {
+  constructor(y: HelperY) {
     this.y = y;
   }
 

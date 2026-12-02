@@ -5,8 +5,9 @@ import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { type AttentionSample, type BlacklistRules, EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
+import { appKitY, type AttentionSample, type BlacklistRules, EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { type AttentionPorts, NO_ANSWER, startAttention } from '../src/main/attention/sampler.ts';
 import { settle, sleep } from './wait.ts';
@@ -72,6 +73,9 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   const ports: AttentionPorts = {
     helper: { request },
     workspace: new WorkspaceWatch({ request }),
+    axWatch: new AxWatchMux({ request }),
+    media: () => true,
+    helperY: appKitY,
     post: async (body) => { posts.push(body); return o.post ? o.post() : 200; },
     postCoarse: async (body) => {
       coarse.push(body);

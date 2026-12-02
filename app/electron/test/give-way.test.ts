@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AttentionSample } from '../src/common/attention.ts';
 import {
-  decodeFocus, decodeRects, FEED, feedRects, type FeedReading, FullscreenHider, fullscreenStep, fullscreenWatching, captureHides,
+  decodeFocus, decodeRects, feedRects, type FeedReading, FullscreenHider, fullscreenStep, fullscreenWatching, captureHides,
   fromHelper, othersFocus,
 } from '../src/common/give-way.ts';
 
@@ -43,7 +43,6 @@ test('an editable field up to 800×160 is a text_input; a larger one counts by i
 test('the caret grows by 60 × 8 points on each side', () => {
   const out = feedRects(reading({ focus: { pid: 1, frame: r(0, 0, 1000, 600), caret: r(300, 200, 2, 16), editable: true } }), MAIN);
   assert.deepEqual(out, [{ kind: 'caret', frame: { x: 240, y: MAIN - 216 - 8, w: 122, h: 32 } }]);
-  assert.equal(FEED.interval, 0.5);
 });
 
 test('a focus that is not editable gives neither a field nor a caret', () => {

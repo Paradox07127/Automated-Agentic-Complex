@@ -7,6 +7,7 @@ import { type AttentionSample, type BlacklistRules, parseBlacklist } from '../sr
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import type { TimelinePolicy, TimelineRecord } from '../src/common/timeline.ts';
 import { startActivity } from '../src/main/activity/recorder.ts';
+import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { TimelineRecorder, type TimelinePorts } from '../src/main/timeline/recorder.ts';
 import { settle } from './wait.ts';
@@ -570,8 +571,9 @@ test('ActivityRecorder hands each event it queues to its timeline port', async (
   const helper = { request: async (op: string, p: Record<string, unknown> = {}) => (op === 'attention.sample'
     ? ok({ ts: 0, locked: false, front: { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit', window: null } })
     : ok({ watching: true, pid: p.pid })) };
+  const axWatch = new AxWatchMux(helper);
   const activity = startActivity({
-    helper, workspace: new WorkspaceWatch(helper),
+    helper, workspace: new WorkspaceWatch(helper), axWatch,
     post: async () => 200, blacklist: () => NO_RULES, policy: () => ({ allowTypedText: true, senseCounts: true, redact: false }),
     ownPids: () => [], now: () => clock, every: (_ms, fn) => { fire = fn; return () => { fire = null; }; }, log: () => {},
     timeline: (e) => mirrored.push(e),
@@ -579,7 +581,7 @@ test('ActivityRecorder hands each event it queues to its timeline port', async (
   activity.update(sample());
   activity.start();
   await settle(20);
-  activity.event('ax.notification', { pid: 702, notification: 'focus', element: { ...button, role: 'AXTextArea', label: 'Body' } });
+  axWatch.event('ax.notification', { watch_id: 'shared', pid: 702, notification: 'focus', element: { ...button, role: 'AXTextArea', label: 'Body' } });
   clock += 500;
   fire!();
   await settle(20);

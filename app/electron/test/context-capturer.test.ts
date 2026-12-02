@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { type AttentionSample, type AttentionWindow, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { type AgentdReply, type ContextPolicy, DEFAULT_CONTEXT_POLICY } from '../src/common/screen-context.ts';
+import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
 import { type ContextPorts, startContext } from '../src/main/context/capturer.ts';
 import { settle } from './wait.ts';
@@ -74,15 +75,16 @@ function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; bla
       lines: [{ text: 'seen', bounds: { x: 0.1, y: 0.1, width: 0.2, height: 0.1 }, confidence: 1 }] }),
     ...o.helper,
   };
+  const request = async (op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> => {
+    requests.push([op, params]);
+    const a = helper[op];
+    if (a === undefined) return err('unsupported');
+    return typeof a === 'function' ? a(params) : a;
+  };
+  const axWatch = new AxWatchMux({ request });
   const ports: ContextPorts = {
-    helper: {
-      request: async (op, params = {}) => {
-        requests.push([op, params]);
-        const a = helper[op];
-        if (a === undefined) return err('unsupported');
-        return typeof a === 'function' ? a(params) : a;
-      },
-    },
+    helper: { request },
+    axWatch,
     post: async (path, body) => {
       posts.push([path, body]);
       if (o.post) return o.post(path, body);
@@ -117,6 +119,8 @@ function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; bla
     ticking: () => tickFn !== null,
     /** One attention beat, then whatever it unblocked. */
     beat: async (s: AttentionSample = sample()) => { c.update(s); await settle(30); },
+    /** The helper's `ax.notification` on the shared watch. */
+    notify: (data: Record<string, unknown>) => axWatch.event('ax.notification', { watch_id: 'shared', ...data }),
     advance: async (ms: number) => {
       clock += ms;
       for (const t of timers.filter((x) => x.live && x.at <= clock)) {
@@ -478,10 +482,10 @@ test('look_window: every refusal is reported so agentd can ask for an image', as
 
 // ---- automatic reads
 
-test('automatic: the front app is watched under watch_id context and its text posted without a request id', async () => {
+test('automatic: the front app is watched for value, title and focus and its text posted without a request id', async () => {
   const s = await running();
   await s.tick();
-  assert.deepEqual(s.requests.find(([op]) => op === 'ax.watch')?.[1], { watch_id: 'context', pid: 702, notifications: ['value', 'title', 'focus'] });
+  assert.deepEqual(s.requests.find(([op]) => op === 'ax.watch')?.[1], { watch_id: 'shared', pid: 702, notifications: ['focus', 'title', 'value'] });
   await s.beat();
   await s.beat();
   const [body] = textPosts(s.posts);
@@ -506,7 +510,7 @@ test('automatic: the same text is not posted again, re-reads back off', async ()
   assert.equal(textPosts(s.posts).length, 1, 'unchanged text is not sent twice');
 });
 
-test('automatic: an AX notification of the context watch asks for a read', async () => {
+test('automatic: an AX notification of the shared watch asks for a read', async () => {
   const s = await running();
   await s.tick();
   await s.beat();
@@ -517,11 +521,11 @@ test('automatic: an AX notification of the context watch asks for a read', async
   await s.beat();
   const reads = () => s.ops().filter((op) => op === 'ax.window_text').length;
   assert.equal(reads(), 2);
-  s.c.event('ax.notification', { watch_id: 'activity', pid: 702, notification: 'value' });
+  s.notify({ watch_id: 'other', pid: 702, notification: 'value' });
   await s.advance(5000);
   await s.tick();
   assert.equal(reads(), 2, 'another watch’s notification and a backoff of 10 s');
-  s.c.event('ax.notification', { watch_id: 'context', pid: 702, notification: 'value' });
+  s.notify({ pid: 702, notification: 'value' });
   await s.advance(2000);
   await s.tick();
   assert.equal(reads(), 3);
@@ -581,7 +585,7 @@ test('automatic: stop ends the watch and the ticks', async () => {
   await s.tick();
   s.c.stop();
   await settle(30);
-  assert.deepEqual(s.requests.at(-1), ['ax.watch', { watch_id: 'context', pid: null, notifications: [] }]);
+  assert.deepEqual(s.requests.at(-1), ['ax.watch', { watch_id: 'shared', pid: null, notifications: [] }]);
   assert.equal(s.ticking(), false);
 });
 
@@ -670,7 +674,7 @@ test('automatic text in the shell follows focus and debounced AX events without 
     await s.advance(60_000);
     await s.beat();
     assert.equal(reads(), 1, 'an unchanged window is not re-read');
-    s.c.event('ax.notification', { watch_id: 'context', pid: 702, notification: 'value' });
+    s.notify({ pid: 702, notification: 'value' });
     await s.advance(2_001);
     await s.beat();
     assert.equal(reads(), 2);

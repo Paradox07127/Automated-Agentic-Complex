@@ -6,7 +6,7 @@ import {
   applyDecision, dragPhase, type Her, readDecision, restDecision, restWindowPose, SCENE, sceneKey, sceneWindows, visibleShare,
   type WindowChange, type WindowDecision, type WindowPose, type WindowScene,
 } from '../../common/window-scene.ts';
-import { appKitY, type AttentionSample, type HelperY } from '../../common/attention.ts';
+import type { AttentionSample, HelperY } from '../../common/attention.ts';
 import {
   type Box, type Capsule, boxContains, boxGrow, boxIntersection, boxUnion, capsulesBox, CURSOR, MAX_COORDINATE, readCapsules,
 } from '../../common/c3.ts';
@@ -56,8 +56,8 @@ export interface SurfacePorts {
   desktopPlay?(): boolean;
   /** agentd's `POST /behavior/window_scene`; status 0 when agentd could not be reached. */
   windowScene?(seq: number, scene: WindowScene | null): Promise<{ status: number; body: unknown }>;
-  /** The helper's CG y → C3's (AppKit's when absent). */
-  helperY?: HelperY;
+  /** The helper's CG y → C3's (`helperYFor`). */
+  helperY: HelperY;
   /** Monotonic milliseconds. */
   now(): number;
   /** Runs `fn` every `ms` until the returned function is called. */
@@ -431,7 +431,7 @@ export class SurfaceSource {
     const visual = c.visual ?? body;
     const attached = c.tracking?.attached != null;
     const her: Her = attached ? 'attached' : c.dragging ? 'dragging' : c.dropped ? 'dropped' : 'free';
-    const y = this.ports.helperY ?? appKitY;
+    const y = this.ports.helperY;
     const pressed = play ? this.pressedWindow(c, body) : null;
     return {
       display_id: c.displayId, y_down: y(1, 0, 0) > y(0, 0, 0), play, body, visual, her,
@@ -501,7 +501,7 @@ export class SurfaceSource {
     const at = d.push && c.coverSurfaces.presence(d.push.window_id);
     if (d.push && raw && c.input && at?.kind === 'listed' && at.window.generation === d.push.generation) {
       c.pendingPush = { id: raw.id, generation: d.push.generation, pid: raw.pid, bounds: raw.bounds, direction: d.push.direction,
-        handY: (this.ports.helperY ?? appKitY)(d.push.hand_y, 0, c.input.mainHeight), due: now + 0.20 };
+        handY: this.ports.helperY(d.push.hand_y, 0, c.input.mainHeight), due: now + 0.20 };
     }
     this.apply(c, this.body(c), now);
   }
@@ -580,7 +580,7 @@ export class SurfaceSource {
       this.probing = true;
       const exclude = [...new Set([...(c.input?.excludedPids ?? []), c.avatarPid, ...this.ports.ownPids()])].filter((p) => p > 0);
       // The helper's points are CG's, y down from the primary display's top.
-      const y = (this.ports.helperY ?? appKitY)(g.y, 0, mainHeight);
+      const y = this.ports.helperY(g.y, 0, mainHeight);
       void this.ports.helper.request('ax.hit_chain', { point: { x: g.x, y }, exclude_pids: exclude }).then((r) => {
         this.probing = false;
         if (this.conn !== c) return;
@@ -632,7 +632,7 @@ export class SurfaceSource {
     const r = await this.ports.helper.request('windows.list');
     if (!this.answered('windows.list', r)) return null;
     return { windows: readWindows(r.result), excludedPids: new Set(this.ports.ownPids()), screens: screens.screens,
-      mainHeight: screens.mainHeight, frontPid: this.frontPid, ...(this.ports.helperY && { helperY: this.ports.helperY }) };
+      mainHeight: screens.mainHeight, frontPid: this.frontPid, helperY: this.ports.helperY };
   }
 
   private answered(op: string, r: HelperAnswer): r is { ok: true; result: Record<string, unknown> } {

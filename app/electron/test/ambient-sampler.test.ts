@@ -9,6 +9,7 @@ import { ambientWire, reduceAmbient } from '../src/common/ambient.ts';
 import type { AttentionSample, Rect } from '../src/common/attention.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { ambientOffers, shellAmbient, type ShellAmbientOptions } from '../src/main/ambient/shell.ts';
+import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
@@ -79,7 +80,7 @@ function setup(o: Setup = {}) {
         return true;
       },
     },
-    agentdStateDir: o.stateDir ?? OPEN_STATE,
+    blacklist: new BlacklistFile(join(o.stateDir ?? OPEN_STATE, 'blacklist.json')),
     settings: () => (env.mode === undefined ? {} : { render_ambient: env.mode }),
     attention: () => ({ lastSample: env.last }),
     ownPids: () => [77],

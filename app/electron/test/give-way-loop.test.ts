@@ -2,7 +2,7 @@
 // hiding, on a fake platform helper. Nothing here reads the real system's windows.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type AttentionSample, helperY, type ReflexState } from '../src/common/attention.ts';
+import { appKitY, type AttentionSample, helperY, type ReflexState } from '../src/common/attention.ts';
 import type { KeepClearRect } from '../src/common/keepclear.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { type GiveWayPorts, startGiveWay } from '../src/main/give-way/loop.ts';
@@ -53,6 +53,7 @@ function setup(o: { helper?: Record<string, Answer> } = {}) {
     avatarHidden: () => state.hidden,
     setHidden: (hidden, reason) => { hides.push([hidden, reason]); state.hidden = hidden; },
     log: (line) => logs.push(line),
+    helperY: appKitY,
   };
   const giveWay = startGiveWay(ports);
   return {
@@ -85,7 +86,7 @@ test('whether she is covered is the surface source\'s', () => {
 
 test('Windows: helper rects keep their y in C3 (physical pixels, y down)', async () => {
   const t = setup({ helper: { 'ax.dialog_buttons': ok({ buttons: [r(500, 400, 80, 24)] }) } });
-  const w = startGiveWay({ ...t.ports, helperY: helperY });
+  const w = startGiveWay({ ...t.ports, helperY });
   w.helper(true);
   await settle(20);
   w.sampled(sample({}));

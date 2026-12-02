@@ -10,6 +10,8 @@ import type { AttentionSample } from '../src/common/attention.ts';
 import type { Box } from '../src/common/c3.ts';
 import { DEFAULT_PLUGINS, shellPlan, type Subsystem } from '../src/common/plugins.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
+import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
 import { helperYFor, type RecorderOptions, shellRecorders, shellWatchers, surfaceLinkOptions, type WatcherOptions }
   from '../src/main/attention/watchers.ts';
@@ -90,7 +92,7 @@ function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; pla
       sendAttentionSide: (source, kind, side) => { sent.push({ type: 'attention_side', body: { source, kind, side } }); return true; },
     },
     agentd: { request: async (method, path, json) => { posts.push([method, path, json]); return { status: 202, body: Buffer.alloc(0) }; } },
-    agentdStateDir: OPEN_STATE,
+    axWatch: new AxWatchMux(helper), blacklist: new BlacklistFile(join(OPEN_STATE, 'blacklist.json')),
     saved: () => (o.saved === undefined ? {} : o.saved),
     plan: () => o.plan ?? AWARE,
     cursor: () => cursor,
@@ -151,7 +153,7 @@ test('the helper up: the surfaces send their first snapshot, give-way its first 
   const mac = placementSpace({ getAllDisplays: () => [], getPrimaryDisplay: () => ({ bounds: { height: 900 } }) as never }, 'mac');
   assert.deepEqual(w.keepClear((x) => mac.rectFromC3(x)), [{ kind: 'text_input', frame: { x: 100, y: 776, w: 300, h: 24 } }]);
   assert.deepEqual(t.requests.find(([op]) => op === 'ax.watch')?.[1],
-    { pid: 702, notifications: ['focus', 'window', 'title', 'value', 'selection'], read_selected_text: false, read_value: false, watch_id: 'activity' });
+    { watch_id: 'shared', pid: 702, notifications: ['focus', 'selection', 'title', 'value', 'window'] });
   w.stop();
   rec.stop();
   assert.equal(t.timers.size, 0, 'nothing runs after stop');
@@ -198,7 +200,7 @@ test('screen awareness off leaves the recorders off while agentd runs; agentd st
   await on.step(100);
   on.recorders!.agentd(false);
   await on.step(100);
-  assert.deepEqual(on.requests.filter(([op]) => op === 'ax.watch').at(-1)?.[1], { pid: null, notifications: [], watch_id: 'activity' },
+  assert.deepEqual(on.requests.filter(([op]) => op === 'ax.watch').at(-1)?.[1], { watch_id: 'shared', pid: null, notifications: [] },
     'agentd stopping stops the recorder');
 });
 

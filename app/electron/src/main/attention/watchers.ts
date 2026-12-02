@@ -2,7 +2,6 @@
 // activity and timeline recorders, as index.ts starts them. The user's mouse presses (mouse-downs.ts) feed keep_clear's
 // `control` and `near_clicks` and `near_clicks_10s`, and FocusVisibility hides her in the window viewport.
 // All of them read the user's windows or input, so `--no-attention` starts none of them.
-import { join } from 'node:path';
 import { type ActivityPolicy, DEFAULT_POLICY } from '../../common/activity.ts';
 import { appKitY, type AttentionSample, type HelperY, helperY, type Rect as HelperRect, type ReflexState, toAppKit } from '../../common/attention.ts';
 import { type Box, boxIntersection, type Capsule, capsuleHit, capsulesBox, CURSOR, readCapsules } from '../../common/c3.ts';
@@ -22,7 +21,7 @@ import type { WorkspaceWatch } from '../helper/workspace.ts';
 import type { SurfaceTrackEvent } from '../renderer/link.ts';
 import { type SurfaceLink, type SurfacePorts, startSurfaces } from '../surfaces/source.ts';
 import { TimelineRecorder } from '../timeline/recorder.ts';
-import { BlacklistFile } from './blacklist.ts';
+import type { BlacklistFile } from './blacklist.ts';
 import { MouseDowns } from './mouse-downs.ts';
 import { NO_ANSWER, type UserAnswer } from './sampler.ts';
 
@@ -336,14 +335,12 @@ export interface RecorderOptions {
   argv: readonly string[];
   helper: WatcherOptions['helper'];
   /** Shared `ax.watch` mux. */
-  axWatch?: AxWatchMux;
+  axWatch: AxWatchMux;
   /** Shared `workspace.watch` broadcaster. */
   workspace: WorkspaceWatch;
-  /** Shared blacklist file; created if omitted. */
-  blacklist?: BlacklistFile;
+  /** Shared blacklist file. */
+  blacklist: BlacklistFile;
   agentd: Pick<AgentdApi, 'request'>;
-  /** `agentd_state_dir`, which holds blacklist.json. */
-  agentdStateDir: string;
   /** config.json as saved now; null when it is missing or not an object. */
   saved(): Record<string, unknown> | null;
   ownPids(): readonly number[];
@@ -369,7 +366,6 @@ export interface ShellRecorders {
 export function shellRecorders(o: RecorderOptions): ShellRecorders | null {
   if (o.argv.includes('--no-attention')) return null;
   const clock = o.clock ?? { every };
-  const blacklist = o.blacklist ?? new BlacklistFile(join(o.agentdStateDir, 'blacklist.json'));
   const timeline = new TimelineRecorder({
     helper: o.helper,
     post: async (body) => {
@@ -379,7 +375,7 @@ export function shellRecorders(o: RecorderOptions): ShellRecorders | null {
         return 0;
       }
     },
-    blacklist: () => blacklist.rules(),
+    blacklist: () => o.blacklist.rules(),
     policy: (): TimelinePolicy => {
       const s = o.saved();
       if (s === null) return DEFAULT_TIMELINE_POLICY;
@@ -390,7 +386,7 @@ export function shellRecorders(o: RecorderOptions): ShellRecorders | null {
   });
   const activity = startActivity({
     helper: o.helper,
-    ...(o.axWatch && { axWatch: o.axWatch }),
+    axWatch: o.axWatch,
     workspace: o.workspace,
     post: async (body) => {
       try {
@@ -399,7 +395,7 @@ export function shellRecorders(o: RecorderOptions): ShellRecorders | null {
         return 0;
       }
     },
-    blacklist: () => blacklist.rules(),
+    blacklist: () => o.blacklist.rules(),
     // The default policy without saved settings.
     policy: (): ActivityPolicy => {
       const s = o.saved();
@@ -411,7 +407,6 @@ export function shellRecorders(o: RecorderOptions): ShellRecorders | null {
   return {
     helper: (running) => activity.helper(running),
     event(name, data) {
-      activity.event(name, data);
       timeline.event(name, data);
     },
     sampled(s) {

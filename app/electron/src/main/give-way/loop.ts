@@ -28,8 +28,8 @@ export interface GiveWayPorts {
   /** Hides or shows her for this rule; the caller does not call userSetHidden for these two reasons. */
   setHidden(hidden: boolean, reason: 'fullscreen' | 'fullscreen_exit'): void;
   log(line: string): void;
-  /** The helper rects' C3 y (AppKit's when absent). */
-  helperY?: HelperY;
+  /** The helper rects' C3 y (`helperYFor`). */
+  helperY: HelperY;
 }
 
 export class GiveWay {

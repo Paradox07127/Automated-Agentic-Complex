@@ -1,13 +1,12 @@
 // The screen context capturer as index.ts starts it: its ports over agentd's client, the blacklist file and config.json.
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
 import type { AttentionSample } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import {
   contextPolicy, type LookResult, lookResult, resultText, type SelectionDecision,
 } from '../../common/screen-context.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
-import { BlacklistFile } from '../attention/blacklist.ts';
+import type { BlacklistFile } from '../attention/blacklist.ts';
 import { NO_ANSWER, type UserAnswer } from '../attention/sampler.ts';
 import { type ContextPorts, startContext } from './capturer.ts';
 
@@ -16,12 +15,10 @@ export interface ShellContextOptions {
   argv: readonly string[];
   helper: ContextPorts['helper'];
   /** Shared `ax.watch` mux. */
-  axWatch?: AxWatchMux;
-  /** Shared blacklist file; created if omitted. */
-  blacklist?: BlacklistFile;
+  axWatch: AxWatchMux;
+  /** Shared blacklist file. */
+  blacklist: BlacklistFile;
   agentd: Pick<AgentdApi, 'json'>;
-  /** `agentd_state_dir`, which holds blacklist.json. */
-  agentdStateDir: string;
   /** config.json as saved now; `{}` when it cannot be read. */
   settings(): Record<string, unknown>;
   /** The attention sampler, whose `user` the automatic reads follow; null without one. */
@@ -39,7 +36,6 @@ export interface ShellContext {
   /** On while agentd runs. */
   agentd(running: boolean): void;
   helper(running: boolean): void;
-  event(name: string, data: Record<string, unknown>): void;
   /** Each attention sample (`onSample`). */
   sampled(s: AttentionSample, freshWorkspace?: boolean): void;
   /** Every `/feed` event. */
@@ -89,7 +85,6 @@ export function anyOwnCapture(ambient: () => { readonly ownCaptureRecent: boolea
 /** Idle until agentd runs; null with `--no-attention`. */
 export function shellContext(o: ShellContextOptions): ShellContext | null {
   if (o.argv.includes('--no-attention')) return null;
-  const blacklist = o.blacklist ?? new BlacklistFile(join(o.agentdStateDir, 'blacklist.json'));
   const clock = o.clock ?? {
     now: Date.now,
     every: (ms: number, fn: () => void) => {
@@ -102,7 +97,7 @@ export function shellContext(o: ShellContextOptions): ShellContext | null {
     },
   };
   const capturer = startContext({
-    helper: o.helper, ...(o.axWatch && { axWatch: o.axWatch }), post: agentdPost(o.agentd), blacklist: () => blacklist.rules(),
+    helper: o.helper, axWatch: o.axWatch, post: agentdPost(o.agentd), blacklist: () => o.blacklist.rules(),
     // `store.saved()` nil is the default policy, `contextPolicy({})`.
     policy: () => contextPolicy(o.settings()),
     user: () => o.attention()?.user ?? NO_ANSWER,
@@ -112,7 +107,6 @@ export function shellContext(o: ShellContextOptions): ShellContext | null {
   return {
     agentd: (running) => { if (running) capturer.start(); else capturer.stop(); },
     helper: (running) => capturer.helper(running),
-    event: (name, data) => capturer.event(name, data),
     sampled: (s, freshWorkspace) => capturer.update(s, freshWorkspace),
     feed: (e) => capturer.feed(e),
     look: async () => {

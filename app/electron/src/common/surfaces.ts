@@ -367,7 +367,7 @@ export function fitOccluders(rects: Box[]): Box[] {
 }
 
 /** Seconds. `moved`: the points a frame side of the covering window moves to send it again. */
-export const COVER = { enterFraction: 0.15, leaveFraction: 0.05, dwell: 0.3, readInterval: 0.1, moved: 16 } as const;
+export const COVER = { enterFraction: 0.15, leaveFraction: 0.05, dwell: 0.3, moved: 16 } as const;
 
 /** Whether the front app's window covers her, from window list reads and her body frame. */
 export class CoverState {

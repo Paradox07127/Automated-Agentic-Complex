@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { helperY } from '../src/common/attention.ts';
 import {
-  aboveRects, COVER, CoverState, coveringWindow, DesktopSurfaces, firstInteractive, PassThroughCache, readHitChain, readScreens,
+  aboveRects, CoverState, coveringWindow, DesktopSurfaces, firstInteractive, PassThroughCache, readHitChain, readScreens,
   readWindows, type SurfaceInput, type SurfaceMessage, SurfaceTracking,
 } from '../src/common/surfaces.ts';
 
@@ -218,7 +218,6 @@ test('Covered after 300 ms at ≥ 15 % of her body under the front window, uncov
   assert.equal(c.pause(), 'left', 'a pause ends a cover at once');
   assert.equal(coveringWindow(input([{ id: 6, pid: 702, x: 0, y: 0, w: 100, h: 100 }], { frontPid: 702, excluded: [702] })), null);
   assert.equal(coveringWindow(input([{ id: 6, pid: 702, x: 0, y: 0, w: 100, h: 100, layer: 3 }], { frontPid: 702 })), null);
-  assert.deepEqual([COVER.enterFraction, COVER.leaveFraction, COVER.dwell, COVER.readInterval], [0.15, 0.05, 0.3, 0.1]);
 });
 
 test("The covering window is the front app's first layer 0 window; none for an unknown front", () => {
