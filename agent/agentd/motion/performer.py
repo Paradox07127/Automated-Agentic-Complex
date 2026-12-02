@@ -33,6 +33,7 @@ MIN_TOE_CM = -3.0  # a perform whose source toes sink deeper than this below Kim
 PRIORITY = 1
 HOST_WAIT = 6.0  # s the behavior outlives its clip: the host waits up to 5 s for the files before it plays
 TRY_BUDGET = 30.0  # s for a try's generate: the motion service's own timeout
+TRIED_DIR = "motion-tried"
 TEST_PROMPT, TEST_SECONDS, TEST_SEED = "A person waves with the right hand.", 2.0, 0  # POST /motion/test's clip
 EVENT_REASONS = {"timeout": "timeout", "no_service": "no_service", "http_503": "busy"}  # others are "failed"
 
@@ -82,7 +83,7 @@ class Performer:
         if client is not None:
             self.client = client
         self.store = store or MotionStore()
-        self.tried = TriedStore(Path(cache_dir).parent / "motion-tried")  # beside motion-cache in agentd's state dir
+        self.tried = TriedStore(Path(cache_dir).parent / TRIED_DIR)  # beside motion-cache in agentd's state dir
         self._retarget = retarget
         self._retargets = {}  # (package root, service URL) -> its LiveRetarget, fed that service's skeleton
         self._gesture_cache = (None, None, {})  # (package root, mtimes, catalog.load of it): current character's game gestures

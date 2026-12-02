@@ -1,5 +1,6 @@
 """GET /history, and GET, POST, PUT, PATCH and DELETE /memory."""
 import os
+import shutil
 from pathlib import Path
 from stat import S_ISREG
 from urllib.parse import parse_qs, urlparse
@@ -10,6 +11,7 @@ from infra import platform
 from infra.platform import lock_file
 from personal.memory import CHARACTER_OWNER_PREFIX, KINDS, SOURCES
 from infra.store import checkpoint
+from motion.performer import TRIED_DIR
 from api.views import _fact_text
 
 NO_MEMORY = {"error": "no_memory", "detail": "记忆没有开启"}
@@ -279,6 +281,9 @@ class MemoryMixin:
             status, reply = self.server.forget_character_state(character, uninstalled=True)
             if status != 200:
                 return status, {**result, **reply}
+            tried = Path(state_dir) / TRIED_DIR / character
+            if tried.exists():
+                shutil.rmtree(tried)
             record["stage"] = result["stage"] = "complete"
             write_json(path, record)
             return 200, result

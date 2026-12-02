@@ -32,6 +32,7 @@ from personal.episodes import Episodes  # noqa: E402
 from personal.history import History  # noqa: E402
 from personal.memory import SOURCES, CascadeChanged, Memory  # noqa: E402
 from infra.store import open_store  # noqa: E402
+from motion.performer import TRIED_DIR  # noqa: E402
 import test_capture  # noqa: E402
 import test_server  # noqa: E402
 from test_server import EVENTS, FakeRelay, Script, ScriptedMouth  # noqa: E402
@@ -795,6 +796,13 @@ class UninstallCleanupTest(MemoryServerCase):
             status, body = self.request("DELETE", path)
             self.assertEqual((status, body["stage"]), (200, "complete"))
         self.assertEqual(self.uninstall_rows(), ({"profile", "aster", "global"}, [("aster",)], [("aster",)]))
+
+    def test_cleanup_deletes_the_removed_characters_tried_motions_only(self):
+        tried = self.server.state_dir / TRIED_DIR
+        for cid in ("shared", "aster"):
+            (tried / cid / "sha" / "m1").mkdir(parents=True)
+        self.assertEqual(self.request("DELETE", self.remove())[1]["stage"], "complete")
+        self.assertEqual([p.name for p in tried.iterdir()], ["aster"])
 
     def test_503_before_facts_or_state_keeps_precise_phase_and_can_be_retried(self):
         path = self.remove()
