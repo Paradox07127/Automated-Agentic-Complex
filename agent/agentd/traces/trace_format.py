@@ -182,7 +182,7 @@ KINDS = {
     "behavior.capabilities": {"character": _opt_str, "capabilities": _table(_opt_str)},
     "behavior.cancel_all": {"reason": _str},
     "interaction.preset": {"preset": _str},
-    "proactive.feedback": {"line_id": _str, "value": _enum("useful", "dont_disturb")},
+    "proactive.feedback": {"line_id": _str, "value": _enum("useful", "dont_disturb", "dismissed", "less")},
     "dispatch.proposed": {"request_id": _str},
     "dispatch.decided": {"request_id": _str, "decision": _str},
     "dispatch.failed": {"request_id": _str, "error": _str},

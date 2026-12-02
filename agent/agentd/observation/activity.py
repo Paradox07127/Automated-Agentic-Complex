@@ -21,7 +21,7 @@ ACTIVITIES = ("editing_code", "build_failed", "comparing_sources", "watching_vid
 CONFIDENCE = {
     "policy": 0.95,  # secure input or blacklist: the collector itself withholds the window
     "presence": 0.9,  # AFK comes straight from HID idle time
-    "user": 0.9,  # user_now's meeting or sharing, and its typing
+    "user": 0.9,  # user_now's meeting, and its typing
     "state": 0.9,  # a session's own awaiting_approval state
     "event": 0.85,  # a failed command of a session the focus window is tied to
     "player": 0.8,  # the focus app is a video player
@@ -40,9 +40,11 @@ JUDGE_MAX = 0.6  # a judge's inference never outranks a deterministic associatio
 JUDGE_ACTIVITIES = {"editing_code", "build_failed", "comparing_sources", "watching_video", "typing", "reading"}
 
 # Bundles behavior.CATEGORIES lacks; checked first.
-EXTRA_CATEGORIES = {"com.mitchellh.ghostty": "terminal"}
+EXTRA_CATEGORIES = {"com.mitchellh.ghostty": "terminal", "com.openai.chat": "assistant", "com.openai.codex": "assistant"}
 # Focus app category -> the activity it suggests on its own.
 CATEGORY_ACTIVITY = {"coding": "editing_code", "browsing": "reading", "reading": "reading"}
+# Focus app category -> its activity where the interpreter's task names none, as that task says more about the window.
+FALLBACK_ACTIVITY = {"assistant": "reading"}
 READ_DWELL = 20.0  # seconds on a reading window before it counts as reading
 # Categories where a failed build is looked at: the editor or a terminal.
 FAILURE_FOCUS = {"coding", "terminal"}
@@ -305,6 +307,8 @@ def _base_facts(scene):
             scene.fact(f"The user is at the computer{idle}", evidence)
     if focus is not None and not scene.hidden:
         scene.flags["fullscreen"] = bool(focus.get("fullscreen"))
+    if scene.user is not None and scene.user["doing"] == "sharing":  # user_now's offstage stage holds her then
+        scene.fact("The screen is being shared or recorded", ("user", scene.user["id"]))
     if scene.observation and scene.observation["status"] in OBSERVATION_DEGRADED:
         o = scene.observation
         scene.fact(f"The request to see this window ended {o['status']} ({o.get('reason') or 'no reason'})",
@@ -392,10 +396,9 @@ def _unreadable(scene):
 
 def _meeting(scene):
     user = scene.user
-    if user is None or user["doing"] not in ("meeting", "sharing"):
+    if user is None or user["doing"] != "meeting":
         return None
-    scene.fact("The screen is being shared or recorded" if user["doing"] == "sharing" else
-               "The user is in a meeting or a call", ("user", user["id"]))
+    scene.fact("The user is in a meeting or a call", ("user", user["id"]))
     return {"confidence": "user", "subject": None}
 
 
@@ -551,6 +554,9 @@ def assemble(inputs, judge=None, correction=None):
         if task["state"] in INTERPRETED_ACTIVITY:
             activity = INTERPRETED_ACTIVITY[task["state"]]
             found = {"confidence": "interpreted", "subject": task["title"]}
+    if not corrected and found is None and scene.kind in FALLBACK_ACTIVITY and scene.dwell >= READ_DWELL:
+        activity = FALLBACK_ACTIVITY[scene.kind]
+        found = {"confidence": "category", "subject": scene.focus.get("title") or scene.focus.get("app")}
     confidence = 1.0 if corrected else CONFIDENCE[found["confidence"] if found else "none"]
     subject = found["subject"] if found else None
     reasons = scene.degraded_reasons()

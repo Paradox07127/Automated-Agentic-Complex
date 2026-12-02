@@ -485,7 +485,7 @@ class ObservationTests(unittest.TestCase):
             'secure_input':False,'fullscreen':False}
         scene=assemble({'now':time.time(),'focus':focus,'dwell_s':100.0,'presence':None,'page':None,'recent_pages':[],
             'selection':None,'window_text':None,'observations':[],'sessions':[],'own_sessions':[],'events':[],'interpreted':tasks})
-        self.assertNotEqual(scene['activity'],'reading')
+        self.assertIsNone(scene['interpreted'])
 
     def test_hook_frames_reach_the_worklog_only_with_agent_sessions(self):
         self.ready();since=time.time()-3600;self.hooks(3,time.time())

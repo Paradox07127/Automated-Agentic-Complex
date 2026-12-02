@@ -53,6 +53,12 @@ class ProactiveLog:
             self.db.execute("UPDATE proactive_log SET outcome = 'ignored', outcome_at = ?"
                             " WHERE channel = ? AND outcome IS NULL AND shown_at < ?", (now, channel, before))
 
+    def thoughts_from(self, prefix):
+        """(trigger, subject, text, shown_at) of the thought rows whose trigger starts with prefix, oldest first."""
+        with self._lock:
+            return self.db.execute("SELECT trigger, subject, text, shown_at FROM proactive_log WHERE channel = 'thought'"
+                                   " AND trigger LIKE ? ORDER BY shown_at", (prefix + '%',)).fetchall()
+
     def outcomes(self, trigger, count):
         """The outcomes of the `count` newest thoughts of trigger, newest first."""
         with self._lock:

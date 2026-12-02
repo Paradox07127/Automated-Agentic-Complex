@@ -23,6 +23,7 @@ TASK_EVERY = 60
 REPEAT_RECHECK = 300  # seconds between evidence counts once a day is short of the three days a repeat needs
 HOLD = 120  # seconds a signal held for typing waits for the pause; then it is dropped
 RUNNING = ('running_tool', 'thinking', 'compacting', 'subagent')
+CATEGORIES = {'task_stalled': 'task', 'repeat': 'repeat'}  # reason -> its once-a-day category
 # Error code -> reason, by reply language code; "harness" (None) takes the Chinese ones.
 ERRORS = {'zh-Hans': {'rate_limit': '请求被限流', 'rate_limit_error': '请求被限流',
                       'authentication_failed': '认证失败', 'authentication_error': '认证失败',
@@ -113,6 +114,18 @@ class Signals:
         self._category_days = {}
         self._repeat_running = False
         self._generation = 0  # each reset() adds 1, so a repeat found before it is dropped
+        self._seed()
+
+    def _seed(self):
+        """The cooldowns and day counts come back from the signal thoughts proactive_log kept; a row without a
+        session subject keys its cooldown by its shown text."""
+        log = self.thoughts.log
+        if log is None:
+            return
+        for trigger, subject, text, at in log.thoughts_from('signal.'):
+            reason, day = trigger.removeprefix('signal.'), datetime.date.fromtimestamp(at)
+            self._cooldowns[(reason, subject or text)] = at
+            self._category_days[CATEGORIES.get(reason, reason)] = self._category_days[reason] = day
 
     def reset(self):
         """POST /reset: the turns, the held signal and what the cooldowns and day counts remember go."""
@@ -391,7 +404,10 @@ class Signals:
             return False
         key = (reason, subject) if subject is not None else None
         cool_key = (reason, row['display_session'])
-        if key in self._seen or now - self._cooldowns.get(cool_key, float('-inf')) < cooldown:
+        most = 60 if self.semantic is None else room(60, self.semantic.reply())
+        shown = _clip(text, most)
+        last = max(self._cooldowns.get(k, float('-inf')) for k in (cool_key, (reason, shown)))  # see _seed
+        if key in self._seen or now - last < cooldown:
             return False
         moment = datetime.datetime.fromtimestamp(now)
         away = self.absent()
@@ -409,7 +425,7 @@ class Signals:
         log = self.thoughts.log
         if log is not None and reason != 'approval_wait':  # a waiting approval reaches the user whatever the feedback
             unheard = _heard(log, f'signal.{reason}', now)[1]
-            if now - self._cooldowns.get(cool_key, float('-inf')) < cooldown * _factor(log, unheard):
+            if now - last < cooldown * _factor(log, unheard):
                 return False
             # A reason without a cooldown, mostly unheard, shows once a day.
             if not cooldown and unheard >= UNHEARD and self._category_days.get(reason) == moment.date():
@@ -421,8 +437,7 @@ class Signals:
                 self._held = (reason, row, text, offer, reply, subject, cooldown)
                 self._held_at = None if away else now
             return True
-        most = 60 if self.semantic is None else room(60, self.semantic.reply())
-        self.thoughts.post({'text': _clip(text, most), 'offer': offer, 'reply': reply,
+        self.thoughts.post({'text': shown, 'offer': offer, 'reply': reply,
                             'reason': f'signal.{reason}',
                             'session_id': row['display_session'] if category == 'session' else None})
         self._count += 1

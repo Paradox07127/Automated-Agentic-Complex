@@ -19,10 +19,13 @@ from sessions.events import normalize_claude  # noqa: E402
 from character.feed import Feed  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from sessions.own import OwnSession  # noqa: E402
+from observation.user_state import derive  # noqa: E402
+from character.proactive import _care  # noqa: E402
 
 FIXTURES = sorted((HERE / "fixtures" / "activity").glob("*.json"))
 T0 = 1792300000.0
 PREFERENCE_WORDS = ("喜欢", "偏好", "爱好", "习惯", "讨厌", "prefer", "likes")
+NOTES = {"app": "Notes", "bundle_id": "com.apple.Notes"}  # an app no rule names
 
 
 def load(path):
@@ -461,12 +464,15 @@ class TypingFromKeysTest(unittest.TestCase):
         self.beats(1, front_gpu=None)
         self.assertNotEqual(self.scene(fullscreen=True)["activity"], "gaming")
 
-    def test_screen_capture_is_meeting_before_typing_and_video(self):
+    def test_screen_capture_is_no_meeting_but_still_holds_her(self):
         keys = {"keys_10s": 12, "keys_60s": 12, "key_idle_s": 0.3}
         self.beats(3, input=keys, front_video=True, screen_captured=True)
-        result = self.scene()
-        self.assertEqual((result["activity"], result["confidence"], result["can_interrupt"]), ("meeting", 0.9, False))
+        inputs = snapshot(PublicOnly(self.attention), self.registry, None, None, self.user.snapshot())
+        result = assemble(inputs)
+        self.assertEqual((result["activity"], result["can_interrupt"]), ("watching_video", False))
         self.assertIn("The screen is being shared or recorded", [f["text"] for f in result["facts"]])
+        self.assertEqual(derive([], inputs, result, self.now)["mode"], "relaxing")
+        self.assertFalse(_care(result))
         for value in (False, None):
             with self.subTest(screen_captured=value):
                 self.beats(1, input=keys, screen_captured=value)
@@ -521,24 +527,38 @@ class InterpretedTest(unittest.TestCase):
     def test_blocked_and_working_keep_unknown_but_carry_the_task(self):
         for state in ("blocked", "working"):
             with self.subTest(state=state):
-                result = assemble(self.inputs(state))
+                result = assemble(self.inputs(state, **NOTES))
                 self.assertEqual((result["activity"], result["can_interrupt"]), ("unknown", False))
                 self.assertEqual(result["interpreted"]["title"], "对照 SQLite WAL 文档改写入代码")
+
+    def test_an_ai_assistant_window_is_reading_after_the_interpreters_task(self):
+        for app, bundle_id in (("Claude", "com.anthropic.claudefordesktop"), ("ChatGPT", "com.openai.codex"),
+                               ("ChatGPT", "com.openai.chat")):
+            with self.subTest(bundle_id=bundle_id):
+                inputs = self.inputs(app=app, bundle_id=bundle_id)
+                inputs["interpreted"] = []
+                result = assemble(inputs)
+                self.assertEqual((result["activity"], result["confidence"], result["can_interrupt"], result["subject"]),
+                                 ("reading", CONFIDENCE["category"], True, "Claude"))
+                inputs["dwell_s"] = 10.0
+                self.assertEqual(assemble(inputs)["activity"], "unknown")
+        result = assemble(self.inputs("blocked"))
+        self.assertEqual((result["activity"], result["interpreted"]["state"]), ("reading", "blocked"))
 
     def test_rules_keep_priority(self):
         result = assemble(self.inputs(app="Code", bundle_id="com.microsoft.VSCode"))
         self.assertEqual((result["activity"], result["confidence"]), ("editing_code", CONFIDENCE["category"]))
 
     def test_a_stale_task_or_another_window_names_nothing(self):
-        for inputs in (self.inputs(age=181.0), self.inputs(window_id=10)):
+        for inputs in (self.inputs(age=181.0, **NOTES), self.inputs(window_id=10, **NOTES)):
             with self.subTest(inputs=inputs["interpreted"]):
                 result = assemble(inputs)
                 self.assertEqual(result["activity"], "unknown")
                 self.assertIsNone(result["interpreted"])
 
     def test_a_task_without_a_window_id_matches_by_bundle(self):
-        inputs = self.inputs()
-        inputs["interpreted"][0]["windows"] = [{"window_id": None, "bundle_id": "com.anthropic.claudefordesktop"}]
+        inputs = self.inputs(**NOTES)
+        inputs["interpreted"][0]["windows"] = [{"window_id": None, "bundle_id": NOTES["bundle_id"]}]
         self.assertEqual(assemble(inputs)["activity"], "reading")
 
     def test_adapter_keeps_fresh_tasks_with_their_windows(self):

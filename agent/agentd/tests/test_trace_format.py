@@ -150,6 +150,15 @@ class TraceFormatTest(unittest.TestCase):
         del event["attrs"]["value"]
         self.assertTrue(any("needs attrs.value" in e for e in validate_event(event)))
 
+    def test_proactive_feedback_takes_every_value_the_bubble_posts(self):
+        event = copy.deepcopy(sample()[15])
+        for value in ("useful", "dont_disturb", "dismissed", "less"):
+            with self.subTest(value):
+                event.update(kind="proactive.feedback", attrs={"line_id": "a1b2c3d4e5f6", "value": value})
+                self.assertEqual(validate_event(event), [])
+        event["attrs"]["value"] = "ignored"  # agentd sets it on the log row; it is never posted
+        self.assertTrue(any("bad attrs.value" in e for e in validate_event(event)))
+
     def test_judge_decided_accepts_each_decision_source(self):
         event = copy.deepcopy(sample()[15])
         for backend in ("rules", "haiku", "character_agent"):

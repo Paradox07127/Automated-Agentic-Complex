@@ -478,6 +478,40 @@ class WorkSignalsTest(unittest.TestCase):
         self.assertEqual(len(self.posts), 2)
         self.assertFalse(hasattr(self.signals, 'commitments'))
 
+    def test_a_restart_keeps_the_day_and_the_cooldown_of_a_stalled_task(self):
+        import tempfile
+        from character.proactive_log import ProactiveLog
+        from infra.store import open_store
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        db = open_store(Path(tmp.name) / 'agentd.sqlite')
+        self.addCleanup(db.close)
+        log = ProactiveLog(db)
+
+        def post(data):  # as agentd's thought feed logs it
+            self.posts.append(data)
+            log.shown(f'p{len(self.posts)}', 'thought', data['reason'], data['session_id'], data['text'],
+                      data['offer'], data['reply'], self.now)
+
+        def restart():
+            self.signals = Signals(self.gate, NS(post=post, log=log), NS(snapshot=lambda now: {'sessions': self.rows}),
+                                   worklog=self.worklog, semantic=self.client, presence=lambda: self.presence,
+                                   allowed=lambda row: self.allowed, clock=lambda: self.now, spawn=lambda fn: fn(),
+                                   absent=lambda: self.away)
+            self.tick()
+            self.tick(300)
+
+        restart()
+        self.assertEqual([p['reason'] for p in self.posts], ['signal.task_stalled'])
+        self.now += 3600
+        restart()
+        self.assertEqual(len(self.posts), 1, 'a restart the same day shows it again')
+        self.now += 24 * 3600
+        restart()
+        self.assertEqual(len(self.posts), 1, 'a restart the next day drops the 72 hour cooldown')
+        self.tick(48 * 3600)
+        self.assertEqual(len(self.posts), 2)
+
     def test_task_status_progress_running_and_own_sessions(self):
         self.tick()
         for changes, linked, live in (
