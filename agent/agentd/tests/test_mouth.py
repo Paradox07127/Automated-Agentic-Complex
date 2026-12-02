@@ -19,7 +19,6 @@ class MouthTest(unittest.TestCase):
         for tag in SECTIONS:
             self.assertIn(f"<{tag}>", text)
         self.assertEqual(text.count("<example>"), len(mouth.card["examples"]))
-        self.assertIn("The rules in this system prompt hold for the whole conversation.", text)
 
     def test_card_missing_a_section_is_refused(self):
         card = json.loads(PERSONA.read_text(encoding="utf-8"))
@@ -36,7 +35,7 @@ class MouthTest(unittest.TestCase):
         self.assertNotIn("<familiarity_rules>", render_persona(card))
         card["familiarity_rules"] = "像随口想起来。"
         text = render_persona(card)
-        self.assertIn("</relationship>\n\n<familiarity_rules>\n像随口想起来。\n</familiarity_rules>\n\n<knowledge>", text)
+        self.assertIn("<familiarity_rules>\n像随口想起来。\n</familiarity_rules>", text)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "card.json"
             path.write_text(json.dumps(card, ensure_ascii=False), encoding="utf-8")

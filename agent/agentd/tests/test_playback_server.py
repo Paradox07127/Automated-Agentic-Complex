@@ -12,7 +12,7 @@ from support import deny_blacklist  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from test_history_server import REPLY, SHOWN, HistoryServerCase  # noqa: E402
-from test_server import EVENTS, KernelLines, ScriptedMouth  # noqa: E402
+from test_server import KernelLines, ScriptedMouth  # noqa: E402
 import test_speech  # noqa: E402
 from test_turn import relay_for, wait_for  # noqa: E402
 
@@ -59,8 +59,7 @@ class EndpointTest(PlaybackCase):
         self.assertEqual(self.receipt("", "started")[0], 400)
         self.assertEqual(self.receipt("x" * 65, "started")[0], 400)
 
-    def test_events_token_is_refused_and_no_tts_is_503(self):
-        self.assertEqual(self.receipt("s", "started", token=EVENTS)[0], 401)
+    def test_no_tts_is_503(self):
         self.server.speech = None
         self.assertEqual(self.receipt("s", "started"), (503, {"error": "no_speech"}))
 

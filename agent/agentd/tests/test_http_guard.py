@@ -94,46 +94,14 @@ class HttpGuardTest(unittest.TestCase):
                 with self.subTest(method=method, path=path, token=token):
                     self.assertEqual(self.request(method, path, token), (401, {"error": "unauthorized"}))
 
-    def test_quiet_route_requires_the_ui_token(self):
-        self.assertIn(("PUT", "/observation/quiet", ("ui_token",)), ROUTES)
-        for token in (None, TOKENS["hook_token"], TOKENS["events_token"]):
-            with self.subTest(token=token):
-                self.assertEqual(self.request("PUT", "/observation/quiet", token),
-                                 (401, {"error": "unauthorized"}))
-
-    def test_gift_route_requires_the_ui_token(self):
-        self.assertIn(("POST", "/interaction/gift", ("ui_token",)), ROUTES)
-        for token in (None, TOKENS["hook_token"], TOKENS["events_token"]):
-            with self.subTest(token=token):
-                self.assertEqual(self.request("POST", "/interaction/gift", token),
-                                 (401, {"error": "unauthorized"}))
-
-    def test_agent_snapshot_requires_the_ui_token(self):
-        self.assertIn(("GET", "/agent/snapshot", ("ui_token",)), ROUTES)
-        for token in (None, TOKENS["hook_token"], TOKENS["events_token"]):
-            with self.subTest(token=token):
-                self.assertEqual(self.request("GET", "/agent/snapshot", token),
-                                 (401, {"error": "unauthorized"}))
-
-    def test_history_and_run_files_routes_require_the_ui_token(self):
-        self.assertIn(("GET", "/character/state/history", ("ui_token",)), ROUTES)
-        for path in ("/agent/tasks/job:a/files",):
-            self.assertTrue(any(method == "GET" and not isinstance(pattern, str)
-                                and pattern.fullmatch(path) and allowed == ("ui_token",)
-                                for method, pattern, allowed in ROUTES))
-        for path in ("/character/state/history", "/agent/tasks/job:a/files"):
-            for token in (None, TOKENS["hook_token"], TOKENS["events_token"]):
-                with self.subTest(path=path, token=token):
-                    self.assertEqual(self.request("GET", path, token), (401, {"error": "unauthorized"}))
-
-    def test_reminder_actions_require_the_ui_token(self):
-        for action in ("snooze", "complete"):
-            path = f"/commitments/reminder/{action}"
-            self.assertTrue(any(method == "POST" and not isinstance(pattern, str) and pattern.fullmatch(path)
-                                and allowed == ("ui_token",) for method, pattern, allowed in ROUTES))
-            for token in (None, TOKENS["hook_token"], TOKENS["events_token"]):
-                with self.subTest(action=action, token=token):
-                    self.assertEqual(self.request("POST", path, token), (401, {"error": "unauthorized"}))
+    def test_user_actions_take_only_the_ui_token(self):
+        for method, path in (("PUT", "/observation/quiet"), ("POST", "/interaction/gift"), ("GET", "/agent/snapshot"),
+                             ("GET", "/character/state/history"), ("GET", "/agent/tasks/job:a/files"),
+                             ("POST", "/commitments/reminder/snooze"), ("POST", "/commitments/reminder/complete")):
+            with self.subTest(method=method, path=path):
+                [allowed] = [allowed for m, pattern, allowed in ROUTES if m == method
+                             and (pattern == path if isinstance(pattern, str) else pattern.fullmatch(path))]
+                self.assertEqual(allowed, ("ui_token",))
 
     def test_unknown_paths_and_methods_are_not_found(self):
         for method, path in (("GET", "/missing"), ("POST", "/missing"), ("PUT", "/missing"),

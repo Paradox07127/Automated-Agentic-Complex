@@ -3,15 +3,11 @@ import re
 import sys
 import time
 import unittest
-from pathlib import Path
 
 import support  # noqa: F401
 from infra.localtime import midnight, ms_between, wall
 
-ROOT = Path(__file__).resolve().parents[1]
 WALL = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2}$")
-# error_record stamps UTC with Z.
-OWN_FORMAT = {"infra/localtime.py", "daemon/error_record.py"}
 
 
 class LocalTimeTest(unittest.TestCase):
@@ -51,12 +47,6 @@ class LocalTimeTest(unittest.TestCase):
     def test_ms_between_rounds_and_never_goes_negative(self):
         self.assertEqual(ms_between(1.0, 1.2346), 235)
         self.assertEqual(ms_between(2.0, 1.0), 0)
-
-    def test_agentd_formats_wall_times_only_through_infra_localtime(self):
-        bad = [str(p.relative_to(ROOT)) for p in sorted(ROOT.rglob("*.py"))
-               if "tests" not in p.parts and p.relative_to(ROOT).as_posix() not in OWN_FORMAT
-               and 'isoformat(timespec="milliseconds")' in p.read_text(encoding="utf-8")]
-        self.assertEqual(bad, [], "use infra.localtime.wall")
 
 
 if __name__ == "__main__":

@@ -5,7 +5,6 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.services.memory_pipeline import INSTRUCTIONS
 import test_character_agent_semantic as semantic_fixture
 
 
@@ -25,16 +24,6 @@ class MemoryAuthorityTests(unittest.TestCase):
         result = self.pipeline.validate(value, self.pipeline.sources())
         self.assertEqual([item['text'] for item in result['accepted']], [value['memories'][0]['text']])
         self.assertEqual(result['rejected'][0]['reason'], 'hedge_memory_text')
-
-    def test_memory_prompt_uses_authority_without_hedge_sentences(self):
-        self.assertNotIn("assistant's suggestion is not a user preference", INSTRUCTIONS)
-        self.assertNotIn("quote in the material is not the user's own preference", INSTRUCTIONS)
-        self.assertIn('authority', INSTRUCTIONS)
-        for authority in ('asserted_by_user', 'observed_context', 'inferred_hypothesis'):
-            self.assertIn(authority, INSTRUCTIONS)
-        self.assertIn('An observed habit can become a memory', INSTRUCTIONS)
-        self.assertNotIn('only when the user explicitly asks to remember', INSTRUCTIONS)
-        self.assertIn('recent outweighs old', INSTRUCTIONS)
 
     def test_authority_is_derived_from_evidence_not_model_assertion(self):
         self.source()

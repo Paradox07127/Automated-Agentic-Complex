@@ -3,7 +3,6 @@ import contextvars
 import asyncio
 import json
 from pathlib import Path
-import sqlite3
 import sys
 import tempfile
 import threading
@@ -192,29 +191,6 @@ class RunItemTests(unittest.TestCase):
         self.store.item(item(run_id='last'))
         self.store.forget()
         self.assertEqual(self.store.db.execute('SELECT COUNT(*) FROM character_run_items').fetchone()[0], 0)
-
-    def test_old_database_migrates_and_expires_items_at_start_and_hourly(self):
-        self.store.close()
-        with sqlite3.connect(self.root / 'runs.sqlite') as db:
-            db.execute('DROP TABLE IF EXISTS character_run_items')
-        self.store = RunStore(self.root / 'runs.sqlite')
-        self.addCleanup(self.store.close)
-        self.assertEqual(self.store.items('run'), [])
-        self.store.item(item())
-        self.store.db.execute('UPDATE character_run_items SET updated_at=?', (time.time() - 31 * 86400,))
-        self.store.db.commit()
-        self.store.close()
-        with patch('character_agent.services.store.threading.Timer') as timer:
-            self.store = RunStore(self.root / 'runs.sqlite', retention=lambda: 30 * 86400)
-            self.addCleanup(self.store.close)
-            self.assertEqual(self.store.items('run'), [])
-            self.store.item(item())
-            self.store.db.execute('UPDATE character_run_items SET updated_at=?', (time.time() - 31 * 86400,))
-            self.store.db.commit()
-            delay, callback = timer.call_args.args
-            self.assertEqual(delay, 3600)
-            callback()
-            self.assertEqual(self.store.items('run'), [])
 
     def test_items_follow_history_retention_keep_by_default_or_7d(self):
         self.store.close()

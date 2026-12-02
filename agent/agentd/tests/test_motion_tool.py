@@ -799,15 +799,6 @@ class MotionToolTests(unittest.TestCase):
             with self.assertRaises(ValueError): check_mmd_index(broken)
 
     @needs_numpy
-    def test_a_v1_library_reads_as_empty(self):
-        self.install()
-        sources = self.library.root / "mmd-library/sources"; sources.mkdir(parents=True)
-        write_json(self.library.root / "mmd-library/index.json", dict(schema="endfield-mmd-library/v1", entries=[dict(
-            id="mmd_0123456789abcdef", title="dance", duration_s=1.0, created_at="2026-11-01T00:00:00+00:00", removed_at=None,
-            source=dict(file="dance.vmd", sha256="0" * 64, name="dance.vmd"), camera=None, bgm=None, zip=None, failures={})]))
-        self.assertEqual(self.mmd_list()["entries"], [])
-
-    @needs_numpy
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_mmd_sync_removes_imported_rows_no_library_entry_names(self):
         from test_vmd_import import authored_rig

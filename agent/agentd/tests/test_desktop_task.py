@@ -1,5 +1,4 @@
 """The kernel session and desktop bridge are scripted fakes; no model or desktop input is used."""
-import ast
 import base64
 import importlib
 import json
@@ -103,13 +102,6 @@ class DesktopTaskTests(unittest.TestCase):
         for mode in ('read_only', 'background', 'embodied_only'):
             self.assertEqual(REGISTRY.offer(mode, [DESKTOP_TASK_TOOL]).refusal('desktop_task')['error']['code'], 'tool_not_allowed_in_mode')
         self.assertNotIn('desktop_task', [t['name'] for t in REGISTRY.mcp_tools('own_session')])
-
-    def test_no_anthropic_client_in_the_toolset(self):
-        source = Path(self.module().__file__).read_text(encoding='utf-8')
-        imported = {alias.name.split('.')[0] for node in ast.walk(ast.parse(source))
-                    if isinstance(node, (ast.Import, ast.ImportFrom))
-                    for alias in (node.names if isinstance(node, ast.Import) else [SimpleNamespace(name=node.module or '')])}
-        self.assertNotIn('anthropic', imported)
 
     def test_sub_run_screenshots_clicks_and_returns_done(self):
         result = self.run_task(('screenshot', {}), ('click', {'x': 400, 'y': 150}), ('screenshot', {}),

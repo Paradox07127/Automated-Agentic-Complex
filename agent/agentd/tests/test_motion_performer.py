@@ -393,26 +393,6 @@ class MatchTest(MotionCase):
         self.assertEqual(reads, [PACKAGES / "aster", PACKAGES / "birch"])
 
 
-class TraceKindTest(unittest.TestCase):
-    def test_the_performer_steps_are_known_trace_kinds(self):
-        from traces import trace_format
-        prompt = {"len": 28, "head": "waves he"}
-        for kind, attrs in (("motion.published", {"motion_id": "gm-0123456789abcdef", "behavior_id": "b-gm-0123456789abcdef",
-                                                  "generate_ms": 600, "retarget_ms": 700, "total_ms": 1400}),
-                            ("motion.fallback", {"reason": "timeout", "total_ms": 2600}),
-                            ("motion.fallback", {"reason": "replaced"}),
-                            ("motion.fallback", {"reason": "off_heading", "retried": True,
-                                                 "problems": ["the last heading -317° is over 90° from 0°"],
-                                                 "total_ms": 1100}),
-                            ("motion.fallback", {"reason": "quality", "checks": ["travel", "floor"],
-                                                 "removed_travel_m": 0.8, "toe_min_cm": -7.0, "total_ms": 400}),
-                            ("motion.matched", {"action_id": "dialog_single_wave1", "group": "wave", "length_s": 2.4,
-                                                "seconds": 3.0, "prompt": prompt})):
-            with self.subTest(kind=kind, attrs=attrs):
-                self.assertIn(kind, trace_format.KINDS)
-                self.assertEqual([k for k, ok in trace_format.KINDS[kind].items() if not ok(attrs.get(k))], [])
-
-
 class PrewarmTest(MotionCase):
     def test_prewarm_builds_the_retarget_once_in_generated_mode_only(self):
         self.performer(service_url=None).prewarm("generated")

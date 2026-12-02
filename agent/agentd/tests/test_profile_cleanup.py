@@ -39,17 +39,6 @@ def index(path, rows=1):
 class OwnedCleanupTests(unittest.TestCase):
     def setUp(self):self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name).resolve()
     def tearDown(self):self.tmp.cleanup()
-    def test_only_legacy_product_indexes_are_removed_and_purge_is_idempotent(self):
-        runner=self.root/'product/character-agent/runner'
-        first=runner/'codex/sqlite/state_5.sqlite';second=runner/'codex/jobs/semantic-one/sqlite/state_5.sqlite'
-        index(first,2);index(second,3)
-        original=self.root/'native/state_5.sqlite';index(original,4);before=sha(original)
-        product=self.root/'product/character-agent/runs.sqlite';index(product,6);product_before=sha(product)
-        self.assertEqual(purge_runner_indexes(runner)['thread_rows'],5)
-        result=purge_runner_indexes(runner,apply=True);self.assertEqual(result['databases'],2)
-        self.assertFalse(first.exists());self.assertFalse(second.exists())
-        self.assertEqual(sha(original),before);self.assertEqual(sha(product),product_before)
-        self.assertEqual(purge_runner_indexes(runner,apply=True)['databases'],0)
     def test_isolated_state_indexes_of_the_runner_and_its_jobs_are_removed(self):
         runner=self.root/'product/character-agent/runner'
         own=runner/'codex/isolated-state-v1/sqlite/state_5.sqlite';job=runner/'codex/jobs/embodied/isolated-state-v1/sqlite/state_5.sqlite'
@@ -68,14 +57,14 @@ class OwnedCleanupTests(unittest.TestCase):
     def test_native_root_arbitrary_files_and_links_cannot_be_cleanup_targets(self):
         original=self.root/'native/state_5.sqlite';index(original);before=sha(original)
         with self.assertRaisesRegex(ValueError,'unowned'):purge_runner_indexes(original.parent,apply=True)
-        runner=self.root/'product/character-agent/runner';directory=runner/'codex/sqlite';directory.mkdir(parents=True)
+        runner=self.root/'product/character-agent/runner';directory=runner/'codex/isolated-state-v1/sqlite';directory.mkdir(parents=True)
         (directory/'state_5.sqlite').symlink_to(original)
         self.assertEqual(purge_runner_indexes(runner,apply=True)['databases'],0)
         (directory/'state_5.sqlite').unlink();os.link(original,directory/'state_5.sqlite')
         with self.assertRaisesRegex(ValueError,'hardlink'):purge_runner_indexes(runner,apply=True)
         self.assertEqual(sha(original),before)
     def test_wrong_schema_and_domain_databases_are_preserved(self):
-        runner=self.root/'product/character-agent/runner';path=runner/'codex/sqlite/state_9.sqlite';path.parent.mkdir(parents=True)
+        runner=self.root/'product/character-agent/runner';path=runner/'codex/isolated-state-v1/sqlite/state_9.sqlite';path.parent.mkdir(parents=True)
         db=sqlite3.connect(path);db.execute('CREATE TABLE facts(text TEXT)');db.close();before=sha(path)
         self.assertEqual(purge_runner_indexes(runner,apply=True)['databases'],0);self.assertEqual(sha(path),before)
 
@@ -83,7 +72,7 @@ class OwnedCleanupTests(unittest.TestCase):
 class RunnerCleanupTests(unittest.TestCase):
     def test_fast_privacy_pass_removes_indexes_before_deferred_actor_disposal(self):
         actor=self.runner/'codex/jobs/old'
-        database=actor/'sqlite/state_5.sqlite';index(database)
+        database=actor/'isolated-state-v1/sqlite/state_5.sqlite';index(database)
         canary=actor/'fixture.txt';canary.write_text('disposable actor fixture', encoding='utf-8')
         (actor/'.session.lock').touch()  # Managed actors own a lock from creation.
         self.stale(actor)

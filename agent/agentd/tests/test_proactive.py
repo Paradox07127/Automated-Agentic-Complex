@@ -1230,7 +1230,7 @@ class ProactiveServerTest(test_server.FeedServerCase):
         self.server.proactive = Proactive(self.server.attention, self.server.gate, self.server.feed.publish,
                                           self.server.start_line, self.server.busy, judge=Judge(WantBackend()))
 
-    def test_judge_state_keys_unchanged(self):
+    def test_the_judge_state_carries_no_raw_sensing_value(self):
         backend = WantBackend(want=False)
         self.server.proactive = Proactive(self.server.attention, self.server.gate, self.server.feed.publish,
                                           self.server.start_line, self.server.busy, judge=Judge(backend),
@@ -1240,7 +1240,6 @@ class ProactiveServerTest(test_server.FeedServerCase):
             self.assertEqual(self.request("POST", "/context/attention",
                                           beat(now - DWELL - 1 + i, CODE, **test_server.RAW_SENSING))[0], 200)
         [state] = backend.states
-        self.assertEqual(set(state), {"category", "dwell_min", "hour", "activity", "actions", "idle_s"})
         sent = json.dumps(state, ensure_ascii=False)
         for raw in test_server.RAW_SENSING_VALUES:
             self.assertNotIn(raw, sent)

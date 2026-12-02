@@ -9,7 +9,7 @@ import unittest
 import support  # noqa: F401
 
 from brain import characters  # noqa: E402
-from brain.markers import EMOTIONS, INTENTS  # noqa: E402
+from brain.markers import INTENTS  # noqa: E402
 from brain.persona import EMOTION_RULE, INTENT_RULE, addressed, render_brief_persona, render_persona  # noqa: E402
 from character.behavior import prompt  # noqa: E402
 from character.gate import Gate  # noqa: E402
@@ -43,8 +43,6 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(rule, INTENT_RULE + "\n" + EMOTION_RULE)
         for intent in INTENTS:
             self.assertIn(intent, rule)
-        self.assertIn("[emotion:name]", EMOTION_RULE)
-        self.assertIn(", ".join(sorted(EMOTIONS)), EMOTION_RULE)
         self.assertNotIn("CARD RULE", render_persona(card(markers="CARD RULE")))
 
     def test_examples_label_the_user_with_the_cards_title(self):

@@ -131,10 +131,6 @@ class InstallerCase(unittest.TestCase):
         group = {"hooks": [self.hook(self.command(endpoint, **kw), endpoint)]}
         return {"matcher": NOTIFICATION_MATCHER, **group} if event == "Notification" else group
 
-    def legacy_group(self, endpoint, **kw):
-        """A group of ours as earlier installs wrote it: synchronous."""
-        return {"hooks": [{"type": "command", "command": self.command(endpoint, **kw), "timeout": 2}]}
-
 
 class TargetedDisconnectTest(InstallerCase):
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
@@ -199,31 +195,23 @@ class ClaudeInstallTest(InstallerCase):
 
     def test_an_older_group_of_ours_is_replaced_in_place(self):
         user = {"hooks": [{"type": "command", "command": USER_COMMANDS["guard"]}]}
-        for old in (self.legacy_group("/hook/claude", forwarder="/old/checkout/codex_hook_forward.py"), self.group("/hook/claude", forwarder="/old/checkout/codex_hook_forward.py")):
-            with self.subTest(old=old):
-                self.write_json(self.settings, {"hooks": {"PreToolUse": [user, old, user]}})
-                self.run_tool()
-                self.assertEqual(json.loads(self.settings.read_text(encoding="utf-8"))["hooks"]["PreToolUse"],
-                                 [user, self.group("/hook/claude"), user])
+        old = self.group("/hook/claude", forwarder="/old/checkout/codex_hook_forward.py")
+        self.write_json(self.settings, {"hooks": {"PreToolUse": [user, old, user]}})
+        self.run_tool()
+        self.assertEqual(json.loads(self.settings.read_text(encoding="utf-8"))["hooks"]["PreToolUse"],
+                         [user, self.group("/hook/claude"), user])
 
     def test_ours_on_events_no_longer_installed_are_removed(self):
         user = {"hooks": [{"type": "command", "command": USER_COMMANDS["guard"]}]}
         dropped = ("SessionStart", "SubagentStart", "PermissionDenied", "Elicitation", "ElicitationResult")
-        self.write_json(self.settings, {"hooks": {"SessionStart": [user, self.legacy_group("/hook/claude")],
-                                                  **{e: [self.legacy_group("/hook/claude")] for e in dropped[1:]}}})
+        self.write_json(self.settings, {"hooks": {"SessionStart": [user, self.group("/hook/claude")],
+                                                  **{e: [self.group("/hook/claude")] for e in dropped[1:]}}})
         self.run_tool()
         hooks = json.loads(self.settings.read_text(encoding="utf-8"))["hooks"]
         self.assertEqual(hooks["SessionStart"], [user])
         self.assertEqual(set(hooks), {"SessionStart", *CLAUDE_EVENTS})
         self.assertEqual(self.run_tool("--uninstall")[0], 0)
         self.assertEqual(json.loads(self.settings.read_text(encoding="utf-8")), {"hooks": {"SessionStart": [user]}})
-
-    def test_installed_event_sets(self):
-        self.assertEqual(CLAUDE_EVENTS, ["UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure",
-                                         "PermissionRequest", "Notification", "SubagentStop", "Stop", "StopFailure",
-                                         "PreCompact", "PostCompact", "SessionEnd"])
-        self.assertEqual(CODEX_EVENTS, ["UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest",
-                                        "SubagentStop", "Stop", "Interrupt", "SessionEnd", "PreCompact", "PostCompact"])
 
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_uninstall_restores_the_original(self):
@@ -379,14 +367,11 @@ class HookScriptTest(InstallerCase):
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_both_commands_are_ours(self):
         script = [str(self.script)]
-        for group in (self.legacy_group("/hook/claude"), self.legacy_group("/hook/claude", program=script),
-                      self.group("/hook/claude"), self.group("/hook/claude", program=script)):
+        for group in (self.group("/hook/claude"), self.group("/hook/claude", program=script)):
             with self.subTest(group=group):
                 self.assertTrue(install_hooks.is_ours(group, URL))
         for program in ([str(self.script).replace("agentic-complex-hook", "my-hook")], ["/usr/bin/python3", "x.py"]):
-            for group in (self.legacy_group("/hook/claude", program=program),
-                          self.group("/hook/claude", program=program)):
-                self.assertFalse(install_hooks.is_ours(group, URL))
+            self.assertFalse(install_hooks.is_ours(self.group("/hook/claude", program=program), URL))
         self.assertFalse(install_hooks.is_ours(self.group("/hook/claude", url="http://127.0.0.1:1"), URL))
         outside_bin = str(self.root / "custom" / Path(self.script).name)
         self.assertTrue(install_hooks.is_ours(self.group("/hook/claude", program=[outside_bin]), URL))

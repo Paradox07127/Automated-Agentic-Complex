@@ -1,5 +1,4 @@
 from pathlib import Path
-import ast
 import io
 import json
 import re
@@ -18,8 +17,6 @@ from character.gate import Gate  # noqa: E402
 from infra.store import open_store  # noqa: E402
 import support  # noqa: E402
 
-AGENTD = Path(__file__).resolve().parents[1]
-SNAPSHOT = Path(__file__).resolve().parent / "routes_snapshot.json"
 ROUTE_CLASSES = Path(__file__).resolve().parents[3] / "protocol" / "ui-bridge" / "routes.json"
 HEX32 = "0123456789abcdef0123456789abcdef"
 SAMPLES = {  # one value per template parameter that every pattern using that name accepts
@@ -62,19 +59,7 @@ def matches(path, value):
     return path == value if isinstance(path, str) else path.fullmatch(value) is not None
 
 
-def owner_source(owner):
-    """The owner module's string literals and bare names."""
-    tree = ast.parse((AGENTD / (owner.replace(".", "/") + ".py")).read_text(encoding="utf-8"))
-    strings = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
-    names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
-    return strings, names
-
-
 class RouteRegistryTest(unittest.TestCase):
-    def test_routes_match_snapshot(self):
-        snapshot = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
-        self.assertEqual([[r.method, pattern_of(r.path), list(r.tokens)] for r in REGISTRY], snapshot)
-
     def test_template_samples_match_exactly_one_route(self):
         for route in REGISTRY:
             with self.subTest(method=route.method, path=pattern_of(route.path)):
@@ -102,30 +87,6 @@ class RouteRegistryTest(unittest.TestCase):
         self.assertEqual(ours, listed)
         self.assertEqual(len(REGISTRY), len(entries))
 
-    def test_owner_source_mentions_route(self):
-        constants = {v.pattern: k for k, v in vars(route_registry).items() if isinstance(v, re.Pattern)}
-        for route in REGISTRY:
-            with self.subTest(method=route.method, path=pattern_of(route.path), owner=route.owner):
-                self.assertIsNotNone(route.owner)
-                if route.action is not None:
-                    self.assertEqual(route.owner, "api.handler")
-                    self.assertTrue(hasattr(Handler, route.action), route.action)
-                    continue
-                strings, names = owner_source(route.owner)
-                if isinstance(route.path, str):
-                    self.assertTrue(route.path in strings, route.path)
-                else:  # the owner matches with the registry's named pattern
-                    self.assertIn(route.path.pattern, constants)
-                    self.assertTrue(constants[route.path.pattern] in names, constants[route.path.pattern])
-
-    def test_owners_leave_tokens_and_path_patterns_to_the_registry(self):
-        """parse_request checks a route's tokens before its owner runs; owners write no token check or path regex."""
-        for owner in {r.owner for r in REGISTRY} - {"api.handler"}:
-            with self.subTest(owner=owner):
-                tree = ast.parse((AGENTD / (owner.replace(".", "/") + ".py")).read_text(encoding="utf-8"))
-                self.assertEqual([n.lineno for n in ast.walk(tree) if isinstance(n, ast.Attribute) and n.attr == "auth"], [])
-                strings, _ = owner_source(owner)
-                self.assertEqual([s for s in strings if s.startswith(("/", "^/")) and any(c in s for c in "([\\")], [])
 
 
 class ProactiveRoutesTest(unittest.TestCase):

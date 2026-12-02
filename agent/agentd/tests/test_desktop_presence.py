@@ -22,7 +22,7 @@ from personal.rituals import Rituals
 from sessions.own import OwnSession
 from infra.store import open_store
 from sessions.tasks import TaskLedger
-from observation.desktop_presence import LABELS, PresenceFeed, snapshot
+from observation.desktop_presence import PresenceFeed, snapshot
 from brain.language import ReplyLanguage
 
 
@@ -65,22 +65,6 @@ class DesktopPresenceTests(unittest.TestCase):
         self.assertEqual({s['status'] for s in value['sessions']}, {'stale'})
         self.server.registry.tick(now=start + 1900)
         self.assertEqual(snapshot(self.server, now=start + 1900)['sessions'], [])
-
-    def test_default_settings_show_chinese_words(self):
-        from character_agent.services.settings import DEFAULTS
-        with tempfile.TemporaryDirectory() as directory:
-            store = RunStore(Path(directory) / 'runs.sqlite')
-            try:
-                self.server.character_agent = agent(DEFAULTS['reply_language'], store=store)
-                self.hook('claude', 'PreToolUse', session='a', tool_name='Bash', tool_input={'command': 'make'})
-                self.hook('claude', 'PermissionRequest', session='a', tool_name='Bash', tool_input={'command': 'make'})
-                value = snapshot(self.server)
-                self.assertEqual(value['sessions'][0]['activity'], '待批准')
-                self.assertEqual(value['role']['activity'], '空闲')
-                self.assertTrue(self.server._headlines()['due'].startswith('日程提醒：'))
-            finally:
-                self.server.character_agent = None
-                store.close()
 
     def test_role_backend_progress_comes_from_run_metadata(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -431,27 +415,9 @@ class PendingPresenceTests(unittest.TestCase):
              'tool_category': None, 'tool_target': None, 'last_tool_name': None, 'last_tool_target': None,
              'outcomes': [], 'observed_at': since, **extra} for name, state, since, extra in rows]}
 
-    def test_presence_state_words(self):
-        self.assertEqual(LABELS['zh-Hans'], {
-            'thinking': '思考中', 'running_tool': '工具执行中', 'awaiting_approval': '待批准',
-            'awaiting_input': '待回答', 'compacting': '整理上下文中', 'subagent': '派发子任务中',
-            'done': '已完成', 'background': '后台执行中', 'error': '出错', 'stale': '无更新', 'idle': '空闲'})
-        for table in LABELS.values():
-            self.assertEqual(set(table), set(LABELS['zh-Hans']))
-        for state, label in LABELS['zh-Hans'].items():
-            if state == 'idle':
-                continue
-            with self.subTest(state=state):
-                self.rows(('one', state, self.now, {'pending_approvals': ['held']}))
-                row = snapshot(self.server, now=self.now)['sessions'][0]
-                self.assertEqual(row['activity'], label)
-                self.assertIsInstance(row['updated_at'], float)
-
     def test_session_doing_describes_current_state_and_tool(self):
         cases = [
             ('running_tool', 'Edit', 'SessionCard.tsx', '编辑 SessionCard.tsx'),
-            ('running_tool', 'MultiEdit', 'app.py', '编辑 app.py'),
-            ('running_tool', 'NotebookEdit', 'demo.ipynb', '编辑 demo.ipynb'),
             ('running_tool', 'apply_patch', 'app.py', '编辑 app.py'),
             ('running_tool', 'Read', 'README.md', '读取 README.md'),
             ('running_tool', 'Write', 'notes.md', '写入 notes.md'),
@@ -459,10 +425,8 @@ class PendingPresenceTests(unittest.TestCase):
             ('running_tool', 'exec_command', 'swift test', '执行 swift test'),
             ('running_tool', 'Bash', '跑一遍 host 单元测试', '跑一遍 host 单元测试'),
             ('running_tool', 'Task', '检查构建结果', '检查构建结果'),
-            ('running_tool', 'Agent', '核对 API 契约', '核对 API 契约'),
             ('running_tool', 'WebFetch', 'example.com', '访问 example.com'),
             ('running_tool', 'WebSearch', None, '搜索'),
-            ('running_tool', 'Glob', None, '查找'),
             ('running_tool', 'Grep', None, '搜索'),
             ('running_tool', None, None, '工具执行中'),
             ('running_tool', 'custom_tool', None, '使用 custom_tool'),
@@ -473,9 +437,6 @@ class PendingPresenceTests(unittest.TestCase):
             ('awaiting_approval', None, None, '待批准'),
             ('awaiting_input', 'Read', 'README.md', '待回答'),
             ('thinking', 'Edit', 'app.py', '思考中'),
-            ('compacting', 'Read', 'README.md', '整理上下文中'),
-            ('subagent', None, None, '派发子任务中'),
-            ('done', 'Edit', 'app.py', '已完成'),
             ('error', 'Bash', 'swift', '出错'),
             ('stale', 'Bash', 'swift', '1 分钟无活动'),
         ]

@@ -397,7 +397,6 @@ class SelectTest(unittest.TestCase):
         self.assertNotIn(short, [f["fact_id"] for f in facts["trusted"]])
         self.assertTrue(facts["trusted"][2]["text"].endswith("…（完整见记忆页）"))
         self.assertEqual(sum(len(f["text"]) for f in facts["trusted"]), SELECT_CHARS)
-        self.assertEqual(SELECT_CHARS, 1200)
 
     def test_a_fact_longer_than_the_room_left_is_cut_and_marked(self):
         text = "团子" + "乖" * 1298

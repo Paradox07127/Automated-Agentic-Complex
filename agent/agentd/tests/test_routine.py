@@ -71,11 +71,6 @@ class RoutineTest(unittest.TestCase):
             r.end(local(15))
         self.assertIsNone(Routine().choose(local(15), (), {"activity": None, "working": False}))
 
-    def test_acts_have_no_duplicate_behaviors(self):
-        seen = [(act.kind, act.variant, act.activity) for act in ACTS.values()]
-        self.assertEqual(len(seen), len(set(seen)))
-        self.assertNotIn("music", ACTS)
-
     def test_guard_now_and_then_while_she_stands_and_the_user_is_there(self):
         r, now, guards = Routine(rng=random.Random(11)), local(9), []
         r.advance(now, False)

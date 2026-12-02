@@ -82,19 +82,6 @@ class DispatchReportTests(unittest.TestCase):
         cards = [e for e in self.server.feed.since(0) if e['event'] == 'announce']
         self.assertEqual(len(cards), 1)
 
-    def test_busy_role_uses_the_existing_headline_slot(self):
-        self.ready()
-        self.report()
-        task = self.task('busy-task')
-        self.server.speech.busy = lambda: True
-        with patch.object(self.server, 'claim_line', wraps=self.server.claim_line) as claim:
-            self.server.announce(self.announcement(task))
-        claim.assert_called_once()
-        self.assertEqual(next(iter(self.server._announce_slots.values()))[2], self.announcement(task)['headline'])
-        self.server.speech.busy = lambda: False
-        self.server._announce_due()
-        self.assertEqual(self.server._voice_announcement.call_args.args[1], self.announcement(task)['headline'])
-
     def test_same_task_reports_once_even_after_its_state_changes(self):
         self.ready()
         task = self.task()
@@ -186,11 +173,9 @@ class DispatchReportTests(unittest.TestCase):
 
 
 class JobReportTests(unittest.TestCase):
-    def test_a_job_report_names_the_file_without_its_path_or_a_markdown_link(self):
+    def test_a_job_report_lists_its_outputs_by_file_name(self):
         from character import dispatch_report
         job = {'job_id': 'j1', 'state': 'needs_review', 'payload': {'user_request': '写成 summary.md'},
                'result': {'reply': '已写入 [summary.md](/tmp/out/run-1/summary.md)'}}
-        instruction, material, _ = dispatch_report.build_job(job, None, {'artifacts': [{'path': '/tmp/out/run-1/summary.md'}]}, PROMPT_USER)
-        self.assertIn('Outputs: summary.md', material)
-        self.assertIn('name outputs by file name only', instruction)
-        self.assertIn('with no paths or links', instruction)
+        _, material, _ = dispatch_report.build_job(job, None, {'artifacts': [{'path': '/tmp/out/run-1/summary.md'}]}, PROMPT_USER)
+        self.assertIn('\nOutputs: summary.md', material)

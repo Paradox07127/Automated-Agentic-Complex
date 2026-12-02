@@ -106,9 +106,8 @@ def _job_actor(path, runner):
 def runner_indexes(runner):
     runner = Path(runner).absolute()
     if runner.is_symlink() or not runner.is_dir(): return []
-    # isolated-state-v1/sqlite is the runner's Codex sqlite_home (codex_runner.policy_settings); sqlite/ is an older runner's.
-    directories = [runner / 'codex' / 'sqlite', runner / 'codex' / 'isolated-state-v1' / 'sqlite',
-                   *runner.glob('codex/jobs/*/sqlite'), *runner.glob('codex/jobs/*/isolated-state-v1/sqlite')]
+    # isolated-state-v1/sqlite is the runner's Codex sqlite_home (codex_runner.policy_settings).
+    directories = [runner / 'codex' / 'isolated-state-v1' / 'sqlite', *runner.glob('codex/jobs/*/isolated-state-v1/sqlite')]
     result = []
     for directory in directories:
         if not _inside(directory, runner) or not directory.is_dir(): continue

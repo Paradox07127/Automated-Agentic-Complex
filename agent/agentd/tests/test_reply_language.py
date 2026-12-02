@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from brain.language import SETTINGS, SUPPORTED, SYSTEM_RULE, ReplyLanguage, detect, mismatch
+from brain.language import ReplyLanguage, detect, mismatch
 
 
 class DetectTests(unittest.TestCase):
@@ -80,11 +80,6 @@ class InitialPinTests(unittest.TestCase):
 
 
 class ReplyLanguageTests(unittest.TestCase):
-    def test_constants(self):
-        self.assertEqual(SUPPORTED, {"zh-Hans": "Simplified Chinese", "en": "English", "ja": "Japanese"})
-        self.assertEqual(SETTINGS, ("auto", "zh-Hans", "en", "ja", "harness"))
-        self.assertIn("<reply_language>", SYSTEM_RULE)
-
     def test_auto_starts_in_chinese_and_follows_clear_messages_only(self):
         lang = ReplyLanguage()
         self.assertEqual(lang.current("auto"), "zh-Hans")

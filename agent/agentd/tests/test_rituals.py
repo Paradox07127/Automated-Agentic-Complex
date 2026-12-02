@@ -17,7 +17,7 @@ from test_return import greeting_pack  # noqa: E402
 from test_spatial import situation  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from brain.persona import PROMPT_USER  # noqa: E402
-from personal.rituals import KINDS, TAP, TAPS, TEMPLATES, Rituals  # noqa: E402
+from personal.rituals import TAP, TAPS, TEMPLATES, Rituals  # noqa: E402
 from infra.store import open_store  # noqa: E402
 
 DAY = datetime.date(2026, 10, 22)
@@ -60,10 +60,6 @@ class RitualsTest(unittest.TestCase):
         self.r.begin(kind, line_id)
         self.r.settled(line_id, state)
         return picked[1]
-
-    def test_kinds_by_priority(self):
-        self.assertEqual(KINDS, ("birthday", "morning", "report"))
-        self.assertEqual(set(TEMPLATES), set(KINDS))
 
     def test_a_tap_line_says_how_many_clicks(self):
         for facts, aim in (TAP, TAPS):

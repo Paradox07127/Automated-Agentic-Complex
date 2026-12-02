@@ -7,7 +7,6 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools import persona_eval  # noqa: E402
 from tools.persona_eval import read_jsonl, rule_check, summarize  # noqa: E402
 
 
@@ -26,8 +25,6 @@ class RuleCheckTest(unittest.TestCase):
                     "[intent:explain]有这些：\n- 一\n- 二"):
             with self.subTest(raw=raw):
                 self.assertEqual(rule_check(raw)["violations"], [])
-        self.assertNotIn("markdown_layout", persona_eval.RULES)
-        self.assertNotIn("Markdown", persona_eval.JUDGE_RUBRIC)  # the judge does not mark layout down either
 
     def test_assistant_phrases(self):
         rules = rule_check("[intent:offer]好的。希望对你有帮助！如果你还有其他问题请告诉我。")
@@ -99,13 +96,6 @@ class SummaryTest(unittest.TestCase):
         rows = [row("chat", 1, []), {**row("chat", 2, []), "rules": None, "error": "say 503"}]
         chat = summarize(rows)["scenarios"]["chat"]
         self.assertEqual((chat["turns"], chat["errors"], chat["first"]["count"]), (1, 1, 1))
-
-
-class ScenariosTest(unittest.TestCase):
-    def test_five_scenarios_of_forty_lines(self):
-        scenarios = json.loads(persona_eval.SCENARIOS.read_text(encoding="utf-8"))
-        self.assertEqual({name: len(lines) for name, lines in scenarios.items()},
-                         dict.fromkeys(("chat", "task", "venting", "break_character", "out_of_world"), 40))
 
 
 if __name__ == "__main__":

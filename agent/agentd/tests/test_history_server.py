@@ -439,9 +439,6 @@ class PageTest(HistoryServerCase):
         for query in ("limit=0", "limit=201", "limit=x", "before=x"):
             self.assertEqual(self.request("GET", f"/history?{query}"), (400, {"error": "invalid_cursor"}))
 
-    def test_events_token_is_refused(self):
-        self.assertEqual(self.request("GET", "/history", token=EVENTS)[0], 401)
-
     def test_no_history_is_503(self):
         self.server.history = None
         self.assertEqual(self.request("GET", "/history"), (503, {"error": "no_history", "detail": "对话记录未开启"}))

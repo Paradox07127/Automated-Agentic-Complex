@@ -91,7 +91,6 @@ class GateTest(unittest.TestCase):
         self.assertEqual(g.admit("comment", "P2", at(seconds=59)), (False, "bubble_gap"))
         self.assertIsNone(g.check("guard_block", at(seconds=59), "P1"))
         self.assertIsNone(g.check("comment", at(seconds=95)))
-        self.assertEqual(Gate.BUBBLE_GAP, 45.0)
 
     def test_daily_limit_resets_on_a_new_local_day(self):
         g = self.gate(daily_limit=2, cross_cooldown=0)

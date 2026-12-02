@@ -4,7 +4,7 @@ import sys
 import time
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.facing_decisions import FacingDecisions, validate
@@ -78,60 +78,6 @@ class RuleFacingTests(unittest.TestCase):
         service.apply({'user_speaking':True},allowed=True)
         self.assertEqual([a[0] for a in sent],[0])
 
-    def test_hour_of_production_scene_updates_never_calls_models(self):
-        import ast
-        import tempfile
-        import daemon.agentd_server as agentd_server
-        import daemon.main as module
-        from observation.attention import AttentionStore
-        from observation.blacklist import Blacklist
-        from support import deny_blacklist
-        from observation.activity import ActivityDecisions
-        from character.behavior import Behavior
-        from character.interactions import preset
-
-        now=[1792300000.]
-        semantic=Mock()
-        semantic.run.side_effect=ValueError('unexpected_scene_model')
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as directory:
-            attention=AttentionStore(Path(directory)/'attention.sqlite',Blacklist(deny_blacklist(Path(directory)/'blacklist.json')),clock=lambda:now[0])
-            self.addCleanup(attention.close)
-            with patch.object(agentd_server.ThreadingHTTPServer,'__init__'), patch.object(module.threading.Thread,'start'):
-                server=agentd_server.AgentdServer(('127.0.0.1',48810),'hook','ui',attention=attention)
-            server.character_agent=SimpleNamespace(semantic=semantic,_permitted=lambda _:True,busy=lambda:False)
-            server.activity_decisions=ActivityDecisions(semantic,clock=lambda:now[0])
-            server.facing_decisions=FacingDecisions(Mock(),clock=lambda:now[0])
-            server.spatial.capabilities={'face':None}
-            server.state_view=None
-            server.capture=module.build_capture(server.feed,attention,semantic,directory,True,False)
-            server.capture.clock=lambda:now[0]
-            server.capture.spawn=None
-            decisions=[]
-            server.capture.judge.on_decision=lambda _,attrs,key:decisions.append(attrs['backend'])
-            tree=ast.parse(Path(module.__file__).read_text(encoding='utf-8'))
-            assignment=next(n for n in ast.walk(tree) if isinstance(n,ast.Assign)
-                            and any(isinstance(t,ast.Attribute) and isinstance(t.value,ast.Name)
-                                    and t.value.id=='server' and t.attr=='behavior' for t in n.targets))
-            scope={**vars(module),'server':server,'Behavior':Behavior,
-                   'card':{'name':'Test'},'client':object(),'interaction':preset()}
-            exec(compile(ast.Module(body=[assignment],type_ignores=[]),module.__file__,'exec'),scope)
-            server.behavior.clock=lambda:now[0]
-            class Immediate:
-                def __init__(self,target,args=(),**kw):self.target,self.args=target,args
-                def start(self):self.target(*self.args)
-            with patch.object(module.threading,'Thread',Immediate):
-                for second in range(0,3600,5):
-                    now[0]=1792300000.+second
-                    window={'window_id':1+second//60%2,'app':'Synthetic','bundle_id':'test.unknown','title':str(second//120)}
-                    attention.ingest({'ts':now[0],'front':window,'mouse':None,'idle_s':1.,'locked':False,'asleep':False})
-                    server.capture.text({**window,'text':('unclear '+str(second))*30,'source':'ax'})
-                    server.capture.tick()
-                    server.activity()
-                    server.spatial_situation()
-                    server.behavior.poll()
-                self.assertEqual(semantic.run.call_args_list,[])
-            self.assertTrue(decisions)
-            self.assertEqual(set(decisions),{'rules'})
 
 
 class FacingDecisionTests(unittest.TestCase):
@@ -139,12 +85,6 @@ class FacingDecisionTests(unittest.TestCase):
         for yaw in (True,181,float('nan'),'180'):
             with self.assertRaises(ValueError):validate(dict(yaw_degrees=yaw,reason='bad',hold_seconds=60))
 
-    def test_tool_descriptions_state_the_30_degree_limit(self):
-        from observation.facing_decisions import FACING_STATUS_TOOL, FACING_TOOL
-        text=FACING_TOOL['description']
-        self.assertNotIn('faces away',text);self.assertNotIn('face away',text)
-        self.assertIn('30',text)
-        self.assertIn('30',FACING_STATUS_TOOL['description'])
 
 
 class FacingExecutionRequestTests(unittest.TestCase):

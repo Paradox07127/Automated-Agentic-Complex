@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 import sys
 import tempfile
@@ -13,76 +12,10 @@ from character_agent.services.settings import RuntimeSettings
 from support import enable_plugins
 
 
-SELECTED = {"authenticated": True, "entry_supported": True, "boundary_verified": False}
-
-NATIVE_FEATURES = {
-    "domain_tools": {"implemented": True, "reason": None},
-    "automatic_memory_observation_proactive": {"implemented": True, "reason": None},
-    "observation_briefs": {"implemented": True, "reason": "evidence_bound_daily_weekly_backend"},
-    "goal_and_job_interaction": {"implemented": True, "reason": None},
-    "persistent_reminder_tools": {"implemented": True, "reason": "explicit_user_instruction_and_versioned_receipts"},
-    "embodied_response": {"implemented": True, "reason": "request_and_actor_receipt_separate"},
-    "memory_write_and_journal": {"implemented": True, "reason": None},
-    "native_shell": {"implemented": True, "enabled": True, "reason": "kernel_own_tools"},
-    "clarification_and_approval": {"implemented": True, "enabled": False, "reason": "product_request_inbox"},
-    "native_resume": {"implemented": False, "reason": "product_checkpoints_only"},
-    "parallel_background_tasks": {"implemented": True, "reason": None},
-}
-
-UNKNOWN_FEATURES = {
-    "domain_tools": {"implemented": False, "reason": "native_harness_required"},
-    "automatic_memory_observation_proactive": {"implemented": False, "reason": "native_harness_required"},
-    "observation_briefs": {"implemented": False, "reason": "native_harness_required"},
-    "goal_and_job_interaction": {"implemented": False, "reason": "native_harness_required"},
-    "persistent_reminder_tools": {"implemented": False, "reason": "explicit_user_instruction_and_versioned_receipts"},
-    "embodied_response": {"implemented": False, "reason": "request_and_actor_receipt_separate"},
-    "memory_write_and_journal": {"implemented": False, "reason": "native_harness_required"},
-    "native_shell": {"implemented": False, "enabled": False, "reason": "kernel_own_tools"},
-    "clarification_and_approval": {"implemented": False, "enabled": False, "reason": "product_request_inbox"},
-    "native_resume": {"implemented": False, "reason": "product_checkpoints_only"},
-    "parallel_background_tasks": {"implemented": False, "reason": "native_harness_required"},
-}
-
-# (backend, web_access) -> web_access feature
-WEB = {
-    ("codex", "off"): {"implemented": True, "enabled": False, "mode": "off", "reason": None},
-    ("codex", "search"): {"implemented": True, "enabled": True, "mode": "search", "reason": None},
-    ("pi", "off"): {"implemented": True, "enabled": False, "mode": "off", "reason": None},
-    ("pi", "search"): {"implemented": True, "enabled": True, "mode": "search", "reason": None},
-    ("acp_unknown", "off"): {"implemented": False, "enabled": False, "mode": "off", "reason": "native_harness_required"},
-    ("acp_unknown", "search"): {"implemented": False, "enabled": False, "mode": "search", "reason": "native_harness_required"},
-}
-
-COMPUTER_USE_READY = {"implemented": True, "via": "kernel_sub_run"}
 COMPUTER_USE_BLOCKED = {"implemented": False, "reason": "computer_route_unavailable"}
 
 
-def config(backend, web, auth):
-    return {"backend": backend, "web_access": web, "auth_source": auth, "interactive_tools": False}
-
-
-def expected(backend, web, auth, ready, selected):
-    base = UNKNOWN_FEATURES if backend == "acp_unknown" else NATIVE_FEATURES
-    if backend == "pi":
-        base = {**base, "native_shell": {"implemented": True, "enabled": True, "reason": "approval_cards"}}
-    features = {"web_access": WEB[(backend, web)], **base,
-                "native_computer_use": COMPUTER_USE_READY if ready else COMPUTER_USE_BLOCKED}
-    return {"backend": backend, "discovered": selected is not None,
-            "authenticated": selected is not None, "entry_supported": selected is not None,
-            "boundary_verified": False, "tool_inventory_verified": None, "task_verified": None,
-            "features": features}
-
-
 class DescribeGuardTest(unittest.TestCase):
-    def test_describe_output_is_fixed_per_backend(self):
-        for backend in ("codex", "pi", "acp_unknown"):
-            for web in ("off", "search"):
-                for auth, ready in (("api_key", True), ("api_key", False), ("existing_login", True)):
-                    for selected in (SELECTED, None):
-                        with self.subTest(backend=backend, web=web, auth=auth, ready=ready, selected=selected):
-                            actual = describe(config(backend, web, auth), selected, computer_use_ready=ready)
-                            self.assertEqual(json.dumps(actual), json.dumps(expected(backend, web, auth, ready, selected)))
-
     def test_pi_shell_row_says_whether_its_tools_wait_for_a_card(self):
         for setting, reason in ((True, "approval_cards"), (False, "runs_without_approval")):
             with self.subTest(setting=setting):

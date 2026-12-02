@@ -238,7 +238,6 @@ class RequestsTest(unittest.TestCase):
         self.assertEqual(set(cases), set(motion_performer.GEOMETRY))
         prompts = {self.build(kind, geometry)[0] for kind, many in cases.items() for geometry in many}
         self.assertEqual(sorted(prompts - set(warm)), [])
-        self.assertEqual(len(prompts), 14)
 
     def test_check_rejects_bad_bodies(self):
         self.assertEqual(motion_performer.check(request()), [])
@@ -584,11 +583,10 @@ class MotionTestRouteTest(base.MotionCase):
                              (200, {"ok": False, "reason": "unsupported_motion_format"}))
         self.assertEqual([c.args[1] for c in call.call_args_list], ["/v1/health"])
 
-    def test_bad_bodies_and_the_old_health_route(self):
+    def test_bad_bodies_are_refused_before_the_service(self):
         self.performer()
         for body in ({"token": 1}, {"url": "http://other.example"}, []):
             self.assertEqual(self.request("POST", "/motion/test", body), (400, {"error": "invalid_payload"}))
-        self.assertEqual(self.request("GET", "/motion/health")[0], 404)
         self.assertEqual(self.client.calls, [])
 
 

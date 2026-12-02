@@ -209,11 +209,10 @@ def music_changed(report, entry):
 
 
 def load_mmd(library):
-    """The shared MMD library; a v1 file or none reads as an empty v2 library."""
+    """The shared MMD library; none reads as an empty library."""
     path = library.root / "mmd-library/index.json"
     take = motion_import(".take")
-    doc = read_json(path) if path.exists() else None
-    if doc is None or doc.get("schema") == "endfield-mmd-library/v1": doc = dict(schema=take.MMD_SCHEMA, entries=[])
+    doc = read_json(path) if path.exists() else dict(schema=take.MMD_SCHEMA, entries=[])
     take.check_mmd_index(doc)
     return doc
 

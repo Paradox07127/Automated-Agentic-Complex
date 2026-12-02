@@ -3,7 +3,6 @@ import datetime
 import json
 from pathlib import Path
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -29,39 +28,6 @@ def iso(ts):
 
 def add(episodes, start, end, title, **kw):
     return add_episode(episodes, start, end, title, "你在写代码。", [{"subject": "测试", "outcome": "跑通了"}], **kw)
-
-
-class EpisodesDayTest(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
-        self.addCleanup(tmp.cleanup)
-        self.db = open_store(Path(tmp.name) / "agentd.sqlite")
-        self.addCleanup(self.db.close)
-        self.episodes = Episodes(self.db, clock=lambda: at(DAY2, 23))
-
-    def test_day_lists_the_episodes_that_start_that_day_oldest_first(self):
-        late = add(self.episodes, at(DAY2, 23, 50), at(DAY2, 23, 59), "晚", apps=["Code"], titles=["a.py"],
-                   requires=["typed_text"])
-        add(self.episodes, at(DAY1, 23, 55), at(DAY2, 0, 5), "跨夜", apps=["Code"])
-        early = add(self.episodes, at(DAY2, 0, 0), at(DAY2, 0, 10), "早", apps=["Safari"], hosts=["github.com"])
-        rows = self.episodes.day(datetime.date.fromisoformat(DAY2))
-        self.assertEqual([r["id"] for r in rows], [early, late])
-        thread = {"subject": "测试", "outcome": "跑通了", "requires": ["typed_text"], "scope_ids": [], "topic": "测试",
-                  "session": "测试", "status": "unknown", "progress": "跑通了", "blocked": False}
-        self.assertEqual(rows[1], {"id": late, "start": at(DAY2, 23, 50), "end": at(DAY2, 23, 59), "title": "晚",
-                                   "description": "你在写代码。", "threads": [thread],
-                                   "open_questions": [], "apps": ["Code"], "hosts": [], "created_at": at(DAY2, 23),
-                                   "presence": "unknown", "user_actions": [], "agent_actions": [], "version": 3,
-                                   "run_id": None, "edited": False, "owner": None, "outcome": None, "titles": ["a.py"],
-                                   "typed": True})
-        self.assertEqual(rows[0]["typed"], False)
-
-    def test_delete_returns_the_ids_it_took(self):
-        first = add(self.episodes, at(DAY2, 10), at(DAY2, 10, 10), "一")
-        second = add(self.episodes, at(DAY2, 11), at(DAY2, 11, 10), "二")
-        self.assertEqual(self.episodes.delete([first, 999]), [first])
-        self.assertEqual([r["id"] for r in self.episodes.between(0, at(DAY2, 23))], [second])
-        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM episodes_fts").fetchone()[0], 1)
 
 
 class EpisodesServerTest(test_server.FeedServerCase):

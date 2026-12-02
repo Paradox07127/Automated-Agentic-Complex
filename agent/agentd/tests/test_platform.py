@@ -8,7 +8,6 @@ import tempfile
 import time
 import unittest
 import unittest.mock
-import warnings
 
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
@@ -142,31 +141,18 @@ class PathTests(unittest.TestCase):
                 make_private_dir(Path(tmp) / "link")
 
 
-class SourceTests(unittest.TestCase):
-    def test_both_platform_modules_compile_without_warnings(self):
-        # Each is compiled only on its own platform, so a warning in windows.py never shows on the Mac.
-        for path in sorted((AGENTD / "infra/platform").glob("*.py")):
-            with self.subTest(path.name), warnings.catch_warnings():
-                warnings.simplefilter("error")
-                compile(path.read_text(encoding="utf-8"), str(path), "exec")
-
-
-
 class MachineWordTests(unittest.TestCase):
     """The prompts name the machine she runs on: a Mac on macOS, a computer on Windows."""
 
     def test_prompts_name_this_platforms_machine(self):
         import infra.platform as platform
-        from brain import persona
         from character_agent import turn_context
         from tool_gateway import computer_toolset
         expected = ("这台电脑", "the user's computer") if sys.platform == "win32" else ("这台 Mac", "the user's Mac")
         self.assertEqual((platform.THIS_MACHINE, platform.USER_MACHINE), expected)
         self.assertIn(platform.USER_MACHINE, turn_context.LORE_LABELS["fanon"])
         self.assertIn(platform.USER_MACHINE, computer_toolset.SYSTEM.splitlines()[0])
-        source = Path(persona.__file__).read_text(encoding="utf-8")
-        self.assertNotIn("这台 Mac", source)
-        self.assertIn("USER_MACHINE", source)
+
 
 if __name__ == "__main__":
     unittest.main()

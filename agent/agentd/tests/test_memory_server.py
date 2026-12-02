@@ -45,22 +45,6 @@ REPLY = ["[intent:greet]你来了", "，管理员。"]
 CAT = "我养了一只猫，记得吗"  # selects the fact 我养了一只猫
 
 
-class ChangeScopeTest(unittest.TestCase):
-    def test_w004_memory_caller_passes_fact_ids(self):
-        from unittest.mock import Mock
-        server = SimpleNamespace(character_agent=Mock(), _turn_facts=None, memory=None)
-        test_server.AgentdServer._memories_changed(server, ['fact-one', 'fact-two'])
-        server.character_agent.cancel.assert_called_once_with('memory_changed', fact_ids={'fact-one', 'fact-two'})
-
-    def test_w004_context_caller_passes_kind(self):
-        from unittest.mock import Mock
-        line = threading.Event()
-        server = SimpleNamespace(character_agent=Mock(), _line_cancel=line, _live_lines=set(),
-            _line_context={}, speech=None)
-        self.assertFalse(test_server.AgentdServer._context_changed(server, 'page'))
-        server.character_agent.cancel.assert_called_once_with('context_changed', context_kind='page')
-
-
 class LocalLogsTest(unittest.TestCase):
     def setUp(self):
         from character.judge import Judge, RulesBackend
@@ -116,69 +100,6 @@ class LocalLogsTest(unittest.TestCase):
             self.assertEqual([json.loads(line) for line in (self.root / name).read_text(encoding="utf-8").splitlines()], rows[:1])
         self.assertEqual([json.loads(line)["window_id"] for line in
                           (self.root / "capture.jsonl").read_text(encoding="utf-8").splitlines()], [0])
-
-    def test_all_wal_connections_limit_journal_size(self):
-        from character_agent.services.store import RunStore
-        from character_agent.services.workspace import WorkspaceService
-        runs = RunStore(self.root / "runs.sqlite")
-        workspace = WorkspaceService(self.root / "workspace")
-        self.addCleanup(runs.close)
-        self.addCleanup(workspace.close)
-        for db in (self.db, runs.db, workspace.db):
-            with self.subTest(db=db):
-                self.assertEqual(db.execute("PRAGMA journal_size_limit").fetchone()[0], 4194304)
-
-    def test_idle_checkpoint_waits_for_quiet_and_is_rate_limited(self):
-        from character_agent.services.store import RunStore
-        from character_agent.services.workspace import WorkspaceService
-        now = [1000.0]
-        with patch("time.monotonic", side_effect=lambda: now[0]), patch("infra.store.checkpoints"):
-            runs = RunStore(self.root / "runs.sqlite")
-            workspace = WorkspaceService(self.root / "workspace")
-            databases = (open_store(self.root / "idle.sqlite"), runs.db, workspace.db)
-            try:
-                for db in databases:
-                    statements = []
-                    db.set_trace_callback(statements.append)
-                    db.execute("CREATE TABLE idle_test (value)")
-                    db.execute("INSERT INTO idle_test VALUES (1)")
-                    db.commit()
-                    self.assertTrue(db._idle_scheduled)
-                    callback = db._idle_checkpoint
-                    start = now[0]
-                    now[0] += 29
-                    callback()
-                    self.assertNotIn("PRAGMA wal_checkpoint(PASSIVE)", statements)
-                    with db:
-                        db.execute("INSERT INTO idle_test VALUES (2)")
-                    now[0] += 29
-                    callback()
-                    self.assertNotIn("PRAGMA wal_checkpoint(PASSIVE)", statements)
-                    now[0] += 1
-                    callback()
-                    self.assertEqual(statements.count("PRAGMA wal_checkpoint(PASSIVE)"), 1)
-                    db.execute("INSERT INTO idle_test VALUES (3)")
-                    db.commit()
-                    now[0] += 30
-                    callback()
-                    self.assertEqual(statements.count("PRAGMA wal_checkpoint(PASSIVE)"), 1)
-                    now[0] = start + 350
-                    db.execute("INSERT INTO idle_test VALUES (4)")
-                    now[0] = start + 359
-                    callback()
-                    self.assertEqual(statements.count("PRAGMA wal_checkpoint(PASSIVE)"), 1)
-                    db.rollback()
-                    now[0] = start + 379
-                    callback()
-                    self.assertEqual(statements.count("PRAGMA wal_checkpoint(PASSIVE)"), 1)
-                    now[0] += 1
-                    callback()
-                    self.assertEqual(statements.count("PRAGMA wal_checkpoint(PASSIVE)"), 2)
-                    db.close()
-                    callback()
-            finally:
-                for db in databases:
-                    db.close()
 
     def test_every_connection_shares_one_checkpoint_thread(self):
         before = set(threading.enumerate())

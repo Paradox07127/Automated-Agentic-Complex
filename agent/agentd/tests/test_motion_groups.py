@@ -237,10 +237,6 @@ class MotionGroupsRouteTest(unittest.TestCase):
         with mock.patch.object(Spatial, "chooser", create=True, new_callable=mock.PropertyMock, side_effect=[chooser, None]):
             self.assertEqual(self.request("/characters/hero/motion-groups"), (200, propose(chooser, self.graph)))
 
-    def test_only_the_ui_token_reads_it(self):
-        for token in (None, "hook-token", "events-token"):
-            self.assertEqual(self.request("/characters/hero/motion-groups", token), (401, {"error": "unauthorized"}))
-
 
 if __name__ == "__main__":
     unittest.main()

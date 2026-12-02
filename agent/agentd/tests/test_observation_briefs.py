@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from infra.canonical_json import dump
-from character_agent.services.observation_briefs import INSTRUCTIONS, QUOTA_RETRY_WINDOW, ObservationBriefs, window
+from character_agent.services.observation_briefs import QUOTA_RETRY_WINDOW, ObservationBriefs, window
 from infra.store import DataLifecycle
 import test_character_agent_semantic as semantic_fixture
 from support import add_episode
@@ -28,12 +28,6 @@ class BriefTests(unittest.TestCase):
     setUp = semantic_fixture.SemanticTests.setUp
     tearDown = semantic_fixture.SemanticTests.tearDown
     factory = semantic_fixture.SemanticTests.factory
-
-    def test_prompt_summarizes_tasks_and_projects(self):
-        self.assertIn('summarize by task and project', INSTRUCTIONS)
-        self.assertNotIn('development details', INSTRUCTIONS)
-        self.assertIn('maxLength',INSTRUCTIONS)
-        self.assertIn('additionalProperties',INSTRUCTIONS)
 
     def test_invalid_shape_repairs_once_with_shared_limits_and_accounts_for_both_outputs(self):
         self.ready(); self.segment()

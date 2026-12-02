@@ -200,7 +200,7 @@ class OutfitToolTests(unittest.TestCase):
         self.assertEqual(self.library.snapshot(), snapshot)
         self.assertFalse((self.library.root / "outfit-imports").exists())
 
-    @unittest.skipIf(sys.platform == "win32", "cause on Windows not yet found")
+    @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_host_rejection_leaves_the_library_and_removes_the_stage(self):
         snapshot = self.library.snapshot()
         doc = self.failure(tool_command("outfit_tool.py", *self.import_args(self.host(reject=True))))
