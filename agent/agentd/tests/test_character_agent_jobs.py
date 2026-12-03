@@ -324,6 +324,17 @@ class JobTests(unittest.TestCase):
         self.assertEqual(self.store.results_since(self.now-1)[0]['job_id'],oldest['job_id'])
         self.assertEqual(self.store.results_since(self.now-1)[0]['result']['reply'],'just completed')
 
+    def test_recent_results_put_last_settled_job_first_within_one_tick(self):
+        first = self.job('first created')
+        self.store.claim()
+        self.now += 1
+        second = self.job('second created')
+        self.store.claim()
+        self.store.settle(second['job_id'], 'succeeded')
+        self.store.settle(first['job_id'], 'succeeded')
+        self.assertEqual([job['title'] for job in self.store.results_since(self.now)],
+                         ['first created', 'second created'])
+
     def test_explicit_revision_keeps_scope_and_verification_and_can_select_new_kernel(self):
         payload = {'user_request': '原目标', 'instruction': '原分工', 'scope_id': 'scope-one',
             'expected_outputs': {'artifacts': [{'path': 'report.md'}]}, 'config': {'backend': 'codex'}}

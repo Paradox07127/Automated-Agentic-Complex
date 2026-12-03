@@ -143,7 +143,8 @@ class JobStore:
         """Recent completions include long-running jobs created before the public page."""
         with self.lock:
             rows = self.db.execute("SELECT * FROM personal_jobs WHERE updated_at>=? "
-                "AND state IN ('succeeded','needs_review','failed','accepted','rejected') ORDER BY updated_at DESC,rowid DESC LIMIT ?",
+                "AND state IN ('succeeded','needs_review','failed','accepted','rejected') ORDER BY updated_at DESC, "
+                "(SELECT MAX(e.rowid) FROM personal_job_events e WHERE e.job_id = personal_jobs.job_id) DESC LIMIT ?",
                 (cutoff,limit)).fetchall()
         return [job_record(row, private=True) for row in rows]
 
