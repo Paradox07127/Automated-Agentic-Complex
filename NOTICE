@@ -3,7 +3,9 @@ Copyright (c) 2026 Automated Agentic Complex contributors
 Licensed under the GNU Affero General Public License v3.0 (see LICENSE).
 
 This is an unofficial fan project. It is not affiliated with or endorsed by the developer or publisher of
-Arknights: Endfield. This repository contains no game assets.
+Arknights: Endfield. This repository contains no game assets. The interface animation curves
+(web/src/design/gameClips.generated.ts) take their timing and easing values from the game; the game's own
+animation names are not distributed with the public code.
 
 Third-party software and fonts in this repository
 -------------------------------------------------

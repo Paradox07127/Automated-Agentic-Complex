@@ -16,8 +16,6 @@ export interface GameTrack {
 }
 
 export interface GameClip {
-  /** Game clip name. */
-  name: string;
   /** ms */
   duration: number;
   loop: boolean;
@@ -28,7 +26,7 @@ export type GameClipId = "watchIn" | "watchOut" | "watchLoop" | "keyboardBtnHove
 
 export const gameClips: Record<GameClipId, GameClip> = {
   watchIn: {
-    name: "watch_in01", duration: 750, loop: false,
+    duration: 750, loop: false,
     tracks: [
       { key: "activity", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "linear" },
@@ -554,7 +552,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   watchOut: {
-    name: "watch_out", duration: 333.3, loop: false,
+    duration: 333.3, loop: false,
     tracks: [
       { key: "activity", property: "opacity", keyframes: [
         { offset: 0, value: 1, easing: "linear" },
@@ -975,7 +973,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   watchLoop: {
-    name: "watch_loop", duration: 13683.3, loop: true,
+    duration: 13683.3, loop: true,
     tracks: [
       { key: "blueRing", property: "rotate", keyframes: [
         { offset: 0, value: "0deg", easing: "linear" },
@@ -1021,7 +1019,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   keyboardBtnHover: {
-    name: "Highlighted", duration: 166.7, loop: false,
+    duration: 166.7, loop: false,
     tracks: [
       { key: "btn", property: "translate", keyframes: [
         { offset: 0, value: "0px 0px", easing: "cubic-bezier(0.252, 0.461, 0.307, 0.96)" },
@@ -1048,7 +1046,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   quickmenuIn: {
-    name: "quickmenu_in", duration: 1333.3, loop: false,
+    duration: 1333.3, loop: false,
     tracks: [
       { key: "blurDeco", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "linear" },
@@ -1240,7 +1238,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   missionIn: {
-    name: "mission_in", duration: 416.7, loop: false,
+    duration: 416.7, loop: false,
     tracks: [
       { key: "bgDeco", property: "translate", keyframes: [
         { offset: 0, value: "0px -40px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
@@ -1345,7 +1343,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   missionOut: {
-    name: "mission_out", duration: 166.7, loop: false,
+    duration: 166.7, loop: false,
     tracks: [
       { key: "detail", property: "opacity", keyframes: [
         { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -1407,7 +1405,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   missionCellIn: {
-    name: "missionmaincell_in", duration: 200, loop: false,
+    duration: 200, loop: false,
     tracks: [
       { key: "cell", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -1416,7 +1414,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   missionCellSelect: {
-    name: "missioncell_selecting_in", duration: 500, loop: false,
+    duration: 500, loop: false,
     tracks: [
       { key: "band", property: "--size-x", keyframes: [
         { offset: 0, value: -279, easing: "cubic-bezier(0.333, 0, 0, 1)" },
@@ -1454,7 +1452,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   missionTrackLoop: {
-    name: "missiontracktip_loop", duration: 1000, loop: true,
+    duration: 1000, loop: true,
     tracks: [
       { key: "ring", property: "opacity", keyframes: [
         { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
@@ -1493,7 +1491,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   missionInfoIn: {
-    name: "missioninfo_in", duration: 516.7, loop: false,
+    duration: 516.7, loop: false,
     tracks: [
       { key: "actions", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "linear" },
@@ -1546,7 +1544,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   missionCompleteIn: {
-    name: "missioncomplete_in", duration: 3000, loop: false,
+    duration: 3000, loop: false,
     tracks: [
       { key: "band", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "linear" },
@@ -1680,7 +1678,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   snsBasicIn: {
-    name: "sns_basic_in", duration: 416.7, loop: false,
+    duration: 416.7, loop: false,
     tracks: [
       { key: "sideTabs", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -1715,7 +1713,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   snsBasicOut: {
-    name: "sns_basic_out", duration: 133.3, loop: false,
+    duration: 133.3, loop: false,
     tracks: [
       { key: "sideTabs", property: "opacity", keyframes: [
         { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -1744,7 +1742,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   snsFriendIn: {
-    name: "sns_friend_in", duration: 416.7, loop: false,
+    duration: 416.7, loop: false,
     tracks: [
       { key: "dialog", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -1769,7 +1767,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   snsFriendOut: {
-    name: "sns_friend_out", duration: 133.3, loop: false,
+    duration: 133.3, loop: false,
     tracks: [
       { key: "dialog", property: "opacity", keyframes: [
         { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -1790,7 +1788,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   snsCellIn: {
-    name: "sns_friendcell_in", duration: 416.7, loop: false,
+    duration: 416.7, loop: false,
     tracks: [
       { key: "cell", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -1815,7 +1813,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   snsCellSelectIn: {
-    name: "itembig_selectedbg_in", duration: 266.7, loop: false,
+    duration: 266.7, loop: false,
     tracks: [
       { key: "sel", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -1841,7 +1839,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   snsCellSelectLoop: {
-    name: "itembig_selectedbg_loop", duration: 1000, loop: true,
+    duration: 1000, loop: true,
     tracks: [
       { key: "selFrame", property: "opacity", keyframes: [
         { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -1856,7 +1854,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   snsDialogChange: {
-    name: "sns_frienddialog_change", duration: 250, loop: false,
+    duration: 250, loop: false,
     tracks: [
       { key: "composer", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -1873,7 +1871,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   snsLoadingIn: {
-    name: "sns_contentloading_newin", duration: 250, loop: false,
+    duration: 250, loop: false,
     tracks: [
       { key: "dot1", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "linear" },
@@ -1908,7 +1906,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   snsEmptyIn: {
-    name: "sns_barkerrightnoselected_in", duration: 500, loop: false,
+    duration: 500, loop: false,
     tracks: [
       { key: "bg", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -1985,7 +1983,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   prtsIn: {
-    name: "prtsnewmain_in_part_0", duration: 416.7, loop: false,
+    duration: 416.7, loop: false,
     tracks: [
       { key: "bigCard", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -2120,7 +2118,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   prtsInSettle: {
-    name: "prtsnewmain_in_part_1", duration: 166.7, loop: false,
+    duration: 166.7, loop: false,
     tracks: [
       { key: "bigCardArt", property: "translate", keyframes: [
         { offset: 0, value: "-0.51px 0px", easing: "cubic-bezier(0, 0, 0, 1)" },
@@ -2172,7 +2170,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   prtsOut: {
-    name: "prtsnewmain_out", duration: 166.7, loop: false,
+    duration: 166.7, loop: false,
     tracks: [
       { key: "bigCard", property: "opacity", keyframes: [
         { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -2287,7 +2285,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   prtsBigCardHover: {
-    name: "Highlighted", duration: 416.7, loop: false,
+    duration: 416.7, loop: false,
     tracks: [
       { key: "art", property: "scale", keyframes: [
         { offset: 0, value: "1", easing: "cubic-bezier(0.331, 0.011, 0.01, 1.002)" },
@@ -2307,7 +2305,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   prtsCardHover: {
-    name: "Highlighted", duration: 416.7, loop: false,
+    duration: 416.7, loop: false,
     tracks: [
       { key: "art", property: "scale", keyframes: [
         { offset: 0, value: "1", easing: "cubic-bezier(0.331, 0.011, 0.01, 1.002)" },
@@ -2332,7 +2330,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   wikiGroupIn: {
-    name: "wiki_group_in", duration: 666.7, loop: false,
+    duration: 666.7, loop: false,
     tracks: [
       { key: "bgDeco1", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "linear" },
@@ -2386,7 +2384,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   wikiGroupOut: {
-    name: "wiki_group_out", duration: 166.7, loop: false,
+    duration: 166.7, loop: false,
     tracks: [
       { key: "bgDeco1", property: "opacity", keyframes: [
         { offset: 0, value: 0.3, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -2436,7 +2434,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   wikiCellIn: {
-    name: "wiki_group_leftcell_in", duration: 333.3, loop: false,
+    duration: 333.3, loop: false,
     tracks: [
       { key: "cell", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -2455,7 +2453,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   wikiCellSelect: {
-    name: "wiki_group_leftcellselect", duration: 416.7, loop: false,
+    duration: 416.7, loop: false,
     tracks: [
       { key: "normalPlate", property: "opacity", keyframes: [
         { offset: 0, value: 0.749, easing: "linear" },
@@ -2545,7 +2543,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   wikiCellDeselect: {
-    name: "wiki_group_leftcellselect_out", duration: 166.7, loop: false,
+    duration: 166.7, loop: false,
     tracks: [
       { key: "selBar", property: "--size-x", keyframes: [
         { offset: 0, value: 43, easing: "cubic-bezier(0.333, -0.002, 0.667, 1)" },
@@ -2602,7 +2600,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   wikiItemIn: {
-    name: "itembigleft_in", duration: 333.3, loop: false,
+    duration: 333.3, loop: false,
     tracks: [
       { key: "item", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -2615,7 +2613,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   settingIn: {
-    name: "gamesetting_in", duration: 416.7, loop: false,
+    duration: 416.7, loop: false,
     tracks: [
       { key: "content", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -2650,7 +2648,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   settingOut: {
-    name: "gamesetting_out", duration: 166.7, loop: false,
+    duration: 166.7, loop: false,
     tracks: [
       { key: "content", property: "opacity", keyframes: [
         { offset: 0, value: 1, easing: "linear" },
@@ -2688,7 +2686,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   settingChange: {
-    name: "gamesetting_change", duration: 333.3, loop: false,
+    duration: 333.3, loop: false,
     tracks: [
       { key: "list", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "linear" },
@@ -2698,7 +2696,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   toggleToLeft: {
-    name: "common_toggle_to_left", duration: 200, loop: false,
+    duration: 200, loop: false,
     tracks: [
       { key: "knob", property: "--anchor-max-x", keyframes: [
         { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0, 1)" },
@@ -2725,7 +2723,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   toggleToRight: {
-    name: "common_toggle_to_right", duration: 200, loop: false,
+    duration: 200, loop: false,
     tracks: [
       { key: "knob", property: "--anchor-max-x", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0, 1)" },
@@ -2752,7 +2750,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   charInfoIn: {
-    name: "charinfo_in", duration: 416.7, loop: false,
+    duration: 416.7, loop: false,
     tracks: [
       { key: "bottomMask", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -2837,7 +2835,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   charInfoOut: {
-    name: "charinfo_out", duration: 166.7, loop: false,
+    duration: 166.7, loop: false,
     tracks: [
       { key: "bottomMask", property: "opacity", keyframes: [
         { offset: 0, value: 0.7059, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -2922,7 +2920,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   charBasicIn: {
-    name: "charinfobasic_in", duration: 416.7, loop: false,
+    duration: 416.7, loop: false,
     tracks: [
       { key: "attrs", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "linear" },
@@ -2977,7 +2975,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   charBasicSwitch: {
-    name: "charinfobasic_switching", duration: 500, loop: false,
+    duration: 500, loop: false,
     tracks: [
       { key: "root", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "linear" },
@@ -2987,7 +2985,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   charListIn: {
-    name: "charlistnode_in", duration: 416.7, loop: false,
+    duration: 416.7, loop: false,
     tracks: [
       { key: "root", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -3002,7 +3000,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   charMenuSelectIn: {
-    name: "charinfo_menucell_selectbtn_in", duration: 500, loop: false,
+    duration: 500, loop: false,
     tracks: [
       { key: "deco", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "linear" },
@@ -3028,7 +3026,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   charMenuSelectOut: {
-    name: "charinfo_menucell_selectbtn_out", duration: 166.7, loop: false,
+    duration: 166.7, loop: false,
     tracks: [
       { key: "deco", property: "opacity", keyframes: [
         { offset: 0, value: 0.2, easing: "linear" },
@@ -3056,7 +3054,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   charMenuHover: {
-    name: "Highlighted", duration: 200, loop: false,
+    duration: 200, loop: false,
     tracks: [
       { key: "light", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -3069,7 +3067,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   charHeadSelect: {
-    name: "smallcharhead_in", duration: 1000, loop: false,
+    duration: 1000, loop: false,
     tracks: [
       { key: "bg", property: "scale", keyframes: [
         { offset: 0, value: "0 1", easing: "cubic-bezier(0.333, 0, 0, 1)" },
@@ -3093,7 +3091,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   charMarkIn: {
-    name: "attributecell_selected_in", duration: 200, loop: false,
+    duration: 200, loop: false,
     tracks: [
       { key: "root", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -3107,7 +3105,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   charMarkLoop: {
-    name: "attributecell_selected_loop", duration: 1000, loop: true,
+    duration: 1000, loop: true,
     tracks: [
       { key: "root", property: "opacity", keyframes: [
         { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -3117,7 +3115,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   charRightIn: {
-    name: "charinfoweapon_right_in", duration: 666.7, loop: false,
+    duration: 666.7, loop: false,
     tracks: [
       { key: "panel", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -3132,7 +3130,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   charRightOut: {
-    name: "charinfoweapon_right_out", duration: 166.7, loop: false,
+    duration: 166.7, loop: false,
     tracks: [
       { key: "panel", property: "opacity", keyframes: [
         { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -3147,7 +3145,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   charGyroOut: {
-    name: "gyroscoperoot_out", duration: 100, loop: false,
+    duration: 100, loop: false,
     tracks: [
       { key: "detail", property: "opacity", keyframes: [
         { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -3168,7 +3166,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   charListOut: {
-    name: "charlistnode_out", duration: 100, loop: false,
+    duration: 100, loop: false,
     tracks: [
       { key: "root", property: "opacity", keyframes: [
         { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -3181,7 +3179,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   charListNewIn: {
-    name: "charlistnew_in", duration: 416.7, loop: false,
+    duration: 416.7, loop: false,
     tracks: [
       { key: "band", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -3196,7 +3194,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   charListNewOut: {
-    name: "charlistnew_out", duration: 166.7, loop: false,
+    duration: 166.7, loop: false,
     tracks: [
       { key: "band", property: "opacity", keyframes: [
         { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -3211,7 +3209,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   charRowIn: {
-    name: "charinfo_talent_first_in", duration: 1183.3, loop: false,
+    duration: 1183.3, loop: false,
     tracks: [
       { key: "row", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "linear" },
@@ -3228,7 +3226,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   guideMediaIn: {
-    name: "guidemedia_in", duration: 916.7, loop: false,
+    duration: 916.7, loop: false,
     tracks: [
       { key: "arrows", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "linear" },
@@ -3401,7 +3399,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   guideMediaOut: {
-    name: "guidemedia_out", duration: 200, loop: false,
+    duration: 200, loop: false,
     tracks: [
       { key: "arrows", property: "opacity", keyframes: [
         { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -3487,7 +3485,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   guideArrowHover: {
-    name: "Highlighted", duration: 166.7, loop: false,
+    duration: 166.7, loop: false,
     tracks: [
       { key: "arrow", property: "opacity", keyframes: [
         { offset: 0, value: 0.7843, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -3520,7 +3518,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   popupIn: {
-    name: "commonpopuo_in", duration: 416.7, loop: false,
+    duration: 416.7, loop: false,
     tracks: [
       { key: "band", property: "--size-x", keyframes: [
         { offset: 0, value: -960, easing: "cubic-bezier(1, 0, 0.667, 1)" },
@@ -3631,7 +3629,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   popupOut: {
-    name: "commonpopuo_out", duration: 166.7, loop: false,
+    duration: 166.7, loop: false,
     tracks: [
       { key: "btnPlates", property: "opacity", keyframes: [
         { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -3651,7 +3649,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   toastIn: {
-    name: "commontoastnew_in", duration: 283.3, loop: false,
+    duration: 283.3, loop: false,
     tracks: [
       { key: "label", property: "opacity", keyframes: [
         { offset: 0, value: 0, easing: "linear" },
@@ -3676,7 +3674,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   toastOut: {
-    name: "commontoastnew_out", duration: 166.7, loop: false,
+    duration: 166.7, loop: false,
     tracks: [
       { key: "label", property: "opacity", keyframes: [
         { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -3693,7 +3691,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   systemToastIn: {
-    name: "systemtoast_in", duration: 3000, loop: false,
+    duration: 3000, loop: false,
     tracks: [
       { key: "sysBg", property: "opacity", keyframes: [
         { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
@@ -3746,7 +3744,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   tabSelectIn: {
-    name: "valuabledepot_tab_select_in", duration: 333.3, loop: false,
+    duration: 333.3, loop: false,
     tracks: [
       { key: "slc", property: "--size-y", keyframes: [
         { offset: 0, value: 0, easing: "cubic-bezier(0.29, 0, 0, 1)" },
@@ -3790,7 +3788,7 @@ export const gameClips: Record<GameClipId, GameClip> = {
     ],
   },
   tabSelectOut: {
-    name: "valuabledepot_tab_select_out", duration: 333.3, loop: false,
+    duration: 333.3, loop: false,
     tracks: [
       { key: "flash", property: "--size-y", keyframes: [
         { offset: 0, value: 56, easing: "cubic-bezier(0.333, 0, 0, 1)" },
