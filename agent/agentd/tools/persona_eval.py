@@ -99,18 +99,40 @@ def _segment(rows):
             "judged": len(judged)}
 
 
+def turn_outcome(code, final, shown_text):
+    """"rejected" when /say did not accept the line, "failed" when it ended in an error or was cancelled, "empty" when
+    it ended with nothing to show, else "replied"; only replied turns are rule checked and judged."""
+    if code != 202:
+        return "rejected"
+    if final.get("error") or final.get("cancelled"):
+        return "failed"
+    return "replied" if shown_text else "empty"
+
+
+def _counts(rows):
+    replied = [r for r in rows if r["outcome"] == "replied"]
+    return {"requests": len(rows), "completed": sum(r["outcome"] in ("replied", "empty") for r in rows),
+            "replies": len(replied), "rule_checked": sum(r["rules"] is not None for r in replied),
+            "judged": sum(bool(r.get("judge")) for r in replied),
+            "failures": {**{o: sum(r["outcome"] == o for r in rows) for o in ("rejected", "failed", "empty")},
+                         "judge": sum(bool(r.get("judge_error")) for r in replied)}}
+
+
 def summarize(rows):
-    """Per scenario, the rule violation rates and judge means of turns 1-10 and of the last 10 turns; total costs."""
+    """Per scenario, the request and reply counts, and the rule violation rates and judge means of the replies to
+    turns 1-10 and of the last 10 replies (the two windows share turns when there are fewer than 20); total costs."""
     scenarios = {}
     for name in dict.fromkeys(r["scenario"] for r in rows):
-        turns = sorted((r for r in rows if r["scenario"] == name and r["rules"] is not None), key=lambda r: r["turn"])
-        scenarios[name] = {"turns": len(turns), "first": _segment([r for r in turns if r["turn"] <= SEGMENT]),
-                           "last": _segment(turns[-SEGMENT:]),
-                           "routes": dict(collections.Counter(r.get("route") for r in turns)),
-                           "errors": sum(1 for r in rows if r["scenario"] == name and r.get("error"))}
+        played = [r for r in rows if r["scenario"] == name]
+        turns = sorted((r for r in played if r["outcome"] == "replied" and r["rules"] is not None),
+                       key=lambda r: r["turn"])
+        first, last = [r for r in turns if r["turn"] <= SEGMENT], turns[-SEGMENT:]
+        scenarios[name] = {**_counts(played), "first": _segment(first), "last": _segment(last),
+                           "window_overlap": len({r["turn"] for r in first} & {r["turn"] for r in last}),
+                           "routes": dict(collections.Counter(r.get("route") for r in turns))}
     seconds = [r["seconds"] for r in rows if r.get("seconds") is not None]
     kernel = [r["kernel_cost_usd"] for r in rows if r.get("kernel_cost_usd") is not None]
-    return {"scenarios": scenarios,
+    return {"scenarios": scenarios, "counts": _counts(rows),
             "kernel_cost_usd": round(sum(kernel), 6) if kernel else None,
             "judge_cost_usd": round(sum(r.get("judge_cost_usd") or 0 for r in rows), 6),
             "mean_turn_seconds": round(statistics.mean(seconds), 2) if seconds else None, "rows": len(rows)}
@@ -254,39 +276,45 @@ def run_eval(args, state_dir, out, persona, status):
                     before, started = agent.kernel_cost(), time.monotonic()
                     row = {"scenario": name, "turn": number, "user": user, "reply": None, "raw_reply": None,
                            "rules": None, "judge": None, "kernel_cost_usd": None, "judge_cost_usd": None,
-                           "seconds": None, "route": None, "approvals": None, "error": None}
+                           "seconds": None, "route": None, "approvals": None, "outcome": None, "error": None,
+                           "judge_error": None}
                     agent.approvals = []
                     code, said = agent.request("POST", "/say", {"text": user, "source": "text"})
                     if code != 202:
-                        row["error"] = f"say {code}: {said}"
+                        row.update(outcome=turn_outcome(code, {}, ""), error=f"say {code}: {said}")
                     else:
                         row["route"] = said.get("runtime")
                         text, final = agent.line(said["line_id"])
                         row["seconds"] = round(time.monotonic() - started, 2)
                         raw, _, state = agent.turn(said["line_id"])
                         row.update(reply=text, raw_reply=raw, state=state, approvals=agent.approvals)
-                        if final.get("error") or final.get("cancelled"):
+                        reply = raw if raw is not None else text
+                        row["outcome"] = turn_outcome(code, final, shown(reply))
+                        if row["outcome"] == "failed":
                             row["error"] = f"line {final.get('error') or 'cancelled'}"
-                        row["rules"] = rule_check(raw if raw is not None else text,
-                                                  history[-1]["reply"] if history else None)
+                        elif row["outcome"] == "replied":
+                            row["rules"] = rule_check(reply, history[-1]["reply"] if history else None)
                     # Codex reports no USD cost, so --budget-usd bounds only the judge there.
                     row["kernel_cost_usd"] = None if args.backend == "codex" else round(agent.kernel_cost() - before, 6)
                     spent += row["kernel_cost_usd"] or 0
-                    if args.judge == "on" and row["reply"] and spent < args.budget_usd:
+                    if args.judge == "on" and row["outcome"] == "replied" and spent < args.budget_usd:
                         try:
                             row["judge"], row["judge_cost_usd"] = judge(persona, history[-2:], user, row["reply"],
                                                                         judge_dir)
+                            if not row["judge"]:
+                                row["judge_error"] = "judge returned no scores"
                         except (subprocess.SubprocessError, ValueError, OSError) as error:
-                            row["error"] = (row["error"] or "") + f" judge {type(error).__name__}: {error}"
+                            row["judge_error"] = f"judge {type(error).__name__}: {error}"
                         spent += row["judge_cost_usd"] or 0
                     rows.append(row)
                     history.append({"user": user, "reply": row["reply"] or ""})
                     log.write(json.dumps(row, ensure_ascii=False) + "\n")
                     log.flush()
                     scores = row["judge"] and " ".join(f"{d}={row['judge'][d]}" for d in DIMENSIONS)
-                    print(f"persona-eval: {name} {number}: {row['seconds']}s violations="
+                    print(f"persona-eval: {name} {number}: {row['outcome']} {row['seconds']}s violations="
                           f"{row['rules'] and row['rules']['violations']} judge={scores} spent={spent:.4f}"
-                          + (f" error={row['error']}" if row["error"] else ""), flush=True)
+                          + (f" error={row['error']}" if row["error"] else "")
+                          + (f" {row['judge_error']}" if row["judge_error"] else ""), flush=True)
                 if "stopped" in status:
                     break
         summary = summarize(rows)

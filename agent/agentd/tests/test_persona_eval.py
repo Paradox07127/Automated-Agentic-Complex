@@ -63,7 +63,7 @@ def row(scenario, turn, violations, voice=None, kernel=0.01, judge_cost=0.002, s
             "rules": {"violations": violations},
             "judge": None if voice is None else {"voice": voice, "canon": 5, "no_assistant": 4, "length": 3, "reason": ""},
             "kernel_cost_usd": kernel, "judge_cost_usd": judge_cost if voice is not None else None, "seconds": seconds,
-            "error": None}
+            "outcome": "replied", "error": None, "judge_error": None}
 
 
 class SummaryTest(unittest.TestCase):
@@ -77,7 +77,7 @@ class SummaryTest(unittest.TestCase):
             path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
             summary = summarize(read_jsonl(path))
         chat = summary["scenarios"]["chat"]
-        self.assertEqual(chat["turns"], 20)
+        self.assertEqual((chat["requests"], chat["rule_checked"], chat["window_overlap"]), (20, 20, 0))
         self.assertEqual((chat["first"]["turns"], chat["first"]["violation_rate"]), ([1, 10], 0.2))
         self.assertEqual(chat["first"]["rule_rates"]["same_opening"], 0.2)
         self.assertEqual((chat["last"]["turns"], chat["last"]["violation_rate"]), ([11, 20], 0.1))
@@ -93,9 +93,39 @@ class SummaryTest(unittest.TestCase):
                          (0.24, 0.04, 2.0))
 
     def test_a_turn_without_a_reply_counts_only_as_an_error(self):
-        rows = [row("chat", 1, []), {**row("chat", 2, []), "rules": None, "error": "say 503"}]
+        rows = [row("chat", 1, []), {**row("chat", 2, []), "outcome": "rejected", "rules": None, "error": "say 503"}]
         chat = summarize(rows)["scenarios"]["chat"]
-        self.assertEqual((chat["turns"], chat["errors"], chat["first"]["count"]), (1, 1, 1))
+        self.assertEqual((chat["requests"], chat["rule_checked"], chat["failures"]["rejected"], chat["first"]["count"]),
+                         (2, 1, 1, 1))
+
+    def test_failed_and_empty_turns_stay_out_of_the_rule_and_judge_denominators(self):
+        empty_rules = rule_check("")  # what a failed or empty turn used to get
+        rows = [{**row("chat", 1, []), "outcome": "rejected", "reply": None, "rules": None, "judge": None,
+                 "judge_cost_usd": None, "error": "say 503: quota"},
+                {**row("chat", 2, []), "outcome": "failed", "reply": "", "rules": empty_rules, "judge": None,
+                 "judge_cost_usd": None, "error": "line provider_quota"},
+                {**row("chat", 3, []), "outcome": "empty", "reply": "", "rules": empty_rules, "judge": None,
+                 "judge_cost_usd": None}]
+        rows += [{**row("chat", t, {4: ["same_opening"], 12: ["assistant_phrase"]}.get(t, []), voice=4),
+                  "outcome": "replied"} for t in range(4, 13)]
+        for judge_failed in rows[4:6]:  # turns 5 and 6
+            judge_failed.update(judge=None, judge_cost_usd=None, judge_error="judge TimeoutExpired")
+        rows.append({**row("task", 1, []), "outcome": "failed", "reply": "", "rules": empty_rules, "judge": None,
+                     "judge_cost_usd": None, "error": "line provider_quota"})
+        summary = summarize(rows)
+        chat, task = summary["scenarios"]["chat"], summary["scenarios"]["task"]
+        # 9 replies: turns 4-10 open the scenario, and all 9 are its last ten, so the windows share 7 turns.
+        self.assertEqual((chat["first"]["violation_rate"], chat["last"]["violation_rate"]), (0.143, 0.222))
+        self.assertEqual((chat["first"]["count"], chat["last"]["count"], chat["window_overlap"]), (7, 9, 7))
+        self.assertEqual((chat["first"]["judged"], chat["last"]["judged"]), (5, 7))
+        self.assertEqual((chat["requests"], chat["completed"], chat["replies"], chat["rule_checked"], chat["judged"]),
+                         (12, 10, 9, 9, 7))
+        self.assertEqual(chat["failures"], {"rejected": 1, "failed": 1, "empty": 1, "judge": 2})
+        self.assertEqual((task["requests"], task["completed"], task["rule_checked"], task["first"], task["last"]),
+                         (1, 0, 0, None, None))
+        self.assertEqual(summary["counts"], {"requests": 13, "completed": 10, "replies": 9, "rule_checked": 9,
+                                             "judged": 7, "failures": {"rejected": 1, "failed": 2, "empty": 1,
+                                                                       "judge": 2}})
 
 
 if __name__ == "__main__":
