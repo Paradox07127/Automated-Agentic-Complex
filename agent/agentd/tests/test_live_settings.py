@@ -38,12 +38,13 @@ PLUGINS = {"share_page_text": "screen_awareness", "share_typed_text": "screen_aw
 
 class LiveSettingsTest(unittest.TestCase):
     def setUp(self):
+        self.tick = 0.0
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
             self.server = server = AgentdServer(("127.0.0.1", 48810), "hook-token", support.UI,
-                                                events_token="events-token", gate=Gate(enabled=True))
+                                                events_token="events-token", gate=Gate(enabled=True, monotonic=lambda: self.tick))
         server.server_port = 48810
         self.addCleanup(server.server_close)
         self.addCleanup(server._stopped.set)
@@ -120,9 +121,10 @@ class LiveSettingsTest(unittest.TestCase):
         # Break and water keep their own minutes as the cooldown, whatever the preset's.
         self.put(interaction_preset="active")
         self.server.gate.commit("break", NOON)
-        self.assertEqual((self.server.gate.check("break", NOON + datetime.timedelta(minutes=59)),
-                          self.server.gate.check("break", NOON + datetime.timedelta(minutes=60))),
-                         ("same_cooldown", None))
+        self.tick = 59 * 60
+        before = self.server.gate.check("break", NOON)
+        self.tick = 60 * 60
+        self.assertEqual((before, self.server.gate.check("break", NOON)), ("same_cooldown", None))
 
     def test_a_changed_preset_is_a_replay_input(self):
         events = []

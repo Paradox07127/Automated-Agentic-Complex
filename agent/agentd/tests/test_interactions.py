@@ -379,7 +379,8 @@ class PresetTest(unittest.TestCase):
         quiet = Gate(enabled=True, interaction_preset="quiet")
         self.assertEqual(quiet.admit("comment", "P2", noon), (False, "disabled"))
         self.assertEqual(quiet.admit("approval", "P0", noon), (True, None))
-        active = Gate(enabled=True, interaction_preset="active")
+        tick = [0.0]
+        active = Gate(enabled=True, interaction_preset="active", monotonic=lambda: tick[0])
         active.set_companion(True)
         self.assertEqual(active.same_cooldown, 300)
         for flag, reason in (("meeting", "meeting"), ("user_speaking", "user_speaking"), ("fullscreen", "fullscreen")):
@@ -387,8 +388,10 @@ class PresetTest(unittest.TestCase):
             self.assertEqual(active.check("comment", noon), reason)
             setattr(active, flag, False)
         self.assertEqual(active.admit("comment", "P2", noon), (True, None))
-        self.assertEqual(active.check("comment", noon + datetime.timedelta(seconds=299)), "same_cooldown")
-        self.assertIsNone(active.check("comment", noon + datetime.timedelta(seconds=300)))
+        tick[0] = 299
+        self.assertEqual(active.check("comment", noon), "same_cooldown")
+        tick[0] = 300
+        self.assertIsNone(active.check("comment", noon))
 
     def test_presets_scale_autonomous_ticks_without_changing_local_listen_or_stop(self):
         for name in PRESETS:
