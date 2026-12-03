@@ -25,6 +25,14 @@ def _text(value):
     return value if isinstance(value, str) and value else None
 
 
+def custom_title(record):
+    """(session id, name) of a custom-title record, the name /rename gave the session; None for any other record."""
+    if isinstance(record, dict) and record.get("type") == "custom-title" \
+            and _text(record.get("sessionId")) and _text(record.get("customTitle")):
+        return record["sessionId"], record["customTitle"]
+    return None
+
+
 def _epoch(stamp):
     try:
         return datetime.fromisoformat(stamp).timestamp()

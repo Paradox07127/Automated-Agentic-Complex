@@ -7,6 +7,7 @@ from character.character_state import VALENCE
 from character.thoughts import transition
 from infra import plugins
 from daemon.constants import RECEIPTS_KEPT, RAW_TEXT, RAW_PAST
+from sessions.titles import clean as clean_title
 
 PROMPT_MAX = 500  # characters of a hook prompt kept in events_raw
 AGENT_TEXT_MAX = 200  # characters of a tool summary or an agent's last message kept in an "agent" row
@@ -84,7 +85,25 @@ class IngestMixin:
             return False
         self.record_agent_event(event, body)
         self.ingest(event, retire=self.retire_cards)
+        if logged:
+            self._log_title(event, body)
         return True
+
+    def _log_title(self, event, body):
+        """After the event put its session in the registry: the session's title, the name /rename gave it or else its
+        first readable human prompt; kept only with typed_text, outside a pause, without secure input and when the
+        blacklist does not hide the session."""
+        logs = getattr(self, "session_logs", None)
+        named = clean_title(logs.title(event.source, event.session_id)) if logs is not None else None
+        prompt = clean_title(body.get("prompt")) if event.kind == "prompt_submit" and not event.agent_id else None
+        if (named or prompt) is None or not self.consent.snapshot()[0]["typed_text"] or self.observation_paused():
+            return
+        attention = self.attention
+        if attention is not None:
+            window = {"app": event.source, "bundle_id": None, "url_host": None, "title": named}
+            if attention.secure_input() or attention.blacklist.hides(window):
+                return
+        self.registry.set_title(event.key, named or prompt, named=named is not None)
 
     def own_session(self, event):
         """True for an event of a Claude or Codex session this app runs itself."""

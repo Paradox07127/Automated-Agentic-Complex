@@ -15,6 +15,13 @@ _CONTEXT_PREFIXES = ("<environment_context>", "<user_instructions>", "# AGENTS.m
                      "<user_shell_command>", "<turn_aborted>")
 
 
+def thread_name(record):
+    """(thread id, name) of a session_index.jsonl line, the name /rename gave the thread; None otherwise."""
+    if isinstance(record, dict) and all(isinstance(record.get(k), str) and record[k] for k in ("id", "thread_name")):
+        return record["id"], record["thread_name"]
+    return None
+
+
 def _started_at(timestamp):
     try:
         return datetime.datetime.fromisoformat(timestamp).timestamp()

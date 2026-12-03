@@ -79,7 +79,7 @@ class Session:
         self.coalesced = 0
         self.compact_return = None
         self.origin = None  # last origin a command hook sent
-        self.title = None  # from its first prompt kept with typed_text; not in to_dict, so /state has no prompt text
+        self.title = None  # its /rename name or first prompt, kept with typed_text; not in to_dict: not in /state
 
     @property
     def display_id(self):
@@ -179,11 +179,11 @@ class Registry:
             self._tick(now)
             self._refocus(now)
 
-    def set_title(self, key, title):
-        """The session's title, unless it already has one."""
+    def set_title(self, key, title, named=False):
+        """The session's title, unless it already has one; named, the name the user gave it, replaces it."""
         with self.cv:
             session = self.sessions.get(key)
-            if session is not None and session.title is None:
+            if session is not None and (named or session.title is None):
                 session.title = title
 
     def titles(self):
@@ -550,8 +550,9 @@ def agent_state(registry_snapshot, pending, recent_terminals, now):
 
 
 # Hook metadata: a session's title is the one its hook sent. agentd reads only the Claude Code and Codex CLIs' own
-# logs under their projects and sessions roots (sessions.logs), only while agent_sessions consent is on, and keeps
-# only the hook-shaped fields; a hook body's transcript_path is never opened.
+# logs under their projects and sessions roots and Codex's session_index.jsonl (sessions.logs), only while
+# agent_sessions consent is on, and keeps only the hook-shaped fields and /rename names; a hook body's
+# transcript_path is never opened.
 def _text(value):
     return value if isinstance(value, str) and value else None
 

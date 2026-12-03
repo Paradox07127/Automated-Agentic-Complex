@@ -267,6 +267,7 @@ class SessionLogIsolationTest(unittest.TestCase):
         self.logs.poll_once()
         self.append(self.claude_dir / "s.jsonl", claude_prompt("s", "kept until revoke"))
         self.append(self.codex_dir / "rollout-s.jsonl", codex_meta("thr") + codex_prompt("u1", "kept until revoke"))
+        self.append(self.base / "codex" / "session_index.jsonl", lines({"id": "thr", "thread_name": "kept"}))
         self.discover()
         self.assertEqual(self.prompts(), {"kept until revoke"})
         tailers = list(self.logs._tailers)
@@ -274,8 +275,8 @@ class SessionLogIsolationTest(unittest.TestCase):
         self.server.share_agent_sessions = False
         self.server.sync_privacy()
         self.assertFalse(self.logs.running)
-        self.assertEqual([t._files for t in tailers], [{}, {}])
-        self.assertEqual((self.logs._claude, self.logs._codex), ({}, {}))
+        self.assertEqual([t._files for t in tailers], [{}, {}, {}])
+        self.assertEqual((self.logs._claude, self.logs._codex, self.logs._titles), ({}, {}, {}))
         kinds = ", ".join("?" * len(AGENT_KINDS))
         self.assertEqual(self.attention.db.execute(f"SELECT COUNT(*) FROM events_raw WHERE kind IN ({kinds})",
                                                    AGENT_KINDS).fetchone()[0], 0)
