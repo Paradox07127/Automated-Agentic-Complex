@@ -306,7 +306,8 @@ describe('overview feed', () => {
     const { hook, feed } = live(undefined, { snapshot: false, running: true, brief: false }, client);
     await waitFor(() => expect(hook.result.current.reads.running.data).toBeDefined());
     expect(hook.result.current.brief).toBeUndefined();
-    expect(feed).not.toHaveBeenCalled();
+    // The shared runtime entry's notice follower (data/runtime.ts) subscribes without a snapshot cursor.
+    expect(feed.mock.calls.filter(([, , afterSeq]) => afterSeq !== undefined)).toEqual([]);
   });
 
   it('subscribes after the snapshot cursor <stream_epoch>-<seq> and lays plans and tools over the live runs', async () => {

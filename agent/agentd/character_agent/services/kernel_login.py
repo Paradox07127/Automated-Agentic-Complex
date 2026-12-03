@@ -23,10 +23,11 @@ CODEX_CONFIG = 'cli_auth_credentials_store = "keyring"\n'
 
 
 class KernelLogin:
-    def __init__(self, state_dir, *, open_url=webbrowser.open, on_acp_login=None):
+    def __init__(self, state_dir, *, open_url=webbrowser.open, on_acp_login=None, on_change=None):
         self.root = Path(state_dir) / "kernel-login"
         self.open_url = open_url
         self.on_acp_login = on_acp_login  # (agent id, signed in) after an ACP sign-in or sign-out
+        self.on_change = on_change  # () after a sign-in ends or a probe answers, both off any request
         self.lock = threading.Lock()
         self.attempt = None  # {"backend", "acp_agent", "cancel"[, "proc"]} while a sign-in runs
         self.error = None  # the code the last sign-in failed with
@@ -81,6 +82,8 @@ class KernelLogin:
                 self.probing.discard(backend)
         with self.lock:
             self.status[backend] = {**value, "at": time.monotonic()}
+        if self.on_change:
+            self.on_change()
 
     def _probe(self, backend, cli):
         if backend == "deepseek":
@@ -127,6 +130,8 @@ class KernelLogin:
                 self.attempt = None
                 self.error, self.detail = (None, None) if cancelled else (error, detail)
                 self.status.pop(backend, None)
+            if self.on_change:
+                self.on_change()
 
     def cancel(self):
         with self.lock:

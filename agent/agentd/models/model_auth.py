@@ -44,7 +44,8 @@ class ChatGPTAuth:
         self.pending = None
         self.error = None
         self.listener = None
-        fresh = {"host_id": "urn:uuid:" + str(uuid.uuid4()), "active": None, "profiles": {}}
+        self.on_change = None  # () after a sign-in ends: finished, expired or cancelled
+        fresh ={"host_id": "urn:uuid:" + str(uuid.uuid4()), "active": None, "profiles": {}}
         try:
             self.data = fresh
             with self._storage():
@@ -167,6 +168,8 @@ class ChatGPTAuth:
                     listener.shutdown()
                     listener.server_close()
                 threading.Thread(target=close, daemon=True).start()
+        if self.on_change:
+            self.on_change()
 
     @staticmethod
     def _token(form):

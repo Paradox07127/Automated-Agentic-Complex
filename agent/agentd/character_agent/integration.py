@@ -128,7 +128,8 @@ class CharacterAgentController:
         self._continuation_epoch = uuid.uuid4().hex
         self.interactions = InteractionService(self.store, self._interaction_event,
             resume=self.continue_interaction, waiting=self._waiting_interaction)
-        self.discovery = DiscoveryService(path=self.state_dir / "runtime-discovery.json") if plugins.on("harness_bridge") else None
+        self.discovery = (DiscoveryService(path=self.state_dir / "runtime-discovery.json", on_change=self._runtime_changed)
+                          if plugins.on("harness_bridge") else None)
         self._runtime_config = None
         self._lock = threading.RLock()
         self._availability = None
@@ -144,7 +145,7 @@ class CharacterAgentController:
         # ACP registry id -> whether its last session start got past the agent's authentication.
         self._acp_logins = {}
         from character_agent.services.kernel_login import KernelLogin
-        self.logins = KernelLogin(self.state_dir, on_acp_login=self._acp_signed_in)
+        self.logins = KernelLogin(self.state_dir, on_acp_login=self._acp_signed_in, on_change=self._runtime_changed)
         self.memory_journal = (MemoryJournal(server.memory, interactions=self.interactions, language=lambda: self.semantic.reply())
                                if server.memory is not None else None)
         from character_agent.services.semantic import SemanticService
@@ -602,6 +603,17 @@ class CharacterAgentController:
         from character_agent.services.providers import catalog
         value['provider_profiles'] = catalog()
         return value
+
+    def runtime_snapshot(self):
+        """GET /character/runtime without refresh: no probe waited for; a cold discovery cache stays empty."""
+        value = self.public(wait=False)
+        value["installed_runtimes"] = self.installed_runtimes(wait=False)
+        return value
+
+    def _runtime_changed(self):
+        """Something runtime_snapshot reads may have changed; the server's notice publishes only a real change."""
+        if self.server.runtime_notice is not None:
+            self.server.runtime_notice.poke()
 
     def route_error(self, config):
         """The readiness error of a routed kernel config (RuntimeSettings.route) for a run that keeps the harness's own
@@ -1403,6 +1415,7 @@ class CharacterAgentController:
                 self._role_worklog(event)
         if 'item_id' not in event and event.get('type') != 'plan':
             self.refresh_presentation()
+            self._runtime_changed()
 
     def _role_outcome(self, event):
         """Her own bounded affect follows verified work, never an inferred user's emotion."""
@@ -1966,6 +1979,8 @@ class CharacterAgentController:
                               "lock_wait_ms": lock_wait_ms, "look_wait_ms": look_wait_ms})
         finally:
             del self._turn.native_tools
+            # The run's last event came before it let go of the runtime: `busy` changes only now.
+            self._runtime_changed()
         result = answer.result or {}
         trace["waiting_user"] = result.get("state") == "waiting_user"
         trace["outcome"] = "background_pending" if result.get("background_jobs") else "failed" if result.get("ok") is False else None

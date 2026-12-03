@@ -503,6 +503,10 @@ def main(secret_store=None):
         server.character_agent = CharacterAgentController(server, state_dir, harness_sites=args.harness_sites,
                                                           secrets=secret_store)
         usage.limits = server.character_agent.settings.snapshot  # the daily caps and the unpriced rate
+        from character_agent.services.runtime_notice import RuntimeNotice
+        server.runtime_notice = RuntimeNotice(server.character_agent.runtime_snapshot, server.feed.publish)
+        # A ChatGPT sign-in ends in the browser, on the sign-in's own listener rather than an agentd write.
+        server.models.auth.on_change = server.runtime_notice.poke
     else:
         conversation_deletion.recover(store_db, store_lock, paths.runs_db(state_dir))
     if plugins.on("harness_bridge"):

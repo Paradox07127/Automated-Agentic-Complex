@@ -260,6 +260,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             self._dispatch()
         except ModelError as error:
             self._json(503, {"error": str(error)})
+        finally:
+            # Settings, sign-ins, keys and the character all change through writes; the notice compares the snapshot.
+            if self.command != "GET" and self.server.runtime_notice is not None:
+                self.server.runtime_notice.poke()
 
     do_POST = do_PUT = do_PATCH = do_DELETE = do_GET
 

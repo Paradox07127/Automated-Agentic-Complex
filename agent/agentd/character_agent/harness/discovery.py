@@ -102,10 +102,11 @@ AUTH_KEYS = ("authenticated", "auth_mode", "auth_method", "auth_error")  # the f
 class DiscoveryService:
     """cache_seconds: how long a login state holds, since it can change outside; scan_seconds: how long a scan of
     unchanged executables holds."""
-    def __init__(self, cache_seconds=30, *, scan_seconds=600, candidates=None, clock=time.time, path=None):
+    def __init__(self, cache_seconds=30, *, scan_seconds=600, candidates=None, clock=time.time, path=None, on_change=None):
         self.cache_seconds, self.scan_seconds, self.clock = cache_seconds, scan_seconds, clock
         self.candidates = candidates
         self.path = path  # the last completed scan, kept across restarts
+        self.on_change = on_change  # () after a probe run stored what it found
         self._lock = threading.Lock()  # guards the cache; held only for bookkeeping, never across probes
         self._scanning = threading.Lock()  # one probe run at a time
         self._cached = None
@@ -235,6 +236,7 @@ class DiscoveryService:
                 self._scans += 1
                 value = copy.deepcopy(self._cached)
             self._save(value, identities)
+            self._changed_now()
             return value
 
     def _save(self, value, identities):
@@ -269,6 +271,7 @@ class DiscoveryService:
                     self._login_at = now
                     value, identities = copy.deepcopy(self._cached), self._identities
                 self._save(value, identities)
+            self._changed_now()
         finally:
             self._background = None
 
@@ -306,4 +309,9 @@ class DiscoveryService:
         with self._lock:
             if len(self._inspected) >= 32: self._inspected.clear()
             self._inspected[key] = (identity,self.clock(),found)
+        self._changed_now()
         return copy.deepcopy(found)
+
+    def _changed_now(self):
+        if self.on_change:
+            self.on_change()

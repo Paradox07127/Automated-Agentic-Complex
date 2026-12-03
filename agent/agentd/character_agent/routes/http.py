@@ -156,11 +156,7 @@ def route(handler, method, path):
                 return reply(200, {"runs": controller.list_memory_runs(limit)})
             if path == "/character/runtime":
                 refresh = parse_qs(urlparse(h.path).query).get("refresh") == ["1"]
-                value = controller.public(discover=refresh, wait=refresh)
-                if not refresh:
-                    # Cached discovery only; a cold cache stays empty instead of waiting on probes.
-                    value["installed_runtimes"] = controller.installed_runtimes(wait=False)
-                return reply(200, value)
+                return reply(200, controller.public(discover=True) if refresh else controller.runtime_snapshot())
             if path == "/agent/scopes":
                 return reply(200, {"scopes": controller.workspace.list_scopes()})
             if path == "/agent/web-search":

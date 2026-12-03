@@ -168,6 +168,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.mouth = mouth
         self.models = None  # app-owned model settings and ChatGPT registrations
         self.character_agent = None  # personal services + selectable harness; initialized after existing stores
+        self.runtime_notice = None  # RuntimeNotice of character_agent's runtime snapshot, once main() wires it
         self.facing_decisions = None  # quiet role decisions; no fixed focus-time orientation policy
         self.activity_decisions = None
         self.characters = repository or characters.Repository(isolate_damage=True)
