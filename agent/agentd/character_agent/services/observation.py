@@ -11,6 +11,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -33,6 +34,7 @@ KEPT_METADATA = ('app','bundle_id','url_host','title','window','kind','label','d
 # Hook result strings longer than HOOK_CHARS keep HOOK_EDGE characters at each end.
 HOOK_CHARS = 4096
 HOOK_EDGE = 2048
+_CLIPPED = re.compile(r'…\[truncated \d+ chars\]…')  # the middle clip() leaves
 # Pending frames captured longer ago than this are never interpreted.
 FRESH = 2*3600
 EVENT_KEEP = 30*86400
@@ -103,8 +105,9 @@ def edits(before, after):
 
 
 def clip(value):
-    """value with each string longer than HOOK_CHARS cut to its two ends, through lists and dicts."""
-    if isinstance(value,str): return value if len(value)<=HOOK_CHARS else value[:HOOK_EDGE]+f'…[truncated {len(value)-2*HOOK_EDGE} chars]…'+value[-HOOK_EDGE:]
+    """value with each string longer than HOOK_CHARS cut to its two ends, through lists and dicts; a string clip() already
+    cut stays as it is, so its count of dropped characters stays the original one."""
+    if isinstance(value,str): return value if len(value)<=HOOK_CHARS or _CLIPPED.fullmatch(value,HOOK_EDGE,len(value)-HOOK_EDGE) else value[:HOOK_EDGE]+f'…[truncated {len(value)-2*HOOK_EDGE} chars]…'+value[-HOOK_EDGE:]
     if isinstance(value,list): return [clip(v) for v in value]
     if isinstance(value,dict): return {k:clip(v) for k,v in value.items()}
     return value
@@ -488,7 +491,9 @@ class ObservationService:
     def ingest_hook(self, event, body, *, origin=None, typed_generation=None, title=None):
         """Keep received live hook content; timeline previews are not evidence.
 
-        Does not read native session files. Requires agent_sessions, and also
+        The body is a hook's or a hook-shaped one from the CLIs' own logs under
+        their projects and sessions roots, read only while agent_sessions consent
+        is on; a transcript_path is never opened. Requires agent_sessions, and also
         typed_text for human or unknown prompts. Reuses the blacklist,
         secure-input and generation boundary of the persisted activity stream.
         title: the session title the activity row is judged by, or None.

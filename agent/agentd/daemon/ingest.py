@@ -76,6 +76,39 @@ class IngestMixin:
         with attention.lock:
             return not attention._secure and not attention._raw_hidden(_session_window(row))
 
+    def observe_agent_event(self, event, body, logged=False):
+        """An observe-only event from a hook, or from a session log when logged: record_agent_event, then ingest with
+        the cards it answers retired. A logged event of an own session is dropped, its own hooks or app-server report
+        it. Whether it went in."""
+        if logged and self.own_session(event):
+            return False
+        self.record_agent_event(event, body)
+        self.ingest(event, retire=self.retire_cards)
+        return True
+
+    def own_session(self, event):
+        """True for an event of a Claude or Codex session this app runs itself."""
+        manager = self.sessions
+        if manager is None:
+            return False
+        if event.source == "claude":
+            return event.session_id in manager.native_ids()
+        return any(s.target == "codex" and s.native_id == event.session_id for s in list(manager.sessions.values()))
+
+    def retire_cards(self, event):
+        """Cancel cards this event shows were answered elsewhere or can no longer matter."""
+        broker, kind = self.broker, event.kind
+        if kind in ("tool_end", "tool_failure"):
+            return broker.retire(event.source, event.session_id, event.agent_id, event.tool_name,
+                                 event.tool_fp)
+        if kind in ("stop", "stop_failure", "interrupt"):
+            return broker.cancel_agent(event.source, event.session_id, None)
+        if kind == "subagent_stop" and event.agent_id:
+            return broker.cancel_agent(event.source, event.session_id, event.agent_id)
+        if kind == "session_end":
+            return broker.cancel_session(event.source, event.session_id)
+        return []
+
     def record_agent_event(self, event, body):
         """A hook event into events_raw under its session's title:a prompt the user sent as "prompt", its text
         only with typed_text; a prompt something else sent, a finished tool, a stop and a wait for the user as

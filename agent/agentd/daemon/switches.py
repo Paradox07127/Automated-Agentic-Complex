@@ -15,6 +15,16 @@ class SwitchesMixin:
     def external_session_activity_allowed(self):
         return plugins.on("coding_sessions") and not self.observation_paused() and self.consent.snapshot()[0]["agent_sessions"]
 
+    def sync_session_logs(self):
+        """The session-log tailer runs exactly while external session activity is allowed."""
+        logs = getattr(self, "session_logs", None)
+        if logs is None:
+            return
+        if self.external_session_activity_allowed():
+            logs.start()
+        else:
+            logs.stop()
+
     def sync_privacy(self, revoked=()):
         """Apply saved revocations before reading context, dispatching, or accepting a late result."""
         self.consent.revoke(revoked)
@@ -25,6 +35,7 @@ class SwitchesMixin:
         # The turn lock first: the run cancel takes it, and a job continuation syncs while holding it.
         with self._turn_lock, self.consent.applying:
             revoked, read = self.consent.pending()
+            self.sync_session_logs()  # stopped before the revoked rows go, so none comes back from a log
             if revoked:
                 if self.character_agent is not None:
                     self.character_agent.cancel("context_changed")
@@ -140,6 +151,7 @@ class SwitchesMixin:
         # Quiet turns meeting mode on for the gate; user_now keeps the user's own switch and shows quiet as dnd_until.
         self.user_now.set_overrides(meeting_manual=self._quiet_meeting if self.quiet_until is not None else on,
                                     dnd_until=self.quiet_until)
+        self.sync_session_logs()
 
     def set_paused_until(self, until):
         """PUT /observation/paused: the end, and quiet's end, are saved too, so a restart keeps both (see load_pause)."""
@@ -150,6 +162,7 @@ class SwitchesMixin:
         if self.memory is not None:
             self.memory.set_setting("observation_paused_until", None if until is None else repr(until))
             self.memory.set_setting("quiet_until", None if self.quiet_until is None else repr(self.quiet_until))
+        self.sync_session_logs()
 
     def set_quiet_until(self, until):
         self._quiet_due()

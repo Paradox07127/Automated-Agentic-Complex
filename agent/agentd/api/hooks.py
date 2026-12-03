@@ -55,18 +55,23 @@ class HooksMixin:
     def _hook(self, path, event, body):
         registry, broker = self.server.registry, self.server.broker
         self.server.hook_seen[path.rsplit("/", 1)[1]] = time.time()
-        if path == "/hook/codex" and self._own_codex_thread(event.session_id):
+        if path == "/hook/codex" and self.server.own_session(event):
             return self._json(200, {})
         if registry.is_replay(event):
             return self._json(200, {})
-        self.server.record_agent_event(event, body)
         observe = self.headers.get("X-Agentd-Observe") == "1"
         if POLICY.hook(event.source, event.kind, observe=observe).method == 'observe_only':
-            self.server.ingest(event, retire=self._retire)
+            logs = getattr(self.server, "session_logs", None)
+            # The session log gives this event too; an own session's log is not read.
+            tailed = logs is not None and logs.provides(event.source, body.get("hook_event_name")) \
+                and not self.server.own_session(event)
+            if not tailed:
+                self.server.observe_agent_event(event, body)
             if event.kind == "prompt_submit" and not event.agent_id:
                 self._title(event, body)
             self.server.presence_feed.poke()
             return self._json(200, {})
+        self.server.record_agent_event(event, body)
         if self.server.closing:
             return self._json(503, {"error": "shutting_down"})
         own = self.server.sessions.native_ids().get(event.session_id) if self.server.sessions else None
@@ -127,26 +132,6 @@ class HooksMixin:
                 return
         if server.consent.snapshot()[0]["typed_text"] and not server.observation_paused():
             server.registry.set_title(event.key, " ".join(prompt.split())[:TITLE_MAX])
-
-    def _own_codex_thread(self, session_id):
-        """True when a user-level Codex hook fired inside an own session; app-server already reports it."""
-        manager = self.server.sessions
-        return manager is not None and any(s.target == "codex" and s.native_id == session_id
-                                           for s in list(manager.sessions.values()))
-
-    def _retire(self, event):
-        """Cancel cards this event shows were answered elsewhere or can no longer matter."""
-        broker, kind = self.server.broker, event.kind
-        if kind in ("tool_end", "tool_failure"):
-            return broker.retire(event.source, event.session_id, event.agent_id, event.tool_name,
-                                 event.tool_fp)
-        if kind in ("stop", "stop_failure", "interrupt"):
-            return broker.cancel_agent(event.source, event.session_id, None)
-        if kind == "subagent_stop" and event.agent_id:
-            return broker.cancel_agent(event.source, event.session_id, event.agent_id)
-        if kind == "session_end":
-            return broker.cancel_session(event.source, event.session_id)
-        return []
 
     def _peer_closed(self):
         try:

@@ -1,0 +1,144 @@
+"""The Claude Code transcripts and Codex rollouts under their CLIs' own roots, tailed as hook-shaped events.
+
+Only the hook-shaped payloads ClaudeLog and CodexLog build leave this module; offsets and per-file state live in
+memory only and go with stop()."""
+import json
+import logging
+import os
+import threading
+import time
+
+from infra.platform import open_private_file
+from sessions.claude_log import ClaudeLog, agent_id_of
+from sessions.codex_log import CodexLog
+from sessions.events import normalize_claude
+from sessions.tail import TICK_S, Tailer
+
+log = logging.getLogger(__name__)
+
+ACTIVE_S = 300.0  # a file unchanged this long is stat'ed only by the directory scan again
+META_MAX = 1 << 20  # bytes of a rollout's first line read for its session_meta
+# The hook events the logs give; while the tailer runs, an observe-only hook of one of these is dropped.
+LOGGED = {"claude": frozenset({"UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop",
+                               "SubagentStop", "PostCompact"}),
+          "codex": frozenset({"UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "PostCompact", "Interrupt"})}
+
+
+def roots():
+    """(Claude Code's projects directory, Codex's sessions directory)."""
+    return (os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude", "projects"),
+            os.path.join(os.environ.get("CODEX_HOME") or "~/.codex", "sessions"))
+
+
+def _thread(target):
+    threading.Thread(target=target, name="session-logs", daemon=True).start()
+
+
+class SessionLogs:
+    """Calls on_event(event, payload) for each event the session logs gain while started.
+
+    start() reads every file present then from its end; stop() closes every handle and forgets every offset at once,
+    and the polling thread ends within a tick."""
+
+    def __init__(self, on_event, clock=time.monotonic, stat=os.stat, spawn=_thread):
+        self._on_event = on_event
+        self._clock, self._stat, self._spawn = clock, stat, spawn
+        self._lock = threading.Lock()
+        self._tailers = []
+        self._claude, self._codex = {}, {}  # path -> ClaudeLog / CodexLog
+        self._found = []
+        self._generation = 0
+        self._threaded = False
+        self._stopped = threading.Event()
+
+    @property
+    def running(self):
+        return bool(self._tailers)
+
+    def provides(self, source, hook_event_name):
+        """True when the running tailer gives source's hook event of that name."""
+        return self.running and hook_event_name in LOGGED.get(source, ())
+
+    def start(self):
+        with self._lock:
+            if self._tailers:
+                return
+            claude, codex = roots()
+            self._tailers = [Tailer([claude], "*.jsonl", ACTIVE_S, self._claude_line, self._clock, self._stat),
+                             Tailer([codex], "rollout-*.jsonl", ACTIVE_S, self._codex_line, self._clock, self._stat)]
+            self._generation += 1
+            self._stopped.clear()
+            if not self._threaded:
+                self._threaded = True
+                self._spawn(self._run)
+
+    def stop(self):
+        with self._lock:
+            for tailer in self._tailers:
+                tailer.stop()
+            self._tailers, self._claude, self._codex = [], {}, {}
+            self._generation += 1
+            self._stopped.set()
+
+    def _run(self):
+        while True:
+            with self._lock:
+                if not self._tailers:
+                    self._threaded = False
+                    return
+            try:
+                self.poll_once()
+            except Exception:
+                log.exception("session log poll failed")
+            self._stopped.wait(TICK_S)
+
+    def poll_once(self):
+        with self._lock:
+            generation, self._found = self._generation, []
+            for tailer in self._tailers:
+                tailer.poll_once()
+            found, self._found = self._found, []
+        for event, payload in found:
+            with self._lock:
+                if generation != self._generation:
+                    return
+            self._on_event(event, payload)
+
+    def _claude_line(self, path, line):
+        record = _parse(line)
+        if record is None:
+            return
+        mapper = self._claude.get(path)
+        if mapper is None:
+            mapper = self._claude[path] = ClaudeLog(agent_id_of(path))
+        self._found += [(normalize_claude(payload), payload) for payload in mapper.payloads(record)]
+
+    def _codex_line(self, path, line):
+        record = _parse(line)
+        if record is None:
+            return
+        mapper = self._codex.get(path)
+        if mapper is None:
+            mapper = self._codex[path] = CodexLog()
+            if record.get("type") != "session_meta":
+                # A file first seen part way through: its session_meta is its first line.
+                mapper.feed(_first_line(path))
+        found = mapper.feed(record)
+        if not mapper.own:
+            self._found += found
+
+
+def _parse(line):
+    try:
+        record = json.loads(line)
+    except ValueError:
+        return None
+    return record if isinstance(record, dict) else None
+
+
+def _first_line(path):
+    try:
+        with os.fdopen(open_private_file(path, os.O_RDONLY), "rb") as stream:
+            return _parse(stream.readline(META_MAX))
+    except OSError:
+        return None

@@ -50,6 +50,7 @@ from character.signals import Signals
 from character_agent.services.worklog_digest import project
 from character.thoughts import Thoughts
 from personal.rituals import Rituals
+from sessions.logs import SessionLogs
 from sessions.own import SessionManager
 from infra.platform import make_private_tree, watch_parent as watch_parent_process
 from infra.store import NewerStoreError, checkpoint, open_store
@@ -577,6 +578,12 @@ def main(secret_store=None):
     if plugins.on("coding_sessions"):
         server.hook_files = {"claude": Path(paths.CLAUDE_SETTINGS).expanduser(),
                              "codex": (Path(paths.CODEX_HOME) / paths.CODEX_HOOKS).expanduser()}  # tools/install_hooks.py defaults
+
+        def logged(event, body):
+            if server.observe_agent_event(event, body, logged=True):
+                server.presence_feed.poke()
+        server.session_logs = SessionLogs(logged)
+        server.sync_session_logs()  # runs only while sharing coding sessions is on and nothing pauses observation
     server.rituals = Rituals(store_db, memory=memory, lock=store_lock,
                              summary=server.day_session_summary if plugins.on("daily_brief") else None,
                              arc=server.day_arc if plugins.on("daily_brief") else None, on_change=server.ritual_check,

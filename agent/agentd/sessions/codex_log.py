@@ -3,6 +3,7 @@ normalized by normalize_codex."""
 import datetime
 import json
 
+from character_agent.services.observation import clip
 from sessions.events import normalize_codex
 
 # The clientInfo names this app's own app-server clients initialize with; Codex records them as the originator.
@@ -89,7 +90,7 @@ class CodexLog:
             if call is None:
                 return []
             return [{**base, "hook_event_name": "PostToolUse", "turn_id": self.turn_id, "tool_name": call[0],
-                     "tool_input": call[1], "tool_response": payload.get("output")}]
+                     "tool_input": call[1], "tool_response": clip(payload.get("output"))}]
         if kind == "event_msg" and item == "task_complete":
             return self._start(base) + [{**base, "hook_event_name": "Stop", "turn_id": payload.get("turn_id"),
                                          "last_assistant_message": payload.get("last_agent_message")}]
