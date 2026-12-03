@@ -1,4 +1,4 @@
-// Settings that had no row: 简报时间 (agentd's brief hour), with its ⓘ and search entry; the AI demos open the AI tab on Pi
+// Settings that had no row: 简报时间 (agentd's brief time), with its ⓘ and search entry; the AI demos open the AI tab on Pi
 // with a ChatGPT subscription.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
@@ -36,7 +36,7 @@ const click = (el: Element) => act(async () => void fireEvent.click(el));
 const tip = (id: string) => row(id).querySelector('[role="tooltip"]')?.textContent ?? '';
 
 describe('感知 › 每日简报 › 简报时间', () => {
-  it('picks the hour agentd writes the briefs after, through POST /observation/briefs/settings', async () => {
+  it('picks the time agentd writes the briefs after, to the minute, through POST /observation/briefs/settings', async () => {
     const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
     await mount('&group=privacy');
     const hour = await screen.findByRole('group', { name: '简报生成时间' });
@@ -45,9 +45,10 @@ describe('感知 › 每日简报 › 简报时间', () => {
     await click(selectHour);
     const list = screen.getByRole('listbox', { name: '简报生成时间 时' });
     expect(within(list).getAllByRole('option')).toHaveLength(24);
-    await click(within(list).getByRole('option', { name: '21:00' }));
-    await waitFor(() => expect(request).toHaveBeenCalledWith('POST', '/observation/briefs/settings', { hour: 21 }));
-    await waitFor(() => expect(row('brief_daily').textContent).toContain('每天 21:00 后'));
+    await click(within(list).getByRole('option', { name: '08' }));
+    await click(within(screen.getByRole('listbox', { name: '简报生成时间 分' })).getByRole('option', { name: '45' }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith('POST', '/observation/briefs/settings', { minute: 8 * 60 + 45 }));
+    await waitFor(() => expect(row('brief_daily').textContent).toContain('每天 08:45 后'));
   });
 
   it('has an ⓘ that says more than its line and is found by search', async () => {

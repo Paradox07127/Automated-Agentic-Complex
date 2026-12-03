@@ -44,12 +44,12 @@
     "companion_mode": false,
     "quiet_hours": [
       [
-        22,
-        8
+        1320,
+        480
       ],
       [
-        12,
-        13
+        750,
+        780
       ]
     ],
     "meeting": false,

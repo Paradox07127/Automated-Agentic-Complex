@@ -153,14 +153,14 @@ class SettingsMixin:
 
     def _proactive_settings_put(self):
         """Any non-empty part of {companion_mode, quiet_enabled, quiet_ranges}; quiet_ranges is 0 to 8 [start, end]
-        pairs of whole local hours 0-23, start != end."""
+        pairs of local minutes of the day 0-1439, start != end."""
         body = self.body_or_none()
-        hour = lambda v: type(v) is int and 0 <= v <= 23  # noqa: E731
+        minute = lambda v: type(v) is int and 0 <= v <= 1439  # noqa: E731
         if not isinstance(body, dict) or not body or not set(body) <= {"companion_mode", "quiet_enabled", "quiet_ranges"} \
                 or not all(isinstance(body[k], bool) for k in ("companion_mode", "quiet_enabled") if k in body) \
                 or "quiet_ranges" in body and not (
                     isinstance(body["quiet_ranges"], list) and len(body["quiet_ranges"]) <= 8
-                    and all(isinstance(r, list) and len(r) == 2 and hour(r[0]) and hour(r[1]) and r[0] != r[1]
+                    and all(isinstance(r, list) and len(r) == 2 and minute(r[0]) and minute(r[1]) and r[0] != r[1]
                             for r in body["quiet_ranges"])):
             return self._json(400, {"error": "invalid_payload"})
         gate = self.server.gate

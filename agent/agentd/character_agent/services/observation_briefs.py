@@ -18,8 +18,8 @@ from infra.canonical_json import digest, dump
 
 LOG = logging.getLogger(__name__)
 
-# timezone None: the system's, resolved on every read so it follows a change of system timezone.
-DEFAULTS = {'enabled': True, 'daily': True, 'weekly': True, 'hour': 9, 'timezone': None}
+# minute: of the local day, 0-1439. timezone None: the system's, resolved on every read so it follows a change of system timezone.
+DEFAULTS = {'enabled': True, 'daily': True, 'weekly': True, 'minute': 9 * 60, 'timezone': None}
 RETENTION = 30 * 86400
 AUTO_RETRY_DELAY = 3600
 QUOTA_RETRY_WINDOW = 7 * 86400
@@ -110,7 +110,7 @@ class ObservationBriefs:
     def validate_settings(value):
         if not isinstance(value, dict) or set(value)-set(DEFAULTS): raise ValueError('invalid_brief_settings')
         result = {**DEFAULTS, **value}
-        if any(type(result[k]) is not bool for k in ('enabled', 'daily', 'weekly')) or type(result['hour']) is not int or not 0 <= result['hour'] <= 23:
+        if any(type(result[k]) is not bool for k in ('enabled', 'daily', 'weekly')) or type(result['minute']) is not int or not 0 <= result['minute'] <= 1439:
             raise ValueError('invalid_brief_settings')
         if result['timezone'] is not None:
             if not isinstance(result['timezone'], str): raise ValueError('invalid_brief_settings')
@@ -472,7 +472,7 @@ class ObservationBriefs:
                 or self.server.character is None: return
         local = dt.datetime.fromtimestamp(now,ZoneInfo(config['timezone']))
         character, epoch = self.server.character, self.epoch
-        if local.hour<config['hour']: return
+        if local.hour*60+local.minute<config['minute']: return
         current = self._current_periods(local)
         meter = self.controller.semantic.usage
         admitted = meter is None or meter.admit('observation_brief')

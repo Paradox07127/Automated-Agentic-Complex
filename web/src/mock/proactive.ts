@@ -1,11 +1,11 @@
-// Proactive settings and stats (api/settings.py `_proactive_*`): settings PUT takes any non-empty subset of {companion_mode, quiet_enabled: boolean, quiet_ranges: up to 8 [start, end] hours 0-23, start != end}.
+// Proactive settings and stats (api/settings.py `_proactive_*`): settings PUT takes any non-empty subset of {companion_mode, quiet_enabled: boolean, quiet_ranges: up to 8 [start, end] minutes of the day 0-1439, start != end}.
 import type { ProactiveStats } from '../pages/settings/api';
 import type { MockRoute } from './types';
 
-let settings = { companion_mode: false, quiet_enabled: false, quiet_ranges: [[22, 8]] };
-const hour = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 23;
+let settings = { companion_mode: false, quiet_enabled: false, quiet_ranges: [[22 * 60, 8 * 60]] };
+const minute = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 1439;
 const ranges = (v: unknown) =>
-  Array.isArray(v) && v.length <= 8 && v.every((r) => Array.isArray(r) && r.length === 2 && hour(r[0]) && hour(r[1]) && r[0] !== r[1]);
+  Array.isArray(v) && v.length <= 8 && v.every((r) => Array.isArray(r) && r.length === 2 && minute(r[0]) && minute(r[1]) && r[0] !== r[1]);
 
 const STATS: ProactiveStats = {
   comment: { shown: 5, replied: 2, accepted: 0, feedback: 1 },

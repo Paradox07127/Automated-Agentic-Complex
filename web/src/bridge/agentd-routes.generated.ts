@@ -1752,7 +1752,7 @@ export interface ObservationSourcesResponse {
 
 /** protocol/C6-agentd-api/fixtures/observation-briefs.json */
 export interface ObservationBriefsResponse {
-  settings: { enabled: boolean; daily: boolean; weekly: boolean; hour: number; timezone: string };
+  settings: { enabled: boolean; daily: boolean; weekly: boolean; minute: number; timezone: string };
   reports: Array<{
     id: string;
     state: string;
@@ -1800,7 +1800,7 @@ export interface ObservationBriefsResponse {
 }
 
 /** protocol/C6-agentd-api/fixtures/observation-briefs-settings.json */
-export interface ObservationBriefsSettingsResponse { enabled: boolean; daily: boolean; weekly: boolean; hour: number; timezone: string }
+export interface ObservationBriefsSettingsResponse { enabled: boolean; daily: boolean; weekly: boolean; minute: number; timezone: string }
 
 /** protocol/C6-agentd-api/fixtures/agent-interactions.json */
 export interface AgentInteractionsResponse {

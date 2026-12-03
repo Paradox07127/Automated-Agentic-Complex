@@ -66,12 +66,12 @@ class OrchestrationTurn:
         from observation.privacy import PAUSE_MAX
         from brain import language
         from character.proactive import MUTABLE
-        hour = {'type': 'integer', 'minimum': 0, 'maximum': 23}
+        minute = {'type': 'integer', 'minimum': 0, 'maximum': 1439}
         settings = {'companion_mode': {'type': 'boolean', 'description': 'Whether you may speak up on your own.'},
                     'quiet_enabled': {'type': 'boolean', 'description': 'Whether quiet hours hold your own lines.'},
                     'quiet_ranges': {'type': 'array', 'maxItems': 8, 'description': 'The whole list of quiet hours as [start, end] '
-                        'local hours, e.g. [[22, 8]] for 22:00 to 08:00; start and end differ.',
-                        'items': {'type': 'array', 'minItems': 2, 'maxItems': 2, 'items': hour}},
+                        'local minutes of the day, e.g. [[1350, 435]] for 22:30 to 07:15; start and end differ.',
+                        'items': {'type': 'array', 'minItems': 2, 'maxItems': 2, 'items': minute}},
                     'muted': {'type': 'array', 'maxItems': len(MUTABLE), 'description': 'The whole list of line kinds you do not say on your own.',
                         'items': {'type': 'string', 'enum': list(MUTABLE)}},
                     'observation_pause_minutes': {'type': 'integer', 'minimum': 0, 'maximum': PAUSE_MAX,

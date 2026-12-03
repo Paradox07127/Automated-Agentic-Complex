@@ -38,7 +38,7 @@ class SettingsToolTests(unittest.TestCase):
         self.server.clock = lambda: self.now
         self.server.memory = Memory(self.db)
         self.server.gate.set_companion(True)
-        self.server.gate.set_quiet(False, [[22, 8]])
+        self.server.gate.set_quiet(False, [[22 * 60, 8 * 60]])
         self.server.gate.set_muted(['water'])
         self.runtime = {'reply_language': 'auto'}
         self.controller = self.server.character_agent = SimpleNamespace(
@@ -72,7 +72,7 @@ class SettingsToolTests(unittest.TestCase):
     def test_read_returns_only_the_whitelisted_settings(self):
         result = self.turn().call('settings_read', {})
         self.assertEqual(set(result), READ)
-        self.assertEqual((result['companion_mode'], result['quiet_enabled'], result['quiet_ranges']), (True, False, [[22, 8]]))
+        self.assertEqual((result['companion_mode'], result['quiet_enabled'], result['quiet_ranges']), (True, False, [[22 * 60, 8 * 60]]))
         self.assertEqual(result['muted'], ['water'])
         self.assertEqual(result['mutable_kinds'], list(MUTABLE))
         self.assertEqual((result['paused_until'], result['quiet_until']), (None, None))
@@ -81,18 +81,18 @@ class SettingsToolTests(unittest.TestCase):
         self.controller.interactions.approve.assert_not_called()
 
     def test_update_applies_each_change_directly_without_card(self):
-        change = {'companion_mode': False, 'quiet_enabled': True, 'quiet_ranges': [[23, 7], [12, 13]],
+        change = {'companion_mode': False, 'quiet_enabled': True, 'quiet_ranges': [[23 * 60, 7 * 60], [12 * 60 + 30, 13 * 60]],
                   'muted': ['comment', 'break'], 'observation_pause_minutes': 30, 'reply_language': 'en'}
         result = self.turn().call('settings_update', change)
         self.controller.interactions.approve.assert_not_called()
-        self.assertEqual(self.state(), (False, (True, [[23, 7], [12, 13]]), ['break', 'comment'], self.now + 1800, 'en'))
+        self.assertEqual(self.state(), (False, (True, [[23 * 60, 7 * 60], [12 * 60 + 30, 13 * 60]]), ['break', 'comment'], self.now + 1800, 'en'))
         self.controller.configure.assert_called_once_with({'reply_language': 'en'})
         self.assertEqual(result, self.turn().call('settings_read', {}))
         self.assertIsNotNone(result['paused_until'])
 
     def test_update_keeps_what_it_does_not_name(self):
         self.turn().call('settings_update', {'quiet_enabled': True})
-        self.assertEqual(self.state(), (True, (True, [[22, 8]]), ['water'], None, 'auto'))
+        self.assertEqual(self.state(), (True, (True, [[22 * 60, 8 * 60]]), ['water'], None, 'auto'))
         self.turn().call('settings_update', {'quiet_ranges': []})
         self.assertEqual(self.server.gate.quiet_settings, (True, []))
         self.controller.configure.assert_not_called()
@@ -116,7 +116,7 @@ class SettingsToolTests(unittest.TestCase):
 
     def test_invalid_values_are_refused_before_any_card(self):
         before = self.state()
-        for args in ({'quiet_ranges': [[24, 8]]}, {'quiet_ranges': [[8, 8]]}, {'quiet_ranges': [[8]]},
+        for args in ({'quiet_ranges': [[1440, 8]]}, {'quiet_ranges': [[8, 8]]}, {'quiet_ranges': [[8]]},
                      {'quiet_ranges': [[-1, 8]]}, {'quiet_ranges': [[1, 2]] * 9}, {'quiet_ranges': [[1.0, 2]]},
                      {'muted': ['everything']}, {'muted': 'water'}, {'observation_pause_minutes': PAUSE_MAX + 1},
                      {'observation_pause_minutes': -1}, {'observation_pause_minutes': True}, {'companion_mode': 1},

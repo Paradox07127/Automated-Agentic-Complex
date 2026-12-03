@@ -1069,7 +1069,7 @@ class StuckTest(unittest.TestCase):
         self.beats(180, typing=False)
         self.assertEqual(self.claims, [])
         self.assertEqual([n["gate"] for n in self.nudges()], ["quiet_hours"])
-        self.gate.set_quiet(False, [[22, 8]])
+        self.gate.set_quiet(False, [[22 * 60, 8 * 60]])
         self.beats(10, typing=False)
         self.assertEqual(len(self.claims), 1)
 

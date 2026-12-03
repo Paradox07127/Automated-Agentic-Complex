@@ -345,7 +345,7 @@ class ThoughtsTest(unittest.TestCase):
             self.assertFalse(self.notice(0))
             self.assertEqual(self.client.calls, [])
 
-        held(lambda: self.gate.set_quiet(True, [[11, 13]]))
+        held(lambda: self.gate.set_quiet(True, [[11 * 60, 13 * 60]]))
         held(lambda: setattr(self.gate, "focus", True))
         held(lambda: self.gate.set_muted({"thought"}))
         self.assertIn("thought", MUTABLE)

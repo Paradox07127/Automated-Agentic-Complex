@@ -56,21 +56,28 @@ class GateTest(unittest.TestCase):
 
     def test_quiet_hours_are_off_by_default(self):
         g = self.gate()
-        self.assertEqual((g.quiet_settings, g.quiet), ((False, [[22, 8]]), []))
+        self.assertEqual((g.quiet_settings, g.quiet), ((False, [[22 * 60, 8 * 60]]), []))
         self.assertIsNone(g.check("comment", NOON.replace(hour=23)))
 
     def test_quiet_hours_on_hold_lines_in_any_range(self):
         g = self.gate()
-        g.set_quiet(True, [[22, 8], [12, 13]])
-        self.assertEqual(g.quiet, [[22, 8], [12, 13]])
+        g.set_quiet(True, [[22 * 60, 8 * 60], [12 * 60, 13 * 60]])
+        self.assertEqual(g.quiet, [[22 * 60, 8 * 60], [12 * 60, 13 * 60]])
         for hour, minute, reason in ((23, 0, "quiet_hours"), (7, 59, "quiet_hours"), (8, 0, None),
                                      (12, 30, "quiet_hours"), (13, 0, None), (15, 0, None)):
             with self.subTest(hour=hour, minute=minute):
                 self.assertEqual(g.check("comment", NOON.replace(hour=hour, minute=minute)), reason)
         self.assertEqual(g.admit("approval", "P0", NOON.replace(hour=23)), (True, None))
-        g.set_quiet(False, [[22, 8], [12, 13]])
+        g.set_quiet(False, [[22 * 60, 8 * 60], [12 * 60, 13 * 60]])
         self.assertEqual(g.quiet, [])
         self.assertIsNone(g.check("comment", NOON.replace(hour=23)))
+
+    def test_quiet_ranges_are_minutes_of_the_day(self):
+        g = self.gate()
+        g.set_quiet(True, [[22 * 60 + 30, 7 * 60 + 15]])
+        for hour, minute, reason in ((22, 29, None), (22, 30, "quiet_hours"), (7, 14, "quiet_hours"), (7, 15, None)):
+            with self.subTest(hour=hour, minute=minute):
+                self.assertEqual(g.check("comment", NOON.replace(hour=hour, minute=minute)), reason)
 
     def test_same_category_cooldown(self):
         g = self.gate()
@@ -219,7 +226,7 @@ class GateTest(unittest.TestCase):
 
     def test_check_gives_the_reason_admit_would_without_counting_or_reporting(self):
         g, seen = self.gate(daily_limit=2), []
-        g.set_quiet(True, [[22, 8]])
+        g.set_quiet(True, [[22 * 60, 8 * 60]])
         g.on_decision = lambda *args: seen.append(args)
         cases = (({"enabled": False}, None, "disabled"), ({"meeting": True}, None, "meeting"),
                  ({"user_speaking": True}, None, "user_speaking"), ({"fullscreen": True}, None, "fullscreen"),
@@ -326,18 +333,26 @@ class GateDayStoreTest(unittest.TestCase):
 
     def test_quiet_hours_are_stored_and_read_live(self):
         g, other = self.gate(), self.gate()
-        self.assertEqual(g.quiet_settings, (False, [[22, 8]]))
+        self.assertEqual(g.quiet_settings, (False, [[22 * 60, 8 * 60]]))
         self.assertIsNone(other.check("comment", NOON.replace(hour=22)))
-        g.set_quiet(True, [[23, 7], [12, 13]])
-        self.assertEqual(other.quiet_settings, (True, [[23, 7], [12, 13]]))
+        g.set_quiet(True, [[23 * 60, 7 * 60], [12 * 60, 13 * 60]])
+        self.assertEqual(other.quiet_settings, (True, [[23 * 60, 7 * 60], [12 * 60, 13 * 60]]))
         self.assertIsNone(other.check("comment", NOON.replace(hour=22)))
         self.assertEqual(other.check("comment", NOON.replace(hour=6)), "quiet_hours")
         self.assertIsNone(other.check("comment", NOON.replace(hour=7)))
         self.assertEqual(other.check("comment", NOON.replace(hour=12)), "quiet_hours")
-        g.set_quiet(False, [[23, 7]])
+        g.set_quiet(False, [[23 * 60, 7 * 60]])
         again = self.gate()
-        self.assertEqual((again.quiet_settings, again.quiet), ((False, [[23, 7]]), []))
+        self.assertEqual((again.quiet_settings, again.quiet), ((False, [[23 * 60, 7 * 60]]), []))
         self.assertIsNone(again.check("comment", NOON.replace(hour=23)))
+
+    def test_stored_whole_hour_quiet_ranges_read_as_the_default(self):
+        with contextlib.closing(open_store(self.path)) as db, db:
+            db.executemany("INSERT INTO proactive_settings (key, value) VALUES (?, ?)",
+                           [("quiet_enabled", "true"), ("quiet_ranges", "[[23, 7]]")])
+        g = self.gate()
+        self.assertEqual((g.quiet_settings, g.quiet), ((False, [[22 * 60, 8 * 60]]), []))
+        self.assertIsNone(g.check("comment", NOON.replace(hour=23)))
 
     def test_only_the_last_seven_days_are_kept(self):
         g, now = self.gate(), datetime.datetime.now()

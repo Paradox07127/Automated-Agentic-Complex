@@ -131,7 +131,7 @@ const WORK_SOURCE = {
 };
 
 /** observation_briefs.py DEFAULTS. */
-const SETTINGS: ObservationBriefsSettingsResponse = { enabled: true, daily: true, weekly: true, hour: 9, timezone: 'America/New_York' };
+const SETTINGS: ObservationBriefsSettingsResponse = { enabled: true, daily: true, weekly: true, minute: 9 * 60, timezone: 'America/New_York' };
 
 const SEGMENTS = ['segment:seg-8cf7a49da1084eb8a4561230bbe6523d', 'segment:seg-be3b667196ee4860a0e9b9aca0f32a7a'];
 const refs = SEGMENTS.map((source_id) => ({ source_id, quote: '预算报告' }));

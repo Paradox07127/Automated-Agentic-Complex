@@ -6,8 +6,6 @@ import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import styles from '../groups.module.css';
 
-export const hourText = (h: number) => `${String(h).padStart(2, '0')}:00`;
-
 /** GET/PUT /proactive/settings, held by SpeakGroup for 主动开口 (companion_mode) and 免打扰时段; `on` and `quiet` are null until read. */
 export function useProactiveSettings() {
   const [on, setOn] = useState<boolean | null>(null);
@@ -61,8 +59,8 @@ export function QuietHoursRow({ ps, disabled }: { ps: ProactiveState; disabled: 
   }
   const { ranges } = quiet;
   const setRange = (i: number, next: QuietRange) => save({ quiet_ranges: ranges.map((r, j) => (j === i ? next : r)) });
-  const hourMenu = (label: string, value: number, other: number, pick: (h: number) => void) => (
-    <TimeField label={label} precision="hour" value={value * 60} exclude={other * 60} disabled={disabled} onChange={(m) => pick(m / 60)} />
+  const timeMenu = (label: string, value: number, other: number, pick: (m: number) => void) => (
+    <TimeField label={label} value={value} exclude={other} disabled={disabled} onChange={pick} />
   );
   return (
     <>
@@ -74,7 +72,7 @@ export function QuietHoursRow({ ps, disabled }: { ps: ProactiveState; disabled: 
         control={
           <>
             {quiet.enabled && ranges.length < MAX_RANGES && (
-              <Btn disabled={disabled} onClick={() => save({ quiet_ranges: [...ranges, [12, 13]] })}>
+              <Btn disabled={disabled} onClick={() => save({ quiet_ranges: [...ranges, [12 * 60, 13 * 60]] })}>
                 添加时段
               </Btn>
             )}
@@ -91,9 +89,9 @@ export function QuietHoursRow({ ps, disabled }: { ps: ProactiveState; disabled: 
             indent
             control={
               <>
-                {hourMenu(`时段 ${i + 1} 开始`, start, end, (h) => setRange(i, [h, end]))}
+                {timeMenu(`时段 ${i + 1} 开始`, start, end, (m) => setRange(i, [m, end]))}
                 <span className={styles.t3}>–</span>
-                {hourMenu(`时段 ${i + 1} 结束`, end, start, (h) => setRange(i, [start, h]))}
+                {timeMenu(`时段 ${i + 1} 结束`, end, start, (m) => setRange(i, [start, m]))}
                 <IconBtn icon="close" label={`删除时段 ${i + 1}`} disabled={disabled || ranges.length === 1} onClick={() => save({ quiet_ranges: ranges.filter((_, j) => j !== i) })} />
               </>
             }

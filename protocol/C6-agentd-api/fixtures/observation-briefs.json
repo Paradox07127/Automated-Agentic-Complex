@@ -1,5 +1,5 @@
 {
-  "settings": {"enabled": true, "daily": true, "weekly": true, "hour": 9, "timezone": "America/New_York"},
+  "settings": {"enabled": true, "daily": true, "weekly": true, "minute": 540, "timezone": "America/New_York"},
   "reports": [{"id": "brief-060021117a99a52a5f7164e80ab20970", "state": "completed", "period": "daily", "date": "2026-10-30",
                "timezone": "America/New_York", "start": 1793332800.0, "end": 1793419200.0, "character_id": "aster",
                "generated_at": 1793503662.4, "run_id": "semantic-acc0d51512d4474db9a487ae24726a9f", "backend": "codex",

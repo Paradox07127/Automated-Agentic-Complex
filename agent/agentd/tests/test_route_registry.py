@@ -111,7 +111,7 @@ class ProactiveRoutesTest(unittest.TestCase):
                                            events_token="events-token", gate=Gate(enabled=True, db=db))
             self.server.server_port = 48810
             try:
-                settings = {"companion_mode": True, "quiet_enabled": False, "quiet_ranges": [[22, 8]]}
+                settings = {"companion_mode": True, "quiet_enabled": False, "quiet_ranges": [[22 * 60, 8 * 60]]}
                 self.assertEqual(self.request("GET", "/proactive/settings"), (200, settings))
                 self.assertEqual(self.request("PUT", "/proactive/settings", {"companion_mode": False}),
                                  (200, {**settings, "companion_mode": False}))
@@ -122,8 +122,8 @@ class ProactiveRoutesTest(unittest.TestCase):
                 self.assertEqual(self.request("GET", "/proactive/settings"), (200, settings))
                 self.assertEqual(self.request("PUT", "/proactive/settings", {"quiet_enabled": True}),
                                  (200, {**settings, "quiet_enabled": True}))
-                self.assertEqual(self.server.gate.quiet, [[22, 8]])
-                ranges = [[22, 8], [12, 13]]
+                self.assertEqual(self.server.gate.quiet, [[22 * 60, 8 * 60]])
+                ranges = [[22 * 60, 8 * 60], [12 * 60 + 30, 13 * 60]]
                 self.assertEqual(self.request("PUT", "/proactive/settings", {"quiet_ranges": ranges}),
                                  (200, {**settings, "quiet_enabled": True, "quiet_ranges": ranges}))
                 self.assertEqual(self.server.gate.quiet, ranges)
@@ -131,7 +131,7 @@ class ProactiveRoutesTest(unittest.TestCase):
                 for body in ({}, {"companion_mode": "true"}, {"companion_mode": 1},
                              {"companion_mode": False, "extra": True}, [], {"quiet_start": 22},
                              {"quiet_enabled": 1}, {"quiet_enabled": False, "quiet_ranges": [[9, 9]]},
-                             {"quiet_ranges": [[h, h + 1] for h in range(9)]}, {"quiet_ranges": [[24, 1]]},
+                             {"quiet_ranges": [[h, h + 1] for h in range(9)]}, {"quiet_ranges": [[1440, 1]]},
                              {"quiet_ranges": [[-1, 1]]}, {"quiet_ranges": [[7.0, 9]]}, {"quiet_ranges": [["7", 9]]},
                              {"quiet_ranges": [[True, 9]]}, {"quiet_ranges": [[7, 9, 10]]}, {"quiet_ranges": [7, 9]},
                              {"quiet_ranges": None}):

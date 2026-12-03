@@ -5,14 +5,13 @@ import { Band } from '../Band';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { ExcludeList } from '../ExcludeList';
-import { Switch, TimeField } from '../../../ui';
+import { Switch, TimeField, timeText } from '../../../ui';
 import { Dis } from '../kit';
 import { OutboundPlate } from '../Outbound';
 import { labelOf, useRowShown } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { HookRows } from './Hooks';
-import { hourText } from './SpeakCompanion';
 import styles from '../groups.module.css';
 
 /** 观察: what leaves the machine, then each sensing capability as a band over the readings it takes, then redaction and exclusions. */
@@ -59,7 +58,7 @@ export function SeeGroup() {
     ) : (
       unread(id)
     );
-  const at = hourText(briefs?.hour ?? 9);
+  const at = timeText(briefs?.minute ?? 9 * 60);
 
   return (
     <>
@@ -108,7 +107,7 @@ export function SeeGroup() {
           indent
           control={
             briefs ? (
-              <TimeField label={labelOf('briefHour')} precision="hour" value={briefs.hour * 60} disabled={agentdOff} onChange={(m) => saveBrief({ hour: m / 60 }, 'briefHour')} />
+              <TimeField label={labelOf('briefHour')} value={briefs.minute} disabled={agentdOff} onChange={(m) => saveBrief({ minute: m }, 'briefHour')} />
             ) : (
               unread('briefHour')
             )

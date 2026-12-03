@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { toast } from '../../shell/toast';
-import { Btn, ErrBar, Fold, Region, Sheet, Skel } from '../../ui';
+import { Btn, ErrBar, Fold, Region, Sheet, Skel, timeText } from '../../ui';
 import { briefError, useBrief, useBriefs, type Brief, type BriefStatus } from './useBriefs';
 import s from './Briefs.module.css';
 import { BriefHealth } from './BriefHealth';
@@ -157,7 +157,7 @@ export function BriefsSec({ no }: { no: string }) {
   // A report agentd no longer lists closes its sheet.
   const shown = open != null && b.reports.some((r) => r.id === open) ? open : null;
   const [busy, setBusy] = useState(false);
-  const hour = `${String(b.settings?.hour ?? 9).padStart(2, '0')}:00`;
+  const hour = timeText(b.settings?.minute ?? 9 * 60);
   const generate = async () => {
     setBusy(true);
     try {

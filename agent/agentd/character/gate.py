@@ -23,8 +23,8 @@ class Gate:
         in; None keeps them in memory only."""
         self.interaction = preset(interaction_preset)
         self.enabled = enabled and self.interaction.proactive_speech
-        # (on, [[start hour, end hour], ...]): local hours; a range may cross midnight
-        self._quiet = (False, [[22, 8]])
+        # (on, [[start, end], ...]): local minutes of the day 0-1439; a range may cross midnight
+        self._quiet = (False, [[22 * 60, 8 * 60]])
         self.same_cooldown = self.interaction.same_cooldown if same_cooldown is None else same_cooldown
         self.cross_cooldown = cross_cooldown
         self.daily_limit = daily_limit
@@ -77,15 +77,15 @@ class Gate:
 
     @property
     def quiet_settings(self):
-        """(quiet hours on, their ranges) as stored, else off with [[22, 8]]."""
+        """(quiet hours on, their ranges) as stored, else off with [[1320, 480]] (22:00-08:00)."""
         with self._db_lock:
             if self.db is None:
                 return self._quiet
             rows = dict(self.db.execute("SELECT key, value FROM proactive_settings"
-                                        " WHERE key IN ('quiet_enabled', 'quiet_ranges')").fetchall())
+                                        " WHERE key IN ('quiet_enabled', 'quiet_minute_ranges')").fetchall())
         if len(rows) < 2:
             return self._quiet
-        return rows["quiet_enabled"] == "true", json.loads(rows["quiet_ranges"])
+        return rows["quiet_enabled"] == "true", json.loads(rows["quiet_minute_ranges"])
 
     @property
     def quiet(self):
@@ -99,7 +99,7 @@ class Gate:
                 with self.db:
                     self.db.executemany("INSERT OR REPLACE INTO proactive_settings (key, value) VALUES (?, ?)",
                                         [("quiet_enabled", "true" if on else "false"),
-                                         ("quiet_ranges", json.dumps(ranges))])
+                                         ("quiet_minute_ranges", json.dumps(ranges))])
             self._quiet = (on, ranges)
 
     def set_interaction(self, enabled, interaction_preset):
@@ -199,7 +199,8 @@ class Gate:
             return "user_speaking"
         if self.fullscreen and level != "P1":
             return "fullscreen"
-        if any((start <= now.hour or now.hour < end) if start > end else start <= now.hour < end
+        minute = now.hour * 60 + now.minute
+        if any((start <= minute or minute < end) if start > end else start <= minute < end
                for start, end in self.quiet):
             return "quiet_hours"
         # Before the budget reasons, which a thought does not keep.

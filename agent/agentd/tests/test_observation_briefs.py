@@ -318,8 +318,25 @@ class BriefTests(unittest.TestCase):
             thread.call_args.kwargs['target']()
         [report] = self.service.list()
         self.assertEqual((report['date'], report['timezone']), ('2026-10-30', 'Asia/Shanghai'))
-        self.assertEqual(self.service.configure({'hour': 9})['timezone'], 'Asia/Shanghai')
+        self.assertEqual(self.service.configure({'minute': 9*60})['timezone'], 'Asia/Shanghai')
         self.assertIsNone(json.loads(self.service.memory.setting('observation_brief_settings'))['timezone'])
+
+    def test_brief_time_is_a_minute_of_the_day(self):
+        self.ready(); self.segment(); self.service.configure({'minute': 8*60+45})
+        self.now = dt.datetime(2026,10,31,8,44,tzinfo=ZoneInfo('America/New_York')).timestamp()
+        with patch('character_agent.services.observation_briefs.threading.Thread') as thread:
+            self.service.tick(); thread.assert_not_called()
+        self.now += 60
+        with patch('character_agent.services.observation_briefs.threading.Thread') as thread:
+            self.service.tick(); thread.assert_called_once()
+        for bad in ({'minute': 1440}, {'minute': -1}, {'minute': True}, {'minute': 8.5}, {'hour': 9}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError): self.service.configure(bad)
+
+    def test_stored_whole_hour_brief_time_reads_as_invalid(self):
+        self.ready()
+        self.service.memory.set_setting('observation_brief_settings', dump({'enabled': True, 'daily': True, 'weekly': True, 'hour': 9, 'timezone': None}))
+        self.assertEqual({k: v for k, v in self.service.settings().items() if k != 'timezone'},
+                         {'enabled': False, 'daily': True, 'weekly': True, 'minute': 9*60})
 
     def test_reported_token_admission_and_visible_output_limits(self):
         self.ready(); self.segment()

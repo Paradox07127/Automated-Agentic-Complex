@@ -81,7 +81,7 @@ beforeEach(async () => {
   localStorage.clear();
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
   native = await demoNative(null);
-  quiet = { enabled: false, ranges: [[22, 8]] };
+  quiet = { enabled: false, ranges: [[22 * 60, 8 * 60]] };
 });
 
 afterEach(() => {
@@ -203,20 +203,24 @@ describe('主动 and the rows under it', () => {
     await start(false, true, true);
     expect(screen.getByRole('button', { name: '删除时段 1' }).hasAttribute('disabled')).toBe(true);
     await click(screen.getByRole('button', { name: '添加时段' }));
-    expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { quiet_ranges: [[22, 8], [12, 13]] });
+    expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { quiet_ranges: [[22 * 60, 8 * 60], [12 * 60, 13 * 60]] });
     await click(screen.getByRole('button', { name: '选择时段 2 结束' }));
-    await click(within(screen.getByRole('listbox', { name: '时段 2 结束 时' })).getByRole('option', { name: '14:00' }));
-    expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { quiet_ranges: [[22, 8], [12, 14]] });
+    await click(within(screen.getByRole('listbox', { name: '时段 2 结束 时' })).getByRole('option', { name: '14' }));
+    await click(within(screen.getByRole('listbox', { name: '时段 2 结束 分' })).getByRole('option', { name: '30' }));
+    expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { quiet_ranges: [[22 * 60, 8 * 60], [12 * 60, 14 * 60 + 30]] });
     await click(screen.getByRole('button', { name: '删除时段 1' }));
-    expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { quiet_ranges: [[12, 14]] });
+    expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { quiet_ranges: [[12 * 60, 14 * 60 + 30]] });
     expect(screen.getByRole('group', { name: '时段 1 开始' }).textContent).toContain('12:00');
   });
 
-  it('a range never offers its other end as its own end', async () => {
+  it('a range never takes its other end as its own end', async () => {
     quiet.enabled = true;
     await start(false, true, true);
     await click(screen.getByRole('button', { name: '选择时段 1 结束' }));
-    expect(within(screen.getByRole('listbox', { name: '时段 1 结束 时' })).queryByRole('option', { name: '22:00' })).toBeNull();
+    await click(within(screen.getByRole('listbox', { name: '时段 1 结束 时' })).getByRole('option', { name: '22' }));
+    await click(within(screen.getByRole('listbox', { name: '时段 1 结束 分' })).getByRole('option', { name: '00' }));
+    expect(request).not.toHaveBeenCalledWith('PUT', '/proactive/settings', expect.objectContaining({ quiet_ranges: expect.anything() }));
+    expect(screen.getByRole('group', { name: '时段 1 结束' }).textContent).toContain('08:00');
   });
 
   it('a level that keeps her from speaking does not read as 主动; choosing 主动 sets it back to 均衡', async () => {
