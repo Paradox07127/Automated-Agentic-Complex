@@ -7,22 +7,22 @@ import fx from './MissionFx.module.css';
 const pick = (clip: GameClip, keys: readonly string[]): GameClip => ({ ...clip, tracks: clip.tracks.filter((t) => keys.includes(t.key)) });
 
 const TITLE_IN = pick(gameClips.missionIn, ['listTitle', 'listTitleText', 'listTitleLine']);
-/** One cycle of missiontracktip_loop per selection, so nothing loops at rest. */
+/** One cycle of missionTrackLoop per selection, so nothing loops at rest. */
 const TRACK_ONCE: GameClip = { ...gameClips.missionTrackLoop, loop: false };
-/** missioncomplete_in on the receipt's light layers only: the receipt stays, so its band and line hold their in-state in CSS. */
+/** missionCompleteIn on the receipt's light layers only: the receipt stays, so its band and line hold their in-state in CSS. */
 const COMPLETE = pick(gameClips.missionCompleteIn, ['halo', 'bandBg', 'light2']);
 
 /** Category colour of a mission cell: waiting on you yellow, running blue, background green. */
 export type MissionTone = 'yellow' | 'blue' | 'green';
 
-/** missioninfo_in on a detail block outside the panel (the shell's action band). */
+/** missionInfoIn on a detail block outside the panel (the shell's action band). */
 export function useInfoIn<T extends Element>(): RefObject<T | null> {
   const ref = useRef<T>(null);
   useGameClip(gameClips.missionInfoIn, ref, { autoplay: true });
   return ref;
 }
 
-/** missionmaincell_in: the cell fades in when it mounts. */
+/** missionCellIn: the cell fades in when it mounts. */
 export function useCellIn<T extends Element>(): RefObject<T | null> {
   const ref = useRef<T>(null);
   useGameClip(gameClips.missionCellIn, ref, { autoplay: true });
@@ -42,7 +42,7 @@ export function GroupHead({ className, icon, children }: { className?: string | 
   );
 }
 
-/** missioncell_selecting_in under a selected cell: the band grows in from the right with its plate and twill, the glow bar rises at the left edge, the frame flickers. */
+/** missionCellSelect under a selected cell: the band grows in from the right with its plate and twill, the glow bar rises at the left edge, the frame flickers. */
 export function Selected({ tone }: { tone: MissionTone }) {
   const ref = useRef<HTMLSpanElement>(null);
   useGameClip(gameClips.missionCellSelect, ref, { autoplay: true });

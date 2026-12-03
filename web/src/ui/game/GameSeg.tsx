@@ -36,7 +36,7 @@ export function GameSeg({ options, value, defaultValue, size = 'normal', label, 
   const enabled = disabled ? [] : options.map((o, i) => (o.disabled ? -1 : i)).filter((i) => i >= 0);
   const sel = options.findIndex((o) => o.value === current);
   const tabStop = sel >= 0 && enabled.includes(sel) ? sel : (enabled[0] ?? sel);
-  // Two options play common_toggle_to_left / _to_right (the knob's nudge and the labels' fade) on each flip.
+  // Two options play toggleToLeft / toggleToRight (the knob's nudge and the labels' fade) on each flip.
   useToggleClip(track, options.length === 2 ? sel <= 0 : true);
 
   const pick = (i: number) => {

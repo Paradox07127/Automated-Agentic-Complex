@@ -27,7 +27,7 @@ export interface HeadStripProps {
   onExport?: ((c: CharacterProfile) => void) | undefined;
   bare: boolean;
   onBare: (bare: boolean) => void;
-  /** The heads, for charlistnode_in. */
+  /** The heads, for charListIn. */
   listRef?: Ref<HTMLDivElement>;
 }
 

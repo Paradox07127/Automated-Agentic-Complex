@@ -225,7 +225,7 @@ function SettingsBody() {
     : null;
   const view = results ? 'search' : common ? 'common' : group;
 
-  // gamesetting_in on mount; gamesetting_change on the list whenever another group or the search takes it.
+  // settingIn on mount; settingChange on the list whenever another group or the search takes it.
   const shown = useRef(view);
   useLayoutEffect(() => playClip(gameClips.settingIn, page.current), []);
   useLayoutEffect(() => {

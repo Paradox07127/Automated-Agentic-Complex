@@ -53,7 +53,7 @@ export type TabStep = 'done' | 'todo' | 'mark' | 'skip';
 
 const STEP_WORD: Record<TabStep, string> = { done: '完成', todo: '未到', mark: '要处理', skip: '跳过' };
 
-/** valuabledepot_tab_select_out: the tab just left folds its plate for this long. */
+/** tabSelectOut: the tab just left folds its plate for this long. */
 const LEAVE_MS = 333;
 
 export function Tabs({ tabs, value, label, keys = true, loop = true, variant, onChange, onTabContextMenu }: TabsProps) {
@@ -74,7 +74,7 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
     return () => clearTimeout(t);
   }, [leaving]);
 
-  // Icon cells: valuabledepot_tab_select_out on the cell left, _in on the cell picked.
+  // Icon cells: tabSelectOut on the cell left, tabSelectIn on the cell picked.
   const prev = useRef(current);
   useLayoutEffect(() => {
     const old = prev.current;

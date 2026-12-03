@@ -31,7 +31,7 @@ describe('selection clips', () => {
 
   const values = (r: Run, prop: string) => r.frames.map((k) => k[prop]);
 
-  it('RailCell: the cell that loses current plays charinfo_menucell_selectbtn_out on its white plate', () => {
+  it('RailCell: the cell that loses current plays charMenuSelectOut on its white plate', () => {
     const { container, rerender } = render(<RailCell label="动作" icon="play" current />);
     expect(runs).toEqual([]);
     rerender(<RailCell label="动作" icon="play" />);

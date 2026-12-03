@@ -41,7 +41,7 @@ export function laneText(p: Pool): string | null {
 const LANE = 30;
 const TOP = 20;
 
-/** The yellow arc breathes while she loops the stance (attributecell_selected_loop). */
+/** The yellow arc breathes while she loops the stance (charMarkLoop). */
 function Arc() {
   const ref = useRef<SVGCircleElement>(null);
   useGameClip(gameClips.charMarkLoop, ref, { autoplay: !still() });

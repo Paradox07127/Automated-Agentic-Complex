@@ -4,7 +4,7 @@ import styles from './samples.module.css';
 
 // Small stand-ins of the game layouts whose data-g keys the generated clips drive; used by the GameClip demos.
 
-/** Watch face (watch_in01 / watch_out): rings, triangles, side frames, logo and the right-hand key groups. */
+/** Watch face (watchIn / watchOut): rings, triangles, side frames, logo and the right-hand key groups. */
 export function WatchSample() {
   return (
     <Stage3D w={400} h={340}>
@@ -39,7 +39,7 @@ export function WatchSample() {
   );
 }
 
-/** Quick menu wheel (quickmenu_in): centre stack, deco cycles, the filling main cycle and the side nodes. */
+/** Quick menu wheel (quickmenuIn): centre stack, deco cycles, the filling main cycle and the side nodes. */
 export function WheelSample() {
   return (
     <Stage3D w={400} h={300}>

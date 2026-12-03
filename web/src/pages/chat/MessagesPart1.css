@@ -40,7 +40,7 @@
   justify-items: end;
 }
 
-/* sns_friendcell_in (snsCellIn): opacity over 416.7 ms on the fade curve, an 11 px slide on the enter curve. */
+/* snsCellIn: opacity over 416.7 ms on the fade curve, an 11 px slide on the enter curve. */
 .msg[data-new] {
   animation:
     cell-fade var(--ef-dur-g-panel-in) var(--ef-ease-g-fade) both,

@@ -181,7 +181,7 @@
   letter-spacing: 0.1em;
 }
 
-/* Picked: the accent band and moving stripes; in like missioncell_selecting_in (the band grows from the left). */
+/* Picked: the accent band and moving stripes; in like missionCellSelect (the band grows from the left). */
 .tr[aria-selected='true'] {
   background: var(--ef-accent);
   box-shadow: 0 0 0 1px var(--ef-accent-press);

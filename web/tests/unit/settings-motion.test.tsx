@@ -25,7 +25,7 @@ afterEach(() => {
 const keys = () => [...new Set(runs.map((r) => r.el.getAttribute('data-g')))].sort();
 
 describe('toggle clips', () => {
-  it('plays common_toggle_to_left on the knob when Switch turns on, nothing on mount; the labels fade in CSS', () => {
+  it('plays toggleToLeft on the knob when Switch turns on, nothing on mount; the labels fade in CSS', () => {
     render(<Switch checked={false} label="窗口文字" />);
     expect(runs).toEqual([]);
     fireEvent.click(screen.getByRole('switch', { name: '窗口文字' }));
@@ -35,7 +35,7 @@ describe('toggle clips', () => {
     expect(anchor.opts).toMatchObject({ duration: 200, fill: 'backwards' });
   });
 
-  it('plays common_toggle_to_right when Switch turns off', () => {
+  it('plays toggleToRight when Switch turns off', () => {
     render(<Switch checked label="终端" />);
     fireEvent.click(screen.getByRole('switch', { name: '终端' }));
     const anchor = runs.find((r) => '--anchor-min-x' in r.frames[0]!)!;

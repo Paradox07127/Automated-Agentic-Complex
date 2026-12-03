@@ -53,7 +53,7 @@ export interface LibraryProps {
 
 const two = (n: number) => String(n).padStart(2, '0');
 
-/** The selected lead's inner frame, breathing with attributecell_selected_loop. */
+/** The selected lead's inner frame, breathing with charMarkLoop. */
 function Breath() {
   const ref = useRef<HTMLElement>(null);
   useGameClip(gameClips.charMarkLoop, ref, { autoplay: true });

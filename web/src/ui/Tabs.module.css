@@ -97,7 +97,7 @@
   pointer-events: none;
 }
 
-/* Timing of valuabledepot_tab_select_in / _out (the game's icon tabs; the shapes here differ): the plate drops open
+/* Timing of tabSelectIn / tabSelectOut (the game's icon tabs; the shapes here differ): the plate drops open
    in 100 ms and the name fades in from 5 px above; the tab left flashes its plate while folding it up in 100 ms,
    and its name rises 5 px into place. */
 .tab[aria-selected='true']::before,

@@ -262,7 +262,7 @@ button.lead:focus-visible {
   gap: 3px;
 }
 
-/* Breathing frame in the yellow lead (attributecell_selected_loop drives its opacity). */
+/* Breathing frame in the yellow lead (charMarkLoop drives its opacity). */
 .frame {
   position: absolute;
   inset: 7px;

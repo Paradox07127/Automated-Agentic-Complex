@@ -115,7 +115,7 @@ describe('character section switch', () => {
     await at(50);
     expect(motions()).not.toBeNull();
     expect(document.querySelector('[data-stage]')?.getAttribute('data-mode')).toBe('detail');
-    // charinfoweapon_right_in on the panel's blocks, 0 and 83 ms apart (charinfoprofile_in's block starts).
+    // charRightIn on the panel's blocks, 0 and 83 ms apart (the profile panel's block starts).
     const blocks = runs.filter((x) => x.el.parentElement === panel());
     expect([...new Set(blocks.map((x) => x.opts.delay))]).toEqual([0, 83]);
     expect(blocks.every((x) => x.opts.duration === gameClips.charRightIn.duration)).toBe(true);

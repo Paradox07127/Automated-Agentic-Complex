@@ -1,4 +1,4 @@
-// 今天的任务面板动效：格子入场、选中（missioncell_selecting_in）和追踪环只跑一轮，空闲时没有无限循环。
+// 今天的任务面板动效：格子入场、选中（missionCellSelect）和追踪环只跑一轮，空闲时没有无限循环。
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';

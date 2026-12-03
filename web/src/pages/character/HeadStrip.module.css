@@ -97,7 +97,7 @@
   outline-offset: 1px;
 }
 
-/* smallcharhead_in on the current head: the glow behind it and the bar on the strip's right edge. */
+/* charHeadSelect on the current head: the glow behind it and the bar on the strip's right edge. */
 .strip .head [data-g='sel'] {
   inset: -16px -14px -16px -22px;
   background: radial-gradient(ellipse 50% 50% at 52% 50%, rgb(255 250 170 / 95%) 0 34%, color-mix(in srgb, var(--ef-accent) 35%, transparent) 52%, transparent 72%);

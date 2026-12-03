@@ -1,4 +1,4 @@
-// Game clips of the guide media panel (guidemedia_in / _out) on the onboarding guide.
+// Game clips of the guide media panel (guideMediaIn / guideMediaOut) on the onboarding guide.
 import { useRef, type ReactNode, type RefObject } from 'react';
 import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { useGameClip } from '../../ui';
@@ -15,13 +15,13 @@ const MEDIA_IN = part((k) => !STAY.includes(k));
 /** The game has no page-turn clip; a turn replays the media entrance in 417 ms. */
 const TURN_IN = part((k) => !STAY.includes(k), 417);
 
-/** guidemedia_in on the backing layers once, and the exit clip to play before the guide closes. */
+/** guideMediaIn on the backing layers once, and the exit clip to play before the guide closes. */
 export function useGuideMotion(root: RefObject<HTMLElement | null>) {
   useGameClip(BACK_IN, root, { autoplay: !still() });
   return useGameClip(gameClips.guideMediaOut, root);
 }
 
-/** guidemedia_in on one page of the media panel; mounted inside the page so each turn plays again. */
+/** guideMediaIn on one page of the media panel; mounted inside the page so each turn plays again. */
 export function MediaIn({ root, turned }: { root: RefObject<HTMLElement | null>; turned: boolean }) {
   useGameClip(turned ? TURN_IN : MEDIA_IN, root, { autoplay: !still() });
   return null;

@@ -19,7 +19,7 @@
   grid-template-columns: var(--list-width) minmax(0, 1fr) 400px;
 }
 
-/* sns_friend_in (motion.tsx) slides the list in from the left, the dialog from the right. */
+/* snsFriendIn (motion.tsx) slides the list in from the left, the dialog from the right. */
 .list {
   display: flex;
   flex-direction: column;

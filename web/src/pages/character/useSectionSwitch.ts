@@ -6,9 +6,9 @@ import { animate, fxCalm } from '../../ui/fx/motion';
 
 /** waitOutDuration's floor. */
 const WAIT = 200;
-/** charinfoprofile_in's block starts (top, right, content, left). */
+/** The profile panel's block starts (top, right, content, left). */
 const BLOCKS = [0, 83, 167, 333];
-/** charinfo_talent_first_in starts its five rows 50 ms apart; later rows start with the fifth. */
+/** charRowIn starts its five rows 50 ms apart; later rows start with the fifth. */
 const ROW = 50;
 const ROWS_STAGGERED = 5;
 const ROW_SEL = '[data-motion], [data-look], [data-layer], [data-imported-motion], [id^="set-"]';
@@ -27,8 +27,8 @@ interface PartSpec {
 const c = gameClips;
 /** What each section draws besides the stage and the rail, found under the operator view. */
 const PARTS: readonly PartSpec[] = [
-  // 总览: the head strip, heads and roster keys (charlistnode out; charlistnode_in, charinfo_in), the name block (gyroscoperoot
-  // LeftNode out, charinfobasic_in).
+  // 总览: the head strip, heads and roster keys (charListOut; charListIn, charInfoIn), the name block (charGyroOut
+  // on its left node, charBasicIn).
   { sel: ':scope > [data-g="listSide"] > [role="group"]', out: { clip: c.charListOut, key: 'root' }, in: { clip: c.charListIn, key: 'root' } },
   { sel: ':scope > [data-g="listSide"] > [data-g="bottomMenu"]', out: { clip: c.charListOut, key: 'root' }, in: { clip: c.charInfoIn, key: 'bottomMenu' } },
   { sel: ':scope [data-stage][data-mode="overview"] > [data-g="info"]', out: { clip: c.charGyroOut, key: 'left' }, in: { clip: c.charBasicIn } },

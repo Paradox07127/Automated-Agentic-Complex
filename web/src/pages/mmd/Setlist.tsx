@@ -36,7 +36,7 @@ export interface SetlistProps {
 
 const two = (n: number) => String(n).padStart(2, '0');
 
-/** The playing card's frame and line breathe (itembig_selectedbg_loop). */
+/** The playing card's frame and line breathe (snsCellSelectLoop). */
 function Playing() {
   const ref = useRef<HTMLSpanElement>(null);
   useGameClip(gameClips.snsCellSelectLoop, ref, { autoplay: true });

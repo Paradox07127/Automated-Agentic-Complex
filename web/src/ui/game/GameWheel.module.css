@@ -17,7 +17,7 @@
   background: radial-gradient(circle closest-side, rgb(0 0 0 / 40%) 0 45%, rgb(0 0 0 / 22%) 62%, transparent 78%);
 }
 
-/* Opening: turns in from 40° and grows from .9 over 330 ms, flickering once in its first 90 ms (quickmenu_in, shortened). */
+/* Opening: turns in from 40° and grows from .9 over 330 ms, flickering once in its first 90 ms (quickmenuIn, shortened). */
 .content {
   position: absolute;
   inset: 0;

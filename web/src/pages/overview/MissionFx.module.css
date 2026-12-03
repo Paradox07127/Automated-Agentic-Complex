@@ -10,7 +10,7 @@
   --mf-c: var(--ef-g-mission-green);
 }
 
-/* The rule after the list's group head; mission_in grows it from the left. */
+/* The rule after the list's group head; missionIn grows it from the left. */
 .grpLine {
   flex: 1;
   height: var(--ef-lw-hair);
@@ -18,7 +18,7 @@
   transform-origin: left;
 }
 
-/* Selected cell (missioncell_selecting_in), under the content of an isolated cell and over its edge. */
+/* Selected cell (missionCellSelect), under the content of an isolated cell and over its edge. */
 .sel {
   position: absolute;
   z-index: -1;

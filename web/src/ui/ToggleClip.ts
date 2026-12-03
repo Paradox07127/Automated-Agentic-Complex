@@ -27,7 +27,7 @@ export function runsEnd(runs: readonly Animation[]): Promise<void> {
   return Promise.all(runs.map((a) => a.finished.catch(() => undefined))).then(() => undefined);
 }
 
-/** common_toggle_to_left (to 开) / _to_right (to 关) whenever the state flips; nothing on mount. */
+/** toggleToLeft (to 开) / toggleToRight (to 关) whenever the state flips; nothing on mount. */
 export function useToggleClip(ref: RefObject<HTMLElement | null>, on: boolean): void {
   const last = useRef(on);
   useLayoutEffect(() => {

@@ -1,4 +1,4 @@
-// SNS chat motion: game clips of snsfriendpanel (sns_friend_in, the contact cell's in and selected frame, dialog change, the empty dialog).
+// SNS chat motion: game clips of the contact panel (snsFriendIn, the contact cell's in and selected frame, dialog change, the empty dialog).
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { useGameClip } from '../../ui';
@@ -10,7 +10,7 @@ function Play({ clip, root }: { clip: GameClip; root: RefObject<Element | null> 
   return null;
 }
 
-/** sns_friend_in on the list and dialog columns; sns_frienddialog_change on head, messages and composer after each switch of conversation. */
+/** snsFriendIn on the list and dialog columns; snsDialogChange on head, messages and composer after each switch of conversation. */
 export function useChatMotion(conv: string | null, still: boolean) {
   const ref = useRef<HTMLDivElement>(null);
   useGameClip(gameClips.snsFriendIn, ref, { autoplay: !still });
@@ -20,12 +20,12 @@ export function useChatMotion(conv: string | null, still: boolean) {
   return { ref, node };
 }
 
-/** sns_friendcell_in on every contact cell under root, once they are there. */
+/** snsCellIn on every contact cell under root, once they are there. */
 export function CellsIn({ root }: { root: RefObject<Element | null> }) {
   return <Play clip={gameClips.snsCellIn} root={root} />;
 }
 
-/** No conversation: sns_barkerrightnoselected_in's backdrop mask and tips bar around the empty state. */
+/** No conversation: snsEmptyIn's backdrop mask and tips bar around the empty state. */
 export function ChatEmpty({ still, children }: { still: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useGameClip(gameClips.snsEmptyIn, ref, { autoplay: !still });

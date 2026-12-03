@@ -1,6 +1,6 @@
 /* Charinfo selection marks driven by game clips (charMotion.tsx); the end frame is the resting state. */
 
-/* smallcharhead_in: under the head art of the current card. */
+/* charHeadSelect: under the head art of the current card. */
 .pick {
   position: absolute;
   inset: 0;

@@ -22,7 +22,7 @@ export interface RosterProps {
   onRemove?: (c: CharacterProfile) => void;
   /** Absent when the shell cannot export packages. */
   onExport?: (c: CharacterProfile) => void;
-  /** The nav, for charlistnode_in. */
+  /** The nav, for charListIn. */
   listRef?: Ref<HTMLElement>;
 }
 

@@ -18,7 +18,7 @@ export interface RailCellProps {
 
 export function RailCell({ label, icon, micro, current = false, onClick }: RailCellProps) {
   const ref = useRef<HTMLButtonElement>(null);
-  // charinfo_menucell_selectbtn_in on the cell that becomes current (white plate slides out, icon and deco fade in); _out on the one that stops being it.
+  // charMenuSelectIn on the cell that becomes current (white plate slides out, icon and deco fade in); charMenuSelectOut on the one that stops being it.
   const was = useRef(current);
   useLayoutEffect(() => {
     if (was.current === current) return;

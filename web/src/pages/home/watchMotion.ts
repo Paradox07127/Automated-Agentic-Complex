@@ -2,7 +2,7 @@ import { useEffect, useState, type RefObject } from 'react';
 import { gameClips } from '../../design/gameClips.generated';
 import { useGameClip } from '../../ui';
 
-/** Whether the window is shown and has focus: watch_loop and the red dot's breath run only then. */
+/** Whether the window is shown and has focus: watchLoop and the red dot's breath run only then. */
 export function useAttended(): boolean {
   const read = () => typeof document !== 'undefined' && !document.hidden && document.hasFocus();
   const [on, setOn] = useState(read);
@@ -21,7 +21,7 @@ export function useAttended(): boolean {
   return on;
 }
 
-/** watch_loop on the rings under root: it runs while `on` and holds where it stands otherwise, so losing focus does
+/** watchLoop on the rings under root: it runs while `on` and holds where it stands otherwise, so losing focus does
  *  not snap the rings back. */
 export function Sway({ root, on }: { root: RefObject<HTMLElement | null>; on: boolean }) {
   const clip = useGameClip(gameClips.watchLoop, root);

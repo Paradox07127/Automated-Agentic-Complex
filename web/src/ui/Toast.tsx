@@ -31,7 +31,7 @@ const HOLD_ACTION = 4000;
 const HOLD_LONG = 5000;
 /** Matches --ef-dur-g-toast-out: the toast stays mounted while its exit plays. */
 const OUT = 167;
-/** systemtoast_in is in, hold and out in one clip; it holds at SYS_HOLD until the toast leaves. */
+/** systemToastIn is in, hold and out in one clip; it holds at SYS_HOLD until the toast leaves. */
 const SYS_HOLD = 2783;
 const SYS_OUT = gameClips.systemToastIn.duration - SYS_HOLD;
 /** Its scales are relative to the prefab, which rests at scaleY 0.1; this toast rests at full size. */

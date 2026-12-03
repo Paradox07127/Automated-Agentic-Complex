@@ -147,7 +147,7 @@
   font: var(--ef-t-meta);
 }
 
-/* The decision receipt plays missioncomplete_in's entrance and holds it: the near-black band fades in at 250-517 ms,
+/* The decision receipt plays missionCompleteIn's entrance and holds it: the near-black band fades in at 250-517 ms,
    the complete line grows over 250-2083 ms; MissionFx CompleteFx plays the light layers behind the text. */
 .receipt {
   position: relative;

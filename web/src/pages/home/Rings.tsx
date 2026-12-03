@@ -87,7 +87,7 @@ export function Rings() {
   );
 }
 
-/** EndfieldLogo over the map's centre; it turns in watch_loop. */
+/** EndfieldLogo over the map's centre; it turns in watchLoop. */
 export function Logo() {
   return (
     <div className={styles.rings} aria-hidden="true">
