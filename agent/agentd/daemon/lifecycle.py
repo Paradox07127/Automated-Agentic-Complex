@@ -6,7 +6,7 @@ import threading
 import time
 
 from infra import paths
-from infra.store import DataLifecycle, checkpoint, compact, count_rows, path_of
+from infra.store import USER_VERSION, DataLifecycle, checkpoint, compact, count_rows, path_of
 from infra.localtime import wall
 from personal import conversation_deletion
 
@@ -67,6 +67,12 @@ def reset_local_data(state_dir):
     stores = (paths.agentd_db(state_dir), paths.runs_db(state_dir), paths.character_files(state_dir) / paths.WORKSPACE_DB,
               paths.attention_db(state_dir), paths.timeline_db(state_dir))
     corrupt = [path for path in stores if path.is_file() and not usable(path)]
+    # This agentd can neither read nor classify a user store a newer one wrote, so it goes whole, like a corrupt one.
+    user_store = paths.agentd_db(state_dir)
+    if user_store.is_file() and user_store not in corrupt:
+        with closing(sqlite3.connect(user_store)) as db:
+            if db.execute("PRAGMA user_version").fetchone()[0] > USER_VERSION:
+                corrupt.append(user_store)
     lifecycle = None
     if paths.agentd_db(state_dir).is_file() and paths.agentd_db(state_dir) not in corrupt:
         with closing(sqlite3.connect(paths.agentd_db(state_dir))) as db:

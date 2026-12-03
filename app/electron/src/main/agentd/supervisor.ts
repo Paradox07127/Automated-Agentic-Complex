@@ -6,7 +6,7 @@ import { createServer } from 'node:net';
 import { constants } from 'node:os';
 import { join } from 'node:path';
 import {
-  agentdArguments, agentdEnv, Backoff, type ChildState, contractFailure, crashState, HealthWatch, launchFailure, preflightFailure, sameState,
+  agentdArguments, agentdEnv, Backoff, type ChildState, contractFailure, crashState, failureReason, HealthWatch, launchFailure, preflightFailure, sameState,
   stateText, TIMING,
 } from '../../common/agentd.ts';
 import type { Failure } from '../../common/c3.ts';
@@ -15,7 +15,7 @@ import type { LogSourceId } from '../../common/log-line.ts';
 import { type Plugins, shellPlan } from '../../common/plugins.ts';
 import { running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, prepareLogs, recordError } from '../log.ts';
-import { exitCause } from '../renderer/supervisor.ts';
+import { errorLineFailure, exitCause } from '../renderer/supervisor.ts';
 import { cliScript, hookScript } from '../../common/onboarding.ts';
 import { writeAtomic } from '../files.ts';
 import { agentdStopRequest, portOwnersCommand, shellPlatform } from '../platform/index.ts';
@@ -325,6 +325,12 @@ export class AgentdSupervisor {
       // Ends the health probe, which would otherwise count this crash again at its deadline.
       this.generation += 1;
       this.child = null;
+      // agentd ends with its own `error: <code>: <detail>` only when a restart cannot help.
+      const refused = cause !== null ? errorLineFailure(cause) : null;
+      if (refused !== null) {
+        this.setState({ kind: 'failed', reason: failureReason(refused.code), ...refused });
+        return;
+      }
       this.handleCrash({ code: 'agentd_exit', ...(cause !== null && { detail: cause }) });
     });
     this.lastPid = child.pid;

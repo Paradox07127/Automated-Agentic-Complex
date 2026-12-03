@@ -859,6 +859,17 @@ class ResetLocalDataTest(unittest.TestCase):
         self.assertEqual((code, line["removed_corrupt"]), (0, ["timeline.sqlite"]))
         self.assertFalse((self.state / "timeline.sqlite").exists())
 
+    def test_a_user_store_from_a_newer_agentd_is_removed_whole(self):
+        db = open_store(self.state / "agentd.sqlite")
+        Commitments(db).add("喝水", time.time() + 600)
+        db.execute("CREATE TABLE future_user_data (text TEXT)")
+        db.execute("PRAGMA user_version = 99")
+        db.commit()
+        db.close()
+        code, line = reset_local_data(self.state)
+        self.assertEqual((code, line["removed_corrupt"]), (0, ["agentd.sqlite"]))
+        open_store(self.state / "agentd.sqlite").close()  # agentd starts over on an empty store
+
     def test_an_unclassified_table_deletes_nothing_and_exits_1(self):
         db = open_store(self.state / "agentd.sqlite")
         Commitments(db).add("喝水", time.time() + 600)

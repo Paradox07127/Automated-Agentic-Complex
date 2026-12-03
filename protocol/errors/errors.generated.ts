@@ -77,6 +77,7 @@ export type FailureCode =
   | 'commit_failed'
   | 'internal_error'
   | 'agentd_exit'
+  | 'local_data_newer_version'
   | 'helper_exit'
   | 'helper_protocol_mismatch'
   | 'permission_denied';

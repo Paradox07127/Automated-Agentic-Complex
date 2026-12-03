@@ -52,7 +52,7 @@ from character.thoughts import Thoughts
 from personal.rituals import Rituals
 from sessions.own import SessionManager
 from infra.platform import make_private_tree, watch_parent as watch_parent_process
-from infra.store import checkpoint, open_store
+from infra.store import NewerStoreError, checkpoint, open_store
 from sessions.tasks import TaskLedger
 from infra.tokens import ensure_state_dir, read_token, write_secret
 from traces.trace_store import TraceStore
@@ -364,7 +364,12 @@ def main(secret_store=None):
     integration_token = secrets.token_urlsafe(24) if plugins.on("external_access") else None
     repository = args.repository
     db = paths.agentd_db(state_dir)
-    store_db = open_store(db)
+    try:
+        store_db = open_store(db)
+    except NewerStoreError as error:
+        # The shell reads this last `error:` line as the failure; restarting cannot help.
+        print(f"error: {error.code}: {error}", file=sys.stderr, flush=True)
+        raise SystemExit(2)
     store_lock = store_db._idle_lock
     memory = Memory(store_db, lock=store_lock)
     from models.model_backends import ModelSettings
