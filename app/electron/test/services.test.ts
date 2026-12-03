@@ -365,6 +365,35 @@ test('restart takes config.json read again: off stops the tunnel, a new host sta
   }
 });
 
+test('a service a plug-in owns runs only while that plug-in is on; a service no plug-in owns runs with every plug-in off', async () => {
+  const s = setup();
+  const port = await freePort(), llmPort = await freePort();
+  const motion = { mode: 'ssh', url: `http://127.0.0.1:${port}`, ssh_host: 'motion-box' };
+  const llm = { mode: 'ssh', url: `http://127.0.0.1:${llmPort}`, ssh_host: 'llm-box' };
+  const withPlugins = (on: boolean): Config => {
+    const c = s.write({ mode: 'off' }, { motion, llm });
+    return { ...c, plugins: Object.fromEntries(Object.keys(c.plugins).map((k) => [k, k === 'motion_generation' && on])) as Config['plugins'] };
+  };
+  const tunnel = supervisor({ id: 'motion', config: withPlugins(false), watcherScript: s.watcher, onStatus: s.onStatus });
+  const other = supervisor({ id: 'llm', config: withPlugins(false), watcherScript: s.watcher, onStatus: () => {} });
+  try {
+    tunnel.start();
+    other.start();
+    assert.ok(await until(10, () => other.state.kind === 'running'), 'llm runs with every plug-in off');
+    assert.deepEqual([tunnel.state.kind, s.launches().filter((a) => a.at(-1) === 'motion-box').length], ['stopped', 0]);
+    await tunnel.restart(withPlugins(true));
+    assert.ok(await until(10, () => tunnel.state.kind === 'running' && s.launches().some((a) => a.at(-1) === 'motion-box')), s.seen.join('\n'));
+    await tunnel.restart(withPlugins(false));
+    await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual([tunnel.state.kind, tunnel.record.mode], ['stopped', 'ssh']);
+    assert.match(s.log(), /closed\(quit\) child=motion reason=restart/);
+  } finally {
+    await tunnel.stop();
+    await other.stop();
+    await s.cleanup();
+  }
+});
+
 test('a restart into off or url says so at once: the view has the new mode and not the old failure', async () => {
   const { server, port } = await hold();
   const s = setup({ tts: { url: `http://127.0.0.1:${port}` } });

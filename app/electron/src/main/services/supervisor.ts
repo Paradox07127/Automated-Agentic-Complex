@@ -9,11 +9,15 @@ import { constants } from 'node:os';
 import { win32 } from 'node:path';
 import { Backoff, crashState, launchFailure, stateText } from '../../common/agentd.ts';
 import { type Config, firstMissingComponent, type ServiceId, type ServiceRecord, servicePort, type ShellPlatform } from '../../common/config.ts';
+import { PLUGINS } from '../../common/plugins.generated.ts';
 import type { ServiceView, SlotState } from '../../common/runtime.ts';
 import { portAvailable } from '../agentd/supervisor.ts';
 import { running, stopChild } from '../child.ts';
 import { appendLog, prepareLogs } from '../log.ts';
 import { portOwnersCommand, shellPlatform, windowsFolders } from '../platform/index.ts';
+
+/** The plug-in each service belongs to, if any: it runs only while that plug-in is on. */
+const OWNER = new Map<string, (typeof PLUGINS)[number]['id']>(PLUGINS.flatMap((p) => p.required_services.map((s) => [s, p.id] as const)));
 
 /** Seconds. */
 export const SERVICE_TIMING = {
@@ -305,7 +309,8 @@ export class ServiceSupervisor {
 
   private async startService(): Promise<void> {
     if (this.ended) return;
-    if (!this.supervised) {
+    const owner = OWNER.get(this.id);
+    if (!this.supervised || owner !== undefined && !this.current.plugins[owner]) {
       // A start still waiting on a port check is abandoned.
       this.generation += 1;
       return;
