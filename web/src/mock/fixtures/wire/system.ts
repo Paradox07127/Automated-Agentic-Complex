@@ -61,7 +61,7 @@ export const WIRE_RUNTIME: WireRuntimePublic = {
   scope_id: null,
   interactive_tools: true,
   history_retention: 'keep',
-  web_access: 'off',
+  web_access: 'search',
   routes: {
     ...Object.fromEntries(
       (['chat', 'background', 'judge', 'understand', 'memory', 'computer'] as const).map((p) => [p, { backend: 'codex', acp_agent: null, model: null, effort: null, follows_main: true, ready: true, error: null }]),

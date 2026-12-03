@@ -30,6 +30,7 @@ export const RUNTIME_FIELD: Readonly<Record<string, keyof WireRuntimeSettings>> 
   scope: 'scope_id',
   k_ask: 'interactive_tools',
   archive: 'history_retention',
+  webAccess: 'web_access',
   acpAgent: 'acp_agent',
   acpLauncher: 'acp_launcher',
   workspace: 'workspace_dir',

@@ -11,6 +11,7 @@ import { ScopeList } from '../ScopeList';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import styles from '../groups.module.css';
+import { WebAccessSection } from './WebAccess';
 
 const STATE: Record<PermRow['state'], [VisualStateKey, string]> = {
   granted: ['ok', '已授予'],
@@ -39,6 +40,8 @@ export function ActGroup() {
           control={c.toggle('k_ask', labelOf('k_ask'))}
         />
       </SetSection>
+
+      <WebAccessSection />
 
       <SetSection title="功能">
         <Band plugin="computer_use" />

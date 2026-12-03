@@ -103,6 +103,7 @@ const RAW: Raw[] = [
   ['sysnotify', 'speak', '通知送达', '使用系统通知', '系统通知 全屏'],
   ['testcard', 'speak', '通知送达', '发送测试卡片', '测试 通知卡', true],
   ['k_ask', 'perm', '提问', '允许角色通过提问卡向用户提问', '提问 提问卡 澄清 补充信息'],
+  ['webAccess', 'perm', '联网', '允许角色联网', '联网 搜索 网页 读网页 web search fetch Brave Tavily Exa SearXNG 密钥'],
   ['plugins.computer_use', 'perm', '能力', '电脑操作', 'computer use 电脑操作 控制 点击'],
   ['plugins.personal_agent', 'perm', '能力', '派发任务与定时任务', '个人代理 派发任务 定时任务 交付 工作区'],
   ['scope', 'perm', '能力', '授权访问目录', '资料范围 文件夹 授权 撤销授权'],
