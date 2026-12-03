@@ -2,7 +2,6 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -38,19 +37,6 @@ def outcome(status, code=0):
 
 
 class NotarizeTests(unittest.TestCase):
-    def test_split_submission_covers_the_external_runtime(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            app = Path(tmp) / "Agentic Complex.app"; app.mkdir()
-            runtime = app.parent / "components/runtime.python/payload/bin/python"
-            runtime.parent.mkdir(parents=True); runtime.touch()
-            run = FakeRun(outcome("Accepted"))
-            result = notarize.notarize(app, "release-profile", run=run)
-            archived = [Path(source) for command in run.calls if command[0] == "ditto" for source in command[4:-1]]
-            self.assertTrue(any(runtime.is_relative_to(source) for source in archived), "external runtime missing from submission")
-            self.assertEqual([command[0] for command in run.calls].count("ditto"), 1)
-            self.assertEqual(result, {"id": SUBMISSION, "status": "Accepted", "covers": ["Agentic Complex.app", "components"]})
-            self.assertIn(["xcrun", "stapler", "staple", str(app)], run.calls)
-
     def assert_profile_only(self, run):
         for command in run.calls:
             if command[1:2] == ["notarytool"]:

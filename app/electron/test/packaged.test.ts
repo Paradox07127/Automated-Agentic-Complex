@@ -80,27 +80,6 @@ test("each distribution id has its own agentd state dir; the app's own id keeps 
   assert.equal(otherState, join(dirname(own.options.agentdStateDir), `agentd-${ID}`));
 });
 
-test('a split app imports the components beside it into the support dir and keeps them without the index', async (t) => {
-  const root = temp(t), app = packagedApp(root, 'split'), tools = fakeTools();
-  const installed = join(app.support, 'components');
-  const launch = (await preparePackaged(app.options, tools.ports))!;
-  const saved = readJSON(launch.configPath);
-  const python = String(saved.python), agentd = String(saved.agentd_dir);
-  assert.ok(python.startsWith(join(installed, 'runtime.python', '1-')), python);
-  assert.ok(agentd.startsWith(join(installed, 'agentd', '1-')), agentd);
-  assert.ok(String(saved.agentd_launcher).startsWith(join(installed, 'agentd', '1-')));
-  assert.equal(saved.avatar_executable, join(app.contents, 'MacOS/AgenticComplexMetalAvatar'));
-  assert.equal(launch.webRoot, join(app.bundle, 'web-ui/payload/ui'));
-  assert.equal('missing_components' in saved, false);
-  assert.ok(tools.calls[0]!.args[0]!.startsWith(join(installed, 'agentd', '1-')), tools.calls[0]!.args[0]);
-  assert.ok(String(saved.character_catalog).startsWith(join(app.support, 'character-libraries/seed-')));
-
-  rmSync(join(root, 'components'), { recursive: true });
-  const again = readJSON((await preparePackaged(app.options, tools.ports))!.configPath);
-  assert.equal(again.python, python);
-  assert.equal(again.agentd_dir, agentd);
-});
-
 test('missing components: the config lists them with empty paths, a placeholder character until the seed library can be built', async (t) => {
   const root = temp(t), app = packagedApp(root), tools = fakeTools();
   const agentd = join(app.bundle, 'agentd/payload'), away = join(root, 'agentd-payload');
@@ -130,7 +109,7 @@ test('missing components: the config lists them with empty paths, a placeholder 
 
 test('a packaged launch without its web-ui fails with the reason before config.json is written', async (t) => {
   for (const [os, broken, reason] of [['mac', 'web-ui', 'componentMissing'], ['windows', 'web-ui/payload/ui/main.html', 'entrypointMissing']] as const) {
-    const app = packagedApp(join(temp(t), os), 'portable', os);
+    const app = packagedApp(join(temp(t), os), os);
     rmSync(join(app.bundle, broken), { recursive: true });
     await assert.rejects(() => preparePackaged(app.options, fakeTools().ports),
       (e) => e instanceof ConfigError && e.message === `界面组件无法使用：web-ui ${reason}。请重新下载完整的安装包；便携版请完整解压后再打开。`, os);
@@ -309,7 +288,7 @@ test('without distribution.json (the repo) nothing is prepared; another schema i
   assert.equal(packagedContents(app.resources), app.contents);
   // A `--config` launch of the app still serves its bundled web-ui.
   assert.equal(webRoot(app.resources, null), join(app.bundle, 'web-ui/payload/ui'));
-  for (const change of [{ schema: 'endfield-distribution/v2' }, { layout: 'flat' }, { id: 'Local' }, { port: 80 }, { buildVersion: 1 }, { buildVersion: '../x' }]) {
+  for (const change of [{ schema: 'endfield-distribution/v2' }, { layout: 'split' }, { id: 'Local' }, { port: 80 }, { buildVersion: 1 }, { buildVersion: '../x' }]) {
     app.edit((d) => Object.assign(d, { schema: 'endfield-distribution/v3', layout: 'portable', id: ID, port: 48810, buildVersion: '1' }, change));
     assert.throws(() => packagedConfigPath(app.resources, app.supportBase), (e) => e instanceof ConfigError && e.message === '无效的发行配置',
       JSON.stringify(change));
@@ -323,8 +302,8 @@ test('the helper of a packaged app is its Contents/MacOS/ac-helper; the repo kee
   assert.equal(helperExecutable('C:\\r\\app', 'win32', 'C:\\AC'), 'C:\\AC\\bin\\ac-helper.exe');
 });
 
-test('a Windows portable directory: its shell exe beside resources and bin, the component Python run with -I -B, captures show her, no split layout', async (t) => {
-  const app = packagedApp(temp(t), 'portable', 'windows'), tools = fakeTools();
+test('a Windows portable directory: its shell exe beside resources and bin, the component Python run with -I -B, captures show her', async (t) => {
+  const app = packagedApp(temp(t), 'windows'), tools = fakeTools();
   assert.equal(packagedContents(app.resources), app.contents);
   const launch = (await preparePackaged(app.options, tools.ports))!;
   const saved = readJSON(launch.configPath);
@@ -339,12 +318,10 @@ test('a Windows portable directory: its shell exe beside resources and bin, the 
   assert.deepEqual(tools.pruneCalls, [{ file: saved.python, args: ['-I', '-B', tool, 'prune', '--catalog', saved.character_catalog] }]);
   await assert.rejects(() => preparePackaged({ ...app.options, platform: 'mac' }, tools.ports),
     (e) => e instanceof ConfigError && e.message === '组件无法使用：composition.lock.json lockInvalid');
-  app.edit((d) => { d.layout = 'split'; });
-  await assert.rejects(() => preparePackaged(app.options, tools.ports), (e) => e instanceof ConfigError && e.message === '无效的发行配置');
 });
 
 test('on Windows a seed whose rendered character lacks its native bundle fails before config.json is written', async (t) => {
-  const app = packagedApp(temp(t), 'portable', 'windows'), tools = fakeTools();
+  const app = packagedApp(temp(t), 'windows'), tools = fakeTools();
   // Only character.json now asks for a renderer.
   const ports: PackagedPorts = {
     async run(file, args, log) {

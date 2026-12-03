@@ -2,24 +2,19 @@
 
 [English](components.en.md)
 
-Agentic Complex 由 7 种组件组成（`characters.<id>` 每个角色一个）。macOS `Agentic Complex.app` 是当前主发行形态，同一次构建的组件可以组装成两种版本：
-
-- portable 版：一个 `Agentic Complex.app`，装着全部组件。
-- 拆分版：`Agentic Complex.app` 只装 host、renderer、web-ui。其余组件放在 app 旁边的 `components/` 目录里，首次启动时导入。
-
-两种版本里同一组件的内容相同。C11 清单与组合锁同样支持 `windows-x64`（用于开发中的 Windows 便携目录构建 `tools/release/package_windows.py`，见 [Windows 便携版](#windows-便携版)）。
+Agentic Complex 由 7 种组件组成（`characters.<id>` 每个角色一个）。macOS `Agentic Complex.app` 是当前主发行形态：一个自包含的 `Agentic Complex.app`，装着全部组件。C11 清单与组合锁同样支持 `windows-x64`（用于开发中的 Windows 便携目录构建 `tools/release/package_windows.py`，见 [Windows 便携版](#windows-便携版)）。
 
 ## 1. 组件
 
-| ID | 内容 | 依赖 | portable 版的位置 | 拆分版的位置 |
-|---|---|---|---|---|
-| `host` | Electron 外壳 `MacOS/AgenticComplex` 和它的 `Resources/app/`、平台 helper `MacOS/ac-helper`；解析和导入组件，监督子进程 | 接口 C6、C9（由 agentd 提供） | app 内固定位置 | 同左 |
-| `renderer` | Metal 渲染器 `MacOS/AgenticComplexMetalAvatar`（也提供角色页预览） | — | app 内固定位置 | 同左 |
-| `web-ui` | 网页 UI `ui/` 和桥路由表 `ui-bridge/` | — | `Contents/Resources/components/web-ui/` | 同左 |
-| `runtime.python` | CPython（标准库在 `python312.zip`，带预编译 .pyc）和 agentd 用的 Python 依赖；入口 `bin/agentic-complex-python` | — | `Contents/Resources/components/<ID>/` | `components/<ID>/` |
-| `agentd` | agentd 代码、`content/`、`agentd_launcher.py`、`character_tool.py` 等工具 | `runtime.python` | 同上 | 同上 |
-| `harness.pi` | Node 和 Pi 运行时 | — | 同上 | 同上 |
-| `characters.<id>` | 一个角色包 | — | 同上 | 同上 |
+| ID | 内容 | 依赖 | 位置 |
+|---|---|---|---|
+| `host` | Electron 外壳 `MacOS/AgenticComplex` 和它的 `Resources/app/`、平台 helper `MacOS/ac-helper`；解析组件，监督子进程 | 接口 C6、C9（由 agentd 提供） | app 内固定位置 |
+| `renderer` | Metal 渲染器 `MacOS/AgenticComplexMetalAvatar`（也提供角色页预览） | — | app 内固定位置 |
+| `web-ui` | 网页 UI `ui/` 和桥路由表 `ui-bridge/` | — | `Contents/Resources/components/web-ui/` |
+| `runtime.python` | CPython（标准库在 `python312.zip`，带预编译 .pyc）和 agentd 用的 Python 依赖；入口 `bin/agentic-complex-python` | — | `Contents/Resources/components/<ID>/` |
+| `agentd` | agentd 代码、`content/`、`agentd_launcher.py`、`character_tool.py` 等工具 | `runtime.python` | 同上 |
+| `harness.pi` | Node 和 Pi 运行时 | — | 同上 |
+| `characters.<id>` | 一个角色包 | — | 同上 |
 
 - 每个组件目录里有 `component.json`（ID、版本、树哈希、入口、依赖）。host 和 renderer 的文件在 app 内原位，其余组件的文件在 `payload/` 下。
 - 浏览器扩展（`agent/browser`）不进发行产物。
@@ -33,8 +28,7 @@ Agentic Complex 由 7 种组件组成（`characters.<id>` 每个角色一个）�
 - PATH 上有 Node.js 24.22.1 或更新版本。先准备配置所需的 UI 美术，缺少必需输入时构建会报错退出。发行配置读公开 profile `app/packaging/release.json`。
 
 ```sh
-bash app/build_app.sh                    # portable 版
-bash app/build_app.sh --layout split     # 拆分版
+bash app/build_app.sh                    # 出包
 bash app/build_app.sh --check            # 只检查前提，不构建
 ```
 
@@ -44,64 +38,29 @@ bash app/build_app.sh --check            # 只检查前提，不构建
 
 输出目录：
 
-| 文件 | portable 版 | 拆分版 |
-|---|---|---|
-| `Agentic Complex.app` | 全部组件 | host、renderer、web-ui |
-| `components/index.json`、`components/<ID>/` | 无 | 外置组件和它们的索引 |
-| `release-receipt.json` | 发行回执：提交、layout、组件引用、门禁回执、冒烟结果 | 同左 |
-| `staging-manifest.json` | 组装清单：layout、host 和组件引用 | 同左 |
-| `source-manifest.json` | 打包的源码文件和源码指纹 | 同左 |
-| `bundle-manifest.json` | 签名后 app 的文件清单 | 同左 |
-| `artifact-smoke.json` | 产物冒烟的结果 | 同左 |
-| `gate-receipt.json` | 构建所用的门禁结果和源码指纹 | 同左 |
+| 文件 | 内容 |
+|---|---|
+| `Agentic Complex.app` | 全部组件 |
+| `release-receipt.json` | 发行回执：提交、layout、组件引用、门禁回执、冒烟结果 |
+| `staging-manifest.json` | 组装清单：layout、host 和组件引用 |
+| `source-manifest.json` | 打包的源码文件和源码指纹 |
+| `bundle-manifest.json` | 签名后 app 的文件清单 |
+| `artifact-smoke.json` | 产物冒烟的结果 |
+| `gate-receipt.json` | 构建所用的门禁结果和源码指纹 |
 
-组件里的 Mach-O 在组件构建时签一次，两种版本拷同一份字节。app 签名跳过 `Contents/Resources/components/`。
+组件里的 Mach-O 在组件构建时签一次，原样拷进 app。app 签名跳过 `Contents/Resources/components/`。
 
-## 3. 比对两种版本
-
-用同一个提交、同一个 `--build-version` 各出一次包，再比对：
-
-```sh
-bash app/build_app.sh --build-version "$build_version" --output "$portable_dir"
-bash app/build_app.sh --layout split --build-version "$build_version" --output "$split_dir"
-python3 -I tools/release/compare_layouts.py --portable "$portable_dir" --split "$split_dir"
-```
-
-将 `build_version` 设为两种布局共同使用的版本，并为 `portable_dir` 与 `split_dir` 选择两个不同且尚不存在的路径。比对规则如下。
-
-- 两边的组件 ID 集合相同，每个组件的文件集合相同。
-- Mach-O 文件逐个架构切片比 CDHash。
-- host 主程序比代码页哈希。它的签名封住 `Contents/Resources`，两种版本的 `Contents/Resources` 本来就不同。
-- 签名包里的 `_CodeSignature/CodeSignature` 不比。这个 CMS 块只差签名时间；它旁边的 CodeDirectory 照比。
-- `component.json` 去掉 `tree_sha256` 后比；`distribution.json` 去掉 `layout` 后比。
-- 其余文件比 sha256。不比执行位。
-
-每个组件输出一行结果，最后一行是 `LAYOUTS SAME`（退出码 0）或 `LAYOUTS DIFFER`（退出码 1）。参数或读取错误退出码 2。
-
-## 4. 安装和运行
+## 3. 安装和运行
 
 支持目录是 `~/Library/Application Support/<发行 ID>/`，发行 ID 写在 app 的 `Contents/Resources/distribution.json` 的 `id` 里，正式版是 `local.agenticcomplex.companion`。设置、角色库和日志都在这里，换 app 不影响它们。
 
-### portable 版
-
 退出 Agentic Complex，用新的 `Agentic Complex.app` 替换旧的，再启动。
 
-### 拆分版
-
-1. 把 `Agentic Complex.app` 和 `components/` 放在同一个目录里。
-2. 启动 app。宿主将外置索引与签名覆盖的 `Contents/Resources/components-index.json` 逐字节核对，把还没装的组件逐个复制到 `<支持目录>/components/<ID>/<版本>-<树哈希前 8 位>/`。每个复制品都重算树哈希、核对入口，通过后才改名就位。然后宿主写 `<支持目录>/components/composition.lock.json`。
-3. 一个组件没通过时，`<支持目录>/logs/companion.log` 记一行 `component import failed: <ID> <原因>`。这个组件记为缺，其余组件照常导入。
-4. 每次启动都校验已装组件的清单 SHA-256、载荷树哈希、文件数、字节数和入口。
-5. 移走外置目录后，宿主仍按 app 内的签名索引校验已装的组件。
-6. `index.json` 本身坏了时报「组件导入失败」，所有子进程都不起。
-
-升级时先退出 app，再用同一次构建的 `Agentic Complex.app` 和 `components/` 一起替换旧的，再启动。新版本装进新的版本目录，旧版本目录不会自动删除。外置索引必须与 app 内的索引一致。
-
-## 5. 缺组件时
+## 4. 缺组件时
 
 宿主每次启动都读组合锁，逐个核对组件清单、入口和依赖。没通过的组件写进 `<支持目录>/config.json` 的 `missing_components`（ID → 原因），它的子进程不启动，也不进重启循环。`web-ui` 例外：它没通过时启动准备直接失败，主窗口显示「界面组件无法使用」和原因，不写 config.json。打包版的页面只来自 `web-ui`，不读仓库的 `web/dist`。
 
-原因的取值：`componentMissing`、`manifestInvalid`、`manifestMismatch`、`entrypointMissing`、`requirementUnmet`。依赖没满足的组件也记为缺：缺 `runtime.python` 时，`agentd` 记为 `requirementUnmet`。拆分版导入时没通过的组件，导入原因（例如 `treeMismatch`）只记在日志里；它没装进支持目录，所以在 `missing_components` 里记为 `componentMissing`。
+原因的取值：`componentMissing`、`manifestInvalid`、`manifestMismatch`、`entrypointMissing`、`requirementUnmet`。依赖没满足的组件也记为缺：缺 `runtime.python` 时，`agentd` 记为 `requirementUnmet`。
 
 状态栏菜单里每个子进程一行：「角色」是 renderer，「后台」是 agentd。
 
@@ -116,7 +75,7 @@ python3 -I tools/release/compare_layouts.py --portable "$portable_dir" --split "
 
 子进程崩溃时按退避重启：300 秒内崩 5 次就停在「失败」。渲染器以退出码 78（角色包和程序版本不符）或 69（无法使用 GPU）退出时直接进「失败」，不重启。
 
-## 6. 每个组件单独运行
+## 5. 每个组件单独运行
 
 下表的命令不需要别的组件在场。`<python>` 是 runtime.python 的 `bin/agentic-complex-python`，在仓库里是 `agent/.venv/bin/python -I -B`；`<agentd>` 是 agentd 组件的 `payload/`，在仓库里 launcher 是 `app/Resources/agentd_launcher.py`，agentd 目录是 `agent/agentd`。
 
@@ -132,7 +91,7 @@ python3 -I tools/release/compare_layouts.py --portable "$portable_dir" --split "
 
 组件通过各自定义的接口交换数据。门禁的 `cross-paths` 套件（`python3 -I tools/qa/check_paths.py --components`）检查发行源码有没有直接引用别的组件的路径；允许的例外和待还的债列在 `protocol/cross-paths.json`。
 
-## 7. 打包内部
+## 6. 打包内部
 
 ### 发行工具
 
@@ -142,7 +101,6 @@ python3 -I tools/release/compare_layouts.py --portable "$portable_dir" --split "
 - `package_app.py`：装配 `Agentic Complex.app` 和 C11 组件，写 `source-manifest.json` 和 `staging-manifest.json`。
 - `build_components.py`：签名前暂存各组件的载荷，签名后写它们的 `component.json`。
 - `component_manifest.py`：写组件清单和组合锁，算载荷的树哈希（`hash <目录>` 只打印一行树哈希）。
-- `compare_layouts.py`：比对两种版本，见 [§3](#3-比对两种版本)。
 - `harness_runtime.py`：准备并校验内核运行时（Python 依赖、Pi 与 Node），见下面的[内核运行时](#内核运行时)。
 - `inventory_app.py`：签名后的 app 文件清单 `bundle-manifest.json`。
 - `source_fingerprint.py`、`gate_receipt.py`：发行由哪些文件构建（`shipping_path`：发行携带的文件加发行工具）、它们的源码指纹，以及门禁回执，由 `tools/qa/gate.py` 写、`release.py` 查。

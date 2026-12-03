@@ -1,4 +1,4 @@
-"""Canonical main-based portable or split release; diagnostics are explicit."""
+"""Canonical main-based release of one self-contained app; diagnostics are explicit."""
 import argparse
 import datetime
 import hashlib
@@ -141,13 +141,12 @@ def build(args,root=ROOT):
     stamp=datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
     base=root/profile['output_root'];output=args.output or base/(stamp+'-'+state['head'][:8])
     if output.exists():raise ValueError('Release output already exists')
-    layout=getattr(args,'layout','portable')
     runtime_key=hashlib.sha256(json.dumps(lock_hashes(root),sort_keys=True).encode()).hexdigest()[:16]
     harness=getattr(args,'harness_runtime',None) or root/'.local/cache/personal-agent-runtime'/runtime_key
     if args.check:
         ready=harness.exists()
         if ready:validate_runtime(harness,root)
-        print(json.dumps(dict(checked=True,**state,layout=layout,output=str(output),
+        print(json.dumps(dict(checked=True,**state,layout='portable',output=str(output),
             personal_agent_runtime=str(harness),personal_agent_runtime_prepared=ready,
             **(dict(source_fingerprint=fingerprint,gate_receipt_error=gate_error) if gate_error else gated))))
         return int(gate_error is not None)
@@ -181,7 +180,7 @@ def build(args,root=ROOT):
     command=[str(python),'-I',str(root/'tools/release/package_app.py'),
         '--library',str(library),'--output',str(output),*shell,
         *(['--host',str(binary_path(renderer)/'metal-avatar-host')] if renderer.is_dir() else []),
-        '--python',str(runtime),'--harness-runtime',str(harness),'--web-dist',str(ui),'--fbx-tool',str(fbx_tool),*(['--ui-art',str(art)] if art else []),*overrides,'--layout',layout,
+        '--python',str(runtime),'--harness-runtime',str(harness),'--web-dist',str(ui),'--fbx-tool',str(fbx_tool),*(['--ui-art',str(art)] if art else []),*overrides,
         '--build-version',args.build_version or datetime.datetime.now().strftime('%Y%m%d.%H%M%S')]
     if args.port is not None:command+=['--port',str(args.port)]
     subprocess.run(command,check=True)
@@ -212,7 +211,7 @@ def build(args,root=ROOT):
         gated['gate_receipt']=gate_receipt.LATEST
     if sources_moved(state,source_state(root)):raise ValueError('Sources changed while building')
     (output/'release-receipt.json').write_text(json.dumps(dict(schema='endfield-canonical-release/v1',**state,
-        layout=layout,app=app.name,distribution=layout,
+        layout='portable',app=app.name,distribution='portable',
         electron_runtime={k:v for k,v in electron.items() if k!='files'},electron_fuses=staged['electron_fuses'],notarization=notarization,
         host=staged['host'],components=staged['components'],**gated,artifact_smoke=smoke),indent=2)+'\n')
     print(json.dumps(dict(release_ready=True,app=str(app),**state)))
@@ -225,7 +224,6 @@ if __name__=='__main__':
     p.add_argument('--profile',type=Path,help='Release config; default: the local profile when present, else app/packaging/release.json')
     p.add_argument('--print-profile',action='store_true',help='Print the path of the profile in use and exit')
     p.add_argument('--port',type=int)
-    p.add_argument('--layout',choices=['portable','split'],default='portable')
     p.add_argument('--build-version');p.add_argument('--check',action='store_true')
     p.add_argument('--gate-receipt',type=Path,help='Gate receipt to release on; default: the newest valid one in .local/gate-receipts')
     args=p.parse_args()

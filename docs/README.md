@@ -5,7 +5,7 @@
 ## 使用应用
 
 - [产品指南](product.md)介绍桌面互动、对话、任务、记忆、观察与权限。
-- [发行组件](components.md)介绍 portable 与拆分构建，安装、升级和缺少组件时的表现，以及打包工具、Electron 运行时、签名权限和 Windows 便携版。
+- [发行组件](components.md)介绍发行的组件，安装、升级和缺少组件时的表现，以及打包工具、Electron 运行时、签名权限和 Windows 便携版。
 - [导入外部动作](guides/motion-import.md)介绍 VMD、BVH、glTF、GLB、VRMA、FBX 等外部动作导入与重定向限制，以及 MMD 舞蹈与背景音乐同步。
 - [浏览器扩展](guides/browser-extension.md)说明 Chrome 标签页状态、可选的网页正文、隐私设置和安装步骤。
 - [电脑操作](architecture/tool-gateway.md#电脑操作)说明受支持的会话如何请求访问选定的原生应用窗口。

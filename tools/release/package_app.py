@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage Agentic Complex.app with portable or split components and a selectable character library, which may be empty.
+"""Stage a self-contained Agentic Complex.app with every component and a selectable character library, which may be empty.
 
 Requires the locked Electron.app, the built app/electron, ac-helper and Metal binaries, and a validated seed library.
 Never writes to the installed app, primary checkout or user configuration.
@@ -92,7 +92,6 @@ def electron_info(info, identity, product_name, app_version, common, icon):
 
 def stage(args):
     out = args.output.resolve()
-    layout = getattr(args, 'layout', 'portable')
     if out.exists(): raise ValueError('output already exists')
     if not getattr(args, 'harness_runtime', None): raise ValueError('prepared personal-agent runtime required')
     harness_manifest = validate_runtime(args.harness_runtime)
@@ -158,8 +157,7 @@ def stage(args):
         fuse_app.mkdir(); (fuse_app / 'Contents').symlink_to(host, target_is_directory=True)
         fuses = json.loads(subprocess.check_output(['node', str(ROOT / 'tools/release/flip_fuses.mjs'), str(fuse_app)], text=True))
         for component in components: sign_payload(component_stage / component['id'] / 'payload')
-        # Layout metadata stays outside the host payload so its bytes match in both layouts.
-        write_json(resources / 'distribution.json', build_components.distribution(identity, layout, port, args.build_version, catalog))
+        write_json(resources / 'distribution.json', build_components.distribution(identity, 'portable', port, args.build_version, catalog))
         components.extend([
             dict(id='host', version=args.build_version, entrypoints={'executable': 'MacOS/AgenticComplex'},
                  provides={}, requires={'C6': '1', 'C9': '1'}, placed={path: path for path in host_paths})])
@@ -167,10 +165,9 @@ def stage(args):
             components.append(dict(id='renderer', version=args.build_version, entrypoints={'executable': 'MacOS/AgenticComplexMetalAvatar'},
                                    provides={}, requires={}, placed={path: path for path in renderer_paths}))
         references = build_components.write_manifests(component_stage, components)
-        bundled = {'host', 'renderer', 'web-ui'} if layout == 'split' else {ref['id'] for ref in references}
         for component in components:
             source = component_stage / component['id']
-            target = (resources if component['id'] in bundled else out) / 'components' / component['id']
+            target = resources / 'components' / component['id']
             if 'placed' not in component:
                 shutil.copytree(source, target, symlinks=True)
                 continue
@@ -182,21 +179,15 @@ def stage(args):
                 if path.is_dir() and not path.is_symlink(): shutil.copytree(path, destination, symlinks=True)
                 else: shutil.copy2(path, destination, follow_symlinks=False)
         host_ref = next(ref for ref in references if ref['id'] == 'host')
-        refs = [dict(ref, placement='bundle' if ref['id'] in bundled else 'support') for ref in references if ref['id'] != 'host']
-        if layout == 'portable':
-            component_manifest.write_lock(resources / 'composition.lock.json', layout, host_ref, refs)
-        else:
-            write_json(out / 'components/index.json', dict(schema='endfield-components-index/v1',
-                components=[dict(ref, dir=ref['id'], manifest_sha256=digest(out / 'components' / ref['id'] / 'component.json'))
-                            for ref in references if ref['id'] not in bundled]))
-            shutil.copy2(out / 'components/index.json', resources / 'components-index.json')
+        refs = [dict(ref, placement='bundle') for ref in references if ref['id'] != 'host']
+        component_manifest.write_lock(resources / 'composition.lock.json', 'portable', host_ref, refs)
         write_json(out / 'staging-manifest.json', dict(schema='endfield-character-distribution-stage/v1',
-            baseline=baseline, app=app.name, distribution_id=identity, layout=layout, port=port, single_app=True,
+            baseline=baseline, app=app.name, distribution_id=identity, layout='portable', port=port, single_app=True,
             characters=[dict(id=p.id, version=p.document['version'], definition_sha256=p.sha256,
                 portrait='portrait' in p.components.get('ui', {}), voice_enabled=p.voice_enabled) for p in packages],
             companion_sha256=digest(macos / 'AgenticComplex'), host_sha256=digest(macos / 'AgenticComplexMetalAvatar') if renderer else None,
             ui_sha256=component_manifest.tree_sha256(ui), ui_art=ui_art, node_version=node_version, host=host_ref, components=refs, electron_fuses=fuses,
-            self_contained_runtime=layout == 'portable', personal_agent_runtime=harness_receipt,
+            self_contained_runtime=True, personal_agent_runtime=harness_receipt,
             installed_app_modified=False, notarized=False))
     print(app, flush=True)
 
@@ -211,7 +202,6 @@ if __name__ == '__main__':
     parser.add_argument('--helper', type=Path, required=True, help='The built ac-helper')
     parser.add_argument('--product-name', help='The app name; default Agentic Complex')
     parser.add_argument('--app-version', help='CFBundleShortVersionString; default ' + build_components.DEFAULT_APP_VERSION)
-    parser.add_argument('--layout', choices=['portable', 'split'], default='portable')
     parser.add_argument('--id')
     parser.add_argument('--port', type=int)
     parser.add_argument('--build-version', default='20261026.2')

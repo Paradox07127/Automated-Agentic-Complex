@@ -157,19 +157,16 @@ class TreeHashTest(unittest.TestCase):
             write_component(self.root, "characters." + "a" * 60, "1.0.0", {}, {}, {})
         self.assertFalse((self.directory / "component.json").exists())
 
-    def test_write_lock_pins_the_same_tree_in_both_editions(self):
+    def test_write_lock_pins_the_tree_in_a_portable_lock(self):
         host = {"id": "host", "version": "1.0.0", "tree_sha256": "a" * 64}
-        component = {"id": "agentd", "version": "1.0.0", "tree_sha256": "b" * 64}
-        for edition, placement in (("portable", "bundle"), ("split", "support")):
-            path = self.directory / f"{edition}.composition.lock.json"
-            components = [dict(component, placement=placement)]
-            write_lock(path, edition, host, components)
-            doc = json.loads(path.read_text(encoding="utf-8"))
-            with self.subTest(edition=edition):
-                self.assertIsNone(validate.check_lock(doc))
-                self.assertEqual(doc["edition"], edition)
-                self.assertEqual(doc["host"], host)
-                self.assertEqual(doc["components"], components)
+        components = [{"id": "agentd", "version": "1.0.0", "tree_sha256": "b" * 64, "placement": "bundle"}]
+        path = self.directory / "portable.composition.lock.json"
+        write_lock(path, "portable", host, components)
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        self.assertIsNone(validate.check_lock(doc))
+        self.assertEqual(doc["edition"], "portable")
+        self.assertEqual(doc["host"], host)
+        self.assertEqual(doc["components"], components)
 
 
 if __name__ == "__main__":

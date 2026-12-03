@@ -7,7 +7,7 @@
 ## 外壳做什么
 
 - 页面经自定义协议 `agentic-complex-ui://app/` 提供，CSP 在 `src/common/ui.ts`。主窗口加载 `main.html`，桌面浮层加载 `stack.html`。找不到页面文件时主窗口显示「界面文件缺失」页，托盘照常工作。
-- 托盘菜单列出每个子进程的状态，各行的文字见[发行组件 §5](../components.md#5-缺组件时)。
+- 托盘菜单列出每个子进程的状态，各行的文字见[发行组件 §4](../components.md#4-缺组件时)。
 - 页面里的 `window.agenticComplex` 把每个 op 经 IPC 送到主进程。主进程按 `protocol/ui-bridge/ops.json` 核对面板和 op 名，再交给 `src/main/ops/` 里的处理函数。不许这个面板用的 op 回 `op_not_allowed`，没有处理函数的回 `not_implemented`。
 
 ## 源码布局
@@ -15,7 +15,7 @@
 | 目录 | 内容 |
 |---|---|
 | `src/common/` | 两端共用的纯逻辑：op 校验与分发、页面里的桥、C3 帧格式、放置、设置项与热键、卡片源、桌面浮层的摆放规则 |
-| `src/main/` | 主进程：`index.ts`（窗口、托盘、协议、IPC），以及 agentd 与渲染器的监督、C3 一端、放置、组件导入 |
+| `src/main/` | 主进程：`index.ts`（窗口、托盘、协议、IPC），以及 agentd 与渲染器的监督、C3 一端、放置、组件解析 |
 | `src/main/ops/` | 每个 op 命名空间一个文件；处理函数只经 `context.ts` 的 `OpsContext` 碰 Electron，测试换成假的 |
 | `src/main/desktop/` | 桌面浮层的面板窗口和装配 |
 | `src/main/preview/` | 角色页预览的会话、取片段和窗口一侧 |
@@ -48,7 +48,7 @@
 
 `Contents/Resources/distribution.json` 存在就是从 app 包启动（`src/main/packaged.ts`），不存在就按仓库启动。从 app 包启动时：
 
-1. config.json 在支持目录里。拆分版先把 app 旁的 `components/` 导入支持目录，再解析组合锁。
+1. config.json 在支持目录里。
 2. 第一次启动用 `character_tool.py compose` 合出种子角色库 `character-libraries/seed-<构建号>`，构建号取自 `distribution.json` 的 `buildVersion`。构建号换了时经 `distribution_seed.py` 迁移。缺 agentd、runtime.python 或角色组件时不合成，config.json 记 `character_library_missing`。
 3. config.json 新建时写默认值，已有时保留用户设置。每次启动重算 `avatar_app`、组件路径和 `missing_components`，整份先按 `parseConfig` 校验，变了才原子替换（权限 0600）。
 4. 页面从 web-ui 组件的 `ui/` 提供，helper 是 `Contents/MacOS/ac-helper`。

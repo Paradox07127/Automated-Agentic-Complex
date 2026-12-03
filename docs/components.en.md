@@ -2,24 +2,19 @@
 
 [简体中文](components.md)
 
-Agentic Complex has seven component types, with a separate `characters.<id>` component for each character. The macOS `Agentic Complex.app` is the primary packaged format, and components from a single build can be assembled into two layouts.
-
-- **Portable.** One `Agentic Complex.app` bundles every component.
-- **Split.** `Agentic Complex.app` bundles host, renderer, and web-ui. The other components ship in `components/` beside the app and are imported on first launch.
-
-The same component has the same contents in both layouts. C11 manifests and composition locks also support `windows-x64` for the work-in-progress Windows portable directory build (`tools/release/package_windows.py`; see [Windows portable directory](#windows-portable-directory)).
+Agentic Complex has seven component types, with a separate `characters.<id>` component for each character. The macOS `Agentic Complex.app` is the primary packaged format: one self-contained `Agentic Complex.app` that bundles every component. C11 manifests and composition locks also support `windows-x64` for the work-in-progress Windows portable directory build (`tools/release/package_windows.py`; see [Windows portable directory](#windows-portable-directory)).
 
 ## 1. Components
 
-| ID | Contents | Dependencies | Portable location | Split location |
-|---|---|---|---|---|
-| `host` | The Electron shell `MacOS/AgenticComplex` with its `Resources/app/`, and the platform helper `MacOS/ac-helper`. Resolves and imports components and supervises subprocesses. | C6 and C9 interfaces provided by agentd | Fixed paths in the app | Same |
-| `renderer` | Metal renderer `MacOS/AgenticComplexMetalAvatar` (also serves the character page preview) | — | Fixed paths in the app | Same |
-| `web-ui` | Web UI in `ui/` and bridge routing table in `ui-bridge/` | — | `Contents/Resources/components/web-ui/` | Same |
-| `runtime.python` | CPython (stdlib in `python312.zip` with precompiled .pyc) and agentd's Python dependencies. Entrypoint `bin/agentic-complex-python`. | — | `Contents/Resources/components/<ID>/` | `components/<ID>/` |
-| `agentd` | agentd code, `content/`, `agentd_launcher.py`, and tools such as `character_tool.py` | `runtime.python` | As above | As above |
-| `harness.pi` | Node and the Pi runtime | — | As above | As above |
-| `characters.<id>` | One character package | — | As above | As above |
+| ID | Contents | Dependencies | Location |
+|---|---|---|---|
+| `host` | The Electron shell `MacOS/AgenticComplex` with its `Resources/app/`, and the platform helper `MacOS/ac-helper`. Resolves components and supervises subprocesses. | C6 and C9 interfaces provided by agentd | Fixed paths in the app |
+| `renderer` | Metal renderer `MacOS/AgenticComplexMetalAvatar` (also serves the character page preview) | — | Fixed paths in the app |
+| `web-ui` | Web UI in `ui/` and bridge routing table in `ui-bridge/` | — | `Contents/Resources/components/web-ui/` |
+| `runtime.python` | CPython (stdlib in `python312.zip` with precompiled .pyc) and agentd's Python dependencies. Entrypoint `bin/agentic-complex-python`. | — | `Contents/Resources/components/<ID>/` |
+| `agentd` | agentd code, `content/`, `agentd_launcher.py`, and tools such as `character_tool.py` | `runtime.python` | As above |
+| `harness.pi` | Node and the Pi runtime | — | As above |
+| `characters.<id>` | One character package | — | As above |
 
 - Each component directory contains a `component.json` with its ID, version, tree hash, entrypoints, and dependencies. Host and renderer files stay at their designated paths within the app. Other components use `payload/`.
 - The browser extension in `agent/browser` is installed separately from the release.
@@ -31,8 +26,7 @@ The same component has the same contents in both layouts. C11 manifests and comp
 - Put Node.js 24.22.1 or later on PATH and prepare any UI art required by the release profile. The build stops when a required input is missing. The release reads the public profile `app/packaging/release.json`.
 
 ```sh
-bash app/build_app.sh                    # Portable
-bash app/build_app.sh --layout split     # Split
+bash app/build_app.sh                    # Build the app
 bash app/build_app.sh --check            # Check release inputs without building
 ```
 
@@ -42,64 +36,29 @@ bash app/build_app.sh --check            # Check release inputs without building
 
 The output directory contains the following.
 
-| File | Portable | Split |
-|---|---|---|
-| `Agentic Complex.app` | All components | host, renderer, and web-ui |
-| `components/index.json`, `components/<ID>/` | — | External components and index |
-| `release-receipt.json` | Commit, layout, component references, gate receipt, and smoke-test results | Same |
-| `staging-manifest.json` | Layout, host, and component references | Same |
-| `source-manifest.json` | Packaged source files and source fingerprint | Same |
-| `bundle-manifest.json` | Files in the signed app | Same |
-| `artifact-smoke.json` | Artifact smoke-test results | Same |
-| `gate-receipt.json` | Gate results and source fingerprint for the build | Same |
+| File | Contents |
+|---|---|
+| `Agentic Complex.app` | All components |
+| `release-receipt.json` | Commit, layout, component references, gate receipt, and smoke-test results |
+| `staging-manifest.json` | Layout, host, and component references |
+| `source-manifest.json` | Packaged source files and source fingerprint |
+| `bundle-manifest.json` | Files in the signed app |
+| `artifact-smoke.json` | Artifact smoke-test results |
+| `gate-receipt.json` | Gate results and source fingerprint for the build |
 
-Mach-O files in component payloads are signed once during component assembly and copied byte-for-byte into both layouts. App signing skips `Contents/Resources/components/`.
+Mach-O files in component payloads are signed once during component assembly and copied byte-for-byte into the app. App signing skips `Contents/Resources/components/`.
 
-## 3. Compare layouts
-
-Build both layouts from the same commit and use the same `--build-version` for both.
-
-```sh
-bash app/build_app.sh --build-version "$build_version" --output "$portable_dir"
-bash app/build_app.sh --layout split --build-version "$build_version" --output "$split_dir"
-python3 -I tools/release/compare_layouts.py --portable "$portable_dir" --split "$split_dir"
-```
-
-Set `build_version` to the shared version and choose distinct, new paths for `portable_dir` and `split_dir`. The comparison checks the following.
-
-- The two layouts have the same component IDs and the same set of files in each component.
-- Mach-O comparisons use the CDHash of each architecture slice.
-- The host executable is compared by code page hashes. Its signature seals `Contents/Resources`, which differs by layout.
-- Signed bundles are compared by CodeDirectory. Their `_CodeSignature/CodeSignature` CMS blobs are skipped because the signing timestamps differ.
-- `component.json` is compared without `tree_sha256`, and `distribution.json` without `layout`.
-- Other files are compared by SHA-256. Execute bits are excluded from the comparison.
-
-The tool reports one result per component and ends with `LAYOUTS SAME` (exit 0) or `LAYOUTS DIFFER` (exit 1). Argument or read errors exit with code 2.
-
-## 4. Install and run
+## 3. Install and run
 
 The support directory is `~/Library/Application Support/<distribution-id>/`. The ID comes from the `id` field in `Contents/Resources/distribution.json`. The release ID is `local.agenticcomplex.companion`. Settings, the character library, and logs stay in this directory when the app is replaced.
 
-### Portable
-
 Quit Agentic Complex, replace the old `Agentic Complex.app` with the new one, and launch it.
 
-### Split
-
-1. Place `Agentic Complex.app` and `components/` in the same directory.
-2. Launch the app. The host checks the sibling index against the sealed `Contents/Resources/components-index.json` and copies missing components to `<support-dir>/components/<ID>/<version>-<first-eight-tree-hash-characters>/`. It recomputes the tree hash and checks entrypoints before renaming each verified copy into place. It then writes `<support-dir>/components/composition.lock.json`.
-3. If a component fails verification, the host records `component import failed: <ID> <reason>` in `<support-dir>/logs/companion.log`, marks the component as missing, and continues importing the others.
-4. On every launch the host verifies the manifest SHA-256, payload tree hash, file count, byte count and entrypoints of installed components before using them.
-5. If the sibling directory is absent, the app still verifies installed components against its sealed index.
-6. If `index.json` is invalid, the app reports a component import failure and skips starting subprocesses.
-
-To upgrade, quit the app, replace `Agentic Complex.app` and `components/` together with the pair from one build, and launch it. New component versions install in new directories. Older versions remain on disk. The app's `distribution.json` pins the character catalog SHA. The sibling index must match the build.
-
-## 5. Missing components
+## 4. Missing components
 
 On launch, the host reads the composition lock and checks every component's manifest, entrypoints, and dependencies. It records failed components in the `missing_components` map (ID to reason) in `<support-dir>/config.json`. Their subprocesses stay stopped. `web-ui` is the exception: when it fails, the launch preparation fails, the main window shows 「界面组件无法使用」 with the reason, and config.json is not written. A packaged app serves pages only from `web-ui` and never reads the repo's `web/dist`.
 
-Reasons include `componentMissing`, `manifestInvalid`, `manifestMismatch`, `entrypointMissing`, and `requirementUnmet`. An unmet dependency also marks a component as missing. For example, missing `runtime.python` marks `agentd` with `requirementUnmet`. In the split layout, a failed import logs the import reason, such as `treeMismatch`. For a rejected external component, `missing_components` records it as `componentMissing`.
+Reasons include `componentMissing`, `manifestInvalid`, `manifestMismatch`, `entrypointMissing`, and `requirementUnmet`. An unmet dependency also marks a component as missing. For example, missing `runtime.python` marks `agentd` with `requirementUnmet`.
 
 The menu bar shows one row per subprocess. The renderer is labeled 「角色」, and agentd is labeled 「后台」.
 
@@ -114,7 +73,7 @@ The menu bar shows one row per subprocess. The renderer is labeled 「角色」,
 
 The host restarts crashed subprocesses with backoff and marks them as failed after five crashes in 300 seconds. Renderer exit code 78 (package and program version mismatch) or 69 (GPU unavailable) goes directly to the failed state.
 
-## 6. Run components independently
+## 5. Run components independently
 
 The commands below can run without other release components installed. `<python>` means `bin/agentic-complex-python` from runtime.python, or `agent/.venv/bin/python -I -B` in the checkout. `<agentd>` means the agentd component's `payload/`. In the checkout, the launcher is `app/Resources/agentd_launcher.py` and the Python source directory is `agent/agentd`.
 
@@ -130,7 +89,7 @@ The commands below can run without other release components installed. `<python>
 
 Components exchange data through their defined interfaces. The `cross-paths` gate (`python3 -I tools/qa/check_paths.py --components`) checks shipping sources for direct paths into other components. `protocol/cross-paths.json` lists permitted exceptions and known cases to fix.
 
-## 7. Packaging internals
+## 6. Packaging internals
 
 ### Release tools
 
@@ -140,7 +99,6 @@ The release entry point is `bash app/build_app.sh`, which calls `tools/release/r
 - `package_app.py`: assembles `Agentic Complex.app` and the C11 components, and writes `source-manifest.json` and `staging-manifest.json`.
 - `build_components.py`: stages each component's payload before signing and writes its `component.json` after signing.
 - `component_manifest.py`: writes component manifests and composition locks, and computes payload tree hashes (`hash <dir>` prints one tree hash).
-- `compare_layouts.py`: compares the two layouts; see [§3](#3-compare-layouts).
 - `harness_runtime.py`: prepares and validates the harness runtime (Python dependencies, Pi and Node); see [harness runtime](#harness-runtime) below.
 - `inventory_app.py`: the signed app's file list `bundle-manifest.json`.
 - `source_fingerprint.py`, `gate_receipt.py`: which files the release is built from (`shipping_path`: what ships plus the release tools), their source fingerprint, and gate receipts, written by `tools/qa/gate.py` and checked by `release.py`.

@@ -1,5 +1,4 @@
 """artifact_smoke.py against an ad-hoc signed stub .app; no real Companion is launched."""
-import hashlib
 import http.server
 import json
 import os
@@ -59,7 +58,7 @@ def write(path, text, mode=None):
     if mode: path.chmod(mode)
 
 
-def stub_app(root, fingerprint=F, hello=True, reap=True, layout='portable', sockets=True, library=LIBRARY):
+def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True, library=LIBRARY):
     app = root / 'Agentic Complex.app'
     contents = app / 'Contents'
     resources = contents / 'Resources'
@@ -67,7 +66,7 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, layout='portable', sock
     (contents / 'Info.plist').write_bytes(plistlib.dumps(dict(CFBundleIdentifier='local.agenticcomplex.smoke-stub', CFBundlePackageType='APPL',
         CFBundleExecutable='AgenticComplex', LSUIElement=True, AgenticComplexBuildFingerprint=fingerprint)))
     write(resources / 'distribution.json', json.dumps(dict(schema='endfield-distribution/v3', id='local.agenticcomplex.smoke-stub',
-        layout=layout, buildVersion='20261126.1',
+        layout='portable', buildVersion='20261126.1',
         defaultCharacter=json.loads((library / 'current.json').read_text()).get('default_character'), port=48813)))
     write(resources / 'stub-current.json', (library / 'current.json').read_text())
     components = resources / 'components'
@@ -115,18 +114,7 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, layout='portable', sock
         if placed:
             for source, destination in placed.items(): shutil.move(payload / source, contents / destination)
             shutil.rmtree(payload)
-    if layout == 'portable':
-        component_manifest.write_lock(resources / 'composition.lock.json', layout, host, refs)
-    else:
-        external = root / 'components'; external.mkdir()
-        index = []
-        for ref in refs:
-            if ref['id'] in ('renderer', 'web-ui'): continue
-            shutil.move(components / ref['id'], external / ref['id'])
-            index.append({key: ref[key] for key in ('id', 'version', 'tree_sha256')} | {'dir': ref['id'],
-                'manifest_sha256': hashlib.sha256((external / ref['id'] / 'component.json').read_bytes()).hexdigest()})
-        write(external / 'index.json', json.dumps(dict(schema='endfield-components-index/v1', components=index)))
-        shutil.copy2(external / 'index.json', resources / 'components-index.json')
+    component_manifest.write_lock(resources / 'composition.lock.json', 'portable', host, refs)
     subprocess.run(['codesign', '--force', '--deep', '-s', '-', str(app)], check=True, capture_output=True)
     return app
 
@@ -174,14 +162,12 @@ class ArtifactSmokeTests(unittest.TestCase):
             return self.smoke(app, port=48812, **timeouts)
 
     def test_stub_app_passes(self):
-        for layout in ('portable', 'split'):
-            with self.subTest(layout=layout):
-                result = self.smoke(stub_app(self.root / layout, layout=layout))
-                self.assertEqual(result['result'], 'PASS', result)
-                self.assertEqual(result['layout'], layout)
-                self.assertEqual(result['leftover'], [])
-                self.assertNotIn('normal_launch', result)
-                self.assertFalse(Path(result['support_dir']).exists())
+        result = self.smoke(stub_app(self.root))
+        self.assertEqual(result['result'], 'PASS', result)
+        self.assertEqual(result['layout'], 'portable')
+        self.assertEqual(result['leftover'], [])
+        self.assertNotIn('normal_launch', result)
+        self.assertFalse(Path(result['support_dir']).exists())
 
     def test_main_writes_the_result_and_exits_zero(self):
         app, output = stub_app(self.root), self.root / 'smoke.json'
@@ -242,64 +228,34 @@ class ArtifactSmokeTests(unittest.TestCase):
         self.assertEqual(result['result'], 'FAIL')
         self.assertIn('codesign', result['error'])
 
-    def test_split_component_hash_mismatch_fails_before_launch(self):
-        for damage in ('payload', 'index', 'manifest'):
-            with self.subTest(damage=damage):
-                app = stub_app(self.root / damage, layout='split')
-                external = app.parent / 'components'
-                if damage == 'payload':
-                    (external / 'harness.pi/payload/node/bin/node').write_text('changed bytes')
-                elif damage == 'index':
-                    path = external / 'index.json'
-                    doc = json.loads(path.read_text())
-                    next(row for row in doc['components'] if row['id'] == 'harness.pi')['tree_sha256'] = '0' * 64
-                    path.write_text(json.dumps(doc))
-                else:
-                    path = external / 'harness.pi/component.json'
-                    doc = json.loads(path.read_text()); doc['tree_sha256'] = '0' * 64
-                    path.write_text(json.dumps(doc))
-                with mock.patch.object(artifact_smoke, 'launch', side_effect=AssertionError('launched')):
-                    result = self.smoke(app, port=artifact_smoke.PORT)
-                self.assertEqual(result['result'], 'FAIL')
-                self.assertEqual(result['layout'], 'split')
-                expected = {'payload': 'component harness.pi tree_sha256 mismatch',
-                            'manifest': 'component manifest mismatch: harness.pi', 'index': 'external component index mismatch'}
-                self.assertIn(expected[damage], result['error'])
-
     def test_config_points_into_the_bundle_and_a_temp_support_dir(self):
-        for layout in ('portable', 'split'):
-            with self.subTest(layout=layout):
-                app, support = stub_app(self.root / layout, layout=layout), self.root / (layout + '-support')
-                config = artifact_smoke.build_config(app, support)
-                resources = app / 'Contents/Resources'
-                payloads = {}
-                source = resources / 'components' if layout == 'portable' else app.parent / 'components'
-                for id in ('agentd', 'runtime.python', 'harness.pi', 'characters.fixture'):
-                    manifest = json.loads((source / id / 'component.json').read_text())
-                    installed = source / id if layout == 'portable' else support / 'components' / id / (
-                        manifest['version'] + '-' + manifest['tree_sha256'][:8])
-                    payloads[id] = installed / 'payload'
-                    self.assertEqual(component_manifest.tree_sha256(payloads[id]), manifest['tree_sha256'])
-                    self.assertEqual((installed / 'component.json').read_bytes(), (source / id / 'component.json').read_bytes())
-                self.assertEqual((config['agentd_dir'], config['python'], config['agentd_launcher'], config['avatar_executable']),
-                    (str(payloads['agentd'] / 'agentd'), str(payloads['runtime.python'] / 'bin/python'),
-                     str(payloads['agentd'] / 'agentd_launcher.py'), str(app / 'Contents/MacOS/AgenticComplexMetalAvatar')))
-                self.assertEqual(config['harness_sites'], {'harness.pi': str(payloads['harness.pi'])})
-                catalog_path = Path(config['character_catalog'])
-                self.assertTrue(catalog_path.is_relative_to(support))
-                self.assertEqual(catalog_path.name, 'current.json')
-                self.assertEqual(catalog_path.read_bytes(), (LIBRARY / 'current.json').read_bytes())
-                catalog = json.loads(catalog_path.read_text())
-                self.assertTrue((catalog_path.parent / catalog['native_bundle']['file']).is_file())
-                for row in catalog['characters']:
-                    self.assertTrue((catalog_path.parent / row['definition']['file']).is_file())
-                self.assertFalse((resources / 'characters').exists())
-                self.assertEqual((resources / 'composition.lock.json').exists(), layout == 'portable')
-                self.assertEqual((config['agentd_port'], config['support_dir'], config['agentd_state_dir']),
-                    (48811, str(support), str(support / 'agentd')))
-                self.assertNotIn('services', config)
-                self.assertFalse(any(v for k, v in config.items() if k.startswith('share_')))
-                self.assertNotIn('dev_resources', config)
+        app, support = stub_app(self.root), self.root / 'support'
+        config = artifact_smoke.build_config(app, support)
+        resources = app / 'Contents/Resources'
+        payloads = {}
+        for id in ('agentd', 'runtime.python', 'harness.pi', 'characters.fixture'):
+            manifest = json.loads((resources / 'components' / id / 'component.json').read_text())
+            payloads[id] = resources / 'components' / id / 'payload'
+            self.assertEqual(component_manifest.tree_sha256(payloads[id]), manifest['tree_sha256'])
+        self.assertEqual((config['agentd_dir'], config['python'], config['agentd_launcher'], config['avatar_executable']),
+            (str(payloads['agentd'] / 'agentd'), str(payloads['runtime.python'] / 'bin/python'),
+             str(payloads['agentd'] / 'agentd_launcher.py'), str(app / 'Contents/MacOS/AgenticComplexMetalAvatar')))
+        self.assertEqual(config['harness_sites'], {'harness.pi': str(payloads['harness.pi'])})
+        catalog_path = Path(config['character_catalog'])
+        self.assertTrue(catalog_path.is_relative_to(support))
+        self.assertEqual(catalog_path.name, 'current.json')
+        self.assertEqual(catalog_path.read_bytes(), (LIBRARY / 'current.json').read_bytes())
+        catalog = json.loads(catalog_path.read_text())
+        self.assertTrue((catalog_path.parent / catalog['native_bundle']['file']).is_file())
+        for row in catalog['characters']:
+            self.assertTrue((catalog_path.parent / row['definition']['file']).is_file())
+        self.assertFalse((resources / 'characters').exists())
+        self.assertTrue((resources / 'composition.lock.json').exists())
+        self.assertEqual((config['agentd_port'], config['support_dir'], config['agentd_state_dir']),
+            (48811, str(support), str(support / 'agentd')))
+        self.assertNotIn('services', config)
+        self.assertFalse(any(v for k, v in config.items() if k.startswith('share_')))
+        self.assertNotIn('dev_resources', config)
 
     def test_companion_port_is_refused(self):
         with self.assertRaisesRegex(ValueError, '48800'):

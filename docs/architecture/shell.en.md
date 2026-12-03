@@ -7,7 +7,7 @@
 ## What the shell does
 
 - Pages are served over the custom scheme `agentic-complex-ui://app/`; the CSP is in `src/common/ui.ts`. The main window loads `main.html` and the desktop panels load `stack.html`. When the page files are missing, the main window shows the 界面文件缺失 (UI files missing) page and the tray keeps working.
-- The tray menu lists the state of each child process; the row texts are in [release components §5](../components.en.md#5-missing-components).
+- The tray menu lists the state of each child process; the row texts are in [release components §4](../components.en.md#4-missing-components).
 - `window.agenticComplex` in a page sends each op to the main process over IPC. The main process checks the surface and op name against `protocol/ui-bridge/ops.json` and hands the op to its handler in `src/main/ops/`. An op the surface may not use answers `op_not_allowed`; an op without a handler answers `not_implemented`.
 
 ## Source layout
@@ -15,7 +15,7 @@
 | Directory | Contents |
 |---|---|
 | `src/common/` | Pure logic both ends share: op checks and dispatch, the in-page bridge, C3 framing, placement, settings and hot keys, the card source, the desktop panel layout rules |
-| `src/main/` | The main process: `index.ts` (windows, tray, scheme, IPC), plus agentd and renderer supervision, the C3 end, placement and component import |
+| `src/main/` | The main process: `index.ts` (windows, tray, scheme, IPC), plus agentd and renderer supervision, the C3 end, placement and component resolution |
 | `src/main/ops/` | One file per op namespace; handlers touch Electron only through `OpsContext` in `context.ts`, which tests replace with fakes |
 | `src/main/desktop/` | The desktop panel windows and their assembly |
 | `src/main/preview/` | The character page preview: session, clip choice and the window side |
@@ -48,7 +48,7 @@
 
 A `Contents/Resources/distribution.json` means a launch from the app bundle (`src/main/packaged.ts`); without it the shell runs as from the repository. From the app bundle:
 
-1. config.json is in the support directory. The split layout first imports `components/` beside the app into the support directory, then resolves the composition lock.
+1. config.json is in the support directory.
 2. The first launch composes the seed character library `character-libraries/seed-<build>` with `character_tool.py compose`, the build being `buildVersion` in `distribution.json`. A new build is migrated with `distribution_seed.py`. Without the agentd, runtime.python or character components nothing is composed and config.json records `character_library_missing`.
 3. A new config.json gets the defaults; an existing one keeps the user's settings. Each launch recomputes `avatar_app`, the component paths and `missing_components`, checks the whole file with `parseConfig`, and replaces it atomically (mode 0600) only when it changed.
 4. Pages come from the web-ui component's `ui/`, and the helper is `Contents/MacOS/ac-helper`.

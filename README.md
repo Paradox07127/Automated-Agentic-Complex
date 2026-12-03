@@ -174,14 +174,11 @@ npm --prefix web run dev
 
 访问 `/main.html#/overview`，前端会自动切换为内置 Fake Bridge 与 Mock 数据。详情见[网页 UI](docs/architecture/web-ui.md)。
 
-### 5. 完整构建与两种发行布局
+### 5. 完整构建
 
 macOS 唯一正式打包入口为 `bash app/build_app.sh`（须在干净的 `main` 提交上执行，并具备匹配的 `commit` 或 `release` 档通过门禁回执；本机存在私有发布配置时优先使用它，否则使用公开配置 `app/packaging/release.json`）。公开发行配置默认不携带角色库（`character_catalog` 为 `null`），安装启动后可在「角色 › 导入」或使用 `characters/sample-library/packages/aide/<sha256>/` 导入纯文字示例角色。
 
-| 布局 | 命令 | 产物 |
-|---|---|---|
-| `portable`（默认） | `bash app/build_app.sh` | 单个自包含全部组件的 `Agentic Complex.app` |
-| `split` | `bash app/build_app.sh --layout split` | 仅含 `host`、`renderer`、`web-ui` 的 `Agentic Complex.app`，以及旁边的 `components/` 目录（首次启动时导入） |
+`bash app/build_app.sh` 产出单个自包含全部组件的 `Agentic Complex.app`。
 
 - 构建前可用 `bash app/build_app.sh --check` 预检前提条件；通过门禁执行器打包使用 `python3 -I tools/qa/gate_daemon.py pack`。
 - 首次启动会进入设置向导，引导开启角色、试用按住说话、设置称呼与接入编码会话；每一步都可跳过，之后可在「设置 › 关于」重新打开向导。

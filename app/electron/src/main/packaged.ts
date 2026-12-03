@@ -16,7 +16,7 @@ import { appendLog } from './log.ts';
 import { configText } from './ops/settings.ts';
 import { pythonFlags } from './platform/index.ts';
 
-interface Distribution { id: string; layout: 'portable' | 'split'; port: number; buildVersion: string; defaultCharacter: string | null }
+interface Distribution { id: string; port: number; buildVersion: string; defaultCharacter: string | null }
 
 /** `Resources/distribution.json`; null without one. Throws for one that does not decode or pass the checks. */
 function distribution(resources: string): Distribution | null {
@@ -30,14 +30,14 @@ function distribution(resources: string): Distribution | null {
   }
   const o = asObject(m) ?? {};
   const { id, layout, port, buildVersion } = o, defaultCharacter = o.defaultCharacter ?? null;
-  if (o.schema !== 'endfield-distribution/v3' || (layout !== 'portable' && layout !== 'split')
+  if (o.schema !== 'endfield-distribution/v3' || layout !== 'portable'
     || typeof id !== 'string' || !/^[a-z0-9][a-z0-9.-]{0,79}$/.test(id)
     || typeof port !== 'number' || !Number.isInteger(port) || port < 1024 || port > 65535
     || typeof buildVersion !== 'string' || !/^[0-9A-Za-z][0-9A-Za-z.-]{0,63}$/.test(buildVersion)
     || (defaultCharacter !== null && typeof defaultCharacter !== 'string')) {
     throw new ConfigError('无效的发行配置');
   }
-  return { id, layout, port, buildVersion, defaultCharacter };
+  return { id, port, buildVersion, defaultCharacter };
 }
 
 /** A packaged app's (it has `Resources/distribution.json`) `Contents`, on Windows its portable directory; else null. */
@@ -134,7 +134,7 @@ const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex')
 type PackagedOptions = { resources: string; supportBase: string; agentdStateDir: string; platform: ShellPlatform };
 
 /**
- * After the instance lock: imports and resolves the components, seeds or migrates the character library,
+ * After the instance lock: resolves the components, seeds or migrates the character library,
  * and writes config.json: managed paths recomputed on every launch, user settings and a user's catalog kept, the old file
  * backed up first. Throws ConfigError when the components, the seed or the prospective config are unusable; config.json is
  * unchanged then. Null without distribution.json. `agentdStateDir` is the app's own id's; another id's is `agentd-<id>` beside it.
@@ -172,7 +172,7 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts, progress:
   chmodSync(support, 0o700);
   // The .app bundle; on Windows the portable directory.
   const avatar = platform === 'windows' ? dirname(resources) : dirname(dirname(resources));
-  const resolved = prepareComponents({ resources, support, layout: manifest.layout, platform });
+  const resolved = prepareComponents({ resources, platform });
   const webUI = resolved.webUI;
   if (webUI === null) {
     throw new ConfigError(`界面组件无法使用：web-ui ${resolved.missing['web-ui']}。请重新下载完整的安装包；便携版请完整解压后再打开。`);

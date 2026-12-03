@@ -1,5 +1,5 @@
-// C11 composition locks, component manifests and the split import index as the shell reads them, the failure reasons, and what a missing component does
-// to the supervised children (docs/components.md §5). Reading files and the tree hash are src/main/components.ts's.
+// C11 composition locks and component manifests as the shell reads them, the failure reasons, and what a missing component does
+// to the supervised children (docs/components.md §4). Reading files is src/main/components.ts's.
 import { type Backoff, type ChildState, crashState, failedState } from './agentd.ts';
 import type { Failure } from './c3.ts';
 import type { Config, ShellPlatform } from './config.ts';
@@ -24,27 +24,13 @@ export class ComponentFailure extends Error {
   }
 }
 
-/** The import's failures that `Reason` has no value for; they are logged, never written to `missing_components`. */
-export class ImportFailure extends Error {
-  /** null when `index.json` as a whole is unreadable or malformed. */
-  readonly component: string | null;
-  readonly reason: 'indexInvalid' | 'treeMismatch';
-
-  constructor(component: string | null, reason: 'indexInvalid' | 'treeMismatch') {
-    super(`${component ?? 'index.json'} ${reason}`);
-    this.component = component;
-    this.reason = reason;
-  }
-}
-
-export interface LockEntry { id: string; version: string; sha256: string; placement: 'bundle' | 'support' }
-export interface Lock { edition: 'portable' | 'split'; platform: string; host: LockEntry; components: LockEntry[] }
+export interface LockEntry { id: string; version: string; sha256: string }
+export interface Lock { platform: string; host: LockEntry; components: LockEntry[] }
 export interface Manifest {
   id: string; version: string; sha256: string; platform: string; files: number; bytes: number;
   entrypoints: Record<string, string>; provides: Record<string, string>; requires: Record<string, string>;
   placed: Record<string, string>;
 }
-export interface IndexEntry { id: string; version: string; sha256: string; manifestSHA256: string; dir: string }
 
 /** C11 `platform`: a lock or manifest for another one than the running OS's does not load. */
 export type ComponentPlatform = 'macos-arm64' | 'windows-x64';
@@ -52,9 +38,6 @@ export type ComponentPlatform = 'macos-arm64' | 'windows-x64';
 export function componentPlatform(os: ShellPlatform): ComponentPlatform {
   return os === 'windows' ? 'windows-x64' : 'macos-arm64';
 }
-
-/** The components a split app keeps inside itself; the index may not list them. */
-export const BUNDLED = ['host', 'renderer', 'web-ui'];
 
 const whole = (re: RegExp) => (s: unknown): s is string => typeof s === 'string' && re.test(s);
 export const isID = whole(/^[a-z][a-z0-9._-]{0,63}$/);
@@ -98,14 +81,13 @@ function isTimestamp(s: unknown): boolean {
     && t.getUTCMinutes() === mi && t.getUTCSeconds() === se;
 }
 
-/** `composition.lock.json` for `platform`; throws `lockInvalid`, naming the entry when one is at fault. */
+/** The app's portable `composition.lock.json` for `platform`; throws `lockInvalid`, naming the entry when one is at fault. */
 export function parseLock(text: string, platform: ComponentPlatform): Lock {
   const doc = json(text);
-  if (!isObject(doc) || doc.schema !== 'endfield-composition/v1' || (doc.edition !== 'portable' && doc.edition !== 'split')
+  if (!isObject(doc) || doc.schema !== 'endfield-composition/v1' || doc.edition !== 'portable'
     || doc.platform !== platform || !isTimestamp(doc.created_at)) {
     throw new ComponentFailure(null, 'lockInvalid');
   }
-  const edition = doc.edition;
   const host = identity(doc.host);
   if (host === null) throw new ComponentFailure(isObject(doc.host) && typeof doc.host.id === 'string' ? doc.host.id : null, 'lockInvalid');
   if (!Array.isArray(doc.components)) throw new ComponentFailure(null, 'lockInvalid');
@@ -113,12 +95,11 @@ export function parseLock(text: string, platform: ComponentPlatform): Lock {
   for (const item of doc.components as unknown[]) {
     const ref = identity(item);
     if (ref === null) throw new ComponentFailure(isObject(item) && typeof item.id === 'string' ? item.id : null, 'lockInvalid');
-    const placement = edition === 'portable' || ref.id === 'renderer' || ref.id === 'web-ui' ? 'bundle' : 'support';
-    if (ids.has(ref.id) || (item as Obj).placement !== placement) throw new ComponentFailure(ref.id, 'lockInvalid');
+    if (ids.has(ref.id) || (item as Obj).placement !== 'bundle') throw new ComponentFailure(ref.id, 'lockInvalid');
     ids.add(ref.id);
-    components.push({ ...ref, placement });
+    components.push(ref);
   }
-  return { edition, platform, host: { ...host, placement: 'bundle' }, components };
+  return { platform, host, components };
 }
 
 /** A `component.json` whose fields are all well-formed for `platform`; null otherwise. */
@@ -139,24 +120,6 @@ export function parseManifest(text: string, platform: ComponentPlatform): Manife
     placed = map;
   }
   return { ...id, platform, files: doc.files, bytes: doc.bytes, entrypoints, provides, requires, placed };
-}
-
-/** The split app's import index `components/index.json`; throws `indexInvalid`, naming the entry when one is at fault. */
-export function parseIndex(text: string): IndexEntry[] {
-  const doc = json(text);
-  if (!isObject(doc) || doc.schema !== 'endfield-components-index/v1' || !Array.isArray(doc.components)) {
-    throw new ImportFailure(null, 'indexInvalid');
-  }
-  const ids = new Set(BUNDLED);
-  return (doc.components as unknown[]).map((item) => {
-    const o = isObject(item) ? item : {};
-    if (!isID(o.id) || !isVersion(o.version) || !isSHA256(o.tree_sha256) || typeof o.dir !== 'string' || !isRelative(o.dir)
-      || !isSHA256(o.manifest_sha256) || ids.has(o.id)) {
-      throw new ImportFailure(typeof o.id === 'string' ? o.id : null, 'indexInvalid');
-    }
-    ids.add(o.id);
-    return { id: o.id, version: o.version, sha256: o.tree_sha256, manifestSHA256: o.manifest_sha256, dir: o.dir };
-  });
 }
 
 /**

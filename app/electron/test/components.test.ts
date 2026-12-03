@@ -1,20 +1,17 @@
-// C11 resolution, import and tree hash, the
-// config.json fields a packaged launch writes, the renderer's failure states and each child's preflight state.
+// C11 resolution, the config.json fields a packaged launch writes, the renderer's failure states and each child's
+// preflight state.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { Backoff, preflightFailure } from '../src/common/agentd.ts';
 import {
-  ComponentFailure, componentPlatform, ImportFailure, parseIndex, parseLock, parseManifest, rendererExit, rendererPreflight,
+  ComponentFailure, componentPlatform, parseLock, parseManifest, rendererExit, rendererPreflight,
 } from '../src/common/components.ts';
-import { ConfigError, parseConfig } from '../src/common/config.ts';
-import { type Composition, installComponents, prepareComponents, resolveComponents, setComposition, treeHash } from '../src/main/components.ts';
+import { parseConfig } from '../src/common/config.ts';
+import { type Composition, prepareComponents, resolveComponents, setComposition } from '../src/main/components.ts';
 import { loadConfig } from '../src/main/config.ts';
-import { flushLogs } from '../src/main/log.ts';
 import { readObject, writeObject } from '../src/main/ops/settings.ts';
 import { slotText } from '../src/main/ops/supervisor.ts';
 
@@ -33,13 +30,6 @@ function temp(t: { after: (fn: () => void) => void }): string {
   const dir = mkdtempSync(join(tmpdir(), 'components-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
-}
-
-/** tools/release/component_manifest.py's tree hash, the build's reference. */
-function pythonTreeHash(dir: string): string {
-  // Windows has no python3; the gate gives the host's Python as AGENTD_PYTHON.
-  const python = process.platform === 'win32' ? process.env.AGENTD_PYTHON ?? 'python' : 'python3';
-  return execFileSync(python, ['-I', join(REPO, 'tools/release/component_manifest.py'), 'hash', dir], { encoding: 'utf8' }).trim();
 }
 
 interface Spec {
@@ -92,12 +82,7 @@ function portableApp(root: string, skip: string[] = [], platform = 'macos-arm64'
 const missingOf = (failures: ComponentFailure[]) => Object.fromEntries(failures.map((f) => [f.component, f.reason]));
 
 test('the C11 examples: the ok ones parse, the bad ones fail with the reader reason', () => {
-  for (const name of ['ok-portable.composition.lock.json', 'ok-split.composition.lock.json']) {
-    assert.equal(parseLock(example(name), 'macos-arm64').host.id, 'host', name);
-  }
-  assert.deepEqual(parseLock(example('ok-split.composition.lock.json'), 'macos-arm64').components.map((c) => [c.id, c.placement]),
-    [['agentd', 'support'], ['browser', 'support'], ['characters.aster', 'support'], ['harness.pi', 'support'],
-      ['renderer', 'bundle'], ['runtime.python', 'support'], ['web-ui', 'bundle']]);
+  assert.equal(parseLock(example('ok-portable.composition.lock.json'), 'macos-arm64').host.id, 'host');
   for (const name of ['bad-duplicate-id.json', 'bad-placement.json']) {
     assert.throws(() => parseLock(example(name), 'macos-arm64'), (e) => e instanceof ComponentFailure && e.reason === 'lockInvalid', name);
   }
@@ -122,45 +107,11 @@ test('the C11 examples: the ok ones parse, the bad ones fail with the reader rea
     { requires: { 'runtime.python': '>=3' } }, { provides: { c6: '1' } }, { placed: {} }, { platform: 'windows-x64' }]) {
     assert.equal(parseManifest(JSON.stringify({ ...agentd, ...bad }), 'macos-arm64'), null, JSON.stringify(bad));
   }
-
-  assert.deepEqual(parseIndex(example('ok-index.json')).map((e) => e.dir),
-    ['agentd', 'browser', 'characters.aster', 'harness.pi', 'runtime.python']);
-  assert.throws(() => parseIndex(example('bad-index-dir.json')), (e) => e instanceof ImportFailure && e.reason === 'indexInvalid');
-  const index = JSON.parse(example('ok-index.json'));
-  assert.throws(() => parseIndex(JSON.stringify({ ...index, components: [{ ...index.components[0], id: 'renderer' }] })),
-    (e) => e instanceof ImportFailure && e.component === 'renderer');
-});
-
-test('treeHash matches the build tool on files, exec bits, links and the excluded entries', (t) => {
-  const root = join(temp(t), 'payload');
-  write(join(root, 'component.json'), 'not hashed at the root');
-  write(join(root, 'sub/component.json'), 'hashed below it');
-  write(join(root, 'bin/tool'), '#!/bin/sh\n', 0o755);
-  write(join(root, 'Zeta.txt'), 'z');
-  write(join(root, 'zeta/ä.txt'), 'umlaut');
-  write(join(root, 'zeta/b.txt'), 'b');
-  write(join(root, '.hidden'), 'h');
-  write(join(root, '.DS_Store'), 'x');
-  write(join(root, 'deep/__pycache__/m.pyc'), 'x');
-  symlinkSync('../missing/target', join(root, 'zeta/link'));
-  symlinkSync('bin', join(root, 'dirlink'));
-  const tree = treeHash(root);
-  assert.equal(tree.sha256, pythonTreeHash(root));
-  assert.deepEqual([tree.files, tree.bytes], [8, 34]);
-  // Windows files have no exec bits for chmod to set.
-  if (process.platform !== 'win32') {
-    chmodSync(join(root, 'Zeta.txt'), 0o744);
-    assert.notEqual(treeHash(root).sha256, tree.sha256);
-    assert.equal(treeHash(root).sha256, pythonTreeHash(root));
-  }
-  const empty = join(dirname(root), 'empty');
-  mkdirSync(empty);
-  assert.equal(treeHash(empty).sha256, 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
 });
 
 test('a complete portable composition resolves every component and its entrypoints', (t) => {
   const app = portableApp(temp(t));
-  const { components, failures } = resolveComponents(app.lock, app.bundle, join(app.support, 'components'), 'macos-arm64');
+  const { components, failures } = resolveComponents(app.lock, app.bundle, 'macos-arm64');
   assert.deepEqual(failures, []);
   assert.deepEqual(components.map((c) => c.id), ['host', 'renderer', 'web-ui', 'runtime.python', 'agentd']);
   const renderer = components.find((c) => c.id === 'renderer')!;
@@ -171,7 +122,7 @@ test('a complete portable composition resolves every component and its entrypoin
 
 test('each failing component gets its reason; one that requires it is requirementUnmet', (t) => {
   const missingPython = portableApp(join(temp(t), 'a'), ['runtime.python']);
-  let r = resolveComponents(missingPython.lock, missingPython.bundle, join(missingPython.support, 'components'), 'macos-arm64');
+  let r = resolveComponents(missingPython.lock, missingPython.bundle, 'macos-arm64');
   assert.deepEqual(missingOf(r.failures), { 'runtime.python': 'componentMissing', agentd: 'requirementUnmet' });
   // The host runs without the C6 provider; that provider is already missing.
   assert.deepEqual(r.components.map((c) => c.id), ['host', 'renderer', 'web-ui']);
@@ -180,18 +131,18 @@ test('each failing component gets its reason; one that requires it is requiremen
   write(join(app.bundle, 'web-ui/component.json'), '{"schema": "endfield-component/v1"}');
   write(join(app.bundle, 'renderer/component.json'), manifest('renderer', { sha: SHA('9'), entrypoints: {} }));
   rmSync(join(app.bundle, 'agentd/payload/agentd_launcher.py'));
-  r = resolveComponents(app.lock, app.bundle, join(app.support, 'components'), 'macos-arm64');
+  r = resolveComponents(app.lock, app.bundle, 'macos-arm64');
   assert.deepEqual(missingOf(r.failures), { 'web-ui': 'manifestInvalid', renderer: 'manifestMismatch', agentd: 'entrypointMissing' });
 
   // An entrypoint that leaves the payload through a link does not count.
   const escaping = portableApp(join(temp(t), 'c'));
   rmSync(join(escaping.bundle, 'agentd/payload/agentd_launcher.py'));
   symlinkSync(join(escaping.contents, 'MacOS/AgenticComplex'), join(escaping.bundle, 'agentd/payload/agentd_launcher.py'));
-  r = resolveComponents(escaping.lock, escaping.bundle, join(escaping.support, 'components'), 'macos-arm64');
+  r = resolveComponents(escaping.lock, escaping.bundle, 'macos-arm64');
   assert.deepEqual(missingOf(r.failures), { agentd: 'entrypointMissing' });
 
   const noHost = portableApp(join(temp(t), 'd'), ['host']);
-  assert.throws(() => resolveComponents(noHost.lock, noHost.bundle, join(noHost.support, 'components'), 'macos-arm64'),
+  assert.throws(() => resolveComponents(noHost.lock, noHost.bundle, 'macos-arm64'),
     (e) => e instanceof ComponentFailure && e.component === 'host' && e.reason === 'componentMissing');
 });
 
@@ -206,15 +157,15 @@ test('the host runs without an interface only when a failed component provides i
   write(unrelated.lock, JSON.stringify(lock));
   write(join(unrelated.bundle, 'characters.aster/component.json'), manifest('characters.aster', { sha: SHA('b'), entrypoints: { definition: 'character.json' } }));
   mkdirSync(join(unrelated.bundle, 'characters.aster/payload'));
-  assert.throws(() => resolveComponents(unrelated.lock, unrelated.bundle, join(unrelated.support, 'components'), 'macos-arm64'), hostUnmet);
+  assert.throws(() => resolveComponents(unrelated.lock, unrelated.bundle, 'macos-arm64'), hostUnmet);
 
   // The C6 provider whose entrypoint is gone, or whose manifest cannot be read, still lets the host run.
   const provider = portableApp(join(temp(t), 'b'));
   rmSync(join(provider.bundle, 'agentd/payload/agentd_launcher.py'));
-  let r = resolveComponents(provider.lock, provider.bundle, join(provider.support, 'components'), 'macos-arm64');
+  let r = resolveComponents(provider.lock, provider.bundle, 'macos-arm64');
   assert.deepEqual(missingOf(r.failures), { agentd: 'entrypointMissing' });
   const unread = portableApp(join(temp(t), 'c'), ['agentd']);
-  r = resolveComponents(unread.lock, unread.bundle, join(unread.support, 'components'), 'macos-arm64');
+  r = resolveComponents(unread.lock, unread.bundle, 'macos-arm64');
   assert.deepEqual(missingOf(r.failures), { agentd: 'componentMissing' });
 });
 
@@ -223,7 +174,7 @@ test('prepare writes missing_components and empty paths into config.json, and th
   const configPath = join(app.support, 'config.json');
   write(configPath, JSON.stringify({ agentd_port: 48999, support_dir: app.support, mute: true,
     agentd_dir: '/old', python: '/old/python', characters: [{ id: 'aster', name: '示例甲', avatar_app: '/Old.app' }] }));
-  const composition = prepareComponents({ resources: app.resources, support: app.support, layout: 'portable', platform: 'mac' });
+  const composition = prepareComponents({ resources: app.resources, platform: 'mac' });
   assert.deepEqual(composition.missing, { agentd: 'componentMissing' });
   // The supervisor checks a ready agentd's c6_contract against it.
   assert.deepEqual(composition.hostRequires, { C6: '1' });
@@ -245,49 +196,8 @@ test('prepare writes missing_components and empty paths into config.json, and th
   assert.equal(rendererPreflight(config), null);
 
   const whole = portableApp(join(app.support, '..', 'whole'));
-  writeComposition(prepareComponents({ resources: whole.resources, support: app.support, layout: 'portable', platform: 'mac' }));
+  writeComposition(prepareComponents({ resources: whole.resources, platform: 'mac' }));
   assert.equal('missing_components' in JSON.parse(readFileSync(configPath, 'utf8')), false);
-});
-
-test('a split import installs checked copies, logs the ones that fail and writes the lock', async (t) => {
-  const root = temp(t), source = join(root, 'components'), support = join(root, 'support');
-  const app = portableApp(root);
-  const entries: { id: string; version: string; tree_sha256: string; manifest_sha256: string; dir: string }[] = [];
-  const external = (id: string, version: string, files: Record<string, string>, spec: Spec, tamper = false) => {
-    const payload = join(source, id, 'payload');
-    for (const [path, text] of Object.entries(files)) write(join(payload, path), text, path.startsWith('bin/') ? 0o755 : 0o644);
-    const tree = { sha256: pythonTreeHash(payload), files: Object.keys(files).length,
-      bytes: Object.values(files).reduce((n, s) => n + Buffer.byteLength(s), 0) };
-    write(join(source, id, 'component.json'), manifest(id, { ...spec, version }, tree));
-    if (tamper) write(join(payload, Object.keys(files)[0]!), 'changed after the build');
-    entries.push({ id, version, tree_sha256: tree.sha256, manifest_sha256: createHash('sha256').update(readFileSync(join(source, id, 'component.json'))).digest('hex'), dir: id });
-  };
-  external('runtime.python', '3.13.9', { 'bin/agentic-complex-python': '#!/bin/sh\n' }, { entrypoints: { python: 'bin/agentic-complex-python' } });
-  external('agentd', '1.0.0', { 'agentd_launcher.py': 'x', 'agentd/server.py': 'y' },
-    { entrypoints: { launcher: 'agentd_launcher.py' }, provides: { C6: '1' }, requires: { 'runtime.python': '3.13.9' } }, true);
-  write(join(source, 'index.json'), JSON.stringify({ schema: 'endfield-components-index/v1', components: entries }));
-  for (const id of ['runtime.python', 'agentd']) rmSync(join(app.bundle, id), { recursive: true });
-
-  write(join(app.resources, 'components-index.json'), readFileSync(join(source, 'index.json'), 'utf8'));
-  assert.deepEqual(installComponents(source, app.bundle, support, 'macos-arm64').failed, { agentd: 'treeMismatch' });
-  const python = entries[0]!;
-  const installed = join(support, 'components/runtime.python', `3.13.9-${python.tree_sha256.slice(0, 8)}`);
-  assert.equal(treeHash(join(installed, 'payload')).sha256, python.tree_sha256);
-  const lock = parseLock(readFileSync(join(support, 'components/composition.lock.json'), 'utf8'), 'macos-arm64');
-  assert.equal(lock.edition, 'split');
-  assert.deepEqual(lock.components.map((c) => [c.id, c.placement]),
-    [['renderer', 'bundle'], ['web-ui', 'bundle'], ['runtime.python', 'support'], ['agentd', 'support']]);
-
-  rmSync(join(app.resources, 'composition.lock.json'));
-  const composition = prepareComponents({ resources: app.resources, support, layout: 'split', platform: 'mac' });
-  assert.deepEqual(composition.missing, { agentd: 'componentMissing' });
-  assert.equal(composition.python, join(installed, 'payload/bin/agentic-complex-python'));
-  await flushLogs();
-  assert.match(readFileSync(join(support, 'logs/companion.log'), 'utf8'), /supervisor: component import failed: agentd treeMismatch/);
-
-  // A broken index stops the launch, even with the lock of an earlier launch there.
-  write(join(source, 'index.json'), '{');
-  assert.throws(() => prepareComponents({ resources: app.resources, support, layout: 'split', platform: 'mac' }), /组件导入失败/);
 });
 
 test('the lock and manifests are the running platform\'s: windows-x64 on Windows, macos-arm64 on macOS', (t) => {
@@ -301,18 +211,10 @@ test('the lock and manifests are the running platform\'s: windows-x64 on Windows
   assert.equal(parseManifest(JSON.stringify({ ...JSON.parse(agentd), platform: 'windows-x64' }), 'windows-x64')?.platform, 'windows-x64');
   assert.equal(parseManifest(agentd, 'windows-x64'), null);
 
-  const root = temp(t), app = portableApp(root, [], 'windows-x64'), support = join(root, 'support');
-  const { components, failures } = resolveComponents(app.lock, app.bundle, join(support, 'components'), 'windows-x64');
+  const app = portableApp(temp(t), [], 'windows-x64');
+  const { components, failures } = resolveComponents(app.lock, app.bundle, 'windows-x64');
   assert.deepEqual([components.length, failures], [5, []]);
-  assert.throws(() => resolveComponents(app.lock, app.bundle, join(support, 'components'), 'macos-arm64'), lockInvalid);
-  const source = join(root, 'components');
-  write(join(source, 'index.json'), JSON.stringify({ schema: 'endfield-components-index/v1', components: [] }));
-  write(join(app.resources, 'components-index.json'), readFileSync(join(source, 'index.json'), 'utf8'));
-  assert.deepEqual(installComponents(source, app.bundle, support, 'windows-x64').failed, {});
-  assert.equal(JSON.parse(readFileSync(join(support, 'components/composition.lock.json'), 'utf8')).platform, 'windows-x64');
-  // The split layout's components beside the app are a macOS bundle's.
-  assert.throws(() => prepareComponents({ resources: app.resources, support, layout: 'split', platform: 'windows' }),
-    (e) => e instanceof ConfigError && e.message === '无效的发行配置');
+  assert.throws(() => resolveComponents(app.lock, app.bundle, 'macos-arm64'), lockInvalid);
 });
 
 const baseConfig = (extra: Record<string, unknown>) => parseConfig(JSON.stringify({

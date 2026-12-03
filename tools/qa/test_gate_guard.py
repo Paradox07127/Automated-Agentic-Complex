@@ -14,7 +14,7 @@ BLOCKED = [
     'python3 -I tools/qa/gate.py --profile commit --checkout .',
     'python3 -I tools/qa/gate.py --profile=release',
     'timeout 900 python3 -I tools/qa/gate.py --profile commit --only a',
-    'bash app/build_app.sh --layout split',
+    'bash app/build_app.sh --skip-notarization',
     'app/build_app.sh',
     'agent/.venv/bin/python -I tools/release/release.py --check',
     'echo start; python3 "$CLAUDE_PROJECT_DIR/tools/qa/gate.py" --profile commit',

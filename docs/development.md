@@ -180,13 +180,13 @@ bash app/build_app.sh
 codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Complex.app"
 ```
 
-- `build_app.sh` 是唯一的 macOS 发行入口，读公开 profile `app/packaging/release.json`，最后一行 JSON 给出 app 路径。默认 `--layout portable` 只产出一个 `Agentic Complex.app`；`--layout split` 另在 app 旁边放 `components/`。两种版本旁边都只有 JSON 构建回执，不打 DMG。
-- 两种版本的组件、比对、安装和缺组件时的表现见 [components.md](components.md)。
+- `build_app.sh` 是唯一的 macOS 发行入口，读公开 profile `app/packaging/release.json`，最后一行 JSON 给出 app 路径。产出一个装着全部组件的 `Agentic Complex.app`，旁边只有 JSON 构建回执，不打 DMG。
+- 组件、安装和缺组件时的表现见 [components.md](components.md)。
 - **Windows（开发中）**：`tools/release/package_windows.py` 在 Windows 上生成 `Agentic Complex\` 目录并用 `vpk pack` 出安装包与便携 zip，细节见[发行组件 · Windows 便携版](components.md#windows-便携版)。
 - `release.py` 要求发行相关源码没有未提交改动，并要求同一份源码有 `commit` 或 `release` 档的通过回执。`python3 -I tools/qa/gate.py --profile commit` 生成这份回执，默认写在 `.local/gate-receipts/`；`--gate-receipt <文件>` 可以指定另一份。
-- 构建仅生成产物。安装时先退出正在运行的 app，再按[对应布局的说明](components.md#4-安装和运行)替换。配置和数据保存在 `~/Library/Application Support/`。
+- 构建仅生成产物。安装时先退出正在运行的 app，再按[安装说明](components.md#3-安装和运行)替换。配置和数据保存在 `~/Library/Application Support/`。
 - 装完启动 App 后先跑 `python3 -I tools/qa/live_routes.py`（只发 GET，用真实库逐个请求界面能读的接口），汇总行失败数为 0 才算装好。
-- 打包工具和 app 包里各部分的来历见[发行组件 · 打包内部](components.md#7-打包内部)。
+- 打包工具和 app 包里各部分的来历见[发行组件 · 打包内部](components.md#6-打包内部)。
 
 ### 发行配置
 

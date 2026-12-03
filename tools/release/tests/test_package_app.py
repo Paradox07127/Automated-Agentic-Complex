@@ -28,8 +28,6 @@ sys.path.insert(0, str(package_app.ROOT / 'agent/agentd/tests'))
 from test_character_library import fixture as character_fixture
 import character_library
 
-NODE = shutil.which('node')
-
 
 def synthetic_fbx_tool(directory):
     tool = Path(directory) / 'fbx-motion'
@@ -411,117 +409,6 @@ class PortableComponentStageTests(unittest.TestCase):
             version = json.loads((composed / row['definition']['file']).read_text())['version']
             self.assertEqual(row['definition']['file'], f"packages/{row['id']}/{version}/character.json")
 
-    def test_split_host_refuses_substituted_and_damaged_runtimes(self):
-        self.args.layout = 'split'
-        stage(self.args)
-        external = self.args.output / 'components'
-        index = external / 'index.json'
-        original = index.read_bytes()
-        def launch(support=self.root / 'support'):
-            script = """import {prepareComponents} from './app/electron/src/main/components.ts';
-const [resources, support] = process.argv.slice(1);
-console.log(JSON.stringify(prepareComponents({resources, support, layout:'split', platform:'mac'})));"""
-            return subprocess.run([NODE, '--input-type=module', '-e', script, str(self.resources), str(support)],
-                                  cwd=package_app.ROOT, capture_output=True, text=True)
-        good = launch()
-        self.assertEqual(good.returncode, 0, good.stderr)
-        python = Path(json.loads(good.stdout)['python'])
-        doc = json.loads(original)
-        ref = next(ref for ref in doc['components'] if ref['id'] == 'runtime.python')
-        source = external / ref['dir']
-        (source / 'payload/bin/agentic-complex-python').write_text('replacement')
-        manifest = json.loads((source / 'component.json').read_text())
-        ref['tree_sha256'], manifest['files'], manifest['bytes'] = component_manifest._tree(source / 'payload')
-        manifest['tree_sha256'] = ref['tree_sha256']
-        (source / 'component.json').write_text(json.dumps(manifest))
-        ref['manifest_sha256'] = package_app.digest(source / 'component.json')
-        index.write_text(json.dumps(doc))
-        with self.subTest('substitution'):
-            self.assertNotEqual(launch(self.root / 'fresh-support').returncode, 0, 'host accepted a replacement distribution')
-        shutil.rmtree(external)
-        cache = python.parent / '__pycache__'
-        cache.mkdir()
-        (cache / 'unsealed.pyc').write_bytes(b'cache')
-        with self.subTest('unsealed bytecode'):
-            self.assertIsNone(json.loads(launch().stdout)['python'], 'accepted a bytecode cache outside the signed tree')
-        shutil.rmtree(cache)
-        python.write_text('damaged')
-        offline = launch()
-        self.assertEqual(offline.returncode, 0, offline.stderr)
-        self.assertIsNone(json.loads(offline.stdout)['python'], 'host accepted a damaged installed runtime')
-
-    def test_split_app_seals_the_external_index(self):
-        self.args.layout = 'split'
-        stage(self.args)
-        signed = self.resources / 'components-index.json'
-        self.assertTrue(signed.is_file(), 'split app has no sealed component identities')
-        self.assertEqual(signed.read_bytes(), (self.args.output / 'components/index.json').read_bytes())
-        for ref in json.loads(signed.read_bytes())['components']:
-            manifest = self.args.output / 'components' / ref['dir'] / 'component.json'
-            self.assertEqual(ref['manifest_sha256'], package_app.digest(manifest))
-
-    def test_split_keeps_only_fixed_components_and_web_ui_and_writes_valid_index(self):
-        self.args.layout = 'split'
-        stage(self.args)
-        self.assertEqual({p.name for p in self.components.iterdir()}, {'host', 'renderer', 'web-ui'})
-        self.assertFalse((self.resources / 'composition.lock.json').exists())
-        self.assertFalse((self.resources / 'characters').exists())
-        self.assertEqual(json.loads((self.resources / 'distribution.json').read_text())['layout'], 'split')
-        external = self.args.output / 'components'
-        index_path = external / 'index.json'
-        result = subprocess.run(['python3', '-I', str(package_app.ROOT / 'protocol/C11-components/validate.py'),
-                                 str(index_path)], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        index = json.loads(index_path.read_text())
-        self.assertEqual({ref['id'] for ref in index['components']}, self.payload_ids - {'web-ui'})
-        self.assertEqual({p.name for p in external.iterdir()}, (self.payload_ids - {'web-ui'}) | {'index.json'})
-        for ref in index['components']:
-            directory = external / ref['dir']
-            self.assertEqual({p.name for p in directory.iterdir()}, {'component.json', 'payload'})
-            manifest = json.loads((directory / 'component.json').read_text())
-            self.assertEqual(ref, dict({key: manifest[key] for key in ('id', 'version', 'tree_sha256')}, dir=manifest['id'],
-                manifest_sha256=package_app.digest(directory / 'component.json')))
-            self.assertEqual(component_manifest.tree_sha256(directory / 'payload'), ref['tree_sha256'])
-        receipt = json.loads((self.args.output / 'staging-manifest.json').read_text())
-        self.assertEqual(receipt['layout'], 'split')
-        self.assertFalse(receipt['self_contained_runtime'])
-        host = json.loads((self.components / 'host/component.json').read_text())
-        self.assertEqual(receipt['host'], {key: host[key] for key in ('id', 'version', 'tree_sha256')})
-        references = {ref['id']: ref for ref in receipt['components']}
-        self.assertEqual(set(references), self.payload_ids | {'renderer'})
-        for id, ref in references.items():
-            directory = self.components / id if id in {'renderer', 'web-ui'} else external / id
-            manifest = json.loads((directory / 'component.json').read_text())
-            self.assertEqual(ref, dict({key: manifest[key] for key in ('id', 'version', 'tree_sha256')},
-                placement='bundle' if id in {'renderer', 'web-ui'} else 'support'))
-        self.assertEqual({p.name for p in self.args.output.iterdir()},
-                         {'Agentic Complex.app', 'components', 'source-manifest.json', 'staging-manifest.json'})
-
-    def test_split_components_match_portable_manifest_bytes_and_payload_hashes(self):
-        stage(self.args)
-        self.args.layout = 'split'; self.args.output = self.root / 'split'
-        stage(self.args)
-        split_contents = self.args.output / 'Agentic Complex.app/Contents'
-        for directory in sorted(self.components.iterdir()):
-            with self.subTest(component=directory.name):
-                split = (split_contents / 'Resources/components' if directory.name in {'host', 'renderer', 'web-ui'}
-                         else self.args.output / 'components') / directory.name
-                self.assertTrue(split.is_dir(), 'split component missing: ' + directory.name)
-                self.assertEqual((directory / 'component.json').read_bytes(), (split / 'component.json').read_bytes())
-                doc = json.loads((directory / 'component.json').read_text())
-                payloads = [directory / 'payload', split / 'payload']
-                if 'placed' in doc:
-                    payloads = []
-                    for layout, contents in [('portable', self.contents), ('split', split_contents)]:
-                        payload = self.root / (layout + '-' + directory.name); payload.mkdir()
-                        for relative, target in doc['placed'].items():
-                            source = contents / target; destination = payload / relative
-                            destination.parent.mkdir(parents=True, exist_ok=True)
-                            if source.is_dir(): shutil.copytree(source, destination, symlinks=True)
-                            else: shutil.copy2(source, destination, follow_symlinks=False)
-                        payloads.append(payload)
-                for payload in payloads: self.assertEqual(component_manifest.tree_sha256(payload), doc['tree_sha256'])
-
     def test_component_manifests_cover_payloads_and_fixed_placements(self):
         stage(self.args)
         self.assertTrue(self.components.is_dir(), 'portable app must contain C11 components')
@@ -815,19 +702,9 @@ class ElectronHostStageTests(unittest.TestCase):
             stage(self.args)
         self.assertFalse((self.args.output / 'staging-manifest.json').exists())
 
-    def test_electron_portable_and_split_pass_c11_and_compare_same(self):
+    def test_electron_portable_passes_c11(self):
         stage(self.args)
-        portable = self.args.output
         result = subprocess.run(['python3', '-I', str(package_app.ROOT / 'protocol/C11-components/validate.py'),
                                  str(self.resources / 'composition.lock.json'),
                                  *map(str, sorted(self.components.glob('*/component.json')))], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.args.layout = 'split'; self.args.output = self.root / 'split'
-        stage(self.args)
-        split = self.args.output / 'Agentic Complex.app/Contents/Resources/components'
-        self.assertEqual({p.name for p in split.iterdir()}, {'host', 'renderer', 'web-ui'})
-        result = subprocess.run([sys.executable, '-I', str(package_app.ROOT / 'tools/release/compare_layouts.py'),
-                                 '--portable', str(portable), '--split', str(self.args.output)], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn('host: same', result.stdout.splitlines())
-        self.assertEqual(result.stdout.splitlines()[-1], 'LAYOUTS SAME')

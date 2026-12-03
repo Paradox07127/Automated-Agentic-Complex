@@ -61,14 +61,14 @@ See the [tool gateway](tool-gateway.en.md) for authorization by tool path, relea
 
 ## Release builds
 
-`bash app/build_app.sh` invokes `tools/release/release.py`, then `build_components.py`, and `package_app.py`. The default `--layout portable` bundles every component in `Agentic Complex.app`. With `--layout split`, the app bundles host, renderer, and web-ui, with the other components in `components/` beside it. See [release components and installation](../components.en.md) for the component list, layout comparison, installation, and missing-component behavior. A checkout without the renderer source builds an app with no renderer component and no preview; characters then show as text only.
+`bash app/build_app.sh` invokes `tools/release/release.py`, then `build_components.py`, and `package_app.py`. The result is one `Agentic Complex.app` that bundles every component. See [release components and installation](../components.en.md) for the component list, installation, and missing-component behavior. A checkout without the renderer source builds an app with no renderer component and no preview; characters then show as text only.
 
 | Location | Contents |
 |---|---|
 | `Contents/MacOS/` | `AgenticComplex` (host component, the Electron main executable), `ac-helper` (host component, the platform helper) and `AgenticComplexMetalAvatar` (renderer component, built as `metal-avatar-host`). |
 | `Contents/Frameworks/`, `Contents/Resources/app/` (the shell's `package.json` and `dist/`), `parent_watch.py`, `AppIcon.icns` | Host component. The icon is present on builds that include UI art. |
-| `Contents/Resources/components/<ID>/` | `component.json` manifest, with a `payload/` directory for components other than host and renderer. Portable builds include all components here. Split builds include host, renderer, and web-ui here. |
-| `Contents/Resources/composition.lock.json` | Composition lock in portable builds. Split builds write this lock in the support directory after importing components. |
+| `Contents/Resources/components/<ID>/` | `component.json` manifest, with a `payload/` directory for components other than host and renderer. |
+| `Contents/Resources/composition.lock.json` | Composition lock. |
 | `Contents/Resources/distribution.json` | Distribution identity, layout, default character, character catalog SHA, and port. |
 
 The work-in-progress Windows x64 portable build is assembled into an `Agentic Complex\` directory by `tools/release/package_windows.py`; see [release components · Windows portable directory](../components.en.md#windows-portable-directory).

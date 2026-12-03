@@ -163,7 +163,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             runner_sha256=gate_receipt.runner_digest(root))
         receipt.update(fields);return receipt
     def args(self,**fields):
-        values=dict(layout='portable',skip_notarization=False,output=None,port=None,build_version='1',check=False,
+        values=dict(skip_notarization=False,output=None,port=None,build_version='1',check=False,
             harness_runtime=None,python_runtime=Path('/runtime'),gate_receipt=None)
         values.update(fields);return argparse.Namespace(**values)
     def build(self,root,args,run=None):
@@ -310,45 +310,22 @@ class CanonicalReleaseTests(unittest.TestCase):
             for name in ('release-receipt.json','gate-receipt.json','artifact-smoke.json'):
                 self.assertNotIn(str(root),(output/name).read_text(),name)
 
-    def test_split_layout_reaches_packager_check_and_release_receipt(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);self.release_repo(root);output=root/'out/split'
-            gate_receipt.write(self.receipt(root),store=gate_receipt.store_dir(root))
-            commands=[];package=self.packaging(output,'PASS',layout='split')
-            def run(argv,**kwargs):
-                commands.append(argv)
-                return package(argv,**kwargs)
-            with mock.patch('sys.stdout',new_callable=io.StringIO):
-                self.build(root,self.args(output=output,layout='split'),run=run)
-            packages = [Path(argv[argv.index('--package-path')+1]) for argv in commands if argv[:2] == ['swift', 'build']]
-            self.assertEqual(packages, [root/'app/helpers/mac', root/'private/renderer/host'])
-            command=next(argv for argv in commands if len(argv)>2 and 'package_app.py' in argv[2])
-            self.assertIn('--layout',command)
-            self.assertEqual(command[command.index('--layout')+1],'split')
-            receipt=json.loads((output/'release-receipt.json').read_text())
-            staged=json.loads((output/'staging-manifest.json').read_text())
-            self.assertEqual((receipt['layout'],receipt['distribution']),('split','split'))
-            self.assertEqual(receipt['host'],staged['host'])
-            self.assertEqual(receipt['components'],staged['components'])
-            with mock.patch('sys.stdout',new_callable=io.StringIO) as out:
-                self.build(root,self.args(check=True,layout='split'))
-            self.assertEqual(json.loads(out.getvalue())['layout'],'split')
-            for name in ['release.py','package_app.py']:
-                result=subprocess.run([sys.executable,'-I',str(Path(__file__).resolve().parents[1]/name),'--help'],capture_output=True,text=True)
-                self.assertEqual(result.returncode,0,result.stderr)
-                self.assertIn('--layout {portable,split}',result.stdout)
-    def packaging(self,output,smoke_result,layout='portable'):
+    def test_release_and_packager_build_one_app_without_a_layout_option(self):
+        for name in ['release.py','package_app.py']:
+            result=subprocess.run([sys.executable,'-I',str(Path(__file__).resolve().parents[1]/name),'--help'],capture_output=True,text=True)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertNotIn('layout',result.stdout)
+    def packaging(self,output,smoke_result):
         """Stub of the packaging subprocesses; the artifact smoke run must name the app and the gated fingerprint."""
         def run(argv,**k):
             if argv[0]=='bash':return subprocess.CompletedProcess(argv,0)
             if 'package_app.py' in argv[2]:
                 host=dict(id='host',version='1',tree_sha256='a'*64)
-                components=[dict(id=id,version='1',tree_sha256=hashlib.sha256(id.encode()).hexdigest(),
-                    placement='bundle' if layout=='portable' or id in ('renderer','web-ui') else 'support')
+                components=[dict(id=id,version='1',tree_sha256=hashlib.sha256(id.encode()).hexdigest(),placement='bundle')
                     for id in ['renderer','web-ui','agentd','characters.fixture']]
                 fuses=dict(file='f',version='1',fuses={'RunAsNode':'disabled'}) if '--electron-app' in argv else None
                 output.mkdir(parents=True);(output/'staging-manifest.json').write_text(json.dumps(dict(
-                    app='Agentic Complex.app',layout=layout,host=host,components=components,electron_fuses=fuses)))
+                    app='Agentic Complex.app',layout='portable',host=host,components=components,electron_fuses=fuses)))
                 (output/'source-manifest.json').write_text(json.dumps(dict(fingerprint='F'*64)))
             if 'artifact_smoke.py' in argv[2]:
                 self.assertEqual(argv[3:8],['--app',str(output/'Agentic Complex.app'),'--fingerprint','F'*64,'--output'])

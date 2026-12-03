@@ -174,14 +174,11 @@ npm --prefix web run dev
 
 Open `/main.html#/overview`; the frontend automatically falls back to its built-in fake bridge and mock fixtures. See [web UI](docs/architecture/web-ui.en.md).
 
-### 5. Full release build & layouts
+### 5. Full release build
 
 The canonical macOS release entry point is `bash app/build_app.sh` (must be run from a clean `main` commit with a matching passing `commit` or `release` gate receipt; reads a private local release profile if present, else the public `app/packaging/release.json`). The public profile ships no characters (`character_catalog` is `null`); after launch, you can import `characters/sample-library/packages/aide/<sha256>/` on 角色 › 导入 (Import) or compatible character packages inside the app.
 
-| Layout | Command | Output |
-|---|---|---|
-| `portable` (default) | `bash app/build_app.sh` | One self-contained `Agentic Complex.app` with all components |
-| `split` | `bash app/build_app.sh --layout split` | An `Agentic Complex.app` containing `host`, `renderer`, and `web-ui`, plus a sibling `components/` directory imported on first launch |
+`bash app/build_app.sh` builds one self-contained `Agentic Complex.app` with all components.
 
 - Run `bash app/build_app.sh --check` to verify prerequisites without building; use `python3 -I tools/qa/gate_daemon.py pack` when building via the gate runner.
 - On first launch, a setup assistant guides through enabling the character, testing voice input, setting your name, and connecting coding sessions; every step can be skipped (re-runnable later in Settings › 关于 (About)).

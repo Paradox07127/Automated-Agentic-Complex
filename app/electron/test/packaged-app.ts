@@ -1,11 +1,10 @@
 // The packaged app fixture of packaged.test.ts and packaged-progress.test.ts: an app as package_app.py lays it out, and
 // the agentd seed tools as a fake `run` port.
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { ShellPlatform } from '../src/common/config.ts';
-import { treeHash } from '../src/main/components.ts';
 import type { PackagedPorts } from '../src/main/packaged.ts';
 
 export const ID = 'local.agenticcomplex.distribution-test';
@@ -52,12 +51,11 @@ export function fakeTools(seed = { version: '1' }) {
 }
 
 /**
- * An app at `<root>/Agentic Complex.app` as package_app.py lays it out: host and renderer placed in `Contents`; `portable`
- * puts every other component in `Resources/components` beside the lock, `split` keeps web-ui there and the rest in
- * `<root>/components` with `index.json`. On Windows the portable directory `<root>/Agentic Complex` takes the place of
- * `Contents`, with the shell's exe in it, the renderer's in `bin` and `resources` below it.
+ * An app at `<root>/Agentic Complex.app` as package_app.py lays it out: host and renderer placed in `Contents`, every
+ * other component in `Resources/components` beside the lock. On Windows the portable directory `<root>/Agentic Complex`
+ * takes the place of `Contents`, with the shell's exe in it, the renderer's in `bin` and `resources` below it.
  */
-export function packagedApp(root: string, layout: 'portable' | 'split' = 'portable', os: ShellPlatform = 'mac') {
+export function packagedApp(root: string, os: ShellPlatform = 'mac') {
   const windows = os === 'windows';
   const app = join(root, windows ? 'Agentic Complex' : 'Agentic Complex.app'), contents = windows ? app : join(app, 'Contents');
   const resources = join(contents, windows ? 'resources' : 'Resources'), platform = windows ? 'windows-x64' : 'macos-arm64';
@@ -76,12 +74,12 @@ export function packagedApp(root: string, layout: 'portable' | 'split' = 'portab
   ];
   const refs: Record<string, unknown>[] = [];
   for (const part of parts) {
-    const beside = layout === 'split' && !['host', 'renderer', 'web-ui'].includes(part.id);
-    const dir = join(beside ? root : resources, 'components', part.id), payload = join(dir, 'payload');
+    const dir = join(resources, 'components', part.id), payload = join(dir, 'payload');
     for (const target of Object.values(part.placed ?? {})) write(join(contents, target), '', 0o755);
     mkdirSync(payload, { recursive: true });
     for (const [path, text] of Object.entries(part.files)) write(join(payload, path), text, path.startsWith('bin/') ? 0o755 : 0o644);
-    const tree = part.placed ? { sha256: ZERO, files: 1, bytes: 0 } : treeHash(payload);
+    // The shell does not hash payloads.
+    const tree = { sha256: ZERO, files: 1, bytes: 0 };
     write(join(dir, 'component.json'), JSON.stringify({
       schema: 'endfield-component/v1', id: part.id, version: '1', tree_sha256: tree.sha256, files: tree.files, bytes: tree.bytes,
       entrypoints: part.entrypoints, platform,
@@ -91,16 +89,11 @@ export function packagedApp(root: string, layout: 'portable' | 'split' = 'portab
       ...(part.placed ? { placed: part.placed } : {}),
     }));
     if (part.placed) rmSync(payload, { recursive: true });
-    if (part.id !== 'host') refs.push({ id: part.id, version: '1', tree_sha256: tree.sha256, ...(beside ? { dir: part.id, manifest_sha256: sha256(readFileSync(join(dir, 'component.json'))) } : { placement: 'bundle' }) });
+    if (part.id !== 'host') refs.push({ id: part.id, version: '1', tree_sha256: tree.sha256, placement: 'bundle' });
   }
-  if (layout === 'split') {
-    write(join(root, 'components/index.json'), JSON.stringify({ schema: 'endfield-components-index/v1', components: refs.filter((r) => 'dir' in r) }));
-    write(join(resources, 'components-index.json'), readFileSync(join(root, 'components/index.json'), 'utf8'));
-  } else {
-    write(join(resources, 'composition.lock.json'), JSON.stringify({ schema: 'endfield-composition/v1', edition: 'portable',
-      platform, created_at: '2026-11-20T00:00:00Z', host: { id: 'host', version: '1', tree_sha256: ZERO }, components: refs }));
-  }
-  const distribution = { schema: 'endfield-distribution/v3', id: ID, layout, port: 48810,
+  write(join(resources, 'composition.lock.json'), JSON.stringify({ schema: 'endfield-composition/v1', edition: 'portable',
+    platform, created_at: '2026-11-20T00:00:00Z', host: { id: 'host', version: '1', tree_sha256: ZERO }, components: refs }));
+  const distribution = { schema: 'endfield-distribution/v3', id: ID, layout: 'portable', port: 48810,
     buildVersion: '20261126.1', defaultCharacter: 'fixture' as string | null };
   write(join(resources, 'distribution.json'), JSON.stringify(distribution));
   const supportBase = join(root, 'support');

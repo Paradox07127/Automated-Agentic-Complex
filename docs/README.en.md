@@ -5,7 +5,7 @@
 ## Using the app
 
 - [Product guide](product.en.md) covers desktop interaction, conversations, tasks, memory, observation, and permissions.
-- [Release components](components.en.md) explains portable and split builds, installation, updates, what happens when a component is missing, and the packaging tools, Electron runtime, entitlements and Windows portable directory.
+- [Release components](components.en.md) explains the release components, installation, updates, what happens when a component is missing, and the packaging tools, Electron runtime, entitlements and Windows portable directory.
 - [Importing external motion](guides/motion-import.en.md) covers importing VMD, BVH, glTF, GLB, VRMA, FBX and other external motions, the retargeting limits, and MMD dances with BGM sync.
 - [Browser extension](guides/browser-extension.en.md) covers Chrome tab status, optional page text, privacy controls, and setup.
 - [Computer use](architecture/tool-gateway.en.md#computer-use) explains how supported sessions can request access to a specific native app window.
