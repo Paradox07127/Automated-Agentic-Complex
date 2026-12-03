@@ -4,7 +4,7 @@ Only the generated HDRI/lighting descriptors may be rebased; every payload/progr
 byte is SHA-bound.
 """
 from __future__ import annotations
-import argparse, hashlib, json, os, pathlib, shutil, tempfile, uuid, sys
+import argparse, hashlib, json, os, pathlib, shutil, uuid, sys
 from dataclasses import dataclass
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[2]/'agent/agentd'))
 from resource_store import clone_or_copy, digest
@@ -154,7 +154,7 @@ class Builder:
         original=self.copy(source,target,expected,expected_size,'runtime_'+kind)
         if kind in ['blob','opaque']:self.documents[identity]=original;return original
         doc=load(source);changed=False
-        refs=list(references(doc,kind));runtime_pointers={p for p,_,_,_ in refs}
+        refs=list(references(doc,kind))
         for p,r,sub,section in refs:
             raw=r['file'];abs_path=pathlib.PurePosixPath(raw).is_absolute()
             # ProductHDRIInput currently accepts an absolute proof reference.

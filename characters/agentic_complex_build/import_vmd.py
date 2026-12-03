@@ -8,7 +8,6 @@ the output; replacing an existing ID is performed offline, not during a live cha
 from functools import partial
 from pathlib import Path
 import argparse
-import copy
 import json
 import math
 import shutil

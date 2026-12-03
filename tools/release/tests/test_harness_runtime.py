@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from harness_runtime import (HOST, LAYOUT, LOCKS, ROOT, inventory_tree, lock_hashes, locked, copy_python_site,
+from harness_runtime import (HOST, LAYOUT, LOCKS, ROOT, inventory_tree, lock_hashes, copy_python_site,
                              python_pins, validate_runtime, verify_node)
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
 from character_agent.harness.pi_install_runtime import bundle_runtime

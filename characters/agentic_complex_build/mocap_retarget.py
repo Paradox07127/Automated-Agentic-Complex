@@ -21,7 +21,7 @@ from character import pack_rows
 from character_library import Package, read_json, write_json
 from resource_store import digest
 from . import secondary_fit, style_retarget
-from .common import canonical_json, need, sha256_bytes
+from .common import need, sha256_bytes
 from .import_vmd import encode_clip, package_rig
 from .mmd import rotation
 from .mmd.native_rig import NativeRig, package_humanoid
@@ -123,15 +123,6 @@ def _quat_to_rotvec(q):
         return np.zeros(3, dtype=float)
     ang = 2.0 * np.arctan2(s, q[3])
     return (q[:3] / s) * ang
-
-
-def _normalize_frame_rh(pts, head_idx, hips_idx):
-    """Ensure Y is up in a copy of pts; flip camera-space Y-down/Z-forward frames into RH Y-up."""
-    out = np.asarray(pts, dtype=float).copy()
-    if out[head_idx, 1] - out[hips_idx, 1] < 0:
-        out[..., 1] *= -1.0
-        out[..., 2] *= -1.0
-    return out
 
 
 def _torso_dy(joints, fmt):

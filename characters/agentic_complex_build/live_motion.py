@@ -85,12 +85,6 @@ class LiveRetarget:
         ret = self.convert.ret
         return (ret.C.T@(np.asarray(value, float)*MIRROR)/ret.scale).tolist()
 
-    def from_kimodo(self, value):
-        """The inverse of to_kimodo."""
-        if np.ndim(value) == 0: return -float(value)
-        ret = self.convert.ret
-        return (ret.scale*ret.C@np.asarray(value, float)*MIRROR).tolist()
-
     def heading(self, npz_bytes):
         """Slot 0's heading per frame in degrees from frame 0, unwrapped, positive to her left: a turn's yaw track negated."""
         xyz, _, _ = read_motion(io.BytesIO(npz_bytes), 0, len(self.sk['names']))

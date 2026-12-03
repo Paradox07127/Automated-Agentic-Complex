@@ -3,7 +3,6 @@ import copy
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
-import re
 import shutil
 import subprocess
 import sys

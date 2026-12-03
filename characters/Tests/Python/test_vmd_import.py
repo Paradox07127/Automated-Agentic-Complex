@@ -417,7 +417,7 @@ class VmdImportTests(unittest.TestCase):
             bones.append(BoneKey('センター',f,(0.0,0.0,3.0*(f/30.0)),(0,0,0,1)))
         write_vmd(Vmd(bones=bones),vmd_seam)
         out_pkg=self.root/'imported_seam'
-        report=import_motion(source,vmd_seam,out_pkg,source_fps=30,preroll=0.5,foot_ik=False)
+        import_motion(source,vmd_seam,out_pkg,source_fps=30,preroll=0.5,foot_ik=False)
         clip_rel=json.loads((out_pkg/'runtime/actor.json').read_text())['clips'][-1]['file']
         clip_meta=json.loads((out_pkg/'runtime'/clip_rel).read_text())
         key_bytes=(out_pkg/'runtime'/clip_meta['keys']['file']).read_bytes()

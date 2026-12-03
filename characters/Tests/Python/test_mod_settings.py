@@ -1,6 +1,5 @@
 """The importer's mod settings table (endfield-mod-settings/v1) from synthetic EFMI mods: no byte of a user mod or of game data."""
 import base64
-import copy
 import hashlib
 import json
 from pathlib import Path

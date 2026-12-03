@@ -44,7 +44,6 @@ ARM = [('Shoulder', '肩'), ('Arm', '腕'), ('ForeArm', 'ひじ'), ('Hand', '手
 LEG = [('Leg', '足'), ('Shin', 'ひざ'), ('Foot', '足首'), ('ToeBase', 'つま先')]
 NATIVE_ARM = {'Shoulder': 'Clavicle', 'Arm': 'UpperArm', 'ForeArm': 'Forearm', 'Hand': 'Hand'}
 NATIVE_LEG = {'Leg': 'Thigh', 'Shin': 'Calf', 'Foot': 'Foot', 'ToeBase': 'Toe0'}
-PALM_FRACTION = .65  # same palm-centre fraction of wrist->middle-finger-base as Rig.palm
 # Roll source (MMD twist bone, or None = the VoiceA segment child's roll relative to the segment, from bind), the MMD bone its
 # roll axis points to, VoiceA segment, its child (humanoid bones), twist nodes (extras.twist names), cumulative share of
 # the roll on each node (node at the segment start, then mid-segment, its child). Upper arm: the centre of the half segment each
@@ -337,20 +336,6 @@ def _swing(a, b):
 def _twist_angle(q, u):
     q = q * np.where(q[..., 3:] >= 0, 1, -1)
     return 2 * np.arctan2(q[..., :3] @ u, q[..., 3])
-
-
-def source_palms(sk, ev, scale=1.0):
-    """Palm centre (F,3) and palmar normal (F,3) per side for the MMD source (hand rest is palm-down with the index
-    finger forward, so palmar = forward x across on the left and across x forward on the right)."""
-    out = {}
-    for side, s, _ in SIDES:
-        h, mid, ix, lt = (sk.idx[s + n] for n in ['手首', '中指１', '人指１', '小指１'])
-        wq, wp = ev['wq'], ev['wp']
-        fwd = qrot(wq[:, h], np.broadcast_to(sk.rest[mid] - sk.rest[h], wp[:, h].shape))
-        across = qrot(wq[:, h], np.broadcast_to(sk.rest[ix] - sk.rest[lt], wp[:, h].shape))
-        n = np.cross(fwd, across) if side == 'L' else np.cross(across, fwd)
-        out[side] = ((wp[:, h] + PALM_FRACTION * fwd) * scale, unit(n))
-    return out
 
 
 def coverage(conv, vmd):
