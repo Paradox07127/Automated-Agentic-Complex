@@ -27,6 +27,8 @@ GPT-SoVITS 语音服务是独立于 Agentic Complex.app 的可选服务。应用
 
 ## 安装声线
 
+声线包只供你在自己的设备上部署使用，不要分发或上传到公开位置。
+
 声线包（`<voice_id>-<version>.endfield-voice`）的格式见[语音合成服务](../architecture/voice.md#声线包)。在 Agentic Complex 的角色页导入，或直接上传：
 
 ```sh

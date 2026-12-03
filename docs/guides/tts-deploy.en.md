@@ -27,6 +27,8 @@ In the container, `weights/` is `/srv/tts` and `state/` is `/srv/tts/state` (bot
 
 ## Installing voices
 
+Voice packs are for deployment on your own devices only. Do not distribute them or upload them to a public location.
+
 The voice pack format (`<voice_id>-<version>.endfield-voice`) is described in [Speech synthesis service](../architecture/voice.en.md#voice-packs). Import it from a character page in Agentic Complex, or upload it directly:
 
 ```sh
